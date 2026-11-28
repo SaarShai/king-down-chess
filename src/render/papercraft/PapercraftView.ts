@@ -119,11 +119,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const page = element.ownerDocument;
   let reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pace: Pace = 'normal';
-  let lostTimer: ReturnType<typeof setTimeout> | undefined;
+  let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced,
-    onContextLost: () => { finish(); lostTimer = setTimeout(() => options.onArtError?.('webgl-context-lost'), 3000); },
-    onContextRestored: () => { clearTimeout(lostTimer); rebuild(); },
+    onContextLost: () => { contextLost = true; finish(); lostTimer = setTimeout(() => options.onArtError?.('webgl-context-lost'), 3000); },
+    onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
   element.dataset.engine = 'papercraft';
   scene.canvas.style.pointerEvents = 'auto';
@@ -262,7 +262,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }, () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, pins: marks.pins }), scene.canvas);
 
   // ----- playback ------------------------------------------------------------------------------------------------
-  const motionOn = () => pace !== 'off' && !symbols && !page.hidden;
+  const motionOn = () => pace !== 'off' && !symbols && !page.hidden && !contextLost;   // no frames: show the position at once
   const factor = () => (pace === 'fast' ? 0.55 : 1);
   /** A wait that a skip ends at once and a lost context cannot hold up (each has a ceiling). */
   function wait<T>(p: Promise<T> | number, ceiling = 4000): Promise<void> {
@@ -282,7 +282,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (ms <= 0 || skipped) { setPos(piece, end.x, BOARD_Y, end.z); return Promise.resolve(); }
     return new Promise<void>(resolve => {
       let t = 0, off = () => {};
-      const stop = () => { off(); skips.delete(stop); setPos(piece, end.x, BOARD_Y, end.z); resolve(); };
+      // A tick that never comes (a lost context) cannot hold the glide past its time.
+      const timer = setTimeout(() => stop(), ms + 1000);
+      const stop = () => { clearTimeout(timer); off(); skips.delete(stop); setPos(piece, end.x, BOARD_Y, end.z); resolve(); };
       skips.add(stop);
       off = scene.registerTick(dt => {
         t += dt * 1000;
@@ -516,7 +518,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     flip(black) {
       if (black === scene.flipped) return;
-      scene.flip(black, !reduced && pace !== 'off');
+      scene.flip(black, scene.stats.draws > 0 && !reduced && pace !== 'off');   // the first flip, before any frame, is instant
       where = new WeakMap();
       drawMarks();
     },
