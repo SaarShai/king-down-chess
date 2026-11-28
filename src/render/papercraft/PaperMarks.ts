@@ -352,6 +352,8 @@ export class PaperMarks {
   private beads?: THREE.InstancedMesh;
   private brackets?: THREE.Mesh;
   private gold?: THREE.Mesh;
+  private hoverMesh?: THREE.Mesh;
+  private hovered: number | null = null;
   private transient: THREE.Object3D[] = [];
   private transientGeos: THREE.BufferGeometry[] = [];
   private pinMeshes: THREE.Mesh[] = [];
@@ -391,6 +393,25 @@ export class PaperMarks {
 
   /** Show legacy Highlights (null clears). */
   setHighlights(h: Highlights | null): void { this.setMarks(highlightsToPlainMarks(h)); }
+
+  /** Show a subtle cardstock hover ring on a square (desktop only; null clears). Zero draws when hidden. */
+  setHover(square: number | null): void {
+    if (this.disposed) return;
+    const next = this.host.isPhone ? null : square;
+    if (next === this.hovered) return;
+    this.hovered = next;
+    if (next == null) {
+      if (this.hoverMesh) this.hoverMesh.visible = false;
+      this.host.requestRender();
+      return;
+    }
+    this.hoverMesh ??= this.hoverRing();
+    const p = squareToWorld(next, this.host.flipped);
+    const lift = this.host.getTileLift ? this.host.getTileLift(next) : 0;
+    this.hoverMesh.position.set(p.x, BOARD_Y + lift + TUNE.ringGap * 0.75, p.z);
+    this.hoverMesh.visible = true;
+    this.host.requestRender();
+  }
 
   /** Where each marked square's mark sits (board-space x, z). */
   get anchors(): ReadonlyMap<number, Pt> { return this.plan?.anchors ?? new Map(); }
@@ -465,7 +486,7 @@ export class PaperMarks {
     const host = this.host, o = new THREE.Object3D();
     // selected: a bolder tile lift and a hand-inked gold ring on the lifted tile
     if (this.lifted !== plan.actor) {
-      if (this.lifted != null) host.setTileLift(this.lifted, 0);
+      if (this.lifted != null && plan.actor == null) host.setTileLift(this.lifted, 0);
       if (plan.actor != null) host.setTileLift(plan.actor, TUNE.lift);
       this.lifted = plan.actor;
     }
@@ -603,6 +624,19 @@ export class PaperMarks {
     const mesh = new THREE.Mesh(geo, m); mesh.name = 'selected-ring'; mesh.renderOrder = 2; this.root.add(mesh);
     return mesh;
   }
+  private hoverRing(): THREE.Mesh {
+    const c = this.createCanvas(256, 256), g = c.getContext('2d'), u = 256 / 4, rr = rng(43);
+    if (g) {
+      const ring = circlePts(128, 128 + 0.35 * u, 1.52 * u, 36);
+      inkPath(g, ring, 0.16 * u, rr, 'rgba(78,56,21,0.58)', { bleed: false });
+      inkPath(g, ring, 0.095 * u, rr, '#efe0b8', { bleed: false, alpha: 0.94 });
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.texs.push(t);
+    const m = this.own(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const geo = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE); geo.rotateX(-Math.PI / 2); this.geos.push(geo);
+    const mesh = new THREE.Mesh(geo, m); mesh.name = 'hover-ring'; mesh.renderOrder = 2; mesh.raycast = () => {}; this.root.add(mesh);
+    return mesh;
+  }
   /** A glued step chit: a card with the number in italic serif, tilted back toward the camera, on a glue tab. */
   private chit(n: number, s: number, x: number, z: number): THREE.Group {
     const grp = new THREE.Group(); grp.name = 'step-chit'; grp.position.set(x, BOARD_Y + 0.02, z);
@@ -665,7 +699,7 @@ export class PaperMarks {
     this.offLift?.(); this.offLift = null;
     if (this.lifted != null) this.host.setTileLift(this.lifted, 0);
     for (const p of this.trembling) p.triggerTremble(false);
-    this.trembling = []; this.lifted = null;
+    this.trembling = []; this.lifted = null; this.hovered = null;
     this.caps?.geometry.dispose(); this.caps?.dispose(); this.dots?.dispose(); this.beads?.dispose();
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();

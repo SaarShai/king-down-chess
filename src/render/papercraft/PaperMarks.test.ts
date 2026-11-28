@@ -328,4 +328,17 @@ describe('PaperMarks', () => {
     expect(pieces.get(sq('f7'))!.hingeGroup.children.some(c => c.name === 'target-pin')).toBe(false);
     expect(h.setTileLift).toHaveBeenLastCalledWith(sq('d5'), 0);
   });
+
+  it('draws a desktop hover ring with zero draws when cleared or on phone', () => {
+    const { host: h } = host({ layout }), marks = new PaperMarks(h, { createCanvas });
+    marks.setHover(sq('e4'));
+    expect(marks.drawCalls()).toBe(1);
+    expect(marks.root.getObjectByName('hover-ring')!.visible).toBe(true);
+    marks.setHover(null);
+    expect(marks.drawCalls()).toBe(0);
+    (h as { isPhone: boolean }).isPhone = true;
+    marks.setHover(sq('e4'));
+    expect(marks.drawCalls()).toBe(0);
+    marks.dispose();
+  });
 });

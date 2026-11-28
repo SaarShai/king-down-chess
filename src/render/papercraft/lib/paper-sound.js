@@ -308,7 +308,10 @@ export class PaperSound {
       this.chain = buildChain(this.ctx, this.ctx.destination);
       this.chain.master.gain.value = 0.855 * 2 * this.volume;
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      const p = this.ctx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
     return this.ctx;
   }
   setMuted(m) { this.muted = m; if (this.ctx) this.chain.master.gain.setTargetAtTime(m ? 0 : 0.855 * 2 * this.volume, this.ctx.currentTime, 0.015); }

@@ -81,10 +81,12 @@ export class PaperStates {
   private flakesUntil = -Infinity;
   private readonly keep: Set<THREE.Texture>;
   private readonly createCanvas: (w: number, h: number) => HTMLCanvasElement;
+  private lastFlipped: boolean;
   private disposed = false;
 
   constructor(private readonly host: PaperSceneHost, options: PaperStatesOptions = {}) {
     this.createCanvas = options.createCanvas ?? ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+    this.lastFlipped = host.flipped;
     this.root.name = 'paper-states'; this.root.visible = false;
     this.keep = new Set([host.paper.map, host.paper.normalMap].filter(Boolean));
     host.boardGroup.add(this.root);
@@ -94,7 +96,14 @@ export class PaperStates {
    * (resync, reload, rewind) or motion is reduced. */
   sync(states: readonly BoardState[], { animate = true } = {}): void {
     if (this.disposed) return;
-    const motion = animate && !this.host.reducedMotion;
+    let motion = animate && !this.host.reducedMotion;
+    // When board flip changes, rebuild active state meshes quietly on their new squares.
+    if (this.host.flipped !== this.lastFlipped) {
+      this.lastFlipped = this.host.flipped;
+      for (const it of [...this.leaving]) this.drop(it);
+      for (const key of [...this.items.keys()]) this.remove(key, false);
+      motion = false;
+    }
     // A quiet sync shows the position at once: releases still playing end now.
     if (!motion) for (const it of [...this.leaving]) this.drop(it);
     const want = new Map(states.map(s => [s.key, s]));
@@ -213,18 +222,21 @@ export class PaperStates {
     const frost = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 6), new THREE.MeshLambertMaterial({ color: '#cfe1ee', transparent: true, opacity: 0, depthWrite: false }));
     frost.rotation.x = -Math.PI / 2; frost.rotation.z = Math.PI / 6; frost.position.y = 0.006; frost.receiveShadow = true; grp.add(frost);
     const follow = prism.userData.follow as (p: number) => void;
-    const reduced = this.host.reducedMotion, top = new THREE.Vector3();
-    if (!reduced) this.ensureFlakes();
+    const top = new THREE.Vector3();
+    if (!this.host.reducedMotion) this.ensureFlakes();
     prism.name = 'freeze-prism';
     let lastSpawn = -Infinity, thawed = false, fold = 0, pool = 0, cool = 0;
     return {
       grp,
       update: (t, u) => {
+        const reduced = this.host.reducedMotion;
         fold = smooth(u / 0.7); pool = 0.5 * smooth(u / 0.4); cool = 0.38 * smooth(u / 0.6);
         follow(fold);
         (frost.material as THREE.MeshLambertMaterial).opacity = pool;
         tint(COOL, cool);
-        if (reduced || !this.flakes) return u < ONSET.freeze;
+        if (reduced) return u < ONSET.freeze;
+        if (!this.flakes) this.ensureFlakes();
+        if (!this.flakes) return u < ONSET.freeze;
         // paper snowflakes (paper-life cuts.flake) drift down over the prism, about six a second
         if (u > 0.3 && t - lastSpawn > 1 / 6) {
           lastSpawn = t;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { A, B, G, K, L, M, N, O, P, Q, R, S, T, type Move, type PieceType, type Position } from '../../rules/engine';
 import { DEFAULT_PAPER_TIMELINES } from './vfx/PaperVfx';
 import {
-  FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
+  CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
   resolveStrikeVfx, type BeatName, type BeatStep, type MoveBeatSheet, type PieceName,
 } from './PaperCombat';
 
@@ -290,5 +290,10 @@ describe('planCheckmateBow', () => {
   });
   it('bows an unknown design as a plain crowned king', () => {
     expect(planCheckmateBow('designed').crownFlutter).not.toBeNull();
+  });
+  it('maps each king design to a registered checkmate VFX timeline id', () => {
+    const shipped = new Set(DEFAULT_PAPER_TIMELINES.map(t => t.id));
+    for (const d of CHECKMATE_DESIGNS) expect(shipped.has(checkmateVfxId(d))).toBe(true);
+    expect(shipped.has(checkmateVfxId('designed'))).toBe(true);
   });
 });

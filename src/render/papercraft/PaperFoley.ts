@@ -78,9 +78,10 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
     state: (kind = 'freeze') => (reduced ? false : flap(0.2, kind !== 'clear')),
     unlock() {
       if (disposed || !enabled || !sfx) return false;
+      if (typeof document !== 'undefined' && document.hidden) return false;
       try {
         const ctx = sfx.unlock();
-        stopListening();   // the context exists: later gestures need not unlock it (unlock() resumes a suspended one)
+        if (ctx.state === 'running') stopListening();   // keep listening until audio context runs (iOS Safari may defer)
         return ctx.state === 'running';
       } catch { return false; }
     },

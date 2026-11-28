@@ -385,4 +385,38 @@ describe('AnimatedPaperPiece', () => {
     p.setTint(null);
     p.dispose();
   });
+
+  it('plays a 180 ms damped horizontal refusal shudder and skips it under reduced motion', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.setWorldPos(2, 0, 3);
+    await run(p, 0.05);
+    p.triggerRefusalShudder();
+    p.update(0.03);
+    expect(Math.abs(p.root.position.x - 2)).toBeGreaterThan(1e-3);
+    await run(p, 0.25);
+    expect(p.root.position.x).toBeCloseTo(2, 6);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+
+    const { p: red, requestRender } = piece({ bank: stillOf(IDLE), reducedMotion: true });
+    red.setWorldPos(2, 0, 3);
+    await run(red, 0.05);
+    requestRender.mockClear();
+    red.triggerRefusalShudder();
+    expect(requestRender).not.toHaveBeenCalled();
+    expect(red.update(1 / 60)).toBe(false);
+    red.dispose();
+  });
+
+  it('does not retry a failed frame decode forever', async () => {
+    const load = vi.fn(async () => { throw new Error('decode failed'); });
+    const cache = new SpriteTextureCache({ load });
+    const single = stillOf(ATTACK);
+    const { p } = piece({ bank: single, cache });
+    p.play(single);
+    await run(p, 0.25);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
 });

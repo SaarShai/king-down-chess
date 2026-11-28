@@ -34,6 +34,7 @@ export class PaperPicker {
   private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BOARD_Y);
   private down: Press | null = null;
   private off: (() => void) | null = null;
+  private offHover: (() => void) | null = null;
 
   constructor(private readonly host: PaperSceneHost) {}
 
@@ -51,8 +52,8 @@ export class PaperPicker {
     const local = groundPt ? boardGroup.worldToLocal(groundPt.clone()) : null;
     const groundSq = local ? worldToSquare(local.x, local.z, flipped) : null;
 
-    // cards: frontmost visible first (the raycaster sorts by distance)
-    const pieces = [...this.host.allPieces()].filter(p => visible(p.cardMesh));
+    // cards: frontmost visible first (the raycaster sorts by distance); ignore dying/off-board cards
+    const pieces = [...this.host.allPieces()].filter(p => p.square >= 0 && p.square < 64 && visible(p.cardMesh));
     const byMesh = new Map<THREE.Object3D, PaperPieceHandle>();
     for (const p of pieces) p.cardMesh.traverse(o => byMesh.set(o, p));
     const cardHits = this.ray.intersectObjects(pieces.map(p => p.cardMesh), true);
@@ -95,7 +96,7 @@ export class PaperPicker {
   /** Listen for taps on an element (default: the renderer's canvas). dispose() removes the listeners. */
   listen(onPick: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
     this.off?.();
-    const onDown = (e: PointerEvent) => { if (e.isPrimary) this.down = e; };
+    const onDown = (e: PointerEvent) => { if (e.isPrimary && (e.pointerType !== 'mouse' || e.button == null || e.button === 0)) this.down = e; };
     const onUp = (e: PointerEvent) => {
       const d = this.down; this.down = null;
       if (!d || !e.isPrimary) return;
@@ -107,7 +108,19 @@ export class PaperPicker {
     this.off = () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', onCancel); };
   }
 
-  dispose(): void { this.off?.(); this.off = null; this.down = null; }
+  /** Listen for desktop pointer hover on an element (touch and phone viewports are ignored). dispose() removes the listeners. */
+  listenHover(onHover: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
+    this.offHover?.();
+    const leave = () => onHover({ square: null, via: 'none' });
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || this.host.isPhone || this.down) return;
+      onHover(this.pickClient(e.clientX, e.clientY, context(), el.getBoundingClientRect()));
+    };
+    el.addEventListener('pointermove', onMove); el.addEventListener('pointerleave', leave); el.addEventListener('pointercancel', leave);
+    this.offHover = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerleave', leave); el.removeEventListener('pointercancel', leave); };
+  }
+
+  dispose(): void { this.off?.(); this.off = null; this.offHover?.(); this.offHover = null; this.down = null; }
 }
 
 function visible(o: THREE.Object3D): boolean {

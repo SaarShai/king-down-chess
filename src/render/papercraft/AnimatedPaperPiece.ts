@@ -331,8 +331,10 @@ export interface AnimatedPaperPieceOptions {
 }
 
 interface Clip { bank: RuntimeBank; reverse: boolean; loop: boolean; durationMs: number }
-interface Tween { t0: number; dur: number; fn: (u: number) => void; end?: () => void }
+interface Tween { t0: number; dur: number; fn: (u: number) => void; end?: () => void; tag?: string }
 export interface TurnStep { bank: RuntimeBank; reverse: boolean }
+
+const EMPTY_GEO = new THREE.BufferGeometry();
 
 export class AnimatedPaperPiece implements PaperPieceHandle {
   square: number;
@@ -384,6 +386,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private frameUrl: string | null = null;
   private wanted: { bank: RuntimeBank; frame: RuntimeFrame } | null = null;
   private loading = 0;
+  private loadingUrl: string | null = null;
+  private readonly failedUrls = new Set<string>();
   private footW = 0;
   private spin = 0;
   private twist = 0;
@@ -433,14 +437,14 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     for (const half of ['lo', 'hi'] as const) {
       const g = half === 'lo' ? this.lo : this.hi;
       const add = (mat: THREE.Material, z: number, back: boolean, casts: boolean): void => {
-        const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+        const m = new THREE.Mesh(EMPTY_GEO, mat);
         m.position.z = z; m.castShadow = casts; m.receiveShadow = true; m.customDepthMaterial = this.depth;
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
       };
       add(this.mFront, T * 0.5, false, cast); add(this.mBack, -T * 0.5, true, cast);
       add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false);   // the kraft core: no self-shadow
     }
-    this.cardMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.pickMat);
+    this.cardMesh = new THREE.Mesh(EMPTY_GEO, this.pickMat);
     this.cardMesh.position.z = T * 0.5; this.cardMesh.userData = { half: 'full', back: false, pick: true, piece: this };
     this.card.add(this.cardMesh);
 
@@ -473,12 +477,26 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   setWorldPos(x: number, y: number, z: number): void { this.base.set(x, y, z + FOOT_OFFSET_Z); this.place(); this.requestRender(); }
   triggerTremble(active: boolean): void { this.tremble = active && !this.reducedMotion; if (!this.tremble) this.rock.set(0); this.wake(); }
 
+  /** Crisp 180 ms damped horizontal paper shudder on refusal (skipped under reduced motion). */
+  triggerRefusalShudder(): void {
+    if (this.disposed || this.reducedMotion) return;
+    this.cancelShudder();
+    const amp = 0.11 * S;
+    this.tween(this.time, 0.18, (u) => {
+      this.off.x = amp * (1 - u) * Math.sin(u * Math.PI * 5);
+    }, () => {
+      this.off.x = 0;
+      this.place();
+    }, 'shudder');
+  }
+
   /**
    * Capture B: hit flash, the card falls flat on its hinge with one bounce (onLand), the top half folds over the face so
    * the kraft back shows, and the folded card slides off the board toward (dirX, dirZ). About 1.3 s; nothing lingers.
    * Reduced motion: a plain fade, no fall, fold or flash. Resolves when the card is hidden.
    */
   triggerHitFallFoldSlide(dirX: number, dirZ: number, onLand?: () => void): Promise<void> {
+    this.cancelShudder();
     const len = Math.hypot(dirX, dirZ), dx = len > 1e-6 ? dirX / len : -1, dz = len > 1e-6 ? dirZ / len : 0;
     return this.promise((done) => {
       const t = this.time;
@@ -557,6 +575,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.reducedMotion = on;
     if (on) {
       this.tremble = false;
+      this.cancelShudder();
       for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest) { this.hingePending = false; this.flap.reset(this.hingeOpen); }
       if (this.spinSpring) { this.spinSpring.reset(0); this.spin = 0; }
@@ -631,7 +650,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.wake();
     });
   }
-  private tween(t0: number, dur: number, fn: (u: number) => void, end?: () => void): void { this.tweens.push({ t0, dur, fn, end }); this.wake(); }
+  private tween(t0: number, dur: number, fn: (u: number) => void, end?: () => void, tag?: string): void { this.tweens.push({ t0, dur, fn, end, tag }); this.wake(); }
+  private cancelShudder(): void {
+    if (!this.tweens.some(w => w.tag === 'shudder')) return;
+    this.tweens = this.tweens.filter(w => w.tag !== 'shudder');
+    this.off.x = 0;
+  }
 
   private playLoopOrHold(bank: RuntimeBank): void {
     this.track = [{ bank, reverse: false, loop: bank.kind === 'idle' && bank.frames.length > 1, durationMs: bank.durationMs }];
@@ -670,11 +694,16 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (w.bank !== this.bank && w.bank.canvasSize.join() === this.bank?.canvasSize.join() && w.bank.pivot.join() === this.bank?.pivot.join() && bankScale(w.bank) === bankScale(this.bank!)) {
       this.bank = w.bank;                                       // same framing (a still of a bank): keep the geometry
     }
-    if (url === this.frameUrl) { this.wanted = null; return false; }
+    if (url === this.frameUrl || this.failedUrls.has(url)) { this.wanted = null; return false; }
     const e = this.cache.get(url);
     if (!e) {
+      if (this.loadingUrl === url) return false;
+      this.loadingUrl = url;
       this.loading++;
-      this.cache.load(url).then(() => { this.loading--; if (!this.disposed) this.requestRender(); }, () => { this.loading--; });
+      this.cache.load(url).then(
+        () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; if (!this.disposed) this.requestRender(); },
+        () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; this.failedUrls.add(url); if (this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null; },
+      );
       return false;
     }
     if (w.bank !== this.bank) this.applyBank(w.bank);

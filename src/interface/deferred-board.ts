@@ -26,7 +26,7 @@ export function deferBoard(load: () => Promise<Board>, fallback: (error: unknown
     if (motion) b.setMotion(...motion);
     if (flipped !== undefined) b.flip(flipped);
     if (skin) void b.setSkin(skin).catch(() => {});
-    if (position) b.setPosition(...position);
+    if (position) b.setPosition(position[0], position[1] ?? rules);
     for (const [square, [kind, turns]] of effects) { try { b.showEffect(kind, square, turns); } catch { /* the piece left */ } }
     if (symbols) b.setSymbols(...symbols);
     if (highlights) b.highlight(highlights);
@@ -35,28 +35,31 @@ export function deferBoard(load: () => Promise<Board>, fallback: (error: unknown
     if (arrival) b.arrive(...arrival);
     if (paused) b.pause();
   }
-  function mount(make: () => Board, kind: 'papercraft' | 'painted'): Board {
-    const b = make();
-    replay(b);
-    inner = b; engine = kind;
-    return b;
-  }
   const loaded: Promise<Board> = (async () => {
     let b: Board | undefined;
     try {
       const made = await load();
+      b = made;
       if (disposed) { made.dispose(); throw new Error('The board is disposed.'); }
-      b = mount(() => made, 'papercraft');
-      await b.ready();
-      return b;
+      replay(made);
+      await made.ready();
+      if (disposed) { made.dispose(); throw new Error('The board is disposed.'); }
+      inner = made; engine = 'papercraft';
+      return made;
     } catch (error) {
+      b?.dispose(); inner = undefined; engine = 'pending';
       if (disposed) throw error;
       // No WebGL2, a lost context, a chunk that does not load: the painted board takes over with the same state.
-      b?.dispose(); inner = undefined; engine = 'pending';
-      return mount(() => fallback(error), 'painted');
+      const fb = fallback(error);
+      if (disposed) { fb.dispose(); throw error; }
+      replay(fb);
+      await fb.ready();
+      if (disposed) { fb.dispose(); throw error; }
+      inner = fb; engine = 'painted';
+      return fb;
     }
   })();
-  const readyOnce = loaded.then(b => b.ready());
+  const readyOnce = loaded.then(() => {});
   readyOnce.catch(() => {});
 
   return {
@@ -64,7 +67,8 @@ export function deferBoard(load: () => Promise<Board>, fallback: (error: unknown
     ready: () => readyOnce,
     setSkin(url) { skin = url; return inner ? inner.setSkin(url) : Promise.resolve(); },
     setPosition(next, context) {
-      position = [structuredClone(next), context]; if (context) rules = context;
+      if (context) rules = context;
+      position = [structuredClone(next), context ?? rules];
       effects.clear(); highlights = undefined; selection = undefined;
       inner?.setPosition(next, context);
     },

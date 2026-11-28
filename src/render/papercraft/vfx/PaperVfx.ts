@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { makeCard, extrudedLayerStack, paperMaterial } from '../lib/paperkit-3d.js';
 import { createLife } from '../lib/paper-life.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from '../types';
+import { CHECKMATE_DESIGNS, planCheckmateBow } from '../PaperCombat';
 import paperShot from './paper-shot';
 import paperFlame from './paper-flame';
 import paperLunge from './paper-lunge';
@@ -100,9 +101,32 @@ export interface ResolvedPaperTimeline {
 
 export type PaperTimelineRegistry = ReadonlyMap<string, PaperTimelineSpec> | Readonly<Record<string, PaperTimelineSpec>>;
 
+function buildCheckmateTimeline(design: string): PaperTimelineSpec {
+  const bow = planCheckmateBow(design);
+  const tracks: PaperTrack[] = [];
+  if (bow.crownFlutter) {
+    const lifeMax = bow.crownFlutter.driftMs / 1000;
+    tracks.push(
+      { id: 'crown', type: 'bits', beat: 'fall', anchor: 'impact', cut: 'crown', count: bow.crownFlutter.pieces, speed: [0.3, 0.72], upBoost: 1.6, life: [lifeMax * 0.72, lifeMax], size: [0.22, 0.32], gravity: 0.45, drag: 2.4, colours: bow.crownFlutter.colors },
+      { id: 'confetti', type: 'bits', beat: 'fall', fromMs: 40, anchor: 'impact', cut: 'confetti', count: 12, speed: [0.35, 0.85], upBoost: 1.65, life: [0.65, 1.05], size: [0.11, 0.18], gravity: 0.58, drag: 2.2, colours: bow.crownFlutter.colors },
+    );
+  }
+  if (bow.dust) {
+    tracks.push(
+      { id: 'dust', type: 'puffs', beat: 'land', anchor: 'victimFoot', count: 10, speed: [0.35, 0.7], upBoost: 0.35, life: [0.55, 0.9], size: [0.22, 0.36], gravity: 0.55, drag: 3.0, colours: ['#d6c8aa', '#c2b190', '#a9977a'] },
+      { id: 'ring', type: 'shock', beat: 'land', anchor: 'victimFoot', fromMs: 0, toMs: 380, radius: [0.35, 1.75], colours: { face: '#e6d4b0' } },
+      { id: 'recoil', type: 'recoil', beat: 'land', kick: bow.crownFlutter ? 0.24 : 0.36, axis: 'y' },
+    );
+  }
+  return { id: `checkmate-${design}`, beats: { bow: 0, fall: bow.bowMs, land: bow.bowMs + Math.round(bow.fallMs * 0.45) }, tracks };
+}
+
+/** Checkmate bow-and-crown timelines for each King design plus default fallback. */
+export const PAPER_CHECKMATE_TIMELINES: readonly PaperTimelineSpec[] = [...CHECKMATE_DESIGNS, 'default'].map(buildCheckmateTimeline);
+
 /** The shipped timelines: the shot, its flame skin, the lunge, the elemental bursts, the six King powers and the piece
- *  captures, and the 21 released cards. Bases come before their skins (register() resolves each one as it comes). */
-export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS, ...PAPER_KING_POWERS, ...PAPER_CARD_TIMELINES];
+ *  captures, checkmate crown-flutter timelines, and the 21 released cards. Bases come before their skins (register() resolves each one as it comes). */
+export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS, ...PAPER_KING_POWERS, ...PAPER_CHECKMATE_TIMELINES, ...PAPER_CARD_TIMELINES];
 
 /** Cut outlines this runner adds to paper-life's named cuts (about 1 across, centred). A bits track's `cut` may name
  *  either set. */
@@ -113,6 +137,8 @@ export const PAPER_CUTS: Readonly<Record<string, readonly (readonly [number, num
   shard: [[0, -0.5], [0.14, -0.3], [0.14, 0.3], [0, 0.5], [-0.14, 0.3], [-0.14, -0.3]],
   // a feather: a curved vane on a spine
   feather: [[0, -0.5], [0.12, -0.3], [0.2, 0], [0.16, 0.28], [0.04, 0.5], [-0.08, 0.3], [-0.14, 0], [-0.1, -0.28], [-0.02, -0.44]],
+  // a 3-point die-cut paper crown
+  crown: [[-0.46, -0.32], [0.46, -0.32], [0.5, 0.28], [0.24, 0.02], [0, 0.38], [-0.24, 0.02], [-0.5, 0.28]],
 };
 
 // ---- pure timeline resolution -------------------------------------------------------------------------------------
@@ -589,7 +615,7 @@ export class PaperVfx {
   private recoiling = false;
   private time = 0;
   private disposed = false;
-  readonly reducedMotion: boolean;
+  reducedMotion: boolean;
 
   constructor(readonly host: PaperSceneHost, opts: PaperVfxOptions = {}) {
     this.reducedMotion = opts.reducedMotion ?? host.reducedMotion;
@@ -611,6 +637,17 @@ export class PaperVfx {
       },
       puffTexture: () => (this.puffTex ??= makePuffTexture()),
     };
+  }
+
+  /** Update reduced-motion filtering at runtime and stop active recoil if enabled. */
+  setReducedMotion(on: boolean): void {
+    if (this.reducedMotion === on) return;
+    this.reducedMotion = on;
+    this.resolved.clear();
+    if (on) {
+      this.kickX.reset(); this.kickZ.reset(); this.recoiling = false;
+      this.host.setBoardRecoil(0, 0);
+    }
   }
 
   /** Register (or replace) a timeline spec; returns it resolved. Throws if its extends chain is broken. */

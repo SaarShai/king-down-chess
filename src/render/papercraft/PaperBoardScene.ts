@@ -113,8 +113,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private liftedSquare: number | null = null;
   private skin: THREE.Texture | null = null;
   private skinToken = 0;
-  private readonly recoilX = new Spring({ hz: 6, zeta: 0.35 });
-  private readonly recoilZ = new Spring({ hz: 6, zeta: 0.35 });
+  private readonly recoilOffset = new THREE.Vector3();
   private flipAnim: { t: number; dur: number } | null = null;
   private arriveAnim: { t: number; dur: number; delays: Float32Array; resolve: () => void } | null = null;
   private readonly pieces = new Set<ScenePiece>();
@@ -205,11 +204,18 @@ export class PaperBoardScene implements PaperSceneHost {
     this.requestRender();
   }
 
-  /** A small knock that shakes the board and springs back (peak about dx, dz world units). */
+  /** Set the planar board recoil offset (world units); the VFX spring drives and settles it back to 0. */
   setBoardRecoil(dx: number, dz: number): void {
-    if (this._reducedMotion) return;
-    const w = 2 * Math.PI * this.recoilX.hz;
-    this.recoilX.v += dx * w; this.recoilZ.v += dz * w;
+    if (this._reducedMotion) {
+      if (this.recoilOffset.x !== 0 || this.recoilOffset.z !== 0) {
+        this.recoilOffset.set(0, 0, 0);
+        this.boardGroup.position.set(0, 0, 0);
+        this.requestRender();
+      }
+      return;
+    }
+    this.recoilOffset.set(dx, 0, dz);
+    this.boardGroup.position.copy(this.recoilOffset);
     this.requestRender();
   }
 
@@ -291,7 +297,9 @@ export class PaperBoardScene implements PaperSceneHost {
   setReducedMotion(on: boolean): void {
     this._reducedMotion = on;
     if (on) {
-      for (const s of [...this.tileLift.values(), this.recoilX, this.recoilZ]) { s.x = s.target; s.v = 0; }
+      for (const s of this.tileLift.values()) { s.x = s.target; s.v = 0; }
+      this.recoilOffset.set(0, 0, 0);
+      this.boardGroup.position.set(0, 0, 0);
       if (this.flipAnim) { this.flipAnim = null; this.boardGroup.rotation.y = 0; }
       if (this.arriveAnim) this.arriveAnim.t = Infinity;
     }
@@ -408,9 +416,6 @@ export class PaperBoardScene implements PaperSceneHost {
       else if (s.target === 0) this.tileLift.delete(sq);
       this.tiles[sq].position.y = -TILE_THICKNESS / 2 + s.x + this.arriveOffset(sq);
     }
-    this.recoilX.step(dt); this.recoilZ.step(dt);
-    if (!settled(this.recoilX) || !settled(this.recoilZ)) moving = true;
-    this.boardGroup.position.set(this.recoilX.x, 0, this.recoilZ.x);
     if (this.flipAnim) {
       const f = this.flipAnim; f.t += dt;
       const u = Math.min(1, f.t / f.dur);

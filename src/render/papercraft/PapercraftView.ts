@@ -32,7 +32,7 @@ import { PaperStates } from './PaperStates';
 import { PaperPicker } from './PaperPicker';
 import { PaperVfx, type PaperTimelineSpec } from './vfx/PaperVfx';
 import { resolveActionVfxId } from './vfx/paper-cards';
-import { PIECE_CHOREOGRAPHY, TIMING, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
@@ -162,7 +162,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   scene.canvas.style.pointerEvents = 'auto';
   scene.canvas.classList.add('kd-paper-board');
   const marks = new PaperMarks(scene), states = new PaperStates(scene), picker = new PaperPicker(scene);
-  const vfx = new PaperVfx(scene, { reducedMotion: false, timelines: [PROMOTE_STAR] });
+  const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
   const offStates = scene.registerTick(dt => states.step(dt));
   const offVfx = scene.registerTick(dt => vfx.update(dt));
   const cache = sharedSpriteCache(scene.renderer);
@@ -174,6 +174,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let busy = false, skipped = false, generation = 0, disposed = false, symbols: ((piece: number) => HTMLImageElement) | undefined;
   let plain: PlainMarks | null = null, lit: Highlights = {};
   let selection: [number | null, number[], number[]] = [null, [], []], shownSelection = '';
+  let hoveredSquare: number | null = null;
+  let movableCache: { pos: Position | null; squares: Set<number> } = { pos: null, squares: new Set() };
+  const HOVER_LIFT = TILE_SIZE * 0.045;
   const cards = new Map<number, Card>();
   const dying = new Set<AnimatedPaperPiece>();
   const skips = new Set<() => void>();
@@ -226,7 +229,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!symbol) void loadBanks(character, army);
     return { piece, character, army, symbol };
   }
-  function dropCard(card: Card) { scene.removePiece(card.piece); card.piece.dispose(); }
+  function dropCard(card: Card) { if (idling === card) idling = null; scene.removePiece(card.piece); card.piece.dispose(); }
   // Where each card's foot is now (board x, z): a glide starts there, not at its square (a strike stops short).
   let where = new WeakMap<AnimatedPaperPiece, { x: number; z: number }>();
   function setPos(piece: AnimatedPaperPiece, x: number, y: number, z: number) { where.set(piece, { x, z }); piece.setWorldPos(x, y, z); }
@@ -249,9 +252,37 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     for (let sq = 0; sq < 64; sq++) if (board[sq] && !cards.has(sq)) cards.set(sq, makeCard(sq, board[sq], rise));
     drawMarks();
   }
-  function rebuild() { for (const card of cards.values()) dropCard(card); cards.clear(); syncPieces(true); syncEffects(); applySelection(true); }
+  function rebuild() { setHover(null); for (const card of cards.values()) dropCard(card); cards.clear(); syncPieces(true); syncEffects(); applySelection(true); }
 
-  // ----- marks, states, selection --------------------------------------------------------------------------------
+  // ----- hover, marks, states, selection -------------------------------------------------------------------------
+  function movableSquares(): Set<number> {
+    if (!position) return new Set();
+    if (movableCache.pos === position) return movableCache.squares;
+    const set = new Set<number>();
+    try { for (const m of rules.legalMoves(position)) if (m.drop === undefined && !m.power) set.add(m.from); } catch { /* terminal or invalid position */ }
+    movableCache = { pos: position, squares: set };
+    return set;
+  }
+  function canHover(square: number | null): boolean {
+    if (square == null || busy || disposed || contextLost || scene.isPhone || !position) return false;
+    if (selection[0] != null) return square !== selection[0] && (selection[1].includes(square) || marks.markedSquares.has(square));
+    return marks.markedSquares.has(square) || movableSquares().has(square);
+  }
+  function setHover(square: number | null): void {
+    const next = canHover(square) ? square : null;
+    if (next === hoveredSquare) return;
+    if (hoveredSquare != null && hoveredSquare !== selection[0]) cards.get(hoveredSquare)?.piece.setLift(0);
+    hoveredSquare = next;
+    marks.setHover(next);
+    if (next != null && !reduced && pace !== 'off' && selection[0] == null && movableSquares().has(next)) {
+      cards.get(next)?.piece.setLift(HOVER_LIFT);
+    }
+    scene.canvas.style.cursor = next != null ? 'pointer' : '';
+  }
+  function shudderPiece(square: number): void {
+    if (disposed || busy || reduced || pace === 'off') return;
+    cards.get(square)?.piece.triggerRefusalShudder();
+  }
   function drawMarks() { marks.setMarks(Object.keys(lit).length ? mergeMarks(plain, lit) : plain); }
   function syncEffects(animate = true) {
     if (!position) return;
@@ -273,6 +304,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (busy || (!force && k === shownSelection)) return;
     shownSelection = k;
     const [square, targets, captures] = selection;
+    if (hoveredSquare != null && (hoveredSquare === square || !canHover(hoveredSquare))) setHover(null);
     scene.setTileLift(square);
     if (idling && idling !== cards.get(square ?? -1)) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
     const card = square == null ? undefined : cards.get(square);
@@ -293,11 +325,21 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   // ----- input ---------------------------------------------------------------------------------------------------
+  const pickContext = () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, pins: marks.pins });
   picker.listen(hit => {
-    if (hit.square == null) return;
+    if (hit.square == null || hit.square < 0 || hit.square >= 64) return;
     if (options.liveInput && busy) finish();
-    if (!busy) onSquare(hit.square);
-  }, () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, pins: marks.pins }), scene.canvas);
+    if (!busy) {
+      const prevSel = selection[0], wasTarget = selection[1].includes(hit.square) || marks.markedSquares.has(hit.square);
+      onSquare(hit.square);
+      if (!busy && cards.has(hit.square) && hit.square !== prevSel && !wasTarget && selection[0] !== hit.square) {
+        const errored = !!element.parentElement?.querySelector(`.play-square[data-square="${hit.square}"].square-error`);
+        const enemyTap = prevSel == null && selection[0] == null && !!position && colorOf(cards.get(hit.square)!.piece.pieceCode) !== position.turn && rules.status(position) === 'playing';
+        if (errored || enemyTap) shudderPiece(hit.square);
+      }
+    }
+  }, pickContext, scene.canvas);
+  picker.listenHover(hit => setHover(hit.square), pickContext, scene.canvas);
 
   // ----- playback ------------------------------------------------------------------------------------------------
   const motionOn = () => pace !== 'off' && !symbols && !page.hidden && !contextLost;   // no frames: show the position at once
@@ -506,19 +548,26 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await Promise.all(others.map(p => wait(p, 1800)));
   }
 
-  /** The defeated king bows, then falls flat (planCheckmateBow: its design's bow, fall time and side tilt). */
-  async function layKing(square: number, animated: boolean): Promise<void> {
+  /** The defeated king bows, then falls flat (planCheckmateBow: its design's bow, fall time and side tilt) with crown-paper flutter VFX. */
+  async function layKing(square: number, animated: boolean, own: number): Promise<void> {
+    const live = () => own === generation && !skipped && !disposed;
     const card = cards.get(square);
-    if (!card) return;
-    const bow = planCheckmateBow(kingDesignOf(rules, colorOf(card.piece.pieceCode) as Color));
+    if (!card || !live()) return;
+    const design = kingDesignOf(rules, colorOf(card.piece.pieceCode) as Color);
+    const bow = planCheckmateBow(design);
     if (!animated) { card.piece.setLean(bow.fallAngle, bow.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(reduced); return; }
+    const crownPos = card.piece.root.getWorldPosition(new Vector3());
+    crownPos.y += card.piece.height * 0.82;
+    const handle = vfx.play(checkmateVfxId(design), { toSquare: square, victim: card.piece, anchors: { impact: crownPos } });
     card.piece.setLean(bow.bowAngle, 0);
     await wait(bow.bowMs * factor());
+    if (!live()) { handle.cancel(); return; }
     card.piece.setLean(bow.fallAngle, bow.roll);
     await wait(bow.fallMs * factor());
   }
 
   function finish() {
+    setHover(null);
     stopCues(); skipped = true;
     for (const end of [...skips]) end();
     skips.clear();
@@ -532,14 +581,18 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     async ready() {
       const urls = [...cards.values()].map(c => c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
       await wait(Promise.allSettled(urls.map(u => cache.load(u))), 5000);
+      if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
       scene.requestRender();
-      for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed; i++) await frame();
+      for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
+      if (contextLost || (!disposed && scene.stats.draws === 0)) throw new Error('Papercraft board failed to draw its first frame.');
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      setHover(null);
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear();
       generation++; busy = false; effects.clear();
       position = structuredClone(next); rules = context;
+      movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
@@ -548,13 +601,14 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
+      setHover(null);
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
           if (action.kind === 'check') { lit = { check: action.square }; drawMarks(); snd.check(); }
-          else await layKing(action.square, motionOn() && !reduced);
+          else await layKing(action.square, motionOn() && !reduced, own);
         } else {
           const silent = action.power === 'freeze';
           const sound = moveSound(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, silent);
@@ -570,7 +624,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           }
         }
         const durationMs = performance.now() - start;
-        await frame();
+        if (!page.hidden && !contextLost) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([frame(), new Promise<void>(r => { timer = setTimeout(r, 100); })]);
+          clearTimeout(timer);
+        }
         return { durationMs, blockedMs: performance.now() - start, skipped: skipped || own !== generation };
       } finally { if (own === generation) { busy = false; applySelection(true); } }
     },
@@ -585,7 +643,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       pace = speed;
       const next = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
       if (pace === 'off') stopCues();
-      if (next !== reduced) { reduced = next; scene.setReducedMotion(reduced); }
+      if (next !== reduced) { reduced = next; scene.setReducedMotion(reduced); vfx.setReducedMotion(reduced); syncEffects(false); }
+      if ((reduced || pace === 'off') && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
+      if ((reduced || pace === 'off') && hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
       syncFoley();
     },
     skip() { finish(); },
@@ -607,8 +667,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     highlight(h) { lit = h ?? {}; drawMarks(); },
     mark(m) { if (options.plainMarks) { plain = m; drawMarks(); } },
     select(square, targets = [], captures = []) {
-      if (square != null && square !== selection[0] && cards.has(square)) foley.select();
+      const isNew = square != null && square !== selection[0];
+      const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
+      const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
+      if (isNew && cards.has(square!)) foley.select();
       selection = [square, targets, captures]; applySelection();
+      if (immovableTap) shudderPiece(square!);
     },
     arrive(delays, ms = 900) {
       if (!delays.size) { scene.setReducedMotion(true); void scene.arrive(null, 1); scene.setReducedMotion(reduced); return; }
@@ -617,6 +681,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     dispose() {
       if (disposed) return;
+      setHover(null);
       disposed = true; generation++; busy = false;
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer);
       page.removeEventListener('visibilitychange', hideMovement);
@@ -625,22 +690,25 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       for (const p of dying) p.dispose();
       dying.clear(); cards.clear();
       scene.dispose(); runtime.dispose();
+      if (cache.renderer === scene.renderer) cache.renderer = null;
       delete element.dataset.engine;
       element.replaceChildren();
       if ((globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard === debug) delete (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard;
     },
     flip(black) {
       if (black === scene.flipped) return;
+      setHover(null);
       const smooth = scene.stats.draws > 0 && !reduced && pace !== 'off';   // the first flip, before any frame, is instant
       scene.flip(black, smooth);
       if (smooth) foley.flip();
       where = new WeakMap();
+      syncEffects(false);
       drawMarks();
     },
   };
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {
-    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx,
+    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board,
     /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
     screenOf(square: number, up = 0) {
       const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);

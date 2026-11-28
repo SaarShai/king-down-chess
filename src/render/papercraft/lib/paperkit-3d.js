@@ -964,7 +964,9 @@ export function enableSoftShadows(light, { softness = 0.26, maxPenumbra = 1.2, m
   const width = cam.right - cam.left, range = cam.far - cam.near;
   const f = (v) => v.toFixed(6);
   const fn = /* glsl */`
+#if !defined( SHADOWMAP_TYPE_PCF ) && !defined( SHADOWMAP_TYPE_PCF_SOFT ) && !defined( SHADOWMAP_TYPE_VSM )
 #define PAPERCRAFT_PCSS
+#endif
 #define OR_SEARCH_UV ${f(maxPenumbra / width)}
 #define OR_PENUMBRA ${f((range * softness) / width)}
 #define OR_MIN_UV ${f(minPenumbra / width)}

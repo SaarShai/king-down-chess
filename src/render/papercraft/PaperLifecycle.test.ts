@@ -401,6 +401,30 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     expect(scene.tick()).toBe(false);
     expect([scene.pieces.size, vi.getTimerCount(), page.listenerCount]).toEqual([0, 0, 0]);
   });
+
+  it('plays refusal shudder on immovable piece selection and checkmate crown-flutter on king fall, then settles to zero ticks', async () => {
+    const { board, scene } = mount(vi.fn(), { armourSounds: false });
+    const pos = positionAfter(0);
+    board.setPosition(pos, rules);
+    // a1 rook (square 0) has no legal moves at start: selecting it triggers the 180 ms horizontal shudder
+    const rook = [...scene.pieces].find(p => p.square === 0)!;
+    const x0 = rook.root.position.x;
+    board.select(0, [], []);
+    scene.tick(0.03);
+    expect(Math.abs(rook.root.position.x - x0)).toBeGreaterThan(1e-3);
+    await settle(scene);
+    expect(rook.root.position.x).toBeCloseTo(x0, 6);
+    expect(scene.tick()).toBe(false);
+
+    // checkmate king fall plays bow + crown-flutter VFX and settles cleanly
+    const kingSq = squaresOf(pos, 1).find(s => (pos.board[s] & 15) === 6)!;
+    const fall = board.play({ kind: 'fall', square: kingSq });
+    for (let i = 0; i < 90; i++) { scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(33); }
+    await fall;
+    await settle(scene);
+    expect(scene.tick()).toBe(false);
+    board.dispose();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

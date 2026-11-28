@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { DeviceProfile, PaperPieceHandle, PaperSceneHost } from '../types';
 import {
-  DEFAULT_PAPER_TIMELINES, EVENT_GRACE_MS, PaperVfx, filterReducedMotion, resolvePaperTimeline, timelineDurationMs, timelineLeadMs,
+  DEFAULT_PAPER_TIMELINES, EVENT_GRACE_MS, PAPER_CHECKMATE_TIMELINES, PAPER_CUTS, PaperVfx, filterReducedMotion, resolvePaperTimeline, timelineDurationMs, timelineLeadMs,
   type PaperPrimitive, type PaperPrimitiveBuilder, type PaperTimelineSpec, type PaperTrackType,
 } from './PaperVfx';
 import paperShot from './paper-shot';
@@ -245,5 +245,19 @@ describe('lifecycle', () => {
     expect(host.setBoardRecoil).toHaveBeenLastCalledWith(0, 0);
     expect(() => vfx.play('paper-shot', {})).toThrow(/disposed/);
     expect(vfx.update(1 / 60)).toBe(false);
+  });
+
+  it('ships crown cut and checkmate crown-flutter timelines that settle cleanly', () => {
+    expect(PAPER_CUTS.crown.length).toBeGreaterThanOrEqual(6);
+    const vfx = new PaperVfx(mockHost(), { primitives: stubs().primitives });
+    for (const tl of PAPER_CHECKMATE_TIMELINES) {
+      vfx.play(tl.id, { toSquare: 60 });
+      runUntilRest(vfx);
+    }
+    expect(vfx.active).toBe(false);
+    vfx.setReducedMotion(true);
+    const spirit = vfx.timeline('checkmate-spirit');
+    expect(spirit.tracks.some(t => t.type === 'recoil')).toBe(false);
+    vfx.dispose();
   });
 });

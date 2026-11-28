@@ -384,6 +384,14 @@ const CROWN: Record<string, readonly string[]> = {
   stratus: ['#f4f8fb', '#a9c7de', '#e6b24c'],
 };
 
+export const CHECKMATE_DESIGNS = ['spirit', 'shadow', 'frost', 'flame', 'mud', 'stratus'] as const;
+
+/** The PaperVfx timeline id for a checkmate bow and crown flutter. */
+export function checkmateVfxId(kingDesign: string): string {
+  const d = kingDesign.toLowerCase();
+  return (CHECKMATE_DESIGNS as readonly string[]).includes(d) ? `checkmate-${d}` : 'checkmate-default';
+}
+
 /** The defeated king's bow and fall, by its design (spirit, shadow, frost, flame, mud, stratus). */
 export function planCheckmateBow(kingDesign: string): CheckmateBow {
   const design = kingDesign.toLowerCase();

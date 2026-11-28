@@ -90,6 +90,7 @@ img { display: block; }
 .play-board-host[data-engine=papercraft] { left: 0; width: var(--board); top: calc(var(--board) * -64 / 896); height: calc(var(--board) * 960 / 896); clip-path: none; }
 .play-board-host[data-engine=papercraft] canvas { -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 6%, #000 94%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 6%, #000 94%, transparent); mask-composite: intersect; }
 .play-board-host[data-engine=papercraft] + .play-grid .play-square.square-error { animation: none; outline: 0; }   /* the flat grid does not match the 3D squares; the refusal text still shows */
+.play-board-host[data-engine=papercraft] + .play-grid .play-square:focus-visible { outline: 0; }
 .play-game .play-board-host[data-engine=papercraft] + .play-grid [data-file]::after, .play-game .play-board-host[data-engine=papercraft] + .play-grid [data-rank]::before { display: none; }
 .play-grid { position: absolute; inset: 0; width: 100%; height: 100%; }
 .play-grid { display: grid; grid-template-columns: repeat(8,1fr); grid-template-rows: repeat(8,1fr); touch-action: none; }

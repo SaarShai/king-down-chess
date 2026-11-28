@@ -137,4 +137,31 @@ describe('PaperPicker', () => {
     picker.dispose();
     expect(listeners.size).toBe(0);
   });
+
+  it('tracks desktop hover, ignores touch and phone viewports, and skips dying pieces', () => {
+    const { host: h, camera, pieces } = host(false, [['e2', TILE_SIZE], ['e4', TILE_SIZE]]), picker = new PaperPicker(h);
+    const e4 = pieces.get(sq('e4'))!;
+    e4.square = -1;   // dying/falling card must not be picked
+    const [ex, ey] = cardNdc(camera, e4, 0.5);
+    expect(picker.pickNdc(ex, ey).square).not.toBe(-1);
+
+    const rect = { left: 0, top: 0, width: 960, height: 1020 };
+    const listeners = new Map<string, EventListener>();
+    const el = { addEventListener: (t: string, f: EventListener) => listeners.set(t, f), removeEventListener: (t: string) => listeners.delete(t), getBoundingClientRect: () => rect } as unknown as HTMLElement;
+    const hovered: (number | null)[] = [];
+    picker.listenHover(hit => hovered.push(hit.square), () => ({ selected: null }), el);
+    const [nx, ny] = cardNdc(camera, pieces.get(sq('e2'))!, 0.5);
+    const cx = (nx + 1) / 2 * rect.width, cy = (1 - ny) / 2 * rect.height;
+    listeners.get('pointermove')!({ clientX: cx, clientY: cy, pointerType: 'touch' } as unknown as Event);
+    expect(hovered).toEqual([]);
+    listeners.get('pointermove')!({ clientX: cx, clientY: cy, pointerType: 'mouse' } as unknown as Event);
+    expect(hovered).toEqual([sq('e2')]);
+    listeners.get('pointerleave')!({} as Event);
+    expect(hovered).toEqual([sq('e2'), null]);
+    (h as { isPhone: boolean }).isPhone = true;
+    listeners.get('pointermove')!({ clientX: cx, clientY: cy, pointerType: 'mouse' } as unknown as Event);
+    expect(hovered).toEqual([sq('e2'), null]);
+    picker.dispose();
+    expect(listeners.size).toBe(0);
+  });
 });

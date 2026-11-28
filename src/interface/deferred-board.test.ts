@@ -60,4 +60,20 @@ describe('deferBoard', () => {
     expect(typeof board.showEffect('frozen', 12, 1)).toBe('boolean');
     expect(() => board.showEffect('frozen', 30, 1)).toThrow(/piece/);
   });
+
+  it('awaits fallback when play() races a failing ready(), calls ready() once, and keeps prior rules across setPosition(next)', async () => {
+    const log: string[] = [];
+    const paperReady = vi.fn(async () => { throw new Error('no first frame'); });
+    const paper: Board = { ...fake(log, 'paper'), ready: paperReady };
+    const painted = fake(log, 'painted');
+    const board = deferBoard(async () => paper, () => painted);
+    const rules = new GameRules();
+    board.setPosition(startPosition(), rules);
+    board.setPosition(startPosition());
+    await board.play({ from: 12, to: 28, captures: [] });
+    expect(paper.play).not.toHaveBeenCalled();
+    expect(painted.play).toHaveBeenCalledOnce();
+    expect(paperReady).toHaveBeenCalledTimes(1);
+    expect(log.some(x => x.startsWith('painted.setPosition'))).toBe(true);
+  });
 });

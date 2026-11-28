@@ -57,6 +57,7 @@ export interface PaperPieceHandle {
   setLean(rx: number, rz?: number): void;
   setWorldPos(x: number, y: number, z: number): void;
   triggerTremble(active: boolean): void;
+  triggerRefusalShudder?(): void;
   triggerHitFallFoldSlide(dirX: number, dirZ: number, onLand?: () => void): Promise<void>;
   dispose(): void;
 }
