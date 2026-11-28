@@ -1,0 +1,548 @@
+// The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
+// light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
+import * as THREE from 'three';
+import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperTextureSet } from './lib/paperkit-3d.js';
+import { Spring } from './lib/paper-motion.js';
+import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
+import { sharedSpriteCache, type SpriteTextureCache } from './AnimatedPaperPiece';
+import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
+
+interface KitSpring { x: number; v: number; target: number; hz: number; step(dt: number): number; set(t: number): void; reset(x?: number): KitSpring }
+const makeSpring = (o: { value?: number; hz: number; zeta: number }): KitSpring => new (Spring as unknown as new (o: object) => KitSpring)(o);
+const settled = (s: KitSpring): boolean => {
+  if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
+  return false;
+};
+const smoother = (u: number): number => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
+
+/** Spike D's 4-unit square scaled to TILE_SIZE. */
+const S = TILE_SIZE / 4;
+export const TILE_FACE = TILE_SIZE * 0.96;          // the grout gap between tiles
+export const TILE_THICKNESS = 0.16 * S;
+export const MAX_TILE_LIFT = 0.35;                  // ~3.5 mm at 1 unit = 1 cm
+const MAT_SIZE = BOARD_SIZE + 2 * S, GROUT_SIZE = BOARD_SIZE + 1 * S;
+const LIGHT_TILES = ['#d2c9ad', '#cfc6a9', '#d5ccb1'], DARK_TILES = ['#8a8980', '#86857b', '#8e8d84'];
+
+/** A piece the scene can rise and tick (AnimatedPaperPiece). */
+interface ScenePiece extends PaperPieceHandle {
+  update?(dt: number): boolean;
+  rise?(delay: number): void;
+  setReducedMotion?(on: boolean): void;
+}
+
+export type Tick = (dt: number) => boolean | void;
+
+export interface PaperBoardSceneOptions {
+  /** A canvas to draw in; otherwise the scene makes one and appends it to container. */
+  canvas?: HTMLCanvasElement;
+  /** Sized by a ResizeObserver when given. */
+  container?: HTMLElement;
+  profile?: DeviceProfile;
+  reducedMotion?: boolean;
+  flipped?: boolean;
+  /** Tile cardstock texture; the stone-paper print is used when absent. */
+  skinUrl?: string | null;
+  onContextLost?: () => void;
+  onContextRestored?: () => void;
+}
+
+/** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
+const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(56), target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
+const LENS = {
+  focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 1.0, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
+  falloff: 0.035, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,
+  ao: 1.0, aoRadius: 1.5 * S, aoBias: 0.08, aoTint: '#6b5238', shadowTint: '#3a2a18', shadowLift: 0.02, edgeLine: 0.25, edgeLineColor: '#c8b8a2',
+};
+
+export class PaperBoardScene implements PaperSceneHost {
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly paper: PaperTextureSet;
+  readonly boardGroup = new THREE.Group();
+  readonly boardPlane: THREE.Mesh;
+  readonly profile: DeviceProfile;
+  readonly canvas: HTMLCanvasElement;
+  /** Draws and loop frames since creation (diagnostics: 0 draws at rest). */
+  readonly stats = { draws: 0, frames: 0 };
+  onContextLost?: () => void;
+  onContextRestored?: () => void;
+
+  private _flipped: boolean;
+  private _reducedMotion: boolean;
+  private _isPhone = false;
+  private readonly ownsCanvas: boolean;
+  private readonly lights: { key: THREE.DirectionalLight; fill: THREE.DirectionalLight; sky: THREE.HemisphereLight };
+  private readonly post: PaperPost | null;
+  private readonly tiles: THREE.Mesh[] = [];          // by square (a1 = 0)
+  private readonly tileMats: THREE.MeshLambertMaterial[] = [];
+  private readonly tileMaps: THREE.Texture[] = [];
+  private readonly tileLift = new Map<number, KitSpring>();
+  private liftedSquare: number | null = null;
+  private skin: THREE.Texture | null = null;
+  private skinToken = 0;
+  private readonly recoilX = makeSpring({ hz: 6, zeta: 0.35 });
+  private readonly recoilZ = makeSpring({ hz: 6, zeta: 0.35 });
+  private flipAnim: { t: number; dur: number } | null = null;
+  private arriveAnim: { t: number; dur: number; delays: Float32Array; resolve: () => void } | null = null;
+  private readonly pieces = new Set<ScenePiece>();
+  private readonly pieceTicks = new Map<ScenePiece, () => void>();
+  private readonly ticks = new Set<Tick>();
+  private readonly resizeObserver: ResizeObserver | null = null;
+  private raf = 0;
+  private last = 0;
+  private dirty = true;
+  private lost = false;
+  private disposed = false;
+  private width = 1;
+  private height = 1;
+
+  constructor(o: PaperBoardSceneOptions = {}) {
+    this.profile = o.profile ?? detectDeviceProfile();
+    this._reducedMotion = o.reducedMotion ?? false;
+    this._flipped = o.flipped ?? false;
+    this.onContextLost = o.onContextLost; this.onContextRestored = o.onContextRestored;
+    this.ownsCanvas = !o.canvas;
+    this.canvas = o.canvas ?? document.createElement('canvas');
+    if (this.ownsCanvas) { this.canvas.style.display = 'block'; this.canvas.style.touchAction = 'none'; o.container?.appendChild(this.canvas); }
+
+    const p = this.profile;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !p.lensPost, powerPreference: 'high-performance', alpha: false });
+    this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, p.maxDpr));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = p.shadows !== 'contact' && p.shadowMapSize > 0;
+    this.renderer.shadowMap.type = p.shadows === 'pcf' ? THREE.PCFShadowMap : THREE.BasicShadowMap;   // the PCSS patch reads raw depth
+    this.renderer.shadowMap.autoUpdate = true;
+
+    this.scene.background = new THREE.Color(PAPER_BG);
+    this.camera = new THREE.PerspectiveCamera(VIEW.fov, 1, 5, 400);
+    this.paper = paperTextures(this.renderer, { color: '#f8f4ea', seed: 4, unitsPerTile: 5 * S, fibres: 1.1, mottle: 0.05, normalStrength: 2.5 });
+
+    const lights = paperLights(this.scene, {
+      key: '#fff3e2', keyIntensity: 3.0, keyDir: [-0.8, 1.1, 0.6], fill: '#f4efe8', fillIntensity: 1.0, fillDir: [0.4, 0.55, 1.0],
+      sky: '#fdfaf4', ground: '#e2dccf', skyIntensity: 0.45, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: 80 * S,
+    });
+    this.lights = lights as typeof this.lights;
+    PAPER_LIGHT.leak.value.set('#6e5540');
+    this.lights.key.castShadow = this.renderer.shadowMap.enabled;
+    if (p.shadows === 'pcss' && this.renderer.shadowMap.enabled) {
+      enableSoftShadows(this.lights.key, { softness: 0.05, maxPenumbra: 0.8 * S, blockerSamples: p.pcssBlockerSamples, filterSamples: p.pcssFilterSamples });
+    } else if (p.shadows === 'pcf') {
+      this.lights.key.shadow.radius = 2.5;
+    }
+    this.post = p.lensPost ? new PaperPost(this.renderer, this.scene, this.camera, LENS) : null;
+
+    this.scene.add(this.boardGroup);
+    this.buildPage();
+    this.buildBoard();
+    this.boardPlane = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_SIZE * 1.6, BOARD_SIZE * 1.6), new THREE.MeshBasicMaterial({ visible: false }));
+    this.boardPlane.rotation.x = -Math.PI / 2; this.boardPlane.position.y = BOARD_Y; this.boardPlane.name = 'kd-board-plane';
+    this.scene.add(this.boardPlane);
+    if (o.skinUrl) this.setSkin(o.skinUrl);
+
+    this.canvas.addEventListener('webglcontextlost', this.handleLost, false);
+    this.canvas.addEventListener('webglcontextrestored', this.handleRestored, false);
+    if (o.container && typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => { const r = entries[0]?.contentRect; if (r) this.resize(r.width, r.height); });
+      this.resizeObserver.observe(o.container);
+    }
+    const w = o.container?.clientWidth || this.canvas.clientWidth || globalThis.innerWidth || 960;
+    const h = o.container?.clientHeight || this.canvas.clientHeight || globalThis.innerHeight || 1020;
+    this.resize(w, h);
+  }
+
+  // ----- PaperSceneHost --------------------------------------------------------------------------------------------
+  get flipped(): boolean { return this._flipped; }
+  get reducedMotion(): boolean { return this._reducedMotion; }
+  get isPhone(): boolean { return this._isPhone; }
+
+  /** Lift one tile (null drops it) on a spring, up to MAX_TILE_LIFT. A new square drops the one lifted before. */
+  setTileLift(square: number | null, worldUnits = MAX_TILE_LIFT): void {
+    const lift = Math.min(MAX_TILE_LIFT * 1.5, Math.max(0, worldUnits));
+    if (this.liftedSquare !== null && this.liftedSquare !== square) this.liftSpring(this.liftedSquare).set(0);
+    this.liftedSquare = square;
+    if (square !== null) this.liftSpring(square).set(lift);
+    if (this._reducedMotion) for (const s of this.tileLift.values()) { s.x = s.target; s.v = 0; }
+    this.requestRender();
+  }
+
+  /** A small knock that shakes the board and springs back (peak about dx, dz world units). */
+  setBoardRecoil(dx: number, dz: number): void {
+    if (this._reducedMotion) return;
+    const w = 2 * Math.PI * this.recoilX.hz;
+    this.recoilX.v += dx * w; this.recoilZ.v += dz * w;
+    this.requestRender();
+  }
+
+  /** Draw once on the next animation frame (and keep ticking while anything is active). */
+  requestRender(): void {
+    this.dirty = true;
+    this.schedule();
+  }
+
+  getPiece(square: number): PaperPieceHandle | undefined {
+    for (const p of this.pieces) if (p.square === square) return p;
+    return undefined;
+  }
+  allPieces(): Iterable<PaperPieceHandle> { return this.pieces.values(); }
+
+  // ----- pieces and ticks ------------------------------------------------------------------------------------------
+  /** The options an AnimatedPaperPiece on this board needs: new AnimatedPaperPiece({ ...scene.pieceOptions(), square, pieceCode, bank }). */
+  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean } {
+    return { paper: this.paper, cache: sharedSpriteCache(this.renderer), requestRender: () => this.requestRender(), reducedMotion: this._reducedMotion, contactShadow: !this.renderer.shadowMap.enabled };
+  }
+
+  /** Put a piece on the board (its root joins boardGroup; its update() runs every loop frame). */
+  addPiece(piece: PaperPieceHandle, place = true): void {
+    const p = piece as ScenePiece;
+    if (this.pieces.has(p)) return;
+    this.pieces.add(p);
+    this.boardGroup.add(p.root);
+    p.setReducedMotion?.(this._reducedMotion);
+    if (place) { const { x, z } = squareToWorld(p.square, this._flipped); p.setWorldPos(x, BOARD_Y, z); }
+    if (p.update) this.pieceTicks.set(p, this.registerTick((dt) => p.update!(dt)));
+    this.requestRender();
+  }
+  /** Take a piece off (does not dispose it). */
+  removePiece(piece: PaperPieceHandle): void {
+    const p = piece as ScenePiece;
+    if (!this.pieces.delete(p)) return;
+    this.pieceTicks.get(p)?.(); this.pieceTicks.delete(p);
+    p.root.removeFromParent();
+    this.requestRender();
+  }
+
+  /** Run fn(dt) every loop frame. While it returns true the loop keeps running; call requestRender() to draw. */
+  registerTick(fn: Tick): () => void {
+    this.ticks.add(fn);
+    this.requestRender();
+    return () => { this.ticks.delete(fn); };
+  }
+
+  // ----- board state -----------------------------------------------------------------------------------------------
+  /** Black at the bottom when black is true. Smooth: the board turns half a circle; instant under reduced motion. */
+  flip(black: boolean, smooth = true): void {
+    if (black === this._flipped) return;
+    this._flipped = black;
+    this.layoutTiles();
+    for (const p of this.pieces) { const { x, z } = squareToWorld(p.square, black); p.setWorldPos(x, BOARD_Y, z); }
+    if (smooth && !this._reducedMotion) {
+      this.boardGroup.rotation.y = Math.PI;                       // the new layout, turned to look like the old one
+      this.flipAnim = { t: 0, dur: 0.75 };
+    } else {
+      this.boardGroup.rotation.y = 0; this.flipAnim = null;
+    }
+    this.requestRender();
+  }
+
+  /** Swap the tile cardstock texture (null: back to the stone-paper print). Geometry stays. */
+  setSkin(url: string | null): Promise<void> {
+    const token = ++this.skinToken;
+    if (!url) { this.applySkin(null); return Promise.resolve(); }
+    return new THREE.TextureLoader().loadAsync(url).then((tex) => {
+      if (token !== this.skinToken || this.disposed) { tex.dispose(); return; }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      this.applySkin(tex);
+    });
+  }
+
+  setReducedMotion(on: boolean): void {
+    this._reducedMotion = on;
+    if (on) {
+      for (const s of [...this.tileLift.values(), this.recoilX, this.recoilZ]) { s.x = s.target; s.v = 0; }
+      if (this.flipAnim) { this.flipAnim = null; this.boardGroup.rotation.y = 0; }
+      if (this.arriveAnim) this.arriveAnim.t = Infinity;
+    }
+    for (const p of this.pieces) p.setReducedMotion?.(on);
+    this.requestRender();
+  }
+
+  /**
+   * The pop-up arrival: tiles rise rank by rank, then each piece stands up on its hinge. delays: seconds per square
+   * (default: a stagger from the near rank). ms: each tile's rise time. Resolves when the tiles are down.
+   */
+  arrive(delays?: ReadonlyMap<number, number> | Record<number, number> | null, ms = 900): Promise<void> {
+    const d = new Float32Array(64);
+    for (let sq = 0; sq < 64; sq++) {
+      const { row, col } = squareToWorld(sq, this._flipped);
+      const given = delays instanceof Map ? delays.get(sq) : (delays as Record<number, number> | null | undefined)?.[sq];
+      d[sq] = given ?? 0.02 + (7 - row) * 0.055 + ((col * 37 + row * 17) % 7) * 0.008;
+    }
+    this.arriveAnim?.resolve();
+    for (const p of this.pieces) p.rise?.(this._reducedMotion ? 0 : d[p.square] + (ms / 1000) * 0.5);
+    if (this._reducedMotion) { this.layoutTiles(); this.requestRender(); return Promise.resolve(); }
+    return new Promise((resolve) => {
+      this.arriveAnim = { t: 0, dur: ms / 1000, delays: d, resolve };
+      this.layoutTiles();
+      this.requestRender();
+    });
+  }
+
+  /** Fit the whole board (and the far rank's figures) in w x h CSS px, for a 960 px desktop and a 390 px phone alike. */
+  resize(w: number, h: number): void {
+    w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+    this.width = w; this.height = h;
+    this._isPhone = w <= PHONE_MAX_WIDTH;
+    this.renderer.setSize(w, h, this.ownsCanvas);
+    this.camera.aspect = w / h;
+    this.fitCamera();
+    this.post?.setSize(w, h);
+    this.requestRender();
+  }
+
+  /** The current viewport in CSS px. */
+  get size(): { width: number; height: number } { return { width: this.width, height: this.height }; }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.resizeObserver?.disconnect();
+    this.canvas.removeEventListener('webglcontextlost', this.handleLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.handleRestored);
+    this.arriveAnim?.resolve(); this.arriveAnim = null;
+    for (const p of [...this.pieces]) { this.removePiece(p); p.dispose(); }
+    this.ticks.clear();
+    const textures = new Set<THREE.Texture>([...this.tileMaps, this.paper.map, this.paper.normalMap]);
+    if (this.skin) textures.add(this.skin);
+    this.scene.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry?.dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+        mat.dispose();
+      }
+    });
+    for (const t of textures) t.dispose();
+    this.paper.dispose?.();
+    this.lights.key.shadow.map?.dispose();
+    this.post?.dispose();
+    this.renderer.renderLists.dispose();
+    this.renderer.dispose();
+    if (this.ownsCanvas) this.canvas.remove();
+  }
+
+  // ----- the loop --------------------------------------------------------------------------------------------------
+  private schedule(): void {
+    if (this.raf || this.disposed || this.lost) return;
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private readonly frame = (now: number): void => {
+    this.raf = 0;
+    if (this.disposed || this.lost) return;
+    const dt = this.last ? Math.min(0.05, Math.max(0, (now - this.last) / 1000)) : 1 / 60;
+    this.last = now;
+    this.stats.frames++;
+    let active = false;
+    for (const t of [...this.ticks]) if (t(dt)) active = true;
+    if (this.stepBoard(dt)) { active = true; this.dirty = true; }
+    if (this.dirty) this.draw();
+    if (active || this.dirty) this.raf = requestAnimationFrame(this.frame);
+    else this.last = 0;                                        // at rest: no rAF, no draws
+  };
+
+  private draw(): void {
+    this.dirty = false;
+    this.stats.draws++;
+    if (this.post) this.post.render(performance.now() / 1000);
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The board's own springs and tweens; true while any moves. */
+  private stepBoard(dt: number): boolean {
+    let moving = false;
+    for (const [sq, s] of this.tileLift) {
+      s.step(dt);
+      if (!settled(s)) moving = true;
+      else if (s.target === 0) this.tileLift.delete(sq);
+      this.tiles[sq].position.y = -TILE_THICKNESS / 2 + s.x + this.arriveOffset(sq);
+    }
+    this.recoilX.step(dt); this.recoilZ.step(dt);
+    if (!settled(this.recoilX) || !settled(this.recoilZ)) moving = true;
+    this.boardGroup.position.set(this.recoilX.x, 0, this.recoilZ.x);
+    if (this.flipAnim) {
+      const f = this.flipAnim; f.t += dt;
+      const u = Math.min(1, f.t / f.dur);
+      this.boardGroup.rotation.y = Math.PI * (1 - smoother(u));
+      if (u >= 1) { this.flipAnim = null; this.boardGroup.rotation.y = 0; } else moving = true;
+    }
+    if (this.arriveAnim) {
+      const a = this.arriveAnim; a.t += dt;
+      this.layoutTiles();
+      const end = Math.max(...a.delays) + a.dur;
+      if (a.t >= end) { this.arriveAnim = null; this.layoutTiles(); a.resolve(); } else moving = true;
+    }
+    return moving;
+  }
+
+  // ----- context loss ----------------------------------------------------------------------------------------------
+  private readonly handleLost = (e: Event): void => {
+    e.preventDefault();                                        // allow a restore
+    this.lost = true;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0; this.last = 0;
+    this.onContextLost?.();
+  };
+  private readonly handleRestored = (): void => {
+    this.lost = false;
+    // three re-creates programs and buffers itself; textures re-upload when marked
+    for (const t of [...this.tileMaps, this.paper.map, this.paper.normalMap, ...(this.skin ? [this.skin] : [])]) t.needsUpdate = true;
+    this.onContextRestored?.();
+    this.requestRender();
+  };
+
+  // ----- building --------------------------------------------------------------------------------------------------
+  private buildPage(): void {
+    const size = 600 * S;
+    const geo = new THREE.PlaneGeometry(size, size);
+    const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
+    const page = new THREE.Mesh(geo, paperMaterial({ color: '#faf6ee', map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
+    page.rotation.x = -Math.PI / 2; page.position.y = BOARD_Y - TILE_THICKNESS - 0.42 * S - 0.002; page.receiveShadow = true; page.name = 'kd-page';
+    this.scene.add(page);
+  }
+
+  private buildBoard(): void {
+    const top = BOARD_Y - TILE_THICKNESS;
+    const sheet = (size: number, thick: number, color: string, y: number, name: string): void => {
+      const geo = roundedSlab(size, thick, 0.25 * S, 0.04 * S);
+      const m = new THREE.Mesh(geo, paperMaterial({ color, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.4 }));
+      m.position.y = y; m.castShadow = m.receiveShadow = true; m.name = name;
+      this.boardGroup.add(m);
+    };
+    sheet(GROUT_SIZE, 0.2 * S, '#8d897c', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
+    sheet(MAT_SIZE, 0.22 * S, '#6e695d', top - 0.2 * S - 0.11 * S, 'kd-board-mat');   // under the grout sheet
+
+    const geo = roundedSlab(TILE_FACE, TILE_THICKNESS, 0.1 * S, 0.035 * S);
+    for (let i = 0; i < 6; i++) {
+      const dark = i >= 3, base = (dark ? DARK_TILES : LIGHT_TILES)[i % 3];
+      const map = stoneTexture(base, dark ? '#5e5a4e' : '#a39678', 21 + i * 7);
+      if (map) { map.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); this.tileMaps.push(map); }
+      const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.5 }) as unknown as THREE.MeshLambertMaterial;
+      mat.userData = { base, stone: map ?? null };
+      this.tileMats.push(mat);
+    }
+    let seed = 5;
+    const rand = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let sq = 0; sq < 64; sq++) {
+      const file = sq & 7, rank = sq >> 3, dark = (file + rank) % 2 === 0;
+      const tile = new THREE.Mesh(geo, this.tileMats[(dark ? 3 : 0) + Math.floor(rand() * 3) % 3]);
+      tile.castShadow = tile.receiveShadow = true;
+      tile.rotation.y = (rand() - 0.5) * 0.012;                  // hand-laid: never quite square
+      tile.name = `kd-tile-${sq}`; tile.userData.square = sq;
+      this.tiles.push(tile);
+      this.boardGroup.add(tile);
+    }
+    this.layoutTiles();
+  }
+
+  private layoutTiles(): void {
+    for (let sq = 0; sq < 64; sq++) {
+      const { x, z } = squareToWorld(sq, this._flipped), t = this.tiles[sq];
+      t.position.set(x, -TILE_THICKNESS / 2 + (this.tileLift.get(sq)?.x ?? 0) + this.arriveOffset(sq), z);
+      const u = this.arriveProgress(sq);
+      t.scale.setScalar(0.9 + 0.1 * u);
+      t.visible = u > 0.001;
+    }
+  }
+  private arriveProgress(sq: number): number {
+    const a = this.arriveAnim;
+    return a ? smoother((a.t - a.delays[sq]) / a.dur) : 1;
+  }
+  private arriveOffset(sq: number): number { return -(1 - this.arriveProgress(sq)) * 0.9 * S; }
+
+  private liftSpring(square: number): KitSpring {
+    let s = this.tileLift.get(square);
+    if (!s) { s = makeSpring({ value: 0, hz: 3.4, zeta: 0.5 }); this.tileLift.set(square, s); }
+    return s;
+  }
+
+  private applySkin(tex: THREE.Texture | null): void {
+    if (this.skin && this.skin !== tex) this.skin.dispose();
+    this.skin = tex;
+    for (const m of this.tileMats) {
+      const { base, stone } = m.userData as { base: string; stone: THREE.Texture | null };
+      if (tex) { m.map = tex; m.color.set(base).lerp(new THREE.Color('#ffffff'), 0.35); }
+      else { m.map = stone ?? this.paper.map; m.color.set(stone ? '#ffffff' : base); }
+    }
+    this.requestRender();
+  }
+
+  /** Back the camera off until the board corners and the far rank's figures fit with a margin. */
+  private fitCamera(): void {
+    const c = this.camera, margin = this._isPhone ? 0.96 : 0.92;
+    const pts = [
+      [-BOARD_HALF - S, 0, -BOARD_HALF - S], [BOARD_HALF + S, 0, -BOARD_HALF - S], [-BOARD_HALF - S, 0, BOARD_HALF + S], [BOARD_HALF + S, 0, BOARD_HALF + S],
+      [-BOARD_HALF, 4.6 * S, -BOARD_HALF], [BOARD_HALF, 4.6 * S, -BOARD_HALF],
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const v = new THREE.Vector3();
+    const fits = (dist: number): boolean => {
+      this.placeCamera(dist);
+      return pts.every((p) => { v.copy(p).project(c); return Math.abs(v.x) <= margin && Math.abs(v.y) <= margin; });
+    };
+    let lo = 20 * S, hi = 600 * S;
+    for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    this.placeCamera(hi);
+  }
+  private placeCamera(dist: number): void {
+    const c = this.camera, t = VIEW.target;
+    c.position.set(t.x, t.y + dist * Math.sin(VIEW.pitch), t.z + dist * Math.cos(VIEW.pitch));
+    c.near = Math.max(1, dist * 0.4); c.far = dist * 2.2;
+    c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    if (this.post) this.post.focus.copy(VIEW.focus);
+  }
+}
+
+/** A rounded-corner slab with a soft bevel (an embossed card tile); the top face is at y = 0, uv 0..1 over the face. */
+function roundedSlab(size: number, thick: number, radius: number, bevel: number): THREE.BufferGeometry {
+  const h = size / 2 - bevel, r = Math.min(radius, h * 0.5), s = new THREE.Shape();
+  s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h);
+  s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, thick - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeBoundingBox();
+  geo.translate(0, -geo.boundingBox!.max.y + thick / 2, 0);   // centred on its thickness: top at +thick/2
+  const P = geo.attributes.position, UV = geo.attributes.uv, half = size / 2;
+  for (let i = 0; i < P.count; i++) UV.setXY(i, (P.getX(i) + half) / size, 1 - (P.getZ(i) + half) / size);
+  geo.computeVertexNormals(); geo.computeBoundingSphere();
+  return geo;
+}
+
+/** Marbled stone paper for one tile variant (Canvas2D); null outside a browser. */
+function stoneTexture(base: string, vein: string, seed: number): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  let s = seed;
+  const r = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const tone = (hex: string, k: number): string => { const col = new THREE.Color(hex); col.offsetHSL(0, 0, k); return `#${col.getHexString()}`; };
+  g.fillStyle = base; g.fillRect(0, 0, n, n);
+  for (let i = 0; i < 16; i++) {
+    const x = r() * n, y = r() * n, rad = (0.15 + r() * 0.4) * n, gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    const col = r() < 0.5 ? tone(base, 0.04) : tone(base, -0.05);
+    gr.addColorStop(0, col + '8c'); gr.addColorStop(1, col + '00');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let i = 0; i < 3; i++) {
+    g.strokeStyle = vein; g.globalAlpha = 0.14 + r() * 0.12; g.lineWidth = 1 + r() * 1.6; g.beginPath();
+    let x = r() * n, y = -4; g.moveTo(x, y);
+    while (y < n) { x += (r() - 0.5) * 0.26 * n; y += (0.08 + r() * 0.13) * n; g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.globalAlpha = 0.1; g.fillStyle = vein;
+  for (let i = 0; i < 260; i++) g.fillRect(r() * n, r() * n, 1, 1);
+  // the pressed inset: a lighter face with a soft shadowed lip, light from the upper left
+  g.globalAlpha = 1;
+  const inset = n * 0.07;
+  g.strokeStyle = 'rgba(40,30,20,0.16)'; g.lineWidth = 3; g.strokeRect(inset + 1.5, inset + 1.5, n - 2 * inset, n - 2 * inset);
+  g.strokeStyle = 'rgba(255,250,235,0.22)'; g.lineWidth = 2; g.strokeRect(inset - 1, inset - 1, n - 2 * inset, n - 2 * inset);
+  g.fillStyle = 'rgba(255,255,255,0.025)'; g.fillRect(inset, inset, n - 2 * inset, n - 2 * inset);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

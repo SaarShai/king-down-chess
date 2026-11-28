@@ -1,0 +1,120 @@
+// Pointer to square on the papercraft board: one ray against the ground plane and the standee cards.
+// A die-cut card's geometry is its silhouette, so a triangle hit is exact; no alpha sampling is needed.
+import * as THREE from 'three';
+import { pastTap } from '../tap';
+import { BOARD_Y, TILE_SIZE, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
+
+type Press = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
+type Pt = readonly [number, number];
+
+/** What the board shows now; the rules below read it to choose between overlapping hits. */
+export interface PickContext {
+  /** The selected piece's square, or null. */
+  selected: number | null;
+  /** Squares with a move or capture mark. */
+  marked?: ReadonlySet<number>;
+  /** Where each mark sits (board x, z); a ground tap within `near` of it wins for that square. */
+  anchors?: ReadonlyMap<number, Pt>;
+  /** Target pins on cards (userData.square). */
+  pins?: readonly THREE.Object3D[];
+}
+
+export interface PickHit {
+  square: number | null;
+  /** What decided the square. */
+  via: 'selected' | 'pin' | 'mark' | 'target' | 'piece' | 'ground' | 'none';
+}
+
+/** A ground tap this close to a mark (world units) counts as the mark. */
+export const NEAR_MARK = TILE_SIZE * 0.45;
+
+export class PaperPicker {
+  private readonly ray = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
+  private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BOARD_Y);
+  private down: Press | null = null;
+  private off: (() => void) | null = null;
+
+  constructor(private readonly host: PaperSceneHost) {}
+
+  /** Pick at normalised device coords (-1..1, y up). */
+  pickNdc(nx: number, ny: number, ctx: PickContext = { selected: null }): PickHit {
+    const { camera, boardGroup, flipped } = this.host;
+    camera.updateMatrixWorld();
+    this.host.scene.updateMatrixWorld();
+    this.ndc.set(nx, ny);
+    this.ray.setFromCamera(this.ndc, camera);
+
+    // ground: the board plane mesh, then the mathematical plane (both in board space)
+    let groundPt: THREE.Vector3 | null = this.ray.intersectObject(this.host.boardPlane, true)[0]?.point.clone() ?? null;
+    groundPt ??= this.ray.ray.intersectPlane(this.ground.clone().applyMatrix4(boardGroup.matrixWorld), new THREE.Vector3());
+    const local = groundPt ? boardGroup.worldToLocal(groundPt.clone()) : null;
+    const groundSq = local ? worldToSquare(local.x, local.z, flipped) : null;
+
+    // cards: frontmost visible first (the raycaster sorts by distance)
+    const pieces = [...this.host.allPieces()].filter(p => visible(p.cardMesh));
+    const byMesh = new Map<THREE.Object3D, PaperPieceHandle>();
+    for (const p of pieces) p.cardMesh.traverse(o => byMesh.set(o, p));
+    const cardHits = this.ray.intersectObjects(pieces.map(p => p.cardMesh), true);
+    const cards: PaperPieceHandle[] = [];
+    for (const h of cardHits) { const p = byMesh.get(h.object); if (p && !cards.includes(p)) cards.push(p); }
+
+    const sel = ctx.selected, marked = ctx.marked ?? new Set<number>();
+    // 1. the selected piece's body: its own square (the caller deselects)
+    if (sel != null && cards.some(p => p.square === sel)) return { square: sel, via: 'selected' };
+    if (sel != null) {
+      // 2. a target pin, then a ground mark near where it sits, then a marked target's card body
+      const pins = (ctx.pins ?? []).filter(visible);
+      const pin = pins.length ? this.ray.intersectObjects([...pins], true)[0] : undefined;
+      if (pin) { const sq = squareOf(pin.object); if (sq != null) return { square: sq, via: 'pin' }; }
+      if (groundSq != null && marked.has(groundSq) && local) {
+        const a = ctx.anchors?.get(groundSq);
+        if (!a || Math.hypot(local.x - a[0], local.z - a[1]) <= NEAR_MARK) return { square: groundSq, via: 'mark' };
+      }
+      const target = cards.find(p => marked.has(p.square));
+      if (target) return { square: target.square, via: 'target' };
+    }
+    // 3. a piece's card body selects it, even where its head stands over the square behind
+    if (cards.length) return { square: cards[0].square, via: 'piece' };
+    // 4. the ground
+    return groundSq != null ? { square: groundSq, via: 'ground' } : { square: null, via: 'none' };
+  }
+
+  /** Pick at client (CSS px) coords; rect defaults to the renderer's canvas. */
+  pickClient(clientX: number, clientY: number, ctx?: PickContext, rect?: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): PickHit {
+    const r = rect ?? this.host.renderer.domElement.getBoundingClientRect();
+    if (!r.width || !r.height) return { square: null, via: 'none' };
+    return this.pickNdc(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1, ctx);
+  }
+
+  /** A press and its release: the pick, or null when the pointer moved far enough to be a drag. */
+  tap(down: Press, up: Press, ctx?: PickContext, rect?: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): PickHit | null {
+    return pastTap(down, up) ? null : this.pickClient(up.clientX, up.clientY, ctx, rect);
+  }
+
+  /** Listen for taps on an element (default: the renderer's canvas). dispose() removes the listeners. */
+  listen(onPick: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
+    this.off?.();
+    const onDown = (e: PointerEvent) => { if (e.isPrimary) this.down = e; };
+    const onUp = (e: PointerEvent) => {
+      const d = this.down; this.down = null;
+      if (!d || !e.isPrimary) return;
+      const hit = this.tap(d, e, context(), el.getBoundingClientRect());
+      if (hit) onPick(hit);
+    };
+    const onCancel = () => { this.down = null; };
+    el.addEventListener('pointerdown', onDown); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onCancel);
+    this.off = () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', onCancel); };
+  }
+
+  dispose(): void { this.off?.(); this.off = null; this.down = null; }
+}
+
+function visible(o: THREE.Object3D): boolean {
+  for (let n: THREE.Object3D | null = o; n; n = n.parent) if (!n.visible) return false;
+  return true;
+}
+function squareOf(o: THREE.Object3D): number | null {
+  for (let n: THREE.Object3D | null = o; n; n = n.parent) if (typeof n.userData.square === 'number') return n.userData.square;
+  return null;
+}

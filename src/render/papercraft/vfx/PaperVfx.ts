@@ -1,0 +1,746 @@
+// The paper VFX runner: a timeline spec (paper-shot.ts, paper-flame.ts, paper-lunge.ts, paper-spells.ts) is a list of
+// tracks; each track type is one paper primitive here. A skin { extends, tracks } merges by track id without touching
+// its base. Port of the Phase 0B lab runner (labs/render-bakeoff/review/06-papercraft-anim/02-marks-vfx/scene/vfx).
+//
+// Times: ms from the track's beat. Beats: ms after the timeline starts. A beat the spec does not time is an event:
+// fire it with handle.fire(beat); its tracks are skipped if it does not come within EVENT_GRACE_MS of the timed end.
+// Sizes: lab units (1 square = 4); the runner multiplies every world length by UNIT = TILE_SIZE / 4.
+// Anchors: named world-space points (bow, impact, foot, victimFoot, caster, target, or any name the caller passes).
+// Pieces: hop / lean / victim act only through PaperPieceHandle methods. The scene owner reconciles a hopped piece's
+// logical square after the timeline ends.
+// Render on demand: update(dt) returns false at calm rest, so an idle board draws 0 frames.
+import * as THREE from 'three';
+import { makeCard, extrudedLayerStack, paperMaterial } from '../lib/paperkit-3d.js';
+import { createLife } from '../lib/paper-life.js';
+import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from '../types';
+import paperShot from './paper-shot';
+import paperFlame from './paper-flame';
+import paperLunge from './paper-lunge';
+import { PAPER_SPELLS } from './paper-spells';
+
+/** World units per lab unit: the Phase 0B specs were authored on a 4-unit square. */
+export const UNIT = TILE_SIZE / 4;
+/** An event beat that does not come this long after the timed tracks end is skipped. */
+export const EVENT_GRACE_MS = 1500;
+/** Board kick per unit of spring travel. The lab's 0.01 moved the board ~0.002 units (unseen); 0.25 gives ~1 % of a
+ *  square for the shot. Tune with the board on screen. */
+export const RECOIL_GAIN = 0.25;
+/** Reduced motion drops victim flashes above this strength (and every board recoil). */
+export const REDUCED_FLASH_MAX = 0.5;
+
+export const PAPER_TRACK_TYPES = ['star', 'bolt', 'ribbon', 'stack', 'bits', 'puffs', 'slash', 'shock', 'victim', 'recoil', 'hop', 'lean'] as const;
+export type PaperTrackType = (typeof PAPER_TRACK_TYPES)[number];
+
+export interface PaperColours { face?: string; core?: string; deep?: string; edge?: string }
+
+/** One track. A skin track gives only `id` and the fields it changes. */
+export interface PaperTrack {
+  id: string;
+  type?: PaperTrackType;
+  beat?: string;
+  fromMs?: number;
+  /** ms after the beat; 'flight' = beats.contact - beats.release. Omitted: an instant track. */
+  toMs?: number | 'flight';
+  anchor?: string;
+  to?: string;
+  colours?: PaperColours | readonly string[];
+  // star
+  size?: readonly [number, number];
+  points?: number;
+  spin?: number;
+  // bolt / stack
+  scale?: number;
+  // ribbon
+  fadeMs?: number;
+  maxLength?: number;
+  width?: number;
+  // bits / puffs (paper-life bursts; sizes and speeds in hero heights, hero = one square)
+  cut?: string;
+  count?: number;
+  speed?: readonly [number, number];
+  upBoost?: number;
+  life?: readonly [number, number];
+  gravity?: number;
+  drag?: number;
+  glow?: number;
+  // slash / shock
+  radius?: number | readonly [number, number];
+  sweep?: number;
+  lift?: number;
+  // victim
+  flash?: number;
+  colour?: string;
+  // recoil
+  kick?: number;
+  axis?: 'shot' | 'y';
+  // hop / lean
+  height?: number;
+  angle?: number;
+  leanAxis?: 'x' | 'z';
+}
+
+export interface PaperTimelineSpec {
+  id: string;
+  extends?: string;
+  beats?: Readonly<Record<string, number>>;
+  /** Bolt arc height (lab units). */
+  arc?: number;
+  tracks: readonly PaperTrack[];
+}
+
+export type ResolvedPaperTrack = PaperTrack & { readonly type: PaperTrackType; readonly beat: string };
+export interface ResolvedPaperTimeline {
+  readonly id: string;
+  readonly beats: Readonly<Record<string, number>>;
+  readonly arc: number;
+  readonly tracks: readonly ResolvedPaperTrack[];
+}
+
+export type PaperTimelineRegistry = ReadonlyMap<string, PaperTimelineSpec> | Readonly<Record<string, PaperTimelineSpec>>;
+
+/** The shipped timelines: the shot, its flame skin, the lunge, and the elemental bursts. */
+export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS];
+
+// ---- pure timeline resolution -------------------------------------------------------------------------------------
+
+const lookup = (registry: PaperTimelineRegistry, id: string): PaperTimelineSpec | undefined =>
+  registry instanceof Map ? registry.get(id) : (registry as Readonly<Record<string, PaperTimelineSpec>>)[id];
+
+const deepFreeze = <T>(o: T): T => {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); }
+  return o;
+};
+
+function mergeChain(spec: PaperTimelineSpec, registry: PaperTimelineRegistry, chain: string[]): PaperTimelineSpec {
+  if (chain.includes(spec.id)) throw new Error(`Paper timeline cycle: ${[...chain, spec.id].join(' -> ')}`);
+  if (!spec.extends) return structuredClone(spec) as PaperTimelineSpec;
+  const baseSpec = lookup(registry, spec.extends);
+  if (!baseSpec) throw new Error(`Paper timeline "${spec.id}" extends unknown timeline "${spec.extends}"`);
+  const base = mergeChain(baseSpec, registry, [...chain, spec.id]);
+  const skin = structuredClone(spec) as PaperTimelineSpec;
+  const tracks = base.tracks.map((t) => ({ ...t, ...(skin.tracks.find((s) => s.id === t.id) ?? {}) }));
+  for (const s of skin.tracks) if (!base.tracks.some((t) => t.id === s.id)) tracks.push(s);
+  return { ...base, ...skin, extends: undefined, tracks, beats: { ...base.beats, ...skin.beats } };
+}
+
+/**
+ * Resolve a timeline name (or spec) against a registry: merge `extends` skins by track id, check every track.
+ * Pure: the result is a new deep-frozen object; no registry spec changes. Throws on unknown or cyclic `extends`.
+ */
+export function resolvePaperTimeline(nameOrSpec: string | PaperTimelineSpec, registry: PaperTimelineRegistry): ResolvedPaperTimeline {
+  const spec = typeof nameOrSpec === 'string' ? lookup(registry, nameOrSpec) : nameOrSpec;
+  if (!spec) throw new Error(`Unknown paper timeline "${String(nameOrSpec)}"`);
+  const m = mergeChain(spec, registry, []);
+  const beats = { ...m.beats };
+  const tracks = m.tracks.map((t): ResolvedPaperTrack => {
+    if (!t.type || !(PAPER_TRACK_TYPES as readonly string[]).includes(t.type)) throw new Error(`Paper timeline "${m.id}" track "${t.id}" has no known type (got ${String(t.type)})`);
+    if (!t.beat) throw new Error(`Paper timeline "${m.id}" track "${t.id}" has no beat`);
+    if (t.toMs === 'flight' && (beats.release == null || beats.contact == null)) throw new Error(`Paper timeline "${m.id}" track "${t.id}" uses 'flight' without release and contact beats`);
+    return t as ResolvedPaperTrack;
+  });
+  return deepFreeze({ id: m.id, beats, arc: m.arc ?? 0, tracks });
+}
+
+/** True for tracks that prefers-reduced-motion drops: board recoil and strong victim flashes. */
+export const isReducedMotionTrack = (t: ResolvedPaperTrack): boolean =>
+  t.type === 'recoil' || (t.type === 'victim' && (t.flash ?? 1) > REDUCED_FLASH_MAX);
+
+/** The timeline without board kicks and strong flashes; projectiles and bursts stay. */
+export function filterReducedMotion(tl: ResolvedPaperTimeline): ResolvedPaperTimeline {
+  return deepFreeze({ ...tl, tracks: tl.tracks.filter((t) => !isReducedMotionTrack(t)) });
+}
+
+/** A track's window in ms relative to its beat. */
+export function trackWindowMs(t: ResolvedPaperTrack, tl: ResolvedPaperTimeline): { fromMs: number; toMs: number } {
+  const fromMs = t.fromMs ?? 0;
+  const end = t.toMs === 'flight' ? tl.beats.contact - tl.beats.release : t.toMs;
+  return { fromMs, toMs: end == null ? fromMs : Math.max(fromMs, end) };
+}
+
+/** ms a timeline reaches back before its 0 beat (wind-ups); play() starts that much earlier so none is cut. */
+export function timelineLeadMs(tl: ResolvedPaperTimeline): number {
+  let min = 0;
+  for (const t of tl.tracks) { const b = tl.beats[t.beat]; if (b != null) min = Math.min(min, b + trackWindowMs(t, tl).fromMs); }
+  return -min;
+}
+
+/** ms from play() to the last timed track's end, tails (ribbon fade, particle life) included. */
+export function timelineDurationMs(tl: ResolvedPaperTimeline): number {
+  let end = 0;
+  for (const t of tl.tracks) {
+    const b = tl.beats[t.beat]; if (b == null) continue;
+    const tail = t.type === 'ribbon' ? (t.fadeMs ?? 0) : t.type === 'bits' || t.type === 'puffs' ? (t.life?.[1] ?? 0) * 1000 : 0;
+    end = Math.max(end, b + trackWindowMs(t, tl).toMs + tail);
+  }
+  return timelineLeadMs(tl) + end;
+}
+
+// ---- primitives -----------------------------------------------------------------------------------------------------
+
+/** One playing timeline, as its tracks see it. */
+export interface PaperVfxInstance {
+  readonly timeline: ResolvedPaperTimeline;
+  /** Anchors in the effects layer's local space (they ride the board recoil). */
+  readonly anchors: Readonly<Record<string, THREE.Vector3>>;
+  /** The same anchors in world space (for PaperPieceHandle.setWorldPos). */
+  readonly worldAnchors: Readonly<Record<string, THREE.Vector3>>;
+  readonly actor?: PaperPieceHandle;
+  readonly victim?: PaperPieceHandle;
+  /** Shared per-instance scratch (e.g. the bolt head the ribbon follows). */
+  readonly shared: Record<string, unknown>;
+}
+
+export interface PaperFrame {
+  readonly inst: PaperVfxInstance;
+  /** Seconds since the runner started. */
+  readonly time: number;
+  /** 0..1 through the track window (1 for instant tracks). */
+  readonly u: number;
+  /** True on the track's first frame. */
+  readonly first: boolean;
+  /** True once the window has passed. */
+  readonly done: boolean;
+  /** Seconds since the window ended (0 before). */
+  readonly since: number;
+}
+
+export interface PaperPrimitive {
+  update(f: PaperFrame): void;
+  /** Still moving after its window (ribbon fade, a settle wobble). */
+  busy?(): boolean;
+  /** Back to the pool: hide visuals, put pieces at rest. */
+  release(cancelled: boolean): void;
+  /** Hard stop (clear()): also kill spawned particles. */
+  reset?(): void;
+  dispose(): void;
+}
+
+/** What a primitive builder gets from the runner. */
+export interface PaperVfxEnv {
+  readonly host: PaperSceneHost;
+  /** The effects layer (a child of host.boardGroup). */
+  readonly layer: THREE.Group;
+  readonly camera: THREE.Camera;
+  /** Camera-facing quaternion in the layer's local space. */
+  billboard(o: THREE.Object3D): void;
+  /** A pooled paper-life burst, made once per track. */
+  bursts(opts: Record<string, unknown>, map?: THREE.Texture): { spawn(at: [number, number, number], opts: Record<string, unknown>): void; mesh: THREE.InstancedMesh };
+  /** Add a board kick (lab units of velocity). */
+  kick(dx: number, dz: number): void;
+  /** The spiral-cut puff disc texture (made once). */
+  puffTexture(): THREE.Texture;
+}
+
+export type PaperPrimitiveBuilder = (track: ResolvedPaperTrack, env: PaperVfxEnv) => PaperPrimitive;
+
+const outBack = (u: number) => { const c = 1.9; return 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2; };
+const clamp = (u: number) => Math.min(1, Math.max(0, u));
+const smooth = (u: number) => { u = clamp(u); return u * u * (3 - 2 * u); };
+// pop in, hold, shrink away (the only scale verbs paper-ui.md allows)
+const popHold = (u: number, a = 0.22, b = 0.68) => (u < a ? outBack(u / a) : u > b ? Math.max(0.001, 1 - ((u - b) / (1 - b)) ** 2) : 1);
+// a damped release: angle -> 0 with one or two paper quivers
+const settle = (a: number, s: number, hz: number, k = 5) => a * Math.exp(-k * s) * Math.cos(2 * Math.PI * hz * s);
+const SETTLE_S = 0.6;
+
+const colourSet = (c: PaperTrack['colours']): PaperColours => (c && !Array.isArray(c) ? (c as PaperColours) : {});
+const colourList = (c: PaperTrack['colours'], fallback: readonly string[]): string[] => (Array.isArray(c) ? [...c] : [...fallback]);
+const anchorOf = (inst: PaperVfxInstance, name: string | undefined, trackId: string): THREE.Vector3 => {
+  const a = name ? inst.anchors[name] : undefined;
+  if (!a) throw new Error(`Paper VFX track "${trackId}" needs anchor "${String(name)}"`);
+  return a;
+};
+const starPts = (n: number, r0: number, r1: number, rot = 0) =>
+  Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2 + rot, r = i % 2 ? r0 : r1; return [Math.cos(a) * r, Math.sin(a) * r]; });
+
+/** Dispose every geometry, material and texture under obj, except textures in keep (the shared paper sheet). */
+export function disposePaperObject(obj: THREE.Object3D, keep: ReadonlySet<THREE.Texture> = new Set()): void {
+  obj.removeFromParent();
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    if (m.material) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture && !keep.has(v)) v.dispose();
+      mat.dispose();
+    }
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+  });
+}
+
+// A visual primitive: one group, hidden at rest, disposed with the runner.
+const visual = (env: PaperVfxEnv, g: THREE.Object3D, update: (f: PaperFrame) => void, extra: Partial<PaperPrimitive> = {}): PaperPrimitive => {
+  g.visible = false; env.layer.add(g);
+  return { update, release: () => { g.visible = false; }, dispose: () => disposePaperObject(g, new Set([env.host.paper.map, env.host.paper.normalMap])), ...extra };
+};
+const card = (env: PaperVfxEnv, pts: number[][], paint: (P: any) => void, o: Record<string, unknown> = {}) =>
+  makeCard(pts, { paper: env.host.paper, thickness: 0.05, edgeWidth: 0.03, folds: [], contact: null, pxPerUnit: 96, back: 'mirror', rimLight: [-0.6, 0.8], paint, ...o });
+
+/** The real Three.js builders, one per track type. Tests may replace any of them. */
+export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBuilder>> = {
+  star(t, env) {
+    const c = colourSet(t.colours), n = t.points ?? 4, g = new THREE.Group(), s0 = (t.size?.[0] ?? 0.2) * UNIT, s1 = (t.size?.[1] ?? 1) * UNIT;
+    const back = card(env, starPts(n, 0.3, 1.0), (P) => P.fill(c.deep)); back.position.z = -0.03;
+    const face = card(env, starPts(n, 0.26, 0.86), (P) => P.gradient(c.core, c.face, 0.5));
+    g.add(back, face);
+    return visual(env, g, ({ inst, u, done, time, first }) => {
+      g.visible = !done; if (done) return;
+      if (first) g.userData.t0 = time;
+      g.position.copy(anchorOf(inst, t.anchor, t.id)); env.billboard(g); g.translateZ(0.4 * UNIT);
+      const s = (s0 + (s1 - s0) * outBack(clamp(u / 0.7))) * (u > 0.8 ? Math.max(0.001, 1 - ((u - 0.8) / 0.2) ** 2) : 1);
+      g.scale.setScalar(Math.max(0.001, s)); g.rotateZ((time - g.userData.t0) * (t.spin ?? 0));
+    });
+  },
+  bolt(t, env) {
+    const c = colourSet(t.colours), arc = 4 * UNIT;
+    const o = [[-0.95, -0.06], [-1.25, -0.2], [-0.8, -0.2], [-0.62, -0.06], [0.5, -0.06], [0.5, -0.2], [1.05, 0], [0.5, 0.2], [0.5, 0.06], [-0.62, 0.06], [-0.8, 0.2], [-1.25, 0.2], [-0.95, 0.06]];
+    const m = card(env, o, (P) => { P.gradient(c.face, c.deep, 0); P.layer([[-0.6, -0.022], [0.55, -0.022], [0.55, 0.022], [-0.6, 0.022]], c.core, { shadow: 0.5, lip: 0.6, depth: 0.5 }); }, { thickness: 0.06 });
+    m.scale.setScalar((t.scale ?? 1.5) * UNIT);
+    const g = new THREE.Group(), roll = new THREE.Group(); roll.add(m); g.add(roll); roll.rotation.x = -0.75;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
+    return visual(env, g, ({ inst, u, done, first }) => {
+      g.visible = !done; if (done) { inst.shared.boltPos = undefined; return; }
+      if (first) { a.copy(anchorOf(inst, t.anchor ?? 'bow', t.id)); b.copy(anchorOf(inst, t.to ?? 'impact', t.id)); }
+      const h = inst.timeline.arc * arc;
+      p.copy(a).lerp(b, u); p.y += h * u * (1 - u);
+      const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y + h * (1 - 2 * u);
+      g.position.copy(p); g.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(dy, Math.hypot(dx, dz)), 'YZX');
+      inst.shared.boltPos = p;
+    });
+  },
+  ribbon(t, env) {
+    const N = 22, geo = new THREE.BufferGeometry(), pos = new Float32Array((N + 1) * 2 * 3), uv = new Float32Array((N + 1) * 2 * 2), idx: number[] = [];
+    for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    for (let i = 0; i <= N; i++) uv.set([i / N, 0, i / N, 1], i * 4);
+    geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const c = colourSet(t.colours), cv = document.createElement('canvas'); cv.width = 8; cv.height = 32; const gg = cv.getContext('2d')!;
+    gg.fillStyle = c.face ?? '#f3deb0'; gg.fillRect(0, 0, 8, 32); gg.fillStyle = c.edge ?? '#a8741f'; gg.fillRect(0, 0, 8, 4); gg.fillRect(0, 28, 8, 4);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(geo, paperMaterial({ map: tex, side: THREE.DoubleSide })); m.frustumCulled = false; m.castShadow = true;
+    const hist: THREE.Vector3[] = [], maxLen = (t.maxLength ?? 5) * UNIT, width = (t.width ?? 0.45) * UNIT, fade = (t.fadeMs ?? 170) / 1000;
+    const side = new THREE.Vector3(), tan = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Vector3();
+    let fading = false;
+    return visual(env, m, ({ inst, first, done, since }) => {
+      if (first) { hist.length = 0; fading = false; }
+      const head = inst.shared.boltPos as THREE.Vector3 | undefined;
+      if (!done && head) { hist.push(head.clone()); if (hist.length > 64) hist.shift(); }
+      if (done) {
+        fading = since < fade;
+        const keep = Math.max(0, Math.round(hist.length * (1 - clamp(since / fade))));
+        hist.splice(0, hist.length - keep);
+        if (keep < 2) { m.visible = false; fading = false; return; }
+      }
+      if (hist.length < 2) return;
+      // resample the path behind the head into N+1 points, at most maxLength long; fold alternately
+      const pts = [hist[hist.length - 1]]; let len = 0;
+      for (let i = hist.length - 2; i >= 0 && len < maxLen; i--) { len += hist[i].distanceTo(hist[i + 1]); pts.push(hist[i]); }
+      for (let i = 0; i <= N; i++) {
+        const f = (i / N) * (pts.length - 1), j = Math.min(pts.length - 2, Math.floor(f));
+        q.copy(pts[j]).lerp(pts[j + 1], f - j);
+        tan.subVectors(pts[j], pts[j + 1]).normalize(); side.crossVectors(tan, up).normalize().applyAxisAngle(tan, (i % 2 ? 1 : -1) * 0.5 + 0.9);
+        const w = (width * (0.25 + 0.75 * (1 - i / N))) / 2;
+        pos.set([q.x + side.x * w, q.y + side.y * w, q.z + side.z * w, q.x - side.x * w, q.y - side.y * w, q.z - side.z * w], i * 6);
+      }
+      geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); m.visible = true;
+    }, { busy: () => fading });
+  },
+  stack(t, env) {
+    const n = t.points ?? 10, pts: number[][] = [];
+    for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2 + 0.2, rr = i % 2 ? 0.52 + ((i * 7) % 3) * 0.05 : 1 - ((i * 5) % 4) * 0.07; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+    const layers = colourList(t.colours, ['#fbf3df', '#e2ae45', '#fffaf0']).map((color, i) => ({ depth: 0.06, color, z: i * 0.1, scale: [1, 0.7, 0.4][i] ?? 0.3 }));
+    const s = extrudedLayerStack(pts, { scale: (t.scale ?? 1.5) * UNIT, paper: env.host.paper, layers });
+    const g = new THREE.Group(), spin = new THREE.Group(); spin.add(s); g.add(spin);
+    return visual(env, g, ({ inst, u, done }) => {
+      g.visible = !done; if (done) return;
+      g.position.copy(anchorOf(inst, t.anchor, t.id)); env.billboard(g); g.translateZ(0.6 * UNIT);
+      g.scale.setScalar(Math.max(0.001, popHold(u, 0.2, 0.7))); spin.rotation.z = 0.45 * u; s.userData.follow?.(clamp(u / 0.25));
+    });
+  },
+  bits(t, env) { return burstPrimitive(t, env); },
+  puffs(t, env) { return burstPrimitive({ ...t, cut: 'puff' }, env, env.puffTexture()); },
+  slash(t, env) {
+    const c = colourSet(t.colours), R = typeof t.radius === 'number' ? t.radius : 2.3, W = t.width ?? 0.6, n = 26, sw = t.sweep ?? 2.6;
+    const cres = (w: number, r: number) => [
+      ...Array.from({ length: n + 1 }, (_, i) => { const a = -sw / 2 + (sw * i) / n; return [Math.cos(a) * r, Math.sin(a) * r]; }),
+      ...Array.from({ length: n + 1 }, (_, i) => { const a = sw / 2 - (sw * i) / n, k = Math.sin(Math.PI * (1 - i / n)); return [Math.cos(a) * (r - w * k), Math.sin(a) * (r - w * k)]; }),
+    ];
+    const g = new THREE.Group(), spin = new THREE.Group();
+    const e = card(env, cres(W * 1.25, R * 1.04), (P) => P.fill(c.edge)); e.position.z = -0.04;
+    const f = card(env, cres(W, R), (P) => P.gradient('#fffaf0', c.face, 0.5));
+    const k = card(env, cres(W * 0.3, R * 0.93), (P) => P.fill(c.core)); k.position.z = 0.04;
+    spin.add(e, f, k); spin.scale.setScalar(UNIT); g.add(spin);
+    g.traverse((o) => { o.renderOrder = 10; });   // drawn over the victim's hit flash
+    const lift = (t.lift ?? 0.5) * UNIT;
+    return visual(env, g, ({ inst, u, done }) => {
+      g.visible = !done; if (done) return;
+      g.position.copy(anchorOf(inst, t.anchor, t.id)); g.position.y += lift; env.billboard(g); g.translateZ(1.2 * UNIT);
+      spin.rotation.z = 2.3 - 2.6 * smooth(u * 1.3);
+      const s = Math.max(0.001, popHold(u, 0.15, 0.75)); g.scale.set(s, s, 1);
+    });
+  },
+  shock(t, env) {
+    const o: number[][] = [], h: number[][] = [];
+    for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; o.push([Math.cos(a), Math.sin(a)]); h.unshift([Math.cos(a) * 0.82, Math.sin(a) * 0.82]); }
+    const m = makeCard(o, { paper: env.host.paper, thickness: 0.04, edgeWidth: 0.025, folds: [], contact: null, back: false, holes: [h], pxPerUnit: 96, rimLight: [-0.8, -0.5], paint: (P: any) => P.fill(colourSet(t.colours).face) });
+    m.rotation.x = -Math.PI / 2; const g = new THREE.Group(); g.add(m);
+    const [r0, r1] = Array.isArray(t.radius) ? t.radius : [0.5, 2.4];
+    return visual(env, g, ({ inst, u, done }) => {
+      g.visible = !done; if (done) return;
+      const a = anchorOf(inst, t.anchor, t.id), s = (r0 + (r1 - r0) * (1 - (1 - u) ** 3)) * UNIT;
+      g.position.set(a.x, a.y + 0.03 * UNIT - 0.12 * UNIT * smooth((u - 0.7) / 0.3), a.z); g.scale.setScalar(s);
+    });
+  },
+  victim(t) {
+    let piece: PaperPieceHandle | undefined;
+    return {
+      update({ inst, u, done, first }) {
+        if (first) piece = inst.victim;
+        piece?.setFlash(done ? 0 : u < 0.45 ? (t.flash ?? 1) : (t.flash ?? 1) * (1 - (u - 0.45) / 0.55), t.colour);
+      },
+      release() { piece?.setFlash(0); piece = undefined; },
+      dispose() {},
+    };
+  },
+  recoil(t, env) {
+    return {
+      update({ inst, first }) {
+        if (!first) return;
+        const k = (t.kick ?? 0.3) * 30, a = inst.anchors[t.anchor ?? 'bow'] ?? inst.anchors.caster, b = inst.anchors[t.to ?? 'impact'] ?? inst.anchors.target;
+        if (t.axis === 'y' || !a || !b) { env.kick(0, k * 0.6); return; }   // the host recoil is planar: a vertical slam becomes a short kick toward the camera
+        const d = new THREE.Vector3().subVectors(b, a).setY(0);
+        if (d.lengthSq() < 1e-6) { env.kick(0, k * 0.6); return; }
+        d.normalize(); env.kick(d.x * k, d.z * k);
+      },
+      release() {},
+      dispose() {},
+    };
+  },
+  hop(t) {
+    let piece: PaperPieceHandle | undefined, landed = false, wobble = false;
+    const from = new THREE.Vector3(), to = new THREE.Vector3();
+    return {
+      update({ inst, u, first, done, since }) {
+        if (first) {
+          piece = inst.actor; landed = false; wobble = false;
+          if (!piece) return;
+          piece.root.getWorldPosition(from);   // the root, not the 'foot' anchor (that sits a hair up for dust)
+          to.copy(inst.worldAnchors[t.to ?? 'victimFoot'] ?? from); to.y = from.y;
+        }
+        if (!piece) return;
+        if (!done) { piece.setWorldPos(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u + (t.height ?? 5.5) * UNIT * u * (1 - u), from.z + (to.z - from.z) * u); return; }
+        if (!landed) { landed = true; piece.setWorldPos(to.x, to.y, to.z); }
+        wobble = since < SETTLE_S;
+        piece.setLean(wobble ? settle(-0.2, since, 4, 6) : 0, 0);
+      },
+      busy: () => wobble,
+      release(cancelled) {
+        if (piece && cancelled && !landed) piece.setWorldPos(to.x, to.y, to.z);
+        piece?.setLean(0, 0); piece = undefined; wobble = false;
+      },
+      dispose() {},
+    };
+  },
+  lean(t) {
+    let piece: PaperPieceHandle | undefined, wobble = false;
+    const set = (a: number) => (t.leanAxis === 'z' ? piece?.setLean(0, a) : piece?.setLean(a, 0));
+    return {
+      update({ inst, u, first, done, since }) {
+        if (first) { piece = inst.actor; wobble = false; }
+        const a = t.angle ?? 0.2;
+        if (!done) { set(a * smooth(u)); return; }
+        wobble = since < SETTLE_S;
+        set(wobble ? settle(a, since, 3) : 0);
+      },
+      busy: () => wobble,
+      release() { set(0); piece = undefined; wobble = false; },
+      dispose() {},
+    };
+  },
+};
+
+function burstPrimitive(t: ResolvedPaperTrack, env: PaperVfxEnv, map?: THREE.Texture): PaperPrimitive {
+  const colours = colourList(t.colours, ['#fff3d8', '#e2ae45']), count = t.count ?? 12;
+  const pool = env.bursts({ capacity: Math.max(32, count * 3), cut: t.cut ?? 'confetti', colors: colours, size: t.size ?? [0.1, 0.18], gravity: t.gravity ?? 1.6, drag: t.drag ?? 1.75, glow: t.glow ?? 0 }, map);
+  return {
+    update({ inst, first }) {
+      if (!first) return;
+      const o = anchorOf(inst, t.anchor, t.id);
+      pool.spawn([o.x, o.y, o.z], { count, speed: t.speed, upBoost: t.upBoost, life: t.life, colors: colours });
+    },
+    release() {},
+    reset() { pool.mesh.count = 0; },
+    dispose() {},   // the burst mesh lives in the shared life group, disposed with the runner
+  };
+}
+
+// ---- runner ---------------------------------------------------------------------------------------------------------
+
+/** A damped spring (the lab's paper-motion Spring, kept here so the runner owns its board kick). */
+class KickSpring {
+  x = 0; v = 0;
+  constructor(readonly hz: number, readonly zeta: number) {}
+  step(dt: number) {
+    const w = 2 * Math.PI * this.hz, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (let i = 0; i < n; i++) { this.v += (-w * w * this.x - 2 * this.zeta * w * this.v) * h; this.x += this.v * h; }
+  }
+  get settled() { return Math.abs(this.x) < 1e-3 && Math.abs(this.v) < 1e-3; }
+  reset() { this.x = 0; this.v = 0; }
+}
+
+export interface PaperVfxOptions {
+  /** Extra timelines to register after the defaults. */
+  timelines?: readonly PaperTimelineSpec[];
+  /** Replace the default primitives (tests, or a cheaper tier). */
+  primitives?: Partial<Record<PaperTrackType, PaperPrimitiveBuilder>>;
+  /** Override host.reducedMotion. */
+  reducedMotion?: boolean;
+  /** Where effects live (default: a new group under host.boardGroup, so the board recoil moves them too). */
+  parent?: THREE.Object3D;
+}
+
+export interface PaperVfxPlayOptions {
+  /** Named world-space points; they override the anchors derived from the pieces and squares. */
+  anchors?: Readonly<Record<string, THREE.Vector3>>;
+  actor?: PaperPieceHandle;
+  victim?: PaperPieceHandle;
+  /** Squares for anchors when a piece is not there (king powers, cards). */
+  fromSquare?: number;
+  toSquare?: number;
+  delayMs?: number;
+  /** Called as each beat's time passes (e.g. 'contact': start the capture fall). */
+  onBeat?: (beat: string) => void;
+}
+
+export interface PaperVfxHandle {
+  readonly timeline: ResolvedPaperTimeline;
+  readonly done: boolean;
+  /** Resolves when the timeline ends or is cancelled. */
+  readonly finished: Promise<void>;
+  /** ms from play() to the beat (null for an event beat not fired yet). */
+  beatDelayMs(beat: string): number | null;
+  /** Start an event beat now. */
+  fire(beat: string): void;
+  cancel(): void;
+}
+
+interface TrackState { t0: number; t1: number; prim?: PaperPrimitive; finished: boolean }
+interface Running {
+  inst: PaperVfxInstance; startedAt: number; events: Record<string, number>; firedBeats: Set<string>;
+  tracks: TrackState[]; timedEnd: number; done: boolean; resolve: () => void; onBeat?: (beat: string) => void;
+}
+
+const _q = new THREE.Quaternion();
+
+/** Default anchors from the pieces and squares. bow / caster: the actor's chest; impact / target: the victim's middle. */
+export function derivePaperAnchors(host: PaperSceneHost, o: Pick<PaperVfxPlayOptions, 'actor' | 'victim' | 'fromSquare' | 'toSquare'>): Record<string, THREE.Vector3> {
+  const out: Record<string, THREE.Vector3> = {};
+  const fromSq = (sq: number) => { const w = squareToWorld(sq, host.flipped); return host.boardGroup.localToWorld(new THREE.Vector3(w.x, BOARD_Y, w.z)); };
+  const at = (p: PaperPieceHandle | undefined, sq: number | undefined) => (p ? p.root.getWorldPosition(new THREE.Vector3()) : sq != null ? fromSq(sq) : null);
+  const a = at(o.actor, o.fromSquare), b = at(o.victim, o.toSquare);
+  const ha = o.actor?.height ?? TILE_SIZE * 1.1, hb = o.victim?.height ?? TILE_SIZE * 1.1;
+  if (a) { out.foot = a.clone().setY(a.y + 0.04); out.bow = a.clone().setY(a.y + ha * 0.62); out.caster = out.bow.clone(); }
+  if (b) { out.victimFoot = b.clone().setY(b.y + 0.04); out.impact = b.clone().setY(b.y + hb * 0.5); out.target = out.impact.clone(); }
+  return out;
+}
+
+/**
+ * The data-driven paper VFX runner. play() a registered timeline; call update(dt) each frame while it returns true.
+ * Every primitive is built once per (timeline, track) and pooled, so repeat plays allocate no GPU objects.
+ */
+export class PaperVfx {
+  readonly layer: THREE.Group;
+  private readonly specs = new Map<string, PaperTimelineSpec>();
+  private readonly resolved = new Map<string, ResolvedPaperTimeline>();
+  private readonly pools = new Map<string, PaperPrimitive[]>();
+  private readonly built: PaperPrimitive[] = [];
+  private readonly running: Running[] = [];
+  private readonly builders: Record<PaperTrackType, PaperPrimitiveBuilder>;
+  private readonly kickX = new KickSpring(9, 0.3);
+  private readonly kickZ = new KickSpring(9, 0.3);
+  private readonly env: PaperVfxEnv;
+  private readonly burstMeshes: THREE.InstancedMesh[] = [];
+  private life: ReturnType<typeof createLife> | null = null;
+  private puffTex: THREE.Texture | null = null;
+  private recoiling = false;
+  private time = 0;
+  private disposed = false;
+  readonly reducedMotion: boolean;
+
+  constructor(readonly host: PaperSceneHost, opts: PaperVfxOptions = {}) {
+    this.reducedMotion = opts.reducedMotion ?? host.reducedMotion;
+    this.builders = { ...PAPER_PRIMITIVES, ...opts.primitives };
+    this.layer = new THREE.Group(); this.layer.name = 'paper-vfx';
+    (opts.parent ?? host.boardGroup).add(this.layer);
+    for (const s of [...DEFAULT_PAPER_TIMELINES, ...(opts.timelines ?? [])]) this.register(s);
+    const layer = this.layer;
+    this.env = {
+      host, layer, camera: host.camera,
+      billboard: (o) => { layer.getWorldQuaternion(_q).invert().multiply(host.camera.quaternion); o.quaternion.copy(_q); },
+      kick: (dx, dz) => { this.kickX.v += dx; this.kickZ.v += dz; this.recoiling = true; },
+      bursts: (bo, map) => {
+        this.life ??= createLife({ scene: layer as unknown as THREE.Scene, camera: host.camera, heroHeight: TILE_SIZE, seed: 3, groundY: () => BOARD_Y + 0.02 });
+        const pool = this.life.bursts(bo), mesh = this.life.group.children.at(-1) as THREE.InstancedMesh;
+        if (map) { (mesh.material as THREE.MeshLambertMaterial).map = map; (mesh.material as THREE.Material).needsUpdate = true; }
+        this.burstMeshes.push(mesh);
+        return { spawn: (at, so) => pool.spawn(at, so), mesh };
+      },
+      puffTexture: () => (this.puffTex ??= makePuffTexture()),
+    };
+  }
+
+  /** Register (or replace) a timeline spec; returns it resolved. Throws if its extends chain is broken. */
+  register(spec: PaperTimelineSpec): ResolvedPaperTimeline {
+    this.specs.set(spec.id, spec);
+    this.resolved.clear();   // a changed base changes its skins
+    return this.timeline(spec.id);
+  }
+
+  /** The resolved timeline (reduced-motion filtered if this runner is). */
+  timeline(id: string): ResolvedPaperTimeline {
+    let tl = this.resolved.get(id);
+    if (!tl) {
+      tl = resolvePaperTimeline(id, this.specs);
+      if (this.reducedMotion) tl = filterReducedMotion(tl);
+      this.resolved.set(id, tl);
+    }
+    return tl;
+  }
+
+  get timelineIds(): string[] { return [...this.specs.keys()]; }
+
+  /** True while any timeline, particle or board kick moves. */
+  get active(): boolean {
+    return this.running.length > 0 || this.recoiling || this.burstMeshes.some((m) => m.count > 0);
+  }
+
+  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
+    if (this.disposed) throw new Error('PaperVfx is disposed');
+    const timeline = this.timeline(id);
+    this.layer.updateWorldMatrix(true, false);   // fresh board matrix (it may be mid-recoil)
+    const worldAnchors: Record<string, THREE.Vector3> = { ...derivePaperAnchors(this.host, o) };
+    for (const [k, v] of Object.entries(o.anchors ?? {})) worldAnchors[k] = v.clone();
+    worldAnchors.caster ??= worldAnchors.bow; worldAnchors.bow ??= worldAnchors.caster;
+    worldAnchors.target ??= worldAnchors.impact; worldAnchors.impact ??= worldAnchors.target;
+    for (const k of Object.keys(worldAnchors)) if (!worldAnchors[k]) delete worldAnchors[k];
+    for (const t of timeline.tracks) for (const name of [t.anchor, t.type === 'bolt' ? (t.to ?? 'impact') : undefined])
+      if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${id}" track "${t.id}" needs anchor "${name}"`);
+    const anchors = Object.fromEntries(Object.entries(worldAnchors).map(([k, v]) => [k, this.layer.worldToLocal(v.clone())]));
+    const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: {} };
+
+    const startedAt = this.time + (o.delayMs ?? 0) / 1000, zero = startedAt + timelineLeadMs(timeline) / 1000;
+    const events: Record<string, number> = {};
+    for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms / 1000;
+    let resolve!: () => void;
+    const finished = new Promise<void>((r) => { resolve = r; });
+    const run: Running = { inst, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat };
+    this.schedule(run);
+    this.running.push(run);
+    this.host.requestRender();
+    return {
+      timeline, finished,
+      get done() { return run.done; },
+      beatDelayMs: (b) => (run.events[b] == null ? null : (run.events[b] - startedAt) * 1000),
+      fire: (b) => { if (!run.done && run.events[b] == null) { run.events[b] = this.time; this.schedule(run); this.host.requestRender(); } },
+      cancel: () => this.finish(run, true),
+    };
+  }
+
+  private schedule(run: Running) {
+    const tl = run.inst.timeline;
+    run.tracks = tl.tracks.map((t, i) => {
+      const prev = run.tracks[i]; if (prev && prev.t0 !== Infinity) return prev;
+      const b = run.events[t.beat], w = trackWindowMs(t, tl);
+      return b == null ? { t0: Infinity, t1: Infinity, finished: false } : { t0: b + w.fromMs / 1000, t1: b + w.toMs / 1000, finished: false };
+    });
+    run.timedEnd = Math.max(run.startedAt, ...run.tracks.filter((s) => s.t1 !== Infinity).map((s) => s.t1));
+  }
+
+  private acquire(tl: ResolvedPaperTimeline, t: ResolvedPaperTrack): PaperPrimitive {
+    const key = `${tl.id}/${t.id}`, free = this.pools.get(key);
+    const p = free?.pop();
+    if (p) return p;
+    const made = this.builders[t.type](t, this.env);
+    this.built.push(made);
+    return made;
+  }
+
+  private finish(run: Running, cancelled: boolean) {
+    if (run.done) return;
+    run.done = true;
+    const tl = run.inst.timeline;
+    run.tracks.forEach((s, i) => {
+      if (!s.prim) return;
+      s.prim.release(cancelled);
+      const key = `${tl.id}/${tl.tracks[i].id}`;
+      if (!this.pools.has(key)) this.pools.set(key, []);
+      this.pools.get(key)!.push(s.prim); s.prim = undefined;
+    });
+    const k = this.running.indexOf(run); if (k >= 0) this.running.splice(k, 1);
+    run.resolve();
+  }
+
+  /** Advance by dt seconds. Returns true while anything moves (keep rendering), false at calm rest. */
+  update(dt: number): boolean {
+    if (this.disposed) return false;
+    dt = Math.min(Math.max(dt, 0), 0.1);
+    this.time += dt;
+    const time = this.time;
+    for (const run of [...this.running]) {
+      for (const [b, at] of Object.entries(run.events)) if (time >= at && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
+      const tl = run.inst.timeline;
+      let pending = false;
+      tl.tracks.forEach((t, i) => {
+        const s = run.tracks[i];
+        if (s.finished || s.t0 === Infinity) return;
+        if (time < s.t0) { pending = true; return; }
+        const first = !s.prim;
+        if (first) s.prim = this.acquire(tl, t);
+        const u = s.t1 > s.t0 ? clamp((time - s.t0) / (s.t1 - s.t0)) : 1, done = time >= s.t1, since = done ? time - s.t1 : 0;
+        s.prim!.update({ inst: run.inst, time, u, first, done, since });
+        if (done && !s.prim!.busy?.()) s.finished = true; else pending = true;
+      });
+      // an event beat that never comes: its tracks are skipped after the grace time
+      const waiting = run.tracks.some((s) => s.t0 === Infinity);
+      if (!pending && (!waiting || time > run.timedEnd + EVENT_GRACE_MS / 1000)) this.finish(run, false);
+    }
+    if (this.life) this.life.update(dt);
+    if (this.recoiling) {
+      this.kickX.step(dt); this.kickZ.step(dt);
+      if (this.kickX.settled && this.kickZ.settled) { this.kickX.reset(); this.kickZ.reset(); this.recoiling = false; this.host.setBoardRecoil(0, 0); }
+      else this.host.setBoardRecoil(this.kickX.x * RECOIL_GAIN * UNIT, this.kickZ.x * RECOIL_GAIN * UNIT);
+    }
+    return this.active;
+  }
+
+  /** Cancel every timeline, kill particles, put the board and pieces at rest. Keeps the pools for reuse. */
+  clear(): void {
+    for (const run of [...this.running]) this.finish(run, true);
+    for (const p of this.built) { p.release(true); p.reset?.(); }
+    for (const m of this.burstMeshes) m.count = 0;
+    this.life?.reset();
+    this.kickX.reset(); this.kickZ.reset(); this.recoiling = false;
+    this.host.setBoardRecoil(0, 0);
+    this.host.requestRender();
+  }
+
+  /** clear(), then free every geometry, material and texture this runner made. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.clear();
+    for (const p of this.built) p.dispose();
+    this.built.length = 0; this.pools.clear(); this.burstMeshes.length = 0;
+    if (this.life) { disposePaperObject(this.life.group, new Set([this.host.paper.map, this.host.paper.normalMap])); this.life = null; }
+    this.puffTex?.dispose(); this.puffTex = null;
+    this.layer.removeFromParent();
+    this.disposed = true;
+  }
+}
+
+// the spiral cut printed on a puff disc, in a warm taupe ink so the puffs read on cream stone tiles
+function makePuffTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!; g.fillStyle = '#f1e8d6'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#8f7f66'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath();
+  for (let a = 0; a <= 9.5; a += 0.2) { const r = ((0.07 + a * 0.062) / 0.9) * 64, x = 64 + 1.4 + Math.cos(a) * r, y = 64 - 3.5 + Math.sin(a) * r; if (a === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+  g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.offset.set(0.5, 0.5);
+  return t;
+}
