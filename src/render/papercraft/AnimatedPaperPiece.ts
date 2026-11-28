@@ -333,6 +333,8 @@ export interface AnimatedPaperPieceOptions {
 interface Clip { bank: RuntimeBank; reverse: boolean; loop: boolean; durationMs: number }
 interface Tween { t0: number; dur: number; fn: (u: number) => void; end?: () => void; tag?: string }
 export interface TurnStep { bank: RuntimeBank; reverse: boolean }
+export type TurnStyle = 'anim' | 'flip';
+export interface TurnOptions { style?: TurnStyle; pace?: number }
 
 const EMPTY_GEO = new THREE.BufferGeometry();
 
@@ -543,20 +545,37 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
-   * Turn to a new facing. Hybrid: the painted turn banks (route) play ON a spring card flip that turns the card edge-on
-   * and springs it back. With no route (a piece with one still per facing), the flip alone carries it: the print swaps
-   * to rest at the edge-on frame. rest: the bank after the turn (loops if it is an idle). dir: the flip's direction.
+   * Turn to a new facing.
+   * - style 'anim' (default when a painted turn route exists): keeps the paper standee steady (no 180° card spin) and
+   *   plays the character's painted turn banks smoothly, handing off to `rest` (or holding the final turn frame if
+   *   `rest` is null) as soon as the turn finishes. Falls back to the card flip when `route` is empty/null.
+   * - style 'flip': hybrid card flip that spins the card edge-on and springs it back while playing any route.
    */
-  turn(route: TurnStep[] | null, rest: RuntimeBank, dir: 1 | -1 = 1): Promise<void> {
-    const clips: Clip[] = (route ?? []).map(({ bank, reverse }) => ({ bank, reverse, loop: false, durationMs: bank.durationMs }));
-    const restClip: Clip = { bank: rest, reverse: false, loop: rest.kind === 'idle', durationMs: rest.durationMs };
-    if (this.reducedMotion) { this.playTrack([...clips, restClip]); return Promise.resolve(); }
+  turn(route: TurnStep[] | null, rest: RuntimeBank | null, dir: 1 | -1 = 1, options: TurnOptions = {}): Promise<void> {
+    const pace = Math.max(0.1, options.pace ?? 1);
+    const clips: Clip[] = (route ?? []).map(({ bank, reverse }) => ({ bank, reverse, loop: false, durationMs: Math.max(1, bank.durationMs * pace) }));
+    const restClip: Clip | null = rest ? { bank: rest, reverse: false, loop: rest.kind === 'idle', durationMs: rest.durationMs } : null;
+    const track = restClip ? [...clips, restClip] : clips;
+    if (this.reducedMotion) {
+      if (track.length) this.playTrack(track);
+      return Promise.resolve();
+    }
+    const style: TurnStyle = options.style ?? 'anim';
+    if (style === 'anim' && clips.length > 0) {
+      const totalSec = clips.reduce((sum, c) => sum + c.durationMs, 0) / 1000;
+      return this.promise((done) => {
+        this.spinSpring = null;
+        this.spin = 0;
+        this.playTrack(track);
+        this.tween(this.time, totalSec, () => {}, done, 'turn');
+      });
+    }
     return this.promise((done) => {
-      if (clips.length) this.playTrack([...clips, restClip]);
+      if (clips.length) this.playTrack(track);
       this.lift.v = 2.6 * S;
       const t = this.time;
       this.tween(t, 0.1, (u) => { this.spin = dir * (Math.PI / 2) * u * u; }, () => {
-        if (!clips.length) this.playTrack([restClip]);                // the swap hides behind the edge-on card
+        if (!clips.length && restClip) this.playTrack([restClip]);    // the swap hides behind the edge-on card
         const s = new Spring({ value: -dir * Math.PI / 2, hz: 3.6, zeta: 0.52 }); s.v = dir * 31; s.set(0);
         this.spinSpring = s; this.spin = s.x;
         this.tween(this.time, 0.7, () => {}, () => { this.spinSpring = null; this.spin = 0; done(); });

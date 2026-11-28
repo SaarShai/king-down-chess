@@ -240,12 +240,29 @@ describe('AnimatedPaperPiece', () => {
     native.dispose(); stepped.dispose();
   });
 
-  it('turns with the painted bank on a card flip (hybrid) and settles', async () => {
+  it('turns with the painted bank on a steady card (default anim style) without flipping', async () => {
     const { p } = piece();
     await p.preload([IDLE, TURN]);
     await run(p, 0.1);
     let done = false;
     p.turn([{ bank: TURN, reverse: true }], IDLE, 1).then(() => { done = true; });
+    await run(p, 0.05);
+    expect(p.currentBank).toBe(TURN);
+    expect((p.hingeGroup.children[0] as THREE.Group).rotation.y).toBe(0);   // steady card: no 180° flip
+    expect(done).toBe(false);
+    await run(p, 0.1); await flush();
+    expect(done).toBe(true);
+    expect(p.currentBank).toBe(IDLE);
+    expect((p.hingeGroup.children[0] as THREE.Group).rotation.y).toBe(0);
+    p.dispose();
+  });
+
+  it('turns with the painted bank on a card flip (flip style) and settles', async () => {
+    const { p } = piece();
+    await p.preload([IDLE, TURN]);
+    await run(p, 0.1);
+    let done = false;
+    p.turn([{ bank: TURN, reverse: true }], IDLE, 1, { style: 'flip' }).then(() => { done = true; });
     await run(p, 0.05);
     expect(p.currentBank).toBe(TURN);
     expect(Math.abs((p.hingeGroup.children[0] as THREE.Group).rotation.y)).toBeGreaterThan(0.1);   // the card spins
