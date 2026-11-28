@@ -65,6 +65,11 @@
   outline-offset: var(--focus-offset, 3px);
 }
 
+:root[data-skin='paper'] .kd-button[data-kind='main']:focus-visible {
+  outline: 2px solid var(--kd-ink, #33251a);
+  outline-offset: 3px;
+}
+
 /* Programmatic screen-reader focus targets (dialog/page headings with tabindex=-1) stay visually clean */
 :root[data-skin='paper'] :is(h1, h2, h3)[tabindex='-1']:focus {
   outline: none;
@@ -76,8 +81,8 @@
 }
 
 :root[data-skin='paper'] a {
-  color: var(--kd-teal, #2f6f73);
-  text-decoration-color: rgb(47 111 115 / .45);
+  color: var(--kd-teal-ink, #265c60);
+  text-decoration-color: rgb(38 92 96 / .48);
 }
 
 :root[data-skin='paper'] .shell-skip {
@@ -225,7 +230,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--kd-teal, #2f6f73);
+  color: var(--kd-teal-ink, #265c60);
 }
 
 /* Segmented controls: debossed cardstock trough + raised level-1 page card */
@@ -960,7 +965,7 @@
 }
 
 :root[data-skin='paper'] .setup-seat-power {
-  color: var(--kd-teal, #2f6f73);
+  color: var(--kd-teal-ink, #265c60);
 }
 
 :root[data-skin='paper'] .setup-seat-edit {
@@ -1823,7 +1828,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--kd-teal, #2f6f73);
+  color: var(--kd-teal-ink, #265c60);
 }
 
 /* Debossed paper input slots (never core fill) */

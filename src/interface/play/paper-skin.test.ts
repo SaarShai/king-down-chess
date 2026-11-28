@@ -355,9 +355,11 @@ describe('paper-skin CSS static audit', () => {
     ]) {
       expect(tokens, curve).toContain(curve);
     }
+    expect(tokens).toContain('--kd-teal-ink: #265c60');
     expect(tokens).toContain('@supports (animation-timing-function: linear(0, 1))');
     expect(screens).toContain('translate3d(0, 114%, 0) rotate(-4deg)');
     expect(hud).toContain(".play-board-host[data-engine='papercraft'] + .play-grid .play-square:focus-visible");
+    expect(hud).toContain("[data-moment='win'] .play-board:has(> .play-board-host[data-engine='papercraft'])::after");
     expect(hud).toContain('kd-paper-versus-unfold');
     expect(hud).toContain('kd-paper-victory-stamp');
   });

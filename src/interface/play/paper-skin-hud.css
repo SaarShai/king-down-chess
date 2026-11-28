@@ -36,6 +36,11 @@
   outline-offset: 3px;
 }
 
+:root[data-skin='paper'] .play-game .kd-button[data-kind='main']:focus-visible {
+  outline: 2px solid var(--kd-ink);
+  outline-offset: 3px;
+}
+
 :root[data-skin='paper'] .play-game .play-square:focus-visible {
   outline: 2px dashed var(--kd-ink);
   outline-offset: -4px;
@@ -55,12 +60,16 @@
   text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
 }
 
-/* Clear tabletop seamlessly beneath the 3D papercraft board canvas */
+/* Clear tabletop seamlessly beneath the 3D papercraft board canvas (including win/game-over state) */
 :root[data-skin='paper'] .play-game[data-layout] .play-board:has(> .play-board-host[data-engine='papercraft']) {
   outline: 0;
   border-radius: 0;
   box-shadow: none;
   background: transparent;
+}
+
+:root[data-skin='paper'] .play-game[data-moment='win'] .play-board:has(> .play-board-host[data-engine='papercraft'])::after {
+  display: none;
 }
 
 /* ================================================================== 2. OPPONENT STRIP */
@@ -1338,7 +1347,7 @@
 }
 
 :root[data-skin='paper'] .play-game .play-versus .vs-power {
-  color: var(--kd-teal);
+  color: var(--kd-teal-ink);
   font-weight: 600;
 }
 
@@ -1363,6 +1372,7 @@
 }
 
 :root[data-skin='paper'] .play-game .play-result {
+  padding: 12px 14px 12px;
   border-radius: var(--radius-surface);
   color: var(--kd-ink);
   background:
@@ -1375,9 +1385,13 @@
     var(--kd-cast);
 }
 
-/* Double gilt neatline frame on the result sheet */
+:root[data-skin='paper'] .play-game[data-form='compact']:not([data-online]) .play-result {
+  padding: 8px 10px 8px;
+}
+
+/* Double gilt neatline frame on the result sheet (clean inset clearance around action chits) */
 :root[data-skin='paper'] .play-game .play-result::before {
-  inset: 5px;
+  inset: 4px;
   height: auto;
   border-radius: 2px;
   background: transparent;

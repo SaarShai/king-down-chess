@@ -26,6 +26,7 @@
   --kd-wax-deep: #7a2518;
   --kd-teal: #2f6f73;
   --kd-teal-deep: #1f4f53;
+  --kd-teal-ink: #265c60;
   --kd-vellum: #e6dfc8;
   --kd-charcoal: #3a332d;
   --kd-slate: #928c7b;
@@ -125,7 +126,7 @@
   --power-fill: var(--kd-teal);
   --power-ink: var(--kd-core);
   --power-depth: var(--kd-contact), var(--kd-cast-small);
-  --info: var(--kd-teal);
+  --info: var(--kd-teal-ink);
   --info-soft: rgb(47 111 115 / .12);
   --stock: var(--kd-vellum);
   --gilt: var(--kd-gilt);
