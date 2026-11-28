@@ -583,6 +583,13 @@
     object-fit: cover;
     object-position: 50% 62%;
   }
+  :root[data-skin='paper'] .play-home[data-state='new'] .home-art :is(img, video),
+  :root[data-skin='paper'] .home-art.home-art-whole :is(img, video) {
+    object-fit: contain;
+    object-position: 50% 50%;
+    -webkit-mask-image: linear-gradient(to right, transparent, rgb(51 37 26) 4%, rgb(51 37 26) 96%, transparent);
+    mask-image: linear-gradient(to right, transparent, rgb(51 37 26) 4%, rgb(51 37 26) 96%, transparent);
+  }
 }
 
 @media (min-aspect-ratio: 5/4) {
