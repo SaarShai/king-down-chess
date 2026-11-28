@@ -323,8 +323,8 @@ describe('paper-skin CSS static audit', () => {
       const css = readFileSync(url, 'utf8');
       expect(css, `${file} #000`).not.toMatch(/#000(?:000)?(?![0-9a-f])/i);
       expect(css, `${file} #fff`).not.toMatch(/#fff(?:fff)?(?![0-9a-f])/i);
-      expect(css, `${file} black`).not.toMatch(/(?<![-\w])black\b/i);
-      expect(css, `${file} white`).not.toMatch(/(?<![-\w])white\b/i);
+      expect(css, `${file} black`).not.toMatch(/(?<![-\w])black(?![-\w])/i);
+      expect(css, `${file} white`).not.toMatch(/(?<![-\w])white(?![-\w])/i);
       expect(css, `${file} glossy 180deg`).not.toMatch(/linear-gradient\(\s*180deg/i);
     }
   });
