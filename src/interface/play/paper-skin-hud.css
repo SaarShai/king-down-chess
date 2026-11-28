@@ -598,7 +598,7 @@
     1px 4px 0 1px var(--kd-anchor),
     var(--kd-contact),
     0 16px 34px rgb(var(--kd-shadow) / .28);
-  padding: 16px;
+  padding: 18px 20px;
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true']::before,
@@ -1446,20 +1446,20 @@
 }
 
 :root[data-skin='paper'] .play-game .play-result[data-outcome='draw'] .play-result-seal {
-  background: var(--hud-kraft-bg);
-  color: var(--kd-ink);
+  background: var(--paper-fallback), #7a7468;
+  color: var(--kd-core);
   box-shadow:
-    inset 1px 1px 0 rgb(251 246 234 / .55),
-    inset 0 0 0 3px var(--kd-kraft),
-    inset 0 0 0 4px var(--kd-kraft-deep),
-    0 0 0 1px rgb(var(--kd-shadow) / .82),
-    1px 2px 0 1px var(--kd-kraft-deep),
+    inset 1px 1px 0 rgb(251 246 234 / .32),
+    inset 0 0 0 3px #7a7468,
+    inset 0 0 0 4px #565047,
+    0 0 0 1px rgb(30 20 12 / .82),
+    1px 2px 0 1px #565047,
     var(--kd-contact),
     var(--kd-cast-small);
 }
 
 :root[data-skin='paper'] .play-game .play-result[data-outcome='draw'] .play-result-seal svg {
-  filter: drop-shadow(.6px .8px 0 rgb(251 246 234 / .48));
+  filter: drop-shadow(.8px 1px 0 rgb(30 20 12 / .38));
 }
 
 :root[data-skin='paper'] .play-game .play-result-body h3 {
@@ -1477,7 +1477,7 @@
   color: var(--kd-ink-3);
 }
 
-/* Victory King Paper Diorama (Hybrid Direction B signature on win results) */
+/* Result King Paper Diorama (win: own upright + opp fallen; loss: own fallen + opp upright; draw: balanced kings) */
 :root[data-skin='paper'] .play-game .kd-paper-diorama {
   position: relative;
   width: 172px;
@@ -1486,11 +1486,43 @@
   pointer-events: none;
 }
 
+@media (max-width: 719px) {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-seal {
+    width: 40px;
+    height: 40px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-body {
+    gap: 2px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-body h3 {
+    font-size: 26px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-numbers {
+    padding-block: 2px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-numbers strong {
+    font-size: 16px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama {
+    height: 46px;
+    margin: 2px auto 1px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-win,
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-draw-own,
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-draw-opp {
+    height: 42px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-lose {
+    height: 36px;
+    bottom: -4px;
+  }
+}
+
 @media (min-width: 720px) {
   :root[data-skin='paper'] .play-game .kd-paper-diorama {
     width: 214px;
-    height: 70px;
-    margin: 6px auto 2px;
+    height: 64px;
+    margin: 4px auto 2px;
   }
 }
 
@@ -1511,16 +1543,21 @@
   box-shadow: var(--kd-cut), 1px 2px 0 var(--kd-kraft-deep), var(--kd-contact);
 }
 
-:root[data-skin='paper'] .play-game .kd-paper-diorama-win {
+:root[data-skin='paper'] .play-game .kd-paper-diorama-win,
+:root[data-skin='paper'] .play-game .kd-paper-diorama-draw-own,
+:root[data-skin='paper'] .play-game .kd-paper-diorama-draw-opp {
   position: absolute;
   height: 50px;
   width: auto;
-  left: 30px;
   bottom: 5px;
   z-index: 1;
   filter:
     drop-shadow(1px 0 0 rgb(var(--kd-shadow) / .60))
     drop-shadow(4px 4px 3px rgb(var(--kd-shadow) / .40));
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama-win {
+  left: 30px;
 }
 
 :root[data-skin='paper'] .play-game .kd-paper-diorama-lose {
@@ -1538,29 +1575,83 @@
     drop-shadow(3px 3px 2px rgb(var(--kd-shadow) / .38));
 }
 
+:root[data-skin='paper'] .play-game .kd-paper-diorama[data-outcome='loss'] .kd-paper-diorama-lose {
+  left: 30px;
+  rotate: -82deg;
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama[data-outcome='loss'] .kd-paper-diorama-win {
+  left: 108px;
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama-draw-own {
+  left: 36px;
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama-draw-opp {
+  left: 104px;
+}
+
 @media (min-width: 720px) {
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-win,
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-draw-own,
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-draw-opp {
+    height: 60px;
+    bottom: 6px;
+  }
   :root[data-skin='paper'] .play-game .kd-paper-diorama-win {
-    height: 64px;
     left: 36px;
-    bottom: 7px;
   }
   :root[data-skin='paper'] .play-game .kd-paper-diorama-lose {
-    height: 54px;
+    height: 50px;
     left: 126px;
-    bottom: -8px;
+    bottom: -7px;
+  }
+  :root[data-skin='paper'] .play-game .kd-paper-diorama[data-outcome='loss'] .kd-paper-diorama-lose {
+    left: 36px;
+  }
+  :root[data-skin='paper'] .play-game .kd-paper-diorama[data-outcome='loss'] .kd-paper-diorama-win {
+    left: 132px;
+  }
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-draw-own {
+    left: 44px;
+  }
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-draw-opp {
+    left: 128px;
   }
 }
 
-:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-win {
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-win,
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-draw-own,
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-draw-opp {
   height: 74px;
-  left: 38px;
   bottom: 8px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-win {
+  left: 38px;
 }
 
 :root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-lose {
   height: 62px;
   left: 132px;
   bottom: -10px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama[data-outcome='loss'] .kd-paper-diorama-lose {
+  left: 38px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama[data-outcome='loss'] .kd-paper-diorama-win {
+  left: 138px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-draw-own {
+  left: 46px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-draw-opp {
+  left: 134px;
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .kd-paper-diorama,
