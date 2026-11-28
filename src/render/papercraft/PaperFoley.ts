@@ -41,7 +41,7 @@ export interface PaperFoley {
 }
 
 export const PAPER_FOLEY_GAIN = 0.18;
-const GESTURES = ['pointerdown', 'keydown'] as const;
+const GESTURES = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
 
 type AudioCtor = new (o?: AudioContextOptions) => AudioContext;
 function audioCtor(): AudioCtor | null {

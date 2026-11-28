@@ -62,7 +62,7 @@ describe('createPaperFoley', () => {
     const t = gestureTarget(), f = createPaperFoley({ target: t as unknown as EventTarget, reducedMotion: false });
     expect(f.select()).toBe(false);                 // a cue before any gesture makes no context
     expect(log.made).toBe(0);
-    expect(t.count).toBe(2);                        // pointerdown + keydown
+    expect(t.count).toBe(4);                        // pointerdown + touchend + click + keydown
     t.fire('pointerdown');
     expect([log.made, f.unlocked, t.count]).toEqual([1, true, 0]);
     expect(PAPER_FOLEY_GAIN).toBe(0.18);
@@ -82,6 +82,22 @@ describe('createPaperFoley', () => {
     f.unlock();                                       // paper-sound calls resume(): the fake runs at once
     expect(log.resumed).toBe(1);
     expect(f.capture()).toBe(true);
+  });
+
+  it('keeps gesture listeners attached if first tap leaves audio suspended (iOS Safari)', () => {
+    let running = false;
+    const { log, FakeContext } = fakeAudio('suspended');
+    class SafariContext extends FakeContext {
+      override resume() { log.resumed++; if (running) this.state = 'running'; return Promise.resolve(); }
+    }
+    withWindow(SafariContext);
+    const t = gestureTarget(), f = createPaperFoley({ target: t as unknown as EventTarget });
+    t.fire('pointerdown');
+    expect([t.count, f.select()]).toEqual([4, false]);
+    running = true;
+    t.fire('touchend');
+    expect([t.count, f.select()]).toEqual([0, true]);
+    f.dispose();
   });
 
   it('mute and unmute gate every cue (Sound off, a quiet board)', () => {
