@@ -389,6 +389,39 @@
   background: rgb(110 74 30 / .58);
 }
 
+/* Check urgency in deckled ledger: crimson wax pin, stronger crimson margin rule, and WCAG-AA wax headline */
+:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) .kd-paper-ledger-deco::before,
+:root[data-skin='paper'] .play-game .play-reader:has(.play-check) .kd-paper-ledger-deco::before {
+  background:
+    repeating-linear-gradient(to bottom, rgb(155 51 36 / .68) 0 4px, transparent 4px 8px) 22px 8px / 1.2px calc(100% - 16px) no-repeat,
+    linear-gradient(rgb(155 51 36 / .76), rgb(155 51 36 / .76)) 26px 0 / 1.5px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 21px, rgb(92 70 50 / .085) 21px 22px) 0 8px / 100% 22px,
+    var(--paper-page2),
+    var(--kd-page-2);
+}
+
+:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) .kd-paper-pin,
+:root[data-skin='paper'] .play-game .play-reader:has(.play-check) .kd-paper-pin {
+  background: var(--paper-fallback), var(--kd-wax);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .42),
+    inset -1px -1px 0 var(--kd-wax-deep),
+    0 0 0 1px rgb(51 37 26 / .85),
+    1px 1.5px 0 rgb(var(--kd-shadow) / .52),
+    2px 3px 2px rgb(var(--kd-shadow) / .30);
+}
+
+:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) .kd-paper-pin::after,
+:root[data-skin='paper'] .play-game .play-reader:has(.play-check) .kd-paper-pin::after {
+  background: rgb(251 246 234 / .50);
+}
+
+:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) :is(.play-narrator h2, .play-b .play-headline),
+:root[data-skin='paper'] .play-game .play-reader .play-check {
+  color: var(--kd-wax);
+  font-weight: 700;
+}
+
 :root[data-skin='paper'] .play-game[data-reading='result'] .kd-paper-ledger-deco,
 :root[data-skin='paper'] .play-game .play-reader[data-floating='true'] > .kd-paper-ledger-deco {
   display: none;

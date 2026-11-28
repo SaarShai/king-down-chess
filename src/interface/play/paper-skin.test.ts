@@ -363,7 +363,9 @@ describe('paper-skin CSS static audit', () => {
     expect(hud).toContain(".kd-paper-diorama[data-outcome='loss']");
     expect(hud).toContain('.kd-paper-diorama-draw-own');
     expect(hud).toContain('#7a7468');
+    expect(hud).toContain('.play-reader:has(.play-check)');
     expect(screens).toContain('.daylight-help-promotions .kd-button');
+    expect(screens).toContain(".play-home[data-state='new'] .home-art :is(img, video)");
     expect(hud).toContain('kd-paper-versus-unfold');
     expect(hud).toContain('kd-paper-victory-stamp');
   });
