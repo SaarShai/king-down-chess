@@ -1,0 +1,233 @@
+/* King Down · Papercraft GUI · Direction A — Illuminated Folio
+   Shared material, shadow, motion, and semantic token layer scoped strictly to :root[data-skin='paper'].
+   Light from the upper left; every shadow falls lower-right in rgb(70 48 28). */
+
+:root[data-skin='paper'] {
+  color-scheme: light;
+
+  /* ---- Direction A material tokens ---- */
+  --kd-table: #ebe2cd;
+  --kd-table-lamp: #f3ecdc;
+  --kd-table-edge: #ddd0b6;
+  --kd-page: #f2e9d6;
+  --kd-page-2: #e9dcc1;
+  --kd-kraft: #d7c6a1;
+  --kd-kraft-deep: #bfa77f;
+  --kd-edge: #cdb994;
+  --kd-core: #fbf6ea;
+  --kd-ink: #33251a;
+  --kd-ink-2: #5c4632;
+  --kd-ink-3: #6e5a45;
+  --kd-anchor: #736853;
+  --kd-brass: #c9973f;
+  --kd-brass-deep: #9a6f2c;
+  --kd-gilt: #a37d35;
+  --kd-wax: #9b3324;
+  --kd-wax-deep: #7a2518;
+  --kd-teal: #2f6f73;
+  --kd-teal-deep: #1f4f53;
+  --kd-vellum: #e6dfc8;
+  --kd-charcoal: #3a332d;
+  --kd-slate: #928c7b;
+  --kd-shadow: 70 48 28;
+  --kd-surround: #2a1a12;
+
+  /* ---- Zero-JS SVG fibre fallback (paper-skin.ts swaps in paperSheet() tiles inline on :root) ---- */
+  --paper-fallback: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .6' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .27 0 0 0 0 .19 0 0 0 0 .11 .4 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --paper-page: var(--paper-fallback);
+  --paper-page2: var(--paper-fallback);
+  --paper-table: var(--paper-fallback);
+  --paper-kraft: var(--paper-fallback);
+  --paper-vellum: var(--paper-fallback);
+  --paper-charcoal: none;
+
+  /* ---- Subtle translucent washes over procedural tiles ---- */
+  --kd-wash-table: linear-gradient(rgb(236 228 210 / .45), rgb(236 228 210 / .45));
+  --kd-wash-kraft: linear-gradient(rgb(215 198 161 / .4), rgb(215 198 161 / .4));
+  --kd-wash-page: linear-gradient(rgb(233 222 199 / .34), rgb(233 222 199 / .34));
+
+  /* ---- Cut, contact, cast, and deboss shadows ---- */
+  --kd-lit: inset 1px 1px 0 rgb(251 246 234 / .70);
+  --kd-cutline: 0 0 0 1px rgb(var(--kd-shadow) / .78);
+  --kd-cut: var(--kd-lit), var(--kd-cutline), 1px 1px 0 1px rgb(var(--kd-shadow) / .78);
+  --kd-cut-dark: inset 1px 1px 0 rgb(251 246 234 / .28), 0 0 0 1px rgb(30 20 12 / .85), 1px 1px 0 1px rgb(30 20 12 / .85);
+  --kd-contact: 2px 3px 2px rgb(var(--kd-shadow) / .40);
+  --kd-cast: 10px 14px 22px rgb(var(--kd-shadow) / .20);
+  --kd-cast-lift: 16px 22px 28px rgb(var(--kd-shadow) / .22);
+  --kd-cast-small: 3px 5px 8px rgb(var(--kd-shadow) / .20);
+  --kd-deboss: inset 1px 1.5px 2px rgb(var(--kd-shadow) / .30), inset -1px -1px 0 rgb(251 246 234 / .55);
+  --kd-edge-page: 1px 2px 0 1px var(--kd-edge), 1px 3px 0 1px var(--kd-anchor);
+  --kd-edge-kraft: 1px 2px 0 1px var(--kd-kraft-deep), 1px 3px 0 1px var(--kd-anchor);
+  --kd-edge-brass: 1px 3px 0 1px var(--kd-brass-deep), 1px 4px 0 1px rgb(51 37 26 / .9);
+  --kd-edge-wax: 1px 2px 0 1px var(--kd-wax-deep), 1px 3px 0 1px rgb(51 37 26 / .9);
+  --kd-lvl1: var(--kd-lit), var(--kd-cutline), 1px 1px 0 1px var(--kd-edge), 1px 2px 1px rgb(var(--kd-shadow) / .35), var(--kd-cast-small);
+  --kd-pressed: var(--kd-lit), var(--kd-cutline), 1px 1px 1px rgb(var(--kd-shadow) / .45);
+
+  /* ---- Radii (no rectangular pills) ---- */
+  --radius-plate: 3px 5px 4px 6px;
+  --radius-control: 3px 4px 3px 5px;
+  --radius-surface: 4px 6px 5px 7px;
+  --radius-chip: 3px 4px 3px 4px;
+
+  /* ---- Safari 16.4-safe cubic-bezier defaults (upgraded to verified linear() springs in @supports below) ---- */
+  --kd-ease-card-arm: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --kd-ease-card-disarm: cubic-bezier(0.32, 0, 0.67, 1);
+  --kd-ease-wax-press: cubic-bezier(0.22, 0.92, 0.36, 1);
+  --kd-ease-wax-release: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --kd-ease-wax-stamp: cubic-bezier(0.22, 1.1, 0.36, 1);
+  --kd-ease-sheet-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --kd-ease-sheet-close: cubic-bezier(0.32, 0, 0.67, 0);
+  --kd-ease-versus-unfold: cubic-bezier(0.34, 1.42, 0.64, 1);
+  --kd-ease-versus-crest: cubic-bezier(0.34, 1.48, 0.64, 1);
+  --kd-ease-victory-stamp: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --kd-ease-victory-ribbon: cubic-bezier(0.22, 1, 0.36, 1);
+  --kd-motion-scale: 1;
+  --kd-dur-card-arm: calc(500ms * var(--kd-motion-scale));
+  --kd-dur-card-disarm: calc(340ms * var(--kd-motion-scale));
+  --kd-dur-card-part: calc(360ms * var(--kd-motion-scale));
+  --kd-dur-wax-press: calc(85ms * var(--kd-motion-scale));
+  --kd-dur-wax-release: calc(260ms * var(--kd-motion-scale));
+  --kd-dur-wax-stamp: calc(240ms * var(--kd-motion-scale));
+  --kd-dur-sheet-enter: calc(540ms * var(--kd-motion-scale));
+  --kd-dur-sheet-close: calc(340ms * var(--kd-motion-scale));
+  --kd-dur-sheet-scrim: calc(300ms * var(--kd-motion-scale));
+  --kd-dur-versus-unfold: calc(680ms * var(--kd-motion-scale));
+  --kd-dur-versus-stagger: calc(90ms * var(--kd-motion-scale));
+  --kd-dur-versus-crest-delay: calc(280ms * var(--kd-motion-scale));
+  --kd-dur-versus-crest: calc(360ms * var(--kd-motion-scale));
+  --kd-dur-victory-stamp: calc(260ms * var(--kd-motion-scale));
+  --kd-dur-victory-ribbon: calc(460ms * var(--kd-motion-scale));
+  --paper-up: var(--kd-ease-card-arm);
+  --paper-down: var(--kd-ease-card-disarm);
+  --paper-pop: var(--kd-ease-wax-stamp);
+  --paper-sheet: var(--kd-ease-sheet-enter);
+
+  /* ---- Overrides of tokens.css semantic tokens ---- */
+  --surface-page: var(--kd-table);
+  --surface-raised: var(--kd-page);
+  --surface-muted: var(--kd-page-2);
+  --text: var(--kd-ink);
+  --text-muted: var(--kd-ink-3);
+  --border: var(--kd-ink-2);
+  --divider: rgb(51 37 26 / .16);
+  --ink-900: var(--kd-ink);
+  --sage-700: var(--kd-ink-3);
+  --sage-500: var(--kd-ink-2);
+  --sage-100: var(--kd-page-2);
+  --paper-50: var(--kd-table);
+  --paper-0: var(--kd-page);
+  --white: var(--kd-core);
+  --paper-tint: radial-gradient(ellipse 80% 45% at 50% 0%, var(--kd-table-lamp), transparent 70%);
+  --action: var(--kd-wax);
+  --on-action: var(--kd-core);
+  --danger: var(--kd-wax);
+  --danger-soft: rgb(155 51 36 / .12);
+  --power-fill: var(--kd-teal);
+  --power-ink: var(--kd-core);
+  --power-depth: var(--kd-contact), var(--kd-cast-small);
+  --info: var(--kd-teal);
+  --info-soft: rgb(47 111 115 / .12);
+  --stock: var(--kd-vellum);
+  --gilt: var(--kd-gilt);
+  --wax: var(--kd-wax);
+  --stone: var(--kd-page-2);
+  --stone-in: var(--kd-deboss);
+  --brass: var(--kd-brass);
+  --main-fill: var(--paper-fallback), var(--kd-brass);
+  --main-ink: var(--kd-ink);
+  --main-depth: var(--kd-cut), 1px 2px 0 var(--kd-brass-deep), var(--kd-contact), var(--kd-cast);
+  --main-pressed: var(--kd-cut), 0 0 0 var(--kd-brass-deep), 1px 1px 1px rgb(var(--kd-shadow) / .45);
+  --main-edge: var(--kd-brass-deep);
+  --main-disabled-fill: var(--kd-page-2);
+  --selection-fill: color-mix(in srgb, var(--kd-page), var(--kd-brass) 22%);
+  --selection-line: color-mix(in srgb, var(--kd-ink), var(--kd-brass) 50%);
+  --elevation-panel: var(--kd-contact), var(--kd-cast);
+  --raise: var(--kd-contact), var(--kd-cast);
+  --card-edge: var(--kd-cut), 1px 2px 0 var(--kd-edge), var(--kd-contact), var(--kd-cast);
+  --symbol-ground: var(--kd-page);
+  --art-ground: var(--kd-page-2);
+  --scrim: rgb(42 26 18 / .38);
+  --focus-ring: var(--kd-ink);
+  --card-scale: 1;
+
+  /* ---- Pre-existing reading-b.css theme hooks (all 14) ---- */
+  --ink: var(--kd-ink);
+  --soft: var(--kd-ink-3);
+  --line: rgb(51 37 26 / .22);
+  --line-2: rgb(92 70 50 / .45);
+  --raised: var(--kd-page);
+  --vellum: var(--kd-page);
+  --teal: var(--kd-teal);
+  --cinzel: var(--font-title);
+  --sans: var(--font-reading);
+  --brass-p: var(--kd-brass);
+  --brass-1: var(--kd-brass);
+  --frost: var(--kd-teal);
+  --shadow: var(--kd-contact), var(--kd-cast-small);
+  --paper: var(--kd-page);
+}
+
+:root[data-skin='paper'][data-motion='fast'] {
+  --kd-motion-scale: 0.5;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root[data-skin='paper'] {
+    --kd-ease-card-arm: linear(
+      0, 0.0441, 0.1526, 0.2971, 0.4547, 0.6087, 0.7479, 0.866, 0.9601,
+      1.03, 1.0773, 1.1047, 1.1159, 1.1144, 1.1041, 1.0882, 1.0696, 1.0507,
+      1.0329, 1.0176, 1.0051, 0.9958, 0.9894, 0.9857, 0.9842, 0.9844, 0.9858,
+      0.988, 0.9905, 0.9931, 0.9956, 0.9977, 0.9994, 1.0004, 1.0009, 1.0007, 1
+    );
+    --kd-ease-card-disarm: linear(
+      0, -0.0183, -0.0203, -0.0043, 0.0033, 0.0134, 0.0291, 0.0497, 0.0748,
+      0.1042, 0.1376, 0.175, 0.2161, 0.2609, 0.3092, 0.3611, 0.4163, 0.4749,
+      0.5367, 0.6018, 0.67, 0.7413, 0.8158, 0.8932, 0.9736, 0.9953, 0.9897,
+      0.9865, 0.9859, 0.9877, 0.9912, 0.9956, 1
+    );
+    --kd-ease-wax-release: linear(
+      0, 0.0538, 0.18, 0.3404, 0.5073, 0.6624, 0.7953, 0.9013, 0.9799,
+      1.0332, 1.0649, 1.0795, 1.0814, 1.0748, 1.0632, 1.0494, 1.0356, 1.0231,
+      1.0126, 1.0045, 0.9987, 0.995, 0.9931, 0.9925, 0.9928, 0.9937, 0.9953, 0.9975, 1
+    );
+    --kd-ease-wax-stamp: linear(
+      0, 0.0717, 0.2342, 0.4307, 0.6229, 0.7882, 0.9166, 1.0063, 1.061,
+      1.0872, 1.0923, 1.0836, 1.0675, 1.0488, 1.0308, 1.0157, 1.0043, 0.9966,
+      0.9922, 0.9905, 0.9907, 0.9919, 0.994, 0.9968, 1
+    );
+    --kd-ease-sheet-enter: linear(
+      0, 0.1739, 0.3245, 0.4538, 0.564, 0.6571, 0.735, 0.7993, 0.8519,
+      0.8941, 0.9275, 0.9534, 0.973, 0.9874, 0.9976, 1.0046, 1.009, 1.0117,
+      1.0131, 1.0137, 1.014, 1.014, 1.014, 1.0134, 1.0123, 1.0107, 1.0088,
+      1.0068, 1.0047, 1.0029, 1.0014, 1.0004, 1
+    );
+    --kd-ease-sheet-close: linear(
+      0, -0.0204, -0.0332, -0.0334, -0.0211, -0.0009, 0.0001, 0.0006, 0.0021,
+      0.0051, 0.0101, 0.0175, 0.0279, 0.0417, 0.0594, 0.0816, 0.1088, 0.1413,
+      0.1798, 0.2248, 0.2766, 0.3359, 0.4031, 0.4786, 0.5631, 0.657, 0.7608, 0.8749, 1
+    );
+    --kd-ease-versus-unfold: linear(
+      0, 0.0449, 0.1555, 0.3023, 0.4616, 0.6165, 0.7557, 0.8728, 0.9652,
+      1.033, 1.0779, 1.1033, 1.1126, 1.1099, 1.0988, 1.0826, 1.0643, 1.046,
+      1.0291, 1.0148, 1.0033, 0.9949, 0.9894, 0.9864, 0.9853, 0.9858, 0.9873,
+      0.9895, 0.9919, 0.9943, 0.9964, 0.9983, 0.9997, 1.0006, 1.0009, 1.0007, 1
+    );
+    --kd-ease-versus-crest: linear(
+      0, 0.0475, 0.1627, 0.3142, 0.4773, 0.6343, 0.7738, 0.8895, 0.9791,
+      1.043, 1.0838, 1.105, 1.1107, 1.105, 1.092, 1.0749, 1.0564, 1.0386,
+      1.0229, 1.0098, 0.9999, 0.9929, 0.9887, 0.9867, 0.9864, 0.9874, 0.9892,
+      0.9914, 0.9937, 0.9958, 0.9976, 0.999, 1
+    );
+    --kd-ease-victory-stamp: linear(
+      0, 0.1782, 0.3365, 0.4759, 0.5973, 0.7016, 0.7899, 0.863, 0.9223,
+      0.9687, 1.0034, 1.0279, 1.0435, 1.0518, 1.0548, 1.0521, 1.0435, 1.0329,
+      1.0219, 1.0116, 1.0029, 0.9965, 0.9926, 0.9911, 0.9917, 0.9936, 0.9962, 0.9986, 1
+    );
+    --kd-ease-victory-ribbon: linear(
+      0, 0.15, 0.2833, 0.4011, 0.5046, 0.5949, 0.673, 0.7401, 0.7972,
+      0.8452, 0.8851, 0.9178, 0.9441, 0.9649, 0.981, 0.993, 1.0018, 1.0078,
+      1.0117, 1.0141, 1.0153, 1.0158, 1.016, 1.016, 1.0155, 1.014, 1.0119,
+      1.0094, 1.0067, 1.0042, 1.002, 1.0006, 1
+    );
+  }
+}

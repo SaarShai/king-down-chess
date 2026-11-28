@@ -5,6 +5,7 @@ import './shell.css';
 import './sides.css';
 import './menus.css';
 import './reading-b.css';
+import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
 import { historyGroups, newLine } from './history';
 import { mountShell, type Route } from './shell';
 import { guidePage, closeGuidePanel } from './guide';
@@ -85,6 +86,22 @@ let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) 
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : false;
 let vibration = storedVibration();
+let paperSkinHandle: PaperSkinHandle | null = null;
+let paperSkinSound = sound;
+let paperSkinReduced = motion === 'off' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const paperSkin: PaperSkinHandle = {
+  setSound(on) { paperSkinSound = on; paperSkinHandle?.setSound(on); },
+  setReducedMotion(on) { paperSkinReduced = on; paperSkinHandle?.setReducedMotion(on); },
+  playFlap(kind: PaperFlapKind, id?: string) { paperSkinHandle?.playFlap(kind, id); },
+  get active() { return paperSkinHandle?.active ?? false; },
+  dispose() { paperSkinHandle?.dispose(); paperSkinHandle = null; },
+};
+if (papercraftBoardEnabled()) {
+  document.documentElement.dataset.skin = 'paper';
+  void import('./paper-skin').then(({ initPaperSkin }) => {
+    paperSkinHandle = initPaperSkin({ enabled: true, sound: paperSkinSound, reducedMotion: paperSkinReduced });
+  }).catch(() => {});
+}
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
 let boardCode: typeof import('../board-api') | undefined, sfx: typeof import('../../render/sfx') | undefined, codeLoad: Promise<void> | undefined;
@@ -98,9 +115,10 @@ let skinLoad: HTMLImageElement | undefined;
 // cache across a reload (the boot fault of next.html does the same).
 let codeFailed = false;
 const refetchCode = () => Promise.race([Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].map(link => fetch(link.href, { cache: 'reload' }).catch(() => {}))), new Promise(done => setTimeout(done, 4000))]);
+let soundBound = false;
 const loadBoardCode = () => { if (!skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
-  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); if (sound) s.preloadArmour(); }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
+  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); if (sound) s.preloadArmour(); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks on the first press after the sound code is loaded.
 const unlock = () => { if (sound && sfx) { sfx.unlockSound(); document.removeEventListener('pointerdown', unlock, true); document.removeEventListener('keydown', unlock, true); } };
 document.addEventListener('pointerdown', unlock, true); document.addEventListener('keydown', unlock, true);
@@ -793,7 +811,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   } }); // the choice box shows in the reading area
   controls = turnControls(onlineActive ? { ...text, finish: text.send } : text, {
     undo: undoOrReplay,
-    finish: () => { void finish(); },
+    finish: () => {
+      if (draft.canFinish && !choice.length && !thinking && !ended && (onlineActive || !writer.blocked) && !arrangement) {
+        paperSkin.playFlap('turn-commit');
+      }
+      void finish();
+    },
     refusedFinish: () => {
       if (arrangement || ended || fault) return;
       const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'end' });
@@ -1974,6 +1997,7 @@ function pressResource(res: Resource) {
   else if (!draft.armable(res.key)) notice = draft.open ? text.noTarget : text.notYet;
   else {
     draft.arm(res.key); notice = '';
+    if (draft.armed === res.key) paperSkin.playFlap('card-arm', res.key);
     if (res.key !== 'freeze') {
       cue('lift'); cue('clink'); pulse('light');
       if (res.card != null) later(90, () => { if (res.control.isConnected && draft.armed === res.key) edgeLight(res.control, { ms: 300, width: 2.4 }); });
@@ -2013,7 +2037,7 @@ startFx((name, options) => {
   }).catch(() => {});
 });
 setFxVibration(vibration);
-matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', setMotion); setMotion();
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { setMotion(); paperSkin.setReducedMotion(reducedMotion()); }); setMotion();
 /** The layout classes of decision 34 (layout.ts). The game box is the viewport after the safe areas, so its size is W and H. */
 function layout() {
   if (!boardBox?.isConnected) return;
@@ -2081,9 +2105,9 @@ function settings(): Settings {
     pieceView, coords, sound, vibration, motion,
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); write(); },
-    setSound: on => { sound = on; sfx?.setSound(sound); if (sound) sfx?.unlockSound(); write(); },
+    setSound: on => { sound = on; sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
-    setMotion: value => { motion = value as Pace; setMotion(); write(); },
+    setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
   };
 }
 
