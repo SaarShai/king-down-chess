@@ -7,8 +7,8 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KH
 const desktop = { userAgent: MAC, platform: 'MacIntel', maxTouchPoints: 0, viewportWidth: 960, viewportHeight: 1020, devicePixelRatio: 1 };
 
 describe('resolveDeviceProfile', () => {
-  it('gives a desktop PCSS profile with the lens', () => {
-    expect(resolveDeviceProfile(desktop)).toEqual({ tier: 'desktop', shadows: 'pcss', shadowMapSize: 2048, lensPost: true, maxDpr: 2, pcssBlockerSamples: 12, pcssFilterSamples: 16 });
+  it('gives a desktop PCSS profile without the lens (a clear canvas, like the phone)', () => {
+    expect(resolveDeviceProfile(desktop)).toEqual({ tier: 'desktop', shadows: 'pcss', shadowMapSize: 2048, lensPost: false, maxDpr: 2, pcssBlockerSamples: 12, pcssFilterSamples: 16 });
   });
 
   it('uses a 4096 shadow map on a high-DPI wide screen only', () => {
@@ -41,10 +41,11 @@ describe('resolveDeviceProfile', () => {
   it('honours ?tier, ?shadows and ?dof overrides', () => {
     expect(resolveDeviceProfile({ ...desktop, search: '?tier=low' }).tier).toBe('low');
     expect(resolveDeviceProfile({ ...desktop, search: '?tier=mobile' })).toMatchObject({ tier: 'mobile', shadows: 'pcf' });
-    expect(resolveDeviceProfile({ userAgent: IPHONE, search: '?tier=desktop' })).toMatchObject({ tier: 'desktop', shadows: 'pcss', lensPost: true });
+    expect(resolveDeviceProfile({ userAgent: IPHONE, search: '?tier=desktop' })).toMatchObject({ tier: 'desktop', shadows: 'pcss', lensPost: false });
     expect(resolveDeviceProfile({ ...desktop, search: '?shadows=contact' })).toMatchObject({ shadows: 'contact', shadowMapSize: 0 });
     expect(resolveDeviceProfile({ ...desktop, search: '?tier=low&shadows=pcf' })).toMatchObject({ tier: 'low', shadows: 'pcf', shadowMapSize: 2048 });
     expect(resolveDeviceProfile({ ...desktop, search: '?dof=0' }).lensPost).toBe(false);
+    expect(resolveDeviceProfile({ ...desktop, search: '?dof=1' }).lensPost).toBe(true);
     expect(resolveDeviceProfile({ userAgent: IPHONE, search: '?dof=1' }).lensPost).toBe(true);
     expect(resolveDeviceProfile({ ...desktop, search: '?tier=bogus&shadows=rtx' })).toMatchObject({ tier: 'desktop', shadows: 'pcss' });
   });

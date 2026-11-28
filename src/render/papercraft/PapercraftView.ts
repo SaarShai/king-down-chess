@@ -7,8 +7,8 @@
 // - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, Capture B fall, promotion, the
 //   paladin's fold-away, the checkmate bow) with each King power and card on its own paper timeline (paper-cards);
 //   reduced motion keeps slides only.
-// - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for a quiet board, Sound off,
-//   pace off and symbols).
+// - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
+//   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
@@ -39,7 +39,7 @@ import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 
 export interface PapercraftBoardOptions {
   liveInput?: boolean;
-  /** The play screen's quiet board: the paper foley stays muted. */
+  /** The play screen's quiet board: it plays its own move sounds (the paper foley still plays under them). */
   quiet?: boolean;
   plainMarks?: boolean;
   armourSounds?: boolean;
@@ -179,8 +179,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const skips = new Set<() => void>();
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
   const { move: moveSound, stop: stopCues } = boardSounds();
-  // Paper foley: soft card sounds under the board sounds, muted for a quiet board, Sound off, pace off and symbols.
-  const foleyOn = () => !options.quiet && isSoundEnabled() && pace !== 'off' && !symbols;
+  // Paper foley: soft card sounds under the board sounds (a quiet board too), muted for Sound off, pace off and symbols.
+  const foleyOn = () => isSoundEnabled() && pace !== 'off' && !symbols;
   const foley = createPaperFoley({ enabled: foleyOn(), reducedMotion: reduced });
   const syncFoley = () => { foley.setEnabled(foleyOn()); foley.setReducedMotion(reduced); };
   const offSound = onSoundChange(syncFoley);

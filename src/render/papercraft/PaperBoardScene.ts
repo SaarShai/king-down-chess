@@ -78,9 +78,9 @@ export interface PaperBoardSceneOptions {
 /** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
 const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(56), target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const LENS = {
-  focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 1.0, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
-  falloff: 0.035, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,
-  ao: 1.0, aoRadius: 1.5 * S, aoBias: 0.08, aoTint: '#6b5238', shadowTint: '#3a2a18', shadowLift: 0.02, edgeLine: 0.25, edgeLineColor: '#c8b8a2',
+  focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
+  falloff: 0.015, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,
+  ao: 1.0, aoRadius: 1.5 * S, aoBias: 0.08, aoTint: '#6b5238', shadowTint: '#3a2a18', shadowLift: 0.0, edgeLine: 0.25, edgeLineColor: '#c8b8a2',
 };
 
 export class PaperBoardScene implements PaperSceneHost {
