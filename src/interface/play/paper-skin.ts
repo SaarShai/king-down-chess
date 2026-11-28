@@ -340,33 +340,44 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
     registerDeckle(deco, { seed: 41, amp: 0.014, tear: 0.9, tornTop: true });
   };
 
-  const ensureVictoryDiorama = (result: Element) => {
+  const ensureResultDiorama = (result: Element) => {
     const doc = root.ownerDocument;
     if (!doc || typeof doc.createElement !== 'function') return;
-    if (result.getAttribute('data-outcome') !== 'win') return;
+    const outcome = result.getAttribute('data-outcome');
+    if (outcome !== 'win' && outcome !== 'loss' && outcome !== 'draw') return;
     const body = result.querySelector<HTMLElement>('.play-result-body');
-    if (!body || body.querySelector('.kd-paper-diorama')) return;
+    if (!body) return;
+    const existing = body.querySelector<HTMLElement>('.kd-paper-diorama');
+    if (existing) {
+      if (existing.dataset.outcome === outcome) return;
+      existing.remove();
+      injectedNodes.delete(existing);
+    }
     const diorama = doc.createElement('div');
     diorama.className = 'kd-paper-diorama';
+    diorama.dataset.outcome = outcome;
     diorama.setAttribute('aria-hidden', 'true');
 
     const { ownSrc, oppSrc } = resolveMatchKings(result.closest('.play-game'), result);
     const base = doc.createElement('span');
     base.className = 'kd-paper-diorama-base';
 
-    const winKing = doc.createElement('img');
-    winKing.className = 'kd-paper-diorama-win';
-    winKing.src = ownSrc;
-    winKing.alt = '';
-    winKing.decoding = 'async';
+    const makeKing = (cls: string, src: string) => {
+      const img = doc.createElement('img');
+      img.className = cls;
+      img.src = src;
+      img.alt = '';
+      img.decoding = 'async';
+      return img;
+    };
 
-    const loseKing = doc.createElement('img');
-    loseKing.className = 'kd-paper-diorama-lose';
-    loseKing.src = oppSrc;
-    loseKing.alt = '';
-    loseKing.decoding = 'async';
-
-    diorama.append(base, winKing, loseKing);
+    if (outcome === 'win') {
+      diorama.append(base, makeKing('kd-paper-diorama-win', ownSrc), makeKing('kd-paper-diorama-lose', oppSrc));
+    } else if (outcome === 'loss') {
+      diorama.append(base, makeKing('kd-paper-diorama-lose', ownSrc), makeKing('kd-paper-diorama-win', oppSrc));
+    } else {
+      diorama.append(base, makeKing('kd-paper-diorama-draw-own', ownSrc), makeKing('kd-paper-diorama-draw-opp', oppSrc));
+    }
     const numbers = body.querySelector('.play-result-numbers');
     if (numbers) body.insertBefore(diorama, numbers);
     else body.append(diorama);
@@ -379,8 +390,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
     for (const reader of doc.querySelectorAll('.play-game .play-reader:not([data-floating="true"])')) {
       ensureLedgerDeco(reader);
     }
-    for (const result of doc.querySelectorAll('.play-game .play-result[data-outcome="win"]')) {
-      ensureVictoryDiorama(result);
+    for (const result of doc.querySelectorAll('.play-game .play-result[data-outcome]')) {
+      ensureResultDiorama(result);
     }
     for (const [el] of deckleTargets) {
       if (!el.isConnected) {
@@ -411,6 +422,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
       for (const rec of records) {
         if (rec.type === 'childList') {
           if (rec.addedNodes.length > 0 || rec.removedNodes.length > 0) shouldScan = true;
+        } else if (rec.type === 'attributes' && rec.attributeName === 'data-outcome') {
+          shouldScan = true;
         } else if (rec.type === 'attributes' && rec.attributeName === 'open' && rec.target instanceof Element) {
           const dlg = rec.target;
           if (dlg.tagName === 'DIALOG') {
@@ -432,7 +445,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['open'],
+      attributeFilter: ['open', 'data-outcome'],
     });
     scanDecorations();
   }

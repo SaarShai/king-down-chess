@@ -360,7 +360,19 @@ describe('paper-skin CSS static audit', () => {
     expect(screens).toContain('translate3d(0, 114%, 0) rotate(-4deg)');
     expect(hud).toContain(".play-board-host[data-engine='papercraft'] + .play-grid .play-square:focus-visible");
     expect(hud).toContain("[data-moment='win'] .play-board:has(> .play-board-host[data-engine='papercraft'])::after");
+    expect(hud).toContain(".kd-paper-diorama[data-outcome='loss']");
+    expect(hud).toContain('.kd-paper-diorama-draw-own');
+    expect(hud).toContain('#7a7468');
+    expect(screens).toContain('.daylight-help-promotions .kd-button');
     expect(hud).toContain('kd-paper-versus-unfold');
     expect(hud).toContain('kd-paper-victory-stamp');
+  });
+
+  it('builds distinct King dioramas for win, loss, and draw results', () => {
+    const src = readFileSync(new URL('./paper-skin.ts', import.meta.url), 'utf8');
+    expect(src).toContain("diorama.dataset.outcome = outcome");
+    expect(src).toContain("outcome === 'loss'");
+    expect(src).toContain('kd-paper-diorama-draw-own');
+    expect(src).toContain('kd-paper-diorama-draw-opp');
   });
 });

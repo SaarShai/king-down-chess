@@ -1746,12 +1746,34 @@
   border-color: var(--kd-teal-deep, #1f4f53);
 }
 
+:root[data-skin='paper'] .daylight-help-sheet .kd-sheet-head {
+  padding: 14px 12px 8px 20px;
+}
+
+:root[data-skin='paper'] .daylight-help-sheet[data-help-sheet='promotion'] .kd-sheet-head {
+  padding: 14px 12px 10px 20px;
+}
+
+:root[data-skin='paper'] .daylight-help-rule {
+  padding: 8px 20px max(14px, env(safe-area-inset-bottom));
+}
+
+:root[data-skin='paper'] .daylight-help-promotions {
+  padding: 12px 20px max(18px, env(safe-area-inset-bottom));
+}
+
 :root[data-skin='paper'] .daylight-help-promotions .kd-button {
   border: 0;
   border-radius: var(--radius-control);
   background: var(--kds-bg-page);
   color: var(--kd-ink, #33251a);
   box-shadow: var(--kds-lvl1);
+  transition: transform 200ms var(--paper-up), box-shadow 200ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .daylight-help-promotions .kd-button:active {
+  transform: translate(1px, 2px);
+  box-shadow: var(--kds-pressed);
 }
 
 :root[data-skin='paper'] .daylight-help-bubble {
@@ -1791,8 +1813,12 @@
   overflow-x: clip;
 }
 
+:root[data-skin='paper'] .people-sheet-panel {
+  padding-top: 16px;
+}
+
 :root[data-skin='paper'] .people-sheet-head {
-  padding-inline: 6px;
+  padding: 8px 8px 10px 8px;
 }
 
 :root[data-skin='paper'] .people-main {
