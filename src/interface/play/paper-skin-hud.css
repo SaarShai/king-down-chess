@@ -1,0 +1,1799 @@
+/* King Down · Papercraft GUI · Direction A — Illuminated Folio (Play HUD)
+   Scoped 100% under :root[data-skin='paper']. Translates Direction A onto live Play HUD DOM
+   without altering gameLayout() geometry or existing stylesheets.
+   Light from the upper left; shadows fall lower-right in rgb(var(--kd-shadow) / a). */
+
+:root[data-skin='paper'] {
+  --hud-kraft-bg: var(--kd-wash-kraft), var(--paper-kraft), var(--kd-kraft);
+  --hud-page-bg: var(--kd-wash-page), var(--paper-page), var(--kd-page);
+  --hud-vellum-bg: var(--kd-wash-page), var(--paper-vellum), var(--kd-vellum);
+  --hud-lvl1-kraft: var(--kd-lit), var(--kd-cutline), 1px 1px 0 1px var(--kd-kraft-deep), 1px 2px 1px rgb(var(--kd-shadow) / .35), var(--kd-cast-small);
+  --hud-seal-wax: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='21' cy='21.5' r='16.2' fill='%2346301c' fill-opacity='.42'/%3E%3Cpath d='M20 3.2c2.4-.3 4.8.7 7 1.6 2.1.8 4.4 1.6 5.9 3.4 1.5 1.7 1.8 4.1 2.4 6.3.6 2.1 1.7 4.3 1.3 6.5-.3 2.3-1.8 4.2-2.9 6.2-1.1 2-1.8 4.4-3.7 5.7-1.9 1.3-4.4 1.2-6.6 1.7-2.2.5-4.3 1.7-6.6 1.4-2.3-.3-4.1-2-6.1-3-2-1-4.5-1.5-5.8-3.4-1.3-1.8-1.3-4.3-1.7-6.5-.4-2.2-1.4-4.4-.9-6.6.5-2.2 2.2-4 3.4-5.9 1.2-1.9 2-4.3 3.9-5.5 1.9-1.2 4.4-1.1 6.6-1.5 1.3-.2 2.6-.5 4-.4z' fill='%239b3324' stroke='%2333251a' stroke-opacity='.82' stroke-width='1.2'/%3E%3Ccircle cx='20' cy='20' r='13.2' fill='none' stroke='%23fbf6ea' stroke-opacity='.28' stroke-width='1' transform='translate(.6 .8)'/%3E%3Ccircle cx='20' cy='20' r='12.6' fill='none' stroke='%237a2518' stroke-width='1.3'/%3E%3Ccircle cx='20' cy='20' r='11.2' fill='%239b3324' stroke='%237a2518' stroke-width='.6'/%3E%3Cpath d='M12.5 23.5 L11.4 15.8 L16.2 19.4 L20 13.6 L23.8 19.4 L28.6 15.8 L27.5 23.5 Z M12.6 24.8 H27.4 V26.8 H12.6 Z' fill='%23fbf6ea' fill-opacity='.28' transform='translate(.7 .8)'/%3E%3Cpath d='M12.5 23.5 L11.4 15.8 L16.2 19.4 L20 13.6 L23.8 19.4 L28.6 15.8 L27.5 23.5 Z M12.6 24.8 H27.4 V26.8 H12.6 Z' fill='%237a2518'/%3E%3Cpath d='M10.5 15 A11 11 0 0 1 16 9.8' fill='none' stroke='%23fbf6ea' stroke-opacity='.34' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --hud-seal-ghost: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='14.5' fill='none' stroke='%235c4632' stroke-opacity='.38' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Ccircle cx='20' cy='20' r='10.8' fill='none' stroke='%235c4632' stroke-opacity='.26' stroke-width='1'/%3E%3Cpath d='M13.5 23 L12.6 16.8 L16.8 19.6 L20 14.8 L23.2 19.6 L27.4 16.8 L26.5 23 Z M13.6 24.4 H26.4' fill='none' stroke='%235c4632' stroke-opacity='.38' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --hud-ink-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'%3E%3Ccircle cx='42' cy='42' r='36' fill='none' stroke='%235c4632' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round' stroke-dasharray='15.5 9.63' transform='rotate(-80 42 42)'/%3E%3C/svg%3E");
+}
+
+/* ================================================================== 1. TABLETOP GROUND */
+:root[data-skin='paper'] body[data-page='game'],
+:root[data-skin='paper'] body[data-page='game'] #app,
+:root[data-skin='paper'] .play-game,
+:root[data-skin='paper'] .play-game[data-layout] {
+  background-color: var(--kd-table);
+  background-image:
+    radial-gradient(ellipse 85% 34% at 50% 0%, rgb(243 236 220 / .92), rgb(243 236 220 / 0) 72%),
+    radial-gradient(ellipse 120% 90% at 50% 42%, rgb(221 208 182 / 0) 62%, rgb(221 208 182 / .50) 100%),
+    var(--kd-wash-table),
+    var(--paper-table);
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game {
+  overflow-x: clip;
+}
+
+:root[data-skin='paper'] .play-game :focus-visible {
+  outline: 2px dashed var(--kd-ink);
+  outline-offset: 3px;
+}
+
+:root[data-skin='paper'] .play-game .kd-button[data-kind='main']:focus-visible {
+  outline: 2px solid var(--kd-ink);
+  outline-offset: 3px;
+}
+
+:root[data-skin='paper'] .play-game .play-square:focus-visible {
+  outline: 2px dashed var(--kd-ink);
+  outline-offset: -4px;
+}
+
+/* Suppress 2D grid cell focus ring over the tilted 3D papercraft board canvas (keep keyboard semantics intact) */
+:root[data-skin='paper'] .play-game .play-board-host[data-engine='papercraft'] + .play-grid .play-square:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+:root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide'] .play-wordmark {
+  font: 600 12px/1 var(--font-title);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--kd-ink-3);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
+}
+
+/* Clear tabletop seamlessly beneath the 3D papercraft board canvas (including win/game-over state) */
+:root[data-skin='paper'] .play-game[data-layout] .play-board:has(> .play-board-host[data-engine='papercraft']) {
+  outline: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+:root[data-skin='paper'] .play-game[data-moment='win'] .play-board:has(> .play-board-host[data-engine='papercraft'])::after {
+  display: none;
+}
+
+/* ================================================================== 2. OPPONENT STRIP */
+:root[data-skin='paper'] .play-game .play-opp {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* Portrait medallion: round laminated disc with kraft backing ring + gilt hairline */
+:root[data-skin='paper'] .play-game .play-opp .play-seat-ring {
+  border: 1.5px solid var(--kd-gilt);
+  background: var(--paper-page2), var(--kd-page-2);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--kd-shadow) / .42),
+    0 0 0 1px rgb(var(--kd-shadow) / .72),
+    0 0 0 2.5px var(--kd-kraft),
+    0 0 0 3.5px rgb(var(--kd-shadow) / .75),
+    1px 2px 0 2.5px var(--kd-kraft-deep),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-seat-ring > .profile-portrait {
+  object-fit: cover;
+  mix-blend-mode: multiply;
+  filter: saturate(.88) sepia(.06);
+}
+
+/* Seat ring turn / check / thinking / outcome states (preserve order: turn -> check -> outcome) */
+:root[data-skin='paper'] .play-game .play-seat-ring[data-turn='true'] {
+  border-color: var(--kd-brass);
+  box-shadow:
+    0 0 0 1.5px var(--kd-page),
+    0 0 0 3.5px var(--kd-brass),
+    0 0 0 4.5px rgb(var(--kd-shadow) / .78),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-seat-ring[data-check='true'] {
+  border-color: var(--kd-wax);
+  box-shadow:
+    0 0 0 1.5px var(--kd-page),
+    0 0 0 3.5px var(--kd-wax),
+    0 0 0 4.5px var(--kd-wax-deep),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-seat-ring[data-thinking='true']::after {
+  inset: -5px;
+  border-top-color: var(--kd-teal);
+  border-right-color: rgb(47 111 115 / .34);
+}
+
+:root[data-skin='paper'] .play-game .play-seat-ring[data-outcome='win'] {
+  border-color: var(--kd-brass);
+  box-shadow:
+    0 0 0 1.5px var(--kd-page),
+    0 0 0 3.5px var(--kd-brass),
+    0 0 0 4.5px var(--kd-brass-deep),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-seat-ring[data-outcome='loss'] {
+  filter: saturate(.52);
+  opacity: .74;
+}
+
+/* Opponent name in Cinzel small-caps, level/clock in muted umber */
+:root[data-skin='paper'] .play-game .play-opponent-group > strong {
+  font: 600 13px/1.15 var(--font-title);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--kd-ink);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .48);
+}
+
+@media (max-width: 420px) {
+  :root[data-skin='paper'] .play-game .play-opp {
+    gap: 4px;
+  }
+  :root[data-skin='paper'] .play-game .play-opp .play-seat-ring {
+    width: 36px;
+    height: 36px;
+  }
+  :root[data-skin='paper'] .play-game .play-opponent-group > strong {
+    font-size: 12px;
+    letter-spacing: .02em;
+    min-width: 72px;
+  }
+  :root[data-skin='paper'] .play-game .play-opp .play-power {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  :root[data-skin='paper'] .play-game .play-opp .play-power-coin {
+    width: 24px;
+    height: 24px;
+  }
+  :root[data-skin='paper'] .play-game .play-opp .play-power [data-button-label] {
+    font-size: 10.5px;
+    letter-spacing: .01em;
+  }
+  :root[data-skin='paper'] .play-game .play-opp .play-power small {
+    font-size: 11px;
+  }
+}
+
+:root[data-skin='paper'] .play-game .play-opponent-group > strong small,
+:root[data-skin='paper'] .play-game .play-opponent-group .opponent-clock {
+  font: 400 14px/1.18 var(--font-reading);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kd-ink-3);
+  text-shadow: none;
+}
+
+/* Rival power chip: level-1 pressed kraft chit */
+:root[data-skin='paper'] .play-game .play-opp .play-power {
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  box-shadow: var(--kd-cut), 1px 2px 0 var(--kd-kraft-deep), var(--kd-contact), var(--kd-cast-small);
+  transition: transform 240ms var(--paper-up), box-shadow 240ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power [data-button-label] {
+  font: 600 12px/1.15 var(--font-title);
+  letter-spacing: .04em;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power small {
+  font: italic 400 12px/1.1 var(--font-reading);
+  font-variant-numeric: tabular-nums;
+  color: var(--kd-ink-2);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power-coin {
+  background: var(--paper-fallback), var(--kd-teal);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .32),
+    0 0 0 1px rgb(30 20 12 / .80),
+    1px 1.5px 1px rgb(var(--kd-shadow) / .35);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power:not([aria-disabled='true']):active {
+  transform: translate(1px, 2px);
+  box-shadow: var(--kd-pressed);
+  transition-duration: 80ms;
+  transition-timing-function: linear;
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power[data-spent='true'] {
+  background: var(--paper-page2), var(--kd-page-2);
+  color: rgb(92 70 50 / .52);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .24);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power[data-spent='true'] [data-button-label],
+:root[data-skin='paper'] .play-game .play-opp .play-power[data-spent='true'] small {
+  color: rgb(92 70 50 / .52);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
+}
+
+:root[data-skin='paper'] .play-game .play-opp .play-power[data-spent='true'] .play-power-coin {
+  background: var(--paper-page2), var(--kd-page-2);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .28);
+}
+
+/* Rival card stack: fanned cut cards + kraft count chit */
+:root[data-skin='paper'] .play-game .play-rival-cards.kd-button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+:root[data-skin='paper'] .play-game .play-rival-mark {
+  border: 0;
+  border-radius: 2px 3px 2px 3px;
+  background-color: var(--kd-kraft);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .42),
+    0 0 0 1px rgb(var(--kd-shadow) / .82),
+    1px 1px 0 1px var(--kd-kraft-deep),
+    1px 2px 2px rgb(var(--kd-shadow) / .35);
+}
+
+:root[data-skin='paper'] .play-game .play-rival-count {
+  min-width: 21px;
+  height: 21px;
+  padding: 0 4px;
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  font: italic 700 13px/1 var(--font-reading);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--hud-lvl1-kraft);
+}
+
+/* Capture store: small kraft chit disc (keeps [data-empty='true'] display:none untouched) */
+:root[data-skin='paper'] .play-game .play-store {
+  border: 0;
+  border-radius: 50%;
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  font: italic 700 12px/1 var(--font-reading);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--hud-lvl1-kraft);
+}
+
+/* Menu button: transparent 44x44 target; active/hover reveals level-1 kraft disc */
+:root[data-skin='paper'] .play-game .play-menu-button {
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--kd-ink);
+  box-shadow: none;
+  transition: background-color 140ms ease-out, box-shadow 140ms ease-out, transform 180ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-menu-button .kd-icon {
+  color: var(--kd-ink);
+  filter: drop-shadow(.5px .7px 0 rgb(251 246 234 / .55));
+}
+
+:root[data-skin='paper'] .play-game .play-menu-button:active {
+  background: var(--hud-kraft-bg);
+  box-shadow: var(--kd-pressed);
+  transform: translate(1px, 1px);
+}
+
+/* ================================================================== 3. READING AREA, NARRATOR & HISTORY */
+/* Normal reader: Hybrid brass-pin deckled cardstock ledger on --kd-page-2 (non-interactive .kd-paper-ledger-deco) */
+:root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) {
+  position: absolute;
+  border-radius: var(--radius-control);
+  background:
+    repeating-linear-gradient(to bottom, rgb(92 70 50 / .56) 0 4px, transparent 4px 8px) 22px 8px / 1.2px calc(100% - 16px) no-repeat,
+    linear-gradient(rgb(155 51 36 / .34), rgb(155 51 36 / .34)) 26px 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 21px, rgb(92 70 50 / .085) 21px 22px) 0 6px / 100% 22px,
+    var(--paper-page2),
+    var(--kd-page-2);
+  box-shadow: var(--kd-cut), 1px 2px 0 var(--kd-edge), var(--kd-contact), var(--kd-cast-small);
+  padding: 7px 10px 6px 32px;
+}
+
+/* When the deckled decoration layer is attached, hand off surface & shadow to .kd-paper-ledger-deco */
+:root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']):has(> .kd-paper-ledger-deco) {
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+:root[data-skin='paper'] .play-game .play-reader > :not(.kd-paper-deco) {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-ledger-deco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  filter:
+    drop-shadow(-.7px -.7px 0 rgb(251 246 234 / .72))
+    drop-shadow(1px 2px 0 var(--kd-edge))
+    drop-shadow(0 0 .6px rgb(var(--kd-shadow) / .85))
+    drop-shadow(2px 3px 1.5px rgb(var(--kd-shadow) / .38))
+    drop-shadow(6px 9px 10px rgb(var(--kd-shadow) / .20));
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-ledger-deco::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  clip-path: var(--cut, none);
+  background:
+    repeating-linear-gradient(to bottom, rgb(92 70 50 / .56) 0 4px, transparent 4px 8px) 22px 8px / 1.2px calc(100% - 16px) no-repeat,
+    linear-gradient(rgb(155 51 36 / .36), rgb(155 51 36 / .36)) 26px 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 21px, rgb(92 70 50 / .085) 21px 22px) 0 8px / 100% 22px,
+    var(--paper-page2),
+    var(--kd-page-2);
+}
+
+/* Brass split-pin fastener in upper-left ledger margin */
+:root[data-skin='paper'] .play-game .kd-paper-pin {
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  z-index: 2;
+  background: var(--paper-fallback), var(--kd-brass);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .65),
+    inset -1px -1px 0 var(--kd-brass-deep),
+    0 0 0 1px rgb(70 44 20 / .85),
+    1px 1.5px 0 rgb(var(--kd-shadow) / .52),
+    2px 3px 2px rgb(var(--kd-shadow) / .30);
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-pin::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 1.2px;
+  translate: -50% -50%;
+  rotate: 35deg;
+  background: rgb(110 74 30 / .58);
+}
+
+:root[data-skin='paper'] .play-game[data-reading='result'] .kd-paper-ledger-deco,
+:root[data-skin='paper'] .play-game .play-reader[data-floating='true'] > .kd-paper-ledger-deco {
+  display: none;
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
+  padding: 3px 8px 3px 20px;
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .kd-paper-ledger-deco::before {
+  background:
+    repeating-linear-gradient(to bottom, rgb(92 70 50 / .52) 0 4px, transparent 4px 8px) 11px 6px / 1.2px calc(100% - 12px) no-repeat,
+    linear-gradient(rgb(155 51 36 / .32), rgb(155 51 36 / .32)) 15px 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 19px, rgb(92 70 50 / .08) 19px 20px) 0 4px / 100% 20px,
+    var(--paper-page2),
+    var(--kd-page-2);
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-form='compact'] .kd-paper-pin {
+  display: none;
+}
+
+:root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
+  padding: 9px 12px 8px 34px;
+}
+
+:root[data-skin='paper'] .play-game .play-detail {
+  background: transparent;
+}
+
+/* Narrator inside ledger strip */
+:root[data-skin='paper'] .play-game .play-narrator {
+  min-height: 0;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-narrator > .play-art {
+  width: 56px;
+  height: 56px;
+  mix-blend-mode: multiply;
+  filter: drop-shadow(1px 2px 1.5px rgb(var(--kd-shadow) / .34));
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .play-narrator > .play-art {
+  width: 64px;
+  height: 64px;
+}
+
+:root[data-skin='paper'] .play-game .play-narrator h2 {
+  font: 700 16px/1.2 var(--font-reading);
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .play-narrator h2 {
+  font-size: 18px;
+}
+
+:root[data-skin='paper'] .play-game .play-narrator p {
+  font: 400 14.5px/1.28 var(--font-reading);
+  color: var(--kd-ink-2);
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .play-narrator p {
+  font-size: 15.5px;
+}
+
+:root[data-skin='paper'] .play-game .play-narrator .play-notice {
+  color: var(--kd-wax);
+  font-weight: 700;
+}
+
+:root[data-skin='paper'] .play-game .play-narr-tools .kd-button {
+  border-radius: 50%;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-narr-tools .kd-button:active {
+  background: var(--hud-kraft-bg);
+  box-shadow: var(--kd-pressed);
+}
+
+/* Structured reader (.play-b) inside ledger strip */
+:root[data-skin='paper'] .play-game .play-b .play-turn-state {
+  font: 600 12px/1.2 var(--font-title);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--kd-ink-3);
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-b .play-turn-state {
+  font: 650 13px/17px var(--font-reading);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-skin='paper'] .play-game .play-b .play-headline {
+  color: var(--kd-ink);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .45);
+}
+
+:root[data-skin='paper'] .play-game .play-b .play-art {
+  mix-blend-mode: multiply;
+}
+
+:root[data-skin='paper'] .play-game .play-b .play-secondary {
+  background:
+    linear-gradient(transparent, var(--kd-page-2) 70%) 0 100% / 100% 18px no-repeat local,
+    radial-gradient(farthest-side at 50% 100%, rgb(var(--kd-shadow) / .28), transparent) 0 100% / 100% 8px no-repeat scroll;
+}
+
+:root[data-skin='paper'] .play-game .play-b :is(.play-head-tools, .play-bhead-tools, .play-tools) .kd-button:not(.kd-x) {
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  box-shadow: var(--hud-lvl1-kraft);
+  transition: transform 220ms var(--paper-up), box-shadow 220ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-b :is(.play-head-tools, .play-bhead-tools, .play-tools) .kd-button:not(.kd-x):active {
+  transform: translate(1px, 2px);
+  box-shadow: var(--kd-pressed);
+  transition-duration: 80ms;
+  transition-timing-function: linear;
+}
+
+:root[data-skin='paper'] .play-game .play-b .kd-x {
+  border-radius: 50%;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-b .kd-x:active {
+  background: var(--hud-kraft-bg);
+  box-shadow: var(--kd-pressed);
+}
+
+:root[data-skin='paper'] .play-game .play-b .play-rival-row.kd-button {
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-page-bg);
+  color: var(--kd-ink);
+  box-shadow: var(--kd-lvl1);
+}
+
+/* Choices: crisp cardstock chits (>= 44px) */
+:root[data-skin='paper'] .play-game .play-choices .kd-button {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-page-bg);
+  color: var(--kd-ink);
+  font: 700 14.5px/1.15 var(--font-reading);
+  box-shadow: var(--kd-lvl1);
+  transition: transform 220ms var(--paper-up), box-shadow 220ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-choices .kd-button.play-choice-cancel {
+  background: var(--hud-kraft-bg);
+  box-shadow: var(--hud-lvl1-kraft);
+}
+
+:root[data-skin='paper'] .play-game .play-choices .kd-button:not([aria-disabled='true']):active {
+  transform: translate(1px, 2px);
+  box-shadow: var(--kd-pressed);
+  transition-duration: 80ms;
+  transition-timing-function: linear;
+}
+
+/* Wide History row: kraft/page ledger strip between crisp gilt/ink hairlines */
+:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-strip {
+  padding-inline: 12px;
+  border-block: 1px solid rgb(163 125 53 / .76);
+  border-radius: var(--radius-chip);
+  background: var(--hud-page-bg);
+  box-shadow: var(--kd-cut), 1px 1px 0 var(--kd-edge), var(--kd-contact), var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-toggle.kd-button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--kd-ink-2);
+}
+
+:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-name {
+  font: 600 12px/1 var(--font-title);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--kd-ink-2);
+}
+
+:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-record {
+  font: 400 14px/1.2 var(--font-reading);
+  color: var(--kd-ink);
+}
+
+/* Floating reader & open History scroll panel: level-3/4 --kd-page cardstock sheets with gilt neatline */
+:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'],
+:root[data-skin='paper'] .play-game .play-scroll-panel {
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: var(--hud-page-bg);
+  color: var(--kd-ink);
+  box-shadow:
+    var(--kd-cut),
+    1px 3px 0 1px var(--kd-edge),
+    1px 4px 0 1px var(--kd-anchor),
+    var(--kd-contact),
+    0 16px 34px rgb(var(--kd-shadow) / .28);
+  padding: 16px;
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true']::before,
+:root[data-skin='paper'] .play-game .play-scroll-panel::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  height: auto;
+  border-radius: 2px;
+  border: 1px solid rgb(163 125 53 / .76);
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--kd-page), inset 0 0 0 3px rgb(163 125 53 / .30);
+  pointer-events: none;
+  z-index: 3;
+}
+
+:root[data-skin='paper'] .play-game .play-scroll-panel[data-kind='history']::after {
+  display: none;
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'] :is(.learn-top, .play-head, .play-bhead) {
+  background: var(--kd-page);
+  border-bottom: 1px solid rgb(51 37 26 / .16);
+}
+
+:root[data-skin='paper'] .play-game .play-panel-head {
+  border-bottom: 1px solid rgb(51 37 26 / .16);
+  padding-bottom: 6px;
+}
+
+:root[data-skin='paper'] .play-game .play-panel-head h3 {
+  font: 600 17px/1.2 var(--font-title);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-panel-body {
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-panel-body p {
+  border-bottom: 1px solid rgb(51 37 26 / .09);
+  padding-bottom: 6px;
+}
+
+/* Toast: warm charcoal cardstock slip with gilt hairline (no dark pill) */
+:root[data-skin='paper'] .play-game .play-toast {
+  border-radius: var(--radius-control);
+  background: var(--paper-charcoal), var(--kd-charcoal);
+  color: var(--kd-core);
+  border: 1px solid rgb(163 125 53 / .76);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .22),
+    0 0 0 1px rgb(30 20 12 / .86),
+    1px 2px 0 1px rgb(30 20 12 / .86),
+    var(--kd-contact),
+    var(--kd-cast);
+}
+
+:root[data-skin='paper'] .play-game .play-toast .kd-x {
+  color: var(--kd-core);
+}
+
+:root[data-skin='paper'] .play-game .play-toast .kd-x:focus-visible {
+  outline-color: var(--kd-core);
+}
+
+/* Fault notice on board: level-3 cardstock sheet with gilt neatline */
+:root[data-skin='paper'] .play-game .play-board > .play-fault {
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: var(--hud-page-bg);
+  color: var(--kd-ink);
+  box-shadow:
+    var(--kd-cut),
+    var(--kd-edge-page),
+    var(--kd-contact),
+    var(--kd-cast);
+  padding: 16px 18px;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-fault::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 2px;
+  border: 1px solid rgb(163 125 53 / .72);
+  pointer-events: none;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-fault h3 {
+  color: var(--kd-wax);
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-fault .kd-button {
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  box-shadow: var(--hud-lvl1-kraft);
+}
+
+/* ================================================================== 4. KING POWER MEDALLION */
+:root[data-skin='paper'] .play-game .play-own .play-power {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power [data-button-label] {
+  font-family: var(--font-title);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--kd-ink);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .48);
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power small {
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  color: var(--kd-ink-3);
+}
+
+/* 9-dash hand-inked click ring printed flat on the tabletop under the lifted medallion */
+:root[data-skin='paper'] .play-game .play-own .play-power .play-seat-ring::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  background: var(--hud-ink-ring) center / contain no-repeat;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+  z-index: 0;
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] .play-seat-ring::before {
+  opacity: 1;
+}
+
+/* Layered physical medallion: teal enamel face + kraft backing halo + dark cut edge + cast shadow */
+:root[data-skin='paper'] .play-game .play-own .play-power-coin {
+  position: relative;
+  z-index: 1;
+  background: var(--paper-fallback), var(--kd-teal);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .36),
+    0 0 0 1px rgb(30 20 12 / .86),
+    1px 2px 0 1px var(--kd-teal-deep),
+    2px 3px 0 2px var(--kd-kraft),
+    2px 3px 0 3px rgb(var(--kd-shadow) / .72),
+    3px 4px 0 2.5px var(--kd-kraft-deep),
+    var(--kd-contact),
+    var(--kd-cast-small);
+  transition: transform 380ms var(--paper-up), box-shadow 380ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power-coin img {
+  position: relative;
+  z-index: 1;
+  border-radius: 50%;
+}
+
+/* Gilt neatline bezel + armed one-shot paper light sheen (clipped to circle, notches stay unclipped) */
+:root[data-skin='paper'] .play-game .play-own .play-power-coin::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--kd-gilt);
+  box-shadow: inset 0 0 0 1px var(--kd-teal-deep);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Armed King Power: physical lift + kraft backing peek + one-shot paper sheen + 9-dash ring (no glow) */
+:root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] {
+  animation: none;
+  filter: none;
+  outline: none;
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin {
+  transform: translateY(-4px) rotate(-5deg);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .42),
+    0 0 0 1px rgb(30 20 12 / .88),
+    1px 2px 0 1px var(--kd-teal-deep),
+    3px 5px 0 2px var(--kd-kraft),
+    3px 5px 0 3px rgb(var(--kd-shadow) / .75),
+    4px 6px 0 2.5px var(--kd-kraft-deep),
+    2px 3px 3px rgb(var(--kd-shadow) / .30),
+    var(--kd-cast-lift);
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin::after {
+  background: linear-gradient(115deg, transparent 38%, rgb(251 246 234 / .36) 50%, transparent 62%) 100% 0 / 260% 100% no-repeat;
+  animation: kd-paper-coin-sheen 850ms ease-out 1 forwards;
+}
+
+@keyframes kd-paper-coin-sheen {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+/* Power notches: nestled in a tiny debossed trough */
+:root[data-skin='paper'] .play-game .play-power-notches {
+  bottom: -5px;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: var(--radius-chip);
+  background: var(--paper-page2), var(--kd-page-2);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(var(--kd-shadow) / .28);
+  z-index: 3;
+}
+
+:root[data-skin='paper'] .play-game .play-power-notch {
+  width: 7px;
+  height: 7px;
+  rotate: 45deg;
+  border-radius: 1.5px;
+  background: var(--paper-fallback), var(--kd-teal);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .35),
+    0 0 0 1px var(--kd-teal-deep),
+    1px 1px 1px rgb(var(--kd-shadow) / .35);
+}
+
+:root[data-skin='paper'] .play-game .play-power-notch[data-used='true'] {
+  rotate: 0deg;
+  border-radius: 50%;
+  background: var(--paper-fallback), var(--kd-wax);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .30),
+    0 0 0 1px var(--kd-wax-deep),
+    1px 1px 1px rgb(var(--kd-shadow) / .38);
+}
+
+/* Spent King Power: blind-print debossed trough while wax notches keep their crimson colour */
+:root[data-skin='paper'] .play-game .play-own .play-power[data-spent='true'] {
+  color: rgb(92 70 50 / .52);
+  filter: none;
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[data-spent='true'] [data-button-label],
+:root[data-skin='paper'] .play-game .play-own .play-power[data-spent='true'] small {
+  color: rgb(92 70 50 / .52);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[data-spent='true'] .play-power-coin {
+  background: var(--paper-page2), var(--kd-page-2);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .28);
+  transform: none;
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[data-spent='true'] .play-power-coin img {
+  filter: grayscale(1);
+  opacity: .42;
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[data-spent='true'] .play-power-coin::after {
+  border-color: rgb(92 70 50 / .32);
+  box-shadow: none;
+  background: none;
+  animation: none;
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-power[data-not-now='true']:not([data-spent='true']) {
+  opacity: .80;
+}
+
+/* ================================================================== 5. CARD HAND (Hybrid full-width 4-card tray) */
+:root[data-skin='paper'] .play-game[data-hand='hand'] {
+  --arm-lift: 14px;
+  --hover-lift: 6px;
+  --arm-scale: 0;
+  --hover-scale: 1;
+  --card-width: clamp(68px, calc(var(--own) * .74), 94px);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'][data-form='wide'] {
+  --arm-lift: 16px;
+  --card-width: 88px;
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'][data-form='compact'] {
+  --arm-lift: 6px;
+  --hover-lift: 4px;
+  --card-width: 62px;
+}
+
+/* Hand bed: full-width recessed stitched kraft-linen trough */
+:root[data-skin='paper'] .play-game .play-hand {
+  position: relative;
+  gap: 2px;
+  padding: 4px 10px;
+  border-radius: var(--radius-surface);
+  background: var(--paper-page2), var(--kd-page-2);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(var(--kd-shadow) / .18);
+}
+
+:root[data-skin='paper'] .play-game .play-hand::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 3px;
+  border: 1px dashed rgb(92 70 50 / .24);
+  pointer-events: none;
+}
+
+@media (max-width: 400px) {
+  :root[data-skin='paper'] .play-game .play-hand {
+    gap: 1px;
+    padding: 3px 9px;
+  }
+}
+
+/* Individual cards: die-cut laminated vellum cardstock (zero mana-cost badges) */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card {
+  border: 0;
+  border-radius: 4px 5px 4px 6px;
+  background: var(--hud-vellum-bg);
+  color: var(--kd-ink);
+  transform-origin: 50% 90%;
+  box-shadow:
+    var(--kd-cut),
+    1px 2px 0 1px var(--kd-edge),
+    1px 3px 0 1px var(--kd-anchor),
+    var(--kd-contact),
+    var(--kd-cast);
+  scale: 1;
+  transition:
+    transform var(--kd-dur-card-disarm) var(--kd-ease-card-disarm),
+    box-shadow var(--kd-dur-card-disarm) cubic-bezier(0.32, 0, 0.67, 0),
+    translate var(--kd-dur-card-disarm) var(--kd-ease-card-disarm),
+    opacity 180ms ease-out;
+}
+
+/* Double gilt neatline inside every card */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card::before {
+  inset: 3px;
+  border-radius: 2px;
+  border: 1px solid rgb(163 125 53 / .88);
+  box-shadow:
+    inset 0 0 0 1.5px var(--kd-vellum),
+    inset 0 0 0 2.5px rgb(163 125 53 / .38);
+}
+
+/* Card art printed into the paper grain + subtle matte vellum veil (replaces gloss glare) */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card img {
+  padding: 5px 5px 0;
+  mix-blend-mode: multiply;
+  filter: saturate(.82) sepia(.08) contrast(1.03);
+  border-bottom: 1px solid rgb(92 70 50 / .52);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card::after {
+  inset: 5px 5px 28px;
+  background: var(--paper-vellum);
+  background-size: auto;
+  opacity: .36;
+  mix-blend-mode: multiply;
+  z-index: 1;
+}
+
+/* Crisp Cinzel card title — non-hyphenated, legible, unclipped, zero cost badges */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card [data-button-label] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 3px;
+  padding: 2px 4px 3px;
+  font: 600 11px/1.08 var(--font-title);
+  letter-spacing: .02em;
+  color: var(--kd-ink);
+  hyphens: none;
+  -webkit-hyphens: none;
+  word-break: normal;
+  overflow-wrap: normal;
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .45);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card [data-button-label] > span {
+  hyphens: none;
+  -webkit-hyphens: none;
+  word-break: keep-all;
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'][data-form='compact'] .play-own .play-card [data-button-label] {
+  padding: 1px 2px 2px;
+  font: 600 10.5px/1.05 var(--font-title);
+  letter-spacing: -.01em;
+}
+
+@media (max-width: 375px) {
+  :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card [data-button-label] {
+    padding: 1px 2px 2px;
+    font: 600 10.5px/1.05 var(--font-title);
+    letter-spacing: -.01em;
+  }
+}
+
+@media (max-width: 359px) {
+  :root[data-skin='paper'] .play-game[data-hand='hand'][data-form] .play-own .play-card [data-button-label] {
+    padding: 1px 2px 2px;
+    font: 700 9.5px/1.06 var(--font-reading);
+    letter-spacing: -.01em;
+  }
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card .play-card-state {
+  background: var(--kd-vellum);
+  color: var(--kd-ink-2);
+  font: italic 700 11px/1.3 var(--font-reading);
+  border-top: 1px solid rgb(92 70 50 / .32);
+}
+
+/* Armed card: paper-card-arm spring lift + 2.5deg tilt, deeper cast, brass gilt border, kraft edge peeking, parting neighbours */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[aria-pressed='true'] {
+  z-index: 4;
+  background: var(--hud-vellum-bg);
+  color: var(--kd-ink);
+  transform: translate3d(0px, calc(var(--arm-lift, 14px) * -1), 0) rotate(-2.5deg);
+  box-shadow:
+    var(--kd-cut),
+    1px 2px 0 1px var(--kd-edge),
+    2px 4px 0 1px var(--kd-kraft-deep),
+    2px 5px 0 1px var(--kd-anchor),
+    2px 3px 3px rgb(var(--kd-shadow) / .30),
+    var(--kd-cast-lift);
+  transition:
+    transform var(--kd-dur-card-arm) var(--kd-ease-card-arm),
+    box-shadow var(--kd-dur-card-arm) cubic-bezier(0.16, 1, 0.3, 1),
+    translate var(--kd-dur-card-part) var(--kd-ease-card-arm);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[aria-pressed='true']::before {
+  border-color: var(--kd-brass);
+  box-shadow:
+    inset 0 0 0 1.5px var(--kd-brass),
+    inset 0 0 0 3px var(--kd-vellum),
+    inset 0 0 0 4px rgb(163 125 53 / .72);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand']:not([data-form='compact']) .play-hand .play-card:has(~ [aria-pressed='true']) {
+  translate: -6px;
+  transition-duration: var(--kd-dur-card-part);
+  transition-timing-function: var(--kd-ease-card-arm);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand']:not([data-form='compact']) .play-hand [aria-pressed='true'] ~ .play-card {
+  translate: 6px;
+  transition-duration: var(--kd-dur-card-part);
+  transition-timing-function: var(--kd-ease-card-arm);
+}
+
+/* Frost card: cool teal-vellum accent rule */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[data-frost='true']::before {
+  border-color: rgb(47 111 115 / .80);
+  box-shadow:
+    inset 0 0 0 1.5px var(--kd-vellum),
+    inset 0 0 0 2.5px rgb(47 111 115 / .36);
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[data-frost='true'][aria-pressed='true']::before {
+  border-color: var(--kd-teal);
+  box-shadow:
+    inset 0 0 0 1.5px var(--kd-teal),
+    inset 0 0 0 3px var(--kd-vellum),
+    inset 0 0 0 4px rgb(47 111 115 / .68);
+}
+
+/* Not-now / spent cards: clean blind-print dimming without losing legibility */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[data-not-now='true'] img {
+  filter: saturate(.42) sepia(.12);
+  opacity: .56;
+}
+
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[data-not-now='true'] [data-button-label] {
+  color: var(--kd-ink-2);
+}
+
+:root[data-skin='paper'] .play-game .play-own .play-card[data-spent='true'] {
+  background: var(--paper-page2), var(--kd-page-2);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .24);
+}
+
+/* ================================================================== 6. TURN BAR */
+:root[data-skin='paper'] .play-game .play-turn {
+  background: transparent;
+  border: 0;
+  gap: 10px;
+}
+
+/* Undo / Replay: pressed kraft chit */
+:root[data-skin='paper'] .play-game .play-turn .kd-button:first-child {
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  font: 700 15px/1 var(--font-reading);
+  box-shadow: var(--kd-cut), var(--kd-edge-kraft), var(--kd-contact), var(--kd-cast);
+  transition: transform 240ms var(--paper-up), box-shadow 240ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button:first-child .kd-icon {
+  color: var(--kd-ink);
+  filter: drop-shadow(.6px .8px 0 rgb(251 246 234 / .50));
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button:first-child:not([aria-disabled='true']):active {
+  transform: translate(1px, 2px);
+  box-shadow: var(--kd-pressed);
+  transition-duration: 80ms;
+  transition-timing-function: linear;
+}
+
+/* Disabled Undo: blind print inside a debossed trough */
+:root[data-skin='paper'] .play-game .play-turn .kd-button:first-child[aria-disabled='true'] {
+  border: 0;
+  background: var(--paper-page2), var(--kd-page-2);
+  color: rgb(92 70 50 / .45);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .24);
+  transform: translate(1px, 1px);
+  opacity: 1;
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button:first-child[aria-disabled='true'] .kd-icon {
+  color: rgb(92 70 50 / .42);
+  filter: drop-shadow(1px 1px 0 rgb(251 246 234 / .55));
+}
+
+/* End Turn plate: paper-wax-commit press/release + pressed wax-crimson crown seal via ::before */
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'] {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-plate);
+  gap: 10px;
+  padding-inline: 14px;
+  font: 600 15px/1 var(--font-title);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  transition:
+    transform var(--kd-dur-wax-release) var(--kd-ease-wax-release),
+    box-shadow var(--kd-dur-wax-release) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease-out;
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']::before {
+  content: '';
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: var(--hud-seal-wax) center / contain no-repeat;
+  filter: drop-shadow(1px 2px 1.2px rgb(var(--kd-shadow) / .44));
+  transition: transform var(--kd-dur-wax-release) var(--kd-ease-wax-release);
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-turn .kd-button[data-kind='main']::before {
+  width: 26px;
+  height: 26px;
+}
+
+/* Ready & Sealed: Hybrid stitched flat ochre brass cardstock (no glossy gradient) */
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='ready'],
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-sealed] {
+  background:
+    repeating-linear-gradient(to right, rgb(70 48 28 / .44) 0 5px, transparent 5px 9px) 5px 4px / calc(100% - 10px) 1.2px no-repeat,
+    repeating-linear-gradient(to right, rgb(70 48 28 / .44) 0 5px, transparent 5px 9px) 5px calc(100% - 4px) / calc(100% - 10px) 1.2px no-repeat,
+    repeating-linear-gradient(to bottom, rgb(70 48 28 / .44) 0 5px, transparent 5px 9px) 4px 5px / 1.2px calc(100% - 10px) no-repeat,
+    repeating-linear-gradient(to bottom, rgb(70 48 28 / .44) 0 5px, transparent 5px 9px) calc(100% - 4px) 5px / 1.2px calc(100% - 10px) no-repeat,
+    var(--paper-fallback),
+    var(--kd-brass);
+  color: var(--kd-ink);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .55),
+    inset 0 2px 0 -1px rgb(251 246 234 / .24),
+    0 0 0 1px rgb(var(--kd-shadow) / .84),
+    var(--kd-edge-brass),
+    var(--kd-contact),
+    var(--kd-cast);
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='ready'] [data-button-label],
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-sealed] [data-button-label] {
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .30);
+}
+
+/* Warm core paper sheen on ready plate (replaces pure-light gloss streak) */
+:root[data-skin='paper'] .play-game .play-turn [data-turn-state='ready']::after {
+  background: linear-gradient(105deg, transparent 32%, rgb(251 246 234 / .36) 51%, transparent 68%) var(--sheen-x, 0%) 0 / 240% 100%;
+}
+
+/* Free-action ready plate (offline): crisp cardstock plate */
+:root[data-skin='paper'] .play-game:not([data-online]) .play-turn .kd-button[data-kind='main'][data-turn-state='ready'][data-free='true'] {
+  background: var(--hud-page-bg);
+  color: var(--kd-ink);
+  box-shadow: var(--kd-cut), var(--kd-edge-page), var(--kd-contact), var(--kd-cast);
+}
+
+/* Active press: paper-wax-commit weighted stamp onto the table (85ms) */
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']:not(:disabled, [aria-disabled='true']):active {
+  transform: translate3d(1.5px, 2.5px, 0);
+  box-shadow: var(--kd-pressed), inset 0 1px 2px rgb(var(--kd-shadow) / .22);
+  transition:
+    transform var(--kd-dur-wax-press) var(--kd-ease-wax-press),
+    box-shadow var(--kd-dur-wax-press) var(--kd-ease-wax-press);
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']:not(:disabled, [aria-disabled='true']):active::before {
+  transform: translate3d(.5px, 1px, 0) scale(.955);
+  transition: transform var(--kd-dur-wax-press) var(--kd-ease-wax-press);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-skin='paper']:not([data-motion='reduce']) .play-game .play-turn .kd-button[data-kind='main']:not(:disabled, [aria-disabled='true']):active {
+    box-shadow: var(--kd-pressed), inset 0 1px 2px rgb(var(--kd-shadow) / .22);
+    transition:
+      transform var(--kd-dur-wax-press) var(--kd-ease-wax-press),
+      box-shadow var(--kd-dur-wax-press) var(--kd-ease-wax-press);
+  }
+}
+
+/* Dormant End Turn: carved debossed trough + legible blind-print ink + ghosted hollow seal mark */
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='dormant'] {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper-page2), var(--kd-page-2);
+  color: rgb(92 70 50 / .72);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .28);
+  transform: translate(1px, 1px);
+  opacity: 1;
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='dormant'] [data-button-label] {
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
+  text-decoration: none;
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='dormant']::before {
+  background: var(--hud-seal-ghost) center / contain no-repeat;
+  filter: none;
+  opacity: .85;
+}
+
+/* Wait state: debossed linen shade + warm-ink pulsing dots */
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='wait'],
+:root[data-skin='paper'] .play-game:not([data-online]) .play-turn .kd-button[data-kind='main'][data-turn-state='wait'][aria-disabled='true'] {
+  background: var(--paper-page2), var(--kd-page-2);
+  color: var(--kd-ink-2);
+  box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .30);
+  font: 700 15px/1 var(--font-reading);
+  letter-spacing: .02em;
+  text-transform: none;
+}
+
+:root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='wait']::before {
+  display: none;
+}
+
+:root[data-skin='paper'] .play-game .play-turn [data-turn-state='wait']::after,
+:root[data-skin='paper'] .play-game .play-turn [data-sealed]::after {
+  background: var(--kd-page-2);
+}
+
+:root[data-skin='paper'] .play-game .play-turn .play-wait-dots i {
+  width: 5px;
+  height: 5px;
+  background: var(--kd-ink-2);
+}
+
+/* ================================================================== 7. VERSUS & GAME-OVER RESULT */
+/* Versus opening: folded warm linen/vellum diorama sheet */
+:root[data-skin='paper'] .play-game .play-versus {
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game .play-versus::before {
+  background-color: var(--kd-vellum);
+  background-image:
+    linear-gradient(to bottom, transparent 49.3%, rgb(var(--kd-shadow) / .09) 50%, rgb(251 246 234 / .42) 50.35%, rgb(var(--kd-shadow) / .04) 51.5%, transparent 53.6%),
+    radial-gradient(ellipse 85% 36% at 50% 0%, rgb(243 236 220 / .90), rgb(243 236 220 / 0) 72%),
+    var(--kd-wash-page),
+    var(--paper-vellum);
+}
+
+:root[data-skin='paper'] .play-game .play-versus::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  z-index: 0;
+  border-radius: 2px;
+  border: 1px solid rgb(163 125 53 / .72);
+  box-shadow: inset 0 0 0 3px var(--kd-vellum), inset 0 0 0 4px rgb(163 125 53 / .28);
+  opacity: var(--versus-ground, 1);
+  pointer-events: none;
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-fig {
+  filter:
+    drop-shadow(2px 3px 1.5px rgb(var(--kd-shadow) / .42))
+    drop-shadow(8px 12px 10px rgb(var(--kd-shadow) / .22));
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-mark {
+  padding: 8px 14px;
+  border-radius: var(--radius-chip);
+  background: var(--paper-fallback), var(--kd-brass);
+  color: var(--kd-ink);
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .36);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .55),
+    0 0 0 1px rgb(var(--kd-shadow) / .82),
+    1px 2px 0 1px var(--kd-brass-deep),
+    2px 4px 0 2px var(--kd-kraft),
+    2px 4px 0 3px rgb(var(--kd-shadow) / .72),
+    var(--kd-contact),
+    var(--kd-cast);
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-rule {
+  background: linear-gradient(transparent, rgb(163 125 53 / .78), transparent);
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-ground {
+  background: linear-gradient(90deg, transparent, rgb(92 70 50 / .52) 20%, rgb(163 125 53 / .82) 50%, rgb(92 70 50 / .52) 80%, transparent);
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-king {
+  color: var(--kd-ink);
+  font-weight: 700;
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-power {
+  color: var(--kd-teal-ink);
+  font-weight: 600;
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-who {
+  color: var(--kd-ink-3);
+}
+
+:root[data-skin='paper'] .play-game .play-sequence-skip [data-button-label] {
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  box-shadow: var(--hud-lvl1-kraft);
+}
+
+/* Game-Over Result Sheet: folded gilt-vellum sheet with horizontal crease & embossed matte seal */
+:root[data-skin='paper'] .play-game[data-reading='result'] .play-detail:has(.play-result) {
+  padding: 2px 4px 6px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'][data-reading='result'] .play-detail:has(.play-result) {
+  padding: 1px 2px 3px;
+}
+
+:root[data-skin='paper'] .play-game .play-result {
+  padding: 12px 14px 12px;
+  border-radius: var(--radius-surface);
+  color: var(--kd-ink);
+  background:
+    linear-gradient(to bottom, transparent 49.2%, rgb(var(--kd-shadow) / .08) 50%, rgb(251 246 234 / .42) 50.35%, rgb(var(--kd-shadow) / .03) 51.4%, transparent 53.5%),
+    var(--hud-page-bg);
+  box-shadow:
+    var(--kd-cut),
+    var(--kd-edge-page),
+    var(--kd-contact),
+    var(--kd-cast);
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact']:not([data-online]) .play-result {
+  padding: 8px 10px 8px;
+}
+
+/* Double gilt neatline frame on the result sheet (clean inset clearance around action chits) */
+:root[data-skin='paper'] .play-game .play-result::before {
+  inset: 4px;
+  height: auto;
+  border-radius: 2px;
+  background: transparent;
+  border: 1px solid rgb(163 125 53 / .84);
+  box-shadow: inset 0 0 0 2px var(--kd-page), inset 0 0 0 3px rgb(163 125 53 / .34);
+}
+
+:root[data-skin='paper'] .play-game .play-result::after {
+  display: none;
+}
+
+/* Preserve clean review mode ("See the game") */
+:root[data-skin='paper'] .play-game[data-review='true'] .play-result {
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-skin='paper'] .play-game[data-review='true'] .play-result::before {
+  visibility: hidden;
+}
+
+/* Embossed crown seal: matte paper-cut relief (no glossy radial highlight) */
+:root[data-skin='paper'] .play-game .play-result-seal {
+  border-radius: 47% 50% 46% 49%;
+  background: var(--paper-fallback), var(--kd-wax);
+  color: var(--kd-core);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .32),
+    inset 0 0 0 3px var(--kd-wax),
+    inset 0 0 0 4px var(--kd-wax-deep),
+    0 0 0 1px rgb(30 20 12 / .82),
+    1px 2px 0 1px var(--kd-wax-deep),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-result-seal svg {
+  filter: drop-shadow(.8px 1px 0 rgb(30 20 12 / .38));
+}
+
+:root[data-skin='paper'] .play-game .play-result[data-outcome='loss'] .play-result-seal {
+  background: var(--paper-fallback), var(--kd-ink-2);
+  color: var(--kd-core);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .28),
+    inset 0 0 0 3px var(--kd-ink-2),
+    inset 0 0 0 4px var(--kd-ink),
+    0 0 0 1px rgb(30 20 12 / .82),
+    1px 2px 0 1px var(--kd-ink),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-result[data-outcome='draw'] .play-result-seal {
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .55),
+    inset 0 0 0 3px var(--kd-kraft),
+    inset 0 0 0 4px var(--kd-kraft-deep),
+    0 0 0 1px rgb(var(--kd-shadow) / .82),
+    1px 2px 0 1px var(--kd-kraft-deep),
+    var(--kd-contact),
+    var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-result[data-outcome='draw'] .play-result-seal svg {
+  filter: drop-shadow(.6px .8px 0 rgb(251 246 234 / .48));
+}
+
+:root[data-skin='paper'] .play-game .play-result-body h3 {
+  color: var(--kd-ink);
+  letter-spacing: .06em;
+  text-shadow: 1px 1px 0 rgb(251 246 234 / .50);
+}
+
+:root[data-skin='paper'] .play-game .play-result-cause {
+  color: var(--kd-ink-2);
+}
+
+:root[data-skin='paper'] .play-game .play-result-players,
+:root[data-skin='paper'] .play-game .play-result-facts {
+  color: var(--kd-ink-3);
+}
+
+/* Victory King Paper Diorama (Hybrid Direction B signature on win results) */
+:root[data-skin='paper'] .play-game .kd-paper-diorama {
+  position: relative;
+  width: 172px;
+  height: 54px;
+  margin: 4px auto 0;
+  pointer-events: none;
+}
+
+@media (min-width: 720px) {
+  :root[data-skin='paper'] .play-game .kd-paper-diorama {
+    width: 214px;
+    height: 70px;
+    margin: 6px auto 2px;
+  }
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama {
+  width: 224px;
+  height: 82px;
+  margin: 4px auto 2px;
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama-base {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--hud-kraft-bg);
+  box-shadow: var(--kd-cut), 1px 2px 0 var(--kd-kraft-deep), var(--kd-contact);
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama-win {
+  position: absolute;
+  height: 50px;
+  width: auto;
+  left: 30px;
+  bottom: 5px;
+  z-index: 1;
+  filter:
+    drop-shadow(1px 0 0 rgb(var(--kd-shadow) / .60))
+    drop-shadow(4px 4px 3px rgb(var(--kd-shadow) / .40));
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-diorama-lose {
+  position: absolute;
+  height: 42px;
+  width: auto;
+  left: 102px;
+  bottom: -6px;
+  rotate: 82deg;
+  transform-origin: 50% 50%;
+  z-index: 1;
+  filter:
+    saturate(.78)
+    drop-shadow(1px 0 0 rgb(var(--kd-shadow) / .58))
+    drop-shadow(3px 3px 2px rgb(var(--kd-shadow) / .38));
+}
+
+@media (min-width: 720px) {
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-win {
+    height: 64px;
+    left: 36px;
+    bottom: 7px;
+  }
+  :root[data-skin='paper'] .play-game .kd-paper-diorama-lose {
+    height: 54px;
+    left: 126px;
+    bottom: -8px;
+  }
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-win {
+  height: 74px;
+  left: 38px;
+  bottom: 8px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .kd-paper-diorama-lose {
+  height: 62px;
+  left: 132px;
+  bottom: -10px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .kd-paper-diorama,
+:root[data-skin='paper'] .play-game .play-result[data-fit~='seal'] .kd-paper-diorama,
+:root[data-skin='paper'] .play-game[data-online] .play-result:has(.play-result-actions > :nth-child(5)) .kd-paper-diorama {
+  display: none;
+}
+
+/* Wave 1.5 ceremonial animations: Versus hinged unfold + Victory wax seal stamp (reduced-motion safe) */
+:root[data-skin='paper'] .play-game .play-versus .vs-side {
+  transform-origin: 50% 92%;
+  animation: kd-paper-versus-unfold var(--kd-dur-versus-unfold, 680ms) var(--kd-ease-versus-unfold, var(--paper-up)) both;
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-side:last-of-type {
+  animation-delay: var(--kd-dur-versus-stagger, 90ms);
+}
+
+:root[data-skin='paper'] .play-game .play-versus .vs-mark {
+  animation:
+    kd-paper-versus-crest var(--kd-dur-versus-crest, 360ms) var(--kd-ease-versus-crest, var(--paper-pop)) var(--kd-dur-versus-crest-delay, 280ms) both;
+}
+
+:root[data-skin='paper'] .play-game .play-result .play-result-seal {
+  animation: kd-paper-victory-stamp var(--kd-dur-victory-stamp, 260ms) var(--kd-ease-victory-stamp, var(--paper-pop)) both;
+}
+
+@keyframes kd-paper-versus-unfold {
+  from { transform: perspective(900px) rotateX(-86deg); }
+  to { transform: perspective(900px) rotateX(0deg); }
+}
+
+@keyframes kd-paper-versus-crest {
+  from { opacity: 0; transform: scale(0.01) rotate(-10deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes kd-paper-victory-stamp {
+  from { transform: translate3d(-3px, -10px, 0) scale(1.24) rotate(-6deg); }
+  to { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+
+:root[data-skin='paper'][data-motion='reduce'] .play-game :is(.play-versus .vs-side, .play-versus .vs-mark, .play-result .play-result-seal) {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin='paper'] .play-game :is(.play-versus .vs-side, .play-versus .vs-mark, .play-result .play-result-seal) {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* Ruled ledger stats */
+:root[data-skin='paper'] .play-game .play-result-numbers {
+  border-block: 1px solid rgb(92 70 50 / .42);
+}
+
+:root[data-skin='paper'] .play-game .play-result-numbers p + p {
+  border-left: 1px solid rgb(92 70 50 / .26);
+}
+
+:root[data-skin='paper'] .play-game .play-result-numbers strong {
+  font: italic 700 20px/1.15 var(--font-reading);
+  font-variant-numeric: tabular-nums;
+  color: var(--kd-ink);
+}
+
+:root[data-skin='paper'] .play-game[data-form='wide'] .play-result-numbers strong {
+  font-size: 24px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result-numbers strong {
+  font-size: 16px;
+}
+
+:root[data-skin='paper'] .play-game .play-result-numbers small {
+  font: 600 11px/1.15 var(--font-title);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--kd-ink-3);
+}
+
+/* Result action bar: flat brass Rematch plate + kraft secondary chits */
+:root[data-skin='paper'] .play-game .play-result .play-result-actions {
+  gap: 6px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result .play-result-actions {
+  gap: 4px;
+}
+
+:root[data-skin='paper'] .play-game .play-result-actions .kd-button[data-kind='main'] {
+  border: 0;
+  border-radius: var(--radius-plate);
+  background: var(--paper-fallback), var(--kd-brass);
+  color: var(--kd-ink);
+  font: 600 15px/1 var(--font-title);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  box-shadow:
+    inset 1px 1px 0 rgb(251 246 234 / .55),
+    0 0 0 1px rgb(var(--kd-shadow) / .82),
+    var(--kd-edge-brass),
+    var(--kd-contact),
+    var(--kd-cast-small);
+  transition: transform 240ms var(--paper-up), box-shadow 240ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-result-actions .kd-button:not([data-kind='main']) {
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--hud-kraft-bg);
+  color: var(--kd-ink);
+  font: 700 13.5px/1.15 var(--font-reading);
+  padding: 0 6px;
+  box-shadow: var(--hud-lvl1-kraft);
+  transition: transform 220ms var(--paper-up), box-shadow 220ms var(--paper-up);
+}
+
+:root[data-skin='paper'] .play-game .play-result-actions .kd-button:not([data-kind='main'])[aria-pressed='true'] {
+  background: var(--hud-page-bg);
+  box-shadow: var(--kd-cut), var(--kd-edge-page), var(--kd-contact), var(--kd-cast-small);
+}
+
+:root[data-skin='paper'] .play-game .play-result-actions .kd-button:not(:disabled, [aria-disabled='true']):active {
+  transform: translate(1px, 2px);
+  box-shadow: var(--kd-pressed);
+  transition-duration: 80ms;
+  transition-timing-function: linear;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-skin='paper']:not([data-motion='reduce']) .play-game .play-result-actions .kd-button[data-kind='main']:not(:disabled, [aria-disabled='true']):active {
+    box-shadow: var(--kd-pressed);
+    transition: transform 80ms linear, box-shadow 80ms linear;
+  }
+}
+
+/* ================================================================== POINTER HOVER (STRICTLY GUARDED) */
+@media (hover: hover) {
+  :root[data-skin='paper'] .play-game .kd-button:not([aria-disabled='true']):hover {
+    filter: none;
+  }
+
+  :root[data-skin='paper'] .play-game .play-menu-button:hover,
+  :root[data-skin='paper'] .play-game .play-narr-tools .kd-button:hover,
+  :root[data-skin='paper'] .play-game .play-b .kd-x:hover {
+    background: var(--hud-kraft-bg);
+    box-shadow: var(--hud-lvl1-kraft);
+  }
+
+  :root[data-skin='paper'] .play-game .play-opp .play-power:not([data-spent='true'], [aria-disabled='true']):hover,
+  :root[data-skin='paper'] .play-game .play-choices .kd-button:not([aria-disabled='true']):hover,
+  :root[data-skin='paper'] .play-game .play-b :is(.play-head-tools, .play-bhead-tools, .play-tools) .kd-button:not(.kd-x, [aria-disabled='true']):hover,
+  :root[data-skin='paper'] .play-game .play-turn .kd-button:not([aria-disabled='true']):hover,
+  :root[data-skin='paper'] .play-game .play-result-actions .kd-button:not([aria-disabled='true']):hover {
+    transform: translateY(-1px);
+  }
+
+  :root[data-skin='paper'] .play-game .play-own .play-power:not([data-spent='true'], [aria-pressed='true'], [aria-disabled='true']):hover .play-power-coin {
+    transform: translateY(-1.5px);
+  }
+}
+
+/* ================================================================== REDUCED MOTION PARITY */
+:root[data-skin='paper'][data-motion='reduce'] .play-game :is(.play-opp .play-power, .play-menu-button, .play-choices .kd-button, .play-b .kd-button, .play-own .play-power-coin, .play-own .play-power .play-seat-ring::before, .play-own .play-card, .play-turn .kd-button, .play-result-actions .kd-button) {
+  transition: none;
+}
+
+:root[data-skin='paper'][data-motion='reduce'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin {
+  transform: none;
+}
+
+:root[data-skin='paper'][data-motion='reduce'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin::after,
+:root[data-skin='paper'][data-motion='reduce'] .play-game .play-turn [data-turn-state='ready']::after {
+  animation: none;
+  background: none;
+}
+
+:root[data-skin='paper'][data-motion='reduce'] .play-game .play-hand .play-card:has(~ [aria-pressed='true']),
+:root[data-skin='paper'][data-motion='reduce'] .play-game .play-hand [aria-pressed='true'] ~ .play-card {
+  translate: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin='paper'] .play-game :is(.play-opp .play-power, .play-menu-button, .play-choices .kd-button, .play-b .kd-button, .play-own .play-power-coin, .play-own .play-power .play-seat-ring::before, .play-own .play-card, .play-turn .kd-button, .play-result-actions .kd-button) {
+    transition: none;
+  }
+
+  :root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin {
+    transform: none;
+  }
+
+  :root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin::after,
+  :root[data-skin='paper'] .play-game .play-turn [data-turn-state='ready']::after {
+    animation: none;
+    background: none;
+  }
+
+  :root[data-skin='paper'] .play-game .play-hand .play-card:has(~ [aria-pressed='true']),
+  :root[data-skin='paper'] .play-game .play-hand [aria-pressed='true'] ~ .play-card {
+    translate: 0;
+  }
+}
+
+/* ================================================================== FORCED COLORS ACCESSIBILITY */
+@media (forced-colors: active) {
+  :root[data-skin='paper'] .play-game :is(.play-reader, .play-scroll-panel, .play-history-strip, .play-hand, .play-own .play-card, .play-opp .play-power, .play-rival-count, .play-store, .play-choices .kd-button, .play-turn .kd-button, .play-result, .play-toast, .play-board > .play-fault) {
+    border: 1px solid CanvasText;
+  }
+
+  :root[data-skin='paper'] .play-game .play-own .play-power .play-seat-ring::before,
+  :root[data-skin='paper'] .play-game .play-own .play-power-coin::after,
+  :root[data-skin='paper'] .play-game .play-own .play-card::after,
+  :root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']::before,
+  :root[data-skin='paper'] .play-game .play-versus::after {
+    display: none;
+  }
+
+  :root[data-skin='paper'] .play-game .play-own .play-power[aria-pressed='true'] .play-power-coin {
+    outline: 3px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  :root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'][data-turn-state='dormant'],
+  :root[data-skin='paper'] .play-game .play-turn .kd-button:first-child[aria-disabled='true'] {
+    border-style: dashed;
+    color: GrayText;
+  }
+
+  :root[data-skin='paper'] .play-game :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
