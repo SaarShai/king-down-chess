@@ -90,6 +90,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly ticks = new Set<Tick>();
   private readonly resizeObserver: ResizeObserver | null = null;
   private raf = 0;
+  private inFrame = false;
   private last = 0;
   private dirty = true;
   private lost = false;
@@ -327,7 +328,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   // ----- the loop --------------------------------------------------------------------------------------------------
   private schedule(): void {
-    if (this.raf || this.disposed || this.lost) return;
+    if (this.raf || this.inFrame || this.disposed || this.lost) return;   // a request inside a frame: that frame goes on
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -338,9 +339,13 @@ export class PaperBoardScene implements PaperSceneHost {
     this.last = now;
     this.stats.frames++;
     let active = false;
-    for (const t of [...this.ticks]) if (t(dt)) active = true;
-    if (this.stepBoard(dt)) { active = true; this.dirty = true; }
-    if (this.dirty) this.draw();
+    this.inFrame = true;
+    try {
+      for (const t of [...this.ticks]) if (t(dt)) active = true;
+      if (this.stepBoard(dt)) { active = true; this.dirty = true; }
+      if (this.dirty) this.draw();
+    } finally { this.inFrame = false; }
+    if (this.disposed || this.lost) return;
     if (active || this.dirty) this.raf = requestAnimationFrame(this.frame);
     else this.last = 0;                                        // at rest: no rAF, no draws
   };

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { aboutLinks, gameMenu, settingsSheet, SETTING_ORDER, supportsVibration } from './menus';
-import { customSetupEnabled } from './new-game';
+import { customSetupEnabled, papercraftBoardEnabled } from './new-game';
 import { homeText, summaryLine } from './home';
 import { guideCounts, guideEntries, kingBlocks, neighbours, pieceGroups } from './guide';
 import { KINGS } from '../../rules/engine';
@@ -106,6 +106,9 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(customSetupEnabled('?custom=0')).toBe(false);
   expect(customSetupEnabled('?custom=1')).toBe(true);
   expect(customSetupEnabled('?foo=bar&custom=1')).toBe(true);
+  expect(papercraftBoardEnabled('')).toBe(false);
+  expect(papercraftBoardEnabled('?board=painted')).toBe(false);
+  expect(papercraftBoardEnabled('?custom=1&board=paper')).toBe(true);
   expect(supportsVibration()).toBe(false);
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('const custom = customSetupEnabled();');

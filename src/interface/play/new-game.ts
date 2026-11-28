@@ -15,6 +15,10 @@ import { resolveSide, type SideChoice } from './sides';
 export const customSetupEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('custom') === '1';
 
+/** The papercraft board (Phase 1 preview) draws only with ?board=paper; the painted board stays the default. */
+export const papercraftBoardEnabled = (search = globalThis.location?.search ?? ''): boolean =>
+  new URLSearchParams(search).get('board') === 'paper';
+
 /** The stored options of the next game (main.ts). */
 export const OPTIONS_KEY = 'kingdown.game-options';
 /** The piece letters that the selected first and second copies give. */

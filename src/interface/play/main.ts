@@ -40,7 +40,7 @@ import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_CHOICES, SIDE_KEY, squareAt, type SideChoice } from './sides';
-import { changeDraft, createDraft, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
+import { changeDraft, createDraft, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
@@ -823,6 +823,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const view = keep ?? boardCode!.mountBoard(host, tap, {
     liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt,
+    engine: papercraftBoardEnabled() ? 'papercraft' : 'painted',
     onArtError: progressiveArt ? undefined : onArtError,
     sceneHooks: {
       hold,

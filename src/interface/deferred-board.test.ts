@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from 'vitest';
+import { deferBoard } from './deferred-board';
+import type { Board } from './board-api';
+import { GameRules } from '../game-rules';
+import { startPosition } from '../rules/setup';
+
+function fake(log: string[], name: string, fail = false): Board {
+  const rec = (m: string) => (...args: unknown[]) => { log.push(`${name}.${m}${args.length ? ':' + JSON.stringify(args[0] instanceof Object && 'board' in (args[0] as object) ? 'pos' : args[0]) : ''}`); };
+  return {
+    ready: () => (fail ? Promise.reject(new Error('no first frame')) : Promise.resolve()),
+    setSkin: async () => {}, setPosition: rec('setPosition'), play: vi.fn(async () => ({ durationMs: 0, blockedMs: 0, skipped: false })),
+    showEffect: () => true, clearEffect: rec('clearEffect'), setMotion: rec('setMotion'), skip: rec('skip'), pause: rec('pause'), resume: rec('resume'),
+    setSymbols: rec('setSymbols'), highlight: rec('highlight'), mark: rec('mark'), select: rec('select'), arrive: rec('arrive'), dispose: rec('dispose'), flip: rec('flip'),
+  };
+}
+
+describe('deferBoard', () => {
+  it('replays the calls made before the load in a fixed order, then forwards', async () => {
+    const log: string[] = [];
+    let release!: (b: Board) => void;
+    const board = deferBoard(() => new Promise<Board>(r => { release = r; }), () => fake(log, 'painted'));
+    board.flip(true); board.setPosition(startPosition(), new GameRules()); board.setMotion('fast', false); board.select(12, [28]);
+    expect(board.engine).toBe('pending');
+    release(fake(log, 'paper'));
+    await board.ready();
+    expect(board.engine).toBe('papercraft');
+    expect(log).toEqual(['paper.setMotion:"fast"', 'paper.flip:true', 'paper.setPosition:"pos"', 'paper.select:12']);
+    board.skip();
+    expect(log.at(-1)).toBe('paper.skip');
+  });
+
+  it('falls back to the painted board with the same state when the load fails', async () => {
+    const log: string[] = [];
+    const board = deferBoard(() => Promise.reject(new Error('WebGL2 is not available')), () => fake(log, 'painted'));
+    board.setPosition(startPosition());
+    await board.ready();
+    expect(board.engine).toBe('painted');
+    expect(log).toEqual(['painted.setPosition:"pos"']);
+  });
+
+  it('falls back when the paper board cannot draw its first frame', async () => {
+    const log: string[] = [];
+    const board = deferBoard(async () => fake(log, 'paper', true), () => fake(log, 'painted'));
+    await board.ready();
+    expect(board.engine).toBe('painted');
+    expect(log).toContain('paper.dispose');
+  });
+
+  it('waits for the board before it plays', async () => {
+    const log: string[] = [], paper = fake(log, 'paper');
+    const board = deferBoard(async () => paper, () => fake(log, 'painted'));
+    board.setPosition(startPosition());
+    await board.play({ from: 12, to: 28, captures: [] });
+    expect(paper.play).toHaveBeenCalledOnce();
+  });
+
+  it('answers a mark before the load from the rules', () => {
+    const board = deferBoard(() => new Promise<Board>(() => {}), () => { throw new Error('unused'); });
+    board.setPosition(startPosition(), new GameRules());
+    expect(typeof board.showEffect('frozen', 12, 1)).toBe('boolean');
+    expect(() => board.showEffect('frozen', 30, 1)).toThrow(/piece/);
+  });
+});

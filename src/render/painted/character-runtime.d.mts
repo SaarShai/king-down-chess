@@ -19,6 +19,8 @@ export function createCharacterRuntime(options?: { url?: string; wake?: () => vo
  has(character: string, army: string): boolean;
  /** The loaded package has no body for this figure (not while its part is in transfer). */
  lacks(character: string, army: string): boolean;
+ /** The loaded banks of one figure (empty until its part loads: warm). */
+ banks(character: string, army: string): RuntimeBank[];
  smoke(): { tick(dt: number, anchor: number[], scale?: number): void; draw(ctx: CanvasRenderingContext2D): void } | null;
  warm(character: string, army: string, full?: boolean): Promise<void>;
  prefetchMoves(character: string, army: string, directions: string[], captures?: string[]): Promise<void>;
