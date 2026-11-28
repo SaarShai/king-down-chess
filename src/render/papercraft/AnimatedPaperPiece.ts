@@ -3,20 +3,15 @@
 // the kraft cut edge, the pale lit inner rim, the paper tooth, the foot contact shade, the hit flash and a tint on the
 // GPU. Thin kraft core slabs give the card its edge; a stock MeshDepthMaterial bound to the live frame makes the cast
 // shadow move with the arms and weapons. Framing is in geometry (bank pivot = hinge foot), so the feet never jitter.
+// Frames upload premultiplied, so a transparent texel never bleeds a dark fringe into the silhouette at 1x; a narrow
+// cream die-cut margin round the painted figure makes the card read as laminated cardstock on light stone.
 import * as THREE from 'three';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
 
-// ---------------------------------------------------------------------------------------------------------------
-// the kit's springs, as they are (paper-motion.d.ts types them loosely)
-// ---------------------------------------------------------------------------------------------------------------
-interface KitSpring { x: number; v: number; target: number; step(dt: number): number; set(t: number): void; reset(x?: number): KitSpring }
-interface KitFlap { p: number; v: number; target: number; atRest: boolean; step(dt: number): number; set(t: number): void; reset(p?: number): KitFlap }
-const makeSpring = (o: { value?: number; hz: number; zeta: number }): KitSpring => new (Spring as unknown as new (o: object) => KitSpring)(o);
-const makeFlap = (o: { p?: number; size?: number; jitter?: number }): KitFlap => new (FlapSpring as unknown as new (o: object) => KitFlap)(o);
-const settle = (s: KitSpring): boolean => {
+const settle = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
   return false;
 };
@@ -35,7 +30,9 @@ export const FOOT_OFFSET_Z = 1.15 * S;
 export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v1';
 export const DEFAULT_SPRITE_BUDGET = 48 * 1024 * 1024;
 const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.2, ALPHA_TEST = 0.42;
-const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#f2e6cc', FLASH_HEX = '#fff6e2';
+/** The die-cut margin round the painted figure, as a fraction of the figure's height (~2 %). */
+export const DIE_CUT = 0.018;
+const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#f2e6cc', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
 const FLAT = -Math.PI / 2 + 0.01;
 const SLIDE = 26 * S;
 const FIBRE_TILE = 8 * S;
@@ -102,6 +99,7 @@ export class SpriteTextureCache {
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
     const texture = new THREE.Texture(image as unknown as HTMLImageElement);
     texture.colorSpace = THREE.SRGBColorSpace;
+    texture.premultiplyAlpha = true;         // filtered edges blend colour with alpha: no dark fringe (the shader un-premultiplies)
     texture.anisotropy = this.anisotropy;
     texture.needsUpdate = true;
     this.renderer?.initTexture(texture);
@@ -216,6 +214,9 @@ function cardGeometry(bank: RuntimeBank, upb: number): CardGeometry {
   return { lo: bankPlane(bank, 'lo', false, upb), hi: bankPlane(bank, 'hi', false, upb), loBack: bankPlane(bank, 'lo', true, upb), hiBack: bankPlane(bank, 'hi', true, upb), full: bankPlane(bank, 'full', false, upb) };
 }
 
+/** The die-cut margin in canvas texels for a bank: DIE_CUT of the figure's height, at least 2 texels. */
+export const dieCutTexels = (bank: RuntimeBank): number => Math.max(2, DIE_CUT * bank.registrationHeightPx);
+
 // ---------------------------------------------------------------------------------------------------------------
 // the sprite material: the kit's paper BRDF with a sprite pass in place of map_fragment
 // ---------------------------------------------------------------------------------------------------------------
@@ -228,26 +229,39 @@ varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
+uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
+// the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
+// (map and vMapUv are declared after this chunk, so they come in as arguments)
+float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
+  float halo = a;
+  for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816 + 0.39269908; halo = max( halo, texture2D( tex, uv + vec2( cos( an ), sin( an ) ) * uDieCut * uTexel, 1.5 ).a ); }
+  return max( a, smoothstep( 0.06, 0.3, halo ) );
+}
 `;
 // colours blend in display space, as the kit's Canvas2D stamp does (a linear blend gives a white sticker halo)
 const FRONT_MAP = /* glsl */ `
   vec4 spr = texture2D( map, vMapUv );
-  float inside = step( 0.5, spr.a );
+  float inside = smoothstep( 0.42, 0.72, spr.a );       // from the old alpha-test cut: stray soft texels stay cream
+  // soft coverage of slightly blurred taps, not step(): the printed cut line is continuous, with no stair steps at 1x DPR
   float outN = 0.0;
-  for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816; outN = max( outN, step( texture2D( map, vMapUv + vec2( cos( an ), sin( an ) ) * uEdge.x * uTexel ).a, 0.5 ) ); }
-  float lit = ( 1.0 - outN ) * 0.5 * ( step( texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y * 0.5 ) * uTexel ).a, 0.5 )
-                                     + step( texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y ) * uTexel ).a, 0.5 ) );
-  vec3 col = pow( spr.rgb, vec3( 1.0 / 2.2 ) );
+  for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816; outN = max( outN, 1.0 - smoothstep( 0.2, 0.8, texture2D( map, vMapUv + vec2( cos( an ), sin( an ) ) * uEdge.x * uTexel, 0.75 ).a ) ); }
+  float lit = ( 1.0 - outN ) * 0.5 * ( 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y * 0.5 ) * uTexel ).a )
+                                     + 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y ) * uTexel ).a ) );
+  // the upload is premultiplied: back to straight colour in display space
+  vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );
   col = mix( col, uLit, lit * 0.5 * inside );
-  col = mix( col, uDark, outN * 0.85 * inside );
+  col = mix( col, uDark, outN * 0.6 * inside );
+  // the die-cut margin: cream cardstock outside the paint, a warm cut edge where the card ends
+  float card = kdCardAlpha( map, vMapUv, spr.a );
+  col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );
   col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
   float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
   col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
-  col = mix( col, uTint, uTintAmount * inside );
-  diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), spr.a );
+  col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
+  diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
 const KRAFT_MAP = /* glsl */ `
-  float ka = texture2D( map, vMapUv ).a;
+  float ka = kdCardAlpha( map, vMapUv, texture2D( map, vMapUv ).a );
   diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
 `;
 
@@ -255,7 +269,7 @@ type SpriteUniforms = Record<string, THREE.IUniform>;
 type SpriteKind = 'front' | 'back' | 'core';
 
 function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide): THREE.MeshLambertMaterial {
-  const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? 0.55 : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST }) as unknown as THREE.MeshLambertMaterial;
+  const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? 0.55 : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     base.call(m, shader, renderer);
@@ -351,11 +365,11 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly blot: THREE.Mesh | null;
   private readonly geos = new Map<string, CardGeometry>();
 
-  private readonly flap: KitFlap;
-  private readonly lean = makeSpring({ hz: 4.2, zeta: 0.3 });
-  private readonly rock = makeSpring({ hz: 5, zeta: 0.4 });
-  private readonly lift = makeSpring({ hz: 3.4, zeta: 0.5 });
-  private spinSpring: KitSpring | null = null;
+  private readonly flap: FlapSpring;
+  private readonly lean = new Spring({ hz: 4.2, zeta: 0.3 });
+  private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
+  private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
+  private spinSpring: Spring | null = null;
   private hingeOpen = 1;
   private hingeWait = 0;
   private hingePending = false;
@@ -396,7 +410,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.yaw0 = (r() - 0.5) * 0.04;
     this.yawGroup.rotation.y = this.yaw0;
     this.root.add(this.yawGroup); this.yawGroup.add(this.hingeGroup); this.hingeGroup.add(this.roll); this.roll.add(this.card); this.card.add(this.lo, this.hi);
-    this.flap = makeFlap({ p: 1, size: 0.24, jitter: r() * 2 - 1 });
+    this.flap = new FlapSpring({ p: 1, size: 0.24, jitter: r() * 2 - 1 });
     this.root.name = `kd-piece-${o.square}`;
 
     this.nrm = o.paper.normalMap.clone(); this.nrm.needsUpdate = true;
@@ -407,6 +421,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
+      uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
     };
     this.mFront = spriteMaterial('front', t0, this.U, this.nrm);
     this.mBack = spriteMaterial('back', t0, this.U, this.nrm);
@@ -524,7 +539,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const t = this.time;
       this.tween(t, 0.1, (u) => { this.spin = dir * (Math.PI / 2) * u * u; }, () => {
         if (!clips.length) this.playTrack([restClip]);                // the swap hides behind the edge-on card
-        const s = makeSpring({ value: -dir * Math.PI / 2, hz: 3.6, zeta: 0.52 }); s.v = dir * 31; s.set(0);
+        const s = new Spring({ value: -dir * Math.PI / 2, hz: 3.6, zeta: 0.52 }); s.v = dir * 31; s.set(0);
         this.spinSpring = s; this.spin = s.x;
         this.tween(this.time, 0.7, () => {}, () => { this.spinSpring = null; this.spin = 0; done(); });
       });
@@ -687,6 +702,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.nrm.repeat.set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     const ppu = 1 / k;
     (this.U.uEdge.value as THREE.Vector2).set(Math.max(1.2, RIM * 0.42 * ppu), Math.max(1.5, RIM * ppu));
+    this.U.uDieCut.value = dieCutTexels(bank);
     (this.U.uFibreScale.value as THREE.Vector2).set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     (this.U.uCanvas.value as THREE.Vector2).set(cw, ch);
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);

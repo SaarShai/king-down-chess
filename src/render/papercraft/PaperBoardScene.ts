@@ -1,15 +1,13 @@
 // The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
 // light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
 import * as THREE from 'three';
-import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperTextureSet } from './lib/paperkit-3d.js';
+import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { sharedSpriteCache, type SpriteTextureCache } from './AnimatedPaperPiece';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
 
-interface KitSpring { x: number; v: number; target: number; hz: number; step(dt: number): number; set(t: number): void; reset(x?: number): KitSpring }
-const makeSpring = (o: { value?: number; hz: number; zeta: number }): KitSpring => new (Spring as unknown as new (o: object) => KitSpring)(o);
-const settled = (s: KitSpring): boolean => {
+const settled = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
   return false;
 };
@@ -20,11 +18,42 @@ const S = TILE_SIZE / 4;
 export const TILE_FACE = TILE_SIZE * 0.96;          // the grout gap between tiles
 export const TILE_THICKNESS = 0.16 * S;
 export const MAX_TILE_LIFT = 0.35;                  // ~3.5 mm at 1 unit = 1 cm
-const MAT_SIZE = BOARD_SIZE + 2 * S, GROUT_SIZE = BOARD_SIZE + 1 * S;
+// the stack round the tiles: a thin grout lip, a cream cardstock frame that carries the coordinates, a dark mat lip
+const GROUT_HALF = BOARD_HALF + 0.2 * S, FRAME_HALF = BOARD_HALF + 1.55 * S, MAT_HALF = BOARD_HALF + 1.75 * S;
+/** Where the a-h / 1-8 labels sit: the middle of the cream frame, from the board's centre. */
+export const COORD_OFFSET = (GROUT_HALF + FRAME_HALF) / 2;
+export const COORD_INK = '#5c4632';
+/** The square the camera fits: the board and the coordinate labels (the frame's outer lip may fade into the edge mask). */
+const FIT_HALF = BOARD_HALF + 1.3 * S;
+const FRAME_CREAM = '#eee2c6', COORD_GLYPH = 0.96 * (FRAME_HALF - GROUT_HALF);
 const LIGHT_TILES = ['#d2c9ad', '#cfc6a9', '#d5ccb1'], DARK_TILES = ['#8a8980', '#86857b', '#8e8d84'];
+/**
+ * The glyph a coordinate slot shows: slots 0-7 are the near edge left to right (files), 8-15 the left edge far to near
+ * (ranks). 0-7 = a-h for a file slot, 1-8 for a rank slot; black's side reads h-a and 8-1.
+ */
+export function coordGlyph(slot: number, flipped: boolean): number {
+  const n = slot & 7;
+  return slot < 8 ? (flipped ? 7 - n : n) : (flipped ? n : 7 - n);
+}
+export const coordLabel = (slot: number, flipped: boolean): string => (slot < 8 ? 'abcdefgh' : '12345678')[coordGlyph(slot, flipped)];
+
+/** The page colour behind a container (its first opaque background), else PAPER_BG. */
+export function pageColorOf(el: Element | null | undefined): string {
+  const view = el?.ownerDocument?.defaultView;
+  for (let e: Element | null | undefined = el; e && view; e = e.parentElement) {
+    const bg = view.getComputedStyle(e).backgroundColor, m = /rgba?\(([^)]+)\)/.exec(bg ?? '');
+    if (!m) continue;
+    const [r, g, b, a = '1'] = m[1].split(/[\s,/]+/).filter(Boolean);
+    if (Number(a) < 0.99) continue;
+    return '#' + [r, g, b].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('');
+  }
+  return PAPER_BG;
+}
 
 /** A piece the scene can rise and tick (AnimatedPaperPiece). */
 interface ScenePiece extends PaperPieceHandle {
+  /** The hinge: 0 lying flat, 1 standing. */
+  readonly hingeP?: number;
   update?(dt: number): boolean;
   rise?(delay: number): void;
   setReducedMotion?(on: boolean): void;
@@ -72,17 +101,20 @@ export class PaperBoardScene implements PaperSceneHost {
   private _reducedMotion: boolean;
   private _isPhone = false;
   private readonly ownsCanvas: boolean;
-  private readonly lights: { key: THREE.DirectionalLight; fill: THREE.DirectionalLight; sky: THREE.HemisphereLight };
+  private readonly lights: PaperLightRig;
   private readonly post: PaperPost | null;
+  /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
+  private readonly footAo: THREE.InstancedMesh;
+  private coords: THREE.Mesh | null = null;
   private readonly tiles: THREE.Mesh[] = [];          // by square (a1 = 0)
   private readonly tileMats: THREE.MeshLambertMaterial[] = [];
   private readonly tileMaps: THREE.Texture[] = [];
-  private readonly tileLift = new Map<number, KitSpring>();
+  private readonly tileLift = new Map<number, Spring>();
   private liftedSquare: number | null = null;
   private skin: THREE.Texture | null = null;
   private skinToken = 0;
-  private readonly recoilX = makeSpring({ hz: 6, zeta: 0.35 });
-  private readonly recoilZ = makeSpring({ hz: 6, zeta: 0.35 });
+  private readonly recoilX = new Spring({ hz: 6, zeta: 0.35 });
+  private readonly recoilZ = new Spring({ hz: 6, zeta: 0.35 });
   private flipAnim: { t: number; dur: number } | null = null;
   private arriveAnim: { t: number; dur: number; delays: Float32Array; resolve: () => void } | null = null;
   private readonly pieces = new Set<ScenePiece>();
@@ -108,14 +140,16 @@ export class PaperBoardScene implements PaperSceneHost {
     if (this.ownsCanvas) { this.canvas.style.display = 'block'; this.canvas.style.touchAction = 'none'; o.container?.appendChild(this.canvas); }
 
     const p = this.profile;
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !p.lensPost, powerPreference: 'high-performance', alpha: false });
+    // without the lens the canvas is clear: the host page (its colour and paper tint) shows through, no seam
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !p.lensPost, powerPreference: 'high-performance', alpha: !p.lensPost });
     this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, p.maxDpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = p.shadows !== 'contact' && p.shadowMapSize > 0;
     this.renderer.shadowMap.type = p.shadows === 'pcf' ? THREE.PCFShadowMap : THREE.BasicShadowMap;   // the PCSS patch reads raw depth
     this.renderer.shadowMap.autoUpdate = true;
 
-    this.scene.background = new THREE.Color(PAPER_BG);
+    if (p.lensPost) this.scene.background = new THREE.Color(pageColorOf(o.container));
+    else this.renderer.setClearColor(0x000000, 0);
     this.camera = new THREE.PerspectiveCamera(VIEW.fov, 1, 5, 400);
     this.paper = paperTextures(this.renderer, { color: '#f8f4ea', seed: 4, unitsPerTile: 5 * S, fibres: 1.1, mottle: 0.05, normalStrength: 2.5 });
 
@@ -123,7 +157,7 @@ export class PaperBoardScene implements PaperSceneHost {
       key: '#fff3e2', keyIntensity: 3.0, keyDir: [-0.8, 1.1, 0.6], fill: '#f4efe8', fillIntensity: 1.0, fillDir: [0.4, 0.55, 1.0],
       sky: '#fdfaf4', ground: '#e2dccf', skyIntensity: 0.45, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: 80 * S,
     });
-    this.lights = lights as typeof this.lights;
+    this.lights = lights;
     PAPER_LIGHT.leak.value.set('#6e5540');
     this.lights.key.castShadow = this.renderer.shadowMap.enabled;
     if (p.shadows === 'pcss' && this.renderer.shadowMap.enabled) {
@@ -136,6 +170,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.scene.add(this.boardGroup);
     this.buildPage();
     this.buildBoard();
+    this.footAo = this.buildFootAo();
     this.boardPlane = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_SIZE * 1.6, BOARD_SIZE * 1.6), new THREE.MeshBasicMaterial({ visible: false }));
     this.boardPlane.rotation.x = -Math.PI / 2; this.boardPlane.position.y = BOARD_Y; this.boardPlane.name = 'kd-board-plane';
     this.scene.add(this.boardPlane);
@@ -156,6 +191,9 @@ export class PaperBoardScene implements PaperSceneHost {
   get flipped(): boolean { return this._flipped; }
   get reducedMotion(): boolean { return this._reducedMotion; }
   get isPhone(): boolean { return this._isPhone; }
+
+  /** The live lift of a square's tile above BOARD_Y (world units; 0 at rest). */
+  getTileLift(square: number): number { return this.tileLift.get(square)?.x ?? 0; }
 
   /** Lift one tile (null drops it) on a spring, up to MAX_TILE_LIFT. A new square drops the one lifted before. */
   setTileLift(square: number | null, worldUnits = MAX_TILE_LIFT): void {
@@ -190,7 +228,8 @@ export class PaperBoardScene implements PaperSceneHost {
   // ----- pieces and ticks ------------------------------------------------------------------------------------------
   /** The options an AnimatedPaperPiece on this board needs: new AnimatedPaperPiece({ ...scene.pieceOptions(), square, pieceCode, bank }). */
   pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean } {
-    return { paper: this.paper, cache: sharedSpriteCache(this.renderer), requestRender: () => this.requestRender(), reducedMotion: this._reducedMotion, contactShadow: !this.renderer.shadowMap.enabled };
+    // the scene draws every foot's contact shade itself (footAo), so the pieces need no blot of their own
+    return { paper: this.paper, cache: sharedSpriteCache(this.renderer), requestRender: () => this.requestRender(), reducedMotion: this._reducedMotion, contactShadow: false };
   }
 
   /** Put a piece on the board (its root joins boardGroup; its update() runs every loop frame). */
@@ -226,6 +265,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (black === this._flipped) return;
     this._flipped = black;
     this.layoutTiles();
+    this.layoutCoords();
     for (const p of this.pieces) { const { x, z } = squareToWorld(p.square, black); p.setWorldPos(x, BOARD_Y, z); }
     if (smooth && !this._reducedMotion) {
       this.boardGroup.rotation.y = Math.PI;                       // the new layout, turned to look like the old one
@@ -318,7 +358,7 @@ export class PaperBoardScene implements PaperSceneHost {
       }
     });
     for (const t of textures) t.dispose();
-    this.paper.dispose?.();
+    this.footAo.dispose();
     this.lights.key.shadow.map?.dispose();
     this.post?.dispose();
     this.renderer.renderLists.dispose();
@@ -341,8 +381,9 @@ export class PaperBoardScene implements PaperSceneHost {
     let active = false;
     this.inFrame = true;
     try {
-      for (const t of [...this.ticks]) if (t(dt)) active = true;
+      // the board first: ticks (marks, glides) then read this frame's tile lift
       if (this.stepBoard(dt)) { active = true; this.dirty = true; }
+      for (const t of [...this.ticks]) if (t(dt)) active = true;
       if (this.dirty) this.draw();
     } finally { this.inFrame = false; }
     if (this.disposed || this.lost) return;
@@ -353,6 +394,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private draw(): void {
     this.dirty = false;
     this.stats.draws++;
+    this.syncFootAo();
     if (this.post) this.post.render(performance.now() / 1000);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -396,18 +438,32 @@ export class PaperBoardScene implements PaperSceneHost {
     this.lost = false;
     // three re-creates programs and buffers itself; textures re-upload when marked
     for (const t of [...this.tileMaps, this.paper.map, this.paper.normalMap, ...(this.skin ? [this.skin] : [])]) t.needsUpdate = true;
+    this.scene.traverse((o) => { const map = ((o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (map && map !== this.skin) map.needsUpdate = true; });
     this.onContextRestored?.();
     this.requestRender();
   };
 
   // ----- building --------------------------------------------------------------------------------------------------
   private buildPage(): void {
-    const size = 600 * S;
+    const size = 600 * S, y = BOARD_Y - TILE_THICKNESS - 0.42 * S - 0.002;
     const geo = new THREE.PlaneGeometry(size, size);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
-    const page = new THREE.Mesh(geo, paperMaterial({ color: '#faf6ee', map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
-    page.rotation.x = -Math.PI / 2; page.position.y = BOARD_Y - TILE_THICKNESS - 0.42 * S - 0.002; page.receiveShadow = true; page.name = 'kd-page';
+    // the lens grades a lit paper page into the page colour; without it a lit page reads warmer than the CSS page, so
+    // the page is the host page itself (a clear canvas) and only the board's shadow and a soft drop shade print on it
+    const mat = this.profile.lensPost
+      ? paperMaterial({ color: '#faf6ee', map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 })
+      : new THREE.ShadowMaterial({ color: '#5a4330', opacity: 0.3, depthWrite: false });
+    const page = new THREE.Mesh(geo, mat);
+    page.rotation.x = -Math.PI / 2; page.position.y = y; page.receiveShadow = true; page.name = 'kd-page';
+    page.visible = this.profile.lensPost || this.renderer.shadowMap.enabled;
     this.scene.add(page);
+    if (this.profile.lensPost) return;
+    const shade = dropShade();
+    if (!shade) return;
+    const k = MAT_HALF * 2 * 1.5;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(k, k), new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(0.25 * S, y + 0.004, 0.35 * S); m.renderOrder = -1; m.name = 'kd-board-drop-shade'; m.raycast = noRaycast;
+    this.boardGroup.add(m);
   }
 
   private buildBoard(): void {
@@ -418,15 +474,21 @@ export class PaperBoardScene implements PaperSceneHost {
       m.position.y = y; m.castShadow = m.receiveShadow = true; m.name = name;
       this.boardGroup.add(m);
     };
-    sheet(GROUT_SIZE, 0.2 * S, '#8d897c', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
-    sheet(MAT_SIZE, 0.22 * S, '#6e695d', top - 0.2 * S - 0.11 * S, 'kd-board-mat');   // under the grout sheet
+    sheet(GROUT_HALF * 2, 0.2 * S, '#8d897c', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
+    sheet(MAT_HALF * 2, 0.22 * S, '#6e695d', top - 0.2 * S - 0.11 * S, 'kd-board-mat');   // under the grout sheet
+    // the cream cardstock frame on the mat, round the grout: the a-h / 1-8 coordinates are inked on it
+    const fGeo = frameSlab(FRAME_HALF, GROUT_HALF + 0.004, 0.08 * S, 0.25 * S, 0.06 * S, 0.02 * S);
+    const frame = new THREE.Mesh(fGeo, paperMaterial({ color: FRAME_CREAM, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
+    frame.position.y = top - 0.2 * S + 0.04 * S; frame.castShadow = frame.receiveShadow = true; frame.name = 'kd-board-frame';
+    this.boardGroup.add(frame);
+    this.buildCoords(top - 0.12 * S + 0.003);
 
     const geo = roundedSlab(TILE_FACE, TILE_THICKNESS, 0.1 * S, 0.035 * S);
     for (let i = 0; i < 6; i++) {
       const dark = i >= 3, base = (dark ? DARK_TILES : LIGHT_TILES)[i % 3];
       const map = stoneTexture(base, dark ? '#5e5a4e' : '#a39678', 21 + i * 7);
       if (map) { map.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); this.tileMaps.push(map); }
-      const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.5 }) as unknown as THREE.MeshLambertMaterial;
+      const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.5 });
       mat.userData = { base, stone: map ?? null };
       this.tileMats.push(mat);
     }
@@ -459,10 +521,76 @@ export class PaperBoardScene implements PaperSceneHost {
   }
   private arriveOffset(sq: number): number { return -(1 - this.arriveProgress(sq)) * 0.9 * S; }
 
-  private liftSpring(square: number): KitSpring {
+  private liftSpring(square: number): Spring {
     let s = this.tileLift.get(square);
-    if (!s) { s = makeSpring({ value: 0, hz: 3.4, zeta: 0.5 }); this.tileLift.set(square, s); }
+    if (!s) { s = new Spring({ value: 0, hz: 3.4, zeta: 0.5 }); this.tileLift.set(square, s); }
     return s;
+  }
+
+  /** a-h along the near edge and 1-8 along the left, inked on the cream frame: 16 quads on one glyph atlas, one draw. */
+  private buildCoords(y: number): void {
+    const atlas = coordAtlas();
+    if (!atlas) return;
+    atlas.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [], h = COORD_GLYPH / 2;
+    for (let i = 0; i < 16; i++) {
+      // slots 0-7: files under columns 0-7; slots 8-15: ranks beside rows 0-7 (row 0 is the far edge)
+      const n = i & 7, x = i < 8 ? (n - 3.5) * TILE_SIZE : -COORD_OFFSET, z = i < 8 ? COORD_OFFSET : (n - 3.5) * TILE_SIZE;
+      pos.push(x - h, y, z + h, x + h, y, z + h, x + h, y, z - h, x - h, y, z - h);   // the glyph's top toward the far edge
+      uv.push(0, 0, 0, 0, 0, 0, 0, 0);
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 64 }, () => [0, 1, 0]).flat(), 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    const mat = paperMaterial({ color: '#ffffff', map: atlas, normalMap: this.paper.normalMap, normalScale: 0.2 });
+    Object.assign(mat, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.coords = new THREE.Mesh(geo, mat);
+    this.coords.name = 'kd-board-coords'; this.coords.receiveShadow = true; this.coords.renderOrder = 1; this.coords.raycast = noRaycast;
+    this.boardGroup.add(this.coords);
+    this.layoutCoords();
+  }
+  /** Point each label quad at its glyph for the current side: a-h / 1-8 for white, h-a / 8-1 for black. */
+  private layoutCoords(): void {
+    if (!this.coords) return;
+    const uv = this.coords.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < 16; i++) {
+      const glyph = coordGlyph(i, this._flipped);
+      const u0 = glyph / 8, u1 = (glyph + 1) / 8, v0 = i < 8 ? 0.5 : 0, v1 = i < 8 ? 1 : 0.5;
+      uv.setXY(i * 4, u0, v0); uv.setXY(i * 4 + 1, u1, v0); uv.setXY(i * 4 + 2, u1, v1); uv.setXY(i * 4 + 3, u0, v1);
+    }
+    uv.needsUpdate = true;
+  }
+  /** The 16 labels as drawn now: the near edge left to right, then the left edge far to near (diagnostics). */
+  get coordLabels(): string[] { return Array.from({ length: 16 }, (_, i) => coordLabel(i, this._flipped)); }
+
+  private buildFootAo(): THREE.InstancedMesh {
+    const contact = !this.renderer.shadowMap.enabled;
+    const mat = new THREE.MeshBasicMaterial({ map: footShade(), transparent: true, depthWrite: false, opacity: contact ? 0.62 : 0.4,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, 64);
+    m.name = 'kd-foot-ao'; m.count = 0; m.frustumCulled = false; m.renderOrder = 1; m.raycast = noRaycast;
+    this.boardGroup.add(m);
+    return m;
+  }
+  /** Each standing, visible piece gets a soft umber ellipse under its feet; it thins as the card hops or lies down. */
+  private syncFootAo(): void {
+    const ao = this.footAo, o = FOOT_TMP;
+    let n = 0;
+    for (const p of this.pieces) {
+      if (n >= 64) break;
+      const stand = Math.min(1, Math.max(0, p.hingeP ?? 1));
+      if (!p.root.visible || stand < 0.05) continue;
+      const ground = BOARD_Y + this.getTileLift(p.square), hop = Math.min(1, Math.max(0, (p.root.position.y - ground) / (0.8 * S)));
+      const k = stand * (1 - 0.6 * hop), h = Math.max(p.height, 1.5 * S) * (1 + 0.25 * hop);
+      o.position.set(p.root.position.x, ground + 0.006, p.root.position.z - 0.1 * S);
+      o.scale.set(0.55 * h * k, 1, 0.22 * h * k);
+      o.updateMatrix(); ao.setMatrixAt(n++, o.matrix);
+    }
+    ao.count = n;
+    ao.instanceMatrix.needsUpdate = true;
   }
 
   private applySkin(tex: THREE.Texture | null): void {
@@ -480,7 +608,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private fitCamera(): void {
     const c = this.camera, margin = this._isPhone ? 0.96 : 0.92;
     const pts = [
-      [-BOARD_HALF - S, 0, -BOARD_HALF - S], [BOARD_HALF + S, 0, -BOARD_HALF - S], [-BOARD_HALF - S, 0, BOARD_HALF + S], [BOARD_HALF + S, 0, BOARD_HALF + S],
+      [-FIT_HALF, 0, -FIT_HALF], [FIT_HALF, 0, -FIT_HALF], [-FIT_HALF, 0, FIT_HALF], [FIT_HALF, 0, FIT_HALF],
       [-BOARD_HALF, 4.6 * S, -BOARD_HALF], [BOARD_HALF, 4.6 * S, -BOARD_HALF],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     const v = new THREE.Vector3();
@@ -499,6 +627,78 @@ export class PaperBoardScene implements PaperSceneHost {
     c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld();
     if (this.post) this.post.focus.copy(VIEW.focus);
   }
+}
+
+const FOOT_TMP = new THREE.Object3D();
+/** Decorations never take a tap (the picker aims at the board plane and the cards). */
+const noRaycast = (): void => {};
+
+/** A flat frame (a rounded square with a rounded square hole) with a soft bevel; top at +thick/2, uv in world units. */
+function frameSlab(outerHalf: number, innerHalf: number, thick: number, rOut: number, rIn: number, bevel: number): THREE.BufferGeometry {
+  const rect = (path: THREE.Path, h: number, r: number): void => {
+    path.moveTo(-h + r, -h); path.lineTo(h - r, -h); path.quadraticCurveTo(h, -h, h, -h + r); path.lineTo(h, h - r); path.quadraticCurveTo(h, h, h - r, h);
+    path.lineTo(-h + r, h); path.quadraticCurveTo(-h, h, -h, h - r); path.lineTo(-h, -h + r); path.quadraticCurveTo(-h, -h, -h + r, -h);
+  };
+  const s = new THREE.Shape(), hole = new THREE.Path();
+  rect(s, outerHalf - bevel, rOut); rect(hole, innerHalf + bevel, rIn); s.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, thick - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeBoundingBox();
+  geo.translate(0, -geo.boundingBox!.max.y + thick / 2, 0);
+  const P = geo.attributes.position, UV = geo.attributes.uv;
+  for (let i = 0; i < P.count; i++) UV.setXY(i, P.getX(i), -P.getZ(i));
+  geo.computeVertexNormals(); geo.computeBoundingSphere();
+  return geo;
+}
+
+/** The coordinate glyphs, hand-inked in umber serif: a-h on the top row, 1-8 on the bottom (Canvas2D; null outside a browser). */
+function coordAtlas(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const cell = 128, c = document.createElement('canvas'); c.width = cell * 8; c.height = cell * 2;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  let seed = 11;
+  const r = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.font = `700 ${Math.round(cell * 0.86)}px Georgia, 'Times New Roman', serif`;
+  ['abcdefgh', '12345678'].forEach((row, j) => [...row].forEach((ch, i) => {
+    g.save();
+    g.translate((i + 0.5) * cell + (r() - 0.5) * 3, (j + 0.5) * cell + (j ? 6 : -2) + (r() - 0.5) * 3);
+    g.rotate((r() - 0.5) * 0.07);                                   // a hand, not a font
+    g.strokeStyle = COORD_INK; g.globalAlpha = 0.16; g.lineWidth = cell * 0.07; g.strokeText(ch, 0, 0);   // the ink bleeds into the fibre
+    g.globalAlpha = 1; g.fillStyle = COORD_INK; g.fillText(ch, 0, 0);
+    g.restore();
+  }));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** A soft umber ellipse (unit square, alpha only at the rim fades out): the contact shade under a standee's feet. */
+function footShade(): THREE.DataTexture {
+  const n = 64, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot((x + 0.5) / n * 2 - 1, (y + 0.5) / n * 2 - 1), a = Math.max(0, 1 - r);
+    d.set([66, 46, 30, Math.round(255 * Math.min(1, a * a * 1.6))], (y * n + x) * 4);
+  }
+  const t = new THREE.DataTexture(d, n, n); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+
+/** The board's soft drop shade on the page when there is no lens (a blurred rounded square; null outside a browser). */
+function dropShade(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const k = n / 1.5, x = (n - k) / 2 + 6, off = 4 * n;               // the shape drawn off canvas: only its shadow lands
+  g.shadowColor = 'rgba(70,48,28,0.5)'; g.shadowBlur = n * 0.09; g.shadowOffsetX = off;
+  g.fillStyle = '#000'; g.beginPath();
+  if (g.roundRect) g.roundRect(x - off, x, k - 12, k - 12, n * 0.03); else g.rect(x - off, x, k - 12, k - 12);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 /** A rounded-corner slab with a soft bevel (an embossed card tile); the top face is at y = 0, uv 0..1 over the face. */

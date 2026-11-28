@@ -9,11 +9,17 @@ let soundGeneration = 0;
 let synthOutput: GainNode | null = null;
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 const playingSamples = new Set<AudioBufferSourceNode>();
+const soundListeners = new Set<(on: boolean) => void>();
 
 export function setSound(on: boolean): void {
   if (!on) { soundGeneration++; for (const source of playingSamples) source.stop(); playingSamples.clear(); synthOutput?.disconnect(); synthOutput = null; }
   enabled = on;
+  for (const fn of soundListeners) fn(on);
 }
+/** Sound on or off (read-only; setSound sets it). */
+export const isSoundEnabled = (): boolean => enabled;
+/** Hear each setSound call; returns the unsubscribe. */
+export function onSoundChange(fn: (on: boolean) => void): () => void { soundListeners.add(fn); return () => { soundListeners.delete(fn); }; }
 
 /** The page's audio context, or null with Sound off or with no audio: the game then continues silent. */
 function audio(): AudioContext | null {

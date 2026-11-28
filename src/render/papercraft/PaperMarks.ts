@@ -3,7 +3,7 @@
 //
 // Draw budget (one pass, no shadows on flat marks); the 0B prototype cost +281 calls:
 //   ink sheet (washes, slide dashes, diamonds, threat lines, plain rings)  1   one board CanvasTexture
-//   selected gold ring on the lifted tile                                  1
+//   selected gold ring on the lifted tile (rides the tile's lift spring)  1
 //   move dots                                                              1   InstancedMesh
 //   capture rings (4 arcs x 2 sheets, vertex colours)                      1   InstancedMesh
 //   threat beads                                                           1   InstancedMesh
@@ -24,6 +24,8 @@ import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare, type Pape
 const K = TILE_SIZE / 4;
 const INK = '#3a291c', UMBER = 'rgba(78,56,21,0.88)', CREAM = '#f4ead6', CORE = '#fbf6ea', EDGE = '#d9c49a';
 const WAX = '#b8322a', WAX_DEEP = '#7e1f18', VERMILION = '#c8382a', CRIMSON = '#8c231b', GOLD = '#e2ad45';
+/** Last move: an antique ochre glaze (a deeper brass on light stone), framed by inked corner ticks. */
+const BRASS = '#c99a3c', BRASS_INK = '#5e4113';
 
 /** The sizes of every mark. A review changes them here only. */
 export const TUNE = {
@@ -31,8 +33,12 @@ export const TUNE = {
   inkW: 0.11 * K, footZ: 1.25 * K, pinR: 0.62 * K, pinW: 0.24 * K,
   /** Gate #0: ~3.5 mm, so the lift reads at board scale. */
   lift: 0.35,
-  /** Last-move wash alpha over the 2D value: dark stone, and light stone (Gate #0: ~2.5x so f1 reads like b5). */
-  washDark: 1.7, washLight: 2.5,
+  /** The gold ring's height over the lifted tile's live top. */
+  ringGap: 0.015,
+  /** Last-move wash alpha over the 2D value: dark stone, and light stone (Gate #1: deeper, so e2-e4 reads at 390 px). */
+  washDark: 2.4, washLight: 2.9,
+  /** The least wash alpha, so the from-square (the 2D value's half opacity) still reads; and the most. */
+  washFloor: 0.45, washMax: 0.78,
   /** Phone boosts (Gate #0). */
   phoneDot: 1.3, phoneRing: 1.3, phoneChit: 1.25, phoneInk: 1.5,
 } as const;
@@ -94,6 +100,21 @@ function tornRect(g: CanvasRenderingContext2D, x: number, y: number, s: number, 
   g.globalAlpha = alpha * 0.5; g.strokeStyle = shade(fill, -0.25); g.lineWidth = s * 0.012; g.stroke(); g.restore();
 }
 
+/** The last-move wash on one square: its glaze colour and alpha (the 2D opacity scaled for the stone under it). */
+export function lastMoveWash(square: number, opacity: number): { fill: string; alpha: number } {
+  const light = isLightSquare(square);
+  const alpha = Math.min(TUNE.washMax, Math.max(TUNE.washFloor, opacity * (light ? TUNE.washLight : TUNE.washDark)));
+  return { fill: light ? shade(BRASS, -0.35) : shade(BRASS, 0.12), alpha };
+}
+
+/** Hand-inked corner ticks just inside a square's torn edge (canvas px): the frame that names the last move's squares. */
+function cornerTicks(g: CanvasRenderingContext2D, x: number, y: number, s: number, r: Rng, w: number, alpha: number): void {
+  const i = s * 0.1, L = s * 0.2;
+  for (const [cx, cy, sx, sy] of [[x + i, y + i, 1, 1], [x + s - i, y + i, -1, 1], [x + s - i, y + s - i, -1, -1], [x + i, y + s - i, 1, -1]]) {
+    inkPath(g, [[cx + sx * L, cy], [cx, cy], [cx, cy + sy * L]], w, r, BRASS_INK, { bleed: false, alpha });
+  }
+}
+
 // ---- Highlights -> PlainMarks -----------------------------------------------------------------------------------
 /** The legacy Highlights as PlainMarks, in the same shape language (dot = move, broken ring = capture, diamond = power). */
 export function highlightsToPlainMarks(h: Highlights | null | undefined): PlainMarks {
@@ -142,6 +163,8 @@ export interface MarkPlan {
 
 const isSheetRing = (r: PlainRing) => r.role !== 'actor' && r.role !== 'state' && r.shape !== 'dot' && r.shape !== 'capture';
 const brushOf = (color: string) => ({ [C.enemy]: VERMILION, [C.move]: '#e7cf98', [C.actor]: '#d9a63f', [C.ice]: '#6aa6c8', [C.holy]: '#e2b860' } as Record<string, string>)[color] ?? color;
+/** PaperBoardScene's tick loop, when the host has one (the scene does; a bare PaperSceneHost need not). */
+type TickHost = { registerTick?(fn: (dt: number) => boolean | void): () => void };
 
 export function planMarks(marks: PlainMarks, o: MarkPlanOptions): MarkPlan {
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, o.flipped); return [p.x + lx, p.z + lz]; };
@@ -196,11 +219,13 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
   const corner = (sq: number) => at(sq, -TILE_SIZE / 2, -TILE_SIZE / 2);
   g.clearRect(0, 0, SHEET_PX, SHEET_PX);
-  // 1. last move: torn-edge brass wash, deeper on light stone so it reads there as on dark
-  for (const { square, opacity } of marks.shadows ?? []) {
-    const [x, y] = corner(square), light = isLightSquare(square);
-    tornRect(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, 0.94 * PX_PER_TILE, r, light ? shade(C.last, -0.12) : C.last,
-      Math.min(light ? 0.9 : 0.75, opacity * (light ? TUNE.washLight : TUNE.washDark)));
+  // 1. last move: a torn-edge ochre glaze, deeper on light stone so it reads there as on dark, and inked corner ticks
+  //    (crisp at 390 px; the to-square's are darker than the from-square's)
+  const shadows = marks.shadows ?? [], top = Math.max(0, ...shadows.map(s => s.opacity));
+  for (const { square, opacity } of shadows) {
+    const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * PX_PER_TILE;
+    tornRect(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, s, r, wash.fill, wash.alpha);
+    cornerTicks(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, s, r, inkW * 0.75, opacity >= top ? 0.85 : 0.6);
   }
   // 2. check: a wax wash (the brackets are cards)
   if (marks.check != null) { const [x, y] = corner(marks.check); tornRect(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, 0.94 * PX_PER_TILE, r, WAX, 0.26); }
@@ -331,6 +356,7 @@ export class PaperMarks {
   private transientGeos: THREE.BufferGeometry[] = [];
   private pinMeshes: THREE.Mesh[] = [];
   private lifted: number | null = null;
+  private offLift: (() => void) | null = null;
   private trembling: PaperPieceHandle[] = [];
   private lastKey = '';
   private cardKey = '';
@@ -446,8 +472,13 @@ export class PaperMarks {
     if (plan.actor != null) {
       this.gold ??= this.goldRing();
       const p = squareToWorld(plan.actor, host.flipped);
-      this.gold.position.set(p.x, BOARD_Y + TUNE.lift + 0.006, p.z); this.gold.visible = true;
-    } else if (this.gold) this.gold.visible = false;
+      this.gold.position.set(p.x, 0, p.z); this.gold.visible = true;
+      this.syncLift();
+      this.followLift();
+    } else {
+      if (this.gold) this.gold.visible = false;
+      this.offLift?.(); this.offLift = null;
+    }
 
     // move dots
     this.dots ??= this.instanced(this.dotGeometry(), this.dotMaterial(), 64, 'dots');
@@ -501,6 +532,32 @@ export class PaperMarks {
       pin.position.set(0, piece.height - 0.15 * K, 0.08 * K);
       piece.hingeGroup.add(pin); this.pinMeshes.push(pin);
     }
+  }
+
+  /**
+   * Put the gold ring on the lifted tile's live top (TUNE.ringGap above it). True while the lift still moves. With no
+   * live lift on the host, the ring sits at the settled TUNE.lift.
+   */
+  syncLift(): boolean {
+    const sq = this.plan?.actor;
+    if (sq == null || !this.gold) return false;
+    const lift = this.host.getTileLift ? this.host.getTileLift(sq) : TUNE.lift, prev = this.gold.position.y;
+    this.gold.position.y = BOARD_Y + lift + TUNE.ringGap;
+    return Math.abs(this.gold.position.y - prev) > 1e-6;
+  }
+  /** Track the tile's lift spring every loop frame until it settles; no tick (and no frames) at rest. */
+  private followLift(): void {
+    const reg = (this.host as PaperSceneHost & TickHost).registerTick;
+    if (this.offLift || !reg || !this.host.getTileLift) return;
+    let still = 0;
+    const off = reg.call(this.host, () => {
+      // the ring moved this frame: the board draws it with the tile. Two still frames in a row: the spring is down
+      if (this.syncLift()) { still = 0; return true; }
+      if (++still < 2) return true;
+      off(); if (this.offLift === off) this.offLift = null;
+      return false;
+    });
+    this.offLift = off;
   }
 
   private track(g: THREE.BufferGeometry) { this.transientGeos.push(g); return g; }
@@ -605,6 +662,7 @@ export class PaperMarks {
     if (this.disposed) return;
     this.disposed = true;
     this.clearTransient();
+    this.offLift?.(); this.offLift = null;
     if (this.lifted != null) this.host.setTileLift(this.lifted, 0);
     for (const p of this.trembling) p.triggerTremble(false);
     this.trembling = []; this.lifted = null;

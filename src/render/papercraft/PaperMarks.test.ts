@@ -1,8 +1,25 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { PLAIN as C, type PlainMarks } from '../plain-marks';
-import { PaperMarks, TUNE, drawInkSheet, highlightsToPlainMarks, isLightSquare, planMarks } from './PaperMarks';
-import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
+import { PaperMarks, TUNE, drawInkSheet, highlightsToPlainMarks, isLightSquare, lastMoveWash, planMarks } from './PaperMarks';
+import { BOARD_SIZE, BOARD_Y, PAPER_BG, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
+
+// PaperBoardScene's pure helpers (coordinates, page colour); its kit needs Canvas2D, so the kit is a stub here
+vi.mock('./lib/paperkit-3d.js', () => ({ paperMaterial: () => ({}), paperLights: () => ({}), paperTextures: () => ({}), enableSoftShadows: () => true, PaperPost: class {}, PAPER_LIGHT: {} }));
+const { coordLabel, pageColorOf } = await import('./PaperBoardScene');
+
+type Rgb = [number, number, number];
+/** A hex colour as display-space (sRGB) 0..1 channels; THREE.Color would hold it linear. */
+const rgb = (hex: string): Rgb => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+/** WCAG contrast of two sRGB colours. */
+function contrast(a: Rgb, b: Rgb): number {
+  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = (c: Rgb) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+/** A canvas source-over blend (display space), as the ink sheet prints it. */
+const over = (base: string, fill: string, alpha: number): Rgb => rgb(base).map((c, i) => c + (rgb(fill)[i] - c) * alpha) as Rgb;
 
 const sq = (name: string) => (Number(name[1]) - 1) * 8 + name.charCodeAt(0) - 97;
 
@@ -111,16 +128,71 @@ describe('planMarks', () => {
 });
 
 describe('drawInkSheet', () => {
-  it('washes last move ~2.5x on light stone and 1.7x on dark', () => {
+  it('washes last move deeper on light stone than on dark, within the floor and the cap', () => {
     expect(isLightSquare(sq('f1'))).toBe(true);
     expect(isLightSquare(sq('b4'))).toBe(false);
-    const alpha = (square: number) => {
+    const fill = (square: number, opacity = 0.2) => {
       const g = stubContext();
-      drawInkSheet(g, { rings: [], paths: [], steps: [], shadows: [{ square, opacity: 0.2 }] }, false, false);
-      return g.fills[0].alpha;
+      drawInkSheet(g, { rings: [], paths: [], steps: [], shadows: [{ square, opacity }] }, false, false);
+      return g.fills[0];
     };
-    expect(alpha(sq('f1'))).toBeCloseTo(0.2 * TUNE.washLight);
-    expect(alpha(sq('b4'))).toBeCloseTo(0.2 * TUNE.washDark);
+    expect(fill(sq('f1')).alpha).toBeCloseTo(0.2 * TUNE.washLight);
+    expect(fill(sq('b4')).alpha).toBeCloseTo(0.2 * TUNE.washDark);
+    expect(fill(sq('f1')).style).toBe(lastMoveWash(sq('f1'), 0.2).fill);
+    expect(fill(sq('f1'), 0.05).alpha).toBe(TUNE.washFloor);                     // the from-square never fades out
+    expect(fill(sq('f1'), 1).alpha).toBe(TUNE.washMax);                          // nor drowns the move dots
+  });
+
+  it('reads the last move on light and dark stone: e2-e4 and d2-d4 (Gate #1)', () => {
+    // the 2D values (highlightsToPlainMarks): the to-square 0.24, the from-square 0.12; the tiles' base prints
+    const LIGHT = ['#d2c9ad', '#cfc6a9', '#d5ccb1'], DARK = ['#8a8980', '#86857b', '#8e8d84'];
+    for (const [square, tiles] of [[sq('e4'), LIGHT], [sq('d4'), DARK], [sq('e2'), LIGHT], [sq('d2'), DARK]] as const) {
+      expect(isLightSquare(square)).toBe(tiles === LIGHT);
+      for (const opacity of [0.24, 0.12]) {
+        const w = lastMoveWash(square, opacity);
+        for (const t of tiles) {
+          const tile = rgb(t), washed = over(t, w.fill, w.alpha);
+          expect(contrast(tile, washed)).toBeGreaterThan(tiles === LIGHT ? 1.35 : 1.18);
+          // the glaze is warm: it reads as brass, not as a grey shadow
+          expect(washed[0] - washed[2]).toBeGreaterThan(tile[0] - tile[2] + 0.1);
+        }
+      }
+    }
+    // and stronger than the Gate #1 wash it replaces (C.last darkened 12 %, alpha x2.5 on light stone)
+    const old = over('#d2c9ad', '#d09b38', 0.12 * 2.5), now = lastMoveWash(sq('e2'), 0.12);
+    expect(contrast(rgb('#d2c9ad'), over('#d2c9ad', now.fill, now.alpha))).toBeGreaterThan(contrast(rgb('#d2c9ad'), old) + 0.15);
+  });
+
+  it('frames each last-move square with inked corner ticks (strokes over the wash)', () => {
+    const g = stubContext(), strokes: unknown[] = [];
+    const ctx = new Proxy(g, { get: (t, k: string) => (k === 'stroke' ? () => strokes.push((t as unknown as Record<string, unknown>).strokeStyle) : (t as unknown as Record<string, unknown>)[k]) });
+    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], shadows: [{ square: sq('e2'), opacity: 0.12 }, { square: sq('e4'), opacity: 0.24 }] }, false, false);
+    expect(g.fills).toHaveLength(2);
+    expect(strokes.filter(s => s === '#5e4113')).toHaveLength(8);               // 4 corners x 2 squares
+  });
+});
+
+describe('board coordinates and page (PaperBoardScene)', () => {
+  it('prints a-h along the near edge and 1-8 up the left, reversed for black', () => {
+    const files = (f: boolean) => Array.from({ length: 8 }, (_, i) => coordLabel(i, f)).join('');
+    const ranks = (f: boolean) => Array.from({ length: 8 }, (_, i) => coordLabel(8 + i, f)).join('');   // far edge to near
+    expect([files(false), ranks(false)]).toEqual(['abcdefgh', '87654321']);
+    expect([files(true), ranks(true)]).toEqual(['hgfedcba', '12345678']);
+    // each label names the square its slot sits beside
+    for (const flipped of [false, true]) for (let col = 0; col < 8; col++) {
+      const square = [...Array(64).keys()].find(s => squareToWorld(s, flipped).col === col && squareToWorld(s, flipped).row === 7)!;
+      expect(coordLabel(col, flipped)).toBe('abcdefgh'[square & 7]);
+      expect(coordLabel(15, flipped)).toBe(String((([...Array(64).keys()].find(s => squareToWorld(s, flipped).row === 7)! >> 3) + 1)));
+    }
+  });
+
+  it('takes the page colour from the first opaque background up the tree', () => {
+    const el = (bg: string, parent: Element | null = null) => ({ parentElement: parent, bg }) as unknown as Element;
+    const page = el('rgb(245, 240, 228)'), host = el('rgba(0, 0, 0, 0)', page);
+    const doc = { defaultView: { getComputedStyle: (e: { bg: string }) => ({ backgroundColor: e.bg }) } };
+    for (const e of [page, host]) Object.assign(e, { ownerDocument: doc });
+    expect(pageColorOf(host)).toBe('#f5f0e4');
+    expect(pageColorOf(null)).toBe(PAPER_BG);
   });
 });
 
@@ -177,6 +249,40 @@ describe('PaperMarks', () => {
     expect(f7.triggerTremble).toHaveBeenLastCalledWith(false);
     expect(f7.hingeGroup.children.some(c => c.name === 'target-pin')).toBe(false);
     expect(marks.drawCalls()).toBe(0);
+    marks.dispose();
+  });
+
+  it('rides the gold ring on the live tile lift every frame, then stops ticking', () => {
+    const { host: h } = host({ layout });
+    let lift = 0;
+    const ticks = new Set<(dt: number) => boolean | void>();
+    const live = Object.assign(h, {
+      getTileLift: vi.fn((s: number) => (s === sq('d5') ? lift : 0)),
+      registerTick: (fn: (dt: number) => boolean | void) => { ticks.add(fn); return () => { ticks.delete(fn); }; },
+    });
+    const marks = new PaperMarks(live, { createCanvas }), ring = () => marks.root.getObjectByName('selected-ring')!;
+    const frame = () => [...ticks].map(t => t(1 / 60));
+    marks.setMarks(busy());
+    expect(ring().position.y).toBeCloseTo(BOARD_Y + TUNE.ringGap);              // the tile has not moved yet: no float
+    expect(ticks.size).toBe(1);
+    for (const y of [0.08, 0.21, 0.33, 0.37, 0.35]) {                            // the spring rises, overshoots, settles
+      lift = y;
+      expect(frame()).toEqual([true]);
+      expect(ring().position.y).toBeCloseTo(BOARD_Y + y + TUNE.ringGap, 9);
+    }
+    expect(frame()).toEqual([true]);                                             // one still frame: maybe the end
+    expect(frame()).toEqual([false]);                                            // two: settled, the tick is gone
+    expect(ticks.size).toBe(0);
+    marks.setMarks(null);
+    expect(ring().visible).toBe(false);
+    expect(ticks.size).toBe(0);
+    marks.dispose();
+  });
+
+  it('sits the gold ring at the settled lift on a host without tile springs', () => {
+    const { host: h } = host({ layout }), marks = new PaperMarks(h, { createCanvas });
+    marks.setMarks(busy());
+    expect(marks.root.getObjectByName('selected-ring')!.position.y).toBeCloseTo(BOARD_Y + TUNE.lift + TUNE.ringGap);
     marks.dispose();
   });
 

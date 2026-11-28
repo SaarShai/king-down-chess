@@ -74,6 +74,8 @@ export interface PaperSceneHost {
   readonly isPhone: boolean;
   readonly profile: DeviceProfile;
   setTileLift(square: number | null, worldUnits?: number): void;
+  /** The live lift of a square's tile above BOARD_Y (world units; 0 at rest). Optional: hosts without tile springs omit it. */
+  getTileLift?(square: number): number;
   setBoardRecoil(dx: number, dz: number): void;
   requestRender(): void;
   getPiece(square: number): PaperPieceHandle | undefined;

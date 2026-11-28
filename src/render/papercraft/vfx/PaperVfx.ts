@@ -1,11 +1,11 @@
-// The paper VFX runner: a timeline spec (paper-shot.ts, paper-flame.ts, paper-lunge.ts, paper-spells.ts) is a list of
-// tracks; each track type is one paper primitive here. A skin { extends, tracks } merges by track id without touching
+// The paper VFX runner: a timeline spec (paper-shot.ts, paper-flame.ts, paper-lunge.ts, paper-spells.ts,
+// paper-king-powers.ts, paper-cards.ts) is a list of tracks; each track type is one paper primitive here. A skin { extends, tracks } merges by track id without touching
 // its base. Port of the Phase 0B lab runner (labs/render-bakeoff/review/06-papercraft-anim/02-marks-vfx/scene/vfx).
 //
 // Times: ms from the track's beat. Beats: ms after the timeline starts. A beat the spec does not time is an event:
 // fire it with handle.fire(beat); its tracks are skipped if it does not come within EVENT_GRACE_MS of the timed end.
 // Sizes: lab units (1 square = 4); the runner multiplies every world length by UNIT = TILE_SIZE / 4.
-// Anchors: named world-space points (bow, impact, foot, victimFoot, caster, target, or any name the caller passes).
+// Anchors: named world-space points (bow, impact, foot, victimFoot, caster, target, above, or any name the caller passes).
 // Pieces: hop / lean / victim act only through PaperPieceHandle methods. The scene owner reconciles a hopped piece's
 // logical square after the timeline ends.
 // Render on demand: update(dt) returns false at calm rest, so an idle board draws 0 frames.
@@ -17,6 +17,8 @@ import paperShot from './paper-shot';
 import paperFlame from './paper-flame';
 import paperLunge from './paper-lunge';
 import { PAPER_SPELLS } from './paper-spells';
+import { PAPER_KING_POWERS } from './paper-king-powers';
+import { PAPER_CARD_TIMELINES } from './paper-cards';
 
 /** World units per lab unit: the Phase 0B specs were authored on a 4-unit square. */
 export const UNIT = TILE_SIZE / 4;
@@ -98,8 +100,20 @@ export interface ResolvedPaperTimeline {
 
 export type PaperTimelineRegistry = ReadonlyMap<string, PaperTimelineSpec> | Readonly<Record<string, PaperTimelineSpec>>;
 
-/** The shipped timelines: the shot, its flame skin, the lunge, and the elemental bursts. */
-export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS];
+/** The shipped timelines: the shot, its flame skin, the lunge, the elemental bursts, the six King powers and the piece
+ *  captures, and the 21 released cards. Bases come before their skins (register() resolves each one as it comes). */
+export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS, ...PAPER_KING_POWERS, ...PAPER_CARD_TIMELINES];
+
+/** Cut outlines this runner adds to paper-life's named cuts (about 1 across, centred). A bits track's `cut` may name
+ *  either set. */
+export const PAPER_CUTS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  // a torn kraft earth wedge
+  wedge: [[-0.5, -0.32], [0.46, -0.4], [0.3, -0.1], [0.14, 0.12], [0.02, 0.5], [-0.16, 0.2], [-0.34, 0.06]],
+  // a long hexagonal ice shard
+  shard: [[0, -0.5], [0.14, -0.3], [0.14, 0.3], [0, 0.5], [-0.14, 0.3], [-0.14, -0.3]],
+  // a feather: a curved vane on a spine
+  feather: [[0, -0.5], [0.12, -0.3], [0.2, 0], [0.16, 0.28], [0.04, 0.5], [-0.08, 0.3], [-0.14, 0], [-0.1, -0.28], [-0.02, -0.44]],
+};
 
 // ---- pure timeline resolution -------------------------------------------------------------------------------------
 
@@ -190,6 +204,7 @@ export interface PaperVfxInstance {
   readonly shared: Record<string, unknown>;
 }
 
+/** One track's frame. The runner reuses one object per run (no allocation per frame): read it inside update() only. */
 export interface PaperFrame {
   readonly inst: PaperVfxInstance;
   /** Seconds since the runner started. */
@@ -315,29 +330,34 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
     gg.fillStyle = c.face ?? '#f3deb0'; gg.fillRect(0, 0, 8, 32); gg.fillStyle = c.edge ?? '#a8741f'; gg.fillRect(0, 0, 8, 4); gg.fillRect(0, 28, 8, 4);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(geo, paperMaterial({ map: tex, side: THREE.DoubleSide })); m.frustumCulled = false; m.castShadow = true;
-    const hist: THREE.Vector3[] = [], maxLen = (t.maxLength ?? 5) * UNIT, width = (t.width ?? 0.45) * UNIT, fade = (t.fadeMs ?? 170) / 1000;
+    // the head's path: a fixed ring of HIST points, oldest at ring[h0] (no allocation per frame)
+    const HIST = 64, ring = Array.from({ length: HIST }, () => new THREE.Vector3()), pts: THREE.Vector3[] = [];
+    let h0 = 0, n = 0;
+    const at = (i: number) => ring[(h0 + i) % HIST];
+    const maxLen = (t.maxLength ?? 5) * UNIT, width = (t.width ?? 0.45) * UNIT, fade = (t.fadeMs ?? 170) / 1000;
     const side = new THREE.Vector3(), tan = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Vector3();
     let fading = false;
     return visual(env, m, ({ inst, first, done, since }) => {
-      if (first) { hist.length = 0; fading = false; }
+      if (first) { h0 = 0; n = 0; fading = false; }
       const head = inst.shared.boltPos as THREE.Vector3 | undefined;
-      if (!done && head) { hist.push(head.clone()); if (hist.length > 64) hist.shift(); }
+      if (!done && head) { ring[(h0 + n) % HIST].copy(head); if (n < HIST) n++; else h0 = (h0 + 1) % HIST; }
       if (done) {
         fading = since < fade;
-        const keep = Math.max(0, Math.round(hist.length * (1 - clamp(since / fade))));
-        hist.splice(0, hist.length - keep);
+        const keep = Math.max(0, Math.round(n * (1 - clamp(since / fade))));
+        h0 = (h0 + n - keep) % HIST; n = keep;
         if (keep < 2) { m.visible = false; fading = false; return; }
       }
-      if (hist.length < 2) return;
+      if (n < 2) return;
       // resample the path behind the head into N+1 points, at most maxLength long; fold alternately
-      const pts = [hist[hist.length - 1]]; let len = 0;
-      for (let i = hist.length - 2; i >= 0 && len < maxLen; i--) { len += hist[i].distanceTo(hist[i + 1]); pts.push(hist[i]); }
+      pts.length = 0; pts.push(at(n - 1)); let len = 0;
+      for (let i = n - 2; i >= 0 && len < maxLen; i--) { len += at(i).distanceTo(at(i + 1)); pts.push(at(i)); }
       for (let i = 0; i <= N; i++) {
         const f = (i / N) * (pts.length - 1), j = Math.min(pts.length - 2, Math.floor(f));
         q.copy(pts[j]).lerp(pts[j + 1], f - j);
         tan.subVectors(pts[j], pts[j + 1]).normalize(); side.crossVectors(tan, up).normalize().applyAxisAngle(tan, (i % 2 ? 1 : -1) * 0.5 + 0.9);
-        const w = (width * (0.25 + 0.75 * (1 - i / N))) / 2;
-        pos.set([q.x + side.x * w, q.y + side.y * w, q.z + side.z * w, q.x - side.x * w, q.y - side.y * w, q.z - side.z * w], i * 6);
+        const w = (width * (0.25 + 0.75 * (1 - i / N))) / 2, k = i * 6;
+        pos[k] = q.x + side.x * w; pos[k + 1] = q.y + side.y * w; pos[k + 2] = q.z + side.z * w;
+        pos[k + 3] = q.x - side.x * w; pos[k + 4] = q.y - side.y * w; pos[k + 5] = q.z - side.z * w;
       }
       geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); m.visible = true;
     }, { busy: () => fading });
@@ -458,7 +478,8 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
 
 function burstPrimitive(t: ResolvedPaperTrack, env: PaperVfxEnv, map?: THREE.Texture): PaperPrimitive {
   const colours = colourList(t.colours, ['#fff3d8', '#e2ae45']), count = t.count ?? 12;
-  const pool = env.bursts({ capacity: Math.max(32, count * 3), cut: t.cut ?? 'confetti', colors: colours, size: t.size ?? [0.1, 0.18], gravity: t.gravity ?? 1.6, drag: t.drag ?? 1.75, glow: t.glow ?? 0 }, map);
+  const cut = t.cut ?? 'confetti';
+  const pool = env.bursts({ capacity: Math.max(32, count * 3), cut: PAPER_CUTS[cut] ?? cut, colors: colours, size: t.size ?? [0.1, 0.18], gravity: t.gravity ?? 1.6, drag: t.drag ?? 1.75, glow: t.glow ?? 0 }, map);
   return {
     update({ inst, first }) {
       if (!first) return;
@@ -525,6 +546,8 @@ interface TrackState { t0: number; t1: number; prim?: PaperPrimitive; finished: 
 interface Running {
   inst: PaperVfxInstance; startedAt: number; events: Record<string, number>; firedBeats: Set<string>;
   tracks: TrackState[]; timedEnd: number; done: boolean; resolve: () => void; onBeat?: (beat: string) => void;
+  /** The one frame object this run hands its primitives, rewritten each update. */
+  frame: { inst: PaperVfxInstance; time: number; u: number; first: boolean; done: boolean; since: number };
 }
 
 const _q = new THREE.Quaternion();
@@ -537,7 +560,10 @@ export function derivePaperAnchors(host: PaperSceneHost, o: Pick<PaperVfxPlayOpt
   const a = at(o.actor, o.fromSquare), b = at(o.victim, o.toSquare);
   const ha = o.actor?.height ?? TILE_SIZE * 1.1, hb = o.victim?.height ?? TILE_SIZE * 1.1;
   if (a) { out.foot = a.clone().setY(a.y + 0.04); out.bow = a.clone().setY(a.y + ha * 0.62); out.caster = out.bow.clone(); }
-  if (b) { out.victimFoot = b.clone().setY(b.y + 0.04); out.impact = b.clone().setY(b.y + hb * 0.5); out.target = out.impact.clone(); }
+  if (b) {
+    out.victimFoot = b.clone().setY(b.y + 0.04); out.impact = b.clone().setY(b.y + hb * 0.5); out.target = out.impact.clone();
+    out.above = b.clone().setY(b.y + TILE_SIZE * 2.4); out.above.x -= TILE_SIZE * 0.7;   // where a wind dart or a beam comes from
+  }
   return out;
 }
 
@@ -552,6 +578,7 @@ export class PaperVfx {
   private readonly pools = new Map<string, PaperPrimitive[]>();
   private readonly built: PaperPrimitive[] = [];
   private readonly running: Running[] = [];
+  private readonly stepping: Running[] = [];
   private readonly builders: Record<PaperTrackType, PaperPrimitiveBuilder>;
   private readonly kickX = new KickSpring(9, 0.3);
   private readonly kickZ = new KickSpring(9, 0.3);
@@ -608,7 +635,9 @@ export class PaperVfx {
 
   /** True while any timeline, particle or board kick moves. */
   get active(): boolean {
-    return this.running.length > 0 || this.recoiling || this.burstMeshes.some((m) => m.count > 0);
+    if (this.running.length > 0 || this.recoiling) return true;
+    for (const m of this.burstMeshes) if (m.count > 0) return true;
+    return false;
   }
 
   play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
@@ -630,7 +659,10 @@ export class PaperVfx {
     for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms / 1000;
     let resolve!: () => void;
     const finished = new Promise<void>((r) => { resolve = r; });
-    const run: Running = { inst, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat };
+    const run: Running = {
+      inst, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
+      frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
+    };
     this.schedule(run);
     this.running.push(run);
     this.host.requestRender();
@@ -683,24 +715,31 @@ export class PaperVfx {
     dt = Math.min(Math.max(dt, 0), 0.1);
     this.time += dt;
     const time = this.time;
-    for (const run of [...this.running]) {
-      for (const [b, at] of Object.entries(run.events)) if (time >= at && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
-      const tl = run.inst.timeline;
-      let pending = false;
-      tl.tracks.forEach((t, i) => {
+    // a reused snapshot: onBeat may play() or cancel while we walk (no allocation per frame)
+    const runs = this.stepping; runs.length = 0;
+    for (const run of this.running) runs.push(run);
+    for (const run of runs) {
+      if (run.done) continue;   // cancelled by an earlier run's onBeat
+      for (const b in run.events) if (time >= run.events[b] && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
+      if (run.done) continue;
+      const tl = run.inst.timeline, frame = run.frame;
+      let pending = false, waiting = false;
+      for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];
-        if (s.finished || s.t0 === Infinity) return;
-        if (time < s.t0) { pending = true; return; }
+        if (s.t0 === Infinity) { waiting = true; continue; }
+        if (s.finished) continue;
+        if (time < s.t0) { pending = true; continue; }
         const first = !s.prim;
-        if (first) s.prim = this.acquire(tl, t);
-        const u = s.t1 > s.t0 ? clamp((time - s.t0) / (s.t1 - s.t0)) : 1, done = time >= s.t1, since = done ? time - s.t1 : 0;
-        s.prim!.update({ inst: run.inst, time, u, first, done, since });
-        if (done && !s.prim!.busy?.()) s.finished = true; else pending = true;
-      });
+        if (first) s.prim = this.acquire(tl, tl.tracks[i]);
+        frame.time = time; frame.first = first; frame.done = time >= s.t1;
+        frame.u = s.t1 > s.t0 ? clamp((time - s.t0) / (s.t1 - s.t0)) : 1; frame.since = frame.done ? time - s.t1 : 0;
+        s.prim!.update(frame);
+        if (frame.done && !s.prim!.busy?.()) s.finished = true; else pending = true;
+      }
       // an event beat that never comes: its tracks are skipped after the grace time
-      const waiting = run.tracks.some((s) => s.t0 === Infinity);
       if (!pending && (!waiting || time > run.timedEnd + EVENT_GRACE_MS / 1000)) this.finish(run, false);
     }
+    runs.length = 0;
     if (this.life) this.life.update(dt);
     if (this.recoiling) {
       this.kickX.step(dt); this.kickZ.step(dt);

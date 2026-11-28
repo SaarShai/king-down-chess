@@ -1,0 +1,105 @@
+// Optional paper micro-foley for the papercraft board: soft card sounds from the kit's paper-sound.js (procedural
+// seeded noise, no samples). It sits under King Down's own board sounds (boardSounds, snd), so it is quiet by default.
+// - Silent and safe where there is no Web Audio (Node, SSR, a headless browser): every call is a no-op, never a throw.
+// - The audio context opens only in a user gesture (pointerdown / keydown on `target`, or unlock() from the host's own
+//   gesture handler). A cue before that is silent; a cue never makes a context.
+// - enabled = false (Sound off, a quiet board) mutes it; reduced motion keeps the single taps (select, place, capture)
+//   and drops the turn and state flutters.
+import { PaperSound } from './lib/paper-sound.js';
+
+export interface PaperFoleyOptions {
+  /** Sound on (default true). The host passes false for Sound off or a quiet board. */
+  enabled?: boolean;
+  /** Master gain, 0..1 (default 0.18). */
+  gain?: number;
+  /** Default: the prefers-reduced-motion media query. */
+  reducedMotion?: boolean;
+  /** Where a first gesture unlocks audio (default: window). null: the host calls unlock() itself. */
+  target?: EventTarget | null;
+}
+
+export type PaperFoleyState = 'freeze' | 'ward' | 'firewall' | 'holy-light' | 'mercy' | 'clear' | string;
+
+export interface PaperFoley {
+  /** Soft cardstock lift: a piece is picked up. */
+  select(): boolean;
+  /** A card closing on the board: a piece lands on its square. */
+  place(): boolean;
+  /** A page turn: the board flips. */
+  flip(): boolean;
+  /** Cardstock crease and slide: a capture. */
+  capture(): boolean;
+  /** A soft fold (a state comes on) or crinkle ('clear': it goes). */
+  state(kind?: PaperFoleyState): boolean;
+  /** Open (or resume) the audio context. Call it inside a user gesture. */
+  unlock(): boolean;
+  setEnabled(on: boolean): void;
+  setReducedMotion(on: boolean): void;
+  readonly enabled: boolean;
+  readonly unlocked: boolean;
+  dispose(): void;
+}
+
+export const PAPER_FOLEY_GAIN = 0.18;
+const GESTURES = ['pointerdown', 'keydown'] as const;
+
+type AudioCtor = new (o?: AudioContextOptions) => AudioContext;
+function audioCtor(): AudioCtor | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor };
+  const C = w.AudioContext ?? w.webkitAudioContext;
+  return typeof C === 'function' ? C : null;
+}
+function prefersReduced(): boolean {
+  try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+}
+
+export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
+  let enabled = options.enabled ?? true, reduced = options.reducedMotion ?? prefersReduced(), disposed = false;
+  const gain = Math.min(1, Math.max(0, options.gain ?? PAPER_FOLEY_GAIN));
+  // A short spacing: one gesture can be a select and a place close together. The kit's 0.55 s suits a whole world.
+  // The kit's footstep sits ~16 dB under a flap (inaudible at this gain), so every cue is a flap. No gesture keys:
+  // each call is one gesture already, and a key would silence a second select within the kit's group window.
+  const sfx = audioCtor() ? new PaperSound({ volume: gain, spacing: 0.12, spacingJitter: 0.03, maxVoices: 4, groupWindow: 0.15 }) : null;
+  const target = options.target === undefined ? (typeof window !== 'undefined' ? window : null) : options.target;
+  const onGesture = () => { foley.unlock(); };
+  const listening = !!sfx && !!target && typeof target.addEventListener === 'function';
+  if (listening) for (const g of GESTURES) target!.addEventListener(g, onGesture, { passive: true });
+  const stopListening = () => { if (listening) for (const g of GESTURES) target!.removeEventListener(g, onGesture); };
+
+  const live = () => !disposed && enabled && !!sfx?.ctx;
+  const flap = (size: number, up: boolean) => { if (!live()) return false; try { return sfx!.flap({ size, up }); } catch { return false; } };
+
+  const foley: PaperFoley = {
+    select: () => flap(0.3, true),
+    place: () => flap(0.45, false),
+    flip: () => (reduced ? false : flap(0.85, true)),
+    capture: () => flap(0.65, false),
+    state: (kind = 'freeze') => (reduced ? false : flap(0.2, kind !== 'clear')),
+    unlock() {
+      if (disposed || !enabled || !sfx) return false;
+      try {
+        const ctx = sfx.unlock();
+        stopListening();   // the context exists: later gestures need not unlock it (unlock() resumes a suspended one)
+        return ctx.state === 'running';
+      } catch { return false; }
+    },
+    setEnabled(on) {
+      if (disposed) return;
+      enabled = on;
+      try { sfx?.setMuted(!on); } catch { /* no audio: nothing to mute */ }
+    },
+    setReducedMotion(on) { reduced = on; },
+    get enabled() { return enabled && !disposed; },
+    get unlocked() { return !disposed && !!sfx?.ctx; },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      stopListening();
+      const ctx = sfx?.ctx;
+      if (sfx) sfx.ctx = null;
+      try { void ctx?.close().catch(() => {}); } catch { /* already closed */ }
+    },
+  };
+  return foley;
+}

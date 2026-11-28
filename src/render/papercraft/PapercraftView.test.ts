@@ -9,8 +9,9 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   extrudedLayerStack: () => new THREE.Group(), hinge: () => ({}), makeCard: () => new THREE.Group(), prismFold: () => new THREE.Group(),
 }));
 
-const { armyOf, attackBankOf, burstFor, characterOf, facingFor, mergeMarks, mountPapercraftBoard, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { actionVfxOf, armyOf, attackBankOf, characterOf, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
 const { A, B, K, N, P, colorOf } = await import('../../rules/engine');
+const { GameRules } = await import('../../game-rules');
 
 const bank = (kind: string, facing: string, extra: Partial<RuntimeBank> = {}): RuntimeBank => ({
   id: `${kind}-${facing}`, character: 'knight', army: 'white', kind, from: 'SE', to: facing, facing, durationMs: 400,
@@ -53,10 +54,17 @@ describe('papercraft view helpers', () => {
     expect(attackBankOf(banks, 'N')).toBeNull();
   });
 
-  it('picks the elemental burst by king design', () => {
-    expect(burstFor('frost')).toBe('frost-burst');
-    expect(burstFor('flame')).toBe('ember-burst');
-    expect(burstFor('mud')).toBe('paper-burst');
+  it('plays each power or card on its own paper timeline, and none for a plain move', () => {
+    const rules = new GameRules({ kings: [{ king: 'Frost', power: 'Freeze' }, { king: 'Shadow', power: 'Darkness' }] });
+    const start = rules.startPosition('RNBQKBNR');
+    const plain = rules.legalMoves(start).find(m => !m.power && m.from === 12 && m.to === 28)!;
+    expect(plain).toBeDefined();
+    expect(actionVfxOf(rules, start, plain, 'frost')).toBeNull();
+    expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'freeze' }, 'frost')).toBe('card-freeze');
+    expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'quake' }, 'mud')).toBe('card-earthquake');
+    expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'rage' }, 'flame')).toBe('king-flame');
+    expect(actionVfxOf(rules, start, { ...plain, pass: true, power: 'haste' }, 'flame')).toBeNull();
+    expect(PROMOTE_STAR.extends).toBe('paper-burst');
   });
 
   it('keeps the plain rings when a check mark comes in', () => {

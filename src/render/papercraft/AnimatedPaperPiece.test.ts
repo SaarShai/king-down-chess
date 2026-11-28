@@ -12,7 +12,7 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   },
 }));
 
-const { AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET } = await import('./AnimatedPaperPiece');
+const { AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET } = await import('./AnimatedPaperPiece');
 
 const MiB = 1024 * 1024;
 const img = (w = 384, h = 384) => ({ width: w, height: h });
@@ -115,6 +115,12 @@ describe('SpriteTextureCache', () => {
     await expect(c.load('bad')).rejects.toThrow('404');
     expect(c.stats.failures).toBe(1);
     expect(c.has('bad')).toBe(false);
+  });
+
+  it('uploads frames premultiplied, so transparent texels never bleed a dark fringe into the edge', () => {
+    const e = new SpriteTextureCache().add('a', img());
+    expect(e.texture.premultiplyAlpha).toBe(true);
+    expect(e.texture.colorSpace).toBe(THREE.SRGBColorSpace);
   });
 
   it('clear() disposes everything and drops loads in flight', async () => {
@@ -346,6 +352,28 @@ describe('AnimatedPaperPiece', () => {
     expect(e.pins).toBe(1);
     expect(a.update(1 / 60)).toBe(false);
     b.dispose();
+  });
+
+  it('prints a smooth-edged die-cut card: straight colour from the premultiplied frame, a cream margin on every face', () => {
+    const { p } = piece();
+    const mats = new Map<string, THREE.MeshLambertMaterial>();
+    p.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.userData.pick) mats.set((m.material as THREE.Material).customProgramCacheKey(), m.material as THREE.MeshLambertMaterial); });
+    const compile = (m: THREE.MeshLambertMaterial) => {
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <uv_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+      m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      return shader;
+    };
+    const front = compile(mats.get(`${SPRITE_PROGRAM_KEY}-front`)!), back = compile(mats.get(`${SPRITE_PROGRAM_KEY}-back`)!);
+    expect(front.fragmentShader).toContain('/ max( spr.a, 1e-3 )');                // un-premultiplied in display space
+    expect(front.fragmentShader).not.toMatch(/step\( 0\.5, spr\.a \)|step\( texture2D/); // no binary edge tests left
+    expect(front.fragmentShader).toContain('kdCardAlpha( map, vMapUv, spr.a )');
+    expect(back.fragmentShader).toContain('kdCardAlpha( map, vMapUv,');           // back and core share the die-cut silhouette
+    expect(front.uniforms.uDieCut.value).toBeCloseTo(DIE_CUT * IDLE.registrationHeightPx);
+    expect(dieCutTexels(IDLE)).toBeCloseTo(DIE_CUT * 300);
+    expect(dieCutTexels({ ...IDLE, registrationHeightPx: 40 })).toBe(2);          // never thinner than 2 texels
+    expect((front.uniforms.uCream.value as THREE.Color).getHexString()).not.toBe('ffffff');
+    p.dispose();
   });
 
   it('flash and tint write the shader uniforms and wake the render loop', () => {
