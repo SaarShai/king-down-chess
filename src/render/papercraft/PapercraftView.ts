@@ -223,9 +223,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = !!symbols && cache.has(`symbol:${value}`);
-    const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(), reducedMotion: reduced, square, pieceCode: value, bank: stillFor({ character, army, symbol }, value) });
+    const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }, value) });
     scene.addPiece(piece);
-    if (rise && !reduced) piece.rise(0);
+    if (rise && !stillBoard()) piece.rise(0);
     if (!symbol) void loadBanks(character, army);
     return { piece, character, army, symbol };
   }
@@ -279,8 +279,20 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     scene.canvas.style.cursor = next != null ? 'pointer' : '';
   }
+  const stillBoard = () => reduced || pace === 'off' || !!symbols;
+  let still = stillBoard();
+  function syncMotion() {
+    const next = stillBoard();
+    if (next === still) return;
+    still = next;
+    scene.setReducedMotion(next);
+    vfx.setReducedMotion(next);
+    syncEffects(false);
+    if (next && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
+    if (next && hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
+  }
   function shudderPiece(square: number): void {
-    if (disposed || busy || reduced || pace === 'off') return;
+    if (disposed || busy || stillBoard()) return;
     cards.get(square)?.piece.triggerRefusalShudder();
   }
   function drawMarks() { marks.setMarks(Object.keys(lit).length ? mergeMarks(plain, lit) : plain); }
@@ -296,7 +308,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown); } catch { list = []; }
-    states.sync(list, { animate: animate && !reduced && pace !== 'off' });
+    states.sync(list, { animate: animate && !stillBoard() });
   }
   let idling: Card | null = null;
   function applySelection(force = false) {
@@ -641,11 +653,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     clearEffect(square) { if (square == null) effects.clear(); else effects.delete(square); syncEffects(false); },
     setMotion(speed, reducedMotion = null) {
       pace = speed;
-      const next = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      reduced = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
       if (pace === 'off') stopCues();
-      if (next !== reduced) { reduced = next; scene.setReducedMotion(reduced); vfx.setReducedMotion(reduced); syncEffects(false); }
-      if ((reduced || pace === 'off') && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
-      if ((reduced || pace === 'off') && hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
+      syncMotion();
       syncFoley();
     },
     skip() { finish(); },
@@ -654,6 +664,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setSymbols(next) {
       symbols = next;
       syncFoley();
+      syncMotion();
       if (next) stopCues();
       if (!next || !position) { if (position) syncPieces(true); return; }
       const codes = [...new Set([...position.board].filter(Boolean))];

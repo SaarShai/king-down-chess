@@ -237,15 +237,15 @@ export class PaperStates {
         if (reduced) return u < ONSET.freeze;
         if (!this.flakes) this.ensureFlakes();
         if (!this.flakes) return u < ONSET.freeze;
-        // paper snowflakes (paper-life cuts.flake) drift down over the prism, about six a second
-        if (u > 0.3 && t - lastSpawn > 1 / 6) {
+        // paper snowflakes (paper-life cuts.flake) drift down over the prism during onset, then settle at rest
+        if (u > 0.3 && u <= ONSET.freeze && t - lastSpawn > 1 / 6) {
           lastSpawn = t;
           top.set(p.x + Math.sin(t * 7) * 1.2 * K, BOARD_Y + h + 0.9 * K, p.z + 0.35 * K + Math.cos(t * 5) * 0.8 * K);
           this.host.boardGroup.localToWorld(top);
-          this.flakes.spawn([top.x, top.y, top.z], { count: 2, speed: [0.05, 0.12], upBoost: 0.1, life: [1.6, 2.4] });
-          this.flakesUntil = this.clock + 2.5;
+          this.flakes.spawn([top.x, top.y, top.z], { count: 2, speed: [0.05, 0.12], upBoost: 0.1, life: [0.8, 1.3] });
+          this.flakesUntil = this.clock + 1.35;
         }
-        return true;
+        return u < ONSET.freeze;
       },
       // The thaw: the prism folds down into the tile, the frost pool and the cool tint go, flakes shed once.
       release: r => {
@@ -369,13 +369,14 @@ export class PaperStates {
     };
     return {
       grp,
-      update: (t, u) => {
+      update: (_t, u) => {
         const reduced = this.host.reducedMotion;
         on = smooth(u / 0.5);
-        const breathe = reduced ? 1 : 0.82 + 0.18 * Math.sin(t * 2.2);
+        const settled = reduced || u >= ONSET.holy;
+        const breathe = settled ? 1 : 1 + 0.18 * Math.sin((u / ONSET.holy) * Math.PI * 2) * (1 - u / ONSET.holy);
         const swell = !reduced && u < 0.7 ? 1 + 0.5 * Math.sin(Math.PI * Math.min(1, u / 0.7)) : 1;
         show(on, breathe, swell);
-        return !reduced || u < ONSET.holy;
+        return u < ONSET.holy && !reduced;
       },
       release: r => show(on * (1 - smooth(r)), 1, 1),
     };

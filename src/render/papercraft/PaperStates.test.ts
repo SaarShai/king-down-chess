@@ -184,6 +184,15 @@ describe('PaperStates onsets', () => {
     run(states, 1);
     expect(life.spawn.length).toBeGreaterThan(0);
   });
+
+  it('settles holy-light, mercy, and freeze to zero rest draws after onset', () => {
+    const { states, host } = makeHost();
+    states.sync([state('freeze', 'd4'), state('holy-light', 'f6'), state('mercy', 'b2')]);
+    expect(run(states, 3)).toBe(false);
+    host.requestRender.mockClear();
+    expect(states.step(1 / 60)).toBe(false);
+    expect(host.requestRender).not.toHaveBeenCalled();
+  });
 });
 
 describe('PaperStates releases', () => {
