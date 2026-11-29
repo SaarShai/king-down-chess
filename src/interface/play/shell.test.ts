@@ -90,30 +90,30 @@ it('gives the same optional move and safe end after a free action', () => {
 });
 it('uses short lines from the copy table', () => {
   for (const section of guideSections.slice(0, 3)) for (const entry of guideEntries(section)) { expect(entry.short.length).toBeLessThanOrEqual(60); expect(entry.short).toMatch(/\.$/); }
-  expect(powerLines.Flight).toBe('Move to an empty square in your half; no king.');
+  expect(powerLines.Flight).toBe('Move any piece but the king to an empty square in your half.');
   expect(powerLines.MirrorB).toBe('Copy another card in your hand; that card stays.');
   expect(Object.fromEntries(guideEntries('Pieces').map(entry => [entry.name, entry.short]))).toEqual({
     Pawn: 'Move forward; capture diagonally. Promote on the last rank.', Knight: 'Jump two squares, then one across; jump over pieces.',
     Bishop: 'Move on a clear diagonal; pieces block the path.', Rook: 'Move on a clear rank or file; pieces block the path.',
     Queen: 'Move on a clear rank, file or diagonal; pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
-    Archer: 'Shoot two squares straight or diagonally ahead, over pieces.', Beast: 'Step one square; each later chain step must capture.',
-    Guard: 'Step without capture; only a king can capture it.', Maester: 'Step or swap with an adjacent own piece; keep the king safe.',
-    Ogre: 'Push and follow; never push a king or off the board.', Paladin: 'Queen paths over own pieces; non-pawn capture removes both.',
+    Archer: 'Capture without moving: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it and keep capturing.',
+    Guard: 'Step one square; never capture. Only a king can capture it.', Maester: 'Step one square, or swap places with your piece next to it.',
+    Ogre: 'Push a neighbour one square away, then step in; not a king.', Paladin: 'Queen moves over own pieces; non-pawn captures remove both.',
   });
   const approved = {
     Freeze: 'Stop an enemy except the king. It still attacks.', IceWall: 'Protect a piece, not the king; a push still works.',
-    Strike: 'Move like a queen; no pawn, king or capture.', Haste: 'Move one piece up to twice; neither move captures.',
-    Flight: 'Move to an empty square in your half; no king.', Sacrifice: 'Replace a pawn with a lost piece; no pawn, Guard or king.',
-    March: 'Move a pawn two squares from any rank; the path stays clear.', Leap: 'Rook, Bishop or Queen: jump own pawns, not other pieces.',
-    HolyLight: 'Protect pieces beside the king, not on its diagonals.', Mercy: 'The king jumps; its shelter stops captures except by pawns.',
-    DeathTouch: 'King: capture beside it or two ahead or back; never move.', Darkness: 'Pawns step diagonally too; capture only straight ahead.',
-    Salvation: 'Your back rank: return a lost piece; no pawn, Guard or king.', MirrorB: 'Copy another card in your hand; that card stays.',
-    Firewall: 'Protect all pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
-    Burn: 'Capture on d4, e4, d5 or e5; no pawn or king can act.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
-    Control: 'Move like a different adjacent own type; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
-    MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Use another own type to move, not capture; no pawn or king.',
-    Vault: 'Jump exactly one piece with a Rook, Bishop or Queen.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
-    SkyLift: 'Swap two different own types; no pawn or king.',
+    Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
+    Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
+    March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
+    HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
+    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Pawns also step diagonally, but capture only straight ahead.',
+    Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
+    Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
+    Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
+    Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
+    MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like any other piece of yours; no capture.',
+    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
+    SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
   };
   expect(powerLines).toEqual(approved);
   for (const section of ['Kings and powers', 'Cards']) for (const entry of guideEntries(section)) {
