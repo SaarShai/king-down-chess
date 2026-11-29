@@ -141,6 +141,17 @@ try {
     note(`HUD at ${viewport.width}x${viewport.height}: bottom ${hud.y + hud.height} px, opponent strip top ${opp.y} px, 0 px overlap`);
     await shot(page, name === 'phone375' ? '04-hud-phone-375.png' : '05-hud-phone-390.png');
     assert.deepEqual(await saveWrites(page), [], `no saved-game write at ${name}`);
+    if (name === 'phone375') {
+      // A loss spends a heart and opens the same battle again, after the Boss Dossier marks the retry.
+      assert.equal(await finishBattle(page, 'loss'), true);
+      await page.locator('.kd-gauntlet-intro').getByText('Battle 1 of 5 · Retry').waitFor();
+      await page.locator('.kd-gauntlet-intro').getByText('1 of 2 hearts left').waitFor();
+      await page.getByRole('button', { name: 'Fight', exact: true }).click();
+      await gameReady(page);
+      const retry = await runState(page);
+      assert.deepEqual([retry.battleIndex, retry.hearts, retry.activeMoves.length, retry.status], [0, 1, 0, 'playing'], 'the same battle starts again with 1 heart');
+      note('loss: the Boss Dossier shows the retry and 1 of 2 hearts; Fight opens Battle 1 again with no moves');
+    }
     if (name === 'phone390') {
       assert.equal(await finishBattle(page, 'win'), true);
       await page.locator('.kd-gauntlet-draft').waitFor();
@@ -149,7 +160,17 @@ try {
     await context.close();
   }
 
-  // 2b. The desktop: the whole run.
+  // 2b. A Daily link with no QA flag has no test hook.
+  {
+    const { context, page } = await open(VIEWPORTS.desktop);
+    await page.goto(`${origin}/?daily=${DAY}`);
+    await page.locator('.kd-gauntlet-start').waitFor();
+    assert.equal(await page.evaluate(() => typeof window.__kdGauntletTest), 'undefined', 'no test hook without ?gauntletTest=1');
+    note('?daily= with no gauntletTest=1: the Start folio shows and no test hook exists');
+    await context.close();
+  }
+
+  // 2c. The desktop: the whole run.
   const { context, page } = await open(VIEWPORTS.desktop, { noShare: true });
   const runStart = performance.now();
   await page.goto(`${origin}${LINK}`);
