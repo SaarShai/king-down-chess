@@ -192,7 +192,6 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
   element.dataset.engine = 'papercraft';
-  scene.canvas.style.pointerEvents = 'auto';
   scene.canvas.classList.add('kd-paper-board');
   const marks = new PaperMarks(scene), states = new PaperStates(scene), picker = new PaperPicker(scene);
   const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
@@ -365,20 +364,42 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
 
   // ----- input ---------------------------------------------------------------------------------------------------
   const pickContext = () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, pins: marks.pins });
-  picker.listen(hit => {
-    if (hit.square == null || hit.square < 0 || hit.square >= 64) return;
-    if (options.liveInput && busy) finish();
-    if (!busy) {
-      const prevSel = selection[0], wasTarget = selection[1].includes(hit.square) || marks.markedSquares.has(hit.square);
-      onSquare(hit.square);
-      if (!busy && cards.has(hit.square) && hit.square !== prevSel && !wasTarget && selection[0] !== hit.square) {
-        const errored = !!element.parentElement?.querySelector(`.play-square[data-square="${hit.square}"].square-error`);
-        const enemyTap = prevSel == null && selection[0] == null && !!position && colorOf(cards.get(hit.square)!.piece.pieceCode) !== position.turn && rules.status(position) === 'playing';
-        if (errored || enemyTap) shudderPiece(hit.square);
+  const cellCenterSquare = (up?: PointerEvent, down?: PointerEvent): number | null => {
+    const gridEl = element.parentElement?.querySelector('.play-grid');
+    const upTarget = up?.target as { closest?: (s: string) => Element | null } | null;
+    const downTarget = down?.target as { closest?: (s: string) => Element | null } | null;
+    if (!gridEl || !up || !down || typeof upTarget?.closest !== 'function' || typeof downTarget?.closest !== 'function') return null;
+    const cell = upTarget.closest('.play-square[data-square]') as HTMLElement | null;
+    if (!cell || !gridEl.contains(cell) || downTarget.closest('.play-square') !== cell) return null;
+    const r = cell.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (Math.abs(up.clientX - cx) > 1.2 || Math.abs(up.clientY - cy) > 1.2 || Math.abs(down.clientX - cx) > 1.2 || Math.abs(down.clientY - cy) > 1.2) return null;
+    const sq = Number(cell.dataset.square);
+    return Number.isInteger(sq) && sq >= 0 && sq < 64 ? sq : null;
+  };
+  let boundPickTarget: HTMLElement | null = null;
+  const syncPickTarget = () => {
+    const grid = element.parentElement?.querySelector('.play-grid');
+    const target = grid && element.parentElement ? element.parentElement : scene.canvas;
+    scene.canvas.style.pointerEvents = grid ? 'none' : 'auto';
+    if (target === boundPickTarget) return;
+    boundPickTarget = target;
+    picker.listen((hit, up, down) => {
+      const sq = cellCenterSquare(up, down) ?? hit.square;
+      if (sq == null || sq < 0 || sq >= 64) return;
+      if (options.liveInput && busy) finish();
+      if (!busy) {
+        const prevSel = selection[0], wasTarget = selection[1].includes(sq) || marks.markedSquares.has(sq);
+        onSquare(sq);
+        if (!busy && cards.has(sq) && sq !== prevSel && !wasTarget && selection[0] !== sq) {
+          const errored = !!element.parentElement?.querySelector(`.play-square[data-square="${sq}"].square-error`);
+          const enemyTap = prevSel == null && selection[0] == null && !!position && colorOf(cards.get(sq)!.piece.pieceCode) !== position.turn && rules.status(position) === 'playing';
+          if (errored || enemyTap) shudderPiece(sq);
+        }
       }
-    }
-  }, pickContext, scene.canvas);
-  picker.listenHover(hit => setHover(hit.square), pickContext, scene.canvas);
+    }, pickContext, target);
+    picker.listenHover(hit => setHover(hit.square), pickContext, target);
+  };
+  syncPickTarget();
 
   // ----- playback ------------------------------------------------------------------------------------------------
   const motionOn = () => pace !== 'off' && !symbols && !page.hidden && !contextLost;   // no frames: show the position at once
@@ -680,6 +701,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      syncPickTarget();
       setHover(null);
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear();
       generation++; busy = false; effects.clear();

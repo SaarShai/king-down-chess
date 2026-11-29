@@ -32,11 +32,16 @@ export class PaperPicker {
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BOARD_Y);
-  private down: Press | null = null;
+  private down: PointerEvent | null = null;
   private off: (() => void) | null = null;
   private offHover: (() => void) | null = null;
 
   constructor(private readonly host: PaperSceneHost) {}
+
+  private canvasRect(el: HTMLElement): Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> {
+    const canvas = this.host.renderer?.domElement;
+    return typeof canvas?.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : el.getBoundingClientRect();
+  }
 
   /** Pick at normalised device coords (-1..1, y up). */
   pickNdc(nx: number, ny: number, ctx: PickContext = { selected: null }): PickHit {
@@ -94,14 +99,14 @@ export class PaperPicker {
   }
 
   /** Listen for taps on an element (default: the renderer's canvas). dispose() removes the listeners. */
-  listen(onPick: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
+  listen(onPick: (hit: PickHit, up?: PointerEvent, down?: PointerEvent) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
     this.off?.();
     const onDown = (e: PointerEvent) => { if (e.isPrimary && (e.pointerType !== 'mouse' || e.button == null || e.button === 0)) this.down = e; };
     const onUp = (e: PointerEvent) => {
       const d = this.down; this.down = null;
       if (!d || !e.isPrimary) return;
-      const hit = this.tap(d, e, context(), el.getBoundingClientRect());
-      if (hit) onPick(hit);
+      const hit = this.tap(d, e, context(), this.canvasRect(el));
+      if (hit) onPick(hit, e, d);
     };
     const onCancel = () => { this.down = null; };
     el.addEventListener('pointerdown', onDown); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onCancel);
@@ -114,7 +119,7 @@ export class PaperPicker {
     const leave = () => onHover({ square: null, via: 'none' });
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch' || this.host.isPhone || this.down) return;
-      onHover(this.pickClient(e.clientX, e.clientY, context(), el.getBoundingClientRect()));
+      onHover(this.pickClient(e.clientX, e.clientY, context(), this.canvasRect(el)));
     };
     el.addEventListener('pointermove', onMove); el.addEventListener('pointerleave', leave); el.addEventListener('pointercancel', leave);
     this.offHover = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerleave', leave); el.removeEventListener('pointercancel', leave); };

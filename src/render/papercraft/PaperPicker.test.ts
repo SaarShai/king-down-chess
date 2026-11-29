@@ -164,4 +164,25 @@ describe('PaperPicker', () => {
     picker.dispose();
     expect(listeners.size).toBe(0);
   });
+
+  it('uses renderer canvas rect when attached to a differently positioned container', () => {
+    const { host: h, camera } = host();
+    const canvasRect = { left: 10, top: 20, width: 960, height: 1020 };
+    (h as { renderer: unknown }).renderer = { domElement: { getBoundingClientRect: () => canvasRect } };
+    const picker = new PaperPicker(h);
+    const [nx, ny] = groundNdc(camera, sq('e4'), false);
+    const cx = canvasRect.left + (nx + 1) / 2 * canvasRect.width, cy = canvasRect.top + (1 - ny) / 2 * canvasRect.height;
+    const listeners = new Map<string, EventListener>();
+    const container = {
+      addEventListener: (t: string, f: EventListener) => listeners.set(t, f),
+      removeEventListener: (t: string) => listeners.delete(t),
+      getBoundingClientRect: () => ({ left: 10, top: 88, width: 960, height: 960 }),
+    } as unknown as HTMLElement;
+    const picks: { sq: number | null; sameUp: boolean }[] = [];
+    picker.listen((hit, up) => picks.push({ sq: hit.square, sameUp: up?.clientX === cx }), () => ({ selected: null }), container);
+    const ev = { clientX: cx, clientY: cy, pointerType: 'mouse', isPrimary: true } as unknown as Event;
+    listeners.get('pointerdown')!(ev); listeners.get('pointerup')!(ev);
+    expect(picks).toEqual([{ sq: sq('e4'), sameUp: true }]);
+    picker.dispose();
+  });
 });
