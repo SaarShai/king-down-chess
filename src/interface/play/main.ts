@@ -1083,8 +1083,10 @@ function fitResult() {
   if (!card || !row) return;
   // A short reader leaves out the numbers, then the players line, then takes a small seal: the outcome, the cause and the controls stay.
   card.dataset.fit = '';
+  // The card can have a fixed height (the paper skin): its controls must also stay above its bottom padding and frame.
+  const edge = () => Math.min(detail.getBoundingClientRect().bottom, card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom));
   for (const part of ['numbers', 'players', 'seal']) {
-    if (row.getBoundingClientRect().bottom <= detail.getBoundingClientRect().bottom + 1) break;
+    if (row.getBoundingClientRect().bottom <= edge() + 1) break;
     card.dataset.fit += ` ${part}`;
   }
   if (!onlineActive || reading !== 'result') return;
