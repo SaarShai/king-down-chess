@@ -384,6 +384,47 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('holds flat with no frames asked, then stands at once (the start-of-game pop-up and its tap)', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    p.holdFlat();
+    expect(p.hingeP).toBe(0);
+    expect(p.rising).toBe(true);
+    expect(p.update(1 / 60)).toBe(false);   // flat at rest: the scene loop stops
+    p.rise(0.1);
+    await run(p, 0.2);
+    expect(p.hingeP).toBeGreaterThan(0);
+    p.standNow();
+    expect(p.hingeP).toBe(1);
+    expect(p.rising).toBe(false);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
+  it('the pop-up lies face-down, and a card that stood falls face-up again (Capture B keeps its fall)', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.holdFlat(true);
+    expect(p.lyingFaceDown).toBe(true);
+    expect(p.hingeGroup.rotation.x).toBeGreaterThan(1.5);      // the top toward the camera: the kraft back up
+    p.rise(0, true);
+    await run(p, 1.5);
+    expect(p.hingeP).toBe(1);
+    expect(p.lyingFaceDown).toBe(false);                       // at rest: the next fall is the plain one
+    p.rise(0);
+    expect(p.hingeGroup.rotation.x).toBeLessThan(-1.5);
+    p.holdFlat(true); p.standNow();
+    expect(p.lyingFaceDown).toBe(false);
+    p.dispose();
+  });
+
+  it('reduced motion never holds a card flat', () => {
+    const { p } = piece({ bank: stillOf(IDLE), reducedMotion: true });
+    p.holdFlat();
+    expect(p.hingeP).toBe(1);
+    expect(p.rising).toBe(false);
+    p.dispose();
+  });
+
   it('dispose releases per-piece geometry and materials but not shared cached textures', async () => {
     const cache = new SpriteTextureCache({ load: async () => img() });
     const a = new AnimatedPaperPiece({ square: 1, pieceCode: 1, bank: IDLE, paper: fakePaper(), cache });

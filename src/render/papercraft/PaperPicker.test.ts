@@ -43,6 +43,22 @@ const groundNdc = (camera: THREE.Camera, s: number, flipped: boolean, lz = 0) =>
 const cardNdc = (camera: THREE.Camera, p: PaperPieceHandle, k: number) => toNdc(camera, p.root.position.x, p.height * k, p.root.position.z);
 
 describe('PaperPicker', () => {
+  it('a card that lies flat (the start-of-game pop-up) does not take the tap of the square it covers', () => {
+    const { host: h, camera, add } = host(false), picker = new PaperPicker(h);
+    const pawn = add(sq('e2'), TILE_SIZE * 1.4);
+    add(sq('e1'), TILE_SIZE * 1.4);
+    pawn.hingeGroup.rotation.x = Math.PI / 2 - 0.01;            // face-down toward the camera, over e1
+    (pawn as { hingeP?: number }).hingeP = 0;
+    h.scene.updateMatrixWorld(true);
+    const [nx, ny] = groundNdc(camera, sq('e1'), false, TILE_SIZE * 0.3);
+    expect(picker.pickNdc(nx, ny).square).toBe(sq('e1'));
+    (pawn as { hingeP?: number }).hingeP = 1;
+    pawn.hingeGroup.rotation.x = 0;
+    h.scene.updateMatrixWorld(true);
+    const [px, py] = cardNdc(camera, pawn, 0.5);
+    expect(picker.pickNdc(px, py)).toEqual({ square: sq('e2'), via: 'piece' });
+  });
+
   for (const flipped of [false, true]) {
     it(`maps all 64 empty squares (flip=${+flipped})`, () => {
       const { host: h, camera } = host(flipped), picker = new PaperPicker(h);

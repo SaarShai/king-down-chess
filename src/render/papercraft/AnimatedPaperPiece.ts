@@ -34,6 +34,8 @@ const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, 
 export const DIE_CUT = 0.018;
 const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#f2e6cc', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
 const FLAT = -Math.PI / 2 + 0.01;
+/** Flat face-down toward the camera (the start-of-game pop-up): the kraft back shows until the card stands. */
+const FLAT_DOWN = Math.PI / 2 - 0.01;
 const SLIDE = 26 * S;
 const FIBRE_TILE = 8 * S;
 
@@ -376,6 +378,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private hingeOpen = 1;
   private hingeWait = 0;
   private hingePending = false;
+  /** The pop-up lies face-down (FLAT_DOWN) until the card stands at rest; every other fall is face-up (FLAT). */
+  private faceDown = false;
   private readonly yaw0: number;
 
   private time = 0;
@@ -566,12 +570,26 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     });
   }
 
-  /** The pop-up rise: lie flat now, stand up on the hinge spring after delay seconds. */
-  rise(delay = 0): void {
-    if (this.reducedMotion) { this.flap.reset(1); this.hingePending = false; this.place(); this.requestRender(); return; }
-    this.flap.reset(0); this.hingeOpen = 1; this.hingeWait = delay; this.hingePending = true;
+  /** The pop-up rise: lie flat now (face-down: the kraft back up), stand up on the hinge spring after delay seconds. */
+  rise(delay = 0, faceDown = false): void {
+    if (this.reducedMotion) { this.flap.reset(1); this.hingePending = false; this.faceDown = false; this.place(); this.requestRender(); return; }
+    this.flap.reset(0); this.hingeOpen = 1; this.hingeWait = delay; this.hingePending = true; this.faceDown = faceDown;
     this.place(); this.wake();
   }
+  /** Lie flat on the tile with no rise pending (the start-of-game pop-up waits for its first frame): no frames asked. */
+  holdFlat(faceDown = false): void {
+    if (this.reducedMotion) return;
+    this.flap.reset(0); this.hingeOpen = 1; this.hingePending = false; this.faceDown = faceDown;
+    this.place(); this.requestRender();
+  }
+  /** Stand upright at once, at rest (a tap ends the pop-up). */
+  standNow(): void {
+    this.flap.reset(1); this.hingeOpen = 1; this.hingePending = false; this.faceDown = false;
+    this.place(); this.requestRender();
+  }
+  /** Lying flat or still rising on its hinge. */
+  get lyingFaceDown(): boolean { return this.faceDown; }
+  get rising(): boolean { return this.hingePending || this.flap.p < 1 || !this.flap.atRest; }
 
   setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
@@ -579,7 +597,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.tremble = false;
       this.cancelShudder();
       for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
-      if (this.hingePending || !this.flap.atRest) { this.hingePending = false; this.flap.reset(this.hingeOpen); }
+      if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
     this.place(); this.requestRender();
   }
@@ -607,6 +625,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.hingePending) { this.hingeWait -= dt; if (this.hingeWait <= 0) { this.hingePending = false; this.flap.set(this.hingeOpen); } }
     const flapMoving = !this.flap.atRest;
     this.flap.step(dt);
+    if (this.faceDown && this.flap.atRest && this.flap.p >= 1) this.faceDown = false;
     if (this.awaitingLand && (this.flap.p <= 0 || this.time >= this.landBy)) { const land = this.awaitingLand; this.awaitingLand = null; land(); }
     this.lean.step(dt); const leanMoving = !settle(this.lean);
     if (this.tremble) this.rock.set(0.035 * Math.sin(this.time * Math.PI * 2 * 9));
@@ -740,7 +759,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   /** Write the springs into the transforms. */
   private place(): void {
     const p = this.flap.p, pc = Math.min(1, Math.max(0, p));
-    this.hingeGroup.rotation.x = FLAT + (-CARD_LEAN - FLAT) * p - this.lean.x * pc;
+    const flat = this.faceDown ? FLAT_DOWN : FLAT;
+    this.hingeGroup.rotation.x = flat + (-CARD_LEAN - flat) * p - this.lean.x * pc;
     const a = this.rock.x, cx = a > 0 ? -this.footW : this.footW;       // rock about the foot on the side it leans to
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);

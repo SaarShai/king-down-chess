@@ -27,6 +27,8 @@ export interface PaperFoley {
   place(): boolean;
   /** A page turn: the board flips. */
   flip(): boolean;
+  /** A card pops up on its hinge (the start-of-game pop-up): size 0..1, pan -1..1. None for reduced motion. */
+  rise(size?: number, pan?: number): boolean;
   /** Cardstock crease and slide: a capture. */
   capture(): boolean;
   /** A soft fold (a state comes on) or crinkle ('clear': it goes). */
@@ -84,12 +86,13 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   startListening();
 
   const live = () => !disposed && enabled && !!sfx?.ctx;
-  const flap = (size: number, up: boolean) => { if (!live()) return false; try { return sfx!.flap({ size, up }); } catch { return false; } };
+  const flap = (size: number, up: boolean, pan = 0) => { if (!live()) return false; try { return sfx!.flap({ size, up, ...(pan && { pan }) }); } catch { return false; } };
 
   const foley: PaperFoley = {
     select: () => flap(0.3, true),
     place: () => flap(0.45, false),
     flip: () => (reduced ? false : flap(0.85, true)),
+    rise: (size = 0.25, pan = 0) => (reduced ? false : flap(Math.min(1, Math.max(0, size)), true, Math.min(1, Math.max(-1, pan)))),
     capture: () => flap(0.65, false),
     state: (kind = 'freeze') => (reduced ? false : flap(0.2, kind !== 'clear')),
     unlock() {

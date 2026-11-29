@@ -7,6 +7,9 @@
 // - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, Capture B fall, promotion, the
 //   paladin's fold-away, the checkmate bow) with each King power and card on its own paper timeline (paper-cards);
 //   reduced motion keeps slides only.
+// - Start of game: on a new game (ply 0) the cards lie flat until the Versus card clears, then pop up on their
+//   hinges as Royal Unfurl (PaperIntro; ?intro=a|b|c|d for QA). A tap or a move stands them at once; a resumed
+//   game, reduced motion and pace off skip it.
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
@@ -35,6 +38,7 @@ import { resolveActionVfxId } from './vfx/paper-cards';
 import { PIECE_CHOREOGRAPHY, TIMING, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
+import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 
 export interface PapercraftBoardOptions {
@@ -45,6 +49,8 @@ export interface PapercraftBoardOptions {
   armourSounds?: boolean;
   sceneHooks?: DaylightSceneHooks;
   onArtError?: (url: string) => void;
+  /** The start-of-game pop-up (PaperIntro). Default: the page's ?intro= (Royal Unfurl, 'c', without it). */
+  intro?: IntroOption;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -220,6 +226,68 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const syncFoley = () => { foley.setEnabled(foleyOn()); foley.setReducedMotion(reduced); };
   const offSound = onSoundChange(syncFoley);
 
+  // ----- the start-of-game pop-up --------------------------------------------------------------------------------
+  // The first position's cards lie flat (holdFlat: no frames) until ready() has drawn; then each rises at its delay.
+  let introOption: IntroOption = options.intro ?? introOptionOf(page.defaultView?.location?.search);
+  let introArmed = introOption !== 'a', intro: { plan: IntroPlan; t: number; lifts: number; cues: number; off: () => void } | null = null;
+  let unveil: (() => void) | null = null;
+  const introOn = () => introOption !== 'a' && motionOn() && !stillBoard();
+  function holdIntro() {
+    if (!introArmed) return;
+    if (!position || !introPlays(introOption, position.ply)) { endIntro(); return; }   // a resumed game: the cards stand
+    if (!introOn()) return;
+    for (const card of cards.values()) card.piece.holdFlat(true);
+  }
+  function startIntro(option: IntroOption = introOption): IntroPlan | null {
+    endIntro();
+    introArmed = false;
+    if (option === 'a' || !position || !motionOn() || stillBoard()) { for (const card of cards.values()) card.piece.standNow(); return null; }
+    const plan = planIntro(option, position.board, factor());
+    for (const [sq, card] of cards) card.piece.rise(plan.delays.get(sq) ?? 0, true);
+    const run = { plan, t: 0, lifts: 0, cues: 0, off: () => {} };
+    const lifts = plan.lifts.flatMap(l => [{ at: l.at, sq: l.square, up: true }, { at: l.until, sq: l.square, up: false }]).sort((a, b) => a.at - b.at);
+    run.off = scene.registerTick(dt => {
+      if (intro !== run) return false;
+      run.t += dt;
+      while (run.lifts < lifts.length && lifts[run.lifts].at <= run.t) { const l = lifts[run.lifts++]; cards.get(l.sq)?.piece.setLift(l.up ? TILE_SIZE * 0.16 : 0); }
+      while (run.cues < plan.cues.length && plan.cues[run.cues].at <= run.t) { const c = plan.cues[run.cues++]; foley.rise(c.size, c.pan); }
+      if (run.lifts >= lifts.length && run.cues >= plan.cues.length && run.t >= plan.uprightS) { intro = null; queueMicrotask(() => run.off()); return false; }
+      return true;
+    });
+    intro = run;
+    return plan;
+  }
+  /**
+   * Start the pop-up when the board shows: the play screen's Versus card (.play-versus) covers it for its first
+   * 1.8 s, so the cards stay flat (no frames) until that card starts to leave or goes, at most VEIL_MS.
+   */
+  const VEIL_MS = 4000;
+  function introWhenSeen() {
+    const veil = page.querySelector<HTMLElement>('.play-versus');
+    if (!veil || typeof MutationObserver !== 'function') { startIntro(); return; }
+    const leaving = () => !veil.isConnected || veil.style.getPropertyValue('--versus-ground') !== '';
+    const watch = new MutationObserver(() => { if (leaving()) go(); });
+    const timer = setTimeout(() => go(), VEIL_MS);
+    function go() { if (unveil !== stop) return; stop(); if (introArmed && !disposed && position) startIntro(); }
+    function stop() { unveil = null; watch.disconnect(); clearTimeout(timer); }
+    unveil = stop;
+    watch.observe(veil, { attributes: true, attributeFilter: ['style'] });
+    if (veil.parentNode) watch.observe(veil.parentNode, { childList: true });
+    if (leaving()) go();
+  }
+  /** End the pop-up: every card that still lies flat or rises stands at once (a tap, a move, a new position). */
+  function endIntro() {
+    unveil?.();
+    const wasArmed = introArmed;
+    introArmed = false;
+    if (wasArmed && !intro) for (const card of cards.values()) if (card.piece.rising) card.piece.standNow();
+    const run = intro;
+    if (!run) return;
+    intro = null; run.off();
+    for (const l of run.plan.lifts) cards.get(l.square)?.piece.setLift(0);
+    for (const card of cards.values()) if (card.piece.rising) card.piece.standNow();
+  }
+
   // ----- banks ---------------------------------------------------------------------------------------------------
   const key = (c: string, a: string) => `${c}:${a}`;
   function banksOf(character: string, army: string): readonly RuntimeBank[] { return bankCache.get(key(character, army)) ?? []; }
@@ -317,6 +385,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = stillBoard();
     if (next === still) return;
     still = next;
+    if (next) endIntro();
     scene.setReducedMotion(next);
     vfx.setReducedMotion(next);
     syncEffects(false);
@@ -384,6 +453,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (target === boundPickTarget) return;
     boundPickTarget = target;
     picker.listen((hit, up, down) => {
+      endIntro();
       const sq = cellCenterSquare(up, down) ?? hit.square;
       if (sq == null || sq < 0 || sq >= 64) return;
       if (options.liveInput && busy) finish();
@@ -697,7 +767,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
       scene.requestRender();
       for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
-      if (contextLost || (!disposed && scene.stats.draws === 0)) throw new Error('Papercraft board failed to draw its first frame.');
+      if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
+      if (introArmed && !disposed && position) introWhenSeen();
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
@@ -710,7 +781,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
+      if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
       syncPieces(true); syncEffects(false); applySelection(true);
+      holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
       if (!position) throw new Error('Set a position before playback.');
@@ -718,6 +791,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       setHover(null);
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
+      // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
+      if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
+      endIntro();
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
@@ -784,6 +860,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
       const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
       if (isNew && cards.has(square!)) foley.select();
+      if (square != null && cards.get(square)?.piece.rising && (intro || introArmed)) cards.get(square)!.piece.standNow();
       selection = [square, targets, captures]; applySelection();
       if (immovableTap) shudderPiece(square!);
     },
@@ -795,6 +872,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     dispose() {
       if (disposed) return;
       setHover(null);
+      endIntro();
       disposed = true; generation++; busy = false;
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer);
       page.removeEventListener('visibilitychange', hideMovement);
@@ -811,6 +889,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     flip(black) {
       if (black === scene.flipped) return;
       setHover(null);
+      if (intro) endIntro();
       const smooth = scene.stats.draws > 0 && !reduced && pace !== 'off';   // the first flip, before any frame, is instant
       scene.flip(black, smooth);
       if (smooth) foley.flip();
@@ -822,6 +901,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {
     engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board,
+    /** The start-of-game pop-up: its option, whether it runs, and a restart from flat (the capture tools). */
+    intro: {
+      get option() { return introOption; },
+      running: () => !!intro || [...cards.values()].some(c => c.piece.rising),
+      restart(option: IntroOption = introOption) { introOption = option; for (const card of cards.values()) card.piece.holdFlat(true); return startIntro(option); },
+      end: () => endIntro(),
+    },
     /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
     screenOf(square: number, up = 0) {
       const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);

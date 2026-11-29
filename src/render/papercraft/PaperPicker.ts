@@ -58,7 +58,8 @@ export class PaperPicker {
     const groundSq = local ? worldToSquare(local.x, local.z, flipped) : null;
 
     // cards: frontmost visible first (the raycaster sorts by distance); ignore dying/off-board cards
-    const pieces = [...this.host.allPieces()].filter(p => p.square >= 0 && p.square < 64 && visible(p.cardMesh));
+    // a card that lies flat (the start-of-game pop-up) covers the square next to its own: the ground decides there
+    const pieces = [...this.host.allPieces()].filter(p => p.square >= 0 && p.square < 64 && visible(p.cardMesh) && (p.hingeP ?? 1) >= 0.5);
     const byMesh = new Map<THREE.Object3D, PaperPieceHandle>();
     for (const p of pieces) p.cardMesh.traverse(o => byMesh.set(o, p));
     const cardHits = this.ray.intersectObjects(pieces.map(p => p.cardMesh), true);

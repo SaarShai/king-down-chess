@@ -51,6 +51,8 @@ export interface PaperPieceHandle {
   readonly cardMesh: THREE.Mesh;
   readonly height: number;
   readonly width: number;
+  /** The hinge: 0 lying flat, 1 standing (a flat card does not take taps). */
+  readonly hingeP?: number;
   setFlash(amount: number, color?: string): void;
   setTint(color: string | null, amount?: number): void;
   setLift(worldUnits: number): void;
