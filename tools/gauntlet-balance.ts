@@ -201,17 +201,21 @@ async function engineTable(): Promise<Tier[] | null> {
   const list = Object.values(mod).find((v): v is Record<string, unknown>[] => Array.isArray(v) && v.length >= 10 && v.every(x => x && typeof x === 'object' && 'bossBack' in x));
   if (!list) { console.warn('--from-engine: no export holds the encounter table (objects with bossBack); the frozen table plays'); return null; }
   const tiers: Tier[] = TABLE.map(t => ({ ...t, bosses: [] }));
+  // `index` and `battleIndex` count from 0. `tier` counts from 1, or from 0 when an entry has tier 0 (src/gauntlet/encounters.ts).
+  const tierBase = list.some(e => e.tier != null && Number(e.tier) === 0) ? 0 : 1;
   for (const e of list) {
-    // `index` and `battleIndex` count from 0, `tier` from 1.
-    const index = e.index != null ? Number(e.index) : e.tier != null ? Number(e.tier) - 1 : Number(e.battleIndex), tier = tiers[index];
-    if (!tier) continue;
-    const king = e.bossKing as KingChoice | KingChoice[] | null;
+    const index = e.index != null ? Number(e.index) : e.tier != null ? Number(e.tier) - tierBase : Number(e.battleIndex), tier = tiers[index];
+    if (!tier) { console.warn(`--from-engine: encounter ${String(e.archetype ?? e.id)} has no tier`); continue; }
+    const king = (e.bossKings ?? e.bossKing) as KingChoice | KingChoice[] | null;
     const kings = (Array.isArray(king) ? king : [king]).map(k => (k ? `${k.king}:${k.power}` : 'none'));
     tier.bosses.push({ id: String(e.archetype ?? e.id), back: String(e.bossBack), kings, hand: [...(e.bossHand as CardName[] ?? [])] });
     if (typeof e.skill === 'string') tier.skill = e.skill as SkillName;
   }
+  // The engine keeps each tier's skill in `TIERS` (0-based), not on the encounters.
+  if (Array.isArray(mod.TIERS)) (mod.TIERS as { skill?: unknown }[]).forEach((t, i) => { if (tiers[i] && typeof t?.skill === 'string') tiers[i].skill = t.skill as SkillName; });
   const differ = JSON.stringify(tiers) !== JSON.stringify(TABLE);
   console.warn(`--from-engine: ${list.length} encounters read; ${differ ? 'they DIFFER from the frozen table' : 'they match the frozen table'}`);
+  if (differ) for (const [i, t] of tiers.entries()) if (JSON.stringify(t) !== JSON.stringify(TABLE[i])) console.warn(`  tier ${t.tier}: engine ${JSON.stringify(t.bosses)} vs frozen ${JSON.stringify(TABLE[i].bosses)}`);
   return tiers.every(t => t.bosses.length) ? tiers : null;
 }
 

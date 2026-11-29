@@ -51,9 +51,9 @@ export const TOTAL_BATTLES = 5;
 export const TIER_LABELS = ['Outpost', 'Vanguard', 'Champion', 'Warden', 'Sovereign'] as const;
 
 // ---- Words ----
-/** The owner's words in a line from the run code: "Hop", "Sky", "Sky Lift", and "capture" (never "take"). */
+/** The owner's words in a line from the run code: "Hop", "Sky", "Sky Lift", "Earth", and "capture" (never "take"). */
 export const ownerWords = (text: string): string => text
-  .replace(/\bSkyLift\b/g, 'Sky Lift').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
+  .replace(/\bSkyLift\b/g, 'Sky Lift').replace(/\bMud\b/g, 'Earth').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
   .replace(/\bStratus\b/g, 'Sky').replace(/\bstratus\b/g, 'sky')
   .replace(/\btak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'capture', es: 'captures', en: 'captured', ing: 'capturing' })[end]!)
   .replace(/\bTak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'Capture', es: 'Captures', en: 'Captured', ing: 'Capturing' })[end]!);

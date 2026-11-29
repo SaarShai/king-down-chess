@@ -271,6 +271,12 @@
 .kd-gauntlet-trail-step { font-size: 11px; color: var(--kd-ink-3, #6e5a45); }
 .kd-gauntlet-trail-tier { font: 600 11px/1.1 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .04em; text-transform: uppercase; }
 .kd-gauntlet-trail-title { font-size: 12px; line-height: 1.15; overflow-wrap: anywhere; }
+/* A phone: the five stops are about 60 px wide, so the tier and the title get smaller and keep each word whole. */
+@media (max-width: 500px) {
+  .kd-gauntlet-trail-stop { padding: 6px 2px; }
+  .kd-gauntlet-trail-tier { font-size: 8.5px; letter-spacing: 0; }
+  .kd-gauntlet-trail-title { font-size: 10.5px; overflow-wrap: normal; hyphens: none; }
+}
 
 /* Warband strip */
 .kd-gauntlet-warband { display: grid; gap: 6px; }

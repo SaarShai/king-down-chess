@@ -413,8 +413,8 @@ export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext,
     ctx.fillText(`Star piece: ${pieceWord(s.starPiece)}`, bx0 - br, wy + 64);
     ctx.restore();
   }
-  // The hand: one card pill each, right side.
-  const hand = s.playerHand.slice(0, 3).map(handWord);
+  // The hand: one card pill each, right side. Three pills fit; a hand of four shows two and "+2".
+  const hand = s.playerHand.length > 3 ? [...s.playerHand.slice(0, 2).map(handWord), `+${s.playerHand.length - 2}`] : s.playerHand.map(handWord);
   ctx.save();
   ctx.textBaseline = 'alphabetic'; ctx.font = `700 14px ${fonts.title}`; ctx.fillStyle = T.ink3;
   spaced(ctx, 'MY HAND', right, wy - 12, 3, 'right');

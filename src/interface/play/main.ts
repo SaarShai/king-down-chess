@@ -15,7 +15,7 @@ import type { Board, Move, Pace, Position } from '../board-api';
 import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
-import { skillPlan } from '../../ai/skill';
+import { skillPlan, type SkillName } from '../../ai/skill';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
@@ -164,6 +164,11 @@ let arrangement: Arrangement | undefined, arrangementGame = '';
 let trySpotlight: TrySpotlight | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
+// The Solo Gauntlet (a ?daily= or ?gauntlet= link): its code loads only for such a link. A battle in play writes its run, never the saved game.
+let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
+let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void } | null = null;
+let gauntletKeep: { setup: Setup; level: Level } | null = null;
+const saveBlocked = () => !onlineActive && !gauntletActive && writer.blocked;
 const writer = new SaveWriter(line => {
   if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line);
   else announce(line);
@@ -172,7 +177,7 @@ const elapsedGame = () => playedMs + (enteredAt === undefined ? 0 : performance.
 function stopGameTime() { playedMs = elapsedGame(); enteredAt = undefined; }
 const prefs = () => ({ skill: SKILLS[gameLevel], coords, sound, vibration, pace: motion });
 /** Write the live game: its handed-over plies and its whole staged steps (decision 2). */
-const save = (step: boolean) => onlineActive ? void people?.saveDraft() : writer.game(snapshot(draft, resigned, player, elapsedGame(), arrangement), prefs(), step);
+const save = (step: boolean) => onlineActive ? void people?.saveDraft() : gauntletActive ? void gauntletRun?.moved(game, draft) : writer.game(snapshot(draft, resigned, player, elapsedGame(), arrangement), prefs(), step);
 let selected: number | null = null, inspected: number | null = null, cursor = 12;
 let thinking = false, ended = false, generation = 0, reading: 'normal' | 'result' = 'normal';
 // End active sequences when the player leaves the game.
@@ -554,8 +559,24 @@ function leaveHome() {
   homeView = undefined;
 }
 
+/** Leave a Gauntlet battle: its screens go and the next game's choices come back. The run stays saved. */
+function leaveGauntlet() {
+  if (!gauntletActive) return;
+  gauntletActive = false; gauntletSkill = gauntletBoss = null; liveGame = false;
+  if (gauntletKeep) ({ setup, level } = gauntletKeep);
+  gauntletKeep = null; gauntletRun?.leave();
+}
+/** A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep). */
+function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }) {
+  gauntletKeep ??= { setup, level };
+  gauntletActive = true; gauntletSkill = skill; gauntletBoss = boss;
+  const turn = new DraftTurn(battle);
+  for (const lan of staged) { const move = turn.legal.find(m => battle.context.toLan(turn.now, m) === lan); if (!move) break; turn.stage(move); }
+  return start({ game: battle, draft: turn, level: 'club', player: 0 });
+}
 function home(newArmy = false) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
+  leaveGauntlet();
   if (shell.route.place !== 'play') { if (newArmy) next = createDraft(accepted()); shell.go({ place: 'play' }); return; }
   const enteringHome = document.body.dataset.page !== 'home';
   const active = document.activeElement as HTMLElement | null;
@@ -746,7 +767,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   gameHelp?.close(); closeGuidePanel();
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
-  const keep = fromHome || freshDraft ? undefined : board;
+  const keep = fromHome || freshDraft || gauntletActive ? undefined : board;
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
@@ -791,13 +812,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
   // Opponent strip: name and level, the opponent's power with its uses, Menu.
   // The name has two lines, Computer and the level; the computer's four cards are one group (option b1).
-  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : text.computer;
+  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : gauntletBoss?.title ?? text.computer;
   const oppAvatar = onlineActive && onlineState?.opponent && !onlineState.opponent.computer && !onlineState.opponent.deleted ? onlineState.opponent.avatar ?? null : null;
   const opponent = el('div', 'play-opp'), who = el('strong');
   who.append(el('span', 'play-opponent-name', oppName));
-  who.append(el('small', 'opponent-clock', onlineActive ? '' : text[gameLevel]));
+  who.append(el('small', 'opponent-clock', onlineActive ? '' : gauntletBoss?.tier ?? text[gameLevel]));
   const face = onlineActive ? profilePortrait(oppName, oppAvatar) : el('img', 'profile-portrait');
-  if (face instanceof HTMLImageElement) decorativeImage(face, computerPortrait(gameLevel));
+  if (face instanceof HTMLImageElement) decorativeImage(face, gauntletBoss?.portrait ?? computerPortrait(gameLevel));
   const opponentGroup = el('div', 'play-opponent-group');
   const opponentRing = el('span', 'play-seat-ring'); opponentRing.append(face);
   opponentGroup.append(opponentRing, who); opponent.append(opponentGroup);
@@ -859,7 +880,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls = turnControls(onlineActive ? { ...text, finish: text.send } : text, {
     undo: undoOrReplay,
     finish: () => {
-      if (draft.canFinish && !choice.length && !thinking && !ended && (onlineActive || !writer.blocked) && !arrangement) {
+      if (draft.canFinish && !choice.length && !thinking && !ended && !saveBlocked() && !arrangement) {
         paperSkin.playFlap('turn-commit');
       }
       void finish();
@@ -877,6 +898,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
     arrangement = undefined;
     ended = true; resigned = player; liveGame = false; stopGameTime(); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+    if (gauntletActive) gauntletRun?.ended('loss');
   } });
   historyStrip = el('div', 'play-history-strip'); historyStrip.hidden = true;
   historyButton = button(text.history, { onPress: () => toggleScroll('history', historyButton) });
@@ -931,7 +953,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => { if (own === generation && !onlineActive) engine.prepare(game); });
-  const versus = !resumed && !arrangement ? versusCard(loaded) : null;
+  const versus = !resumed && !arrangement && !gauntletActive ? versusCard(loaded) : null;
   const entryAnnouncement = announcement;
   if (fromHome) {
     starting = own;
@@ -1098,7 +1120,7 @@ function fitResult() {
   else body.removeAttribute('tabindex');
 }
 function tap(square: number) {
-  if (fault === 'art' || !onlineActive && writer.blocked) return; // a fault waits for recovery
+  if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
   const wasEnded = ended; skipBoard(); endSeal();
   cells.forEach(cell => cell.classList.remove('square-error')); // a new tap ends the red edge of an earlier refusal
   if (ended && !wasEnded) return; // the last reply can end the game inside skipBoard: the result and its announcement keep their place (decision 129)
@@ -1196,7 +1218,7 @@ function animate(before: Position, move: Move, after: Position): Promise<unknown
   drawMarks(); return done;
 }
 function undoOrReplay() {
-  const state = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault || !!arrangement || !onlineActive && writer.blocked);
+  const state = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault || !!arrangement || saveBlocked());
   if (!state.enabled) return;
   if (!state.replay) { undo(); return; }
   if (!board || boardReplay.running) return;
@@ -1230,7 +1252,7 @@ function newCheck(before: Position, after: Position) {
   return king != null && king !== stateMarks(game.context, before).check;
 }
 function undo() {
-  if (!draft.length || thinking || ended || !onlineActive && writer.blocked) return;
+  if (!draft.length || thinking || ended || saveBlocked()) return;
   const before = draft.position, chain = draft.previewMove;
   const move = chain ? { ...chain, from: chain.captures.at(-2) ?? chain.from } : draft.steps.at(-1)?.move;
   gameHelp?.close();
@@ -1294,7 +1316,7 @@ const turnActions = (start: number): MarkAction[] => game.history.slice(start).f
 async function finish() {
   gameHelp?.close();
   if (arrangement && !ended) {
-    if (!arrangement.canReady || arrangementLocked() || fault || !onlineActive && writer.blocked) return;
+    if (!arrangement.canReady || arrangementLocked() || fault || saveBlocked()) return;
     if (onlineActive) { await people?.controller?.ready(arrangement.order); return; }
     game.load(arrangement.position(game.pos)); arrangement = undefined;
     draft = new DraftTurn(game); selected = inspected = null;
@@ -1306,7 +1328,7 @@ async function finish() {
   // The seal is for a turn that keeps the game going and is more than a free action (a game end has its own moment).
   const sealed = !freeText() && game.context.status(draft.position) === 'playing';
   if (onlineActive) { if (draft.canFinish && !choice.length && !thinking && !ended) { selected = inspected = null; casting?.cancel(); playingAction = null; passTurn(true, sealed); await people?.controller?.send(); } return; }
-  if (!draft.canFinish || choice.length || thinking || ended || !onlineActive && writer.blocked) return;
+  if (!draft.canFinish || choice.length || thinking || ended || saveBlocked()) return;
   const checkWasInFlight = playingAction && game.context.inCheck(draft.position);
   skipBoard(); const mine = game.history.length; if (draft.commit().at(-1)!.pass) board?.setPosition(game.pos, game.context); last = turnText(mine, false); lastActions = turnActions(mine); selected = inspected = null; notice = ''; shown = null;
   clearChoice(); save(true);
@@ -1323,7 +1345,7 @@ async function reply() {
   let played: Promise<unknown> = Promise.resolve();
   try {
     while (game.pos.turn === cpu() && game.status === 'playing' && own === generation) {
-      const { blunder, ...plan } = skillPlan(SKILLS[gameLevel], game.pos.ply);
+      const { blunder, ...plan } = skillPlan(gauntletSkill ?? SKILLS[gameLevel], game.pos.ply);
       const result = await engine.think(game, { ...plan, history: game.history.map(h => game.context.positionKey(h.pos)) });
       if (own !== generation) return;
       const m = Math.random() < blunder ? game.legal[Math.floor(Math.random() * game.legal.length)] : result.move;
@@ -1430,6 +1452,7 @@ function showResult(deadline = armResult()) {
   board?.skip(); board?.setPosition(game.pos, game.context); shown = null;
   const show = () => {
     reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+    if (gauntletActive) gauntletRun?.ended(status === 'checkmate' ? won ? 'win' : 'loss' : 'draw');
   };
   if (status !== 'checkmate') { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
   const title = detail.querySelector('.play-narrator .play-title');
@@ -1494,12 +1517,12 @@ function updateArrangement() {
   thinking = false;
   controls.finish.querySelector('[data-button-label]')!.textContent = arrangeText.ready;
   controls.update({ state: wait ? arrangeText.wait : arrangeText.title, help: notice || a.error || arrangeText.instruction,
-    undoReason: text.noStep, finishReason: fault ? text.loadFailed : !onlineActive && writer.blocked ? writer.warning : locked ? wait ? arrangeText.wait : arrangeText.confirming : a.error ?? '' });
+    undoReason: text.noStep, finishReason: fault ? text.loadFailed : saveBlocked() ? writer.warning : locked ? wait ? arrangeText.wait : arrangeText.confirming : a.error ?? '' });
   screen.dataset.state = wait ? 'arrange-wait' : 'arrange'; screen.dataset.canFinish = String(a.canReady && !locked);
   screen.dataset.reading = reading; screen.dataset.review = String(resultReview); screen.dataset.borrow = 'false'; screen.dataset.readerActive = 'true';
   controls.element.inert = false;
   const grid = screen.querySelector<HTMLElement>('.play-grid')!;
-  grid.inert = locked || !!fault || !onlineActive && writer.blocked;
+  grid.inert = locked || !!fault || saveBlocked();
   grid.setAttribute('aria-description', arrangeText.keys);
   const pos = a.position(game.pos), faults = a.faults;
   cells.forEach((cell, square) => {
@@ -1554,19 +1577,19 @@ function update() {
   if (replay) controls.undo.dataset.mode = 'replay'; else delete controls.undo.dataset.mode;
   controls.undo.replaceChildren(icon(replay ? 'rewind' : 'undo'), el('span', replay ? 'play-replay-label' : 'kd-sr', replay ? text.replay : text.undo));
   controls.update({ sent: !fault && (net ? net.phase === 'sending' || net.phase === 'checking' : thinking), staged, silent: silentStage, state: ended ? resultCause : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net && personTurn(net) || (thinking ? text.thinking : choice.length ? choicePrompt(choice) : draft.armed ? armedStep(draft.armedMoves, draft.now, selected, player) : checked ? text.check : free || (draft.length ? draft.canFinish ? text.draft : text.mustContinue : fresh() && !replySteps.length && !code && !player ? text.first : text.ready)), help,
-    undoReason: !onlineActive && writer.blocked ? writer.warning : undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault).enabled ? '' : text.noStep,
-    finishReason: !onlineActive && writer.blocked ? writer.warning : ended ? text.final : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net?.connection === 'auth' ? 'Sign in to send your turn.' : thinking ? net ? personTurn(net) ?? text.wait : text.wait : choice.length ? text.choiceFirst : (net?.canSend ?? draft.canFinish) ? '' : draft.length ? text.mustContinue : text.needMove });
+    undoReason: saveBlocked() ? writer.warning : undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault).enabled ? '' : text.noStep,
+    finishReason: saveBlocked() ? writer.warning : ended ? text.final : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net?.connection === 'auth' ? 'Sign in to send your turn.' : thinking ? net ? personTurn(net) ?? text.wait : text.wait : choice.length ? text.choiceFirst : (net?.canSend ?? draft.canFinish) ? '' : draft.length ? text.mustContinue : text.needMove });
   const spentNow = staged; staged = silentStage = false;
   updateSeats();
   const pos = draft.position;
-  screen.querySelector<HTMLElement>('.play-grid')!.inert = ended || !!fault || !onlineActive && writer.blocked;
+  screen.querySelector<HTMLElement>('.play-grid')!.inert = ended || !!fault || saveBlocked();
   controls.element.inert = ended;
   cells.forEach((cell, square) => { cell.setAttribute('aria-label', squareLabel(pos, square)); cell.setAttribute('aria-selected', String(square === selected)); });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
   screen.dataset.canFinish = String(draft.canFinish && !choice.length && !thinking && !ended);
   screen.dataset.armed = draft.armed ?? ''; screen.dataset.fault = fault ?? '';
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
-  screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || !onlineActive && writer.blocked));
+  screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked()));
   const hand = screen.querySelector('.play-hand');
   const cardPositions = hand && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   let handChanged = false;
@@ -1710,14 +1733,14 @@ function renderReader(actions?: HTMLElement) {
     actions.append(resultNewGame(), button(text.home, { onPress: () => shell.go({ place: 'play' }) })); block.append(body, actions); detail.append(block); return;
   }
   if (reading === 'result') {
-    const back = markResult(snapshot(draft, resigned, player));
+    const back = gauntletActive || markResult(snapshot(draft, resigned, player));
     const won = game.status === 'checkmate' && game.pos.turn === cpu(), lost = resigned != null || (game.status === 'checkmate' && !won);
     const outcome = won ? 'win' : lost ? 'loss' : 'draw';
     const result = resultText(game.status, resigned != null, game.pos.turn, player);
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
     card.dataset.outcome = outcome;
-    const sheet = resultSheet(gameFacts(game, elapsedGame()), player, text[gameLevel]);
+    const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel]);
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause), el('p', 'play-result-players', sheet.players), numbers);
     const actions = el('div', 'play-result-actions');
@@ -1755,7 +1778,7 @@ function renderReader(actions?: HTMLElement) {
         }, 2200);
       } else if (done === 'failed') showGameMessage('The result cannot be shared.');
     } });
-    actions.append(rematch, review, share, resultNewGame(), button('Home', { onPress: () => home() }));
+    actions.append(...gauntletActive ? [review] : [rematch, review, share, resultNewGame()], button('Home', { onPress: () => home() }));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
@@ -1786,7 +1809,7 @@ function renderReader(actions?: HTMLElement) {
   const model = readerModel();
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
-  if (!onlineActive && writer.blocked && !arrangement) view.classList.add('play-save-blocked');
+  if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
   detail.append(view); if (full) fitReader(view, model); else fitNarrator();
 }
 /** The mark of a power goes when it pushes the narrator's text below the reader. */
@@ -1830,7 +1853,7 @@ function readerModel(): ReaderModel {
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] } : checkLines(game.context, draft.position, player), checks = check.lines.map(t => line('play-check', t));
   const help = controls.help.textContent ?? '', notices = notice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
-  if (!onlineActive && writer.blocked) {
+  if (saveBlocked()) {
     Object.assign(m, { title: writer.warning, tools: [button('Load the newer game', { onPress: () => {
       const now = readStored();
       if (!now.resume) { liveGame = false; home(); return; }
@@ -1866,13 +1889,13 @@ function readerModel(): ReaderModel {
     // The computer chooses: the state alone. The computer acts: the sentence of the step that plays.
     const [first = '', ...rest] = sentences(acting); Object.assign(m, { title: notice || first, secondary: (notice && first ? [first, ...rest] : rest).map(t => line('play-last', t)), art: playedCard(cpu(), playingAction?.move) });
   } else {
-    const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && !writer.warning;
+    const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && (gauntletActive || !writer.warning);
     const spotlightHint = trySpotlight && !onlineActive && !game.history.length && idle ? trySpotlight.hint : '';
     Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
       primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', spotlightHint || (idle && last) || 'Choose a piece.')] });
   }
   if (onlineActive) { m.title = gameWords(m.title); m.state = gameWords(m.state); for (const node of [...m.primary, ...m.secondary]) { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.textContent = gameWords(walk.currentNode.textContent ?? ''); } }
-  if (writer.warning && !onlineActive) {
+  if (writer.warning && !onlineActive && !gauntletActive) {
     m.primary.unshift(line('play-notice', writer.warning));
   }
   return m;
@@ -2055,7 +2078,7 @@ function addRivalCards(parent: HTMLElement): Resource {
 }
 function pressResource(res: Resource) {
   if (arrangement) return;
-  if (!onlineActive && writer.blocked) return;
+  if (saveBlocked()) return;
   if (ended) return; // after the end the result card keeps its place (reading decision 21)
   gameHelp?.close(); skipBoard();
   if (ended) return; // the last reply can end the game inside skipBoard: the result keeps its place (decision 129)
@@ -2176,6 +2199,7 @@ function drawMarks() {
 /** Account settings and the game menu share the same save writer. */
 function settings(): Settings {
   const write = () => {
+    if (gauntletActive) return; // a Gauntlet battle keeps the settings for this visit only: the saved game stays as it is
     if (!onlineActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement));
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
@@ -2307,7 +2331,7 @@ function openMenuDialog() {
         () => { void people?.controller?.refresh(); }, closeMenu, menuButton, openPeopleLayer));
     }
     dialog.append(gameMenu(settings(), {
-      saveLine: !ended && !onlineActive ? writer.warning : '',
+      saveLine: !ended && !onlineActive && !gauntletActive ? writer.warning : '',
       onClose: () => closeMenu(),
       onHome: () => closeMenu(() => home(true)),
       onGuide: () => closeMenu(openGameGuide),
@@ -2396,6 +2420,7 @@ function renderPlace(route: Route) {
   gameHelp?.close(); closeGuidePanel();
   if (route.place === 'game') {
     if (liveGame && !ended) { void start({ game, draft, level: gameLevel, player }); return; }
+    if (gauntletActive || gauntletLink()) { shell.go({ place: 'play' }); return; } // a Gauntlet link never opens the saved game
     const now = readStored();
     if (now.resume) { writer.load(now.save); void start({ ...now.resume, level: levelOf(now.save!.skill), playedMs: savedPlayTime(now.save) }); return; }
     shell.go({ place: 'play' }); return;
@@ -2415,10 +2440,20 @@ function renderPlace(route: Route) {
 }
 // Only a reload of the game screen opens the marked card again, in the same history entry. A new visit opens Home.
 let reload = location.hash === '#game' && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload' && !!markedResult(readStored());
+const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest)=(?!0?(?:&|#|$))/.test(location.search);
 const shell = mountShell(root, renderPlace);
 if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.
 shell.start();
+// A ?daily= or ?gauntlet= link opens the Solo Gauntlet. Its code loads only for such a link.
+if (gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
+  gauntletRun = mountGauntlet({
+    play: playGauntlet,
+    stop: () => { generation++; engine.cancel(); endResult?.(); endReply = null; board?.skip(); thinking = false; ended = true; liveGame = false; stopGameTime(); if (screen) screen.inert = true; },
+    home: () => { if (shell.route.place === 'play') home(); else shell.go({ place: 'play' }); },
+    announce,
+  });
+}).catch(() => announce(text.loadFailed));
 // A ?try=<piece> link opens straight into a live game showcasing that piece.
 const tried = tryDraftFromSearch(location.search, { level, options });
 if (tried) {

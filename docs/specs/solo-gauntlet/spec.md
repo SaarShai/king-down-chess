@@ -4,7 +4,7 @@ Status: spec draft on `feat/gauntlet-balance`; waits for the owner's approval. T
 
 ## Purpose
 
-The Solo Gauntlet is a run of five battles against the computer. Each battle has a stronger boss than the last. After each win the player takes one spoil: a card, a new piece, a new king power or a new order of the back rank. The player has two Hearts. A lost or drawn battle spends one Heart and the player plays the same battle again. When no Heart is left, the run ends.
+The Solo Gauntlet is a run of five battles against the computer. Each battle has a stronger boss than the last. After each win the player claims one spoil: a card, a new piece, a new king power or a new order of the back rank. The player has two Hearts. A lost or drawn battle spends one Heart and the player plays the same battle again. When no Heart is left, the run ends.
 
 There are two modes:
 
@@ -13,7 +13,7 @@ There are two modes:
 
 ## Owner vocabulary
 
-Player-facing text uses the owner's words. "Sky" for the Stratus king. "Hop" for the Vault card, "Sky Lift" for SkyLift. "New pieces", never the old word for them. "Take", never "capture". No skill name (`beginner`, `casual`, `club`, `strong`) and no model or agent name in player-facing text.
+Player-facing text uses the owner's words. "Sky" for the Stratus king. "Earth" for the Mud king. "Hop" for the Vault card, "Sky Lift" for SkyLift. "New pieces", never the old word for them. "Capture", never the other verb. No skill name (`beginner`, `casual`, `club`, `strong`) and no model or agent name in player-facing text.
 
 ## 1. Entry and gating
 
@@ -47,7 +47,7 @@ Each run picks one boss per tier from this table, by the seed.
 | 3 | Champion | `casual` | Flame Champion | `RNBOKLNR` | Flame: Strike (spendable) | none |
 | 3 | Champion | `casual` | Sky Raider | `RNBAKSNR` | Sky: Flight (spendable) | none |
 | 4 | Warden | `club` | Spirit Bastion | `RNBGKMLR` | Spirit: Holy Light (always on) | Firewall, Salvation |
-| 4 | Warden | `club` | Mud Juggernaut | `ROBMKGLR` | Mud: March (always on) | Burn, Hop |
+| 4 | Warden | `club` | Earth Juggernaut (`mud-juggernaut`) | `ROBMKGLR` | Earth: March (always on) | Burn, Hop |
 | 5 | Sovereign | `strong` | Shadow Sovereign | `RNBGKSLR` | Shadow: Death Touch or Darkness (always on) | Freeze, Strike, Sacrifice |
 
 Letters (`LETTERS` in `src/rules/engine.ts`): A archer, L paladin, G guard, M maester, S beast, O ogre.
@@ -62,11 +62,11 @@ The fair band holds 11 cards, in deal order (`DEAL_CARDS` in `src/gauntlet/cards
 
 `Freeze`, `Strike`, `Flight`, `Sacrifice`, `Salvation`, `Firewall`, `Burn`, `Control`, `Mimic`, `Vault` (Hop), `SkyLift` (Sky Lift).
 
-The player's king is one of the five always-on kings: Spirit: Holy Light, Spirit: Mercy, Shadow: Death Touch, Shadow: Darkness, Mud: March. An always-on king may hold a hand. The hand holds at most 4 cards.
+The player's king is one of the five always-on kings: Spirit: Holy Light, Spirit: Mercy, Shadow: Death Touch, Shadow: Darkness, Earth: March. An always-on king may hold a hand. The hand holds at most 4 cards.
 
 ## 4. Spoils Draft
 
-After a win in Battles 1 to 4, the player sees three options and takes one. An option is a card, a piece change, a king change or a new order of the back rank. The draft is deterministic: the same run state gives the same three options.
+After a win in Battles 1 to 4, the player sees three options and claims one. An option is a card, a piece change, a king change or a new order of the back rank. The draft is deterministic: the same run state gives the same three options.
 
 Every option keeps these six invariants:
 

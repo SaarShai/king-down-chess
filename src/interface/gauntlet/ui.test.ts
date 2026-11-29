@@ -203,7 +203,7 @@ describe('Start folio', () => {
     expect(view.trail.map(t => t.tier)).toEqual([...TIER_LABELS]);
     expect(view.starters[0]).toMatchObject({ king: 'Spirit King · Holy Light', cards: '1 card: Freeze' });
     const onBegin = vi.fn(), onBack = vi.fn(), onResume = vi.fn();
-    const sheet = renderStartSheet(daily, { onBegin, onBack });
+    const sheet = renderStartSheet(daily, { onBegin, onBack, onResume });
     const root = asNode(sheet.element);
     expect(one(root, '.kd-gauntlet-badge').textContent).toBe('Daily #1 · 2026-11-29');
     expect(root.querySelectorAll('.kd-gauntlet-piece').map(p => p.src)).toContain('/ui/pieces/archer-w.webp');
@@ -215,9 +215,12 @@ describe('Start folio', () => {
     sheet.update({ ...daily, resumable: true });
     expect(byLabel(root, 'Resume Run')).toBeTruthy();
     expect(byLabel(root, 'Resume Run')!.dataset.kind).toBe('main');
-    const resumable = renderStartSheet({ ...daily, resumable: true }, { onBegin, onBack, onResume });
-    byLabel(asNode(resumable.element), 'Resume Run')!.click();
+    byLabel(root, 'Resume Run')!.click();
     expect(onResume).toHaveBeenCalledTimes(1);
+    // With no onResume, a resumable folio shows Begin Daily only.
+    const plain = asNode(renderStartSheet({ ...daily, resumable: true }, { onBegin, onBack }).element);
+    expect(byLabel(plain, 'Resume Run')).toBeUndefined();
+    expect(byLabel(plain, 'Begin Daily')!.dataset.kind).toBe('main');
   });
   it('Practice: three warband choices with aria-pressed, arrow keys, a seed badge and Begin Gauntlet', () => {
     const onBegin = vi.fn(), onSelect = vi.fn();
@@ -245,7 +248,7 @@ describe('Start folio', () => {
 describe('Boss dossier', () => {
   it('names the battle, tier and title, boss power and card count, never the cards', () => {
     const view = bossIntroView({ battle: BATTLES[3], hearts: 2, maxHearts: 2 });
-    expect(view).toMatchObject({ step: 'Battle 4 of 5', heading: 'Warden — Mud Juggernaut', king: 'Earth King · March', cards: '2 cards', fight: 'Fight' });
+    expect(view).toMatchObject({ step: 'Battle 4 of 5', heading: 'Warden — Earth Juggernaut', king: 'Earth King · March', cards: '2 cards', fight: 'Fight' });
     expect(bossIntroView({ battle: BATTLES[0], hearts: 1, maxHearts: 2, retry: true })).toMatchObject({ step: 'Battle 1 of 5 · Retry', king: 'No king power', cards: 'No cards' });
     expect(bossIntroView({ battle: BATTLES[2], hearts: 2, maxHearts: 2 }).heading).toBe('Champion — Sky Raider');
   });
