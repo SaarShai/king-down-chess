@@ -46,6 +46,9 @@ import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { dismissSheet, gameMenu, settingsSheet, type Settings } from './menus';
+import { copyText } from '../../clipboard';
+import { resultShareBlob, shareMatchResult, summaryOfGame } from './result-share';
+import { tryDraftFromSearch, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { allowedAvatarUrl } from '../../account/public-config';
 import { AUTH_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
@@ -156,6 +159,7 @@ for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) docum
 // Continue can open it when it could not save.
 let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
 let arrangement: Arrangement | undefined, arrangementGame = '';
+let trySpotlight: TrySpotlight | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 const writer = new SaveWriter(line => {
@@ -697,7 +701,7 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft) {
   if (starting) return;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
   // Keep the accepted game identity through the code load. Settings alone do not need a new choice.
@@ -744,11 +748,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const keep = fromHome || freshDraft ? undefined : board;
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
+  trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   if (resumed) { ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
   else if (freshDraft) {
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
-    store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup);
+    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); }
     next = createDraft(accepted());
   } else {
     const previous = game;
@@ -1714,7 +1719,31 @@ function renderReader(actions?: HTMLElement) {
       review.querySelector('[data-button-label]')!.textContent = resultReview ? 'Show result' : 'See the game';
       review.setAttribute('aria-pressed', String(resultReview));
     } });
-    actions.append(rematch, review, resultNewGame(), button('Home', { onPress: () => home() }));
+    const summary = summaryOfGame(game, player, { resigned, level: gameLevel, king: game.rules.kings[player] ?? null });
+    const picture = summary ? resultShareBlob(summary) : null;
+    let shareReset: ReturnType<typeof setTimeout> | undefined;
+    const share = button('Share result', { onPress: async () => {
+      if (!summary) return;
+      const nav = globalThis.navigator;
+      const done = await shareMatchResult(summary, {
+        share: typeof nav?.share === 'function' ? d => nav.share(d) : undefined,
+        canShare: typeof nav?.canShare === 'function' ? d => nav.canShare(d) : undefined,
+        copy: copyText,
+        card: picture,
+      });
+      const label = share.querySelector('[data-button-label]');
+      if (done === 'copied' || done === 'shared') {
+        if (label) label.textContent = done === 'shared' ? 'Shared' : 'Copied';
+        share.dataset.shared = done;
+        announce(done === 'shared' ? 'Result shared.' : 'Result copied.');
+        if (shareReset !== undefined) clearTimeout(shareReset);
+        shareReset = setTimeout(() => {
+          if (label && share.isConnected) label.textContent = 'Share result';
+          delete share.dataset.shared;
+        }, 2200);
+      } else if (done === 'failed') showGameMessage('The result cannot be shared.');
+    } });
+    actions.append(rematch, review, share, resultNewGame(), button('Home', { onPress: () => home() }));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
@@ -1740,6 +1769,8 @@ function renderReader(actions?: HTMLElement) {
       status.append(el('p', 'play-turn-state', personTurn(state) ?? text.ready), actions); detail.append(status); return;
     }
   }
+  const spotlightActive = !!trySpotlight && !onlineActive && !game.history.length && !draft.length && selected == null && inspected == null && !draft.armed && !notice && !ended && !thinking;
+  if (spotlightActive) reader.dataset.spotlight = 'true'; else delete reader.dataset.spotlight;
   const model = readerModel();
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
@@ -1824,8 +1855,9 @@ function readerModel(): ReaderModel {
     const [first = '', ...rest] = sentences(acting); Object.assign(m, { title: notice || first, secondary: (notice && first ? [first, ...rest] : rest).map(t => line('play-last', t)), art: playedCard(cpu(), playingAction?.move) });
   } else {
     const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && !writer.warning;
+    const spotlightHint = trySpotlight && !onlineActive && !game.history.length && idle ? trySpotlight.hint : '';
     Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
-      primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', idle && last || 'Choose a piece.')] });
+      primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', spotlightHint || (idle && last) || 'Choose a piece.')] });
   }
   if (onlineActive) { m.title = gameWords(m.title); m.state = gameWords(m.state); for (const node of [...m.primary, ...m.secondary]) { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.textContent = gameWords(walk.currentNode.textContent ?? ''); } }
   if (writer.warning && !onlineActive) {
@@ -2089,7 +2121,8 @@ function drawMarks() {
   if (arrangement && !ended) { board.select(arrangement.selected); board.mark(arrangement.marks()); return; }
   const source = draft.chain ? draft.previewMove!.from : selected;
   const picked = source != null && !thinking && !ended, targets = picked ? draft.targets(source) : [];
-  board.select(picked ? draft.chain ? draft.captures.at(-1)! : source : null, targets, targets.filter(sq => draft.at(source!, sq)[0].captures.includes(sq)));
+  const spotlightSq = !picked && typeof trySpotlight !== 'undefined' && trySpotlight && typeof onlineActive !== 'undefined' && !onlineActive && !game.history.length && !draft.length && !thinking && !ended ? trySpotlight.square : null;
+  board.select(picked ? draft.chain ? draft.captures.at(-1)! : source : spotlightSq, targets, targets.filter(sq => draft.at(source!, sq)[0].captures.includes(sq)));
   const options = !playingAction && performance.now() < nextMarksAt ? [] : playingAction ? [playingAction.move] : picked ? draft.options(source) : !thinking && !ended ? draft.armedMoves : [];
   const pos = playingAction?.before ?? (thinking ? game.pos : draft.position);
   const chooseActor = !playingAction && source == null && !!draft.armed && !options.every(isDirect);
@@ -2371,6 +2404,14 @@ const shell = mountShell(root, renderPlace);
 if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.
 shell.start();
+// A ?try=<piece> link opens straight into a live game showcasing that piece.
+const tried = tryDraftFromSearch(location.search, { level, options });
+if (tried) {
+  const url = new URL(location.href); url.searchParams.delete('try'); history.replaceState(history.state, '', url);
+  void start(undefined, undefined, tried).then(() => {
+    if (shell.route.place === 'game') announce(tried.spotlight.hint);
+  });
+}
 homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && people?.signedIn
   ? { view: people.views.find(view => view.status === 'playing' || view.status === 'waiting' || view.status === 'setup') ?? 'waiting for a join', read: () => people!.refresh(), fastStart: true, maxMs: 15_000 }
   : undefined);

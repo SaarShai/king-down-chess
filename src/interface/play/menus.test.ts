@@ -139,3 +139,13 @@ it('sets data-skin=paper before first paint in next.html and wires graceful WebG
   expect(boardApi).toContain('onEngineFallback?: (error: unknown) => void');
   expect(boardApi).toContain('delete element.dataset.engine; try { options.onEngineFallback?.(error); }');
 });
+
+it('wires /?try=<piece> spotlight launch and 1-tap Share result card in main.ts', () => {
+  const main = source('play/main.ts');
+  expect(main).toContain('const tried = tryDraftFromSearch(location.search, { level, options });');
+  expect(main).toContain("url.searchParams.delete('try');");
+  expect(main).toContain("const share = button('Share result',");
+  expect(main).toContain('const picture = summary ? resultShareBlob(summary) : null;');
+  expect(main).toContain('card: picture,');
+  expect(main).toContain("done === 'shared' ? 'Shared' : 'Copied'");
+});

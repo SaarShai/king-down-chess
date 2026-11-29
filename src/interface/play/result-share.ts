@@ -188,7 +188,7 @@ function deckle(ctx: CardContext, x: number, y: number, w: number, h: number, rn
 }
 
 /** A roundel for one back-rank piece: gilt for a new piece, kraft for a classic one, with its name below. */
-function pieceBadge(ctx: CardContext, t: PieceType, cx: number, cy: number, r: number, fonts: CardOptions['fonts'] & {}, star: boolean): void {
+function pieceToken(ctx: CardContext, t: PieceType, cx: number, cy: number, r: number, fonts: CardOptions['fonts'] & {}, star: boolean): void {
   const T = CARD_TOKENS, fresh = isNew(t), name = PIECE_NAME[t] ?? '';
   ctx.save();
   ctx.shadowColor = `${T.shadow}.35)`; ctx.shadowBlur = 6; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 3;
@@ -347,7 +347,7 @@ export function renderResultShareCard(summary: ResultShareSummary, ctx: CardCont
   spaced(ctx, 'MY ARMY', left + 4, top + 300, 4);
   ctx.restore();
   const r = 33, gap = 86;
-  army.forEach((t, i) => pieceBadge(ctx, t, left + 38 + i * gap, top + 352, r, fonts, t === star));
+  army.forEach((t, i) => pieceToken(ctx, t, left + 38 + i * gap, top + 352, r, fonts, t === star));
 
   // The seal on the right, with the star piece under it.
   const scx = sx + sw - 205, scy = sy + 205;
