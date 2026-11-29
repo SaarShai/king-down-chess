@@ -17,9 +17,18 @@ describe('resolveDeviceProfile', () => {
     expect(resolveDeviceProfile({ ...desktop, devicePixelRatio: 1, viewportWidth: 2560 }).shadowMapSize).toBe(2048);
   });
 
-  it('gives phones PCF, no lens and a 2x DPR cap', () => {
+  it('gives phones PCF, no lens and a 3x DPR cap', () => {
     const p = resolveDeviceProfile({ userAgent: IPHONE, platform: 'iPhone', maxTouchPoints: 5, viewportWidth: 390, viewportHeight: 844, devicePixelRatio: 3 });
-    expect(p).toEqual({ tier: 'mobile', shadows: 'pcf', shadowMapSize: 2048, lensPost: false, maxDpr: 2, pcssBlockerSamples: 8, pcssFilterSamples: 12 });
+    expect(p).toEqual({ tier: 'mobile', shadows: 'pcf', shadowMapSize: 2048, lensPost: false, maxDpr: 3, pcssBlockerSamples: 8, pcssFilterSamples: 12 });
+  });
+
+  it('lets a 3x phone draw native pixels (sharpness E); ?sharp=a keeps 2; the desktop cap stays 2', () => {
+    const phone = { userAgent: IPHONE, platform: 'iPhone', maxTouchPoints: 5, viewportWidth: 390, viewportHeight: 844, devicePixelRatio: 3 };
+    expect(resolveDeviceProfile(phone).maxDpr).toBe(3);
+    expect(resolveDeviceProfile({ ...phone, search: '?sharp=e' }).maxDpr).toBe(3);
+    expect(resolveDeviceProfile({ ...phone, search: '?sharp=a' }).maxDpr).toBe(2);
+    expect(resolveDeviceProfile(desktop).maxDpr).toBe(2);
+    expect(resolveDeviceProfile({ ...desktop, search: '?sharp=a' }).maxDpr).toBe(2);
   });
 
   it('treats Android, iPadOS-as-Mac, narrow viewports and coarse touch as mobile', () => {

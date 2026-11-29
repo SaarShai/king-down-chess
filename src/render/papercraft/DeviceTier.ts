@@ -1,4 +1,5 @@
 import type { DeviceProfile, QualityTier, ShadowTier } from './types';
+import { resolveSharpness } from './Sharpness';
 
 /** What the profile is picked from. Pure data, so resolveDeviceProfile runs in Node (no WebGL, no window). */
 export interface DeviceEnv {
@@ -63,6 +64,8 @@ export function resolveDeviceProfile(env: DeviceEnv = {}): DeviceProfile {
     if (shadows === 'contact') p.shadowMapSize = 0;
     else if (p.shadowMapSize === 0) p.shadowMapSize = 2048;
   }
+  // sharpness E: a 3x phone draws its native pixels (the board draws nothing at rest); ?sharp=a keeps 2
+  if (tier === 'mobile') p.maxDpr = resolveSharpness(env.search).phoneMaxDpr;
   const dof = q.get('dof');
   if (dof === '0') p.lensPost = false;
   else if (dof === '1') p.lensPost = true;

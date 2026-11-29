@@ -10,6 +10,7 @@ import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
+import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 
 const settle = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
@@ -55,6 +56,8 @@ export interface SpriteCacheOptions {
   /** Upload each new texture at once (renderer.initTexture), not in the first draw that uses it. */
   renderer?: THREE.WebGLRenderer | null;
   anisotropy?: number;
+  /** The character-art sharpness (Sharpness.ts; default 'e'). */
+  sharp?: Sharpness;
 }
 
 const defaultLoad = async (url: string): Promise<SpriteImage> => {
@@ -69,6 +72,9 @@ export class SpriteTextureCache {
   budgetBytes: number;
   renderer: THREE.WebGLRenderer | null;
   readonly stats = { hits: 0, misses: 0, evictions: 0, loads: 0, failures: 0 };
+  /** CPU time of add(): the texture set-up and the GPU upload (initTexture), summed over `frames`. The sharpness runs in the shader, so prep stays near 0. */
+  readonly timing = { frames: 0, prepMs: 0, uploadMs: 0, maxMs: 0 };
+  readonly sharp: Sharpness;
   private readonly entries = new Map<string, SpriteEntry>();
   private readonly inflight = new Map<string, Promise<SpriteEntry>>();
   private readonly loader: (url: string) => Promise<SpriteImage>;
@@ -76,8 +82,8 @@ export class SpriteTextureCache {
   private total = 0;
   private generation = 0;
 
-  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load = defaultLoad, renderer = null, anisotropy = 8 }: SpriteCacheOptions = {}) {
-    this.budgetBytes = budgetBytes; this.loader = load; this.renderer = renderer; this.anisotropy = anisotropy;
+  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load = defaultLoad, renderer = null, anisotropy = 8, sharp = resolveSharpness() }: SpriteCacheOptions = {}) {
+    this.budgetBytes = budgetBytes; this.loader = load; this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp;
   }
   get bytes(): number { return this.total; }
   get size(): number { return this.entries.size; }
@@ -99,12 +105,16 @@ export class SpriteTextureCache {
     const old = this.entries.get(url);
     if (old) { this.entries.delete(url); this.total -= old.bytes; old.texture.dispose(); }
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+    const t0 = performance.now();
     const texture = new THREE.Texture(image as unknown as HTMLImageElement);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.premultiplyAlpha = true;         // filtered edges blend colour with alpha: no dark fringe (the shader un-premultiplies)
-    texture.anisotropy = this.anisotropy;
+    texture.anisotropy = (this.sharp.maxAniso ? this.renderer?.capabilities?.getMaxAnisotropy() : undefined) ?? this.anisotropy;
     texture.needsUpdate = true;
+    const t1 = performance.now();
     this.renderer?.initTexture(texture);
+    const t2 = performance.now(), T = this.timing;
+    T.frames++; T.prepMs += t1 - t0; T.uploadMs += t2 - t1; T.maxMs = Math.max(T.maxMs, t2 - t0);
     const e: SpriteEntry = { url, texture, width, height, bytes: mipBytes(width, height), pins: old?.pins ?? 0 };
     this.entries.set(url, e);
     this.total += e.bytes;
@@ -161,7 +171,7 @@ export class SpriteTextureCache {
 let shared: SpriteTextureCache | null = null;
 /** One cache for every card on the page (textures are shared between pieces that show the same frame). */
 export function sharedSpriteCache(renderer?: THREE.WebGLRenderer): SpriteTextureCache {
-  shared ??= new SpriteTextureCache();
+  shared ??= new SpriteTextureCache({ sharp: detectSharpness() });
   if (renderer) shared.renderer = renderer;
   return shared;
 }
@@ -262,6 +272,46 @@ const FRONT_MAP = /* glsl */ `
   col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
   diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
+// Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
+// form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
+// as it is, byte for byte.
+const f = (x: number): string => x.toFixed(3);
+export function frontMap(sh: Sharpness): string {
+  if (sh.mode === 'a') return FRONT_MAP;
+  const bias = sh.lodBias ? `, ${f(sh.lodBias)}` : '';
+  // the taps are one screen pixel apart in uv: the filters sharpen the image as the screen shows it, at any mip
+  const pass = /* glsl */ `
+  {
+    vec2 kdX = dFdx( vMapUv ), kdY = dFdy( vMapUv );
+    vec4 tN = texture2D( map, vMapUv + kdY${bias} ), tS = texture2D( map, vMapUv - kdY${bias} );
+    vec4 tE = texture2D( map, vMapUv + kdX${bias} ), tW = texture2D( map, vMapUv - kdX${bias} );
+    vec3 cN = min( pow( tN.rgb, vec3( 1.0 / 2.2 ) ) / max( tN.a, 1e-3 ), vec3( 1.0 ) ), cS = min( pow( tS.rgb, vec3( 1.0 / 2.2 ) ) / max( tS.a, 1e-3 ), vec3( 1.0 ) );
+    vec3 cE = min( pow( tE.rgb, vec3( 1.0 / 2.2 ) ) / max( tE.a, 1e-3 ), vec3( 1.0 ) ), cW = min( pow( tW.rgb, vec3( 1.0 / 2.2 ) ) / max( tW.a, 1e-3 ), vec3( 1.0 ) );
+    vec3 mn = min( col, min( min( cN, cS ), min( cE, cW ) ) ), mx = max( col, max( max( cN, cS ), max( cE, cW ) ) );
+    vec3 amp = sqrt( clamp( min( mn, 1.0 - mx ) / max( mx, vec3( 1e-4 ) ), 0.0, 1.0 ) );
+    vec3 wgt = amp * ( -1.0 / mix( 8.0, 5.0, ${f(sh.cas)} ) );
+    vec3 casCol = clamp( ( col + ( cN + cS + cE + cW ) * wgt ) / ( 1.0 + 4.0 * wgt ), 0.0, 1.0 );
+    // only on solid paint: no ring at the silhouette, the die cut stays clean
+    float solid = smoothstep( 0.85, 1.0, min( min( tN.a, tS.a ), min( tE.a, tW.a ) ) );
+    col = mix( col, casCol, step( 0.5, inside ) * solid );
+    // local contrast on perceptual luma (~L*), weighted to the midtones, and a lift of crushed shadows. The upload is
+    // premultiplied, so rgb / a of the taps and of a coarser mip is the mean colour of the paint alone: the transparent
+    // ground pulls no halo into the edge. RGB scales by the luma ratio, so hue and saturation hold.
+    const vec3 kdLum = vec3( 0.2126, 0.7152, 0.0722 );
+    float y = pow( max( dot( pow( col, vec3( 2.2 ) ), kdLum ), 1e-5 ), 1.0 / 3.0 );
+    float tA = tN.a + tS.a + tE.a + tW.a;
+    float fine = tA > 1e-3 ? pow( max( dot( tN.rgb + tS.rgb + tE.rgb + tW.rgb, kdLum ) / tA, 1e-5 ), 1.0 / 3.0 ) : y;
+    vec4 tB = texture2D( map, vMapUv, ${f(sh.wideBias)} );
+    float wide = tB.a > 1e-3 ? pow( max( dot( tB.rgb, kdLum ) / tB.a, 1e-5 ), 1.0 / 3.0 ) : y;
+    float y2 = y + 4.0 * y * ( 1.0 - y ) * ( ${f(sh.fine)} * ( y - fine ) + ${f(sh.wide)} * ( y - wide ) );
+    y2 += ( 1.0 - smoothstep( 0.12, ${f(sh.liftTop)}, y ) ) * ( pow( max( y2, 0.0 ), 0.82 ) - y2 ) * ${f(sh.lift)};
+    col = mix( col, min( col * pow( clamp( y2, 0.0, 1.0 ) / y, 3.0 / 2.2 ), vec3( 1.0 ) ), inside );
+  }`;
+  return FRONT_MAP
+    .replace('vec4 spr = texture2D( map, vMapUv );', `vec4 spr = texture2D( map, vMapUv${bias} );`)
+    .replace('vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );', (m) => m + pass)
+    .replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
+}
 const KRAFT_MAP = /* glsl */ `
   float ka = kdCardAlpha( map, vMapUv, texture2D( map, vMapUv ).a );
   diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
@@ -270,8 +320,8 @@ const KRAFT_MAP = /* glsl */ `
 type SpriteUniforms = Record<string, THREE.IUniform>;
 type SpriteKind = 'front' | 'back' | 'core';
 
-function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide): THREE.MeshLambertMaterial {
-  const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? 0.55 : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST });
+function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness()): THREE.MeshLambertMaterial {
+  const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? sh.normalScale : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     base.call(m, shader, renderer);
@@ -279,11 +329,11 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
     shader.vertexShader = SPRITE_VERT(shader.vertexShader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SPRITE_FRAG_PARS)
-      .replace('#include <map_fragment>', kind === 'front' ? FRONT_MAP : KRAFT_MAP)
+      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh) : KRAFT_MAP)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
   // paperMaterial's key is shared by every cutout: without a key of its own three reuses the plain program
-  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}`;
+  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}`;
   m.alphaToCoverage = true;
   return m;
 }
@@ -431,9 +481,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
     };
-    this.mFront = spriteMaterial('front', t0, this.U, this.nrm);
-    this.mBack = spriteMaterial('back', t0, this.U, this.nrm);
-    this.mCore = spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide);
+    const sh = this.cache.sharp ?? resolveSharpness();
+    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh);
+    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh);
+    this.mCore = spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
 
     const cast = o.castShadow ?? !o.contactShadow;
