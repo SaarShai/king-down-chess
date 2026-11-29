@@ -73,7 +73,7 @@ it.each([[393, 852, 102, 118, 380, 380], [320, 568, 63, 84, 215, 175], [320, 568
     await page.locator('iframe').evaluate(e => { e.style.setProperty('height', '100dvh', 'important'); });
     await hall(page);
     await page.evaluate(async safe => { await (window as any).harnessSetContext({ displayMode: 'fullscreen', safeAreaInsets: safe, deviceCapabilities: { touch: true } }); }, { top, bottom, left: 0, right: 0 });
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).locator('..').click();
     for (const name of ['Rook x1', 'Bishop x1', 'Knight x1', 'Maester x1']) await frame.getByRole('checkbox', { name, exact: true }).uncheck();
     await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
@@ -157,7 +157,7 @@ it('sizes the seat and the board from their screens, with no viewport units and 
       const canvas = table.querySelector('canvas')!, board = rect(table.querySelector('#board')!), screen = rect(table.parentElement!);
       return Math.abs(rect(table).height - screen.height) < 1 && Math.abs(rect(canvas).width - Math.min(board.width, board.height * 960 / 1024)) < 2 ? rect(canvas).width / rect(document.getElementById('app-frame')!).width : 0;
     });
-    await hall(page); await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await hall(page); await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
     await frame.locator('#board[aria-busy="false"]').waitFor();
     await waitForBoardPaint(frame);
@@ -176,7 +176,7 @@ it('keeps short-phone boards large, landscape controls reachable and the end tab
     try {
       await page.goto(harness.url); await hall(page);
       await page.evaluate(async safe => { await (window as any).harnessSetContext({displayMode:'fullscreen',safeAreaInsets:safe,deviceCapabilities:{touch:true}}); },{top,bottom,left,right});
-      await frame.getByRole('radio',{name:'Computer',exact:true}).locator('..').click();
+      await frame.getByRole('radio',{name:'Bot',exact:true}).locator('..').click();
       await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).locator('..').click();
       await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
       const canvasWidth=()=>frame.locator('#board canvas').evaluate(e=>e.getBoundingClientRect().width);
@@ -216,7 +216,7 @@ it('counts the phone safe area once when browser and host both report it', async
     await page.goto(harness.url); await hall(page);
     await page.locator('iframe').evaluate(e => { e.style.setProperty('height', '100dvh', 'important'); });
     await page.evaluate(async () => { await (window as any).harnessSetContext({ displayMode: 'fullscreen', deviceCapabilities: { touch: true }, safeAreaInsets: { top: 102, bottom: 118, left: 0, right: 0 } }); });
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-sorting').getByRole('radio', {name:'Manual',exact:true}).locator('..').click();
     for (const name of ['Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).check();
     await frame.locator('#setup-start').click();
@@ -257,7 +257,7 @@ it('keeps 44 px card and power targets in two player rows', async () => {
     await page.evaluate(async()=>{await (window as any).harnessSetContext({deviceCapabilities:{touch:true},displayMode:'fullscreen',safeAreaInsets:{top:20,bottom:0,left:0,right:0}});});
     await frame.locator('[data-nav="settings"]').first().click(); await frame.locator('[data-nav="handle"]').click();
     await frame.locator('#handle').fill('wwwwwwwwwwwwwwwwwwww'); await frame.locator('#save-handle').click(); await frame.locator('#page-back').click();
-    await frame.getByRole('radio',{name:'Computer',exact:true}).locator('..').click();
+    await frame.getByRole('radio',{name:'Bot',exact:true}).locator('..').click();
     await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).locator('..').click();
     await frame.getByRole('checkbox',{name:'Cards',exact:true}).check(); await frame.getByRole('checkbox',{name:'King powers',exact:true}).check();
     await frame.locator('#setup-start').click();
@@ -300,7 +300,7 @@ it('returns focus to each sheet opener after a pointer opens the sheet', async (
   try {
     await page.goto(harness.url); await frame.locator('#home-games:not(:disabled)').click(); await frame.locator('#setup-options').evaluate(e => { (e as HTMLDetailsElement).open = true; });
     await page.evaluate(async()=>{await (window as any).harnessSetContext({deviceCapabilities:{touch:true},displayMode:'fullscreen',safeAreaInsets:{top:20,bottom:0,left:0,right:0}});});
-    await frame.getByRole('radio',{name:'Computer',exact:true}).locator('..').click();
+    await frame.getByRole('radio',{name:'Bot',exact:true}).locator('..').click();
     await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).locator('..').click();
     await frame.getByRole('checkbox',{name:'Cards',exact:true}).check(); await frame.getByRole('checkbox',{name:'King powers',exact:true}).check();
     await frame.locator('#cards-heading').click(); await opens('setup-card-Haste', '#menu-sheet');
@@ -353,7 +353,7 @@ it.each([
     await page.locator('iframe').evaluate(e => { e.style.setProperty('height', '100dvh', 'important'); });
     await hall(page);
     await page.evaluate(safe => (window as any).harnessSetContext({ displayMode: 'fullscreen', safeAreaInsets: safe }), { top, bottom, left, right });
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-start').click();
     await frame.locator('#seat-ready:not(:disabled):not([aria-disabled="true"])').waitFor();
     await clickButton(page, frame.locator('#seat-ready'));
@@ -382,7 +382,7 @@ it.each([
 it('opens Menu from seat Back and board Main menu on a portrait phone', async () => {
   const page = await browser.newPage({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true }), frame = page.frameLocator('iframe');
   try {
-    await page.goto(harness.url); await hall(page); await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await page.goto(harness.url); await hall(page); await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
     const gameId = await page.evaluate(() => (window as any).harnessView.game_id);
     expect(await frame.locator('#page-head').isVisible()).toBe(false);
@@ -408,7 +408,7 @@ it('shows each checked opponent choice in light and dark mode', async () => {
     for (const theme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: theme });
       await page.evaluate(theme => (window as any).harnessSetContext({ theme }), theme);
-      for (const [first, second] of [['A friend', 'Computer']]) {
+      for (const [first, second] of [['A friend', 'Bot']]) {
         await frame.getByRole('radio', { name: first, exact: true }).locator('..').click();
         const selected = await face(first), clear = await face(second);
         expect(selected.fill).not.toBe(clear.fill); expect(selected.colour).not.toBe(clear.colour);
@@ -469,7 +469,7 @@ it('gives each Android control a 48 px tap area at 360 × 800', async () => {
   const check = async () => small.push(...(await frame.locator('[data-screen]:not([hidden])').first().evaluate(hitSizes)).filter(c => c.height < 48 || c.width < 48));
   try {
     await check();
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).check(); await frame.getByRole('checkbox', { name: 'Cards', exact: true }).check();
     await check();
     await frame.getByRole('radio', { name: 'A friend', exact: true }).locator('..').click(); await frame.locator('#setup-start').click();
@@ -486,7 +486,7 @@ it('gives each Android control a 48 px tap area at 360 × 800', async () => {
 it('reflows New game and a waiting friend invite at 200% zoom (197 CSS px)', async () => {
   const { page, frame } = await hostPage(197, 426, 51, 59);
   try {
-    for (const name of ['Computer', 'A friend', 'Computer']) await frame.getByRole('radio', { name, exact: true }).locator('..').click({ timeout: 3000 * STEP });
+    for (const name of ['Bot', 'A friend', 'Bot']) await frame.getByRole('radio', { name, exact: true }).locator('..').click({ timeout: 3000 * STEP });
     for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).check({ timeout: 3000 * STEP });
     await frame.locator('#setup-level').fill('2', { timeout: 3000 * STEP });
     expect(await frame.locator('#setup-body').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
@@ -555,7 +555,7 @@ it('keeps page-title words whole, the seat title short and the title at body siz
     expect(await title()).toMatchObject({ text: 'Pick a name and a picture', cut: [], belowBody: false });
     await frame.locator('#page-back').click(); await frame.locator('[data-screen="settings"]:not([hidden])').waitFor();
     await frame.locator('#page-back').click();
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click({ timeout: 3000 * STEP });
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click({ timeout: 3000 * STEP });
     await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).locator('..').click({ timeout: 3000 * STEP });
      await frame.locator('#setup-start').click({ timeout: 3000 * STEP }); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
      // Layout B hides this title in portrait. Keep the 197 px width and check it in landscape, where it shows.
@@ -597,7 +597,7 @@ it('keeps a usable board, seat and move at 200% zoom (197 CSS px, insets 51/59)'
   for (const features of [['Fairy pieces'], ['Fairy pieces', 'Cards', 'King powers']]) {
     const { page, frame } = await hostPage(197, 426, 51, 59), all = features.includes('Cards');
     try {
-      await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+      await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
       await frame.locator('#setup-sorting').getByRole('radio', {name:'Manual',exact:true}).locator('..').click();
       for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).setChecked(features.includes(name));
       await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
@@ -653,7 +653,7 @@ it('keeps a usable board, seat and move at 200% zoom (197 CSS px, insets 51/59)'
         await page.evaluate(() => (window as any).releaseHeld());
         await frame.locator('#status').filter({ hasText: 'Your move' }).waitFor();
         await frame.locator('#board[data-animating="false"]').waitFor();
-        expect(await screen.evaluate(e => e.scrollTop), 'The computer reply keeps the screen scroll').toBe(scroll);
+        expect(await screen.evaluate(e => e.scrollTop), 'The bot reply keeps the screen scroll').toBe(scroll);
       }
       for (const id of ['undo','end-turn','board-menu']) expect(await reachable(frame, id), id).toBe(true);
     } finally { await page.close(); }
@@ -664,7 +664,7 @@ it('keeps a usable board, seat and move at 200% zoom (197 CSS px, insets 51/59)'
 it('keeps the board screen unscrolled without cards where the rows fit under 320 px (314 × 681, insets 82/94)', async () => {
   const { page, frame } = await hostPage(314, 681, 82, 94);
   try {
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-sorting').getByRole('radio', {name:'Manual',exact:true}).locator('..').click();
       for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).setChecked(name === 'Fairy pieces');
     await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
@@ -693,7 +693,7 @@ it.each([[320, 568, 63, 84, true, 214, 109], [393, 852, 102, 118, true, 382, 300
     await page.locator('iframe').evaluate(e => { e.style.setProperty('height', '100dvh', 'important'); });
     await hall(page);
     await page.evaluate(async ({ touch, ...safe }) => { await (window as any).harnessSetContext({ displayMode: 'fullscreen', safeAreaInsets: safe, ...(touch ? { deviceCapabilities: { touch: true } } : {}) }); }, { top, bottom, left: 0, right: 0, touch });
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     // Cards and King powers stay on from the zoom test above; the test sets them, so its widths do not depend on the order.
     for (const name of ['Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).check();
     if (await frame.locator('#fairy-body').isHidden()) await frame.locator('#fairy-heading').click();
@@ -721,7 +721,7 @@ it.each([[320, 568, 63, 84, true, 214, 109], [393, 852, 102, 118, true, 382, 300
 it.each([[426, 59], [800, 0]])('keeps Back clear and end actions reachable at 197 by %i', async (height, bottom) => {
   const { page, frame } = await hostPage(197, height, 51, bottom);
   try {
-    await frame.getByRole('radio', { name: 'Computer', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-colour').fill('0');
     await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).check();
     await frame.locator('#setup-sorting').getByRole('radio', {name:'Random',exact:true}).locator('..').click();

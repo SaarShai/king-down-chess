@@ -57,7 +57,7 @@ interface Model { title: string; primary: string[]; secondary: string[] }
 const model = ({ ended, length, canFinish }: { ended: unknown; length: number; canFinish: boolean }) => ({
   ended, thinking: false, arrangement: undefined, choice: [], playingAction: null, notice: '', selected: null, inspected: null, shown: null, form: 'tall', onlineActive: false, last: 'Your Rook moves from a3 to a8.',
   draft: { length, canFinish, position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
-  checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks the computer’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
+  checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks the bot’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
   line: (_: string, words: string) => words, text: { win: 'You win', loss: 'You lose', finish: 'End turn', ready: 'Your turn.' },
 });
 
@@ -97,7 +97,7 @@ it('a hidden page shows the card at once; a taken king keeps its own moment with
   expect(taken.card()).toBe(true);
 });
 
-it('the 3 s hard end starts when the computer mates, not when its playback ends', async () => {
+it('the 3 s hard end starts when the bot mates, not when its playback ends', async () => {
   const { scope, card, listeners } = screen({ start: false });
   void (scope.reply as () => Promise<void>)();
   await vi.advanceTimersByTimeAsync(2999);

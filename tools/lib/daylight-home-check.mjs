@@ -35,7 +35,7 @@ export async function checkDaylightSetup(browser, origin) {
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await setup.locator('input[type="checkbox"]').count(), 0);
-    const level = setup.getByRole('radiogroup', { name: 'Computer level' });
+    const level = setup.getByRole('radiogroup', { name: 'Bot level' });
     await level.getByRole('radio', { checked: true }).press('End');
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');

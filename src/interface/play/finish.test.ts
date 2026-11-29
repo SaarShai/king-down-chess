@@ -78,7 +78,7 @@ it('V5: a refused Pawn tap also uses the active Darkness capture rule', () => {
   expect(refusalForTap(new DraftTurn(game), parseSq('a2'), parseSq('h3'))).toContain('capture straight ahead');
 });
 
-it.each(Object.values(KINGS).flat())('the computer preview keeps the limit of %s', power => {
+it.each(Object.values(KINGS).flat())('the bot preview keeps the limit of %s', power => {
   expect(opponentLines[power]).toMatch(power === 'Flight' ? /empty square in its half.*no king/ : resourceLimit[power]);
   expect(opponentLines[power]).not.toMatch(/\b(your|you)\b/i);
 });
@@ -100,15 +100,15 @@ it.each([0, 1] as const)('King help and its legal example use the power on side 
 
 it('reads the winning side and the result cause from the final game state', () => {
   expect(resultText('checkmate', false, 1)).toEqual({ title: 'You win', cause: 'Checkmate.' });
-  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'The computer wins', cause: 'Checkmate.' });
-  expect(resultText('playing', true, 0)).toEqual({ title: 'The computer wins', cause: 'You resign.' });
+  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'The bot wins', cause: 'Checkmate.' });
+  expect(resultText('playing', true, 0)).toEqual({ title: 'The bot wins', cause: 'You resign.' });
   expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Insufficient material.' });
 });
 
 it('the result sheet names both players, the next side and three numbers from the saved facts', () => {
   expect(resultSheet({ moves: 7, captures: 1, playedMs: 179_999 }, 0, 'Friendly')).toEqual({
-    players: 'You · Light / Computer · Friendly', next: 'Play Dark',
+    players: 'You · Light / Bot · Friendly', next: 'Play Dark',
     facts: [['7', 'Moves'], ['1', 'Captures'], ['2', 'Minutes']],
   });
-  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Dark / Computer · Fierce', next: 'Play Light' });
+  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Dark / Bot · Fierce', next: 'Play Light' });
 });

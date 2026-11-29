@@ -36,7 +36,7 @@ export function savedPreview(draft: DraftTurn, player: Color): SavedPreview {
   const state: PreviewState = draft.length ? 'draft' : game.pos.turn === player ? 'mine' : 'computer';
   return { position: draft.position, player, turn: moveNumber(game.pos), state, last };
 }
-export const stateText: Record<PreviewState, string> = { mine: 'Your move', draft: 'Your turn · Not final', computer: 'Computer to move' };
+export const stateText: Record<PreviewState, string> = { mine: 'Your move', draft: 'Your turn · Not final', computer: 'Bot to move' };
 /** The last action as the game screen says it. `cards`: the side of the action plays cards. */
 export const lastSentence = (preview: SavedPreview, cards: (side: Color) => boolean): string => {
   const last = preview.last; if (!last) return '';

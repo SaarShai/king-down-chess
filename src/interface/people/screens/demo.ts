@@ -60,7 +60,7 @@ const host: PersonHost & LandingHost = {
   checkName: handle => call(`checkName:${handle}`, () => !taken.has(handle), 100),
   saveName: name => call(`saveName:${name.handle}`, () => { me = { handle: name.handle, icon: name.icon }; }),
   changeName: () => toast('The name editor (S4) opens here. It is not in this stage.'),
-  playComputer: () => { calls.push('playComputer'); toast('Play the computer opens here.'); },
+  playComputer: () => { calls.push('playComputer'); toast('Play the bot opens here.'); },
   recent: () => call('recent', () => recent, 100),
   known: () => call('known', () => players.slice(0, 3), 100),
   find: text => call(`find:${text}`, () => { const found = players.filter(p => p.handle.startsWith(text)); if (!found.length) throw new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound); return found; }, 100),

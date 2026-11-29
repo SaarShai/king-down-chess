@@ -31,7 +31,7 @@ it('makes the motion curves from the lab formulas at strength Exaggerated', asyn
   vi.unstubAllGlobals();
 });
 
-it('keeps a freeze that the computer\'s card ends on the board until the card ends, so it thaws once', async () => {
+it('keeps a freeze that the bot\'s card ends on the board until the card ends, so it thaws once', async () => {
   const { Game } = await import('../../game');
   const { POWERS_BALANCED } = await import('../../rules/rules');
   const { parseSq } = await import('../../rules/engine');

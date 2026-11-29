@@ -36,7 +36,7 @@ it('shows finished details and adds the second page with the unchanged cursor', 
     expect(await page.evaluate(() => (window as any).harnessCalls.findLast((c: any) => c.name === 'kingdown_profile').arguments)).toEqual({ before: first._meta.next_before });
     const ids = await frame.locator('#profile-history li').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.gameId));
     expect(new Set(ids).size).toBe(23);
-    expect(await frame.locator('#profile-history b').allTextContents()).toEqual(expect.arrayContaining(['Computer · Club', 'Deleted player', 'A player', 'Computer']));
+    expect(await frame.locator('#profile-history b').allTextContents()).toEqual(expect.arrayContaining(['Bot · Club', 'Deleted player', 'A player', 'Bot']));
   } finally { await page.close(); }
 });
 afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
@@ -186,7 +186,7 @@ it('puts open games first with your turn first and resumes the tapped game', asy
     const live = frame.locator('#profile-open button').first(), waiting = frame.locator('#profile-open button').last();
     expect(await live.locator('.when .turn-mark').textContent()).toBe('Turn');
     expect(await waiting.locator('.when .open-mark').textContent()).toBe('Open');
-    expect(await live.locator('b').last().textContent()).toBe('Computer · Club');
+    expect(await live.locator('b').last().textContent()).toBe('Bot · Club');
     expect(await live.locator('small').first().textContent()).toBe('Move 1');
     expect(await waiting.locator('b').last().textContent()).toBe('Open game');
     expect(await waiting.locator('small').first().textContent()).toBe('Waiting for a friend');

@@ -6,7 +6,7 @@ import type { InboxEntry } from '../match/protocol';
 import { nextGame } from './next-game';
 const entry = (game_id: string, computer = false, fields: Partial<InboxEntry> = {}) => ({ game_id, rating_policy: 'casual', status: 'playing', action: 'ready', opponent: { computer }, ...fields }) as InboxEntry;
 
-it('prefers the first ready person to a computer and keeps inbox order within each group', () => {
+it('prefers the first ready person to a bot and keeps inbox order within each group', () => {
   const computer = entry('computer', true), person = entry('person'), later = entry('later');
   expect(nextGame([computer, person, later])).toBe(person);
   expect(nextGame([computer, person, later], 'person')).toBe(later);
@@ -70,5 +70,5 @@ it('marks an old computer game as Legacy without calling it rated', async () => 
 
 it.each([['beginner','Casual'],['casual','Clever'],['club','Club'],['strong','Strong']] as const)('names an old computer game at level %s', async (level, label) => {
   const { gameTitle } = await import('./games-list');
-  expect(gameTitle(entry('computer', true, { level }))).toBe(`Computer · ${label}`);
+  expect(gameTitle(entry('computer', true, { level }))).toBe(`Bot · ${label}`);
 });

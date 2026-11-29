@@ -71,7 +71,7 @@ export const headlineOf = (s: Pick<ResultShareSummary, 'outcome'>): string => s.
 /** One sentence: how the game ended, from the view of the person who shares. No moves, so no spoiler. */
 export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 'turns' | 'opponent'>): string {
   const turns = turnsWord(Math.max(1, Math.round(s.turns)));
-  const them = s.opponent === 'person' ? 'My opponent' : 'The computer';
+  const them = s.opponent === 'person' ? 'My opponent' : 'The bot';
   if (s.outcome === 'draw') return `Draw ${s.ending === 'checkmate' || s.ending === 'resign' ? '' : DRAW_REASON[s.ending] + ' '}after ${turns}.`;
   if (s.ending === 'resign') return s.outcome === 'win' ? `I won in ${turns}. ${them} resigned.` : `I resigned after ${turns}.`;
   return s.outcome === 'win' ? `I won by checkmate in ${turns}.` : `I lost by checkmate in ${turns}.`;

@@ -23,7 +23,7 @@ try {
     const { page, context } = await open();
     assert.equal(await page.locator('#home-head').isVisible(), true, 'Home shows for a save');
     assert.equal(await page.locator('#home-progress').innerText(), 'Move 2');
-    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Computer · Club');
+    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot · Club');
     assert.equal(await page.locator('#home-main .label').innerText(), 'Continue');
     assert.equal(await page.locator('#last-move').innerText(), 'Black pawn e7 to e5.');
     assert.deepEqual(await lanMoves(page), SAVE.moves);
@@ -61,11 +61,11 @@ try {
   {
     const { page, context } = await open({ ...SAVE, moves: ['e2-e4'], skill: 'beginner' }, '?think=50');
     await page.waitForTimeout(1500);
-    assert.deepEqual(await lanMoves(page), ['e2-e4'], 'the computer waits on Home');
+    assert.deepEqual(await lanMoves(page), ['e2-e4'], 'the bot waits on Home');
     await arriveContinue(page).click();
     await waitForUi(page, ui => ui.lan.length === 2, null, { timeout: 15000 });
     await context.close();
-    console.log('ok home: the computer waits for Continue, then moves');
+    console.log('ok home: the bot waits for Continue, then moves');
   }
   {
     for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {

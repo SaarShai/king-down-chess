@@ -202,7 +202,7 @@ it.each([
   } finally { await page.close(); }
 });
 
-it('names the card owner, feature icons and the computer once', async () => {
+it('names the card owner, feature icons and the bot once', async () => {
   const page = await open(view('7k/8/8/8/8/8/P7/K7 w - - 0 1', { hands: [['Freeze'], ['Freeze']] }, { level: 'beginner' })), frame = page.frameLocator('iframe');
   try {
     expect.soft(await frame.locator('#card-w-0').getAttribute('aria-label')).toBe('Your Freeze');
@@ -427,7 +427,7 @@ it('names the power coin owner when both kings have the same power', async () =>
   try {
     expect.soft(await frame.locator('#power-w').getAttribute('aria-label')).toMatch(/^Your Freeze, /);
     expect.soft(await frame.locator('#power-b').getAttribute('aria-label')).toMatch(/^Opponent's Freeze, /);
-    expect.soft((await frame.locator('#strip-them').innerText()).match(/Computer/g)).toHaveLength(1);
+    expect.soft((await frame.locator('#strip-them').innerText()).match(/\bBot\b/g)).toHaveLength(1);
     const names = await frame.locator('html').evaluate('(async () => { const { features } = await import("/src/account-game/features.ts"); return [...features({ fairy: true, arrangement: true, cards: true, kingPowers: true }).children].map(e => [e.getAttribute("role"), e.getAttribute("aria-label")]); })()');
     expect.soft(names).toEqual(['Fairy pieces', 'First rank sorting: Player', 'Cards', 'King powers'].map(name => ['img', name]));
   } finally { await page.close(); }

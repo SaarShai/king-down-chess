@@ -158,7 +158,7 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Computer' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await noDialog(page);
       await home(page).locator('.home-guide-btn').click();
@@ -290,7 +290,7 @@ for (const channel of ['webkit', 'chromium']) {
       await page.evaluate(save => localStorage.setItem('kingdown.save', save), previous);
       await button(page.locator('.play-result'), 'New game').click();
       await oneDialog(page, setup);
-      const level = setup.getByRole('radiogroup', { name: 'Computer level' });
+      const level = setup.getByRole('radiogroup', { name: 'Bot level' });
       await level.getByRole('radio', { checked: true }).press('End');
       await button(setup, 'Start game').click();
       await page.waitForFunction(() => {
@@ -302,7 +302,7 @@ for (const channel of ['webkit', 'chromium']) {
     }, { reducedMotion: 'reduce' });
 
     // A game end closes Menu and the Resign confirm, whose actions are stale (polish item 8).
-    for (const open of ['Menu', 'Resign']) await run(`the computer's checkmate closes ${open}`, async page => {
+    for (const open of ['Menu', 'Resign']) await run(`the bot's checkmate closes ${open}`, async page => {
       await page.addInitScript(save => localStorage.setItem('kingdown.save', save), mateSave);
       // The computer cannot reply before its search code loads: hold that file until the dialog is open.
       let release, asked = 0; const held = new Promise(resolve => { release = resolve; });
@@ -319,12 +319,12 @@ for (const channel of ['webkit', 'chromium']) {
         await button(menu(page), 'Resign').click();
         await oneDialog(page, page.getByRole('dialog', { name: 'Resign this game?' }));
       }
-      assert.equal(await page.locator('.play-result').count(), 0, `${open} opens before the computer replies`);
+      assert.equal(await page.locator('.play-result').count(), 0, `${open} opens before the bot replies`);
       assert.ok(asked, 'the check holds the search code');
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('The computer wins').waitFor();
+      await page.locator('.play-result').getByText('The bot wins').waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
     });
 

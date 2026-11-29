@@ -258,14 +258,14 @@ try {
     await page.context().close();
   }
   assert.deepEqual(labels.map(({ board, home }) => [board, home]), [
-    ['Casual', 'vs Computer · Casual'], ['Clever', 'vs Computer · Clever'],
+    ['Casual', 'vs Bot · Casual'], ['Clever', 'vs Bot · Clever'],
   ], 'the board and Home use the selected level names');
   ok('Casual and Clever: Start keeps each engine level; the board and Home show the selected name');
   {
     const page = await open({ save: { back: 'RNBQKBNR', fen: '', moves: [], white: 'human', black: 'ai', skill: 'strong', sound: false } });
     assert.equal(await page.locator('#strip-them small').innerText(), 'Strong', 'an old game keeps its Strong board name');
     await page.evaluate(() => window.home.open());
-    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Computer · Strong', 'an old game keeps its Strong Home name');
+    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot · Strong', 'an old game keeps its Strong Home name');
     assert.equal((await saved(page)).skill, 'strong', 'the old game keeps its engine level');
     await page.context().close();
     ok('an old Strong game keeps its board name, Home name and engine level');
@@ -287,7 +287,7 @@ try {
   assert.equal(await page.locator('#modes input[type="radio"]').count(), 2, "two modes: pass-and-play is parked");
   assert.equal(await page.getByRole('radio', { name: 'No powers', exact: true }).isChecked(), true);
   await shot(page, 'desktop-computer.jpg', jpeg);
-  ok('defaults: Computer, Club, you play White, Random King Down army, no picker');
+  ok('defaults: Bot, Club, you play White, Random King Down army, no picker');
 
   // Kings' powers: each side's six emblems in the KINGS order, Spirit and Shadow chosen, first powers.
   await page.click('label:has(#mode-powers)');
@@ -367,7 +367,7 @@ try {
   assert.match(s.back, /^[A-Z]{8}$/);
   assert.equal(await powersHidden(page), true, 'no power bar');
   await kingsDrawn(page, ['spirit', 'shadow']);
-  ok('Computer: White against the Club computer, kings without powers, drawn as Spirit and Shadow');
+  ok('Bot: White against the Club computer, kings without powers, drawn as Spirit and Shadow');
 
   // As Black against the beginner: the computer opens and the board turns round.
   await startGame(page, { mode: 'computer', level: 'beginner', side: 'black', army: 'classic' });
@@ -378,7 +378,7 @@ try {
   await page.locator('#resign[aria-disabled="false"]').waitFor({ state: 'attached' });
   const [a1, a8] = await page.evaluate(() => [window.view.screenOf(0), window.view.screenOf(56)]);
   assert.ok(a8.y > a1.y, 'Black at the bottom');
-  ok('Computer as Black: the beginner computer moves first, the board turns round');
+  ok('Bot as Black: the beginner computer moves first, the board turns round');
 
   // 3. Kings' powers: the default kings play their first powers against the computer.
   await startGame(page, { mode: 'powers', side: 'white', level: 'club', army: 'classic' });
@@ -417,12 +417,12 @@ try {
     const parked = await open({ setup: JSON.stringify(remembered) });
     await pressMenu(parked, 'New game');
     // Pass-and-play is parked too: the remembered Mode `two` opens as a game against the computer.
-    assert.equal(await checked(parked, 'mode'), 'computer', `${army}: a parked Mode two opens against the computer`);
+    assert.equal(await checked(parked, 'mode'), 'computer', `${army}: a parked Mode two opens against the bot`);
     assert.equal(await checked(parked, 'army'), 'random', `${army}: a parked army opens as Random`);
     assert.deepEqual(await parked.$$eval('#new-game input[name="army"]', inputs => inputs.map(i => i.value)), ['random', 'classic'], 'Army offers Random and Chess only');
     assert.equal(await parked.locator('#design, #other-armies, #army').count(), 0, 'no Bring a design and no More armies');
     await startGame(parked);
-    assert.deepEqual([(await saved(parked)).moves, (await saved(parked)).white, (await saved(parked)).black], [[], 'human', 'ai'], `${army}: Start plays a new game against the computer`);
+    assert.deepEqual([(await saved(parked)).moves, (await saved(parked)).white, (await saved(parked)).black], [[], 'human', 'ai'], `${army}: Start plays a new game against the bot`);
     assertNoErrors(parked);
     await parked.context().close();
   }

@@ -97,7 +97,7 @@ it('keeps the code step for 1 hour in the old form\'s record, so a reload on eit
   expect(storage.getItem(EMAIL_STEP_KEY)).toBeNull();
 });
 
-it('opens the share list only on a touch device that has one, and copies the link on a computer', () => {
+it('opens the share list only on a touch device that has one, and copies the link on a bot', () => {
   const share = async () => {};
   expect(shareWay({ share, coarse: true })).toBe('share');
   expect(shareWay({ share, coarse: false })).toBe('copy');

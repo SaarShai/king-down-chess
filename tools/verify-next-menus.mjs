@@ -519,10 +519,11 @@ const cases = {
     await shot(page, 'panel-closed');
   },
   async friend_side(page, context, check) {
-    // Play a friend: sides are random, so the seats name no side with Powers and Cards off.
+    // A friend game (New game, then Friend): sides are random, so the seats name no side with Powers and Cards off.
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    await page.getByRole('button', { name: text.friend, exact: true }).click();
+    await page.locator('.play-home .home-summary').click();
     const setup = page.locator('dialog.new-game-panel[open]');
+    await setup.getByRole('radio', { name: 'Friend', exact: true }).click();
     for (const name of ['Powers', text.cards]) {
       const toggle = setup.getByRole('switch', { name, exact: true });
       if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click();
@@ -826,10 +827,10 @@ const cases = {
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'The computer wins', 'Checkmate.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'The bot wins', 'Checkmate.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Insufficient material.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'The computer wins', 'You resign.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'The computer wins', 'You resign.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'The bot wins', 'You resign.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'The bot wins', 'You resign.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {

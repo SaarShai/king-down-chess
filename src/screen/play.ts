@@ -563,13 +563,13 @@ export function connectPlay(view: BoardView, c: {
     if (saveBlocked) return refuse(recoveryNotice, sq);
     if (home?.visible) home.resume();
     clearCoinRead();
-    if (busy) { if (thinking) refuse('The computer is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
+    if (busy) { if (thinking) refuse('The bot is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
     if (viewing != null) { refuse('', sq); return; }
     if (ended()) return refuse(lesson != null ? '' : 'The game is over. Start a new game.', sq);
     if (lesson == null && currentTurn().waits) return readWaiting(sq);
     if (!myTurn()) {
       return refuse(lessonDone ? 'Lesson done. Select Return to game.'
-        : sides[game.pos.turn] === 'ai' ? "It is the computer's move." : '', sq);
+        : sides[game.pos.turn] === 'ai' ? "It is the bot's move." : '', sq);
     }
     hintSquares = [];
     notice = '';
