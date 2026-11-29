@@ -160,6 +160,12 @@ export class SpriteTextureCache {
     }
   }
 
+  /** Free each frame's GPU copy on the renderer that goes away; the decoded images stay, and the next renderer uploads them again. */
+  releaseGpu(): void {
+    for (const e of this.entries.values()) e.texture.dispose();
+    this.renderer = null;
+  }
+
   clear(): void {
     this.generation++;
     for (const e of this.entries.values()) e.texture.dispose();

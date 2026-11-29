@@ -157,7 +157,7 @@ type Card = InstanceType<typeof AnimatedPaperPiece>;
 /** The stand-in scene's surface the tests read (see the PaperBoardScene mock). */
 interface Fake {
   readonly boardGroup: THREE.Group; readonly flipped: boolean; readonly reducedMotion: boolean; readonly disposed: boolean;
-  readonly pieces: Set<Card>; readonly ticks: Set<unknown>; readonly canvas: ReturnType<typeof stubCanvas>;
+  readonly pieces: Set<Card>; readonly ticks: Set<unknown>; readonly canvas: ReturnType<typeof stubCanvas>; readonly renderer: THREE.WebGLRenderer;
   readonly opts: { onContextLost?: () => void; onContextRestored?: () => void };
   tick(dt?: number): boolean;
 }
@@ -386,6 +386,37 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     expect(err).toHaveBeenCalledWith('webgl-context-lost');
     board.dispose();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a hidden page holds the lost-context report until the page shows again', () => {
+    const { board, scene, onArtError: err } = mount(vi.fn());
+    try {
+      page.hidden = true; page.fire('visibilitychange');
+      scene.opts.onContextLost!();
+      vi.advanceTimersByTime(10000);
+      expect(err).not.toHaveBeenCalled();                          // a phone restores the context when the page comes back
+      page.hidden = false; page.fire('visibilitychange');
+      vi.advanceTimersByTime(2999);
+      expect(err).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(err).toHaveBeenCalledExactlyOnceWith('webgl-context-lost');
+    } finally { page.hidden = false; board.dispose(); }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('dispose frees the shared frames on its own renderer once and keeps them decoded; an older board leaves a newer board alone', async () => {
+    const cache = sharedSpriteCache();
+    const older = mount(), newer = mount();
+    newer.board.setPosition(positionAfter(0), rules);
+    await settle(newer.scene, 120);
+    const textures = cache.keys().map(k => cache.get(k)!.texture);
+    expect(textures.length).toBeGreaterThan(0);
+    let freed = 0;
+    for (const t of textures) t.addEventListener('dispose', () => freed++);
+    older.board.dispose();
+    expect([freed, cache.renderer]).toEqual([0, newer.scene.renderer]);
+    newer.board.dispose();
+    expect([freed, cache.renderer, cache.size]).toEqual([textures.length, null, textures.length]);
   });
 
   it('dispose is idempotent and every later call is a safe no-op', async () => {

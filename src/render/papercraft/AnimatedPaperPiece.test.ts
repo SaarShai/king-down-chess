@@ -123,6 +123,21 @@ describe('SpriteTextureCache', () => {
     expect(e.texture.colorSpace).toBe(THREE.SRGBColorSpace);
   });
 
+  it('releaseGpu() frees each GPU copy once and keeps the decoded frames for the next renderer', async () => {
+    const renderer = { initTexture: vi.fn() } as unknown as THREE.WebGLRenderer;
+    const c = new SpriteTextureCache({ renderer, load: async () => img() });
+    const a = await c.load('a'), b = await c.load('b');
+    c.pin('a');
+    const spies = [vi.spyOn(a.texture, 'dispose'), vi.spyOn(b.texture, 'dispose')];
+    const bytes = c.bytes;
+    c.releaseGpu();
+    for (const s of spies) expect(s).toHaveBeenCalledOnce();
+    expect([c.renderer, c.size, c.bytes, c.keys()]).toEqual([null, 2, bytes, ['a', 'b']]);
+    expect(c.get('a')!.texture).toBe(a.texture);              // the same texture: three uploads it again on its next use
+    expect(await c.load('b')).toBe(b);                         // a hit, not a new fetch
+    expect(c.stats.loads).toBe(2);
+  });
+
   it('clear() disposes everything and drops loads in flight', async () => {
     let release!: () => void;
     const c = new SpriteTextureCache({ load: (u) => (u === 'slow' ? new Promise((r) => { release = () => r(img()); }) : Promise.resolve(img())) });

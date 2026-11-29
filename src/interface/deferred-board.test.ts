@@ -46,6 +46,43 @@ describe('deferBoard', () => {
     expect(log).toContain('paper.dispose');
   });
 
+  it('a loaded board that loses its renderer for good gives way to the painted board with the same state', async () => {
+    const log: string[] = [];
+    let lost!: (error: unknown) => void;
+    const painted = fake(log, 'painted');
+    const board = deferBoard(async l => { lost = l; return fake(log, 'paper'); }, () => painted);
+    board.flip(true); board.setPosition(startPosition(), new GameRules());
+    await board.ready();
+    board.select(12, [28]); board.pause();
+    expect(board.engine).toBe('papercraft');
+    log.length = 0;
+    lost(new Error('The WebGL context stays lost.'));
+    expect(board.engine).toBe('painted');
+    expect(log).toEqual(['paper.dispose', 'painted.flip:true', 'painted.setPosition:"pos"', 'painted.select:12', 'painted.pause']);
+    lost(new Error('again'));                                   // a second report is a no-op
+    expect(log.filter(x => x === 'paper.dispose')).toHaveLength(1);
+    await board.play({ from: 12, to: 28, captures: [] });
+    expect(painted.play).toHaveBeenCalledOnce();
+    board.skip();
+    expect(log.at(-1)).toBe('painted.skip');
+  });
+
+  it('a loss report before the first frame or after dispose does nothing', async () => {
+    const log: string[] = [];
+    let lost!: (error: unknown) => void;
+    let release!: (b: Board) => void;
+    const fallback = vi.fn(() => fake(log, 'painted'));
+    const board = deferBoard(l => { lost = l; return new Promise<Board>(r => { release = r; }); }, fallback);
+    lost(new Error('early'));
+    expect(fallback).not.toHaveBeenCalled();
+    release(fake(log, 'paper'));
+    await board.ready();
+    board.dispose();
+    lost(new Error('late'));
+    expect(fallback).not.toHaveBeenCalled();
+    expect(log).toEqual(['paper.dispose']);
+  });
+
   it('waits for the board before it plays', async () => {
     const log: string[] = [], paper = fake(log, 'paper');
     const board = deferBoard(async () => paper, () => fake(log, 'painted'));

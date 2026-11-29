@@ -418,7 +418,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.post?.dispose();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
-    if (this.ownsCanvas) this.canvas.remove();
+    // dispose() keeps the GL context (and the shared sprite frames on it) until a GC: free it now, before the next board
+    if (this.ownsCanvas) { this.renderer.forceContextLoss(); this.canvas.remove(); }
   }
 
   // ----- the loop --------------------------------------------------------------------------------------------------

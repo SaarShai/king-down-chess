@@ -53,12 +53,15 @@ const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 
 /** Mount one board. The callback receives a1=0 through h8=63. With liveInput, a board tap can end playback. */
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
-/** `engine: 'papercraft'` (the default board style): the paper board loads as a lazy chunk; without WebGL2 the painted board draws and `onEngineFallback` runs. */
+/** `engine: 'papercraft'` (the default board style): the paper board loads as a lazy chunk; without WebGL2 the painted board draws and `onEngineFallback` runs.
+ *  A WebGL context that stays lost goes to `onArtError` ('webgl-context-lost') when the host gives one; else the painted board takes over in the same way. */
 export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft'; onEngineFallback?: (error: unknown) => void }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   if (options.engine !== 'papercraft') return mountPaintedBoard(element, onSquare, options);
   return deferBoard(
-    () => import('../render/papercraft/PapercraftView').then(m => m.mountPapercraftBoard(element, onSquare, options)),
+    lost => import('../render/papercraft/PapercraftView').then(m => m.mountPapercraftBoard(element, onSquare, {
+      ...options, onArtError: options.onArtError ?? (url => { if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.')); }),
+    })),
     error => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return mountPaintedBoard(element, onSquare, options); },
   );
 }

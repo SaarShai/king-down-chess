@@ -195,7 +195,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
-    onContextLost: () => { contextLost = true; finish(); lostTimer = setTimeout(() => options.onArtError?.('webgl-context-lost'), 3000); },
+    onContextLost: () => { contextLost = true; finish(); reportLost(); },
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
   element.dataset.engine = 'papercraft';
@@ -758,7 +758,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     vfx.clear();
     if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
   }
-  const hideMovement = () => { if (page.hidden) { stopCues(); finish(); } };
+  /** A context that stays lost for 3 s on a visible page goes to the host. A hidden page waits: a phone restores the context when the page comes back. */
+  function reportLost() {
+    clearTimeout(lostTimer);
+    if (contextLost && !disposed && !page.hidden) lostTimer = setTimeout(() => { if (contextLost && !disposed) options.onArtError?.('webgl-context-lost'); }, 3000);
+  }
+  const hideMovement = () => { if (page.hidden) { stopCues(); finish(); } reportLost(); };
   page.addEventListener('visibilitychange', hideMovement);
 
   const board: Board = {
@@ -881,8 +886,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       picker.dispose(); marks.dispose(); states.dispose(); vfx.dispose();
       for (const p of dying) p.dispose();
       dying.clear(); cards.clear();
+      // a newer board that shares the cache keeps its GPU frames; else free them before the context goes
+      if (cache.renderer === scene.renderer) cache.releaseGpu();
       scene.dispose(); runtime.dispose();
-      if (cache.renderer === scene.renderer) cache.renderer = null;
       delete element.dataset.engine;
       element.replaceChildren();
       if ((globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard === debug) delete (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard;
