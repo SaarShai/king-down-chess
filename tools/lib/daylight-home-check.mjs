@@ -91,7 +91,7 @@ export async function checkDaylightSave(browser, origin) {
     await page.addInitScript(save => { localStorage.setItem('kingdown.solo-launch-seen', '1'); if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save); }, save);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.goto(origin + '/next.html');
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    await page.locator('.home-resume').waitFor();
     await newGame(page).click();
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).click();
@@ -103,7 +103,7 @@ export async function checkDaylightSave(browser, origin) {
     await page.goBack();
     await setup.locator('.setup-overlay').waitFor({ state: 'hidden' });
     await page.goBack();
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    await page.locator('.home-resume').waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), save);
     await newGame(page).click();
     await setup.getByRole('button', { name: 'Start game', exact: true }).click();

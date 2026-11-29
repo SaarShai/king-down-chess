@@ -59,12 +59,17 @@ try {
   {
     // An old-page save at Strong with the computer to move: Continue, no Versus, the reply writes Fierce and keeps the stored settings.
     const { page, context, driver } = await open({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4'], white: 'human', black: 'ai', coords: false, link: null, daily: null, resigned: null, skill: 'strong', sound: true, pace: 'fast' });
-    assert.equal(await button(page, text.resume).count(), 1, 'the saved game has one Continue button');
+    // The preview card is the one Continue control: a button with a name, and no separate Continue button.
     const card = page.locator('.home-start .home-card');
+    assert.equal(await page.locator('.home-resume').count(), 1, 'the saved game has one Continue card');
+    assert.deepEqual(await card.evaluate(n => [n.tagName, n.type, n.dataset.saved]), ['BUTTON', 'button', 'computer'], 'the card is a button of the saved game');
+    assert.match(await card.getAttribute('aria-label'), new RegExp(`^${text.resume}: ${text.computer} · `), 'the card names the action and the opponent');
+    assert.equal(await button(page, text.resume).count(), 0, 'no separate Continue button');
     assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), [text.computer, text.club]);
     assert.equal(await card.locator('.home-state strong').innerText(), stateText.computer);
     const mini = card.locator('.mini-board');
     assert.equal(await mini.locator('.mini-cell').count(), 64);
+    assert.equal(await mini.locator('img[src*="/ui/pieces/"]').count(), 0, 'the home preview shows Symbols, not painted figures');
     assert.equal(await mini.locator('[data-square="12"] img').count(), 0, 'e2 is empty on the home preview');
     assert.equal(await mini.locator('[data-square="28"] img').count(), 1, 'e4 has a piece on the home preview');
     assert.equal(await mini.locator('[data-square="28"] img').getAttribute('data-code'), '1', 'the Light pawn is on e4');

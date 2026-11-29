@@ -719,7 +719,30 @@
   z-index: 1;
 }
 
-/* Tactile paper mini-board: warm papercraft tiles (#d2c9ad / #8a8980) + umber #736853 mat frame */
+/* The folio is the Continue button: it lifts under the pointer and presses down on a tap. */
+:root[data-skin='paper'] .home-resume {
+  transition: filter .15s, box-shadow .15s, translate .1s;
+}
+
+@media (hover: hover) {
+  :root[data-skin='paper'] .home-resume:hover {
+    filter: brightness(1.03);
+  }
+  :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-resume:hover {
+    background: rgb(163 125 53 / .08);
+  }
+}
+
+:root[data-skin='paper'] .home-resume:active {
+  translate: 0 1px;
+  box-shadow: var(--kds-lvl2-kraft-sm);
+}
+
+:root[data-skin='paper'] .home-state-line > .kd-icon {
+  color: var(--kd-ink-2, #5c4632);
+}
+
+/* Tactile paper mini-board: warm parchment tiles (#e4dbc4 / #9c8f78) + umber #736853 mat frame; crisp Symbols */
 :root[data-skin='paper'] .mini-board {
   padding: 4px;
   border: 2px solid var(--kd-anchor, #736853);
@@ -732,12 +755,12 @@
 }
 
 :root[data-skin='paper'] .mini-cell {
-  background: #d2c9ad;
+  background: #e4dbc4;
   box-shadow: inset 0 0 0 .5px rgb(var(--kd-shadow, 70 48 28) / .18);
 }
 
 :root[data-skin='paper'] .mini-cell.mini-dark {
-  background: #8a8980;
+  background: #9c8f78;
 }
 
 :root[data-skin='paper'] .mini-cell.mini-last {
@@ -746,14 +769,18 @@
 }
 
 :root[data-skin='paper'] .mini-glyph {
-  filter: drop-shadow(.5px 1px 0 rgb(var(--kd-shadow, 70 48 28) / .52));
+  filter: drop-shadow(.5px 1px 0 rgb(var(--kd-shadow, 70 48 28) / .55));
+}
+
+:root[data-skin='paper'] .mini-glyph-dark {
+  filter: drop-shadow(0 0 .6px rgb(251 246 234 / .8)) drop-shadow(.5px 1px 0 rgb(var(--kd-shadow, 70 48 28) / .55));
 }
 
 :root[data-skin='paper'] .home-seat {
   border-top-color: rgb(92 70 50 / .24);
 }
 
-:root[data-skin='paper'] .home-seat h2,
+:root[data-skin='paper'] .home-seat-name,
 :root[data-skin='paper'] .home-game-row > strong {
   color: var(--kd-ink, #33251a);
   text-transform: uppercase;
@@ -782,7 +809,6 @@
 }
 
 /* Flat brass primary CTA plates (NO pill radius!) */
-:root[data-skin='paper'] .home-start > .home-continue,
 :root[data-skin='paper'] .home-welcome .home-hero-new,
 :root[data-skin='paper'] .setup-foot > .kd-button,
 :root[data-skin='paper'] .setup-confirm .kd-button[data-kind='main'] {

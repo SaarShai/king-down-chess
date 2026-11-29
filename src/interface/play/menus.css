@@ -58,10 +58,12 @@ button.army-figure[aria-expanded='true'] { background: var(--selection-fill); bo
 .piece-card > .kd-button { inline-size: 100%; min-height: 44px; flex-direction: row-reverse; }
 /* The small board: 64 static cells in the person's view, 16 px or more each; the last action in the "Last" colour. */
 .mini-board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 132px; height: 132px; flex: none; border: 2px solid #74786a; box-shadow: 0 3px 8px #262e2c19; }
-.mini-cell { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; background: #eee3c9; }
-.mini-cell.mini-dark { background: #a7ad99; }
+.mini-cell { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; background: #ece3cc; }
+.mini-cell.mini-dark { background: #9c8f78; }
 .mini-cell.mini-last { background-image: linear-gradient(var(--last-move), var(--last-move)); }
-.mini-glyph { width: 88%; height: 88%; object-fit: contain; }
+/* Symbols at thumbnail size: a thin dark edge under a Light disc, a thin light edge around a Dark disc, on either square. */
+.mini-glyph { width: 90%; height: 90%; object-fit: contain; filter: drop-shadow(0 .5px .5px #1f1a1499); }
+.mini-glyph-dark { filter: drop-shadow(0 0 .6px #fff8e6cc) drop-shadow(0 .5px .5px #1f1a1480); }
 
 .kd-dialog { max-block-size: calc(100dvh - var(--space-8) - var(--safe-top) - var(--safe-bottom)); max-inline-size: calc(100% - var(--space-8) - var(--safe-left) - var(--safe-right)); }
 .kd-dialog p, .kd-dialog h2 { text-align: start; }
@@ -362,18 +364,24 @@ body > .kd-sr { inset: 0 auto auto 0; }
   box-shadow: var(--elevation-panel);
 }
 .home-card .mini-board { width: var(--preview); height: var(--preview); border-radius: var(--radius-chip); }
-.mini-painted .mini-glyph { width: 96%; height: 125%; align-self: end; object-position: center bottom; }
 .home-seat { width: 100%; min-width: 0; display: flex; align-items: center; gap: 9px; border-top: 1px solid var(--divider); padding-top: 8px; }
-.home-seat h2, .home-game-row > strong { font: 650 .875rem/1.2 var(--font-title); letter-spacing: .04em; overflow-wrap: anywhere; }
+.home-seat-name, .home-game-row > strong { font: 650 .875rem/1.2 var(--font-title); letter-spacing: .04em; overflow-wrap: anywhere; }
 /* A status of parts breaks only between the parts (home.ts `statusParts`); a part wider than its line wraps inside. */
 .text-part { display: inline-block; max-width: 100%; }
 .text-part > span { white-space: nowrap; }
 /* A game row name stays on one line and ends with "…" when it does not fit; the text and the title keep the full name. */
 .home-game-row > strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-game-copy, .home-state { display: grid; min-width: 0; gap: 3px; }
-.home-game-copy > span, .home-state > span, .home-game-row > span:not(.profile-portrait) { color: var(--text-muted); font-size: .875rem; }
+.home-game-copy > span, .home-state > span:not(.home-state-line), .home-game-row > span:not(.profile-portrait) { color: var(--text-muted); font-size: .875rem; }
 .home-state { margin-inline-start: auto; text-align: end; }
 .home-state strong { font-size: .9375rem; }
+/* The card with a game is the Continue button (home.ts): it keeps the card look and lifts a little under the pointer. */
+.home-resume { width: 100%; color: var(--text); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .15s, box-shadow .15s, translate .1s; }
+.home-resume:active { translate: 0 1px; }
+@media (hover: hover) { .home-resume:hover { background-color: var(--surface-muted); } }
+.home-resume:focus-visible { outline-offset: 3px; }
+.home-state-line > .kd-icon { display: inline-block; width: 14px; height: 14px; margin-inline-start: 4px; vertical-align: -2px; color: var(--text-muted); transition: translate .15s; }
+@media (hover: hover) { .home-resume:hover .home-state-line > .kd-icon { translate: 2px 0; } }
 .home-state [data-mine='true']::before, .home-game-row[data-mine='true'] > span:not(.profile-portrait)::before {
   content: '';
   display: inline-block;
@@ -422,7 +430,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .home-secondary-actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .home-start > .group-title { margin: 4px 0 -6px; }
 .home-welcome .home-intro { margin-top: 4px; font-size: .9375rem; color: var(--text-muted); }
-.home-start > .home-continue, .home-welcome .home-hero-new, .setup-foot > .kd-button, .setup-confirm .kd-button[data-kind='main'] {
+.home-welcome .home-hero-new, .setup-foot > .kd-button, .setup-confirm .kd-button[data-kind='main'] {
   inline-size: 100%;
   min-height: 54px;
   border-radius: var(--radius-round);
@@ -454,7 +462,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   }
 }
 @media (max-width: 599px) {
-  .play-home[data-state='saved'] { --preview: clamp(116px, 21dvh, 176px); }
+  .play-home[data-state='saved'] { --preview: clamp(120px, 23dvh, 196px); }
   .home-start:has(.home-game-list) .home-card:not(.home-welcome) { grid-template-columns: auto minmax(0, 1fr); }
   .home-start:has(.home-game-list) .home-seat { flex-wrap: wrap; border-top: 0; padding-top: 0; }
   .home-start:has(.home-game-list) .home-state { width: 100%; padding-top: 7px; margin: 0; border-top: 1px solid var(--divider); text-align: start; }
@@ -466,7 +474,6 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .home-card:not(.home-welcome) { grid-template-columns: auto minmax(0, 1fr); }
   .home-seat { flex-wrap: wrap; border-top: 0; padding-top: 0; }
   .home-state { width: 100%; padding-top: 5px; margin: 0; border-top: 1px solid var(--divider); text-align: start; }
-  .home-start > .home-continue { min-height: 46px; }
 }
 @media (min-width: 600px) and (max-aspect-ratio: 5/4) {
   .home-art {
@@ -510,7 +517,6 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .home-card:not(.home-welcome) { grid-template-columns: auto minmax(0, 1fr); }
   .home-seat { flex-wrap: wrap; border-top: 0; padding-top: 0; }
   .home-state { width: 100%; text-align: start; }
-  .home-start > .home-continue { min-height: 44px; }
   .home-game-row { min-height: 44px; }
 }
 /* A desktop window: the painting fills the window, edge to edge. The kings stand in the top corners, so the title

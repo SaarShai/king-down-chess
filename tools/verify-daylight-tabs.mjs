@@ -215,7 +215,7 @@ for (const channel of ['webkit', 'chromium']) {
         localStorage.setItem('kingdown.hand', 'ribbon');
       }, soloSave);
       await page.goto(url.href);
-      await button(home(page), 'Continue').click();
+      await home(page).locator('.home-resume').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-board-host').evaluate(board => { window.testBoard = board; });
       assert.equal(await page.locator('.play-game').getAttribute('data-hand'), 'hand');
@@ -308,7 +308,7 @@ for (const channel of ['webkit', 'chromium']) {
       let release, asked = 0; const held = new Promise(resolve => { release = resolve; });
       await page.route(/\/assets\/worker-[^/]*\.js$/, async route => { asked++; await held; await route.continue(); });
       await page.goto(url.href);
-      await button(home(page), 'Continue').click();
+      await home(page).locator('.home-resume').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-square[data-square="8"]').click();
       await page.locator('.play-square[data-square="16"]').click();

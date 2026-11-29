@@ -1,5 +1,5 @@
 import { button, icon } from '../ui/kit.js';
-import { colorOf, typeOf, type Color, type Rules } from '../../rules/engine';
+import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import { panelText, text } from './texts';
 import { sideText, type SideChoice } from './sides';
@@ -74,6 +74,8 @@ export interface PlayData {
   account?: { signedIn: boolean; name?: string; avatar?: string | null };
   previews: Map<string, string>;
 }
+/** The name of the preview card, which continues the game: the action, the opponent, the state and the turn. */
+export const resumeLabel = (name: string, status: string, turn: number) => `${text.resume}: ${name} · ${status} · ${homeText.turn} ${turn}`;
 /** Show three quiet rows until the player asks for the rest. */
 export const gamesListView = (count: number, expanded: boolean) => ({ collapsed: count > 3 && !expanded, shown: expanded ? count : Math.min(3, count) });
 
@@ -150,7 +152,6 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     row.append(profilePortrait(invite.name, invite.avatar), copy, actions);
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
-  const card = el('article', 'home-card');
   const newGame = button(hasGame ? text.newGame : text.play, { kind: hasGame ? 'quiet' : 'main', onPress: () => hasGame ? d.onChange(newGame) : d.onPlay(newGame) });
   newGame.classList.add(hasGame ? 'home-side-new' : 'home-hero-new');
   const friendBtn = button(text.friend, { kind: 'quiet', icon: 'next', onPress: () => d.onFriend(friendBtn) });
@@ -162,29 +163,33 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const name = local ? text.computer : primary!.name;
     const face = local ? el('img', 'profile-portrait') : profilePortrait(name, primary!.avatar);
     if (face instanceof HTMLImageElement && local) { face.src = computerPortrait(local.level); face.alt = ''; }
-    const seat = el('div', 'home-seat'), copy = el('div', 'home-game-copy'), state = el('div', 'home-state');
-    copy.append(el('h2', '', name));
+    // The card is the Continue control: a button holds phrasing content only, so the parts are spans.
+    const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
+    copy.append(el('strong', 'home-seat-name', name));
     if (local) copy.append(el('span', '', text[local.level]));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).
-    const status = local ? el('strong', '', stateText[preview.state]) : statusParts(el('strong'), [primary!.status]);
+    const statusText = local ? stateText[preview.state] : primary!.status;
+    const status = local ? el('strong', '', statusText) : statusParts(el('strong'), [statusText]);
     status.dataset.mine = String(local ? preview.state !== 'computer' : primary!.mine);
-    state.append(status, el('span', '', `${homeText.turn} ${preview.turn}`));
+    // The chevron after the state says that the card opens the game, as on the game rows.
+    const line = el('span', 'home-state-line'); line.append(status, icon('next'));
+    state.append(line, el('span', '', `${homeText.turn} ${preview.turn}`));
     seat.append(face, copy, state);
-    const rules = local?.draft.game.context.rules ?? primary?.view.rules;
-    const board = miniBoard(preview, code => rules ? art.figure(typeOf(code), colorOf(code), rules).src : art.symbol(code));
-    if (rules) board.classList.add('mini-painted');
-    card.append(board, seat); start.append(card);
-    const resume = button(text.resume, { kind: 'main', onPress: () => {
-      expandCard(card);
-      if (local) d.onContinue(resume); else d.onPersonGame(primary!.id);
-    } });
-    resume.classList.add('home-continue');
+    // Symbols, not figures: a painted figure is a smudge in a 20 px square.
+    const board = miniBoard(preview, art.symbol);
+    const resume = el('button', 'home-card home-resume'); resume.type = 'button';
+    resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.turn));
     if (local) resume.dataset.saved = 'computer';
     else resume.dataset.game = primary!.id;
-    main = resume; start.append(resume);
+    resume.addEventListener('click', () => {
+      expandCard(resume);
+      if (local) d.onContinue(resume); else d.onPersonGame(primary!.id);
+    });
+    resume.append(board, seat); start.append(resume);
+    main = resume;
     rememberMove(d.previews, local ? 'computer' : primary!.id, preview, board);
   } else {
-    card.classList.add('home-welcome');
+    const card = el('article', 'home-card home-welcome');
     const summary = button(summaryLine(d.next), { icon: 'next', onPress: () => d.onChange(summary) });
     summary.classList.add('home-summary');
     summary.setAttribute('aria-haspopup', 'dialog');
@@ -239,6 +244,8 @@ function expandCard(card: HTMLElement): void {
   const box = card.getBoundingClientRect();
   const copy = card.cloneNode(true) as HTMLElement;
   copy.classList.add('home-growing-card'); copy.inert = true; copy.setAttribute('aria-hidden', 'true');
+  // The copy is a picture: no selector of the live card finds it.
+  copy.classList.remove('home-resume'); delete copy.dataset.saved; delete copy.dataset.game; copy.removeAttribute('aria-label');
   // Outside the panel the copy would take the default card padding: keep the source's, so the content does not jump.
   copy.style.padding = getComputedStyle(card).padding;
   document.body.append(copy);

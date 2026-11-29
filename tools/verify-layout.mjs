@@ -44,7 +44,7 @@ try {
       const errors = trapErrors(page);
       await page.goto(new URL('/next.html', env('PLAYABLE_URL')).href);
       const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-      await button(page, 'Continue').click();
+      await page.locator('.home-resume').click();
       await page.getByRole('gridcell', { name: /^a3 / }).click();
       await page.getByRole('gridcell', { name: /^a8\b/ }).click();
       await button(page, 'End turn').click();

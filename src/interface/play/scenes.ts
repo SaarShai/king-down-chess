@@ -86,7 +86,7 @@ const SCENES: Record<string, Scene> = {
   'setup-powers': { save: SOLO, steps: [text.newGame, 'Powers'], ready: '.setup-overlay:not([hidden])' },
   'setup-cards': { save: SOLO, steps: [text.newGame, text.cards], ready: '.setup-overlay:not([hidden])' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-sign-in:not([hidden])' },
-  'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-continue' },
+  'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
   // Signed in, with person games: long names in the Home rows (the first game is the large card, the rest are rows).
   'home-games': { games: { [ROW_0]: { ...THEIR_MOVE, game_id: ROW_0, turn: 0, action: 'ready' }, [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } },
     [ROW_B]: { ...THEIR_MOVE, game_id: ROW_B, opponent: { ...THEIR_MOVE.opponent, handle: 'swift-guard-86' } } },
@@ -98,7 +98,7 @@ const SCENES: Record<string, Scene> = {
     ready: `.play-home:has(.home-invite-row) .home-game-row[data-game="${ROW_D}"]` },
   // The same games with no saved computer game: the claim game is the Continue card, and its status has two parts.
   'home-claim': { games: RESULT_GAMES, invitations: [INVITATION],
-    ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-card .home-state > strong > .text-part` },
+    ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-resume[data-game] .home-state strong > .text-part` },
   'setup-more': { save: SOLO, steps: [text.newGame, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
   'setup-piece-pool': { save: SOLO, steps: [text.newGame, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },

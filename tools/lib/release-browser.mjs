@@ -187,7 +187,8 @@ export function releaseDriver(page, url, touch = false) {
       await action(button(setup, homeText.startGame));
       await setup.waitFor({ state: 'hidden' });
     },
-    async continueGame() { await action(button(page, text.resume)); },
+    // The preview card of the saved game is the Continue button.
+    async continueGame() { await action(page.locator('.home-resume')); },
     async movePawn() {
       await action(square(/^e2 /));
       await action(square(/^e4 /));

@@ -51,7 +51,7 @@ async function checkKingCapture(reducedMotion) {
       const save = JSON.parse(localStorage.getItem('kingdown.save'));
       localStorage.setItem('kingdown.save', JSON.stringify({ ...save, back: '', fen: 'k7/6pp/8/8/8/R7/8/6MK w - - 0 1', moves: [] }));
     });
-    await button('Continue').click();
+    await page.locator('.home-resume').click();
     await square('a3 Light Rook').click();
     await square('a8 Dark King').click();
     await square('a8 Light Rook').waitFor();
@@ -226,7 +226,7 @@ function homeNameFaults() {
     if (status?.matches('span') && name.textContent && status.textContent.includes(name.textContent)) out.push(`status "${status.textContent}" repeats the name in a Home game row`);
   }
   // Ticket 17, points 5 and 6: a status of parts ("A · B") breaks only after a "·". A part breaks only when it alone is wider than its line.
-  for (const line of document.querySelectorAll('.home-game-row > span:not(.profile-portrait), .home-state > strong, .home-game-copy > span, .play-game[data-online] .opponent-clock')) {
+  for (const line of document.querySelectorAll('.home-game-row > span:not(.profile-portrait), .home-state strong, .home-game-copy > span, .play-game[data-online] .opponent-clock')) {
     if (!line.checkVisibility({ visibilityProperty: true }) || !line.textContent.includes(' · ')) continue;
     const chars = [], walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) for (let i = 0; i < walk.currentNode.length; i++) {

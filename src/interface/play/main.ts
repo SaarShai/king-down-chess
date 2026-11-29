@@ -2431,4 +2431,4 @@ idle(() => { loadBoardCode().catch(() => {}); void loadPeople().catch(() => {});
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 addEventListener('pagehide', () => people?.stopGame());
 document.addEventListener('visibilitychange', castHidden);
-void symbolsReady.then(() => { applyPieceView(); document.querySelectorAll<HTMLImageElement>('.mini-board:not(.mini-painted) .mini-glyph[data-code]').forEach(img => { img.src = symbol(Number(img.dataset.code)); }); });
+void symbolsReady.then(() => { applyPieceView(); document.querySelectorAll<HTMLImageElement>('.mini-board .mini-glyph[data-code]').forEach(img => { img.src = symbol(Number(img.dataset.code)); }); });
