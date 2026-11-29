@@ -1,15 +1,18 @@
 /**
- * `/?try=<piece>` (D14): a link that opens a game with one new piece in the spotlight. The parser and the
+ * `/?try=<piece>` (D14): a link that opens one scene with one piece in the spotlight. The parser and the
  * draft builder are pure: no DOM, no storage. main.ts reads the link and starts the draft (INTEGRATION.md).
  *
- * Each spotlight army is a fixed, legal back rank: the new piece stands on the d-file beside the king on e1,
- * the Guard rule (Guard next to the king) holds, and there is one Bishop at most. The hint is one line of
- * plain copy. Each hint states only what the engine does under the default rules (src/rules/engine.ts).
+ * Each scene is a legal position (FEN) with Light to move. The player's piece is selected at once, and one
+ * signature move shows what the piece does (the 2-second hook). The prompt is one short line before the move,
+ * the cheer is one line after it. Each line states only what the engine does under the default rules
+ * (src/rules/engine.ts); try-piece.test.ts plays every signature move.
  */
-import { A, G, L, LETTERS, M, O, S, sq, type Color, type PieceType } from '../../rules/engine';
+import { Game } from '../../game';
+import { A, G, L, M, N, O, S, type PieceType } from '../../rules/engine';
+import { toFen } from '../../rules/setup';
 import { createDraft, type Choices, type NewGameDraft } from './new-game';
 
-export const TRY_PIECES = ['archer', 'beast', 'ogre', 'maester', 'paladin', 'guard'] as const;
+export const TRY_PIECES = ['archer', 'beast', 'ogre', 'paladin', 'knight', 'maester', 'guard'] as const;
 export type TryPiece = typeof TRY_PIECES[number];
 
 /** The piece of a `?try=` link, case-insensitive. Null for a missing, empty or unknown value. */
@@ -20,36 +23,49 @@ export function parseTryPiece(search: string = globalThis.location?.search ?? ''
   return (TRY_PIECES as readonly string[]).includes(piece) ? piece as TryPiece : null;
 }
 
-interface SpotlightSpec {
+interface SceneSpec {
   type: PieceType;
   name: string;
-  /** The back rank, file a to file h. Both sides use it (src/rules/setup.ts startPosition). */
-  back: string;
-  /** The first move that opens a square for the piece, when the start position blocks it. White's form. */
-  unlock: string | null;
-  hint: string;
+  /** The scene: Light to move, a move number above 1 (so the board stands at once, with no start pop-up). */
+  fen: string;
+  /** The signature move (LAN, the form of `Game.playLan`). */
+  move: string;
+  /** One line before the move: 10 words at most. */
+  prompt: string;
+  /** One line after the move: 48 characters at most, so it is one line on a phone. */
+  cheer: string;
 }
 
-/** Owner vocabulary: "new pieces". Each hint is one line, checked against the engine rules. */
-const SPOTLIGHT: Readonly<Record<TryPiece, SpotlightSpec>> = Object.freeze({
-  // case A: steps to an empty neighbour; shots `far2` (2 straight, 2 forward-diagonal), the shooter stays (to === from).
-  archer: { type: A, name: 'Archer', back: 'RNBAKGNR', unlock: 'e2-e4',
-    hint: 'Your Archer shoots two squares straight or diagonally ahead, over pieces, and stays on its square.' },
-  // case S: steps one square; `beastChain` lets each later step capture again.
-  beast: { type: S, name: 'Beast', back: 'RNBSKGNR', unlock: 'e2-e4',
-    hint: 'Your Beast steps one square. After a capture, it can capture again in the same turn.' },
-  // case O, ogreMode 'push': the shoved piece moves one square away and the Ogre takes its square. Never a king.
-  ogre: { type: O, name: 'Ogre', back: 'RNBOKGNR', unlock: null,
-    hint: 'Tap your Ogre. It pushes a piece next to it one square and takes its place.' },
-  // case M: a swap with an adjacent own piece (and the long swap with the king on the first rank).
-  maester: { type: M, name: 'Maester', back: 'RNBMKGNR', unlock: null,
-    hint: 'Tap your Maester. It changes places with one of your pieces next to it.' },
-  // case L: queen rays; paladinJumpsFriends, paladinBlockedByEnemies, kamikaze after a non-pawn capture.
-  paladin: { type: L, name: 'Paladin', back: 'RNBLKGNR', unlock: null,
-    hint: 'Tap your Paladin. It moves like a queen and jumps over your own pieces.' },
-  // case G: steps without capture (guardCaptures 'none'); canCapture lets only a king take it.
-  guard: { type: G, name: 'Guard', back: 'RNBGKQNR', unlock: 'e2-e4',
-    hint: 'Your Guard blocks paths and cannot capture. Only a king can capture it.' },
+/** Owner vocabulary: "new pieces". Each line is checked against the engine rules (try-piece.test.ts). */
+const SCENES: Readonly<Record<TryPiece, SceneSpec>> = Object.freeze({
+  // archerShots 'far2': two squares straight or forward-diagonal, through blockers; the shooter stays (to === from).
+  archer: { type: A, name: 'Archer', fen: '6k1/5ppp/8/3q4/3P4/2PAP3/5PPP/6K1 w - - 0 12', move: 'Ad3*d5',
+    prompt: 'Tap the Queen. Shoot over your pawn.',
+    cheer: 'Hit! Your Archer takes the Queen and stays home.' },
+  // beastChains: after a capture, the Beast can capture again in the same turn.
+  beast: { type: S, name: 'Beast', fen: '6k1/r4ppp/1b6/2n5/3S4/8/5PPP/6K1 w - - 0 12', move: 'Sd4xc5xb6xa7',
+    prompt: 'Bite the Knight, then bite again, and again.',
+    cheer: 'Three bites in one turn! Knight, Bishop, Rook.' },
+  // ogreMode 'push': the shoved piece moves one square away and the Ogre takes its square. Here the e-file opens.
+  ogre: { type: O, name: 'Ogre', fen: '4k3/3p1ppp/8/8/3gO3/8/5PPP/4R1K1 w - - 0 12', move: 'Oe4>d4-c4',
+    prompt: 'Shove the Guard aside to free your Rook.',
+    cheer: 'Shoved! Your Rook now checks the King.' },
+  // paladinJumpsFriends; paladinKamikaze 'nonPawn': it leaves the board after it takes a piece that is not a pawn.
+  paladin: { type: L, name: 'Paladin', fen: '6k1/5ppp/8/8/3q4/8/2PPPPPP/3L2K1 w - - 0 12', move: 'Ld1xd4',
+    prompt: 'Leap over your pawn. Strike the Queen.',
+    cheer: 'Queen down! Your Paladin gives its life.' },
+  // The classic knight: it jumps over pieces. Here a fork: check, and the Queen is attacked.
+  knight: { type: N, name: 'Knight', fen: '2q3k1/5ppp/3pp3/3N4/8/8/5PPP/6K1 w - - 0 12', move: 'Nd5-e7',
+    prompt: 'Jump over the pawns. Fork the King and Queen.',
+    cheer: 'Fork! Check, and the Queen is next.' },
+  // case M: a swap with an adjacent own piece. The King leaves the file of the Rook.
+  maester: { type: M, name: 'Maester', fen: '4r1k1/5ppp/8/8/8/8/3M1PPP/4K3 w - - 0 12', move: 'Md2<>e1',
+    prompt: 'Check! Swap your Maester with your King.',
+    cheer: 'Swapped! Your King is out of check.' },
+  // guardImmune: only a king can capture a Guard (canCapture), so the Rook cannot take the block.
+  guard: { type: G, name: 'Guard', fen: '4r1k1/5ppp/8/8/8/8/3G1PPP/4K3 w - - 0 12', move: 'Gd2-e2',
+    prompt: 'Check! Step your Guard in front of the King.',
+    cheer: 'Blocked! Only a king can capture your Guard.' },
 });
 
 export interface TrySpotlight {
@@ -57,45 +73,57 @@ export interface TrySpotlight {
   type: PieceType;
   /** The display name, as the piece sheet shows it. */
   name: string;
-  /** The start square of the player's spotlight piece (d1 for Light, d8 for Dark). */
+  /** The square of the player's spotlight piece in the scene. */
   square: number;
-  /** The player's first move that frees the piece (LAN), or null when the piece can move at once. */
-  unlock: string | null;
-  /** One line of plain copy for the first turn. */
+  /** One line for the first turn, before the signature move. */
   hint: string;
+  /** One line after the signature move. */
+  cheer: string;
+  /** The board part of the FEN after the signature move: the reader cheers when the staged turn reaches it. */
+  after: string;
+  /** The piece of the "Try another piece" control. */
+  next: TryPiece;
 }
 
-export interface TryPieceDraft extends NewGameDraft { spotlight: TrySpotlight }
+export interface TryPieceDraft extends NewGameDraft { spotlight: TrySpotlight; fen: string }
 
-/** The defaults of a try link: pieces only (no powers, no cards), the Friendly level, the player moves first. */
+/** The defaults of a try link: pieces only (no powers, no cards), the Friendly level, the player is Light. */
 export const TRY_CHOICES: Readonly<Choices> = Object.freeze({ setup: 'pieces', level: 'casual', sideChoice: 'light' });
 
-/** The White form of a pawn move in the Black form for a player on the Dark side: e2-e4 becomes e7-e5. */
-const mirrorLan = (lan: string): string => lan.replace(/([a-h])([1-8])/g, (_, f: string, r: string) => f + String(9 - Number(r)));
+const board = (fen: string) => fen.split(' ')[0];
 
-/** The spotlight of one piece for one side. */
-export function spotlightOf(piece: TryPiece, player: Color = 0): TrySpotlight {
-  const spec = SPOTLIGHT[piece];
-  const file = spec.back.indexOf(LETTERS[spec.type]);
+/** The scene's signature move (LAN). */
+export const trySignature = (piece: TryPiece): string => SCENES[piece].move;
+
+/** The spotlight of one piece. */
+export function spotlightOf(piece: TryPiece): TrySpotlight {
+  const spec = SCENES[piece], game = tryGame({ fen: spec.fen });
+  if (game.playLan([spec.move]) !== 1) throw new Error(`The ${piece} scene has no signature move.`);
   return {
-    piece, type: spec.type, name: spec.name,
-    square: sq(file, player === 0 ? 0 : 7),
-    unlock: spec.unlock && (player === 0 ? spec.unlock : mirrorLan(spec.unlock)),
-    hint: spec.hint,
+    piece, type: spec.type, name: spec.name, square: game.history[0].move.from,
+    hint: spec.prompt, cheer: spec.cheer, after: board(toFen(game.pos)),
+    next: TRY_PIECES[(TRY_PIECES.indexOf(piece) + 1) % TRY_PIECES.length],
   };
 }
 
-/** The back rank of a spotlight army (8 letters, one king). */
-export const tryBackRank = (piece: TryPiece): string => SPOTLIGHT[piece].back;
+/** True when the staged position is the scene after the signature move. */
+export const signatureDone = (spotlight: TrySpotlight, staged: Parameters<typeof toFen>[0]): boolean => board(toFen(staged)) === spotlight.after;
 
 /**
- * A legal next game for a try link: the base choices (defaults: TRY_CHOICES) with the spotlight army.
- * The draft is a normal NewGameDraft, so `startOf(draft)` starts it like any other game.
+ * A try link's game: the scene, pieces only, the Friendly level and the Light side, whatever the stored choices.
+ * The stored piece pool and the manual arrangement do not apply: the scene is fixed.
  */
 export function createTryPieceDraft(piece: TryPiece, base: Partial<Choices> = {}, random: () => number = Math.random): TryPieceDraft {
-  const choices: Choices = { ...TRY_CHOICES, ...base };
-  const draft = createDraft(choices, random, SPOTLIGHT[piece].back);
-  return { ...draft, spotlight: spotlightOf(piece, draft.player) };
+  const choices: Choices = { ...base, ...TRY_CHOICES, ...(base.options && { options: { ...base.options, arrangement: 'random' } }) };
+  const draft = createDraft(choices, random);
+  return { ...draft, game: tryGame({ ...draft, fen: SCENES[piece].fen }), fen: SCENES[piece].fen, spotlight: spotlightOf(piece) };
+}
+
+/** The live game of a try draft: the scene with the draft's rules. */
+export function tryGame(draft: Pick<TryPieceDraft, 'fen'> & Partial<Pick<TryPieceDraft, 'rules'>>): Game {
+  const game = new Game(undefined, draft.rules);
+  game.load(game.context.fromFen(draft.fen));
+  return game;
 }
 
 /** The draft of the current link, or null when the link has no known `try` piece. */
