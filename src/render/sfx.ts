@@ -496,7 +496,7 @@ function landingSample({ piece }: SoundOptions): Sample | undefined {
 /** Each Daylight sound: an approved armour recording or a foley file, with a warm synth until the file decodes. */
 const daylightSounds: Record<SoundName, DaylightSource> = {
   mark: { sample: ({ piece, king }) => piece === undefined ? undefined : selectionSample(piece, king) },
-  knock: { sample: landingSample, foley: { cue: 'land-thump', fallback: SOUNDS.move } },
+  knock: { sample: landingSample, foley: { cue: 'land-thump', fallback: FALLBACK.land } },
   impact: boardFoley.capture,
   check: boardFoley.check,
   tick: ui('ui-tick', FALLBACK.tick),
