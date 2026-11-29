@@ -43,7 +43,7 @@ function stubCanvas(w = 128, h = 128) {
 const page = listenerTarget({ hidden: false, createElement: (_tag: string) => stubCanvas() });
 
 // ----- module stand-ins -----------------------------------------------------------------------------------------
-const hoisted = vi.hoisted(() => ({ scenes: [] as unknown[], runtimes: [] as { dispose: () => void }[] }));
+const hoisted = vi.hoisted(() => ({ scenes: [] as unknown[], runtimes: [] as { dispose: () => void }[], bankSet: null as null | ((character: string, army: string) => RuntimeBank[]) }));
 
 vi.mock('./lib/paperkit-3d.js', async () => {
   const T = await import('three');
@@ -65,7 +65,7 @@ vi.mock('../painted/character-runtime.mjs', async (importOriginal) => {
   return {
     ...real,
     createCharacterRuntime: () => {
-      const r = { warm: async () => {}, banks: () => [], dispose: vi.fn() };
+      const r = { warm: async () => {}, banks: (character: string, army: string) => hoisted.bankSet?.(character, army) ?? [], dispose: vi.fn() };
       hoisted.runtimes.push(r);
       return r;
     },
@@ -192,7 +192,7 @@ async function settle(scene: Fake, max = 600) {
 }
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks(); });
 
 // ---------------------------------------------------------------------------------------------------------------
 describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
@@ -424,6 +424,118 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     await settle(scene);
     expect(scene.tick()).toBe(false);
     board.dispose();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('painted turns on every movement path (mounted)', () => {
+  const FACING8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  /** A full painted set for any character: 8 turn banks round the compass, an idle facing SE, a walk, a leap and an attack per facing. */
+  function paintedSet(character: string, army: string): RuntimeBank[] {
+    const b = (id: string, kind: string, from: string, to: string, durationMs: number, n: number, extra: Partial<RuntimeBank> = {}): RuntimeBank => ({
+      id: `${army}-${character}-${id}`, character, army, kind, from, to, facing: to, durationMs,
+      frames: Array.from({ length: n }, (_, i) => ({ url: `assets/${army}-${character}-${id}-${i}.webp`, timeMs: Math.round((i * durationMs) / Math.max(1, n - 1)) })),
+      pivot: [192, 382], canvasSize: [384, 384], bodyHeightPx: 300, registrationHeightPx: 300, ...extra,
+    });
+    return [
+      ...FACING8.map((f, i) => b(`turn-${f}`, 'turn', f, FACING8[(i + 1) % 8], 120, 3)),
+      b('idle-SE', 'idle', 'SE', 'SE', 400, 4),
+      ...FACING8.flatMap(f => [b(`move-${f}`, 'move', f, f, 400, 4, { strideSquares: 1 }), b(`movement-${f}`, 'movement', f, f, 400, 4), b(`attack-${f}`, 'attack', f, f, 400, 4, { contactMs: 200 })]),
+    ];
+  }
+  /** Each turn() call: the card, its route length and the bank it hands off to. */
+  function recordTurns() {
+    const spy = vi.spyOn(AnimatedPaperPiece.prototype, 'turn');
+    return (card: Card) => spy.mock.calls.flatMap((args, i) => (spy.mock.contexts[i] === card ? [{ routeLen: args[0]?.length ?? 0, rest: args[1] }] : []));
+  }
+  /** A painted turn toward a facing: a real route that hands off to a walk, a leap, or the held last pose. */
+  const towards = (calls: ReturnType<ReturnType<typeof recordTurns>>) => calls.filter(c => c.routeLen > 0 && c.rest?.kind !== 'still');
+  /** A painted turn back to rest: a real route that ends on the card's still. */
+  const backs = (calls: ReturnType<ReturnType<typeof recordTurns>>) => calls.filter(c => c.routeLen > 0 && c.rest?.kind === 'still');
+  const blank = () => { const p = structuredClone(rules.startPosition('RNBQKBNR')); p.board.fill(0); return p; };
+
+  async function playOut(pos: Position, move: ReturnType<typeof rules.legalMoves>[number], context: InstanceType<typeof GameRules>) {
+    const after = context.makeMove(pos, move);
+    const { board, scene } = mount(vi.fn(), { armourSounds: false });
+    board.setPosition(pos, context);
+    await flush();                                                    // the painted sets load
+    const cards = new Map([...scene.pieces].map(p => [p.square, p] as const));
+    const highest = new Map<Card, number>();
+    let done = false;
+    const played = board.play(move, after).then(r => { done = true; return r; });
+    for (let i = 0; i < 600 && !done; i++) {
+      scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(33);
+      for (const p of scene.pieces) highest.set(p, Math.max(highest.get(p) ?? -Infinity, p.root.position.y));
+    }
+    const result = await played;
+    await settle(scene);
+    return { board, scene, after, result, cards, highest };
+  }
+
+  it('castling: the rook turns, walks and turns back beside the king', async () => {
+    const { K: KING, R: ROOK } = await import('../../rules/engine');
+    hoisted.bankSet = paintedSet;
+    const turns = recordTurns(), plays = vi.spyOn(AnimatedPaperPiece.prototype, 'play');
+    const classic = new GameRules({ ...rules.rules, classicChess: true });
+    const pos = blank(); pos.board[4] = KING; pos.board[7] = ROOK; pos.board[60] = KING | 16; pos.castle = 1;
+    const move = classic.legalMoves(pos).find(m => m.castle?.from === 7);
+    expect(move).toBeDefined();
+    const { board, scene, result, cards } = await playOut(pos, move!, classic);
+    const rook = cards.get(7)!, king = cards.get(4)!;
+    expect(result.skipped).toBe(false);
+    for (const card of [rook, king]) {
+      const calls = turns(card);
+      expect(towards(calls).length).toBeGreaterThan(0);
+      expect(backs(calls).length).toBeGreaterThan(0);
+      expect(calls.indexOf(towards(calls)[0])).toBeLessThan(calls.indexOf(backs(calls).at(-1)!));
+    }
+    expect(towards(turns(rook))[0].rest?.kind).toBe('move');                     // it turns into its walk
+    expect(plays.mock.calls.some((args, i) => plays.mock.contexts[i] === rook && args[0].kind === 'move')).toBe(true);
+    expect([rook.square, king.square]).toEqual([move!.castle!.to, move!.to]);
+    expect(scene.tick()).toBe(false);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('maester swap: both cards turn, fly on separate arcs and turn back', async () => {
+    const { K: KING, M: MAESTER, N: KNIGHT } = await import('../../rules/engine');
+    hoisted.bankSet = paintedSet;
+    const turns = recordTurns();
+    const pos = blank(); pos.board[4] = KING; pos.board[60] = KING | 16; pos.board[27] = MAESTER; pos.board[28] = KNIGHT;
+    const move = rules.legalMoves(pos).find(m => m.from === 27 && m.to === 28 && m.swap);
+    expect(move).toBeDefined();
+    const { board, scene, result, cards, highest } = await playOut(pos, move!, rules);
+    const maester = cards.get(27)!, knight = cards.get(28)!;
+    expect(result.skipped).toBe(false);
+    for (const card of [maester, knight]) {
+      expect(towards(turns(card)).length).toBeGreaterThan(0);
+      expect(backs(turns(card)).length).toBeGreaterThan(0);
+    }
+    expect(highest.get(maester)!).toBeGreaterThan(highest.get(knight)! + TILE_SIZE * 0.2);   // the high arc and the low arc
+    expect(highest.get(knight)!).toBeGreaterThan(BOARD_Y + TILE_SIZE * 0.1);
+    expect([maester.square, knight.square]).toEqual([28, 27]);
+    expect(scene.tick()).toBe(false);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('paladin sacrifice: it turns to strike and folds away without turning back', async () => {
+    const { K: KING, L: PALADIN, N: KNIGHT } = await import('../../rules/engine');
+    hoisted.bankSet = paintedSet;
+    const turns = recordTurns();
+    const kamikaze = new GameRules({ ...rules.rules, paladinKamikaze: 'always', paladinReturn: false });
+    const pos = blank(); pos.board[4] = KING; pos.board[60] = KING | 16; pos.board[27] = PALADIN; pos.board[43] = KNIGHT | 16;
+    const move = kamikaze.legalMoves(pos).find(m => m.from === 27 && !!m.selfRemove);
+    expect(move).toBeDefined();
+    const { board, scene, after, cards } = await playOut(pos, move!, kamikaze);
+    const paladin = cards.get(27)!;
+    expect(towards(turns(paladin)).length).toBeGreaterThan(0);
+    expect(backs(turns(paladin))).toEqual([]);
+    expect(after.board[43]).toBe(0);
+    expect(scene.pieces.has(paladin)).toBe(false);                    // it folded off the board
+    expect([...scene.pieces].some(p => p.square === -1)).toBe(false);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

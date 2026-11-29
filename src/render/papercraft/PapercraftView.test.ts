@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
 
@@ -9,7 +10,8 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   extrudedLayerStack: () => new THREE.Group(), hinge: () => ({}), makeCard: () => new THREE.Group(), prismFold: () => new THREE.Group(),
 }));
 
-const { actionVfxOf, armyOf, attackBankOf, characterOf, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { actionVfxOf, armyOf, attackBankOf, characterOf, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { FACINGS, restBankOf, reverseRoute, thinTurn, turnRoute } = await import('../painted/character-runtime.mjs');
 const { A, B, K, N, P, colorOf } = await import('../../rules/engine');
 const { GameRules } = await import('../../game-rules');
 
@@ -78,5 +80,51 @@ describe('papercraft view helpers', () => {
     const doc = { createElement: () => ({ getContext: () => null }) } as unknown as Document;
     expect(webgl2Available(doc)).toBe(false);
     expect(() => mountPapercraftBoard({ ownerDocument: doc } as unknown as HTMLElement)).toThrow(/WebGL2/);
+  });
+
+  it('preloads at most 24 banks for a selection, every turn-route bank before any walk or attack', () => {
+    const turn = (from: string, to: string) => bank('turn', to, { id: `turn-${from}-${to}`, from, to });
+    const all = [
+      ...FACINGS.map((f, i) => turn(f, FACINGS[(i + 1) % 8])), bank('idle', 'SE'),
+      ...FACINGS.flatMap(f => [bank('move', f), bank('attack', f)]),
+    ];
+    // a rook on d4 (27) with targets in every direction; one is a capture
+    const targets = [35, 43, 28, 29, 19, 11, 26, 25, 34, 20, 18, 36], captures = [11];
+    expect(SELECTION_PRELOAD_CAP).toBe(24);
+    const banks = selectionBanks(all, 'rook', 27, targets, captures, false);
+    expect(banks.length).toBeLessThanOrEqual(SELECTION_PRELOAD_CAP);
+    expect(new Set(banks).size).toBe(banks.length);
+    const firstOther = banks.findIndex(b => b.kind !== 'turn');
+    expect(firstOther).toBeGreaterThan(0);
+    expect(banks.slice(firstOther).every(b => b.kind !== 'turn')).toBe(true);
+    expect(banks.some(b => b.kind === 'attack')).toBe(true);
+    // a small cap keeps only turn banks: the turn plays first
+    expect(selectionBanks(all, 'rook', 27, targets, captures, false, 3).every(b => b.kind === 'turn')).toBe(true);
+  });
+});
+
+describe('painted turn routes in the runtime manifest', () => {
+  it('resolves a valid turn route to all 8 facings, and back, for each of the 34 character/army pairs', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../../../public/character-runtime/manifest.json', import.meta.url), 'utf8')) as { banks: RuntimeBank[] };
+    const pairs = new Map<string, RuntimeBank[]>();
+    for (const b of manifest.banks) pairs.set(`${b.character}/${b.army}`, [...(pairs.get(`${b.character}/${b.army}`) ?? []), b]);
+    expect(pairs.size).toBe(34);
+    let checked = 0;
+    for (const [pair, all] of pairs) {
+      const rest = restBankOf(all), turns = all.filter(b => b.kind === 'turn').map(thinTurn);
+      expect(rest, pair).not.toBeNull();
+      for (const facing of FACINGS) {
+        const route = turnRoute(turns, rest!.facing, facing);
+        expect(route, `${pair}: ${rest!.facing} to ${facing}`).not.toBeNull();
+        // each step starts where the step before it ended; the last ends on the facing, and the reverse comes back
+        let at = rest!.facing;
+        for (const { bank: b, reverse } of route!) { expect(reverse ? b.to : b.from, pair).toBe(at); at = reverse ? b.from : b.to; }
+        expect(at, pair).toBe(facing);
+        for (const { bank: b, reverse } of reverseRoute(route!)) { expect(reverse ? b.to : b.from, pair).toBe(at); at = reverse ? b.from : b.to; }
+        expect(at, pair).toBe(rest!.facing);
+        checked++;
+      }
+    }
+    expect(checked).toBe(34 * 8);
   });
 });

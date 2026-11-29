@@ -240,51 +240,84 @@ describe('AnimatedPaperPiece', () => {
     native.dispose(); stepped.dispose();
   });
 
-  it('turns with the painted bank on a steady card (default anim style) without flipping', async () => {
+  /** The card's yaw about its own axis (the group a card flip would turn); a steady card keeps 0. */
+  const spinOf = (p: InstanceType<typeof AnimatedPaperPiece>) => (p.hingeGroup.children[0] as THREE.Group).rotation.y;
+  /** Run the clock like run(), and return the largest card yaw seen on any frame. */
+  async function maxSpin(p: InstanceType<typeof AnimatedPaperPiece>, seconds: number) {
+    let most = Math.abs(spinOf(p));
+    for (let i = 0; i < Math.round(seconds * 60); i++) { p.update(1 / 60); most = Math.max(most, Math.abs(spinOf(p))); if (i % 10 === 0) await flush(); }
+    return most;
+  }
+
+  it('turns with a forward painted route on a steady card, then hands off to rest', async () => {
     const { p } = piece();
     await p.preload([IDLE, TURN]);
     await run(p, 0.1);
     let done = false;
-    p.turn([{ bank: TURN, reverse: true }], IDLE, 1).then(() => { done = true; });
-    await run(p, 0.05);
+    p.turn([{ bank: TURN, reverse: false }], IDLE).then(() => { done = true; });
+    expect(await maxSpin(p, 0.05)).toBe(0);
     expect(p.currentBank).toBe(TURN);
-    expect((p.hingeGroup.children[0] as THREE.Group).rotation.y).toBe(0);   // steady card: no 180° flip
     expect(done).toBe(false);
-    await run(p, 0.1); await flush();
+    expect(await maxSpin(p, 0.2)).toBe(0);
+    await flush();
     expect(done).toBe(true);
     expect(p.currentBank).toBe(IDLE);
-    expect((p.hingeGroup.children[0] as THREE.Group).rotation.y).toBe(0);
     p.dispose();
   });
 
-  it('turns with the painted bank on a card flip (flip style) and settles', async () => {
+  it('plays a reversed route from its last pose on a steady card', async () => {
     const { p } = piece();
     await p.preload([IDLE, TURN]);
     await run(p, 0.1);
     let done = false;
-    p.turn([{ bank: TURN, reverse: true }], IDLE, 1, { style: 'flip' }).then(() => { done = true; });
-    await run(p, 0.05);
-    expect(p.currentBank).toBe(TURN);
-    expect(Math.abs((p.hingeGroup.children[0] as THREE.Group).rotation.y)).toBeGreaterThan(0.1);   // the card spins
-    await run(p, 1.0); await flush();
+    p.turn([{ bank: TURN, reverse: true }], IDLE).then(() => { done = true; });
+    p.update(0);
+    expect(spinOf(p)).toBe(0);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/turn-S-SW-4.webp');   // reversed: starts on the last pose
+    expect(await maxSpin(p, 0.25)).toBe(0);
+    await flush();
     expect(done).toBe(true);
     expect(p.currentBank).toBe(IDLE);
-    expect((p.hingeGroup.children[0] as THREE.Group).rotation.y).toBe(0);
     p.dispose();
   });
 
-  it('falls back to a plain card flip for a one-still piece, swapping at edge-on', async () => {
-    const S1 = stillOf(IDLE), S2 = { ...stillOf(TURN, true), id: 'black-still-S' };
-    const { p } = piece({ bank: S1 });
-    await p.preload([S1, S2]);
+  it('holds the last turn pose when rest is null', async () => {
+    for (const [reverse, url] of [[false, 'turn-S-SW-4'], [true, 'turn-S-SW-0']] as const) {
+      const { p } = piece();
+      await p.preload([IDLE, TURN]);
+      await run(p, 0.1);
+      let done = false;
+      p.turn([{ bank: TURN, reverse }], null).then(() => { done = true; });
+      expect(await maxSpin(p, 0.3)).toBe(0);
+      await flush();
+      expect(done).toBe(true);
+      expect(p.currentFrameUrl).toBe(`/character-runtime/assets/${url}.webp`);
+      p.dispose();
+    }
+  });
+
+  it('swaps to rest at once with no painted route (Symbols, a one-still piece)', async () => {
+    const S1 = stillOf(IDLE), S2 = { ...stillOf(TURN, true), id: 'symbol-still' };
+    for (const route of [null, []]) {
+      const { p } = piece({ bank: S1 });
+      await p.preload([S1, S2]);
+      await run(p, 0.1);
+      await p.turn(route, S2);                                       // resolves at once
+      expect(await maxSpin(p, 1 / 60)).toBe(0);
+      expect(p.currentFrameUrl).toBe('/character-runtime/assets/turn-S-SW-4.webp');
+      expect(await maxSpin(p, 0.5)).toBe(0);
+      p.dispose();
+    }
+  });
+
+  it('swaps to rest at once under reduced motion and never shows a turn frame', async () => {
+    const { p } = piece({ reducedMotion: true });
+    await p.preload([IDLE, TURN]);
     await run(p, 0.1);
-    const first = p.currentFrameUrl;
-    const t = p.turn(null, S2, -1);
-    await run(p, 0.05);
-    expect(p.currentFrameUrl).toBe(first);                          // not swapped before edge-on
-    await run(p, 0.1);
-    expect(p.currentFrameUrl).toBe('/character-runtime/assets/turn-S-SW-4.webp');
-    await run(p, 1); await t;
+    const seen = new Set<string | null>();
+    await p.turn([{ bank: TURN, reverse: false }, { bank: TURN, reverse: true }], IDLE);
+    for (let i = 0; i < 30; i++) { p.update(1 / 60); seen.add(p.currentBank?.id ?? null); expect(spinOf(p)).toBe(0); if (i % 10 === 0) await flush(); }
+    expect([...seen]).toEqual([IDLE.id]);
     p.dispose();
   });
 

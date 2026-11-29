@@ -26,7 +26,7 @@ import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, turnRoute, walkStride, type RuntimeBank } from '../painted/character-runtime.mjs';
 import { Vector3 } from 'three';
 import { PaperBoardScene } from './PaperBoardScene';
-import { AnimatedPaperPiece, sharedSpriteCache, UNITS_PER_BOARD_PX, type TurnStep, type TurnStyle } from './AnimatedPaperPiece';
+import { AnimatedPaperPiece, sharedSpriteCache, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import { PaperPicker } from './PaperPicker';
@@ -45,8 +45,6 @@ export interface PapercraftBoardOptions {
   armourSounds?: boolean;
   sceneHooks?: DaylightSceneHooks;
   onArtError?: (url: string) => void;
-  /** 'anim' plays painted turning animations on a steady card (default); 'flip' uses the 180° paper card flip (?turn=flip). */
-  turnStyle?: TurnStyle;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -93,6 +91,25 @@ export function travelBankOf(banks: readonly RuntimeBank[], character: string, f
 }
 export const attackBankOf = (banks: readonly RuntimeBank[], facing: string): RuntimeBank | null =>
   banks.find(b => b.kind === 'attack' && b.facing === facing && b.frames.length > 0) ?? null;
+
+/** The most banks a selected card preloads, so its first move does not wait on a frame mid-turn. */
+export const SELECTION_PRELOAD_CAP = 24;
+/**
+ * The banks a selected card preloads, in the order its move needs them: every turn-route bank first (the turn plays
+ * before the walk, and the turn back plays the same banks in reverse), then the walk, leap or attack toward each
+ * target. Each bank shows once; at most `cap` banks.
+ */
+export function selectionBanks(all: readonly RuntimeBank[], character: string, square: number, targets: readonly number[], captures: readonly number[], flipped: boolean, cap = SELECTION_PRELOAD_CAP): RuntimeBank[] {
+  const rest = restBankOf([...all]), turns = all.filter(b => b.kind === 'turn').map(thinTurn);
+  const turnBanks: RuntimeBank[] = [], travelBanks: RuntimeBank[] = [];
+  for (const t of targets) {
+    const facing = facingFor(square, t, flipped);
+    if (rest) for (const part of turnRoute(turns, rest.facing, facing) ?? []) turnBanks.push(part.bank);
+    const travel = captures.includes(t) ? attackBankOf(all, facing) : travelBankOf(all, character, facing);
+    if (travel) travelBanks.push(travel);
+  }
+  return [...new Set([...turnBanks, ...travelBanks])].slice(0, cap);
+}
 
 /**
  * The paper timeline of a move's King power or card (paper-cards resolveActionVfxId), or null for a plain move. The
@@ -145,15 +162,12 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol: boolean }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, Math.max(0, ms)));
 const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 
 /** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
 export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: PapercraftBoardOptions = {}): Board {
   if (!webgl2Available(element.ownerDocument)) throw new Error('WebGL2 is not available for the papercraft board.');
   const page = element.ownerDocument;
-  const turnParam = new URLSearchParams(page.defaultView?.location?.search ?? '').get('turn');
-  const turnStyle: TurnStyle = options.turnStyle ?? (turnParam === 'flip' ? 'flip' : 'anim');
   let reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pace: Pace = 'normal';
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
@@ -330,13 +344,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
       const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
       if (idle && !reduced && pace !== 'off') { idling = card; card.piece.play(idle, { loop: true }); }
-      const rest = restBankOf(all), turns = all.filter(b => b.kind === 'turn').map(thinTurn), wanted: RuntimeBank[] = [];
-      for (const t of targets) {
-        const facing = facingFor(square!, t, scene.flipped), travel = captures.includes(t) ? attackBankOf(all, facing) : travelBankOf(all, card.character, facing);
-        if (travel) wanted.push(travel);
-        if (rest) for (const part of turnRoute(turns, rest.facing, facing) ?? []) wanted.push(part.bank);
-      }
-      void card.piece.preload(wanted.slice(0, 12)).catch(() => {});
+      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped)).catch(() => {});
     });
   }
 
@@ -392,7 +400,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       });
     });
   }
-  /** Turn a card toward a facing; preloads turn frames and plays painted turning animation (or ?turn=flip card flip). */
+  /** The longest a wait holds for a painted turn: its banks at pace, plus a margin for a late frame. */
+  const turnCeiling = (route: readonly TurnStep[] | null, pace: number) => (route ?? []).reduce((n, r) => n + r.bank.durationMs, 0) * pace + 600;
+  /** Turn a card toward a facing: preload its painted turn frames, then play the turn on the steady card. */
   async function turnToward(card: Card, facing: string, after: RuntimeBank | null, fromFacing?: string): Promise<void> {
     if (!motionOn() || reduced) { if (after) card.piece.play(after); return; }
     if (!card.symbol && !banksOf(card.character, card.army).length) await wait(loadBanks(card.character, card.army), 350);
@@ -406,14 +416,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       await wait(card.piece.preload(toPreload), 280);
       if (skipped || disposed) return;
     }
-    const paceScale = factor();
-    const fallbackRest = after ?? (turnStyle === 'anim' && route?.length ? null : stillFor(card, card.piece.pieceCode));
-    const done = card.piece.turn(route, fallbackRest, facing.includes('W') ? -1 : 1, { style: turnStyle, pace: paceScale });
-    if (turnStyle === 'anim' && route?.length) {
-      await wait(done, 1200);
-      return;
-    }
-    await wait(Promise.race([done, sleep(260 * paceScale)]), 900);
+    // No painted route (a symbol, a one-still piece): the card shows its still at once.
+    const pace = factor();
+    await wait(card.piece.turn(route, after ?? (route?.length ? null : stillFor(card, card.piece.pieceCode)), { pace }), turnCeiling(route, pace));
   }
   async function turnBack(card: Card, facing: string): Promise<void> {
     const still = stillFor(card, card.piece.pieceCode);
@@ -426,7 +431,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       await wait(card.piece.preload(rev.map(r => r.bank)), 240);
       if (skipped || disposed) return;
     }
-    await wait(card.piece.turn(rev, still, facing.includes('W') ? 1 : -1, { style: turnStyle, pace: factor() }), 1200);
+    const pace = factor();
+    await wait(card.piece.turn(rev, still, { pace }), turnCeiling(rev, pace));
   }
   /** Walk or leap a card (PIECE_CHOREOGRAPHY: its leap arc and stride); stopShort in world units. */
   async function travel(card: Card, from: number, to: number, facing: string, hopScale = 1, stopShort = 0, fromFacing?: string): Promise<void> {
@@ -503,6 +509,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
 
     const others: Promise<void>[] = [];
     const facing = sheet.facing;
+    // A Paladin that gives itself up folds away from its strike pose: it does not turn back first.
+    const sacrifices = sheet.steps.some(s => s.kind === 'sacrifice');
     for (const step of sheet.steps) {
       if (!live()) break;
       if (step.kind === 'pushes') {
@@ -519,18 +527,33 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       }
       if (!mover) break;
       if (step.kind === 'castle') {
-        // Castling: the rook slides beside the king.
+        // Castling: the king and the rook each turn, walk and turn back, at the same time.
         const rook = cards.get(step.rook.from);
-        if (rook) { rook.piece.square = step.rook.to; others.push(glide(rook.piece, step.rook.from, step.rook.to, motionOn() ? TIMING.castle * factor() : 0)); }
+        if (rook) {
+          rook.piece.square = step.rook.to;
+          const rookFacing = facingFor(step.rook.from, step.rook.to, scene.flipped);
+          others.push(travel(rook, step.rook.from, step.rook.to, rookFacing).then(() => (live() ? turnBack(rook, rookFacing) : undefined)));
+        }
         mover.piece.square = action.to;
         await travel(mover, action.from, action.to, facing);
         if (live()) await turnBack(mover, facing);
       } else if (step.kind === 'swap') {
-        // Maester swap (and Skylift, Firewall B, Morph S): two paper arcs at different heights, bowed apart.
+        // Maester swap (and Skylift, Firewall B, Morph S): each card turns toward its new square, the two fly on paper
+        // arcs at different heights, bowed apart so they never clip, and each turns back to rest when it lands.
         const other = cards.get(action.to), ms = motionOn() ? TIMING.swap * factor() : 0, arc = (r: number) => (reduced ? 0 : TILE_SIZE * r);
+        const moverFacing = facingFor(action.from, action.to, scene.flipped), otherFacing = facingFor(action.to, action.from, scene.flipped);
         mover.piece.square = action.to;
-        if (other) { other.piece.square = action.from; others.push(glide(other.piece, action.to, action.from, ms, arc(step.other.hop), 0, arc(step.other.bow))); }
-        await glide(mover.piece, action.from, action.to, ms, arc(step.mover.hop), 0, arc(step.mover.bow));
+        if (other) {
+          other.piece.square = action.from;
+          others.push((async () => {
+            await turnToward(other, otherFacing, null);
+            if (live()) await glide(other.piece, action.to, action.from, ms, arc(step.other.hop), 0, arc(step.other.bow));
+            if (live()) await turnBack(other, otherFacing);
+          })());
+        }
+        await turnToward(mover, moverFacing, null);
+        if (live()) await glide(mover.piece, action.from, action.to, ms, arc(step.mover.hop), 0, arc(step.mover.bow));
+        if (live()) await turnBack(mover, moverFacing);
       } else if (step.kind === 'shove' || step.kind === 'ranged-capture' || step.kind === 'multi-capture' || step.kind === 'melee-capture') {
         const ranged = step.kind === 'ranged-capture';
         const victims = step.kind === 'shove' ? [step.victim.from] : step.kind === 'multi-capture' ? step.victims : [step.victim];
@@ -581,7 +604,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           await travel(mover, at, action.to, stepFacing, TIMING.settleHop, 0, curFacing);
           curFacing = stepFacing;
         }
-        if (live()) await turnBack(mover, curFacing ?? facing);
+        if (live() && !sacrifices) await turnBack(mover, curFacing ?? facing);
       } else if (step.kind === 'quiet-move') {
         mover.piece.square = action.to;
         await travel(mover, action.from, action.to, facing);
@@ -755,7 +778,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   };
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {
-    engine: 'papercraft', turnStyle, stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board,
+    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board,
     /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
     screenOf(square: number, up = 0) {
       const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);

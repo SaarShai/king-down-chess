@@ -333,8 +333,8 @@ export interface AnimatedPaperPieceOptions {
 interface Clip { bank: RuntimeBank; reverse: boolean; loop: boolean; durationMs: number }
 interface Tween { t0: number; dur: number; fn: (u: number) => void; end?: () => void; tag?: string }
 export interface TurnStep { bank: RuntimeBank; reverse: boolean }
-export type TurnStyle = 'anim' | 'flip';
-export interface TurnOptions { style?: TurnStyle; pace?: number }
+/** pace scales each turn bank's length (Motion speed Fast: 0.55). */
+export interface TurnOptions { pace?: number }
 
 const EMPTY_GEO = new THREE.BufferGeometry();
 
@@ -373,7 +373,6 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly lean = new Spring({ hz: 4.2, zeta: 0.3 });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
   private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
-  private spinSpring: Spring | null = null;
   private hingeOpen = 1;
   private hingeWait = 0;
   private hingePending = false;
@@ -391,7 +390,6 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private loadingUrl: string | null = null;
   private readonly failedUrls = new Set<string>();
   private footW = 0;
-  private spin = 0;
   private twist = 0;
   private fold = 0;
   private tremble = false;
@@ -545,41 +543,26 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
-   * Turn to a new facing.
-   * - style 'anim' (default when a painted turn route exists): keeps the paper standee steady (no 180° card spin) and
-   *   plays the character's painted turn banks smoothly, handing off to `rest` (or holding the final turn frame if
-   *   `rest` is null) as soon as the turn finishes. Falls back to the card flip when `route` is empty/null.
-   * - style 'flip': hybrid card flip that spins the card edge-on and springs it back while playing any route.
+   * Turn to a new facing on a steady card: the paper standee never spins about its own axis. The character's painted
+   * turn banks play in order at `options.pace`, then `rest` plays (or the last turn pose holds when `rest` is null).
+   * Resolves when the last turn bank ends. With no painted route (a symbol, a one-still piece) or under reduced motion,
+   * the card shows `rest` (or the last turn pose) at once and the promise resolves at once.
    */
-  turn(route: TurnStep[] | null, rest: RuntimeBank | null, dir: 1 | -1 = 1, options: TurnOptions = {}): Promise<void> {
+  turn(route: TurnStep[] | null, rest: RuntimeBank | null, options: TurnOptions = {}): Promise<void> {
     const pace = Math.max(0.1, options.pace ?? 1);
     const clips: Clip[] = (route ?? []).map(({ bank, reverse }) => ({ bank, reverse, loop: false, durationMs: Math.max(1, bank.durationMs * pace) }));
     const restClip: Clip | null = rest ? { bank: rest, reverse: false, loop: rest.kind === 'idle', durationMs: rest.durationMs } : null;
-    const track = restClip ? [...clips, restClip] : clips;
-    if (this.reducedMotion) {
-      if (track.length) this.playTrack(track);
+    if (this.reducedMotion || !clips.length) {
+      // The end pose of a reversed bank is its first frame.
+      const last = clips.at(-1);
+      const end = restClip ?? (last ? { bank: stillOf(last.bank, !last.reverse), reverse: false, loop: false, durationMs: 1 } : null);
+      if (end) this.playTrack([end]);
       return Promise.resolve();
     }
-    const style: TurnStyle = options.style ?? 'anim';
-    if (style === 'anim' && clips.length > 0) {
-      const totalSec = clips.reduce((sum, c) => sum + c.durationMs, 0) / 1000;
-      return this.promise((done) => {
-        this.spinSpring = null;
-        this.spin = 0;
-        this.playTrack(track);
-        this.tween(this.time, totalSec, () => {}, done, 'turn');
-      });
-    }
+    const totalSec = clips.reduce((sum, c) => sum + c.durationMs, 0) / 1000;
     return this.promise((done) => {
-      if (clips.length) this.playTrack(track);
-      this.lift.v = 2.6 * S;
-      const t = this.time;
-      this.tween(t, 0.1, (u) => { this.spin = dir * (Math.PI / 2) * u * u; }, () => {
-        if (!clips.length && restClip) this.playTrack([restClip]);    // the swap hides behind the edge-on card
-        const s = new Spring({ value: -dir * Math.PI / 2, hz: 3.6, zeta: 0.52 }); s.v = dir * 31; s.set(0);
-        this.spinSpring = s; this.spin = s.x;
-        this.tween(this.time, 0.7, () => {}, () => { this.spinSpring = null; this.spin = 0; done(); });
-      });
+      this.playTrack(restClip ? [...clips, restClip] : clips);
+      this.tween(this.time, totalSec, () => {}, done, 'turn');
     });
   }
 
@@ -597,7 +580,6 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.cancelShudder();
       for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest) { this.hingePending = false; this.flap.reset(this.hingeOpen); }
-      if (this.spinSpring) { this.spinSpring.reset(0); this.spin = 0; }
     }
     this.place(); this.requestRender();
   }
@@ -630,9 +612,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.tremble) this.rock.set(0.035 * Math.sin(this.time * Math.PI * 2 * 9));
     this.rock.step(dt); const rockMoving = !settle(this.rock);
     this.lift.step(dt); const liftMoving = !settle(this.lift);
-    let spinMoving = false;
-    if (this.spinSpring) { this.spin = this.spinSpring.step(dt); spinMoving = !settle(this.spinSpring); }
-    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || spinMoving || this.tremble;
+    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || this.tremble;
     if (moving || dirty) { this.place(); this.requestRender(); }
     return moving || playing || this.tweens.length > 0 || this.loading > 0 || this.awaitingLand !== null;
   }
@@ -762,7 +742,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const p = this.flap.p, pc = Math.min(1, Math.max(0, p));
     this.hingeGroup.rotation.x = FLAT + (-CARD_LEAN - FLAT) * p - this.lean.x * pc;
     const a = this.rock.x, cx = a > 0 ? -this.footW : this.footW;       // rock about the foot on the side it leans to
-    this.roll.rotation.set(0, this.spin, a);
+    this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
     const f = smoother(this.fold);
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
