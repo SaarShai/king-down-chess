@@ -186,7 +186,7 @@ export function report(games: GameOut[]): { text: string; summary: Record<string
       tier, label: FEEL_PROFILES[tier].label, plies: ms.length,
       acpl: mean(ms.map(m => Math.min(LOSS_CAP, m.loss))), oldAcpl: mean(ms.map(m => Math.min(LOSS_CAP, m.old.loss))),
       hist, oldHist,
-      burns: ms.filter(m => m.drop === 'cardWaste').length, passWastes: ms.filter(m => m.drop === 'cardWaste' && !m.card).length,
+      burns: ms.filter(m => m.drop === 'cardWaste' && m.card).length, passWastes: ms.filter(m => m.drop === 'cardWaste' && !m.card).length,
       hangs: ms.filter(m => m.drop === 'mateHang').length,
       oldBurns: ms.filter(m => m.old.burn).length, oldPasses: ms.filter(m => m.old.pass).length, oldHangs: ms.filter(m => m.old.hang).length,
       oldRandom: ms.filter(m => m.old.random).length,

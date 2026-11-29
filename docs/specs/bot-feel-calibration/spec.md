@@ -35,11 +35,11 @@ Club and Strong both play the best move after the opening, so at 800 ms they are
 
 ### Profiles (`FEEL_PROFILES`)
 
-| level | name | lab depth | live depth cap | time cap | T (opening T) | max loss | slip | slip band |
+| level | name | lab depth | live depth cap | time cap | T (opening T) | max loss | slip | slip loss (cp) |
 |---|---|---|---|---|---|---|---|---|
-| beginner | Friendly | 2 | 2 | 700 ms | 60 (60) | 180 | 15% | 75–300 |
-| casual | Focused | 2 | 2 | 800 ms | 30 (30) | 100 | 8% | 40–150 |
-| club | Fierce | 2 | 3 | 800 ms | 10 (15) | 40 | 3% | 25–75 |
+| beginner | Friendly | 2 | 2 | 700 ms | 60 (60) | 180 | 15% | 75 < loss < 300 |
+| casual | Focused | 2 | 2 | 800 ms | 30 (30) | 100 | 8% | 40 < loss < 150 |
+| club | Fierce | 2 | 3 | 800 ms | 10 (15) | 40 | 3% | 25 < loss < 75 |
 | strong | Sovereign Boss | 3 | none | 2,500 ms | 0 (12) | 15 | 0 | — |
 
 Club and Strong differ in depth (a cap of 3 against the time only) and in inaccuracy, so they stay apart at 800 ms.
