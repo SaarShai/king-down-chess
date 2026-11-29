@@ -5,6 +5,7 @@ import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { sharedSpriteCache, type SpriteTextureCache } from './AnimatedPaperPiece';
+import type { BoardFit } from './BoardFit';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 const settled = (s: Spring): boolean => {
@@ -27,6 +28,31 @@ export const COORD_INK = '#5c4632';
 const FIT_HALF = BOARD_HALF + 1.3 * S;
 const FRAME_CREAM = '#eee2c6', COORD_GLYPH = 0.96 * (FRAME_HALF - GROUT_HALF);
 const LIGHT_TILES = ['#d2c9ad', '#cfc6a9', '#d5ccb1'], DARK_TILES = ['#8a8980', '#86857b', '#8e8d84'];
+/** One board build (BoardFit.ts): the half sizes of the stack round the tiles and the camera fit. */
+interface FitDims {
+  grout: number; frame: number; mat: number; fit: number; tileFace: number;
+  /** The phone camera's NDC margin; a wider page always uses 0.92. */
+  margin: number;
+  /** Coordinates on the corner squares instead of on the cream frame. */
+  corners: boolean;
+}
+const FIT_DIMS: Record<BoardFit, FitDims> = {
+  1: { grout: GROUT_HALF, frame: FRAME_HALF, mat: MAT_HALF, fit: FIT_HALF, tileFace: TILE_FACE, margin: 0.96, corners: false },
+  // the phone default: a 3 px cardstock lip and a dark mat lip
+  2: { grout: BOARD_HALF + 0.1 * S, frame: BOARD_HALF + 0.25 * S, mat: BOARD_HALF + 0.35 * S, fit: BOARD_HALF + 0.25 * S, tileFace: TILE_SIZE * 0.975,
+    margin: 0.985, corners: true },
+};
+/** The ink on a light corner square and on a dark one. */
+export const CORNER_INK = { light: COORD_INK, dark: '#fbf3df' } as const;
+/**
+ * Corner label quads as a share of a square: ranks bottom left on the left file, files bottom right on the near rank.
+ * Both sit in the near strip of the square, in front of the card's foot line: a standee leans back over the far half of its
+ * own square, so a top-corner label hides behind every piece.
+ */
+const CORNER_RANK = 0.16 * TILE_SIZE, CORNER_FILE = 0.15 * TILE_SIZE, CORNER_PAD = 0.03 * TILE_SIZE;
+/** True when the square at (col, row) on screen is dark. The board's checks are the same after a half turn. */
+const darkAt = (col: number, row: number): boolean => (col + row) % 2 === 1;
+
 /**
  * The glyph a coordinate slot shows: slots 0-7 are the near edge left to right (files), 8-15 the left edge far to near
  * (ranks). 0-7 = a-h for a file slot, 1-8 for a rank slot; black's side reads h-a and 8-1.
@@ -73,6 +99,8 @@ export interface PaperBoardSceneOptions {
   skinUrl?: string | null;
   onContextLost?: () => void;
   onContextRestored?: () => void;
+  /** The phone build (BoardFit.ts; default 1, the classic frame); a viewport wider than a phone builds 1. */
+  fit?: BoardFit;
 }
 
 /** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
@@ -94,6 +122,9 @@ export class PaperBoardScene implements PaperSceneHost {
   readonly canvas: HTMLCanvasElement;
   /** Draws and loop frames since creation (diagnostics: 0 draws at rest). */
   readonly stats = { draws: 0, frames: 0 };
+  /** The board build in use: the phone build on a phone viewport, else 1. */
+  readonly fit: BoardFit;
+  private readonly dims: FitDims;
   onContextLost?: () => void;
   onContextRestored?: () => void;
 
@@ -106,6 +137,7 @@ export class PaperBoardScene implements PaperSceneHost {
   /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
   private readonly footAo: THREE.InstancedMesh;
   private coords: THREE.Mesh | null = null;
+  private corners: THREE.Mesh | null = null;
   private readonly tiles: THREE.Mesh[] = [];          // by square (a1 = 0)
   private readonly tileMats: THREE.MeshLambertMaterial[] = [];
   private readonly tileMaps: THREE.Texture[] = [];
@@ -134,6 +166,9 @@ export class PaperBoardScene implements PaperSceneHost {
     this._reducedMotion = o.reducedMotion ?? false;
     this._flipped = o.flipped ?? false;
     this.onContextLost = o.onContextLost; this.onContextRestored = o.onContextRestored;
+    // the build is fixed before the first resize: a phone viewport takes the phone build, a wider one the classic frame
+    this.fit = o.fit && o.fit !== 1 && (globalThis.innerWidth ?? Infinity) <= PHONE_MAX_WIDTH ? o.fit : 1;
+    this.dims = FIT_DIMS[this.fit];
     this.ownsCanvas = !o.canvas;
     this.canvas = o.canvas ?? document.createElement('canvas');
     if (this.ownsCanvas) { this.canvas.style.display = 'block'; this.canvas.style.touchAction = 'none'; o.container?.appendChild(this.canvas); }
@@ -416,6 +451,7 @@ export class PaperBoardScene implements PaperSceneHost {
       else if (s.target === 0) this.tileLift.delete(sq);
       this.tiles[sq].position.y = -TILE_THICKNESS / 2 + s.x + this.arriveOffset(sq);
     }
+    if (this.corners && (this.tileLift.size || this.cornersLifted)) this.liftCorners();
     if (this.flipAnim) {
       const f = this.flipAnim; f.t += dt;
       const u = Math.min(1, f.t / f.dur);
@@ -465,7 +501,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (this.profile.lensPost) return;
     const shade = dropShade();
     if (!shade) return;
-    const k = MAT_HALF * 2 * 1.5;
+    const k = this.dims.mat * 2 * 1.5;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(k, k), new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(0.25 * S, y + 0.004, 0.35 * S); m.renderOrder = -1; m.name = 'kd-board-drop-shade'; m.raycast = noRaycast;
     this.boardGroup.add(m);
@@ -479,16 +515,17 @@ export class PaperBoardScene implements PaperSceneHost {
       m.position.y = y; m.castShadow = m.receiveShadow = true; m.name = name;
       this.boardGroup.add(m);
     };
-    sheet(GROUT_HALF * 2, 0.2 * S, '#8d897c', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
-    sheet(MAT_HALF * 2, 0.22 * S, '#6e695d', top - 0.2 * S - 0.11 * S, 'kd-board-mat');   // under the grout sheet
-    // the cream cardstock frame on the mat, round the grout: the a-h / 1-8 coordinates are inked on it
-    const fGeo = frameSlab(FRAME_HALF, GROUT_HALF + 0.004, 0.08 * S, 0.25 * S, 0.06 * S, 0.02 * S);
+    const d = this.dims;
+    sheet(d.grout * 2, 0.2 * S, '#8d897c', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
+    sheet(d.mat * 2, 0.22 * S, '#6e695d', top - 0.2 * S - 0.11 * S, 'kd-board-mat');   // under the grout sheet
+    // the cream cardstock frame on the mat, round the grout: on the classic frame the a-h / 1-8 coordinates are inked on it
+    const fGeo = frameSlab(d.frame, d.grout + 0.004, 0.08 * S, 0.25 * S, 0.06 * S, 0.02 * S);
     const frame = new THREE.Mesh(fGeo, paperMaterial({ color: FRAME_CREAM, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
     frame.position.y = top - 0.2 * S + 0.04 * S; frame.castShadow = frame.receiveShadow = true; frame.name = 'kd-board-frame';
     this.boardGroup.add(frame);
-    this.buildCoords(top - 0.12 * S + 0.003);
+    if (d.corners) this.buildCorners(); else this.buildCoords(top - 0.12 * S + 0.003);
 
-    const geo = roundedSlab(TILE_FACE, TILE_THICKNESS, 0.1 * S, 0.035 * S);
+    const geo = roundedSlab(d.tileFace, TILE_THICKNESS, 0.1 * S, 0.035 * S);
     for (let i = 0; i < 6; i++) {
       const dark = i >= 3, base = (dark ? DARK_TILES : LIGHT_TILES)[i % 3];
       const map = stoneTexture(base, dark ? '#5e5a4e' : '#a39678', 21 + i * 7);
@@ -512,6 +549,7 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   private layoutTiles(): void {
+    if (this.corners) this.corners.visible = !this.arriveAnim;   // the labels wait for the tiles to land
     for (let sq = 0; sq < 64; sq++) {
       const { x, z } = squareToWorld(sq, this._flipped), t = this.tiles[sq];
       t.position.set(x, -TILE_THICKNESS / 2 + (this.tileLift.get(sq)?.x ?? 0) + this.arriveOffset(sq), z);
@@ -559,6 +597,7 @@ export class PaperBoardScene implements PaperSceneHost {
   }
   /** Point each label quad at its glyph for the current side: a-h / 1-8 for white, h-a / 8-1 for black. */
   private layoutCoords(): void {
+    if (this.corners) this.layoutCorners();
     if (!this.coords) return;
     const uv = this.coords.geometry.getAttribute('uv') as THREE.BufferAttribute;
     for (let i = 0; i < 16; i++) {
@@ -567,6 +606,62 @@ export class PaperBoardScene implements PaperSceneHost {
       uv.setXY(i * 4, u0, v0); uv.setXY(i * 4 + 1, u1, v0); uv.setXY(i * 4 + 2, u1, v1); uv.setXY(i * 4 + 3, u0, v1);
     }
     uv.needsUpdate = true;
+  }
+  /**
+   * Build 2: a-h in the bottom right corner of the near rank's squares and 1-8 in the bottom left corner of the left
+   * file's squares, on the tile tops: 16 quads on one atlas, one draw. Dark ink on a light square, cream on a dark one.
+   */
+  private buildCorners(): void {
+    const atlas = cornerAtlas();
+    if (!atlas) return;
+    atlas.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const pos: number[] = [], idx: number[] = [], f = this.dims.tileFace / 2;
+    for (let i = 0; i < 16; i++) {
+      const n = i & 7, file = i < 8, q = (file ? CORNER_FILE : CORNER_RANK) / 2;
+      const cx = (file ? n - 3.5 : -3.5) * TILE_SIZE, cz = (file ? 3.5 : n - 3.5) * TILE_SIZE;
+      // the quad's corner meets the face's corner, CORNER_PAD in: the glyph sits clear of the card's foot line
+      const x = file ? cx + f - CORNER_PAD - q : cx - f + CORNER_PAD + q, z = cz + f - CORNER_PAD - q;
+      pos.push(x - q, BOARD_Y, z + q, x + q, BOARD_Y, z + q, x + q, BOARD_Y, z - q, x - q, BOARD_Y, z - q);
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 64 }, () => [0, 1, 0]).flat(), 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(128).fill(0), 2));
+    geo.setIndex(idx);
+    const mat = paperMaterial({ color: '#ffffff', map: atlas, normalMap: this.paper.normalMap, normalScale: 0.15 });
+    Object.assign(mat, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    this.corners = new THREE.Mesh(geo, mat);
+    // above the feet's contact shade (renderOrder 1), so a card's shade never greys a label
+    this.corners.name = 'kd-board-corner-coords'; this.corners.receiveShadow = true; this.corners.renderOrder = 2; this.corners.raycast = noRaycast;
+    this.boardGroup.add(this.corners);
+    this.layoutCorners();
+  }
+  private cornersLifted = false;
+  /** Each corner label rides its tile's lift (a phone lifts no tile on hover, but a selection may). */
+  private liftCorners(): void {
+    const p = this.corners!.geometry.getAttribute('position') as THREE.BufferAttribute;
+    let any = false;
+    for (let i = 0; i < 16; i++) {
+      const n = i & 7, col = i < 8 ? n : 0, row = i < 8 ? 7 : n;
+      const file = this._flipped ? 7 - col : col, rank = this._flipped ? row : 7 - row;
+      const y = BOARD_Y + 0.004 + this.getTileLift((rank << 3) | file);
+      if (y > BOARD_Y + 0.0041) any = true;
+      for (let k = 0; k < 4; k++) p.setY(i * 4 + k, y);
+    }
+    this.cornersLifted = any;
+    p.needsUpdate = true;
+  }
+  /** Point each corner quad at its glyph for the current side, in the ink of the square under it. */
+  private layoutCorners(): void {
+    const uv = this.corners!.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < 16; i++) {
+      const n = i & 7, file = i < 8, dark = file ? darkAt(n, 7) : darkAt(0, n), glyph = coordGlyph(i, this._flipped);
+      const row = (file ? 0 : 2) + (dark ? 1 : 0), u0 = glyph / 8, u1 = (glyph + 1) / 8, v0 = 1 - (row + 1) / 4, v1 = 1 - row / 4;
+      uv.setXY(i * 4, u0, v0); uv.setXY(i * 4 + 1, u1, v0); uv.setXY(i * 4 + 2, u1, v1); uv.setXY(i * 4 + 3, u0, v1);
+    }
+    uv.needsUpdate = true;
+    this.liftCorners();
   }
   /** The 16 labels as drawn now: the near edge left to right, then the left edge far to near (diagnostics). */
   get coordLabels(): string[] { return Array.from({ length: 16 }, (_, i) => coordLabel(i, this._flipped)); }
@@ -611,10 +706,10 @@ export class PaperBoardScene implements PaperSceneHost {
 
   /** Back the camera off until the board corners and the far rank's figures fit with a margin. */
   private fitCamera(): void {
-    const c = this.camera, margin = this._isPhone ? 0.96 : 0.92;
+    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit, top = 4.6 * S;
     const pts = [
-      [-FIT_HALF, 0, -FIT_HALF], [FIT_HALF, 0, -FIT_HALF], [-FIT_HALF, 0, FIT_HALF], [FIT_HALF, 0, FIT_HALF],
-      [-BOARD_HALF, 4.6 * S, -BOARD_HALF], [BOARD_HALF, 4.6 * S, -BOARD_HALF],
+      [-F, 0, -F], [F, 0, -F], [-F, 0, F], [F, 0, F],
+      [-BOARD_HALF, top, -BOARD_HALF], [BOARD_HALF, top, -BOARD_HALF],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     const v = new THREE.Vector3();
     const fits = (dist: number): boolean => {
@@ -626,8 +721,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.placeCamera(hi);
   }
   private placeCamera(dist: number): void {
-    const c = this.camera, t = VIEW.target;
-    c.position.set(t.x, t.y + dist * Math.sin(VIEW.pitch), t.z + dist * Math.cos(VIEW.pitch));
+    const c = this.camera, t = VIEW.target, pitch = VIEW.pitch;
+    c.position.set(t.x, t.y + dist * Math.sin(pitch), t.z + dist * Math.cos(pitch));
     c.near = Math.max(1, dist * 0.4); c.far = dist * 2.2;
     c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld();
     if (this.post) this.post.focus.copy(VIEW.focus);
@@ -672,6 +767,35 @@ function coordAtlas(): THREE.CanvasTexture | null {
     g.rotate((r() - 0.5) * 0.07);                                   // a hand, not a font
     g.strokeStyle = COORD_INK; g.globalAlpha = 0.16; g.lineWidth = cell * 0.07; g.strokeText(ch, 0, 0);   // the ink bleeds into the fibre
     g.globalAlpha = 1; g.fillStyle = COORD_INK; g.fillText(ch, 0, 0);
+    g.restore();
+  }));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * The corner glyphs, hand-inked in the serif of the frame labels: rows a-h dark, a-h cream, 1-8 dark, 1-8 cream, each ink
+ * centred on its cell. A cream glyph has a thin umber edge so it stays clear on a grey square (Canvas2D; null outside a browser).
+ */
+function cornerAtlas(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const cell = 128, c = document.createElement('canvas'); c.width = cell * 8; c.height = cell * 4;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  let seed = 13;
+  const r = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+  g.font = `700 ${Math.round(cell * 0.94)}px Georgia, 'Times New Roman', serif`;
+  ['abcdefgh', 'abcdefgh', '12345678', '12345678'].forEach((row, j) => [...row].forEach((ch, i) => {
+    const m = g.measureText(ch), up = m.actualBoundingBoxAscent ?? cell * 0.66, down = m.actualBoundingBoxDescent ?? 0;
+    const cream = j % 2 === 1, ink = cream ? CORNER_INK.dark : CORNER_INK.light;
+    g.save();
+    g.translate((i + 0.5) * cell + (r() - 0.5) * 2, (j + 0.5) * cell + (up - down) / 2 + (r() - 0.5) * 2);
+    g.rotate((r() - 0.5) * 0.06);                                   // a hand, not a font
+    if (cream) { g.strokeStyle = '#3b2c1e'; g.globalAlpha = 0.55; g.lineWidth = cell * 0.07; g.strokeText(ch, 0, 0); }
+    else { g.strokeStyle = ink; g.globalAlpha = 0.16; g.lineWidth = cell * 0.06; g.strokeText(ch, 0, 0); }   // the ink bleeds into the fibre
+    g.globalAlpha = 1; g.fillStyle = ink; g.fillText(ch, 0, 0);
     g.restore();
   }));
   const t = new THREE.CanvasTexture(c);

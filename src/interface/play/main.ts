@@ -31,6 +31,7 @@ import { powerMark } from './power-mark';
 import { DraftTurn, isDirect, armKey } from './turn';
 import { Arrangement, ARRANGE_KEY } from './arrange';
 import type { PlainMarks } from '../../render/plain-marks';
+import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf } from './cast';
 import { cardLine, pieces, powerLines, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
@@ -103,6 +104,7 @@ const paperSkin: PaperSkinHandle = {
 // data-skin before the first paint with the same rule and hides the page (data-skin-pending) until the skin styles load.
 const PAPER_FAILED_KEY = 'kingdown.paper-failed';
 const paperFailed = () => { try { return sessionStorage.getItem(PAPER_FAILED_KEY) === '1'; } catch { return false; } };
+const boardFit = boardFitOf();
 let paperBoard = papercraftBoardEnabled(location.search, storedBoardStyle(), hasWebGL2() && (boardOverride() === 'paper' || !paperFailed()));
 let paperLoad = 0;
 const skinReady = () => { delete document.documentElement.dataset.skinPending; };
@@ -2113,9 +2115,12 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => 
 /** The layout classes of decision 34 (layout.ts). The game box is the viewport after the safe areas, so its size is W and H. */
 function layout() {
   if (!boardBox?.isConnected) return;
-  const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules)), changed = form !== l.form;
+  // the slim-lip phone board (BoardFit.ts) changes only the papercraft board on a phone
+  const fit = paperBoard ? boardFit : 1, phoneFit = fit !== 1 && screen.clientWidth <= 500;
+  const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules), fit), changed = form !== l.form;
   form = l.form;
   Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact') });
+  if (phoneFit) screen.dataset.boardfit = String(fit); else delete screen.dataset.boardfit;
   const values = { board: l.board, opp: l.opp, own: l.own, fin: l.fin, reader: l.reader, 'usable-height': l.H, rail: l.col,
     col: (l.W - l.col) / 2, gap: l.gap, 'rail-top': l.railTop, 'rail-h': l.railH, 'board-x': l.boardX, 'board-y': l.boardY,
     'reader-y': l.readerY, 'hand-y': l.handY, 'action-y': l.actionY };

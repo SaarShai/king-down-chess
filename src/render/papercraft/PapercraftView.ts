@@ -30,6 +30,7 @@ import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, t
 import { Vector3 } from 'three';
 import { PaperBoardScene } from './PaperBoardScene';
 import { AnimatedPaperPiece, sharedSpriteCache, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
+import { boardFitOf } from './BoardFit';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import { PaperPicker } from './PaperPicker';
@@ -193,7 +194,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let pace: Pace = 'normal';
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
-    container: element, profile: detectDeviceProfile(), reducedMotion: reduced,
+    container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
     onContextLost: () => { contextLost = true; finish(); lostTimer = setTimeout(() => options.onArtError?.('webgl-context-lost'), 3000); },
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
@@ -900,7 +901,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   };
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {
-    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board,
+    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board, cache, picker,
     /** The start-of-game pop-up: its option, whether it runs, and a restart from flat (the capture tools). */
     intro: {
       get option() { return introOption; },
