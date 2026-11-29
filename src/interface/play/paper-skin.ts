@@ -536,9 +536,21 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
       ? globalThis.window
       : (root.ownerDocument ?? null);
 
+  let watchedCtx: AudioContext | null = null;
+  const onCtxState = () => {
+    if (!disposed && soundOn && !reduced && sfx?.ctx && sfx.ctx.state !== 'running') attachGestures();
+  };
+  const watchCtx = (ctx: AudioContext | null | undefined) => {
+    if (!ctx || ctx === watchedCtx || typeof ctx.addEventListener !== 'function') return;
+    watchedCtx?.removeEventListener?.('statechange', onCtxState);
+    watchedCtx = ctx;
+    ctx.addEventListener('statechange', onCtxState);
+  };
+
   const resumeAndCheck = (player: PaperSound) => {
     try {
       const ctx = player.unlock();
+      watchCtx(ctx);
       if (ctx && ctx.state !== 'running' && typeof ctx.resume === 'function') {
         void Promise.resolve(ctx.resume()).then(() => {
           if (!disposed && sfx === player && player.ctx?.state === 'running') detachGestures();
@@ -568,7 +580,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
         if (disposed || !soundOn || reduced) return;
         hashSeedFn = hashSeed;
         const player = new PaperSound({
-          volume: 0.16,
+          volume: 0.55,
           spacing: 0.16,
           spacingJitter: 0.03,
           maxVoices: 4,
@@ -662,6 +674,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
       }
       injectedNodes.clear();
       detachGestures();
+      watchedCtx?.removeEventListener?.('statechange', onCtxState);
+      watchedCtx = null;
       const ctx = sfx?.ctx;
       if (sfx) sfx.ctx = null;
       sfx = null;

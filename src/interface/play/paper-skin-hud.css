@@ -448,6 +448,46 @@
   padding: 9px 12px 8px 34px;
 }
 
+/* Online action offers (draw offer, claim win) & Manual arrangement: let the torn ledger clear full 44px controls and all 3 lines. */
+:root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']):has(.online-status .online-actions .kd-button) {
+  padding-block: 4px 6px;
+  min-height: var(--reader);
+  height: auto;
+  max-height: none;
+}
+
+:root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']):has(.online-status .online-actions .kd-button) .play-detail {
+  overflow: visible;
+}
+
+:root[data-skin='paper'] .play-game .online-status > p,
+:root[data-skin='paper'] .play-game .online-status .online-actions p {
+  line-height: 17px;
+}
+
+:root[data-skin='paper'] .play-game .online-status .online-actions {
+  margin-top: 2px;
+  padding-bottom: 2px;
+  gap: 6px;
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-state='arrange'] .play-reader:not([data-floating='true']),
+:root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader[data-spotlight='true']:not([data-floating='true']) {
+  min-height: var(--reader);
+  height: auto;
+  max-height: none;
+  padding-block: 6px 7px;
+}
+
+:root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader[data-spotlight='true']:not([data-floating='true']) .play-detail {
+  overflow: visible;
+}
+
+:root[data-skin='paper'] .play-game[data-layout='wide'][data-state='arrange'] .play-reader:not([data-floating='true']) .play-b .play-headline {
+  font-size: 16px;
+  line-height: 1.2;
+}
+
 :root[data-skin='paper'] .play-game .play-detail {
   background: transparent;
 }
@@ -1772,10 +1812,47 @@
 /* Result action bar: flat brass Rematch plate + kraft secondary chits */
 :root[data-skin='paper'] .play-game .play-result .play-result-actions {
   gap: 6px;
+  padding-bottom: 4px;
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result .play-result-actions {
-  gap: 4px;
+  gap: 5px 4px;
+}
+
+/* 5-action result cards (solo with Share result, online with rematch) on compact/narrow phones: keep all controls cleanly inside the gilt neatline frame. */
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) {
+  padding: 10px 10px 11px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-body {
+  gap: 2px;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-body h3 {
+  font-size: 22px;
+  line-height: 1.08;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-cause {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result-actions:has(> :nth-child(5)) {
+  row-gap: 7px;
+  column-gap: 4px;
+}
+
+:root[data-skin='paper'] .play-game .play-result-actions:has(> :nth-child(5)) .kd-button:not([data-kind='main']) {
+  font-size: 12.5px;
+  line-height: 1.1;
+  padding: 2px 3px;
+}
+
+:root[data-skin='paper'] .play-game .play-result-actions .kd-button[data-shared] {
+  background: var(--hud-page-bg);
+  color: var(--kd-forest, #26593c);
+  box-shadow: var(--kd-cut), var(--kd-edge-page), var(--kd-contact);
 }
 
 :root[data-skin='paper'] .play-game .play-result-actions .kd-button[data-kind='main'] {

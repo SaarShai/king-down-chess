@@ -53,13 +53,13 @@ const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 
 /** Mount one board. The callback receives a1=0 through h8=63. With liveInput, a board tap can end playback. */
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
-/** `engine: 'papercraft'` (?board=paper): the paper board loads as a lazy chunk; without WebGL2 the painted board draws. */
-export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' }
+/** `engine: 'papercraft'` (the default board style): the paper board loads as a lazy chunk; without WebGL2 the painted board draws and `onEngineFallback` runs. */
+export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft'; onEngineFallback?: (error: unknown) => void }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   if (options.engine !== 'papercraft') return mountPaintedBoard(element, onSquare, options);
   return deferBoard(
     () => import('../render/papercraft/PapercraftView').then(m => m.mountPapercraftBoard(element, onSquare, options)),
-    () => { element.replaceChildren(); delete element.dataset.engine; return mountPaintedBoard(element, onSquare, options); },
+    error => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return mountPaintedBoard(element, onSquare, options); },
   );
 }
 

@@ -8,16 +8,29 @@ import { A, G, K, KINGS, L, M, O, P, S, colorOf, typeOf, type Color, type KingNa
 import { shuffle } from '../../rules/setup';
 import { ALWAYS_ON, DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import type { CardName, KingChoice } from '../../rules/rules';
-import { hasCards, hasPowers, rulesOf, type GameType, type Level } from './saved';
+import { hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
 
 /** Power-user New Game customizers stay dev-gated behind ?custom=1 for MVP focus. */
 export const customSetupEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('custom') === '1';
 
-/** The papercraft board (Phase 1 preview) draws only with ?board=paper; the painted board stays the default. */
-export const papercraftBoardEnabled = (search = globalThis.location?.search ?? ''): boolean =>
-  new URLSearchParams(search).get('board') === 'paper';
+/** The board style that the URL forces: ?board=paper, or ?board=painted / ?board=classic. Null: no override. */
+export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
+  const value = new URLSearchParams(search).get('board');
+  return value === 'paper' ? 'paper' : value === 'painted' || value === 'classic' ? 'classic' : null;
+};
+/** True when the browser has the WebGL2 API (the papercraft board needs it). A failed context still falls back to the painted board. */
+export const hasWebGL2 = (): boolean => typeof globalThis.WebGL2RenderingContext === 'function';
+/**
+ * The papercraft board and skin are the default. ?board=paper forces them on; ?board=painted (or classic) and the
+ * Classic board style turn them off; without WebGL2 the painted board draws. next.html applies the same rule before the first paint.
+ */
+export const papercraftBoardEnabled = (search = globalThis.location?.search ?? '', style: BoardStyle = 'paper', webgl2 = true): boolean => {
+  const forced = boardOverride(search);
+  if (forced) return forced === 'paper';
+  return style !== 'classic' && webgl2;
+};
 
 /** The stored options of the next game (main.ts). */
 export const OPTIONS_KEY = 'kingdown.game-options';
