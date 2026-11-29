@@ -120,3 +120,22 @@ it('includes the native haptics plugin in the package and iOS project', () => {
   expect(spm).toContain('.product(name: "CapacitorHaptics", package: "CapacitorHaptics")');
   expect(spm).toContain('node_modules/@capacitor/haptics');
 });
+
+it('puts the privacy manifest in the app resources, needs arm64, and keeps the store answers on its data types', () => {
+  const project = read('ios/App/App.xcodeproj/project.pbxproj');
+  const resources = /\/\* Resources \*\/ = \{\s*isa = PBXResourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/.exec(project)![1];
+  expect(resources).toContain('PrivacyInfo.xcprivacy in Resources');
+  expect(read('ios/App/App/Info.plist')).toMatch(/<key>UIRequiredDeviceCapabilities<\/key>\s*<array>\s*<string>arm64<\/string>\s*<\/array>/);
+  // The App Privacy label in App Store Connect comes from the table of store-answers.md; a type on one side only is a fault.
+  const manifest = [...read('ios/App/App/PrivacyInfo.xcprivacy').matchAll(/<string>NSPrivacyCollectedDataType(?!Purpose)(\w+)<\/string>/g)].map(m => m[1].toLowerCase());
+  const answers = read('docs/specs/ios-app/store-answers.md');
+  const head = answers.indexOf('| Data type (category) |'), rows = answers.indexOf('\n| --- | --- |\n', head) + 15;
+  expect(head).toBeGreaterThan(0);
+  const table = answers.slice(rows, answers.indexOf('\n\n', rows));
+  const types = [...table.matchAll(/^\| ([^|(]+?) \(/gm)].map(m => m[1].replace(/ /g, '').toLowerCase());
+  expect(manifest.length).toBeGreaterThan(0);
+  expect(types.sort()).toEqual([...manifest].sort());
+  const count = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][manifest.length - 1];
+  expect(answers).toContain(`Select the ${count} data types in the table.`);
+  expect(answers).toContain(`declares the same ${count} types`);
+});
