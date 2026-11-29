@@ -1,21 +1,27 @@
-// Makes the 34 foley cues of public/audio/foley from CC0 field recordings (Openverse) and from
-// modal tone layers for the tuned cues. Each phase caches its work in the run folder, so a second
+// Makes the 34 foley cues of public/audio/foley from CC0 field and instrument recordings (Openverse)
+// and, for a few tuned UI and spirit cues, modal tone layers. Pass 2 replaced the made horn and bell
+// layers with recorded brass and bells. Each phase caches its work in the run folder, so a second
 // run sends no query and downloads nothing that is there already.
 //   node tools/audio/curate-foley.mjs baseline   measure public/audio/armour -> <out>/armour-baseline.json
-//   node tools/audio/curate-foley.mjs fetch      Openverse queries + CC0 previews -> <out>/raw-cc0/
-//   node tools/audio/curate-foley.mjs screen     ffmpeg/meter numbers for each download -> <out>/raw-cc0/screen.json
+//   node tools/audio/curate-foley.mjs fetch      Openverse queries + CC0 previews -> raw-cc0 (--pass 1) or raw-cc0-pass2
+//   node tools/audio/curate-foley.mjs screen     ffmpeg/meter numbers for each download -> <raw>/screen.json
 //   node tools/audio/curate-foley.mjs master     the RECIPES below -> public/audio/foley/*.mp3
 //   node tools/audio/curate-foley.mjs reel       audition reel + provenance -> <out>/
-// Options: --out <dir> (default the papercraft-juice-audio wave1a run folder), --manifest <file>,
-//   --offset-lu <n> (added to every targetLufs; audit-foley.mjs takes the same flag), --only a,b.
+//   node tools/audio/curate-foley.mjs compare    pass 1 then pass 2 of each changed cue -> <out>/pass1-vs-pass2-comparison.mp3
+// Options: --out <dir> (default the papercraft-juice-audio lane-g-horns run folder), --manifest <file>,
+//   --offset-lu <n> (added to every targetLufs; audit-foley.mjs takes the same flag), --only a,b,
+//   --pass 1|2 (the query set for fetch and screen), --raw1/--raw2 <dir>, --reel-name <file>, --pass1 <dir>.
 // Downloads are data only: ffmpeg and ffprobe read them by path, nothing in raw-cc0 runs.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { decode, measure, readManifest, offsetLu, ROOT, DEFAULT_RUN, argOf } from './audit-foley.mjs';
 
-const OUT = resolve(argOf('--out') ?? join(DEFAULT_RUN, 'wave1a'));
-const RAW = join(OUT, 'raw-cc0'), QUERIES = join(RAW, 'queries'), FILES = join(RAW, 'files'), STAGE = join(OUT, 'stage');
+const OUT = resolve(argOf('--out') ?? join(DEFAULT_RUN, 'lane-g-horns'));
+// Pass 1 downloads stay in the wave1a run folder; pass 2 (real brass, bells and steel) goes to the lane-g run folder.
+const RAW1 = resolve(argOf('--raw1') ?? join(DEFAULT_RUN, 'wave1a/raw-cc0')), RAW2 = resolve(argOf('--raw2') ?? join(DEFAULT_RUN, 'lane-g-horns/raw-cc0-pass2'));
+const PASS = Number(argOf('--pass') ?? 2), RAW = PASS === 1 ? RAW1 : RAW2, STAGE = join(OUT, 'stage');
+const REEL_NAME = argOf('--reel-name') ?? '07-audio-audition-reel-pass2.mp3';
 const UA = 'KingDownAudioCurator/1.0', API = 'https://api.openverse.org/v1/audio/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const writeJson = (f, v) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(v, null, 1) + '\n'); };
@@ -60,11 +66,21 @@ const QUERY_SET = [
   { q: 'fireball whoosh', max: 8000 }, { q: 'ice crack', max: 10000 }, { q: 'card flip', max: 6000 },
   { q: 'wooden thud', max: 6000 }, { q: 'metal ring hit', max: 8000 }, { q: 'claw scratch', max: 6000 },
 ];
+// Pass 2: real brass for the horn cues, real bells for the tolls, and fuller steel and wood bodies for the peaky hits.
+const QUERY_SET_2 = [
+  { q: 'french horn', max: 15000 }, { q: 'bugle', max: 15000 }, { q: 'trumpet', max: 15000 }, { q: 'hunting horn', max: 15000 },
+  { q: 'brass fanfare', max: 20000 }, { q: 'trombone', max: 15000 }, { q: 'medieval horn', max: 15000 }, { q: 'bell chord', max: 20000 },
+  { q: 'church bell', max: 20000 }, { q: 'war horn', max: 20000 }, { q: 'brass note', max: 15000 }, { q: 'orchestral brass', max: 20000 },
+  { q: 'anvil ring', max: 10000 }, { q: 'shield clang', max: 8000 },
+  // the bow draw: a denser creak with a lower crest than the pass 1 take
+  { q: 'bow draw', max: 8000 }, { q: 'wood creak', max: 8000 }, { q: 'rope stretch creak', max: 8000 },
+];
 const PER_QUERY = 12;
 const fetchAll = async () => {
+  const QUERY_SET_NOW = PASS === 1 ? QUERY_SET : QUERY_SET_2, QUERIES = join(RAW, 'queries'), FILES = join(RAW, 'files');
   mkdirSync(QUERIES, { recursive: true }); mkdirSync(FILES, { recursive: true });
   const index = existsSync(join(RAW, 'candidates.json')) ? JSON.parse(readFileSync(join(RAW, 'candidates.json'), 'utf8')) : {};
-  for (const { q, max } of QUERY_SET) {
+  for (const { q, max } of QUERY_SET_NOW) {
     const cache = join(QUERIES, q.replace(/\W+/g, '-') + '.json');
     let body;
     if (existsSync(cache)) body = JSON.parse(readFileSync(cache, 'utf8'));
@@ -106,10 +122,10 @@ const screenOne = file => {
   return { durationSec: +(x.length / sr).toFixed(2), peakDb: +(20 * Math.log10(Math.max(peak, 1e-9))).toFixed(1), floorDb: +floor.toFixed(1), rangeDb: +(top - floor).toFixed(1), hissShare: all > 0 ? +(hp / all).toFixed(2) : 0, clipped: clip, activeLufs: +m.activeLufs.toFixed(1), firstPeakMs: m.peakAtMs };
 };
 const screen = () => {
-  const index = JSON.parse(readFileSync(join(RAW, 'candidates.json'), 'utf8')), out = {};
+  const FILES = join(RAW, 'files'), index = JSON.parse(readFileSync(join(RAW, 'candidates.json'), 'utf8')), out = {};
   for (const id of Object.keys(index)) { const f = join(FILES, `${id}.mp3`); if (!existsSync(f)) continue; try { out[id] = { ...index[id], ...screenOne(f) }; } catch (e) { console.error(`${id}: ${e.message}`); } }
   writeJson(join(RAW, 'screen.json'), out);
-  for (const q of QUERY_SET.map(s => s.q)) {
+  for (const q of (PASS === 1 ? QUERY_SET : QUERY_SET_2).map(s => s.q)) {
     console.log(`\n# ${q}`);
     for (const r of Object.values(out).filter(r => r.query === q).sort((a, b) => b.rangeDb - a.rangeDb)) console.log(`  ${r.id.slice(0, 8)} ${String(r.durationSec).padStart(5)}s range ${String(r.rangeDb).padStart(5)} floor ${String(r.floorDb).padStart(6)} hiss ${String(r.hissShare).padStart(4)} clip ${String(r.clipped).padStart(4)} pk@${r.firstPeakMs}ms  ${r.title.slice(0, 60)}`);
   }
@@ -188,9 +204,10 @@ const tabletop = (x, amt = 1) => {
 };
 
 // ---------------------------------------------------------------- sources
+// Both passes: a recipe names a source by an id prefix, and the prefix must be unique over the two folders.
 let SCREEN = null;
 const src = prefix => {
-  SCREEN ??= JSON.parse(readFileSync(join(RAW, 'screen.json'), 'utf8'));
+  SCREEN ??= Object.assign({}, ...[RAW1, RAW2].filter(d => existsSync(join(d, 'screen.json'))).map(d => Object.fromEntries(Object.entries(JSON.parse(readFileSync(join(d, 'screen.json'), 'utf8'))).map(([k, v]) => [k, { ...v, dir: d }]))));
   const hits = Object.keys(SCREEN).filter(id => id.startsWith(prefix));
   if (hits.length !== 1) throw new Error(`source ${prefix}: ${hits.length} matches`);
   return SCREEN[hits[0]];
@@ -235,14 +252,17 @@ const rec = (id, from, len, o = {}) => ({ kind: 'rec', id, from, len, ...o });
 const syn = (fn, o = {}) => ({ kind: 'syn', fn, ...o });
 const renderLayer = (L, cueLen) => {
   if (L.kind === 'syn') return { x: L.fn(cueLen), note: L.note ?? 'modal synthesis' };
-  const s = src(L.id), file = join(FILES, `${s.id}.mp3`), pad = L.snap ? 0.25 : 0;
+  const s = src(L.id), file = join(s.dir, 'files', `${s.id}.mp3`), pad = L.snap ? 0.25 : 0;
   let x = ffPcm(['-ss', String(L.from), '-t', String(L.len + pad + 0.05), '-i', file], 'highpass=f=30');
   let start = 0;
   if (L.snap) { const w = x.subarray(0, Math.round((L.len * 0.6 + pad) * SR)); start = Math.max(0, onsetOf(w, L.snapDb ?? 24) - Math.round(0.001 * SR)); }
   x = x.slice(start, start + Math.round(L.len * SR));
   if (L.rev) x.reverse();
   let rate = L.rate ?? 1;
-  if (L.pitchTo) { const hz = dominantHz(x); let r = NOTE[L.pitchTo] / hz; while (r > 1.5) r /= 2; while (r < 0.75) r *= 2; rate = r; }
+  // `hz` is the fundamental measured by a pitch track of the source (YIN): no octave fold, so the shift is exact and small.
+  // Without `hz`, the strongest partial above 150 Hz is folded into 0.75..1.5 (pass 1; a guess for a low or a bell source).
+  if (L.pitchTo && L.hz) rate = NOTE[L.pitchTo] / L.hz;
+  else if (L.pitchTo) { const hz = dominantHz(x); let r = NOTE[L.pitchTo] / hz; while (r > 1.5) r /= 2; while (r < 0.75) r *= 2; rate = r; }
   const filters = [rate !== 1 ? `asetrate=${Math.round(SR * rate)},aresample=${SR}` : '', L.af ?? ''].filter(Boolean).join(',');
   if (filters) x = viaFf(x, filters);
   fadeEdges(x, L.fadeIn ?? 0.7, L.fadeOut ?? 15);
@@ -267,23 +287,23 @@ export const RECIPES = {
   'capture-heavy-b': { len: 0.48, room: 'table', layers: [rec('67cf97e9', 0, 0.48, { snap: true }), rec('44a8722f', 0, 0.4, { db: -4, snap: true, af: 'lowpass=f=2800' }), rec('2dd56a22', 1.3, 0.3, { at: 0.035, db: -9, snap: true, af: 'highpass=f=700' })] },
   'shove-stone': { len: 0.6, room: 'table', layers: [rec('6f269c4d', 0.06, 0.56, { snap: true, snapDb: 20 }), rec('99d31884', 0, 0.2, { db: -2, snap: true, af: 'lowpass=f=1400' }), rec('6c1b1b5d', 0.4, 0.45, { db: -5, snap: true, af: 'lowpass=f=320' })] },
   'swap-whoosh': { len: 0.38, room: 'table', layers: [rec('b8d4ab14', 0, 0.17, { snap: true, snapDb: 18 }), rec('3bb56c6d', 0, 0.18, { at: 0.13, db: -1, snap: true, snapDb: 18 }), rec('e93fcd48', 0.12, 0.3, { at: 0.01, db: -11, af: 'highpass=f=1500' })] },
-  'chain-slash': { len: 0.32, layers: [rec('0c9eb0e7', 0.12, 0.3, { snap: true, snapDb: 18 }), rec('24f70cc9', 0.3, 0.22, { at: 0.03, db: -6, snap: true, af: 'highpass=f=1200' })] },
+  'chain-slash': { len: 0.32, soft: 6, layers: [rec('0c9eb0e7', 0.12, 0.3, { snap: true, snapDb: 18 }), rec('24f70cc9', 0.3, 0.22, { at: 0.03, db: -6, snap: true, af: 'highpass=f=1200' }), rec('82951e30', 0.12, 0.26, { db: -2, snap: true, snapDb: 18, af: 'lowpass=f=6000' }), rec('99b29c22', 0, 0.3, { at: 0.01, db: -8, snap: true, af: 'highpass=f=1500' })] },
   'land-thump': { len: 0.28, room: 'table', layers: [rec('99d31884', 0, 0.2, { snap: true, af: 'lowpass=f=5000' }), rec('39a52f6d', 0, 0.25, { db: -6, snap: true }), rec('93c9be82', 0.1, 0.1, { db: -14, snap: true, af: 'highpass=f=1500' })] },
 
-  'archer-draw': { len: 0.48, layers: [rec('8b49e778', 0.9, 0.48, { snap: true, snapDb: 16, af: 'highpass=f=280' })] },
+  'archer-draw': { len: 0.48, soft: 6, layers: [rec('913fb36f', 0, 0.48, { snap: true, snapDb: 20, af: 'highpass=f=200' }), rec('8b49e778', 0.9, 0.48, { db: -6, snap: true, snapDb: 16, af: 'highpass=f=280' })] },
   'archer-release': { len: 0.4, layers: [rec('32ae95c0', 0.03, 0.4, { snap: true }), rec('8b49e778', 1.44, 0.34, { db: -4, snap: true, af: 'highpass=f=200' })] },
-  'archer-hit': { len: 0.4, room: 'table', layers: [rec('769893dc', 0.4, 0.4, { snap: true }), rec('976585e9', 0.2, 0.4, { db: -5, snap: true })] },
-  'paladin-sacrifice': { len: 1.05, room: 'hall', hall: { rt60: 1.4, mix: 0.2 }, tail: 40, layers: [rec('f441a397', 0, 0.9, { snap: true }), syn(bells([['D4', BELL(1.26), 0.03, 0.55, 0.7], ['F#4', BELL(1.26), 0.05, 0.4, 0.6], ['A4', BELL(1.26), 0.07, 0.4, 0.6]]), { db: -5, note: 'D-major bell chord D4 F#4 A4, major-tierce bronze partials' }), syn(horns([{ f: NOTE.D3, t0: 0.04, dur: 0.75, a: 0.6, att: 0.05 }, { f: NOTE.A3, t0: 0.04, dur: 0.75, a: 0.45, att: 0.05 }, { f: NOTE['F#4'], t0: 0.08, dur: 0.7, a: 0.3, att: 0.06 }], { bright: 0.45 }), { db: -9, note: 'soft horn bloom D3 A3 F#4' })] },
+  'archer-hit': { len: 0.4, room: 'table', soft: 6, layers: [rec('769893dc', 0.4, 0.4, { snap: true }), rec('976585e9', 0.2, 0.4, { db: -5, snap: true }), rec('9459828c', 0, 0.4, { db: -4, snap: true, af: 'lowpass=f=2400' }), rec('99d31884', 0, 0.2, { db: -5, snap: true, af: 'lowpass=f=900' })] },
+  'paladin-sacrifice': { len: 1.05, room: 'hall', hall: { rt60: 1.4, mix: 0.2 }, tail: 40, layers: [rec('f441a397', 0, 0.9, { snap: true }), rec('0870529f', 0, 0.5, { db: -8, snap: true }), rec('1c821d32', 0.5, 1.0, { at: 0.03, db: -5, snap: true, pitchTo: 'D5', hz: 525.0 }), rec('bce991c6', 5.6, 0.95, { at: 0.06, db: -9, pitchTo: 'D4', hz: 290.0, fadeIn: 80, af: 'adeclip,lowpass=f=3000' }), rec('9379575e', 2.0, 0.9, { at: 0.08, db: -13, pitchTo: 'A4', hz: 391.9, fadeIn: 90, af: 'lowpass=f=3000' }), rec('5e388107', 4.4, 0.9, { at: 0.1, db: -13, pitchTo: 'F#4', hz: 351.1, fadeIn: 90, af: 'lowpass=f=3000' })] },
   'ogre-slam': { len: 0.7, room: 'table', layers: [rec('89fad77e', 0.08, 0.45, { snap: true }), rec('99d31884', 0, 0.2, { db: -2, snap: true, af: 'lowpass=f=2200' }), rec('9459828c', 0, 0.45, { db: -4, snap: true, af: 'lowpass=f=1800' }), rec('6c1b1b5d', 0.38, 0.5, { db: -1, snap: true, af: 'lowpass=f=300' }), rec('371af256', 0, 0.6, { at: 0.03, db: -13, snap: true, af: 'highpass=f=600' })] },
   'beast-snarl': { len: 0.6, layers: [rec('5668e10b', 0, 0.6, { snap: true, snapDb: 18 }), rec('24f70cc9', 0.32, 0.3, { at: 0.17, db: -7, snap: true, af: 'highpass=f=1000' })] },
-  'check-horn': { len: 0.9, room: 'hall', hall: { rt60: 1.1, mix: 0.16 }, tail: 40, layers: [syn(horns([{ f: NOTE.D3, t0: 0, dur: 0.66, a: 1, att: 0.012 }, { f: NOTE.A3, t0: 0.006, dur: 0.64, a: 0.55, att: 0.016 }, { f: NOTE.D4, t0: 0.01, dur: 0.6, a: 0.25, att: 0.02 }], { bright: 0.85, breath: 0.06 }), { note: 'war horn D3 + A3 + D4, natural-horn harmonics' }), rec('d343ce9e', 0.1, 0.3, { db: -16, snap: true, af: 'lowpass=f=2600' })] },
-  'king-topple': { len: 0.9, room: 'table', layers: [rec('2d850cd9', 0.12, 0.85, { snap: true }), rec('28ea714c', 0.1, 0.6, { at: 0.16, db: -7, snap: true })] },
+  'check-horn': { len: 0.9, room: 'hall', hall: { rt60: 1.1, mix: 0.16 }, tail: 40, layers: [rec('bce991c6', 0.4, 0.85, { snap: true, pitchTo: 'D4', hz: 286.8, af: 'adeclip' }), rec('720c5c01', 0.05, 0.8, { db: -7, snap: true, pitchTo: 'D2', hz: 87.4, af: 'lowpass=f=1200' })] },
+  'king-topple': { len: 0.9, room: 'table', soft: 6, layers: [rec('2d850cd9', 0.12, 0.85, { snap: true }), rec('28ea714c', 0.1, 0.6, { at: 0.16, db: -7, snap: true }), rec('9459828c', 0, 0.4, { db: -2, snap: true, af: 'lowpass=f=1800' }), rec('99d31884', 0, 0.2, { db: -3, snap: true, af: 'lowpass=f=700' })] },
 
-  'victory-fanfare': { len: 1.75, room: 'hall', hall: { rt60: 1.6, mix: 0.2 }, tail: 60, layers: [syn(horns([{ f: NOTE.A3, t0: 0, dur: 0.15, a: 0.8, att: 0.01, rel: 0.05 }, { f: NOTE.D4, t0: 0, dur: 0.15, a: 0.8, att: 0.01, rel: 0.05 }, { f: NOTE['F#4'], t0: 0.19, dur: 0.15, a: 0.85, rel: 0.05 }, { f: NOTE.A4, t0: 0.38, dur: 0.15, a: 0.9, rel: 0.05 }, { f: NOTE.D5, t0: 0.57, dur: 0.85, a: 1, rel: 0.18 }, { f: NOTE.A4, t0: 0.57, dur: 0.85, a: 0.5, rel: 0.18 }, { f: NOTE['F#4'], t0: 0.57, dur: 0.85, a: 0.45, rel: 0.18 }, { f: NOTE.D4, t0: 0.57, dur: 0.85, a: 0.45, rel: 0.18 }], { bright: 0.8 }), { note: 'horn call A3/D4 - F#4 - A4 - D-major chord on D5' }), rec('97f77d52', 0.5, 1.1, { at: 0.57, db: -5, snap: true, pitchTo: 'D5' }), rec('948dce3e', 0, 0.3, { db: -15, snap: true, af: 'highpass=f=2500' })] },
-  'defeat-toll': { len: 1.8, room: 'hall', hall: { rt60: 1.8, mix: 0.18, damp: 3500 }, tail: 120, layers: [rec('a5b03c60', 1.0, 1.8, { snap: true, pitchTo: 'D4', af: 'lowpass=f=6000' }), syn(bells([['D3', BELL(1.19), 0, 0.8, 1.1]]), { db: -4, note: 'D-minor bronze bell on D3, minor-tierce partials' }), rec('9837be9e', 0.5, 0.35, { at: 0.3, db: -13, snap: true, af: 'lowpass=f=3200' })] },
+  'victory-fanfare': { len: 1.75, room: 'hall', hall: { rt60: 1.6, mix: 0.2 }, tail: 60, layers: [rec('1d0ed906', 0, 0.22, { snap: true, pitchTo: 'D4', hz: 331.0, fadeOut: 60 }), rec('9379575e', 0, 0.22, { at: 0.19, snap: true, pitchTo: 'F#4', hz: 391.9, fadeOut: 60 }), rec('5e388107', 0, 0.22, { at: 0.38, snap: true, pitchTo: 'A4', hz: 393.0, fadeOut: 60 }), rec('bce991c6', 0.4, 1.15, { at: 0.57, snap: true, pitchTo: 'D4', hz: 288.0, af: 'adeclip' }), rec('9379575e', 0, 1.0, { at: 0.57, db: -2, snap: true, pitchTo: 'A4', hz: 391.9 }), rec('5e388107', 3.9, 1.0, { at: 0.57, db: -3, snap: true, pitchTo: 'F#4', hz: 348.3 }), rec('1c821d32', 0.5, 1.15, { at: 0.57, db: -6, snap: true, pitchTo: 'D5', hz: 525.0 }), rec('948dce3e', 0, 0.3, { db: -15, snap: true, af: 'highpass=f=2500' })] },
+  'defeat-toll': { len: 1.8, room: 'hall', hall: { rt60: 1.8, mix: 0.18, damp: 3500 }, tail: 120, layers: [rec('4104b5ac', 0, 1.8, { snap: true, pitchTo: 'D3', hz: 140.4, af: 'lowpass=f=6000' }), rec('720c5c01', 0.05, 1.5, { at: 0.02, db: -14, snap: true, pitchTo: 'D2', hz: 87.4, fadeIn: 120, af: 'lowpass=f=600' }), rec('9837be9e', 0.5, 0.35, { at: 0.3, db: -13, snap: true, af: 'lowpass=f=3200' })] },
 
   'sword-draw': { len: 0.6, layers: [rec('7c17208f', 0.06, 0.6, { snap: true, snapDb: 20 })] },
-  'sword-whoosh': { len: 0.38, layers: [rec('82951e30', 0.0, 0.38, { snap: true, snapDb: 32 }), rec('2242127b', 0, 0.36, { at: 0.08, db: -4, snap: true, snapDb: 20 })] },
+  'sword-whoosh': { len: 0.38, layers: [rec('82951e30', 0.0, 0.38, { snap: true, snapDb: 30 }), rec('2242127b', 0, 0.36, { at: 0.08, db: -4, snap: true, snapDb: 20 })] },
   'sword-cleave': { len: 0.98, room: 'hall', hall: { rt60: 1.0, mix: 0.12 }, tail: 80, layers: [rec('7bc16a78', 0, 0.98, { snap: true }), rec('c053e353', 0, 0.54, { db: -4, snap: true }), rec('d152bbd6', 0, 0.42, { db: -7, snap: true }), rec('9459828c', 0, 0.4, { db: -6, snap: true, af: 'lowpass=f=2500' })] },
 
   'elem-flame': { len: 0.8, layers: [rec('dc1a076b', 0, 0.8, { snap: true, snapDb: 18, af: 'lowpass=f=9000' }), rec('be065cf7', 8.2, 0.8, { db: -3, af: 'highpass=f=400' }), rec('cf1fa384', 0, 0.8, { db: -8, snap: true })] },
@@ -313,6 +333,16 @@ const limit = (x, ceilDb, releaseSec = 0.025) => {
   for (let i = 0; i < n; i++) { acc += g2[i] - (i >= L ? g2[i - L] : 0); const gs = Math.min(acc / Math.min(i + 1, L), g2[i]); out[i] = x[i] * gs; minGain = Math.min(minGain, gs); }
   return { y: out, grDb: -20 * Math.log10(minGain) };
 };
+/**
+ * Soft clip before the limiter: linear under a knee `kneeDb` below the ceiling, a tanh curve above
+ * it, so a 1..3 ms spike rounds off with no gain ride (a limiter release ducks the body after the
+ * spike). Returns the peak reduction in dB, which the report gives next to the limiter number.
+ */
+const softClip = (x, ceilDb, kneeDb) => {
+  const s = 10 ** (ceilDb / 20), k = s * 10 ** (-kneeDb / 20), y = new Float64Array(x.length); let pin = 0, pout = 0;
+  for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]), b = a <= k ? a : k + (s - k) * Math.tanh((a - k) / (s - k)); y[i] = Math.sign(x[i]) * b; pin = Math.max(pin, a); pout = Math.max(pout, b); }
+  return { y, db: pout > 0 ? 20 * Math.log10(pin / pout) : 0 };
+};
 const encode = (x, file) => {
   mkdirSync(dirname(file), { recursive: true });
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '112k', '-ar', String(SR), '-ac', '1', '-map_metadata', '-1', '-id3v2_version', '0', '-write_id3v1', '0', '-fflags', '+bitexact', '-flags:a', '+bitexact', file], { input: Buffer.from(Float32Array.from(x).buffer) });
@@ -338,9 +368,10 @@ const masterCue = (cue, offset) => {
   // the tail fade is at least a fifth of the cue, so a sustained layer never stops at full level
   x = x.slice(0, Math.round(R.len * SR)); fadeEdges(x, 0.5, Math.max(R.tail ?? 25, Math.min(300, R.len * 220))); peakNorm(x);
   const target = cue.targetLufs + offset, file = join(ROOT, readManifest().publicDir, cue.file), wav = join(STAGE, cue.id + '.wav');
-  let gainDb = target - measure({ x: Float32Array.from(x), sr: SR }).activeLufs, ceil = -2.2, m, gr = 0;
+  let gainDb = target - measure({ x: Float32Array.from(x), sr: SR }).activeLufs, ceil = -2.2, m, gr = 0, sc = 0;
   for (let pass = 0; pass < 6; pass++) {
-    const g = 10 ** (gainDb / 20), lim = limit(x.map(v => v * g), ceil); gr = lim.grDb;
+    // `soft` (knee dB) puts the soft clip inside the loop, so it follows the gain of each pass
+    const g = 10 ** (gainDb / 20), pre = x.map(v => v * g), sat = R.soft ? softClip(pre, ceil, R.soft) : { y: pre, db: 0 }, lim = limit(sat.y, ceil); gr = lim.grDb; sc = sat.db;
     writeWav(lim.y, wav); encode(lim.y, file);
     m = measure(decode(file));
     const lufsErr = target - m.activeLufs, tpOver = m.truePeakDbtp - (-1.6);
@@ -348,12 +379,12 @@ const masterCue = (cue, offset) => {
     if (Math.abs(lufsErr) < 0.3 && tpOver <= 0) break;
     gainDb += lufsErr;
   }
-  return { id: cue.id, file: cue.file, targetLufs: target, activeLufs: +m.activeLufs.toFixed(2), truePeakDbtp: +m.truePeakDbtp.toFixed(2), onsetMs: m.onsetMs, durationSec: +m.durationSec.toFixed(3), limiterGrDb: +gr.toFixed(1), bytes: statSync(file).size, layers: used };
+  return { id: cue.id, file: cue.file, targetLufs: target, activeLufs: +m.activeLufs.toFixed(2), truePeakDbtp: +m.truePeakDbtp.toFixed(2), onsetMs: m.onsetMs, durationSec: +m.durationSec.toFixed(3), limiterGrDb: +gr.toFixed(1), softClipDb: +sc.toFixed(1), bytes: statSync(file).size, layers: used };
 };
 const master = () => {
   const man = readManifest(), only = argOf('--only')?.split(','), rows = [];
   const cues = man.cues.filter(c => !only || only.includes(c.id));
-  for (const cue of cues) { const r = masterCue(cue, offsetLu()); rows.push(r); console.log(`${cue.id.padEnd(18)} ${String(r.activeLufs).padStart(6)} LUFS (want ${r.targetLufs})  tp ${String(r.truePeakDbtp).padStart(6)}  onset ${r.onsetMs} ms  ${r.durationSec} s  GR ${r.limiterGrDb} dB  ${r.bytes} B`); }
+  for (const cue of cues) { const r = masterCue(cue, offsetLu()); rows.push(r); console.log(`${cue.id.padEnd(18)} ${String(r.activeLufs).padStart(6)} LUFS (want ${r.targetLufs})  tp ${String(r.truePeakDbtp).padStart(6)}  onset ${r.onsetMs} ms  ${r.durationSec} s  GR ${r.limiterGrDb} dB${r.softClipDb ? ` (soft clip ${r.softClipDb} dB)` : ''}  ${r.bytes} B`); }
   const prev = existsSync(join(OUT, 'master.json')) ? JSON.parse(readFileSync(join(OUT, 'master.json'), 'utf8')) : {};
   for (const r of rows) prev[r.id] = r; writeJson(join(OUT, 'master.json'), prev);
 };
@@ -371,17 +402,35 @@ const reel = async () => {
   for (const [id, at] of HERO_COMBO) { t = c0 + at; push(pcm(man.cues.find(c => c.id === id).file), `combo ${id} @ ${at} s`); }
   const end = Math.max(...parts.map(([a, x]) => a + x.length)) + Math.round(0.4 * SR), y = new Float64Array(end);
   for (const [a, x] of parts) for (let i = 0; i < x.length; i++) y[a + i] += x[i];
-  const lim = limit(y, -1.8), file = join(OUT, '07-audio-audition-reel.mp3');
+  const lim = limit(y, -1.8), file = join(OUT, REEL_NAME);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '128k', '-map_metadata', '-1', '-id3v2_version', '0', '-write_id3v1', '0', file], { input: Buffer.from(Float32Array.from(lim.y).buffer) });
   // provenance: every cue's sources (or synthesis recipe) with the gate's numbers for the shipped file
-  const audit = spawnSync('node', [join(ROOT, 'tools/audio/audit-foley.mjs'), '--json', join(OUT, 'audit.json'), '--reel', file, '--offset-lu', String(offsetLu())], { encoding: 'utf8' });
+  const audit = spawnSync('node', [join(ROOT, 'tools/audio/audit-foley.mjs'), '--json', join(OUT, 'audit.json'), '--reel', file, '--offset-lu', String(offsetLu()), ...(argOf('--manifest') ? ['--manifest', resolve(argOf('--manifest'))] : [])], { encoding: 'utf8' });
   const a = JSON.parse(readFileSync(join(OUT, 'audit.json'), 'utf8')), mastered = JSON.parse(readFileSync(join(OUT, 'master.json'), 'utf8'));
-  const cues = man.cues.map(c => { const row = a.rows.find(r => r.file === c.file), m = mastered[c.id]; return { id: c.id, file: `${man.publicDir}/${c.file}`, group: c.group, sourceMode: c.sourceMode, desc: c.desc, durationSec: row.durationSec, activeLufs: row.activeLufs, targetLufs: row.targetLufs, truePeakDbtp: row.truePeakDbtp, onsetMs: row.onsetMs, bytes: row.bytes, limiterGrDb: m.limiterGrDb, layers: m.layers }; });
-  writeJson(join(OUT, '_audio-provenance.json'), { generated: new Date().toISOString().slice(0, 10), tool: 'tools/audio/curate-foley.mjs', license: 'Every recording is CC0 1.0 (public domain dedication) from Openverse; synthesis layers are original work of this pipeline.', format: man.format, offsetLu: offsetLu(), totalBytes: a.totalBytes, abPairs: a.pairs, reel: { file: '07-audio-audition-reel.mp3', durationSec: +(end / SR).toFixed(2), index, soundcheck: a.reel }, gate: a.faults.length ? 'FAIL' : 'PASS', faults: a.faults, cues });
+  const cues = man.cues.map(c => { const row = a.rows.find(r => r.file === c.file), m = mastered[c.id]; return { id: c.id, file: `${man.publicDir}/${c.file}`, group: c.group, sourceMode: c.sourceMode, desc: c.desc, durationSec: row.durationSec, activeLufs: row.activeLufs, targetLufs: row.targetLufs, truePeakDbtp: row.truePeakDbtp, onsetMs: row.onsetMs, bytes: row.bytes, limiterGrDb: m.limiterGrDb, softClipDb: m.softClipDb ?? 0, layers: m.layers }; });
+  writeJson(join(OUT, '_audio-provenance.json'), { generated: new Date().toISOString().slice(0, 10), tool: 'tools/audio/curate-foley.mjs', license: 'Every recording is CC0 1.0 (public domain dedication) from Openverse; synthesis layers are original work of this pipeline.', format: man.format, offsetLu: offsetLu(), totalBytes: a.totalBytes, abPairs: a.pairs, reel: { file: REEL_NAME, durationSec: +(end / SR).toFixed(2), index, soundcheck: a.reel }, gate: a.faults.length ? 'FAIL' : 'PASS', faults: a.faults, cues });
   console.log(`reel ${file} (${(end / SR).toFixed(1)} s, ${index.length} parts); gate ${a.faults.length ? 'FAIL' : 'PASS'}\n${audit.stdout.split('\n').slice(-3).join('\n')}${audit.stderr}`);
 };
 
-const phases = { baseline, fetch: fetchAll, screen, master, reel };
+// ---------------------------------------------------------------- compare
+// Pass 1 then pass 2 of each cue that pass 2 changed, then the Home combo of each pass. Pass 1 files: --pass1 <dir>.
+const UPGRADED = ['check-horn', 'victory-fanfare', 'defeat-toll', 'paladin-sacrifice', 'archer-hit', 'chain-slash', 'archer-draw', 'king-topple', 'sword-whoosh'];
+const compare = () => {
+  const man = readManifest(), dir2 = join(ROOT, man.publicDir), dir1 = resolve(argOf('--pass1') ?? join(OUT, 'pass1')), parts = [], index = [];
+  const pcm = f => Float64Array.from(decode(f, SR).x);
+  let t = 0;
+  const push = (x, label) => { index.push({ at: +t.toFixed(2), cue: label }); parts.push([Math.round(t * SR), x]); t += x.length / SR; };
+  for (const id of UPGRADED) { const f = man.cues.find(c => c.id === id).file; push(pcm(join(dir1, f)), `${id} pass 1`); t += 0.45; push(pcm(join(dir2, f)), `${id} pass 2`); t += 1.0; }
+  for (const [label, d] of [['pass 1', dir1], ['pass 2', dir2]]) { const c0 = t; for (const [id, at] of HERO_COMBO) { t = c0 + at; push(pcm(join(d, man.cues.find(c => c.id === id).file)), `combo ${label} ${id} @ ${at} s`); } t += 1.0; }
+  const end = Math.max(...parts.map(([a, x]) => a + x.length)) + Math.round(0.4 * SR), y = new Float64Array(end);
+  for (const [a, x] of parts) for (let i = 0; i < x.length; i++) y[a + i] += x[i];
+  const lim = limit(y, -1.8), file = join(OUT, 'pass1-vs-pass2-comparison.mp3');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '128k', '-map_metadata', '-1', '-id3v2_version', '0', '-write_id3v1', '0', file], { input: Buffer.from(Float32Array.from(lim.y).buffer) });
+  writeJson(join(OUT, 'pass1-vs-pass2-comparison.json'), { file: 'pass1-vs-pass2-comparison.mp3', durationSec: +(end / SR).toFixed(2), reelLimiterGrDb: +lim.grDb.toFixed(1), index });
+  console.log(`compare ${file} (${(end / SR).toFixed(1)} s, ${index.length} parts, reel limiter ${lim.grDb.toFixed(1)} dB)`);
+};
+
+const phases = { baseline, fetch: fetchAll, screen, master, reel, compare };
 const phase = process.argv[2];
-if (!phases[phase]) { console.error(`usage: node tools/audio/curate-foley.mjs ${Object.keys(phases).join('|')} [--out dir] [--manifest file] [--offset-lu n]`); process.exit(2); }
+if (!phases[phase]) { console.error(`usage: node tools/audio/curate-foley.mjs ${Object.keys(phases).join('|')} [--out dir] [--manifest file] [--offset-lu n] [--pass 1|2] [--reel-name f] [--pass1 dir]`); process.exit(2); }
 await phases[phase]();
