@@ -1,0 +1,372 @@
+// The papercraft board scene's loop and juice: pause, hit-stop, the camera thump and the tile dip. The real scene runs
+// here; only the WebGL renderer, the kit's light and paper printers and a small Canvas2D document are stand-ins. A
+// manual requestAnimationFrame clock drives the loop, so each test counts the draws exactly.
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TILE_SIZE, type DeviceProfile } from './types';
+
+vi.mock('three', async (importOriginal) => {
+  const real = await importOriginal<typeof import('three')>();
+  class FakeRenderer {
+    shadowMap = { enabled: false, type: 0, autoUpdate: true };
+    capabilities = { getMaxAnisotropy: () => 1 };
+    renderLists = { dispose() {} };
+    outputColorSpace = '';
+    renders = 0;
+    setPixelRatio() {}
+    setSize() {}
+    setClearColor() {}
+    render() { this.renders++; }
+    initTexture() {}
+    dispose() {}
+  }
+  return { ...real, WebGLRenderer: FakeRenderer };
+});
+
+vi.mock('./lib/paperkit-3d.js', async () => {
+  const T = await import('three');
+  return {
+    paperMaterial: (o: { color?: string; map?: THREE.Texture; normalMap?: THREE.Texture } = {}) => new T.MeshLambertMaterial({ color: o.color, map: o.map }),
+    paperLights: () => ({ key: new T.DirectionalLight() }),
+    paperTextures: () => ({ map: new T.Texture(), normalMap: new T.Texture(), sheet: {} }),
+    enableSoftShadows: () => {},
+    PaperPost: class {},
+    PAPER_LIGHT: { leak: { value: new T.Color() } },
+  };
+});
+
+// ----- a small document: Canvas2D stand-ins so the coordinate atlases build ---------------------------------------
+function stubContext() {
+  const state: Record<string, unknown> = { globalAlpha: 1, fillStyle: '#000' };
+  return new Proxy(state, {
+    get(t, k: string) {
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
+      if (k === 'measureText') return () => ({ width: 10, actualBoundingBoxAscent: 60, actualBoundingBoxDescent: 0 });
+      if (k in t) return t[k];
+      return () => {};
+    },
+    set(t, k: string, v) { t[k] = v; return true; },
+  });
+}
+function stubCanvas() {
+  return {
+    width: 128, height: 128, style: {} as Record<string, string>, clientWidth: 960, clientHeight: 1020,
+    getContext: (kind: string) => (kind === '2d' ? stubContext() : null),
+    addEventListener() {}, removeEventListener() {}, remove() {},
+  } as unknown as HTMLCanvasElement;
+}
+
+// ----- the manual frame clock ----------------------------------------------------------------------------------
+let now = 0, nextId = 1;
+const queue = new Map<number, FrameRequestCallback>();
+/** Run the loop for ms of wall time in 1/60 s frames. */
+function advance(ms: number): void {
+  const end = now + ms;
+  while (now < end) {
+    now = Math.min(end, now + 1000 / 60);
+    const due = [...queue.entries()]; queue.clear();
+    for (const [, cb] of due) cb(now);
+  }
+}
+
+const PROFILE: DeviceProfile = { tier: 'low', shadows: 'contact', shadowMapSize: 0, lensPost: false, maxDpr: 1, pcssBlockerSamples: 0, pcssFilterSamples: 0 };
+
+beforeEach(() => {
+  now = 0; queue.clear();
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { const id = nextId++; queue.set(id, cb); return id; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { queue.delete(id); });
+  vi.stubGlobal('document', { createElement: () => stubCanvas() });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
+type Scene = InstanceType<typeof PaperBoardScene>;
+
+function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2 } = {}): Scene {
+  if (o.fit === 2) vi.stubGlobal('innerWidth', 390);
+  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, reducedMotion: o.reducedMotion, fit: o.fit });
+  advance(100);   // the first draw
+  return s;
+}
+/** A tick that moves for `seconds` of piece time, and reports the time it saw. */
+function mover(scene: Scene, seconds: number) {
+  const seen = { t: 0, calls: 0, dts: [] as number[] };
+  scene.registerTick((dt) => { seen.t += dt; seen.calls++; seen.dts.push(dt); if (seen.t < seconds) { scene.requestRender(); return true; } return false; });
+  return seen;
+}
+const pose = (s: Scene) => ({ p: s.camera.position.clone(), q: s.camera.quaternion.clone() });
+
+describe('PaperBoardScene: render on demand', () => {
+  it('draws once, then 0 draws at rest over 2 s', () => {
+    const s = makeScene();
+    expect(s.stats.draws).toBeGreaterThan(0);
+    const d = s.stats.draws;
+    advance(2000);
+    expect(s.stats.draws - d).toBe(0);
+    s.dispose();
+  });
+});
+
+describe('PaperBoardScene.setPaused', () => {
+  it('freezes the ticks and makes 0 draws while paused; resumes with a normal dt', () => {
+    const s = makeScene();
+    const seen = mover(s, 1.0);
+    advance(200);
+    s.setPaused(true);
+    expect(s.paused).toBe(true);
+    const t = seen.t, d = s.stats.draws;
+    advance(2000);
+    expect(seen.t).toBe(t);
+    expect(s.stats.draws - d).toBe(0);
+    s.setPaused(false);
+    advance(50);
+    expect(seen.t).toBeGreaterThan(t);
+    expect(Math.max(...seen.dts)).toBeLessThanOrEqual(0.05);
+    advance(2000);
+    expect(seen.t).toBeGreaterThanOrEqual(1.0);
+    const rest = s.stats.draws;
+    advance(2000);
+    expect(s.stats.draws).toBe(rest);
+    s.dispose();
+  });
+
+  it('still draws one real change while paused (a resize), then stops', () => {
+    const s = makeScene();
+    s.setPaused(true);
+    const d = s.stats.draws;
+    s.resize(800, 900);
+    advance(500);
+    expect(s.stats.draws - d).toBe(1);
+    s.dispose();
+  });
+});
+
+describe('PaperBoardScene.triggerHitStop', () => {
+  it('holds the peak frame for the asked ms with no draws, then resumes with a normal dt', () => {
+    const s = makeScene();
+    const seen = mover(s, 2.0);
+    advance(200);
+    s.triggerHitStop(70);
+    expect(s.hitStopActive).toBe(true);
+    const t = seen.t, d = s.stats.draws;
+    advance(50);
+    expect(seen.t).toBe(t);
+    expect(s.stats.draws - d).toBe(0);
+    advance(100);
+    expect(s.hitStopActive).toBe(false);
+    expect(seen.t).toBeGreaterThan(t);
+    expect(Math.max(...seen.dts)).toBeLessThanOrEqual(0.05);
+    s.dispose();
+  });
+
+  it(`clamps to ${100} ms`, () => {
+    expect(HIT_STOP_MAX_MS).toBe(100);
+    const s = makeScene();
+    const seen = mover(s, 2.0);
+    advance(100);
+    s.triggerHitStop(5000);
+    const t = seen.t;
+    advance(90);
+    expect(seen.t).toBe(t);
+    advance(40);
+    expect(seen.t).toBeGreaterThan(t);
+    s.triggerHitStop(-20);
+    expect(s.hitStopActive).toBe(false);
+    s.triggerHitStop(Number.NaN);
+    expect(s.hitStopActive).toBe(false);
+    s.dispose();
+  });
+
+  it('is a no-op under reduced motion, and setReducedMotion(true) clears one in progress', () => {
+    const calm = makeScene({ reducedMotion: true });
+    calm.triggerHitStop(80);
+    expect(calm.hitStopActive).toBe(false);
+    calm.dispose();
+
+    const s = makeScene();
+    const seen = mover(s, 2.0);
+    advance(100);
+    s.triggerHitStop(100);
+    s.setReducedMotion(true);
+    expect(s.hitStopActive).toBe(false);
+    const t = seen.t;
+    advance(20);
+    expect(seen.t).toBeGreaterThan(t);
+    s.dispose();
+  });
+
+  it('clearHitStop() resumes at once, and dispose() clears it', () => {
+    const s = makeScene();
+    const seen = mover(s, 2.0);
+    advance(100);
+    s.triggerHitStop(100);
+    s.clearHitStop();
+    const t = seen.t;
+    advance(20);
+    expect(seen.t).toBeGreaterThan(t);
+    s.triggerHitStop(100);
+    s.dispose();
+    expect(s.hitStopActive).toBe(false);
+  });
+
+  it('makes 0 draws at rest after a hit-stop at rest', () => {
+    const s = makeScene();
+    const d = s.stats.draws;
+    s.triggerHitStop(90);
+    advance(2000);
+    expect(s.stats.draws - d).toBe(0);
+    expect(queue.size).toBe(0);
+    s.dispose();
+  });
+});
+
+describe('PaperBoardScene.kickCamera', () => {
+  it('dips the camera down at most 0.24 * S * strength, and settles to the exact base pose', () => {
+    const s = makeScene();
+    const base = pose(s), S = TILE_SIZE / 4;
+    s.kickCamera(1, 1, 0);
+    let minY = Infinity, maxNudge = 0;
+    for (let i = 0; i < 120; i++) {
+      advance(1000 / 60);
+      minY = Math.min(minY, s.camera.position.y - base.p.y);
+      maxNudge = Math.max(maxNudge, Math.abs(s.camera.position.x - base.p.x));
+    }
+    expect(minY).toBeLessThan(-0.05 * S);
+    expect(minY).toBeGreaterThanOrEqual(-0.24 * S - 1e-9);
+    expect(maxNudge).toBeGreaterThan(0);
+    expect(maxNudge).toBeLessThanOrEqual(0.08 * S + 1e-9);
+    advance(2000);
+    expect(s.cameraKickActive).toBe(false);
+    expect(s.camera.position.equals(base.p)).toBe(true);
+    expect(s.camera.quaternion.equals(base.q)).toBe(true);
+    const d = s.stats.draws;
+    advance(2000);
+    expect(s.stats.draws - d).toBe(0);
+    s.dispose();
+  });
+
+  it('clamps the strength to 1.5 and stays bounded on repeated kicks', () => {
+    const s = makeScene();
+    const base = pose(s), S = TILE_SIZE / 4;
+    let minY = Infinity;
+    for (let k = 0; k < 6; k++) {
+      s.kickCamera(99, 0, 1);
+      for (let i = 0; i < 4; i++) { advance(1000 / 60); minY = Math.min(minY, s.camera.position.y - base.p.y); }
+    }
+    expect(minY).toBeGreaterThanOrEqual(-0.24 * S * 1.5 - 1e-9);
+    advance(3000);
+    expect(s.camera.position.equals(base.p)).toBe(true);
+    s.dispose();
+  });
+
+  it('is a no-op under reduced motion and snaps back when reduced motion turns on', () => {
+    const calm = makeScene({ reducedMotion: true });
+    const b0 = pose(calm);
+    calm.kickCamera(1);
+    advance(100);
+    expect(calm.camera.position.equals(b0.p)).toBe(true);
+    calm.dispose();
+
+    const s = makeScene();
+    const base = pose(s);
+    s.kickCamera(1.2, 0.5, 0.5);
+    advance(30);
+    expect(s.camera.position.equals(base.p)).toBe(false);
+    s.setReducedMotion(true);
+    expect(s.cameraKickActive).toBe(false);
+    expect(s.camera.position.equals(base.p)).toBe(true);
+    expect(s.camera.quaternion.equals(base.q)).toBe(true);
+    s.dispose();
+  });
+
+  it('keeps the base pose of the latest resize', () => {
+    const s = makeScene();
+    s.kickCamera(1);
+    advance(30);
+    s.resize(500, 700);
+    const fresh = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE });
+    fresh.resize(500, 700);
+    advance(3000);
+    expect(s.camera.position.distanceTo(fresh.camera.position)).toBeLessThan(1e-9);
+    expect(s.camera.quaternion.angleTo(fresh.camera.quaternion)).toBeLessThan(1e-9);
+    s.dispose(); fresh.dispose();
+  });
+
+  it('holds still in a hit-stop: the thump plays after the freeze', () => {
+    const s = makeScene();
+    const base = pose(s);
+    s.triggerHitStop(80);
+    s.kickCamera(1);
+    advance(60);
+    expect(s.camera.position.equals(base.p)).toBe(true);
+    let minY = Infinity;
+    for (let i = 0; i < 6; i++) { advance(1000 / 60); minY = Math.min(minY, s.camera.position.y); }
+    expect(minY).toBeLessThan(base.p.y);
+    s.dispose();
+  });
+});
+
+describe('PaperBoardScene.pulseTileDip', () => {
+  const tileY = (s: Scene, sq: number) => (s.boardGroup.getObjectByName(`kd-tile-${sq}`) as THREE.Mesh).position.y;
+
+  it('dips the tile at most the clamped depth (never past 38 % of its thickness) and restores it exactly', () => {
+    expect(TILE_DIP.max).toBe(0.04);
+    expect(TILE_DIP.max / TILE_THICKNESS).toBeLessThanOrEqual(0.39);
+    const s = makeScene();
+    const rest = tileY(s, 27);
+    s.pulseTileDip(27, 1);   // clamped to 0.04
+    let min = Infinity;
+    for (let i = 0; i < 60; i++) { advance(1000 / 60); min = Math.min(min, s.getTileLift(27)); }
+    expect(min).toBeLessThan(-0.02);
+    expect(min).toBeGreaterThanOrEqual(-0.04 - 1e-9);
+    advance(2000);
+    expect(s.getTileLift(27)).toBe(0);
+    expect(tileY(s, 27)).toBe(rest);
+    const d = s.stats.draws;
+    advance(2000);
+    expect(s.stats.draws - d).toBe(0);
+    s.dispose();
+  });
+
+  it('defaults to 0.032 and clamps a shallow ask up to 0.01', () => {
+    expect(TILE_DIP.depth).toBe(0.032);
+    const s = makeScene();
+    s.pulseTileDip(10, 0);
+    let min = 0;
+    for (let i = 0; i < 30; i++) { advance(1000 / 60); min = Math.min(min, s.getTileLift(10)); }
+    expect(min).toBeLessThan(-0.005);
+    expect(min).toBeGreaterThanOrEqual(-0.01 - 1e-9);
+    s.dispose();
+  });
+
+  it('is a no-op under reduced motion', () => {
+    const s = makeScene({ reducedMotion: true });
+    s.pulseTileDip(27);
+    advance(100);
+    expect(s.getTileLift(27)).toBe(0);
+    s.dispose();
+  });
+
+  it('rides the hover lift and restores it, and the corner glyph returns to rest height after a dip on a1', () => {
+    const s = makeScene({ fit: 2 });
+    const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
+    expect(corners).toBeTruthy();
+    const ys = () => Array.from({ length: 64 }, (_, i) => (corners.geometry.getAttribute('position') as THREE.BufferAttribute).getY(i));
+    const rest = ys();
+    expect(new Set(rest).size).toBe(1);
+    s.pulseTileDip(0);   // a1: a file and a rank label sit on it
+    advance(40);
+    expect(Math.min(...ys())).toBeLessThan(rest[0]);
+    advance(2000);
+    expect(ys()).toEqual(rest);
+    s.setTileLift(0, 0.2);
+    advance(100);
+    s.pulseTileDip(0);
+    advance(60);
+    s.setTileLift(null);
+    advance(3000);
+    expect(ys()).toEqual(rest);
+    expect(s.getTileLift(0)).toBe(0);
+    s.dispose();
+  });
+});

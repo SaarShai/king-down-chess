@@ -1,7 +1,8 @@
 // Combat choreography for the papercraft board: pure data and planners, no scene. PapercraftView reads them to play a
 // move (Stage 2.5); the tests read them to pin each piece's feel.
 // - PIECE_CHOREOGRAPHY: how each of the 12 King Down pieces travels and strikes (leap arc, stride, stop-short, strike
-//   VFX timeline, landing dust, the board's recoil).
+//   VFX timeline, landing dust, the board's recoil, the hit-stop and the camera thump on contact).
+// - beastComboChoreography(): the Beast chain's tiers, more drama on each victim.
 // - planMoveBeatSheet(): the ordered steps of one move (castle, swap, quake pushes, ogre shove, archer shot, beast chain,
 //   melee capture, guard drop, promotion, paladin sacrifice, quiet move), each with timed beats at normal pace.
 // - planCheckmateBow(): the defeated king's bow and fall.
@@ -15,7 +16,9 @@ export const PIECE_NAMES: readonly PieceName[] = ['king', 'queen', 'rook', 'bish
 
 /** Paper VFX timelines a strike can play. The two fallbacks (paper-lunge, paper-shot) ship in DEFAULT_PAPER_TIMELINES. */
 export type StrikeVfx = 'paper-shot' | 'paper-lunge' | 'ogre-slam' | 'paladin-lance' | 'queen-sweep' | 'knight-impact' | 'rook-ram'
-  | 'bishop-arc' | 'guard-bash' | 'maester-chime' | 'king-strike';
+  | 'bishop-arc' | 'guard-bash' | 'maester-chime' | 'king-strike' | BeastMaulVfx;
+/** The Beast chain's strike timelines, tier 1 to 3 (PaperVfx PAPER_JUICE_TIMELINES; lunge skins). */
+export type BeastMaulVfx = 'beast-maul' | 'beast-maul-2' | 'beast-maul-3';
 
 export interface PieceChoreography {
   /** Leap arc height at mid-flight, in TILE_SIZE units (0 = a walk on the board). */
@@ -31,22 +34,44 @@ export interface PieceChoreography {
   recoilKick: number;
   /** Strikes from its own square (the archer). */
   ranged?: boolean;
+  /** The held impact frame on contact (ms, PaperBoardScene.triggerHitStop; 0 = none). */
+  hitStopMs: number;
+  /** The camera thump on contact (PaperBoardScene.kickCamera strength, 0..1.5). */
+  cameraThump: number;
 }
 
 export const PIECE_CHOREOGRAPHY: Readonly<Record<PieceName, Readonly<PieceChoreography>>> = {
-  king:    { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'king-strike',   landingDust: false, recoilKick: 0.06 },
-  queen:   { hopRatio: 0,    strideScale: 1.15, stopShortRatio: 0.95, strikeVfx: 'queen-sweep',   landingDust: false, recoilKick: 0.07 },
-  rook:    { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'rook-ram',      landingDust: false, recoilKick: 0.12 },
-  bishop:  { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'bishop-arc',    landingDust: false, recoilKick: 0.05 },
-  knight:  { hopRatio: 0.78, strideScale: 1,    stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true,  recoilKick: 0.08 },
-  pawn:    { hopRatio: 0,    strideScale: 0.85, stopShortRatio: 0.95, strikeVfx: 'paper-lunge',   landingDust: false, recoilKick: 0.03 },
-  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, ranged: true },
-  beast:   { hopRatio: 0.48, strideScale: 1.2,  stopShortRatio: 0.9,  strikeVfx: 'paper-lunge',   landingDust: true,  recoilKick: 0.07 },
-  paladin: { hopRatio: 0.62, strideScale: 1,    stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true,  recoilKick: 0.1 },
-  ogre:    { hopRatio: 0,    strideScale: 0.75, stopShortRatio: 0.85, strikeVfx: 'ogre-slam',     landingDust: true,  recoilKick: 0.18 },
-  maester: { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'maester-chime', landingDust: false, recoilKick: 0.03 },
-  guard:   { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'guard-bash',    landingDust: true,  recoilKick: 0.06 },
+  king:    { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'king-strike',   landingDust: false, recoilKick: 0.06, hitStopMs: 85, cameraThump: 0.9 },
+  queen:   { hopRatio: 0,    strideScale: 1.15, stopShortRatio: 0.95, strikeVfx: 'queen-sweep',   landingDust: false, recoilKick: 0.07, hitStopMs: 60, cameraThump: 0.55 },
+  rook:    { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'rook-ram',      landingDust: false, recoilKick: 0.12, hitStopMs: 60, cameraThump: 0.6 },
+  bishop:  { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'bishop-arc',    landingDust: false, recoilKick: 0.05, hitStopMs: 40, cameraThump: 0.3 },
+  knight:  { hopRatio: 0.78, strideScale: 1,    stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true,  recoilKick: 0.08, hitStopMs: 45, cameraThump: 0.35 },
+  pawn:    { hopRatio: 0,    strideScale: 0.85, stopShortRatio: 0.95, strikeVfx: 'paper-lunge',   landingDust: false, recoilKick: 0.03, hitStopMs: 0,  cameraThump: 0.15 },
+  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: 45, cameraThump: 0.25, ranged: true },
+  beast:   { hopRatio: 0.48, strideScale: 1.2,  stopShortRatio: 0.9,  strikeVfx: 'beast-maul',    landingDust: true,  recoilKick: 0.07, hitStopMs: 55, cameraThump: 0.55 },
+  paladin: { hopRatio: 0.62, strideScale: 1,    stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true,  recoilKick: 0.1,  hitStopMs: 65, cameraThump: 0.65 },
+  ogre:    { hopRatio: 0,    strideScale: 0.75, stopShortRatio: 0.85, strikeVfx: 'ogre-slam',     landingDust: true,  recoilKick: 0.18, hitStopMs: 75, cameraThump: 0.85 },
+  maester: { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'maester-chime', landingDust: false, recoilKick: 0.03, hitStopMs: 35, cameraThump: 0.25 },
+  guard:   { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'guard-bash',    landingDust: true,  recoilKick: 0.06, hitStopMs: 50, cameraThump: 0.45 },
 };
+
+export interface BeastCombo {
+  vfx: BeastMaulVfx;
+  hitStopMs: 45 | 65 | 90;
+  cameraThump: 0.45 | 0.7 | 1.0;
+  /** Scales the board recoil and the victim's knock-back on this hit. */
+  recoilScale: 1.0 | 1.3 | 1.65;
+}
+const BEAST_COMBO: readonly BeastCombo[] = [
+  { vfx: 'beast-maul', hitStopMs: 45, cameraThump: 0.45, recoilScale: 1.0 },
+  { vfx: 'beast-maul-2', hitStopMs: 65, cameraThump: 0.7, recoilScale: 1.3 },
+  { vfx: 'beast-maul-3', hitStopMs: 90, cameraThump: 1.0, recoilScale: 1.65 },
+];
+/** The Beast chain's tier for its comboIndex-th victim (0 = the first); index 2 and up stay at the peak tier. */
+export function beastComboChoreography(comboIndex: number): BeastCombo {
+  const i = Number.isFinite(comboIndex) ? Math.min(2, Math.max(0, Math.floor(comboIndex))) : 0;
+  return { ...BEAST_COMBO[i] };
+}
 
 const NAME_OF: Partial<Record<PieceType, PieceName>> = { [K]: 'king', [Q]: 'queen', [R]: 'rook', [B]: 'bishop', [N]: 'knight', [P]: 'pawn', [A]: 'archer', [S]: 'beast', [L]: 'paladin', [O]: 'ogre', [M]: 'maester', [G]: 'guard' };
 /** The choreography name of a piece type or code; a type with no art (catapult, reaver, a designed piece) moves as a pawn. */
@@ -99,6 +124,9 @@ export interface Beat {
   colors?: readonly string[];
   /** The other card in the beat (the castling rook, the swapped piece, a pushed or shoved piece). */
   piece?: PieceName;
+  /** A contact beat's held impact frame (ms) and camera thump strength (PieceChoreography; the Beast chain by tier). */
+  hitStopMs?: number;
+  thump?: number;
 }
 
 interface StepBase { atMs: number; durMs: number; beats: Beat[] }
@@ -248,7 +276,7 @@ export function planMoveBeatSheet(before: Position, move: Move, flipped: boolean
     k.add('turn', TIMING.turn, { dir: d });
     if (cheb(move.from, victim.from) > 1) k.add('travel', travelMs(piece, move.from, victim.from), { square: victim.from, stopShort: c.stopShortRatio, dir: d });
     k.add('wind-up', TIMING.windUp, { square: victim.from, vfx: c.strikeVfx });
-    k.add('contact', 0, { square: victim.from, vfx: c.strikeVfx, recoil: c.recoilKick, dir: d });
+    k.add('contact', 0, { square: victim.from, vfx: c.strikeVfx, recoil: c.recoilKick, dir: d, hitStopMs: c.hitStopMs, thump: c.cameraThump });
     k.side('recoil', 200, { recoil: c.recoilKick, dir: d });
     k.add('slide', TIMING.shoveSlide, { square: victim.to, dir: dirOf(victim.from, victim.to, flipped), piece: pieceNameOf(before.board[victim.from] ?? 0) });
     k.side('dust', TIMING.dust, { square: victim.to }, k.t - 80);
@@ -283,14 +311,19 @@ export function planMoveBeatSheet(before: Position, move: Move, flipped: boolean
   return sheet();
 }
 
-/** One strike on a victim from `at`: approach to stop-short (more than a square away), wind-up, contact, Capture B fall. */
-function strike(k: Clock, piece: PieceName, at: number, victim: number, flipped: boolean): void {
+/**
+ * One strike on a victim from `at`: approach to stop-short (more than a square away), wind-up, contact, Capture B fall.
+ * combo: the victim's place in a chain (a Beast strikes harder on each one).
+ */
+function strike(k: Clock, piece: PieceName, at: number, victim: number, flipped: boolean, combo = 0): void {
   const c = PIECE_CHOREOGRAPHY[piece], d = dirOf(at, victim, flipped);
+  const tier = piece === 'beast' ? beastComboChoreography(combo) : null;
+  const vfx: StrikeVfx = tier?.vfx ?? c.strikeVfx, hit = { hitStopMs: tier?.hitStopMs ?? c.hitStopMs, thump: tier?.cameraThump ?? c.cameraThump };
   if (cheb(at, victim) > 1) k.add(c.hopRatio > 0 ? 'leap' : 'travel', travelMs(piece, at, victim), { square: victim, stopShort: c.stopShortRatio, hop: c.hopRatio, dir: d });
   else k.add('turn', TIMING.turn, { dir: d });
   if (c.hopRatio > 0 && cheb(at, victim) > 1 && c.landingDust) k.side('dust', TIMING.dust, { square: victim });
-  k.add('strike', TIMING.windUp, { square: victim, vfx: c.strikeVfx, dir: d });
-  k.add('contact', 0, { square: victim, vfx: c.strikeVfx, recoil: c.recoilKick, dir: d });
+  k.add('strike', TIMING.windUp, { square: victim, vfx, dir: d });
+  k.add('contact', 0, { square: victim, vfx, recoil: c.recoilKick * (tier?.recoilScale ?? 1), dir: d, ...hit });
   k.side('fall', TIMING.fall, { square: victim, dir: d });
   // the attack's follow-through after contact
   k.add('recover', TIMING.recover, { dir: d });
@@ -314,7 +347,7 @@ function rangedStep(t: number, move: Move, piece: PieceName, flipped: boolean): 
   k.add('turn', TIMING.turn, { dir: d });
   k.add('wind-up', TIMING.windUp, { square: victim, dir: d });   // the draw
   k.add('shot', 420 + 60 * dist(move.from, victim), { square: victim, vfx: c.strikeVfx, dir: d });   // the arrow's flight
-  k.add('contact', 0, { square: victim, vfx: c.strikeVfx, recoil: c.recoilKick, dir: d });
+  k.add('contact', 0, { square: victim, vfx: c.strikeVfx, recoil: c.recoilKick, dir: d, hitStopMs: c.hitStopMs, thump: c.cameraThump });
   k.side('fall', TIMING.fall, { square: victim, dir: d });
   k.add('turn-back', TIMING.turn);
   return { kind: 'ranged-capture', from: move.from, victim, vfx: c.strikeVfx, atMs: t, durMs: k.end - t, beats: k.beats };
@@ -324,7 +357,7 @@ function chainStep(t: number, move: Move, piece: PieceName, flipped: boolean): B
   const c = PIECE_CHOREOGRAPHY[piece], k = new Clock(t);
   let at = move.from;
   move.captures.forEach((victim, i) => {
-    strike(k, piece, at, victim, flipped);
+    strike(k, piece, at, victim, flipped, i);
     // pivot and hop onto the taken square before the next victim
     if (i < move.captures.length - 1) {
       k.add('pivot', TIMING.chainGlide, { square: victim, hop: c.hopRatio * TIMING.settleHop, dir: dirOf(victim, move.captures[i + 1], flipped) });

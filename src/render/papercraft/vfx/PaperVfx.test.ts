@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { DeviceProfile, PaperPieceHandle, PaperSceneHost } from '../types';
 import {
-  DEFAULT_PAPER_TIMELINES, EVENT_GRACE_MS, PAPER_CHECKMATE_TIMELINES, PAPER_CUTS, PaperVfx, filterReducedMotion, resolvePaperTimeline, timelineDurationMs, timelineLeadMs,
+  DEFAULT_PAPER_TIMELINES, EVENT_GRACE_MS, PAPER_CHECKMATE_TIMELINES, PAPER_CUTS, PAPER_JUICE_TIMELINES, PaperVfx, filterReducedMotion, resolvePaperTimeline, timelineDurationMs, timelineLeadMs,
   type PaperPrimitive, type PaperPrimitiveBuilder, type PaperTimelineSpec, type PaperTrackType,
 } from './PaperVfx';
 import paperShot from './paper-shot';
@@ -283,5 +283,109 @@ describe('lifecycle', () => {
     host.requestRender.mockClear();
     expect(vfx.update(1 / 60)).toBe(false);
     expect(host.requestRender).not.toHaveBeenCalled();
+  });
+});
+
+describe('signature-move juice', () => {
+  const JUICE = ['beast-maul', 'beast-maul-2', 'beast-maul-3', 'ogre-shove', 'paladin-sacrifice', 'landing-dust'];
+  /** True when two segments cross (shared ends do not count). */
+  const crosses = (a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[]) => {
+    const o = (p: readonly number[], q: readonly number[], r: readonly number[]) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  };
+
+  it('adds the shred and claw cuts: simple outlines about 1 across, centred', () => {
+    for (const name of ['shred', 'claw']) {
+      const pts = PAPER_CUTS[name];
+      expect(pts.length, name).toBeGreaterThanOrEqual(8);
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      expect(Math.max(...xs) - Math.min(...xs), name).toBeGreaterThan(0.7);
+      expect(Math.max(...xs) - Math.min(...xs), name).toBeLessThanOrEqual(1.05);
+      expect(Math.max(...ys) - Math.min(...ys), name).toBeLessThanOrEqual(1.05);
+      expect(Math.abs((Math.max(...xs) + Math.min(...xs)) / 2), name).toBeLessThan(0.1);
+      const n = pts.length;
+      for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        expect(crosses(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]), `${name} edges ${i} and ${j}`).toBe(false);
+      }
+    }
+    // the claw has three tips (the three lowest points, one per tine)
+    const low = [...PAPER_CUTS.claw].sort((a, b) => a[1] - b[1]).slice(0, 3);
+    expect(new Set(low.map((p) => p[1])).size).toBe(1);
+  });
+
+  it('registers the six timelines in the defaults, after the lunge they extend', () => {
+    expect(PAPER_JUICE_TIMELINES.map((t) => t.id)).toEqual(JUICE);
+    const ids = DEFAULT_PAPER_TIMELINES.map((t) => t.id);
+    for (const id of JUICE) expect(ids.indexOf(id)).toBeGreaterThan(ids.indexOf('paper-lunge'));
+  });
+
+  it('keeps the Beast tiers on the lunge clock and escalates them', () => {
+    const lunge = resolvePaperTimeline('paper-lunge', registry);
+    const tiers = ['beast-maul', 'beast-maul-2', 'beast-maul-3'].map((id) => resolvePaperTimeline(id, registry));
+    const track = (tl: (typeof tiers)[number], id: string) => tl.tracks.find((t) => t.id === id);
+    for (const tl of tiers) {
+      expect(tl.beats).toEqual(lunge.beats);
+      expect(timelineLeadMs(tl)).toBe(timelineLeadMs(lunge));
+      expect(track(tl, 'hop')?.type).toBe('hop');
+      const shreds = track(tl, 'shreds')!;
+      expect(shreds.cut).toBe('shred');
+      expect(shreds.fromMs).toBeGreaterThanOrEqual(40); expect(shreds.fromMs).toBeLessThanOrEqual(60);   // the follow-through lags the hit
+      expect(track(tl, 'claws')!.cut).toBe('claw');
+    }
+    expect(tiers.map((tl) => track(tl, 'shreds')!.count)).toEqual([14, 22, 30]);
+    expect(track(tiers[0], 'slash2')).toBeUndefined();
+    expect(track(tiers[1], 'slash2')?.type).toBe('slash');
+    const sweep = tiers.map((tl) => track(tl, 'slash')!.sweep!);
+    expect(sweep[0]).toBeLessThan(sweep[1]); expect(sweep[1]).toBeLessThan(sweep[2]);
+    const reach = tiers.map((tl) => track(tl, 'shreds')!.speed![1]);
+    expect(reach[0]).toBeLessThan(reach[1]); expect(reach[1]).toBeLessThan(reach[2]);
+  });
+
+  it('stays dead-matte paper: no glow on any juice track', () => {
+    for (const id of JUICE) for (const t of resolvePaperTimeline(id, registry).tracks) expect(t.glow ?? 0, `${id}/${t.id}`).toBe(0);
+  });
+
+  it.each(JUICE)('%s spawns, comes to rest and makes no more work, under both motion settings', (id) => {
+    for (const reduced of [false, true]) {
+      const { log, primitives } = stubs();
+      const host = mockHost(reduced), actor = mockPiece(18, -2, 2), victim = mockPiece(27, 4, -1);
+      const vfx = new PaperVfx(host, { primitives });
+      const tl = vfx.timeline(id);
+      expect(timelineDurationMs(tl)).toBeLessThan(3000);
+      const h = vfx.play(id, { actor, victim, fromSquare: 18, toSquare: 27 });
+      expect(vfx.update(1 / 60)).toBe(true);
+      runUntilRest(vfx);
+      expect(h.done).toBe(true);
+      expect(vfx.active).toBe(false);
+      expect(log.starts.size).toBeGreaterThan(0);
+      host.requestRender.mockClear();
+      for (let i = 0; i < 120; i++) expect(vfx.update(1 / 60)).toBe(false);
+      expect(host.requestRender).not.toHaveBeenCalled();
+      if (reduced) {
+        expect(host.setBoardRecoil).not.toHaveBeenCalled();
+        expect(victim.setFlash.mock.calls.every(([v]) => v <= 0.5)).toBe(true);
+      } else if (tl.tracks.some((t) => t.type === 'recoil')) expect(host.setBoardRecoil).toHaveBeenLastCalledWith(0, 0);
+      vfx.dispose();
+    }
+  });
+
+  it('plays the shove, the sacrifice and the landing dust from a square alone', () => {
+    const vfx = new PaperVfx(mockHost(), { primitives: stubs().primitives });
+    for (const id of ['ogre-shove', 'paladin-sacrifice', 'landing-dust']) expect(() => vfx.play(id, { toSquare: 27 })).not.toThrow();
+    runUntilRest(vfx);
+    expect(vfx.active).toBe(false);
+  });
+
+  it('kicks the board along the shove line when the ogre is the actor', () => {
+    const host = mockHost(), actor = mockPiece(18, 0, 3), victim = mockPiece(26, 0, 0);
+    const vfx = new PaperVfx(host, { primitives: stubs().primitives });
+    vfx.play('ogre-shove', { actor, victim });
+    runUntilRest(vfx);
+    const moves = host.setBoardRecoil.mock.calls.filter(([x, z]) => Math.hypot(x, z) > 0);
+    expect(moves.length).toBeGreaterThan(0);
+    // the ogre at +z shoves toward -z: the first kick goes that way, not sideways
+    expect(moves[0][1]).toBeLessThan(0);
+    expect(Math.abs(moves[0][0])).toBeLessThan(1e-9);
   });
 });
