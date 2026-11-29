@@ -99,7 +99,7 @@ function edgeNoise(r, period = 64) {
 export function paperSheet({ size = 512, color = '#f3ead9', seed = 7, fibres = 1, mottle = 0.07, grain = 0.045, tooth = 0.07, inclusions = 1, direction = 0.35 } = {}) {
   const r = rng(seed);
   const c = makeCanvas(size, size);
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // CPU raster: a GPU canvas stalls on the readback below and on toBlob
   g.fillStyle = color;
   g.fillRect(0, 0, size, size);
   // mottling (cloudy density of the pulp) and grain, as a multiply on the base
@@ -387,7 +387,7 @@ let _tooth = null;
 /** A neutral (mean 50 % grey) tileable paper tooth: two-scale noise + short fibres, for soft-light / overlay passes. */
 export function neutralTooth(size = 256, seed = 17) {
   if (_tooth) return _tooth;
-  const r = rng(seed), c = makeCanvas(size, size), g = c.getContext('2d');
+  const r = rng(seed), c = makeCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true }); // applyTooth reads it back
   const a = tileNoise(size, Math.round(size / 5), r), b = tileNoise(size, Math.round(size / 18), r);
   const img = g.createImageData(size, size), d = img.data;
   for (let i = 0, p = 0; i < a.length; i++, p += 4) { const v = 128 + ((a[i] - 0.5) * 0.7 + (b[i] - 0.5) * 0.5 + (r() - 0.5) * 0.25) * 150; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; }
