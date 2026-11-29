@@ -12,7 +12,7 @@ const signIn = where => button(where, 'Sign in');
 const sheet = page => page.locator('dialog.account-sign-in[open]');
 const menu = page => page.locator('dialog.game-menu-dialog[open]');
 const openSettings = page => home(page).locator('.home-settings-btn').click();
-const settingsOrder = ['pieces', 'coords', 'sound', 'vibration', 'motion'];
+const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
 const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3', moves: [], white: 'human', black: 'ai', skill: 'club', pace: 'normal', sound: false, rules: { kings: [null, null], hands: [[], []] } });
@@ -173,6 +173,7 @@ for (const channel of ['webkit', 'chromium']) {
       await openSettings(page);
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
+      assert.equal(await settings(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
       assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support']);
       await capture(page, 'account-settings');
       if (phone) await page.keyboard.press('Escape'); else await page.mouse.click(2, 2);
@@ -235,6 +236,7 @@ for (const channel of ['webkit', 'chromium']) {
       const openMenu = async () => { await menuButton.click(); await oneDialog(page, menu(page)); };
       await openMenu();
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
+      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
       await capture(page, 'game-menu');
       await button(menu(page), 'Guide').click();
       const guide = page.locator('dialog.guide-dialog[open]');

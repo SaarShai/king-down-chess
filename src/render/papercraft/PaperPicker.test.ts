@@ -185,4 +185,23 @@ describe('PaperPicker', () => {
     expect(picks).toEqual([{ sq: sq('e4'), sameUp: true }]);
     picker.dispose();
   });
+
+  it('picks marked partner card and pin on touch tap while ignoring dragged touch', () => {
+    const { host: h, camera, pieces } = host(false, [['b1', TILE_SIZE * 1.4], ['c1', TILE_SIZE * 1.4]]), picker = new PaperPicker(h);
+    const c1 = pieces.get(sq('c1'))!;
+    const pin = new THREE.Mesh(new THREE.CircleGeometry(0.4, 12), new THREE.MeshBasicMaterial());
+    pin.position.set(0, c1.height + 0.45, 0.08); pin.userData.square = sq('c1'); c1.hingeGroup.add(pin);
+    h.scene.updateMatrixWorld(true);
+    const rect = { left: 0, top: 0, width: 390, height: 420 };
+    const toClient = (nx: number, ny: number) => [rect.left + (nx + 1) / 2 * rect.width, rect.top + (1 - ny) / 2 * rect.height] as const;
+    const [bx, by] = toClient(...cardNdc(camera, pieces.get(sq('b1'))!, 0.9));
+    const [tx, ty] = toClient(...cardNdc(camera, c1, 0.9));
+    const w = pin.getWorldPosition(new THREE.Vector3());
+    const [px, py] = toClient(...toNdc(camera, w.x, w.y, w.z));
+    const ctx: PickContext = { selected: null, marked: new Set([sq('b1'), sq('c1')]), pins: [pin] };
+    expect(picker.tap({ clientX: bx, clientY: by, pointerType: 'touch' }, { clientX: bx + 2, clientY: by - 1, pointerType: 'touch' }, ctx, rect)?.square).toBe(sq('b1'));
+    expect(picker.tap({ clientX: tx, clientY: ty, pointerType: 'touch' }, { clientX: tx, clientY: ty, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toEqual({ square: sq('c1'), via: 'target' });
+    expect(picker.tap({ clientX: px, clientY: py, pointerType: 'touch' }, { clientX: px, clientY: py, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toEqual({ square: sq('c1'), via: 'pin' });
+    expect(picker.tap({ clientX: tx, clientY: ty, pointerType: 'touch' }, { clientX: tx + 24, clientY: ty, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toBeNull();
+  });
 });
