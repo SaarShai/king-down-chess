@@ -174,6 +174,7 @@ function noiseBuffer(c: BaseAudioContext): AudioBuffer {
 /** A gain envelope with a 4 ms attack unless the recipe gives a linear attack time. */
 function envelope(c: BaseAudioContext, out: AudioNode, t: number, dur: number, peak: number, attack?: number): GainNode {
   const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, 0);
   g.gain.setValueAtTime(0.0001, t);
   if (attack === undefined) g.gain.exponentialRampToValueAtTime(peak, t + 0.004);
   else g.gain.linearRampToValueAtTime(peak, t + attack);

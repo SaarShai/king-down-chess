@@ -330,8 +330,9 @@ it('plays the ten stand-ins from Web Audio and keeps three unused names silent',
   } finally { random.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-it('keeps SOUNDS.shot peaks below clipping and guards synth play on hidden pages or non-running contexts', async () => {
+it('keeps SOUNDS.shot peaks below clipping, initializes envelope gain at t=0, and guards synth play on hidden pages or non-running contexts', async () => {
   const peaks: number[] = [];
+  const starts: Array<[number, number]> = [];
   const gainCtx = {
     createOscillator() { return { type: 'sine', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} }; },
     createBuffer() { return { getChannelData: () => new Float32Array(8) }; },
@@ -340,7 +341,7 @@ it('keeps SOUNDS.shot peaks below clipping and guards synth play on hidden pages
     createGain() {
       return {
         gain: {
-          setValueAtTime() {},
+          setValueAtTime(v: number, at: number) { starts.push([v, at]); },
           exponentialRampToValueAtTime(v: number) { if (v > 0.01) peaks.push(v); },
           linearRampToValueAtTime(v: number) { if (v > 0.01) peaks.push(v); },
         },
@@ -351,6 +352,7 @@ it('keeps SOUNDS.shot peaks below clipping and guards synth play on hidden pages
   SOUNDS.shot(gainCtx, {} as AudioNode, 1);
   expect(peaks.length).toBeGreaterThan(0);
   expect(Math.max(...peaks)).toBeLessThanOrEqual(0.2);
+  expect(starts).toContainEqual([0.0001, 0]);
 
   vi.resetModules();
   const start = vi.fn(), page = { hidden: true };

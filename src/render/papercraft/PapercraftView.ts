@@ -518,7 +518,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
       playMirror();
-      if (powerVfx && !burstShown && fx()) { burstShown = true; vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
+      if (powerVfx && powerVfx !== mirrorVfx && !burstShown && fx()) { burstShown = true; vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
     };
     const promoted = () => (action.promo ? rules.makeMove(before, action).board[action.to] : 0);
     // A guard or a card's piece enters from beside the board: the final sync raises it. A quake may pick an empty square.
