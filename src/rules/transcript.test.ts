@@ -1,0 +1,272 @@
+/**
+ * KDGN text and the replay code: random full games of every game type round-trip exactly (final FEN, every
+ * position on the way, the legal moves, the status, the rules), and hostile text or codes give a typed error only.
+ */
+import { describe, expect, it } from 'vitest';
+import { Game } from '../game';
+import { RELEASED_CARDS } from '../content/cards';
+import { mulberry32 } from '../sim/rng';
+import { ALL_CARDS, KINGS, POWERS_BALANCED, RULES_2017, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from './rules';
+import { toFen } from './setup';
+import {
+  TranscriptError, decodeReplayCode, encodeReplayCode, formatTranscript, parseTranscript, replayTranscript, type TranscriptData,
+} from './transcript';
+
+const URL_SAFE = /^[A-Za-z0-9_-]+$/;
+const POWERS: KingChoice[] = (Object.keys(KINGS) as KingName[]).flatMap(king => KINGS[king].map(power => ({ king, power })));
+/** The always-on powers under the balanced rules: the only kings that card mode allows. */
+const ALWAYS_ON: PowerName[] = ['HolyLight', 'Mercy', 'DeathTouch', 'Darkness', 'March'];
+
+type Rng = () => number;
+const pick = <T>(r: Rng, list: readonly T[]): T => list[Math.floor(r() * list.length)];
+const deal = (r: Rng, n: number): CardName[] => {
+  const pool = [...ALL_CARDS], out: CardName[] = [];
+  while (out.length < n) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return out;
+};
+const legalLans = (g: Game): string[] => g.legal.map(m => g.context.toLan(g.pos, m)).sort();
+
+/** Play until the game ends or `plies` plies; captures, power moves and cards are preferred, so games end and cards are used. */
+function playOut(game: Game, r: Rng, plies: number, played?: Set<string>): Game {
+  while (game.status === 'playing' && game.history.length < plies) {
+    const legal = game.legal;
+    let pool = legal;
+    const powers = legal.filter(m => m.power), captures = legal.filter(m => m.captures.length);
+    if (powers.length && r() < 0.35) pool = powers;
+    else if (captures.length && r() < 0.6) pool = captures;
+    const m = pick(r, pool);
+    if (m.power && played) played.add(m.via ? `via:${m.via}` : m.power);
+    game.play(m);
+  }
+  return game;
+}
+
+/** A Daily Gauntlet start: each side fields a different army (an asymmetric FEN). */
+function gauntletFen(r: Rng, rules: Partial<Rules>): string {
+  const probe = new Game('RNBQKBNR', rules), back = () => probe.context.randomBackRank(r);
+  const white = toFen(probe.context.startPosition(back())).split(' '), black = toFen(probe.context.startPosition(back())).split(' ');
+  const rows = [...black[0].split('/').slice(0, 4), ...white[0].split('/').slice(4)];
+  return [rows.join('/'), ...white.slice(1)].join(' ');
+}
+
+interface Case { name: string; rules: Partial<Rules>; fen?: string; back?: string; plies: number }
+
+function cases(): Case[] {
+  const r = mulberry32(20261129), out: Case[] = [];
+  const pieces = { kings: [null, null], hands: [[], []] } as Partial<Rules>;
+  for (let i = 0; i < 14; i++) out.push({ name: `pieces ${i}`, rules: pieces, plies: 60 + (i % 4) * 40 });
+  for (let i = 0; i < 14; i++) out.push({ name: `powers ${i}`, rules: { ...POWERS_BALANCED, kings: [pick(r, POWERS), pick(r, POWERS)] }, plies: 80 + (i % 3) * 40 });
+  for (let i = 0; i < 14; i++) {
+    const hands: Rules['hands'] = [deal(r, 3 + (i % 4)), deal(r, 3 + ((i + 1) % 4))];
+    const piles: Rules['piles'] = i % 3 === 0 ? [['Haste', 'Freeze'], ['Strike']] : [[], []];
+    out.push({ name: `cards ${i}`, rules: { ...POWERS_BALANCED, hands, piles }, plies: 80 + (i % 3) * 30 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const king = (): KingChoice => { const power = pick(r, ALWAYS_ON); return { king: (Object.keys(KINGS) as KingName[]).find(k => KINGS[k].includes(power))!, power }; };
+    out.push({ name: `powers and cards ${i}`, rules: { ...POWERS_BALANCED, kings: [king(), king()], hands: [deal(r, 4), deal(r, 4)] }, plies: 100 });
+  }
+  for (let i = 0; i < 8; i++) {
+    const rules: Partial<Rules> = i % 2 ? { ...POWERS_BALANCED, kings: [pick(r, POWERS), pick(r, POWERS)] } : { ...POWERS_BALANCED, hands: [deal(r, 4), deal(r, 4)] };
+    out.push({ name: `gauntlet ${i}`, rules, fen: gauntletFen(r, rules), plies: 90 });
+  }
+  // Lab rule sets: each needs a `Rules` tag, so the text and the code must carry rules outside the product.
+  out.push({ name: 'lab 2017 rules', rules: RULES_2017, plies: 80 });
+  out.push({ name: 'lab double first turn', rules: { secondPlayerDoubleFirstTurn: true, kings: [pick(r, POWERS), null] }, plies: 80 });
+  out.push({ name: 'lab guard reserve', rules: { guardReserve: 'rank1' }, plies: 80 });
+  out.push({ name: 'lab classic chess', rules: { classicChess: true }, back: 'RNBQKBNR', plies: 120 });
+  out.push({ name: 'lab cards from move 3', rules: { ...POWERS_BALANCED, hands: [['Haste', 'Rage', 'Mirror'], ['Rally', 'Freeze', 'MirrorB']], fromMove: { Haste: 3 }, markTurns: 2 }, plies: 80 });
+  out.push({ name: 'lab Ogre push', rules: { ogreMode: 'push', ogreHop: true }, back: 'ROSLKGAO', plies: 80 });
+  out.push({ name: 'endgame FEN', rules: { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, { king: 'Frost', power: 'Freeze' }] }, fen: '7k/8/8/2p5/2Pp4/2A5/8/K7 w - - 0 1', plies: 80 });
+  return out;
+}
+
+function build(c: Case, seed: number, played?: Set<string>): Game {
+  const r = mulberry32(seed);
+  const game = new Game(c.back ?? new Game('RNBQKBNR', c.rules).context.randomBackRank(r), c.rules);
+  if (c.fen) game.load(game.context.fromFen(c.fen));
+  return playOut(game, r, c.plies, played);
+}
+
+function expectSame(a: Game, b: Game): void {
+  expect(b.history.length).toBe(a.history.length);
+  a.history.forEach((h, i) => expect(toFen(b.history[i].pos), `ply ${i + 1}`).toBe(toFen(h.pos)));
+  expect(b.history.map(h => h.lan)).toEqual(a.history.map(h => h.lan));
+  expect(toFen(b.pos)).toBe(toFen(a.pos));
+  expect(b.status).toBe(a.status);
+  expect(legalLans(b)).toEqual(legalLans(a));
+  expect(b.backRank).toBe(a.backRank);
+  expect(b.rules).toEqual(a.rules);
+}
+
+/** Only a `TranscriptError` may leave the module. */
+function clean(fn: () => unknown): 'ok' | TranscriptError {
+  try { fn(); return 'ok'; } catch (e) {
+    if (e instanceof TranscriptError) return e;
+    throw new Error(`not a TranscriptError: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
+  }
+}
+
+const ALL = cases();
+const played = new Set<string>();
+const games = ALL.map((c, i) => ({ c, game: build(c, 1000 + i, played) }));
+
+describe('KDGN round trip', () => {
+  it('has 50+ games of every type, and many of them finish', () => {
+    expect(games.length).toBeGreaterThanOrEqual(50);
+    const ended = games.filter(g => g.game.status !== 'playing').length;
+    expect(ended).toBeGreaterThanOrEqual(10);
+  });
+
+  it.each(games.map(g => [g.c.name, g] as const))('%s: text and code rebuild the exact game', (_name, { game }) => {
+    const text = formatTranscript(game);
+    const data = parseTranscript(text);
+    expectSame(game, replayTranscript(data));
+    expect(formatTranscript(data)).toBe(text);
+
+    const code = encodeReplayCode(game);
+    expect(code).toMatch(URL_SAFE);
+    const back = decodeReplayCode(code);
+    expect(back.moves).toEqual(data.moves);
+    expect(back.startFen).toBe(data.startFen);
+    expect(back.result).toBe(data.result);
+    expectSame(game, replayTranscript(back));
+    expect(encodeReplayCode(back)).toBe(code);
+  });
+
+  it('plays the power moves and cards of the engine, every released card included', () => {
+    const tags = new Set(played);
+    // Directed games: each card in both hands, card moves preferred, so a card that is rare at random is played too.
+    ALL_CARDS.forEach((card, i) => {
+      const hands: Rules['hands'] = [[card, 'Freeze', 'Haste'], [card, 'Strike', 'Mirror']];
+      const c: Case = { name: card, rules: { ...POWERS_BALANCED, hands, piles: [['Flight'], ['Leap']] }, plies: 40 };
+      const r = mulberry32(5000 + i), game = new Game(new Game('RNBQKBNR', c.rules).context.randomBackRank(r), c.rules);
+      while (game.status === 'playing' && game.history.length < c.plies) {
+        const own = game.legal.filter(m => m.power), m = own.length && r() < 0.8 ? pick(r, own) : pick(r, game.legal);
+        if (m.power) tags.add(m.via ? `via:${m.via}` : m.power);
+        game.play(m);
+      }
+      expectSame(game, replayTranscript(parseTranscript(formatTranscript(game))));
+      expectSame(game, replayTranscript(decodeReplayCode(encodeReplayCode(game))));
+    });
+    const released = ['freeze', 'ward', 'strike', 'haste', 'flight', 'sacrifice', 'march', 'leap', 'salvation', 'firewall', 'quake', 'burn', 'firestarter', 'control', 'rally', 'morphp', 'mimic', 'vault', 'curse', 'skylift', 'via:mirrorb'];
+    expect(RELEASED_CARDS.length).toBe(21);
+    expect(released.filter(t => !tags.has(t))).toEqual([]);
+    expect(tags.size).toBeGreaterThanOrEqual(30);
+  });
+
+  it('keeps a typical 40-move game code short', () => {
+    const long = games.filter(g => g.game.history.length >= 80 && !g.c.name.startsWith('lab'));
+    expect(long.length).toBeGreaterThan(10);
+    for (const { game } of long) {
+      const g = new Game(game.backRank || 'RNBQKBNR', game.rules);
+      if (!game.backRank) g.load(game.history[0].pos);
+      for (const h of game.history.slice(0, 80)) g.play(h.move);
+      expect(encodeReplayCode(g).length).toBeLessThanOrEqual(300);
+    }
+  });
+
+  it('writes the tags, the owner names and the turn lines', () => {
+    const rules: Partial<Rules> = { ...POWERS_BALANCED, kings: [{ king: 'Stratus', power: 'Flight' }, null] };
+    const game = new Game('RNBQKBNR', rules);
+    game.load(game.context.fromFen('4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1'));
+    const text = formatTranscript({ game, tags: { Event: 'Club night', White: 'Ana "the rook"', Date: '2026.11.29' } });
+    expect(text).toContain('[Format "KDGN 1"]');
+    expect(text).toContain('[Event "Club night"]');
+    expect(text).toContain('[White "Ana \\"the rook\\""]');
+    expect(text).toContain('[WhiteKing "Sky:Flight"]');
+    expect(text).toContain('[BlackKing "none"]');
+    expect(text).toContain('[Mode "powers"]');
+    expect(text).toContain('[StartFEN "4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1"]');
+    expect(text).toContain('[Result "*"]');
+    expect(parseTranscript(text).tags).toEqual({ Event: 'Club night', White: 'Ana "the rook"', Date: '2026.11.29' });
+
+    const cards = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Freeze', 'Vault'], ['Haste']] });
+    cards.load(cards.context.fromFen('4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1'));
+    cards.playLan(['!F:d5', 'e1-d1']);
+    const out = formatTranscript(cards);
+    expect(out).toContain('[WhiteHand "Freeze Hop"]');
+    expect(out).toMatch(/\n1\. !F:d5&e1-d1 \{Freeze\} \*\n$/);
+    expect(parseTranscript(out).rules.hands).toEqual([['Freeze', 'Vault'], ['Haste']]);
+  });
+
+  it('records a resignation and checks the result against the moves', () => {
+    const game = new Game('RNBQKBNR', {});
+    game.playLan(['e2-e4']);
+    const text = formatTranscript({ game, resigned: 1 });
+    expect(text).toContain('[Termination "resign"]');
+    expect(text).toContain('[Result "1-0"]');
+    expect(parseTranscript(text).resigned).toBe(1);
+    expect(decodeReplayCode(encodeReplayCode({ game, resigned: 1 }))).toMatchObject({ resigned: 1, result: '1-0' });
+    const lie = text.replace('[Termination "resign"]\n', '');
+    const err = clean(() => replayTranscript(parseTranscript(lie)));
+    expect(err).toBeInstanceOf(TranscriptError);
+    expect((err as TranscriptError).code).toBe('result');
+  });
+
+  it('reads a hand-written transcript: no tags but the start, numbers glued to moves, comments', () => {
+    const data = parseTranscript('[StartFEN "4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1"]\n\n1.a2-a3 {a quiet start} a7-a6 ; line comment\n2. e1-d1 *\n');
+    expect(data.moves).toEqual(['a2-a3', 'a7-a6', 'e1-d1']);
+    expect(toFen(replayTranscript(data).pos)).toContain('4k3/8/p7/3n4');
+  });
+});
+
+describe('KDGN hostile input', () => {
+  const sample = games.find(g => g.c.name === 'cards 1')!.game;
+  const text = formatTranscript(sample), code = encodeReplayCode(sample);
+
+  it('names the fault: code, line or ply', () => {
+    const at = (t: string) => clean(() => replayTranscript(parseTranscript(t))) as TranscriptError;
+    expect(at('').code).toBe('header');
+    expect(at('[StartFEN "x"]').code).toBe('fen');
+    expect(at('[StartFEN "8/8/8/8/8/8/8/K7 w - - 0 1"]').code).toBe('fen');
+    expect(at(text.replace('[Format "KDGN 1"]', '[Format "KDGN 9"]')).code).toBe('version');
+    expect(at(text.replace(/\[Mode "[a-z]+"\]/, '[Mode "pieces"]')).code).toBe('header');
+    expect(at(text.replace(/(\[StartFEN)/, '[Rules "__proto__=1"]\n$1')).code).toBe('rules');
+    expect(at(text.replace(/(\[StartFEN)/, '[Rules "constructor=x"]\n$1')).code).toBe('rules');
+    expect(at(text.replace(/(\[StartFEN)/, '[Rules "archerShots=everywhere"]\n$1')).code).toBe('rules');
+    expect(at(text.replace(/\[WhiteHand "[^"]*"\]/, '[WhiteHand "Joker"]')).code).toBe('header');
+    expect(at(text.replace('[Event', '[Event "a"]\n[Event')).code).toBe('header');
+    const illegal = at(text.replace(/\[PlyCount "\d+"\]\n/, '').replace(/\n1\. \S+/, '\n1. a1-h8'));
+    expect(illegal.code).toBe('illegal');
+    expect(illegal.ply).toBe(1);
+    expect(at(text.replace(/\n1\. /, '\n1. {open ')).code).toBe('move');
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
+
+  it('gives only typed errors on truncated, changed and random text', () => {
+    const r = mulberry32(77), chars = '[]{}"\\ \n.-x!&#:=@<>~*0123456789abcdefghKQRBNP';
+    let faults = 0;
+    for (let i = 0; i < 400; i++) {
+      let t = text;
+      if (i % 3 === 0) t = t.slice(0, Math.floor(r() * t.length));
+      else for (let k = 0; k < 1 + (i % 5); k++) { const at = Math.floor(r() * t.length); t = t.slice(0, at) + pick(r, [...chars]) + t.slice(at + 1); }
+      const result = clean(() => replayTranscript(parseTranscript(t)));
+      if (result !== 'ok') faults++;
+    }
+    expect(faults).toBeGreaterThan(100);
+    for (let i = 0; i < 100; i++) clean(() => parseTranscript(Array.from({ length: Math.floor(r() * 300) }, () => pick(r, [...chars])).join('')));
+    for (const bad of [null, undefined, 42, {}, [], 'x'.repeat(2_000_000)]) expect(clean(() => parseTranscript(bad as unknown as string))).toBeInstanceOf(TranscriptError);
+    for (const bad of [null, {}, { moves: 'e2-e4' }, { moves: [], startFen: 7, rules: {} }, { moves: [1], startFen: 'x', rules: null }]) {
+      expect(clean(() => replayTranscript(bad as unknown as TranscriptData))).toBeInstanceOf(TranscriptError);
+    }
+  });
+
+  it('gives only typed errors on truncated, changed and random codes', () => {
+    const r = mulberry32(99), b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let accepted = 0;
+    for (let i = 1; i < code.length; i++) if (clean(() => decodeReplayCode(code.slice(0, i))) === 'ok') accepted++;
+    expect(accepted).toBe(0);
+    let changed = 0;
+    for (let i = 0; i < 300; i++) {
+      const at = Math.floor(r() * code.length), ch = pick(r, [...b64]);
+      if (ch === code[at]) continue;
+      const result = clean(() => replayTranscript(decodeReplayCode(code.slice(0, at) + ch + code.slice(at + 1))));
+      if (result === 'ok') changed++;
+    }
+    // A code check of 24 bits and strict last characters: a changed character never decodes to a game here.
+    expect(changed).toBe(0);
+    for (let i = 0; i < 300; i++) clean(() => decodeReplayCode(Array.from({ length: 1 + Math.floor(r() * 120) }, () => pick(r, [...b64])).join('')));
+    for (const bad of ['', '   ', 'abc$', 'a', 'AQ', '+/+/', null, 7, 'A'.repeat(70_000)]) expect(clean(() => decodeReplayCode(bad as unknown as string))).toBeInstanceOf(TranscriptError);
+    expect((clean(() => decodeReplayCode('Ag' + code.slice(2))) as TranscriptError).code).toBe('version');
+  });
+});
