@@ -1,9 +1,9 @@
 /** Board sounds and the approved character samples. */
 import { P, N, B, R, A, L, G, M, S, O, K, type KingName } from '../rules/engine';
 import type { SoundName, SoundOptions } from '../interface/play/fx';
+import { getSharedAudioContext, traceAudio } from './audio-context';
 
 declare const __KINGDOWN_ARMOUR_MODULE__: string;
-let ctx: AudioContext | null = null;
 let enabled = true;
 let soundGeneration = 0;
 let synthOutput: GainNode | null = null;
@@ -21,13 +21,9 @@ export const isSoundEnabled = (): boolean => enabled;
 /** Hear each setSound call; returns the unsubscribe. */
 export function onSoundChange(fn: (on: boolean) => void): () => void { soundListeners.add(fn); return () => { soundListeners.delete(fn); }; }
 
-/** The page's audio context, or null with Sound off or with no audio: the game then continues silent. */
+/** The page's shared audio context, or null with Sound off or with no audio: the game then continues silent. */
 function audio(): AudioContext | null {
-  if (!enabled) return null;
-  const g = globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
-  const Ctor = g.AudioContext ?? g.webkitAudioContext;
-  if (typeof Ctor !== 'function') return null;
-  try { return ctx ??= new Ctor(); } catch { return null; }
+  return enabled ? getSharedAudioContext() : null;
 }
 const hidden = () => typeof document !== 'undefined' && document.hidden;
 
@@ -35,6 +31,42 @@ const hidden = () => typeof document !== 'undefined' && document.hidden;
 export function unlockSound(): void {
   const c = audio();
   if (c) { void c.resume().catch(() => {}); preloadArmour(); }
+}
+
+interface Bus { master: AudioNode; fx: AudioNode }
+const buses = new WeakMap<BaseAudioContext, Bus>();
+/** A short tabletop room: 0.2 s of seeded, decaying noise. */
+function roomImpulse(c: BaseAudioContext): AudioBuffer {
+  const n = Math.max(1, Math.round(c.sampleRate * .2)), b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    let seed = 7 + ch;
+    for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; d[i] = (seed / 1073741823.5 - 1) * (1 - i / n) ** 3; }
+  }
+  return b;
+}
+/**
+ * The master bus: every sound goes to `master`, then a gentle limiter, then the speakers. Foley and synths go to `fx`,
+ * which also feeds a quiet room. The dry path has no delay. With no node support (a test, an old browser), both are
+ * the destination.
+ */
+function bus(c: AudioContext): Bus {
+  let b = buses.get(c);
+  if (!b) {
+    try {
+      const master = c.createGain(), limiter = c.createDynamicsCompressor();
+      master.gain.value = .9;
+      limiter.threshold.value = -4; limiter.knee.value = 4; limiter.ratio.value = 12;
+      limiter.attack.value = .002; limiter.release.value = .12;
+      const fx = c.createGain(), room = c.createConvolver(), wet = c.createGain();
+      room.normalize = true; room.buffer = roomImpulse(c); wet.gain.value = .07;
+      master.connect(limiter); limiter.connect(c.destination);
+      fx.connect(master); fx.connect(room); room.connect(wet); wet.connect(master);
+      b = { master, fx };
+    } catch { b = { master: c.destination, fx: c.destination }; }
+    buses.set(c, b);
+  }
+  return b;
 }
 
 const samples = {
@@ -96,10 +128,11 @@ const LOAD_MS = 15_000, CUE_MS = 150;
 /** Reject after `ms`. The caller clears the timer. */
 const deadline = (ms: number, set: (timer: ReturnType<typeof setTimeout>) => void) =>
   new Promise<never>((_, reject) => set(setTimeout(() => reject(new Error('Sound: late')), ms)));
-/** Load before play starts; a suspended context does not make sound. */
+/** Load before play starts; a suspended context does not make sound. The foley files load after them. */
 export function preloadArmour(): void {
   const c = audio();
   if (c) for (const name of Object.keys(samples) as Sample[]) void loadSample(c, name).catch(() => {});
+  preloadFoley();
 }
 /** One shared load for each file. A failed or stalled load clears, so a later cue loads the file again. */
 function loadSample(c: AudioContext, name: Sample): Promise<AudioBuffer> {
@@ -125,6 +158,7 @@ export interface SamplePlayback { cancel(): void; finish(): void; done: Promise<
 /** Skip a late load so a sound cannot play after its action or after Sound is switched off. */
 export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 } = {}): SamplePlayback {
   let cancelled = false, stopping = false, finishing = false, source: AudioBufferSourceNode | undefined, gain: GainNode | undefined;
+  let ctx: AudioContext | null = null;
   let resolveDone!: () => void; const done = new Promise<void>(resolve => { resolveDone = resolve; });
   const cancel = () => {
     cancelled = true;
@@ -138,7 +172,7 @@ export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 }
   };
   const finish = () => { finishing = true; if (source && !cancelled) source.loop = false; };
   const playback = { cancel, finish, done };
-  const c = audio();
+  const c = ctx = audio();
   if (!c || hidden()) { resolveDone(); return playback; }
   const generation = soundGeneration;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -149,9 +183,10 @@ export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 }
     const exact = name === 'rookMove' || name === 'guardSelect' || name === 'guardMove' || name === 'maesterMove' || name === 'ogreMove' || name.includes('King');
     source.playbackRate.value = pitch * (exact ? 1 : 1 + (Math.random() - .5) * .06);
     if (loop || name === 'bishopMove' || volume !== 1) {
-      gain = c.createGain(); gain.gain.value = volume; gain.connect(c.destination);
+      gain = c.createGain(); gain.gain.value = volume; gain.connect(bus(c).master);
     }
-    source.connect(gain ?? c.destination);
+    source.connect(gain ?? bus(c).master);
+    traceAudio('armour', name, samples[name], source.playbackRate.value, volume);
     const active = source; source.onended = () => { playingSamples.delete(active); gain?.disconnect(); resolveDone(); };
     source.start(); playingSamples.add(source);
   }).catch(() => { source?.disconnect(); gain?.disconnect(); source = undefined; resolveDone(); }).finally(() => clearTimeout(timer));
@@ -233,7 +268,7 @@ function play(sound: Sound, pitch = 1, volume = 1): void {
     void c.resume().catch(() => {}); // A browser may keep audio locked until the next gesture; never queue bursts while paused.
     return;
   }
-  if (!synthOutput) { synthOutput = c.createGain(); synthOutput.connect(c.destination); }
+  if (!synthOutput) { synthOutput = c.createGain(); synthOutput.connect(bus(c).fx); }
   let out = synthOutput;
   if (volume !== 1) {
     out = c.createGain(); out.gain.value = volume; out.connect(synthOutput);
@@ -241,8 +276,127 @@ function play(sound: Sound, pitch = 1, volume = 1): void {
   sound(c, out, c.currentTime + 0.005, pitch);
 }
 
+/** The mastered foley files (public/audio/foley), one for each cue of the frozen manifest. */
+export const FOLEY_SAMPLES = Object.fromEntries(([
+  'move-card-a', 'move-card-b', 'capture-heavy-a', 'capture-heavy-b', 'shove-stone', 'swap-whoosh', 'chain-slash', 'land-thump',
+  'archer-draw', 'archer-release', 'archer-hit', 'paladin-sacrifice', 'ogre-slam', 'beast-snarl', 'check-horn', 'king-topple',
+  'victory-fanfare', 'defeat-toll', 'sword-draw', 'sword-whoosh', 'sword-cleave',
+  'elem-flame', 'elem-frost', 'elem-mud', 'elem-stratus', 'elem-spirit', 'elem-shadow',
+  'ui-tick', 'ui-press', 'ui-ting', 'ui-clink', 'ui-pass', 'ui-arrive', 'ui-rewind',
+] as const).map(cue => [cue, `/audio/foley/${cue}.mp3`])) as Record<FoleyCue, string>;
+export type FoleyCue = 'move-card-a' | 'move-card-b' | 'capture-heavy-a' | 'capture-heavy-b' | 'shove-stone' | 'swap-whoosh'
+  | 'chain-slash' | 'land-thump' | 'archer-draw' | 'archer-release' | 'archer-hit' | 'paladin-sacrifice' | 'ogre-slam'
+  | 'beast-snarl' | 'check-horn' | 'king-topple' | 'victory-fanfare' | 'defeat-toll' | 'sword-draw' | 'sword-whoosh'
+  | 'sword-cleave' | 'elem-flame' | 'elem-frost' | 'elem-mud' | 'elem-stratus' | 'elem-spirit' | 'elem-shadow'
+  | 'ui-tick' | 'ui-press' | 'ui-ting' | 'ui-clink' | 'ui-pass' | 'ui-arrive' | 'ui-rewind';
+
+const foleyBuffers = new Map<FoleyCue, AudioBuffer>();
+const foleyLoads = new Map<FoleyCue, Promise<AudioBuffer | null>>();
+const foleyFailed = new Map<FoleyCue, number>();
+const FOLEY_CONCURRENCY = 4, FOLEY_RETRY_MS = 30_000;
+let foleyPreloading = false;
+/** Is the foley file decoded and ready to play at once? */
+export const isFoleyReady = (cue: FoleyCue): boolean => foleyBuffers.has(cue);
+
+/**
+ * One shared load for each foley file. It resolves null and never rejects: a missing file (404, offline, the plugin
+ * widget, which has no foley files) plays the synth. A failed file waits FOLEY_RETRY_MS before a new try.
+ */
+function loadFoley(c: AudioContext, cue: FoleyCue): Promise<AudioBuffer | null> {
+  const have = foleyLoads.get(cue);
+  if (have) return have;
+  if (armourModule || typeof fetch !== 'function' || typeof c.decodeAudioData !== 'function'
+    || Date.now() - (foleyFailed.get(cue) ?? -Infinity) < FOLEY_RETRY_MS) return Promise.resolve(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bytes = Promise.resolve().then(() => fetch(FOLEY_SAMPLES[cue])).then(r => {
+    if (!r.ok) throw new Error(`Sound: ${r.status}`);
+    return r.arrayBuffer();
+  });
+  const load = Promise.race([bytes.then(data => c.decodeAudioData(data)), deadline(LOAD_MS, t => { timer = t; })])
+    .then(buffer => { foleyBuffers.set(cue, buffer); return buffer; })
+    .catch(() => { foleyLoads.delete(cue); foleyFailed.set(cue, Date.now()); return null; })
+    .finally(() => clearTimeout(timer));
+  foleyLoads.set(cue, load);
+  return load;
+}
+
+/** Load and decode all foley files in the background, FOLEY_CONCURRENCY at a time. */
+export function preloadFoley(): void {
+  const c = audio();
+  if (!c || foleyPreloading || armourModule) return;
+  const queue = (Object.keys(FOLEY_SAMPLES) as FoleyCue[]).filter(cue => !foleyBuffers.has(cue));
+  if (!queue.length) return;
+  foleyPreloading = true;
+  const next = (): Promise<void> => {
+    const cue = queue.shift();
+    return cue ? loadFoley(c, cue).then(next) : Promise.resolve();
+  };
+  void Promise.all(Array.from({ length: FOLEY_CONCURRENCY }, next)).finally(() => { foleyPreloading = false; });
+}
+
+/** A gentle lowpass on a synth, so a fallback sounds warm and not thin. */
+const warm = (sound: Sound, hz = 5200): Sound => (c, o, t, p) => {
+  try {
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = .5; f.connect(o);
+    sound(c, f, t, p);
+  } catch { sound(c, o, t, p); }
+};
+/** A cue that alternates between two takes. */
+const takes = (a: FoleyCue, b: FoleyCue) => { let second = false; return () => (second = !second) ? a : b; };
+const cents = (range: number) => 2 ** ((Math.random() - .5) * range / 1200);
+
+interface Foley {
+  cue: FoleyCue | (() => FoleyCue);
+  /** Plays at once while the file is not decoded. */
+  fallback?: Sound;
+  /** Volume of the fallback synth (default 1). */
+  synthGain?: number;
+  /** Volume and pitch of the file (default 1). */
+  gain?: number; pitch?: number;
+  /** A tuned cue (in the key): no pitch variation. */
+  exact?: boolean;
+}
+
+/**
+ * Play a foley cue: the decoded file at once, else the fallback synth at once while the file loads. Each take has
+ * a ±35 cent pitch variation unless the cue is exact.
+ */
+function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume?: number } = {}): void {
+  const c = audio();
+  if (!c || hidden() || volume <= 0) return;
+  const cue = typeof f.cue === 'function' ? f.cue() : f.cue;
+  const rate = pitch * (f.pitch ?? 1) * (f.exact ? 1 : cents(70)), level = volume * (f.gain ?? 1);
+  const buffer = foleyBuffers.get(cue);
+  if (!buffer) {
+    void loadFoley(c, cue);
+    if (f.fallback) { play(f.fallback, rate, level * (f.synthGain ?? 1)); traceAudio('synth', cue, undefined, rate, level); }
+    return;
+  }
+  if (c.state && c.state !== 'running') { void c.resume().catch(() => {}); return; }
+  let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined;
+  try {
+    source = c.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
+    gain = c.createGain(); gain.gain.value = level;
+    source.connect(gain); gain.connect(bus(c).fx);
+    const active = source, out = gain;
+    source.onended = () => { playingSamples.delete(active); out.disconnect(); };
+    source.start(); playingSamples.add(source);
+    traceAudio('foley', cue, FOLEY_SAMPLES[cue], rate, level);
+  } catch { source?.disconnect(); gain?.disconnect(); }
+}
+
+const boardFoley: Record<keyof typeof SOUNDS, Foley> = {
+  move: { cue: takes('move-card-a', 'move-card-b'), fallback: SOUNDS.move },
+  capture: { cue: takes('capture-heavy-a', 'capture-heavy-b'), fallback: SOUNDS.capture },
+  check: { cue: 'check-horn', fallback: SOUNDS.check, exact: true },
+  shove: { cue: 'shove-stone', fallback: SOUNDS.shove },
+  shot: { cue: 'archer-release', fallback: SOUNDS.shot },
+  chain: { cue: 'chain-slash', fallback: SOUNDS.chain },
+  swap: { cue: 'swap-whoosh', fallback: SOUNDS.swap },
+};
+/** The board sounds: the foley file when decoded, else the SOUNDS synth. */
 export const snd = Object.fromEntries(
-  Object.entries(SOUNDS).map(([name, sound]) => [name, () => play(sound)]),
+  Object.entries(boardFoley).map(([name, f]) => [name, () => playFoley(f)]),
 ) as Record<keyof typeof SOUNDS, () => void>;
 
 function bell(c: BaseAudioContext, out: AudioNode, t: number, hz: number, peak: number, decay: number): void {
@@ -251,10 +405,86 @@ function bell(c: BaseAudioContext, out: AudioNode, t: number, hz: number, peak: 
   }
 }
 
-type DaylightSource = Sound | { standIn: Sound } | {
-  sample(options: SoundOptions): Sample | undefined;
-  fallback?: Sound;
-} | null;
+/** The warm synths that play while a foley file is not decoded. */
+const FALLBACK = {
+  tick: warm((c, o, t, p = 1) => {
+    noise(c, o, t, .021, .10, 'highpass', 3200, 3200, 1, .003);
+    tone(c, o, t, .034, .08, 1500 * p, 1100 * p, 'sine', .004);
+  }),
+  press: warm((c, o, t, p = 1) => {
+    tone(c, o, t, .074, .34, 170 * p, 95, 'sine', .004);
+    noise(c, o, t, .033, .14, 'lowpass', 900, 900, 1, .003);
+  }),
+  ting: warm((c, o, t, p = 1) => {
+    bell(c, o, t, 587.33 * p, .17, .55);
+    bell(c, o, t + .045, 880 * p, .09, .4);
+    noise(c, o, t, .023, .06, 'highpass', 5000, 5000, 1, .003);
+  }, 7000),
+  clink: warm((c, o, t, p = 1) => {
+    bell(c, o, t, 1650 * p, .09, .16);
+    noise(c, o, t, .015, .07, 'highpass', 4000, 4000, 1, .003);
+  }, 7000),
+  pass: warm((c, o, t, p = 1) => {
+    noise(c, o, t, .26, .07, 'bandpass', 1800, 4200, 3, .06);
+    tone(c, o, t + .02, .27, .07, 660 * p, 990 * p, 'sine', .05);
+  }),
+  arrive: warm((c, o, t, p = 1) => { bell(c, o, t, 587.33 * p, .1, .35); bell(c, o, t + .09, 880 * p, .07, .3); }, 6500),
+  rewind: warm((c, o, t, p = 1) => {
+    tone(c, o, t, .23, .12, 880 * p, 300 * p, 'triangle', .01);
+    noise(c, o, t, .22, .08, 'bandpass', 3000, 700, 2, .02);
+  }),
+  no: warm((c, o, t, p = 1) => {
+    tone(c, o, t, .074, .26, 150 * p, 110, 'sine', .004);
+    tone(c, o, t + .085, .094, .24, 124 * p, 92, 'sine', .004);
+  }),
+  lift: warm((c, o, t, p = 1) => {
+    noise(c, o, t, .09, .07, 'bandpass', 1400 * p, 2600 * p, 1.5, .02);
+    tone(c, o, t, .09, .05, 520 * p, 700 * p, 'sine', .01);
+  }),
+  whoosh: warm((c, o, t, p = 1) => noise(c, o, t, .3, .5, 'bandpass', 380 * p, 1900 * p, 1.4, .08)),
+  land: warm((c, o, t, p = 1) => { tone(c, o, t, .12, .4, 150 * p, 70, 'sine', .003); noise(c, o, t, .05, .2, 'lowpass', 900, 500, 1, .002); }),
+  flame: warm((c, o, t) => {
+    noise(c, o, t, .56, .34, 'lowpass', 260, 1100, 1, .06);
+    for (let i = 0; i < 7; i++) {
+      const hz = 1500 + Math.random() * 2500;
+      noise(c, o, t + .08 + Math.random() * .45, .015, .16, 'bandpass', hz, hz, 4, .003);
+    }
+  }),
+  frost: warm((c, o, t, p = 1) => {
+    for (const [dt, hz] of [[0, 2349], [.06, 2794], [.13, 3520]]) bell(c, o, t + dt, hz * p, .05, .3);
+    noise(c, o, t, .35, .06, 'highpass', 6000, 3000, 1, .01);
+  }, 8000),
+  stratus: warm((c, o, t, p = 1) => noise(c, o, t, .6, .3, 'bandpass', 500 * p, 1500 * p, .9, .2)),
+  mud: warm((c, o, t, p = 1) => { tone(c, o, t, .26, .4, 110 * p, 48, 'sine', .006); noise(c, o, t, .24, .25, 'lowpass', 600, 180, 2, .01); }, 2400),
+  spirit: warm((c, o, t, p = 1) => { bell(c, o, t, 293.66 * p, .1, .8); bell(c, o, t + .12, 440 * p, .07, .7); bell(c, o, t + .24, 587.33 * p, .05, .6); }, 6000),
+  shadow: warm((c, o, t, p = 1) => { noise(c, o, t, .6, .3, 'lowpass', 200, 900, 1.5, .45); tone(c, o, t, .6, .12, 73.42 * p, 61.74 * p, 'triangle', .4); }, 2400),
+  swordDraw: warm((c, o, t, p = 1) => { noise(c, o, t, .42, .16, 'bandpass', 2500 * p, 6000 * p, 4, .05); tone(c, o, t + .3, .5, .05, 2349 * p, 2349 * p, 'sine', .005); }, 9000),
+  swordWhoosh: warm((c, o, t, p = 1) => noise(c, o, t, .26, .55, 'bandpass', 300 * p, 2400 * p, 1.6, .1)),
+  swordCleave: warm((c, o, t, p = 1) => {
+    tone(c, o, t, .3, .4, 140 * p, 60, 'sine', .002);
+    noise(c, o, t, .12, .3, 'bandpass', 2200, 1200, 1.2, .002);
+    bell(c, o, t + .01, 1174.66 * p, .12, 1);
+  }, 9000),
+  kingTopple: warm((c, o, t, p = 1) => {
+    for (const [dt, hz, peak] of [[0, 130, .35], [.16, 110, .26], [.29, 98, .18]]) tone(c, o, t + dt, .14, peak, hz * p, hz * p * .6, 'sine', .003);
+    for (const dt of [.18, .27, .33, .38]) bell(c, o, t + dt, 1975.5 * p, .03, .12);
+  }),
+  victory: warm((c, o, t, p = 1) => {
+    for (const [dt, hz] of [[0, 293.66], [.16, 369.99], [.32, 440], [.5, 587.33]]) { tone(c, o, t + dt, .5, .12, hz * p, hz * p, 'triangle', .02); bell(c, o, t + dt, hz * 2 * p, .04, .5); }
+  }, 6000),
+  defeat: warm((c, o, t, p = 1) => { bell(c, o, t, 146.83 * p, .2, 1.6); bell(c, o, t + .5, 130.81 * p, .12, 1.3); }, 3500),
+  sacrifice: warm((c, o, t, p = 1) => {
+    bell(c, o, t, 1174.66 * p, .08, .5);
+    for (const hz of [293.66, 369.99, 440]) tone(c, o, t + .05, .9, .07, hz * p, hz * p, 'triangle', .12);
+  }, 6000),
+  shotDraw: warm((c, o, t, p = 1) => { noise(c, o, t, .35, .08, 'bandpass', 700 * p, 1100 * p, 6, .25); tone(c, o, t, .35, .04, 180 * p, 240 * p, 'triangle', .25); }),
+  shotHit: warm((c, o, t, p = 1) => { tone(c, o, t, .1, .35, 220 * p, 90, 'sine', .002); noise(c, o, t, .05, .25, 'bandpass', 1600, 1600, 2, .002); }),
+  ogre: warm((c, o, t, p = 1) => { tone(c, o, t, .35, .5, 90 * p, 40, 'sine', .004); noise(c, o, t, .3, .3, 'lowpass', 700, 150, 1, .004); }, 2000),
+  snarl: warm((c, o, t, p = 1) => { noise(c, o, t, .35, .2, 'bandpass', 300 * p, 220 * p, 3, .03); tone(c, o, t, .35, .08, 82 * p, 65 * p, 'sawtooth', .03); }, 1800),
+} satisfies Record<string, Sound>;
+
+type DaylightSource = Foley | { sample(options: SoundOptions): Sample | undefined; foley?: Foley };
+const ui = (cue: FoleyCue, fallback: Sound, more: Partial<Foley> = {}): Foley => ({ cue, fallback, synthGain: .5, ...more });
 
 let landB = false;
 function landingSample({ piece }: SoundOptions): Sample | undefined {
@@ -263,70 +493,70 @@ function landingSample({ piece }: SoundOptions): Sample | undefined {
   return landB ? 'knightLandA' : 'knightLandB';
 }
 
-/** Replace each stand-in with an approved recording when it is ready. */
+/** Each Daylight sound: an approved armour recording or a foley file, with a warm synth until the file decodes. */
 const daylightSounds: Record<SoundName, DaylightSource> = {
   mark: { sample: ({ piece, king }) => piece === undefined ? undefined : selectionSample(piece, king) },
-  knock: { sample: landingSample, fallback: SOUNDS.move },
-  impact: SOUNDS.capture,
-  check: SOUNDS.check,
-  tick: { standIn: (c, o, t, p = 1) => {
-    noise(c, o, t, .021, .10, 'highpass', 3200, 3200, 1, .003);
-    tone(c, o, t, .034, .08, 1500 * p, 1100 * p, 'sine', .004);
-  } },
-  press: { standIn: (c, o, t, p = 1) => {
-    tone(c, o, t, .074, .34, 170 * p, 95, 'sine', .004);
-    noise(c, o, t, .033, .14, 'lowpass', 900, 900, 1, .003);
-  } },
-  ting: { standIn: (c, o, t, p = 1) => {
-    bell(c, o, t, 990 * p, .17, .55);
-    bell(c, o, t + .045, 1320 * p, .09, .4);
-    noise(c, o, t, .023, .06, 'highpass', 5000, 5000, 1, .003);
-  } },
-  clink: { standIn: (c, o, t, p = 1) => {
-    bell(c, o, t, 1650 * p, .09, .16);
-    noise(c, o, t, .015, .07, 'highpass', 4000, 4000, 1, .003);
-  } },
-  pass: { standIn: (c, o, t, p = 1) => {
-    noise(c, o, t, .26, .07, 'bandpass', 1800, 4200, 3, .06);
-    tone(c, o, t + .02, .27, .07, 660 * p, 990 * p, 'sine', .05);
-  } },
-  arrive: { standIn: (c, o, t, p = 1) => bell(c, o, t, 780 * p, .1, .35) },
-  fire: { standIn: (c, o, t) => {
-    noise(c, o, t, .56, .34, 'lowpass', 260, 1100, 1, .06);
-    for (let i = 0; i < 7; i++) {
-      const hz = 1500 + Math.random() * 2500;
-      noise(c, o, t + .08 + Math.random() * .45, .015, .16, 'bandpass', hz, hz, 4, .003);
-    }
-  } },
-  rewind: { standIn: (c, o, t, p = 1) => {
-    tone(c, o, t, .23, .12, 880 * p, 300 * p, 'triangle', .01);
-    noise(c, o, t, .22, .08, 'bandpass', 3000, 700, 2, .02);
-  } },
-  no: { standIn: (c, o, t, p = 1) => {
-    tone(c, o, t, .074, .26, 150 * p, 110, 'sine', .004);
-    tone(c, o, t + .085, .094, .24, 124 * p, 92, 'sine', .004);
-  } },
-  lift: { standIn: (c, o, t, p = 1) => {
-    noise(c, o, t, .09, .07, 'bandpass', 1400 * p, 2600 * p, 1.5, .02);
-    tone(c, o, t, .09, .05, 520 * p, 700 * p, 'sine', .01);
-  } },
-  whoosh: null,
-  wind: null,
-  ice: null,
+  knock: { sample: landingSample, foley: { cue: 'land-thump', fallback: SOUNDS.move } },
+  impact: boardFoley.capture,
+  check: boardFoley.check,
+  tick: ui('ui-tick', FALLBACK.tick),
+  press: ui('ui-press', FALLBACK.press),
+  ting: ui('ui-ting', FALLBACK.ting, { exact: true }),
+  clink: ui('ui-clink', FALLBACK.clink),
+  pass: ui('ui-pass', FALLBACK.pass),
+  arrive: ui('ui-arrive', FALLBACK.arrive, { exact: true }),
+  rewind: ui('ui-rewind', FALLBACK.rewind),
+  // A refusal: the press, five semitones lower.
+  no: ui('ui-press', FALLBACK.no, { pitch: .75 }),
+  lift: ui('move-card-b', FALLBACK.lift, { pitch: 1.12, gain: .55 }),
+  whoosh: { cue: 'swap-whoosh', fallback: FALLBACK.whoosh },
+  fire: { cue: 'elem-flame', fallback: FALLBACK.flame, synthGain: .5 },
+  ice: { cue: 'elem-frost', fallback: FALLBACK.frost },
+  wind: { cue: 'elem-stratus', fallback: FALLBACK.stratus },
+  mud: { cue: 'elem-mud', fallback: FALLBACK.mud },
+  spirit: { cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true },
+  shadow: { cue: 'elem-shadow', fallback: FALLBACK.shadow },
+  swordDraw: { cue: 'sword-draw', fallback: FALLBACK.swordDraw },
+  swordWhoosh: { cue: 'sword-whoosh', fallback: FALLBACK.swordWhoosh },
+  swordCleave: { cue: 'sword-cleave', fallback: FALLBACK.swordCleave },
+  kingTopple: { cue: 'king-topple', fallback: FALLBACK.kingTopple },
+  victory: { cue: 'victory-fanfare', fallback: FALLBACK.victory, exact: true },
+  defeat: { cue: 'defeat-toll', fallback: FALLBACK.defeat, exact: true },
+  sacrifice: { cue: 'paladin-sacrifice', fallback: FALLBACK.sacrifice, exact: true },
+  shove: boardFoley.shove,
+  shotDraw: { cue: 'archer-draw', fallback: FALLBACK.shotDraw },
+  shotHit: { cue: 'archer-hit', fallback: FALLBACK.shotHit },
+  chain: boardFoley.chain,
+  swap: boardFoley.swap,
 };
+
+/** Signature cues for the board (sounds.ts) and for Wave 2A. Each plays its file, or its synth while it loads. */
+export const signature = {
+  archerDraw: () => playFoley(daylightSounds.shotDraw as Foley),
+  archerRelease: () => playFoley(boardFoley.shot),
+  archerHit: () => playFoley(daylightSounds.shotHit as Foley),
+  ogreShove: () => playFoley({ cue: 'ogre-slam', fallback: FALLBACK.ogre }),
+  beastSnarl: () => playFoley({ cue: 'beast-snarl', fallback: FALLBACK.snarl }, { volume: .8 }),
+  paladinSacrifice: () => playFoley(daylightSounds.sacrifice as Foley),
+  landThump: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }),
+  swapWhoosh: () => playFoley(boardFoley.swap),
+  kingTopple: () => playFoley(daylightSounds.kingTopple as Foley),
+};
+
+/** One hit of a Beast chain: the slash rises +0 / +2 / +4 semitones and 1.0 / 1.12 / 1.24 in gain. */
+export function playChainHit(comboIndex: number): void {
+  const step = Math.min(2, Math.max(0, Math.floor(Number.isFinite(comboIndex) ? comboIndex : 0)));
+  playFoley({ ...boardFoley.chain, exact: true }, { pitch: 2 ** (step * 2 / 12) * cents(20), volume: 1 + step * .12 });
+}
 
 export function playDaylightSound(name: SoundName, options: SoundOptions = {}): void {
   const source = daylightSounds[name];
   const { volume = 1, pitch = 1 } = options;
   if (!enabled || !source || volume <= 0 || hidden()) return;
-  if (typeof source === 'function') play(source, pitch, volume);
-  else if ('standIn' in source) {
-    const variation = 2 ** ((Math.random() - .5) * 70 / 1200);
-    play(source.standIn, pitch * variation, volume * .5);
-  } else {
+  if ('sample' in source) {
     const sample = source.sample(options);
     if (sample && name === 'mark') playSelection(sample, options);
     else if (sample) playArmour(sample, false, options);
-    else if (source.fallback) play(source.fallback, pitch, volume);
-  }
+    else if (source.foley) playFoley(source.foley, { pitch, volume });
+  } else playFoley(source, { pitch, volume });
 }

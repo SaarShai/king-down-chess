@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PAPER_FOLEY_GAIN, createPaperFoley } from './PaperFoley';
+import { getSharedAudioContext, resetSharedAudioContextForTest } from '../audio-context';
 
 /** A Web Audio stand-in: enough nodes for paper-sound's chain, and a log of started sources. */
 function fakeAudio(state: AudioContextState = 'running') {
@@ -183,5 +184,32 @@ describe('createPaperFoley', () => {
     g.setEnabled(true);
     expect(g.place()).toBe(false);
     expect(log.made).toBe(1);
+  });
+
+  it('uses the shared page audio context and keeps it open on dispose', () => {
+    const { log, FakeContext } = fakeAudio();
+    resetSharedAudioContextForTest();
+    vi.stubGlobal('AudioContext', FakeContext);
+    withWindow(FakeContext);
+    try {
+      const shared = getSharedAudioContext();
+      const f = createPaperFoley({ target: null });
+      expect(f.unlock()).toBe(true);
+      expect(f.select()).toBe(true);
+      f.dispose();
+      const g = createPaperFoley({ target: null });
+      g.unlock();
+      g.dispose();
+      expect([log.made, log.closed]).toEqual([1, 0]);   // one shared context, never closed
+      expect(getSharedAudioContext()).toBe(shared);
+    } finally { resetSharedAudioContextForTest(); }
+  });
+
+  it('closes a context from an injected factory on dispose', () => {
+    const { log, FakeContext } = fakeAudio();
+    const f = createPaperFoley({ target: null, createContext: () => new FakeContext() as unknown as AudioContext });
+    expect(f.unlock()).toBe(true);
+    f.dispose();
+    expect([log.made, log.closed]).toEqual([1, 1]);
   });
 });

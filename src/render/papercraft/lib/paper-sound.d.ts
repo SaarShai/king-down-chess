@@ -14,7 +14,11 @@ export class PaperSound {
   volume: number;
   spacing: number;
   constructor(opts?: { spacing?: number; spacingJitter?: number; maxVoices?: number; falloff?: number; volume?: number; groupWindow?: number; flap?: Record<string, any> });
-  unlock(): AudioContext;
+  /** With `existing`, the player uses that context; unless `owns`, dispose() does not close it. */
+  unlock(existing?: AudioContext | null, owns?: boolean): AudioContext;
+  readonly ownsCtx: boolean;
+  /** Close an owned context, or disconnect only this player's output from a shared one. */
+  dispose(): void;
   setMuted(muted: boolean): void;
   flap(ev?: PaperFlapEvent): boolean;
   step(ev?: PaperStepEvent): boolean;

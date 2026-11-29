@@ -18,3 +18,23 @@ it('silences Freeze when the web board requests it', () => {
     expect(cue).toHaveBeenCalledOnce();
   } finally { cue.mockRestore(); }
 });
+
+it('keeps the contact hit silent when the scene plays its own sound', () => {
+  const { rules, before } = fixtures.beast, action = fixtures.beast.move!;
+  const capture = vi.spyOn(snd, 'capture').mockImplementation(() => {}), chain = vi.spyOn(snd, 'chain').mockImplementation(() => {});
+  try {
+    const sound = boardSounds();
+    sound.move(before, action, rules, true, () => true, true).contact(true);
+    expect([capture, chain].some(spy => spy.mock.calls.length)).toBe(false);
+    sound.move(before, action, rules, true, () => true, true).contact(false, { kind: 'capture' });
+    expect(capture).toHaveBeenCalledOnce();
+  } finally { capture.mockRestore(); chain.mockRestore(); }
+});
+
+it('gives the scene the signature beats and never throws without Web Audio', () => {
+  const sound = boardSounds();
+  expect(() => {
+    sound.archerDraw(); sound.archerRelease(); sound.archerHit(); sound.ogreShove(); sound.beastChain(0); sound.beastChain(2);
+    sound.paladinSacrifice(); sound.landThump(); sound.swapWhoosh(); sound.kingElement('Flame'); sound.kingElement('nobody');
+  }).not.toThrow();
+});
