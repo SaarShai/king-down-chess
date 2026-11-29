@@ -14,7 +14,7 @@ import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
 import { ms } from './motion';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
-import { cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, kingChoices, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
+import { cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, typeName, typeOfFlags, type GameType } from './saved';
 import { sideText } from './sides';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
@@ -164,7 +164,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   }
   function setFeature(name: 'powers' | 'cards', on: boolean) {
     const powers = name === 'powers', before = shownKing(draft.setup, draft.options.king);
-    if (!powers && on) setOptions({ cardPool: DEAL_CARDS });
+    if (!powers && on) setOptions({ cardPool: custom ? DEAL_CARDS : FAIR_BAND_CARDS });
     edit({ setup: typeOfFlags(powers ? on : hasPowers(draft.setup), powers ? hasCards(draft.setup) : on) });
     draw();
     if (!on) return;

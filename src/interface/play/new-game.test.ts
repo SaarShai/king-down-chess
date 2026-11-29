@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
-import { armyTypes, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, type Choices } from './new-game';
+import { armyTypes, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, type Choices } from './new-game';
 import { gameType } from './saved';
 import { DEAL_CARDS } from '../../match/setup';
 import { A, G, K, M, N, O, P, R, colorOf } from '../../rules/engine';
+import type { CardName } from '../../rules/rules';
 
 const seq = (...values: number[]) => { let i = 0; return () => values[i++ % values.length]; };
 const choices = (over: Partial<Choices> = {}): Choices => ({ setup: 'both', level: 'casual', sideChoice: 'light', ...over });
@@ -117,8 +118,8 @@ it('first use has playable options and Spirit with Mercy', () => {
   expect(readOptions(null)).toEqual(DEFAULT_OPTIONS);
   expect(DEFAULT_OPTIONS.king).toEqual({ king: 'Spirit', power: 'Mercy' });
   expect(DEFAULT_OPTIONS.arrangement).toBe('random');
-  expect(DEFAULT_OPTIONS.cardPool).toEqual(DEAL_CARDS);
-  expect(DEFAULT_OPTIONS.cardPool).toHaveLength(21);
+  expect(DEFAULT_OPTIONS.cardPool).toEqual(FAIR_BAND_CARDS);
+  expect(DEFAULT_OPTIONS.cardPool).toHaveLength(11);
   const draft = createDraft(choices({ setup: 'pieces' }));
   expect(draft.game.rules.hands).toEqual([[], []]); expect(draft.game.rules.kings).toEqual([null, null]);
 });
@@ -217,7 +218,8 @@ it('build 6 options migrate the old piece pool, Random and both card modes', () 
   const all = readPanel(JSON.parse(JSON.stringify(old)))!;
   expect(all.sideChoice).toBe('light'); expect(all.options.seconds).toEqual(['R', 'B', 'N']);
   expect(poolLetters(all.options.pool, all.options.seconds)).toHaveLength(7);
-  expect(all.options.cardPool).toEqual(DEFAULT_OPTIONS.cardPool);
+  // The old 'all' mode reads as all released cards; without ?custom=1, mvpOptions then gives the default pool.
+  expect(all.options.cardPool).toEqual(DEAL_CARDS);
   const four = readPanel({ ...old, cardMode: 'four' })!;
   expect(four.options.cardPool).toEqual(old.picked);
   expect(readPanel(JSON.parse(JSON.stringify(all)))).toEqual(all);
@@ -252,4 +254,83 @@ it('default MVP resets gated power-user options and custom panel deals without ?
   const plainPanel = readPanel({ ...choices({ setup: 'both' }), options: { ...DEFAULT_OPTIONS, king }, opponent: 'person', section: null, deal: mvpDeal })!;
   expect(mvpPanel(plainPanel, false)?.deal).toEqual(mvpDeal);
   expect(mvpPanel(null, false)).toBeNull();
+});
+
+/** A seeded random source, so each seed gives the same deal again. */
+const seeded = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const FAIR = ['Control', 'Firewall', 'Burn', 'Strike', 'SkyLift', 'Flight', 'Vault', 'Sacrifice', 'Mimic', 'Freeze', 'Salvation'];
+const OTHERS = DEAL_CARDS.filter(card => !FAIR.includes(card));
+
+it('owner decision 2026-11-29: the default deal pool is the 11 fair-band cards of cards-d1, in the DEAL_CARDS order', () => {
+  expect([...FAIR_BAND_CARDS].sort()).toEqual([...FAIR].sort());
+  expect(FAIR_BAND_CARDS).toEqual(DEAL_CARDS.filter(card => FAIR.includes(card)));
+  expect(DEFAULT_OPTIONS.cardPool).toBe(FAIR_BAND_CARDS);
+  // All 21 released cards stay in the engine deal list.
+  expect(DEAL_CARDS).toHaveLength(21);
+  expect(OTHERS).toEqual(['IceWall', 'Haste', 'March', 'Leap', 'MirrorB', 'EarthQuake', 'FireStarter', 'Rally', 'MorphP', 'Curse']);
+});
+
+it('owner decision 2026-11-29: a default Cards game deals only fair-band cards (60 seeds, both card types, a stale 21-card store)', () => {
+  const stale = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, cardPool: DEAL_CARDS }), false);
+  expect(stale.cardPool).toEqual(FAIR_BAND_CARDS);
+  const dealt = new Set<CardName>();
+  for (let seed = 1; seed <= 60; seed++) for (const setup of ['cards', 'both'] as const) {
+    const draft = createDraft(choices({ setup, options: stale }), seeded(seed));
+    const [mine, theirs] = draft.rules.hands!;
+    expect(mine).toHaveLength(4); expect(theirs).toEqual(mine);
+    for (const card of mine) { expect(FAIR_BAND_CARDS).toContain(card); dealt.add(card); }
+  }
+  // The deal uses the whole pool, not only a part of it.
+  expect([...dealt].sort()).toEqual([...FAIR_BAND_CARDS].sort());
+  // Cards off and on again in the panel deal again from the same pool.
+  const pieces = createDraft(choices({ setup: 'pieces', options: stale }), seeded(3));
+  const on = changeDraft(pieces, { setup: 'cards', options: { ...stale, cardPool: FAIR_BAND_CARDS } }, seeded(4));
+  for (const card of on.rules.hands![0]) expect(FAIR_BAND_CARDS).toContain(card);
+});
+
+it('owner decision 2026-11-29: ?custom=1 keeps every released card selectable and dealable', () => {
+  let pool: readonly CardName[] = FAIR_BAND_CARDS;
+  for (const card of OTHERS) pool = selectCard(pool, card, true);
+  expect(pool).toEqual(DEAL_CARDS);
+  const kept = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, cardPool: DEAL_CARDS }), true);
+  expect(kept.cardPool).toEqual(DEAL_CARDS);
+  // A pool of only non-default cards deals them.
+  const odd = OTHERS.slice(0, 4) as CardName[];
+  const custom = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, cardPool: odd }), true);
+  for (let seed = 1; seed <= 20; seed++) expect([...rulesFor('cards', seeded(seed), custom).hands![0]].sort()).toEqual([...odd].sort());
+  // The same store without ?custom=1 returns to the default pool.
+  expect(mvpOptions(custom, false).cardPool).toEqual(FAIR_BAND_CARDS);
+});
+
+it('owner decision 2026-11-29: a stale panel memory with the old pool or old cards in its deal loses the deal without ?custom=1', () => {
+  const legacy = readPanel({ ...choices({ setup: 'cards' }), options: DEFAULT_OPTIONS, opponent: 'computer', section: 'cards', cardMode: 'all' })!;
+  expect(legacy.options.cardPool).toEqual(DEAL_CARDS);
+  expect(mvpPanel(legacy, false)!.options.cardPool).toEqual(FAIR_BAND_CARDS);
+  // A deal with Rally under a pool that reads as the default pool: the deal goes, the choices stay.
+  const odd = createDraft(choices({ setup: 'cards', options: { ...DEFAULT_OPTIONS, cardPool: ['Rally', 'Curse', 'March', 'IceWall'] } }), seeded(9));
+  const deal = { back: odd.back, rules: odd.rules, player: odd.player };
+  const memory = readPanel({ ...choices({ setup: 'cards' }), options: DEFAULT_OPTIONS, opponent: 'computer', section: null, deal })!;
+  expect(memory.deal?.rules.hands![0]).toContain('Rally');
+  const normal = mvpPanel(memory, false)!;
+  expect(normal.deal).toBeUndefined(); expect(normal.setup).toBe('cards');
+  expect(mvpPanel(memory, true)!.deal).toEqual(memory.deal);
+  for (const card of restorePanel(normal).rules.hands![0]) expect(FAIR_BAND_CARDS).toContain(card);
+});
+
+it('owner decision 2026-11-29: with Powers on and no ?custom=1, the bot king is random and a stale opponent king has no effect', () => {
+  const stale = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, opponentKing: { king: 'Frost', power: 'IceWall' } }), false);
+  expect(stale.opponentKing).toBeUndefined();
+  for (const setup of ['powers', 'both'] as const) for (const sideChoice of ['light', 'dark'] as const) {
+    const legal = kingChoices(setup), bots = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const draft = createDraft(choices({ setup, sideChoice, options: stale }), seeded(seed));
+      const kings = draft.rules.kings!, bot = kings[draft.player ^ 1]!;
+      expect(kings[draft.player]).toEqual(shownKing(setup, stale.king));
+      expect(legal).toContainEqual(bot);
+      bots.add(`${bot.king}:${bot.power}`);
+    }
+    // Spirit with Mercy is fixed for the player; the bot meets many kings and powers.
+    expect(bots.size).toBeGreaterThanOrEqual(Math.min(4, legal.length));
+    expect(new Set([...bots].map(b => b.split(':')[0])).size).toBeGreaterThan(1);
+  }
 });
