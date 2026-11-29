@@ -425,7 +425,8 @@
 }
 .play-game[data-hand='hand'] .play-own .play-card[data-frost='true'] { --arm-lift: 6px; --arm-scale: 0; }
 .play-game[data-hand='hand'] .play-own .play-card[data-frost='true'][aria-pressed='true'] { --armed-edge: var(--frost, var(--info)); }
-.play-game[data-hand='hand'] .play-hand:has([aria-pressed='true']) .play-card:not([aria-pressed='true'], :focus-visible) { opacity: .6; }
+/* While one card is armed the others recede: their art fades, their names keep full contrast (WCAG 1.4.3). */
+.play-game[data-hand='hand'] .play-hand:has([aria-pressed='true']) .play-card:not([aria-pressed='true'], :focus-visible) img { opacity: .45; }
 .play-game[data-hand='hand'] .play-hand .play-card:has(~ [aria-pressed='true']) { translate: -3px; }
 .play-game[data-hand='hand'] .play-hand [aria-pressed='true'] ~ .play-card { translate: 3px; }
 .play-game .play-own .play-card[data-spent='true'] { flex-grow: .65; }

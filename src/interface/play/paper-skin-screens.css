@@ -1500,8 +1500,9 @@
   color: var(--kd-ink-2, #5c4632);
 }
 
+/* The mid-grey dark cell takes neither vellum (3.3:1) nor --kd-ink (4.2:1): a deeper ink reads at 5:1 (WCAG 1.4.3). */
 :root[data-skin='paper'] .learn-cell-dark .learn-coordinate {
-  color: var(--kd-core, #fbf6ea);
+  color: #1f1710;
 }
 
 :root[data-skin='paper'] .learn-symbol {
