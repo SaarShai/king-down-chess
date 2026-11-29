@@ -749,6 +749,8 @@ export class PaperVfx {
   /** Advance by dt seconds. Returns true while anything moves (keep rendering), false at calm rest. */
   update(dt: number): boolean {
     if (this.disposed) return false;
+    const wasActive = this.active;
+    if (!wasActive) return false;
     dt = Math.min(Math.max(dt, 0), 0.1);
     this.time += dt;
     const time = this.time;
@@ -783,6 +785,7 @@ export class PaperVfx {
       if (this.kickX.settled && this.kickZ.settled) { this.kickX.reset(); this.kickZ.reset(); this.recoiling = false; this.host.setBoardRecoil(0, 0); }
       else this.host.setBoardRecoil(this.kickX.x * RECOIL_GAIN * UNIT, this.kickZ.x * RECOIL_GAIN * UNIT);
     }
+    this.host.requestRender();
     return this.active;
   }
 

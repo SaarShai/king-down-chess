@@ -112,12 +112,11 @@ export function selectionBanks(all: readonly RuntimeBank[], character: string, s
 }
 
 /**
- * The paper timeline of a move's King power or card (paper-cards resolveActionVfxId), or null for a plain move. The
- * card or power moment comes from cardAction / walkAction (as the painted board reads it), else the move's power tag,
- * else an always-on King power the move needs (Darkness: DarkGrip; Mercy, DeathTouch, HolyLight, March, Leap).
+ * Every paper timeline a move needs (for Mirror-copied plays, both `card-mirrorb` and the copied card's timeline),
+ * ordered with Mirror first.
  */
-export function actionVfxOf(context: GameRules, before: Position, move: Move, design: string): string | null {
-  if (move.pass) return null;
+export function actionVfxList(context: GameRules, before: Position, move: Move, design: string): string[] {
+  if (move.pass) return [];
   const action = cardAction(context, before, move) ?? walkAction(context, before, move);
   let tag: string | undefined = action?.id ?? move.power;
   const value = before.board[move.from];
@@ -125,7 +124,23 @@ export function actionVfxOf(context: GameRules, before: Position, move: Move, de
     const power = context.rules.kings[colorOf(value)]?.power;
     if (power && needsPower(context, before, move)) tag = power === 'Darkness' ? 'DarkGrip' : power;
   }
-  return tag ? resolveActionVfxId({ powerTag: tag, kingDesign: design }) : null;
+  const out: string[] = [];
+  if (action?.mirror || move.via) {
+    const mirrorId = resolveActionVfxId({ cardId: 'MirrorB', powerTag: 'mirrorb', kingDesign: design });
+    if (mirrorId) out.push(mirrorId);
+  }
+  const main = tag ? resolveActionVfxId({ powerTag: tag, kingDesign: design }) : null;
+  if (main && !out.includes(main)) out.push(main);
+  return out;
+}
+
+/**
+ * The paper timeline of a move's King power or card (paper-cards resolveActionVfxId), or null for a plain move. The
+ * card or power moment comes from cardAction / walkAction (as the painted board reads it), else the move's power tag,
+ * else an always-on King power the move needs (Darkness: DarkGrip; Mercy, DeathTouch, HolyLight, March, Leap).
+ */
+export function actionVfxOf(context: GameRules, before: Position, move: Move, design: string): string | null {
+  return actionVfxList(context, before, move, design)[0] ?? null;
 }
 
 /** The promotion's gold star burst (a paper-burst skin, on the burst clock). */
@@ -494,11 +509,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const design = kingDesignOf(rules, (value ? colorOf(value) : before.turn) as Color);
     const sheet = planMoveBeatSheet(before, action, scene.flipped, kings);
     const piece: PieceName = sheet.piece, chore = PIECE_CHOREOGRAPHY[piece];
-    // Each King power and card on its own paper timeline; a plain strike on the piece's own.
-    const powerVfx = actionVfxOf(rules, before, action, design);
+    // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
+    const powerVfxs = actionVfxList(rules, before, action, design);
+    const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
+    const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
-    let burstShown = false;
-    const burst = () => { if (powerVfx && !burstShown && fx()) { burstShown = true; vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
+    let burstShown = false, mirrorShown = false;
+    const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
+    const burst = () => {
+      playMirror();
+      if (powerVfx && !burstShown && fx()) { burstShown = true; vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
+    };
     const promoted = () => (action.promo ? rules.makeMove(before, action).board[action.to] : 0);
     // A guard or a card's piece enters from beside the board: the final sync raises it. A quake may pick an empty square.
     if (action.drop !== undefined || !mover && !action.pushes?.length) { burst(); return; }
@@ -575,7 +596,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (fx()) {
             // The power or card wins the contact (once); else the piece's own strike (the archer's golden arrow).
             const id = powerVfx && !burstShown && !ranged ? powerVfx : strikeVfx;
-            if (id === powerVfx) burstShown = true;
+            if (id === powerVfx) { burstShown = true; playMirror(); }
             let hit!: () => void;
             const struck = new Promise<void>(r => { hit = r; });
             vfx.play(id, { actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id)), onBeat: b => { if (b === 'contact') hit(); } });

@@ -24,7 +24,10 @@ export function onSoundChange(fn: (on: boolean) => void): () => void { soundList
 /** The page's audio context, or null with Sound off or with no audio: the game then continues silent. */
 function audio(): AudioContext | null {
   if (!enabled) return null;
-  try { return ctx ??= new AudioContext(); } catch { return null; }
+  const g = globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+  const Ctor = g.AudioContext ?? g.webkitAudioContext;
+  if (typeof Ctor !== 'function') return null;
+  try { return ctx ??= new Ctor(); } catch { return null; }
 }
 const hidden = () => typeof document !== 'undefined' && document.hidden;
 
@@ -214,8 +217,8 @@ export const SOUNDS: Record<'move' | 'capture' | 'check' | 'shove' | 'shot' | 'c
   check: (c, o, t) => { tone(c, o, t, 0.7, 0.32, 110, 98, 'triangle'); tone(c, o, t, 0.7, 0.08, 220); },
   // Stone dragged across stone, over a low push.
   shove: (c, o, t) => { noise(c, o, t, 0.26, 0.4, 'bandpass', 320, 220, 1.2); tone(c, o, t, 0.18, 0.35, 95, 60); },
-  // A bowstring: a plucked, falling tone and a thin whistle of air.
-  shot: (c, o, t) => { tone(c, o, t, 0.2, 0.3, 330, 180, 'triangle'); noise(c, o, t + 0.02, 0.12, 0.2, 'highpass', 2500, 5000); },
+  // A bowstring: a plucked, falling tone and a thin whistle of air (trimmed for clean headroom).
+  shot: (c, o, t) => { tone(c, o, t, 0.2, 0.17, 330, 180, 'triangle'); noise(c, o, t + 0.02, 0.12, 0.11, 'highpass', 2500, 5000); },
   // Teeth: two quick snaps.
   chain: (c, o, t) => { for (const dt of [0, 0.07]) { noise(c, o, t + dt, 0.03, 1, 'bandpass', 2600, 2600, 3); tone(c, o, t + dt, 0.04, 0.12, 190, 120, 'square'); } },
   // Two pieces trading places: a rising whoosh.
@@ -224,8 +227,11 @@ export const SOUNDS: Record<'move' | 'capture' | 'check' | 'shove' | 'shot' | 'c
 
 function play(sound: Sound, pitch = 1, volume = 1): void {
   const c = audio();
-  if (!c) return;
-  void c.resume().catch(() => {}); // A browser may keep audio locked until the next gesture.
+  if (!c || hidden()) return;
+  if (c.state && c.state !== 'running') {
+    void c.resume().catch(() => {}); // A browser may keep audio locked until the next gesture; never queue bursts while paused.
+    return;
+  }
   if (!synthOutput) { synthOutput = c.createGain(); synthOutput.connect(c.destination); }
   let out = synthOutput;
   if (volume !== 1) {

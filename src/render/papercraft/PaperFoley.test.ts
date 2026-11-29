@@ -8,7 +8,12 @@ function fakeAudio(state: AudioContextState = 'running') {
   const node = () => ({ connect() {}, disconnect() {} });
   class FakeContext {
     sampleRate = 48000; currentTime = 0; state = state; destination = node();
+    private listeners = new Map<string, Set<EventListener>>();
     constructor() { log.made++; log.ctx = this; }
+    addEventListener(t: string, f: EventListener) { if (!this.listeners.has(t)) this.listeners.set(t, new Set()); this.listeners.get(t)!.add(f); }
+    removeEventListener(t: string, f: EventListener) { this.listeners.get(t)?.delete(f); }
+    setState(next: AudioContextState | 'interrupted') { this.state = next as AudioContextState; for (const f of [...(this.listeners.get('statechange') ?? [])]) f(new Event('statechange')); }
+    get stateListeners() { return this.listeners.get('statechange')?.size ?? 0; }
     createGain() { return { ...node(), gain: param() }; }
     createConvolver() { return { ...node(), normalize: true, buffer: null }; }
     createWaveShaper() { return { ...node(), curve: null }; }
@@ -65,7 +70,7 @@ describe('createPaperFoley', () => {
     expect(t.count).toBe(4);                        // pointerdown + touchend + click + keydown
     t.fire('pointerdown');
     expect([log.made, f.unlocked, t.count]).toEqual([1, true, 0]);
-    expect(PAPER_FOLEY_GAIN).toBe(0.18);
+    expect(PAPER_FOLEY_GAIN).toBe(0.85);
     expect(f.select()).toBe(true);
     later(log, 0.3);
     expect(f.place()).toBe(true);
@@ -98,6 +103,24 @@ describe('createPaperFoley', () => {
     t.fire('touchend');
     expect([t.count, f.select()]).toEqual([0, true]);
     f.dispose();
+  });
+
+  it('re-arms gesture recovery when iOS Safari interrupts the audio context and cleans up on dispose', () => {
+    const { log, FakeContext } = fakeAudio('running');
+    withWindow(FakeContext);
+    const t = gestureTarget(), f = createPaperFoley({ target: t as unknown as EventTarget });
+    t.fire('pointerdown');
+    const ctx = log.ctx as InstanceType<typeof FakeContext>;
+    expect([t.count, ctx.stateListeners, f.select()]).toEqual([0, 1, true]);
+
+    ctx.setState('interrupted');
+    expect([t.count, f.place()]).toEqual([4, false]);
+    t.fire('touchend');
+    later(log, 0.3);
+    expect([t.count, f.place()]).toEqual([0, true]);
+
+    f.dispose();
+    expect([t.count, ctx.stateListeners]).toEqual([0, 0]);
   });
 
   it('mute and unmute gate every cue (Sound off, a quiet board)', () => {

@@ -10,7 +10,7 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   extrudedLayerStack: () => new THREE.Group(), hinge: () => ({}), makeCard: () => new THREE.Group(), prismFold: () => new THREE.Group(),
 }));
 
-const { actionVfxOf, armyOf, attackBankOf, characterOf, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { actionVfxList, actionVfxOf, armyOf, attackBankOf, characterOf, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
 const { FACINGS, restBankOf, reverseRoute, thinTurn, turnRoute } = await import('../painted/character-runtime.mjs');
 const { A, B, K, N, P, colorOf } = await import('../../rules/engine');
 const { GameRules } = await import('../../game-rules');
@@ -63,6 +63,8 @@ describe('papercraft view helpers', () => {
     expect(plain).toBeDefined();
     expect(actionVfxOf(rules, start, plain, 'frost')).toBeNull();
     expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'freeze' }, 'frost')).toBe('card-freeze');
+    expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'freeze', via: 'mirrorb' }, 'frost')).toBe('card-mirrorb');
+    expect(actionVfxList(rules, start, { ...plain, to: 12, power: 'freeze', via: 'mirrorb' }, 'frost')).toEqual(['card-mirrorb', 'card-freeze']);
     expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'quake' }, 'mud')).toBe('card-earthquake');
     expect(actionVfxOf(rules, start, { ...plain, to: 12, power: 'rage' }, 'flame')).toBe('king-flame');
     expect(actionVfxOf(rules, start, { ...plain, pass: true, power: 'haste' }, 'flame')).toBeNull();

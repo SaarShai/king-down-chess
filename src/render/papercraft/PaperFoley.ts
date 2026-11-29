@@ -10,7 +10,7 @@ import { PaperSound } from './lib/paper-sound.js';
 export interface PaperFoleyOptions {
   /** Sound on (default true). The host passes false for Sound off or a quiet board. */
   enabled?: boolean;
-  /** Master gain, 0..1 (default 0.18). */
+  /** Master gain, 0..1 (default 0.85). */
   gain?: number;
   /** Default: the prefers-reduced-motion media query. */
   reducedMotion?: boolean;
@@ -40,7 +40,7 @@ export interface PaperFoley {
   dispose(): void;
 }
 
-export const PAPER_FOLEY_GAIN = 0.18;
+export const PAPER_FOLEY_GAIN = 0.85;
 const GESTURES = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
 
 type AudioCtor = new (o?: AudioContextOptions) => AudioContext;
@@ -63,9 +63,25 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   const sfx = audioCtor() ? new PaperSound({ volume: gain, spacing: 0.12, spacingJitter: 0.03, maxVoices: 4, groupWindow: 0.15 }) : null;
   const target = options.target === undefined ? (typeof window !== 'undefined' ? window : null) : options.target;
   const onGesture = () => { foley.unlock(); };
-  const listening = !!sfx && !!target && typeof target.addEventListener === 'function';
-  if (listening) for (const g of GESTURES) target!.addEventListener(g, onGesture, { passive: true });
-  const stopListening = () => { if (listening) for (const g of GESTURES) target!.removeEventListener(g, onGesture); };
+  const canListen = !!sfx && !!target && typeof target.addEventListener === 'function';
+  let listening = false;
+  let watchedCtx: (AudioContext & Partial<EventTarget>) | null = null;
+  const startListening = () => {
+    if (!canListen || listening || disposed) return;
+    listening = true;
+    for (const g of GESTURES) target!.addEventListener(g, onGesture, { passive: true });
+  };
+  const stopListening = () => {
+    if (!listening) return;
+    listening = false;
+    for (const g of GESTURES) target!.removeEventListener(g, onGesture);
+  };
+  const onStateChange = () => {
+    if (disposed || !watchedCtx) return;
+    if (watchedCtx.state === 'running') stopListening();
+    else if (enabled) startListening();
+  };
+  startListening();
 
   const live = () => !disposed && enabled && !!sfx?.ctx;
   const flap = (size: number, up: boolean) => { if (!live()) return false; try { return sfx!.flap({ size, up }); } catch { return false; } };
@@ -80,8 +96,14 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
       if (disposed || !enabled || !sfx) return false;
       if (typeof document !== 'undefined' && document.hidden) return false;
       try {
-        const ctx = sfx.unlock();
-        if (ctx.state === 'running') stopListening();   // keep listening until audio context runs (iOS Safari may defer)
+        const ctx = sfx.unlock() as AudioContext & Partial<EventTarget>;
+        if (ctx !== watchedCtx) {
+          watchedCtx?.removeEventListener?.('statechange', onStateChange);
+          watchedCtx = ctx;
+          watchedCtx.addEventListener?.('statechange', onStateChange);
+        }
+        if (ctx.state === 'running') stopListening();
+        else startListening();
         return ctx.state === 'running';
       } catch { return false; }
     },
@@ -97,6 +119,8 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
       if (disposed) return;
       disposed = true;
       stopListening();
+      watchedCtx?.removeEventListener?.('statechange', onStateChange);
+      watchedCtx = null;
       const ctx = sfx?.ctx;
       if (sfx) sfx.ctx = null;
       try { void ctx?.close().catch(() => {}); } catch { /* already closed */ }

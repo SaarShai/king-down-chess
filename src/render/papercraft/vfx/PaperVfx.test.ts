@@ -260,4 +260,28 @@ describe('lifecycle', () => {
     expect(spirit.tracks.some(t => t.type === 'recoil')).toBe(false);
     vfx.dispose();
   });
+
+  it('update calls requestRender on active ticks and the final transition to rest, then zero times at rest', () => {
+    const host = mockHost();
+    const vfx = new PaperVfx(host, { primitives: stubs().primitives });
+    host.requestRender.mockClear();
+    expect(vfx.update(1 / 60)).toBe(false);
+    expect(host.requestRender).not.toHaveBeenCalled();
+
+    vfx.play('paper-lunge', { actor: mockPiece(1, -2, 2), victim: mockPiece(10, 0, 0) });
+    host.requestRender.mockClear();
+    let ticks = 0;
+    while (vfx.active && ticks < 240) {
+      vfx.update(1 / 60);
+      ticks++;
+    }
+    expect(vfx.active).toBe(false);
+    expect(ticks).toBeGreaterThan(0);
+    // Every active tick plus the final transition tick draws so finished VFX meshes never freeze on screen.
+    expect(host.requestRender).toHaveBeenCalledTimes(ticks);
+
+    host.requestRender.mockClear();
+    expect(vfx.update(1 / 60)).toBe(false);
+    expect(host.requestRender).not.toHaveBeenCalled();
+  });
 });
