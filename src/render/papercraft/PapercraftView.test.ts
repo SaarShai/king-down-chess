@@ -10,7 +10,7 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   extrudedLayerStack: () => new THREE.Group(), hinge: () => ({}), makeCard: () => new THREE.Group(), prismFold: () => new THREE.Group(),
 }));
 
-const { actionVfxList, actionVfxOf, armyOf, attackBankOf, captureContact, characterOf, contactLeadMs, landingOf, nextBeastChain, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, playsElementCue, sceneHitSound, sceneOwnsLaunch, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { actionVfxList, actionVfxOf, actorOf, armyOf, attackBankOf, captureContact, characterOf, contactLeadMs, landingOf, nextBeastChain, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, playsElementCue, sceneHitSound, sceneOwnsLaunch, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
 const { DEFAULT_PAPER_TIMELINES, resolvePaperTimeline } = await import('./vfx/PaperVfx');
 const { PIECE_CHOREOGRAPHY, beastComboChoreography } = await import('./PaperCombat');
 const { fixtures } = await import('../../../docs/specs/effects-animation/preview/signals/fixtures');
@@ -191,6 +191,11 @@ describe('papercraft juice helpers', () => {
     expect(playsElementCue({ from: 0, to: 8, captures: [] }, 'card-haste', null)).toBe(false);
     expect(playsElementCue({ ...freeze, via: 'mirrorb' }, 'card-freeze', 'card-mirrorb')).toBe(false);
     expect(playsElementCue(freeze, null, null)).toBe(false);
+    // Freeze marks an enemy piece: the element is the side to move (the Frost King's), not the target's
+    const { before } = fixtures.freeze;
+    expect(colorOf(before.board[freeze.from])).not.toBe(before.turn);
+    expect(actorOf(before, freeze)).toBe(before.turn);
+    expect(actorOf(fixtures.rook.before, fixtures.rook.move!)).toBe(colorOf(fixtures.rook.before.board[fixtures.rook.move!.from]));
   });
 
   it('plays the launch beat in the scene for the archer shot and the swap only', () => {

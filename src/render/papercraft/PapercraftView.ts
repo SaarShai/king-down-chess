@@ -237,6 +237,15 @@ export function captureContact(o: {
 }
 
 /**
+ * The side that acts. A power on one square (Freeze or Ice Wall on a target, a Sacrifice) has `from` on that square,
+ * which can hold an enemy piece: the side to move acts. Else the moving piece's side.
+ */
+export function actorOf(before: Position, move: Move): Color {
+  const value = before.board[move.from];
+  return (move.power && move.from === move.to || !value ? before.turn : colorOf(value)) as Color;
+}
+
+/**
  * The move plays its King's element cue: a power the move spends (Freeze, Flight, Rage...) or a King-design timeline.
  * A follow-up move of a card (the second move of Haste) and a Mirror copy play none.
  */
@@ -692,9 +701,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number, combo = 0): Promise<void> {
     const live = () => own === generation && !skipped && !disposed;
     const fx = () => motionOn() && !reduced;
-    const mover = cards.get(action.from), value = before.board[action.from];
+    const mover = cards.get(action.from);
     sound.start?.();
-    const design = kingDesignOf(rules, (value ? colorOf(value) : before.turn) as Color);
+    const design = kingDesignOf(rules, actorOf(before, action));
     const sheet = planMoveBeatSheet(before, action, scene.flipped, kings);
     const piece: PieceName = sheet.piece, chore = PIECE_CHOREOGRAPHY[piece];
     // The contact beats in order (one for each victim): each has its held frame, its camera thump and its direction.
