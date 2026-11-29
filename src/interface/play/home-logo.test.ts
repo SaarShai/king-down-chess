@@ -111,9 +111,17 @@ describe('the frameless Home hero', () => {
   });
 
   it('sizes the logo for each layout and keeps the film rule that hides it', () => {
-    expect(menus).toContain(".play-home[data-state='saved'] .home-brand { --logo-h: clamp(125px, 17dvh, 148px); }");
-    expect(menus).toContain('--logo-h: clamp(190px, 27dvh, 240px)');
+    expect(menus).toContain('--logo-h: clamp(174px, 24.2dvh, 210px)');
+    expect(menus).toContain(".play-home[data-state='saved'] .home-brand { --logo-h: clamp(136px, 18.8dvh, 162px); }");
+    expect(menus).toContain('--logo-h: clamp(196px, 22dvh, 254px)');
+    expect(menus).toContain('--logo-h: clamp(295px, 44dvh, 395px)');
     expect(menus).toContain(':has(video[data-ready]) + .home-brand { opacity: 0; }');
     expect(menus).toContain(".home-art.home-art-settled + .home-brand[data-logo='slice'] { transition: none; }");
+  });
+
+  it('has no light glow round the logo: only a small dark shadow', () => {
+    expect(menus).not.toMatch(/\.home-logo::(before|after)/);
+    const shadows = [...menus.matchAll(/\.home-logo[^{]*\{[^}]*filter:([^;]*);/g)].map(m => m[1]);
+    expect(shadows).toEqual([' drop-shadow(0 3px 5px rgb(22 14 8 / .32))']);
   });
 });
