@@ -503,6 +503,10 @@
 .play-game[data-review='true'] .play-result::before, .play-game[data-review='true'] .play-result::after,
 .play-game[data-review='true'] .play-result > :not(.play-result-actions),
 .play-game[data-review='true'] .play-result-actions > :not([aria-pressed='true']) { visibility: hidden; }
+/* Review mode shows only the board and one "Show result" plate just under it: no empty panel. The hidden sheet keeps its
+   size, so the fit of the result stays true while the player looks at the board. */
+.play-game[data-layout][data-reading='result'][data-review='true'] .play-reader:not([data-floating='true']) { background: none; }
+.play-game[data-review='true'] .play-result-actions > [aria-pressed='true'] { position: absolute; inset: 8px calc(var(--focus-width) + var(--focus-offset)) auto; min-height: 48px; }
 .play-game[data-form='compact'] .play-result-body h3 { font-size: 26px; }
 /* A short screen sets a small seal beside the outcome and leaves out the players line. */
 .play-game[data-form='compact']:not([data-online]) .play-result-body { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 10px; }
