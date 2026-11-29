@@ -899,10 +899,11 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       hold,
       // The scene reports the struck figure's height just before its contact.
       onCaptureVictim: (square: number, _kind: string, _army: string, height: number) => { struck = { square, height }; },
-      onCaptureContact: (square: number, animated: boolean) => {
+      // One sound for each victim: the impact cue, unless the scene plays its own hit (the Beast's bite, the arrow's hit).
+      onCaptureContact: (square: number, animated: boolean, sceneSound = false) => {
         const victim = playingAction?.before.board[square], move = playingAction?.move;
         if (!victim || !move) return false;
-        cue('impact');
+        if (!sceneSound) cue('impact');
         if (animated) {
           shake(seatRings[colorOf(victim) === player ? 0 : 1], { amplitude: 4, ms: 260 }); pulse('medium');
           // The paper board draws its own slash in 3D: the 2D slash is for the painted board only.

@@ -19,8 +19,8 @@ export interface SceneMove { from: number; to: number; captures: number[]; swap?
 export interface DaylightSceneHooks {
   /** Take over the contact hold (45 ms; 55 ms without this hook). Call the board's pause() now and resume() when the shared hold ends. */
   hold?: (ms: number) => void;
-  /** Return true to replace the game's capture sound. */
-  onCaptureContact?: (square: number, animated: boolean) => boolean | void;
+  /** Return true to replace the game's capture sound. With `sceneSound`, the scene plays this victim's hit sound itself: play no impact cue. */
+  onCaptureContact?: (square: number, animated: boolean, sceneSound?: boolean) => boolean | void;
   /** At contact. Call replace when the painted pose is ready. It returns false after the action ends. */
   onCaptureVictim?: (square: number, kind: string, army: 'white' | 'black', bodyHeight: number, rect: DOMRectReadOnly, replace: () => boolean) => void;
   onKingImpact?: (square: number, animated: boolean) => void;

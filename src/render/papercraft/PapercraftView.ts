@@ -23,7 +23,7 @@ import type { PlainMarks } from '../plain-marks';
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, Playback } from '../../interface/board-api';
 import type { DaylightSceneHooks } from '../painted/scene.mjs';
-import { boardSounds } from '../sounds';
+import { boardSounds, type ContactOptions } from '../sounds';
 import { isSoundEnabled, onSoundChange, snd } from '../sfx';
 import { cardAction, walkAction } from '../effects/card';
 import { needsPower } from '../effects/special-overlays';
@@ -211,6 +211,38 @@ export function landingOf(piece: PieceName, tag?: string | null): { dust: boolea
 export function sceneOwnsLaunch(before: Position, move: Move): boolean {
   const value = before.board[move.from];
   return !!move.swap || (!!value && typeOf(value) === A && move.from === move.to && move.captures.length > 0 && !move.shove);
+}
+
+/**
+ * One sound owner for each capture. The Beast's bite and the arrow's hit are the scene's own hit sounds; every other
+ * victim gets the play screen's impact cue. The scene tells the screen with `sceneSound`, so no victim sounds twice.
+ */
+export function sceneHitSound(piece: PieceName, ranged: boolean): 'bite' | 'arrow' | null {
+  return piece === 'beast' && !ranged ? 'bite' : ranged && piece === 'archer' ? 'arrow' : null;
+}
+
+/**
+ * A capture victim's contact: the play screen hears it first (its seat ring, haptics and impact cue), then the board
+ * plays only what the screen does not. The Beast's bite plays here; the arrow's hit played at the arrow's contact beat.
+ */
+export function captureContact(o: {
+  piece: PieceName; ranged: boolean; combo: number; square: number; animated: boolean;
+  hook?: DaylightSceneHooks['onCaptureContact']; cues: { beastChain(combo: number): void };
+  sound: { contact(handledByScene?: boolean, opts?: ContactOptions): void };
+}): void {
+  const hitSound = sceneHitSound(o.piece, o.ranged);
+  const handled = o.hook?.(o.square, o.animated, !!hitSound) === true;
+  if (hitSound === 'bite') o.cues.beastChain(o.combo);
+  o.sound.contact(handled || !!hitSound, { combo: o.combo, pieceType: o.piece, kind: 'capture' });
+}
+
+/**
+ * The move plays its King's element cue: a power the move spends (Freeze, Flight, Rage...) or a King-design timeline.
+ * A follow-up move of a card (the second move of Haste) and a Mirror copy play none.
+ */
+export function playsElementCue(move: Move, powerVfx: string | null, mirrorVfx: string | null): boolean {
+  if (!powerVfx || powerVfx === mirrorVfx || move.via) return false;
+  return !!move.power || !CARD_VFX.has(powerVfx);
 }
 
 /** The Paladin's sacrifice: a soft held frame and a small camera thump. */
@@ -681,7 +713,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const powerVfxs = actionVfxList(rules, before, action, design);
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
-    const kingPower = !!powerVfx && powerVfx !== mirrorVfx && !CARD_VFX.has(powerVfx);
+    const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
     const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
     let burstShown = false, mirrorShown = false;
     // A King power's timeline plays its element's cue with it (a card has none).
@@ -815,12 +847,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               }));
             }
           } else if (victim) {
-            // The play screen hears the hit first (its seat ring, haptics and impact cue); then the board plays only
-            // what the screen does not (handled: no second capture sound). The Beast's bite and the arrow's hit are
-            // the board's own hit sound, so they also take the place of the capture sound.
-            const handled = options.sceneHooks?.onCaptureContact?.(victimSq, fx()) === true;
-            if (piece === 'beast') cues.beastChain(combo + i);
-            sound.contact(handled || archer || piece === 'beast', { combo: combo + i, pieceType: piece, kind: 'capture' }); foley.capture();
+            // One hit sound for each victim (captureContact): the screen's impact, the Beast's bite or the arrow's hit.
+            captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound });
+            foley.capture();
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
             const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
             const fall = victim.piece.triggerHitFallFoldSlide(w1.x - w0.x || 1, w1.z - w0.z).then(() => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } });
@@ -953,7 +982,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           try {
             if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
             // No frames: the play screen still hears each capture (as the painted board's animateMove).
-            else for (const square of action.captures) handled = options.sceneHooks?.onCaptureContact?.(square, false) === true || handled;
+            // One impact for the whole move: a later victim of a chain (no frames, so no gap) asks for no second sound.
+            else action.captures.forEach((square, i) => { handled = options.sceneHooks?.onCaptureContact?.(square, false, i > 0) === true || handled; });
           } finally { sound.finish(); }
           // A blow the animation did not reach (no frames, a skip); once struck, contact() plays nothing more.
           sound.contact(handled, { combo: chain.combo, pieceType: pieceNameOf(before.board[action.from] ?? 0) });
