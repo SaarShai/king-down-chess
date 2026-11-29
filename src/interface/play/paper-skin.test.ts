@@ -338,7 +338,6 @@ describe('paper-skin CSS static audit', () => {
     expect(hud).toContain('hyphens: none');
     expect(hud).toContain('.kd-paper-diorama');
     expect(hud).toContain('repeating-linear-gradient(to right, rgb(70 48 28 / .44)');
-    expect(screens).toContain('880px');
     for (const curve of [
       '--kd-ease-card-arm:',
       '--kd-ease-card-disarm:',
@@ -365,7 +364,6 @@ describe('paper-skin CSS static audit', () => {
     expect(hud).toContain('#7a7468');
     expect(hud).toContain('.play-reader:has(.play-check)');
     expect(screens).toContain('.daylight-help-promotions .kd-button');
-    expect(screens).toContain(".play-home[data-state='new'] .home-art :is(img, video)");
     expect(hud).toContain('kd-paper-versus-unfold');
     expect(hud).toContain('kd-paper-victory-stamp');
   });

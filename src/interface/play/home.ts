@@ -6,7 +6,7 @@ import { sideText, type SideChoice } from './sides';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import type { NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
-import { daylightCrown } from './shell';
+import { homeLogo } from './home-logo';
 import { ease, reducedMotion, tween } from './fx';
 import { WIDE_HOME, homeReveal } from './home-reveal';
 import { RELEASED_CARDS } from '../../content/cards';
@@ -80,12 +80,13 @@ export const gamesListView = (count: number, expanded: boolean) => ({ collapsed:
 
 function createHome() {
   const home = el('section', 'play-home'), hero = el('div', 'home-hero'), brand = el('header', 'home-brand');
-  const title = el('h1', '', text.title); title.tabIndex = -1;
-  brand.append(daylightCrown(), title);
+  // The title is the helmet-and-sword logo. After the film the sword slices through the helmet (home-logo.ts).
+  const logo = homeLogo(text.title), title = logo.element;
+  brand.append(title);
   const artwork = el('div', 'home-art');
   hero.append(artwork, brand); home.append(hero);
-  const reveal = homeReveal(artwork, () => fitHome(home)), fit = new ResizeObserver(() => fitHome(home));
-  return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); reveal.dispose(); } }, fit };
+  const reveal = homeReveal(artwork, () => fitHome(home), logo.play), fit = new ResizeObserver(() => fitHome(home));
+  return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); logo.dispose(); reveal.dispose(); } }, fit };
 }
 /** The wide layout keeps the kings clear: it has the wide picture, and the actions start below the kings and end inside the window. Else Home splits. */
 function fitHome(home: HTMLElement) {

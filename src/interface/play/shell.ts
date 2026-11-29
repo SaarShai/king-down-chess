@@ -1,4 +1,3 @@
-import { icon } from '../ui/kit.js';
 import { ease, pulse, reducedMotion, sound, tween, type Effect } from './fx';
 export interface Route { place: 'play' | 'guide' | 'you' | 'game' | 'person' | 'join' | 'online'; section?: string; entry?: string }
 const places = ['play', 'guide', 'you'];
@@ -12,12 +11,6 @@ export function addressRoute(hash: string): Route {
   return { place: placeOf(hash) };
 }
 export const routeHash = (route: Route) => `#${route.place}${route.place === 'online' || route.place === 'join' ? '=' + (route.entry ?? '') : ''}`;
-export function daylightCrown(): SVGSVGElement {
-  const crown = icon('play'); crown.removeAttribute('data-icon');
-  crown.setAttribute('viewBox', '0 0 40 24');
-  crown.querySelector('path')!.setAttribute('d', 'M5 19 3 6.5l9.5 6.2L20 2.5l7.5 10.2L37 6.5 35 19zM6 22h28');
-  return crown;
-}
 export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   // A load, a reload or an address edit opens the place of the hash; the stored Guide section stays when it matches.
   const fromAddress = (): Route => { const read = addressRoute(location.hash), kept: Route | undefined = history.state?.shell; return kept?.place === read.place && (read.entry === undefined || kept.entry === read.entry) ? kept : read; };

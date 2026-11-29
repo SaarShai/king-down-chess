@@ -586,6 +586,12 @@ it('precaches all Home stills and leaves films on the network', () => {
   expect(allowlist.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
 });
 
+it('precaches the Home title logo', () => {
+  const { bundle, files } = fixture();
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, 'interface/king-down-logo.webp']);
+  for (const list of [allowlist, precache]) expect(list).toContain('interface/king-down-logo.webp');
+});
+
 it('precaches the computer portraits that a saved game draws, and no larger size', () => {
   const { bundle, files } = fixture();
   const faces = [1, 2, 3].map(n => `interface/computer-king-${n}-96.webp`);

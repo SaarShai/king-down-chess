@@ -25,7 +25,7 @@ it('uses the still that matches the selected variant', () => {
   expect(revealPoster('wide')).toBe('/interface/reveal/hero-wide.webp');
 });
 
-function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false) {
+function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false, search = '') {
   vi.resetModules();
   const codecChecks: string[] = [];
   const node = (tag = 'div') => {
@@ -50,17 +50,17 @@ function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false) {
   const resized: (() => void)[] = [], heard = new Map<string, () => void>();
   vi.stubGlobal('window', { addEventListener(type: string, listener: () => void) { if (type === 'resize') resized.push(listener); else heard.set(type, listener); }, innerWidth: 1440, innerHeight: 900 });
   vi.stubGlobal('navigator', { onLine: true });
-  vi.stubGlobal('location', { protocol: app ? 'capacitor:' : 'https:' });
+  vi.stubGlobal('location', { protocol: app ? 'capacitor:' : 'https:', search });
   const media = { matches: false, listeners: [] as (() => void)[], addEventListener(_type: string, listener: () => void) { media.listeners.push(listener); } };
   vi.stubGlobal('matchMedia', () => media);
   vi.stubGlobal('IntersectionObserver', class { constructor(seen: typeof observers[number]) { observers.push(seen); } observe() {} disconnect() {} });
   return {
     codecChecks, media, resized, heard,
-    async show(playError?: DOMException, [clientWidth, clientHeight] = [1440, 900], framed = () => {}) {
+    async show(playError?: DOMException, [clientWidth, clientHeight] = [1440, 900], framed = () => {}, ended = () => {}) {
       const { homeReveal } = await import('./home-reveal');
       const art = node(), videos: ReturnType<typeof node>[] = [], stills: ReturnType<typeof node>[] = [];
       Object.assign(art, { clientWidth, clientHeight, append: (...children: ReturnType<typeof node>[]) => { videos.push(...children.filter(child => child.tag === 'video')); stills.push(...children.filter(child => child.tag === 'img')); } });
-      const reveal = homeReveal(art as unknown as HTMLElement, framed);
+      const reveal = homeReveal(art as unknown as HTMLElement, framed, ended);
       if (playError) videos[0].play.mockRejectedValue(playError);
       observers.at(-1)!([{ intersectionRatio: 1 }]);
       return { art, video: videos[0], still: stills[0], reveal };
@@ -76,6 +76,32 @@ it('plays the film once in each page session and shows the still on later Home v
   const second = await page.show();
   expect(second.video.src).toBeUndefined();
   expect(second.art.classList.contains('home-art-still')).toBe(true);
+});
+
+it('starts the title entrance once, when the film ends; a later Home view shows the still and the settled title', async () => {
+  const page = fakePage('probably'), ended = vi.fn();
+  const first = await page.show(undefined, undefined, undefined, ended);
+  first.video.emit('playing');
+  expect(ended).not.toHaveBeenCalled();
+  first.video.emit('ended');
+  expect(first.art.classList.contains('home-art-settled')).toBe(true);
+  expect(ended).toHaveBeenCalledOnce();
+  first.reveal.sync();
+  expect(ended).toHaveBeenCalledOnce();
+  first.reveal.dispose();
+  const again = vi.fn(), second = await page.show(undefined, undefined, undefined, again);
+  expect(second.art.classList.contains('home-art-still')).toBe(true);
+  second.video.emit('ended');
+  expect(again).not.toHaveBeenCalled();
+});
+
+it('QA: ?logo=play skips the film and starts the title entrance on the still', async () => {
+  const ended = vi.fn(), first = await fakePage('probably', 'probably', false, '?logo=play').show(undefined, undefined, undefined, ended);
+  await new Promise(done => setTimeout(done));
+  expect(first.video.src).toBeUndefined();
+  expect(first.art.classList.contains('home-art-settled')).toBe(true);
+  expect(first.art.classList.contains('home-art-still')).toBe(false);
+  expect(ended).toHaveBeenCalledOnce();
 });
 
 it('moves an AV1 error to HEVC, then H.264, then the still', async () => {
