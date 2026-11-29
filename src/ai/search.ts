@@ -16,7 +16,7 @@
 import {
   A, BLACK, CardCtx, Color, G, GenMode, K, Move, P, Position, RULES, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
-  moveNumber, powerOf, powerUses, resetsHalfmove, returnable, rightsAfter, spend, tracksLast, typeOf,
+  moveNumber, powerOf, powerUses, resetsHalfmove, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, evalBoardAcc, evaluatorName, setDesignValue } from './eval';
@@ -514,7 +514,7 @@ let fastLegality = true;
 export function setFastLegality(on: boolean): void { fastLegality = on; }
 
 const attacked = (c: Color): boolean => {
-  const k = board.indexOf(piece(K, c));
+  const k = squareOf(board, piece(K, c));
   return k >= 0 && isAttacked(board, k, (c ^ 1) as Color);
 };
 
@@ -526,9 +526,9 @@ const attacked = (c: Color): boolean => {
 function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnown?: boolean): Move[] {
   genCandidates(out, c, mode, ply);
   const noCheck = doubleFirstMove();
-  const k = board.indexOf(piece(K, c));
+  const k = squareOf(board, piece(K, c));
   const inChk = k < 0 || (inCheckKnown ?? attacked(c));
-  const lob = board.includes(piece(13 /* C */, (c ^ 1) as Color)) || (overShots() && board.includes(piece(A, (c ^ 1) as Color)));
+  const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
   let n = 0;
   for (let i = 0; i < out.length; i++) {
     const m = out[i];
@@ -698,8 +698,8 @@ const timeUp = (): boolean => {
 
 /** Terminal rules shared by root, full search and capture continuations. */
 function terminalScore(c: Color, ply: number, hm: number): number | null {
-  if (board.indexOf(piece(K, c)) < 0) return -MATE + ply;
-  if (board.indexOf(piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
+  if (squareOf(board, piece(K, c)) < 0) return -MATE + ply;
+  if (squareOf(board, piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply, combine(hLo, hHi)))) {
     // Mate ends the game before a draw-clock/history condition can claim it.
     return attacked(c) && genLegal(bufs[ply], c, 'all', ply).length === 0 ? -MATE + ply : 0;
@@ -728,8 +728,8 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     moves = bufs[ply];
     genCandidates(moves, c, 'all', MAX_PLY);
     const noCheck = doubleFirstMove();
-    const k = board.indexOf(piece(K, c));
-    const lob = board.includes(piece(13 /* C */, (c ^ 1) as Color)) || (overShots() && board.includes(piece(A, (c ^ 1) as Color)));
+    const k = squareOf(board, piece(K, c));
+    const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
     const none = k < 0; // no king: genLegal tests every move, as in check
     let any = false;
     for (let i = 0; !any && i < moves.length; i++) any = legalCandidate(moves[i], c, k, none, lob, noCheck);

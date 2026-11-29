@@ -460,7 +460,16 @@ export function canCapture(att: number, vic: PieceType): boolean {
 }
 
 export function findKing(board: Uint8Array, c: Color): number {
-  return board.indexOf(piece(K, c));
+  return squareOf(board, piece(K, c));
+}
+
+/**
+ * `board.indexOf(p)`: the first square that holds `p`, or -1. A plain loop gives the same answer and
+ * runs two to four times faster on 64 bytes than the typed-array builtin; the search calls it at every node.
+ */
+export function squareOf(board: Uint8Array, p: number): number {
+  for (let s = 0; s < 64; s++) if (board[s] === p) return s;
+  return -1;
 }
 
 /** all = every pseudo-legal move; captures = only moves that remove something (chains included); attacks = first-level captures only. */
@@ -1264,7 +1273,7 @@ export function isAttacked(board: Uint8Array, target: number, by: Color): boolea
         // must not belong to the shooter — so the walk the sliders already make *is* the walk the
         // lob needs, and only the leg past the screen is new work. That is why the lob lives inside
         // this loop instead of walking four rays of its own.
-        if (i < 4 && isFirst && (lobber < 0 ? (lobber = board.includes(piece(C, by)) ? 1 : 0) : lobber)) {
+        if (i < 4 && isFirst && (lobber < 0 ? (lobber = squareOf(board, piece(C, by)) >= 0 ? 1 : 0) : lobber)) {
           for (let jj = j + 1; jj < ray.length; jj++) {
             if (!board[ray[jj]]) continue;
             if (hits(board, ray[jj], C, by, victim)) return true;
