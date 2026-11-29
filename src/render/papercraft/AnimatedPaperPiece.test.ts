@@ -12,7 +12,11 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   },
 }));
 
-const { AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET } = await import('./AnimatedPaperPiece');
+const {
+  AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET,
+  DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf,
+} = await import('./AnimatedPaperPiece');
+const { planCheckmateBow } = await import('./PaperCombat');
 
 const MiB = 1024 * 1024;
 const img = (w = 384, h = 384) => ({ width: w, height: h });
@@ -507,6 +511,119 @@ describe('AnimatedPaperPiece', () => {
     p.play(single);
     await run(p, 0.25);
     expect(load).toHaveBeenCalledTimes(1);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+});
+
+describe('AnimatedPaperPiece juice', () => {
+  /** Step until the card is still; returns the extreme leans seen. */
+  async function settleAll(p: InstanceType<typeof AnimatedPaperPiece>, seconds = 3) {
+    let minLean = 0, maxLean = 0, minRock = 0, maxRock = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      p.update(1 / 60);
+      minLean = Math.min(minLean, p.leanAngle); maxLean = Math.max(maxLean, p.leanAngle);
+      minRock = Math.min(minRock, p.rockAngle); maxRock = Math.max(maxRock, p.rockAngle);
+      if (i % 20 === 0) await flush();
+    }
+    return { minLean, maxLean, minRock, maxRock };
+  }
+
+  it('converts a { stiffness, damping } spring to hz and zeta (the checkmate bows)', () => {
+    const mud = leanSpringOf(planCheckmateBow('mud').spring), crowned = leanSpringOf(planCheckmateBow('spirit').spring);
+    expect(mud.hz).toBeCloseTo(Math.sqrt(38) / (2 * Math.PI), 9);
+    expect(mud.zeta).toBeCloseTo(11 / (2 * Math.sqrt(38)), 9);
+    expect(crowned.hz).toBeCloseTo(Math.sqrt(62) / (2 * Math.PI), 9);
+    // the mud king's clay slump is near critical; a crowned king topples with a bounce
+    expect(mud.zeta).toBeGreaterThan(0.85);
+    expect(crowned.zeta).toBeLessThan(0.5);
+    expect(mud.hz).toBeLessThan(crowned.hz);
+  });
+
+  it('sets the lean spring, clamps it, and resets it to the default', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    expect(p.leanSpring).toEqual(DEFAULT_LEAN_SPRING);
+    const mud = leanSpringOf(planCheckmateBow('mud').spring);
+    p.setLeanSpring(mud.hz, mud.zeta);
+    expect(p.leanSpring.hz).toBeCloseTo(mud.hz);
+    expect(p.leanSpring.zeta).toBeCloseTo(mud.zeta);
+    // the clay king slumps with no bounce past its target
+    p.setLean(1);
+    const { maxLean } = await settleAll(p, 6);
+    expect(maxLean).toBeLessThan(1.01);
+    expect(p.leanAngle).toBe(1);
+    p.setLeanSpring(1000, -1);
+    expect(p.leanSpring).toEqual({ hz: 30, zeta: 0.05 });
+    p.setLeanSpring(Number.NaN, Number.NaN);
+    expect(p.leanSpring).toEqual(DEFAULT_LEAN_SPRING);
+    p.setLeanSpring(2, 2);
+    p.resetLeanSpring();
+    expect(p.leanSpring).toEqual(DEFAULT_LEAN_SPRING);
+    p.dispose();
+  });
+
+  it('a landing settle leans the card forward about LANDING_SETTLE.lean, then rests at 0', async () => {
+    const { p, requestRender } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    requestRender.mockClear();
+    p.triggerLandingSettle(1);
+    expect(requestRender).toHaveBeenCalled();
+    const { minLean } = await settleAll(p);
+    expect(minLean).toBeLessThan(-LANDING_SETTLE.lean * 0.9);
+    expect(minLean).toBeGreaterThan(-LANDING_SETTLE.lean * 1.1);
+    expect(p.leanAngle).toBe(0);
+    expect(p.update(1 / 60)).toBe(false);
+    // the strength is clamped, and kicks do not stack
+    p.triggerLandingSettle(50); p.triggerLandingSettle(50);
+    const hard = await settleAll(p);
+    expect(hard.minLean).toBeGreaterThan(-LANDING_SETTLE.lean * LANDING_SETTLE.maxStrength * 1.1);
+    expect(p.leanAngle).toBe(0);
+    p.dispose();
+  });
+
+  it('a skid tilts the card back against the shove, then settles to rest', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    // pushed toward the camera (+z) and to the right (+x): the top lags back (+lean) and to the left (+rock)
+    p.triggerSkidLean(1, 1);
+    const tilt = await settleAll(p, 0.25);
+    expect(tilt.maxLean).toBeGreaterThan(SKID_LEAN.amount * 0.5);
+    expect(tilt.maxRock).toBeGreaterThan(SKID_LEAN.amount * 0.5);
+    expect(tilt.maxLean).toBeLessThan(SKID_LEAN.max);
+    await settleAll(p, 3);
+    expect(p.leanAngle).toBe(0);
+    expect(p.rockAngle).toBe(0);
+    expect(p.update(1 / 60)).toBe(false);
+    p.triggerSkidLean(0, -1, 5);
+    const away = await settleAll(p, 0.25);
+    expect(away.minLean).toBeLessThan(0);
+    expect(away.minLean).toBeGreaterThan(-SKID_LEAN.max * 1.6);
+    await settleAll(p, 3);
+    expect(p.leanAngle).toBe(0);
+    p.triggerSkidLean(0, 0);   // no direction: nothing
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
+  it('skips the landing settle and the skid under reduced motion, and drops a skid when reduced motion turns on', async () => {
+    const { p: calm, requestRender } = piece({ bank: stillOf(IDLE), reducedMotion: true });
+    await run(calm, 0.05);
+    requestRender.mockClear();
+    calm.triggerLandingSettle(2);
+    calm.triggerSkidLean(1, 0);
+    expect(requestRender).not.toHaveBeenCalled();
+    expect(calm.update(1 / 60)).toBe(false);
+    expect(calm.leanAngle).toBe(0);
+    calm.dispose();
+
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.05);
+    p.triggerSkidLean(1, 0);
+    await run(p, 0.1);
+    expect(p.rockAngle).not.toBe(0);
+    p.setReducedMotion(true);
+    expect(p.rockAngle).toBe(0);
+    expect(p.leanAngle).toBe(0);
     expect(p.update(1 / 60)).toBe(false);
     p.dispose();
   });

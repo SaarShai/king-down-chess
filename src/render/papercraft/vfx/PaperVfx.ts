@@ -124,9 +124,121 @@ function buildCheckmateTimeline(design: string): PaperTimelineSpec {
 /** Checkmate bow-and-crown timelines for each King design plus default fallback. */
 export const PAPER_CHECKMATE_TIMELINES: readonly PaperTimelineSpec[] = [...CHECKMATE_DESIGNS, 'default'].map(buildCheckmateTimeline);
 
+// ---- signature-move juice: dead-matte cardstock in parchment, kraft, charcoal, crimson ink and muted gold (glow 0) ----
+const KRAFT = ['#b89a72', '#a5865c', '#c8b08a'] as const;
+const CRIMSON_KRAFT = ['#b89a72', '#a5865c', '#c8b08a', '#8e1f24', '#6e1a1c'] as const;
+const CLAW_INK = { face: '#efe2c8', edge: '#2b2420', core: '#8e1f24' } as const;
+const DUST = ['#d6c8aa', '#c2b190', '#a9977a'] as const;
+
+/**
+ * Beast tier 1: a crimson-ink claw arc, die-cut claw marks and 14 torn kraft shreds that follow 50 ms after the hit.
+ * A lunge skin: it keeps the lunge clock (the view plays it contactMs - 550 early) and lands the Beast on the victim.
+ */
+export const beastMaul: PaperTimelineSpec = {
+  id: 'beast-maul',
+  extends: 'paper-lunge',
+  tracks: [
+    { id: 'slash', radius: 2.4, sweep: 2.2, width: 0.7, colours: CLAW_INK },
+    { id: 'claws', type: 'bits', beat: 'contact', anchor: 'impact', cut: 'claw', count: 3, speed: [0.25, 0.5], upBoost: 0.8, life: [0.45, 0.65], size: [0.3, 0.4], gravity: 1.8, drag: 2.4, colours: ['#8e1f24', '#2b2420', '#a8322a'] },
+    { id: 'shreds', type: 'bits', beat: 'contact', fromMs: 50, anchor: 'impact', cut: 'shred', count: 14, speed: [0.55, 1.05], upBoost: 1.1, life: [0.5, 0.85], size: [0.14, 0.22], gravity: 2.2, drag: 1.6, colours: KRAFT },
+    { id: 'recoil', kick: 0.5 },
+  ],
+};
+/** Beast tier 2 (the second victim of a chain): a wider double claw arc, 22 shreds in crimson-stained kraft. */
+export const beastMaul2: PaperTimelineSpec = {
+  id: 'beast-maul-2',
+  extends: 'beast-maul',
+  tracks: [
+    { id: 'slash', radius: 2.6, sweep: 2.9, width: 0.8 },
+    { id: 'slash2', type: 'slash', beat: 'contact', anchor: 'impact', fromMs: -30, toMs: 300, radius: 2.0, sweep: 2.4, width: 0.5, lift: 0.8, colours: { face: '#efe2c8', edge: '#8e1f24', core: '#2b2420' } },
+    { id: 'claws', count: 5 },
+    { id: 'shreds', count: 22, speed: [0.6, 1.2], colours: CRIMSON_KRAFT },
+    { id: 'recoil', kick: 0.6 },
+  ],
+};
+/** Beast tier 3 and up (the third victim and on): a sweeping claw burst, 30 shreds thrown wide, a kraft ring. */
+export const beastMaul3: PaperTimelineSpec = {
+  id: 'beast-maul-3',
+  extends: 'beast-maul-2',
+  tracks: [
+    { id: 'slash', radius: 2.9, sweep: 3.5, width: 0.95 },
+    { id: 'slash2', radius: 2.3, sweep: 3.0 },
+    { id: 'burst', type: 'star', beat: 'contact', anchor: 'impact', fromMs: 0, toMs: 260, points: 7, size: [0.25, 1.1], spin: -5, colours: { face: '#8e1f24', core: '#efe2c8', deep: '#2b2420' } },
+    { id: 'claws', count: 7, speed: [0.4, 0.8] },
+    { id: 'shreds', count: 30, speed: [0.75, 1.45], upBoost: 1.3, life: [0.55, 0.95] },
+    { id: 'ring', type: 'shock', beat: 'contact', anchor: 'victimFoot', fromMs: 0, toMs: 380, radius: [0.5, 2.6], colours: { face: '#c8b08a' } },
+    { id: 'recoil', kick: 0.75 },
+  ],
+};
+/**
+ * The Ogre's shove at contact (beats contact 0, slide 120): a heavy kraft wedge stack, earth chunks, wide dust and two
+ * shock rings, skid dust as the victim slides, and a board kick along the shove line (bow to impact; with no actor, a
+ * vertical slam). It does not move a piece: the view slides the victim.
+ */
+export const ogreShove: PaperTimelineSpec = {
+  id: 'ogre-shove',
+  beats: { contact: 0, slide: 120 },
+  tracks: [
+    { id: 'wedge', type: 'stack', beat: 'contact', anchor: 'impact', fromMs: 0, toMs: 300, points: 5, scale: 1.3, colours: ['#c9a878', '#8a6a44', '#e0caa0'] },
+    { id: 'chunks', type: 'bits', beat: 'contact', anchor: 'victimFoot', cut: 'wedge', count: 12, speed: [0.5, 1.0], upBoost: 1.2, life: [0.5, 0.85], size: [0.14, 0.24], gravity: 2.6, drag: 1.4, colours: ['#8a6a44', '#a8865a', '#6e5236'] },
+    { id: 'dust', type: 'puffs', beat: 'contact', fromMs: 30, anchor: 'victimFoot', count: 18, speed: [0.6, 1.2], upBoost: 0.25, life: [0.6, 1.0], size: [0.26, 0.44], gravity: 0.5, drag: 3.0, colours: DUST },
+    { id: 'shock', type: 'shock', beat: 'contact', anchor: 'victimFoot', fromMs: 0, toMs: 460, radius: [0.6, 3.2], colours: { face: '#e6d4b0' } },
+    { id: 'shock2', type: 'shock', beat: 'contact', anchor: 'victimFoot', fromMs: 80, toMs: 520, radius: [0.4, 2.0], colours: { face: '#c2b190' } },
+    { id: 'skid', type: 'puffs', beat: 'slide', anchor: 'victimFoot', count: 10, speed: [0.3, 0.6], upBoost: 0.15, life: [0.5, 0.8], size: [0.2, 0.32], gravity: 0.5, drag: 3.2, colours: DUST },
+    { id: 'hitflash', type: 'victim', beat: 'contact', fromMs: 0, toMs: 120, flash: 0.7, colour: '#f0e0c0' },
+    { id: 'recoil', type: 'recoil', beat: 'contact', kick: 0.7, axis: 'shot' },
+  ],
+};
+/**
+ * The Paladin's sacrifice on its own square (beats flash 0, fold 260, the view's sacrifice flash and fold): a matte
+ * parchment-gold sunburst halo, a shield ring, a soft shield flash, then ivory and gold cardstock petals that rise as
+ * the card folds away. Target-side anchors only (a toSquare is enough).
+ */
+export const paladinSacrifice: PaperTimelineSpec = {
+  id: 'paladin-sacrifice',
+  beats: { flash: 0, fold: 260 },
+  tracks: [
+    { id: 'halo', type: 'star', beat: 'flash', anchor: 'impact', fromMs: 0, toMs: 520, points: 12, size: [0.3, 1.25], spin: 0.8, colours: { face: '#d9b45a', core: '#f6ecd2', deep: '#9c7a32' } },
+    { id: 'sun', type: 'stack', beat: 'flash', anchor: 'impact', fromMs: 0, toMs: 480, points: 12, scale: 1.5, colours: ['#f6ecd2', '#d9b45a', '#fbf6e8'] },
+    { id: 'ring', type: 'shock', beat: 'flash', anchor: 'victimFoot', fromMs: 0, toMs: 360, radius: [0.4, 2.2], colours: { face: '#e6c77a' } },
+    { id: 'shield', type: 'victim', beat: 'flash', fromMs: 0, toMs: 220, flash: 0.45, colour: '#fff1cc' },
+    { id: 'petals', type: 'bits', beat: 'fold', anchor: 'impact', cut: 'petal', count: 14, speed: [0.15, 0.4], upBoost: 2.2, life: [0.9, 1.3], size: [0.1, 0.17], gravity: -0.25, drag: 2.2, glow: 0, colours: ['#fbf6e8', '#f6ecd2', '#d9b45a', '#c9a14a'] },
+    { id: 'recoil', type: 'recoil', beat: 'flash', kick: 0.2, axis: 'y' },
+  ],
+};
+/** A heavy or leaping piece lands (beat land 0): a compact low ring of spiral-cut parchment puffs and a few kraft bits. */
+export const landingDust: PaperTimelineSpec = {
+  id: 'landing-dust',
+  beats: { land: 0 },
+  tracks: [
+    { id: 'puffs', type: 'puffs', beat: 'land', anchor: 'victimFoot', count: 10, speed: [0.25, 0.5], upBoost: 0.12, life: [0.4, 0.7], size: [0.16, 0.26], gravity: 0.4, drag: 3.4, colours: ['#e8dcc2', '#d6c8aa', '#b89a72'] },
+    { id: 'ring', type: 'shock', beat: 'land', anchor: 'victimFoot', fromMs: 0, toMs: 300, radius: [0.3, 1.4], colours: { face: '#e6d4b0' } },
+    { id: 'grit', type: 'bits', beat: 'land', anchor: 'victimFoot', cut: 'shred', count: 6, speed: [0.3, 0.6], upBoost: 0.6, life: [0.3, 0.5], size: [0.05, 0.08], gravity: 2.4, drag: 2.0, colours: KRAFT },
+  ],
+};
+/** The six juice timelines, bases before their skins (paper-lunge comes earlier in the defaults). */
+export const PAPER_JUICE_TIMELINES: readonly PaperTimelineSpec[] = [beastMaul, beastMaul2, beastMaul3, ogreShove, paladinSacrifice, landingDust];
+
 /** The shipped timelines: the shot, its flame skin, the lunge, the elemental bursts, the six King powers and the piece
- *  captures, checkmate crown-flutter timelines, and the 21 released cards. Bases come before their skins (register() resolves each one as it comes). */
-export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS, ...PAPER_KING_POWERS, ...PAPER_CHECKMATE_TIMELINES, ...PAPER_CARD_TIMELINES];
+ *  captures, checkmate crown-flutter timelines, the 21 released cards and the signature-move juice. Bases come before
+ *  their skins (register() resolves each one as it comes). */
+export const DEFAULT_PAPER_TIMELINES: readonly PaperTimelineSpec[] = [paperShot, paperFlame, paperLunge, ...PAPER_SPELLS, ...PAPER_KING_POWERS, ...PAPER_CHECKMATE_TIMELINES, ...PAPER_CARD_TIMELINES, ...PAPER_JUICE_TIMELINES];
+
+/** Three curved claw tines that taper to a point, joined by a band at the root: one die-cut comb, about 1 across. */
+function clawCut(): [number, number][] {
+  const top = 0.5, root = 0.4, len = 0.9, bend = 0.14, dx = -0.03;
+  const at = (x0: number, t: number, side: 1 | -1): [number, number] => {
+    const c = x0 + bend * t * t + dx, h = 0.07 * (1 - t) + 0.006;
+    return [c + side * h, root - len * t];
+  };
+  const T = [0, 0.3, 0.55, 0.8], pts: [number, number][] = [[-0.3 - 0.076 + dx, top], [0.3 + 0.076 + dx, top]];
+  for (const x0 of [0.3, 0, -0.3]) {
+    for (const t of T) pts.push(at(x0, t, 1));
+    pts.push([x0 + bend + dx, root - len]);                       // the tip
+    for (const t of [...T].reverse()) pts.push(at(x0, t, -1));
+  }
+  return pts;
+}
 
 /** Cut outlines this runner adds to paper-life's named cuts (about 1 across, centred). A bits track's `cut` may name
  *  either set. */
@@ -139,6 +251,11 @@ export const PAPER_CUTS: Readonly<Record<string, readonly (readonly [number, num
   feather: [[0, -0.5], [0.12, -0.3], [0.2, 0], [0.16, 0.28], [0.04, 0.5], [-0.08, 0.3], [-0.14, 0], [-0.1, -0.28], [-0.02, -0.44]],
   // a 3-point die-cut paper crown
   crown: [[-0.46, -0.32], [0.46, -0.32], [0.5, 0.28], [0.24, 0.02], [0, 0.38], [-0.24, 0.02], [-0.5, 0.28]],
+  // a jagged torn kraft-paper strip
+  shred: [[-0.5, -0.08], [-0.32, -0.12], [-0.18, -0.06], [-0.02, -0.13], [0.14, -0.07], [0.3, -0.12], [0.5, -0.05], [0.44, 0.02], [0.5, 0.09],
+    [0.3, 0.12], [0.16, 0.07], [0, 0.13], [-0.16, 0.08], [-0.3, 0.12], [-0.46, 0.07], [-0.42, 0]],
+  // a beast's triple claw scratch: three curved tapering tines on one root band
+  claw: clawCut(),
 };
 
 // ---- pure timeline resolution -------------------------------------------------------------------------------------

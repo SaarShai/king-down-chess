@@ -32,6 +32,15 @@ export function squareToWorld(square: number, flipped: boolean): { x: number; z:
   return { x, z, col, row };
 }
 
+/**
+ * The start speed that gives a damped spring at rest (x = 0, target 0) a first peak of `peak`:
+ * x(t) = v0 / wd * e^(-zeta w t) sin(wd t) peaks where tan(wd t) = wd / (zeta w). zeta is held below 1.
+ */
+export function springImpulse(peak: number, hz: number, zeta: number): number {
+  const w = 2 * Math.PI * hz, z = Math.min(0.999, Math.max(0, zeta)), r = Math.sqrt(1 - z * z);
+  return (peak * w) / Math.exp((-z * Math.atan2(r, z)) / r);
+}
+
 /** Convert board world (x, z) back to engine square (0..63), or null if outside board. */
 export function worldToSquare(x: number, z: number, flipped: boolean): number | null {
   const col = Math.floor((x + BOARD_HALF) / TILE_SIZE);
@@ -61,6 +70,13 @@ export interface PaperPieceHandle {
   triggerTremble(active: boolean): void;
   triggerRefusalShudder?(): void;
   triggerHitFallFoldSlide(dirX: number, dirZ: number, onLand?: () => void): Promise<void>;
+  /** A short forward lean kick on a heavy or leap landing (AnimatedPaperPiece; skipped under reduced motion). */
+  triggerLandingSettle?(strength?: number): void;
+  /** A tilt against a shove while the card slides along (dirX, dirZ), then a settle to rest (skipped under reduced motion). */
+  triggerSkidLean?(dirX: number, dirZ: number, amount?: number, durationMs?: number): void;
+  /** The lean spring (a checkmate bow's feel); resetLeanSpring() puts the default back. */
+  setLeanSpring?(hz: number, zeta: number): void;
+  resetLeanSpring?(): void;
   dispose(): void;
 }
 
@@ -80,6 +96,12 @@ export interface PaperSceneHost {
   /** The live lift of a square's tile above BOARD_Y (world units; 0 at rest). Optional: hosts without tile springs omit it. */
   getTileLift?(square: number): number;
   setBoardRecoil(dx: number, dz: number): void;
+  /** Juice (PaperBoardScene). Optional: hosts with no loop or camera of their own omit them. */
+  setPaused?(paused: boolean): void;
+  triggerHitStop?(ms: number): void;
+  clearHitStop?(): void;
+  kickCamera?(strength: number, dirX?: number, dirZ?: number): void;
+  pulseTileDip?(square: number, depth?: number): void;
   requestRender(): void;
   getPiece(square: number): PaperPieceHandle | undefined;
   allPieces(): Iterable<PaperPieceHandle>;

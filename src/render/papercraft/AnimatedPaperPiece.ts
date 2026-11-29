@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
-import { TILE_SIZE, type PaperPieceHandle } from './types';
+import { springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 
 const settle = (s: Spring): boolean => {
@@ -17,6 +17,22 @@ const settle = (s: Spring): boolean => {
   return false;
 };
 const smoother = (u: number): number => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
+const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** The card's lean spring at rest (the hit, the hop wobble, the wind-up). */
+export const DEFAULT_LEAN_SPRING = { hz: 4.2, zeta: 0.3 } as const;
+/**
+ * A unit-mass { stiffness, damping } spring (PaperCombat planCheckmateBow().spring) as the { hz, zeta } of a Spring:
+ * stiffness = w^2 and damping = 2 zeta w.
+ */
+export function leanSpringOf(spring: { stiffness: number; damping: number }): { hz: number; zeta: number } {
+  const w = Math.sqrt(Math.max(1e-6, spring.stiffness));
+  return { hz: w / (2 * Math.PI), zeta: Math.max(0, spring.damping) / (2 * w) };
+}
+/** The landing settle: the forward lean (rad) at strength 1, and the most strength it takes. */
+export const LANDING_SETTLE = { lean: 0.055, maxStrength: 2 } as const;
+/** The skid: the default tilt against the shove (rad), its most, and how long the card holds it (the shove slide, ms). */
+export const SKID_LEAN = { amount: 0.14, max: 0.3, durationMs: 300 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // constants: spike D / sprite bench values, scaled from its 4-unit square to TILE_SIZE
@@ -422,7 +438,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly geos = new Map<string, CardGeometry>();
 
   private readonly flap: FlapSpring;
-  private readonly lean = new Spring({ hz: 4.2, zeta: 0.3 });
+  private readonly lean = new Spring({ hz: DEFAULT_LEAN_SPRING.hz, zeta: DEFAULT_LEAN_SPRING.zeta });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
   private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
   private hingeOpen = 1;
@@ -546,6 +562,53 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
+   * The lean spring's feel (hz, damping ratio): PapercraftView sets a king's checkmate bow spring (leanSpringOf) before
+   * the fall and calls resetLeanSpring() when the piece syncs. Values are clamped to hz 0.3..30, zeta 0.05..3.
+   */
+  setLeanSpring(hz: number, zeta: number): void {
+    this.lean.hz = clampTo(Number.isFinite(hz) ? hz : DEFAULT_LEAN_SPRING.hz, 0.3, 30);
+    this.lean.zeta = clampTo(Number.isFinite(zeta) ? zeta : DEFAULT_LEAN_SPRING.zeta, 0.05, 3);
+  }
+  /** Back to DEFAULT_LEAN_SPRING. */
+  resetLeanSpring(): void { this.lean.hz = DEFAULT_LEAN_SPRING.hz; this.lean.zeta = DEFAULT_LEAN_SPRING.zeta; }
+  /** The lean spring's hz and zeta now (diagnostics, tests). */
+  get leanSpring(): { hz: number; zeta: number } { return { hz: this.lean.hz, zeta: this.lean.zeta }; }
+  /** The live lean (rad, + back) and side rock (rad) of the card. */
+  get leanAngle(): number { return this.lean.x; }
+  get rockAngle(): number { return this.rock.x; }
+
+  /**
+   * A heavy or leap landing: the card's weight carries it forward a little (LANDING_SETTLE.lean * strength rad at the
+   * first peak, strength clamped to 0..2), then the lean spring brings it back to its rest lean. Skipped under reduced
+   * motion.
+   */
+  triggerLandingSettle(strength = 1): void {
+    if (this.disposed || this.reducedMotion) return;
+    const k = clampTo(Number.isFinite(strength) ? strength : 1, 0, LANDING_SETTLE.maxStrength);
+    if (!(k > 0)) return;
+    // a forward lean is a negative lean (positive leans the card back); the stronger kick wins, kicks do not stack
+    this.lean.v = Math.min(this.lean.v, -springImpulse(LANDING_SETTLE.lean * k, this.lean.hz, this.lean.zeta));
+    this.wake();
+  }
+
+  /**
+   * A shoved card (the Ogre's victim) that slides along world (dirX, dirZ): its top tilts back against the push (amount
+   * rad, at most SKID_LEAN.max) for durationMs, the slide, then the springs settle it to rest. Skipped under reduced
+   * motion.
+   */
+  triggerSkidLean(dirX: number, dirZ: number, amount: number = SKID_LEAN.amount, durationMs: number = SKID_LEAN.durationMs): void {
+    if (this.disposed || this.reducedMotion) return;
+    const len = Math.hypot(dirX, dirZ);
+    if (!(len > 1e-6) || !Number.isFinite(len)) return;
+    const a = clampTo(Number.isFinite(amount) ? amount : SKID_LEAN.amount, 0, SKID_LEAN.max), dx = dirX / len, dz = dirZ / len;
+    this.cancelSkid();
+    // the feet drag, the top lags: toward the camera (+z) the top tips back (+lean); toward +x it rocks to -x (+rock)
+    this.lean.set(a * dz); this.rock.set(a * dx);
+    this.lean.v += 3 * a * dz; this.rock.v += 3 * a * dx;       // the jolt of the hit
+    this.tween(this.time, Math.max(0, durationMs) / 1000, () => {}, () => { this.lean.set(0); this.rock.set(0); }, 'skid');
+  }
+
+  /**
    * Capture B: hit flash, the card falls flat on its hinge with one bounce (onLand), the top half folds over the face so
    * the kraft back shows, and the folded card slides off the board toward (dirX, dirZ). About 1.3 s; nothing lingers.
    * Reduced motion: a plain fade, no fall, fold or flash. Resolves when the card is hidden.
@@ -647,6 +710,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (on) {
       this.tremble = false;
       this.cancelShudder();
+      this.cancelSkid();
       for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
@@ -720,6 +784,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     });
   }
   private tween(t0: number, dur: number, fn: (u: number) => void, end?: () => void, tag?: string): void { this.tweens.push({ t0, dur, fn, end, tag }); this.wake(); }
+  /** Drop a skid in progress: its tilt goes back to 0. */
+  private cancelSkid(): void {
+    if (!this.tweens.some(w => w.tag === 'skid')) return;
+    this.tweens = this.tweens.filter(w => w.tag !== 'skid');
+    this.lean.set(0); this.rock.set(0);
+  }
   private cancelShudder(): void {
     if (!this.tweens.some(w => w.tag === 'shudder')) return;
     this.tweens = this.tweens.filter(w => w.tag !== 'shudder');
