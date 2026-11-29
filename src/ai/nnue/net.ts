@@ -121,6 +121,11 @@ export function nnueEval(board: Uint8Array, turn: Color, pw = -1, pb = -1): numb
     o = ((((11 - mine) + t) << 6) | (relUs ^ 56)) * HIDDEN;
     for (let i = 0; i < HIDDEN; i++) accTheirs[i] += FT[o + i];
   }
+  return nnueOut(turn, pw, pb);
+}
+
+/** The live power features, then the output layer, on `accMine` / `accTheirs`. */
+function nnueOut(turn: Color, pw: number, pb: number): number {
   // The live powers (`pw` White's, `pb` Black's index in NET_POWERS, -1 for none or spent).
   const other = (turn ^ 1) as Color;
   if (pw >= 0) {
@@ -142,6 +147,36 @@ export function nnueEval(board: Uint8Array, turn: Color, pw = -1, pb = -1): numb
     sum += a * OUT_W[i] + b * OUT_W[HIDDEN + i];
   }
   return Math.round((sum * SCALE) / (QA * QB));
+}
+
+/**
+ * The same evaluation from accumulators that a caller keeps up to date as its board changes (the
+ * search, `src/ai/search.ts`): `acc[0, HIDDEN)` is White's view and `acc[HIDDEN, 2 * HIDDEN)` Black's,
+ * the bias included. `nnueEval` rebuilds both views at each call; here a move costs a few feature
+ * adds and subtracts instead. The integer sums are the same, so the result is the same, bit for bit.
+ * A piece type the net does not have adds nothing: `evalBoard` never asks the net while one stands.
+ */
+export function nnueRefresh(board: Uint8Array, acc: Int32Array): void {
+  for (let i = 0; i < HIDDEN; i++) { acc[i] = FT_BIAS[i]; acc[HIDDEN + i] = FT_BIAS[i]; }
+  for (let s = 0; s < 64; s++) if (board[s]) nnueToggle(acc, board[s], s, 1);
+}
+
+/** Add (`sign` 1) or remove (-1) piece `p` (not 0) on square `s` in both views of `acc`. */
+export function nnueToggle(acc: Int32Array, p: number, s: number, sign: 1 | -1): void {
+  const t = (p & 15) - 1, c = (p >> 4) & 1;
+  if (t >= (HAS_OGRE ? 12 : 11)) return;
+  // White's view: White's pieces are "mine", the squares as they are. Black's: mirrored.
+  const w = (t === 11 ? BOARD_INPUTS + ((c === WHITE ? 0 : 64) | s) : (((c === WHITE ? 0 : 11) + t) << 6) | s) * HIDDEN;
+  const b = (t === 11 ? BOARD_INPUTS + ((c === WHITE ? 64 : 0) | (s ^ 56)) : (((c === WHITE ? 11 : 0) + t) << 6) | (s ^ 56)) * HIDDEN;
+  if (sign > 0) for (let i = 0; i < HIDDEN; i++) { acc[i] += FT[w + i]; acc[HIDDEN + i] += FT[b + i]; }
+  else for (let i = 0; i < HIDDEN; i++) { acc[i] -= FT[w + i]; acc[HIDDEN + i] -= FT[b + i]; }
+}
+
+/** `nnueEval(board, turn, pw, pb)` for the board whose accumulators `acc` holds. */
+export function nnueEvalAcc(acc: Int32Array, turn: Color, pw = -1, pb = -1): number {
+  const mine = turn === WHITE ? 0 : HIDDEN, theirs = HIDDEN - mine;
+  for (let i = 0; i < HIDDEN; i++) { accMine[i] = acc[mine + i]; accTheirs[i] = acc[theirs + i]; }
+  return nnueOut(turn, pw, pb);
 }
 
 // ---------------------------------------------------------------------------------------------

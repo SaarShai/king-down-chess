@@ -19,8 +19,8 @@ import {
   moveNumber, powerOf, powerUses, resetsHalfmove, returnable, rightsAfter, spend, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, evalBoard, setDesignValue } from './eval';
-import { NET_POWERS } from './nnue/net';
+import { VALUES, evalBoardAcc, evaluatorName, setDesignValue } from './eval';
+import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
@@ -45,6 +45,9 @@ const DELTA = 120;
 // per node except the Move objects that genPiece itself creates.
 
 const board = new Uint8Array(64);
+/** The net's accumulators for `board` (`nnueEvalAcc`), kept by `write` and `undo` while a net plays. */
+const nnAcc = new Int32Array(2 * HIDDEN);
+let nnOn = false;
 let hLo = 0, hHi = 0;
 const hashOut = new Int32Array(2);
 
@@ -320,7 +323,7 @@ function livePower(c: Color): number {
 }
 
 /** The leaf score: the board's evaluation plus both sides' unspent powers, from `c`'s point of view. */
-const evaluateNode = (c: Color): number => evalBoard(board, c, livePower(WHITE), livePower(1)) + powerTerm(c) - powerTerm((c ^ 1) as Color)
+const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc) + powerTerm(c) - powerTerm((c ^ 1) as Color)
   // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
   + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
 
@@ -337,6 +340,7 @@ function write(s: number, v: number): void {
   sp++;
   if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
   if (v) { const i = zIndex(v, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
+  if (nnOn) { if (old) nnueToggle(nnAcc, old, s, -1); if (v) nnueToggle(nnAcc, v, s, 1); }
   board[s] = v;
 }
 
@@ -440,6 +444,7 @@ function undo(base: number): void {
     const s = undoSq[sp], old = undoPc[sp], cur = board[s];
     if (cur) { const i = zIndex(cur, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
     if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
+    if (nnOn) { if (cur) nnueToggle(nnAcc, cur, s, -1); if (old) nnueToggle(nnAcc, old, s, 1); }
     board[s] = old;
   }
 }
@@ -883,6 +888,8 @@ export function quiesceScore(pos: Position): number {
 
 function initPosition(pos: Position): void {
   board.set(pos.board);
+  nnOn = evaluatorName() !== 'linear';
+  if (nnOn) nnueRefresh(board, nnAcc);
   sideAt[0] = pos.turn;
   positionKey(pos, hashOut); // fills the search scratch buffer, including the power state
   hLo = hashOut[0];
