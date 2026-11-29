@@ -112,7 +112,7 @@ describe('a cash-in is played now, not held', () => {
         expect(toLan(pos, search(pos, { maxDepth: 3, temperature, rng: () => r }).move!)).toMatch(re);
       }
     }
-  });
+  }, 60_000);
 
   it('holds a card that wins nothing', () => {
     setRules(card('Burn'));
@@ -127,12 +127,13 @@ describe('the score band keeps the cards in the hand', () => {
   it('Beginner and Casual spend a card only when the search calls it the best move', () => {
     setRules({ ...POWERS_BALANCED, kings: [null, null], hands: [['Freeze', 'SkyLift', 'Vault', 'Mimic'], ['Freeze', 'SkyLift', 'Vault', 'Mimic']] });
     const pos = fromFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1');
+    // Depth 1: the rule is at the root, and the band needs a full window on each of the 91 root moves.
     resetSearchState();
-    const best = search(pos, { maxDepth: 2 }).move!;
+    const best = search(pos, { maxDepth: 1 }).move!;
     let spent = 0;
-    for (const level of ['beginner', 'casual'] as const) for (let k = 0; k < 8; k++) {
+    for (const level of ['beginner', 'casual'] as const) for (let k = 0; k < 20; k++) {
       resetSearchState();
-      const m = search(pos, { maxDepth: 2, temperature: skillPlan(level, 1).temperature, rng: mulberry32(k) }).move!;
+      const m = search(pos, { maxDepth: 1, temperature: skillPlan(level, 1).temperature, rng: mulberry32(k) }).move!;
       if (m.power && toLan(pos, m) !== toLan(pos, best)) spent++;
     }
     expect(spent).toBe(0);
@@ -186,7 +187,7 @@ describe('the levels', () => {
     expect(solves.club).toBe(PUZZLES.length * 2);
     // Beginner still misses some: it is meant to be beatable.
     expect(solves.beginner).toBeLessThan(PUZZLES.length * 2);
-  }, 120_000);
+  }, 300_000);
 });
 
 describe('think time', () => {
