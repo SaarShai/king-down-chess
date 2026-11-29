@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { newGame, setupTable } from './daylight-home-check.mjs';
+import { newGame, openFriendSetup, setupTable } from './daylight-home-check.mjs';
 import { env, trapErrors, assertNoErrors, shot } from './checks.mjs';
 
 export async function checkSigninSpeed({ browser, origin, accountOrigin, actors, tokens, tool, setAccountRequest }) {
@@ -84,7 +84,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
       } else if (entry === 'daylight') {
         await page.goto(origin + '/next.html');
         if (mode === 'sign-in') {
-          await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
+          await openFriendSetup(page);
           requests.length = 0; start = Date.now(); // as for home: the time starts at the tap that asks for the account
           await setupTable(page).getByRole('button', { name: 'Invite by name', exact: true }).click();
         }

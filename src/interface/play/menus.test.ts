@@ -37,8 +37,9 @@ it('owner playtest: true level lines and "Your side"', () => {
   });
   expect(Object.values(homeText.levels).join(' ')).not.toMatch(/mistakes often/);
   expect(homeText.side).toBe('Your side');
-  expect(source('play/home.ts')).toContain('button(text.friend');
-  expect(source('play/home.ts')).toContain('secondary.append(newGame, friendBtn)');
+  // Owner, 2026-11-29: one New game button; the New Game sheet switches between Bot and Friend.
+  expect(source('play/home.ts')).not.toContain('home-friend-btn');
+  expect(source('play/home.ts')).toContain('secondary.append(newGame)');
   expect(summaryLine({ level: 'clever', setup: 'both', sideChoice: 'random' })).toBe('Focused · With powers and cards · Light');
 });
 it('launch decision 29: the Guide lists come from the content', () => {

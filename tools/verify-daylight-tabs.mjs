@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { CHECK_SITE_ENV, env, launch, shot } from './lib/checks.mjs';
-import { newGame, setupTable } from './lib/daylight-home-check.mjs';
+import { newGame, openFriendSetup, setupTable } from './lib/daylight-home-check.mjs';
 
 const url = new URL('/next.html', env('PLAYABLE_URL'));
 const fake = CHECK_SITE_ENV.VITE_SUPABASE_URL;
@@ -140,7 +140,7 @@ for (const channel of ['webkit', 'chromium']) {
         assert(bar && brand && art && actions);
         if (width / height >= 1.25) assert(art.x + art.width <= bar.x && art.x + art.width <= actions.x);
         else assert(bar.y + bar.height <= brand.y && art.y + art.height <= actions.y);
-        for (const selector of ['.home-hero-new', '.home-summary', '.home-friend-btn']) {
+        for (const selector of ['.home-hero-new', '.home-summary']) {
           const action = await bounds(selector);
           assert(action && action.height >= 44 && action.y + action.height <= height, `${selector} fits ${width}×${height}`);
         }
@@ -150,7 +150,7 @@ for (const channel of ['webkit', 'chromium']) {
 
     await run('Home setup, Guide, and settings each have one owner', async page => {
       await page.goto(url.href);
-      await button(home(page), 'Play a friend').click();
+      await openFriendSetup(page);
       const setup = setupTable(page);
       await oneDialog(page, setup);
       assert.equal(await setup.getByRole('radio', { name: 'Friend' }).getAttribute('aria-checked'), 'true');
@@ -375,7 +375,7 @@ for (const channel of ['webkit', 'chromium']) {
 
       await run(`friend provider return ${providerReturn}`, async page => {
         await page.goto(url.href);
-        await button(home(page), 'Play a friend').click();
+        await openFriendSetup(page);
         const setup = setupTable(page);
         await button(setup, 'Invite by name').click();
         await button(setup, 'Continue with GitHub').click();
@@ -396,7 +396,7 @@ for (const channel of ['webkit', 'chromium']) {
         Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.proofCopy = text; } } });
       });
       await page.goto(url.href);
-      await button(home(page), 'Play a friend').click();
+      await openFriendSetup(page);
       const setup = setupTable(page);
       await button(setup, 'Send invite link').click();
       await button(setup, 'Continue with GitHub').click();

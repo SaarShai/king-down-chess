@@ -3,6 +3,11 @@ import { minTarget, noSidewaysScroll, trapErrors, assertNoErrors } from './check
 
 export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-summary, .home-side-new)');
 export const setupTable = page => page.locator('dialog.new-game-panel[open]');
+/** Home has one New game control (owner, 2026-11-29): a friend game starts there, with Friend in the Opponent switch. */
+export async function openFriendSetup(page) {
+  await newGame(page).click();
+  await setupTable(page).getByRole('radio', { name: 'Friend', exact: true }).click();
+}
 
 export async function checkDaylightSetup(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });

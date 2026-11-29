@@ -848,8 +848,7 @@
 }
 
 :root[data-skin='paper'] .home-secondary-actions .kd-button,
-:root[data-skin='paper'] .home-side-new.kd-button,
-:root[data-skin='paper'] .home-friend-btn.kd-button {
+:root[data-skin='paper'] .home-side-new.kd-button {
   min-height: 44px;
   padding: 0 14px;
   border: 0;
@@ -874,10 +873,6 @@
   background: var(--kds-bg-page2);
   color: var(--kd-ink-2, #5c4632);
   box-shadow: var(--kds-lvl1);
-}
-
-:root[data-skin='paper'] .home-welcome .home-friend-btn.kd-button {
-  margin-top: 2px;
 }
 
 /* ============================================================================
@@ -1955,8 +1950,7 @@
     filter: none;
   }
 
-  :root[data-skin='paper'] .home-summary.kd-button:hover,
-  :root[data-skin='paper'] .home-friend-btn.kd-button:hover {
+  :root[data-skin='paper'] .home-summary.kd-button:hover {
     background: var(--kds-bg-kraft);
   }
 

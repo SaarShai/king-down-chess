@@ -66,7 +66,6 @@ export interface PlayData {
   onContinue(source: HTMLButtonElement): void;
   onPlay(source: HTMLButtonElement): void;
   onChange(source: HTMLButtonElement): void;
-  onFriend(source: HTMLButtonElement): void;
   onGuide(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
   onSignIn(source: HTMLButtonElement): void;
@@ -154,9 +153,6 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   const newGame = button(hasGame ? text.newGame : text.play, { kind: hasGame ? 'quiet' : 'main', onPress: () => hasGame ? d.onChange(newGame) : d.onPlay(newGame) });
   newGame.classList.add(hasGame ? 'home-side-new' : 'home-hero-new');
-  const friendBtn = button(text.friend, { kind: 'quiet', icon: 'next', onPress: () => d.onFriend(friendBtn) });
-  friendBtn.classList.add('home-friend-btn');
-  friendBtn.setAttribute('aria-haspopup', 'dialog');
   let main = newGame;
   if (d.resume || primary) {
     const local = d.resume, preview = local ? savedPreview(local.draft, local.player) : primary!.preview!;
@@ -193,7 +189,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const summary = button(summaryLine(d.next), { icon: 'next', onPress: () => d.onChange(summary) });
     summary.classList.add('home-summary');
     summary.setAttribute('aria-haspopup', 'dialog');
-    card.append(newGame, summary, friendBtn, el('p', 'home-intro', text.intro)); start.append(card);
+    card.append(newGame, summary, el('p', 'home-intro', text.intro)); start.append(card);
   }
   if (rows.length) {
     rows.sort(gameOrder);
@@ -217,7 +213,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   if (hasGame) {
     const secondary = el('div', 'home-secondary-actions');
     newGame.setAttribute('aria-haspopup', 'dialog');
-    secondary.append(newGame, friendBtn); start.append(secondary);
+    secondary.append(newGame); start.append(secondary);
   }
   if (d.status) start.append(el('p', 'home-note', d.status));
   const offer = d.offer(main); if (offer) start.append(offer);

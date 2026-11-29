@@ -402,7 +402,7 @@ function accountSignIn(source: HTMLButtonElement, returnToSettings = false) {
 function personFlow(source: HTMLElement | null = null, resumeInviteAction = false) {
   const legacy = shell.route.place === 'person' || location.hash === '#person';
   if (shell.route.place !== 'play' || legacy) shell.go({ place: 'play' }, true, legacy);
-  openNewGame(source ?? root.querySelector<HTMLElement>('.home-friend-btn') ?? root, { opponent: 'person', resumeInviteAction });
+  openNewGame(source ?? root.querySelector<HTMLElement>('.home-summary, .home-side-new') ?? root, { opponent: 'person', resumeInviteAction });
 }
 async function openOnline(id: string) {
   if (onlineGameNotice?.id !== id) onlineGameNotice = undefined;
@@ -559,7 +559,7 @@ function home(newArmy = false) {
   const active = document.activeElement as HTMLElement | null;
   let focused: string | undefined;
   if (!enteringHome && active && root.contains(active)) {
-    const name = ['home-friend-btn', 'home-side-new', 'home-hero-new', 'home-summary', 'home-guide-btn', 'home-sign-in', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
+    const name = ['home-side-new', 'home-hero-new', 'home-summary', 'home-guide-btn', 'home-sign-in', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
     focused = active.dataset.game ? `[data-game="${active.dataset.game}"]` : active.dataset.saved === 'computer' ? '[data-saved="computer"]' : name ? `.${name}` : undefined;
   }
   onlineActive = false; onlineState = undefined; people?.stopGame();
@@ -601,7 +601,6 @@ function home(newArmy = false) {
       else void start(undefined, source, next);
     },
     onChange: source => openNewGame(source, { opponent: 'computer' }),
-    onFriend: source => openNewGame(source, { opponent: 'person' }),
     onGuide: () => shell.go({ place: 'guide' }),
     onSettings: openSettings,
     onSignIn: accountSignIn,
@@ -658,7 +657,7 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
       backView: shell.backLayerViews,
     }, art);
     // A Home refresh may replace the opener while the panel is open.
-    const controls = ['home-side-new', 'home-hero-new', 'home-summary', 'home-friend-btn'];
+    const controls = ['home-side-new', 'home-hero-new', 'home-summary'];
     const opener = controls.find(name => source.classList.contains(name));
     panel.element.addEventListener('close', () => {
       panel.element.remove();
