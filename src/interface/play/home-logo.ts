@@ -1,4 +1,4 @@
-import { reducedMotion } from './fx';
+import { reducedMotion, sound, type SoundName } from './fx';
 
 /** The King Down helmet with the sword through it: the Home title. */
 export const LOGO_SRC = '/interface/king-down-logo.webp';
@@ -31,6 +31,13 @@ export const SLICE = {
   sheen: [1.1, 1.85],    // one light sweep across the gilding
   end: 1.95,             // the last frame; then no more frames
 } as const;
+/** The slice's three sounds, each once, at its beat: the draw as the sword glides in, the whoosh at the plunge, the cleave at the hit. */
+export const SLICE_SOUNDS: readonly (readonly [number, SoundName])[] = [[SLICE.glide[0], 'swordDraw'], [SLICE.drop, 'swordWhoosh'], [SLICE.impact, 'swordCleave']];
+/** A cue for each beat that `t` has reached since the last call; each beat plays once. */
+export function sliceSounds(play: (name: SoundName) => void = sound) {
+  let next = 0;
+  return (t: number) => { while (next < SLICE_SOUNDS.length && t >= SLICE_SOUNDS[next][0]) play(SLICE_SOUNDS[next++][1]); };
+}
 const ENTER = -720, HANG = -590, WINDUP = 36;  // sword offsets (logo px; 0 = home)
 const SMEAR = { n: 5, dt: .008, alpha: .2 };
 // The canvas reaches past the logo for the hanging sword, the glint and the sparks (shares of the logo width and height).
@@ -286,7 +293,9 @@ export function homeLogo(name: string) {
     if (!g || !work || !sheen) { finish(); return; }
     g.imageSmoothingQuality = 'high';
     title.append(film);
+    const beats = sliceSounds(name => { if (!reducedMotion()) sound(name); });
     stop = runSlice(t => {
+      beats(t);
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, film!.width, film!.height);
       g.setTransform(k, 0, 0, k, pad.x * dpr, pad.top * dpr);
       paint(g, parts, work, sheen, t);

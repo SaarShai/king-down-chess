@@ -1,5 +1,5 @@
 // Audio gate for public/audio/foley: checks each cue against the foley manifest and exits 1 on any fault.
-//   node tools/audio/audit-foley.mjs [--manifest <file>] [--offset-lu <n>] [--json <out.json>] [--reel <reel.mp3>]
+//   node tools/audio/audit-foley.mjs [--manifest <file> (default tools/audio/foley-manifest.json)] [--offset-lu <n>] [--json <out.json>] [--reel <reel.mp3>]
 // Checks: the exact file set; mp3, mono, 44100 Hz, no tags; duration in [minSec, maxSec]; true peak and
 // clipping; active loudness within 2.5 LU of targetLufs + offset; mean volume over -32 dB; attack onset
 // under maxOnsetMs; total bytes; the A/B takes of one cue are different recordings.
@@ -18,7 +18,9 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const DEFAULT_RUN = '/Users/za/Documents/king-down/dev/runs/papercraft-juice-audio';
 const ANIDOODLE = '/Users/za/Documents/king-down/dev/.agents/skills/anidoodle/engine';
 export const argOf = k => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : undefined; };
-export const readManifest = () => JSON.parse(readFileSync(resolve(argOf('--manifest') ?? join(DEFAULT_RUN, 'FOLEY_MANIFEST.json')), 'utf8'));
+/** The foley manifest in the repository (a copy of the run's FOLEY_MANIFEST.json), so the gate runs on any machine. */
+export const MANIFEST = join(ROOT, 'tools/audio/foley-manifest.json');
+export const readManifest = () => JSON.parse(readFileSync(resolve(argOf('--manifest') ?? MANIFEST), 'utf8'));
 export const offsetLu = () => Number(argOf('--offset-lu') ?? 0);
 
 /** Mono float samples at the file's own rate (or `sr`), as a player decodes them. */

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "key": "D-minor / D-major medieval modal",
+  "format": {
+    "codec": "libmp3lame",
+    "channels": 1,
+    "sampleRate": 44100,
+    "bitrateKbps": 112,
+    "stripMetadata": true,
+    "maxTruePeakDbtp": -1.5,
+    "maxOnsetMs": 15,
+    "maxTotalBytes": 665600
+  },
+  "publicDir": "public/audio/foley",
+  "cues": [
+    { "id": "move-card-a", "file": "move-card-a.mp3", "group": "core", "targetLufs": -17.0, "minSec": 0.14, "maxSec": 0.36, "sourceMode": "cc0", "desc": "Crisp tabletop cardstock slide and soft wood settle" },
+    { "id": "move-card-b", "file": "move-card-b.mp3", "group": "core", "targetLufs": -17.0, "minSec": 0.14, "maxSec": 0.36, "sourceMode": "cc0", "desc": "Alternate cardstock slide and light wood tap" },
+    { "id": "capture-heavy-a", "file": "capture-heavy-a.mp3", "group": "core", "targetLufs": -13.0, "minSec": 0.25, "maxSec": 0.60, "sourceMode": "cc0", "desc": "Punchy medieval steel-and-wood clash with papery crunch" },
+    { "id": "capture-heavy-b", "file": "capture-heavy-b.mp3", "group": "core", "targetLufs": -13.0, "minSec": 0.25, "maxSec": 0.60, "sourceMode": "cc0", "desc": "Alternate steel impact and crisp cardstock rip" },
+    { "id": "shove-stone", "file": "shove-stone.mp3", "group": "core", "targetLufs": -13.5, "minSec": 0.30, "maxSec": 0.70, "sourceMode": "cc0", "desc": "Heavy scraping wood/stone shove and low tabletop thud" },
+    { "id": "swap-whoosh", "file": "swap-whoosh.mp3", "group": "core", "targetLufs": -15.0, "minSec": 0.22, "maxSec": 0.48, "sourceMode": "cc0", "desc": "Brisk silk-and-parchment dual flutter whoosh" },
+    { "id": "chain-slash", "file": "chain-slash.mp3", "group": "core", "targetLufs": -13.0, "minSec": 0.18, "maxSec": 0.45, "sourceMode": "cc0", "desc": "Razor-quick claw/blade swipe for escalating Beast combo hits" },
+    { "id": "land-thump", "file": "land-thump.mp3", "group": "core", "targetLufs": -15.0, "minSec": 0.14, "maxSec": 0.38, "sourceMode": "cc0", "desc": "Warm heavy cardstock standee tabletop landing thud" },
+
+    { "id": "archer-draw", "file": "archer-draw.mp3", "group": "signature", "targetLufs": -16.0, "minSec": 0.22, "maxSec": 0.55, "sourceMode": "cc0", "desc": "Taut wooden bowstring draw creak" },
+    { "id": "archer-release", "file": "archer-release.mp3", "group": "signature", "targetLufs": -14.0, "minSec": 0.20, "maxSec": 0.48, "sourceMode": "cc0", "desc": "Crisp bowstring twang and arrow air zip" },
+    { "id": "archer-hit", "file": "archer-hit.mp3", "group": "signature", "targetLufs": -13.0, "minSec": 0.18, "maxSec": 0.45, "sourceMode": "cc0", "desc": "Solid arrow thunk pinning hardwood/cardstock target" },
+    { "id": "paladin-sacrifice", "file": "paladin-sacrifice.mp3", "group": "signature", "targetLufs": -13.5, "minSec": 0.55, "maxSec": 1.15, "sourceMode": "hybrid", "desc": "Noble steel shield ring layered with warm D-major chord bloom" },
+    { "id": "ogre-slam", "file": "ogre-slam.mp3", "group": "signature", "targetLufs": -12.5, "minSec": 0.35, "maxSec": 0.80, "sourceMode": "cc0", "desc": "Massive low wood/club tabletop impact and rattle" },
+    { "id": "beast-snarl", "file": "beast-snarl.mp3", "group": "signature", "targetLufs": -13.5, "minSec": 0.25, "maxSec": 0.65, "sourceMode": "cc0", "desc": "Organic low guttural beast rasp and claw tear" },
+    { "id": "check-horn", "file": "check-horn.mp3", "group": "signature", "targetLufs": -13.0, "minSec": 0.50, "maxSec": 1.00, "sourceMode": "hybrid", "desc": "Resonant medieval brass war-horn warning on D3" },
+    { "id": "king-topple", "file": "king-topple.mp3", "group": "signature", "targetLufs": -13.5, "minSec": 0.45, "maxSec": 1.00, "sourceMode": "cc0", "desc": "Dramatic heavy piece tumble and metallic crown clatter on wood" },
+
+    { "id": "victory-fanfare", "file": "victory-fanfare.mp3", "group": "outcome", "targetLufs": -13.5, "minSec": 1.00, "maxSec": 2.00, "sourceMode": "hybrid", "desc": "Triumphant short medieval horn and bell cadence in D major" },
+    { "id": "defeat-toll", "file": "defeat-toll.mp3", "group": "outcome", "targetLufs": -14.5, "minSec": 0.90, "maxSec": 1.90, "sourceMode": "hybrid", "desc": "Solemn low bronze bell and muted parchment fold in D minor" },
+    { "id": "sword-draw", "file": "sword-draw.mp3", "group": "hero", "targetLufs": -14.0, "minSec": 0.30, "maxSec": 0.65, "sourceMode": "cc0", "desc": "Metallic unsheathing steel blade glide for Home logo entrance" },
+    { "id": "sword-whoosh", "file": "sword-whoosh.mp3", "group": "hero", "targetLufs": -13.5, "minSec": 0.20, "maxSec": 0.45, "sourceMode": "cc0", "desc": "Fierce fast broadsword air swing before helmet cleave" },
+    { "id": "sword-cleave", "file": "sword-cleave.mp3", "group": "hero", "targetLufs": -12.5, "minSec": 0.55, "maxSec": 1.25, "sourceMode": "cc0", "desc": "Metallic helmet cleave impact and bright steel ring decay" },
+
+    { "id": "elem-flame", "file": "elem-flame.mp3", "group": "elemental", "targetLufs": -14.0, "minSec": 0.40, "maxSec": 0.90, "sourceMode": "cc0", "desc": "Crackling flame burst whoosh and ember pop" },
+    { "id": "elem-frost", "file": "elem-frost.mp3", "group": "elemental", "targetLufs": -14.5, "minSec": 0.40, "maxSec": 0.90, "sourceMode": "cc0", "desc": "Crystalline ice crackle and glassy frost chime" },
+    { "id": "elem-mud", "file": "elem-mud.mp3", "group": "elemental", "targetLufs": -14.0, "minSec": 0.35, "maxSec": 0.80, "sourceMode": "cc0", "desc": "Wet earthen clay squelch and heavy mud impact" },
+    { "id": "elem-stratus", "file": "elem-stratus.mp3", "group": "elemental", "targetLufs": -15.0, "minSec": 0.40, "maxSec": 0.90, "sourceMode": "cc0", "desc": "Crisp sky wind gust and fluttering paper updraft" },
+    { "id": "elem-spirit", "file": "elem-spirit.mp3", "group": "elemental", "targetLufs": -15.0, "minSec": 0.45, "maxSec": 0.95, "sourceMode": "hybrid", "desc": "Airy resonant bell shimmer and parchment hush in D minor" },
+    { "id": "elem-shadow", "file": "elem-shadow.mp3", "group": "elemental", "targetLufs": -14.5, "minSec": 0.45, "maxSec": 0.95, "sourceMode": "cc0", "desc": "Dark low reverse-whoosh whisper and ink swell" },
+
+    { "id": "ui-tick", "file": "ui-tick.mp3", "group": "ui", "targetLufs": -18.0, "minSec": 0.04, "maxSec": 0.14, "sourceMode": "cc0", "desc": "Subtle dry wood/cardstock micro-tick" },
+    { "id": "ui-press", "file": "ui-press.mp3", "group": "ui", "targetLufs": -17.0, "minSec": 0.06, "maxSec": 0.18, "sourceMode": "cc0", "desc": "Warm tactile cardstock button press" },
+    { "id": "ui-ting", "file": "ui-ting.mp3", "group": "ui", "targetLufs": -16.0, "minSec": 0.25, "maxSec": 0.65, "sourceMode": "hybrid", "desc": "Delicate clear D5/A5 medieval bell shimmer" },
+    { "id": "ui-clink", "file": "ui-clink.mp3", "group": "ui", "targetLufs": -16.0, "minSec": 0.15, "maxSec": 0.40, "sourceMode": "cc0", "desc": "Small brass coin or wax-seal clink" },
+    { "id": "ui-pass", "file": "ui-pass.mp3", "group": "ui", "targetLufs": -17.0, "minSec": 0.15, "maxSec": 0.38, "sourceMode": "cc0", "desc": "Soft parchment turn-pass brush" },
+    { "id": "ui-arrive", "file": "ui-arrive.mp3", "group": "ui", "targetLufs": -15.5, "minSec": 0.30, "maxSec": 0.70, "sourceMode": "hybrid", "desc": "Warm two-note D-major modal wooden-bell arrival" },
+    { "id": "ui-rewind", "file": "ui-rewind.mp3", "group": "ui", "targetLufs": -16.5, "minSec": 0.15, "maxSec": 0.38, "sourceMode": "cc0", "desc": "Crisp reverse-paper-flip undo flutter" }
+  ]
+}

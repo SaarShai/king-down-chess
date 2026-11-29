@@ -38,3 +38,14 @@ it('gives the scene the signature beats and never throws without Web Audio', () 
     sound.paladinSacrifice(); sound.landThump(); sound.swapWhoosh(); sound.kingElement('Flame'); sound.kingElement('nobody');
   }).not.toThrow();
 });
+
+it('leaves the launch of a shot or a swap to the scene when it plays that beat itself', () => {
+  const shot = vi.spyOn(snd, 'shot').mockImplementation(() => {}), swap = vi.spyOn(snd, 'swap').mockImplementation(() => {});
+  try {
+    const sound = boardSounds();
+    for (const f of [fixtures.archer, fixtures.swap]) sound.move(f.before, f.move!, f.rules, true, () => true, true, false, true);
+    expect([shot.mock.calls.length, swap.mock.calls.length]).toEqual([0, 0]);
+    for (const f of [fixtures.archer, fixtures.swap]) sound.move(f.before, f.move!, f.rules, true, () => true, true);
+    expect([shot.mock.calls.length, swap.mock.calls.length]).toEqual([1, 1]);
+  } finally { shot.mockRestore(); swap.mockRestore(); }
+});

@@ -6,7 +6,8 @@
 //   node tools/audio/curate-foley.mjs screen     ffmpeg/meter numbers for each download -> <out>/raw-cc0/screen.json
 //   node tools/audio/curate-foley.mjs master     the RECIPES below -> public/audio/foley/*.mp3
 //   node tools/audio/curate-foley.mjs reel       audition reel + provenance -> <out>/
-// Options: --out <dir> (default the papercraft-juice-audio wave1a run folder), --manifest <file>,
+// Options: --out <dir> (default the papercraft-juice-audio wave1a run folder), --manifest <file> (default
+//   tools/audio/foley-manifest.json),
 //   --offset-lu <n> (added to every targetLufs; audit-foley.mjs takes the same flag), --only a,b.
 // Downloads are data only: ffmpeg and ffprobe read them by path, nothing in raw-cc0 runs.
 import { execFileSync, spawnSync } from 'node:child_process';

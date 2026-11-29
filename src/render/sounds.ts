@@ -42,7 +42,8 @@ export function boardSounds() {
       if (key) playDaylightSound(ELEMENTS[key]);
     },
     stop() { round++; for (const playback of cues) playback.cancel(); cues.clear(); stopSelection(); },
-    move(before: Position, action: Move, rules: GameRules, animated: boolean, current: () => boolean, armour: boolean, silent = false) {
+    /** sceneLaunch: the scene plays the launch beat itself (the archer's draw and release, the swap's whoosh), so `now` stays silent for a shot or a swap. */
+    move(before: Position, action: Move, rules: GameRules, animated: boolean, current: () => boolean, armour: boolean, silent = false, sceneLaunch = false) {
       if (silent) return { start() {}, contact(_handledByScene?: boolean, _opts?: ContactOptions) {}, finish() {} };
       const own = round;
       const sounds = soundsFor(momentKind(before, action), action);
@@ -57,7 +58,8 @@ export function boardSounds() {
       if (knight) { knightTake = !knightTake; cue(playArmour(`knightLeap${take}`)); }
       if (pawn) { cue(playArmour(pawnTake ? 'pawnWalkB' : 'pawnWalkA')); pawnTake = !pawnTake; }
       if (!animated && !hidden() && movement) cue(playArmour(movement));
-      if (sounds.now && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
+      const launchByScene = sceneLaunch && (sounds.now === 'shot' || sounds.now === 'swap');
+      if (sounds.now && !launchByScene && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
       let struck = false, playback: SamplePlayback | undefined;
       const live = () => current() && own === round;
       return {
