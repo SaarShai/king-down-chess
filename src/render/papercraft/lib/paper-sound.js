@@ -298,13 +298,18 @@ function buildChain(ctx, dest) {
 export class PaperSound {
   constructor({ spacing = 0.55, spacingJitter = 0.2, maxVoices = 8, falloff = 9, volume = 1, groupWindow = 0.5, flap = FLAP } = {}) {
     Object.assign(this, { spacing, spacingJitter, maxVoices, falloff, volume, groupWindow, flapVoicing: flap });
-    this.ctx = null; this.next = 0; this.lastSt = null; this.voices = []; this.count = 0; this.muted = false; this.keys = new Map();
+    this.ctx = null; this.ownsCtx = true; this.chain = null; this.next = 0; this.lastSt = null; this.voices = []; this.count = 0; this.muted = false; this.keys = new Map();
   }
-  /** Call inside a pointerdown / keydown handler (browsers only allow audio after a gesture). */
-  unlock() {
+  /** Call inside a pointerdown / keydown handler (browsers only allow audio after a gesture).
+   *  With `existing` (a shared page context), the player uses it and, unless `owns`, dispose() keeps it open. */
+  unlock(existing, owns = !existing) {
     if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      try { this.ctx = new AC({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { this.ctx = new AC(); }
+      this.ownsCtx = owns;
+      if (existing) this.ctx = existing;
+      else {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        try { this.ctx = new AC({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { this.ctx = new AC(); }
+      }
       this.chain = buildChain(this.ctx, this.ctx.destination);
       this.chain.master.gain.value = 0.855 * 2 * this.volume;
     }
@@ -313,6 +318,15 @@ export class PaperSound {
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
     return this.ctx;
+  }
+  /** Stop this player. It closes an owned context; on a shared context it disconnects only its own output. */
+  dispose() {
+    const ctx = this.ctx;
+    this.ctx = null;
+    if (!ctx) return;
+    if (this.ownsCtx) { try { void Promise.resolve(ctx.close()).catch(() => {}); } catch { /* already closed */ } }
+    else { try { this.chain?.master.disconnect(); } catch { /* already disconnected */ } }
+    this.chain = null;
   }
   setMuted(m) { this.muted = m; if (this.ctx) this.chain.master.gain.setTargetAtTime(m ? 0 : 0.855 * 2 * this.volume, this.ctx.currentTime, 0.015); }
   _play(buf, level, pan, when) {
