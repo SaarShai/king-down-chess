@@ -59,7 +59,26 @@
     <meta name="twitter:image" content="https://kingdown.dev/share-1200x630.jpg" />
     <link rel="canonical" href="https://kingdown.dev/" />
     <script src="/browser-support.js"></script>
-    <style>html { background: #f5f0e4; } body { margin: 0; }</style>
+    <script>
+      // The board style before the first paint (the same rule as papercraftBoardEnabled in src/interface/play/new-game.ts):
+      // Papercraft by default; ?board=painted or ?board=classic, the stored Classic style, a failed paper board in this
+      // session or no WebGL2 keep the Classic look. ?board=paper forces Papercraft. The game stays hidden on the parchment
+      // until the paper styles load (play/main.ts removes data-skin-pending; at most 2.5 s), so Daylight does not flash.
+      (function () {
+        var root = document.documentElement, board = null, style = null, failed = false;
+        try { board = new URLSearchParams(location.search).get('board'); } catch (e) {}
+        try { style = localStorage.getItem('kingdown.board-style'); } catch (e) {}
+        try { failed = sessionStorage.getItem('kingdown.paper-failed') === '1'; } catch (e) {}
+        var paper = board === 'paper' || (board !== 'painted' && board !== 'classic' && style !== 'classic' && !failed && typeof WebGL2RenderingContext === 'function');
+        if (!paper) return;
+        root.setAttribute('data-skin', 'paper'); root.setAttribute('data-skin-pending', '');
+        var theme = document.querySelector('meta[name=theme-color]'); if (theme) theme.setAttribute('content', '#f2e9d6');
+        setTimeout(function () { root.removeAttribute('data-skin-pending'); }, 2500);
+      })();
+    </script>
+    <style>html { background: #f5f0e4; } body { margin: 0; }
+      html[data-skin='paper'] { background: #f2e9d6; }
+      html[data-skin-pending] #app:not(:has(.platform-message)) { opacity: 0; }</style>
   </head>
   <body>
     <main id="app"></main>

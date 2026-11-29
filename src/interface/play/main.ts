@@ -39,9 +39,9 @@ import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheet
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
 import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
-import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, type GameType as Setup, type KeptOffer, type Level } from './saved';
+import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_CHOICES, SIDE_KEY, squareAt, type SideChoice } from './sides';
-import { changeDraft, createDraft, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
@@ -96,11 +96,41 @@ const paperSkin: PaperSkinHandle = {
   get active() { return paperSkinHandle?.active ?? false; },
   dispose() { paperSkinHandle?.dispose(); paperSkinHandle = null; },
 };
-if (papercraftBoardEnabled()) {
+// The board style (the papercraft board and skin by default; Classic is the painted board). next.html sets
+// data-skin before the first paint with the same rule and hides the page (data-skin-pending) until the skin styles load.
+const PAPER_FAILED_KEY = 'kingdown.paper-failed';
+const paperFailed = () => { try { return sessionStorage.getItem(PAPER_FAILED_KEY) === '1'; } catch { return false; } };
+let paperBoard = papercraftBoardEnabled(location.search, storedBoardStyle(), hasWebGL2() && (boardOverride() === 'paper' || !paperFailed()));
+let paperLoad = 0;
+const skinReady = () => { delete document.documentElement.dataset.skinPending; };
+function applyBoardStyle() {
+  const own = ++paperLoad;
+  if (!paperBoard) { paperSkin.dispose(); delete document.documentElement.dataset.skin; skinReady(); return; }
   document.documentElement.dataset.skin = 'paper';
+  if (paperSkinHandle) { skinReady(); return; }
   void import('./paper-skin').then(({ initPaperSkin }) => {
+    if (own !== paperLoad || !paperBoard) return;
     paperSkinHandle = initPaperSkin({ enabled: true, sound: paperSkinSound, reducedMotion: paperSkinReduced });
-  }).catch(() => {});
+  }).catch(() => {
+    // The skin code cannot load (offline before the first install): the Classic look draws, with the same board rule.
+    if (own === paperLoad) { delete document.documentElement.dataset.skin; }
+  }).finally(() => { if (own === paperLoad) skinReady(); });
+}
+applyBoardStyle();
+/** The papercraft board could not draw (no WebGL2 context, a lost context): the page and this session use Classic. */
+function paperBoardFailed() {
+  try { sessionStorage.setItem(PAPER_FAILED_KEY, '1'); } catch { /* private mode */ }
+  if (!paperBoard) return;
+  paperBoard = false; applyBoardStyle();
+}
+function setBoardStyle(style: BoardStyle) {
+  storeBoardStyle(style);
+  // A ?board= in the address would hide the choice at the next load: the stored choice takes over.
+  if (boardOverride()) { const url = new URL(location.href); url.searchParams.delete('board'); history.replaceState(history.state, '', url); }
+  // An explicit Papercraft choice tries the paper board again after a failed context.
+  if (style === 'paper') { try { sessionStorage.removeItem(PAPER_FAILED_KEY); } catch { /* private mode */ } }
+  paperBoard = papercraftBoardEnabled('', style, hasWebGL2());
+  applyBoardStyle();
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
@@ -119,9 +149,9 @@ let soundBound = false;
 const loadBoardCode = () => { if (!skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
   .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); if (sound) s.preloadArmour(); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
-// Sound unlocks on the first press after the sound code is loaded.
-const unlock = () => { if (sound && sfx) { sfx.unlockSound(); document.removeEventListener('pointerdown', unlock, true); document.removeEventListener('keydown', unlock, true); } };
-document.addEventListener('pointerdown', unlock, true); document.addEventListener('keydown', unlock, true);
+// Sound unlocks on gesture after the sound code is loaded, and recovers after iOS Safari audio interruption.
+const unlock = () => { if (sound && sfx) sfx.unlockSound(); };
+for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
 let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
@@ -846,7 +876,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const view = keep ?? boardCode!.mountBoard(host, tap, {
     liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt,
-    engine: papercraftBoardEnabled() ? 'papercraft' : 'painted',
+    engine: paperBoard ? 'papercraft' : 'painted', onEngineFallback: paperBoardFailed,
     onArtError: progressiveArt ? undefined : onArtError,
     sceneHooks: {
       hold,
@@ -2102,7 +2132,8 @@ function settings(): Settings {
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
-    pieceView, coords, sound, vibration, motion,
+    pieceView, coords, sound, vibration, motion, boardStyle: paperBoard ? 'paper' : 'classic',
+    setBoardStyle: value => setBoardStyle(value === 'classic' ? 'classic' : 'paper'),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); write(); },
     setSound: on => { sound = on; sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
