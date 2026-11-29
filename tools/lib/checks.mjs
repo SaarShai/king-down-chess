@@ -18,6 +18,8 @@
 //                             of `path` that does not exist yet stays as it is. The runner and the sample tool
 //                             (docs/specs/web-ux/capture.mjs) refuse an output folder inside the checkout with it.
 //   launch(options = {})      Opens PLAYABLE_BROWSER; `options` go to that engine's launch method.
+//                             PLAYABLE_SOFTWARE_GL=1 makes Chromium draw WebGL with SwiftShader, as on the CI runner,
+//                             which has no GPU: use it to see a CI time-out on a Mac.
 //                             Each context of the browser answers the fake account
 //                             project of the check site (CHECK_SITE_ENV) with answerCheckHost, so requests to that project stay local.
 //
@@ -115,7 +117,7 @@ function withCheckHost(browser) {
 export const launch = async ({ channel = env('PLAYABLE_BROWSER'), ...options } = {}) => withCheckHost(await (channel === 'webkit'
   ? webkit.launch(options)
   : channel === 'firefox' ? firefox.launch(options)
-  : chromium.launch({ channel, ...options })));
+  : chromium.launch({ channel, ...options, ...process.env.PLAYABLE_SOFTWARE_GL === '1' ? { args: [...options.args ?? [], '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : {} })));
 
 /** Retained worker checks use the native network. Firefox request routing loses the controller on restart. */
 export const launchPersistent = (profile, { channel = env('PLAYABLE_BROWSER'), ...options } = {}) => channel === 'webkit'

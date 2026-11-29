@@ -114,6 +114,7 @@ export async function checkDaylightSave(browser, origin) {
     await setup.getByRole('button', { name: 'Start game', exact: true }).click();
     await setup.getByRole('button', { name: 'Start a new game', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.play-game') && JSON.parse(localStorage.getItem('kingdown.save'))?.moves.length === 0);
-    assert.equal(await page.locator('.home-topbar').isVisible(), false);
+    // Home stays until the new board can draw (main.ts: progressive art), which is slow on a runner without a GPU.
+    await page.locator('.home-topbar').waitFor({ state: 'hidden', timeout: 20000 });
   } finally { await page.close(); }
 }

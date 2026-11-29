@@ -34,6 +34,8 @@ const THEIR_MOVE = { status: 'playing', turn: 1, action: 'waiting', in_check: fa
 const BOARD = '.play-game:has(.play-grid:not([inert])):has(.play-own .play-power)';
 const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)`;
 const knight = { control: '.play-square[data-square="6"]' };
+// The saved game's card on Home is the Continue button; its name also holds the opponent and the state.
+const resume = { control: '.home-resume[data-saved="computer"]' };
 const ROW_0 = '00000000-0000-4000-8000-0000000000a0', ROW_A = '00000000-0000-4000-8000-0000000000a1', ROW_B = '00000000-0000-4000-8000-0000000000a2', ROW_C = '00000000-0000-4000-8000-0000000000a3', ROW_D = '00000000-0000-4000-8000-0000000000a4';
 // Ticket 17: a claim game (the friend's time is up), a result that the friend won, and a "Their move" game.
 const RESULT_GAMES = {
@@ -58,30 +60,30 @@ const SCENES: Record<string, Scene> = {
   'online-captured': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
     history: { initial_fen: START, actions: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] } },
     ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child):has(.play-opp .play-store[data-empty="false"]) .play-opp .opponent-clock:not(:empty)' },
-  'solo-result': { save: SOLO, steps: [text.resume, text.menu, text.resign, text.resign], ready: '.play-result' },
+  'solo-result': { save: SOLO, steps: [resume, text.menu, text.resign, text.resign], ready: '.play-result' },
   // The Rook mates on the back rank (a3-a8); the King takes the last pawn (a1xb2): insufficient material.
   'solo-win': { save: { ...SOLO, back: '', fen: '7k/6pp/8/8/8/R7/8/6MK w - - 0 1', moves: [] },
-    steps: [text.resume, { control: '.play-square[data-square="16"]' }, { control: '.play-square[data-square="56"]' }, text.finish], ready: '.play-result' },
+    steps: [resume, { control: '.play-square[data-square="16"]' }, { control: '.play-square[data-square="56"]' }, text.finish], ready: '.play-result' },
   'solo-draw': { save: { ...SOLO, back: '', fen: 'k7/8/8/8/8/8/1p6/K7 w - - 0 1', moves: [] },
-    steps: [text.resume, { control: '.play-square[data-square="0"]' }, { control: '.play-square[data-square="9"]' }, text.finish], ready: '.play-result' },
-  'solo-turn': { save: SOLO_BOTH, steps: [text.resume],
+    steps: [resume, { control: '.play-square[data-square="0"]' }, { control: '.play-square[data-square="9"]' }, text.finish], ready: '.play-result' },
+  'solo-turn': { save: SOLO_BOTH, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
-  'solo-long-hand': { save: LONG_HAND, steps: [text.resume],
+  'solo-long-hand': { save: LONG_HAND, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
   // The computer takes a pawn: the capture count shows in the opponent bar.
-  'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [text.resume],
+  'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"]:has(.play-opp .play-store[data-empty="false"]) .play-reader .play-title`, readyText: text.ready },
   'online-their-move': { online: THEIR_MOVE, ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
-  'solo-piece-reader': { save: SOLO_BOTH, steps: [text.resume, knight],
+  'solo-piece-reader': { save: SOLO_BOTH, steps: [resume, knight],
     ready: `${WITH_HAND} .play-reader:has(.learn-short) .play-title`, readyText: 'Knight' },
-  'solo-card-reader': { save: SOLO_BOTH, steps: [text.resume, { control: '.play-hand .play-card:first-child' }],
+  'solo-card-reader': { save: SOLO_BOTH, steps: [resume, { control: '.play-hand .play-card:first-child' }],
     ready: `${WITH_HAND}[data-armed="ward"] .play-reader .play-title`, readyText: 'Ice Wall' },
-  'solo-staged': { save: SOLO_BOTH, steps: [text.resume, knight, { control: '.play-square[data-square="21"]' }],
+  'solo-staged': { save: SOLO_BOTH, steps: [resume, knight, { control: '.play-square[data-square="21"]' }],
     ready: `${WITH_HAND}[data-state="draft"] .play-turn:has(button:first-child:not([aria-disabled="true"]):not([data-mode="replay"])) [data-turn-state="ready"]`,
     readyText: text.finish },
-  'solo-power-armed': { save: SOLO_POWERS, steps: [text.resume, { control: '.play-own .play-power' }],
+  'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
     ready: `${BOARD}[data-armed="freeze"] .play-reader .play-step`, readyText: text.armed },
-  'menu': { save: SOLO, steps: [text.resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
+  'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   'new-game': { save: SOLO, steps: [text.newGame], ready: 'dialog.new-game-panel[open]' },
   'setup-powers': { save: SOLO, steps: [text.newGame, 'Powers'], ready: '.setup-overlay:not([hidden])' },
   'setup-cards': { save: SOLO, steps: [text.newGame, text.cards], ready: '.setup-overlay:not([hidden])' },

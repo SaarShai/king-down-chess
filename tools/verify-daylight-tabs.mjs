@@ -303,6 +303,9 @@ for (const channel of ['webkit', 'chromium']) {
 
     // A game end closes Menu and the Resign confirm, whose actions are stale (polish item 8).
     for (const open of ['Menu', 'Resign']) await run(`the bot's checkmate closes ${open}`, async page => {
+      // At normal pace a selected piece loads its painted frames (about 30 textures). With software WebGL (the CI
+      // runner has no GPU) those frames take seconds, and a click waits for them: 7 s is too short there.
+      page.setDefaultTimeout(20_000);
       await page.addInitScript(save => localStorage.setItem('kingdown.save', save), mateSave);
       // The computer cannot reply before its search code loads: hold that file until the dialog is open.
       let release, asked = 0; const held = new Promise(resolve => { release = resolve; });

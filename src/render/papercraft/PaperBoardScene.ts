@@ -12,6 +12,18 @@ const settled = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
   return false;
 };
+/** The loop's clock: one step is at most STEP_S, and one frame moves it at most MAX_FRAME_S (a tab that comes back). */
+export const STEP_S = 0.05, MAX_FRAME_S = 0.25;
+/**
+ * Move the clock by `seconds` in steps of at most STEP_S while `step` reports motion. A slow frame (a slow GPU or
+ * software rendering) moves the board by the real time: the springs stay stable, and a short move takes few frames.
+ * True when the last step moved.
+ */
+export function advanceClock(seconds: number, step: (dt: number) => boolean): boolean {
+  let left = Math.min(MAX_FRAME_S, Math.max(0, seconds)), active: boolean;
+  do { const dt = Math.min(STEP_S, left); left -= dt; active = step(dt); } while (left > 1e-6 && active);
+  return active;
+}
 const smoother = (u: number): number => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
 
 /** Spike D's 4-unit square scaled to TILE_SIZE. */
@@ -418,15 +430,20 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly frame = (now: number): void => {
     this.raf = 0;
     if (this.disposed || this.lost) return;
-    const dt = this.last ? Math.min(0.05, Math.max(0, (now - this.last) / 1000)) : 1 / 60;
+    const seconds = this.last ? (now - this.last) / 1000 : 1 / 60;
     this.last = now;
     this.stats.frames++;
     let active = false;
     this.inFrame = true;
     try {
-      // the board first: ticks (marks, glides) then read this frame's tile lift
-      if (this.stepBoard(dt)) { active = true; this.dirty = true; }
-      for (const t of [...this.ticks]) if (t(dt)) active = true;
+      active = advanceClock(seconds, dt => {
+        if (this.disposed || this.lost) return false;
+        let moving = false;
+        // the board first: ticks (marks, glides) then read this frame's tile lift
+        if (this.stepBoard(dt)) { moving = true; this.dirty = true; }
+        for (const t of [...this.ticks]) if (t(dt)) moving = true;
+        return moving;
+      });
       if (this.dirty) this.draw();
     } finally { this.inFrame = false; }
     if (this.disposed || this.lost) return;
