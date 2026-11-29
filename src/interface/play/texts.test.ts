@@ -7,9 +7,9 @@ import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
 import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence } from './texts';
 
-it('uses the side name for a king when Powers are off', () => {
-  expect(kingLabel(undefined, 0)).toBe('Light King');
-  expect(kingLabel(undefined, 1)).toBe('Dark King');
+it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-29)', () => {
+  expect(kingLabel(undefined, 0)).toBe('Spirit King');
+  expect(kingLabel(undefined, 1)).toBe('Shadow King');
   expect(kingLabel('Stratus', 0)).toBe('Sky King');
 });
 
@@ -172,7 +172,7 @@ it('the New game card line names the shown cards in pool order at four', async (
 
 it('announces Versus when the kings have no powers', async () => {
   const { versusLine } = await import('./texts');
-  expect(versusLine('Light King', '', 'Dark King', '')).toBe('Your Light King has no power. The computer’s Dark King has no power.');
+  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King has no power. The computer’s Shadow King has no power.');
 });
 
 it('names the next side of a rematch and replies to a decline', () => {

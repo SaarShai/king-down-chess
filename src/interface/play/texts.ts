@@ -168,7 +168,7 @@ export const versusLine = (you: string, youPower: string, rival: string, rivalPo
   `Your ${you} ${youPower ? `has ${youPower}` : 'has no power'}. The computer’s ${rival} ${rivalPower ? `has ${rivalPower}` : 'has no power'}.`;
 
 export const kingLabel = (name: KingName | undefined, side: Color) =>
-  name ? `${kingDisplayName(name)} King` : side ? 'Dark King' : 'Light King';
+  name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';
 
 /** The result card separates the outcome from its cause. */
 export function resultText(status: string, resigned: boolean, losingSide: number, player: Color = 0) {
