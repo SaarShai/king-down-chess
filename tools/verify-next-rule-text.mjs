@@ -41,8 +41,11 @@ try {
     await page.locator('.setup-feature-label', { hasText: 'Powers' }).click();
     const note = page.locator('dialog[open] .panel-note').last();
     await note.waitFor();
-    const used = BUILT.map(id => ruleLine(powerText(id, { ...DEFAULT_RULES, ...POWERS_BALANCED })));
+    // New Game says capture, never take (setup-table.ts sentence): the line of the rules with the owner's words.
+    const owner = words => words.replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture');
+    const used = BUILT.map(id => owner(ruleLine(powerText(id, { ...DEFAULT_RULES, ...POWERS_BALANCED }))));
     assert.ok(used.includes(await note.innerText()), `the preview gives the rules of the game: ${await note.innerText()}`);
+    assert.doesNotMatch(await note.innerText(), /\btak(?:e|es|en)\b/, 'the preview says capture, not take');
     assert.equal(await page.locator('dialog[open]').getByText('Select a king to turn Powers on.').count(), 1, 'Powers stay off');
     await note.scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await shot(page, 'new-game-powers-off-390');
     await context.close();
