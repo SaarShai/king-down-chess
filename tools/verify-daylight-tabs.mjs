@@ -198,6 +198,8 @@ for (const channel of ['webkit', 'chromium']) {
       await setup.getByRole('heading', { name: 'Start a new game?' }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), soloSave);
       await page.evaluate(() => localStorage.removeItem('kingdown.save'));
+      // Sound is on by default, so the sound files load now; WebKit reports a load that a reload cuts as a page error.
+      await page.waitForLoadState('networkidle');
       await page.reload();
       await home(page).locator('.home-hero-new').click();
       await page.waitForSelector('.play-grid:not([inert])');
