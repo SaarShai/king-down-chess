@@ -41,7 +41,7 @@ const SCENES: Readonly<Record<TryPiece, SceneSpec>> = Object.freeze({
   // archerShots 'far2': two squares straight or forward-diagonal, through blockers; the shooter stays (to === from).
   archer: { type: A, name: 'Archer', fen: '6k1/5ppp/8/3q4/3P4/2PAP3/5PPP/6K1 w - - 0 12', move: 'Ad3*d5',
     prompt: 'Tap the Queen. Shoot over your pawn.',
-    cheer: 'Hit! Your Archer takes the Queen and stays home.' },
+    cheer: 'Hit! Your Archer captures the Queen, stays home.' },
   // beastChains: after a capture, the Beast can capture again in the same turn.
   beast: { type: S, name: 'Beast', fen: '6k1/r4ppp/1b6/2n5/3S4/8/5PPP/6K1 w - - 0 12', move: 'Sd4xc5xb6xa7',
     prompt: 'Bite the Knight, then bite again, and again.',

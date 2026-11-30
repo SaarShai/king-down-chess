@@ -42,7 +42,7 @@ import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_CHOICES, SIDE_KEY, squareAt, type SideChoice } from './sides';
-import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type Choices, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
@@ -162,6 +162,8 @@ for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) docum
 let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
 let arrangement: Arrangement | undefined, arrangementGame = '';
 let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = null;
+// The choices from before a try link: a try scene plays its own, and the next full game takes these back.
+let beforeTry: Choices | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 const writer = new SaveWriter(line => {
@@ -270,7 +272,7 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
-const accepted = () => ({ setup, level, sideChoice, options });
+const accepted = () => beforeTry ?? { setup, level, sideChoice, options };
 const gamesList = { expanded: false };
 const homePreviews = new Map<string, string>();
 const art: Art = {
@@ -650,7 +652,7 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
         void start(undefined, undefined, draft);
       },
       onInvite: draft => {
-        next = draft; ({ setup, level, sideChoice, options } = draft);
+        next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft);
         store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options));
         if (shell.route.place === 'play') home();
       },
@@ -750,8 +752,9 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
-  if (resumed) { ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
+  if (resumed) { if (!memory) beforeTry = null; ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
   else if (freshDraft) {
+    beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
     if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); }

@@ -89,7 +89,7 @@ describe('try scenes', () => {
   it('each prompt is one plain line of 10 words at most; each cheer is one phone line (48 characters)', () => {
     for (const piece of TRY_PIECES) {
       const { hint, cheer } = spotlightOf(piece);
-      for (const line of [hint, cheer]) expect(line).not.toMatch(/\n|fairy|casual|clever|club|free forever|rating|rank(ed)?\b|workshop/i);
+      for (const line of [hint, cheer]) expect(line).not.toMatch(/\n|fairy|casual|clever|club|free forever|rating|rank(ed)?\b|workshop|\btak(e|es|en|ing)\b/i);
       expect(words(hint), hint).toBeLessThanOrEqual(10);
       expect(cheer.length, cheer).toBeLessThanOrEqual(48);
     }
