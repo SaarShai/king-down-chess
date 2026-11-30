@@ -48,7 +48,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
   // Optional clips load only with motion; the offline board can use the plain figures.
   const publicFiles = files.filter(file => !/^assets\/(?:tap|slam)-[\w-]+\.webp$/.test(file)
-    && (graph.has(file) || (file === 'browser-support.js' || launchArt.test(file)) || isCharacterRuntimeStartup(file) || /^(?:audio\/armour\/[\w-]+\.wav|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/.test(file))).sort();
+    && (graph.has(file) || (file === 'browser-support.js' || launchArt.test(file)) || isCharacterRuntimeStartup(file) || /^(?:audio\/armour\/[\w-]+\.wav|audio\/foley\/[\w-]+\.mp3|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/.test(file))).sort();
   return { allowlist: ['./', 'index.html', 'next.html', ...publicFiles], precache: ['./', 'index.html', 'next.html', ...publicFiles] };
 }
 

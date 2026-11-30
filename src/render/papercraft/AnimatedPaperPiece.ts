@@ -9,14 +9,32 @@ import * as THREE from 'three';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
-import { TILE_SIZE, type PaperPieceHandle } from './types';
+import { springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
+import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
 const settle = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
   return false;
 };
 const smoother = (u: number): number => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
+const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** The card's lean spring at rest (the hit, the hop wobble, the wind-up). */
+export const DEFAULT_LEAN_SPRING = { hz: 4.2, zeta: 0.3 } as const;
+/**
+ * A unit-mass { stiffness, damping } spring (PaperCombat planCheckmateBow().spring) as the { hz, zeta } of a Spring:
+ * stiffness = w^2 and damping = 2 zeta w.
+ */
+export function leanSpringOf(spring: { stiffness: number; damping: number }): { hz: number; zeta: number } {
+  const w = Math.sqrt(Math.max(1e-6, spring.stiffness));
+  return { hz: w / (2 * Math.PI), zeta: Math.max(0, spring.damping) / (2 * w) };
+}
+/** The landing settle: the forward lean (rad) at strength 1, and the most strength it takes. */
+export const LANDING_SETTLE = { lean: 0.055, maxStrength: 2 } as const;
+/** The skid: the default tilt against the shove (rad), its most, and how long the card holds it (the shove slide, ms). */
+export const SKID_LEAN = { amount: 0.14, max: 0.3, durationMs: 300 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // constants: spike D / sprite bench values, scaled from its 4-unit square to TILE_SIZE
@@ -28,7 +46,7 @@ export const CARD_THICKNESS = 0.12 * S;
 export const CARD_LEAN = THREE.MathUtils.degToRad(22);
 /** The fold line sits in the near part of the square (toward the camera, +z). */
 export const FOOT_OFFSET_Z = 1.15 * S;
-export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v1';
+export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v2';
 export const DEFAULT_SPRITE_BUDGET = 48 * 1024 * 1024;
 const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.2, ALPHA_TEST = 0.42;
 /** The die-cut margin round the painted figure, as a fraction of the figure's height (~2 %). */
@@ -239,7 +257,12 @@ export const dieCutTexels = (bank: RuntimeBank): number => Math.max(2, DIE_CUT *
 // the sprite material: the kit's paper BRDF with a sprite pass in place of map_fragment
 // ---------------------------------------------------------------------------------------------------------------
 const displayColor = (hex: string): THREE.Color => new THREE.Color(hex).convertLinearToSRGB();
-const SPRITE_VERT = (s: string): string => s
+// uCell: the frame's sub-rect of its texture (u0, v0, du, dv); a sprite sheet's cell, or the whole frame (0, 0, 1, 1).
+// The card's own uv (vCardUv: the fibre, the foot shade) stays the card's.
+const CELL_VERT = (s: string): string => s
+  .replace('#include <common>', '#include <common>\nuniform vec4 uCell;')
+  .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = uCell.xy + vMapUv * uCell.zw;\n#endif');
+const SPRITE_VERT = (s: string): string => CELL_VERT(s)
   .replace('#include <common>', '#include <common>\nvarying vec2 vCardUv;')
   .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCardUv = uv;');
 const SPRITE_FRAG_PARS = /* glsl */ `
@@ -428,7 +451,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly geos = new Map<string, CardGeometry>();
 
   private readonly flap: FlapSpring;
-  private readonly lean = new Spring({ hz: 4.2, zeta: 0.3 });
+  private readonly lean = new Spring({ hz: DEFAULT_LEAN_SPRING.hz, zeta: DEFAULT_LEAN_SPRING.zeta });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
   private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
   private hingeOpen = 1;
@@ -445,11 +468,17 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private tweens: Tween[] = [];
   private bank: RuntimeBank | null = null;
   private frameUrl: string | null = null;
+  /** The shown frame: its url and, on a sprite sheet, its cell. */
+  private frameKey: string | null = null;
   private wanted: { bank: RuntimeBank; frame: RuntimeFrame } | null = null;
   private loading = 0;
   private loadingUrl: string | null = null;
   private readonly failedUrls = new Set<string>();
   private footW = 0;
+  private hiY = 0;
+  /** A death's squash about the foot, and the cut's two-half split (PaperDefeat). */
+  private readonly squash = new THREE.Vector2(1, 1);
+  private split: DefeatFrame['split'] = null;
   private twist = 0;
   private fold = 0;
   private tremble = false;
@@ -486,12 +515,16 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh);
     this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh);
     this.mCore = spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
+    // the cast shadow samples the same cell as the face
+    this.depth.onBeforeCompile = (shader) => { shader.uniforms.uCell = this.U.uCell; shader.vertexShader = CELL_VERT(shader.vertexShader); };
+    this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
 
     const cast = o.castShadow ?? !o.contactShadow;
     const T = CARD_THICKNESS;
@@ -552,6 +585,53 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
+   * The lean spring's feel (hz, damping ratio): PapercraftView sets a king's checkmate bow spring (leanSpringOf) before
+   * the fall and calls resetLeanSpring() when the piece syncs. Values are clamped to hz 0.3..30, zeta 0.05..3.
+   */
+  setLeanSpring(hz: number, zeta: number): void {
+    this.lean.hz = clampTo(Number.isFinite(hz) ? hz : DEFAULT_LEAN_SPRING.hz, 0.3, 30);
+    this.lean.zeta = clampTo(Number.isFinite(zeta) ? zeta : DEFAULT_LEAN_SPRING.zeta, 0.05, 3);
+  }
+  /** Back to DEFAULT_LEAN_SPRING. */
+  resetLeanSpring(): void { this.lean.hz = DEFAULT_LEAN_SPRING.hz; this.lean.zeta = DEFAULT_LEAN_SPRING.zeta; }
+  /** The lean spring's hz and zeta now (diagnostics, tests). */
+  get leanSpring(): { hz: number; zeta: number } { return { hz: this.lean.hz, zeta: this.lean.zeta }; }
+  /** The live lean (rad, + back) and side rock (rad) of the card. */
+  get leanAngle(): number { return this.lean.x; }
+  get rockAngle(): number { return this.rock.x; }
+
+  /**
+   * A heavy or leap landing: the card's weight carries it forward a little (LANDING_SETTLE.lean * strength rad at the
+   * first peak, strength clamped to 0..2), then the lean spring brings it back to its rest lean. Skipped under reduced
+   * motion.
+   */
+  triggerLandingSettle(strength = 1): void {
+    if (this.disposed || this.reducedMotion) return;
+    const k = clampTo(Number.isFinite(strength) ? strength : 1, 0, LANDING_SETTLE.maxStrength);
+    if (!(k > 0)) return;
+    // a forward lean is a negative lean (positive leans the card back); the stronger kick wins, kicks do not stack
+    this.lean.v = Math.min(this.lean.v, -springImpulse(LANDING_SETTLE.lean * k, this.lean.hz, this.lean.zeta));
+    this.wake();
+  }
+
+  /**
+   * A shoved card (the Ogre's victim) that slides along world (dirX, dirZ): its top tilts back against the push (amount
+   * rad, at most SKID_LEAN.max) for durationMs, the slide, then the springs settle it to rest. Skipped under reduced
+   * motion.
+   */
+  triggerSkidLean(dirX: number, dirZ: number, amount: number = SKID_LEAN.amount, durationMs: number = SKID_LEAN.durationMs): void {
+    if (this.disposed || this.reducedMotion) return;
+    const len = Math.hypot(dirX, dirZ);
+    if (!(len > 1e-6) || !Number.isFinite(len)) return;
+    const a = clampTo(Number.isFinite(amount) ? amount : SKID_LEAN.amount, 0, SKID_LEAN.max), dx = dirX / len, dz = dirZ / len;
+    this.cancelSkid();
+    // the feet drag, the top lags: toward the camera (+z) the top tips back (+lean); toward +x it rocks to -x (+rock)
+    this.lean.set(a * dz); this.rock.set(a * dx);
+    this.lean.v += 3 * a * dz; this.rock.v += 3 * a * dx;       // the jolt of the hit
+    this.tween(this.time, Math.max(0, durationMs) / 1000, () => {}, () => { this.lean.set(0); this.rock.set(0); }, 'skid');
+  }
+
+  /**
    * Capture B: hit flash, the card falls flat on its hinge with one bounce (onLand), the top half folds over the face so
    * the kraft back shows, and the folded card slides off the board toward (dirX, dirZ). About 1.3 s; nothing lingers.
    * Reduced motion: a plain fade, no fall, fold or flash. Resolves when the card is hidden.
@@ -582,6 +662,95 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
             () => { this.hide(); done(); });
         };
       });
+    });
+  }
+
+  /**
+   * A capture death from the painted board (PaperDefeat.defeatFrame: crush, impale, thrown, bite or cut), from the
+   * contact: a hit flash, then the painted curve frame by frame until the card is gone (lifeMs, the view scales it for
+   * the pace). (dirX, dirZ): from the captor to this card. Reduced motion: a plain fade. Resolves when the card is hidden.
+   */
+  triggerDefeat(mode: DefeatMode, dirX: number, dirZ: number, lifeMs: number = DEFEAT_LIFE_MS[mode]): Promise<void> {
+    this.cancelShudder(); this.cancelSkid();
+    return this.promise((done) => {
+      const t = this.time;
+      this.transparent();
+      if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      // the curve keeps its painted shape; lifeMs only stretches it (the pace)
+      const life = DEFEAT_LIFE_MS[mode];
+      this.tween(t, Math.max(1, lifeMs) / 1000, (u) => this.pose(defeatFrame(mode, u * life, life, dirX, dirZ)), () => { this.hide(); done(); }, 'defeat');
+    });
+  }
+
+  /**
+   * The Paladin leaves with its target: it falls back on the King's curve and fades as the dust clears
+   * (PaperDefeat.selfRemovalFrame). Reduced motion: a plain fade. Resolves when the card is hidden.
+   */
+  triggerSelfRemoval(lifeMs: number = SELF_REMOVAL_MS): Promise<void> {
+    this.cancelShudder(); this.cancelSkid();
+    return this.promise((done) => {
+      const t = this.time;
+      this.transparent();
+      if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      const ms = Math.max(1, lifeMs);
+      this.tween(t, ms / 1000, (u) => {
+        const f = selfRemovalFrame(u * SELF_REMOVAL_MS, SELF_REMOVAL_MS);
+        this.holdSpring(this.lean, f.lean); this.setOpacity(f.opacity);
+      }, () => { this.hide(); done(); }, 'defeat');
+    });
+  }
+
+  /**
+   * A painted collapse (MomentSheets: collapse/<piece>/<army>): from the contact, a hit flash, then the hand-painted frames
+   * over playMs on the upright card (no lean, no squash: the painting falls), a hold on the last pose, and a fade.
+   * onFloor runs as the figure meets the floor (COLLAPSE_FLOOR of the play), onDown when it is down (the last frame), each
+   * in the card's own tick. Reduced motion: the last pose at once, then a plain fade.
+   * Resolves when the card is hidden.
+   */
+  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown }: { playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
+    this.cancelShudder(); this.cancelSkid(); this.endFall();
+    return this.promise((done) => {
+      const t = this.time;
+      this.transparent();
+      this.holdSpring(this.lean, 0); this.holdSpring(this.rock, 0); this.off.set(0, 0, 0); this.squash.set(1, 1); this.split = null; this.place();
+      const fade = (from: number) => this.tween(from, Math.max(1, fadeMs) / 1000, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }, 'defeat');
+      if (this.reducedMotion) { this.play(stillOf(bank, true)); onDown?.(); fade(t); return; }
+      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      const play = Math.max(1, playMs) / 1000;
+      this.play(bank, { durationMs: play * 1000 });
+      if (onFloor) this.tween(t + play * COLLAPSE_FLOOR, 0, () => {}, onFloor, 'defeat');
+      this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
+      fade(t + play + Math.max(0, holdMs) / 1000);
+    });
+  }
+
+  /**
+   * A mated King's painted bow (MomentSheets: bow/<design>/<army>): the hand-painted frames over playMs on the upright
+   * card; at(u) runs each frame (u 0 to 1: the view's beats). It ends held on the last frame, the kneeling bow; the
+   * card stays so until a sync plays another bank. Reduced motion: the last frame at once. Resolves at the end.
+   */
+  playBow(bank: RuntimeBank, playMs: number = bank.durationMs, at?: (u: number) => void): Promise<void> {
+    this.cancelShudder(); this.cancelSkid(); this.endFall();
+    this.setLean(0, 0); this.holdSpring(this.lean, 0); this.holdSpring(this.rock, 0);
+    if (this.reducedMotion || !(playMs > 0)) { this.play(stillOf(bank, true)); at?.(1); this.place(); this.requestRender(); return Promise.resolve(); }
+    return this.promise((done) => {
+      this.play(bank, { durationMs: playMs });
+      this.tween(this.time, playMs / 1000, (u) => at?.(u), () => { this.play(stillOf(bank, true)); done(); }, 'fall');
+    });
+  }
+
+  /**
+   * Drive the card's fall on a curve, not on its spring (the mated King: PaperDefeat.kingFallAt): over durMs, lean
+   * reaches leanAt(u) and the rock rollAt(u), u from 0 to 1; at(u) runs each frame (the view's beats). It ends held at
+   * the last values. Reduced motion: the end at once.
+   */
+  driveFall(durMs: number, leanAt: (u: number) => number, rollAt: (u: number) => number, at?: (u: number) => void): Promise<void> {
+    this.cancelShudder(); this.cancelSkid();
+    return this.promise((done) => {
+      const step = (u: number) => { this.holdSpring(this.lean, leanAt(u)); this.holdSpring(this.rock, rollAt(u)); at?.(u); };
+      if (this.reducedMotion || !(durMs > 0)) { step(1); this.place(); this.requestRender(); done(); return; }
+      this.tween(this.time, durMs / 1000, step, done, 'fall');
     });
   }
 
@@ -653,6 +822,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (on) {
       this.tremble = false;
       this.cancelShudder();
+      this.cancelSkid();
+      this.endFall();
       for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
@@ -709,6 +880,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   // ----- diagnostics (tests, perf HUD) -----------------------------------------------------------------------------
   get currentFrameUrl(): string | null { return this.frameUrl; }
+  /** The sheet cell shown (a painted moment), or -1 for a whole frame. */
+  get currentCell(): number { const i = this.frameKey?.lastIndexOf('#') ?? -1; return this.frameKey && i >= 0 && this.frameKey !== this.frameUrl ? Number(this.frameKey.slice(i + 1)) : -1; }
   get currentBank(): RuntimeBank | null { return this.bank; }
   get hingeP(): number { return this.flap.p; }
   get foldAmount(): number { return this.fold; }
@@ -726,6 +899,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     });
   }
   private tween(t0: number, dur: number, fn: (u: number) => void, end?: () => void, tag?: string): void { this.tweens.push({ t0, dur, fn, end, tag }); this.wake(); }
+  /** Drop a skid in progress: its tilt goes back to 0. */
+  private cancelSkid(): void {
+    if (!this.tweens.some(w => w.tag === 'skid')) return;
+    this.tweens = this.tweens.filter(w => w.tag !== 'skid');
+    this.lean.set(0); this.rock.set(0);
+  }
   private cancelShudder(): void {
     if (!this.tweens.some(w => w.tag === 'shudder')) return;
     this.tweens = this.tweens.filter(w => w.tag !== 'shudder');
@@ -769,7 +948,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (w.bank !== this.bank && w.bank.canvasSize.join() === this.bank?.canvasSize.join() && w.bank.pivot.join() === this.bank?.pivot.join() && bankScale(w.bank) === bankScale(this.bank!)) {
       this.bank = w.bank;                                       // same framing (a still of a bank): keep the geometry
     }
-    if (url === this.frameUrl || this.failedUrls.has(url)) { this.wanted = null; return false; }
+    const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
+    if (fkey === this.frameKey || this.failedUrls.has(url)) { this.wanted = null; return false; }
     const e = this.cache.get(url);
     if (!e) {
       if (this.loadingUrl === url) return false;
@@ -784,9 +964,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (w.bank !== this.bank) this.applyBank(w.bank);
     this.cache.pin(url);
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
-    this.frameUrl = url;
+    this.frameUrl = url; this.frameKey = fkey;
     this.mFront.map = this.mBack.map = this.mCore.map = this.depth.map = e.texture;
     (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
+    (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv((w.bank as MomentBank).sheet, cell, e.width, e.height));
     this.wanted = null;
     return true;
   }
@@ -802,7 +983,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     }
     this.cardMesh.geometry = g.full;
     const [cw, ch] = bank.canvasSize, k = bankUnits(bank, this.upb);
-    this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
+    this.hiY = this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
     this.nrm.repeat.set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     const ppu = 1 / k;
     (this.U.uEdge.value as THREE.Vector2).set(Math.max(1.2, RIM * 0.42 * ppu), Math.max(1.5, RIM * ppu));
@@ -821,12 +1002,33 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const a = this.rock.x, cx = a > 0 ? -this.footW : this.footW;       // rock about the foot on the side it leans to
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
-    const f = smoother(this.fold);
+    const f = smoother(this.fold), cut = this.split;
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
+    this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
+    this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;
+    this.card.scale.set(this.squash.x, this.squash.y, 1);
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
     this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);
   }
+
+  /** A driven fall in progress ends at its last frame (still motion, a skip): it lies where the curve ends. */
+  private endFall(): void {
+    const falls = this.tweens.filter(w => w.tag === 'fall');
+    if (!falls.length) return;
+    this.tweens = this.tweens.filter(w => w.tag !== 'fall');
+    for (const w of falls) { w.fn(1); w.end?.(); }
+  }
+  /** Pin a spring at a value (a curve drives it, not the spring). */
+  private holdSpring(s: Spring, x: number): void { s.x = s.target = x; s.v = 0; }
+  /** One frame of a death: the springs pinned, the offset, the squash, the split and the fade. */
+  private pose(f: DefeatFrame): void {
+    this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, f.rock);
+    this.off.set(f.x, f.y, f.z); this.squash.set(f.sx, f.sy); this.split = f.split;
+    this.setOpacity(f.opacity); this.place();
+  }
+  /** The materials blend (a fade). */
+  private transparent(): void { for (const m of [this.mFront, this.mBack, this.mCore]) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } } }
 
   private setOpacity(a: number): void {
     for (const m of [this.mFront, this.mBack, this.mCore]) m.opacity = a;

@@ -10,10 +10,15 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   extrudedLayerStack: () => new THREE.Group(), hinge: () => ({}), makeCard: () => new THREE.Group(), prismFold: () => new THREE.Group(),
 }));
 
-const { actionVfxList, actionVfxOf, armyOf, attackBankOf, characterOf, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { actionVfxList, actionVfxOf, actorOf, armyOf, attackBankOf, captureContact, characterOf, contactLeadMs, landingOf, nextBeastChain, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, playsElementCue, sceneHitSound, sceneOwnsLaunch, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
+const { DEFAULT_PAPER_TIMELINES, resolvePaperTimeline } = await import('./vfx/PaperVfx');
+const { PIECE_CHOREOGRAPHY, beastComboChoreography } = await import('./PaperCombat');
+const { fixtures } = await import('../../../docs/specs/effects-animation/preview/signals/fixtures');
 const { FACINGS, restBankOf, reverseRoute, thinTurn, turnRoute } = await import('../painted/character-runtime.mjs');
 const { A, B, K, N, P, colorOf } = await import('../../rules/engine');
 const { GameRules } = await import('../../game-rules');
+const { boardSounds } = await import('../sounds');
+const { snd } = await import('../sfx');
 
 const bank = (kind: string, facing: string, extra: Partial<RuntimeBank> = {}): RuntimeBank => ({
   id: `${kind}-${facing}`, character: 'knight', army: 'white', kind, from: 'SE', to: facing, facing, durationMs: 400,
@@ -102,6 +107,105 @@ describe('papercraft view helpers', () => {
     expect(banks.some(b => b.kind === 'attack')).toBe(true);
     // a small cap keeps only turn banks: the turn plays first
     expect(selectionBanks(all, 'rook', 27, targets, captures, false, 3).every(b => b.kind === 'turn')).toBe(true);
+  });
+});
+
+describe('papercraft juice helpers', () => {
+  const registry = new Map(DEFAULT_PAPER_TIMELINES.map(spec => [spec.id, spec]));
+  const lead = (id: string) => contactLeadMs(id, resolvePaperTimeline(id, registry));
+
+  it('takes the contact lead from the timeline clock: every Beast tier gets the full 550 ms lunge lead', () => {
+    expect([0, 1, 2, 5].map(i => lead(beastComboChoreography(i).vfx))).toEqual([550, 550, 550, 550]);
+    expect(lead('paper-lunge')).toBe(550);
+    // every piece strike keeps the lead of the old table (the shot 650, a skin 550)
+    for (const c of Object.values(PIECE_CHOREOGRAPHY)) expect([c.strikeVfx, lead(c.strikeVfx)]).toEqual([c.strikeVfx, contactLeadMs(c.strikeVfx)]);
+    // a burst has an impact beat, not a contact: 260
+    expect(lead('paper-burst')).toBe(260);
+    // no timeline: the old table
+    expect([contactLeadMs('paper-shot'), contactLeadMs('beast-maul-2'), contactLeadMs('rook-ram')]).toEqual([650, 260, 550]);
+  });
+
+  it('climbs the Beast tiers over a bot chain (one move) and over a human chain (one move for each bite)', () => {
+    const { before, move } = fixtures.beast, beast = before.board[move!.from];
+    const bot = nextBeastChain(null, before, move!);
+    expect([bot.combo, bot.chain]).toEqual([0, { value: beast, at: move!.to, ply: before.ply, bites: 4 }]);
+    // the human bites: each from the square of the bite before, on the turn's ply (the first) or one after it
+    const at = (square: number, from: number, ply: number) => { const p = structuredClone(before); p.board[square] = beast; p.board[from] = 0; p.ply = ply; return p; };
+    const one = nextBeastChain(null, before, { from: 27, to: 26, captures: [26] });
+    const two = nextBeastChain(one.chain, at(26, 27, before.ply + 1), { from: 26, to: 35, captures: [35] });
+    const three = nextBeastChain(two.chain, at(35, 26, before.ply + 1), { from: 35, to: 36, captures: [36] });
+    expect([one.combo, two.combo, three.combo]).toEqual([0, 1, 2]);
+    // the next turn of the same Beast starts again; so does a bite from another square, or another piece's move
+    expect(nextBeastChain(three.chain, at(36, 35, before.ply + 2), { from: 36, to: 45, captures: [45] }).combo).toBe(0);
+    expect(nextBeastChain(three.chain, at(35, 26, before.ply + 1), { from: 35, to: 36, captures: [36] }).combo).toBe(0);
+    expect(nextBeastChain(three.chain, fixtures.rook.before, fixtures.rook.move!).chain).toBeNull();
+  });
+
+  it('lands heavy and leaping pieces with a thump, and a Sky Lift or a Vault too', () => {
+    expect(['ogre', 'paladin', 'rook', 'queen', 'king', 'knight', 'beast'].map(p => landingOf(p as never).thump)).toEqual(Array(7).fill(true));
+    expect([landingOf('pawn'), landingOf('guard'), landingOf('maester'), landingOf('maester', 'SkyLift'), landingOf('pawn', 'vault')])
+      .toEqual([{ dust: false, thump: false }, { dust: true, thump: false }, { dust: false, thump: false }, { dust: true, thump: true }, { dust: true, thump: true }]);
+  });
+
+  it('gives each capture victim exactly one hit sound: the impact, the Beast bite or the arrow hit', () => {
+    const capture = vi.spyOn(snd, 'capture').mockImplementation(() => {}), chain = vi.spyOn(snd, 'chain').mockImplementation(() => {});
+    try {
+      /** The victims of one move through captureContact, with the play screen's hook (main.ts: no impact when the scene sounds). */
+      const run = (f: { rules: InstanceType<typeof GameRules>; before: never; move: never }, piece: string, ranged: boolean, screen = true) => {
+        const heard: string[] = [];
+        const hook = screen ? (_sq: number, _animated: boolean, sceneSound = false) => { if (!sceneSound) heard.push('impact'); return true; } : undefined;
+        const cues = { beastChain: (combo: number) => heard.push(`bite${combo}`) };
+        const sound = boardSounds().move(f.before, f.move, f.rules, true, () => true, true);
+        const victims = (f.move as { captures: number[] }).captures;
+        victims.forEach((square, i) => captureContact({ piece: piece as never, ranged, combo: i, square, animated: true, hook, cues, sound }));
+        if (ranged && sceneHitSound(piece as never, ranged) === 'arrow') heard.push('arrow');   // the strike's archerHit at the contact beat
+        heard.push(...Array(capture.mock.calls.length + chain.mock.calls.length).fill('board'));
+        capture.mockClear(); chain.mockClear();
+        return heard;
+      };
+      const plain = new GameRules(), rookPos = plain.fromFen('7k/8/8/3p4/3R4/8/8/K7 w - - 0 1');
+      const rookTake = { rules: plain, before: rookPos as never, move: plain.legalMoves(rookPos).find(m => m.captures.length)! as never };
+      const beast = fixtures.beast as never as { rules: InstanceType<typeof GameRules>; before: never; move: never };
+      const bite = { ...beast, move: { from: 27, to: 26, captures: [26] } as never };
+      // a standard capture: the screen's impact only; with no screen, the board's own capture sound
+      expect(run(rookTake, 'rook', false)).toEqual(['impact']);
+      expect(run(rookTake, 'rook', false, false)).toEqual(['board']);
+      // the bot's 4-victim Beast chain (one move): one rising bite for each victim, no impact and no capture sound
+      expect(run(beast, 'beast', false)).toEqual(['bite0', 'bite1', 'bite2', 'bite3']);
+      expect(run(beast, 'beast', false, false)).toEqual(['bite0', 'bite1', 'bite2', 'bite3']);
+      // the person's single bite
+      expect(run(bite, 'beast', false)).toEqual(['bite0']);
+      // the archer's shot: the arrow hit only
+      expect(run(fixtures.archer as never, 'archer', true)).toEqual(['arrow']);
+      // the Paladin's and the Ogre's captures: the impact (the Paladin's sacrifice cue is its own beat, after)
+      expect([run(rookTake, 'paladin', false), run(rookTake, 'ogre', false)]).toEqual([['impact'], ['impact']]);
+    } finally { capture.mockRestore(); chain.mockRestore(); }
+  });
+
+  it('plays the King element cue for a spent power (Freeze, Flight, Rage), never for a card follow-up or a Mirror copy', () => {
+    const freeze = fixtures.freeze.move!;
+    expect(playsElementCue(freeze, 'card-freeze', null)).toBe(true);
+    expect(playsElementCue({ from: 11, to: 17, captures: [], power: 'flight' }, 'card-flight', null)).toBe(true);
+    expect(playsElementCue({ from: 12, to: 12, captures: [], power: 'rage' }, 'king-flame', null)).toBe(true);
+    // the second move of Haste replays the card's timeline but spends no power
+    expect(playsElementCue({ from: 0, to: 8, captures: [] }, 'card-haste', null)).toBe(false);
+    expect(playsElementCue({ ...freeze, via: 'mirrorb' }, 'card-freeze', 'card-mirrorb')).toBe(false);
+    expect(playsElementCue(freeze, null, null)).toBe(false);
+    // Freeze marks an enemy piece: the element is the side to move (the Frost King's), not the target's
+    const { before } = fixtures.freeze;
+    expect(colorOf(before.board[freeze.from])).not.toBe(before.turn);
+    expect(actorOf(before, freeze)).toBe(before.turn);
+    // a Curse moves an enemy piece to another square: the side to move still acts
+    const curse = { from: freeze.from, to: freeze.from === 0 ? 1 : freeze.from - 1, captures: [] as number[], power: 'curse' as const };
+    expect(actorOf(before, curse)).toBe(before.turn);
+    expect(actorOf(fixtures.rook.before, fixtures.rook.move!)).toBe(colorOf(fixtures.rook.before.board[fixtures.rook.move!.from]));
+  });
+
+  it('plays the launch beat in the scene for the archer shot and the swap only', () => {
+    expect(sceneOwnsLaunch(fixtures.archer.before, fixtures.archer.move!)).toBe(true);
+    expect(sceneOwnsLaunch(fixtures.swap.before, fixtures.swap.move!)).toBe(true);
+    expect(sceneOwnsLaunch(fixtures.beast.before, fixtures.beast.move!)).toBe(false);
+    expect(sceneOwnsLaunch(fixtures.rook.before, fixtures.rook.move!)).toBe(false);
   });
 });
 

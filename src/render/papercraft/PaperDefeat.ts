@@ -1,0 +1,128 @@
+// How a papercraft card dies, from the painted board's own curves (one source of truth, no new tuning):
+// - a captured piece: crush, run through, thrown, bitten or cut, by its captor (fx-melee.mjs crushPose, impalePose,
+//   thrownPose, bitePose and drawCut's split), sampled on a unit pose and read back as card lean, rock, offset, squash,
+//   split and opacity;
+// - the Paladin that leaves with its target: it falls back and fades (fx-fallen.mjs selfRemovalAt);
+// - the mated King: he rocks back, falls faster and faster, slams, rebounds and rests flat (fx-fallen.mjs fallFraction).
+//   His dust veil is whole round SWAP, where his card's art becomes his painted lying figure (FALLEN_FILES).
+// Pure: no three, no DOM. AnimatedPaperPiece plays the frames; PapercraftView picks the mode and the beats.
+// Times are ms since the contact (a capture) or since the fall starts (a King); the view scales them for the pace.
+import { bitePose, crushPose, impalePose, thrownPose, type MeleePose } from '../painted/fx-melee.mjs';
+import { DEMISE, FALL, FALLEN_FILES, IMPACT, SWAP, fallFraction, selfRemovalAt, veilAt } from '../painted/fx-fallen.mjs';
+import type { PieceName } from './PaperCombat';
+import { TILE_SIZE } from './types';
+
+export type DefeatMode = 'crush' | 'impale' | 'thrown' | 'bite' | 'cut';
+export const DEFEAT_MODES: readonly DefeatMode[] = ['crush', 'impale', 'thrown', 'bite', 'cut'];
+
+/** The death each captor deals: a hammer or a ram crushes, a spear, lance or arrow runs through, the Ogre throws, the
+ *  Beast bites, a blade or a spell cuts in two. */
+export const DEFEAT_OF: Readonly<Record<PieceName, DefeatMode>> = {
+  paladin: 'crush', rook: 'crush', guard: 'crush',
+  pawn: 'impale', knight: 'impale', archer: 'impale',
+  ogre: 'thrown',
+  beast: 'bite',
+  queen: 'cut', bishop: 'cut', king: 'cut', maester: 'cut',
+};
+export const defeatModeOf = (captor: PieceName): DefeatMode => DEFEAT_OF[captor] ?? 'impale';
+
+/** How long each death runs from the contact (ms, normal pace): the painted board's afterglow lengths. */
+export const DEFEAT_LIFE_MS: Readonly<Record<DefeatMode, number>> = { crush: 640, impale: 620, thrown: 600, bite: 560, cut: 600 };
+
+/** World units per painted board px (AnimatedPaperPiece.UNITS_PER_BOARD_PX; kept here so this module stays pure). */
+export const DEFEAT_UNITS = (4.3 * (TILE_SIZE / 4)) / 120;
+
+/** A card's state on one frame of a death. */
+export interface DefeatFrame {
+  /** Lean (rad, + tips the top away from the camera) and rock (rad, + tips the top to -x), from the upright card. */
+  lean: number; rock: number;
+  /** The foot's offset (world units): x, up, z (+ toward the camera). */
+  x: number; y: number; z: number;
+  /** Squash about the foot. */
+  sx: number; sy: number;
+  /** Cut: the upper half slides (x, y world units) and tilts (rad); the lower half settles (tilt, rad). */
+  split: { x: number; y: number; tilt: number; lowTilt: number } | null;
+  opacity: number;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const easeOut = (t: number) => { t = clamp(t, 0, 1); return 1 - (1 - t) * (1 - t); };
+const unitPose = (): MeleePose => ({ foot: { x: 0, y: 0 }, rotation: 0, facing: 1 });
+/** The painted fall's largest turn (impalePose: 1.42 rad from upright is a figure on the floor). */
+const FLOOR_TURN = 1.42;
+/** From upright to flat, back (away from the camera) and forward, for a card that stands at CARD_LEAN (22°). */
+const CARD_LEAN = (22 * Math.PI) / 180;
+export const FLAT_BACK = Math.PI / 2 - CARD_LEAN - 0.02, FLAT_FORWARD = Math.PI / 2 + CARD_LEAN - 0.02;
+
+/**
+ * A fall of `turn` rad (0 upright, FLOOR_TURN on the floor) away from the captor along world (dx, dz): the hinge takes
+ * the part along z (a card falls back or forward on its fold), the rock takes the part along x.
+ */
+function fallAway(turn: number, dx: number, dz: number): { lean: number; rock: number } {
+  const f = clamp(Math.abs(turn) / FLOOR_TURN, 0, 1.1), len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+  return { lean: uz > 0 ? -f * FLAT_FORWARD * uz : -f * FLAT_BACK * uz, rock: -Math.sign(ux) * f * FLOOR_TURN * Math.abs(ux) };
+}
+
+/**
+ * One frame of a capture death. since: ms from the contact; life: ms until the card must be gone; (dx, dz): the world
+ * direction from the captor to the victim. The painted curves run on a unit pose in board px (x right, y down the
+ * screen, which is +z on the board) and come back in world units.
+ */
+export function defeatFrame(mode: DefeatMode, since: number, life: number, dx: number, dz: number): DefeatFrame {
+  const len = Math.hypot(dx, dz), ux = len > 1e-6 ? dx / len : 0, uz = len > 1e-6 ? dz / len : 1, dir = { x: ux, y: uz };
+  const U = DEFEAT_UNITS, base: DefeatFrame = { lean: 0, rock: 0, x: 0, y: 0, z: 0, sx: 1, sy: 1, split: null, opacity: 1 };
+  const t = Math.max(0, since);
+  if (mode === 'cut') {
+    // drawCut: the two halves part along the slash, the upper one slides down it and tips, the lower one settles.
+    // The slash runs down and forward (slashLine: 0.62 across for 1 down); the upper half leaves across it by the gap.
+    const side = ux >= 0 ? 1 : -1, fall = clamp((t - 30) / (life * 0.75), 0, 1), slide = fall * fall, gap = 2 + 5 * easeOut(t / 90);
+    const across = 0.62 / Math.hypot(0.62, 1), down = 1 / Math.hypot(0.62, 1);
+    return { ...base, split: { x: side * (across * 36 * slide + down * gap) * U, y: (across * gap - down * 36 * slide) * U, tilt: -0.42 * slide * side, lowTilt: 0.1 * slide * side },
+      opacity: 1 - clamp((t - life * 0.55) / (life * 0.44), 0, 1) };
+  }
+  let d;
+  if (mode === 'crush') d = crushPose(unitPose(), t, life, dir);
+  else if (mode === 'impale') d = impalePose(unitPose(), t, life, dir);
+  else if (mode === 'thrown') d = thrownPose(unitPose(), t, life, dir);
+  else d = bitePose(unitPose(), t, life, { x: -ux * 40, y: -uz * 40 }, { x: 0, y: 0 });   // the jaws: 40 px back toward the Beast
+  const p = d.pose, ground = p.ground ?? p.foot;
+  const out: DefeatFrame = { ...base, x: ground.x * U, z: ground.y * U, y: Math.max(0, ground.y - p.foot.y) * U, sx: p.sx ?? 1, sy: p.sy ?? 1, opacity: clamp(d.opacity, 0, 1) };
+  if (mode === 'impale') Object.assign(out, fallAway(p.rotation, ux, uz));
+  else if (mode === 'bite') { out.x = p.foot.x * U; out.z = p.foot.y * U; out.y = 0; out.rock = -p.rotation; }   // the wag stays upright
+  else out.rock = -p.rotation;                                                       // the crush's lurch, the throw's tumble
+  return out;
+}
+
+/** The Paladin's exit over life ms: it falls back on the King's curve, then fades as the dust clears. */
+export const SELF_REMOVAL_MS = DEMISE;
+export function selfRemovalFrame(since: number, life = SELF_REMOVAL_MS): { lean: number; opacity: number } {
+  const s = selfRemovalAt(Math.max(0, since), 0, life);
+  return { lean: FLAT_BACK * fallFraction(s.fall), opacity: clamp(s.opacity, 0, 1) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the mated King
+// ---------------------------------------------------------------------------------------------------------------
+export type KingDesign = keyof typeof FALLEN_FILES;
+export const FALLEN_DESIGNS = Object.keys(FALLEN_FILES) as KingDesign[];
+/** His painted lying figure (two 360×240 cells: the Light army above, the Dark below; head left, feet at 340, 120). */
+export const fallenArtOf = (design: string): string | null => (FALLEN_FILES as Record<string, string>)[design.toLowerCase()] ?? null;
+export const FALLEN_CELL = { w: 360, h: 240 } as const;
+
+/** The fall's beats (ms from its start, normal pace). The Mud King is heavy clay: his fall runs 15 % slower. */
+export interface KingFallPlan { stretch: number; impactMs: number; swapMs: number; restMs: number; demiseMs: number }
+export function kingFallPlan(design: string): KingFallPlan {
+  const k = design.toLowerCase() === 'mud' ? 1.15 : 1;
+  return { stretch: k, impactMs: Math.round(IMPACT * k), swapMs: Math.round(SWAP * k), restMs: Math.round(FALL * k), demiseMs: Math.round(DEMISE * k) };
+}
+/** How far over he is (0 upright, 1 flat; a little below 0 as he rocks back) and how thick his dust veil is, at ms. */
+export function kingFallAt(plan: KingFallPlan, ms: number): { fall: number; veil: number; swapped: boolean; landed: boolean } {
+  const m = ms / plan.stretch;
+  return { fall: fallFraction(m), veil: veilAt(m, 0.5, 0.5), swapped: m >= SWAP, landed: m >= IMPACT };
+}
+
+/** The King's own flourish as he dies (a PaperVfx track set on the land beat), by design. */
+export const KING_FLOURISH: Readonly<Record<KingDesign, string>> = {
+  spirit: 'his glow leaves the body and rises', shadow: 'dark motes drift up', frost: 'ice shards scatter',
+  flame: 'embers rise from the scorch', mud: 'clods and leaves fall and the dust settles', stratus: 'his cloud rolls out along the floor',
+};

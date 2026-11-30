@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyDeckle, initPaperSkin } from './paper-skin';
+import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../render/audio-context';
 
 function mockRoot(opts: { canvas2d?: boolean; toBlobNull?: boolean } = {}) {
   const dataset: Record<string, string> = {};
@@ -234,6 +235,40 @@ describe('paper-skin activation & lifecycle', () => {
 
     skin.dispose();
     expect(closeCtx).toHaveBeenCalledOnce();
+  });
+
+  it('uses the shared page audio context and keeps it open on dispose', async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const closeCtx = vi.fn(() => Promise.resolve()), disconnect = vi.fn();
+    const node = () => ({ connect: () => {}, disconnect });
+    class SharedContext {
+      sampleRate = 44100; currentTime = 1; state = 'running'; destination = {};
+      createGain() { return { ...node(), gain: { value: 1, setTargetAtTime() {} } }; }
+      createConvolver() { return { ...node(), normalize: false, buffer: null }; }
+      createWaveShaper() { return { ...node(), curve: null }; }
+      createBuffer(_channels: number, length: number) { const ch = new Float32Array(length); return { duration: length / 44100, getChannelData: () => ch }; }
+      createBufferSource() { return { ...node(), buffer: null, start() {} }; }
+      createStereoPanner() { return { ...node(), pan: { value: 0 } }; }
+      resume() { return Promise.resolve(); }
+      close() { return closeCtx(); }
+    }
+    resetSharedAudioContextForTest();
+    vi.stubGlobal('AudioContext', SharedContext);
+    vi.stubGlobal('window', {
+      AudioContext: SharedContext,
+      addEventListener: (ev: string, fn: () => void) => { if (!listeners.has(ev)) listeners.set(ev, new Set()); listeners.get(ev)!.add(fn); },
+      removeEventListener: (ev: string, fn: () => void) => { listeners.get(ev)?.delete(fn); },
+    });
+    try {
+      const shared = getSharedAudioContext();
+      const skin = initPaperSkin({ enabled: true, sound: true, reducedMotion: false, root: mockRoot().root });
+      for (const fn of [...(listeners.get('pointerdown') ?? [])]) fn();
+      await vi.waitFor(() => expect(listeners.get('pointerdown')?.size ?? 0).toBe(0));
+      skin.dispose();
+      expect(closeCtx).not.toHaveBeenCalled();
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(getSharedAudioContext()).toBe(shared);
+    } finally { resetSharedAudioContextForTest(); }
   });
 });
 

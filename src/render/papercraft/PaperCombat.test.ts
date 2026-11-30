@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { A, B, G, K, L, M, N, O, P, Q, R, S, T, type Move, type PieceType, type Position } from '../../rules/engine';
 import { DEFAULT_PAPER_TIMELINES } from './vfx/PaperVfx';
 import {
-  CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
+  CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, beastComboChoreography, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
   resolveStrikeVfx, type BeatName, type BeatStep, type MoveBeatSheet, type PieceName,
 } from './PaperCombat';
 
@@ -41,7 +41,7 @@ describe('PIECE_CHOREOGRAPHY', () => {
     '%s leaps %s tiles high', (piece, hop) => expect(PIECE_CHOREOGRAPHY[piece].hopRatio).toBe(hop));
 
   it.each([
-    ['archer', 'paper-shot'], ['beast', 'paper-lunge'], ['ogre', 'ogre-slam'], ['paladin', 'paladin-lance'], ['queen', 'queen-sweep'], ['knight', 'knight-impact'],
+    ['archer', 'paper-shot'], ['beast', 'beast-maul'], ['ogre', 'ogre-slam'], ['paladin', 'paladin-lance'], ['queen', 'queen-sweep'], ['knight', 'knight-impact'],
     ['rook', 'rook-ram'], ['bishop', 'bishop-arc'], ['guard', 'guard-bash'], ['maester', 'maester-chime'], ['king', 'king-strike'], ['pawn', 'paper-lunge'],
   ] as [PieceName, string][])('%s strikes with %s', (piece, vfx) => expect(PIECE_CHOREOGRAPHY[piece].strikeVfx).toBe(vfx));
 
@@ -66,9 +66,48 @@ describe('PIECE_CHOREOGRAPHY', () => {
     expect(PIECE_NAMES.filter(p => PIECE_CHOREOGRAPHY[p].ranged)).toEqual(['archer']);
   });
 
+  it.each([['pawn', 0, 0.15], ['knight', 45, 0.35], ['archer', 45, 0.25], ['beast', 55, 0.55], ['ogre', 75, 0.85], ['paladin', 65, 0.65], ['king', 85, 0.9]] as [PieceName, number, number][])(
+    '%s holds the hit %s ms and thumps the camera %s', (piece, ms, thump) => {
+      expect(PIECE_CHOREOGRAPHY[piece].hitStopMs).toBe(ms);
+      expect(PIECE_CHOREOGRAPHY[piece].cameraThump).toBe(thump);
+    });
+
+  it('keeps every hit-stop in the 0-100 ms window and every thump in 0..1.5; the king hits hardest, the pawn least', () => {
+    for (const p of PIECE_NAMES) {
+      const c = PIECE_CHOREOGRAPHY[p];
+      expect(c.hitStopMs).toBeGreaterThanOrEqual(0); expect(c.hitStopMs).toBeLessThanOrEqual(100);
+      expect(c.cameraThump).toBeGreaterThan(0); expect(c.cameraThump).toBeLessThanOrEqual(1.5);
+      expect(c.hitStopMs).toBeLessThanOrEqual(PIECE_CHOREOGRAPHY.king.hitStopMs);
+      expect(c.cameraThump).toBeLessThanOrEqual(PIECE_CHOREOGRAPHY.king.cameraThump);
+      expect(c.cameraThump).toBeGreaterThanOrEqual(PIECE_CHOREOGRAPHY.pawn.cameraThump);
+    }
+    // the heavy shove outweighs every other piece but the king
+    expect(PIECE_NAMES.filter(p => PIECE_CHOREOGRAPHY[p].cameraThump > PIECE_CHOREOGRAPHY.ogre.cameraThump)).toEqual(['king']);
+  });
+
   it('names piece codes, with art-less types moving as a pawn', () => {
     for (const p of PIECE_NAMES) { expect(pieceNameOf(CODES[p])).toBe(p); expect(pieceNameOf(black(CODES[p]))).toBe(p); }
     expect(pieceNameOf(T)).toBe('pawn');
+  });
+});
+
+describe('beastComboChoreography', () => {
+  it.each([
+    [0, 'beast-maul', 45, 0.45, 1.0], [1, 'beast-maul-2', 65, 0.7, 1.3], [2, 'beast-maul-3', 90, 1.0, 1.65], [5, 'beast-maul-3', 90, 1.0, 1.65],
+  ] as const)('victim %s plays %s, holds %s ms, thumps %s, recoils x%s', (i, vfx, ms, thump, recoil) => {
+    expect(beastComboChoreography(i)).toEqual({ vfx, hitStopMs: ms, cameraThump: thump, recoilScale: recoil });
+  });
+  it('clamps odd indexes to a tier, and hands out a copy', () => {
+    expect(beastComboChoreography(-3).vfx).toBe('beast-maul');
+    expect(beastComboChoreography(1.7).vfx).toBe('beast-maul-2');
+    expect(beastComboChoreography(Number.NaN).vfx).toBe('beast-maul');
+    expect(beastComboChoreography(Infinity).vfx).toBe('beast-maul');
+    const a = beastComboChoreography(0); a.hitStopMs = 90;
+    expect(beastComboChoreography(0).hitStopMs).toBe(45);
+  });
+  it('ships every tier as a registered timeline', () => {
+    const shipped = new Set(DEFAULT_PAPER_TIMELINES.map(t => t.id));
+    for (const i of [0, 1, 2]) expect(shipped.has(beastComboChoreography(i).vfx)).toBe(true);
   });
 });
 
@@ -110,6 +149,9 @@ describe('planMoveBeatSheet: every piece', () => {
     const order = (['strike', 'contact', 'recover', 'step-in', 'turn-back'] as BeatName[]).map(n => names(m).indexOf(n));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(m.beats.find(b => b.name === 'contact')!.recoil).toBe(PIECE_CHOREOGRAPHY[piece].recoilKick);
+    const hit = m.beats.find(b => b.name === 'contact')!, tier = piece === 'beast' ? beastComboChoreography(0) : null;
+    expect(hit.hitStopMs).toBe(tier?.hitStopMs ?? PIECE_CHOREOGRAPHY[piece].hitStopMs);
+    expect(hit.thump).toBe(tier?.cameraThump ?? PIECE_CHOREOGRAPHY[piece].cameraThump);
     expect(m.beats.find(b => b.name === 'fall')!.square).toBe(sq('d6'));
     wellTimed(take);
   });
@@ -171,6 +213,7 @@ describe('planMoveBeatSheet: special moves', () => {
     expect(kinds(push)).toEqual(['shove']);
     const sh = step(push, 'shove');
     expect(sh).toMatchObject({ vfx: 'ogre-slam', recoil: 0.18, advance: true, victim: { from: sq('d5'), to: sq('d6') } });
+    expect(sh.beats.find(b => b.name === 'contact')).toMatchObject({ hitStopMs: 75, thump: 0.85 });
     const order = (['turn', 'wind-up', 'contact', 'slide', 'step-in', 'turn-back'] as BeatName[]).map(n => names(sh).indexOf(n));
     expect(order.every(i => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -199,6 +242,13 @@ describe('planMoveBeatSheet: special moves', () => {
     expect(ch.victims).toEqual([sq('d4'), sq('f4')]);
     expect(ch.beats.filter(b => b.name === 'contact').map(b => b.square)).toEqual([sq('d4'), sq('f4')]);
     expect(ch.beats.filter(b => b.name === 'fall').map(b => b.square)).toEqual([sq('d4'), sq('f4')]);
+    // each victim escalates the maul: tier 1 then tier 2, a longer hold, a harder thump and recoil
+    const contacts = ch.beats.filter(b => b.name === 'contact');
+    expect(contacts.map(b => b.vfx)).toEqual(['beast-maul', 'beast-maul-2']);
+    expect(contacts.map(b => b.hitStopMs)).toEqual([45, 65]);
+    expect(contacts.map(b => b.thump)).toEqual([0.45, 0.7]);
+    expect(contacts[1].recoil!).toBeCloseTo(PIECE_CHOREOGRAPHY.beast.recoilKick * 1.3);
+    expect(ch.beats.filter(b => b.name === 'strike').map(b => b.vfx)).toEqual(['beast-maul', 'beast-maul-2']);
     const pivot = ch.beats.find(b => b.name === 'pivot')!;
     expect(pivot.square).toBe(sq('d4'));
     expect(pivot.atMs).toBeGreaterThan(ch.beats.find(b => b.name === 'contact')!.atMs);

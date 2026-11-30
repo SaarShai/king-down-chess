@@ -1,0 +1,81 @@
+// The keyboard cursor on the papercraft board (WCAG 2.4.7). The flat grid of square buttons does not match the
+// tilted 3D squares, so the skin removes its outline (paper-skin-hud.css). This layer draws the focused square at
+// its projected corners instead. It shows only for keyboard focus (:focus-visible): a tap or a click shows nothing.
+export type Point = { x: number; y: number };
+export type ScreenOf = (square: number) => Point;
+
+/** Frames with the same corners before the cursor stops following: the board is then at rest (0 frames). */
+export const STILL_FRAMES = 10;
+export const CURSOR_SQUARE = ".play-board-host[data-engine='papercraft'] + .play-grid .play-square:focus-visible";
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** The four corners of `square` on the screen, half a step towards each neighbour square in file and rank.
+ *  At the board edge the step mirrors the one on the inner side. */
+export function squareQuad(square: number, screenOf: ScreenOf): Point[] {
+  const c = screenOf(square), file = square & 7;
+  const half = (to: Point | null, away: Point | null): Point => {
+    const n = to ?? { x: 2 * c.x - away!.x, y: 2 * c.y - away!.y };
+    return { x: (n.x - c.x) / 2, y: (n.y - c.y) / 2 };
+  };
+  const at = (s: number, ok: boolean) => ok ? screenOf(s) : null;
+  const right = at(square + 1, file < 7), left = at(square - 1, file > 0);
+  const up = at(square + 8, square < 56), down = at(square - 8, square >= 8);
+  const r = half(right, left), l = half(left, right), u = half(up, down), d = half(down, up);
+  return [[l, d], [r, d], [r, u], [l, u]].map(([a, b]) => ({ x: c.x + a.x + b.x, y: c.y + a.y + b.y }));
+}
+
+/** The live papercraft board's projection. PapercraftView publishes it with its diagnostics handle and removes it
+ *  when the board goes; read it at each use. The owner of main.ts can pass `board.screenOf` instead. */
+export function paperProjection(): ScreenOf | undefined {
+  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number) => Point } }).__kdPaperBoard;
+  return handle?.screenOf ? square => handle.screenOf!(square) : undefined;
+}
+
+/** Follows focus on the board squares and draws the cursor. Returns a function that removes it. */
+export function installBoardCursor(doc: Document, project: () => ScreenOf | undefined = paperProjection): () => void {
+  let shown: HTMLElement | null = null, frame = 0, still = 0;
+  const layerOf = (board: Element) => {
+    let layer = board.querySelector<SVGSVGElement>(':scope > svg.play-key-cursor');
+    if (!layer) {
+      layer = doc.createElementNS(SVG, 'svg') as SVGSVGElement;
+      layer.setAttribute('class', 'play-key-cursor'); layer.setAttribute('aria-hidden', 'true'); layer.setAttribute('focusable', 'false');
+      layer.append(doc.createElementNS(SVG, 'polygon'), doc.createElementNS(SVG, 'polygon'));
+      board.append(layer);
+    }
+    return layer;
+  };
+  const view = doc.defaultView;
+  const hide = () => { shown?.closest('.play-board')?.querySelector(':scope > svg.play-key-cursor')?.setAttribute('hidden', ''); shown = null; };
+  const draw = (cell: HTMLElement, followed = false) => {
+    const board = cell.closest('.play-board'), screenOf = project(), square = Number(cell.dataset.square);
+    if (!board || !screenOf || !Number.isInteger(square)) { hide(); return; }
+    const box = board.getBoundingClientRect();
+    const points = squareQuad(square, screenOf).map(p => `${(p.x - box.left).toFixed(1)},${(p.y - box.top).toFixed(1)}`).join(' ');
+    const layer = layerOf(board);
+    if (layer.firstElementChild?.getAttribute('points') !== points) { layer.querySelectorAll('polygon').forEach(polygon => polygon.setAttribute('points', points)); still = 0; }
+    else if (followed) still++;
+    layer.removeAttribute('hidden'); shown = cell;
+    // The camera can move (the opening pop-up, a resize, a new fit): follow it each frame while the corners change,
+    // and stop when they stay the same for STILL_FRAMES frames. A key press or a resize follows again.
+    if (!frame && still < STILL_FRAMES && view?.requestAnimationFrame) frame = view.requestAnimationFrame(follow);
+  };
+  const follow = () => { frame = 0; if (shown?.isConnected && shown.matches(CURSOR_SQUARE)) draw(shown, true); else if (shown) hide(); };
+  const wake = () => { still = 0; if (shown && !frame) follow(); };
+  const onFocusIn = (event: Event) => {
+    const target = event.target as Element | null;
+    still = 0;
+    if (target && typeof target.matches === 'function' && target.matches(CURSOR_SQUARE)) draw(target as HTMLElement); else hide();
+  };
+  const onFocusOut = () => hide();
+  doc.addEventListener('focusin', onFocusIn);
+  doc.addEventListener('focusout', onFocusOut);
+  doc.addEventListener('keydown', wake);
+  view?.addEventListener?.('resize', wake);
+  return () => {
+    hide(); if (frame) view?.cancelAnimationFrame(frame); frame = 0;
+    doc.removeEventListener('focusin', onFocusIn);
+    doc.removeEventListener('focusout', onFocusOut);
+    doc.removeEventListener('keydown', wake);
+    view?.removeEventListener?.('resize', wake);
+  };
+}

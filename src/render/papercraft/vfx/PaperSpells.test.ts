@@ -229,7 +229,7 @@ describe('resolveActionVfxId', () => {
     expect(resolveActionVfxId({ isRanged: true, pieceKind: 'archer' })).toBe('paper-shot');
     expect(resolveActionVfxId({ pieceKind: 'archer' })).toBe('paper-shot');
     for (const [kind, id] of Object.entries(PIECE_CAPTURE_TIMELINE)) expect(resolveActionVfxId({ pieceKind: kind })).toBe(id);
-    expect(resolveActionVfxId({ pieceKind: 'beast' })).toBe('paper-lunge');
+    expect(resolveActionVfxId({ pieceKind: 'beast' })).toBe('beast-maul');
     expect(resolveActionVfxId({ pieceKind: 'toString' })).toBe('paper-lunge');
     expect(resolveActionVfxId({})).toBe('paper-lunge');
     expect(resolveActionVfxId({ cardId: null, powerTag: null, pieceKind: 'ogre' })).toBe('ogre-slam');

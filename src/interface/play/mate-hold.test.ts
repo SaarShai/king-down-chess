@@ -27,7 +27,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true } 
     play() { game.status = 'checkmate'; game.pos = { board: [], turn: 0, ply: 1 }; },
   };
   const scope: Record<string, unknown> = {
-    gameHelp: undefined, closeStaleDialogs: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     game, cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
     findKing: () => taken ? -1 : 60, kingSquare: () => 60,
@@ -77,15 +77,16 @@ it('holds a checkmate 600 ms with the threat lines and one beat on the mated kin
   expect(card()).toBe(true);
 });
 
-it('reduced motion: no beat and no fall, a plain 300 ms pause with the lines, then the card', () => {
+it('reduced motion: no beat, a plain 300 ms pause with the lines, then the King lies down at once and the card comes', () => {
   const { scope, play, closeIn, card } = screen({ reduce: true });
   expect(closeIn).not.toHaveBeenCalled();
   expect(scope.mateHold).toBeDefined();
   vi.advanceTimersByTime(299);
   expect(card()).toBe(false);
-  vi.advanceTimersByTime(1);
-  expect(card()).toBe(true);
   expect(play).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(play).toHaveBeenCalledWith({ kind: 'fall', square: 60 });
+  expect(card()).toBe(true);
 });
 
 it('a hidden page shows the card at once; a taken king keeps its own moment with no hold', async () => {
@@ -123,13 +124,13 @@ it('the Skip surface covers the board only, so Menu and Back to home stay free d
   expect((scope.screen as { append: ReturnType<typeof vi.fn> }).append).not.toHaveBeenCalled();
 });
 
-it('reduced motion turned on during the hold ends the hold and shows the card', () => {
+it('reduced motion turned on during the hold ends the hold, lays the King down at once and shows the card', () => {
   const { scope, motion, card, play } = screen();
   vi.advanceTimersByTime(100);
   motion.reduce = true;
   (scope.setMotion as () => void)();
+  expect(play).toHaveBeenCalledWith({ kind: 'fall', square: 60 });
   expect(card()).toBe(true);
-  expect(play).not.toHaveBeenCalled();
 });
 
 it('a mate that the player confirms ends the instruction: the words say Checkmate alone, also after a redraw (a turned phone)', () => {
