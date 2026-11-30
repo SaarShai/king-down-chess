@@ -4,14 +4,15 @@
 //   its character-runtime banks (turns, walks, leaps, attacks, idles) load behind it and play for actions only.
 //   At rest every card holds a one-frame still, so the board makes no draws.
 // - Input: PaperPicker on the canvas; the play screen's square grid lets taps through (data-engine on the host).
-// - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, Capture B fall, promotion, the
-//   paladin's fold-away, the checkmate bow) with each King power and card on its own paper timeline (paper-cards);
+// - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, the victim's death by its captor
+//   (PaperDefeat: crush, impale, thrown, bite, cut), promotion, the paladin's own fall, the mated King's fall) with each King power and card on its own paper timeline (paper-cards);
 //   reduced motion keeps slides only.
 // - Juice: each contact holds its frame (hit-stop) and thumps the camera; a Beast chain (one bot move, or a human's
 //   bites one move each) climbs three tiers; heavy and leaping pieces land with dust, a tile dip and a settle; the
-//   Ogre's shove skids its victim; the Paladin's sacrifice has its own halo; the mated king falls on its design's spring.
+//   Ogre's shove skids its victim; the Paladin's sacrifice has its own halo; the mated King falls on the painted curve, slams into a dust veil,
+//   becomes his painted lying figure behind it and stays down until the position changes.
 // - Start of game: on a new game (ply 0) the cards lie flat until the Versus card clears, then pop up on their
-//   hinges as Royal Unfurl (PaperIntro; ?intro=a|b|c|d for QA). A tap or a move stands them at once; a resumed
+//   hinges as Royal Unfurl, both armies at once in 0.43 s (PaperIntro; ?intro=a|b|c|d for QA). A tap or a move stands them at once; a resumed
 //   game, reduced motion and pace off skip it.
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
@@ -37,12 +38,13 @@ import { boardFitOf } from './BoardFit';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import { PaperPicker } from './PaperPicker';
-import { PaperVfx, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
+import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { PIECE_CHOREOGRAPHY, TIMING, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
+import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 
 export interface PapercraftBoardOptions {
@@ -276,6 +278,8 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol: boolean }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+/** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
+const mated = (p: Position, rules: GameRules) => { try { return rules.legalMoves(p).length === 0; } catch { return false; } };
 const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 
 /** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
@@ -445,7 +449,58 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.clear();
     for (const [sq, card] of next) cards.set(sq, card);
     for (let sq = 0; sq < 64; sq++) if (board[sq] && !cards.has(sq)) cards.set(sq, makeCard(sq, board[sq], rise));
+    if (hard) layFallen();
     drawMarks();
+  }
+  // A king that fell on a mate stays down until the position changes (an undo, a new game): each hard sync lays it flat again.
+  // It lies as its painted lying figure (PaperDefeat fallenArtOf) once the fall has swapped it in behind the dust.
+  let fallen: { square: number; code: number; angle: number; roll: number; design: string; side: number; swapped: boolean } | null = null;
+  function layFallen() {
+    const card = fallen && cards.get(fallen.square);
+    if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
+    card.piece.setLean(fallen.angle, fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
+    fallen.swapped = true;
+    showFallen();
+  }
+  /** The fallen King's card shows his painted lying figure (when its art has loaded; a symbol card keeps its symbol). */
+  function showFallen() {
+    const card = fallen?.swapped ? cards.get(fallen.square) : undefined;
+    if (!fallen || !card || card.symbol || card.piece.pieceCode !== fallen.code) return;
+    const bank = fallenBanks.get(`${fallen.design}:${fallen.side}`);
+    if (bank) card.piece.play(bank);   // also over a still that a sync asked for in the same tick
+  }
+  // One card bank for each King's lying figure and army: his cell of fallen.webp, cut out once into the sprite cache.
+  const fallenBanks = new Map<string, RuntimeBank>(), fallenLoads = new Map<string, Promise<void>>();
+  function loadFallen(design: string, side: number): Promise<void> {
+    const key = `${design}:${side}`, src = fallenArtOf(design);
+    if (!src || fallenBanks.has(key)) return Promise.resolve();
+    let p = fallenLoads.get(key);
+    if (!p) {
+      p = (async () => {
+        const img = Object.assign(new Image(), { crossOrigin: 'anonymous' });
+        img.src = src;
+        await img.decode();
+        const { w, h }: { w: number; h: number } = FALLEN_CELL, canvas = page.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const g = canvas.getContext('2d', { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(img, 0, side * h, w, h, 0, 0, w, h);
+        // The figure's box: the card's foot is its lowest painted row, at the middle of its length.
+        const a = g.getImageData(0, 0, w, h).data;
+        let x0 = w, x1 = 0, y0 = h, y1 = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        if (x1 <= x0 || y1 <= y0) return;
+        const url = `fallen:${key}`;
+        cache.add(url, canvas);
+        fallenBanks.set(key, {
+          id: `fallen-${design}-${side}`, character: `king-${design}`, army: side ? 'black' : 'white', kind: 'still', from: 'SE', to: 'SE', facing: 'SE',
+          durationMs: 1, frames: [{ url, timeMs: 0 }], pivot: [(x0 + x1) / 2, y1], canvasSize: [w, h], bodyHeightPx: y1 - y0, registrationHeightPx: y1 - y0,
+          boardScale: 0.5,   // drawn at half its cell size, as the painted board's drawLying
+        });
+      })().catch(() => {}).finally(() => { fallenLoads.delete(key); showFallen(); });
+      fallenLoads.set(key, p);
+    }
+    return p;
   }
   function rebuild() { setHover(null); for (const card of cards.values()) dropCard(card); cards.clear(); syncPieces(true); syncEffects(); applySelection(true); }
 
@@ -687,15 +742,15 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await wait(TIMING.promotePop * factor());
   }
 
-  /** The paladin leaves after its strike: a shield flash, then its card folds away off the board (not a pop on sync). */
-  async function foldAway(card: Card, square: number, from: number, heldMs = 0): Promise<void> {
+  /** The paladin leaves after its strike: a shield flash, then it falls back and fades (not a pop on sync). */
+  async function foldAway(card: Card, heldMs = 0): Promise<void> {
     card.piece.setFlash(0.8, '#e6b24c');
     await wait(TIMING.sacrificeFlash * factor() + heldMs);
     card.piece.setFlash(0);
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
     card.piece.square = -1; dying.add(card.piece);
-    const w0 = squareToWorld(square, scene.flipped), w1 = squareToWorld(from, scene.flipped);
-    await wait(card.piece.triggerHitFallFoldSlide(w1.x - w0.x || 0.01, w1.z - w0.z || 1).then(() => { if (dying.delete(card.piece)) { scene.removePiece(card.piece); card.piece.dispose(); } }), 1800);
+    // It falls back on the King's curve and fades as the dust clears (fx-fallen.mjs selfRemovalAt).
+    await wait(card.piece.triggerSelfRemoval(SELF_REMOVAL_MS * factor()).then(() => { if (dying.delete(card.piece)) { scene.removePiece(card.piece); card.piece.dispose(); } }), 1800);
   }
 
   async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number, combo = 0): Promise<void> {
@@ -811,11 +866,24 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
           let held = 0, landed = false;
+          // The victim's hit sound and its death (PaperDefeat: crush, impale, thrown, bite or cut, by the captor).
+          const defeat = () => {
+            if (step.kind === 'shove' || !victim) return;
+            // One hit sound for each victim (captureContact): the screen's impact, the Beast's bite or the arrow's hit.
+            captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound });
+            foley.capture();
+            cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
+            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped), mode = defeatModeOf(piece);
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x || 1, w1.z - w0.z, DEFEAT_LIFE_MS[mode] * factor()).then(() => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } });
+            others.push(wait(fall, 1800));
+          };
+          // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).
           const strike = () => {
             if (landed || !live()) return;
             landed = true;
             if (archer) cues.archerHit();
             if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
+            defeat();
           };
           if (archer && fx()) cues.archerDraw();
           if (attack && fx()) mover.piece.play(attack, { durationMs: attack.durationMs * factor() });
@@ -833,7 +901,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });
-            contact = ranged ? wait(struck, contactMs + 1200) : wait(contactMs);
+            // The timeline's contact beat leads; the wall clock only backs it up (a beat that never comes).
+            contact = wait(struck, contactMs + (ranged ? 1200 : 400));
           } else {
             if (archer) cues.archerRelease();
             contact = wait(0);
@@ -855,14 +924,6 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
                 juice('landing-dust', { toSquare: to }); scene.pulseTileDip(to);
               }));
             }
-          } else if (victim) {
-            // One hit sound for each victim (captureContact): the screen's impact, the Beast's bite or the arrow's hit.
-            captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound });
-            foley.capture();
-            cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
-            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
-            const fall = victim.piece.triggerHitFallFoldSlide(w1.x - w0.x || 1, w1.z - w0.z).then(() => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } });
-            others.push(wait(fall, 1800));
           }
           // The follow-through runs on the wall clock: it also waits out the held frame, so the next beat stays on the art.
           const follow = (attack && fx() ? Math.max(0, attack.durationMs * factor() - contactMs) : 0) + held;
@@ -890,7 +951,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         cues.paladinSacrifice(); sound.contact(true);
         if (fx() && mover.piece.square === action.to) {
           juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece });
-          others.push(foldAway(mover, action.to, action.from, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
+          others.push(foldAway(mover, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
         }
       }
     }
@@ -898,36 +959,56 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await Promise.all(others.map(p => wait(p, 1800)));
   }
 
-  /** The defeated king bows, then falls flat (planCheckmateBow: its design's bow, fall time and side tilt) with crown-paper flutter VFX. */
+  /**
+   * The mated King falls on the painted board's curve (PaperDefeat.kingFallAt, from fx-fallen.mjs): he rocks back from
+   * the blow, goes over faster and faster, slams flat (the land beat: the play screen's impact, a thump, a tile dip, a
+   * dust veil and his own flourish), rebounds and rests. Behind the thick veil his card becomes his painted lying figure.
+   * Every beat runs in the card's own tick, so the slam, the sound and the dust share one frame. He stays down (layFallen).
+   */
   async function layKing(square: number, animated: boolean, own: number): Promise<void> {
     const live = () => own === generation && !skipped && !disposed;
     const card = cards.get(square);
     if (!card || !live()) return;
-    const design = kingDesignOf(rules, colorOf(card.piece.pieceCode) as Color);
-    const bow = planCheckmateBow(design);
-    // The fall rides the design's spring: the mud king slumps slowly with no bounce, a crowned king topples and bounces.
+    const side = colorOf(card.piece.pieceCode) as Color, design = kingDesignOf(rules, side);
+    const bow = planCheckmateBow(design), plan = kingFallPlan(design);
+    fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false };
+    if (!card.symbol) void loadFallen(design, side);   // his lying figure loads while he falls
     const { hz, zeta } = leanSpringOf(bow.spring);
     card.piece.setLeanSpring(hz, zeta);
     if (!animated) {
-      card.piece.setLean(bow.fallAngle, bow.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(reduced);
+      layFallen();
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
     const crownPos = card.piece.root.getWorldPosition(new Vector3());
     crownPos.y += card.piece.height * 0.82;
-    const handle = vfx.play(checkmateVfxId(design), { toSquare: square, victim: card.piece, anchors: { impact: crownPos } });
-    card.piece.setLean(bow.bowAngle, 0);
-    await wait(bow.bowMs * factor());
-    if (!live()) { handle.cancel(); return; }
-    card.piece.setLean(bow.fallAngle, bow.roll);
-    // The land beat (bowMs + 45 % of fallMs, as the checkmate timeline's): the play screen's impact, a thump, a tile dip.
-    // It is on the view's clock, so a fast pace keeps it (the timeline itself does not scale with the pace).
-    await wait(bow.fallMs * 0.45 * factor());
+    const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
+    // The timeline runs on the scene clock, as the card: a pace other than normal plays a copy with its beats scaled.
+    let id = checkmateVfxId(design);
+    const pace = factor();
+    if (pace !== 1) {
+      const paced = `${id}@${pace}`;
+      if (!vfx.timelineIds.includes(paced)) vfx.register({ ...checkmateTimeline(id.slice('checkmate-'.length), pace), id: paced });
+      id = paced;
+    }
+    vfx.play(id, { toSquare: square, victim: card.piece, anchors: { impact: crownPos, body } });
+    let landed = false;
+    const at = (ms: number) => kingFallAt(plan, ms);
+    await card.piece.driveFall(plan.restMs * factor(), u => bow.fallAngle * at(u * plan.restMs).fall, u => bow.roll * Math.max(0, at(u * plan.restMs).fall), u => {
+      if (!live()) return;
+      const ms = u * plan.restMs, now = at(ms);
+      if (!landed && now.landed) {
+        landed = true;
+        options.sceneHooks?.onKingImpact?.(square, true);
+        scene.kickCamera(KING_LAND.thump);
+        scene.pulseTileDip(square, KING_LAND.dip);
+      }
+      if (fallen && !fallen.swapped && now.swapped) { fallen.swapped = true; showFallen(); }
+    });
     if (!live()) return;
-    options.sceneHooks?.onKingImpact?.(square, true);
-    scene.kickCamera(KING_LAND.thump);
-    scene.pulseTileDip(square, KING_LAND.dip);
-    await wait(bow.fallMs * 0.55 * factor());
+    if (fallen) { fallen.swapped = true; showFallen(); }
+    // The dust clears and his flourish ends (DEMISE).
+    await wait((plan.demiseMs - plan.restMs) * factor());
   }
 
   function finish() {
@@ -937,6 +1018,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     skips.clear();
     vfx.clear(); scene.clearHitStop();
     if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
+    else if (busy) layFallen();   // a cut fall ends flat, with no motion
   }
   const hideMovement = () => { if (page.hidden) { stopCues(); finish(); } };
   page.addEventListener('visibilitychange', hideMovement);
@@ -959,6 +1041,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       generation++; busy = false; effects.clear();
       // A new game, an undo or a jump ends a Beast chain; the next bite's own position keeps it.
       if (beastChain && (next.ply < beastChain.ply || context !== rules || next.board[beastChain.at] !== beastChain.value)) beastChain = null;
+      if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       position = structuredClone(next); rules = context;
       movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
@@ -977,6 +1060,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
+      if (!('kind' in action)) fallen = null;
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {

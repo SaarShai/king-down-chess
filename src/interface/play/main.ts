@@ -1474,8 +1474,9 @@ function showResult(deadline = armResult()) {
   deadline.open = () => finish(true);
   cues.push({ cancel: deadline.stop, finish() {} });
   if (document.hidden || deadline.late) finish(true);
-  // A mate (not a taken king, which has its own moment) holds first; reduced motion then shows the card.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall()));
+  // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
+  // the same call, with no motion, and the card comes at once.
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall()));
   else if (reducedMotion()) finish(true);
   else fall();
 }

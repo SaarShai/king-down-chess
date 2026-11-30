@@ -157,6 +157,7 @@ const { PaperStates } = await import('./PaperStates');
 const { PaperPicker } = await import('./PaperPicker');
 const { PaperVfx } = await import('./vfx/PaperVfx');
 const { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare } = await import('./types');
+const { FLAT_LEAN } = await import('./PaperCombat');
 const { GameRules } = await import('../../game-rules');
 const { PLAIN } = await import('../plain-marks');
 const { colorOf } = await import('../../rules/engine');
@@ -186,7 +187,7 @@ function positionAfter(n: number): Position {
 }
 const ring = (square: number): PlainMarks => ({ rings: [{ square, color: PLAIN.actor, role: 'actor' }, { square: square + 8, color: PLAIN.move, role: 'target', shape: 'dot' }], paths: [], steps: [] });
 
-function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks } = {}) {
+function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks } = {}) {
   const element = { ownerDocument: page, dataset: {} as Record<string, string>, replaceChildren: vi.fn() } as unknown as HTMLElement;
   const board = mountPapercraftBoard(element, () => {}, { plainMarks: true, onArtError, ...extra });
   const scene = hoisted.scenes.at(-1) as Fake;
@@ -331,6 +332,149 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     expect(onCaptureContact.mock.calls).toEqual([[43, true, false]]);
     b.board.dispose();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a king that falls on a mate stays down after its fall, a skip and each sync of the same position', async () => {
+    const plain = new GameRules();
+    let mate = plain.startPosition('RNBQKBNR'), undone = mate;
+    for (const [from, to] of [[13, 21], [52, 36], [14, 30], [59, 31]]) {   // f3 e5 g4 Qh4#: the White king on e1 is mated
+      undone = mate; mate = plain.makeMove(mate, plain.legalMoves(mate).find(m => m.from === from && m.to === to && !m.power)!);
+    }
+    expect(plain.legalMoves(mate)).toHaveLength(0);
+    const lean = (scene: Fake) => (([...scene.pieces].find(p => p.square === 4) as unknown as { lean: { x: number; target: number } }).lean);
+    const near = (x: number) => expect(Math.abs(x - FLAT_LEAN)).toBeLessThan(1e-6);
+    for (const liveInput of [false, true]) {
+      // The whole fall, then the sync and the skip that a result card and its deadline send.
+      const { board, scene } = mount(vi.fn(), { liveInput });
+      board.setPosition(mate, plain);
+      expect(lean(scene).target).toBe(0);
+      const played = board.play({ kind: 'fall', square: 4 });
+      for (let i = 0; i < 120; i++) { scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(33); }
+      await played; await settle(scene);
+      near(lean(scene).x);
+      board.skip(); board.setPosition(mate, plain); await settle(scene);
+      near(lean(scene).target); near(lean(scene).x);
+      board.setSymbols(undefined); await settle(scene);
+      near(lean(scene).x);
+      // An undo (the king is still on e1, the position is not a mate) stands the king up.
+      board.setPosition(undone, plain);
+      expect(lean(scene).target).toBe(0);
+      board.setPosition(mate, plain);
+      expect(lean(scene).target).toBe(0);                                   // a mate that has not fallen yet stands
+      // A deadline that cuts the bow: the king ends flat at once, with no motion.
+      const cut = board.play({ kind: 'fall', square: 4 });
+      scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(100);
+      board.skip(); await vi.advanceTimersByTimeAsync(200); await cut;
+      near(lean(scene).x); near(lean(scene).target);
+      board.setPosition(mate, plain); await settle(scene);
+      near(lean(scene).x);
+      board.setPosition(plain.startPosition('RNBQKBNR'), plain);             // a new game
+      expect(lean(scene).target).toBe(0);
+      board.dispose();
+    }
+  });
+
+  it('a capture: the held frame, the hit sound and the victim death start in one scene tick, on the contact beat', async () => {
+    const { defeatModeOf } = await import('./PaperDefeat');
+    const { pieceNameOf } = await import('./PaperCombat');
+    let pos = positionAfter(0), capture;
+    for (let n = 1; n < 60 && !capture; n++) {
+      pos = positionAfter(n);
+      capture = rules.legalMoves(pos).find(m => m.captures.length === 1 && !m.power && m.drop === undefined && m.from !== m.to && !m.selfRemove && !m.shove);
+    }
+    expect(capture).toBeDefined();
+    let tick = 0, inTick = false;
+    const seen: Record<string, [number, boolean][]> = { stop: [], hook: [], defeat: [] };
+    const onCaptureContact = vi.fn(() => { seen.hook.push([tick, inTick]); return true; });
+    const { board, scene } = mount(vi.fn(), { armourSounds: false, sceneHooks: { onCaptureContact } });
+    const realTick = scene.tick.bind(scene);
+    scene.tick = (dt?: number) => { tick++; inTick = true; try { return realTick(dt); } finally { inTick = false; } };
+    const realStop = (scene as unknown as { triggerHitStop: (ms: number) => void }).triggerHitStop.bind(scene);
+    (scene as unknown as { triggerHitStop: (ms: number) => void }).triggerHitStop = (ms: number) => { seen.stop.push([tick, inTick]); realStop(ms); };
+    const real = AnimatedPaperPiece.prototype.triggerDefeat, modes: string[] = [];
+    const spy = vi.spyOn(AnimatedPaperPiece.prototype, 'triggerDefeat').mockImplementation(function (this: Card, ...a: Parameters<Card['triggerDefeat']>) {
+      seen.defeat.push([tick, inTick]); modes.push(a[0]); return real.apply(this, a);
+    });
+    board.setPosition(pos, rules);
+    let done = false;
+    const played = board.play(capture!).then(r => { done = true; return r; });
+    for (let i = 0; i < 600 && !done; i++) { scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(33); }
+    await played; await settle(scene);
+    expect(seen.defeat).toHaveLength(1);
+    expect(seen.hook).toEqual(seen.defeat);
+    expect(seen.stop).toEqual(seen.defeat);
+    expect(seen.defeat[0][1]).toBe(true);                             // in a scene tick: the timeline's contact beat, not a timer
+    expect(modes).toEqual([defeatModeOf(pieceNameOf(pos.board[capture!.from]))]);
+    expect([...scene.pieces].some(p => p.square === -1)).toBe(false);
+    expect(scene.tick()).toBe(false);
+    spy.mockRestore();
+    board.dispose();
+  });
+
+  it('the mated King slams on the painted curve, becomes his painted lying figure behind the dust and stays down', async () => {
+    const plain = new GameRules();
+    let mate = plain.startPosition('RNBQKBNR'), undone = mate;
+    for (const [from, to] of [[13, 21], [52, 36], [14, 30], [59, 31]]) {   // f3 e5 g4 Qh4#: the White king on e1 is mated
+      undone = mate; mate = plain.makeMove(mate, plain.legalMoves(mate).find(m => m.from === from && m.to === to && !m.power)!);
+    }
+    // The lying figure's cell: painted rows 60 to 180, columns 20 to 340 (the stand-in canvas reads them back).
+    const make = page.createElement;
+    (page as { createElement: (tag: string) => unknown }).createElement = (tag: string) => {
+      const c = make(tag) as ReturnType<typeof stubCanvas>, get = c.getContext;
+      return Object.assign(c, { getContext: (kind: string) => {
+        const g = get(kind);
+        if (kind !== '2d' || !g) return g;
+        return new Proxy(g as object, { get: (t, k) => k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => {
+          const data = new Uint8ClampedArray(w * h * 4);
+          for (let y = 60; y <= 180; y++) for (let x = 20; x <= 340; x++) data[(y * w + x) * 4 + 3] = 255;
+          return { data, width: w, height: h };
+        } : Reflect.get(t, k) });
+      } });
+    };
+    try {
+      const onKingImpact = vi.fn();
+      const { board, scene } = mount(vi.fn(), { armourSounds: false, sceneHooks: { onKingImpact } });
+      board.setPosition(mate, plain);
+      const king = [...scene.pieces].find(p => p.square === 4)!;
+      const standing = king.currentBank!.id;
+      let tick = 0, impactTick = -1, swapTick = -1, minLean = 0;
+      const played = board.play({ kind: 'fall', square: 4 });
+      for (let i = 0; i < 90; i++) {
+        scene.tick(1 / 60); tick++; await vi.advanceTimersByTimeAsync(17);
+        minLean = Math.min(minLean, king.leanAngle);
+        if (impactTick < 0 && onKingImpact.mock.calls.length) impactTick = tick;
+        if (swapTick < 0 && king.currentBank?.id.startsWith('fallen-')) swapTick = tick;
+      }
+      await played; await settle(scene);
+      expect(minLean).toBeLessThan(-0.005);                           // he rocks back from the blow first
+      expect(impactTick).toBeGreaterThan(20);                          // the slam: IMPACT 440 ms, not at once
+      expect(impactTick).toBeLessThan(32);
+      expect(swapTick).toBeGreaterThan(impactTick);                    // the swap waits for the veil (SWAP = IMPACT + 90 ms)
+      expect(king.currentBank!.id).toBe('fallen-spirit-0');
+      expect(king.currentBank!.canvasSize).toEqual([360, 240]);
+      expect(king.currentBank!.pivot).toEqual([180, 180]);
+      expect(Math.abs(king.leanAngle - FLAT_LEAN)).toBeLessThan(1e-6);
+      expect(onKingImpact.mock.calls).toEqual([[4, true]]);
+      expect(scene.tick()).toBe(false);                                // at rest: no frames
+      // It stays down, as his lying figure, through a skip and a sync of the same position.
+      board.skip(); board.setPosition(mate, plain); await settle(scene);
+      expect(king.currentBank!.id).toBe('fallen-spirit-0');
+      expect(Math.abs(king.leanAngle - FLAT_LEAN)).toBeLessThan(1e-6);
+      // An undo stands him up as himself again.
+      board.setPosition(undone, plain); await settle(scene);
+      expect(king.currentBank!.id).toBe(standing);
+      expect(king.leanAngle).toBe(0);
+      // Still motion: he lies down at once as his lying figure, with no motion.
+      board.setPosition(mate, plain);
+      board.setMotion('normal', true);
+      const still = board.play({ kind: 'fall', square: 4 });
+      await vi.advanceTimersByTimeAsync(300); await still; await flush(); scene.tick();
+      expect(king.currentBank!.id).toBe('fallen-spirit-0');
+      expect(Math.abs(king.leanAngle - FLAT_LEAN)).toBeLessThan(1e-6);
+      board.dispose();
+    } finally {
+      (page as { createElement: unknown }).createElement = make;
+    }
   });
 
   it('the shared sprite cache evicts least-recent unpinned frames to its budget', () => {

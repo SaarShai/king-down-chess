@@ -11,6 +11,7 @@ import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
 import { springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
+import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
 
 const settle = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
@@ -460,6 +461,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private loadingUrl: string | null = null;
   private readonly failedUrls = new Set<string>();
   private footW = 0;
+  private hiY = 0;
+  /** A death's squash about the foot, and the cut's two-half split (PaperDefeat). */
+  private readonly squash = new THREE.Vector2(1, 1);
+  private split: DefeatFrame['split'] = null;
   private twist = 0;
   private fold = 0;
   private tremble = false;
@@ -642,6 +647,56 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     });
   }
 
+  /**
+   * A capture death from the painted board (PaperDefeat.defeatFrame: crush, impale, thrown, bite or cut), from the
+   * contact: a hit flash, then the painted curve frame by frame until the card is gone (lifeMs, the view scales it for
+   * the pace). (dirX, dirZ): from the captor to this card. Reduced motion: a plain fade. Resolves when the card is hidden.
+   */
+  triggerDefeat(mode: DefeatMode, dirX: number, dirZ: number, lifeMs: number = DEFEAT_LIFE_MS[mode]): Promise<void> {
+    this.cancelShudder(); this.cancelSkid();
+    return this.promise((done) => {
+      const t = this.time;
+      this.transparent();
+      if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      // the curve keeps its painted shape; lifeMs only stretches it (the pace)
+      const life = DEFEAT_LIFE_MS[mode];
+      this.tween(t, Math.max(1, lifeMs) / 1000, (u) => this.pose(defeatFrame(mode, u * life, life, dirX, dirZ)), () => { this.hide(); done(); }, 'defeat');
+    });
+  }
+
+  /**
+   * The Paladin leaves with its target: it falls back on the King's curve and fades as the dust clears
+   * (PaperDefeat.selfRemovalFrame). Reduced motion: a plain fade. Resolves when the card is hidden.
+   */
+  triggerSelfRemoval(lifeMs: number = SELF_REMOVAL_MS): Promise<void> {
+    this.cancelShudder(); this.cancelSkid();
+    return this.promise((done) => {
+      const t = this.time;
+      this.transparent();
+      if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      const ms = Math.max(1, lifeMs);
+      this.tween(t, ms / 1000, (u) => {
+        const f = selfRemovalFrame(u * SELF_REMOVAL_MS, SELF_REMOVAL_MS);
+        this.holdSpring(this.lean, f.lean); this.setOpacity(f.opacity);
+      }, () => { this.hide(); done(); }, 'defeat');
+    });
+  }
+
+  /**
+   * Drive the card's fall on a curve, not on its spring (the mated King: PaperDefeat.kingFallAt): over durMs, lean
+   * reaches leanAt(u) and the rock rollAt(u), u from 0 to 1; at(u) runs each frame (the view's beats). It ends held at
+   * the last values. Reduced motion: the end at once.
+   */
+  driveFall(durMs: number, leanAt: (u: number) => number, rollAt: (u: number) => number, at?: (u: number) => void): Promise<void> {
+    this.cancelShudder(); this.cancelSkid();
+    return this.promise((done) => {
+      const step = (u: number) => { this.holdSpring(this.lean, leanAt(u)); this.holdSpring(this.rock, rollAt(u)); at?.(u); };
+      if (this.reducedMotion || !(durMs > 0)) { step(1); this.place(); this.requestRender(); done(); return; }
+      this.tween(this.time, durMs / 1000, step, done, 'fall');
+    });
+  }
+
   // ----- animation -------------------------------------------------------------------------------------------------
   /** Play one bank (replaces the track). Resolves at its end (a loop never ends: resolves at once). */
   play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs }: { reverse?: boolean; loop?: boolean; durationMs?: number } = {}): Promise<void> {
@@ -711,6 +766,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.tremble = false;
       this.cancelShudder();
       this.cancelSkid();
+      this.endFall();
       for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
@@ -866,7 +922,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     }
     this.cardMesh.geometry = g.full;
     const [cw, ch] = bank.canvasSize, k = bankUnits(bank, this.upb);
-    this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
+    this.hiY = this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
     this.nrm.repeat.set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     const ppu = 1 / k;
     (this.U.uEdge.value as THREE.Vector2).set(Math.max(1.2, RIM * 0.42 * ppu), Math.max(1.5, RIM * ppu));
@@ -885,12 +941,33 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const a = this.rock.x, cx = a > 0 ? -this.footW : this.footW;       // rock about the foot on the side it leans to
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
-    const f = smoother(this.fold);
+    const f = smoother(this.fold), cut = this.split;
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
+    this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
+    this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;
+    this.card.scale.set(this.squash.x, this.squash.y, 1);
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
     this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);
   }
+
+  /** A driven fall in progress ends at its last frame (still motion, a skip): it lies where the curve ends. */
+  private endFall(): void {
+    const falls = this.tweens.filter(w => w.tag === 'fall');
+    if (!falls.length) return;
+    this.tweens = this.tweens.filter(w => w.tag !== 'fall');
+    for (const w of falls) { w.fn(1); w.end?.(); }
+  }
+  /** Pin a spring at a value (a curve drives it, not the spring). */
+  private holdSpring(s: Spring, x: number): void { s.x = s.target = x; s.v = 0; }
+  /** One frame of a death: the springs pinned, the offset, the squash, the split and the fade. */
+  private pose(f: DefeatFrame): void {
+    this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, f.rock);
+    this.off.set(f.x, f.y, f.z); this.squash.set(f.sx, f.sy); this.split = f.split;
+    this.setOpacity(f.opacity); this.place();
+  }
+  /** The materials blend (a fade). */
+  private transparent(): void { for (const m of [this.mFront, this.mBack, this.mCore]) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } } }
 
   private setOpacity(a: number): void {
     for (const m of [this.mFront, this.mBack, this.mCore]) m.opacity = a;

@@ -14,6 +14,7 @@ import { makeCard, extrudedLayerStack, paperMaterial } from '../lib/paperkit-3d.
 import { createLife } from '../lib/paper-life.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from '../types';
 import { CHECKMATE_DESIGNS, planCheckmateBow } from '../PaperCombat';
+import { kingFallPlan } from '../PaperDefeat';
 import paperShot from './paper-shot';
 import paperFlame from './paper-flame';
 import paperLunge from './paper-lunge';
@@ -101,7 +102,37 @@ export interface ResolvedPaperTimeline {
 
 export type PaperTimelineRegistry = ReadonlyMap<string, PaperTimelineSpec> | Readonly<Record<string, PaperTimelineSpec>>;
 
-function buildCheckmateTimeline(design: string): PaperTimelineSpec {
+// The mated King's dust (fx-fallen.mjs DUST: on light stone, on dark wood) and his own flourish as he dies.
+const KING_DUST: Readonly<Record<string, readonly string[]>> = {
+  flame: ['#4d3a2f', '#8d7562', '#6a5a50'], frost: ['#9cc8ea', '#e6f4ff', '#c4def2'], stratus: ['#e4e9ef', '#ffffff', '#cfd8e2'],
+  mud: ['#6b4d2e', '#a98a60', '#8a6a44'], spirit: ['#c9a24e', '#ffe9ae', '#e6c47a'], shadow: ['#2a2230', '#6d6078', '#4a3e56'],
+};
+const KING_FLOURISH_TRACKS: Readonly<Record<string, readonly PaperTrack[]>> = {
+  // his glow leaves the fallen body and rises
+  spirit: [{ id: 'glow', type: 'bits', beat: 'land', fromMs: 60, anchor: 'body', cut: 'disc', count: 16, speed: [0.08, 0.22], upBoost: 2.6, life: [0.9, 1.4], size: [0.06, 0.11], gravity: -0.35, drag: 1.4, glow: 1.4, colours: ['#fff4c8', '#ffe9ae', '#f2c14e'] }],
+  // dark motes drift up from him
+  shadow: [{ id: 'motes', type: 'bits', beat: 'land', fromMs: 40, anchor: 'body', cut: 'disc', count: 14, speed: [0.06, 0.2], upBoost: 2.0, life: [0.8, 1.2], size: [0.05, 0.09], gravity: -0.2, drag: 1.6, colours: ['#7a6d86', '#3b2a4a', '#c9b2e0'] }],
+  // ice shards scatter along the floor
+  frost: [{ id: 'shards', type: 'bits', beat: 'land', anchor: 'body', cut: 'shard', count: 14, speed: [0.35, 0.8], upBoost: 1.2, life: [0.7, 1.1], size: [0.12, 0.22], gravity: 0.9, drag: 1.6, colours: ['#e8f6ff', '#c9e6fb', '#9cc0da'] }],
+  // embers rise from the scorch
+  flame: [{ id: 'embers', type: 'bits', beat: 'land', fromMs: 30, anchor: 'body', cut: 'disc', count: 18, speed: [0.12, 0.32], upBoost: 2.4, life: [0.8, 1.3], size: [0.05, 0.09], gravity: -0.12, drag: 1.2, glow: 1.3, colours: ['#ffd27a', '#ff8a2a', '#e8501c'] }],
+  // clods and leaves fall back and the heavy dust settles
+  mud: [
+    { id: 'clods', type: 'bits', beat: 'land', anchor: 'body', cut: 'wedge', count: 12, speed: [0.3, 0.7], upBoost: 1.4, life: [0.7, 1.0], size: [0.1, 0.18], gravity: 1.1, drag: 1.4, colours: ['#5a3c20', '#6f4d2a', '#8f6a3e'] },
+    { id: 'leaves', type: 'bits', beat: 'land', fromMs: 40, anchor: 'body', cut: 'feather', count: 5, speed: [0.2, 0.45], upBoost: 1.6, life: [0.9, 1.3], size: [0.14, 0.2], gravity: 0.35, drag: 2.4, colours: ['#4e7a35', '#6b9440', '#3e6a30'] },
+  ],
+  // what held him up gives way: his cloud rolls out along the floor
+  stratus: [{ id: 'cloud', type: 'puffs', beat: 'land', fromMs: 20, anchor: 'body', count: 14, speed: [0.7, 1.2], upBoost: 0.1, life: [0.6, 0.9], size: [0.3, 0.46], gravity: 0.3, drag: 3.0, colours: ['#ffffff', '#e4e9ef', '#f4f8fb'] }],
+};
+
+/**
+ * The mated King's timeline on his fall's beats (PaperDefeat.kingFallPlan): bow at 0 (he rocks back), fall (he goes
+ * over, his crown flies), land (the slam: the veil, the dust, the ring and his flourish). pace scales the beats, as the
+ * view scales his fall (a fast pace). The veil is a thick mound of dust over his body from the slam to past the swap
+ * of his figure (fx-fallen.mjs veilAt).
+ */
+export function checkmateTimeline(design: string, pace = 1): PaperTimelineSpec {
+  const plan = kingFallPlan(design);
   const bow = planCheckmateBow(design);
   const tracks: PaperTrack[] = [];
   if (bow.crownFlutter) {
@@ -112,17 +143,20 @@ function buildCheckmateTimeline(design: string): PaperTimelineSpec {
     );
   }
   if (bow.dust) {
+    const dust = KING_DUST[design] ?? ['#d6c8aa', '#c2b190', '#a9977a'];
     tracks.push(
-      { id: 'dust', type: 'puffs', beat: 'land', anchor: 'victimFoot', count: 10, speed: [0.35, 0.7], upBoost: 0.35, life: [0.55, 0.9], size: [0.22, 0.36], gravity: 0.55, drag: 3.0, colours: ['#d6c8aa', '#c2b190', '#a9977a'] },
+      { id: 'veil', type: 'puffs', beat: 'land', anchor: 'body', count: 18, speed: [0.06, 0.22], upBoost: 0.3, life: [0.5, 0.75], size: [0.42, 0.62], gravity: -0.04, drag: 4.2, colours: dust },
+      { id: 'dust', type: 'puffs', beat: 'land', anchor: 'victimFoot', count: 10, speed: [0.35, 0.7], upBoost: 0.35, life: [0.55, 0.9], size: [0.22, 0.36], gravity: 0.55, drag: 3.0, colours: dust },
       { id: 'ring', type: 'shock', beat: 'land', anchor: 'victimFoot', fromMs: 0, toMs: 380, radius: [0.35, 1.75], colours: { face: '#e6d4b0' } },
       { id: 'recoil', type: 'recoil', beat: 'land', kick: bow.crownFlutter ? 0.24 : 0.36, axis: 'y' },
+      ...(KING_FLOURISH_TRACKS[design] ?? []),
     );
   }
-  return { id: `checkmate-${design}`, beats: { bow: 0, fall: bow.bowMs, land: bow.bowMs + Math.round(bow.fallMs * 0.45) }, tracks };
+  return { id: `checkmate-${design}`, beats: { bow: 0, fall: Math.round(plan.impactMs * 0.25 * pace), land: Math.round(plan.impactMs * pace) }, tracks };
 }
 
 /** Checkmate bow-and-crown timelines for each King design plus default fallback. */
-export const PAPER_CHECKMATE_TIMELINES: readonly PaperTimelineSpec[] = [...CHECKMATE_DESIGNS, 'default'].map(buildCheckmateTimeline);
+export const PAPER_CHECKMATE_TIMELINES: readonly PaperTimelineSpec[] = [...CHECKMATE_DESIGNS, 'default'].map(d => checkmateTimeline(d));
 
 // ---- signature-move juice: dead-matte cardstock in parchment, kraft, charcoal, crimson ink and muted gold (glow 0) ----
 const KRAFT = ['#b89a72', '#a5865c', '#c8b08a'] as const;
@@ -695,7 +729,8 @@ interface Running {
 
 const _q = new THREE.Quaternion();
 
-/** Default anchors from the pieces and squares. bow / caster: the actor's chest; impact / target: the victim's middle. */
+/** Default anchors from the pieces and squares. bow / caster: the actor's chest; impact / target: the victim's middle;
+ *  body: where a fallen victim lies (its foot, unless the caller gives it). */
 export function derivePaperAnchors(host: PaperSceneHost, o: Pick<PaperVfxPlayOptions, 'actor' | 'victim' | 'fromSquare' | 'toSquare'>): Record<string, THREE.Vector3> {
   const out: Record<string, THREE.Vector3> = {};
   const fromSq = (sq: number) => { const w = squareToWorld(sq, host.flipped); return host.boardGroup.localToWorld(new THREE.Vector3(w.x, BOARD_Y, w.z)); };
@@ -704,7 +739,7 @@ export function derivePaperAnchors(host: PaperSceneHost, o: Pick<PaperVfxPlayOpt
   const ha = o.actor?.height ?? TILE_SIZE * 1.1, hb = o.victim?.height ?? TILE_SIZE * 1.1;
   if (a) { out.foot = a.clone().setY(a.y + 0.04); out.bow = a.clone().setY(a.y + ha * 0.62); out.caster = out.bow.clone(); }
   if (b) {
-    out.victimFoot = b.clone().setY(b.y + 0.04); out.impact = b.clone().setY(b.y + hb * 0.5); out.target = out.impact.clone();
+    out.victimFoot = b.clone().setY(b.y + 0.04); out.body = out.victimFoot.clone(); out.impact = b.clone().setY(b.y + hb * 0.5); out.target = out.impact.clone();
     out.above = b.clone().setY(b.y + TILE_SIZE * 2.4); out.above.x -= TILE_SIZE * 0.7;   // where a wind dart or a beam comes from
   }
   return out;

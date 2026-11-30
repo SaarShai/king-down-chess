@@ -367,6 +367,98 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('the five capture deaths from the painted board each play their curve, hide the card and then ask for no frames', async () => {
+    const { DEFEAT_MODES, DEFEAT_LIFE_MS } = await import('./PaperDefeat');
+    for (const mode of DEFEAT_MODES) {
+      const { p } = piece({ bank: stillOf(IDLE) });
+      p.setWorldPos(0, 0, 0);
+      await run(p, 0.1);
+      const hi = p.root.getObjectByProperty('isMesh', true)!.parent!;   // the lower half's group; the split moves the upper one
+      void hi;
+      let done = false, moved = 0, faded = false;
+      const y0 = p.root.position.y;
+      p.triggerDefeat(mode, 1, 0).then(() => { done = true; });
+      for (let t = 0; t < 2 && !done; t += 1 / 60) {
+        await run(p, 1 / 60);
+        const card = p.root.children[0];
+        let split = 0;
+        card.traverse(o => { split = Math.max(split, Math.abs(o.rotation.z), Math.abs(o.position.x)); });
+        moved = Math.max(moved, Math.abs(p.leanAngle), Math.abs(p.rockAngle), Math.abs(p.root.position.x), Math.abs(p.root.position.y - y0), split);
+        card.traverse(o => { if ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.Material).opacity < 0.5) faded = true; });
+      }
+      expect(done, mode).toBe(true);
+      expect(moved, mode).toBeGreaterThan(0.05);
+      expect(faded, mode).toBe(true);
+      expect(p.visible, mode).toBe(false);
+      expect(p.update(1 / 60), mode).toBe(false);                   // gone: no idle frames
+      expect(DEFEAT_LIFE_MS[mode]).toBeLessThan(700);               // quicker than the old 1.3 s pop-off
+      p.dispose();
+    }
+  });
+
+  it('a crush squashes the card about its foot; a cut parts its two halves', async () => {
+    const crushed = piece({ bank: stillOf(IDLE) }).p;
+    crushed.triggerDefeat('crush', 1, 0);
+    await run(crushed, 0.07);
+    const scale = crushed.root.getObjectByProperty('isMesh', true)!.parent!.parent!.scale;
+    expect(scale.y).toBeLessThan(0.5);
+    expect(scale.x).toBeGreaterThan(1.2);
+    crushed.dispose();
+    const cut = piece({ bank: stillOf(IDLE) }).p;
+    cut.triggerDefeat('cut', 1, 0);
+    await run(cut, 0.35);
+    const halves = cut.root.getObjectByProperty('isMesh', true)!.parent!.parent!.children.filter(c => c.type === 'Group');
+    expect(halves).toHaveLength(2);
+    expect(Math.abs(halves[1].rotation.z)).toBeGreaterThan(0.05);
+    expect(halves[1].position.x).toBeGreaterThan(halves[0].position.x);
+    cut.dispose();
+  });
+
+  it('under reduced motion every death is a plain fade, no flash and no move', async () => {
+    const { p } = piece({ reducedMotion: true, bank: stillOf(IDLE) });
+    await run(p, 0.05);
+    const flash = vi.spyOn(p, 'setFlash');
+    const done = p.triggerDefeat('thrown', 1, 0);
+    await run(p, 0.4); await done;
+    expect(flash).not.toHaveBeenCalled();
+    expect([p.leanAngle, p.rockAngle]).toEqual([0, 0]);
+    expect(p.visible).toBe(false);
+    p.dispose();
+  });
+
+  it('the Paladin falls back and fades; a driven fall pins the lean on its curve and holds the end', async () => {
+    const { FLAT_BACK } = await import('./PaperDefeat');
+    const { p } = piece({ bank: stillOf(IDLE) });
+    let gone = false;
+    p.triggerSelfRemoval(1100).then(() => { gone = true; });
+    await run(p, 0.66);
+    expect(p.leanAngle).toBeGreaterThan(0.95 * FLAT_BACK);
+    await run(p, 0.6);
+    expect(gone).toBe(true);
+    expect(p.visible).toBe(false);
+    p.dispose();
+
+    const king = piece({ bank: stillOf(IDLE) }).p, seen: number[] = [];
+    let ended = false;
+    king.driveFall(500, u => u * 1.2, u => u * 0.04, u => seen.push(u)).then(() => { ended = true; });
+    await run(king, 0.25);
+    expect(king.leanAngle).toBeGreaterThan(0.5);
+    expect(king.leanAngle).toBeLessThan(0.7);
+    await run(king, 0.3);
+    expect(ended).toBe(true);
+    expect(king.leanAngle).toBeCloseTo(1.2, 6);
+    expect(seen.at(-1)).toBe(1);
+    await run(king, 0.5);
+    expect(king.leanAngle).toBeCloseTo(1.2, 6);                     // it stays down
+    expect(king.update(1 / 60)).toBe(false);
+    // still motion mid-fall: the card lies at the curve's end at once
+    king.driveFall(500, u => u * 0.5, () => 0);
+    await run(king, 0.05);
+    king.setReducedMotion(true);
+    expect(king.leanAngle).toBeCloseTo(0.5, 6);
+    king.dispose();
+  });
+
   it('springs lift and settles to rest (update returns false when idle-still)', async () => {
     const { p } = piece({ bank: stillOf(IDLE) });
     await run(p, 0.1);

@@ -34,12 +34,35 @@ describe('the start-of-game pop-up scheduler', () => {
     expect(introPlays('c', 0, false)).toBe(false);
   });
 
-  it('the default Royal Unfurl stands the start position in 1.23 s and rests by 2.02 s', () => {
+  it('the default Royal Unfurl starts at 0.00 s, stands the start position in 0.43 s and rests by 1.22 s', () => {
     const plan = planIntro(DEFAULT_INTRO, start());
     expect(plan.option).toBe('c');
-    expect(plan.uprightS).toBeCloseTo(1.233, 3);
-    expect(plan.restS).toBeCloseTo(2.02, 3);
+    expect(min(plan.delays)).toBe(0);                                  // no card waits flat on its kraft back
+    expect(plan.uprightS).toBeCloseTo(0.433, 3);
+    expect(plan.uprightS).toBeGreaterThanOrEqual(0.42);
+    expect(plan.uprightS).toBeLessThanOrEqual(0.5);
+    expect(plan.restS).toBeCloseTo(1.22, 3);
     expect(plan.lifts).toHaveLength(2);
+  });
+
+  it('c: Light and Dark rise at the same time (each square and its mirror share one delay)', () => {
+    const board = start(), d = planIntro('c', board).delays;
+    for (let sq = 0; sq < 16; sq++) expect(d.get(sq)).toBe(d.get(sq ^ 56));
+    const back = occupied(board).filter(sq => (board[sq] & 15) !== P), pawns = occupied(board).filter(sq => (board[sq] & 15) === P);
+    for (const sq of back) { expect(d.get(sq)!).toBeGreaterThanOrEqual(0); expect(d.get(sq)!).toBeLessThanOrEqual(0.08); }
+    for (const sq of pawns) { expect(d.get(sq)!).toBeGreaterThanOrEqual(0.12); expect(d.get(sq)!).toBeLessThanOrEqual(0.2); }
+    expect(d.get(4)).toBe(0); expect(d.get(60)).toBe(0);              // both Kings at once
+    const plan = planIntro('c', board);
+    expect(plan.lifts[0]).toEqual({ ...plan.lifts[1], square: plan.lifts[0].square });
+  });
+
+  it('c: the soft paper flaps follow the tighter beat (a royal flap first, all of them inside the first 0.45 s)', () => {
+    const plan = planIntro('c', start());
+    expect(plan.cues.length).toBeGreaterThanOrEqual(2);
+    expect(plan.cues.length).toBeLessThanOrEqual(4);                  // the foley keeps 4 voices
+    expect(plan.cues[0].at).toBeCloseTo(RISE_UPRIGHT_S * 0.8, 3);    // the Kings snap up at 0.19 s
+    expect(plan.cues[0].size).toBe(0.42);
+    for (const c of plan.cues) { expect(c.at).toBeLessThanOrEqual(plan.uprightS); expect(c.at).toBeLessThan(0.45); }
   });
 
   it('a: no plan at all (every card stands at once)', () => {
@@ -53,7 +76,7 @@ describe('the start-of-game pop-up scheduler', () => {
 
   it('b, c and d give every card a delay, start at once and stand by their target length', () => {
     const board = start();
-    for (const [option, target] of [['b', 0.85], ['c', 1.25], ['d', 1.05]] as const) {
+    for (const [option, target] of [['b', 0.85], ['c', 0.43], ['d', 1.05]] as const) {
       const plan = planIntro(option, board);
       expect([...plan.delays.keys()].sort((x, y) => x - y)).toEqual(occupied(board));
       expect(min(plan.delays)).toBeLessThanOrEqual(0.05);           // the first card moves at once
