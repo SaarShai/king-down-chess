@@ -60,6 +60,9 @@ const operations = new Set([
  'GET /api/me/record',
  'GET /api/blocks',
  'POST /api/blocks',
+ 'POST /api/guest/join',
+ 'GET /api/guest',
+ 'POST /api/guest/claim',
 ]);
 const CLASSIC_OPTIONS = { ...DEFAULT_OPTIONS, fairy: false, arrangement: false, classic: true };
 const url = process.env.PLUGIN_TEST_DATABASE_URL, supabase = 'https://project.supabase.co', secret = randomUUID() + randomUUID();
@@ -342,7 +345,8 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
    expect(sql.length).toBeGreaterThan(50);
    // These reads use only SELECT and these built-in expressions. A helper call needs a review.
    // kingdown_jobs.user_avatar (migration 0025) is a reviewed read-only helper: stable, it returns one picture address.
-   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'kingdown_jobs.user_avatar']);
+   // to_jsonb reads the guest_id column (0028) also on a database without it; it is a built-in with no side effect.
+   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'kingdown_jobs.user_avatar', 'to_jsonb']);
    for (const statement of sql) {
     const text = statement.replace(/'(?:[^']|'')*'/g, "''");
     expect(text).toMatch(/^select\s/i); expect(text).not.toMatch(/[";]|\b(insert|update|delete|merge|call|copy|create|alter|drop|truncate|set|lock|into)\b/i);

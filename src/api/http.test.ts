@@ -49,6 +49,9 @@ const operations = new Set([
  'GET /api/me/record',
  'GET /api/blocks',
  'POST /api/blocks',
+ 'POST /api/guest/join',
+ 'GET /api/guest',
+ 'POST /api/guest/claim',
 ]);
 const commandId = '44444444-4444-4444-8444-444444444444';
 const view = { game_id: gameId, revision: 1, kind: 'solo' };
@@ -272,7 +275,7 @@ describe('website API boundary', () => {
   const token = await sign(), app = { Origin: APP_ORIGIN, 'Sec-Fetch-Site': 'cross-site' };
   const preflight = await fetch(`${address}/api/games`, { method: 'OPTIONS', headers: { ...app, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' } });
   expect([preflight.status, preflight.headers.get('Access-Control-Allow-Origin'), preflight.headers.get('Access-Control-Allow-Methods'), preflight.headers.get('Access-Control-Allow-Headers'), preflight.headers.get('Vary'), preflight.headers.get('Access-Control-Allow-Credentials')])
-   .toEqual([204, APP_ORIGIN, 'POST', 'Authorization, Content-Type', 'Origin', null]);
+   .toEqual([204, APP_ORIGIN, 'POST', 'Authorization, Content-Type, X-Kingdown-Seat', 'Origin', null]);
   const read = await call('/api/me/games', { token, headers: app });
   expect([read.status, read.headers.get('Access-Control-Allow-Origin'), read.headers.get('Vary')]).toEqual([200, APP_ORIGIN, 'Origin']);
   const status = await call('/api/status', { headers: app });

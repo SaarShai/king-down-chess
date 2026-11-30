@@ -63,22 +63,24 @@ Base: `0467d5b57`. Branch: `feat/guest-friend-links`. Web app only.
 
 | Route | Credential | Behaviour |
 |---|---|---|
-| `GET /api/status` | none | Adds `guest_join: boolean`. |
+| `GET /api/status?guest=1` | none | Adds `guest_join: boolean` only with `?guest=1`: the shipped parsers refuse an unknown field. |
 | `POST /api/guest/join` body `{ token }` (the 43-character invite key) | `X-Kingdown-Seat` | Makes the seat row on first use. Seats the guest on the open link. Returns the game view. The same key and the same invite again return the same view. |
-| `GET /api/guest` | `X-Kingdown-Seat` | `{ id, name, games: [game_id] }`. |
+| `GET /api/guest` | `X-Kingdown-Seat` | `{ id, name, games: [game_id] }`: at most 20 games, active first. |
 | `GET /api/games/:id`, `POST …/seen`, `POST …/commands`, `POST …/preview` | `X-Kingdown-Seat` | As for an account, for the guest's own seat. `rematch` gives `403 ACCOUNT_NEEDED`. |
-| `POST /api/guest/claim` body `{ seat_key }` | account bearer | Moves the guest's active seats to the account in one transaction. Returns `{ games: [game_id] }`. |
+| `POST /api/guest/claim` body `{ seat_key }` | account bearer | Moves the guest's active seats to the account in one transaction. Returns `{ games: [game_id] }`. It works also with `join_enabled` off. |
 | `POST /api/f` body `{ e, s, d }` | none | Count beacon. Always `204`. Only `land` comes from the browser. |
-| each other route | `X-Kingdown-Seat` | `401 UNAUTHENTICATED`. The guest route list is one fixed set in code. |
+| each other route | `X-Kingdown-Seat` | `401 UNAUTHENTICATED`. The guest route list is one fixed set in code. With `join_enabled` off, each guest route gives `GUEST_OFF`. An account on `/api/guest/join` or `GET /api/guest` gets `403 FORBIDDEN`. |
 
-Error codes (new): `GUEST_OFF` 403 (switch off), `SEAT_INVALID` 401 (unknown, expired or badly formed
-key), `SEAT_CLAIMED` 409 (the key is claimed; the browser drops it), `ACCOUNT_NEEDED` 403,
+Error codes (new): `BAD_REQUEST` 400 (two credentials), `GUEST_OFF` 403 (switch off), `SEAT_INVALID` 401 (unknown, expired or badly formed
+key; on the claim route it has no `WWW-Authenticate` header and does not mean a lost session), `SEAT_CLAIMED` 409 (the key is claimed; the browser drops it), `ACCOUNT_NEEDED` 403,
 `GUEST_GAME_LIMIT` 409, `OWN_GAME` 409 (the claimer sits on the other side). Existing codes keep
 their meaning (`INVITE_UNAVAILABLE`, `RATE_LIMITED`, `FORBIDDEN`, `HANDLE_NEEDED`, `FRIEND_GAME_LIMIT`).
 
 Rules:
 
-- A guest joins only an open link (no named invitation, no 6-character code).
+- A guest joins only an open link (no named invitation, no 6-character code). A host whose challenge setting is
+  `nobody` or `follows` takes no guest (`INVITE_UNAVAILABLE`), as for an account with no follow.
+- The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
 - A guest game is `casual`. No rating row, no badge, no history row is written for a guest.
 - The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
   not deleted, guest under 3 active games, seat budget.
@@ -94,7 +96,7 @@ Rules:
 
 | Step | Event | Source | Where |
 |---|---|---|---|
-| Invite made | `challenge_made` | `friend` | Open link created |
+| Invite made | `challenge_made` | `friend` | Open link created (a new code for the same link does not count) |
 | Invite opened | `land` | `friend` | Browser beacon on the landing page, one time for each device in a day |
 | Guest seat made | `guest_made` | `friend` | Guest join |
 | Guest move 1 | `first_move` | `friend` | The guest's first turn in a game |

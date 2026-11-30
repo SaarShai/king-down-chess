@@ -8,8 +8,8 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
-import { parse, MatchServiceError, type GameService } from '../match/service';
-import { commandSchema, createSchema, draftSchema, type HistoryEntry, type Invite, type InboxEntry, type InvitationPage, type Lobby, type PlayerRecord, type Reply, type View } from '../match/protocol';
+import { parse, MatchServiceError, SEAT_KEY, type GameService, type GuestActor } from '../match/service';
+import { commandSchema, createSchema, draftSchema, type ClaimReply, type GuestReply, type HistoryEntry, type Invite, type InboxEntry, type InvitationPage, type Lobby, type PlayerRecord, type Reply, type View } from '../match/protocol';
 import { optionsSchema } from '../match/setup-schema';
 import { commandLimit, handleSchema, type PluginService } from '../plugin/service';
 import { settingsSchema, type PlayerSettings } from '../plugin/settings';
@@ -21,6 +21,7 @@ import type { Sender } from '../online/mail';
 import { ACTOR_UUID, AuthenticationError, AuthenticationUnavailable, isLoopback, pluginOrigin } from '../plugin/auth';
 import { diagnostic } from '../plugin/diagnostics';
 import { errorAdmission, readClientError, recordServerError, type ErrorWriter } from '../diagnostics/server';
+import { funnelAdmission, readFunnelBeacon, type FunnelWriter } from '../diagnostics/funnel-server';
 import { WEB_ACCOUNT_ACCESS_TTL_MS } from './account-access';
 import type { WebAccountStatus } from '../online/account-access';
 
@@ -31,6 +32,23 @@ export const MAX_ACTIVE_ENGINE = 4;
 export const APP_ORIGIN = 'capacitor://localhost';
 const AUTH_DOWN = new Set(['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT', 'ERR_JWKS_INVALID']); // the key set did not load
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
+/** The guest seat key header (docs/specs/guest-friend-links). The server keeps and logs only its SHA-256. */
+export const SEAT_HEADER = 'x-kingdown-seat';
+/** The only routes that take a guest seat key. Every other route answers a key with 401: the default is to refuse. */
+export const GUEST_ROUTES: ReadonlySet<string> = new Set(['POST /api/guest/join', 'GET /api/guest', 'GET /api/games/:id', 'POST /api/games/:id/seen', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview']);
+/** Limits with no account (spec, Rules): joins for each server instance, and commands for each guest, in one minute. */
+export const GUEST_JOINS_PER_MINUTE = 30, GUEST_COMMANDS_PER_MINUTE = 120;
+/** A fixed one-minute window for each key, in memory. The map drops old windows when it grows. */
+function minuteLimit(limit: number): (key: string) => boolean {
+ const windows = new Map<string, { start: number; count: number }>();
+ return key => {
+  const now = Date.now();
+  if (windows.size > 10_000) for (const [k, w] of windows) if (now - w.start >= 60_000) windows.delete(k);
+  const w = windows.get(key);
+  if (!w || now - w.start >= 60_000) { windows.set(key, { start: now, count: 1 }); return true; }
+  return ++w.count <= limit;
+ };
+}
 
 /** A website session token (Supabase Auth, 1 hour) gives its user ID. Refused: another audience, an OAuth access
  * token for /mcp (it has a client_id), a guest (anonymous), another role. jose checks the signature, issuer and expiry.
@@ -73,6 +91,8 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 export interface ApiOptions {
  games: GameService; accounts: AccountService; safety: SafetyService;
  recordError?: ErrorWriter; build?: string;
+ /** The invite loop counts (migration 0027): the POST /api/f beacon writes `land` through it. */
+ funnel?: FunnelWriter;
  /** The website plays solo on the device; other adapters keep their existing default. */
  localSolo?: boolean;
  muse?: boolean;
@@ -83,7 +103,9 @@ export interface ApiOptions {
  admit?: (actor: string) => () => void;
  currentUser?: (token: string, actor: string) => Promise<void>;
 }
-type Route = (actor: string, id: string, body: unknown, query: URLSearchParams, app?: boolean) => Promise<unknown>;
+/** `guest`: set only on a GUEST_ROUTES route with a live seat key; `actor` is then the seat ID. The join route has no seat yet (its id is empty). */
+type Guest = GuestActor & { hash: string; name: string };
+type Route = (actor: string, id: string, body: unknown, query: URLSearchParams, app?: boolean, guest?: Guest) => Promise<unknown>;
 /** The invitation as the website shares it: a link built from the fixed origin, and the short code. */
 export type InviteLink = Invite & { url: string };
 // The replies that the routes build here. src/api/ios-build-8-replies.test.ts keeps the fields that old iOS builds read.
@@ -96,6 +118,9 @@ export type LobbyReply = Lobby & { server_now: string };
 export type BlockReply = { blocked: boolean; view?: View };
 export type AckReply = Extract<Reply, { type: 'ack' }>;
 export type InvitationsReply = { games: InboxEntry[] } & InvitationPage;
+/** `guest_join` comes only with `?guest=1`: the shipped parsers refuse an unknown field. */
+export type StatusReply = WebAccountStatus & { guest_join?: boolean };
+export type { ClaimReply, GuestReply };
 const emptySchema = z.strictObject({}).optional();
 const startSchema = createSchema.safeExtend({ command_id: commandSchema.shape.command_id });
 const findSchema = z.strictObject({ options: optionsSchema.optional(), colour: z.enum(['white', 'black', 'random']).optional(), mode: createSchema.shape.mode, any_rules: z.boolean().optional(), command_id: commandSchema.shape.command_id });
@@ -109,9 +134,11 @@ function queryInput(query: URLSearchParams): Record<string, string> {
  for (const [key, value] of query) { if (Object.hasOwn(input, key)) throw failure('INVALID_INPUT', 400, 'Repeated query parameter'); input[key] = value; }
  return input;
 }
+const guestJoinSchema = z.strictObject({ token: z.string().max(100) });
+const claimSchema = z.strictObject({ seat_key: z.string().max(100) });
 const redeemSchema = z.union([z.strictObject({ invite_id: z.string().regex(/^[a-f0-9]{64}$/) }), z.strictObject({ token: z.string().max(100) }), z.strictObject({ code: z.string().max(20) })]);
 
-export function createApiHandler({ games, accounts, safety, players, publicOrigin, verify, operations, webAccountAccess, admit, currentUser, localSolo = false, muse = false }: ApiOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+export function createApiHandler({ games, accounts, safety, players, publicOrigin, verify, operations, webAccountAccess, admit, currentUser, funnel, localSolo = false, muse = false }: ApiOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
  const origin = pluginOrigin(publicOrigin);
  const readAccess = async (fresh = false) => {
   try {
@@ -138,16 +165,19 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
  };
  const link = async (actor: string, id: string, input: unknown): Promise<InviteLink> => { const invite = await games.invite(actor, id, input); return { ...invite, url: `${origin}/j#${invite.token}` }; };
  const routes: Record<string, Route> = {
-  'GET /api/status': async (_actor, _id, _body, query): Promise<WebAccountStatus> => {
+  'GET /api/status': async (_actor, _id, _body, query): Promise<StatusReply> => {
    // The shipped iOS parser needs the exact two-field default response.
    const museStatus = query.get('muse') === '1' ? { muse } : {};
    if (table.some(route => route.method === 'GET' && route.key !== 'GET /api/status' && operations?.has(route.key))) {
     // A residual cached lease can expire in transit and refuse an open page at startup.
     const access = await readAccess(true);
     const remaining = access?.enabled === true && Number.isFinite(access.expiresAt) ? Math.floor(Math.min(WEB_ACCOUNT_ACCESS_TTL_MS, access.expiresAt - performance.now())) : 0;
-    if (remaining > 0) return { account_access: 'open', valid_for_ms: remaining, ...museStatus };
+    if (remaining > 0) {
+     const guestStatus = query.get('guest') === '1' ? { guest_join: !!operations?.has('POST /api/guest/join') && (await games.guestAccess()).join } : {};
+     return { account_access: 'open', valid_for_ms: remaining, ...museStatus, ...guestStatus };
+    }
    }
-   return { account_access: 'closed', valid_for_ms: 0, ...museStatus };
+   return { account_access: 'closed', valid_for_ms: 0, ...museStatus, ...query.get('guest') === '1' && { guest_join: false } };
   },
   // A friend game comes with its invitation (part 03, section 4.4); a lost link gets a new one from /invite.
   'POST /api/games': async (actor, _, body, _query, app): Promise<CreateReply> => {
@@ -161,17 +191,32 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   'POST /api/games/:id/accept': (actor, id, body) => games.accept(actor, id, parse(acceptSchema, body)?.rating_policy),
   'POST /api/games/:id/cancel': (actor, id, body) => { parse(emptySchema, body); return games.cancel(actor, id); },
   'GET /api/lobby': async (actor): Promise<LobbyReply> => ({ ...await games.lobby(actor), server_now: new Date().toISOString() }),
-  'GET /api/games/:id': (actor, id, _, query) => {
+  'GET /api/games/:id': (actor, id, _, query, _app, guest) => {
    const since = query.get('since');
    if (since !== null && !/^\d{1,4}$/.test(since)) throw failure('INVALID_INPUT', 400, 'Invalid revision');
-   return games.view(actor, id, since === null ? undefined : Number(since));
+   return games.view(guest ? { guest: guest.guest } : actor, id, since === null ? undefined : Number(since));
   },
-  'POST /api/games/:id/preview': async (actor, id, body) => { const input = parse(draftSchema, body); await playerService().toolTry(actor, 'kingdown_computer'); return games.previewDraft(actor, id, input); },
-  'POST /api/games/:id/seen': (actor, id, body) => { parse(z.strictObject({}).optional(), body); return games.seen(actor, id); },
-  'POST /api/games/:id/commands': async (actor, id, body, _query, app): Promise<AckReply> => {
-   if (localSolo && !app && (body as { action?: { type?: unknown } } | null)?.action?.type === 'computer') throw failure('NOT_ALLOWED', 403, 'The computer plays on this device.');
-   if (localSolo && !app && (body as { action?: { type?: unknown } } | null)?.action?.type === 'rematch' && (await games.view(actor, id)).kind === 'solo') throw failure('NOT_ALLOWED', 403, 'Solo games run on this device.');
+  // A guest has no account counters: the API counts its commands and previews in memory (GUEST_COMMANDS_PER_MINUTE).
+  'POST /api/games/:id/preview': async (actor, id, body, _query, _app, guest) => { const input = parse(draftSchema, body); if (!guest) await playerService().toolTry(actor, 'kingdown_computer'); return games.previewDraft(guest ? { guest: guest.guest } : actor, id, input); },
+  'POST /api/games/:id/seen': (actor, id, body, _query, _app, guest) => { parse(z.strictObject({}).optional(), body); return games.seen(guest ? { guest: guest.guest } : actor, id); },
+  'POST /api/games/:id/commands': async (actor, id, body, _query, app, guest): Promise<AckReply> => {
+   const type = (body as { action?: { type?: unknown } } | null)?.action?.type;
+   if (guest) {
+    if (type === 'rematch') throw failure('ACCOUNT_NEEDED', 403, 'Sign in to play again with this player.');
+    const view = await games.command({ guest: guest.guest }, id, body, 'web'); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view };
+   }
+   if (localSolo && !app && type === 'computer') throw failure('NOT_ALLOWED', 403, 'The computer plays on this device.');
+   if (localSolo && !app && type === 'rematch' && (await games.view(actor, id)).kind === 'solo') throw failure('NOT_ALLOWED', 403, 'Solo games run on this device.');
    const limit = commandLimit((body as { action?: { type?: unknown; choice?: unknown } } | null)?.action); if (limit) await playerService().toolTry(actor, limit); const view = await games.command(actor, id, body, 'web'); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view }; },
+  // Guest seats (docs/specs/guest-friend-links). An account has no seat key, so it gets FORBIDDEN on the two guest-only routes.
+  'POST /api/guest/join': (_actor, _id, body, _query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guestJoin(guest.hash, parse(guestJoinSchema, body).token); },
+  'GET /api/guest': (_actor, _id, _body, _query, _app, guest): Promise<GuestReply> => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guest({ id: guest.guest, name: guest.name }); },
+  'POST /api/guest/claim': async (actor, _id, body): Promise<ClaimReply> => {
+   const input = parse(claimSchema, body);
+   // A claim works while the join switch is off, so a guest can still keep a game; it needs only the 0028 tables.
+   if (!(await games.guestAccess()).ready) throw failure('GUEST_OFF', 403, 'Guest seats are not available.');
+   return games.claim(actor, input.seat_key);
+  },
   'POST /api/games/:id/invite': (actor, id, body) => link(actor, id, parse(inviteSchema, body ?? {})),
   'POST /api/invites/preview': (actor, _, body) => { const key = parse(redeemSchema, body); return games.preview(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code); },
   'POST /api/invites/redeem': (actor, _, body) => { const key = parse(redeemSchema, body); return games.join(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code); },
@@ -207,6 +252,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
  const created = new Set(['POST /api/games', 'POST /api/reports']);
  const table = Object.entries(routes).map(([key, run]) => { const [method, path] = key.split(' '); return { key, method, dynamic: path.includes(':id'), pattern: new RegExp(`^${path.replace(':id', '([^/]+)')}$`), run }; });
  let active = 0;
+ const admitJoin = minuteLimit(GUEST_JOINS_PER_MINUTE), guestCommand = minuteLimit(GUEST_COMMANDS_PER_MINUTE), admitBeacon = funnelAdmission();
  // Read these options only in website builds to keep the plugin function unchanged.
  const recorder = import.meta.env?.KINGDOWN_ERROR_RECORDER !== false ? arguments[0] as ApiOptions : undefined;
  const admitError = import.meta.env?.KINGDOWN_ERROR_RECORDER !== false ? errorAdmission() : undefined;
@@ -214,7 +260,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   const app = req.headers.origin === APP_ORIGIN, site = req.headers['sec-fetch-site'];
   if (app) { res.setHeader('Access-Control-Allow-Origin', APP_ORIGIN); res.setHeader('Vary', 'Origin'); }
   const preflight = (methods: string) => {
-   req.resume(); res.writeHead(204, { 'Cache-Control': 'no-store', 'Access-Control-Allow-Methods': methods, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' }); res.end();
+   req.resume(); res.writeHead(204, { 'Cache-Control': 'no-store', 'Access-Control-Allow-Methods': methods, 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Kingdown-Seat', 'Access-Control-Max-Age': '600' }); res.end();
   };
   const notFound = () => {
    res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -234,6 +280,17 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    } catch { /* Dropped reports have the same empty response. */ }
    req.resume(); respond(res, 204); return;
   }
+  // The count beacon (spec, Counts): no account, no switch check here, the same empty reply each time. Website pages only.
+  if (req.url?.split(/[?#]/, 1)[0] === '/api/f' && req.method === 'POST') {
+   res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
+   try {
+    if (funnel && req.headers.host?.toLowerCase() === new URL(origin).host && req.headers.origin === origin && (!site || site === 'same-origin') && admitBeacon()) {
+     const beacon = await readFunnelBeacon(req);
+     if (beacon) await funnel(beacon.e, beacon.s, beacon.d);
+    }
+   } catch { /* Dropped counts have the same empty response. */ }
+   req.resume(); respond(res, 204); return;
+  }
   if (!operations?.size) { notFound(); return; }
   const path = req.url?.startsWith('/') && URL.canParse(req.url, origin) ? new URL(req.url, origin).pathname : '';
   const matched = table.flatMap(route => { const found = route.pattern.exec(path); return found ? [{ ...route, id: found[1] ?? '' }] : []; });
@@ -246,7 +303,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   if (app ? crossSite && site !== 'cross-site' : req.headers.origin !== undefined && req.headers.origin !== origin || crossSite) { respond(res, 403, { code: 'FORBIDDEN', message: 'Cross-origin requests are refused' }); return; }
   if (app && req.method === 'OPTIONS') { preflight(allowed.map(r => r.method).join(', ')); return; }
   if (!route) { req.resume(); res.setHeader('Allow', allowed.map(r => r.method).join(', ')); respond(res, 405, { code: 'NOT_ALLOWED', message: 'Method not allowed' }); return; }
-  const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview'].includes(route.key);
+  const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview', 'POST /api/guest/join'].includes(route.key);
   let body: unknown, release: (() => void) | undefined;
   try {
    if (route.key === 'GET /api/status') {
@@ -254,21 +311,40 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     respond(res, 200, await route.run('', '', undefined, new URL(req.url!, origin).searchParams)); return;
    }
    await accountAccess();
-   if (!verify) throw failure('UNAVAILABLE', 503, 'Website sign-in is not configured');
-   const bearer = /^Bearer ([A-Za-z0-9._~-]{1,16384})$/i.exec(req.headers.authorization ?? '')?.[1];
-   let actor: string;
-   try { if (!bearer) throw new AuthenticationError(); actor = await verify(bearer); }
-   catch (error) {
-    if (error instanceof AuthenticationUnavailable) { res.setHeader('Retry-After', '5'); throw failure('UNAVAILABLE', 503, error.message); }
-    res.setHeader('WWW-Authenticate', 'Bearer'); throw failure('UNAUTHENTICATED', 401, 'Sign in again');
-   }
-   await accountAccess();
-   if (route.method !== 'GET') {
-    if (!admit || !currentUser) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
-    release = admit(actor);
-    try { await currentUser(bearer!, actor); }
-    catch (error) { if (error instanceof AuthenticationUnavailable || error instanceof AuthenticationError) throw error; throw new AuthenticationUnavailable(); }
+   const seatKey = req.headers[SEAT_HEADER];
+   let actor: string, guest: Guest | undefined;
+   if (seatKey !== undefined && req.headers.authorization !== undefined) throw failure('BAD_REQUEST', 400, 'Send one credential: a session or a guest seat key.');
+   if (seatKey !== undefined) {
+    // A guest: a fixed route list, the switch read on each request, and the seat row read on each request (no cache).
+    if (!GUEST_ROUTES.has(route.key)) throw failure('UNAUTHENTICATED', 401, 'Sign in again');
+    if (!(await games.guestAccess()).join) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
+    if (typeof seatKey !== 'string' || !SEAT_KEY.test(seatKey)) throw failure('SEAT_INVALID', 401, 'This guest seat is not valid. Open the invitation again, or sign in.');
+    const seatHash = createHash('sha256').update(seatKey).digest('hex');
+    if (route.key === 'POST /api/guest/join') {
+     if (!admitJoin('instance')) { res.setHeader('Retry-After', '60'); throw failure('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.'); }
+     guest = { guest: '', hash: seatHash, name: '' }; actor = `seat:${seatHash}`;
+    } else { const seat = await games.guestSeat(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
+    if (route.method !== 'GET') {
+     if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
+     release = admit(`guest:${actor}`);
+     if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/preview') && !guestCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
+    }
+   } else {
+    if (!verify) throw failure('UNAVAILABLE', 503, 'Website sign-in is not configured');
+    const bearer = /^Bearer ([A-Za-z0-9._~-]{1,16384})$/i.exec(req.headers.authorization ?? '')?.[1];
+    try { if (!bearer) throw new AuthenticationError(); actor = await verify(bearer); }
+    catch (error) {
+     if (error instanceof AuthenticationUnavailable) { res.setHeader('Retry-After', '5'); throw failure('UNAVAILABLE', 503, error.message); }
+     res.setHeader('WWW-Authenticate', 'Bearer'); throw failure('UNAUTHENTICATED', 401, 'Sign in again');
+    }
     await accountAccess();
+    if (route.method !== 'GET') {
+     if (!admit || !currentUser) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
+     release = admit(actor);
+     try { await currentUser(bearer!, actor); }
+     catch (error) { if (error instanceof AuthenticationUnavailable || error instanceof AuthenticationError) throw error; throw new AuthenticationUnavailable(); }
+     await accountAccess();
+    }
    }
    body = await readJson(req);
    await accountAccess();
@@ -276,13 +352,13 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    if (engine) active++;
    try {
     // The service checks the ID (a UUID), so the path segment goes as it is.
-    const value = await route.run(actor, route.id, body, new URL(req.url!, origin).searchParams, app);
+    const value = await route.run(actor, route.id, body, new URL(req.url!, origin).searchParams, app, guest);
     respond(res, value === undefined ? 204 : created.has(route.key) ? 201 : 200, value);
    } finally { if (engine) active--; }
   } catch (error) {
    const known = error instanceof MatchServiceError ? error : error instanceof AuthenticationUnavailable ? failure('UNAVAILABLE', 503, error.message) : error instanceof AuthenticationError ? failure('UNAUTHENTICATED', 401, 'Sign in again') : failure('UNAVAILABLE', 500, 'Request failed. Retry.');
    if (known.status === 503 && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '5');
-   if (known.status === 401) res.setHeader('WWW-Authenticate', 'Bearer');
+   if (known.status === 401 && known.code === 'UNAUTHENTICATED') res.setHeader('WWW-Authenticate', 'Bearer');
    if (known.status === 413) { res.setHeader('Connection', 'close'); req.resume(); }
    if (known.status >= 500 && known.status !== 503) console.error('King Down API failed', { route: route.key, requestId: randomUUID(), ...diagnostic(error) });
    const commandId = (body as { command_id?: unknown } | undefined)?.command_id;

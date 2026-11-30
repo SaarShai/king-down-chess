@@ -18,7 +18,7 @@ function features(game: FeatureGame, seat: Seat): GameFeatures {
   king: king?.king ?? (seat === 0 ? 'Spirit' : 'Shadow'), power: king?.power ?? null };
 }
 
-/** The game row is locked first. Player rows lock in ID order, also across games, so no rating update is lost. */
+/** The game row is locked first. A guest seat has no user_id: it gets no rating, badge or history row, and its game is casual. Player rows lock in ID order, also across games, so no rating update is lost. */
 export async function recordResult(client: PoolClient, game: Game): Promise<void> {
  const users = game.players.flatMap(p => p.user_id ? [p.user_id] : []).sort(), at = game.finished_at!;
  for (const user of users) await client.query('insert into public.player_ratings(user_id) values($1) on conflict do nothing', [user]);
@@ -41,7 +41,7 @@ export async function recordResult(client: PoolClient, game: Game): Promise<void
   const opponent = game.players[1 - p.seat];
   const finished: HistoryEntry = { rating_policy: game.rating_policy, game_id: game.id, finished_at: at.toISOString(), kind: game.kind, colour: p.seat === 0 ? 'white' : 'black',
    result: game.result === 'draw' ? 'drawn' : game.result === (p.seat === 0 ? 'white' : 'black') ? 'won' : 'lost', reason: game.end_reason!,
-   opponent: { handle: opponent.handle, icon: null, computer: opponent.computer, deleted: !opponent.user_id && !opponent.computer, level: opponent.computer ? game.level : null }, features: features(game, p.seat) };
+   opponent: { handle: opponent.handle, icon: null, computer: opponent.computer, deleted: !opponent.user_id && !opponent.computer && !opponent.guest_id, level: opponent.computer ? game.level : null }, features: features(game, p.seat) };
   for (const badge of earnedBadges(finished, { badges, wonKings })) await client.query('insert into public.player_badges(user_id,badge,earned_at,game_id) values($1,$2,$3,$4) on conflict do nothing', [p.user_id, badge, at, game.id]);
  }
 }
@@ -63,14 +63,14 @@ export async function gameHistory(pool: Pool, actor: string, before: [string, st
  const rows = (await pool.query(`select g.id as game_id,g.finished_at,to_char(g.finished_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
   g.rating_policy,g.kind,g.result,g.end_reason as reason,g.level,g.options,g.setup,
   jsonb_build_object('kings',g.rules->'kings','hands',g.rules->'hands','classicChess',g.rules->'classicChess') as rules,
-  me.seat,op.user_id as op_user,op.computer as op_computer,pr.handle,pr.icon
+  me.seat,op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as handle,pr.icon
   from public.game_players me join public.games g on g.id=me.game_id
   join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
   where me.user_id=$1 and g.status='finished' and ($2::timestamptz is null or (g.finished_at,g.id)<($2::timestamptz,$3::uuid))
   order by g.finished_at desc,g.id desc limit $4`, [actor, before?.[0] ?? null, before?.[1] ?? null, limit + 1])).rows;
  const games = rows.slice(0, limit).map((r): HistoryEntry => ({ rating_policy: r.rating_policy, game_id: r.game_id, finished_at: r.finished_at.toISOString(), kind: r.kind,
   colour: r.seat === 0 ? 'white' : 'black', result: r.result === 'draw' ? 'drawn' : r.result === (r.seat === 0 ? 'white' : 'black') ? 'won' : 'lost', reason: r.reason,
-  opponent: { handle: r.handle, icon: r.icon, computer: r.op_computer, deleted: !r.op_user && !r.op_computer, level: r.op_computer ? r.level : null }, features: features(r, r.seat) }));
+  opponent: { handle: r.handle, icon: r.icon, computer: r.op_computer, deleted: !r.op_user && !r.op_computer && !r.op_guest, level: r.op_computer ? r.level : null }, features: features(r, r.seat) }));
  const last = rows[limit - 1];
  return { games, next_before: rows.length > limit ? `${last.cursor_at}|${last.game_id}` : null };
 }

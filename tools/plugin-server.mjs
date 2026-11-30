@@ -23,6 +23,7 @@ import { ART_HEADERS, artType } from './plugin-art-headers.mjs';
 import { stagingConfig } from './staging-config.mjs';
 import { createAdmission } from '../src/api/admission.ts';
 import { createErrorWriter } from '../src/diagnostics/server.ts';
+import { createFunnelWriter } from '../src/diagnostics/funnel-server.ts';
 import { createCurrentUserCheck } from '../src/api/current-user.ts';
 import { CHATGPT_PLUGIN } from './chatgpt-plugin.mjs';
 import { MUSE_CONNECTOR, MUSE_PATHS } from './muse-connector.mjs';
@@ -71,6 +72,10 @@ export const ENABLED_WEB_OPERATIONS = new Set([
   'GET /api/me/record',
   'GET /api/blocks',
   'POST /api/blocks',
+  // Guest seats (0028): each answers GUEST_OFF until the owner sets guest_access.join_enabled.
+  'POST /api/guest/join',
+  'GET /api/guest',
+  'POST /api/guest/claim',
 ]);
 
 /** `chatgpt: false` (the parked default) serves no MCP, OAuth metadata, consent page or board art: each answers 404.
@@ -162,7 +167,9 @@ export async function configurePlugin(env = process.env, { localDev = false, ser
     if (chatgpt) auth = verifier('/mcp');
     if (serveMuse) museAuth = verifier('/muse/mcp');
   } catch (error) { connectorFault(error); }
-  const store = new PostgresMatchStore(pool), secret = env.KINGDOWN_INTERNAL_SECRET ?? '', games = new GameService(store, secret);
+  // The invite loop counts write only when guest_access.counts_enabled is true (0027, 0028).
+  const funnel = createFunnelWriter(pool);
+  const store = new PostgresMatchStore(pool), secret = env.KINGDOWN_INTERNAL_SECRET ?? '', games = new GameService(store, secret, funnel);
   const service = new PluginService(store, secret);
   try {
     if (page && (chatgpt || serveMuse)) consent = { html: renderConsent(await readFile(new URL('./consent.html', import.meta.url), 'utf8'), { ...config, ...page, museClientIds: museAuth ? clients.filter(row => row.resource === museAuth.resource).map(row => row.client_id) : [] }), script: await readFile(new URL('./consent.mjs', import.meta.url), 'utf8'), supabaseOrigin: page.supabaseUrl };
@@ -188,7 +195,7 @@ export async function configurePlugin(env = process.env, { localDev = false, ser
   const localSolo = typeof __KINGDOWN_SOLO_LAUNCH__ === 'boolean' && __KINGDOWN_SOLO_LAUNCH__;
   const api = createApiHandler({ games, accounts: new AccountService(store), safety: new SafetyService(store), players: service, publicOrigin,
     ...(import.meta.env?.KINGDOWN_ERROR_RECORDER !== false && { recordError: createErrorWriter(pool, typeof __KINGDOWN_BUILD__ === 'string' ? __KINGDOWN_BUILD__ : ''), build: typeof __KINGDOWN_BUILD__ === 'string' ? __KINGDOWN_BUILD__ : '' }),
-    localSolo, muse: serveMuse, admit: createAdmission(),
+    localSolo, muse: serveMuse, admit: createAdmission(), funnel,
     currentUser: websiteCurrentUser ?? (page ? createCurrentUserCheck({ supabaseUrl: page.supabaseUrl, publishableKey: page.publishableKey }, fetch, { localLoopback: localOnline }) : undefined),
     webAccountAccess: createWebAccountAccess(pool),
     verify: env.SUPABASE_URL ? sessionVerifier(env.SUPABASE_URL, websiteKeys, { localLoopback: localOnline }) : undefined, operations: localDev && websiteKeys === undefined && !localOnline ? WEB_OPERATIONS : ENABLED_WEB_OPERATIONS });
