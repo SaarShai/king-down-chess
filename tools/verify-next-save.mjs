@@ -48,7 +48,7 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
     await driver.movePawn();
-    assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: false }, 'a step writes the staged turn; reduced motion gives Off');
+    assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');
     await button(page, text.undo).click();
     assert.deepEqual((await writes(page)).at(-1).moves, 0, 'Undo writes');
     await driver.movePawn(); await button(page, text.finish).click(); await ready(page);

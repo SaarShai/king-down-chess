@@ -22,7 +22,7 @@ export const PHONE_MAX_WIDTH = 500;
 
 const PROFILES: Record<QualityTier, DeviceProfile> = {
   desktop: { tier: 'desktop', shadows: 'pcss', shadowMapSize: 2048, lensPost: false, maxDpr: 2, pcssBlockerSamples: 12, pcssFilterSamples: 16 },
-  mobile: { tier: 'mobile', shadows: 'pcf', shadowMapSize: 2048, lensPost: false, maxDpr: 2, pcssBlockerSamples: 8, pcssFilterSamples: 12 },
+  mobile: { tier: 'mobile', shadows: 'pcf', shadowMapSize: 1024, lensPost: false, maxDpr: 2, pcssBlockerSamples: 8, pcssFilterSamples: 12 },
   low: { tier: 'low', shadows: 'contact', shadowMapSize: 0, lensPost: false, maxDpr: 1.5, pcssBlockerSamples: 8, pcssFilterSamples: 12 },
 };
 

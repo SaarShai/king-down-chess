@@ -301,8 +301,8 @@ body > .kd-sr { inset: 0 auto auto 0; }
   mask-composite: intersect;
 }
 .home-art:not(.home-art-still, .home-art-settled) video[data-ready] { opacity: 1; }
-.home-art:not(.home-art-still, .home-art-settled):has(video[data-ready]) > img,
-.home-art:not(.home-art-still, .home-art-settled):has(video[data-ready]) + .home-brand { opacity: 0; }
+.home-art:not(.home-art-still, .home-art-settled) > img,
+.home-art:not(.home-art-still, .home-art-settled) + .home-brand { opacity: 0; }
 .home-art.home-art-settled video { -webkit-mask-image: none; mask-image: none; }
 .home-art.home-art-still video { transition: none; }
 .home-art.home-art-settled + .home-brand { transition: opacity 320ms ease; }

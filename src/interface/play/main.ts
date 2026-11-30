@@ -65,6 +65,7 @@ import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../p
 import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { signInSheet } from '../people/screens/sign-in';
 import { humanOpponent } from '../../plugin/screens/board-model';
+import { unlockSharedAudioContext } from '../../render/audio-context';
 
 
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -88,7 +89,7 @@ let fault: 'art' | 'computer' | null = null;
 const first = readStored(), kept = first.settings;
 let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) : 'casual';
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
-let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : false;
+let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : true;
 let vibration = storedVibration();
 let paperSkinHandle: PaperSkinHandle | null = null;
 let paperSkinSound = sound;
@@ -154,8 +155,8 @@ let soundBound = false;
 const loadBoardCode = () => { if (!skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
   .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); if (sound) s.preloadArmour(); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
-// Sound unlocks on gesture after the sound code is loaded, and recovers after iOS Safari audio interruption.
-const unlock = () => { if (sound && sfx) sfx.unlockSound(); };
+// Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
+const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) sfx.unlockSound(); };
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
@@ -2250,7 +2251,7 @@ function settings(): Settings {
     setBoardStyle: value => setBoardStyle(value === 'classic' ? 'classic' : 'paper'),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); write(); },
-    setSound: on => { sound = on; sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
+    setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
     setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
   };

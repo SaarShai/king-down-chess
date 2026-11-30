@@ -119,7 +119,7 @@ try {
     await shot(page, `menu-${width}`);
     await openAccount(page); assert.equal(await page.locator('#account').isVisible(), true);
     // Let Account finish its asynchronous render before replacing its test content.
-    await page.locator('#account-body [data-provider="github"]').waitFor({ state: 'visible' });
+    await page.locator('#account-body [data-provider="google"]').waitFor({ state: 'visible' });
     const accountContent = await page.locator('#account-body').innerHTML();
     await page.locator('#account-body').evaluate(body => { body.innerHTML = '<p>Account</p>' + '<label>Saved game</label>'.repeat(30); });
     await page.waitForFunction(() => document.getElementById('menu-sheet').classList.contains('has-overflow'));

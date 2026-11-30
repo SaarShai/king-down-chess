@@ -447,3 +447,26 @@ it('keeps SOUNDS.shot peaks below clipping, initializes envelope gain at t=0, an
     sfx.setSound(false);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('plays a cue after resume() resolves within 200 ms on an unlocking tap', async () => {
+  vi.resetModules();
+  const start = vi.fn();
+  let state: AudioContextState = 'suspended';
+  vi.stubGlobal('AudioContext', class {
+    destination = {}; currentTime = 1; sampleRate = 8;
+    get state() { return state; }
+    resume() { state = 'running'; return Promise.resolve(); }
+    createGain() { return { gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    createOscillator() { return { type: 'sine', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start, stop() {} }; }
+    createBuffer() { return { getChannelData: () => new Float32Array(8) }; }
+    createBufferSource() { return { connect: (n: AudioNode) => n, start, stop() {} }; }
+    createBiquadFilter() { return { frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, Q: { value: 1 }, connect() {} }; }
+  });
+  try {
+    const sfx = await import('./sfx');
+    sfx.setSound(true);
+    sfx.snd.move();
+    await vi.waitFor(() => expect(start).toHaveBeenCalled());
+    sfx.setSound(false);
+  } finally { vi.unstubAllGlobals(); }
+});

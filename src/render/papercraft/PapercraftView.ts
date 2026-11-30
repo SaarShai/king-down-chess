@@ -34,7 +34,7 @@ import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, turnRoute, walkStride, type RuntimeBank } from '../painted/character-runtime.mjs';
 import { Vector3 } from 'three';
 import { HIT_STOP_MAX_MS, PaperBoardScene } from './PaperBoardScene';
-import { AnimatedPaperPiece, leanSpringOf, sharedSpriteCache, stillOf, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
+import { AnimatedPaperPiece, framelessOf, leanSpringOf, pieceScaleOf, sharedSpriteCache, stillOf, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
 import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
@@ -110,6 +110,8 @@ export const attackBankOf = (banks: readonly RuntimeBank[], facing: string): Run
 
 /** The most banks a selected card preloads, so its first move does not wait on a frame mid-turn. */
 export const SELECTION_PRELOAD_CAP = 24;
+/** Lower preload cap on phones to avoid decode and GPU upload stalls on tap. */
+export const MOBILE_SELECTION_PRELOAD_CAP = 6;
 /**
  * The banks a selected card preloads, in the order its move needs them: every turn-route bank first (the turn plays
  * before the walk, and the turn back plays the same banks in reverse), then the walk, leap or attack toward each
@@ -295,6 +297,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
+    frameless: framelessOf(), pieceScale: pieceScaleOf(),
     onContextLost: () => { contextLost = true; finish(); reportLost(); },
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
@@ -304,7 +307,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
   const offStates = scene.registerTick(dt => states.step(dt));
   const offVfx = scene.registerTick(dt => vfx.update(dt));
-  const cache = sharedSpriteCache(scene.renderer);
+  const cache = sharedSpriteCache(scene.renderer, scene.profile.tier !== 'desktop');
   const runtime = createCharacterRuntime({ wake: () => {} });
   const bankCache = new Map<string, RuntimeBank[]>();
   const bankLoads = new Map<string, Promise<RuntimeBank[]>>();
@@ -468,7 +471,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     return {
       id: `symbol-${value}`, character: 'symbol', army: armyOf(value), kind: 'still', from: 'SE', to: 'SE', facing: 'SE', durationMs: 1,
       frames: [{ url, timeMs: 0 }], pivot: [w / 2, h], canvasSize: [w, h], bodyHeightPx: h, registrationHeightPx: h,
-      boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX),
+      boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX * (scene.pieceScale || 1)),
     };
   }
   function makeCard(square: number, value: number, rise: boolean): Card {
@@ -638,7 +641,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
       const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
       if (idle && !reduced && pace !== 'off') { idling = card; card.piece.play(idle, { loop: true }); }
-      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped)).catch(() => {});
+      const preloadCap = scene.isPhone || scene.profile.tier !== 'desktop' ? MOBILE_SELECTION_PRELOAD_CAP : SELECTION_PRELOAD_CAP;
+      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped, preloadCap), { background: true }).catch(() => {});
     });
   }
 

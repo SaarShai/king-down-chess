@@ -35,7 +35,6 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
   still.className = 'home-reveal-still';
   still.alt = '';
   still.decoding = 'async';
-  still.fetchPriority = 'high';
 
   const video = document.createElement('video');
   video.className = 'home-reveal-video';
@@ -45,7 +44,7 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
   video.setAttribute('webkit-playsinline', '');
   video.autoplay = true;
   video.loop = false;
-  video.preload = 'metadata';
+  video.preload = 'auto';
   video.disableRemotePlayback = true;
   video.setAttribute('aria-hidden', 'true');
   art.append(still, video);
@@ -132,6 +131,7 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     // Keep the same framing for both layers when the Home controls redraw.
     if (!variant) {
       variant = art.dataset.frame = layoutShape();
+      if (stillOnly() || skipFilm) still.fetchPriority = 'high';
       still.src = revealPoster(variant);
       void still.decode().catch(() => {});
     }
@@ -144,12 +144,13 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     if (!held()) art.classList.toggle('home-art-still', useStill);
     owed();
     if (settled) return;
-    if (useStill || !visible || pageHidden || document.hidden) { video.pause(); return; }
+    if (useStill) { video.pause(); return; }
     if (!video.hasAttribute('src')) {
       source = inApp ? 2 : video.canPlayType(av1) === 'probably' ? 0 : video.canPlayType(hevc) === 'probably' ? 1 : 2;
       video.src = revealVideo(variant, codecs[source]);
       played = true;
     }
+    if (!visible || pageHidden || document.hidden) { video.pause(); return; }
     if (video.paused) play();
   }
 

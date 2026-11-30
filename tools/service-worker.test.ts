@@ -287,7 +287,7 @@ describe('public request boundary', () => {
     });
     const install = w.fire('install');
     await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(paths.length));
-    expect(peak).toBe(8);
+    expect(peak).toBe(3);
     expect(w.caches.entries.get(current)!.entries.size).toBe(paths.length - 1);
     expect(w.skipWaiting).not.toHaveBeenCalled();
     held.resolve(); await install.done();

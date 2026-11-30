@@ -43,9 +43,13 @@ export const TUNE = {
   phoneDot: 1.3, phoneRing: 1.3, phoneChit: 1.25, phoneInk: 1.5,
 } as const;
 
-const PX_PER_TILE = 224, MARGIN = TILE_SIZE / 2, SPAN = BOARD_SIZE + 2 * MARGIN, PPU = PX_PER_TILE / TILE_SIZE;
-const SHEET_PX = Math.round(SPAN * PPU);
-const px = (v: number) => (v + SPAN / 2) * PPU;
+const PX_PER_TILE_DESKTOP = 224, PX_PER_TILE_PHONE = 112, MARGIN = TILE_SIZE / 2, SPAN = BOARD_SIZE + 2 * MARGIN;
+function sheetDims(isPhone: boolean) {
+  const pxPerTile = isPhone ? PX_PER_TILE_PHONE : PX_PER_TILE_DESKTOP;
+  const ppu = pxPerTile / TILE_SIZE;
+  const sheetPx = Math.round(SPAN * ppu);
+  return { pxPerTile, ppu, sheetPx, px: (v: number) => (v + SPAN / 2) * ppu };
+}
 
 // ---- small pure helpers ------------------------------------------------------------------------------------------
 type Pt = [number, number];
@@ -213,28 +217,29 @@ export function planMarks(marks: PlainMarks, o: MarkPlanOptions): MarkPlan {
   return plan;
 }
 
-/** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = PX_PER_TILE). */
+/** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = pxPerTile). */
 export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean): void {
-  const r = rng(17), P = PPU, inkW = TUNE.inkW * P * (isPhone ? TUNE.phoneInk : 1);
+  const { pxPerTile, ppu: P, sheetPx, px } = sheetDims(isPhone);
+  const r = rng(17), inkW = TUNE.inkW * P * (isPhone ? TUNE.phoneInk : 1);
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
   const corner = (sq: number) => at(sq, -TILE_SIZE / 2, -TILE_SIZE / 2);
-  g.clearRect(0, 0, SHEET_PX, SHEET_PX);
+  g.clearRect(0, 0, sheetPx, sheetPx);
   // 1. last move: a torn-edge ochre glaze, deeper on light stone so it reads there as on dark, and inked corner ticks
   //    (crisp at 390 px; the to-square's are darker than the from-square's)
   const shadows = marks.shadows ?? [], top = Math.max(0, ...shadows.map(s => s.opacity));
   for (const { square, opacity } of shadows) {
-    const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * PX_PER_TILE;
-    tornRect(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, s, r, wash.fill, wash.alpha);
-    cornerTicks(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, s, r, inkW * 0.75, opacity >= top ? 0.85 : 0.6);
+    const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
+    tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
+    cornerTicks(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, inkW * 0.75, opacity >= top ? 0.85 : 0.6);
   }
   // 2. check: a wax wash (the brackets are cards)
-  if (marks.check != null) { const [x, y] = corner(marks.check); tornRect(g, x + 0.03 * PX_PER_TILE, y + 0.03 * PX_PER_TILE, 0.94 * PX_PER_TILE, r, WAX, 0.26); }
+  if (marks.check != null) { const [x, y] = corner(marks.check); tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, 0.94 * pxPerTile, r, WAX, 0.26); }
   // 3. threats: wax-red lines from the checker's foot to the edge of the king's square; a lob bends
   for (const th of marks.threats ?? []) {
     const a = at(th.sq, TUNE.footZ), k = at(th.king, 0.9 * K);
     const dx = k[0] - a[0], dy = k[1] - a[1], up = dy > 0 || (!dy && dx > 0) ? -1 : 1, n = th.path === 'arc' ? 16 : 6;
     const c = [a[0] + dx / 2 + up * 0.25 * dy, a[1] + dy / 2 - up * 0.25 * dx];
-    const [bx, by] = corner(th.king), x0 = bx + 0.05 * PX_PER_TILE, y0 = by + 0.05 * PX_PER_TILE, x1 = x0 + 0.9 * PX_PER_TILE, y1 = y0 + 0.9 * PX_PER_TILE;
+    const [bx, by] = corner(th.king), x0 = bx + 0.05 * pxPerTile, y0 = by + 0.05 * pxPerTile, x1 = x0 + 0.9 * pxPerTile, y1 = y0 + 0.9 * pxPerTile;
     let pts = Array.from({ length: n + 1 }, (_, i): Pt => {
       const t = i / n;
       return th.path === 'arc' ? [(1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * k[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * k[1]] : [a[0] + dx * t, a[1] + dy * t];
@@ -460,16 +465,24 @@ export class PaperMarks {
   private applySheet(m: PlainMarks, plan: MarkPlan): void {
     if (plan.sheetKey === this.sheetKey) return;
     this.sheetKey = plan.sheetKey;
+    const { sheetPx } = sheetDims(this.host.isPhone);
     if (!this.sheet) {
-      this.sheetCanvas = this.createCanvas(SHEET_PX, SHEET_PX);
+      this.sheetCanvas = this.createCanvas(sheetPx, sheetPx);
       const tex = this.sheetTex = new THREE.CanvasTexture(this.sheetCanvas);
-      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; this.texs.push(tex);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.anisotropy = this.host.isPhone ? 4 : 8;
+      this.texs.push(tex);
       const mat = this.own(new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.95, metalness: 0,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       const geo = new THREE.PlaneGeometry(SPAN, SPAN); this.geos.push(geo);
       this.sheet = new THREE.Mesh(geo, mat); this.sheet.name = 'ink-sheet';
       this.sheet.rotation.x = -Math.PI / 2; this.sheet.position.y = BOARD_Y + 0.004; this.sheet.renderOrder = 1; this.sheet.receiveShadow = true;
       this.root.add(this.sheet);
+    } else if (this.sheetCanvas && (this.sheetCanvas.width !== sheetPx || this.sheetCanvas.height !== sheetPx)) {
+      this.sheetCanvas.width = sheetPx;
+      this.sheetCanvas.height = sheetPx;
     }
     const g = this.sheetCanvas!.getContext('2d');
     if (g) drawInkSheet(g, m, this.host.flipped, this.host.isPhone);

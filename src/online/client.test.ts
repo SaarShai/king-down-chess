@@ -70,7 +70,19 @@ describe('online client', () => {
  it('sends explicit activity as an encoded POST with no body and accepts 204', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   await expect(onlineClient({ token: async () => 'jwt', fetch }).seen('game/id')).resolves.toBeUndefined();
-  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/games/game%2Fid/seen', { method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer jwt' } });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/games/game%2Fid/seen', { method: 'POST', signal: expect.any(AbortSignal), cache: 'no-store', headers: { Authorization: 'Bearer jwt' } });
+ });
+ it('aborts a stalled request after 12 seconds', async () => {
+  vi.useFakeTimers();
+  try {
+   const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => new Promise((_resolve, reject) => {
+    init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason), { once: true });
+   }));
+   const pending = onlineClient({ token: async () => 'jwt', fetch }).games();
+   const rejection = expect(pending).rejects.toMatchObject({ name: 'TimeoutError' });
+   await vi.advanceTimersByTimeAsync(12_000);
+   await rejection;
+  } finally { vi.useRealTimers(); }
  });
  it('uses only GET for full and since reads', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, view(2, [1, 2]))), api = onlineClient({ token: async () => 'jwt', fetch });
@@ -80,12 +92,14 @@ describe('online client', () => {
 });
 
 it('passes each read signal to the protected fetch', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, [])), { signal } = new AbortController();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, [])), controller = new AbortController(), { signal } = controller;
   const api = onlineClient({ token: async () => 'jwt', fetch });
   await api.games(signal); await api.game(gameId, undefined, signal); await api.game(gameId, 2, signal);
-  expect(fetch.mock.calls.map(([path, init]) => [path, init!.signal, init!.cache])).toEqual([
-    ['/api/me/games', signal, 'no-store'], [`/api/games/${gameId}`, signal, 'no-store'], [`/api/games/${gameId}?since=2`, signal, 'no-store'],
+  expect(fetch.mock.calls.map(([path, init]) => [path, init!.signal instanceof AbortSignal, init!.signal!.aborted, init!.cache])).toEqual([
+    ['/api/me/games', true, false, 'no-store'], [`/api/games/${gameId}`, true, false, 'no-store'], [`/api/games/${gameId}?since=2`, true, false, 'no-store'],
   ]);
+  controller.abort();
+  expect(fetch.mock.calls.every(([, init]) => init!.signal!.aborted)).toBe(true);
 });
 it.each([['games', 'token'], ['games', 'policy'], ['game', 'token'], ['game', 'policy']] as const)('does not send an obsolete %s read after the %s wait', async (method, phase) => {
   const abort = new AbortController(), fetch = vi.fn();
@@ -117,7 +131,10 @@ it('sends a bounded draft read through the private no-store boundary with its ab
  const input={expected_revision:3,engine_fingerprint:'sha256:'+'a'.repeat(64),actions:['Ra1-a4!H']},draft={game_id:gameId,revision:3,positions:[]};
  const fetch=vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(200,draft)),api=onlineClient({token:async()=>'jwt',fetch}),controller=new AbortController();
  expect(await api.previewDraft(gameId,input,controller.signal)).toEqual(draft);
- expect(fetch).toHaveBeenCalledExactlyOnceWith(`/api/games/${gameId}/preview`,expect.objectContaining({method:'POST',cache:'no-store',signal:controller.signal,body:JSON.stringify(input)}));
+ expect(fetch).toHaveBeenCalledExactlyOnceWith(`/api/games/${gameId}/preview`,expect.objectContaining({method:'POST',cache:'no-store',signal:expect.any(AbortSignal),body:JSON.stringify(input)}));
+ expect(fetch.mock.calls[0][1]!.signal!.aborted).toBe(false);
+ controller.abort();
+ expect(fetch.mock.calls[0][1]!.signal!.aborted).toBe(true);
  expect(new Headers(fetch.mock.calls[0][1]!.headers).get('Authorization')).toBe('Bearer jwt');
 });
 

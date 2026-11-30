@@ -194,7 +194,17 @@ export function onlineHost(options: HostOptions) {
           if (Date.now() - Date.parse(row.finished_at) < 86_400_000) return true;
           try { return storage.getItem(`kingdown.people-seen.${session!.userId}.${row.game_id}`) !== row.finished_at; } catch { return true; }
         }).slice(0, 10);
-        const answers = await Promise.allSettled([...new Set([...inbox.map(row => row.game_id), ...finished.map(row => row.game_id)])].map(id => api.game(id)));
+        const gameIds = [...new Set([...inbox.map(row => row.game_id), ...finished.map(row => row.game_id)])];
+        const answers: PromiseSettledResult<View>[] = [];
+        let nextIndex = 0;
+        await Promise.all(Array.from({ length: Math.min(4, gameIds.length) }, async () => {
+          while (nextIndex < gameIds.length) {
+            const i = nextIndex++;
+            if (mark !== epoch) return;
+            try { answers[i] = { status: 'fulfilled', value: await api.game(gameIds[i]) }; }
+            catch (reason) { answers[i] = { status: 'rejected', reason }; }
+          }
+        }));
         if (mark !== epoch) return;
         const before = JSON.stringify([views, incomingInvites, inviteUpdates]);
         const next = answers.flatMap(answer => answer.status === 'fulfilled' ? [answer.value] : []);
@@ -215,8 +225,9 @@ export function onlineHost(options: HostOptions) {
     ways: async () => {
       if (inApp || options.auth) return (await auth()).providers();
       const { url, publishableKey } = publicAccountConfig(import.meta.env);
-      const ways = await availableProviders(url, publishableKey, { apple: appleSignInEnabled(import.meta.env) });
-      return new URLSearchParams(location.search).get('facebook') === '1' ? ways : ways.filter(way => way !== 'facebook');
+      const params = new URLSearchParams(location.search);
+      const ways = await availableProviders(url, publishableKey, { apple: appleSignInEnabled(import.meta.env), github: params.get('github') === '1' });
+      return params.get('facebook') === '1' ? ways : ways.filter(way => way !== 'facebook');
     },
     start: way => startSignIn(way, location.hash.startsWith('#join=') ? '/j#' + location.hash.slice(6) : controller?.gameId ? '/g/' + controller.gameId : '/play/friend'),
     sendCode: async email => (await auth()).sendEmailCode(email),
@@ -315,7 +326,7 @@ export function onlineHost(options: HostOptions) {
       // No stored session: the local home does not load the account library.
       let stored = false; try { stored = !!storage.getItem(AUTH_KEY); } catch { /* Local play works with blocked storage. */ }
       if (returned.status !== 'retry' && (stored || returned.status === 'signed-in')) await signIn();
-      if (session) await refresh();
+      if (session) void refresh();
       return returned;
     },
     signIn, refresh, stopGame,

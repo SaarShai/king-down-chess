@@ -571,6 +571,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
 
   const unlockFoley = () => {
     if (disposed || !soundOn || reduced || !hasAudioContext()) return;
+    unlockSharedAudioContext();
     if (sfx) {
       try {
         sfx.setMuted(false);
@@ -635,6 +636,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
         /* ignore */
       }
       if (soundOn && !reduced && hasAudioContext()) {
+        unlockSharedAudioContext();
         if (sfx) {
           resumeAndCheck(sfx);
         }

@@ -128,7 +128,7 @@ describe('the frameless Home hero', () => {
     expect(menus).toContain(".play-home[data-state='saved'] .home-brand { --logo-h: clamp(136px, 18.8dvh, 162px); }");
     expect(menus).toContain('--logo-h: clamp(196px, 22dvh, 254px)');
     expect(menus).toContain('--logo-h: clamp(295px, 44dvh, 395px)');
-    expect(menus).toContain(':has(video[data-ready]) + .home-brand { opacity: 0; }');
+    expect(menus).toContain('.home-art:not(.home-art-still, .home-art-settled) + .home-brand { opacity: 0; }');
     expect(menus).toContain(".home-art.home-art-settled + .home-brand[data-logo='slice'] { transition: none; }");
   });
 

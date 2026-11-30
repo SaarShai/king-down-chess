@@ -18,7 +18,7 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
   const webkit = browser.browserType().name() === 'webkit';
   const local = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', ...(webkit ? { serviceWorkers: 'block' } : {}) });
   const settingsUrl = 'https://web-proof.supabase.co/auth/v1/settings';
-  let settings = { external: { github: true, google: false } }, settingsReads = 0;
+  let settings = { external: { google: true, github: false } }, settingsReads = 0;
   // A returning player has seen the one-time launch notice, so `/` opens Home (src/interface/platform.ts:37).
   await local.addInitScript(() => localStorage.setItem('kingdown.solo-launch-seen', '1'));
   await local.exposeBinding('testProviderSettings', (_source, key) => { settingsReads++; assert.equal(key, 'sb_publishable_local_test'); return settings; });
@@ -89,8 +89,8 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
     await shot(page, 'discovery-first-390');
     const firstSave = await readSave(page);
     await titleLink.focus(); await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Continue with Google', exact: true }).count(), 0, 'Disabled Google is not offered');
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).count(), 0, 'Disabled GitHub is not offered');
     assert.equal(await page.getByRole('button', { name: 'Sign in to test account', exact: true }).count(), 0, 'Non-staging builds do not offer password sign-in');
     assert.equal(new URL(page.url()).pathname, '/play/');
     assert.equal(await readSave(page), firstSave, 'Opening account play leaves the local save intact');
@@ -101,11 +101,11 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
     settings = { external: null };
     await backToBoard();
     await titleLink.click(); await page.getByRole('button', { name: 'Try again', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).count(), 0, 'Failed settings never guess a provider');
+    assert.equal(await page.getByRole('button', { name: 'Continue with Google', exact: true }).count(), 0, 'Failed settings never guess a provider');
     await shot(page, 'signin-options-retry');
-    settings = { external: { github: true, google: false } };
+    settings = { external: { google: true, github: false } };
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
-    await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     await playHere(page);
 
     // Seed once. Do not overwrite the save during reload or offline continuation.
@@ -114,7 +114,7 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
     const saved = await readSave(page);
     await checkLayout('home');
     await page.locator('#home-account [data-account-play]').click();
-    await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     await playHere(page);
     assert.equal(await readSave(page), saved, 'The Home round trip preserves the local game');
     await backToBoard();
@@ -132,13 +132,13 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
     await insideViewport(page, '#menu-sheet [data-account-play]'); await minTarget(page, '#menu-sheet [data-account-play]');
     await shot(page, 'discovery-menu-390');
     await page.locator('#menu-sheet [data-account-play]').click();
-    await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     await playHere(page);
     assert.equal(await readSave(page), saved, 'The Menu round trip preserves the local game');
     await backToBoard();
     await page.locator('#menu-btn').click();
     await page.locator('#menu-sheet [data-account-play]').press('Enter');
-    await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     await playHere(page);
     await backToBoard();
     await page.locator('#home-new').click();
@@ -161,7 +161,7 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
     await page.keyboard.press('Escape');
     await page.locator('#menu-btn').focus(); await page.keyboard.press('Enter');
     await page.locator('#menu-sheet [data-account-play]').click();
-    await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/play/');
     await playHere(page);
     await page.evaluate(() => sessionStorage.removeItem('kingdown.title-seen'));
@@ -193,10 +193,10 @@ export async function checkAccountDiscovery({ browser, context, origin, actors, 
     settings = { external: null };
     await openAccount(page); await page.locator('[data-act="retry-signin"]').waitFor();
     assert.equal(await page.locator('#account-body [data-provider]').count(), 0, 'Local Account does not offer a failed provider');
-    settings = { external: { github: true, google: false } };
+    settings = { external: { google: true, github: false } };
     await page.locator('[data-act="retry-signin"]').click();
-    await page.locator('#account-body [data-provider="github"]').waitFor();
-    assert.equal(await page.locator('#account-body [data-provider="google"]').count(), 0);
+    await page.locator('#account-body [data-provider="google"]').waitFor();
+    assert.equal(await page.locator('#account-body [data-provider="github"]').count(), 0);
     await shot(page, 'signin-local-account');
 
     // The existing authenticated fixture stays separate from local cloud-save sync.

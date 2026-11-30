@@ -10,7 +10,7 @@ const POLICY = 'public-build-v1';
 const INSTALL_POLICY = 'public-install-v1';
 const CACHE = `kingdown-${VERSION}`;
 const PAGE_TIMEOUT_MS = 4000;
-const PRECACHE_CONCURRENCY = 8;
+const PRECACHE_CONCURRENCY = 3;
 const START = new URL('./', self.registration.scope).href;
 const NEXT = new URL('next.html', START).href;
 const INDEX = new URL('index.html', START).href;
@@ -63,17 +63,15 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     let next = 0;
-    // Limit parallel downloads without a serial wait for each asset.
-    await Promise.all(Array.from({ length: Math.min(PRECACHE_CONCURRENCY, PRECACHE.length) }, async () => {
-      while (next < PRECACHE.length) {
-        const file = PRECACHE[next++];
-        const save = (async () => {
-          const request = new Request(new URL(file, START), { cache: file.startsWith('assets/') ? 'default' : 'reload' });
-          const response = await fetch(request);
-          if (!cacheable(request, response)) throw new Error('Unsafe offline response');
-          await cache.put(publicKey(request), response);
-        })();
-        await (OPTIONAL(file) ? save.catch(() => {}) : save);
+    // Limit parallel downloads so install never starves initial page or API calls.
+    // Optional audio files are cached on demand by the asset handler.
+    await Promise.all(Array.from({ length: Math.min(PRECACHE_CONCURRENCY, REQUIRED.length) }, async () => {
+      while (next < REQUIRED.length) {
+        const file = REQUIRED[next++];
+        const request = new Request(new URL(file, START), { cache: file.startsWith('assets/') ? 'default' : 'reload' });
+        const response = await fetch(request);
+        if (!cacheable(request, response)) throw new Error('Unsafe offline response');
+        await cache.put(publicKey(request), response);
       }
     }));
     // A pending delete can remove the name while this cache object stays open.

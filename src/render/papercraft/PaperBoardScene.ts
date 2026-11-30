@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
-import { sharedSpriteCache, type SpriteTextureCache } from './AnimatedPaperPiece';
+import { DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { BoardFit } from './BoardFit';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
 
@@ -124,6 +124,10 @@ export interface PaperBoardSceneOptions {
   onContextRestored?: () => void;
   /** The phone build (BoardFit.ts; default 1, the classic frame); a viewport wider than a phone builds 1. */
   fit?: BoardFit;
+  /** Frameless piece cutouts (default DEFAULT_FRAMELESS = true; ?frameless=0 restores the cream die-cut cardstock margin). */
+  frameless?: boolean;
+  /** Piece height/width multiplier (?piecescale=<num>, default DEFAULT_PIECE_SCALE = 1.25). */
+  pieceScale?: number;
 }
 
 /** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
@@ -147,6 +151,10 @@ export class PaperBoardScene implements PaperSceneHost {
   readonly stats = { draws: 0, frames: 0 };
   /** The board build in use: the phone build on a phone viewport, else 1. */
   readonly fit: BoardFit;
+  /** Frameless piece cutouts (default true; ?frameless=0 restores the die-cut cardstock margin). */
+  readonly frameless: boolean;
+  /** Piece scale multiplier (?piecescale=<num>, default 1.25). */
+  readonly pieceScale: number;
   private readonly dims: FitDims;
   onContextLost?: () => void;
   onContextRestored?: () => void;
@@ -194,6 +202,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private inFrame = false;
   private last = 0;
   private dirty = true;
+  private shadowsDirty = true;
   private lost = false;
   private disposed = false;
   private width = 1;
@@ -206,6 +215,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.onContextLost = o.onContextLost; this.onContextRestored = o.onContextRestored;
     // the build is fixed before the first resize: a phone viewport takes the phone build, a wider one the classic frame
     this.fit = o.fit && o.fit !== 1 && (globalThis.innerWidth ?? Infinity) <= PHONE_MAX_WIDTH ? o.fit : 1;
+    this.frameless = o.frameless ?? DEFAULT_FRAMELESS;
+    this.pieceScale = o.pieceScale && Number.isFinite(o.pieceScale) && o.pieceScale > 0 ? clampTo(o.pieceScale, 0.5, 2) : DEFAULT_PIECE_SCALE;
     this.dims = FIT_DIMS[this.fit];
     this.ownsCanvas = !o.canvas;
     this.canvas = o.canvas ?? document.createElement('canvas');
@@ -218,7 +229,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = p.shadows !== 'contact' && p.shadowMapSize > 0;
     this.renderer.shadowMap.type = p.shadows === 'pcf' ? THREE.PCFShadowMap : THREE.BasicShadowMap;   // the PCSS patch reads raw depth
-    this.renderer.shadowMap.autoUpdate = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
 
     if (p.lensPost) this.scene.background = new THREE.Color(pageColorOf(o.container));
     else this.renderer.setClearColor(0x000000, 0);
@@ -270,6 +282,13 @@ export class PaperBoardScene implements PaperSceneHost {
     return (this.tileLift.get(square)?.x ?? 0) + (dip ? clampTo(dip.s.x, -dip.depth, dip.depth) : 0);
   }
 
+  private get isMobileTier(): boolean { return this.profile.tier !== 'desktop'; }
+  private maxAniso(): number {
+    const raw = this.renderer.capabilities.getMaxAnisotropy();
+    return this.isMobileTier ? Math.min(4, raw) : raw;
+  }
+  private markShadowsDirty(): void { this.shadowsDirty = true; }
+
   /** Lift one tile (null drops it) on a spring, up to MAX_TILE_LIFT. A new square drops the one lifted before. */
   setTileLift(square: number | null, worldUnits = MAX_TILE_LIFT): void {
     const lift = Math.min(MAX_TILE_LIFT * 1.5, Math.max(0, worldUnits));
@@ -277,6 +296,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.liftedSquare = square;
     if (square !== null) this.liftSpring(square).set(lift);
     if (this._reducedMotion) for (const s of this.tileLift.values()) { s.x = s.target; s.v = 0; }
+    this.markShadowsDirty();
     this.requestRender();
   }
 
@@ -286,12 +306,14 @@ export class PaperBoardScene implements PaperSceneHost {
       if (this.recoilOffset.x !== 0 || this.recoilOffset.z !== 0) {
         this.recoilOffset.set(0, 0, 0);
         this.boardGroup.position.set(0, 0, 0);
+        this.markShadowsDirty();
         this.requestRender();
       }
       return;
     }
     this.recoilOffset.set(dx, 0, dz);
     this.boardGroup.position.copy(this.recoilOffset);
+    this.markShadowsDirty();
     this.requestRender();
   }
 
@@ -365,6 +387,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (!e) { e = { s: new Spring({ value: 0, hz: TILE_DIP.hz, zeta: TILE_DIP.zeta }), depth: d }; this.tileDip.set(square, e); }
     e.depth = Math.max(d, Math.abs(e.s.x) > 1e-6 ? e.depth : 0);
     e.s.v = -springImpulse(d, TILE_DIP.hz, TILE_DIP.zeta);
+    this.markShadowsDirty();
     this.requestRender();
   }
 
@@ -382,9 +405,18 @@ export class PaperBoardScene implements PaperSceneHost {
 
   // ----- pieces and ticks ------------------------------------------------------------------------------------------
   /** The options an AnimatedPaperPiece on this board needs: new AnimatedPaperPiece({ ...scene.pieceOptions(), square, pieceCode, bank }). */
-  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean } {
+  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean; frameless: boolean; unitsPerBoardPx: number } {
     // the scene draws every foot's contact shade itself (footAo), so the pieces need no blot of their own
-    return { paper: this.paper, cache: sharedSpriteCache(this.renderer), requestRender: () => this.requestRender(), reducedMotion: this._reducedMotion, contactShadow: false };
+    return {
+      paper: this.paper,
+      cache: sharedSpriteCache(this.renderer, this.isMobileTier),
+      requestRender: () => { this.markShadowsDirty(); this.requestRender(); },
+      reducedMotion: this._reducedMotion,
+      contactShadow: false,
+      mobile: this.isMobileTier,
+      frameless: this.frameless,
+      unitsPerBoardPx: UNITS_PER_BOARD_PX * this.pieceScale,
+    };
   }
 
   /** Put a piece on the board (its root joins boardGroup; its update() runs every loop frame). */
@@ -396,6 +428,7 @@ export class PaperBoardScene implements PaperSceneHost {
     p.setReducedMotion?.(this._reducedMotion);
     if (place) { const { x, z } = squareToWorld(p.square, this._flipped); p.setWorldPos(x, BOARD_Y, z); }
     if (p.update) this.pieceTicks.set(p, this.registerTick((dt) => p.update!(dt)));
+    this.markShadowsDirty();
     this.requestRender();
   }
   /** Take a piece off (does not dispose it). */
@@ -404,6 +437,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (!this.pieces.delete(p)) return;
     this.pieceTicks.get(p)?.(); this.pieceTicks.delete(p);
     p.root.removeFromParent();
+    this.markShadowsDirty();
     this.requestRender();
   }
 
@@ -428,6 +462,7 @@ export class PaperBoardScene implements PaperSceneHost {
     } else {
       this.boardGroup.rotation.y = 0; this.flipAnim = null;
     }
+    this.markShadowsDirty();
     this.requestRender();
   }
 
@@ -438,7 +473,7 @@ export class PaperBoardScene implements PaperSceneHost {
     return new THREE.TextureLoader().loadAsync(url).then((tex) => {
       if (token !== this.skinToken || this.disposed) { tex.dispose(); return; }
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      tex.anisotropy = this.maxAniso();
       this.applySkin(tex);
     });
   }
@@ -460,6 +495,7 @@ export class PaperBoardScene implements PaperSceneHost {
       }
     }
     for (const p of this.pieces) p.setReducedMotion?.(on);
+    this.markShadowsDirty();
     this.requestRender();
   }
 
@@ -476,6 +512,7 @@ export class PaperBoardScene implements PaperSceneHost {
     }
     this.arriveAnim?.resolve();
     for (const p of this.pieces) p.rise?.(this._reducedMotion ? 0 : d[p.square] + (ms / 1000) * 0.5);
+    this.markShadowsDirty();
     if (this._reducedMotion) { this.layoutTiles(); this.requestRender(); return Promise.resolve(); }
     return new Promise((resolve) => {
       this.arriveAnim = { t: 0, dur: ms / 1000, delays: d, resolve };
@@ -560,7 +597,7 @@ export class PaperBoardScene implements PaperSceneHost {
           if (this.disposed || this.lost || this._paused || this.hitStopLeft > 0) return false;
           let moving = false;
           // the board first: ticks (marks, glides) then read this frame's tile lift
-          if (this.stepBoard(step)) { moving = true; this.dirty = true; }
+          if (this.stepBoard(step)) { moving = true; this.dirty = true; this.shadowsDirty = true; }
           for (const t of [...this.ticks]) if (t(step)) moving = true;
           return moving;
         });
@@ -577,6 +614,10 @@ export class PaperBoardScene implements PaperSceneHost {
     this.dirty = false;
     this.stats.draws++;
     this.syncFootAo();
+    if (this.shadowsDirty && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowsDirty = false;
+    }
     if (this.post) this.post.render(performance.now() / 1000);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -635,6 +676,7 @@ export class PaperBoardScene implements PaperSceneHost {
     for (const t of [...this.tileMaps, this.paper.map, this.paper.normalMap, ...(this.skin ? [this.skin] : [])]) t.needsUpdate = true;
     this.scene.traverse((o) => { const map = ((o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (map && map !== this.skin) map.needsUpdate = true; });
     this.onContextRestored?.();
+    this.markShadowsDirty();
     this.requestRender();
   };
 
@@ -683,7 +725,7 @@ export class PaperBoardScene implements PaperSceneHost {
     for (let i = 0; i < 6; i++) {
       const dark = i >= 3, base = (dark ? DARK_TILES : LIGHT_TILES)[i % 3];
       const map = stoneTexture(base, dark ? '#5e5a4e' : '#a39678', 21 + i * 7);
-      if (map) { map.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); this.tileMaps.push(map); }
+      if (map) { map.anisotropy = this.maxAniso(); this.tileMaps.push(map); }
       const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.5 });
       mat.userData = { base, stone: map ?? null };
       this.tileMats.push(mat);
@@ -728,7 +770,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private buildCoords(y: number): void {
     const atlas = coordAtlas();
     if (!atlas) return;
-    atlas.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    atlas.anisotropy = this.maxAniso();
     const pos: number[] = [], uv: number[] = [], idx: number[] = [], h = COORD_GLYPH / 2;
     for (let i = 0; i < 16; i++) {
       // slots 0-7: files under columns 0-7; slots 8-15: ranks beside rows 0-7 (row 0 is the far edge)
@@ -768,7 +810,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private buildCorners(): void {
     const atlas = cornerAtlas();
     if (!atlas) return;
-    atlas.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    atlas.anisotropy = this.maxAniso();
     const pos: number[] = [], idx: number[] = [], f = this.dims.tileFace / 2;
     for (let i = 0; i < 16; i++) {
       const n = i & 7, file = i < 8, q = (file ? CORNER_FILE : CORNER_RANK) / 2;
@@ -860,7 +902,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   /** Back the camera off until the board corners and the far rank's figures fit with a margin. */
   private fitCamera(): void {
-    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit, top = 4.6 * S;
+    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit, top = 4.6 * S * Math.max(1, this.pieceScale);
     const pts = [
       [-F, 0, -F], [F, 0, -F], [-F, 0, F], [F, 0, F],
       [-BOARD_HALF, top, -BOARD_HALF], [BOARD_HALF, top, -BOARD_HALF],

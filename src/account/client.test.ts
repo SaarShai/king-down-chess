@@ -61,7 +61,7 @@ describe('account identity client', () => {
   });
   it('offers only the email code in the iOS app', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ external: { google: true, github: true, email: true } }))));
-    expect(await connect(AUTH_KEY).providers()).toEqual(['google', 'github', 'email']);
+    expect(await connect(AUTH_KEY).providers()).toEqual(['google', 'email']);
     vi.stubGlobal('location', new URL('capacitor://localhost/'));
     vi.resetModules();
     const app = await import('./client');

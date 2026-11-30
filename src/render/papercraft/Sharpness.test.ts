@@ -5,7 +5,7 @@ import { frontMap, SpriteTextureCache } from './AnimatedPaperPiece';
 describe('resolveSharpness', () => {
   it('ships Option E by default and for any ?sharp= but a', () => {
     for (const q of ['', '?sharp=', '?sharp=e', '?sharp=b', '?sharp=zz']) {
-      expect(resolveSharpness(q)).toEqual({ mode: 'e', phoneMaxDpr: 3, maxAniso: true, cas: 0.35, lodBias: 0, figureTooth: 0.12, normalScale: 0.32,
+      expect(resolveSharpness(q)).toEqual({ mode: 'e', phoneMaxDpr: 2, maxAniso: true, cas: 0.35, lodBias: 0, figureTooth: 0.12, normalScale: 0.32,
         fine: 0.35, wide: 0.22, wideBias: 2.2, lift: 1.1, liftTop: 0.85 });
     }
   });

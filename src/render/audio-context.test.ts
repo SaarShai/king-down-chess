@@ -57,3 +57,23 @@ it('logs a cue only when the capture harness sets the log array', () => {
   traceAudio('foley', 'ui-tick', '/audio/foley/ui-tick.mp3', 1.01, .5);
   expect(log).toEqual([{ tMs: expect.any(Number), kind: 'foley', cue: 'ui-tick', file: '/audio/foley/ui-tick.mp3', pitch: 1.01, volume: .5 }]);
 });
+
+it('sets audioSession.type to playback and primes a silent 1-sample buffer once per context', () => {
+  const audioSession = { type: 'auto' };
+  vi.stubGlobal('navigator', { audioSession });
+  const start = vi.fn(), connect = vi.fn();
+  class PrimedContext {
+    state: AudioContextState = 'suspended';
+    sampleRate = 48000;
+    destination = {};
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    createBuffer(ch: number, len: number, sr: number) { return { ch, len, sr }; }
+    createBufferSource() { return { buffer: null, connect, start }; }
+  }
+  vi.stubGlobal('AudioContext', PrimedContext);
+  unlockSharedAudioContext();
+  unlockSharedAudioContext();
+  expect(audioSession.type).toBe('playback');
+  expect(connect).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledOnce();
+});
