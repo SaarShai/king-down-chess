@@ -281,6 +281,10 @@ export const panelText = {
   cardLine: (names: readonly string[]) => names.length === 4 ? `Your 4 cards: ${names.slice(0, 3).join(', ')} and ${names[3]}.` : 'Randomized 4 cards hand.',
   needFour: 'You must select at least 4 cards',
   opponentKing: 'Opponent king', randomKing: 'Random king', locked: 'Locked',
+  botKing: 'Bot’s king', cardsOn: 'Play with cards',
+  // The one line at the top of each popup (docs/RULES.md §4 and §5). The New game screen itself has no such line.
+  powersIntro: 'Each king plays with one power: pick a king, then its power.',
+  cardsIntro: 'Both players get the same 4 cards, and each player can play each card one time.',
   cardPoolLine: (names: readonly string[]) => names.length === 4
     ? `Both players get ${names.slice(0, 3).join(', ')} and ${names[3]}.`
     : 'Both players get the same 4 cards from this pool.',

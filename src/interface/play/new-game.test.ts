@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { armyTypes, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, type Choices } from './new-game';
+import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, type Choices } from './new-game';
 import { gameType } from './saved';
 import { DEAL_CARDS } from '../../match/setup';
 import { A, G, K, M, N, O, P, R, colorOf } from '../../rules/engine';
@@ -95,7 +95,7 @@ it('starts with both king choices or deals a random opponent on either side', ()
     expect(startOf(changeDraft(both, { setup: 'powers' })).rules.kings[rival]).toEqual(opponentKing);
     const random = changeDraft(chosen, { options: { ...options, opponentKing: undefined } }, seq(.9));
     expect(random.options.opponentKing).toBeUndefined();
-    expect(startOf(random).rules.kings[rival]).toEqual(kingChoices('powers')[10]);
+    expect(startOf(random).rules.kings[rival]).toEqual(kingChoices('powers')[11]);
     expect(startOf(random).rules.kings[draft.player]).toEqual(king);
     expect(startOf(changeDraft(chosen, { setup: 'cards' })).rules.kings).toEqual([null, null]);
   }
@@ -241,7 +241,8 @@ it('default MVP resets gated power-user options and custom panel deals without ?
   const deal = { back: draft.back, rules: draft.rules, player: draft.player };
   const panel = readPanel({ ...choices({ setup: 'both' }), options: custom, opponent: 'person', section: 'pieces', action: 'link', deal })!;
   const normalized = mvpPanel(panel, false)!;
-  expect(normalized.options).toEqual({ ...DEFAULT_OPTIONS, king });
+  // The Bot's king is a New Game choice: it stays with the panel memory.
+  expect(normalized.options).toEqual({ ...DEFAULT_OPTIONS, king, opponentKing: custom.opponentKing });
   expect(normalized.section).toBeNull();
   expect(normalized.deal).toBeUndefined();
   expect(normalized.action).toBe('link');
@@ -252,4 +253,35 @@ it('default MVP resets gated power-user options and custom panel deals without ?
   const plainPanel = readPanel({ ...choices({ setup: 'both' }), options: { ...DEFAULT_OPTIONS, king }, opponent: 'person', section: null, deal: mvpDeal })!;
   expect(mvpPanel(plainPanel, false)?.deal).toEqual(mvpDeal);
   expect(mvpPanel(null, false)).toBeNull();
+  const botPanel = readPanel({ ...choices({ setup: 'powers' }), options: { ...DEFAULT_OPTIONS, king, opponentKing: custom.opponentKing }, opponent: 'computer', section: null, deal: mvpDeal })!;
+  expect(mvpPanel(botPanel, false)?.options.opponentKing).toEqual(custom.opponentKing);
+});
+it('New Game entry: the Bot gets a random king, each king with the same chance; with cards, only the kings that cards allow', () => {
+  const kings = (setup: 'powers' | 'both') => new Set(Array.from({ length: 60 }, (_, i) => randomKing(setup, seq(i / 60, .5)).king));
+  expect([...kings('powers')].sort()).toEqual(['Frost', 'Flame', 'Mud', 'Shadow', 'Spirit', 'Stratus'].sort());
+  expect([...kings('both')].sort()).toEqual(['Mud', 'Shadow', 'Spirit']);
+  expect(randomKing('powers', seq(0, 0))).toEqual({ king: 'Frost', power: 'Freeze' });
+  expect(randomKing('powers', seq(.99, .99))).toEqual({ king: 'Shadow', power: 'Darkness' });
+  // Mud has one power with cards (March); Spirit and Shadow keep two.
+  expect(randomKing('both', seq(0, .99))).toEqual({ king: 'Mud', power: 'March' });
+  for (let i = 0; i < 40; i++) {
+    const rolled = rollBotKing(createDraft(choices({ setup: i % 2 ? 'powers' : 'both', sideChoice: i % 4 < 2 ? 'light' : 'dark' })));
+    const bot = rolled.player ^ 1;
+    // The seat shows the dealt king, and Start game plays the same king.
+    expect(rolled.game.context.rules.kings[bot]).toEqual(rolled.options.opponentKing);
+    expect(startOf(rolled).rules.kings[bot]).toEqual(rolled.options.opponentKing);
+    expect(kingChoices(rolled.setup)).toContainEqual(rolled.options.opponentKing);
+  }
+});
+it('New Game: a manual Bot king overrides the random one and stays through other changes', () => {
+  const frost = { king: 'Frost', power: 'IceWall' } as const, flame = { king: 'Flame', power: 'Haste' } as const;
+  const rolled = rollBotKing(createDraft(choices({ setup: 'powers' })), seq(.99, .99));
+  expect(rolled.options.opponentKing).toEqual({ king: 'Shadow', power: 'Darkness' });
+  const picked = changeDraft(rolled, { options: { ...rolled.options, opponentKing: frost } });
+  expect(startOf(picked).rules.kings[1]).toEqual(frost);
+  const mine = changeDraft(picked, { options: { ...picked.options, king: flame } });
+  expect(startOf(mine).rules.kings).toEqual([flame, frost]);
+  const dark = changeDraft(mine, { sideChoice: 'dark' });
+  expect(startOf(dark).rules.kings).toEqual([frost, flame]);
+  expect(changeDraft(dark, { level: 'club' }).game).toBe(dark.game);
 });

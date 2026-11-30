@@ -40,6 +40,12 @@ export const poolLetters = (kinds: readonly string[], seconds: readonly string[]
 /** The kings and powers that a game of this type can deal: with cards, only the always-on powers (APP/src/match/setup.ts:58). */
 export const kingChoices = (setup: GameType): KingChoice[] => !hasPowers(setup) ? [] :
   (Object.entries(KINGS) as [KingName, readonly PowerName[]][]).flatMap(([king, powers]) => powers.filter(power => !hasCards(setup) || ALWAYS_ON.includes(power)).map(power => ({ king, power })));
+/** A random king for the Bot: each king that the game type allows has the same chance, then each of its legal powers. With cards, only Mud, Spirit and Shadow can play. */
+export function randomKing(setup: GameType, random: () => number = Math.random): KingChoice {
+  const legal = kingChoices(hasCards(setup) ? 'both' : 'powers'), kings = [...new Set(legal.map(c => c.king))];
+  const king = kings[Math.floor(random() * kings.length)], powers = legal.filter(c => c.king === king);
+  return powers[Math.floor(random() * powers.length)];
+}
 /** The options of the next game beyond its type: the piece kinds, the arrangement, the cards and your king (owner playtest section 2). */
 export interface GameOptions {
   /** The piece kinds that the deal can use: 7 letters or more of the pool. */
@@ -129,10 +135,10 @@ export function mvpOptions(options: GameOptions, custom = customSetupEnabled()):
 /** Normalize panel memory for default MVP so stale custom options or deals cannot lock hidden controls. */
 export function mvpPanel(memory: PanelMemory | null | undefined, custom = customSetupEnabled()): PanelMemory | null {
   if (!memory || custom) return memory ?? null;
-  const options = mvpOptions(memory.options, false);
+  // The Bot's king is a New Game choice now: it stays, and the exact preview stays with it.
+  const options = { ...mvpOptions(memory.options, false), ...(memory.options.opponentKing ? { opponentKing: memory.options.opponentKing } : {}) };
   const changed =
     memory.options.arrangement !== options.arrangement ||
-    memory.options.opponentKing !== undefined ||
     poolLetters(memory.options.pool, memory.options.seconds) !== poolLetters(options.pool, options.seconds) ||
     memory.options.cardPool.join() !== options.cardPool.join();
   const { deal, ...rest } = memory;
@@ -165,7 +171,7 @@ export function readOptions(value: unknown): GameOptions {
 /** The engine deals the kings and the four shared cards. The player and computer can each have a chosen king. */
 export function rulesFor(setup: GameType, random: () => number = Math.random, options: Pick<GameOptions, 'cardPool' | 'king' | 'opponentKing'> = DEFAULT_OPTIONS, player: Color = 0): Partial<Rules> {
   if (setup === 'pieces') return rulesOf('pieces', [null, null], [[], []]);
-  const kings = kingChoices(setup), pick = () => kings[Math.floor(random() * kings.length)];
+  const pick = () => randomKing(setup, random);
   const mine = hasPowers(setup) ? shownKing(setup, options.king) : null;
   const dealt: [KingChoice | null, KingChoice | null] = hasPowers(setup) ? [pick(), pick()] : [null, null];
   if (mine) dealt[player] = mine;
@@ -216,6 +222,9 @@ export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, rando
   if (pool || deal) next.game = new Game(next.back, next.rules);
   return next;
 }
+/** A new random king for the Bot (on each New Game entry and on Random king): the deal follows it, so the shown king is the played king. */
+export const rollBotKing = (draft: NewGameDraft, random: () => number = Math.random): NewGameDraft =>
+  changeDraft(draft, { options: { ...draft.options, opponentKing: randomKing(draft.setup, random) } }, random);
 /** The live game of an accepted candidate: the same army, kings and hands, in a new Game. */
 export const startOf = (draft: NewGameDraft): Game => new Game(draft.back, draft.rules);
 
