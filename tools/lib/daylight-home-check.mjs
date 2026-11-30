@@ -46,6 +46,8 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await level.getByRole('radio', { name: 'Friendly' }).getAttribute('aria-checked'), 'true');
     await setup.getByRole('button', { name: 'Powers', exact: true }).click();
     const shadow = setup.locator('[data-focus="opponent"] .setup-figure img');
+    // With Powers on, the Bot's seat shows its random king; a change of your king leaves it.
+    await setup.locator('[data-king="Flame"]').click();
     const unknown = await shadow.getAttribute('src');
     await setup.locator('[data-king="Frost"]').click();
     assert.equal(await shadow.getAttribute('src'), unknown);
