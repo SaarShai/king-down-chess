@@ -280,7 +280,9 @@ it('propagates social avatars to home rows while hiding email and deleted photos
     };
 
     const alice = makeHost('alice'), bob = makeHost('bob'), carol = makeHost('carol');
-    await alice.host.init(); await bob.host.init(); await carol.host.init();
+    await alice.host.init(); await alice.host.refresh();
+    await bob.host.init(); await bob.host.refresh();
+    await carol.host.init(); await carol.host.refresh();
 
     // Named invites & photos are enabled on the new page's host.
     expect(alice.host.host.named).not.toBe(false);

@@ -16,7 +16,7 @@ export class CachePolicyUnavailable extends Error {
 const TYPE = 'kingdown-cache-policy';
 const POLICY = 'public-build-v1';
 const DEADLINE_MS = 8000;
-const INSTALL_MS = 60000;
+const INSTALL_MS = 10000;
 const INSTALL_POLICY = 'public-install-v1';
 
 export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>): Promise<T> {

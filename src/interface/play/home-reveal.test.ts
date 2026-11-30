@@ -72,10 +72,29 @@ it('plays the film once in each page session and shows the still on later Home v
   const page = fakePage('probably');
   const first = await page.show();
   expect(first.video.src).toBe('/interface/reveal/wide-av1.mp4');
+  expect((first.video as unknown as { preload: string }).preload).toBe('auto');
+  expect((first.still as unknown as { fetchPriority?: string }).fetchPriority).toBeUndefined();
   first.reveal.dispose();
   const second = await page.show();
   expect(second.video.src).toBeUndefined();
+  expect((second.still as unknown as { fetchPriority?: string }).fetchPriority).toBe('high');
   expect(second.art.classList.contains('home-art-still')).toBe(true);
+});
+
+it('assigns video.src immediately on sync() before intersection fires, and plays once visible', async () => {
+  fakePage('probably');
+  const { homeReveal } = await import('./home-reveal');
+  const art = { tag: 'div', dataset: {} as Record<string, string>, isConnected: true, clientWidth: 390, clientHeight: 844, classList: { add() {}, remove() {}, contains: () => false, toggle() {} }, append: vi.fn() };
+  let video!: { src?: string; preload?: string; paused: boolean; play: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn>; hasAttribute: (n: string) => boolean };
+  let still!: { fetchPriority?: string };
+  art.append.mockImplementation((...children: any[]) => { still = children[0]; video = children[1]; });
+  const reveal = homeReveal(art as unknown as HTMLElement, () => {});
+  reveal.sync();
+  expect(video.src).toBe('/interface/reveal/portrait-av1.mp4');
+  expect(video.preload).toBe('auto');
+  expect(still.fetchPriority).toBeUndefined();
+  expect(video.play).not.toHaveBeenCalled();
+  reveal.dispose();
 });
 
 it('starts the title entrance once, when the film ends; a later Home view shows the still and the settled title', async () => {

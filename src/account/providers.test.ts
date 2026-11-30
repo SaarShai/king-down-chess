@@ -4,26 +4,28 @@ import { availableProviders } from './providers';
 const url = 'https://project.supabase.co', key = 'sb_publishable_test';
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-it('keeps Apple out of old callers and requires the service to enable it', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ external: { apple: true, email: true } })));
+it('keeps Apple and GitHub out by default and requires the service to enable them', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ external: { apple: true, github: true, email: true } })));
   expect(await availableProviders(url, key)).toEqual(['email']);
   expect(await availableProviders(url, key, { apple: true })).toEqual(['apple', 'email']);
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ external: { apple: false, email: true } })));
-  expect(await availableProviders(url, key, { apple: true })).toEqual(['email']);
+  expect(await availableProviders(url, key, { github: true })).toEqual(['github', 'email']);
+  expect(await availableProviders(url, key, { apple: true, github: true })).toEqual(['apple', 'github', 'email']);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ external: { apple: false, github: false, email: true } })));
+  expect(await availableProviders(url, key, { apple: true, github: true })).toEqual(['email']);
 });
 
 it('reads current public settings without a player token, cookies or cached values', async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ external: { google: false, github: true, facebook: false } }))
     .mockResolvedValueOnce(Response.json({ external: { google: true, github: false, facebook: true, unknown: true } }));
   vi.stubGlobal('fetch', fetcher);
-  expect(await availableProviders(url, key)).toEqual(['github']);
+  expect(await availableProviders(url, key, { github: true })).toEqual(['github']);
   expect(await availableProviders(url, key)).toEqual(['google', 'facebook']);
   expect(fetcher).toHaveBeenCalledWith(url + '/auth/v1/settings', { headers: { apikey: key }, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: expect.any(AbortSignal) });
 });
 
 it('reads the email option from the same settings', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ external: { github: true, email: true } })));
-  expect(await availableProviders(url, key)).toEqual(['github', 'email']);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ external: { google: true, email: true } })));
+  expect(await availableProviders(url, key)).toEqual(['google', 'email']);
 });
 
 it('does not turn missing, false or truthy non-boolean settings into enabled providers', async () => {

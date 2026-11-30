@@ -232,7 +232,7 @@ describe('private cache policy', () => {
     const send = vi.fn(), result = withPrivateCachePolicy(send).catch(error => error); await flush();
     if (mode === 'old-policy') reply(next, { policy: 'public-build-v1' });
     if (mode === 'bad-id') reply(next, { requestId: 'stale' });
-    await vi.advanceTimersByTimeAsync(60000);
+    await vi.advanceTimersByTimeAsync(10000);
     expect(await result).toBeInstanceOf(CachePolicyUnavailable); expect(send).not.toHaveBeenCalled();
     reply(next); await flush(); expect(send).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
   });
@@ -244,12 +244,12 @@ describe('private cache policy', () => {
     const send = vi.fn(), result = withPrivateCachePolicy(send); await flush();
     if (mode === 'old-policy') reply(next, { policy: 'public-build-v1' });
     if (mode === 'bad-id') reply(next, { requestId: 'stale' });
-    await vi.advanceTimersByTimeAsync(12000);
+    await vi.advanceTimersByTimeAsync(4500);
     expect(send).not.toHaveBeenCalled(); expect(warn).not.toHaveBeenCalled(); expect(old.postMessage).not.toHaveBeenCalled();
     next.postMessage.mockImplementation(() => {});
     registration.installing = null; registration.active = next; next.state = 'activating'; old.state = 'redundant';
     next.dispatchEvent(new Event('statechange')); change(next); await flush();
-    await vi.advanceTimersByTimeAsync(9000); expect(send).not.toHaveBeenCalled(); expect(warn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4500); expect(send).not.toHaveBeenCalled(); expect(warn).not.toHaveBeenCalled();
     next.state = 'activated'; next.dispatchEvent(new Event('statechange')); await flush();
     expect(next.postMessage.mock.calls.at(-1)![0].installing).toBeUndefined();
     await vi.advanceTimersByTimeAsync(7000); expect(send).not.toHaveBeenCalled();
@@ -260,7 +260,7 @@ describe('private cache policy', () => {
     workers.register.mockResolvedValue(Object.assign(new EventTarget(), { active: old, installing: next, update: vi.fn().mockResolvedValue(undefined) }));
     const send = vi.fn(), result = withPrivateCachePolicy(send).catch(error => error); await flush();
     reply(next); await flush(); expect(old.postMessage).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(60000); expect(await result).toBeInstanceOf(CachePolicyUnavailable);
+    await vi.advanceTimersByTimeAsync(10000); expect(await result).toBeInstanceOf(CachePolicyUnavailable);
     expect(send).not.toHaveBeenCalled(); expect(storage.delete).not.toHaveBeenCalled();
   });
   it('invalidates active proof when an installation appears, then proves both workers afresh', async () => {
@@ -283,12 +283,12 @@ describe('private cache policy', () => {
     expect(send).not.toHaveBeenCalled(); expect(next.postMessage).toHaveBeenCalledTimes(2);
     reply(old); expect(send).not.toHaveBeenCalled(); reply(next); await result; expect(send).toHaveBeenCalledOnce();
   });
-  it('keeps one sixty-second deadline across pending replacements and ignores late proof', async () => {
+  it('keeps one ten-second deadline across pending replacements and ignores late proof', async () => {
     change(null); const first = worker(), second = worker(); first.state = second.state = 'installing';
     const registration = Object.assign(new EventTarget(), { installing: first, update: vi.fn().mockResolvedValue(undefined) });
     workers.register.mockResolvedValue(registration);
     const send = vi.fn(), result = withPrivateCachePolicy(send).catch(error => error); await flush();
-    await vi.advanceTimersByTimeAsync(59000);
+    await vi.advanceTimersByTimeAsync(9000);
     registration.installing = second; first.state = 'redundant'; registration.dispatchEvent(new Event('updatefound')); await flush();
     reply(first); expect(send).not.toHaveBeenCalled(); await vi.advanceTimersByTimeAsync(1000);
     expect(await result).toBeInstanceOf(CachePolicyUnavailable); reply(second); await flush(); expect(send).not.toHaveBeenCalled();

@@ -29,6 +29,24 @@ export interface ClientOptions {
 }
 /** A network fault, a busy instance or a server fault: the same command can go again. */
 const retryable = (error: unknown) => !(error instanceof OnlineError) || error.status >= 500;
+const REQUEST_TIMEOUT_MS = 12_000;
+
+function requestSignal(signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
+  const cleanup = () => clearTimeout(timer);
+  if (!signal) return { signal: controller.signal, cleanup };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+    return { signal: AbortSignal.any([signal, controller.signal]), cleanup };
+  }
+  const onAbort = () => controller.abort(signal.reason);
+  if (signal.aborted) onAbort();
+  else signal.addEventListener('abort', onAbort, { once: true });
+  return {
+    signal: controller.signal,
+    cleanup: () => { clearTimeout(timer); signal.removeEventListener('abort', onAbort); },
+  };
+}
 
 export function onlineClient({ token, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
   async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -36,20 +54,27 @@ export function onlineClient({ token, origin = '', fetch: send = (input, init) =
     const bearer = await token();
     signal?.throwIfAborted();
     if (!bearer) throw new OnlineError('UNAUTHENTICATED', 401, 'Sign in to play online');
-    const response = await withPrivateCachePolicy(() => {
+    let cleanup = () => {};
+    try {
+      const response = await withPrivateCachePolicy(() => {
+        signal?.throwIfAborted();
+        const bound = requestSignal(signal);
+        cleanup = bound.cleanup;
+        return send(origin + path, { method, signal: bound.signal, cache: 'no-store', headers: { Authorization: `Bearer ${bearer}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+      }).catch(error => {
+        signal?.throwIfAborted();
+        if (error instanceof CachePolicyUnavailable) throw new OnlineError('UNAVAILABLE', 503, error.message);
+        throw error;
+      });
       signal?.throwIfAborted();
-      return send(origin + path, { method, ...(signal && { signal }), cache: 'no-store', headers: { Authorization: `Bearer ${bearer}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
-    }).catch(error => {
+      if (response.status === 204) return undefined as T;
+      const value = await response.json().catch(() => null);
       signal?.throwIfAborted();
-      if (error instanceof CachePolicyUnavailable) throw new OnlineError('UNAVAILABLE', 503, error.message);
-      throw error;
-    });
-    signal?.throwIfAborted();
-    if (response.status === 204) return undefined as T;
-    const value = await response.json().catch(() => null);
-    signal?.throwIfAborted();
-    if (!response.ok) throw new OnlineError(value?.code ?? 'UNAVAILABLE', response.status, value?.message ?? `Request failed (${response.status})`);
-    return value as T;
+      if (!response.ok) throw new OnlineError(value?.code ?? 'UNAVAILABLE', response.status, value?.message ?? `Request failed (${response.status})`);
+      return value as T;
+    } finally {
+      cleanup();
+    }
   }
   return {
     /** A friend game comes with its invitation. */
