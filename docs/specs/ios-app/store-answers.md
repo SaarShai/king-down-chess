@@ -9,7 +9,7 @@ The app is the web game in a Capacitor shell. Apple counts the data that the bun
 Where: App Store Connect > the app > App Privacy. An Account Holder, Admin or App Manager publishes the answers. Sources: https://developer.apple.com/app-store/app-privacy-details/ and https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy
 
 1. "Do you or your third-party partners collect data from this app?": **Yes**.
-2. Select the six data types in the table. For each type: **Linked to the user: Yes**, **Tracking: No**, **Purpose: App Functionality** only.
+2. Select the eight data types in the table. For each type: **Linked to the user: Yes**, **Tracking: No**, **Purpose: App Functionality** only.
 
 | Data type (category) | What the app sends, and why |
 | --- | --- |
@@ -18,6 +18,8 @@ Where: App Store Connect > the app > App Privacy. An Account Holder, Admin or Ap
 | Gameplay Content (User Content) | Online games and moves, the five preset messages, the cloud save (settings, lessons, saved game), ratings and badges. Only for a signed-in player; signed-out play stays on the device (`supabase/migrations/0006_games.sql:10-89`, `src/account/client.ts:94-108`). |
 | Other User Content (User Content) | The block list (`src/plugin/screens/board-actions.ts:57`). Reports (with an optional free-text note) and follows have server routes but no app screen yet (`src/online/safety.ts:20-22`, `src/online/client.ts:89`). |
 | Product Interaction (Usage Data) | The time a player last opened or played each online game, and the counters that limit new games, computer turns and code tries (`src/match/service.ts:479`, `supabase/migrations/0014_plugin_tool_tries.sql:4-10`). |
+| Name (Contact Info) | The name from a Google, GitHub or Facebook sign-in on the website, which other players see on kingdown.dev (`tools/solo-launch/privacy.html`). The app signs in with an email code only (`src/account/client.ts:77`), so the app itself sends no name. The manifest declares it (commit 0a187b895, 2026-11-15) and `ios/store.test.ts` pins it. |
+| Photos or Videos (User Content) | The profile picture from a Google, GitHub or Facebook sign-in on the website, as for Name. The app sends no photo. |
 | Other Diagnostic Data (Diagnostics) | Fault reports, which hold no account ID and no IP address (kept 30 days), and the server and sign-in logs, which hold the IP address and the user agent (Vercel 1 day; Supabase per its log period and the audit-log switch, open item 5) (`src/diagnostics/browser.ts:27-28`, `public/privacy.html:74-75`). The logs make this type linked. |
 
 Do not select other types: the app has no ad, analytics or crash tool, no purchases, no location and no device ID (`package.json:45-55`). No tracking, so no App Tracking Transparency prompt.
@@ -30,7 +32,7 @@ Choices in this table:
 - Presence time is Product Interaction: Apple's list for that type names "saved place in a game" and other data on how the user uses the app.
 - Other Diagnostic Data is linked because Supabase keeps the sign-in IP address with the account. If you take the logs off the label, the fault reports alone are not linked.
 
-The manifest `ios/App/App/PrivacyInfo.xcprivacy` declares the same six types. After Product > Archive, select Generate Privacy Report in the Organizer and compare it with this table (https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests).
+The manifest `ios/App/App/PrivacyInfo.xcprivacy` declares the same eight types; `tools/ios-app.test.ts` compares the manifest with this table. Name and Photos or Videos are an owner decision: keep them on the label so that the label and the manifest agree (a larger label is allowed; a smaller one is a fault), or remove both from the manifest and `ios/store.test.ts` before the next archive. After Product > Archive, select Generate Privacy Report in the Organizer and compare it with this table (https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests).
 
 ## 2. URLs
 
@@ -81,10 +83,11 @@ Sources: https://developer.apple.com/documentation/bundleresources/information-p
 
 Source: https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/
 
-- In the app: sign in, then Menu (gear button in the game bar, `index.html:76`) > Account (`index.html:189`) > Delete my account (`src/account/account.ts:54`) > Delete my account in the dialog (`index.html:203-211`).
-- The dialog says that the deletion comes after seven days and that a sign-in before then keeps the account.
+- In the app (the new page, `next.html`): sign in, then Account & settings on Home (`src/interface/play/home.ts:116`, `src/interface/play/texts.ts:63`) > Account > Delete account (`src/interface/play/main.ts:2241`) > Delete account in the dialog (`src/interface/people/screens/safety.ts:121-133`).
+- The old page (`/play`, `index.html`) has Delete my account in its Account menu; in the app, it opens Account & settings on the new page (`src/online/launch.ts:137`, `src/account/account.ts:60`).
+- The dialog says that the deletion comes after 7 days and that a sign-in before then cancels it.
 - On the web: https://kingdown.dev/delete-data.html.
-- Text for the App Review notes: "To delete an account: sign in, tap Menu (gear icon), then Account, then Delete my account, and confirm. A daily job deletes the account and its data after a seven-day grace period. A sign-in during the grace period cancels the request."
+- Text for the App Review notes: "To delete an account: sign in, tap Account & settings on Home, then Delete account in the Account section, and confirm. A daily job deletes the account and its data after a seven-day grace period. A sign-in during the grace period cancels the request."
 
 ## 6. Open items before submission
 
