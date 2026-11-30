@@ -54,7 +54,14 @@ export interface GameOptions {
   /** The computer's preferred king and power. No choice leaves the deal random. */
   opponentKing?: KingChoice;
 }
-export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: DEAL_CARDS, king: { king: 'Spirit', power: 'Mercy' } as const });
+/**
+ * The default deal pool (owner decision, 2026-11-29): the 11 released cards whose full 95% interval in `cards-d1`
+ * (docs/balance/evidence.json, 600 games each) is inside the fair band of +0.70 to +3.00 pawns. All 21 released cards
+ * stay in the engine, in saved games and replays, and in the ?custom=1 card editor. The order is the DEAL_CARDS order.
+ */
+const FAIR_BAND = new Set<CardName>(['Control', 'Firewall', 'Burn', 'Strike', 'SkyLift', 'Flight', 'Vault', 'Sacrifice', 'Mimic', 'Freeze', 'Salvation']);
+export const FAIR_BAND_CARDS: readonly CardName[] = Object.freeze(DEAL_CARDS.filter(card => FAIR_BAND.has(card)));
+export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: FAIR_BAND_CARDS, king: { king: 'Spirit', power: 'Mercy' } as const });
 /** Keep the preferred power; cards use a legal power until cards go off again. */
 export function shownKing(setup: GameType, preferred: KingChoice | null): KingChoice {
   const choices = kingChoices(hasCards(setup) ? 'both' : 'powers');
@@ -134,7 +141,8 @@ export function mvpPanel(memory: PanelMemory | null | undefined, custom = custom
     memory.options.arrangement !== options.arrangement ||
     memory.options.opponentKing !== undefined ||
     poolLetters(memory.options.pool, memory.options.seconds) !== poolLetters(options.pool, options.seconds) ||
-    memory.options.cardPool.join() !== options.cardPool.join();
+    memory.options.cardPool.join() !== options.cardPool.join() ||
+    !!memory.deal?.rules?.hands?.some(hand => hand.some(card => !options.cardPool.includes(card)));
   const { deal, ...rest } = memory;
   return {
     ...rest,

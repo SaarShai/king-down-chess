@@ -6,7 +6,7 @@ import { GameRules } from '../../game-rules';
 import { gameJSON, savedGame, writeSave, SAVE_KEY, type Save } from '../../screen/save';
 import { stagedPlies } from '../../turn';
 import { parseSq, type Rules } from '../../rules/engine';
-import { POWERS_BALANCED, RULES_2017 } from '../../rules/rules';
+import { POWERS_BALANCED, RULES_2017, type CardName } from '../../rules/rules';
 import { toFen } from '../../rules/setup';
 import { DraftTurn } from './turn';
 import { DEAL_CARDS } from '../../match/setup';
@@ -123,6 +123,17 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     const two = readStored(); expect(two.kind).toBe('resume');
     expect(two.resume!.draft.steps[0].move.power).toBe('curse'); expect(two.resume!.draft.position.used?.[0]).toBe(1);
     expect(gameType(two.resume!.game.rules)).toBe('both');
+  });
+  it('owner decision 2026-11-29: a save with cards outside the default deal pool still resumes and plays', () => {
+    const kings: Rules['kings'] = [{ king: 'Spirit', power: 'Mercy' }, { king: 'Shadow', power: 'DeathTouch' }];
+    for (const hand of [['Rally', 'Curse', 'March', 'IceWall'], ['Haste', 'Leap', 'MirrorB', 'EarthQuake'], ['FireStarter', 'MorphP', 'Freeze', 'Burn']] as CardName[][]) {
+      store.set(SAVE_KEY, JSON.stringify(handedOver(powers(kings, [hand, hand]))));
+      const { kind, resume } = readStored();
+      expect(kind).toBe('resume');
+      expect(resume!.game.rules.hands).toEqual([hand, hand]);
+      const move = resume!.game.legal.find(m => !m.pass)!;
+      resume!.game.play(move); expect(resume!.game.history).toHaveLength(2);
+    }
   });
   it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
