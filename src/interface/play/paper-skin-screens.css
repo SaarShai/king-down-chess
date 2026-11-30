@@ -806,9 +806,9 @@
     color-mix(in srgb, var(--kd-page, #f2e9d6), var(--kd-brass, #c9973f) var(--pill-warmth));
 }
 
-/* King plinths: warm pressed kraft plinth + umber contact shadow */
+/* King contact shadow: a soft umber shadow on the page, no plinth */
 :root[data-skin='paper'] .setup-figure {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cellipse cx='50' cy='58' rx='48' ry='36' fill='%23bfa77f' stroke='%235c4632' stroke-width='2'/%3E%3Cellipse cx='50' cy='46' rx='48' ry='36' fill='%23d7c6a1' stroke='%235c4632' stroke-width='2'/%3E%3Cellipse cx='50' cy='42' rx='30' ry='22' fill='%2346301c' fill-opacity='.34'/%3E%3C/svg%3E") 50% 100% / min(80%, 210px) var(--plinth) no-repeat;
+  background: radial-gradient(closest-side, rgb(70 48 28 / .34), rgb(70 48 28 / .14) 55%, rgb(70 48 28 / 0)) 50% 100% / min(62%, 160px) var(--contact) no-repeat;
 }
 
 :root[data-skin='paper'] :is(.setup-seat.kd-button, .setup-seat-static) {
@@ -843,9 +843,6 @@
 }
 
 @media (max-height: 500px) {
-  :root[data-skin='paper'] .setup-figure {
-    background: none;
-  }
   :root[data-skin='paper'] .setup-vs {
     background: none;
     filter: none;
@@ -933,6 +930,14 @@
   :root[data-skin='paper'] .setup-feature .kd-switch[aria-checked='true'] .kd-switch-knob {
     transform: translateX(16px);
   }
+}
+
+:root[data-skin='paper'] .setup-more.kd-button {
+  border: 1.5px dashed rgb(92 70 50 / .45);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--kd-ink, #33251a);
+  box-shadow: none;
 }
 
 :root[data-skin='paper'] .setup-links > .kd-button {

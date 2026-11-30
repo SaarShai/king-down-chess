@@ -498,6 +498,12 @@
 .play-game .play-result-actions .kd-button { min-width: 44px; min-height: 44px; padding: 0 4px; text-align: center; }
 /* The reader clips its sides: the margin keeps the whole focus ring of Rematch in view. */
 .play-game .play-result-actions .kd-button[data-kind='main'] { grid-column: 1 / -1; min-height: 48px; margin-inline: calc(var(--focus-width) + var(--focus-offset)); border-radius: var(--radius-plate); font-family: var(--cinzel, var(--font-title)); }
+/* "Try Powers + Cards" (progress.ts) shares the Rematch row: each takes half, and the side of Rematch goes on a second line.
+   The card keeps its height, so a phone keeps the outcome, the numbers and all six actions. */
+.play-game .play-result-actions:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: span 2; margin-inline-end: 0; line-height: 1.15; }
+.play-game .play-result-actions:has(> .play-result-try) .play-result-side { display: block; }
+.play-game .play-result-actions:has(> .play-result-try) .play-result-dot { display: none; }
+.play-game .play-result-actions .play-result-try { grid-column: span 2; min-height: 48px; margin-inline-end: calc(var(--focus-width) + var(--focus-offset)); line-height: 1.15; }
 .play-game .play-result-actions .kd-button:not([data-kind='main']) { border: 0; background: transparent; box-shadow: none; }
 .play-game[data-review='true'] .play-result { background: none; box-shadow: none; }
 .play-game[data-review='true'] .play-result::before, .play-game[data-review='true'] .play-result::after,

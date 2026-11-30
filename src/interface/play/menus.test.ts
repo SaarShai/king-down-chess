@@ -40,7 +40,7 @@ it('owner playtest: true level lines and "Your side"', () => {
   // Owner, 2026-11-29: one New game button; the New Game sheet switches between Bot and Friend.
   expect(source('play/home.ts')).not.toContain('home-friend-btn');
   expect(source('play/home.ts')).toContain('secondary.append(newGame)');
-  expect(summaryLine({ level: 'clever', setup: 'both', sideChoice: 'random' })).toBe('Focused · With powers and cards · Light');
+  expect(summaryLine({ level: 'clever', setup: 'both' })).toBe('Focused · With powers and cards');
 });
 it('launch decision 29: the Guide lists come from the content', () => {
   const groups = pieceGroups();

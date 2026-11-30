@@ -35,13 +35,14 @@ import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf } from './cast';
 import { cardLine, pieces, powerLines, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
-import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText } from './texts';
+import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
 import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
-import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_CHOICES, SIDE_KEY, squareAt, type SideChoice } from './sides';
+import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
+import { countGame, loadProgress, markTried, noteSetup, showNudge } from './progress';
 import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
@@ -79,7 +80,8 @@ let setup: Setup = storedGameType();
 let options = mvpOptions(readOptions((() => { try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null'); } catch { return null; } })())), resources: Resource[] = [], shown: Resource | null = null;
 let pieceView = stored('kingdown.piece-view', ['figures', 'symbols']);
 // The next game's side choice, and the side of the live game (launch decision 10). The computer plays the other side.
-let sideChoice = stored(SIDE_KEY, SIDE_CHOICES) as SideChoice, player: Color = 0;
+// New Game has no side choice: a new game plays Light. A rematch changes sides (start).
+let sideChoice: SideChoice = 'light', player: Color = 0;
 const cpu = () => (player ^ 1) as Color;
 const fresh = () => firstMinute(draft, player);
 /** A page fault with one safe next step (launch decision 12): the art, or the computer's move. */
@@ -482,6 +484,7 @@ function receiveOnline(state: PeopleState) {
     if (!playback) board.setPosition(draft.position, game.context);
   }
   // A live checkmate holds the result card (holdMate) until the threat lines and the beat have shown.
+  if (changed && previousRevision >= 0 && ended && !wasEnded) countGame();
   const mate = changed && previousRevision >= 0 && ended && !wasEnded && state.view.result?.reason === 'checkmate' && (inApp || liveRevision);
   // A held checkmate keeps the card back also for a repeated revision or a lost connection.
   if (ended) { resultCause = onlineResult(state); reading = mate || endResult ? 'normal' : 'result'; if (changed) detail.dataset.mode = ''; }
@@ -623,14 +626,14 @@ function home(newArmy = false) {
 }
 const replacement = () => inMemory() ? gameJSON(snapshot(draft, null, player, undefined, arrangement)) : gameKeyOf(readStored());
 /** The choices stay in the panel until the player starts a game or sends an invite. */
-function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'person'; fromResult?: boolean; resumeInviteAction?: boolean } = {}) {
+function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'person'; fromResult?: boolean; resumeInviteAction?: boolean; draft?: NewGameDraft } = {}) {
   shell.settled(() => {
     const startRoute = shell.route, startPlace = startRoute.place;
     if (startPlace !== 'play' && !(opts.fromResult && ended && (startPlace === 'game' || startPlace === 'online'))) return;
     if (document.querySelector('dialog[open]')) return;
     const memory = (() => { try { return mvpPanel(readPanel(JSON.parse(sessionStorage.getItem(PANEL_KEY) ?? 'null'))); } catch { return null; } })();
     const panel = newGamePanel({
-      next,
+      next: opts.draft ?? next,
       memory,
       opponent: opts.opponent,
       backLabel: opts.fromResult ? 'Back to result' : undefined,
@@ -754,7 +757,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   else if (freshDraft) {
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
-    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); }
+    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); noteSetup(setup); }
     next = createDraft(accepted());
   } else {
     const previous = game;
@@ -876,7 +879,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     gameHelp?.close(); generation++; engine.cancel(); board?.skip(); thinking = false;
     while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
     arrangement = undefined;
-    ended = true; resigned = player; liveGame = false; stopGameTime(); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+    ended = true; resigned = player; liveGame = false; stopGameTime(); countGame(); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
   } });
   historyStrip = el('div', 'play-history-strip'); historyStrip.hidden = true;
   historyButton = button(text.history, { onPress: () => toggleScroll('history', historyButton) });
@@ -1423,7 +1426,7 @@ function resultLight(won: boolean, t: number) {
 }
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
-  ended = true; thinking = false; liveGame = false; stopGameTime();
+  ended = true; thinking = false; liveGame = false; stopGameTime(); countGame();
   const status: Status = game.status;
   const won = game.pos.turn === cpu();
   resultCause = resultLine();
@@ -1723,7 +1726,7 @@ function renderReader(actions?: HTMLElement) {
     const actions = el('div', 'play-result-actions');
     const rematch = button(text.rematch, { kind: 'main', onPress: () => { void start(); } });
     // The side shows on the plate; the name stays "Rematch" and the side is its description.
-    const side = el('span', 'play-result-side', ` · ${sheet.next}`);
+    const side = el('span', 'play-result-side'); side.append(el('span', 'play-result-dot', ' · '), sheet.next);
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id);
     const review = button('See the game', { onPress: () => {
@@ -1755,7 +1758,7 @@ function renderReader(actions?: HTMLElement) {
         }, 2200);
       } else if (done === 'failed') showGameMessage('The result cannot be shared.');
     } });
-    actions.append(rematch, review, share, resultNewGame(), button('Home', { onPress: () => home() }));
+    actions.append(rematch, ...tryAll(), review, share, resultNewGame(), button('Home', { onPress: () => home() }));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
@@ -1794,6 +1797,20 @@ function fitNarrator() {
   const view = detail.querySelector('.play-narrator');
   if (view && !nodes.art.isConnected && nodes.art.getAttribute('src')) view.prepend(nodes.art);
   if (view && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
+}
+/** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
+function tryAll(): HTMLButtonElement[] {
+  if (!showNudge(loadProgress(), gameType(game.rules))) return [];
+  const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
+    markTried();
+    // The panel opens with both on; like any panel choice, it becomes the next game only on Start game.
+    openNewGame(offer, { fromResult: true, draft: changeDraft(next, { setup: 'both' }) });
+    // The offer does not come back: Back to result focuses New game.
+    offer.remove();
+  } });
+  offer.classList.add('play-result-try');
+  offer.setAttribute('aria-haspopup', 'dialog');
+  return [offer];
 }
 function resultNewGame() {
   const newGameBtn = button(text.newGame, { onPress: () => openNewGame(newGameBtn, { fromResult: true }) });

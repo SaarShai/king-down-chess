@@ -506,13 +506,14 @@ const cases = {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     const before = await saved(page), choices = await page.locator('.home-summary').innerText();
     await openSetup(page).click();
-    await page.getByRole('button', { name: panelText.more, exact: true }).click();
-    const sides = page.getByRole('radiogroup', { name: homeText.side, exact: true });
-    await sides.scrollIntoViewIfNeeded();
-    check(await unbroken(page, sides.getByRole('radio')), 'side labels keep each word on one line');
+    // New Game has no side choice and no More options sheet; a first visit folds Powers and Cards into "More".
+    check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'New Game has no side choice');
+    check(await page.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'New Game has no More options sheet');
+    const fold = page.getByRole('button', { name: panelText.fold, exact: true });
+    check(await fold.getAttribute('aria-expanded') === 'false', 'a first visit folds Powers and Cards into More');
     await shot(page, 'panel');
-    await sides.getByRole('radio', { name: sideText.dark, exact: true }).click();
-    await page.getByRole('button', { name: text.close, exact: true }).click();
+    await fold.click();
+    check(await page.getByRole('switch', { name: 'Powers', exact: true }).count() === 1 && await fold.count() === 0, 'one press on More shows Powers and Cards');
     await page.getByRole('button', { name: backHome(), exact: true }).click();
     await page.waitForFunction(() => !history.state?.layer);
     check(await saved(page) === before && await page.locator('.home-summary').innerText() === choices, 'Close keeps the save and choices');
@@ -533,23 +534,23 @@ const cases = {
     // A random side shows no side: both seats show the same grey figure.
     const figures = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node =>
       ({ src: node.querySelector('img')?.getAttribute('src') ?? '', random: node.classList.contains('setup-figure-random') })));
-    check(figures.length === 2 && figures.every(figure => figure.src === '/ui/pieces/king-shadow-w.webp'), `both friend seats show the same side-less king: ${JSON.stringify(figures)}`);
+    check(figures.length === 2 && figures.every(figure => figure.src === '/ui/kings/shadow.webp'), `both friend seats show the same side-less king: ${JSON.stringify(figures)}`);
     check(figures.every(figure => figure.random), 'both friend seat figures are grey');
     check(await seatTints(setup) === ',', 'a random side has no house tint');
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
     check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
-    // Each extra layer under the slide costs the same CPU-only WebKit: plinths and crest are backgrounds, the row is static.
+    // Each extra layer under the slide costs the same CPU-only WebKit: the contact shadow and crest are backgrounds, the row is static.
     const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
-    check(stone === 'static none,relative none,static none,relative none', `plinths and crest draw no layer: ${stone}`);
+    check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
     check(/^0s/.test(await tintTime(setup)), 'reduced motion: the tint has no transition');
-    check(await feetLevel(setup), 'both plinths share one baseline');
-    // At 150% text "Random side" wraps in one seat only: the plinths still share one line. A short landscape has none.
+    check(await feetLevel(setup), 'both kings share one ground line');
+    // At 150% text "Random side" wraps in one seat only: the kings still share one ground line. No plinth: a soft contact shadow.
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
     const short = page.viewportSize().height <= 500;
-    const plinths = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage.slice(0, 8)));
-    check(plinths.every(image => image === (short ? 'none' : 'url("dat')), `a short landscape has no plinth: ${plinths}`);
-    check(short || await feetLevel(setup), 'both plinths share one baseline at 150% text');
+    const grounds = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage.slice(0, 15)));
+    check(grounds.every(image => image === 'radial-gradient'), `the kings stand on a contact shadow, not a plinth: ${grounds}`);
+    check(short || await feetLevel(setup), 'both kings share one ground line at 150% text');
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await shot(page, 'friend-side');
   },
@@ -561,7 +562,7 @@ const cases = {
     if (await powers.getAttribute('aria-checked') !== 'true') await powers.click();
     const own = await setup.locator('#setup-own-king').innerText();
     check(new RegExp(await seatTints(setup).then(t => t.split(',')[0]), 'i').test(own) && /^\w+,$/.test(await seatTints(setup)), `Powers on tints the known king only: ${await seatTints(setup)} for ${own}`);
-    check(await feetLevel(setup), 'both plinths share one baseline');
+    check(await feetLevel(setup), 'both kings share one ground line');
     check(/^0\.18s/.test(await tintTime(setup)), `the tint changes in 180 ms: ${await tintTime(setup)}`);
     await powers.click();
     check(await seatTints(setup) === ',', 'Powers off removes the tint');

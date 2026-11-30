@@ -102,7 +102,7 @@ const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
 export function releaseDriver(page, url, touch = false) {
   const action = locator => touch ? locator.tap() : locator.click();
   const play = button(page, new RegExp(`^${text.play}$`, 'i'));
-  const summary = button(page, summaryLine({ level: 'casual', setup: 'pieces', sideChoice: 'light' }));
+  const summary = button(page, summaryLine({ level: 'casual', setup: 'pieces' }));
   const setup = dialog(page, text.newGame);
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });

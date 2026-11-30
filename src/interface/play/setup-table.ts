@@ -1,5 +1,5 @@
 import { button, choiceGroup, closeX, icon, switchRow } from '../ui/kit.js';
-import { K, KINGS, LETTERS, type Color, type KingName, type PowerName } from '../../rules/engine';
+import { KINGS, LETTERS, type Color, type KingName, type PowerName } from '../../rules/engine';
 import { kingDisplayName } from '../../king-label';
 import { DEAL_CARDS, POOL_KINDS } from '../../match/setup';
 import { RELEASED_CARDS } from '../../content/cards';
@@ -16,7 +16,8 @@ import { ms } from './motion';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, kingChoices, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, typeName, typeOfFlags, type GameType } from './saved';
-import { sideText } from './sides';
+import { kingPortrait } from './king-portrait';
+import { folded, loadProgress, noteSetup } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
@@ -66,6 +67,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   } });
   const saved = mvpPanel(d.memory, custom);
   let draft = saved ? restorePanel(saved) : custom ? d.next : changeDraft(d.next, { options: mvpOptions(d.next.options, false) });
+  // New Game has no side choice: the player plays Light. A rematch still changes sides.
+  if (draft.player || draft.sideChoice !== 'light') draft = changeDraft(draft, { sideChoice: 'light' });
   let opponent = d.opponent ?? saved?.opponent ?? 'computer';
   let resumeAction = d.resumeInviteAction && saved?.opponent === 'person' ? saved.action : undefined;
   let choice: Choice | null = null, replacement = '', signingIn = false;
@@ -73,10 +76,14 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   let sheetEffect: Effect | undefined, sheetOffset = 0, closing = false;
   let pull: { id: number; y: number } | undefined;
   let poolSelected = custom && saved?.section === 'pieces', poolOpen = false;
+  // Powers and Cards wait in "More" until the player knows them (progress.ts). One press opens "More" for this panel.
+  const fold = custom ? [] : folded(loadProgress(), draft.setup);
+  let unfolded = false;
   const setOptions = (change: Partial<GameOptions>) => edit({ options: { ...draft.options, ...change } });
   const edit = (change: Parameters<typeof changeDraft>[1]) => {
     cancelPerson();
     draft = changeDraft(draft, change);
+    noteSetup(draft.setup);
   };
   const friendFoot = el('div', 'setup-friend-foot'), status = el('p', 'panel-status');
   status.setAttribute('role', 'status');
@@ -126,10 +133,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const randomSide = !king && opponent === 'person' && (own || !hasPowers(draft.setup));
     // A known king gets its house tint only with Powers on. The tint sits on the lasting row, so a change can fade.
     match.dataset[own ? 'own' : 'opponent'] = king && hasPowers(draft.setup) ? king.king.toLowerCase() : '';
-    const figure = art.figure(K, side, { kings: [null, null] }); figure.alt = '';
-    if (king) figure.src = `/ui/kings/${king.king.toLowerCase()}${side ? '-b' : ''}.webp`;
-    else if (randomSide) figure.src = '/ui/pieces/king-shadow-w.webp';
-    else if (!own) figure.src = `/ui/pieces/king-shadow-${side ? 'b' : 'w'}.webp`;
+    // One portrait family for every seat: with Powers off, the plain king of the side (the board shows the same king).
+    const figure = randomSide ? kingPortrait('Shadow', 0) : kingPortrait(king?.king, side);
     const stage = el('span', randomSide ? 'setup-figure setup-figure-random' : 'setup-figure'); stage.append(figure);
     const copy = el('span', 'setup-seat-copy'), power = el('span', 'setup-seat-power');
     if (king) power.append(emblem(king.king));
@@ -198,6 +203,15 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     box.append(artwork, toggle);
     return box;
   }
+  function moreToggle(inside: readonly ('powers' | 'cards')[]) {
+    const toggle = keyed(button(panelText.fold, { icon: 'down', onPress: () => {
+      unfolded = true; draw();
+      table.querySelector<HTMLElement>(`[data-focus="${inside[0]}"]`)?.focus({ preventScroll: true });
+    } }), 'fold');
+    toggle.classList.add('setup-more');
+    toggle.setAttribute('aria-expanded', 'false');
+    return toggle;
+  }
   function draw() {
     const focus = (document.activeElement as HTMLElement | null)?.dataset.focus;
     const friend = opponent === 'person', mine = friend ? 0 : draft.player;
@@ -212,9 +226,12 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     }
     level.hidden = start.hidden = friend;
     friendFoot.hidden = !friend;
-    features.replaceChildren(feature('powers', hasPowers(draft.setup)), feature('cards', hasCards(draft.setup)));
-    if (custom || !friend) links.replaceChildren(openControl(panelText.more, 'more'));
+    const inMore = unfolded ? [] : fold;
+    features.replaceChildren(...(['powers', 'cards'] as const).filter(name => !inMore.includes(name)).map(name => feature(name, name === 'powers' ? hasPowers(draft.setup) : hasCards(draft.setup))));
+    if (inMore.length) features.append(moreToggle(inMore));
+    if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
     else links.replaceChildren();
+    links.hidden = !links.childElementCount;
     if (focus) table.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -308,7 +325,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const box = el('div', 'panel-section'), grid = el('div', 'king-grid');
     const preferred = own ? draft.options.king : draft.options.opponentKing;
     const chosen = own || preferred ? shownKing(draft.setup, preferred ?? null) : null;
-    const side = opponent === 'person' ? 0 : own ? draft.player : draft.player ^ 1;
+    const side: Color = opponent === 'person' ? 0 : own ? draft.player : (draft.player ^ 1) as Color;
     const legal = kingChoices(hasCards(draft.setup) ? 'both' : 'powers');
     const on = hasPowers(draft.setup);
     const pick = (king: KingChoice) => {
@@ -333,8 +350,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       control.setAttribute('aria-pressed', String(on && chosen?.king === king));
       control.classList.add('king-choice'); control.dataset.king = king;
       if (!available) control.setAttribute('aria-describedby', 'setup-king-rule');
-      const figure = el('img'); figure.src = `/ui/kings/${king.toLowerCase()}${side ? '-b' : ''}.webp`; figure.alt = '';
-      control.prepend(figure); grid.append(control);
+      const stage = el('span', 'king-figure'); stage.append(kingPortrait(king, side));
+      control.prepend(stage); grid.append(control);
     }
     box.append(grid);
     if (hasCards(draft.setup)) {
@@ -455,9 +472,6 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         setOptions({ arrangement: value === 'manual' ? 'manual' : 'random' }); update();
       }), el('p', 'panel-note', draft.options.arrangement === 'manual' ? panelText.manualLine : panelText.randomLine));
     }
-    if (opponent === 'computer') box.append(choiceValues(homeText.side, [{ value: 'light', label: sideText.light }, { value: 'dark', label: sideText.dark }], draft.player ? 'dark' : 'light', value => {
-      edit({ sideChoice: value === 'dark' ? 'dark' : 'light' }); update();
-    }));
     return box;
   }
 
