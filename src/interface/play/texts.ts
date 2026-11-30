@@ -48,7 +48,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
   Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
   Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
-  MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like any other piece of yours; no capture.',
+  MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
   Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
   SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
 } satisfies Record<PowerName | ReleasedCardId, string>;

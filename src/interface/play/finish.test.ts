@@ -28,7 +28,7 @@ const resourceLimit: Record<string, RegExp> = {
   Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
   Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
   Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
-  MorphP: /Knight or Bishop.*stays/, Mimic: /like any other piece.*no capture/, Vault: /Rook, Bishop or Queen over exactly one piece/,
+  MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
   Curse: /empty square.*no king or last-rank pawn/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
 };
 const subjects: LearnSubject[] = [
