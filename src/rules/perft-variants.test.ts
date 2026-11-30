@@ -31,7 +31,8 @@ const hand = (...cards: CardName[]): Partial<Rules> => ({ hands: [cards, cards] 
 const BASE: Row[] = [
   // These two fixed armies hold every kind in POOL, with the guard next to the king.
   { name: 'pool army one', army: 'QOLRKGBN', counts: [29, 819, 26562] },
-  { name: 'pool army two', army: 'AAMSKGNR', counts: [24, 576, 14262] },
+  // The Maester on c1 has no swap with a pawn: the pawn would stand on rank 1.
+  { name: 'pool army two', army: 'AAMSKGNR', counts: [21, 441, 9771] },
   // The pawn steps once or twice and takes on a forward diagonal.
   { name: 'pawn', fen: 'k7/8/8/8/8/2p5/3P4/7K w - - 0 1', counts: [6, 26, 167],
     has: [move('d2', 'd3'), move('d2', 'd4'), take('d2', 'c3', 'c3')] },

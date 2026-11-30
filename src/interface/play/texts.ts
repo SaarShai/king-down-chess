@@ -29,7 +29,7 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [R]: piece(R, 'Rook', 'Move on a clear rank or file; pieces block the path.'),
   [Q]: piece(Q, 'Queen', 'Move on a clear rank, file or diagonal; pieces block it.'),
   [K]: piece(K, 'King', 'Move one safe square. Only a king can capture a Guard.'),
-  [A]: piece(A, 'Archer', 'Shoot two squares straight or diagonally ahead, over pieces.'),
+  [A]: piece(A, 'Archer', 'Shoot two squares any way but diagonally back, over pieces.'),
   [S]: piece(S, 'Beast', 'Step one square; each later chain step must capture.'),
   [G]: piece(G, 'Guard', 'Step without capture; only a king can capture it.'),
   [M]: piece(M, 'Maester', 'Step or swap with an adjacent own piece; keep the king safe.'),
