@@ -636,7 +636,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 }
 :is(.setup-seat.kd-button, .setup-seat-static) {
   display: grid;
-  /* Both seats share the rows of .setup-figures: a caption that wraps does not lift one plinth. */
+  /* Both seats share the rows of .setup-figures: a caption that wraps does not lift one king. */
   grid-row: span 2;
   grid-template: subgrid / minmax(0, 1fr);
   justify-content: stretch;
@@ -649,25 +649,22 @@ body > .kd-sr { inset: 0 auto auto 0; }
   box-shadow: none;
 }
 .setup-seat:focus-visible { outline-offset: -2px; }
-/* The feet stand on the top face of the plinth; the contact shadow lies on the stone under them. Some king images have
-   clear rows under the feet: the translate puts those feet down on the stone too. The plinth and the crest are
-   background images, with no layer, shadow or clip: a CPU-only WebKit repaints New Game on each frame of a sheet slide. */
+/* The kings stand on the page: no shadow, no plinth. Every portrait has one painted height
+   (king-portrait.ts): the image height is that height over --fill, and --foot moves its clear rows under the feet below
+   the ground line. The height stays under 1.45 of the column width (the painted part of the widest king), so the widest file fits its column on a phone. */
 .setup-figure {
-  --plinth: clamp(10px, 9%, 28px); position: relative; display: block; height: 100%; width: 100%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%23fbf7ec'/%3E%3Cstop offset='.08' stop-color='%23f2ecdc'/%3E%3Cstop offset='.5' stop-color='%23e0d6bf'/%3E%3Cstop offset='.54' stop-color='%23b6a98c'/%3E%3Cstop offset='.76' stop-color='%23cbbfa3'/%3E%3Cstop offset='1' stop-color='%23a89a7d'/%3E%3C/linearGradient%3E%3CradialGradient id='c'%3E%3Cstop stop-color='%232e281f'/%3E%3Cstop offset='.45' stop-color='%232e281f' stop-opacity='.5'/%3E%3Cstop offset='1' stop-color='%232e281f' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cellipse cx='50' cy='50' rx='50' ry='50' fill='url(%23s)'/%3E%3Cellipse cx='50' cy='36.6' rx='31' ry='29' fill='url(%23c)'/%3E%3C/svg%3E") 50% 100% / min(80%, 210px) var(--plinth) no-repeat;
+  --contact: clamp(6px, 5%, 14px); --king-h: min(100cqh - var(--contact) * .5, 145cqw);
+  container-type: size; position: relative; display: block; height: 100%; width: 100%;
 }
-.setup-figure img { position: absolute; inset: 0; width: 100%; height: calc(100% - var(--plinth) * .6); object-fit: contain; object-position: center bottom; }
-.setup-figure img:is([src$='/kings/flame.webp'], [src*='/kings/frost']) { translate: 0 2%; }
-.setup-figure img[src$='/kings/spirit.webp'] { translate: 0 3%; }
-/* The Sky cloak hangs below the boots: the boots stand on the stone, the cloak falls over its front. */
-.setup-figure img[src*='/kings/stratus'] { translate: 0 11%; }
+.king-portrait { position: absolute; left: 50%; width: auto; max-width: none; height: calc(var(--king-h) / var(--fill, 1)); translate: -50% calc(var(--foot, 0) * 100%); }
+.setup-figure .king-portrait { bottom: calc(var(--contact) * .5); }
 .setup-figure-random img { filter: grayscale(1) brightness(0.85); }
 .setup-seat-copy { display: grid; justify-items: center; gap: 2px; text-align: center; }
 .setup-seat-copy strong { font: 650 .8125rem/1.2 var(--font-title); letter-spacing: .045em; }
 .setup-seat-power, .setup-seat-edit { display: inline-flex; gap: 4px; align-items: center; justify-content: center; }
 .setup-seat-power { min-height: 17px; color: var(--info); font: 650 .75rem/1.2 var(--font-title); }
 .setup-seat-power img { width: 17px; height: 17px; object-fit: contain; }
-/* The computer portrait is 24 px: each caption takes that height, so both plinths sit on one line. */
+/* The computer portrait is 24 px: each caption takes that height, so both kings stand on one line. */
 .setup-seat-edit { min-height: 24px; color: var(--text-muted); font-size: .875rem; overflow-wrap: normal; }
 .setup-seat-edit .profile-portrait { width: 24px; height: 24px; }
 .setup-seat-edit .kd-icon { inline-size: 14px; block-size: 14px; }
@@ -706,6 +703,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .setup-feature .kd-switch-indicator { gap: 4px; }
 .setup-feature .kd-switch-state { min-width: 2ch; text-align: center; }
 .setup-links > .kd-button { min-height: 44px; padding-inline: 4px; }
+/* "More" holds Powers and Cards on the first visits (progress.ts): one tile of the feature row, the width of the row when it is alone. */
+.setup-more.kd-button { min-height: 54px; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; font: 650 .8125rem/1.15 var(--font-title); letter-spacing: .05em; }
+.setup-more:only-child { grid-column: 1 / -1; }
 .setup-foot { display: grid; justify-items: center; padding: 8px max(16px, var(--safe-right)) calc(8px + var(--safe-bottom)) max(16px, var(--safe-left)); border-top: 1px solid var(--divider); background: var(--surface-raised); }
 .setup-foot > .kd-button { width: min(100%, 440px); }
 .setup-friend-foot { display: grid; gap: 8px; width: min(100%, 440px); }
@@ -747,8 +747,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .panel-section { display: grid; gap: 10px; }
 .king-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .king-choice.kd-button { display: grid; justify-items: center; align-content: start; min-width: 0; padding: 6px 2px; text-align: center; }
-.king-choice img { width: 100%; height: clamp(52px, 11dvh, 110px); object-fit: contain; }
-.king-choice[aria-disabled='true'] img { opacity: .5; }
+.king-figure { --king-h: clamp(52px, 11dvh, 110px); position: relative; display: block; width: 100%; height: var(--king-h); }
+.king-figure .king-portrait { bottom: 0; }
+.king-choice[aria-disabled='true'] .king-portrait { opacity: .5; }
 .king-choice .kd-reason { font-size: .75rem; line-height: 1.2; overflow-wrap: anywhere; }
 .setup-sheet :is(.kd-button[aria-pressed='true']:not(.panel-card), .kd-segment[aria-checked='true']) {
   background: var(--selection-fill, var(--surface-muted));
@@ -848,9 +849,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .setup-friend-foot { grid-template-columns: 1fr 1fr; }
   .setup-friend-foot .kd-button[data-kind='main'] { font-size: .875rem; }
   .setup-seat-copy { gap: 0; }
-  /* A short landscape seat row has small figures: no plinth, no shared rows and no crest, as before the plinths. */
-  .setup-figure { background: none; }
-  .setup-figure img[src] { height: 100%; translate: none; }
+  /* A short landscape seat row has small figures: no shared rows and no crest. */
   .setup-figures { grid-template-rows: auto; }
   :is(.setup-seat.kd-button, .setup-seat-static) { grid-row: auto; grid-template-rows: minmax(40px, 1fr) auto; }
   .setup-vs { grid-row: auto; padding: 0; color: inherit; font-size: clamp(25px, 6vw, 46px); background: none; }

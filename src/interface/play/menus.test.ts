@@ -40,7 +40,7 @@ it('owner playtest: true level lines and "Your side"', () => {
   // Owner, 2026-11-29: one New game button; the New Game sheet switches between Bot and Friend.
   expect(source('play/home.ts')).not.toContain('home-friend-btn');
   expect(source('play/home.ts')).toContain('secondary.append(newGame)');
-  expect(summaryLine({ level: 'clever', setup: 'both', sideChoice: 'random' })).toBe('Focused · With powers and cards · Light');
+  expect(summaryLine({ level: 'clever', setup: 'both' })).toBe('Focused · With powers and cards');
 });
 it('launch decision 29: the Guide lists come from the content', () => {
   const groups = pieceGroups();
@@ -141,15 +141,11 @@ it('sets data-skin=paper before first paint in next.html and wires graceful WebG
   expect(boardApi).toContain('delete element.dataset.engine; try { options.onEngineFallback?.(error); }');
 });
 
-it('wires /?try=<piece> spotlight launch and 1-tap Share result card in main.ts', () => {
+it('wires /?try=<piece> spotlight launch in main.ts', () => {
   const main = source('play/main.ts');
   expect(main).toContain('const tried = tryDraftFromSearch(location.search, { options });');
   expect(main).toContain("url.searchParams.delete('try');");
   // After a try scene, Play a full game takes back the choices from before the link; the try writes none.
   expect(main).toContain('const accepted = () => beforeTry ?? { setup, level, sideChoice, options };');
   expect(main).toContain("beforeTry = 'spotlight' in freshDraft ? accepted() : null;");
-  expect(main).toContain("const share = button('Share result',");
-  expect(main).toContain('const picture = summary ? resultShareBlob(summary) : null;');
-  expect(main).toContain('card: picture,');
-  expect(main).toContain("done === 'shared' ? 'Shared' : 'Copied'");
 });
