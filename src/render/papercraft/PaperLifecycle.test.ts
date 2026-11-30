@@ -328,7 +328,7 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     expect([...b.scene.pieces].some(p => p.square === -1)).toBe(false);
     // the strike holds its frame (paladin 65 ms, thump 0.65), then the sacrifice (30 ms, 0.3); the screen hears the hit once
     expect([b.scene.hitStops, b.scene.kicks]).toEqual([[65, 30], [0.65, 0.3]]);
-    expect(onCaptureContact.mock.calls).toEqual([[43, true]]);
+    expect(onCaptureContact.mock.calls).toEqual([[43, true, false]]);
     b.board.dispose();
     expect(vi.getTimerCount()).toBe(0);
   });

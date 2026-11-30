@@ -195,6 +195,9 @@ describe('papercraft juice helpers', () => {
     const { before } = fixtures.freeze;
     expect(colorOf(before.board[freeze.from])).not.toBe(before.turn);
     expect(actorOf(before, freeze)).toBe(before.turn);
+    // a Curse moves an enemy piece to another square: the side to move still acts
+    const curse = { from: freeze.from, to: freeze.from === 0 ? 1 : freeze.from - 1, captures: [] as number[], power: 'curse' as const };
+    expect(actorOf(before, curse)).toBe(before.turn);
     expect(actorOf(fixtures.rook.before, fixtures.rook.move!)).toBe(colorOf(fixtures.rook.before.board[fixtures.rook.move!.from]));
   });
 

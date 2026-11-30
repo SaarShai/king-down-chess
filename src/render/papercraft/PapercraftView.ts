@@ -237,12 +237,12 @@ export function captureContact(o: {
 }
 
 /**
- * The side that acts. A power on one square (Freeze or Ice Wall on a target, a Sacrifice) has `from` on that square,
- * which can hold an enemy piece: the side to move acts. Else the moving piece's side.
+ * The side that acts. A power can have `from` on an enemy piece (Freeze or Ice Wall on a target, a Curse that moves
+ * the enemy piece): the side to move acts. Else the moving piece's side.
  */
 export function actorOf(before: Position, move: Move): Color {
   const value = before.board[move.from];
-  return (move.power && move.from === move.to || !value ? before.turn : colorOf(value)) as Color;
+  return (move.power || !value ? before.turn : colorOf(value)) as Color;
 }
 
 /**
@@ -725,7 +725,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
     const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
     let burstShown = false, mirrorShown = false;
-    // A King power's timeline plays its element's cue with it (a card has none).
+    // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
     const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
