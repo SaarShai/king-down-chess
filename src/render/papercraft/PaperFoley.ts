@@ -6,6 +6,7 @@
 // - enabled = false (Sound off, a quiet board) mutes it; reduced motion keeps the single taps (select, place, capture)
 //   and drops the turn and state flutters.
 import { PaperSound } from './lib/paper-sound.js';
+import { traceAudio, unlockSharedAudioContext } from '../audio-context';
 
 export interface PaperFoleyOptions {
   /** Sound on (default true). The host passes false for Sound off or a quiet board. */
@@ -16,6 +17,8 @@ export interface PaperFoleyOptions {
   reducedMotion?: boolean;
   /** Where a first gesture unlocks audio (default: window). null: the host calls unlock() itself. */
   target?: EventTarget | null;
+  /** Make an own context (tests, offline tools). Default: the page's shared context, which dispose() keeps open. */
+  createContext?: () => AudioContext;
 }
 
 export type PaperFoleyState = 'freeze' | 'ward' | 'firewall' | 'holy-light' | 'mercy' | 'clear' | string;
@@ -62,7 +65,7 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   // A short spacing: one gesture can be a select and a place close together. The kit's 0.55 s suits a whole world.
   // The kit's footstep sits ~16 dB under a flap (inaudible at this gain), so every cue is a flap. No gesture keys:
   // each call is one gesture already, and a key would silence a second select within the kit's group window.
-  const sfx = audioCtor() ? new PaperSound({ volume: gain, spacing: 0.12, spacingJitter: 0.03, maxVoices: 4, groupWindow: 0.15 }) : null;
+  const sfx = audioCtor() || options.createContext ? new PaperSound({ volume: gain, spacing: 0.12, spacingJitter: 0.03, maxVoices: 4, groupWindow: 0.15 }) : null;
   const target = options.target === undefined ? (typeof window !== 'undefined' ? window : null) : options.target;
   const onGesture = () => { foley.unlock(); };
   const canListen = !!sfx && !!target && typeof target.addEventListener === 'function';
@@ -86,7 +89,10 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   startListening();
 
   const live = () => !disposed && enabled && !!sfx?.ctx;
-  const flap = (size: number, up: boolean, pan = 0) => { if (!live()) return false; try { return sfx!.flap({ size, up, ...(pan && { pan }) }); } catch { return false; } };
+  const flap = (size: number, up: boolean, pan = 0) => {
+    if (!live()) return false;
+    try { const played = sfx!.flap({ size, up, ...(pan && { pan }) }); if (played) traceAudio('paper', up ? 'flap-up' : 'flap-down', undefined, size, gain); return played; } catch { return false; }
+  };
 
   const foley: PaperFoley = {
     select: () => flap(0.3, true),
@@ -99,7 +105,9 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
       if (disposed || !enabled || !sfx) return false;
       if (typeof document !== 'undefined' && document.hidden) return false;
       try {
-        const ctx = sfx.unlock() as AudioContext & Partial<EventTarget>;
+        // An injected factory gives an own context; else the shared page context, else (no global one) paper-sound's own.
+        const own = options.createContext, ctx = (sfx.ctx ? sfx.unlock() : own ? sfx.unlock(own(), true)
+          : sfx.unlock(unlockSharedAudioContext())) as AudioContext & Partial<EventTarget>;
         if (ctx !== watchedCtx) {
           watchedCtx?.removeEventListener?.('statechange', onStateChange);
           watchedCtx = ctx;
@@ -124,9 +132,7 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
       stopListening();
       watchedCtx?.removeEventListener?.('statechange', onStateChange);
       watchedCtx = null;
-      const ctx = sfx?.ctx;
-      if (sfx) sfx.ctx = null;
-      try { void ctx?.close().catch(() => {}); } catch { /* already closed */ }
+      try { sfx?.dispose(); } catch { /* already closed */ }
     },
   };
   return foley;

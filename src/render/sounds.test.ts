@@ -18,3 +18,34 @@ it('silences Freeze when the web board requests it', () => {
     expect(cue).toHaveBeenCalledOnce();
   } finally { cue.mockRestore(); }
 });
+
+it('keeps the contact hit silent when the scene plays its own sound', () => {
+  const { rules, before } = fixtures.beast, action = fixtures.beast.move!;
+  const capture = vi.spyOn(snd, 'capture').mockImplementation(() => {}), chain = vi.spyOn(snd, 'chain').mockImplementation(() => {});
+  try {
+    const sound = boardSounds();
+    sound.move(before, action, rules, true, () => true, true).contact(true);
+    expect([capture, chain].some(spy => spy.mock.calls.length)).toBe(false);
+    sound.move(before, action, rules, true, () => true, true).contact(false, { kind: 'capture' });
+    expect(capture).toHaveBeenCalledOnce();
+  } finally { capture.mockRestore(); chain.mockRestore(); }
+});
+
+it('gives the scene the signature beats and never throws without Web Audio', () => {
+  const sound = boardSounds();
+  expect(() => {
+    sound.archerDraw(); sound.archerRelease(); sound.archerHit(); sound.ogreShove(); sound.beastChain(0); sound.beastChain(2);
+    sound.paladinSacrifice(); sound.landThump(); sound.swapWhoosh(); sound.kingElement('Flame'); sound.kingElement('nobody');
+  }).not.toThrow();
+});
+
+it('leaves the launch of a shot or a swap to the scene when it plays that beat itself', () => {
+  const shot = vi.spyOn(snd, 'shot').mockImplementation(() => {}), swap = vi.spyOn(snd, 'swap').mockImplementation(() => {});
+  try {
+    const sound = boardSounds();
+    for (const f of [fixtures.archer, fixtures.swap]) sound.move(f.before, f.move!, f.rules, true, () => true, true, false, true);
+    expect([shot.mock.calls.length, swap.mock.calls.length]).toEqual([0, 0]);
+    for (const f of [fixtures.archer, fixtures.swap]) sound.move(f.before, f.move!, f.rules, true, () => true, true);
+    expect([shot.mock.calls.length, swap.mock.calls.length]).toEqual([1, 1]);
+  } finally { shot.mockRestore(); swap.mockRestore(); }
+});

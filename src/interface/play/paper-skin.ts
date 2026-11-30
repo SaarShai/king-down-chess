@@ -1,5 +1,7 @@
 import './paper-skin.css';
 import type { PaperSound } from '../../render/papercraft/lib/paper-sound.js';
+import { installBoardCursor } from './board-cursor';
+import { unlockSharedAudioContext } from '../../render/audio-context';
 
 export type PaperFlapKind = 'sheet-open' | 'sheet-close' | 'card-arm' | 'turn-commit';
 
@@ -269,6 +271,9 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
   let mutationObs: MutationObserver | null = null;
 
   root.dataset.skin = 'paper';
+  // The keyboard cursor on the papercraft board (board-cursor.ts).
+  const cursorDoc = root.ownerDocument;
+  const removeCursor = typeof cursorDoc?.addEventListener === 'function' ? installBoardCursor(cursorDoc) : () => {};
 
   const revokeUrls = () => {
     while (objectUrls.length) {
@@ -549,7 +554,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
 
   const resumeAndCheck = (player: PaperSound) => {
     try {
-      const ctx = player.unlock();
+      // The page's shared context when there is one (dispose() keeps it open); else paper-sound makes its own.
+      const ctx = player.ctx ? player.unlock() : player.unlock(unlockSharedAudioContext());
       watchCtx(ctx);
       if (ctx && ctx.state !== 'running' && typeof ctx.resume === 'function') {
         void Promise.resolve(ctx.resume()).then(() => {
@@ -676,15 +682,14 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
       detachGestures();
       watchedCtx?.removeEventListener?.('statechange', onCtxState);
       watchedCtx = null;
-      const ctx = sfx?.ctx;
-      if (sfx) sfx.ctx = null;
-      sfx = null;
       try {
-        void ctx?.close().catch(() => {});
+        sfx?.dispose();
       } catch {
         /* ignore */
       }
+      sfx = null;
       revokeUrls();
+      removeCursor();
       for (const name of Object.keys(PAPER_STOCKS)) {
         root.style.removeProperty(`--paper-${name}`);
       }

@@ -82,6 +82,7 @@ try {
   }
   const immutable = config.routes.find(route => route.src === '^/character-runtime/assets/[a-f0-9]{64}\\.webp$');
   assert.equal(config.routes.find(route => route.src === '^/audio/armour/[\\w-]+\\.wav$')?.headers?.['Content-Type'], 'audio/wav', 'The character sounds serve as audio/wav');
+  assert.equal(config.routes.find(route => route.src === '^/audio/foley/[\\w-]+\\.mp3$')?.headers?.['Content-Type'], 'audio/mpeg', 'The foley files serve as audio/mpeg');
   assert.match(immutable?.headers?.['Cache-Control'] ?? '', /max-age=31536000.*immutable/);
   const worker = await readFile(join(tree, 'static/sw.js'), 'utf8');
   const version = /^const VERSION = '([a-f0-9]{12})';$/m.exec(worker)?.[1];
@@ -113,7 +114,7 @@ try {
     'interface/computer-king-1-96.webp', 'interface/computer-king-2-96.webp', 'interface/computer-king-3-96.webp',
   ];
   for (const file of allowlist) {
-    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
+    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/foley\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
     assert((await exists(join(tree, 'static', file === './' ? home : file)))?.isFile(), `Offline file exists: ${file}`);
   }
   const index = await readFile(join(tree, 'static/index.html'), 'utf8');

@@ -42,14 +42,14 @@ import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_CHOICES, SIDE_KEY, squareAt, type SideChoice } from './sides';
-import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type Choices, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { dismissSheet, gameMenu, settingsSheet, type Settings } from './menus';
 import { copyText } from '../../clipboard';
 import { resultShareBlob, shareMatchResult, summaryOfGame } from './result-share';
-import { tryDraftFromSearch, type TryPieceDraft, type TrySpotlight } from './try-piece';
+import { createTryPieceDraft, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { allowedAvatarUrl } from '../../account/public-config';
 import { AUTH_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
@@ -161,7 +161,9 @@ for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) docum
 // Continue can open it when it could not save.
 let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
 let arrangement: Arrangement | undefined, arrangementGame = '';
-let trySpotlight: TrySpotlight | null = null;
+let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = null;
+// The choices from before a try link: a try scene plays its own, and the next full game takes these back.
+let beforeTry: Choices | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 const writer = new SaveWriter(line => {
@@ -270,7 +272,7 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
-const accepted = () => ({ setup, level, sideChoice, options });
+const accepted = () => beforeTry ?? { setup, level, sideChoice, options };
 const gamesList = { expanded: false };
 const homePreviews = new Map<string, string>();
 const art: Art = {
@@ -650,7 +652,7 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
         void start(undefined, undefined, draft);
       },
       onInvite: draft => {
-        next = draft; ({ setup, level, sideChoice, options } = draft);
+        next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft);
         store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options));
         if (shell.route.place === 'play') home();
       },
@@ -762,10 +764,11 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
-  if (resumed) { ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
+  if (resumed) { if (!memory) beforeTry = null; ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
   else if (freshDraft) {
+    beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
-    game = startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
+    game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
     if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); }
     next = createDraft(accepted());
   } else {
@@ -786,7 +789,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   freshLine = newLine();
   resources = []; shown = null; replySteps = []; resigned = finished?.resigned ?? null; liveGame = !finished;
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : player ? 52 : 12;
-  selected = inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
+  // A try link selects its piece at once: its moves show, and one tap plays the signature move.
+  selected = trySpotlight ? trySpotlight.square : null; inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
   if (resumed) {
     // The last handed-over turn shows in the reading area and in the marks.
     const h = game.history, side = h.at(-1)?.pos.turn; let i = h.length;
@@ -911,18 +915,22 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       hold,
       // The scene reports the struck figure's height just before its contact.
       onCaptureVictim: (square: number, _kind: string, _army: string, height: number) => { struck = { square, height }; },
-      onCaptureContact: (square: number, animated: boolean) => {
+      // One sound for each victim: the impact cue, unless the scene plays its own hit (the Beast's bite, the arrow's hit).
+      onCaptureContact: (square: number, animated: boolean, sceneSound = false) => {
         const victim = playingAction?.before.board[square], move = playingAction?.move;
         if (!victim || !move) return false;
-        cue('impact');
+        if (!sceneSound) cue('impact');
         if (animated) {
           shake(seatRings[colorOf(victim) === player ? 0 : 1], { amplitude: 4, ms: 260 }); pulse('medium');
-          beat?.cancel();
-          beat = strike(cells[square].getBoundingClientRect(), { from: at(cells[move.from]), height: struck?.square === square ? struck.height : undefined, ranged: move.from === move.to });
+          // The paper board draws its own slash in 3D: the 2D slash is for the painted board only.
+          if (host.dataset.engine !== 'papercraft') {
+            beat?.cancel();
+            beat = strike(cells[square].getBoundingClientRect(), { from: at(cells[move.from]), height: struck?.square === square ? struck.height : undefined, ranged: move.from === move.to });
+          }
         }
         return true;
       },
-      onKingImpact: () => { if (endResult || onlineActive) { cue('knock', { pitch: .7, volume: .7 * .85 }); pulse('medium'); } },
+      onKingImpact: () => { if (endResult || onlineActive) { cue('kingTopple'); pulse('medium'); } },
     },
   });
   board = view;
@@ -943,7 +951,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => { if (own === generation && !onlineActive) engine.prepare(game); });
-  const versus = !resumed && !arrangement ? versusCard(loaded) : null;
+  const versus = !resumed && !arrangement && !trySpotlight ? versusCard(loaded) : null;
   const entryAnnouncement = announcement;
   if (fromHome) {
     starting = own;
@@ -1095,8 +1103,10 @@ function fitResult() {
   if (!card || !row) return;
   // A short reader leaves out the numbers, then the players line, then takes a small seal: the outcome, the cause and the controls stay.
   card.dataset.fit = '';
+  // The card can have a fixed height (the paper skin): its controls must also stay above its bottom padding and frame.
+  const edge = () => Math.min(detail.getBoundingClientRect().bottom, card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom));
   for (const part of ['numbers', 'players', 'seal']) {
-    if (row.getBoundingClientRect().bottom <= detail.getBoundingClientRect().bottom + 1) break;
+    if (row.getBoundingClientRect().bottom <= edge() + 1) break;
     card.dataset.fit += ` ${part}`;
   }
   if (!onlineActive || reading !== 'result') return;
@@ -1474,8 +1484,9 @@ function showResult(deadline = armResult()) {
       cues.push(tween(won ? 700 : 900, t => resultLight(won, t), { curve: won ? ease.lin : ease.out2 }));
     }));
     cues.push(later(won ? 260 : 300, () => {
-      if (won) { cue('arrive'); cue('ting'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
-      else { cue('no', { pitch: .65 }); pulse('error'); }
+      // The result stinger plays here only (the board plays none): the fanfare on a win, the bell toll on a loss.
+      if (won) { cue('victory'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
+      else { cue('defeat'); pulse('error'); }
     }));
     void Promise.resolve(playback).catch(() => {}).then(() => finish(true));
   };
@@ -1483,8 +1494,9 @@ function showResult(deadline = armResult()) {
   deadline.open = () => finish(true);
   cues.push({ cancel: deadline.stop, finish() {} });
   if (document.hidden || deadline.late) finish(true);
-  // A mate (not a taken king, which has its own moment) holds first; reduced motion then shows the card.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall()));
+  // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
+  // the same call, with no motion, and the card comes at once.
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall()));
   else if (reducedMotion()) finish(true);
   else fall();
 }
@@ -1795,8 +1807,18 @@ function renderReader(actions?: HTMLElement) {
       status.append(el('p', 'play-turn-state', personTurn(state) ?? text.ready), actions); detail.append(status); return;
     }
   }
-  const spotlightActive = !!trySpotlight && !onlineActive && !game.history.length && !draft.length && selected == null && inspected == null && !draft.armed && !notice && !ended && !thinking;
-  if (spotlightActive) reader.dataset.spotlight = 'true'; else delete reader.dataset.spotlight;
+  if (spotlightIdle()) reader.dataset.spotlight = 'true'; else delete reader.dataset.spotlight;
+  if (trySpotlight && !onlineActive && !game.history.length && draft.length && !choice.length && !thinking && !ended && signatureDone(trySpotlight, draft.position)) {
+    // The 2-second hook lands: one cheer, then End turn plays on, or one tap to a full game or to the next piece.
+    const next = trySpotlight.next, status = el('section', 'online-status try-cheer'), actions = el('section', 'online-actions');
+    const full = button('Play a full game', { kind: 'main', onPress: () => { void start(undefined, full, createDraft(accepted())); } });
+    const another = button('Try another piece', { onPress: () => { void start(undefined, another, createTryPieceDraft(next, { options })); } });
+    actions.append(full, another);
+    status.append(el('p', 'try-cheer-line', trySpotlight.cheer), actions); detail.append(status);
+    // The light runs along Play a full game once, as on Rematch.
+    if (cheered !== trySpotlight && !reducedMotion()) { cheered = trySpotlight; later(200, () => { if (full.isConnected) edgeLight(full, { ms: 420, width: 2.4 }); }); }
+    return;
+  }
   const model = readerModel();
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
@@ -1833,6 +1855,9 @@ function turnState(mine: boolean, code: number): string {
   if (draft.length) return freeText() || !draft.canFinish || (form === 'compact' && !!(shown ?? armedResource())) ? text.notFinal : text.draft;
   return text.ready;
 }
+/** A try link before its first move: the spotlight piece is selected, or nothing is. */
+const spotlightIdle = () => !!trySpotlight && !onlineActive && !game.history.length && !draft.length && !draft.armed && !notice && !ended && !thinking
+  && (selected == null || selected === trySpotlight.square) && (inspected == null || inspected === trySpotlight.square);
 /** The words of the reading area in each state, from the A functions of texts.ts, placed in the B slots. */
 function readerModel(): ReaderModel {
   if (arrangement && !ended) return { state: arrangementWaiting() ? arrangeText.wait : arrangeText.title,
@@ -1870,6 +1895,8 @@ function readerModel(): ReaderModel {
     m.state ||= text.ready;
     Object.assign(m, { title: checks.length ? 'Check.' : freeText() || stepLines().at(-1) || 'Your turn is staged.',
       primary: [line('play-step', help || (draft.canFinish ? `${onlineActive ? text.send : text.finish}, or undo.` : text.mustContinue))] });
+  } else if (spotlightIdle()) {
+    Object.assign(m, { title: trySpotlight!.hint, primary: [...notices, ...checks] });
   } else if (code && !ended) {
     // The piece's own effect lines come before its general rule (reading decision 18).
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
@@ -1881,9 +1908,8 @@ function readerModel(): ReaderModel {
     const [first = '', ...rest] = sentences(acting); Object.assign(m, { title: notice || first, secondary: (notice && first ? [first, ...rest] : rest).map(t => line('play-last', t)), art: playedCard(cpu(), playingAction?.move) });
   } else {
     const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && !writer.warning;
-    const spotlightHint = trySpotlight && !onlineActive && !game.history.length && idle ? trySpotlight.hint : '';
     Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
-      primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', spotlightHint || (idle && last) || 'Choose a piece.')] });
+      primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', (idle && last) || 'Choose a piece.')] });
   }
   if (onlineActive) { m.title = gameWords(m.title); m.state = gameWords(m.state); for (const node of [...m.primary, ...m.secondary]) { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.textContent = gameWords(walk.currentNode.textContent ?? ''); } }
   if (writer.warning && !onlineActive) {
@@ -2115,14 +2141,16 @@ function setMotion() {
   // Motion Off ends a running Replay: its restore shows the current draft.
   if (pace === 'off') boardReplay.cancel();
 }
+// A sound before the board code (the Home sword slice): the sound code loads on its own (no modulepreload on Home)
+// and starts the foley load. A beat that waits longer than LATE_SOUND_MS for it stays silent: it is past its moment.
+const LATE_SOUND_MS = 150;
+let sfxLoad: Promise<typeof import('../../render/sfx')> | undefined;
 startFx((name, options) => {
   if (!sound) return;
   if (sfx) { sfx.playDaylightSound(name, options); return; }
-  void import('../../render/sfx').then(audio => {
-    sfx = audio;
-    audio.setSound(sound);
-    if (sound) audio.playDaylightSound(name, options);
-  }).catch(() => {});
+  const asked = performance.now();
+  sfxLoad ??= import('../../render/sfx').then(audio => { sfx ??= audio; audio.setSound(sound); if (sound) audio.preloadFoley(); return audio; });
+  sfxLoad.then(audio => { if (sound && performance.now() - asked < LATE_SOUND_MS) audio.playDaylightSound(name, options); }, () => { sfxLoad = undefined; });
 });
 setFxVibration(vibration);
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { setMotion(); paperSkin.setReducedMotion(reducedMotion()); }); setMotion();
@@ -2434,7 +2462,7 @@ if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.
 shell.start();
 // A ?try=<piece> link opens straight into a live game showcasing that piece.
-const tried = tryDraftFromSearch(location.search, { level, options });
+const tried = tryDraftFromSearch(location.search, { options });
 if (tried) {
   const url = new URL(location.href); url.searchParams.delete('try'); history.replaceState(history.state, '', url);
   openTry(tried);

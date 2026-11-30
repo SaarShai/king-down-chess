@@ -12,7 +12,11 @@ vi.mock('./lib/paperkit-3d.js', () => ({
   },
 }));
 
-const { AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET } = await import('./AnimatedPaperPiece');
+const {
+  AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET,
+  DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf,
+} = await import('./AnimatedPaperPiece');
+const { planCheckmateBow } = await import('./PaperCombat');
 
 const MiB = 1024 * 1024;
 const img = (w = 384, h = 384) => ({ width: w, height: h });
@@ -378,6 +382,98 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('the five capture deaths from the painted board each play their curve, hide the card and then ask for no frames', async () => {
+    const { DEFEAT_MODES, DEFEAT_LIFE_MS } = await import('./PaperDefeat');
+    for (const mode of DEFEAT_MODES) {
+      const { p } = piece({ bank: stillOf(IDLE) });
+      p.setWorldPos(0, 0, 0);
+      await run(p, 0.1);
+      const hi = p.root.getObjectByProperty('isMesh', true)!.parent!;   // the lower half's group; the split moves the upper one
+      void hi;
+      let done = false, moved = 0, faded = false;
+      const y0 = p.root.position.y;
+      p.triggerDefeat(mode, 1, 0).then(() => { done = true; });
+      for (let t = 0; t < 2 && !done; t += 1 / 60) {
+        await run(p, 1 / 60);
+        const card = p.root.children[0];
+        let split = 0;
+        card.traverse(o => { split = Math.max(split, Math.abs(o.rotation.z), Math.abs(o.position.x)); });
+        moved = Math.max(moved, Math.abs(p.leanAngle), Math.abs(p.rockAngle), Math.abs(p.root.position.x), Math.abs(p.root.position.y - y0), split);
+        card.traverse(o => { if ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.Material).opacity < 0.5) faded = true; });
+      }
+      expect(done, mode).toBe(true);
+      expect(moved, mode).toBeGreaterThan(0.05);
+      expect(faded, mode).toBe(true);
+      expect(p.visible, mode).toBe(false);
+      expect(p.update(1 / 60), mode).toBe(false);                   // gone: no idle frames
+      expect(DEFEAT_LIFE_MS[mode]).toBeLessThan(700);               // quicker than the old 1.3 s pop-off
+      p.dispose();
+    }
+  });
+
+  it('a crush squashes the card about its foot; a cut parts its two halves', async () => {
+    const crushed = piece({ bank: stillOf(IDLE) }).p;
+    crushed.triggerDefeat('crush', 1, 0);
+    await run(crushed, 0.07);
+    const scale = crushed.root.getObjectByProperty('isMesh', true)!.parent!.parent!.scale;
+    expect(scale.y).toBeLessThan(0.5);
+    expect(scale.x).toBeGreaterThan(1.2);
+    crushed.dispose();
+    const cut = piece({ bank: stillOf(IDLE) }).p;
+    cut.triggerDefeat('cut', 1, 0);
+    await run(cut, 0.35);
+    const halves = cut.root.getObjectByProperty('isMesh', true)!.parent!.parent!.children.filter(c => c.type === 'Group');
+    expect(halves).toHaveLength(2);
+    expect(Math.abs(halves[1].rotation.z)).toBeGreaterThan(0.05);
+    expect(halves[1].position.x).toBeGreaterThan(halves[0].position.x);
+    cut.dispose();
+  });
+
+  it('under reduced motion every death is a plain fade, no flash and no move', async () => {
+    const { p } = piece({ reducedMotion: true, bank: stillOf(IDLE) });
+    await run(p, 0.05);
+    const flash = vi.spyOn(p, 'setFlash');
+    const done = p.triggerDefeat('thrown', 1, 0);
+    await run(p, 0.4); await done;
+    expect(flash).not.toHaveBeenCalled();
+    expect([p.leanAngle, p.rockAngle]).toEqual([0, 0]);
+    expect(p.visible).toBe(false);
+    p.dispose();
+  });
+
+  it('the Paladin falls back and fades; a driven fall pins the lean on its curve and holds the end', async () => {
+    const { FLAT_BACK } = await import('./PaperDefeat');
+    const { p } = piece({ bank: stillOf(IDLE) });
+    let gone = false;
+    p.triggerSelfRemoval(1100).then(() => { gone = true; });
+    await run(p, 0.66);
+    expect(p.leanAngle).toBeGreaterThan(0.95 * FLAT_BACK);
+    await run(p, 0.6);
+    expect(gone).toBe(true);
+    expect(p.visible).toBe(false);
+    p.dispose();
+
+    const king = piece({ bank: stillOf(IDLE) }).p, seen: number[] = [];
+    let ended = false;
+    king.driveFall(500, u => u * 1.2, u => u * 0.04, u => seen.push(u)).then(() => { ended = true; });
+    await run(king, 0.25);
+    expect(king.leanAngle).toBeGreaterThan(0.5);
+    expect(king.leanAngle).toBeLessThan(0.7);
+    await run(king, 0.3);
+    expect(ended).toBe(true);
+    expect(king.leanAngle).toBeCloseTo(1.2, 6);
+    expect(seen.at(-1)).toBe(1);
+    await run(king, 0.5);
+    expect(king.leanAngle).toBeCloseTo(1.2, 6);                     // it stays down
+    expect(king.update(1 / 60)).toBe(false);
+    // still motion mid-fall: the card lies at the curve's end at once
+    king.driveFall(500, u => u * 0.5, () => 0);
+    await run(king, 0.05);
+    king.setReducedMotion(true);
+    expect(king.leanAngle).toBeCloseTo(0.5, 6);
+    king.dispose();
+  });
+
   it('springs lift and settles to rest (update returns false when idle-still)', async () => {
     const { p } = piece({ bank: stillOf(IDLE) });
     await run(p, 0.1);
@@ -523,6 +619,226 @@ describe('AnimatedPaperPiece', () => {
     await run(p, 0.25);
     expect(load).toHaveBeenCalledTimes(1);
     expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+});
+
+describe('AnimatedPaperPiece juice', () => {
+  /** Step until the card is still; returns the extreme leans seen. */
+  async function settleAll(p: InstanceType<typeof AnimatedPaperPiece>, seconds = 3) {
+    let minLean = 0, maxLean = 0, minRock = 0, maxRock = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      p.update(1 / 60);
+      minLean = Math.min(minLean, p.leanAngle); maxLean = Math.max(maxLean, p.leanAngle);
+      minRock = Math.min(minRock, p.rockAngle); maxRock = Math.max(maxRock, p.rockAngle);
+      if (i % 20 === 0) await flush();
+    }
+    return { minLean, maxLean, minRock, maxRock };
+  }
+
+  it('converts a { stiffness, damping } spring to hz and zeta (the checkmate bows)', () => {
+    const mud = leanSpringOf(planCheckmateBow('mud').spring), crowned = leanSpringOf(planCheckmateBow('spirit').spring);
+    expect(mud.hz).toBeCloseTo(Math.sqrt(38) / (2 * Math.PI), 9);
+    expect(mud.zeta).toBeCloseTo(11 / (2 * Math.sqrt(38)), 9);
+    expect(crowned.hz).toBeCloseTo(Math.sqrt(62) / (2 * Math.PI), 9);
+    // the mud king's clay slump is near critical; a crowned king topples with a bounce
+    expect(mud.zeta).toBeGreaterThan(0.85);
+    expect(crowned.zeta).toBeLessThan(0.5);
+    expect(mud.hz).toBeLessThan(crowned.hz);
+  });
+
+  it('sets the lean spring, clamps it, and resets it to the default', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    expect(p.leanSpring).toEqual(DEFAULT_LEAN_SPRING);
+    const mud = leanSpringOf(planCheckmateBow('mud').spring);
+    p.setLeanSpring(mud.hz, mud.zeta);
+    expect(p.leanSpring.hz).toBeCloseTo(mud.hz);
+    expect(p.leanSpring.zeta).toBeCloseTo(mud.zeta);
+    // the clay king slumps with no bounce past its target
+    p.setLean(1);
+    const { maxLean } = await settleAll(p, 6);
+    expect(maxLean).toBeLessThan(1.01);
+    expect(p.leanAngle).toBe(1);
+    p.setLeanSpring(1000, -1);
+    expect(p.leanSpring).toEqual({ hz: 30, zeta: 0.05 });
+    p.setLeanSpring(Number.NaN, Number.NaN);
+    expect(p.leanSpring).toEqual(DEFAULT_LEAN_SPRING);
+    p.setLeanSpring(2, 2);
+    p.resetLeanSpring();
+    expect(p.leanSpring).toEqual(DEFAULT_LEAN_SPRING);
+    p.dispose();
+  });
+
+  it('a landing settle leans the card forward about LANDING_SETTLE.lean, then rests at 0', async () => {
+    const { p, requestRender } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    requestRender.mockClear();
+    p.triggerLandingSettle(1);
+    expect(requestRender).toHaveBeenCalled();
+    const { minLean } = await settleAll(p);
+    expect(minLean).toBeLessThan(-LANDING_SETTLE.lean * 0.9);
+    expect(minLean).toBeGreaterThan(-LANDING_SETTLE.lean * 1.1);
+    expect(p.leanAngle).toBe(0);
+    expect(p.update(1 / 60)).toBe(false);
+    // the strength is clamped, and kicks do not stack
+    p.triggerLandingSettle(50); p.triggerLandingSettle(50);
+    const hard = await settleAll(p);
+    expect(hard.minLean).toBeGreaterThan(-LANDING_SETTLE.lean * LANDING_SETTLE.maxStrength * 1.1);
+    expect(p.leanAngle).toBe(0);
+    p.dispose();
+  });
+
+  it('a skid tilts the card back against the shove, then settles to rest', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    // pushed toward the camera (+z) and to the right (+x): the top lags back (+lean) and to the left (+rock)
+    p.triggerSkidLean(1, 1);
+    const tilt = await settleAll(p, 0.25);
+    expect(tilt.maxLean).toBeGreaterThan(SKID_LEAN.amount * 0.5);
+    expect(tilt.maxRock).toBeGreaterThan(SKID_LEAN.amount * 0.5);
+    expect(tilt.maxLean).toBeLessThan(SKID_LEAN.max);
+    await settleAll(p, 3);
+    expect(p.leanAngle).toBe(0);
+    expect(p.rockAngle).toBe(0);
+    expect(p.update(1 / 60)).toBe(false);
+    p.triggerSkidLean(0, -1, 5);
+    const away = await settleAll(p, 0.25);
+    expect(away.minLean).toBeLessThan(0);
+    expect(away.minLean).toBeGreaterThan(-SKID_LEAN.max * 1.6);
+    await settleAll(p, 3);
+    expect(p.leanAngle).toBe(0);
+    p.triggerSkidLean(0, 0);   // no direction: nothing
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
+  it('skips the landing settle and the skid under reduced motion, and drops a skid when reduced motion turns on', async () => {
+    const { p: calm, requestRender } = piece({ bank: stillOf(IDLE), reducedMotion: true });
+    await run(calm, 0.05);
+    requestRender.mockClear();
+    calm.triggerLandingSettle(2);
+    calm.triggerSkidLean(1, 0);
+    expect(requestRender).not.toHaveBeenCalled();
+    expect(calm.update(1 / 60)).toBe(false);
+    expect(calm.leanAngle).toBe(0);
+    calm.dispose();
+
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.05);
+    p.triggerSkidLean(1, 0);
+    await run(p, 0.1);
+    expect(p.rockAngle).not.toBe(0);
+    p.setReducedMotion(true);
+    expect(p.rockAngle).toBe(0);
+    expect(p.leanAngle).toBe(0);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+});
+
+const { momentBank, boardHeightOf } = await import('./MomentSheets');
+describe('painted moments on the card (sprite-sheet cells)', () => {
+  const pack = { image: 'painted/collapse-knight-white.webp', size: 384, columns: 4, pivot: [192, 350] as [number, number], body: 275, ms: 1100,
+    frames: [[0, 0], [100, 1], [300, 2], [500, 3], [700, 4], [925, 5]] as [number, number][] };
+  const sheetPiece = (opts: Partial<ConstructorParameters<typeof AnimatedPaperPiece>[0]> = {}) => {
+    const cache = new SpriteTextureCache({ load: async (url) => (url.endsWith('.webp') && url.includes('painted/') ? img(1536, 768) : img()) });
+    return piece({ cache, ...opts });
+  };
+  const cellOf = (p: InstanceType<typeof AnimatedPaperPiece>) => {
+    const front = p.root.getObjectsByProperty('isMesh', true).find((o) => o.userData.half === 'lo' && !o.userData.back) as THREE.Mesh;
+    return front;
+  };
+
+  it('a collapse plays every cell of its sheet at the card height and foot, holds the last pose, fades and hides', async () => {
+    const { p, cache } = sheetPiece();
+    await p.preload([IDLE]); await run(p, 0.05);
+    const height = p.height, foot = p.root.position.clone();
+    // the view builds the bank at the board height of the bank the card shows
+    const k = momentBank('collapse/knight/white', pack, boardHeightOf(p.currentBank!), '/moments/');
+    await p.preload([k]);
+    const seen: string[] = [], beats: string[] = [];
+    let hidden = false;
+    p.triggerCollapse(k, { playMs: 600, holdMs: 120, fadeMs: 200, onFloor: () => beats.push('floor'), onDown: () => beats.push('down') }).then(() => { hidden = true; });
+    for (let i = 0; i < 45; i++) { p.update(1 / 60); if (p.currentCell >= 0 && seen.at(-1) !== String(p.currentCell)) seen.push(String(p.currentCell)); if (i % 10 === 0) await flush(); }
+    expect(seen).toEqual(['0', '1', '2', '3', '4', '5']);                // every painted cell, in order
+    expect(p.currentFrameUrl).toBe('/moments/painted/collapse-knight-white.webp');
+    expect(p.height).toBeCloseTo(height, 9);                             // no size jump from the idle
+    expect(p.root.position.distanceTo(foot)).toBeLessThan(1e-9);         // the foot stays where it stood
+    expect(p.leanAngle).toBe(0);                                         // the painting falls, not the card
+    expect(beats).toEqual(['floor', 'down']);
+    expect(p.visible).toBe(true);
+    await run(p, 0.5); await flush();
+    expect(hidden).toBe(true);
+    expect(p.visible).toBe(false);
+    expect(p.currentCell).toBe(5);                                       // it faded on the last pose
+    const cell = cellOf(p).material as THREE.MeshLambertMaterial;
+    expect(cell.map).toBe(cache.get(p.currentFrameUrl!)!.texture);       // one texture for the whole sheet
+    expect(k.registrationHeightPx).toBe(275);
+    p.dispose();
+  });
+
+  it('the cell is a uniform of the face and of the shadow depth: the sheet uploads once and both sample the same cell', async () => {
+    const { p, cache } = sheetPiece();
+    const k = momentBank('collapse/knight/white', pack, 130, '/moments/');
+    await p.preload([k]);
+    expect(cache.keys().filter(u => u.includes('painted/'))).toEqual(['/moments/painted/collapse-knight-white.webp']);   // one sheet, one texture
+    p.play(k, { durationMs: 600 });
+    await run(p, 0.35);
+    const mesh = cellOf(p), depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial;
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <uv_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+    depth.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect(shader.vertexShader).toContain('vMapUv = uCell.xy + vMapUv * uCell.zw;');
+    expect(depth.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-depth`);
+    const front = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <uv_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+    (mesh.material as THREE.Material).onBeforeCompile(front as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect(front.vertexShader).toContain('vCardUv = uv;');               // the card's own uv: the fibre and foot shade
+    expect(front.uniforms.uCell).toBe(shader.uniforms.uCell);
+    const [u, v, du, dv] = (shader.uniforms.uCell.value as THREE.Vector4).toArray();
+    expect([du, dv]).toEqual([0.25, 0.5]);                               // a 4 x 2 sheet
+    expect(u).toBe((p.currentCell % 4) * 0.25);
+    expect(v).toBe(1 - (Math.floor(p.currentCell / 4) + 1) * 0.5);
+    p.play(IDLE, { loop: true }); await run(p, 0.05);
+    expect((shader.uniforms.uCell.value as THREE.Vector4).toArray()).toEqual([0, 0, 1, 1]);   // a whole frame again
+    p.dispose();
+  });
+
+  it('a bow ends held on its last cell, with no frames asked at rest; reduced motion shows it at once', async () => {
+    const bow = momentBank('bow/spirit/white', { ...pack, image: 'painted/bow-spirit-white.webp', ms: 1400 }, 130, '/moments/');
+    const { p } = sheetPiece();
+    await p.preload([bow]);
+    const us: number[] = [];
+    let done = false;
+    p.playBow(bow, 700, (u) => us.push(u)).then(() => { done = true; });
+    await run(p, 0.8); await flush();
+    expect(done).toBe(true);
+    expect(us.at(-1)).toBe(1);
+    expect(p.currentCell).toBe(5);
+    expect(p.currentBank!.id).toBe(`${bow.id}:end`);
+    expect(p.update(1 / 60)).toBe(false);                                // at rest: 0 draws
+    expect(p.leanAngle).toBe(0);
+    const still = sheetPiece({ reducedMotion: true }).p;
+    await still.preload([bow]);
+    let at = -1;
+    await still.playBow(bow, 700, (u) => { at = u; });
+    still.update(0);
+    expect(at).toBe(1);
+    expect(still.currentCell).toBe(5);
+    expect(still.update(1 / 60)).toBe(false);
+    p.dispose(); still.dispose();
+  });
+
+  it('a collapse under reduced motion shows the last pose at once, then fades without motion', async () => {
+    const { p } = sheetPiece({ reducedMotion: true });
+    const k = momentBank('collapse/knight/white', pack, 130, '/moments/');
+    await p.preload([k]);
+    let down = false;
+    const gone = p.triggerCollapse(k, { onDown: () => { down = true; } });
+    p.update(0);
+    expect(down).toBe(true);
+    expect(p.currentCell).toBe(5);
+    expect(p.leanAngle).toBe(0);
+    await run(p, 0.4); await gone;
+    expect(p.visible).toBe(false);
     p.dispose();
   });
 });

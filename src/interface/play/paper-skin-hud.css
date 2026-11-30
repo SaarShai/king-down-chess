@@ -52,6 +52,37 @@
   box-shadow: none;
 }
 
+/* The keyboard cursor at the projected square corners (board-cursor.ts): a vellum halo under a dashed ink line */
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor[hidden] {
+  display: none;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor polygon {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor polygon:first-child {
+  stroke: rgb(251 246 234 / .9);
+  stroke-width: 5px;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor polygon:last-child {
+  stroke: var(--kd-ink);
+  stroke-width: 2.5px;
+  stroke-dasharray: 6 4;
+}
+
 :root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide'] .play-wordmark {
   font: 600 12px/1 var(--font-title);
   letter-spacing: .14em;
@@ -1618,33 +1649,34 @@
   pointer-events: none;
 }
 
+/* A phone keeps the small seal and diorama until fitResult takes the small seal: a larger seal after the numbers go would push the controls out again. */
 @media (max-width: 719px) {
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-seal {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-seal {
     width: 40px;
     height: 40px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-body {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-body {
     gap: 2px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-body h3 {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-body h3 {
     font-size: 26px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-numbers {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-numbers {
     padding-block: 2px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .play-result-numbers strong {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-numbers strong {
     font-size: 16px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .kd-paper-diorama {
     height: 46px;
     margin: 2px auto 1px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-win,
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-draw-own,
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-draw-opp {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .kd-paper-diorama-win,
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .kd-paper-diorama-draw-own,
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .kd-paper-diorama-draw-opp {
     height: 42px;
   }
-  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) .kd-paper-diorama-lose {
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .kd-paper-diorama-lose {
     height: 36px;
     bottom: -4px;
   }

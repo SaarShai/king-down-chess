@@ -1,7 +1,11 @@
 import type { GameRules } from '../game-rules';
 import { momentKind } from '../moment';
 import { colorOf, typeOf, N, P, G, M, O, K, PLAIN_KINGS, type Move, type Position } from '../rules/engine';
-import { movementSample, playArmour, snd, stopSelection, type SamplePlayback } from './sfx';
+import { movementSample, playArmour, playChainHit, playDaylightSound, signature, snd, stopSelection, type SamplePlayback } from './sfx';
+
+/** What the scene tells contact(): the chain hit number, the piece type and the kind of blow. */
+export type ContactOptions = { combo?: number; pieceType?: string; kind?: 'capture' | 'shove' | 'sacrifice' | 'shot' };
+const ELEMENTS = { flame: 'fire', frost: 'ice', stratus: 'wind', mud: 'mud', spirit: 'spirit', shadow: 'shadow' } as const;
 
 /**
  * A move's sounds. `now` plays as the move starts: a launch (shot, swap) or a quiet move. `hit` plays
@@ -22,9 +26,25 @@ export function boardSounds() {
   const cues = new Set<SamplePlayback>();
   function cue(playback: SamplePlayback) { cues.add(playback); void playback.done.then(() => cues.delete(playback)); return playback; }
   return {
+    // Signature beats for the scene: each plays its foley file, or a warm synth while the file loads.
+    archerDraw: signature.archerDraw,
+    archerRelease: signature.archerRelease,
+    archerHit: signature.archerHit,
+    ogreShove: signature.ogreShove,
+    /** One Beast chain hit; the first hit also gives the snarl. */
+    beastChain(combo = 0) { playChainHit(combo); if (combo <= 0) signature.beastSnarl(); },
+    paladinSacrifice: signature.paladinSacrifice,
+    landThump: signature.landThump,
+    swapWhoosh: signature.swapWhoosh,
+    /** The elemental cue of a king: 'Flame', 'frost', 'king-mud' and so on. An unknown name is silent. */
+    kingElement(kingId: string) {
+      const key = Object.keys(ELEMENTS).find(name => kingId.toLowerCase().includes(name)) as keyof typeof ELEMENTS | undefined;
+      if (key) playDaylightSound(ELEMENTS[key]);
+    },
     stop() { round++; for (const playback of cues) playback.cancel(); cues.clear(); stopSelection(); },
-    move(before: Position, action: Move, rules: GameRules, animated: boolean, current: () => boolean, armour: boolean, silent = false) {
-      if (silent) return { start() {}, contact(_soundHandled?: boolean) {}, finish() {} };
+    /** sceneLaunch: the scene plays the launch beat itself (the archer's draw and release, the swap's whoosh), so `now` stays silent for a shot or a swap. */
+    move(before: Position, action: Move, rules: GameRules, animated: boolean, current: () => boolean, armour: boolean, silent = false, sceneLaunch = false) {
+      if (silent) return { start() {}, contact(_handledByScene?: boolean, _opts?: ContactOptions) {}, finish() {} };
       const own = round;
       const sounds = soundsFor(momentKind(before, action), action);
       const piece = before.board[action.from], type = typeOf(piece), side = colorOf(piece);
@@ -38,18 +58,26 @@ export function boardSounds() {
       if (knight) { knightTake = !knightTake; cue(playArmour(`knightLeap${take}`)); }
       if (pawn) { cue(playArmour(pawnTake ? 'pawnWalkB' : 'pawnWalkA')); pawnTake = !pawnTake; }
       if (!animated && !hidden() && movement) cue(playArmour(movement));
-      if (sounds.now && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
+      const launchByScene = sceneLaunch && (sounds.now === 'shot' || sounds.now === 'swap');
+      if (sounds.now && !launchByScene && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
       let struck = false, playback: SamplePlayback | undefined;
       const live = () => current() && own === round;
       return {
         start() {
           if (animated && movement && live() && !hidden()) playback = cue(movement === 'bishopMove' ? playArmour(movement) : playArmour(movement, true));
         },
-        contact(soundHandled = false) {
+        /** The blow lands. With `handledByScene`, the scene plays its own hit sound, so this one stays silent. */
+        contact(handledByScene = false, opts: ContactOptions = {}) {
           if (struck || !current()) return;
           struck = true;
           if (knight && own === round) cue(playArmour(`knightLand${take}`));
-          if (sounds.hit && !soundHandled) snd[sounds.hit]();
+          if (handledByScene) return;
+          const hit = opts.kind ?? sounds.hit;
+          if (hit === 'sacrifice') signature.paladinSacrifice();
+          else if (hit === 'shot') signature.archerHit();
+          else if (hit === 'chain' && opts.combo !== undefined) playChainHit(opts.combo);
+          else if (hit === 'shove' && opts.pieceType?.toLowerCase() === 'ogre') signature.ogreShove();
+          else if (hit) snd[hit]();
         },
         // On a normal end, stop the loop and let the current take finish.
         finish() { if (live()) playback?.finish(); else playback?.cancel(); },

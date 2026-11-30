@@ -827,6 +827,11 @@
   color: var(--kd-teal-ink, #265c60);
 }
 
+/* "No power" is a plain fact, not a link: muted ink. Teal stays for a king's power and for frost. */
+:root[data-skin='paper'] .setup-seat-power:not(:has(> img)) {
+  color: var(--kd-ink-3, #6e5a45);
+}
+
 :root[data-skin='paper'] .setup-seat-edit {
   color: var(--kd-ink-2, #5c4632);
 }
@@ -1546,8 +1551,9 @@
   color: var(--kd-ink-2, #5c4632);
 }
 
+/* The mid-grey dark cell takes neither vellum (3.3:1) nor --kd-ink (4.2:1): a deeper ink reads at 5:1 (WCAG 1.4.3). */
 :root[data-skin='paper'] .learn-cell-dark .learn-coordinate {
-  color: var(--kd-core, #fbf6ea);
+  color: #1f1710;
 }
 
 :root[data-skin='paper'] .learn-symbol {
