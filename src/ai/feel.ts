@@ -15,11 +15,13 @@
  * so such a candidate is never drawn. The function reads no clock and no `Math.random`; the same
  * candidates, profile and random source give the same choice.
  */
-import { MATE } from './search';
 import type { SkillName } from './skill';
 
-/** Scores at or beyond this are mate scores (as in search.ts). */
-export const MATE_BOUND = MATE - 1000;
+/**
+ * Scores at or beyond this are mate scores: `MATE - 1000`, with `MATE` (100 000) as in search.ts. A local
+ * value, so this module does not load the search (feel.test.ts keeps the two equal).
+ */
+export const MATE_BOUND = 99_000;
 
 export interface ScoredCandidate<M = unknown> {
   move: M;

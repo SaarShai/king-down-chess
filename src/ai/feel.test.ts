@@ -216,6 +216,12 @@ describe('the four levels', () => {
   });
 });
 
+describe('mate bound', () => {
+  it('the local MATE_BOUND is MATE - 1000, as in search.ts', () => {
+    expect(MATE_BOUND).toBe(MATE - 1000);
+  });
+});
+
 describe('classifyMoveDrop', () => {
   it('names each band', () => {
     expect(classifyMoveDrop(100, 100)).toBe('exact');
