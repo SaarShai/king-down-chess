@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN, CAMPAIGN_ACTS, CAMPAIGN_IDS, actOf, campaignIndexOf, hintFor, type PuzzleHint } from './campaign';
 import { sqName } from '../rules/engine';
+import { DraftTurn } from '../interface/play/turn';
 import { puzzleGame } from './play';
 import { TEACHING_PACK } from './teaching-pack';
 
@@ -81,6 +82,24 @@ describe('Learn campaign: the hint', () => {
       expect(game.playLan([lan]), lan).toBe(1);
     });
     expect(hintFor(p, game), 'after the last action').toBeNull();
+  });
+
+  it.each(TEACHING_PACK.map(p => [p.id, p] as const))('%s: the hint at each step when the open turn stays in a draft, as on the board', (_, p) => {
+    const game = puzzleGame(p), solver = game.pos.turn;
+    let draft = new DraftTurn(game);
+    p.solutionLans.forEach((lan, i) => {
+      expect(hintFor(p, game, draft), `before ${lan}`).toEqual(HINTS[p.id][i]);
+      if (draft.now.turn === solver) {
+        const move = draft.legal.find(m => game.context.toLan(draft.now, m) === lan)!;
+        expect(move, lan).toBeDefined();
+        draft.stage(move);
+        // A held turn (a Haste first move, a free mark) stays in the draft; the game gets it at the end of the turn.
+        if (draft.now.turn === solver) return;
+        draft.commit();
+      } else expect(game.playLan([lan]), lan).toBe(1);
+      draft = new DraftTurn(game);
+    });
+    expect(hintFor(p, game, draft), 'after the last action').toBeNull();
   });
 
   it('gives no hint after a wrong action', () => {

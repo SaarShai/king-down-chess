@@ -25,7 +25,7 @@ A new player learns each new piece, each King's power and each fair-band card by
   - The trap (the natural wrong try) is legal, is not the solution and does not force mate.
   - The featured piece, King's power or card is necessary: without it, no mate in the same turns.
 - A second block checks that the Bot agrees, at depth 6 with the game's evaluator. This is not a proof. Depth 8 needs about 2 minutes for the 20 puzzles, too slow for the unit tests.
-- `campaign.ts` holds the acts, the order, the goal line, the cheer line and the trap of each puzzle. `hintFor(puzzle, game)` gives the squares of the next solver action, and the card or the King's power that it uses. The code reads the hint from the engine move of the written line; no hint is written by hand.
+- `campaign.ts` holds the acts, the order, the goal line, the cheer line and the trap of each puzzle. `hintFor(puzzle, game, draft)` gives the squares of the next solver action, and the card or the King's power that it uses. The code reads the hint from the engine move of the written line; no hint is written by hand. On the board, the first action of a held turn (a Haste first move, a free mark) stays in the `DraftTurn` until the turn ends; give the draft as the third argument, or the hint shows that first action again.
 - `campaign-store.ts` keeps the progress in `kingdown.learn.v1`: the solved ids, the puzzle in play, the misses and hints of each puzzle, and the time of completion. The transitions are pure. A corrupt, foreign or future value loads as a new state. The store never reads or writes another key.
 - `src/ai/search.ts` exports `MATE_BOUND`. Before, an import of it gave `undefined` with no error.
 
@@ -47,6 +47,7 @@ The Learn screens and the menu entry use the exports of `campaign.ts` and `campa
 ## Checks
 
 - `npm run typecheck` passes.
-- `KINGDOWN_TEST_FILE='src/{puzzles/{teaching-pack,campaign,campaign-store,daily,tactics-pack}.test.ts,ai/feel.test.ts,parked.test.ts}' npm test` passes 7 files and 395 tests in about 11 s.
+- `KINGDOWN_TEST_FILE='{src/puzzles/{teaching-pack,campaign,campaign-store,daily,tactics-pack}.test.ts,src/ai/feel.test.ts,src/parked.test.ts,tools/engines.test.ts}' npm test` passes 8 files: 567 tests pass and 12 skip, in about 12 s.
+- `KINGDOWN_TEST_FILE` takes one glob. A list with spaces finds no file; use braces.
 
 ## Comments

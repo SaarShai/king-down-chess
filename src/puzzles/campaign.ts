@@ -5,7 +5,7 @@
  * proves each puzzle and each trap with the engine.
  */
 import type { Game } from '../game';
-import { TAG_POWER, sqName, type CardName, type Move } from '../rules/engine';
+import { TAG_POWER, sqName, type CardName, type Move, type Position } from '../rules/engine';
 import { TEACHING_PACK } from './teaching-pack';
 import type { TacticPuzzle } from './types';
 
@@ -97,26 +97,35 @@ function hintSquares(m: Move): number[] {
   return target === m.from ? [m.from] : [m.from, target];
 }
 
+/** The actions of a turn that the player builds but has not ended (src/interface/play/turn.ts `DraftTurn` fits it). */
+export interface StagedTurn {
+  readonly steps: readonly { before: Position; move: Move }[];
+  /** The position after the steps. */
+  readonly now: Position;
+}
+
 /**
  * The hint for the next action of the solver on `game` (a game from `puzzleGame(p)`, with the moves played).
- * It reads the game history and the written line (`p.solutionLans`), and works at each point of a
- * turn of two actions and of a puzzle of two turns. It returns null in three cases:
- * - the history is not the start of the written line (a wrong action is on the board);
+ * `draft`: the actions of the open turn that are not in the game yet (a Haste first move, a free mark).
+ * It reads the game history, the draft steps and the written line (`p.solutionLans`), and works at each
+ * point of a turn of two actions and of a puzzle of two turns. It returns null in three cases:
+ * - the actions so far are not the start of the written line (a wrong action is on the board);
  * - the next action of the line is the Bot's;
  * - the line is complete (the game is over).
  */
-export function hintFor(p: TacticPuzzle, game: Game): PuzzleHint | null {
-  const played = game.history.map(h => h.lan), line = p.solutionLans;
+export function hintFor(p: TacticPuzzle, game: Game, draft?: StagedTurn): PuzzleHint | null {
+  const ctx = game.context, staged = draft?.steps ?? [];
+  const played = [...game.history.map(h => h.lan), ...staged.map(s => ctx.toLan(s.before, s.move))], line = p.solutionLans;
   if (played.length >= line.length || played.some((lan, i) => lan !== line[i])) return null;
-  const solver = game.history[0]?.pos.turn ?? game.pos.turn;
-  if (game.pos.turn !== solver) return null;
-  const pos = game.pos, next = line[played.length];
-  const move = game.legal.find(m => game.context.toLan(pos, m) === next);
+  const solver = game.history[0]?.pos.turn ?? game.pos.turn, pos = staged.length ? draft!.now : game.pos;
+  if (pos.turn !== solver) return null;
+  const next = line[played.length];
+  const move = (staged.length ? ctx.legalMoves(pos) : game.legal).find(m => ctx.toLan(pos, m) === next);
   if (!move) return null;
   const hint: PuzzleHint = { squares: hintSquares(move).map(sqName) };
   if (move.power) {
     const card = TAG_POWER[move.power];
-    if (game.context.rules.hands?.[solver]?.includes(card)) hint.card = card;
+    if (ctx.rules.hands?.[solver]?.includes(card)) hint.card = card;
     else hint.power = true;
   }
   return hint;
