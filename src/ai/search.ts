@@ -32,7 +32,7 @@ export { VALUES, evaluate, evaluatorName, setEvaluator } from './eval';
 
 export const MATE = 100_000;
 /** Scores at or beyond this are mate scores; used to fold ply distance in and out of the TT. */
-const MATE_BOUND = MATE - 1000;
+export const MATE_BOUND = MATE - 1000;
 const INF = MATE * 2;
 const MAX_PLY = 64;
 /** Quiescence plies after the main search runs out of depth. */

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MATE, MATE_BOUND, evaluatorName, searchOwned, setEvaluator } from '../ai/search';
 import { GameRules } from '../game-rules';
-import { B, K, N, P, Q, R, colorOf, typeOf, type Color, type Move, type Position } from '../rules/engine';
+import { B, K, N, P, Q, R, WHITE, colorOf, typeOf, type Color, type Move, type Position } from '../rules/engine';
 import type { Rules } from '../rules/rules';
+import { CAMPAIGN } from './campaign';
 import { ALL_PUZZLES, TEACHING_PACK, puzzleRules, type TacticPuzzle } from './index';
 
 const CLASSIC = new Set<number>([P, N, B, R, Q, K]);
@@ -112,4 +114,100 @@ describe('teaching pack: engine proof', () => {
     expect(new Prover(ctx, start.turn).winners(start, turnsOf(p))).toEqual([p.solutionLans[0]]);
     for (const a of ablations(p)) expect(new Prover(new GameRules(a.rules), start.turn, a.classic).winners(start, turnsOf(p)), a.name).toEqual([]);
   }, 120_000);
+});
+
+/** Each legal Bot reply after the solver's first turn, and the solver's only answer to it (from the F1 design file). */
+const REPLIES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  'tc-c6-salvation-sacrifice-return-and-rise': { 'Kg8-h8': ['!S:f6=B'] },
+  'tc-c7-strike-freeze-strike-then-freeze': { 'Kg8-h8': ['!F:b7', 'Ra1-h1'], 'Kg8-h7': ['!F:b7', 'Ra1-h1'] },
+  'tc-c8-firewall-flight-wall-of-fire': { 'Kd8-e8': ['!P', 'Rf1-f8'] },
+};
+
+const play = (ctx: GameRules, pos: Position, lan: string): Position => {
+  const move = ctx.legalMoves(pos).find(m => ctx.toLan(pos, m) === lan);
+  if (!move) throw new Error(`${lan} is not legal`);
+  return ctx.makeMove(pos, move);
+};
+
+describe('teaching pack: the full proof (exhaustive search, no Bot score)', () => {
+  it.each(TEACHING_PACK.map(p => [p.id, p] as const))('%s: White moves, a legal board, each solver action is the only one, each Bot reply has one answer, the trap fails', (_, p) => {
+    const ctx = new GameRules(puzzleRules(p));
+    const start = ctx.fromFen(p.fen);
+    const solver = start.turn;
+    // (a) White moves; no pawn stands on rank 1 or 8; 12 pieces at most.
+    expect(solver).toBe(WHITE);
+    let pieces = 0;
+    start.board.forEach((v, sq) => {
+      if (!v) return;
+      pieces++;
+      if (typeOf(v) === P) expect(sq >= 8 && sq < 56, `pawn on ${sq}`).toBe(true);
+    });
+    expect(pieces).toBeLessThanOrEqual(12);
+    const prover = new Prover(ctx, solver);
+    // (c) Each solver action of the written line is the only action that still forces mate in the turns left.
+    let cur = start, turns = turnsOf(p);
+    for (const lan of p.solutionLans) {
+      if (cur.turn === solver) expect(prover.winners(cur, turns), `at ${lan}`).toEqual([lan]);
+      const next = play(ctx, cur, lan);
+      if (cur.turn === solver && next.turn !== solver) {
+        turns--;
+        if (turns > 0) {
+          // Each legal Bot reply, the written one and every other one, has exactly one answer line: the file's line.
+          const found: Record<string, string[]> = {};
+          for (const r of ctx.legalMoves(next)) {
+            const reply = ctx.toLan(next, r), line: string[] = [];
+            let at = ctx.makeMove(next, r);
+            expect(ctx.status(at), `after ${reply}`).toBe('playing');
+            while (at.turn === solver) {
+              const win = prover.winners(at, turns);
+              expect(win, `after ${reply} ${line.join(' ')}`).toHaveLength(1);
+              line.push(win[0]);
+              at = play(ctx, at, win[0]);
+            }
+            expect(ctx.status(at), `after ${reply} ${line.join(' ')}`).toBe('checkmate');
+            found[reply] = line;
+          }
+          expect(found).toEqual(REPLIES[p.id]);
+        }
+      }
+      cur = next;
+    }
+    expect(turns).toBe(0);
+    // (d) The trap: a legal first action, not the solution, and it does not force mate in the stated turns.
+    const trap = CAMPAIGN.find(s => s.puzzle.id === p.id)!.trap;
+    expect(trap.lan).not.toBe(p.solutionLans[0]);
+    expect(prover.afterSolver(play(ctx, start, trap.lan), turnsOf(p)), trap.lan).toBe(false);
+  }, 60_000);
+
+  it('lists the replies only for the puzzles of two turns', () => {
+    expect(Object.keys(REPLIES).sort()).toEqual(TEACHING_PACK.filter(p => turnsOf(p) === 2).map(p => p.id).sort());
+  });
+});
+
+/**
+ * The Bot agrees (not a proof): the game's Bot evaluator at depth 6 finds the written first action with a
+ * mate score, and its best other first action is no mate and 250 centipawns or more below.
+ * Depth 8 needs about 2 minutes for the 20 puzzles, too slow for the unit tests.
+ */
+describe('teaching pack: the Bot agrees at depth 6', () => {
+  const before = evaluatorName();
+  beforeAll(() => setEvaluator('residual'));
+  afterAll(() => setEvaluator(before));
+
+  it('reads MATE_BOUND from the search as a number', () => {
+    expect(typeof MATE_BOUND).toBe('number');
+    expect(MATE_BOUND).toBe(MATE - 1000);
+  });
+
+  it.each(TEACHING_PACK.map(p => [p.id, p] as const))('%s', (_, p) => {
+    const ctx = new GameRules(puzzleRules(p));
+    const pos = ctx.fromFen(p.fen), first = p.solutionLans[0];
+    const best = searchOwned({}, ctx.rules, pos, { maxDepth: 6, powerPlies: 4 });
+    expect(best.move && ctx.toLan(pos, best.move)).toBe(first);
+    expect(best.score).toBeGreaterThanOrEqual(MATE_BOUND);
+    const rest = ctx.legalMoves(pos).filter(m => ctx.toLan(pos, m) !== first);
+    const other = searchOwned({}, ctx.rules, pos, { maxDepth: 6, powerPlies: 4, rootMoves: rest });
+    expect(other.score).toBeLessThan(MATE_BOUND);
+    expect(best.score - other.score).toBeGreaterThanOrEqual(250);
+  }, 60_000);
 });
