@@ -17,8 +17,10 @@ const blocked: Record<string, Set<string>> = Object.fromEntries(Object.entries({
 // Private rule owners and their helper implementations are not product entry points.
 // TypeScript and Vite resolve './engine.js' and './engine.mjs' to engine.ts, so each source extension names the same module.
 const sourceExtension = /\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/;
+// Balance Lab 2 sets the rules of each arm and deals armies the way src/sim does; it runs in Node only and no shipped file imports it.
 const internal = new Set([
   'src/game-rules.ts', 'src/match/worker.ts', 'src/match/search-worker.ts',
+  'src/balance/lab2/contexts.ts', 'src/balance/lab2/runners.ts',
 ]);
 function violations(file: string, source: string): string[] {
   const faults: string[] = [];
