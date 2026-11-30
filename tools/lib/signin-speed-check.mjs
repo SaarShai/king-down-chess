@@ -39,7 +39,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
         const row = JSON.parse(body); assert.equal(row.user_id, actors[0]);
         return json(row);
       }
-      if (url.pathname === '/auth/v1/settings') return json({ external: { github: true } });
+      if (url.pathname === '/auth/v1/settings') return json({ external: { google: true } });
       if (url.pathname === '/auth/v1/authorize') {
         const target = new URL(url.searchParams.get('redirect_to'));
         assert.equal(target.origin, origin); assert(target.searchParams.get('sb_flow_id'));
@@ -90,7 +90,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
         }
       } else await page.goto(origin + '/play/');
       if (mode === 'sign-in') {
-        const provider = page.getByRole('button', { name: 'Continue with GitHub', exact: true });
+        const provider = page.getByRole('button', { name: 'Continue with Google', exact: true });
         await provider.waitFor({ timeout: 20_000 });
         row.options_ms = Date.now() - start;
         await provider.click();

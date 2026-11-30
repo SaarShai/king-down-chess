@@ -368,7 +368,7 @@ for (const channel of ['webkit', 'chromium']) {
       await run(`account provider return ${providerReturn}`, async (page, { authPaths }) => {
         await page.goto(url.href);
         await signIn(home(page)).click();
-        await button(sheet(page), 'Continue with GitHub').click();
+        await button(sheet(page), 'Continue with Google').click();
         if (providerReturn === 'ok') await button(account(page), 'Sign out').waitFor();
         else await account(page).getByText('Sign-in does not finish. Try again.').waitFor();
         await oneDialog(page, settings(page));
@@ -381,12 +381,12 @@ for (const channel of ['webkit', 'chromium']) {
         await openFriendSetup(page);
         const setup = setupTable(page);
         await button(setup, 'Invite by name').click();
-        await button(setup, 'Continue with GitHub').click();
+        await button(setup, 'Continue with Google').click();
         if (providerReturn === 'ok') await setup.getByRole('textbox', { name: 'Game name' }).waitFor();
         else {
           await home(page).getByText('Sign-in does not finish. Try again.').waitFor();
           assert.equal(await setup.getByRole('textbox', { name: 'Game name' }).count(), 0);
-          assert.equal(await button(setup, 'Continue with GitHub').count(), 0);
+          assert.equal(await button(setup, 'Continue with Google').count(), 0);
         }
         await oneDialog(page, setup);
         assert.equal(await setup.getByRole('radio', { name: 'Friend', includeHidden: true, exact: true }).getAttribute('aria-checked'), 'true');
@@ -402,7 +402,7 @@ for (const channel of ['webkit', 'chromium']) {
       await openFriendSetup(page);
       const setup = setupTable(page);
       await button(setup, 'Send invite link').click();
-      await button(setup, 'Continue with GitHub').click();
+      await button(setup, 'Continue with Google').click();
       await page.waitForFunction(() => window.proofCopy?.endsWith('#join=local-proof-invite'));
       await noDialog(page);
       assert.equal(new URL(page.url()).hash, '#play');

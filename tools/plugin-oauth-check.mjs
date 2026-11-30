@@ -48,10 +48,11 @@ try {
   assert.equal(await choices.locator('[data-provider]:visible').count(), 0, 'A failed provider response offers no social provider');
   await choices.locator('#password-signin summary').click();
   assert(await choices.locator('#password-form button').isEnabled(), 'The review password path remains available after a settings failure');
-  providerSettings = { external: { github: true, google: false, facebook: true } };
+  // GitHub stays hidden by default and Facebook is not a consent option, so only Google shows.
+  providerSettings = { external: { github: true, google: true, facebook: true } };
   await choices.getByRole('button', { name: 'Try again', exact: true }).click();
-  await choices.getByRole('button', { name: 'Continue with GitHub', exact: true }).waitFor();
-  assert.equal(await choices.getByRole('button', { name: 'Continue with Google', exact: true }).isVisible(), false);
+  await choices.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
+  assert.equal(await choices.getByRole('button', { name: 'Continue with GitHub', exact: true }).isVisible(), false);
   assert.equal(await choices.locator('[data-provider]:visible').count(), 1, 'Only a supported enabled provider is offered');
   assert.equal(settingsReads, 2, 'Retry makes a new public settings read');
   await shot(choices, 'consent-available-providers');

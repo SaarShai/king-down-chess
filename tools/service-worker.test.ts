@@ -142,7 +142,7 @@ it('caches painted art at use and leaves uncached banks to the fallback', async 
 it.each([
   { controlled: false, installMs: 1000, legacy: false }, { controlled: false, installMs: 12000, legacy: false },
   { controlled: true, installMs: 12000, legacy: false },
-  { controlled: true, installMs: 9000, legacy: true }, { controlled: false, installMs: 9000, legacy: true },
+  { controlled: true, installMs: 12000, legacy: true }, { controlled: false, installMs: 59000, legacy: true },
 ])('proves private safety across replacement (controlled: $controlled, install: $installMs ms, live 70e569bc: $legacy)', async ({ controlled, installMs, legacy }) => {
   vi.useFakeTimers();
   const old = Object.assign(new EventTarget(), { scriptURL: url('/sw.js'), state: 'activated' as ServiceWorkerState, postMessage: vi.fn() });

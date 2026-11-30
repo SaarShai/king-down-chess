@@ -106,7 +106,7 @@ const SCENES: Record<string, Scene> = {
   'setup-piece-pool': { save: SOLO, steps: [text.newGame, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
   'setup-friend': { steps: [{ control: '.home-summary' }, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
-  'sign-in-home': { steps: [text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(3)' },
+  'sign-in-home': { steps: [text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
   'guide-pieces': { steps: [text.guide], ready: '.guide-page[data-section="Pieces"] .guide-panel' },
   'guide-cards': { steps: [text.guide, text.cards], ready: '.guide-page[data-section="Cards"] .guide-panel' },
   'guide-kings': { steps: [text.guide, text.kings], ready: '.guide-page[data-section="Kings and powers"] .king-block' },

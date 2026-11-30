@@ -4,19 +4,20 @@
  * the protocol fixture's rules, so it proves the client side only; `src/match/online-resilience.test.ts` runs the
  * real service.
  */
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { fixtureService } from '../../../tools/plugin-protocol-fixture';
 import { DEAL_CARDS, DEFAULT_OPTIONS } from '../../match/setup';
 import { onlineClient } from '../../online/client';
 import { parseSq, type Move } from '../../rules/engine';
 import { toFen } from '../../rules/setup';
+import { mulberry32 } from '../../sim/rng';
 import { peopleController, type PeopleController } from './controller';
 import { fakeServer, memoryStorage, type FakeServer } from './fake-server';
 import { peopleServer } from './server';
 
 const CLASSIC = { ...DEFAULT_OPTIONS, fairy: false, arrangement: false, classic: true };
 const services: ReturnType<typeof fixtureService>[] = [];
-afterEach(async () => { await Promise.all(services.splice(0).map(s => s.close())); });
+afterEach(async () => { vi.restoreAllMocks(); await Promise.all(services.splice(0).map(s => s.close())); });
 
 async function world(options: object = CLASSIC) {
   const games = fixtureService(); services.push(games);
@@ -142,6 +143,8 @@ it('a slow poll answer that comes back after a send does not take the board back
 });
 
 it('a lost poll during the opponent card turn: the next read replays the card turn to the server position', async () => {
+  // A fixed deal: an unseeded deal can give Black no card that makes a whole turn here.
+  vi.spyOn(Math, 'random').mockImplementation(mulberry32(2));
   const w = await started({ ...CLASSIC, cards: true, cardPool: DEAL_CARDS.slice(0, 11) });
   const a = w.alice.controller;
   a.stage(move(a, 'e2', 'e4')); expect(await a.send()).toBe(true);

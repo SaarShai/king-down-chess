@@ -114,13 +114,13 @@ const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('kingdo
 
 try {
   // 1. Signed out: no request and no client code until Account opens; then only the public auth settings
-  // are read (ticket 46), and Google and GitHub show.
+  // are read (ticket 46), and Google shows; GitHub stays hidden without ?github=1.
   for (const phone of [false, true]) {
     const { page, server, close } = await open({ phone });
     assert.deepEqual(calls(server), [], 'signed out, nothing goes to the server before Account opens');
     assert.deepEqual(server.scripts, [], 'the Supabase client is not loaded before Account opens');
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with GitHub']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google']);
     assert.match(await page.locator('#account-body').innerText(), /Sign in to save your games on every device/);
     assert.deepEqual(await page.locator('#account a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['/privacy.html', '/terms.html']);
     if (phone) assert.deepEqual(await small(page), [], 'account controls are at least 44 px');
@@ -132,10 +132,10 @@ try {
   {
     const { page, close } = await open({ query: '?facebook=1' });
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with GitHub', 'Continue with Facebook']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with Facebook']);
     await close();
   }
-  ok('signed out: Google and GitHub (Facebook only with ?facebook=1), privacy and terms links, 44 px on a phone; no request and no client code before Account opens, then only the auth settings');
+  ok('signed out: Google, no GitHub (Facebook only with ?facebook=1), privacy and terms links, 44 px on a phone; no request and no client code before Account opens, then only the auth settings');
 
   // 2. Continue with Google goes to Supabase's authorize page with a PKCE challenge and comes back here.
   {
