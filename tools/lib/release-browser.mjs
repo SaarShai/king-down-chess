@@ -113,7 +113,8 @@ export function releaseDriver(page, url, touch = false) {
   const square = name => grid.getByRole('gridcell', { name });
   const tab = (name, selected) => page.getByRole('tab', { name, exact: true, selected });
   const settingsSheet = dialog(page, text.settings);
-  const waitHome = () => button(page, text.friend).waitFor();
+  // Home has one New game control: Play with the summary on a fresh Home, New game with a saved game.
+  const waitHome = () => page.locator('.play-home:not(.shell-departing) :is(.home-summary, .home-side-new)').waitFor();
 
   return {
     async openHome() {
@@ -163,8 +164,9 @@ export function releaseDriver(page, url, touch = false) {
     async selectGuideTab(name) { await action(tab(name)); await tab(name, true).waitFor(); return true; },
     async backToHome() { await action(button(page, text.backTo(text.homeLabel))); await waitHome(); },
     async openFriendSetup() {
-      await action(button(page, text.friend));
+      await action(summary);
       await setup.waitFor();
+      await action(setup.getByRole('radio', { name: 'Friend', exact: true }));
       return await button(setup, panelText.inviteLink).isVisible() && await button(setup, panelText.byName).isVisible() &&
         !/Choose cards|shared cards|No powers|In pool/i.test(await setup.innerText());
     },
@@ -187,7 +189,8 @@ export function releaseDriver(page, url, touch = false) {
       await action(button(setup, homeText.startGame));
       await setup.waitFor({ state: 'hidden' });
     },
-    async continueGame() { await action(button(page, text.resume)); },
+    // The preview card of the saved game is the Continue button.
+    async continueGame() { await action(page.locator('.home-resume')); },
     async movePawn() {
       await action(square(/^e2 /));
       await action(square(/^e4 /));

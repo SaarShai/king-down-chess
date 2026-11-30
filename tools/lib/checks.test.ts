@@ -16,7 +16,7 @@ let argv1: string;
 beforeEach(() => {
   argv1 = process.argv[1];
   process.argv[1] = '/somewhere/tools/verify-workshop.mjs';
-  for (const name of ['PLAYABLE_URL', 'PLAYABLE_OUT', 'PLAYABLE_BROWSER', 'CLAUDE_CODE_REMOTE', 'CI']) vi.stubEnv(name, undefined);
+  for (const name of ['PLAYABLE_URL', 'PLAYABLE_OUT', 'PLAYABLE_BROWSER', 'CLAUDE_CODE_REMOTE', 'CI', 'PLAYABLE_SOFTWARE_GL']) vi.stubEnv(name, undefined);
 });
 afterEach(() => {
   process.argv[1] = argv1;
@@ -66,6 +66,14 @@ describe('check host', () => {
 });
 
 describe('launch', () => {
+  it('PLAYABLE_SOFTWARE_GL=1 makes Chromium draw WebGL with SwiftShader and keeps the caller arguments', async () => {
+    vi.stubEnv('PLAYABLE_BROWSER', 'chromium');
+    vi.stubEnv('PLAYABLE_SOFTWARE_GL', '1');
+    const chromiumLaunch = vi.spyOn(chromium, 'launch').mockResolvedValue(fakeBrowser());
+    await launch({ args: ['--mute-audio'] });
+    expect(chromiumLaunch).toHaveBeenCalledWith({ channel: 'chromium', args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  });
+
   it.each(['chrome', 'chromium'])('opens the %s channel with the caller options', async channel => {
     vi.stubEnv('PLAYABLE_BROWSER', channel);
     const chromiumLaunch = vi.spyOn(chromium, 'launch').mockResolvedValue(fakeBrowser());

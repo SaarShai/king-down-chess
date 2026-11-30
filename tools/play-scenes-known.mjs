@@ -12,15 +12,7 @@ export const KNOWN = new Map([
   [cases(['new-game'], ['568x320'], [150]), [
     'control "Powers" is cut by the scroll box div.setup-body at rest',
     'control "Cards" is cut by the scroll box div.setup-body at rest',
-    'control "FRIEND" overlaps control "Friendly"',
-    'control "FRIEND" overlaps text "Friendly"',
-    'control "Friendly" overlaps text "Friend"',
-    'text "Friend" overlaps text "Friendly"',
-  ], 'at 568x320 with 150% text the opponent choice covers part of the level choice and the controls need a scroll'],
-  [cases(['setup-friend'], ['568x320'], [150]), [
-    'control "FRIEND" overlaps control "Powers"',
-    'control "Powers" overlaps text "Friend"',
-  ], 'at 568x320 with 150% text the opponent choice covers part of the Powers tile'],
+  ], 'at 568x320 with 150% text the controls need a scroll'],
   [cases(['setup-friend'], ['568x320'], [150]),
     ['word "Random" breaks over two lines in strong'], 'at 568x320 with 150% text the seat is 86 px and "Random" needs 94 px; unbroken, it covers VS'],
 ].flatMap(([places, lines, reason]) => places.flatMap(place => lines.map(line => [`${place}: ${line}`, reason]))));

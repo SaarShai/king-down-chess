@@ -20,6 +20,6 @@ it('the Guide and the help text take each control name from the catalog', () => 
 it('the Guide names the finish control of solo and online play at each mention', () => {
   for (const { short, full } of guideEntries('How a turn works')) for (const line of [short, full]) {
     for (const at of line.matchAll(new RegExp(text.finish, 'g'))) expect(line.slice(at.index), line).toMatch(new RegExp(`^${text.finish} or ${text.send}\\b`));
-    expect(line).not.toMatch(/computer then plays/);
+    expect(line).not.toMatch(/(computer|bot) then plays/);
   }
 });

@@ -13,7 +13,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['pieces', 'coords', 'sound', 'vibration', 'motion'] as const;
+export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -41,12 +41,15 @@ export const aboutLinks = () => ['Privacy', 'Terms', 'Support'].map(name => ({ n
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
+  /** 'paper' (Papercraft, the default) or 'classic' (the painted board). Home settings only: a running game keeps its board. */
+  boardStyle: string;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
-  setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
+  setBoardStyle(value: string): void; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
-function controls(s: Settings): HTMLElement[] {
+function controls(s: Settings, inGame = false): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
+    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.classic }], s.boardStyle, true), s.setBoardStyle),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),
@@ -55,7 +58,7 @@ function controls(s: Settings): HTMLElement[] {
   };
   return SETTING_ORDER.map(name => {
     const row = all[name]; row.dataset.setting = name;
-    if (name === 'vibration' && !supportsVibration()) row.hidden = true;
+    if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;
     return row;
   });
 }
@@ -98,7 +101,7 @@ export function gameMenu(s: Settings, o: {
   body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
-  const rows = el('div', 'menu-settings'); rows.append(...controls(s)); body.append(rows);
+  const rows = el('div', 'menu-settings'); rows.append(...controls(s, true)); body.append(rows);
   if (o.showResign !== false) {
     const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
     body.append(resign);

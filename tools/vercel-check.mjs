@@ -108,7 +108,7 @@ try {
     if (isCharacterRuntimeStartup(path)) assert(precache.includes(path), `Runtime startup file is offline: ${file}`);
   }
   const fixedPublicFiles = ['./', 'index.html',
-    'next.html', 'browser-support.js', 'interface/stone-refined-light.webp',
+    'next.html', 'browser-support.js', 'interface/stone-refined-light.webp', 'interface/king-down-logo.webp',
     'interface/reveal/hero-portrait.webp', 'interface/reveal/hero-square.webp', 'interface/reveal/hero-wide.webp',
     'interface/computer-king-1-96.webp', 'interface/computer-king-2-96.webp', 'interface/computer-king-3-96.webp',
   ];

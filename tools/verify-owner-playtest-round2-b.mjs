@@ -178,7 +178,7 @@ async function seedQuake(page) {
 async function quakeRules(page,label,errors,[width,height]) {
  const data=await resultData(page);
  check(data.stripVisible&&data.reader.top>=data.strip.bottom-0.5,`${label}: visible history before result: ${JSON.stringify(data)}`);
- check(JSON.stringify(data.save)===JSON.stringify(quakeMoves)&&Array.isArray(data.reply)&&data.reply.length===0,`${label}: the computer plays the Earth Quake mate: ${JSON.stringify({save:data.save,reply:data.reply})}`);
+ check(JSON.stringify(data.save)===JSON.stringify(quakeMoves)&&Array.isArray(data.reply)&&data.reply.length===0,`${label}: the bot plays the Earth Quake mate: ${JSON.stringify({save:data.save,reply:data.reply})}`);
  check(data.causeText===quakeCause,`${label}: the result has the full Earth Quake cause: ${data.causeText}`);
  check(data.fonts.every(px=>px>=14),`${label}: result text is 14 px or more: ${data.fonts}`);
  await visibleBounds(page,'.play-result-body h3');await visibleBounds(page,'.play-rematch-note');await visibleBounds(page,'.play-result-actions button',true);
@@ -277,7 +277,7 @@ for (const engine of [chromium, webkit]) {
     const ordered = geometry.rail ? [top,scroll,reader,hand,finish] : geometry.parts;
     for(let i=1;i<ordered.length;i++) if(ordered[i].height) check(ordered[i].top >= ordered[i-1].bottom-1, `${label}: part ${i} follows its previous part`);
     if(geometry.rail) check(scroll.left >= board.right, `${label}: scroll stays in the rail`);
-    check(geometry.identity.map(n=>n.text).join('|')==='Computer|Focused', `${label}: full opponent words`);
+    check(geometry.identity.map(n=>n.text).join('|')==='Bot|Focused', `${label}: full opponent words`);
     check(geometry.identity.every(n=>n.nowrap==='nowrap' && n.r.top>=top.top && n.r.bottom<=top.bottom), `${label}: name and level fit the header`);
     check(geometry.records.length===2 && /e7 to e5/.test(geometry.records[0].text) && /e2 to e4/.test(geometry.records[1].text), `${label}: newest two records`);
     check(geometry.records.every(n=>n.r.top>=scroll.top && n.r.bottom<=scroll.bottom), `${label}: both records fit`);
@@ -303,7 +303,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('button',{name:'Undo',exact:true}).tap();check(await replay.count()===1, `${label}: Undo returns to Replay`);
     await page.locator('.play-square[data-square="11"]').tap(); await page.locator('.play-square[data-square="27"]').tap();
     await page.getByRole('button',{name:'End turn',exact:true}).tap(); await ready();
-    check(await replay.count()===1, `${label}: Replay after the computer reply`);
+    check(await replay.count()===1, `${label}: Replay after the bot reply`);
     check(errors.length===0, `${label}: no page errors ${errors}`);
     results.push({label,pass:true,geometry}); console.log(`PASS ${label}`);
    } catch(error) { results.push({label,pass:false,error:error.message}); console.log(`FAIL ${label}: ${error.message}`); }
@@ -467,7 +467,7 @@ for (const engine of [chromium, webkit]) {
      await page.locator('.play-square[data-square="8"]').tap();await page.locator('.play-square[data-square="16"]').tap();
      if(name==='result-panel') {
       const opened=await page.evaluate(()=>{document.querySelector('.play-turn button.kd-button-main, .play-turn button:last-child').click();document.querySelector('.play-opp .play-power').click();const g=document.querySelector('.play-game');return {state:g.dataset.state,floating:document.querySelector('.play-reader').dataset.floating};});
-      check(opened.state==='thinking'&&opened.floating==='true',`${label}: the computer panel opens during the live reply: ${JSON.stringify(opened)}`);
+      check(opened.state==='thinking'&&opened.floating==='true',`${label}: the bot panel opens during the live reply: ${JSON.stringify(opened)}`);
      } else {
       // Decision 129: a tap while the computer's mating move still plays must not replace the result.
       // The page watches before End turn, so the tap cannot come too late on a slow driver.
@@ -484,7 +484,7 @@ for (const engine of [chromium, webkit]) {
         node.click();
         return {ok:true,frame,before,label:node.getAttribute('aria-label'),redEdges:game.querySelectorAll('.square-error').length,live:[...document.querySelectorAll('body > [role=status]')].map(n=>n.textContent),after:{reading:game.dataset.reading,floating:document.querySelector('.play-reader').dataset.floating}};
        }
-       return {ok:false,why:'the computer does not reply'};
+       return {ok:false,why:'the bot does not reply'};
       })();},name==='result-panel-tap'?'.play-opp .play-power':'.play-square[data-square="7"]');
       await page.getByRole('button',{name:'End turn',exact:true}).tap();
      }
@@ -493,7 +493,7 @@ for (const engine of [chromium, webkit]) {
       check(tapped.ok&&tapped.before.state==='thinking'&&tapped.before.reading!=='result',`${label}: the tap lands while the mating move plays: ${JSON.stringify(tapped)}`);
       if(name==='result-board-tap') {
        check(/King/.test(tapped.label),`${label}: the tap is on a square with a piece: ${JSON.stringify(tapped)}`);
-       check(tapped.live.some(t=>t.endsWith('The computer wins. Checkmate.')),`${label}: the live region keeps the result after the board tap: ${JSON.stringify(tapped)}`);
+       check(tapped.live.some(t=>t.endsWith('The bot wins. Checkmate.')),`${label}: the live region keeps the result after the board tap: ${JSON.stringify(tapped)}`);
        check(tapped.redEdges===0,`${label}: the board tap ends the red edge of an earlier refusal: ${JSON.stringify(tapped)}`);
       }
       await page.waitForFunction(()=>window.round2Board.pending===0);
@@ -503,7 +503,7 @@ for (const engine of [chromium, webkit]) {
       check(await page.getByRole('button',{name:'Rematch',exact:true}).isVisible(),`${label}: Rematch stays after the tap`);
       if(name==='result-board-tap') {
        const live=await page.evaluate(()=>[...document.querySelectorAll('body > [role=status]')].map(n=>n.textContent));
-       check(live.some(t=>t.endsWith('The computer wins. Checkmate.')),`${label}: no later step replaces the result announcement: ${JSON.stringify(live)}`);
+       check(live.some(t=>t.endsWith('The bot wins. Checkmate.')),`${label}: no later step replaces the result announcement: ${JSON.stringify(live)}`);
        check(kept.focus?.startsWith('Rematch'),`${label}: the focus stays on Rematch: ${JSON.stringify(kept)}`);
       }
      }
@@ -516,7 +516,7 @@ for (const engine of [chromium, webkit]) {
      if(name==='result-panel') {
       const end=await page.evaluate(()=>{const reader=document.querySelector('.play-reader'),strip=document.querySelector('.play-history-strip'),moves=window.round2Board.events.filter(e=>e.kind==='start'&&e.move.to!==undefined);return {lastMove:moves.at(-1),floating:reader.dataset.floating,readerTop:reader.getBoundingClientRect().top,stripBottom:strip.getBoundingClientRect().bottom};});
       check(end.lastMove?.floating==='true',`${label}: the panel stays open when the mating move starts: ${JSON.stringify(end)}`);
-      check(end.floating!=='true'&&end.readerTop>=end.stripBottom-0.5,`${label}: the result reader docks after the computer panel: ${JSON.stringify(end)}`);
+      check(end.floating!=='true'&&end.readerTop>=end.stripBottom-0.5,`${label}: the result reader docks after the bot panel: ${JSON.stringify(end)}`);
      }
      metrics.push(await longResultRules(page,label,errors));
      for(const [w,h] of name==='result-resize'?[[390,808],[390,784],[430,932]]:name==='result-rotate'?[[390,844]]:[]) {

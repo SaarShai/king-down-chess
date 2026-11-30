@@ -1,0 +1,528 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import type { RuntimeBank } from '../painted/character-runtime.mjs';
+
+// The kit's paperkit-3d pulls in Canvas2D paper textures; the piece only needs its paper material here.
+vi.mock('./lib/paperkit-3d.js', () => ({
+  paperMaterial: (o: { color?: string; map?: THREE.Texture; normalMap?: THREE.Texture; side?: THREE.Side; alphaTest?: number }) => {
+    const m = new THREE.MeshLambertMaterial({ color: o.color, map: o.map, normalMap: o.normalMap, side: o.side, alphaTest: o.alphaTest });
+    m.onBeforeCompile = () => {};
+    m.customProgramCacheKey = () => 'papercraft-paper-cutout';
+    return m;
+  },
+}));
+
+const { AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET } = await import('./AnimatedPaperPiece');
+
+const MiB = 1024 * 1024;
+const img = (w = 384, h = 384) => ({ width: w, height: h });
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function bank(id: string, kind: string, times: number[], durationMs: number, extra: Partial<RuntimeBank> = {}): RuntimeBank {
+  return {
+    id: `black-${id}`, character: 'archer', army: 'black', kind, from: 'SW', to: 'S', facing: 'SW', durationMs, nearest: kind !== 'attack',
+    frames: times.map((t, i) => ({ url: `assets/${id}-${i}.webp`, timeMs: t })), pivot: [192, 382], canvasSize: [384, 384],
+    bodyHeightPx: 300, registrationHeightPx: 300, boardScale: null as unknown as undefined, ...extra,
+  };
+}
+const ATTACK = bank('attack-E', 'attack', [0, 20, 80, 160, 240, 320, 440, 560, 680, 800], 850);
+const IDLE = bank('idle', 'idle', [0, 100, 200, 300], 400);
+const TURN = bank('turn-S-SW', 'turn', [0, 30, 60, 90, 120], 120);
+
+function fakePaper() {
+  return { map: new THREE.Texture(), normalMap: new THREE.Texture(), sheet: {} as HTMLCanvasElement };
+}
+function piece(opts: Partial<ConstructorParameters<typeof AnimatedPaperPiece>[0]> = {}) {
+  const cache = new SpriteTextureCache({ load: async () => img() });
+  const requestRender = vi.fn();
+  const p = new AnimatedPaperPiece({ square: 12, pieceCode: 3, bank: IDLE, paper: fakePaper(), cache, requestRender, ...opts });
+  return { p, cache: (opts.cache as InstanceType<typeof SpriteTextureCache>) ?? cache, requestRender };
+}
+/** Run the piece clock in 1/60 s steps; yields to let decodes settle. */
+async function run(p: InstanceType<typeof AnimatedPaperPiece>, seconds: number) {
+  const n = Math.round(seconds * 60);
+  for (let i = 0; i < n; i++) { p.update(1 / 60); if (i % 10 === 0) await flush(); }
+}
+
+describe('SpriteTextureCache', () => {
+  it('defaults to a 48 MiB byte budget', () => {
+    expect(DEFAULT_SPRITE_BUDGET).toBe(48 * MiB);
+    expect(new SpriteTextureCache().budgetBytes).toBe(48 * MiB);
+  });
+
+  it('counts decoded GPU bytes with mips, not frames', () => {
+    const c = new SpriteTextureCache({ budgetBytes: 100 * MiB });
+    c.add('a', img(384, 384)); c.add('b', img(768, 768));
+    expect(c.bytes).toBe(mipBytes(384, 384) + mipBytes(768, 768));
+    expect(c.size).toBe(2);
+  });
+
+  it('evicts least-recently-used entries by bytes and disposes their textures', () => {
+    const each = mipBytes(384, 384);
+    const c = new SpriteTextureCache({ budgetBytes: each * 3 });
+    const a = c.add('a', img()), b = c.add('b', img()); c.add('c', img());
+    const spyA = vi.spyOn(a.texture, 'dispose'), spyB = vi.spyOn(b.texture, 'dispose');
+    expect(c.get('a')).toBe(a);                                    // a is now the most recent
+    c.add('d', img());
+    expect(c.keys()).toEqual(['c', 'a', 'd']);
+    expect(spyB).toHaveBeenCalledOnce();
+    expect(spyA).not.toHaveBeenCalled();
+    expect(c.bytes).toBe(each * 3);
+    expect(c.stats.evictions).toBe(1);
+  });
+
+  it('lets one big frame evict several small ones (bytes, not count)', () => {
+    const c = new SpriteTextureCache({ budgetBytes: mipBytes(768, 768) + mipBytes(384, 384) });
+    for (const k of ['a', 'b', 'c', 'd']) c.add(k, img());
+    c.add('big', img(768, 768));
+    expect(c.keys()).toEqual(['d', 'big']);
+    expect(c.bytes).toBeLessThanOrEqual(c.budgetBytes);
+  });
+
+  it('never evicts a pinned frame, and evicts it once unpinned', () => {
+    const each = mipBytes(384, 384);
+    const c = new SpriteTextureCache({ budgetBytes: each * 2 });
+    c.add('a', img()); c.pin('a');
+    c.add('b', img()); c.add('c', img());
+    expect(c.has('a')).toBe(true);
+    expect(c.keys()).toEqual(['a', 'c']);
+    c.add('d', img());                                             // over budget: only a can go, and it is pinned
+    expect(c.keys()).toEqual(['a', 'd']);
+    c.pin('d'); c.add('e', img());
+    expect(c.bytes).toBe(each * 3);                                // pins can go over the budget
+    c.unpin('a');
+    expect(c.has('a')).toBe(false);
+    expect(c.bytes).toBe(each * 2);
+  });
+
+  it('shares one load between parallel requests and counts hits and misses', async () => {
+    const load = vi.fn(async () => img());
+    const c = new SpriteTextureCache({ load });
+    const [x, y] = await Promise.all([c.load('u'), c.load('u')]);
+    expect(x).toBe(y);
+    expect(load).toHaveBeenCalledOnce();
+    expect(await c.load('u')).toBe(x);
+    expect(load).toHaveBeenCalledOnce();
+    expect(c.get('nope')).toBeUndefined();
+    expect(c.stats.misses).toBe(1);
+  });
+
+  it('uploads at add time when given a renderer and reports failed loads', async () => {
+    const initTexture = vi.fn();
+    const c = new SpriteTextureCache({ renderer: { initTexture } as unknown as THREE.WebGLRenderer, load: async (u) => { if (u === 'bad') throw new Error('404'); return img(); } });
+    await c.load('ok');
+    expect(initTexture).toHaveBeenCalledOnce();
+    await expect(c.load('bad')).rejects.toThrow('404');
+    expect(c.stats.failures).toBe(1);
+    expect(c.has('bad')).toBe(false);
+  });
+
+  it('uploads frames premultiplied, so transparent texels never bleed a dark fringe into the edge', () => {
+    const e = new SpriteTextureCache().add('a', img());
+    expect(e.texture.premultiplyAlpha).toBe(true);
+    expect(e.texture.colorSpace).toBe(THREE.SRGBColorSpace);
+  });
+
+  it('releaseGpu() frees each GPU copy once and keeps the decoded frames for the next renderer', async () => {
+    const renderer = { initTexture: vi.fn() } as unknown as THREE.WebGLRenderer;
+    const c = new SpriteTextureCache({ renderer, load: async () => img() });
+    const a = await c.load('a'), b = await c.load('b');
+    c.pin('a');
+    const spies = [vi.spyOn(a.texture, 'dispose'), vi.spyOn(b.texture, 'dispose')];
+    const bytes = c.bytes;
+    c.releaseGpu();
+    for (const s of spies) expect(s).toHaveBeenCalledOnce();
+    expect([c.renderer, c.size, c.bytes, c.keys()]).toEqual([null, 2, bytes, ['a', 'b']]);
+    expect(c.get('a')!.texture).toBe(a.texture);              // the same texture: three uploads it again on its next use
+    expect(await c.load('b')).toBe(b);                         // a hit, not a new fetch
+    expect(c.stats.loads).toBe(2);
+  });
+
+  it('clear() disposes everything and drops loads in flight', async () => {
+    let release!: () => void;
+    const c = new SpriteTextureCache({ load: (u) => (u === 'slow' ? new Promise((r) => { release = () => r(img()); }) : Promise.resolve(img())) });
+    const e = await c.load('a');
+    const spy = vi.spyOn(e.texture, 'dispose');
+    const slow = c.load('slow');
+    c.clear();
+    release();
+    await expect(slow).rejects.toThrow();
+    expect(spy).toHaveBeenCalledOnce();
+    expect(c.size).toBe(0);
+    expect(c.bytes).toBe(0);
+  });
+});
+
+describe('bank sampling', () => {
+  it('steps clip time to 12 fps when asked', () => {
+    expect(sampleTime(90, 0)).toBe(90);
+    expect(sampleTime(90, 12)).toBeCloseTo(83.333, 2);
+    expect(sampleTime(83.3334, 12)).toBeCloseTo(83.333, 2);
+    expect(sampleTime(82, 12)).toBe(0);
+  });
+
+  it('uses the bank timestamps (frameAt) and reverses', () => {
+    expect(bankFrameAt(ATTACK, 450).timeMs).toBe(440);
+    expect(bankFrameAt(ATTACK, 450, { stepFps: 12 }).timeMs).toBe(320);    // 450 -> 416.7 ms
+    expect(bankFrameAt(TURN, 0, { reverse: true }).timeMs).toBe(120);
+    expect(stillOf(ATTACK, true).frames).toEqual([ATTACK.frames.at(-1)]);
+  });
+});
+
+describe('card geometry', () => {
+  it('puts the bank pivot exactly at the hinge foot (no foot jitter)', () => {
+    const k = bankUnits(ATTACK);
+    const full = bankPlane(ATTACK, 'full', false);
+    const P = full.attributes.position, UV = full.attributes.uv;
+    for (let i = 0; i < P.count; i++) {
+      // invert the framing: world (x, y) back to canvas px; the foot pivot is world (0, 0)
+      const cx = P.getX(i) / k + ATTACK.pivot[0], cy = ATTACK.pivot[1] - P.getY(i) / k;
+      expect(cx).toBeCloseTo(UV.getX(i) * ATTACK.canvasSize[0], 3);
+      expect(cy).toBeCloseTo((1 - UV.getY(i)) * ATTACK.canvasSize[1], 3);
+    }
+    full.computeBoundingBox();
+    expect(full.boundingBox!.min.y).toBeCloseTo(-(384 - 382) * k, 5);
+    expect(full.boundingBox!.max.x - full.boundingBox!.min.x).toBeCloseTo(384 * k, 5);
+  });
+
+  it('splits the card at mid body so the halves meet at the fold line', () => {
+    const k = bankUnits(ATTACK), fold = 300 * 0.5 * k;
+    const lo = bankPlane(ATTACK, 'lo', false), hi = bankPlane(ATTACK, 'hi', false);
+    lo.computeBoundingBox(); hi.computeBoundingBox();
+    expect(lo.boundingBox!.max.y).toBeCloseTo(fold, 5);
+    expect(hi.boundingBox!.min.y).toBeCloseTo(0, 5);              // hi's origin is the fold hinge
+    expect(hi.boundingBox!.max.y).toBeCloseTo(382 * k - fold, 5);
+  });
+});
+
+describe('AnimatedPaperPiece', () => {
+  it('builds front, back and two non-casting kraft core slabs per half, with the sprite program key', async () => {
+    const { p } = piece();
+    const meshes: THREE.Mesh[] = [];
+    p.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.pick) meshes.push(o as THREE.Mesh); });
+    expect(meshes).toHaveLength(8);
+    const cores = meshes.filter((m) => Math.abs(Math.abs(m.position.z) - 0.35 * (0.12 * 2.6 / 4)) < 1e-9);
+    expect(cores).toHaveLength(4);
+    expect(cores.every((m) => !m.castShadow)).toBe(true);
+    expect(meshes.filter((m) => m.castShadow)).toHaveLength(4);
+    expect(meshes.every((m) => m.customDepthMaterial instanceof THREE.MeshDepthMaterial)).toBe(true);
+    const keys = new Set(meshes.map((m) => (m.material as THREE.Material).customProgramCacheKey()));
+    expect([...keys].sort()).toEqual([`${SPRITE_PROGRAM_KEY}-back`, `${SPRITE_PROGRAM_KEY}-core`, `${SPRITE_PROGRAM_KEY}-front`]);
+    expect(p.cardMesh.userData.pick).toBe(true);
+    expect(p.height).toBeCloseTo(300 * bankUnits(IDLE), 9);
+    p.dispose();
+  });
+
+  it('binds the live frame to the card and its shadow depth material', async () => {
+    const { p, cache } = piece({ bank: ATTACK });
+    await p.preload([ATTACK]);
+    p.play(ATTACK);
+    await run(p, 0.05);
+    const front = p.root.getObjectsByProperty('isMesh', true).find((o) => o.userData.half === 'lo' && !o.userData.back) as THREE.Mesh;
+    const depth = front.customDepthMaterial as THREE.MeshDepthMaterial;
+    expect((front.material as THREE.MeshLambertMaterial).map).toBe(cache.get(p.currentFrameUrl!)!.texture);
+    const e = cache.get(p.currentFrameUrl!)!;
+    expect(depth.map).toBe(e.texture);
+    const before = p.currentFrameUrl;
+    await run(p, 0.5);
+    expect(p.currentFrameUrl).not.toBe(before);
+    expect(depth.map).toBe(cache.get(p.currentFrameUrl!)!.texture);
+    expect(e.pins).toBe(0);                                         // the old frame is unpinned
+    expect(cache.get(p.currentFrameUrl!)!.pins).toBe(1);
+    p.dispose();
+  });
+
+  it('holds the last attack frame and resolves at the end of the clip', async () => {
+    const { p } = piece({ bank: ATTACK });
+    let done = false;
+    p.play(ATTACK).then(() => { done = true; });
+    await run(p, 0.6);
+    expect(done).toBe(false);
+    await run(p, 0.4);
+    await flush();
+    expect(done).toBe(true);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-9.webp');
+    p.dispose();
+  });
+
+  it('samples at 12 fps steps when stepFps = 12', async () => {
+    const native = piece({ bank: ATTACK }).p, stepped = piece({ bank: ATTACK, stepFps: 12 }).p;
+    await native.preload([ATTACK]); await stepped.preload([ATTACK]);
+    native.play(ATTACK); stepped.play(ATTACK);
+    await run(native, 0.45); await run(stepped, 0.45);
+    expect(native.currentFrameUrl).toBe('/character-runtime/assets/attack-E-6.webp');   // 440 ms
+    expect(stepped.currentFrameUrl).toBe('/character-runtime/assets/attack-E-5.webp');  // 416.7 ms -> 320
+    native.dispose(); stepped.dispose();
+  });
+
+  /** The card's yaw about its own axis (the group a card flip would turn); a steady card keeps 0. */
+  const spinOf = (p: InstanceType<typeof AnimatedPaperPiece>) => (p.hingeGroup.children[0] as THREE.Group).rotation.y;
+  /** Run the clock like run(), and return the largest card yaw seen on any frame. */
+  async function maxSpin(p: InstanceType<typeof AnimatedPaperPiece>, seconds: number) {
+    let most = Math.abs(spinOf(p));
+    for (let i = 0; i < Math.round(seconds * 60); i++) { p.update(1 / 60); most = Math.max(most, Math.abs(spinOf(p))); if (i % 10 === 0) await flush(); }
+    return most;
+  }
+
+  it('turns with a forward painted route on a steady card, then hands off to rest', async () => {
+    const { p } = piece();
+    await p.preload([IDLE, TURN]);
+    await run(p, 0.1);
+    let done = false;
+    p.turn([{ bank: TURN, reverse: false }], IDLE).then(() => { done = true; });
+    expect(await maxSpin(p, 0.05)).toBe(0);
+    expect(p.currentBank).toBe(TURN);
+    expect(done).toBe(false);
+    expect(await maxSpin(p, 0.2)).toBe(0);
+    await flush();
+    expect(done).toBe(true);
+    expect(p.currentBank).toBe(IDLE);
+    p.dispose();
+  });
+
+  it('plays a reversed route from its last pose on a steady card', async () => {
+    const { p } = piece();
+    await p.preload([IDLE, TURN]);
+    await run(p, 0.1);
+    let done = false;
+    p.turn([{ bank: TURN, reverse: true }], IDLE).then(() => { done = true; });
+    p.update(0);
+    expect(spinOf(p)).toBe(0);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/turn-S-SW-4.webp');   // reversed: starts on the last pose
+    expect(await maxSpin(p, 0.25)).toBe(0);
+    await flush();
+    expect(done).toBe(true);
+    expect(p.currentBank).toBe(IDLE);
+    p.dispose();
+  });
+
+  it('holds the last turn pose when rest is null', async () => {
+    for (const [reverse, url] of [[false, 'turn-S-SW-4'], [true, 'turn-S-SW-0']] as const) {
+      const { p } = piece();
+      await p.preload([IDLE, TURN]);
+      await run(p, 0.1);
+      let done = false;
+      p.turn([{ bank: TURN, reverse }], null).then(() => { done = true; });
+      expect(await maxSpin(p, 0.3)).toBe(0);
+      await flush();
+      expect(done).toBe(true);
+      expect(p.currentFrameUrl).toBe(`/character-runtime/assets/${url}.webp`);
+      p.dispose();
+    }
+  });
+
+  it('swaps to rest at once with no painted route (Symbols, a one-still piece)', async () => {
+    const S1 = stillOf(IDLE), S2 = { ...stillOf(TURN, true), id: 'symbol-still' };
+    for (const route of [null, []]) {
+      const { p } = piece({ bank: S1 });
+      await p.preload([S1, S2]);
+      await run(p, 0.1);
+      await p.turn(route, S2);                                       // resolves at once
+      expect(await maxSpin(p, 1 / 60)).toBe(0);
+      expect(p.currentFrameUrl).toBe('/character-runtime/assets/turn-S-SW-4.webp');
+      expect(await maxSpin(p, 0.5)).toBe(0);
+      p.dispose();
+    }
+  });
+
+  it('swaps to rest at once under reduced motion and never shows a turn frame', async () => {
+    const { p } = piece({ reducedMotion: true });
+    await p.preload([IDLE, TURN]);
+    await run(p, 0.1);
+    const seen = new Set<string | null>();
+    await p.turn([{ bank: TURN, reverse: false }, { bank: TURN, reverse: true }], IDLE);
+    for (let i = 0; i < 30; i++) { p.update(1 / 60); seen.add(p.currentBank?.id ?? null); expect(spinOf(p)).toBe(0); if (i % 10 === 0) await flush(); }
+    expect([...seen]).toEqual([IDLE.id]);
+    p.dispose();
+  });
+
+  it('capture B: flash, fall flat with onLand, fold, slide off, hide (about 1.3 s)', async () => {
+    const { p } = piece();
+    p.setWorldPos(0, 0, 0);
+    await run(p, 0.1);
+    const onLand = vi.fn();
+    let done = false;
+    p.triggerHitFallFoldSlide(1, 0, onLand).then(() => { done = true; });
+    await run(p, 0.06);
+    const front = p.root.getObjectByProperty('isMesh', true) as THREE.Mesh;
+    expect(front).toBeTruthy();
+    let landedAt = -1, folded = false, t = 0.16;
+    while (!done && t < 3) {
+      await run(p, 1 / 60); t += 1 / 60; await flush();
+      if (landedAt < 0 && onLand.mock.calls.length) landedAt = t;
+      if (p.foldAmount > 0.99) folded = true;
+    }
+    expect(done).toBe(true);
+    expect(onLand).toHaveBeenCalledOnce();
+    expect(landedAt).toBeGreaterThan(0.1);
+    expect(folded).toBe(true);
+    expect(p.hingeP).toBeLessThanOrEqual(0.05);
+    expect(p.root.position.x).toBeGreaterThan(10);                  // slid off the 20.8-unit board
+    expect(p.visible).toBe(false);
+    expect(t).toBeGreaterThan(1.0);
+    expect(t).toBeLessThan(2.2);
+    p.dispose();
+  });
+
+  it('capture under reduced motion: no fall, fold or flash; a fade', async () => {
+    const { p } = piece({ reducedMotion: true });
+    await run(p, 0.05);
+    const onLand = vi.fn(), flash = vi.spyOn(p, 'setFlash');
+    const done = p.triggerHitFallFoldSlide(0, 1, onLand);
+    expect(onLand).toHaveBeenCalledOnce();
+    await run(p, 0.4); await done;
+    expect(flash).not.toHaveBeenCalled();
+    expect(p.hingeP).toBe(1);
+    expect(p.foldAmount).toBe(0);
+    expect(p.visible).toBe(false);
+    p.dispose();
+  });
+
+  it('springs lift and settles to rest (update returns false when idle-still)', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    p.setLift(0.35);
+    await run(p, 2);
+    expect(p.root.position.y).toBeCloseTo(0.35, 3);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
+  it('rises on its hinge after a delay', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.rise(0.2);
+    expect(p.hingeP).toBe(0);
+    await run(p, 0.15);
+    expect(p.hingeP).toBe(0);
+    await run(p, 2);
+    expect(p.hingeP).toBe(1);
+    p.dispose();
+  });
+
+  it('holds flat with no frames asked, then stands at once (the start-of-game pop-up and its tap)', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await run(p, 0.1);
+    p.holdFlat();
+    expect(p.hingeP).toBe(0);
+    expect(p.rising).toBe(true);
+    expect(p.update(1 / 60)).toBe(false);   // flat at rest: the scene loop stops
+    p.rise(0.1);
+    await run(p, 0.2);
+    expect(p.hingeP).toBeGreaterThan(0);
+    p.standNow();
+    expect(p.hingeP).toBe(1);
+    expect(p.rising).toBe(false);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
+  it('the pop-up lies face-down, and a card that stood falls face-up again (Capture B keeps its fall)', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.holdFlat(true);
+    expect(p.lyingFaceDown).toBe(true);
+    expect(p.hingeGroup.rotation.x).toBeGreaterThan(1.5);      // the top toward the camera: the kraft back up
+    p.rise(0, true);
+    await run(p, 1.5);
+    expect(p.hingeP).toBe(1);
+    expect(p.lyingFaceDown).toBe(false);                       // at rest: the next fall is the plain one
+    p.rise(0);
+    expect(p.hingeGroup.rotation.x).toBeLessThan(-1.5);
+    p.holdFlat(true); p.standNow();
+    expect(p.lyingFaceDown).toBe(false);
+    p.dispose();
+  });
+
+  it('reduced motion never holds a card flat', () => {
+    const { p } = piece({ bank: stillOf(IDLE), reducedMotion: true });
+    p.holdFlat();
+    expect(p.hingeP).toBe(1);
+    expect(p.rising).toBe(false);
+    p.dispose();
+  });
+
+  it('dispose releases per-piece geometry and materials but not shared cached textures', async () => {
+    const cache = new SpriteTextureCache({ load: async () => img() });
+    const a = new AnimatedPaperPiece({ square: 1, pieceCode: 1, bank: IDLE, paper: fakePaper(), cache });
+    const b = new AnimatedPaperPiece({ square: 2, pieceCode: 1, bank: IDLE, paper: fakePaper(), cache });
+    await run(a, 0.05); await run(b, 0.05);
+    expect(a.currentFrameUrl).toBe(b.currentFrameUrl);
+    const e = cache.get(a.currentFrameUrl!)!;
+    expect(e.pins).toBe(2);
+    const tex = vi.spyOn(e.texture, 'dispose');
+    const geo = vi.spyOn(a.cardMesh.geometry, 'dispose');
+    const parent = new THREE.Group(); parent.add(a.root);
+    a.dispose();
+    expect(parent.children).toHaveLength(0);
+    expect(geo).toHaveBeenCalled();
+    expect(tex).not.toHaveBeenCalled();
+    expect(e.pins).toBe(1);
+    expect(a.update(1 / 60)).toBe(false);
+    b.dispose();
+  });
+
+  it('prints a smooth-edged die-cut card: straight colour from the premultiplied frame, a cream margin on every face', () => {
+    const { p } = piece();
+    const mats = new Map<string, THREE.MeshLambertMaterial>();
+    p.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.userData.pick) mats.set((m.material as THREE.Material).customProgramCacheKey(), m.material as THREE.MeshLambertMaterial); });
+    const compile = (m: THREE.MeshLambertMaterial) => {
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <uv_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+      m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      return shader;
+    };
+    const front = compile(mats.get(`${SPRITE_PROGRAM_KEY}-front`)!), back = compile(mats.get(`${SPRITE_PROGRAM_KEY}-back`)!);
+    expect(front.fragmentShader).toContain('/ max( spr.a, 1e-3 )');                // un-premultiplied in display space
+    expect(front.fragmentShader).not.toMatch(/step\( 0\.5, spr\.a \)|step\( texture2D/); // no binary edge tests left
+    expect(front.fragmentShader).toContain('kdCardAlpha( map, vMapUv, spr.a )');
+    expect(back.fragmentShader).toContain('kdCardAlpha( map, vMapUv,');           // back and core share the die-cut silhouette
+    expect(front.uniforms.uDieCut.value).toBeCloseTo(DIE_CUT * IDLE.registrationHeightPx);
+    expect(dieCutTexels(IDLE)).toBeCloseTo(DIE_CUT * 300);
+    expect(dieCutTexels({ ...IDLE, registrationHeightPx: 40 })).toBe(2);          // never thinner than 2 texels
+    expect((front.uniforms.uCream.value as THREE.Color).getHexString()).not.toBe('ffffff');
+    p.dispose();
+  });
+
+  it('flash and tint write the shader uniforms and wake the render loop', () => {
+    const { p, requestRender } = piece();
+    requestRender.mockClear();
+    p.setFlash(0.8, '#ff0000');
+    p.setTint('#d9a63f', 0.5);
+    expect(requestRender).toHaveBeenCalledTimes(2);
+    p.setTint(null);
+    p.dispose();
+  });
+
+  it('plays a 180 ms damped horizontal refusal shudder and skips it under reduced motion', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.setWorldPos(2, 0, 3);
+    await run(p, 0.05);
+    p.triggerRefusalShudder();
+    p.update(0.03);
+    expect(Math.abs(p.root.position.x - 2)).toBeGreaterThan(1e-3);
+    await run(p, 0.25);
+    expect(p.root.position.x).toBeCloseTo(2, 6);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+
+    const { p: red, requestRender } = piece({ bank: stillOf(IDLE), reducedMotion: true });
+    red.setWorldPos(2, 0, 3);
+    await run(red, 0.05);
+    requestRender.mockClear();
+    red.triggerRefusalShudder();
+    expect(requestRender).not.toHaveBeenCalled();
+    expect(red.update(1 / 60)).toBe(false);
+    red.dispose();
+  });
+
+  it('does not retry a failed frame decode forever', async () => {
+    const load = vi.fn(async () => { throw new Error('decode failed'); });
+    const cache = new SpriteTextureCache({ load });
+    const single = stillOf(ATTACK);
+    const { p } = piece({ bank: single, cache });
+    p.play(single);
+    await run(p, 0.25);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+});

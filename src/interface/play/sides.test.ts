@@ -42,7 +42,7 @@ it('file letters sit on the bottom row and rank numbers on the left column of ea
   expect(names(sq => rankLabelColumn(sq, 1))).toEqual(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8']);
 });
 
-it('the first-minute line stays for a Dark player after the computer moves first', () => {
+it('the first-minute line stays for a Dark player after the bot moves first', () => {
   const game = new Game('RNBQKBNR');
   expect(firstMinute(new DraftTurn(game), 1)).toBe(true);
   game.play(game.legal.find(m => !m.pass)!);

@@ -24,7 +24,10 @@ async function open(touch) {
   const page = await context.newPage(); trapErrors(page);
   const driver = releaseDriver(page, NEXT);
   await driver.openHome(); await driver.continueGame();
-  await page.waitForFunction(ready => document.body.dataset.page === 'game' && document.querySelector('.play-state')?.textContent === ready, text.ready);
+  await page.waitForFunction(ready => document.body.dataset.page === 'game'
+    && !document.querySelector('.play-home, .shell-departing')
+    && document.querySelector('.play-board-host')?.style.visibility !== 'hidden'
+    && document.querySelector('.play-state')?.textContent === ready, text.ready);
   return { page, context };
 }
 const tapAt = async (page, touch, locator) => {

@@ -197,7 +197,7 @@ it('the seven-piece rule counts single copies', () => {
   expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, seconds: [] })))).toEqual({ ...DEFAULT_OPTIONS, seconds: [] });
   expect(readOptions({ pool: pool.slice(1), seconds: [] }).pool).toEqual(DEFAULT_OPTIONS.pool);
 });
-it('a computer game deals exactly one knight when only its first copy is selected', () => {
+it('a bot game deals exactly one knight when only its first copy is selected', () => {
   const options = { ...DEFAULT_OPTIONS, pool: ['Q', 'R', 'B', 'N', 'A', 'G', 'M'], seconds: [] };
   for (let i = 0; i < 20; i++) {
     const draft = createDraft(choices({ setup: 'pieces', options }));

@@ -39,6 +39,7 @@ Each check gets three settings:
                     web-online, and firefox for web-online only: other checks can use CDP or open Chromium
                     directly, and they stop on WebKit and Firefox.
 PLAYABLE_CPU_CANVAS=1 makes the widget pages ask for CPU 2D canvases; the WebKit and compiled HTTP CI jobs set it (no GPU there).
+PLAYABLE_SOFTWARE_GL=1 makes Chromium draw WebGL with SwiftShader, as on the CI runner: use it to see a CI time-out on a Mac.
 
 Output: one new folder for each run under ${outRoot}, printed at the start, with run.json and one
 log per check (<run folder>/<name>.log). The system removes old folders after three days.

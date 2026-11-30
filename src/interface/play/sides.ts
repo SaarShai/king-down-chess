@@ -33,6 +33,6 @@ export const rankLabelColumn = (square: number, player: Color) => cellOf(square,
 /** The words of this stage (the learning copy table has none of them). */
 export const sideText = {
   light: 'Light', dark: 'Dark', random: 'Random',
-  artFailed: 'The art cannot load.', computerFailed: 'The computer cannot move.', staysSaved: 'Your game stays saved.', tryAgain: 'Try again',
+  artFailed: 'The art cannot load.', computerFailed: 'The bot cannot move.', staysSaved: 'Your game stays saved.', tryAgain: 'Try again',
   offer: 'A kept game can open now. Open it?', open: 'Open', notNow: 'Not now', openTitle: 'Open the kept game?',
 } as const;

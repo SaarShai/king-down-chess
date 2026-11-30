@@ -341,18 +341,18 @@ const cases = {
     // A saved game keeps the wide layout. Continue grows a copy of the card with the card's own padding.
     const save = { back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', sound: false };
     await context.addInitScript(s => localStorage.setItem('kingdown.save', s), JSON.stringify(save));
-    await page.goto(NEXT); await page.waitForSelector('.home-continue');
+    await page.goto(NEXT); await page.waitForSelector('.home-resume');
     check(await wideLayout('saved'), 'a saved game keeps the wide layout');
     await shot(page, 'home-wide-saved');
-    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await page.waitForSelector('.home-continue');
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await page.waitForSelector('.home-resume');
     const source = await page.locator('.home-start .home-card').evaluate(n => new Promise(done => requestAnimationFrame(() => done(getComputedStyle(n).padding))));
-    await page.locator('.home-continue').click();
+    await page.locator('.home-resume').click();
     const copy = await page.waitForSelector('.home-growing-card', { timeout: 2000 }).then(n => n.evaluate(c => getComputedStyle(c).padding), () => null);
     check(copy === source, `the growing card keeps the card padding: ${copy} for ${source}`);
     // Signed-in rows, at 100% and 150% text, and in a short window: wide only where all fits below the kings.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signedIn(context, [invite('i1', 'ada'), invite('i2', 'bo'), invite('i3', 'cy'), invite('i4', 'di')]);
-    await page.goto(NEXT); await page.waitForSelector('.home-continue'); await page.waitForSelector('.home-invite-row');
+    await page.goto(NEXT); await page.waitForSelector('.home-resume'); await page.waitForSelector('.home-invite-row');
     await wideLayout('saved, signed in');
     await shot(page, 'home-wide-signed-in');
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
@@ -519,10 +519,11 @@ const cases = {
     await shot(page, 'panel-closed');
   },
   async friend_side(page, context, check) {
-    // Play a friend: sides are random, so the seats name no side with Powers and Cards off.
+    // A friend game (New game, then Friend): sides are random, so the seats name no side with Powers and Cards off.
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    await page.getByRole('button', { name: text.friend, exact: true }).click();
+    await page.locator('.play-home .home-summary').click();
     const setup = page.locator('dialog.new-game-panel[open]');
+    await setup.getByRole('radio', { name: 'Friend', exact: true }).click();
     for (const name of ['Powers', text.cards]) {
       const toggle = setup.getByRole('switch', { name, exact: true });
       if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click();
@@ -826,10 +827,10 @@ const cases = {
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'The computer wins', 'Checkmate.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'The bot wins', 'Checkmate.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Insufficient material.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'The computer wins', 'You resign.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'The computer wins', 'You resign.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'The bot wins', 'You resign.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'The bot wins', 'You resign.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {
@@ -878,7 +879,7 @@ const cases = {
     }
     // The player's own checkmate, then a reload; See the game keeps the mark; Back opens Home.
     await page.evaluate(save => { localStorage.setItem('kingdown.save', save); location.hash = ''; }, JSON.stringify({ ...ends[0][1], moves: [] }));
-    await page.goto(`${NEXT}?play`); await page.locator('.home-continue').click(); await ready(page);
+    await page.goto(`${NEXT}?play`); await page.locator('.home-resume').click(); await ready(page);
     await page.locator('.play-square[data-square="16"]').click(); await page.locator('.play-square[data-square="56"]').click();
     await page.getByRole('button', { name: text.finish, exact: true }).click(); await card();
     check(await page.evaluate(key => sessionStorage.getItem(key) !== null, KEY), 'the open card sets the mark');

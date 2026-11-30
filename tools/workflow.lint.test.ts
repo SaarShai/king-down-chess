@@ -45,6 +45,7 @@ describe('plugin-checks workflow', () => {
     expect(shard).toContain('KINGDOWN_TEST_FILE: ${{ matrix.tests }}');
     expect(shard).toContain('KINGDOWN_CI_BROWSER_CHECKS: ${{ matrix.checks }}');
     expect(shard).toContain('KINGDOWN_PLUGIN_UI_PART: ${{ matrix.part }}');
+    expect(shard).toContain('KINGDOWN_CHECK_PART: ${{ matrix.part }}');
     const browser = '      - run: npm run check:browser -- --no-gpu';
     expect(shard).toContain(browser + '\n');
     expect(read('tools/deploy.sh')).toContain(`grep -qx '${browser}' .github/workflows/plugin-checks.yml`);

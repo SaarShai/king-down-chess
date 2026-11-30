@@ -35,14 +35,14 @@ it('places each baseline browser check once per browser with both fixture parts'
     'ux-defects', 'verb-marks', 'visual-design',
   ]));
   chromium.push('plugin-oauth', 'plugin-ui:opening', 'plugin-ui:board', 'plugin-ui-http', 'web-online', 'signin-speed', 'web-game',
-    'daylight-tabs', 'next-save', 'next-art-wait', 'layout-result', 'play-scenes', 'release-site', 'release-history',
+    'daylight-tabs', 'next-save', 'next-art-wait', 'layout-result', 'play-scenes:1', 'play-scenes:2', 'release-site', 'release-history',
     'plugin-skylift', 'plugin-privacy', 'muse-docs');
   const webkit = ['plugin-ui:opening', 'plugin-ui:board', 'web-online', 'signin-speed', 'daylight-tabs', 'next-art-wait', 'release-site', 'release-history'];
   const jobs = checkShards();
   for (const [browser, expected] of [['chromium', chromium], ['webkit', webkit]] as const) {
     const actual = jobs.flatMap(job => job.checks.flatMap(name => {
       const engines = checks.find(check => check.name === name)?.ciBrowsers ?? [job.browser];
-      return engines.includes(browser) ? [job.part && name === 'plugin-ui' ? `${name}:${job.part}` : name] : [];
+      return engines.includes(browser) ? [job.part && ['plugin-ui', 'play-scenes'].includes(name) ? `${name}:${job.part}` : name] : [];
     }));
     expect(stable(actual)).toEqual(stable(expected));
   }
@@ -74,9 +74,10 @@ it('runs scenes on their own runner with test pages and shares a runner for both
   expect(jobs.filter(job => job.checks.some(name => newChecks.includes(name)))).toMatchObject([
     { name: 'browser-webkit-board (drafts)', checks: ['release-site', 'release-history'],
       tests: ['tools/plugin-board-drafts.test.ts'], browsers: ['chromium', 'webkit'], testPages: false },
-    { name: 'play-scenes', checks: ['play-scenes'], tests: [], browsers: ['chromium'], testPages: true },
+    { name: 'play-scenes (1)', checks: ['play-scenes'], tests: [], browsers: ['chromium'], part: '1', testPages: true },
+    { name: 'play-scenes (2)', checks: ['play-scenes'], tests: [], browsers: ['chromium'], part: '2', testPages: true },
   ]);
-  expect(jobs.filter(job => job.testPages).map(job => job.name)).toEqual(['play-scenes']);
+  expect(jobs.filter(job => job.testPages).map(job => job.name)).toEqual(['play-scenes (1)', 'play-scenes (2)']);
 });
 
 it('keeps both compiled HTTP widget parts on one Chromium runner with the Sky Lift and privacy checks', () => {

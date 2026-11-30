@@ -90,7 +90,7 @@ export const rematchPlayers = (sides: readonly [Side, Side]): [Side, Side] =>
 export const parkedLinkPlayers = (link: Color): [Side, Side] => (link === 0 ? ['human', 'ai'] : ['ai', 'human']);
 
 /** The notice when a saved link game loads against the computer. */
-export const PARKED_LINK_NOTICE = "This version cannot send game links. The computer plays your friend's side.";
+export const PARKED_LINK_NOTICE = "This version cannot send game links. The bot plays your friend's side.";
 
 /** The setup of a game in progress, for a saved game from before the dialog remembered its own. */
 export function setupOfGame(sides: readonly [Side, Side], kings: readonly [KingChoice | null, KingChoice | null], level: SkillName): Setup {
@@ -181,7 +181,7 @@ export function newGameDialog(start: (s: Setup) => void, preset: () => Partial<R
     $('king-picker').hidden = !powersOn(draft);
     for (const c of [0, 1] as const) {
       const box = $(`pick-${c}`), { king, power } = draft.picks[c];
-      box.querySelector('.who')!.textContent = two ? '' : c === draft.side ? '· you' : '· computer';
+      box.querySelector('.who')!.textContent = two ? '' : c === draft.side ? '· you' : '· bot';
       for (const b of box.querySelectorAll<HTMLButtonElement>('.emblem')) b.setAttribute('aria-pressed', String(b.dataset.king === king));
       const opts = options.get(king)!;
       for (const b of box.querySelectorAll<HTMLButtonElement>('.power-choice button')) {

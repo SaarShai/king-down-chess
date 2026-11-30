@@ -78,7 +78,7 @@ describe('decision 1: the old shape', () => {
     expect(game.history).toHaveLength(1); expect(stagedPlies(game, saved().staged)).toBe(1);
     expect(toFen(game.pos)).toBe(toFen(draft.now));
   });
-  it('a player step makes a newer game time; a computer reply alone keeps it; the sync record follows', () => {
+  it('a player step makes a newer game time; a bot reply alone keeps it; the sync record follows', () => {
     vi.useFakeTimers(); vi.setSystemTime(1000);
     const s = handedOver(); store.set(SAVE_KEY, JSON.stringify(s));
     const { w } = writer(); w.load(s);
@@ -124,11 +124,11 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     expect(two.resume!.draft.steps[0].move.power).toBe('curse'); expect(two.resume!.draft.position.used?.[0]).toBe(1);
     expect(gameType(two.resume!.game.rules)).toBe('both');
   });
-  it('a reload while the computer thinks resumes with the computer to move', () => {
+  it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.pos.turn).toBe(1); expect(resume!.draft.length).toBe(0);
-    expect(continueLine(resume!.draft, 'clever')).toBe('Focused computer · Pieces · Computer is thinking…');
+    expect(continueLine(resume!.draft, 'clever')).toBe('Focused bot · Pieces · Bot is thinking…');
   });
   it('a save that ends on a handed-over Haste step resumes with the linked pass played', () => {
     const draft = draftOf('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', HASTE); draft.arm('haste'); step(draft, 'b1', 'c3');
@@ -143,8 +143,8 @@ describe('decisions 2 and 3: staged steps and resume', () => {
   });
   it('Continue names the level, the game type and whose turn', () => {
     const draft = draftOf(null, powers([{ king: 'Frost', power: 'Freeze' }, null]));
-    expect(continueLine(draft, 'club')).toBe(`Fierce computer · ${text.withPowers} · ${text.ready}`);
-    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly computer · ${text.withPowers} · ${text.draft}`);
+    expect(continueLine(draft, 'club')).toBe(`Fierce bot · ${text.withPowers} · ${text.ready}`);
+    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly bot · ${text.withPowers} · ${text.draft}`);
   });
   it('a FEN save resumes, and the rules this page builds read as the same rules after a merge', () => {
     const s = handedOver(powers([{ king: 'Frost', power: 'Freeze' }, null]));
@@ -190,7 +190,7 @@ describe('decision 7: a save that this page cannot open', () => {
     ['an older engine: an unknown king', () => withKings([{ king: 'Ash', power: 'Freeze' }, null])],
     ['an older engine: kings that are not a list', () => withKings('ab')],
     ['an older engine: an unknown card', () => { const s = handedOver(powers(KINGS2, [['Curse'], ['Curse']])); return { ...s, rules: { ...s.rules, hands: [['OldCard'], ['OldCard']] } }; }],
-    ['staged steps on the computer side', () => {
+    ['staged steps on the bot side', () => {
       const d = draftOf('7k/7p/8/8/8/8/P7/K7 w - - 0 1'); step(d, 'a2', 'a3'); d.commit(); d.game.play(d.game.legal.find(m => !m.pass)!);
       return { ...snapshot(new DraftTurn(d.game)), staged: 1 };
     }],
@@ -348,14 +348,14 @@ function darkGame(rules: Partial<Rules> = PIECES) {
   return new DraftTurn(game);
 }
 describe('launch decision 10: a Dark game resumes', () => {
-  it('opens it now: the player is Dark, on the player turn and on the computer turn', () => {
+  it('opens it now: the player is Dark, on the player turn and on the bot turn', () => {
     store.set(SAVE_KEY, JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }));
     const mine = readStored(); expect(mine.kind).toBe('resume'); expect(mine.resume!.player).toBe(1);
-    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce computer · Pieces · ${text.ready}`);
+    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce bot · Pieces · ${text.ready}`);
     const draft = darkGame(); step(draft, 'e7', 'e5'); draft.commit();
     store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game), null, 1), ...prefs }));
     const theirs = readStored(); expect(theirs.kind).toBe('resume'); expect(theirs.resume!.game.pos.turn).toBe(0);
-    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce computer · Pieces · ${text.thinking}`);
+    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce bot · Pieces · ${text.thinking}`);
     expect(keepCopy(JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }))).toBe('copied'); // the copy rule itself is unchanged
   });
   it('restores staged Dark steps: a move, a Haste turn and a card', () => {
@@ -378,7 +378,7 @@ describe('launch decision 10: a Dark game resumes', () => {
     draft.undo(); w.game(snapshot(draft, 1, 1), prefs, true); expect(saved()).toMatchObject({ white: 'ai', black: 'human', resigned: 1 });
     expect(readStored().kind).toBe('finished');
   });
-  it('an empty Dark save with the computer to move resumes; an empty Light save gives no Continue', () => {
+  it('an empty Dark save with the bot to move resumes; an empty Light save gives no Continue', () => {
     const { w } = started(new DraftTurn(new Game('RNBQKBNR', PIECES)));
     expect(readStored().kind).toBe('empty');
     w.game(snapshot(new DraftTurn(new Game('RNBQKBNR', PIECES)), null, 1), prefs, true);

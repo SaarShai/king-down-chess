@@ -329,3 +329,57 @@ it('plays the ten stand-ins from Web Audio and keeps three unused names silent',
     expect(output.disconnect).toHaveBeenCalledOnce();
   } finally { random.mockRestore(); vi.unstubAllGlobals(); }
 });
+
+it('keeps SOUNDS.shot peaks below clipping, initializes envelope gain at t=0, and guards synth play on hidden pages or non-running contexts', async () => {
+  const peaks: number[] = [];
+  const starts: Array<[number, number]> = [];
+  const gainCtx = {
+    createOscillator() { return { type: 'sine', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} }; },
+    createBuffer() { return { getChannelData: () => new Float32Array(8) }; },
+    createBufferSource() { return { buffer: null, connect: (n: AudioNode) => n, start() {}, stop() {} }; },
+    createBiquadFilter() { return { type: 'highpass', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, Q: { value: 1 }, connect() {} }; },
+    createGain() {
+      return {
+        gain: {
+          setValueAtTime(v: number, at: number) { starts.push([v, at]); },
+          exponentialRampToValueAtTime(v: number) { if (v > 0.01) peaks.push(v); },
+          linearRampToValueAtTime(v: number) { if (v > 0.01) peaks.push(v); },
+        },
+        connect() {},
+      };
+    },
+  } as unknown as BaseAudioContext;
+  SOUNDS.shot(gainCtx, {} as AudioNode, 1);
+  expect(peaks.length).toBeGreaterThan(0);
+  expect(Math.max(...peaks)).toBeLessThanOrEqual(0.2);
+  expect(starts).toContainEqual([0.0001, 0]);
+
+  vi.resetModules();
+  const start = vi.fn(), page = { hidden: true };
+  let state: AudioContextState | 'interrupted' = 'running';
+  vi.stubGlobal('document', page);
+  vi.stubGlobal('AudioContext', undefined);
+  vi.stubGlobal('webkitAudioContext', class {
+    destination = {}; currentTime = 1; sampleRate = 8;
+    get state() { return state; }
+    resume() { return Promise.resolve(); }
+    createGain() { return { gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    createOscillator() { return { type: 'sine', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start, stop() {} }; }
+    createBuffer() { return { getChannelData: () => new Float32Array(8) }; }
+    createBufferSource() { return { connect: (n: AudioNode) => n, start, stop() {} }; }
+    createBiquadFilter() { return { frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, Q: { value: 1 }, connect() {} }; }
+  });
+  try {
+    const sfx = await import('./sfx');
+    sfx.setSound(true);
+    sfx.snd.move();                                                 // hidden page: silent
+    expect(start).not.toHaveBeenCalled();
+    page.hidden = false; state = 'interrupted';
+    sfx.snd.move();                                                 // interrupted context: no queued burst
+    expect(start).not.toHaveBeenCalled();
+    state = 'running';
+    sfx.snd.move();                                                 // running via webkitAudioContext: plays
+    expect(start).toHaveBeenCalled();
+    sfx.setSound(false);
+  } finally { vi.unstubAllGlobals(); }
+});

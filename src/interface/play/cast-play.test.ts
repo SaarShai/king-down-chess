@@ -99,7 +99,7 @@ it('a page that becomes hidden clears the beat, so a quick tab switch does not r
   expect(cancel).toHaveBeenCalledOnce();
 });
 
-it('a computer Haste followed by a pass clears the Haste beat at the pass', async () => {
+it('a bot Haste followed by a pass clears the Haste beat at the pass', async () => {
   const { scope, castIn, cancel } = screen();
   const plan = [haste, { from: 0, to: 0, captures: [], pass: true }] as Move[];
   const game = {

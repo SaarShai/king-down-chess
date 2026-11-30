@@ -41,7 +41,7 @@ async function gameChoice(page: Page, rules: string) {
 }
 
 
-it('Send a link: one game for a fast second tap, busy while it is made, a copy on a computer, the toast, and the focus back on the row', async () => {
+it('Send a link: one game for a fast second tap, busy while it is made, a copy on a bot, the toast, and the focus back on the row', async () => {
   const page = await open('person', '?make=800');
   try {
     await expect.poll(() => title(page).textContent()).toBe('Play a person');
@@ -234,7 +234,7 @@ it('The email code: the code step stays after a reload, a wrong code has its lin
   } finally { await page.close(); }
 });
 
-it('Sign-in does not work now: the computer, another try and Cancel; a suspended account has its line', async () => {
+it('Sign-in does not work now: the bot, another try and Cancel; a suspended account has its line', async () => {
   const page = await open('sign-in');
   try {
     await expect.poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(4);
@@ -242,7 +242,7 @@ it('Sign-in does not work now: the computer, another try and Cancel; a suspended
     await page.getByRole('button', { name: 'Play a person' }).click();
     await expect.poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(3);
-    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play the computer', 'Try again', 'Cancel']);
+    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play the bot', 'Try again', 'Cancel']);
     await press(page, 'Try again');
     await expect.poll(() => title(page).textContent()).toBe('Sign in to play a person');
     await fail(page, 'start:google', 'banned');
@@ -502,9 +502,9 @@ it.each([['HANDLE_NEEDED', 409, 'You play as'], ['UNAUTHENTICATED', 401, "Sign i
 it('The link landing states: your own link, a game limit, a refused invite, a broken link and no service', async () => {
   const cases: [string, string, string][] = [
     ['landing-own', 'This is your invite', 'Send the link again'],
-    ['landing-blocked', 'This link does not open a game', 'Play the computer'],
-    ['landing-bad', 'This link does not open a game', 'Play the computer'],
-    ['landing-ended', 'This invite has ended', 'Play the computer'],
+    ['landing-blocked', 'This link does not open a game', 'Play the bot'],
+    ['landing-bad', 'This link does not open a game', 'Play the bot'],
+    ['landing-ended', 'This invite has ended', 'Play the bot'],
   ];
   for (const [state, heading, main] of cases) {
     const page = await open(state);

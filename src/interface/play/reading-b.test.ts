@@ -45,7 +45,7 @@ describe('the B reading area (decision 33)', () => {
     expect(summaryLabel(['You: Holy Light protects 3 pieces.'], 'compact')).toBe('Active effects · 1');
   });
   it('b1 and the card states use the words of the copy table', () => {
-    expect(readingBText).toEqual({ rivalCards: 'Computer’s cards', used: 'Used', notNow: 'Not now', computerTurn: 'Computer’s turn' });
+    expect(readingBText).toEqual({ rivalCards: 'Bot’s cards', used: 'Used', notNow: 'Not now', computerTurn: 'Bot’s turn' });
   });
   it('J1 Single-label Exact: a label changes with no second copy and fades from 0.7 to 1 over 120 ms', () => {
     const swap = motion.slice(motion.indexOf('export function swapText'), motion.indexOf('\n}\n', motion.indexOf('export function swapText')));

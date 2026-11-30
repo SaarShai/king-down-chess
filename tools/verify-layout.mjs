@@ -44,7 +44,7 @@ try {
       const errors = trapErrors(page);
       await page.goto(new URL('/next.html', env('PLAYABLE_URL')).href);
       const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-      await button(page, 'Continue').click();
+      await page.locator('.home-resume').click();
       await page.getByRole('gridcell', { name: /^a3 / }).click();
       await page.getByRole('gridcell', { name: /^a8\b/ }).click();
       await button(page, 'End turn').click();
@@ -63,7 +63,8 @@ try {
       await shot(page, `${mode}-${width}x${height}`);
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
-      check(await card.getByRole('button').count() === 4, `${width}×${height}: all four result actions show`);
+      const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
+      check(names.join(' | ') === 'Rematch | See the game | Share result | New game | Home', `${width}×${height}: all five result actions show: ${names.join(' | ')}`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
       await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .play-result-actions button)');

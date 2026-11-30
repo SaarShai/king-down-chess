@@ -22,9 +22,15 @@ const codecs = ['av1', 'hevc', 'h264'] as const;
 // The film plays once in each page session: later Home views show the still. A reload starts a new session.
 let played = false;
 
-/** `art.dataset.frame`: the shape that the picture and the film are framed for. `framed`: a resize changed it. */
-export function homeReveal(art: HTMLElement, framed: () => void) {
-  const replay = played;
+/** QA: `?logo=play` skips the film and plays the Home title entrance at once. */
+const logoQa = () => { try { return new URLSearchParams(location.search ?? '').get('logo') === 'play'; } catch { return false; } };
+
+/**
+ * `art.dataset.frame`: the shape that the picture and the film are framed for. `framed`: a resize changed it.
+ * `ended`: the film ended and gave way to the still (`home-art-settled`), once; the title enters then.
+ */
+export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => void) {
+  const replay = played, skipFilm = !replay && logoQa();
   let still = document.createElement('img');
   still.className = 'home-reveal-still';
   still.alt = '';
@@ -77,6 +83,7 @@ export function homeReveal(art: HTMLElement, framed: () => void) {
     if (!held()) return;
     clearTimeout(releaseTimer);
     art.classList.add('home-art-settled');
+    if (!art.classList.contains('home-art-still')) ended?.();
     // A hidden page or a disabled transition may send no transitionend event.
     releaseTimer = setTimeout(release, 400);
   }
@@ -127,6 +134,10 @@ export function homeReveal(art: HTMLElement, framed: () => void) {
       variant = art.dataset.frame = layoutShape();
       still.src = revealPoster(variant);
       void still.decode().catch(() => {});
+    }
+    if (skipFilm && !settled && !stillOnly()) {
+      played = settled = true;
+      void still.decode().catch(() => {}).then(settle);
     }
     const useStill = stillOnly();
     if (useStill) settle(); // The hold ends when the connection or the motion goes.

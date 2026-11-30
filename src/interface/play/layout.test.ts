@@ -49,3 +49,11 @@ it('opens a panel below its control when 220 px fit above the floor, else above 
   expect(panelBox(844, 500, 560)).toEqual({ top: 560, height: 276 });
   expect(panelBox(844, 700, 760)).toEqual({ top: 320, height: 380 });
 });
+
+it('widens only a phone board for the slim-lip papercraft build (BoardFit.ts 2)', () => {
+  const at = (w: number, h: number, fit: number) => gameLayout(w, h, 'both', fit);
+  expect(at(390, 844, 1)).toEqual(gameLayout(390, 844, 'both'));
+  expect(at(390, 844, 2).board).toBe(386);
+  expect(at(375, 667, 2).board).toBe(371);
+  for (const [w, h] of [[1280, 800], [844, 390], [820, 1180]] as const) expect(at(w, h, 2)).toEqual(gameLayout(w, h, 'both'));
+});

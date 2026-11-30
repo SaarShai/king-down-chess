@@ -92,7 +92,7 @@ describe('the old page resumes a save made here', () => {
     expect(toFen(play.game().pos)).toBe(toFen(draft.now)); expect(play.homeInput().staged).toBe(true);
     expect(play.skill()).toBe('casual'); expect(play.sides()).toEqual(['human', 'ai']);
   });
-  it('a cards game loads with no error, and the computer’s card move replays (the player has no card controls there: a known limit)', () => {
+  it('a cards game loads with no error, and the bot’s card move replays (the player has no card controls there: a known limit)', () => {
     const kings: Rules['kings'] = [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Shadow', power: 'DeathTouch' }];
     const game = new Game('RNBQKBNR', rulesOf('cards', kings, [['Curse'], ['Curse']]));
     game.load(game.context.fromFen('7k/7p/8/3n4/8/8/7P/K7 w - - 0 1'));
@@ -110,7 +110,7 @@ describe('the old page resumes a save made here', () => {
 
 describe('launch decision 10: a Dark game on both pages', () => {
   const prefs = { skill: SKILLS.club, coords: true, sound: false, pace: 'normal' } as const;
-  it('the old page writes a Dark game; this page resumes it after the computer move and with a staged move', () => {
+  it('the old page writes a Dark game; this page resumes it after the bot move and with a staged move', () => {
     const { play } = oldPage({ ...defaultSetup(), mode: 'computer', level: 'casual', side: 1 } as Setup);
     play.restore(null, request); play.newGame(); expect(play.sides()).toEqual(['ai', 'human']);
     const game = play.game(); game.play(game.legal.find(m => !m.pass && !m.power)!); press(); play.save(); // the computer's move

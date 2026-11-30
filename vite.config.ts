@@ -22,7 +22,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
   return statSync(path).isDirectory() ? walk(path) : [path];
 });
 
-/** Code a player may never need: the Supabase client (only for an account) and the figure clips of the Guide. */
+/** Code a player may never need: the Supabase client (only for an account) and the figure clips of the Guide. The papercraft board and skin are the default board style: the install keeps them (they still load lazily). */
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 
 /** Select the local graph and the public art, fonts and icons that it uses. */
@@ -45,7 +45,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   for (const file of graph) {
     if (!emitted.has(file) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(file)) throw new Error(`Invalid offline graph file: ${file}`);
   }
-  const launchArt = /^interface\/(?:stone-refined-light|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
+  const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
   // Optional clips load only with motion; the offline board can use the plain figures.
   const publicFiles = files.filter(file => !/^assets\/(?:tap|slam)-[\w-]+\.webp$/.test(file)
     && (graph.has(file) || (file === 'browser-support.js' || launchArt.test(file)) || isCharacterRuntimeStartup(file) || /^(?:audio\/armour\/[\w-]+\.wav|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/.test(file))).sort();
@@ -186,9 +186,15 @@ export default defineConfig(({ command }) => {
     visit(main.fileName);
     const platform = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/platform.ts'));
     if (platform) visit(platform.fileName);
-    return [...files].map(name => ({ tag: 'link', attrs: name.endsWith('.css')
+    // The paper skin (the default board style) loads with home: next.html marks it before the first paint, and this
+    // preloads its code and styles only then, so the hidden parchment shows home sooner. Classic does not fetch them.
+    const skin = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/play/paper-skin.ts'));
+    const skinFiles = new Set<string>();
+    if (skin?.type === 'chunk') for (const name of [skin.fileName, ...skin.imports, ...(skin.viteMetadata?.importedCss ?? [])]) if (!files.has(name)) skinFiles.add('/' + name);
+    const skinPreload = skinFiles.size ? [{ tag: 'script', injectTo: 'head' as const, children: `if (document.documentElement.getAttribute('data-skin') === 'paper') ${JSON.stringify([...skinFiles])}.forEach(function (href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); });` }] : [];
+    return [...[...files].map(name => ({ tag: 'link', attrs: name.endsWith('.css')
       ? { rel: 'preload', as: 'style', crossorigin: '', href: '/' + name }
-      : { rel: 'modulepreload', crossorigin: '', href: '/' + name }, injectTo: 'head' as const }));
+      : { rel: 'modulepreload', crossorigin: '', href: '/' + name }, injectTo: 'head' as const })), ...skinPreload];
   } } }, { name: 'solo-launch-preview', configurePreviewServer(server) {
     const site = resolve(server.config.root, server.config.build.outDir);
     if (!existsSync(resolve(site, 'solo-launch.json'))) return;

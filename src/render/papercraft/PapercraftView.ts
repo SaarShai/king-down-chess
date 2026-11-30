@@ -1,0 +1,941 @@
+// The papercraft board behind the Board interface (board-api.ts). It loads only for ?board=paper, as a lazy chunk:
+// the default board (PaintedView) never imports this file or three.
+// - Pieces: one AnimatedPaperPiece per occupied square. A card shows its WebP rest still (public/ui/pieces) at once;
+//   its character-runtime banks (turns, walks, leaps, attacks, idles) load behind it and play for actions only.
+//   At rest every card holds a one-frame still, so the board makes no draws.
+// - Input: PaperPicker on the canvas; the play screen's square grid lets taps through (data-engine on the host).
+// - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, Capture B fall, promotion, the
+//   paladin's fold-away, the checkmate bow) with each King power and card on its own paper timeline (paper-cards);
+//   reduced motion keeps slides only.
+// - Start of game: on a new game (ply 0) the cards lie flat until the Versus card clears, then pop up on their
+//   hinges as Royal Unfurl (PaperIntro; ?intro=a|b|c|d for QA). A tap or a move stands them at once; a resumed
+//   game, reduced motion and pace off skip it.
+// - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
+//   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
+import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { GameRules } from '../../game-rules';
+import { PLAIN_KINGS } from '../../rules/rules';
+import type { Highlights } from '../marks';
+import type { PlainMarks } from '../plain-marks';
+import type { Pace } from '../PaintedView';
+import type { Board, BoardAction, Playback } from '../../interface/board-api';
+import type { DaylightSceneHooks } from '../painted/scene.mjs';
+import { boardSounds } from '../sounds';
+import { isSoundEnabled, onSoundChange, snd } from '../sfx';
+import { cardAction, walkAction } from '../effects/card';
+import { needsPower } from '../effects/special-overlays';
+import { boardStates } from '../effects/states';
+import { PIECE_STILLS } from '../painted/piece-stills.mjs';
+import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, turnRoute, walkStride, type RuntimeBank } from '../painted/character-runtime.mjs';
+import { Vector3 } from 'three';
+import { PaperBoardScene } from './PaperBoardScene';
+import { AnimatedPaperPiece, sharedSpriteCache, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
+import { boardFitOf } from './BoardFit';
+import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
+import { PaperStates } from './PaperStates';
+import { PaperPicker } from './PaperPicker';
+import { PaperVfx, type PaperTimelineSpec } from './vfx/PaperVfx';
+import { resolveActionVfxId } from './vfx/paper-cards';
+import { PIECE_CHOREOGRAPHY, TIMING, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type PieceName } from './PaperCombat';
+import { createPaperFoley } from './PaperFoley';
+import { detectDeviceProfile } from './DeviceTier';
+import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
+import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
+
+export interface PapercraftBoardOptions {
+  liveInput?: boolean;
+  /** The play screen's quiet board: it plays its own move sounds (the paper foley still plays under them). */
+  quiet?: boolean;
+  plainMarks?: boolean;
+  armourSounds?: boolean;
+  sceneHooks?: DaylightSceneHooks;
+  onArtError?: (url: string) => void;
+  /** The start-of-game pop-up (PaperIntro). Default: the page's ?intro= (Royal Unfurl, 'c', without it). */
+  intro?: IntroOption;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// pure helpers (unit-tested)
+// ---------------------------------------------------------------------------------------------------------------
+const ART: Record<number, string> = { [K]: 'king', [S]: 'beast', [Q]: 'queen', [L]: 'paladin', [M]: 'maester', [P]: 'pawn', [A]: 'archer', [O]: 'ogre', [N]: 'knight', [B]: 'bishop', [R]: 'rook', [G]: 'guard' };
+type Stills = Record<string, Record<string, { pivot: number[]; size: number[]; registrationHeightPx: number; boardScale: number | null }>>;
+const STILLS = PIECE_STILLS as unknown as Stills;
+
+/** The king design a side plays (Spirit and Shadow without powers), as PaintedView draws it. */
+export const kingDesignOf = (rules: GameRules, c: Color): string => (rules.rules.kings[c]?.king ?? PLAIN_KINGS[c]).toLowerCase();
+
+/** The runtime character of a piece code; a type with no art (catapult, reaver, a designed piece) draws as a pawn. */
+export function characterOf(value: number, kings: readonly [string, string]): string {
+  const name = typeOf(value) === K ? `king-${kings[colorOf(value)]}` : ART[typeOf(value)];
+  return name && STILLS[name] ? name : 'pawn';
+}
+export const armyOf = (value: number): 'white' | 'black' => (colorOf(value) ? 'black' : 'white');
+
+/** A one-frame bank of a piece's WebP rest still: the same pivot and size as its runtime rest frame. */
+export function stillBankOf(character: string, army: 'white' | 'black'): RuntimeBank {
+  const meta = STILLS[character]?.[army] ?? STILLS.pawn[army];
+  const known = STILLS[character]?.[army] ? character : 'pawn';
+  return {
+    id: `${army}-still`, character: known, army, kind: 'still', from: 'SE', to: 'SE', facing: 'SE', durationMs: 1,
+    frames: [{ url: `/ui/pieces/${known}-${army[0]}.webp`, timeMs: 0 }],
+    pivot: [meta.pivot[0], meta.pivot[1]], canvasSize: [meta.size[0], meta.size[1]],
+    bodyHeightPx: meta.registrationHeightPx, registrationHeightPx: meta.registrationHeightPx, ...(meta.boardScale != null && { boardScale: meta.boardScale }),
+  };
+}
+
+/** The facing from one square toward another as the viewer sees the board (world x right, z toward the camera). */
+export function facingFor(from: number, to: number, flipped: boolean): string {
+  const a = squareToWorld(from, flipped), b = squareToWorld(to, flipped);
+  return facingOf(b.x - a.x, b.z - a.z);
+}
+
+const jumps = (character: string) => character === 'knight' || character === 'paladin';
+/** The travel bank toward a facing: a leap ('movement') for a jumper, else a walk ('move'), else either. */
+export function travelBankOf(banks: readonly RuntimeBank[], character: string, facing: string): RuntimeBank | null {
+  const ok = (b: RuntimeBank) => b.facing === facing && b.frames.length > 0 && b.durationMs > 0;
+  const first = jumps(character) ? 'movement' : 'move', second = jumps(character) ? 'move' : 'movement';
+  return banks.find(b => b.kind === first && ok(b)) ?? banks.find(b => b.kind === second && ok(b)) ?? null;
+}
+export const attackBankOf = (banks: readonly RuntimeBank[], facing: string): RuntimeBank | null =>
+  banks.find(b => b.kind === 'attack' && b.facing === facing && b.frames.length > 0) ?? null;
+
+/** The most banks a selected card preloads, so its first move does not wait on a frame mid-turn. */
+export const SELECTION_PRELOAD_CAP = 24;
+/**
+ * The banks a selected card preloads, in the order its move needs them: every turn-route bank first (the turn plays
+ * before the walk, and the turn back plays the same banks in reverse), then the walk, leap or attack toward each
+ * target. Each bank shows once; at most `cap` banks.
+ */
+export function selectionBanks(all: readonly RuntimeBank[], character: string, square: number, targets: readonly number[], captures: readonly number[], flipped: boolean, cap = SELECTION_PRELOAD_CAP): RuntimeBank[] {
+  const rest = restBankOf([...all]), turns = all.filter(b => b.kind === 'turn').map(thinTurn);
+  const turnBanks: RuntimeBank[] = [], travelBanks: RuntimeBank[] = [];
+  for (const t of targets) {
+    const facing = facingFor(square, t, flipped);
+    if (rest) for (const part of turnRoute(turns, rest.facing, facing) ?? []) turnBanks.push(part.bank);
+    const travel = captures.includes(t) ? attackBankOf(all, facing) : travelBankOf(all, character, facing);
+    if (travel) travelBanks.push(travel);
+  }
+  return [...new Set([...turnBanks, ...travelBanks])].slice(0, cap);
+}
+
+/**
+ * Every paper timeline a move needs (for Mirror-copied plays, both `card-mirrorb` and the copied card's timeline),
+ * ordered with Mirror first.
+ */
+export function actionVfxList(context: GameRules, before: Position, move: Move, design: string): string[] {
+  if (move.pass) return [];
+  const action = cardAction(context, before, move) ?? walkAction(context, before, move);
+  let tag: string | undefined = action?.id ?? move.power;
+  const value = before.board[move.from];
+  if (!tag && value && move.drop === undefined && !move.castle) {
+    const power = context.rules.kings[colorOf(value)]?.power;
+    if (power && needsPower(context, before, move)) tag = power === 'Darkness' ? 'DarkGrip' : power;
+  }
+  const out: string[] = [];
+  if (action?.mirror || move.via) {
+    const mirrorId = resolveActionVfxId({ cardId: 'MirrorB', powerTag: 'mirrorb', kingDesign: design });
+    if (mirrorId) out.push(mirrorId);
+  }
+  const main = tag ? resolveActionVfxId({ powerTag: tag, kingDesign: design }) : null;
+  if (main && !out.includes(main)) out.push(main);
+  return out;
+}
+
+/**
+ * The paper timeline of a move's King power or card (paper-cards resolveActionVfxId), or null for a plain move. The
+ * card or power moment comes from cardAction / walkAction (as the painted board reads it), else the move's power tag,
+ * else an always-on King power the move needs (Darkness: DarkGrip; Mercy, DeathTouch, HolyLight, March, Leap).
+ */
+export function actionVfxOf(context: GameRules, before: Position, move: Move, design: string): string | null {
+  return actionVfxList(context, before, move, design)[0] ?? null;
+}
+
+/** The promotion's gold star burst (a paper-burst skin, on the burst clock). */
+export const PROMOTE_STAR: PaperTimelineSpec = {
+  id: 'paper-promote', extends: 'paper-burst',
+  tracks: [
+    { id: 'gather', points: 5, spin: -7, colours: { face: '#f2c14e', core: '#ffe7a3', deep: '#b8862b' } },
+    { id: 'burst', points: 10, colours: ['#ffe7a3', '#f2c14e', '#fff6dc'] },
+    { id: 'bits', cut: 'confetti', count: 18, upBoost: 1.6, colours: ['#f2c14e', '#ffe7a3', '#b8862b'] },
+    { id: 'ring', colours: { face: '#f2d58a' } },
+  ],
+};
+
+/** Merge the imported highlights into the plain marks (the check mark of a check action keeps the plain rings). */
+export function mergeMarks(plain: PlainMarks | null, h: Highlights): PlainMarks {
+  const base = plain ?? { rings: [], paths: [], steps: [] };
+  const lit = highlightsToPlainMarks(h);
+  return { ...base, rings: [...base.rings, ...lit.rings], paths: [...base.paths, ...lit.paths], steps: [...base.steps, ...lit.steps], check: h.check ?? base.check, threats: base.threats ?? lit.threats };
+}
+
+/** WebGL2 is there (the papercraft board needs it); false in Node and on old GPUs. */
+export function webgl2Available(doc: Document | undefined = globalThis.document): boolean {
+  if (!doc) return false;
+  try {
+    const gl = doc.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch { return false; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the board
+// ---------------------------------------------------------------------------------------------------------------
+interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol: boolean }
+
+const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+/** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
+const mated = (p: Position, rules: GameRules) => { try { return rules.legalMoves(p).length === 0; } catch { return false; } };
+const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+
+/** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
+export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: PapercraftBoardOptions = {}): Board {
+  if (!webgl2Available(element.ownerDocument)) throw new Error('WebGL2 is not available for the papercraft board.');
+  const page = element.ownerDocument;
+  let reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pace: Pace = 'normal';
+  let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
+  const scene = new PaperBoardScene({
+    container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
+    onContextLost: () => { contextLost = true; finish(); reportLost(); },
+    onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
+  });
+  element.dataset.engine = 'papercraft';
+  scene.canvas.classList.add('kd-paper-board');
+  const marks = new PaperMarks(scene), states = new PaperStates(scene), picker = new PaperPicker(scene);
+  const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
+  const offStates = scene.registerTick(dt => states.step(dt));
+  const offVfx = scene.registerTick(dt => vfx.update(dt));
+  const cache = sharedSpriteCache(scene.renderer);
+  const runtime = createCharacterRuntime({ wake: () => {} });
+  const bankCache = new Map<string, RuntimeBank[]>();
+  const bankLoads = new Map<string, Promise<RuntimeBank[]>>();
+
+  let rules = new GameRules(), position: Position | null = null, kings: [string, string] = ['spirit', 'shadow'];
+  let busy = false, skipped = false, generation = 0, disposed = false, symbols: ((piece: number) => HTMLImageElement) | undefined;
+  let plain: PlainMarks | null = null, lit: Highlights = {};
+  let selection: [number | null, number[], number[]] = [null, [], []], shownSelection = '';
+  let hoveredSquare: number | null = null;
+  let movableCache: { pos: Position | null; squares: Set<number> } = { pos: null, squares: new Set() };
+  const HOVER_LIFT = TILE_SIZE * 0.045;
+  const cards = new Map<number, Card>();
+  const dying = new Set<AnimatedPaperPiece>();
+  const skips = new Set<() => void>();
+  const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
+  const { move: moveSound, stop: stopCues } = boardSounds();
+  // Paper foley: soft card sounds under the board sounds (a quiet board too), muted for Sound off, pace off and symbols.
+  const foleyOn = () => isSoundEnabled() && pace !== 'off' && !symbols;
+  const foley = createPaperFoley({ enabled: foleyOn(), reducedMotion: reduced });
+  const syncFoley = () => { foley.setEnabled(foleyOn()); foley.setReducedMotion(reduced); };
+  const offSound = onSoundChange(syncFoley);
+
+  // ----- the start-of-game pop-up --------------------------------------------------------------------------------
+  // The first position's cards lie flat (holdFlat: no frames) until ready() has drawn; then each rises at its delay.
+  let introOption: IntroOption = options.intro ?? introOptionOf(page.defaultView?.location?.search);
+  let introArmed = introOption !== 'a', intro: { plan: IntroPlan; t: number; lifts: number; cues: number; off: () => void } | null = null;
+  let unveil: (() => void) | null = null;
+  const introOn = () => introOption !== 'a' && motionOn() && !stillBoard();
+  function holdIntro() {
+    if (!introArmed) return;
+    if (!position || !introPlays(introOption, position.ply)) { endIntro(); return; }   // a resumed game: the cards stand
+    if (!introOn()) return;
+    for (const card of cards.values()) card.piece.holdFlat(true);
+  }
+  function startIntro(option: IntroOption = introOption): IntroPlan | null {
+    endIntro();
+    introArmed = false;
+    if (option === 'a' || !position || !motionOn() || stillBoard()) { for (const card of cards.values()) card.piece.standNow(); return null; }
+    const plan = planIntro(option, position.board, factor());
+    for (const [sq, card] of cards) card.piece.rise(plan.delays.get(sq) ?? 0, true);
+    const run = { plan, t: 0, lifts: 0, cues: 0, off: () => {} };
+    const lifts = plan.lifts.flatMap(l => [{ at: l.at, sq: l.square, up: true }, { at: l.until, sq: l.square, up: false }]).sort((a, b) => a.at - b.at);
+    run.off = scene.registerTick(dt => {
+      if (intro !== run) return false;
+      run.t += dt;
+      while (run.lifts < lifts.length && lifts[run.lifts].at <= run.t) { const l = lifts[run.lifts++]; cards.get(l.sq)?.piece.setLift(l.up ? TILE_SIZE * 0.16 : 0); }
+      while (run.cues < plan.cues.length && plan.cues[run.cues].at <= run.t) { const c = plan.cues[run.cues++]; foley.rise(c.size, c.pan); }
+      if (run.lifts >= lifts.length && run.cues >= plan.cues.length && run.t >= plan.uprightS) { intro = null; queueMicrotask(() => run.off()); return false; }
+      return true;
+    });
+    intro = run;
+    return plan;
+  }
+  /**
+   * Start the pop-up when the board shows: the play screen's Versus card (.play-versus) covers it for its first
+   * 1.8 s, so the cards stay flat (no frames) until that card starts to leave or goes, at most VEIL_MS.
+   */
+  const VEIL_MS = 4000;
+  function introWhenSeen() {
+    const veil = page.querySelector<HTMLElement>('.play-versus');
+    if (!veil || typeof MutationObserver !== 'function') { startIntro(); return; }
+    const leaving = () => !veil.isConnected || veil.style.getPropertyValue('--versus-ground') !== '';
+    const watch = new MutationObserver(() => { if (leaving()) go(); });
+    const timer = setTimeout(() => go(), VEIL_MS);
+    function go() { if (unveil !== stop) return; stop(); if (introArmed && !disposed && position) startIntro(); }
+    function stop() { unveil = null; watch.disconnect(); clearTimeout(timer); }
+    unveil = stop;
+    watch.observe(veil, { attributes: true, attributeFilter: ['style'] });
+    if (veil.parentNode) watch.observe(veil.parentNode, { childList: true });
+    if (leaving()) go();
+  }
+  /** End the pop-up: every card that still lies flat or rises stands at once (a tap, a move, a new position). */
+  function endIntro() {
+    unveil?.();
+    const wasArmed = introArmed;
+    introArmed = false;
+    if (wasArmed && !intro) for (const card of cards.values()) if (card.piece.rising) card.piece.standNow();
+    const run = intro;
+    if (!run) return;
+    intro = null; run.off();
+    for (const l of run.plan.lifts) cards.get(l.square)?.piece.setLift(0);
+    for (const card of cards.values()) if (card.piece.rising) card.piece.standNow();
+  }
+
+  // ----- banks ---------------------------------------------------------------------------------------------------
+  const key = (c: string, a: string) => `${c}:${a}`;
+  function banksOf(character: string, army: string): readonly RuntimeBank[] { return bankCache.get(key(character, army)) ?? []; }
+  function loadBanks(character: string, army: string): Promise<RuntimeBank[]> {
+    const k = key(character, army);
+    const have = bankCache.get(k);
+    if (have) return Promise.resolve(have);
+    let p = bankLoads.get(k);
+    if (!p) {
+      p = runtime.warm(character, army).then(() => {
+        const all = runtime.banks(character, army);
+        if (all.length) bankCache.set(k, all);
+        return all;
+      }, () => []).finally(() => bankLoads.delete(k));
+      bankLoads.set(k, p);
+    }
+    return p;
+  }
+  const restOf = (c: Card) => restBankOf([...banksOf(c.character, c.army)]);
+  const turnsOf = (c: Card) => banksOf(c.character, c.army).filter(b => b.kind === 'turn').map(thinTurn);
+
+  // ----- cards ---------------------------------------------------------------------------------------------------
+  function stillFor(card: Pick<Card, 'character' | 'army' | 'symbol'>, value: number): RuntimeBank {
+    return card.symbol ? symbolBank(value) : stillBankOf(card.character, card.army);
+  }
+  function symbolBank(value: number): RuntimeBank {
+    const url = `symbol:${value}`, e = cache.get(url), w = e?.width ?? 128, h = e?.height ?? 128;
+    return {
+      id: `symbol-${value}`, character: 'symbol', army: armyOf(value), kind: 'still', from: 'SE', to: 'SE', facing: 'SE', durationMs: 1,
+      frames: [{ url, timeMs: 0 }], pivot: [w / 2, h], canvasSize: [w, h], bodyHeightPx: h, registrationHeightPx: h,
+      boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX),
+    };
+  }
+  function makeCard(square: number, value: number, rise: boolean): Card {
+    const character = characterOf(value, kings), army = armyOf(value), symbol = !!symbols && cache.has(`symbol:${value}`);
+    const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }, value) });
+    scene.addPiece(piece);
+    if (rise && !stillBoard()) piece.rise(0);
+    if (!symbol) void loadBanks(character, army);
+    return { piece, character, army, symbol };
+  }
+  function dropCard(card: Card) { if (idling === card) idling = null; scene.removePiece(card.piece); card.piece.dispose(); }
+  // Where each card's foot is now (board x, z): a glide starts there, not at its square (a strike stops short).
+  let where = new WeakMap<AnimatedPaperPiece, { x: number; z: number }>();
+  function setPos(piece: AnimatedPaperPiece, x: number, y: number, z: number) { where.set(piece, { x, z }); piece.setWorldPos(x, y, z); }
+  function placeAt(piece: AnimatedPaperPiece, square: number) { const w = squareToWorld(square, scene.flipped); setPos(piece, w.x, BOARD_Y, w.z); }
+
+  /** Show the position's pieces. hard: also put every kept card back at rest (after a skip or a new position). */
+  function syncPieces(hard: boolean, rise = false) {
+    if (!position) return;
+    const board = position.board, next = new Map<number, Card>();
+    for (const card of cards.values()) {
+      const p = card.piece, sq = p.square, wantSymbol = !!symbols && cache.has(`symbol:${p.pieceCode}`);
+      if (p.visible && sq >= 0 && sq < 64 && board[sq] === p.pieceCode && characterOf(p.pieceCode, kings) === card.character && wantSymbol === card.symbol && !next.has(sq)) {
+        next.set(sq, card);
+        if (hard) { placeAt(p, sq); p.setLean(0, 0); p.setLift(0); p.setFlash(0); p.play(stillFor(card, p.pieceCode)); }
+      } else dropCard(card);
+    }
+    if (hard) { for (const p of dying) { scene.removePiece(p); p.dispose(); } dying.clear(); }
+    cards.clear();
+    for (const [sq, card] of next) cards.set(sq, card);
+    for (let sq = 0; sq < 64; sq++) if (board[sq] && !cards.has(sq)) cards.set(sq, makeCard(sq, board[sq], rise));
+    if (hard) layFallen();
+    drawMarks();
+  }
+  // A king that fell on a mate stays down until the position changes (an undo, a new game): each hard sync lays it flat again.
+  let fallen: { square: number; code: number; angle: number; roll: number } | null = null;
+  function layFallen() {
+    const card = fallen && cards.get(fallen.square);
+    if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
+    card.piece.setLean(fallen.angle, fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
+  }
+  function rebuild() { setHover(null); for (const card of cards.values()) dropCard(card); cards.clear(); syncPieces(true); syncEffects(); applySelection(true); }
+
+  // ----- hover, marks, states, selection -------------------------------------------------------------------------
+  function movableSquares(): Set<number> {
+    if (!position) return new Set();
+    if (movableCache.pos === position) return movableCache.squares;
+    const set = new Set<number>();
+    try { for (const m of rules.legalMoves(position)) if (m.drop === undefined && !m.power) set.add(m.from); } catch { /* terminal or invalid position */ }
+    movableCache = { pos: position, squares: set };
+    return set;
+  }
+  function canHover(square: number | null): boolean {
+    if (square == null || busy || disposed || contextLost || scene.isPhone || !position) return false;
+    if (selection[0] != null) return square !== selection[0] && (selection[1].includes(square) || marks.markedSquares.has(square));
+    return marks.markedSquares.has(square) || movableSquares().has(square);
+  }
+  function setHover(square: number | null): void {
+    const next = canHover(square) ? square : null;
+    if (next === hoveredSquare) return;
+    if (hoveredSquare != null && hoveredSquare !== selection[0]) cards.get(hoveredSquare)?.piece.setLift(0);
+    hoveredSquare = next;
+    marks.setHover(next);
+    if (next != null && !reduced && pace !== 'off' && selection[0] == null && movableSquares().has(next)) {
+      cards.get(next)?.piece.setLift(HOVER_LIFT);
+    }
+    scene.canvas.style.cursor = next != null ? 'pointer' : '';
+  }
+  const stillBoard = () => reduced || pace === 'off' || !!symbols;
+  let still = stillBoard();
+  function syncMotion() {
+    const next = stillBoard();
+    if (next === still) return;
+    still = next;
+    if (next) endIntro();
+    scene.setReducedMotion(next);
+    vfx.setReducedMotion(next);
+    syncEffects(false);
+    if (next && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
+    if (next && hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
+  }
+  function shudderPiece(square: number): void {
+    if (disposed || busy || stillBoard()) return;
+    cards.get(square)?.piece.triggerRefusalShudder();
+  }
+  function drawMarks() { marks.setMarks(Object.keys(lit).length ? mergeMarks(plain, lit) : plain); }
+  function syncEffects(animate = true) {
+    if (!position) return;
+    const shown = structuredClone(position);
+    for (const [square, effect] of effects) {
+      const by = effect.kind === 'frozen' ? (colorOf(shown.board[square]) ^ 1) : colorOf(shown.board[square]);
+      shown.marks = [
+        by === 0 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[0],
+        by === 1 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[1],
+      ];
+    }
+    let list: ReturnType<typeof boardStates> = [];
+    try { list = boardStates(rules, shown); } catch { list = []; }
+    states.sync(list, { animate: animate && !stillBoard() });
+  }
+  let idling: Card | null = null;
+  function applySelection(force = false) {
+    const k = JSON.stringify(selection);
+    if (busy || (!force && k === shownSelection)) return;
+    shownSelection = k;
+    const [square, targets, captures] = selection;
+    if (hoveredSquare != null && (hoveredSquare === square || !canHover(hoveredSquare))) setHover(null);
+    scene.setTileLift(square);
+    if (idling && idling !== cards.get(square ?? -1)) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
+    const card = square == null ? undefined : cards.get(square);
+    if (!card || card.symbol) return;
+    // The selected figure plays its idle and its move frames load (the other cards hold their stills: no draws).
+    void loadBanks(card.character, card.army).then(all => {
+      if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
+      const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
+      if (idle && !reduced && pace !== 'off') { idling = card; card.piece.play(idle, { loop: true }); }
+      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped)).catch(() => {});
+    });
+  }
+
+  // ----- input ---------------------------------------------------------------------------------------------------
+  const pickContext = () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, pins: marks.pins });
+  const cellCenterSquare = (up?: PointerEvent, down?: PointerEvent): number | null => {
+    const gridEl = element.parentElement?.querySelector('.play-grid');
+    const upTarget = up?.target as { closest?: (s: string) => Element | null } | null;
+    const downTarget = down?.target as { closest?: (s: string) => Element | null } | null;
+    if (!gridEl || !up || !down || typeof upTarget?.closest !== 'function' || typeof downTarget?.closest !== 'function') return null;
+    const cell = upTarget.closest('.play-square[data-square]') as HTMLElement | null;
+    if (!cell || !gridEl.contains(cell) || downTarget.closest('.play-square') !== cell) return null;
+    const r = cell.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (Math.abs(up.clientX - cx) > 1.2 || Math.abs(up.clientY - cy) > 1.2 || Math.abs(down.clientX - cx) > 1.2 || Math.abs(down.clientY - cy) > 1.2) return null;
+    const sq = Number(cell.dataset.square);
+    return Number.isInteger(sq) && sq >= 0 && sq < 64 ? sq : null;
+  };
+  let boundPickTarget: HTMLElement | null = null;
+  const syncPickTarget = () => {
+    const grid = element.parentElement?.querySelector('.play-grid');
+    const target = grid && element.parentElement ? element.parentElement : scene.canvas;
+    scene.canvas.style.pointerEvents = grid ? 'none' : 'auto';
+    if (target === boundPickTarget) return;
+    boundPickTarget = target;
+    picker.listen((hit, up, down) => {
+      endIntro();
+      const sq = cellCenterSquare(up, down) ?? hit.square;
+      if (sq == null || sq < 0 || sq >= 64) return;
+      if (options.liveInput && busy) finish();
+      if (!busy) {
+        const prevSel = selection[0], wasTarget = selection[1].includes(sq) || marks.markedSquares.has(sq);
+        onSquare(sq);
+        if (!busy && cards.has(sq) && sq !== prevSel && !wasTarget && selection[0] !== sq) {
+          const errored = !!element.parentElement?.querySelector(`.play-square[data-square="${sq}"].square-error`);
+          const enemyTap = prevSel == null && selection[0] == null && !!position && colorOf(cards.get(sq)!.piece.pieceCode) !== position.turn && rules.status(position) === 'playing';
+          if (errored || enemyTap) shudderPiece(sq);
+        }
+      }
+    }, pickContext, target);
+    picker.listenHover(hit => setHover(hit.square), pickContext, target);
+  };
+  syncPickTarget();
+
+  // ----- playback ------------------------------------------------------------------------------------------------
+  const motionOn = () => pace !== 'off' && !symbols && !page.hidden && !contextLost;   // no frames: show the position at once
+  const factor = () => (pace === 'fast' ? 0.55 : 1);
+  /** A wait that a skip ends at once and a lost context cannot hold up (each has a ceiling). */
+  function wait<T>(p: Promise<T> | number, ceiling = 4000): Promise<void> {
+    return new Promise<void>(resolve => {
+      let done = false;
+      const end = () => { if (done) return; done = true; clearTimeout(timer); skips.delete(end); resolve(); };
+      const timer = setTimeout(end, typeof p === 'number' ? p : ceiling);
+      skips.add(end);
+      if (typeof p !== 'number') void p.then(end, end);
+    });
+  }
+  /** Slide (and hop) a card from one square to another over ms; bow (world units) curves the path to its side. */
+  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow = 0): Promise<void> {
+    const a = where.get(piece) ?? squareToWorld(from, scene.flipped), b = squareToWorld(to, scene.flipped);
+    const len = Math.hypot(b.x - a.x, b.z - a.z), k = len > 0 ? Math.max(0, 1 - stopShort / len) : 1;
+    const side = len > 0 ? { x: -(b.z - a.z) / len * bow, z: (b.x - a.x) / len * bow } : { x: 0, z: 0 };
+    const end = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+    if (ms <= 0 || skipped) { setPos(piece, end.x, BOARD_Y, end.z); return Promise.resolve(); }
+    return new Promise<void>(resolve => {
+      let t = 0, off = () => {};
+      // A tick that never comes (a lost context) cannot hold the glide past its time.
+      const timer = setTimeout(() => stop(), ms + 1000);
+      const stop = () => { clearTimeout(timer); off(); skips.delete(stop); setPos(piece, end.x, BOARD_Y, end.z); resolve(); };
+      skips.add(stop);
+      off = scene.registerTick(dt => {
+        t += dt * 1000;
+        const u = Math.min(1, t / ms), e = ease(u), arc = 4 * u * (1 - u);
+        setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
+        if (u >= 1) { stop(); return false; }
+        return true;
+      });
+    });
+  }
+  /** The longest a wait holds for a painted turn: its banks at pace, plus a margin for a late frame. */
+  const turnCeiling = (route: readonly TurnStep[] | null, pace: number) => (route ?? []).reduce((n, r) => n + r.bank.durationMs, 0) * pace + 600;
+  /** Turn a card toward a facing: preload its painted turn frames, then play the turn on the steady card. */
+  async function turnToward(card: Card, facing: string, after: RuntimeBank | null, fromFacing?: string): Promise<void> {
+    if (!motionOn() || reduced) { if (after) card.piece.play(after); return; }
+    if (!card.symbol && !banksOf(card.character, card.army).length) await wait(loadBanks(card.character, card.army), 350);
+    if (skipped || disposed) return;
+    const rest = restOf(card);
+    const startFacing = fromFacing ?? rest?.facing;
+    if (startFacing && facing === startFacing) { if (after) card.piece.play(after); return; }
+    const route: TurnStep[] | null = startFacing ? turnRoute(turnsOf(card), startFacing, facing) : null;
+    if (route?.length) {
+      const toPreload = after ? [...route.map(r => r.bank), after] : route.map(r => r.bank);
+      await wait(card.piece.preload(toPreload), 280);
+      if (skipped || disposed) return;
+    }
+    // No painted route (a symbol, a one-still piece): the card shows its still at once.
+    const pace = factor();
+    await wait(card.piece.turn(route, after ?? (route?.length ? null : stillFor(card, card.piece.pieceCode)), { pace }), turnCeiling(route, pace));
+  }
+  async function turnBack(card: Card, facing: string): Promise<void> {
+    const still = stillFor(card, card.piece.pieceCode);
+    if (!motionOn() || reduced) { card.piece.play(still); return; }
+    const rest = restOf(card);
+    if (!rest || facing === rest.facing) { card.piece.play(still); return; }
+    const route = turnRoute(turnsOf(card), rest.facing, facing);
+    const rev = route && reverseRoute(route);
+    if (rev?.length) {
+      await wait(card.piece.preload(rev.map(r => r.bank)), 240);
+      if (skipped || disposed) return;
+    }
+    const pace = factor();
+    await wait(card.piece.turn(rev, still, { pace }), turnCeiling(rev, pace));
+  }
+  /** Walk or leap a card (PIECE_CHOREOGRAPHY: its leap arc and stride); stopShort in world units. */
+  async function travel(card: Card, from: number, to: number, facing: string, hopScale = 1, stopShort = 0, fromFacing?: string): Promise<void> {
+    if (!card.symbol && !banksOf(card.character, card.army).length) await wait(loadBanks(card.character, card.army), 350);
+    if (skipped || disposed) return;
+    const bank = travelBankOf(banksOf(card.character, card.army), card.character, facing);
+    const c = PIECE_CHOREOGRAPHY[pieceNameOf(card.piece.pieceCode)];
+    const dist = Math.hypot((to & 7) - (from & 7), (to >> 3) - (from >> 3));
+    const hopRatio = c.hopRatio || (bank?.kind === 'movement' ? 0.55 : 0);
+    let ms = hopRatio > 0 ? TIMING.leap : (TIMING.walkBase + TIMING.walkPerSquare * dist) / c.strideScale;
+    if (bank?.kind === 'move' && bank.strideSquares) ms = (dist / Math.max(0.2, walkStride(bank))) * bank.durationMs / c.strideScale;
+    ms = Math.min(TIMING.walkMax, Math.max(TIMING.walkMin, ms)) * factor();
+    if (!motionOn()) ms = 0;
+    await turnToward(card, facing, bank, fromFacing);
+    if (skipped || disposed) return;
+    if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms } : { loop: true });
+    await glide(card.piece, from, to, ms, hopRatio > 0 && !reduced ? TILE_SIZE * hopRatio * hopScale : 0, stopShort);
+  }
+
+  /** A timeline's delay so its contact (lunge skins: 550 ms in; the shot: 650; a burst's impact: 260) lands at contactMs. */
+  const PIECE_SKINS: ReadonlySet<string> = new Set(Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx));
+  const leadOf = (id: string) => (id === 'paper-shot' ? 650 : PIECE_SKINS.has(id) ? 550 : 260);
+
+  /** The 3-beat accordion: the card folds, its art changes to the new piece at the fold, it pops open with a gold burst. */
+  async function promote(card: Card | undefined, square: number, value: number, live: () => boolean): Promise<void> {
+    if (!card || !motionOn() || reduced || !live()) return;
+    card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12);
+    await wait(TIMING.promoteFold * factor());
+    if (!live()) return;
+    card.piece.setLean(1.1, 0);
+    await wait(TIMING.promoteSwap * factor());
+    if (!live() || !value) return;
+    // The art swap: the new piece's card replaces the folded one on its square, and pops open on its hinge.
+    for (const [sq, c] of cards) if (c === card) cards.delete(sq);
+    dropCard(card);
+    const next = makeCard(square, value, true);
+    placeAt(next.piece, square);
+    cards.set(square, next);
+    vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * factor() - 260) });
+    await wait(TIMING.promotePop * factor());
+  }
+
+  /** The paladin leaves after its strike: a shield flash, then its card folds away off the board (not a pop on sync). */
+  async function foldAway(card: Card, square: number, from: number): Promise<void> {
+    card.piece.setFlash(0.8, '#e6b24c');
+    await wait(TIMING.sacrificeFlash * factor());
+    card.piece.setFlash(0);
+    for (const [sq, c] of cards) if (c === card) cards.delete(sq);
+    card.piece.square = -1; dying.add(card.piece);
+    const w0 = squareToWorld(square, scene.flipped), w1 = squareToWorld(from, scene.flipped);
+    await wait(card.piece.triggerHitFallFoldSlide(w1.x - w0.x || 0.01, w1.z - w0.z || 1).then(() => { if (dying.delete(card.piece)) { scene.removePiece(card.piece); card.piece.dispose(); } }), 1800);
+  }
+
+  async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number): Promise<void> {
+    const live = () => own === generation && !skipped && !disposed;
+    const fx = () => motionOn() && !reduced;
+    const mover = cards.get(action.from), value = before.board[action.from];
+    sound.start?.();
+    const design = kingDesignOf(rules, (value ? colorOf(value) : before.turn) as Color);
+    const sheet = planMoveBeatSheet(before, action, scene.flipped, kings);
+    const piece: PieceName = sheet.piece, chore = PIECE_CHOREOGRAPHY[piece];
+    // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
+    const powerVfxs = actionVfxList(rules, before, action, design);
+    const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
+    const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
+    const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
+    let burstShown = false, mirrorShown = false;
+    const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
+    const burst = () => {
+      playMirror();
+      if (powerVfx && powerVfx !== mirrorVfx && !burstShown && fx()) { burstShown = true; vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
+    };
+    const promoted = () => (action.promo ? rules.makeMove(before, action).board[action.to] : 0);
+    // A guard or a card's piece enters from beside the board: the final sync raises it. A quake may pick an empty square.
+    if (action.drop !== undefined || !mover && !action.pushes?.length) { burst(); return; }
+    // A transform on its square (Sacrifice, Morph): the accordion promotion in place.
+    if (sheet.kind === 'promote' && action.from === action.to) { burst(); await promote(mover, action.to, promoted(), live); return; }
+    // A power that changes no square (Freeze, Ice Wall, a card on the king): the burst only.
+    if (sheet.kind === 'power-burst') { burst(); await wait(fx() ? TIMING.burst * factor() : 0); return; }
+
+    const others: Promise<void>[] = [];
+    const facing = sheet.facing;
+    // A Paladin that gives itself up folds away from its strike pose: it does not turn back first.
+    const sacrifices = sheet.steps.some(s => s.kind === 'sacrifice');
+    for (const step of sheet.steps) {
+      if (!live()) break;
+      if (step.kind === 'pushes') {
+        // Earth Quake: each pushed piece slides one square, the nearest first.
+        burst();
+        for (const slide of step.slides) {
+          const c = cards.get(slide.from);
+          if (!c) continue;
+          c.piece.square = slide.to;
+          const ms = motionOn() ? TIMING.push * factor() : 0;
+          others.push(slide.delayMs && ms ? wait(slide.delayMs * factor()).then(() => glide(c.piece, slide.from, slide.to, ms)) : glide(c.piece, slide.from, slide.to, ms));
+        }
+        continue;
+      }
+      if (!mover) break;
+      if (step.kind === 'castle') {
+        // Castling: the king and the rook each turn, walk and turn back, at the same time.
+        const rook = cards.get(step.rook.from);
+        if (rook) {
+          rook.piece.square = step.rook.to;
+          const rookFacing = facingFor(step.rook.from, step.rook.to, scene.flipped);
+          others.push(travel(rook, step.rook.from, step.rook.to, rookFacing).then(() => (live() ? turnBack(rook, rookFacing) : undefined)));
+        }
+        mover.piece.square = action.to;
+        await travel(mover, action.from, action.to, facing);
+        if (live()) await turnBack(mover, facing);
+      } else if (step.kind === 'swap') {
+        // Maester swap (and Skylift, Firewall B, Morph S): each card turns toward its new square, the two fly on paper
+        // arcs at different heights, bowed apart so they never clip, and each turns back to rest when it lands.
+        const other = cards.get(action.to), ms = motionOn() ? TIMING.swap * factor() : 0, arc = (r: number) => (reduced ? 0 : TILE_SIZE * r);
+        const moverFacing = facingFor(action.from, action.to, scene.flipped), otherFacing = facingFor(action.to, action.from, scene.flipped);
+        mover.piece.square = action.to;
+        if (other) {
+          other.piece.square = action.from;
+          others.push((async () => {
+            await turnToward(other, otherFacing, null);
+            if (live()) await glide(other.piece, action.to, action.from, ms, arc(step.other.hop), 0, arc(step.other.bow));
+            if (live()) await turnBack(other, otherFacing);
+          })());
+        }
+        await turnToward(mover, moverFacing, null);
+        if (live()) await glide(mover.piece, action.from, action.to, ms, arc(step.mover.hop), 0, arc(step.mover.bow));
+        if (live()) await turnBack(mover, moverFacing);
+      } else if (step.kind === 'shove' || step.kind === 'ranged-capture' || step.kind === 'multi-capture' || step.kind === 'melee-capture') {
+        const ranged = step.kind === 'ranged-capture';
+        const victims = step.kind === 'shove' ? [step.victim.from] : step.kind === 'multi-capture' ? step.victims : [step.victim];
+        let at = action.from;
+        let curFacing: string | undefined;
+        for (const [i, victimSq] of victims.entries()) {
+          const f = facingFor(at, victimSq, scene.flipped), victim = cards.get(victimSq);
+          if (!mover.symbol && !banksOf(mover.character, mover.army).length) await wait(loadBanks(mover.character, mover.army), 350);
+          const attack = attackBankOf(banksOf(mover.character, mover.army), f);
+          const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
+          // A melee striker walks (or leaps) up to its stop-short point before its victim.
+          if (!ranged && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing);
+          else await turnToward(mover, f, null, curFacing);
+          curFacing = f;
+          if (!live()) break;
+          const contactMs = (attack?.contactMs ?? (attack ? attack.durationMs * 0.5 : 300)) * factor();
+          if (attack && fx()) mover.piece.play(attack, { durationMs: attack.durationMs * factor() });
+          let contact: Promise<void>;
+          if (fx()) {
+            // The power or card wins the contact (once); else the piece's own strike (the archer's golden arrow).
+            const id = powerVfx && !burstShown && !ranged ? powerVfx : strikeVfx;
+            if (id === powerVfx) { burstShown = true; playMirror(); }
+            let hit!: () => void;
+            const struck = new Promise<void>(r => { hit = r; });
+            vfx.play(id, { actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id)), onBeat: b => { if (b === 'contact') hit(); } });
+            contact = ranged ? wait(struck, contactMs + 1200) : wait(contactMs);
+          } else contact = wait(0);
+          await contact;
+          if (!live()) break;
+          if (step.kind === 'shove') {
+            sound.contact();
+            if (victim) { victim.piece.square = step.victim.to; others.push(glide(victim.piece, step.victim.from, step.victim.to, motionOn() ? TIMING.shoveSlide * factor() : 0)); }
+          } else if (victim) {
+            sound.contact(); foley.capture();
+            options.sceneHooks?.onCaptureContact?.(victimSq, false);
+            cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
+            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
+            const fall = victim.piece.triggerHitFallFoldSlide(w1.x - w0.x || 1, w1.z - w0.z).then(() => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } });
+            others.push(wait(fall, 1800));
+          }
+          if (attack && fx()) await wait(Math.max(0, attack.durationMs * factor() - contactMs), 1500);
+          // The beast pivots and hops onto the taken square before its next victim.
+          if (!ranged && i < victims.length - 1) { mover.piece.square = victimSq; await glide(mover.piece, at, victimSq, motionOn() ? TIMING.chainGlide * factor() : 0, reduced ? 0 : TILE_SIZE * chore.hopRatio * TIMING.settleHop); at = victimSq; }
+        }
+        if (live() && action.to !== at) {
+          const stepFacing = facingFor(at, action.to, scene.flipped);
+          mover.piece.square = action.to;
+          await travel(mover, at, action.to, stepFacing, TIMING.settleHop, 0, curFacing);
+          curFacing = stepFacing;
+        }
+        if (live() && !sacrifices) await turnBack(mover, curFacing ?? facing);
+      } else if (step.kind === 'quiet-move') {
+        mover.piece.square = action.to;
+        await travel(mover, action.from, action.to, facing);
+        if (live()) await turnBack(mover, facing);
+      } else if (step.kind === 'promote') {
+        await promote(cards.get(action.to) ?? mover, action.to, promoted(), live);
+      } else if (step.kind === 'sacrifice') {
+        if (fx() && mover.piece.square === action.to) others.push(foldAway(mover, action.to, action.from));
+      }
+    }
+    if (live()) burst();
+    await Promise.all(others.map(p => wait(p, 1800)));
+  }
+
+  /** The defeated king bows, then falls flat (planCheckmateBow: its design's bow, fall time and side tilt) with crown-paper flutter VFX. */
+  async function layKing(square: number, animated: boolean, own: number): Promise<void> {
+    const live = () => own === generation && !skipped && !disposed;
+    const card = cards.get(square);
+    if (!card || !live()) return;
+    const design = kingDesignOf(rules, colorOf(card.piece.pieceCode) as Color);
+    const bow = planCheckmateBow(design);
+    fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll };
+    if (!animated) { card.piece.setLean(bow.fallAngle, bow.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(reduced); return; }
+    const crownPos = card.piece.root.getWorldPosition(new Vector3());
+    crownPos.y += card.piece.height * 0.82;
+    const handle = vfx.play(checkmateVfxId(design), { toSquare: square, victim: card.piece, anchors: { impact: crownPos } });
+    card.piece.setLean(bow.bowAngle, 0);
+    await wait(bow.bowMs * factor());
+    if (!live()) { handle.cancel(); return; }
+    card.piece.setLean(bow.fallAngle, bow.roll);
+    await wait(bow.fallMs * factor());
+  }
+
+  function finish() {
+    setHover(null);
+    stopCues(); skipped = true;
+    for (const end of [...skips]) end();
+    skips.clear();
+    vfx.clear();
+    if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
+    else if (busy) layFallen();   // a cut fall ends flat, with no motion
+  }
+  /** A context that stays lost for 3 s on a visible page goes to the host. A hidden page waits: a phone restores the context when the page comes back. */
+  function reportLost() {
+    clearTimeout(lostTimer);
+    if (contextLost && !disposed && !page.hidden) lostTimer = setTimeout(() => { if (contextLost && !disposed) options.onArtError?.('webgl-context-lost'); }, 3000);
+  }
+  const hideMovement = () => { if (page.hidden) { stopCues(); finish(); } reportLost(); };
+  page.addEventListener('visibilitychange', hideMovement);
+
+  const board: Board = {
+    async ready() {
+      const urls = [...cards.values()].map(c => c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
+      await wait(Promise.allSettled(urls.map(u => cache.load(u))), 5000);
+      if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
+      scene.requestRender();
+      for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
+      if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
+      if (introArmed && !disposed && position) introWhenSeen();
+    },
+    setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
+    setPosition(next, context = rules) {
+      syncPickTarget();
+      setHover(null);
+      stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear();
+      generation++; busy = false; effects.clear();
+      if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
+      position = structuredClone(next); rules = context;
+      movableCache = { pos: null, squares: new Set() };
+      kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
+      lit = {};
+      shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
+      if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
+      syncPieces(true); syncEffects(false); applySelection(true);
+      holdIntro();
+    },
+    async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
+      if (!position) throw new Error('Set a position before playback.');
+      if (busy) throw new Error('The board already plays an action.');
+      setHover(null);
+      const own = generation, before = position, start = performance.now();
+      busy = true; skipped = false;
+      // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
+      if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
+      endIntro();
+      if (!('kind' in action)) fallen = null;
+      if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
+      try {
+        if ('kind' in action) {
+          if (action.kind === 'check') { lit = { check: action.square }; drawMarks(); snd.check(); }
+          else await layKing(action.square, motionOn() && !reduced, own);
+        } else {
+          const silent = action.power === 'freeze';
+          const sound = moveSound(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, silent);
+          try { if (motionOn()) { await animate(before, action, sound, own); if (own === generation && !skipped) foley.place(); } }
+          finally { sound.finish(); }
+          sound.contact();
+          if (own === generation) onStand?.();
+          if (own === generation) {
+            position = structuredClone(after ?? rules.makeMove(before, action));
+            lit = {};
+            syncPieces(skipped || !motionOn(), motionOn() && !reduced);
+            syncEffects();
+          }
+        }
+        const durationMs = performance.now() - start;
+        if (!page.hidden && !contextLost) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([frame(), new Promise<void>(r => { timer = setTimeout(r, 100); })]);
+          clearTimeout(timer);
+        }
+        return { durationMs, blockedMs: performance.now() - start, skipped: skipped || own !== generation };
+      } finally { if (own === generation) { busy = false; applySelection(true); } }
+    },
+    showEffect(kind, square, turns = 1) {
+      if (!position?.board[square] || !Number.isInteger(turns) || turns < 1) throw new Error('A mark needs a piece and a positive turn count.');
+      effects.set(square, { kind, turns }); syncEffects(); foley.state(kind === 'frozen' ? 'freeze' : 'ward');
+      const by = kind === 'frozen' ? colorOf(position.board[square]) ^ 1 : colorOf(position.board[square]);
+      return rules.markKind((by ^ 1) as Color, by as Color, kind === 'protected') !== '';
+    },
+    clearEffect(square) { if (square == null) effects.clear(); else effects.delete(square); syncEffects(false); },
+    setMotion(speed, reducedMotion = null) {
+      pace = speed;
+      reduced = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (pace === 'off') stopCues();
+      syncMotion();
+      syncFoley();
+    },
+    skip() { finish(); },
+    pause() { /* the paper board draws on demand: there is no running clock to hold */ },
+    resume() { scene.requestRender(); },
+    setSymbols(next) {
+      symbols = next;
+      syncFoley();
+      syncMotion();
+      if (next) stopCues();
+      if (!next || !position) { if (position) syncPieces(true); return; }
+      const codes = [...new Set([...position.board].filter(Boolean))];
+      void Promise.all(codes.map(async code => {
+        const url = `symbol:${code}`;
+        if (cache.has(url)) return;
+        const img = next(code);
+        try { if (!img.complete || !img.naturalWidth) await img.decode(); cache.add(url, img); } catch { /* the character card stays */ }
+      })).then(() => { if (!disposed && symbols === next) syncPieces(true); });
+    },
+    highlight(h) { lit = h ?? {}; drawMarks(); },
+    mark(m) { if (options.plainMarks) { plain = m; drawMarks(); } },
+    select(square, targets = [], captures = []) {
+      const isNew = square != null && square !== selection[0];
+      const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
+      const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
+      if (isNew && cards.has(square!)) foley.select();
+      if (square != null && cards.get(square)?.piece.rising && (intro || introArmed)) cards.get(square)!.piece.standNow();
+      selection = [square, targets, captures]; applySelection();
+      if (immovableTap) shudderPiece(square!);
+    },
+    arrive(delays, ms = 900) {
+      if (!delays.size) { scene.setReducedMotion(true); void scene.arrive(null, 1); scene.setReducedMotion(reduced); return; }
+      const seconds = new Map([...delays].map(([sq, d]) => [sq, d / 1000]));
+      void scene.arrive(seconds, ms);
+    },
+    dispose() {
+      if (disposed) return;
+      setHover(null);
+      endIntro();
+      disposed = true; generation++; busy = false;
+      stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer);
+      page.removeEventListener('visibilitychange', hideMovement);
+      offStates(); offVfx(); offSound(); foley.dispose();
+      picker.dispose(); marks.dispose(); states.dispose(); vfx.dispose();
+      for (const p of dying) p.dispose();
+      dying.clear(); cards.clear();
+      // a newer board that shares the cache keeps its GPU frames; else free them before the context goes
+      if (cache.renderer === scene.renderer) cache.releaseGpu();
+      scene.dispose(); runtime.dispose();
+      delete element.dataset.engine;
+      element.replaceChildren();
+      if ((globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard === debug) delete (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard;
+    },
+    flip(black) {
+      if (black === scene.flipped) return;
+      setHover(null);
+      if (intro) endIntro();
+      const smooth = scene.stats.draws > 0 && !reduced && pace !== 'off';   // the first flip, before any frame, is instant
+      scene.flip(black, smooth);
+      if (smooth) foley.flip();
+      where = new WeakMap();
+      syncEffects(false);
+      drawMarks();
+    },
+  };
+  // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
+  const debug = {
+    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board, cache, picker,
+    /** The start-of-game pop-up: its option, whether it runs, and a restart from flat (the capture tools). */
+    intro: {
+      get option() { return introOption; },
+      running: () => !!intro || [...cards.values()].some(c => c.piece.rising),
+      restart(option: IntroOption = introOption) { introOption = option; for (const card of cards.values()) card.piece.holdFlat(true); return startIntro(option); },
+      end: () => endIntro(),
+    },
+    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
+    screenOf(square: number, up = 0) {
+      const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);
+      const r = scene.canvas.getBoundingClientRect();
+      return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    },
+  };
+  (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard = debug;
+  return board;
+}

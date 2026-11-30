@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { CHECK_SITE_ENV, env, launch, shot } from './lib/checks.mjs';
-import { newGame, setupTable } from './lib/daylight-home-check.mjs';
+import { newGame, openFriendSetup, setupTable } from './lib/daylight-home-check.mjs';
 
 const url = new URL('/next.html', env('PLAYABLE_URL'));
 const fake = CHECK_SITE_ENV.VITE_SUPABASE_URL;
@@ -12,7 +12,7 @@ const signIn = where => button(where, 'Sign in');
 const sheet = page => page.locator('dialog.account-sign-in[open]');
 const menu = page => page.locator('dialog.game-menu-dialog[open]');
 const openSettings = page => home(page).locator('.home-settings-btn').click();
-const settingsOrder = ['pieces', 'coords', 'sound', 'vibration', 'motion'];
+const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
 const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3', moves: [], white: 'human', black: 'ai', skill: 'club', pace: 'normal', sound: false, rules: { kings: [null, null], hands: [[], []] } });
@@ -140,7 +140,7 @@ for (const channel of ['webkit', 'chromium']) {
         assert(bar && brand && art && actions);
         if (width / height >= 1.25) assert(art.x + art.width <= bar.x && art.x + art.width <= actions.x);
         else assert(bar.y + bar.height <= brand.y && art.y + art.height <= actions.y);
-        for (const selector of ['.home-hero-new', '.home-summary', '.home-friend-btn']) {
+        for (const selector of ['.home-hero-new', '.home-summary']) {
           const action = await bounds(selector);
           assert(action && action.height >= 44 && action.y + action.height <= height, `${selector} fits ${width}×${height}`);
         }
@@ -150,7 +150,7 @@ for (const channel of ['webkit', 'chromium']) {
 
     await run('Home setup, Guide, and settings each have one owner', async page => {
       await page.goto(url.href);
-      await button(home(page), 'Play a friend').click();
+      await openFriendSetup(page);
       const setup = setupTable(page);
       await oneDialog(page, setup);
       assert.equal(await setup.getByRole('radio', { name: 'Friend' }).getAttribute('aria-checked'), 'true');
@@ -158,7 +158,7 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Computer' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await noDialog(page);
       await home(page).locator('.home-guide-btn').click();
@@ -173,6 +173,7 @@ for (const channel of ['webkit', 'chromium']) {
       await openSettings(page);
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
+      assert.equal(await settings(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
       assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support']);
       await capture(page, 'account-settings');
       if (phone) await page.keyboard.press('Escape'); else await page.mouse.click(2, 2);
@@ -214,7 +215,7 @@ for (const channel of ['webkit', 'chromium']) {
         localStorage.setItem('kingdown.hand', 'ribbon');
       }, soloSave);
       await page.goto(url.href);
-      await button(home(page), 'Continue').click();
+      await home(page).locator('.home-resume').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-board-host').evaluate(board => { window.testBoard = board; });
       assert.equal(await page.locator('.play-game').getAttribute('data-hand'), 'hand');
@@ -235,6 +236,7 @@ for (const channel of ['webkit', 'chromium']) {
       const openMenu = async () => { await menuButton.click(); await oneDialog(page, menu(page)); };
       await openMenu();
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
+      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
       await capture(page, 'game-menu');
       await button(menu(page), 'Guide').click();
       const guide = page.locator('dialog.guide-dialog[open]');
@@ -288,7 +290,7 @@ for (const channel of ['webkit', 'chromium']) {
       await page.evaluate(save => localStorage.setItem('kingdown.save', save), previous);
       await button(page.locator('.play-result'), 'New game').click();
       await oneDialog(page, setup);
-      const level = setup.getByRole('radiogroup', { name: 'Computer level' });
+      const level = setup.getByRole('radiogroup', { name: 'Bot level' });
       await level.getByRole('radio', { checked: true }).press('End');
       await button(setup, 'Start game').click();
       await page.waitForFunction(() => {
@@ -300,13 +302,16 @@ for (const channel of ['webkit', 'chromium']) {
     }, { reducedMotion: 'reduce' });
 
     // A game end closes Menu and the Resign confirm, whose actions are stale (polish item 8).
-    for (const open of ['Menu', 'Resign']) await run(`the computer's checkmate closes ${open}`, async page => {
+    for (const open of ['Menu', 'Resign']) await run(`the bot's checkmate closes ${open}`, async page => {
+      // At normal pace a selected piece loads its painted frames (about 30 textures). With software WebGL (the CI
+      // runner has no GPU) those frames take seconds, and a click waits for them: 7 s is too short there.
+      page.setDefaultTimeout(20_000);
       await page.addInitScript(save => localStorage.setItem('kingdown.save', save), mateSave);
       // The computer cannot reply before its search code loads: hold that file until the dialog is open.
       let release, asked = 0; const held = new Promise(resolve => { release = resolve; });
       await page.route(/\/assets\/worker-[^/]*\.js$/, async route => { asked++; await held; await route.continue(); });
       await page.goto(url.href);
-      await button(home(page), 'Continue').click();
+      await home(page).locator('.home-resume').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-square[data-square="8"]').click();
       await page.locator('.play-square[data-square="16"]').click();
@@ -317,12 +322,12 @@ for (const channel of ['webkit', 'chromium']) {
         await button(menu(page), 'Resign').click();
         await oneDialog(page, page.getByRole('dialog', { name: 'Resign this game?' }));
       }
-      assert.equal(await page.locator('.play-result').count(), 0, `${open} opens before the computer replies`);
+      assert.equal(await page.locator('.play-result').count(), 0, `${open} opens before the bot replies`);
       assert.ok(asked, 'the check holds the search code');
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('The computer wins').waitFor();
+      await page.locator('.play-result').getByText('The bot wins').waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
     });
 
@@ -373,7 +378,7 @@ for (const channel of ['webkit', 'chromium']) {
 
       await run(`friend provider return ${providerReturn}`, async page => {
         await page.goto(url.href);
-        await button(home(page), 'Play a friend').click();
+        await openFriendSetup(page);
         const setup = setupTable(page);
         await button(setup, 'Invite by name').click();
         await button(setup, 'Continue with GitHub').click();
@@ -394,7 +399,7 @@ for (const channel of ['webkit', 'chromium']) {
         Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.proofCopy = text; } } });
       });
       await page.goto(url.href);
-      await button(home(page), 'Play a friend').click();
+      await openFriendSetup(page);
       const setup = setupTable(page);
       await button(setup, 'Send invite link').click();
       await button(setup, 'Continue with GitHub').click();

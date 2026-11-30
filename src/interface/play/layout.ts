@@ -12,7 +12,10 @@ export interface GameLayout {
   readerY: number; handY: number; actionY: number;
 }
 
-export function gameLayout(W: number, H: number, _setup: Setup): GameLayout {
+/** The page gutter round a phone board (W <= 500) in the papercraft slim-lip build (BoardFit.ts 2); build 1 keeps 16 / 8. */
+const PHONE_EDGE = 4;
+
+export function gameLayout(W: number, H: number, _setup: Setup, fit = 1): GameLayout {
   if (W < H * 1.25) {
     const compact = H < 760, form = compact ? 'compact' : 'tall';
     const scale = compact ? 1 : Math.min(1.2, Math.max(1, Math.min(W / 390, H / 844)));
@@ -22,7 +25,7 @@ export function gameLayout(W: number, H: number, _setup: Setup): GameLayout {
     const toBoard = compact ? 17 : 20, toReader = compact ? 6 : 12;
     const toHand = compact ? 3 : 18, toActions = compact ? 8 : 14;
     const fixed = top + opp + toBoard + toReader + reader + toHand + own + toActions + fin + bottom;
-    const edge = compact && W <= 375 ? 8 : 16;
+    const edge = W <= 500 && fit === 2 ? PHONE_EDGE : compact && W <= 375 ? 8 : 16;
     const board = Math.max(8, Math.min(W - edge, 640, H - fixed));
     const spare = Math.max(0, H - fixed - board);
     const railTop = top + Math.round(spare / 2), boardY = railTop + opp + toBoard;

@@ -30,7 +30,7 @@ function played(fen: string, from: string, to: string) {
 const mate = () => played('7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', 'a3', 'a8');
 const ends: [string, () => ReturnType<typeof save>, object][] = [
   ['a checkmate that the player gives', () => save(mate()), { player: 0, resigned: null, status: 'checkmate', turn: 1 }],
-  ['a checkmate that the computer gives', () => save(mate(), { player: 1 }), { player: 1, resigned: null, status: 'checkmate', turn: 1 }],
+  ['a checkmate that the bot gives', () => save(mate(), { player: 1 }), { player: 1, resigned: null, status: 'checkmate', turn: 1 }],
   ['a draw', () => save(played('7k/8/8/8/8/8/1q6/K7 w - - 0 1', 'a1', 'b2')), { player: 0, resigned: null, status: 'drawMaterial', turn: 1 }],
   ['a resignation', () => save(played('7k/7p/8/8/8/8/P7/K7 w - - 0 1', 'a2', 'a3'), { resigned: 0 }), { player: 0, resigned: 0, status: 'playing', turn: 1 }],
 ];

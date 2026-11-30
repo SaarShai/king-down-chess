@@ -3,6 +3,11 @@ import { minTarget, noSidewaysScroll, trapErrors, assertNoErrors } from './check
 
 export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-summary, .home-side-new)');
 export const setupTable = page => page.locator('dialog.new-game-panel[open]');
+/** Home has one New game control (owner, 2026-11-29): a friend game starts there, with Friend in the Opponent switch. */
+export async function openFriendSetup(page) {
+  await newGame(page).click();
+  await setupTable(page).getByRole('radio', { name: 'Friend', exact: true }).click();
+}
 
 export async function checkDaylightSetup(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -30,7 +35,7 @@ export async function checkDaylightSetup(browser, origin) {
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await setup.locator('input[type="checkbox"]').count(), 0);
-    const level = setup.getByRole('radiogroup', { name: 'Computer level' });
+    const level = setup.getByRole('radiogroup', { name: 'Bot level' });
     await level.getByRole('radio', { checked: true }).press('End');
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
@@ -91,7 +96,7 @@ export async function checkDaylightSave(browser, origin) {
     await page.addInitScript(save => { localStorage.setItem('kingdown.solo-launch-seen', '1'); if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save); }, save);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.goto(origin + '/next.html');
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    await page.locator('.home-resume').waitFor();
     await newGame(page).click();
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).click();
@@ -103,12 +108,13 @@ export async function checkDaylightSave(browser, origin) {
     await page.goBack();
     await setup.locator('.setup-overlay').waitFor({ state: 'hidden' });
     await page.goBack();
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    await page.locator('.home-resume').waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), save);
     await newGame(page).click();
     await setup.getByRole('button', { name: 'Start game', exact: true }).click();
     await setup.getByRole('button', { name: 'Start a new game', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.play-game') && JSON.parse(localStorage.getItem('kingdown.save'))?.moves.length === 0);
-    assert.equal(await page.locator('.home-topbar').isVisible(), false);
+    // Home stays until the new board can draw (main.ts: progressive art), which is slow on a runner without a GPU.
+    await page.locator('.home-topbar').waitFor({ state: 'hidden', timeout: 20000 });
   } finally { await page.close(); }
 }

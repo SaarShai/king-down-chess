@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { aboutLinks, gameMenu, settingsSheet, SETTING_ORDER, supportsVibration } from './menus';
-import { customSetupEnabled } from './new-game';
+import { boardOverride, customSetupEnabled, papercraftBoardEnabled } from './new-game';
 import { homeText, summaryLine } from './home';
 import { guideCounts, guideEntries, kingBlocks, neighbours, pieceGroups } from './guide';
 import { KINGS } from '../../rules/engine';
@@ -10,12 +10,14 @@ import { KINGS } from '../../rules/engine';
 vi.mock('../../platform', async importOriginal => ({ ...await importOriginal<typeof import('../../platform')>(), apiOrigin: 'https://kingdown.test' }));
 const source = (name: string) => readFileSync(`src/interface/${name}`, 'utf8');
 
-it('uses the same five settings in Account & settings and the game Menu', () => {
-  expect(SETTING_ORDER).toEqual(['pieces', 'coords', 'sound', 'vibration', 'motion']);
+it('uses the same settings in Account & settings and the game Menu; Board style shows on Home only', () => {
+  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'vibration', 'motion']);
   expect(settingsSheet).toBeTypeOf('function');
   expect(gameMenu).toBeTypeOf('function');
   const menus = source('play/menus.ts');
-  expect(menus.match(/append\(\.\.\.controls\(s\)\)/g)).toHaveLength(2);
+  expect(menus.match(/append\(\.\.\.controls\(s\)\)/g)).toHaveLength(1);
+  expect(menus).toContain('rows.append(...controls(s, true))');
+  expect(menus).toContain("(name === 'board' && inGame)");
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
   expect(menus).not.toContain('handView');
@@ -35,8 +37,9 @@ it('owner playtest: true level lines and "Your side"', () => {
   });
   expect(Object.values(homeText.levels).join(' ')).not.toMatch(/mistakes often/);
   expect(homeText.side).toBe('Your side');
-  expect(source('play/home.ts')).toContain('button(text.friend');
-  expect(source('play/home.ts')).toContain('secondary.append(newGame, friendBtn)');
+  // Owner, 2026-11-29: one New game button; the New Game sheet switches between Bot and Friend.
+  expect(source('play/home.ts')).not.toContain('home-friend-btn');
+  expect(source('play/home.ts')).toContain('secondary.append(newGame)');
   expect(summaryLine({ level: 'clever', setup: 'both', sideChoice: 'random' })).toBe('Focused · With powers and cards · Light');
 });
 it('launch decision 29: the Guide lists come from the content', () => {
@@ -84,7 +87,7 @@ it('keeps iOS safe areas and has no persistent shell bar', () => {
   expect(shell + source('play/menus.css')).not.toContain('--daylight-bar');
   expect(shell + source('play/shell.ts')).not.toContain('shell-nav');
 });
-it('staging 2026-11-22: an online game names the opponent, not the computer, in the square descriptions', () => {
+it('staging 2026-11-22: an online game names the opponent, not the bot, in the square descriptions', () => {
   expect(source('play/main.ts')).toContain("cell.setAttribute('aria-description', gameWords(descriptions.join(' ')))");
 });
 
@@ -106,10 +109,44 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(customSetupEnabled('?custom=0')).toBe(false);
   expect(customSetupEnabled('?custom=1')).toBe(true);
   expect(customSetupEnabled('?foo=bar&custom=1')).toBe(true);
+  // Option A: Papercraft is the default; ?board=painted / ?board=classic and the Classic style turn it off; no WebGL2 draws Classic.
+  expect(papercraftBoardEnabled('')).toBe(true);
+  expect(papercraftBoardEnabled('', 'paper', true)).toBe(true);
+  expect(papercraftBoardEnabled('', 'classic', true)).toBe(false);
+  expect(papercraftBoardEnabled('', 'paper', false)).toBe(false);
+  expect(papercraftBoardEnabled('?board=painted')).toBe(false);
+  expect(papercraftBoardEnabled('?board=classic', 'paper', true)).toBe(false);
+  expect(papercraftBoardEnabled('?custom=1&board=paper')).toBe(true);
+  expect(papercraftBoardEnabled('?board=paper', 'classic', true)).toBe(true);
+  expect(boardOverride('')).toBe(null);
+  expect(boardOverride('?board=painted')).toBe('classic');
+  expect(boardOverride('?board=paper')).toBe('paper');
   expect(supportsVibration()).toBe(false);
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('const custom = customSetupEnabled();');
   expect(setup).toContain('const staticSeat = friend || (!own && !custom);');
   const menus = source('play/menus.ts');
-  expect(menus).toContain("if (name === 'vibration' && !supportsVibration()) row.hidden = true;");
+  expect(menus).toContain("if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;");
+});
+
+it('sets data-skin=paper before first paint in next.html and wires graceful WebGL2 fallback in board-api', () => {
+  const html = readFileSync('next.html', 'utf8');
+  expect(html).toContain("root.setAttribute('data-skin', 'paper')");
+  expect(html).toContain("html[data-skin='paper'] { background: #f2e9d6; }");
+  expect(html).toContain("localStorage.getItem('kingdown.board-style')");
+  expect(html).toContain("typeof WebGL2RenderingContext === 'function'");
+  expect(html).toContain("board !== 'painted' && board !== 'classic'");
+  const boardApi = source('board-api.ts');
+  expect(boardApi).toContain('onEngineFallback?: (error: unknown) => void');
+  expect(boardApi).toContain('delete element.dataset.engine; try { options.onEngineFallback?.(error); }');
+});
+
+it('wires /?try=<piece> spotlight launch and 1-tap Share result card in main.ts', () => {
+  const main = source('play/main.ts');
+  expect(main).toContain('const tried = tryDraftFromSearch(location.search, { level, options });');
+  expect(main).toContain("url.searchParams.delete('try');");
+  expect(main).toContain("const share = button('Share result',");
+  expect(main).toContain('const picture = summary ? resultShareBlob(summary) : null;');
+  expect(main).toContain('card: picture,');
+  expect(main).toContain("done === 'shared' ? 'Shared' : 'Copied'");
 });

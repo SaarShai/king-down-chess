@@ -66,7 +66,7 @@ it.each([false, true])('keeps an unknown first chat projection still (new widget
     expect(await deal()).toEqual({ count: 8, running: 0 });
   } finally { if (game_id) await page.request.post(new URL('/fixture-delete-match', harness.url).href, { data: { game_id } }); await page.close(); }
 });
-it('names the current game on Resume after Play now and after the computer reply', async () => {
+it('names the current game on Resume after Play now and after the bot reply', async () => {
   const page = await open(), frame = page.frameLocator('iframe'); let game_id: string | undefined;
   try {
     await frame.locator('#home-play').click();
@@ -74,7 +74,7 @@ it('names the current game on Resume after Play now and after the computer reply
     game_id = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'inline' }));
     await frame.locator('#home-card').waitFor({ state: 'visible' });
-    expect(await frame.locator('#home-play').textContent()).toBe('Resume Computer · Your move');
+    expect(await frame.locator('#home-play').textContent()).toBe('Resume Bot · Your move');
     await frame.locator('#home-play').click();
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_computer'; });
     await frame.locator('html').evaluate(async () => {
@@ -92,7 +92,7 @@ it('names the current game on Resume after Play now and after the computer reply
     expect(afterReply.slice(afterReply.lastIndexOf('kingdown_move') + 1)).not.toContain('kingdown_games');
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'inline' }));
     await frame.locator('#home-card').waitFor({ state: 'visible' });
-    expect(await frame.locator('#home-play').textContent()).toBe('Resume Computer · Your move');
+    expect(await frame.locator('#home-play').textContent()).toBe('Resume Bot · Your move');
   } finally { await page.evaluate(() => (window as any).releaseHeld?.()); if (game_id) await page.request.post(new URL('/fixture-delete-match', harness.url).href, { data: { game_id } }); await page.close(); }
 });
 it('keeps the home action after the player leaves an ended game for the hall', async () => {
@@ -108,7 +108,7 @@ it('keeps the home action after the player leaves an ended game for the hall', a
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'inline' }));
     await frame.locator('#home-card').waitFor({ state: 'visible' });
     const label = await frame.locator('#home-play').textContent();
-    expect(label).toContain('Computer');
+    expect(label).toContain('Bot');
     await remount(page);
     expect(await frame.locator('#home-play').textContent()).toBe(label);
     await frame.locator('#home-play').click();

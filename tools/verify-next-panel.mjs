@@ -59,14 +59,14 @@ async function run(name, size, task) {
 try {
   for (const size of sizes) await run('panel-options', size, async page => {
     await open(page);
-    assert.equal(await page.getByRole('radio', { name: 'Computer', exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole('radio', { name: 'Bot', exact: true }).isChecked(), true);
     assert.equal(await toggle(page, 'With powers').isChecked(), false); assert.equal(await toggle(page, 'With cards').isChecked(), false);
     assert.equal(await section(page, 'powers').isDisabled(), true);
     assert.equal(await page.locator('.play-home .home-person').count(), 0);
     assert.equal(await page.locator('.panel-body > .panel-army-block').count(), 0);
     await shot(page, 'computer-closed');
     assert.equal(await page.locator('.level-control:not(.side-control) .level-labels button').evaluateAll(nodes => nodes.every(n => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true);
-    const range = page.getByRole('slider', { name: 'Computer level' }); await range.focus();
+    const range = page.getByRole('slider', { name: 'Bot level' }); await range.focus();
     await range.press('End'); assert.equal(await range.getAttribute('aria-valuetext'), 'Fierce');
     await range.press('ArrowLeft'); assert.equal(await range.getAttribute('aria-valuetext'), 'Focused');
     await range.press('Home'); assert.equal(await range.getAttribute('aria-valuetext'), 'Friendly');

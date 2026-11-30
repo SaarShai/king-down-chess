@@ -1,0 +1,127 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ART, SLICE, runSlice, splitLogo, swordOffset } from './home-logo';
+
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+
+describe('the sword-slice entrance', () => {
+  it('draws each frame to the end, then asks for no more frames', () => {
+    const queue: ((now: number) => void)[] = [], draws: number[] = [], done = vi.fn();
+    runSlice(t => draws.push(t), done, { request: step => queue.push(step), cancel: () => {} });
+    for (let now = 1000; queue.length; now += 1000 / 60) queue.shift()!(now);
+    expect(draws[0]).toBe(0);
+    expect(draws.at(-1)).toBe(SLICE.end);
+    expect(draws.length).toBeGreaterThan(100);
+    expect(draws.every((t, i) => !i || t > draws[i - 1])).toBe(true);
+    expect(done).toHaveBeenCalledOnce();
+    expect(queue).toHaveLength(0); // 0 frames at rest
+  });
+
+  it('stops at once and cancels the next frame', () => {
+    const queue: ((now: number) => void)[] = [], cancel = vi.fn(), done = vi.fn();
+    const stop = runSlice(() => {}, done, { request: step => queue.push(step), cancel });
+    queue.shift()!(0);
+    stop(); stop();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('hangs the sword above the crown, draws it back, and plunges it home on the impact', () => {
+    const tip = (t: number) => ART.tip[1] + swordOffset(t);
+    expect(tip(SLICE.glide[1])).toBeLessThan(219); // the tip of the crown's centre spike
+    expect(swordOffset(SLICE.drop)).toBeLessThan(swordOffset(SLICE.glide[1]));
+    for (let t = SLICE.drop; t < SLICE.impact; t += .01) expect(swordOffset(t + .01)).toBeGreaterThanOrEqual(swordOffset(t));
+    expect(swordOffset(SLICE.impact)).toBe(0);
+    expect(SLICE.end).toBeLessThan(2);
+  });
+});
+
+describe('the logo split', () => {
+  // A plain logo: a steel blade down the middle, a gold helmet across it, and blood on the blade under the helmet.
+  const logo = () => {
+    const o = new Uint8ClampedArray(ART.w * ART.h * 4), set = (x: number, y: number, rgb: number[]) => o.set([...rgb, 255], (y * ART.w + x) * 4);
+    for (let y = 0; y < ART.h; y++) for (let x = 140; x <= 180; x++) set(x, y, [150, 155, 165]);
+    for (let y = ART.entry - 10; y < ART.gap[2]; y++) for (let x = 20; x < 300; x++) if (y < ART.plate || x < 136 || x > 181) set(x, y, [200, 160, 60]);
+    set(160, 700, [190, 20, 20]);
+    return o;
+  };
+  const alpha = (p: Uint8ClampedArray, x: number, y: number) => p[(y * ART.w + x) * 4 + 3];
+
+  it('gives the helmet no sword and the sword no helmet or blood', () => {
+    const { helmet, sword, front } = splitLogo(logo());
+    expect(alpha(helmet, 160, 100)).toBe(0);          // the hilt is the sword's
+    expect(alpha(sword, 160, 100)).toBe(255);
+    expect(alpha(sword, 160, 400)).toBe(255);         // the blade goes on through the helmet
+    expect(alpha(front, 160, 400)).toBe(255);         // and the helmet hides it there
+    expect(alpha(front, 160, ART.plate)).toBe(0);     // under the plate the blade is in front
+    expect(alpha(helmet, 160, ART.gap[2] + 5)).toBe(0); // the helmet has no blade below its rim
+    const i = (700 * ART.w + 160) * 4;
+    expect([...sword.slice(i, i + 3)]).toEqual([150, 155, 165]); // the falling blade is clean
+  });
+});
+
+describe('the Home title', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  const node = (tag: string) => ({ tag, className: '', textContent: '', style: {} as Record<string, string>, children: [] as unknown[], append(...nodes: unknown[]) { this.children.push(...nodes); } });
+
+  it('is a level-one heading named King Down, with the logo as its picture', async () => {
+    vi.stubGlobal('document', { createElement: node, hidden: false });
+    const { homeLogo } = await import('./home-logo');
+    const { element } = homeLogo('King Down') as unknown as { element: ReturnType<typeof node> & { tabIndex: number } };
+    const [label, art] = element.children as (ReturnType<typeof node> & { alt: string; src: string })[];
+    expect([element.tag, element.tabIndex, label.className, label.textContent]).toEqual(['h1', -1, 'kd-sr', 'King Down']);
+    expect([art.className, art.alt, art.src]).toEqual(['home-logo-art', '', '/interface/king-down-logo.webp']);
+  });
+
+  it('shows the settled logo at once with reduced motion: no canvas, no frames', async () => {
+    const raf = vi.fn();
+    vi.stubGlobal('document', { createElement: node, hidden: false });
+    vi.stubGlobal('requestAnimationFrame', raf);
+    const { setFxMotion } = await import('./fx');
+    setFxMotion('normal', true);
+    const { homeLogo } = await import('./home-logo');
+    const logo = homeLogo('King Down') as unknown as { element: ReturnType<typeof node>; play(): void };
+    logo.play();
+    await Promise.resolve();
+    expect(logo.element.children).toHaveLength(2);
+    expect((logo.element.children[1] as ReturnType<typeof node>).style.visibility).toBeUndefined();
+    expect(raf).not.toHaveBeenCalled();
+    setFxMotion('normal', false);
+  });
+
+  it('home.ts names the title through the logo, not the crown coin', () => {
+    const home = read('./home.ts');
+    expect(home).toContain('homeLogo(text.title)');
+    expect(home).toContain('homeReveal(artwork, () => fitHome(home), logo.play)');
+    expect(home).not.toContain('daylightCrown');
+  });
+});
+
+describe('the frameless Home hero', () => {
+  const menus = read('./menus.css'), paper = read('./paper-skin-screens.css');
+  const home = paper.slice(paper.indexOf('2. Home / Title'), paper.indexOf('Saved game folio'));
+
+  it('has no card, plate or border round the painting or the logo in either skin', () => {
+    expect(home).not.toMatch(/\.home-hero[^{]*\{/);
+    expect(home).not.toMatch(/\.home-art\s*\{/);
+    expect(home).not.toMatch(/\.home-brand/);
+    expect(menus).not.toMatch(/:is\(\.home-brand, \.home-start\)/);
+    expect(menus).toMatch(/\.home-hero \{[^}]*overflow: visible/);
+    expect(menus).toMatch(/\.home-art \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - 52px\), transparent\)/);
+  });
+
+  it('sizes the logo for each layout and keeps the film rule that hides it', () => {
+    expect(menus).toContain('--logo-h: clamp(174px, 24.2dvh, 210px)');
+    expect(menus).toContain(".play-home[data-state='saved'] .home-brand { --logo-h: clamp(136px, 18.8dvh, 162px); }");
+    expect(menus).toContain('--logo-h: clamp(196px, 22dvh, 254px)');
+    expect(menus).toContain('--logo-h: clamp(295px, 44dvh, 395px)');
+    expect(menus).toContain(':has(video[data-ready]) + .home-brand { opacity: 0; }');
+    expect(menus).toContain(".home-art.home-art-settled + .home-brand[data-logo='slice'] { transition: none; }");
+  });
+
+  it('has no light glow round the logo: only a small dark shadow', () => {
+    expect(menus).not.toMatch(/\.home-logo::(before|after)/);
+    const shadows = [...menus.matchAll(/\.home-logo[^{]*\{[^}]*filter:([^;]*);/g)].map(m => m[1]);
+    expect(shadows).toEqual([' drop-shadow(0 3px 5px rgb(22 14 8 / .32))']);
+  });
+});
