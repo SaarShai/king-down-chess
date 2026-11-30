@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { GameRules } from '../../game-rules';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { parseSq, type Move, type Position } from '../../rules/engine';
@@ -53,4 +53,23 @@ it('Haste: a first move that checks the side that does not move draws its line i
   void (scope.animate as (b: Position, m: Move, a: Position) => Promise<unknown>)(before, move, after);
   expect(checks).toEqual(['draw 0']);
   expect(marks.at(-1)?.check).toBe(parseSq('e8'));
+});
+
+it('a move that gives check and passes the turn reads the legal list that the page keeps for that position', () => {
+  const before = rules.fromFen('7k/8/6K1/8/8/8/8/Q7 w - - 0 1');
+  const move = rules.legalMoves(before).find(m => m.from === parseSq('a1') && m.to === parseSq('a8'))!, after = rules.makeMove(before, move);
+  const built = vi.spyOn(GameRules.prototype, 'legalMoves');
+  const run = (game: object, staged?: object) => {
+    const { scope, checks } = screen(before);
+    Object.assign(scope, { game }); Object.assign(scope.draft as object, staged);
+    built.mockClear();
+    void (scope.animate as (b: Position, m: Move, a: Position) => Promise<unknown>)(before, move, after);
+    return { lists: built.mock.calls.length, checks };
+  };
+  // Checkmate: the list is empty, so the check draws in with no cue. A list from the page with one move gives the cue: the page's list is the one that is read.
+  const other = run({ pos: before, context: rules });
+  expect(other.checks).toEqual(['draw 1']);
+  expect(run({ pos: after, context: rules, legal: [move] })).toEqual({ lists: other.lists - 1, checks: ['cue 1'] });
+  expect(run({ pos: before, context: rules }, { now: after, legal: [move] })).toEqual({ lists: other.lists - 1, checks: ['cue 1'] });
+  built.mockRestore();
 });

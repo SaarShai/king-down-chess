@@ -1195,7 +1195,9 @@ function animate(before: Position, move: Move, after: Position): Promise<unknown
   const action: NonNullable<typeof playingAction> = playingAction = { before, move }; endSeal();
   beat?.cancel(); casting?.cancel(); board.setPosition(before, game.context);
   const turned = !move.pass && before.turn !== after.turn && game.context.inCheck(after);
-  const checkCue = turned ? game.context.legalMoves(after).length > 0 ? finalCheckCue : drawCheckIn : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
+  // The list of the position that the page already keeps (the game's, or the staged turn's) is not built again.
+  const replies = () => after === game.pos ? game.legal : after === draft.now ? draft.legal : game.context.legalMoves(after);
+  const checkCue = turned ? replies().length > 0 ? finalCheckCue : drawCheckIn : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
   const done = board.play(move, after, () => { action.landed = after; checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {

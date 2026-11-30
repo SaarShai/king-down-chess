@@ -69,8 +69,9 @@ export class Game {
     this.setStatus();
   }
 
+  /** One legal list for each position: `status` reads the list that `legal` keeps. */
   private setStatus(): void {
-    const s = this.context.status(this.pos);
+    const s = this.context.status(this.pos, () => this.legal);
     this.status = s === 'playing' && this.rules.threefold && (this.seen.get(this.key()) ?? 1) >= 3 ? 'drawRepetition' : s;
   }
 

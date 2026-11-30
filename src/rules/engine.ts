@@ -2128,10 +2128,13 @@ function mayPlay(c: Color, u: number, d: number, theirLast: CardName | undefined
 
 export type Status = 'playing' | 'checkmate' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
 
-/** Pure: repetition needs move history, so only `Game.status` can report 'drawRepetition'. */
-export function status(pos: Position): Status {
+/**
+ * Pure: repetition needs move history, so only `Game.status` can report 'drawRepetition'.
+ * `legal` gives the legal list of `pos` when the caller keeps it; it is asked only when a list is necessary.
+ */
+export function status(pos: Position, legal: () => Move[] = () => legalMoves(pos)): Status {
   if (findKing(pos.board, pos.turn) < 0) return 'checkmate';
-  if (legalMoves(pos).length === 0) return inCheck(pos) ? 'checkmate' : 'stalemate';
+  if (legal().length === 0) return inCheck(pos) ? 'checkmate' : 'stalemate';
   if (RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';
   if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';
   return 'playing';

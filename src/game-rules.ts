@@ -37,7 +37,7 @@ export class GameRules {
   legalMoves(pos: engine.Position) { return this.#scoped(() => engine.legalMoves(pos)); }
   pseudoMoves(pos: engine.Position, mode: engine.GenMode = 'all') { return this.#scoped(() => engine.pseudoMoves(pos, mode)); }
   inCheck(pos: engine.Position) { return this.#scoped(() => engine.inCheck(pos)); }
-  status(pos: engine.Position) { return this.#scoped(() => engine.status(pos)); }
+  status(pos: engine.Position, legal?: () => engine.Move[]) { return this.#scoped(() => engine.status(pos, legal)); }
   makeMove(pos: engine.Position, move: engine.Move) { return this.#scoped(() => engine.makeMove(pos, move)); }
   toLan(pos: engine.Position, move: engine.Move) { return setup.toLan(pos, move); }
   genPiece(board: Uint8Array, from: number, mode: engine.GenMode, out: engine.Move[]) { return this.#scoped(() => engine.genPiece(board, from, mode, out)); }
