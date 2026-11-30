@@ -10,8 +10,9 @@ export type PuzzleCategory = 'archer' | 'beast' | 'ogre' | 'paladin' | 'guard' |
  * - `card-mate`: as `mate-in-1`, and a card or a king power is the key move.
  * - `chain-win`: a Beast captures two or more pieces in one move and wins material.
  * - `material-win`: the solution wins 3 or more points of material against every defence.
+ * - `mate-in-2`: two turns of the solver; the Bot's reply is in the solution (the teaching pack only).
  */
-export type PuzzleGoal = 'mate-in-1' | 'chain-win' | 'material-win' | 'card-mate';
+export type PuzzleGoal = 'mate-in-1' | 'chain-win' | 'material-win' | 'card-mate' | 'mate-in-2';
 
 export interface TacticPuzzle {
   /** Stable and unique: a share link and a daily index use it. */
@@ -24,11 +25,15 @@ export interface TacticPuzzle {
   prompt: string;
   /** The start position (src/rules/setup.ts `toFen`). The side to move solves. */
   fen: string;
-  /** The rules of the puzzle on top of the defaults: the kings and the hands. */
+  /** The rules of the puzzle on top of its base: the kings and the hands. */
   rules: Partial<Rules>;
+  /** The base rules: the defaults (no value), or the balanced powers of a new game (`puzzleRules` in index.ts). */
+  base?: 'balanced';
+  /** The solver's turns: 1 (no value) or 2. */
+  turns?: 1 | 2;
   /**
-   * The solution in long algebraic notation (src/rules/setup.ts `toLan`). Each puzzle of the pack is
-   * one turn, so the list holds one move.
+   * The solution in long algebraic notation (src/rules/setup.ts `toLan`): each action of the solver and,
+   * between two turns, the Bot's reply. A turn can hold two actions (a Haste move, a free mark).
    */
   solutionLans: readonly string[];
   goal: PuzzleGoal;

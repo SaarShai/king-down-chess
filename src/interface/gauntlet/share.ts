@@ -130,13 +130,13 @@ export interface GauntletCardOptions {
 }
 
 /** A small seeded random source (mulberry32), so the fibres are the same on each draw. */
-function seeded(seed: number): () => number {
+export function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
 /** Text with extra space between letters (Cinzel caps), aligned on x by `align`. Gives the width. */
-function spaced(ctx: CardContext, text: string, x: number, y: number, spacing: number, align: 'left' | 'center' | 'right' = 'left'): number {
+export function spaced(ctx: CardContext, text: string, x: number, y: number, spacing: number, align: 'left' | 'center' | 'right' = 'left'): number {
   const widths = [...text].map(ch => ctx.measureText(ch).width);
   const total = widths.reduce((a, w) => a + w, 0) + spacing * Math.max(0, widths.length - 1);
   let at = align === 'left' ? x : align === 'center' ? x - total / 2 : x - total;
@@ -158,7 +158,7 @@ function roundRect(ctx: CardContext, x: number, y: number, w: number, h: number,
 }
 
 /** The width of a pill with this label. */
-function pillWidth(ctx: CardContext, label: string, fonts: Required<GauntletCardOptions>['fonts']): number {
+export function pillWidth(ctx: CardContext, label: string, fonts: Required<GauntletCardOptions>['fonts']): number {
   ctx.save();
   ctx.font = `700 16px ${fonts.title}`;
   const w = [...label].reduce((a, ch) => a + ctx.measureText(ch).width + 2, 0) + 32;
@@ -167,7 +167,7 @@ function pillWidth(ctx: CardContext, label: string, fonts: Required<GauntletCard
 }
 
 /** A pill with a caps label, centred on cx. Gives the width. */
-function pill(ctx: CardContext, label: string, cx: number, cy: number, fonts: Required<GauntletCardOptions>['fonts'], tone: 'gilt' | 'wax' | 'kraft' = 'gilt'): number {
+export function pill(ctx: CardContext, label: string, cx: number, cy: number, fonts: Required<GauntletCardOptions>['fonts'], tone: 'gilt' | 'wax' | 'kraft' = 'gilt'): number {
   const T = CARD_TOKENS, w = pillWidth(ctx, label, fonts), h = 34;
   ctx.save();
   ctx.font = `700 16px ${fonts.title}`;
@@ -181,7 +181,7 @@ function pill(ctx: CardContext, label: string, cx: number, cy: number, fonts: Re
 }
 
 /** A small crown, drawn as one path, centred on (cx, cy). */
-function crownPath(ctx: CardContext, cx: number, cy: number, s: number): void {
+export function crownPath(ctx: CardContext, cx: number, cy: number, s: number): void {
   ctx.beginPath();
   ctx.moveTo(cx - s, cy + s * 0.55); ctx.lineTo(cx - s, cy - s * 0.35); ctx.lineTo(cx - s * 0.5, cy + s * 0.05);
   ctx.lineTo(cx, cy - s * 0.7); ctx.lineTo(cx + s * 0.5, cy + s * 0.05); ctx.lineTo(cx + s, cy - s * 0.35);
@@ -198,7 +198,7 @@ function heartPath(ctx: CardContext, cx: number, cy: number, s: number): void {
 }
 
 /** An uneven wax disc path. */
-function waxDisc(ctx: CardContext, cx: number, cy: number, r: number, rnd: () => number): void {
+export function waxDisc(ctx: CardContext, cx: number, cy: number, r: number, rnd: () => number): void {
   ctx.beginPath();
   const n = 24;
   for (let i = 0; i <= n; i++) {
@@ -282,15 +282,9 @@ function pieceDisc(ctx: CardContext, letter: string, cx: number, cy: number, r: 
   ctx.restore();
 }
 
-/**
- * Draw the Gauntlet card on a 1200×630 context. Pure drawing: the same summary and seed give the same calls.
- * The fonts must already be loaded for the title face to show; the fallbacks are serif. No glow: shadows are
- * dark and small.
- */
-export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext, opts: GauntletCardOptions = {}): void {
-  const T = CARD_TOKENS, fonts = opts.fonts ?? CARD_FONTS, rnd = seeded(opts.seed ?? 11);
-  const W = GAUNTLET_CARD_WIDTH, H = GAUNTLET_CARD_HEIGHT;
-  ctx.save();
+/** The folio sheet on its table: paper, fibres, and the double frame. Gives the sheet box and the frame margin. */
+export function drawFolioSheet(ctx: CardContext, rnd: () => number): { sx: number; sy: number; sw: number; sh: number; m: number } {
+  const T = CARD_TOKENS, W = GAUNTLET_CARD_WIDTH, H = GAUNTLET_CARD_HEIGHT;
   // The table under the folio.
   ctx.fillStyle = T.table; ctx.fillRect(0, 0, W, H);
 
@@ -325,6 +319,20 @@ export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext,
     ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 8, y); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+
+  return { sx, sy, sw, sh, m };
+}
+
+/**
+ * Draw the Gauntlet card on a 1200×630 context. Pure drawing: the same summary and seed give the same calls.
+ * The fonts must already be loaded for the title face to show; the fallbacks are serif. No glow: shadows are
+ * dark and small.
+ */
+export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext, opts: GauntletCardOptions = {}): void {
+  const T = CARD_TOKENS, fonts = opts.fonts ?? CARD_FONTS, rnd = seeded(opts.seed ?? 11);
+  const W = GAUNTLET_CARD_WIDTH;
+  ctx.save();
+  const { sx, sy, sw, sh, m } = drawFolioSheet(ctx, rnd);
 
   const left = sx + 64, right = sx + sw - 64, mid = W / 2;
   // Header: the masthead, the run name and the date or seed pill.
@@ -546,14 +554,19 @@ const defaultEnv = (): GauntletShareEnv => {
  * alone. Without the share sheet (or when it fails), download the PNG and copy the text. Never throws.
  */
 export async function shareGauntletResult(s: GauntletShareSummary, env: GauntletShareEnv = defaultEnv()): Promise<GauntletShareResult> {
-  const text = formatGauntletShareText(s), title = 'King Down';
-  let card: GauntletShareCard = { canvas: null, blob: null, text, filename: gauntletShareFilename(s) };
-  try { card = await (env.card ?? renderGauntletShareCard(s, env.render)); } catch { /* No picture: the text only. */ }
+  return sharePicture(formatGauntletShareText(s), gauntletShareFilename(s), env.card ?? (() => renderGauntletShareCard(s, env.render)), env);
+}
+
+/** Share a text and its picture (see `shareGauntletResult`): `card` gives the picture. Never throws. */
+export async function sharePicture(text: string, filename: string, card: GauntletShareCard | Promise<GauntletShareCard> | (() => Promise<GauntletShareCard>), env: Omit<GauntletShareEnv, 'card' | 'render'> = defaultEnv()): Promise<GauntletShareResult> {
+  const title = 'King Down';
+  let picture: GauntletShareCard = { canvas: null, blob: null, text, filename };
+  try { picture = await (typeof card === 'function' ? card() : card); } catch { /* No picture: the text only. */ }
   if (env.share) {
     let data: ShareData = { title, text };
     try {
-      if (card.blob && typeof File === 'function') {
-        const withFile: ShareData = { title, text, files: [new File([card.blob], card.filename, { type: 'image/png' })] };
+      if (picture.blob && typeof File === 'function') {
+        const withFile: ShareData = { title, text, files: [new File([picture.blob], picture.filename, { type: 'image/png' })] };
         if (env.canShare?.(withFile)) data = withFile;
       }
     } catch { /* No file: share the text. */ }
@@ -561,7 +574,7 @@ export async function shareGauntletResult(s: GauntletShareSummary, env: Gauntlet
     catch (e) { if ((e as { name?: string } | null)?.name === 'AbortError') return 'cancelled'; }
   }
   let downloaded = false, copied = false;
-  if (card.blob) { try { downloaded = !!(await (env.download ?? downloadBlob)(card.blob, card.filename)); } catch { downloaded = false; } }
+  if (picture.blob) { try { downloaded = !!(await (env.download ?? downloadBlob)(picture.blob, picture.filename)); } catch { downloaded = false; } }
   try { copied = !!(await (env.copy ?? copyText)(text)); } catch { copied = false; }
   return downloaded ? 'downloaded' : copied ? 'copied' : 'failed';
 }

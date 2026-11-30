@@ -21,8 +21,8 @@ describe('the Gauntlet seams of main.ts', () => {
     expect(main).toMatch(/const keep = fromHome \|\| freshDraft \|\| gauntletActive \? undefined : board;/);
   });
   it('the link test matches the run parser', () => {
-    const link = new RegExp(/\/(\[\?&\]\(\?:daily\|gauntlet\|gauntletTest\)=[^/]+)\/\.test\(location\.search\)/.exec(main)![1]);
-    for (const search of ['?daily=1', '?daily=2026-11-29&gauntletTest=1', '?gauntlet=seed:abc', '?x=1&gauntlet=1', '?gauntletTest=1']) expect(link.test(search), search).toBe(true);
+    const link = new RegExp(/\/(\[\?&\]\(\?:daily\|gauntlet\|gauntletTest\|puzzles\)=[^/]+)\/\.test\(location\.search\)/.exec(main)![1]);
+    for (const search of ['?daily=1', '?puzzles=1', '?daily=2026-11-29&gauntletTest=1', '?gauntlet=seed:abc', '?x=1&gauntlet=1', '?gauntletTest=1']) expect(link.test(search), search).toBe(true);
     for (const search of ['', '?daily=', '?daily=0', '?gauntlet=0&x=1', '?try=archer', '?dailyx=1']) expect(link.test(search), search).toBe(false);
   });
 });
