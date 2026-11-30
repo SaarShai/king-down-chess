@@ -60,7 +60,7 @@ Install the audience hook and runtime-role blocks 1–2 once, through the privat
 ## Online games: 0005 to 0014
 
 Apply only missing files in order, after 0001–0004, through the approved privileged SQL Editor path.
-`npm run plugin:db:migrate` applies 0002–0026. Use it only for a disposable test database. Do not run its
+`npm run plugin:db:migrate` applies 0002–0028. Use it only for a disposable test database. Do not run its
 `tsx` entry against a live database. For the 0014 MVP, apply the third to the eleventh blocks of
 `plugin-deploy/runtime-role.sql` to the existing runtime role. The web section below adds block 12.
 The migrations are safe to run again.
@@ -128,7 +128,7 @@ in one short window:
 
 - `0014_plugin_tool_tries.sql`: one counter for each user and tool. Role block 11 grants the server access. Browser roles have no access.
 
-`npm run plugin:db:init-test` applies 0001–0026 twice to a disposable loopback database, and
+`npm run plugin:db:init-test` applies 0001–0028 twice to a disposable loopback database, and
 `src/match/service.db.test.ts`, `src/match/setup.db.test.ts`, `src/match/matchmaking.db.test.ts`,
 `src/match/results.db.test.ts`, `src/online/jobs.db.test.ts`, `src/online/accounts.db.test.ts` and
 `src/api/http.db.test.ts` check them.
@@ -141,7 +141,7 @@ in one short window:
 
 ## Web account access: 0016
 
-For a new database after 0001–0004, apply 0005–0026, then blocks 3–15 of `plugin-deploy/runtime-role.sql`.
+For a new database after 0001–0004, apply 0005–0028, then blocks 3–17 of `plugin-deploy/runtime-role.sql`.
 An existing database needs only the missing files and blocks, under the authority below.
 
 Apply only missing migrations in order through `0016_web_account_access.sql`, then block 12 of
@@ -262,3 +262,28 @@ The file checks for invalid indexes before it attaches constraints. Do not skip 
   2. Set `RESEND_API_KEY` and `KINGDOWN_MAIL_FROM` in project `kingdown` (Production) before the deploy that carries this change. Use `tools/deploy.sh --configure <private-env-file>` from a checkout with this change, or the Vercel dashboard (Sensitive).
   3. Deploy after you set them: a deployment keeps the values that it was made with, so a value set later reaches only the next deployment. If the server is already deployed, deploy it again.
   The privacy and delete-data pages say that one email confirms a deletion, so steps 1 and 2 come before the deploy that publishes them.
+
+## Invite loop counts: 0027
+
+- `0027_funnel_counts.sql`: adds `public.funnel_counts` (one row for each UTC day, event, source and detail) and the
+  `public.funnel_budget` row (at most 20,000 count writes in one UTC hour). A row holds no account, game, seat or address.
+  The server writes counts only when `guest_access.counts_enabled` (0028) is true; a missing table means no count.
+  Browser roles have no access. Run block 16 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0027 grants the existing one).
+  Apply 0027 on staging before a deploy that depends on it.
+  Apply 0027 on production before the release that carries it.
+
+## Guest seats: 0028
+
+- `0028_guest_seats.sql`: adds the `public.guest_access` switches (`join_enabled` and `counts_enabled`, both false),
+  `public.guest_seats` (the SHA-256 of each seat key, a server-made name, the expiry 30 days after the last use and the
+  claim), the `public.guest_budget` row (at most 500 new seats in one UTC hour), `game_players.guest_id` and
+  `game_invites.used_by_guest`. A seat has an account or a guest, never both, and a game has one seat for each guest.
+  The runtime role may delete a seat row only after its expiry (a restrictive policy on the database clock).
+  Browser roles have no access. Run block 17 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0028 grants the existing one).
+  Run each `-- migrate:next` phase as a separate query, in file order: the indexes build with `CONCURRENTLY`, and the
+  checks are added `NOT VALID` and validated in a later phase. A failed concurrent build can leave an invalid index.
+  Drop only that index with `DROP INDEX CONCURRENTLY`, then repeat 0028.
+  The server reads `guest_id` so that account games still work before 0028; a missing `guest_access` table or row means the switches are off.
+  Apply 0028 on staging before a deploy that depends on it.
+  Apply 0028 on production before the release that carries it.
+  Turning on either switch needs the owner's word (spec, owner decisions 1 and 2): `update public.guest_access set join_enabled=true;`.

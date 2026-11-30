@@ -204,3 +204,31 @@ commit;
 begin;
 grant execute on function kingdown_jobs.deletion_email(uuid) to kingdown_plugin_runtime;
 commit;
+
+-- 16. Invite loop counts (0027). Daily totals only; no account, game, seat or address.
+begin;
+grant select, insert, update (count) on public.funnel_counts to kingdown_plugin_runtime;
+grant select, insert, update on public.funnel_budget to kingdown_plugin_runtime;
+drop policy if exists kingdown_plugin_runtime on public.funnel_counts;
+create policy kingdown_plugin_runtime on public.funnel_counts for all to kingdown_plugin_runtime using (true) with check (true);
+drop policy if exists kingdown_plugin_runtime on public.funnel_budget;
+create policy kingdown_plugin_runtime on public.funnel_budget for all to kingdown_plugin_runtime using (true) with check (true);
+commit;
+
+-- 17. Guest seats (0028). The runtime reads the operator's switches only. It deletes a seat row only after its expiry.
+begin;
+grant select on public.guest_access to kingdown_plugin_runtime;
+drop policy if exists kingdown_plugin_runtime on public.guest_access;
+create policy kingdown_plugin_runtime on public.guest_access for select to kingdown_plugin_runtime using (true);
+grant select, insert (token_hash, name), update (last_used_at, expires_at, claimed_by, claimed_at), delete on public.guest_seats to kingdown_plugin_runtime;
+drop policy if exists kingdown_plugin_runtime on public.guest_seats;
+create policy kingdown_plugin_runtime on public.guest_seats for all to kingdown_plugin_runtime using (true) with check (true);
+drop policy if exists kingdown_plugin_runtime_old_seats on public.guest_seats;
+create policy kingdown_plugin_runtime_old_seats on public.guest_seats as restrictive for delete to kingdown_plugin_runtime
+ using (expires_at < now());
+grant select, insert, update on public.guest_budget to kingdown_plugin_runtime;
+drop policy if exists kingdown_plugin_runtime on public.guest_budget;
+create policy kingdown_plugin_runtime on public.guest_budget for all to kingdown_plugin_runtime using (true) with check (true);
+grant update (guest_id) on public.game_players to kingdown_plugin_runtime;
+grant update (used_by_guest) on public.game_invites to kingdown_plugin_runtime;
+commit;
