@@ -77,7 +77,9 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
       browser === 'chromium' && i === 0 ? [boardFiles[1]] : [], fixture, part));
   }
   for (const check of selected.filter(check => check.ci === 'standalone')) {
-    add(check.name, check.ciBrowsers?.[0] ?? check.channel ?? 'chromium', [], [check]);
+    const browser = check.ciBrowsers?.[0] ?? check.channel ?? 'chromium';
+    if (check.ciParts) check.ciParts.forEach(part => add(`${check.name} (${part})`, browser, [], [check], part));
+    else add(check.name, browser, [], [check]);
   }
   return jobs;
 }

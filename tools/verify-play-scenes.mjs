@@ -4,6 +4,8 @@
 //   npm run check:browser play-scenes (the runner sets it for this check)
 // Check the result sheet at eight sizes and three text sizes.
 // Save pictures of faults, 320x568 at 150%, and 390x844 and 1280x800 at 100% in PLAYABLE_OUT.
+// KINGDOWN_CHECK_PART=1 checks the sizes in PART_ONE; 2 checks all other sizes and the king capture (CI runs each part
+// on its own runner). With no part, the check runs all cases. A known mark counts only in the part that checks its size.
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { KNOWN } from './play-scenes-known.mjs';
@@ -19,6 +21,11 @@ const homeRows = scene => ['home-games', 'home-results', 'home-claim'].includes(
 const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel(scene) || homeRows(scene)], [568, 320, withPanel], [736, 414, gameScreen], [900, 600, gameScreen], [844, 390, homeRows], [1280, 800]], SCALES = [100, 150];
 const ROLES = ['button', 'link', 'switch', 'radio', 'checkbox', 'tab', 'menuitem', 'option', 'slider', 'textbox', 'combobox'];
 const SENTINEL = 'kingdown-scene-sentinel';
+const PART_ONE = ['320x568', '360x640', '667x375', '736x414', '844x390'];
+const part = process.env.KINGDOWN_CHECK_PART || '';
+if (!['', '1', '2'].includes(part)) throw new Error(`KINGDOWN_CHECK_PART must be 1 or 2, not ${part}`);
+const seen = new Set();
+const inPart = size => { seen.add(size); return !part || PART_ONE.includes(size) === (part === '1'); };
 
 const base = new URL('play-scenes.html', env('PLAYABLE_URL'));
 const textSize = (context, scale) => scale !== 100 && context.addInitScript(scale => new MutationObserver((_, watch) => {
@@ -81,6 +88,7 @@ async function checkKingCapture(reducedMotion) {
 
 try {
   for (const [width, height, only] of SIZES) for (const scale of SCALES) {
+    if (!inPart(`${width}x${height}`)) continue;
     const context = await browser.newContext({
       viewport: { width, height }, colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block', hasTouch: width < 1000,
     });
@@ -173,6 +181,7 @@ try {
   // and a rematch offer keeps the height of the card.
   const sheets = ['solo-win', 'online-loss', 'online-loss-offer'];
   for (const [width, height] of [[320, 568], [360, 640], [390, 844], [568, 320], [844, 390], [1024, 768], [1280, 800], [1440, 900]]) for (const scale of [100, 150, 200]) {
+    if (!inPart(`${width}x${height}`)) continue;
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block', hasTouch: width < 1000 });
     await textSize(context, scale);
     const heights = {};
@@ -198,7 +207,7 @@ try {
     if (heights['online-loss'] !== heights['online-loss-offer']) faults.push(`online-loss-offer ${width}x${height} ${scale}%: a rematch offer changes the card height from ${heights['online-loss']} to ${heights['online-loss-offer']} px`);
     await context.close();
   }
-  for (const motion of ['no-preference', 'reduce']) {
+  for (const motion of part === '1' ? [] : ['no-preference', 'reduce']) {
     cases++;
     const label = motion === 'reduce' ? 'reduced motion' : 'normal motion';
     try {
@@ -207,10 +216,11 @@ try {
     } catch (error) { faults.push(`king capture with ${label}: ${error.message}`); }
   }
 } finally { await browser.close(); }
-for (const mark of KNOWN.keys()) if (!used.has(mark)) faults.push(`known mark matches no fault: ${mark}`);
+for (const size of PART_ONE) if (!seen.has(size)) faults.push(`PART_ONE names ${size}, a size that the check does not have`);
+for (const mark of KNOWN.keys()) if (!used.has(mark) && inPart(mark.match(/ (\d+x\d+) \d+%: /)[1])) faults.push(`known mark matches no fault: ${mark}`);
 for (const line of known) console.log(`known fault: ${line}`);
 if (faults.length) { console.error(`play scenes: ${faults.length} case(s) fail\n  ${faults.join('\n  ')}`); process.exit(1); }
-console.log(`play scenes: all ${cases} cases pass (${links.length} scenes)`);
+console.log(`play scenes${part && ` part ${part}`}: all ${cases} cases pass (${links.length} scenes)`);
 
 /** In the page: the name in a Home game row stays on one line (cut with "…"), and its title holds the full name. */
 function homeNameFaults() {
