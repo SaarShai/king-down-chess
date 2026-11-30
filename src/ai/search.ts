@@ -16,11 +16,11 @@
 import {
   A, BLACK, CardCtx, Color, G, GenMode, K, Move, P, Position, RULES, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
-  moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, tracksLast, typeOf,
+  moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, evalBoard, setDesignValue } from './eval';
-import { NET_POWERS } from './nnue/net';
+import { VALUES, evalBoardAcc, evaluatorName, setDesignValue } from './eval';
+import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
@@ -45,6 +45,9 @@ const DELTA = 120;
 // per node except the Move objects that genPiece itself creates.
 
 const board = new Uint8Array(64);
+/** The net's accumulators for `board` (`nnueEvalAcc`), kept by `write` and `undo` while a net plays. */
+const nnAcc = new Int32Array(2 * HIDDEN);
+let nnOn = false;
 let hLo = 0, hHi = 0;
 const hashOut = new Int32Array(2);
 
@@ -332,7 +335,7 @@ function livePower(c: Color): number {
 }
 
 /** The leaf score: the board's evaluation plus both sides' unspent powers, from `c`'s point of view. */
-const evaluateNode = (c: Color): number => evalBoard(board, c, livePower(WHITE), livePower(1)) + powerTerm(c) - powerTerm((c ^ 1) as Color)
+const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc) + powerTerm(c) - powerTerm((c ^ 1) as Color)
   // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
   + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
 
@@ -349,6 +352,7 @@ function write(s: number, v: number): void {
   sp++;
   if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
   if (v) { const i = zIndex(v, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
+  if (nnOn) { if (old) nnueToggle(nnAcc, old, s, -1); if (v) nnueToggle(nnAcc, v, s, 1); }
   board[s] = v;
 }
 
@@ -452,6 +456,7 @@ function undo(base: number): void {
     const s = undoSq[sp], old = undoPc[sp], cur = board[s];
     if (cur) { const i = zIndex(cur, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
     if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
+    if (nnOn) { if (cur) nnueToggle(nnAcc, cur, s, -1); if (old) nnueToggle(nnAcc, old, s, 1); }
     board[s] = old;
   }
 }
@@ -521,7 +526,7 @@ let fastLegality = true;
 export function setFastLegality(on: boolean): void { fastLegality = on; }
 
 const attacked = (c: Color): boolean => {
-  const k = board.indexOf(piece(K, c));
+  const k = squareOf(board, piece(K, c));
   return k >= 0 && isAttacked(board, k, (c ^ 1) as Color);
 };
 
@@ -531,6 +536,22 @@ const attacked = (c: Color): boolean => {
  * pending Haste allows only the hasted piece and `pass`; a mark filters what it forbids.
  */
 function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnown?: boolean): Move[] {
+  genCandidates(out, c, mode, ply);
+  const noCheck = doubleFirstMove();
+  const k = squareOf(board, piece(K, c));
+  const inChk = k < 0 || (inCheckKnown ?? attacked(c));
+  const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+  let n = 0;
+  for (let i = 0; i < out.length; i++) {
+    const m = out[i];
+    if (legalCandidate(m, c, k, inChk, lob, noCheck)) out[n++] = m;
+  }
+  out.length = n;
+  return out;
+}
+
+/** The pseudo-legal moves of `genLegal`, its mark filters applied, before the legality test. */
+function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number): void {
   out.length = 0;
   if (hasteSq >= 0) genHasteFollowUp(board, hasteSq, mode, out, rageKind);
   else {
@@ -572,32 +593,27 @@ function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnow
   // the cross-check test. A design (`RULES.design`) is always tested: its Whens read the squares next to it, so any
   // arriving or leaving piece may wake a rule that attacks the king.
   if (workClock) work += out.length;
-  const noCheck = doubleFirstMove();
-  const k = board.indexOf(piece(K, c));
-  const inChk = k < 0 || (inCheckKnown ?? attacked(c));
+}
+
+/**
+ * Is the candidate `m` legal for `c`? `k` is c's king square (-1 for none), `inChk` whether `c` is in
+ * check (or has no king), `lob` whether an enemy catapult or `overShots` archer stands on the board.
+ */
+function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boolean, noCheck: boolean): boolean {
   const lines = k * 64;
-  const lob = board.includes(piece(13 /* C */, (c ^ 1) as Color)) || (overShots() && board.includes(piece(A, (c ^ 1) as Color)));
-  let n = 0;
-  for (let i = 0; i < out.length; i++) {
-    const m = out[i];
-    let test: boolean;
-    if (noCheck || !fastLegality || inChk || RULES.design) test = true;
-    else if (isStill(m)) test = false; // no square changes
-    else if (m.drop) test = lob && (LINE[lines + m.to] === 1 || (m.drop2 !== undefined && LINE[lines + m.drop2] === 1));
-    else {
-      test = m.power === 'curse' || m.pushes !== undefined || m.from === k || m.swap === true || m.shove !== undefined || LINE[lines + m.from] === 1 || (lob && LINE[lines + m.to] === 1);
-      for (let j = 0; !test && j < m.captures.length; j++) if (LINE[lines + m.captures[j]] === 1) test = true;
-    }
-    if (test) {
-      const base = applyQuiet(m, c);
-      const ok = !attacked(c) && (!noCheck || !attacked((c ^ 1) as Color));
-      undoQuiet(base);
-      if (!ok) continue;
-    }
-    out[n++] = m;
+  let test: boolean;
+  if (noCheck || !fastLegality || inChk || RULES.design) test = true;
+  else if (isStill(m)) test = false; // no square changes
+  else if (m.drop) test = lob && (LINE[lines + m.to] === 1 || (m.drop2 !== undefined && LINE[lines + m.drop2] === 1));
+  else {
+    test = m.power === 'curse' || m.pushes !== undefined || m.from === k || m.swap === true || m.shove !== undefined || LINE[lines + m.from] === 1 || (lob && LINE[lines + m.to] === 1);
+    for (let j = 0; !test && j < m.captures.length; j++) if (LINE[lines + m.captures[j]] === 1) test = true;
   }
-  out.length = n;
-  return out;
+  if (!test) return true;
+  const base = applyQuiet(m, c);
+  const ok = !attacked(c) && (!noCheck || !attacked((c ^ 1) as Color));
+  undoQuiet(base);
+  return ok;
 }
 
 /**
@@ -755,8 +771,8 @@ const timeUp = (): boolean => {
 
 /** Terminal rules shared by root, full search and capture continuations. */
 function terminalScore(c: Color, ply: number, hm: number): number | null {
-  if (board.indexOf(piece(K, c)) < 0) return -MATE + ply;
-  if (board.indexOf(piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
+  if (squareOf(board, piece(K, c)) < 0) return -MATE + ply;
+  if (squareOf(board, piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply, combine(hLo, hHi)))) {
     // Mate ends the game before a draw-clock/history condition can claim it.
     return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
@@ -773,19 +789,36 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
   path[ply] = key;
   const inChk = attacked(c);
   // Stalemate is terminal even at the capture-search horizon, before stand-pat. A power starts here only when no piece can move.
-  const moves = genNode(bufs[ply], c, MAX_PLY, inChk);
-  if (!moves.length) return inChk ? -MATE + ply : 0;
+  let moves: Move[];
   let best: number;
   if (inChk) {
+    moves = genNode(bufs[ply], c, MAX_PLY, inChk);
+    if (!moves.length) return -MATE + ply;
     best = -INF; // no stand-pat while in check: every evasion has to be looked at
   } else {
+    // Out of check only the captures are searched, so test the others' legality only until one
+    // legal move proves this is no stalemate: the same answer as `genLegal`, for far fewer probes.
+    moves = bufs[ply];
+    genCandidates(moves, c, 'all', MAX_PLY);
+    const noCheck = doubleFirstMove();
+    const k = squareOf(board, piece(K, c));
+    const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+    const none = k < 0; // no king: genLegal tests every move, as in check
+    let any = false;
+    for (let i = 0; !any && i < moves.length; i++) any = legalCandidate(moves[i], c, k, none, lob, noCheck);
+    // No piece can move: as in `genNode`, the power gate opens, and the list is the full legal list.
+    if (!any) {
+      moves = genNode(moves, c, MAX_PLY, false);
+      if (!moves.length) return 0;
+    }
     best = evaluateNode(c);
     if (best >= beta || qdepth === 0) return best;
     if (best > alpha) alpha = best;
-  }
-  if (!inChk) {
     let n = 0;
-    for (const m of moves) if (m.captures.length) moves[n++] = m;
+    for (let i = 0; i < moves.length; i++) {
+      const m = moves[i];
+      if (m.captures.length && (!any || legalCandidate(m, c, k, none, lob, noCheck))) moves[n++] = m;
+    }
     moves.length = n;
   }
   const s = score(moves, ply, 0);
@@ -940,6 +973,8 @@ export function quiesceScore(pos: Position): number {
 
 function initPosition(pos: Position): void {
   board.set(pos.board);
+  nnOn = evaluatorName() !== 'linear';
+  if (nnOn) nnueRefresh(board, nnAcc);
   sideAt[0] = pos.turn;
   positionKey(pos, hashOut); // fills the search scratch buffer, including the power state
   hLo = hashOut[0];
