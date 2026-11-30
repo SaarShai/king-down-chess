@@ -1530,7 +1530,7 @@
 }
 
 :root[data-skin='paper'] .play-game .play-result {
-  padding: 12px 16px 18px;
+  padding: 12px 14px 12px;
   border-radius: var(--radius-surface);
   color: var(--kd-ink);
   background:
@@ -1541,6 +1541,11 @@
     var(--kd-edge-page),
     var(--kd-contact),
     var(--kd-cast);
+}
+
+/* The solo card: more room under its buttons, so they sit inside the gilt frame. An online card keeps its own fit. */
+:root[data-skin='paper'] .play-game .play-result:has(> .play-result-solo) {
+  padding: 12px 16px 18px;
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact']:not([data-online]) .play-result {
@@ -2003,6 +2008,18 @@
   box-shadow: inset 0 0 0 1.5px var(--kd-gilt, #a37d35), var(--kd-edge-page), var(--kd-contact);
   font: 650 13.5px/1.15 var(--font-title);
   letter-spacing: .06em;
+}
+
+/* Rematch beside "Try Powers + Cards" takes half the row: the same size of type, so "Play Dark" stays inside it. */
+:root[data-skin='paper'] .play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] {
+  font: 600 13.5px/1.15 var(--font-title);
+  letter-spacing: .06em;
+}
+
+/* A short landscape phone: both half buttons take a smaller size. */
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result-solo:has(> .play-result-try) > .kd-button {
+  font-size: 12px;
+  letter-spacing: .03em;
 }
 
 :root[data-skin='paper'] .play-game .play-result-actions .kd-button:not([data-kind='main'])[aria-pressed='true'] {

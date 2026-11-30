@@ -35,7 +35,8 @@ const browser = await launch();
 const faults = [], known = [], used = new Set();
 let links, cases = 0;
 
-const CUSTOM_SCENES = new Set(['setup-cards', 'setup-piece-pool']);
+// More options (the piece pool) is a ?custom=1 control: New Game has no side choice, so the default panel has no More options.
+const CUSTOM_SCENES = new Set(['setup-cards', 'setup-more', 'setup-piece-pool']);
 async function openScene(page, scene) {
   await page.goto(`${base.href}?scene=${scene}${CUSTOM_SCENES.has(scene) ? '&custom=1' : ''}`);
   await page.waitForFunction(scene => document.body.dataset.sceneReady === scene, scene, { timeout: 15_000 });
