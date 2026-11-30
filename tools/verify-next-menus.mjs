@@ -878,16 +878,13 @@ const cases = {
       check(next.skill === 'casual' && next[save.white === 'human' ? 'black' : 'white'] === 'human', `${name}: Rematch keeps the level and swaps the side: ${next.skill} ${next.white}`);
       check(await page.evaluate(key => sessionStorage.getItem(key) === null, KEY), `${name}: Rematch clears the mark`);
     }
-    // The player's own checkmate, then a reload; See the game keeps the mark; Back opens Home.
+    // The player's own checkmate, then a reload keeps the mark; Back opens Home.
     await page.evaluate(save => { localStorage.setItem('kingdown.save', save); location.hash = ''; }, JSON.stringify({ ...ends[0][1], moves: [] }));
     await page.goto(`${NEXT}?play`); await page.locator('.home-resume').click(); await ready(page);
     await page.locator('.play-square[data-square="16"]').click(); await page.locator('.play-square[data-square="56"]').click();
     await page.getByRole('button', { name: text.finish, exact: true }).click(); await card();
     check(await page.evaluate(key => sessionStorage.getItem(key) !== null, KEY), 'the open card sets the mark');
     const entries = await page.evaluate(() => history.length);
-    await page.reload(); await card();
-    await press(page.locator('.play-result-actions .kd-button', { hasText: 'See the game' }));
-    check(await page.locator('.play-game[data-review="true"]').count() === 1, 'See the game shows the board');
     await page.reload(); await card();
     check(await page.evaluate(() => history.length) === entries, 'a reload adds no history entry');
     await press(page.locator('.play-result-new')); await page.waitForSelector('dialog.new-game-panel[open]');

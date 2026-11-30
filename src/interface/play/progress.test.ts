@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { countGame, folded, loadProgress, markTried, NO_PROGRESS, noteSetup, PROGRESS_KEY, readProgress, showNudge } from './progress';
+import { countGame, folded, loadProgress, markTried, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, showNudge } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -8,12 +8,12 @@ const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf
 it('New Game: Powers and Cards start in "More", then come out after 1 and 2 finished games', () => {
   const store = memory();
   expect(folded(loadProgress(store, ''), 'pieces')).toEqual(['powers', 'cards']);
-  countGame(store);
+  countGame('pieces', store);
   expect(folded(loadProgress(store, ''), 'pieces')).toEqual(['cards']);
-  countGame(store);
+  countGame('pieces', store);
   // Nothing stays inside: "More" goes.
   expect(folded(loadProgress(store, ''), 'pieces')).toEqual([]);
-  expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 2, powers: false, cards: false, tried: false });
+  expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 2, powers: false, cards: false, tried: false, hasPlayedPowersOrCards: false });
 });
 it('a feature that the player turns on comes out of "More" at once, and stays out', () => {
   const store = memory();
@@ -29,13 +29,13 @@ it('a feature that the player turns on comes out of "More" at once, and stays ou
 });
 it('QA reads visit 1, after 1 game and after 2 games from the URL, and the URL writes nothing', () => {
   const store = memory();
-  countGame(store); countGame(store); countGame(store); noteSetup('both', store);
+  countGame('pieces', store); countGame('pieces', store); countGame('pieces', store); noteSetup('both', store);
   expect(folded(loadProgress(store, '?games=0'), 'pieces')).toEqual(['powers', 'cards']);
   expect(folded(loadProgress(store, '?games=1'), 'pieces')).toEqual(['cards']);
   expect(folded(loadProgress(store, '?games=2'), 'pieces')).toEqual([]);
   expect(loadProgress(store, '?tried=1').tried).toBe(true);
   expect(loadProgress(store, '?games=x').games).toBe(3);
-  expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 3, powers: true, cards: true, tried: false });
+  expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 3, powers: true, cards: true, tried: false, hasPlayedPowersOrCards: false });
 });
 it('a bad stored value reads as no progress', () => {
   expect(readProgress(null)).toEqual(NO_PROGRESS);
@@ -44,26 +44,45 @@ it('a bad stored value reads as no progress', () => {
   const store = memory(); store.setItem(PROGRESS_KEY, '{oops');
   expect(loadProgress(store, '')).toEqual(NO_PROGRESS);
 });
-it('"Try Powers + Cards" shows for the first 5 finished games without both, and never again after one press', () => {
+it('"Try Powers + Cards" shows for the first 5 finished games without Powers or Cards, and never again after one press', () => {
   const store = memory(), seen: boolean[] = [];
-  for (let game = 1; game <= 7; game++) { countGame(store); seen.push(showNudge(loadProgress(store, ''), 'pieces')); }
+  for (let game = 1; game <= 7; game++) { countGame('pieces', store); seen.push(showNudge(loadProgress(store, ''), 'pieces')); }
   expect(seen).toEqual([true, true, true, true, true, false, false]);
-  // A game that had both has no offer; a game with one of them still has it.
+  // A game that had Powers or Cards has no offer.
   expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'both')).toBe(false);
-  expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'powers')).toBe(true);
-  expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'cards')).toBe(true);
-  const fresh = memory(); countGame(fresh);
+  expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'powers')).toBe(false);
+  expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'cards')).toBe(false);
+  const fresh = memory(); countGame('pieces', fresh);
   expect(showNudge(loadProgress(fresh, ''), 'pieces')).toBe(true);
   markTried(fresh);
-  for (let game = 2; game <= 5; game++) { countGame(fresh); expect(showNudge(loadProgress(fresh, ''), 'pieces')).toBe(false); }
+  for (let game = 2; game <= 5; game++) { countGame('pieces', fresh); expect(showNudge(loadProgress(fresh, ''), 'pieces')).toBe(false); }
+});
+it('a game with Powers or Cards ends the offer at its start or its end; a toggle on New Game does not', () => {
+  const toggled = memory(); noteSetup('both', toggled); countGame('pieces', toggled);
+  expect(showNudge(loadProgress(toggled, ''), 'pieces')).toBe(true);
+  const started = memory(); notePlayed('pieces', started);
+  expect(started.m.size).toBe(0);
+  notePlayed('cards', started); countGame('pieces', started);
+  expect(loadProgress(started, '').hasPlayedPowersOrCards).toBe(true);
+  expect(showNudge(loadProgress(started, ''), 'pieces')).toBe(false);
+  // A saved game with Powers that the player resumes and finishes.
+  const resumed = memory(); countGame('powers', resumed); countGame('pieces', resumed);
+  expect(showNudge(loadProgress(resumed, ''), 'pieces')).toBe(false);
+  // QA: ?games=N shows the offer again on this page only.
+  expect(showNudge(loadProgress(resumed, '?games=2'), 'pieces')).toBe(true);
+  expect(loadProgress(resumed, '').hasPlayedPowersOrCards).toBe(true);
 });
 it('the result card puts the offer beside Rematch and ends it on the press; each game end counts once', () => {
   const main = source('main.ts');
-  expect(main).toContain('actions.append(rematch, ...tryAll(), review, share, resultNewGame()');
+  expect(main).toContain("actions.append(rematch, ...tryAll(), resultNewGame(), button('Home'");
+  // The card has no "See the game" and no "Share result".
+  expect(main).not.toContain("'See the game'");
+  expect(main).not.toContain("'Share result'");
+  expect(main).toMatch(/notePlayed\(setup\);/);
   expect(main).toMatch(/onPress: \(\) => \{\n\s*markTried\(\);/);
   // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count.
-  expect(main.match(/countGame\(\)/g)).toHaveLength(3);
-  expect(source('reading-b.css')).toContain(".play-game .play-result-actions:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: span 2;");
+  expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(3);
+  expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');
 });
 it('New Game has no side choice: the player plays Light, and "More" holds what progress folds', () => {
   const setup = source('setup-table.ts');

@@ -421,7 +421,7 @@
   .play-seat-ring[data-turn='true'] { outline: 2px dashed CanvasText; }
   .play-seat-ring[data-check='true'] { outline: 3px double CanvasText; }
   .play-game[data-layout] .play-board { outline: 1px solid CanvasText; }
-  .play-game:not([data-review='true']) .play-result { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .play-game .play-result { outline: 1px solid CanvasText; outline-offset: -1px; }
 }
 .play-game[data-hand='hand'] .play-own .play-card[data-frost='true'] { --arm-lift: 6px; --arm-scale: 0; }
 .play-game[data-hand='hand'] .play-own .play-card[data-frost='true'][aria-pressed='true'] { --armed-edge: var(--frost, var(--info)); }
@@ -498,17 +498,14 @@
 .play-game .play-result-actions .kd-button { min-width: 44px; min-height: 44px; padding: 0 4px; text-align: center; }
 /* The reader clips its sides: the margin keeps the whole focus ring of Rematch in view. */
 .play-game .play-result-actions .kd-button[data-kind='main'] { grid-column: 1 / -1; min-height: 48px; margin-inline: calc(var(--focus-width) + var(--focus-offset)); border-radius: var(--radius-plate); font-family: var(--cinzel, var(--font-title)); }
-/* "Try Powers + Cards" (progress.ts) shares the Rematch row: each takes half, and the side of Rematch goes on a second line.
-   The card keeps its height, so a phone keeps the outcome, the numbers and all six actions. */
-.play-game .play-result-actions:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: span 2; margin-inline-end: 0; line-height: 1.15; }
-.play-game .play-result-actions:has(> .play-result-try) .play-result-side { display: block; }
-.play-game .play-result-actions:has(> .play-result-try) .play-result-dot { display: none; }
-.play-game .play-result-actions .play-result-try { grid-column: span 2; min-height: 48px; margin-inline-end: calc(var(--focus-width) + var(--focus-offset)); line-height: 1.15; }
+/* The solo card: Rematch across the card, then New game | Home. "Try Powers + Cards" (progress.ts) shares the Rematch
+   row: each takes half, and the side of Rematch goes on a second line. */
+.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: auto; margin-inline-end: 0; line-height: 1.15; }
+.play-game .play-result-solo:has(> .play-result-try) .play-result-side { display: block; }
+.play-game .play-result-solo:has(> .play-result-try) .play-result-dot { display: none; }
+.play-game .play-result-solo .play-result-try { min-height: 48px; margin-inline-end: calc(var(--focus-width) + var(--focus-offset)); line-height: 1.15; }
 .play-game .play-result-actions .kd-button:not([data-kind='main']) { border: 0; background: transparent; box-shadow: none; }
-.play-game[data-review='true'] .play-result { background: none; box-shadow: none; }
-.play-game[data-review='true'] .play-result::before, .play-game[data-review='true'] .play-result::after,
-.play-game[data-review='true'] .play-result > :not(.play-result-actions),
-.play-game[data-review='true'] .play-result-actions > :not([aria-pressed='true']) { visibility: hidden; }
 .play-game[data-form='compact'] .play-result-body h3 { font-size: 26px; }
 /* A short screen sets a small seal beside the outcome and leaves out the players line. */
 .play-game[data-form='compact']:not([data-online]) .play-result-body { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 10px; }

@@ -806,11 +806,6 @@
     color-mix(in srgb, var(--kd-page, #f2e9d6), var(--kd-brass, #c9973f) var(--pill-warmth));
 }
 
-/* King contact shadow: a soft umber shadow on the page, no plinth */
-:root[data-skin='paper'] .setup-figure {
-  background: radial-gradient(closest-side, rgb(70 48 28 / .34), rgb(70 48 28 / .14) 55%, rgb(70 48 28 / 0)) 50% 100% / min(62%, 160px) var(--contact) no-repeat;
-}
-
 :root[data-skin='paper'] :is(.setup-seat.kd-button, .setup-seat-static) {
   border-radius: var(--radius-control);
   background: transparent;
@@ -933,7 +928,7 @@
 }
 
 :root[data-skin='paper'] .setup-more.kd-button {
-  border: 1.5px dashed rgb(92 70 50 / .45);
+  border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--kd-ink, #33251a);
@@ -1784,6 +1779,12 @@
     background: rgb(242 233 214 / .55);
     box-shadow: var(--kd-cut);
     filter: none;
+  }
+
+  /* "More": ink and chevron on the page, no box; a hover only tints the page. */
+  :root[data-skin='paper'] .setup-more.kd-button:hover {
+    background: rgb(242 233 214 / .55);
+    transform: none;
   }
 
   :root[data-skin='paper'] .home-summary.kd-button:hover {

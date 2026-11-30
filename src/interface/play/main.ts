@@ -42,14 +42,12 @@ import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
-import { countGame, loadProgress, markTried, noteSetup, showNudge } from './progress';
+import { countGame, loadProgress, markTried, notePlayed, noteSetup, showNudge } from './progress';
 import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { dismissSheet, gameMenu, settingsSheet, type Settings } from './menus';
-import { copyText } from '../../clipboard';
-import { resultShareBlob, shareMatchResult, summaryOfGame } from './result-share';
 import { tryDraftFromSearch, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { allowedAvatarUrl } from '../../account/public-config';
 import { AUTH_KEY } from '../../account/session';
@@ -180,7 +178,7 @@ let thinking = false, ended = false, generation = 0, reading: 'normal' | 'result
 // End active sequences when the player leaves the game.
 let endResult: (() => void) | undefined, endReply: (() => void) | null = null, starting = 0, endVersus: (() => void) | null = null;
 let endCardFlight = () => {}, checkFrame: Effect | undefined, checkPulse: { square: number; threats: PlainMarks['threats']; progress: number } | null = null, mateHold: Effect | undefined;
-let playedMs = 0, enteredAt: number | undefined, resultReview = false;
+let playedMs = 0, enteredAt: number | undefined;
 let lastActions: MarkAction[] = [], playingAction: (MarkAction & { landed?: Position }) | null = null, markFocus: number | undefined, nextMarksAt = 0;
 // The last input was a key: only keyboard focus on a square gives the candidate sentence (reading decision 22).
 let keyed = false;
@@ -484,7 +482,7 @@ function receiveOnline(state: PeopleState) {
     if (!playback) board.setPosition(draft.position, game.context);
   }
   // A live checkmate holds the result card (holdMate) until the threat lines and the beat have shown.
-  if (changed && previousRevision >= 0 && ended && !wasEnded) countGame();
+  if (changed && previousRevision >= 0 && ended && !wasEnded) countGame(gameType(game.rules));
   const mate = changed && previousRevision >= 0 && ended && !wasEnded && state.view.result?.reason === 'checkmate' && (inApp || liveRevision);
   // A held checkmate keeps the card back also for a repeated revision or a lost connection.
   if (ended) { resultCause = onlineResult(state); reading = mate || endResult ? 'normal' : 'result'; if (changed) detail.dataset.mode = ''; }
@@ -758,6 +756,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
     if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); noteSetup(setup); }
+    notePlayed(setup);
     next = createDraft(accepted());
   } else {
     const previous = game;
@@ -773,7 +772,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     arrangement = resumed ? memory ? arrangement : resumed.arrangement : playedOptions.arrangement === 'manual' ? new Arrangement(toFen(game.pos).split(' ')[0].split('/')[player ? 0 : 7].toUpperCase(), player) : undefined;
   }
   if (!onlineActive && !memory) playedMs = resumed?.playedMs ?? 0;
-  enteredAt = undefined; resultReview = false;
+  enteredAt = undefined;
   freshLine = newLine();
   resources = []; shown = null; replySteps = []; resigned = finished?.resigned ?? null; liveGame = !finished;
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : player ? 52 : 12;
@@ -879,7 +878,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     gameHelp?.close(); generation++; engine.cancel(); board?.skip(); thinking = false;
     while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
     arrangement = undefined;
-    ended = true; resigned = player; liveGame = false; stopGameTime(); countGame(); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+    ended = true; resigned = player; liveGame = false; stopGameTime(); countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
   } });
   historyStrip = el('div', 'play-history-strip'); historyStrip.hidden = true;
   historyButton = button(text.history, { onPress: () => toggleScroll('history', historyButton) });
@@ -1085,9 +1084,11 @@ function fitResult() {
   const card = detail?.querySelector<HTMLElement>('.play-result'), row = card?.querySelector('.play-result-actions');
   if (!card || !row) return;
   // A short reader leaves out the numbers, then the players line, then takes a small seal: the outcome, the cause and the controls stay.
+  // The controls stay inside the gilt frame: above the bottom padding of the card.
   card.dataset.fit = '';
+  const floor = () => Math.min(detail.getBoundingClientRect().bottom, card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom));
   for (const part of ['numbers', 'players', 'seal']) {
-    if (row.getBoundingClientRect().bottom <= detail.getBoundingClientRect().bottom + 1) break;
+    if (row.getBoundingClientRect().bottom <= floor() + 1) break;
     card.dataset.fit += ` ${part}`;
   }
   if (!onlineActive || reading !== 'result') return;
@@ -1426,7 +1427,7 @@ function resultLight(won: boolean, t: number) {
 }
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
-  ended = true; thinking = false; liveGame = false; stopGameTime(); countGame();
+  ended = true; thinking = false; liveGame = false; stopGameTime(); countGame(gameType(game.rules));
   const status: Status = game.status;
   const won = game.pos.turn === cpu();
   resultCause = resultLine();
@@ -1499,7 +1500,7 @@ function updateArrangement() {
   controls.update({ state: wait ? arrangeText.wait : arrangeText.title, help: notice || a.error || arrangeText.instruction,
     undoReason: text.noStep, finishReason: fault ? text.loadFailed : !onlineActive && writer.blocked ? writer.warning : locked ? wait ? arrangeText.wait : arrangeText.confirming : a.error ?? '' });
   screen.dataset.state = wait ? 'arrange-wait' : 'arrange'; screen.dataset.canFinish = String(a.canReady && !locked);
-  screen.dataset.reading = reading; screen.dataset.review = String(resultReview); screen.dataset.borrow = 'false'; screen.dataset.readerActive = 'true';
+  screen.dataset.reading = reading; screen.dataset.borrow = 'false'; screen.dataset.readerActive = 'true';
   controls.element.inert = false;
   const grid = screen.querySelector<HTMLElement>('.play-grid')!;
   grid.inert = locked || !!fault || !onlineActive && writer.blocked;
@@ -1609,7 +1610,7 @@ function update() {
     rivalGroup.control.querySelector('.play-rival-count')!.textContent = String(left);
     rivalGroup.control.setAttribute('aria-label', `${text.cardsLeft(left)}. ${gameWords(rivalLine(used))}`); rivalGroup.control.setAttribute('aria-expanded', String(shown === rivalGroup));
   }
-  screen.dataset.reading = reading; screen.dataset.review = String(resultReview); screen.dataset.borrow = 'false';
+  screen.dataset.reading = reading; screen.dataset.borrow = 'false';
   const actions = net ? onlineActions(net) : undefined;
   // While a notice waits with a control, the hand keeps the place that the notice needs, also under an open reader (reading-b.css).
   screen.dataset.onlineAction = String(!!actions?.querySelector('.kd-button'));
@@ -1723,42 +1724,14 @@ function renderReader(actions?: HTMLElement) {
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, text[gameLevel]);
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause), el('p', 'play-result-players', sheet.players), numbers);
-    const actions = el('div', 'play-result-actions');
+    // Rematch (and "Try Powers + Cards" beside it), then New game and Home.
+    const actions = el('div', 'play-result-actions play-result-solo');
     const rematch = button(text.rematch, { kind: 'main', onPress: () => { void start(); } });
     // The side shows on the plate; the name stays "Rematch" and the side is its description.
     const side = el('span', 'play-result-side'); side.append(el('span', 'play-result-dot', ' · '), sheet.next);
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id);
-    const review = button('See the game', { onPress: () => {
-      resultReview = !resultReview; screen.dataset.review = String(resultReview);
-      review.querySelector('[data-button-label]')!.textContent = resultReview ? 'Show result' : 'See the game';
-      review.setAttribute('aria-pressed', String(resultReview));
-    } });
-    const summary = summaryOfGame(game, player, { resigned, level: gameLevel, king: game.rules.kings[player] ?? null });
-    const picture = summary ? resultShareBlob(summary) : null;
-    let shareReset: ReturnType<typeof setTimeout> | undefined;
-    const share = button('Share result', { onPress: async () => {
-      if (!summary) return;
-      const nav = globalThis.navigator;
-      const done = await shareMatchResult(summary, {
-        share: typeof nav?.share === 'function' ? d => nav.share(d) : undefined,
-        canShare: typeof nav?.canShare === 'function' ? d => nav.canShare(d) : undefined,
-        copy: copyText,
-        card: picture,
-      });
-      const label = share.querySelector('[data-button-label]');
-      if (done === 'copied' || done === 'shared') {
-        if (label) label.textContent = done === 'shared' ? 'Shared' : 'Copied';
-        share.dataset.shared = done;
-        announce(done === 'shared' ? 'Result shared.' : 'Result copied.');
-        if (shareReset !== undefined) clearTimeout(shareReset);
-        shareReset = setTimeout(() => {
-          if (label && share.isConnected) label.textContent = 'Share result';
-          delete share.dataset.shared;
-        }, 2200);
-      } else if (done === 'failed') showGameMessage('The result cannot be shared.');
-    } });
-    actions.append(rematch, ...tryAll(), review, share, resultNewGame(), button('Home', { onPress: () => home() }));
+    actions.append(rematch, ...tryAll(), resultNewGame(), button('Home', { onPress: () => home() }));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.

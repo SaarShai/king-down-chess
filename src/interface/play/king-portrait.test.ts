@@ -40,12 +40,10 @@ it('the Spirit King uses one file with Powers off and on: no board-piece image o
   expect(setup).not.toContain('/ui/pieces/king');
   expect(setup).not.toContain('art.figure(K');
 });
-it('the kings stand on the page: no plinth disc under them', () => {
+it('the kings stand on the page: no plinth disc and no shadow under them', () => {
   const menus = readFileSync('src/interface/play/menus.css', 'utf8'), paper = readFileSync('src/interface/play/paper-skin-screens.css', 'utf8');
-  const figure = (css: string) => css.match(/\.setup-figure \{[^}]*\}/)![0];
-  for (const css of [menus, paper]) {
-    expect(figure(css)).not.toContain('ellipse');
-    expect(figure(css)).toContain('radial-gradient(closest-side');
-  }
+  expect(menus.match(/\.setup-figure \{[^}]*\}/)![0]).not.toMatch(/background|shadow|gradient/);
+  expect(paper).not.toMatch(/\.setup-figure \{/);
+  expect(`${menus}${paper}`).not.toMatch(/\.setup-figure[^{,]*\{[^}]*(drop-shadow|box-shadow)/);
   expect(menus).not.toContain('--plinth');
 });

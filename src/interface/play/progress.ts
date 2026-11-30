@@ -1,7 +1,7 @@
 /**
- * The player's progress on this device: the finished games, the first use of Powers and Cards, and the answer to the
- * "Try Powers + Cards" offer. New Game folds Powers and Cards into "More" until the player knows them; the result card
- * offers both for the first 5 games. No DOM.
+ * The player's progress on this device: the finished games, the first use of Powers and Cards, the first game played
+ * with Powers or Cards, and the answer to the "Try Powers + Cards" offer. New Game folds Powers and Cards into "More"
+ * until the player knows them; the result card offers both for the first 5 games. No DOM.
  */
 import { hasCards, hasPowers, type GameType } from './saved';
 
@@ -17,8 +17,10 @@ export interface Progress {
   cards: boolean;
   /** The player pressed "Try Powers + Cards". The offer does not come back. */
   tried: boolean;
+  /** A game with Powers or Cards started or finished one time or more. The offer does not come back. */
+  hasPlayedPowersOrCards: boolean;
 }
-export const NO_PROGRESS: Readonly<Progress> = Object.freeze({ games: 0, powers: false, cards: false, tried: false });
+export const NO_PROGRESS: Readonly<Progress> = Object.freeze({ games: 0, powers: false, cards: false, tried: false, hasPlayedPowersOrCards: false });
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const local = (): Store | undefined => { try { return globalThis.localStorage; } catch { return undefined; } };
@@ -26,17 +28,18 @@ const local = (): Store | undefined => { try { return globalThis.localStorage; }
 export function readProgress(value: unknown): Progress {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof Progress, unknown>>;
   const games = typeof v.games === 'number' && Number.isFinite(v.games) ? Math.max(0, Math.floor(v.games)) : 0;
-  return { games, powers: v.powers === true, cards: v.cards === true, tried: v.tried === true };
+  return { games, powers: v.powers === true, cards: v.cards === true, tried: v.tried === true, hasPlayedPowersOrCards: v.hasPlayedPowersOrCards === true };
 }
 /**
- * The stored progress. QA: ?games=N reads N finished games and no first use; ?tried=1 reads a pressed offer.
+ * The stored progress. QA: ?games=N reads N finished games, no first use and no game with Powers or Cards; ?tried=1
+ * reads a pressed offer.
  * The URL value changes only what this page shows; it writes nothing.
  */
 export function loadProgress(store = local(), search = globalThis.location?.search ?? ''): Progress {
   let saved = NO_PROGRESS as Progress;
   try { saved = readProgress(JSON.parse(store?.getItem(PROGRESS_KEY) ?? 'null')); } catch { /* No progress. */ }
   const params = new URLSearchParams(search), games = params.get('games'), tried = params.get('tried');
-  if (games !== null && /^\d+$/.test(games)) saved = { ...saved, games: Number(games), powers: false, cards: false };
+  if (games !== null && /^\d+$/.test(games)) saved = { ...saved, games: Number(games), powers: false, cards: false, hasPlayedPowersOrCards: false };
   if (tried !== null) saved = { ...saved, tried: tried === '1' };
   return saved;
 }
@@ -47,10 +50,17 @@ function save(change: (p: Progress) => Progress, store = local()): Progress {
   try { store?.setItem(PROGRESS_KEY, JSON.stringify(now)); } catch { /* The progress stays on this page only. */ }
   return now;
 }
-export const countGame = (store = local()) => save(p => ({ ...p, games: p.games + 1 }), store);
+const withPowersOrCards = (setup: GameType) => hasPowers(setup) || hasCards(setup);
+/** Count a finished game. A game with Powers or Cards also ends the offer. */
+export const countGame = (setup: GameType, store = local()) =>
+  save(p => ({ ...p, games: p.games + 1, hasPlayedPowersOrCards: p.hasPlayedPowersOrCards || withPowersOrCards(setup) }), store);
+/** Record the start of a game. A game with Powers or Cards ends the offer. */
+export const notePlayed = (setup: GameType, store = local()) => {
+  if (withPowersOrCards(setup)) save(p => ({ ...p, hasPlayedPowersOrCards: true }), store);
+};
 /** Record a game type that the player turns on. */
 export const noteSetup = (setup: GameType, store = local()) => {
-  if (!hasPowers(setup) && !hasCards(setup)) return;
+  if (!withPowersOrCards(setup)) return;
   save(p => ({ ...p, powers: p.powers || hasPowers(setup), cards: p.cards || hasCards(setup) }), store);
 };
 export const markTried = (store = local()) => save(p => ({ ...p, tried: true }), store);
@@ -66,7 +76,7 @@ export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {
 }
 /**
  * "Try Powers + Cards" on the result card: in the first 5 finished games (`games` counts the game of this card), when
- * that game did not have both, until the player presses it one time.
+ * that game had no Powers and no Cards and no game had them before, until the player presses it one time.
  */
 export const showNudge = (p: Progress, setup: GameType): boolean =>
-  !p.tried && p.games <= NUDGE_GAMES && !(hasPowers(setup) && hasCards(setup));
+  !p.tried && !p.hasPlayedPowersOrCards && p.games <= NUDGE_GAMES && !withPowersOrCards(setup);

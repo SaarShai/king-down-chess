@@ -24,3 +24,17 @@ has the new panel and friend-seat checks (not run on this branch).
 Review sample: `dev/labs/render-bakeoff/review/38-setup-polish-and-king-sizes/`.
 
 ## Comments
+
+### Owner tweaks after review 38
+1. "More" has no dashed box: ink and chevron on the page; a hover tints the page only.
+2. The kings have no shadow under them: no disc, no gradient, no drop shadow. The heights and the ground line stay.
+3. The result card has Rematch, then New game | Home. "See the game" and "Share result" are gone.
+   "Try Powers + Cards" shares the Rematch row only when the game had no Powers and no Cards, in the first 5 finished
+   games, when no game had Powers or Cards before (`hasPlayedPowersOrCards` in `kingdown.progress`, set at the start and
+   at the end of such a game), and until the player presses it. A toggle on New Game does not set the flag.
+4. The buttons stay inside the gilt frame: more bottom padding, and the fit step of the card now measures against the
+   frame, not the reader. On a 390×844 phone the numbers row and the players line go to make room.
+
+Checks: the play tests (837), `npm run test:changed` (3419), `npm run build`. Measured at 375×667, 390×844, 1280×800
+and 1440×900, with and without the offer: 0 overflow, the buttons 11 px or more above the inner gilt rule.
+Review sample: `dev/labs/render-bakeoff/review/42-setup-and-result-card-final/`.
