@@ -150,6 +150,7 @@ const { PaperStates } = await import('./PaperStates');
 const { PaperPicker } = await import('./PaperPicker');
 const { PaperVfx } = await import('./vfx/PaperVfx');
 const { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare } = await import('./types');
+const { FLAT_LEAN } = await import('./PaperCombat');
 const { GameRules } = await import('../../game-rules');
 const { PLAIN } = await import('../plain-marks');
 const { colorOf } = await import('../../rules/engine');
@@ -178,7 +179,7 @@ function positionAfter(n: number): Position {
 }
 const ring = (square: number): PlainMarks => ({ rings: [{ square, color: PLAIN.actor, role: 'actor' }, { square: square + 8, color: PLAIN.move, role: 'target', shape: 'dot' }], paths: [], steps: [] });
 
-function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean } = {}) {
+function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean } = {}) {
   const element = { ownerDocument: page, dataset: {} as Record<string, string>, replaceChildren: vi.fn() } as unknown as HTMLElement;
   const board = mountPapercraftBoard(element, () => {}, { plainMarks: true, onArtError, ...extra });
   const scene = hoisted.scenes.at(-1) as Fake;
@@ -319,6 +320,46 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     expect([...b.scene.pieces].some(p => p.square === -1)).toBe(false);
     b.board.dispose();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a king that falls on a mate stays down after its fall, a skip and each sync of the same position', async () => {
+    const plain = new GameRules();
+    let mate = plain.startPosition('RNBQKBNR'), undone = mate;
+    for (const [from, to] of [[13, 21], [52, 36], [14, 30], [59, 31]]) {   // f3 e5 g4 Qh4#: the White king on e1 is mated
+      undone = mate; mate = plain.makeMove(mate, plain.legalMoves(mate).find(m => m.from === from && m.to === to && !m.power)!);
+    }
+    expect(plain.legalMoves(mate)).toHaveLength(0);
+    const lean = (scene: Fake) => (([...scene.pieces].find(p => p.square === 4) as unknown as { lean: { x: number; target: number } }).lean);
+    const near = (x: number) => expect(Math.abs(x - FLAT_LEAN)).toBeLessThan(1e-6);
+    for (const liveInput of [false, true]) {
+      // The whole fall, then the sync and the skip that a result card and its deadline send.
+      const { board, scene } = mount(vi.fn(), { liveInput });
+      board.setPosition(mate, plain);
+      expect(lean(scene).target).toBe(0);
+      const played = board.play({ kind: 'fall', square: 4 });
+      for (let i = 0; i < 120; i++) { scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(33); }
+      await played; await settle(scene);
+      near(lean(scene).x);
+      board.skip(); board.setPosition(mate, plain); await settle(scene);
+      near(lean(scene).target); near(lean(scene).x);
+      board.setSymbols(undefined); await settle(scene);
+      near(lean(scene).x);
+      // An undo (the king is still on e1, the position is not a mate) stands the king up.
+      board.setPosition(undone, plain);
+      expect(lean(scene).target).toBe(0);
+      board.setPosition(mate, plain);
+      expect(lean(scene).target).toBe(0);                                   // a mate that has not fallen yet stands
+      // A deadline that cuts the bow: the king ends flat at once, with no motion.
+      const cut = board.play({ kind: 'fall', square: 4 });
+      scene.tick(1 / 30); await vi.advanceTimersByTimeAsync(100);
+      board.skip(); await vi.advanceTimersByTimeAsync(200); await cut;
+      near(lean(scene).x); near(lean(scene).target);
+      board.setPosition(mate, plain); await settle(scene);
+      near(lean(scene).x);
+      board.setPosition(plain.startPosition('RNBQKBNR'), plain);             // a new game
+      expect(lean(scene).target).toBe(0);
+      board.dispose();
+    }
   });
 
   it('the shared sprite cache evicts least-recent unpinned frames to its budget', () => {

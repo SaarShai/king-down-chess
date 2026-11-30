@@ -184,6 +184,8 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol: boolean }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+/** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
+const mated = (p: Position, rules: GameRules) => { try { return rules.legalMoves(p).length === 0; } catch { return false; } };
 const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 
 /** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
@@ -351,7 +353,15 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.clear();
     for (const [sq, card] of next) cards.set(sq, card);
     for (let sq = 0; sq < 64; sq++) if (board[sq] && !cards.has(sq)) cards.set(sq, makeCard(sq, board[sq], rise));
+    if (hard) layFallen();
     drawMarks();
+  }
+  // A king that fell on a mate stays down until the position changes (an undo, a new game): each hard sync lays it flat again.
+  let fallen: { square: number; code: number; angle: number; roll: number } | null = null;
+  function layFallen() {
+    const card = fallen && cards.get(fallen.square);
+    if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
+    card.piece.setLean(fallen.angle, fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
   }
   function rebuild() { setHover(null); for (const card of cards.values()) dropCard(card); cards.clear(); syncPieces(true); syncEffects(); applySelection(true); }
 
@@ -739,6 +749,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!card || !live()) return;
     const design = kingDesignOf(rules, colorOf(card.piece.pieceCode) as Color);
     const bow = planCheckmateBow(design);
+    fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll };
     if (!animated) { card.piece.setLean(bow.fallAngle, bow.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(reduced); return; }
     const crownPos = card.piece.root.getWorldPosition(new Vector3());
     crownPos.y += card.piece.height * 0.82;
@@ -757,6 +768,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     skips.clear();
     vfx.clear();
     if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
+    else if (busy) layFallen();   // a cut fall ends flat, with no motion
   }
   /** A context that stays lost for 3 s on a visible page goes to the host. A hidden page waits: a phone restores the context when the page comes back. */
   function reportLost() {
@@ -782,6 +794,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       setHover(null);
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear();
       generation++; busy = false; effects.clear();
+      if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       position = structuredClone(next); rules = context;
       movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
@@ -800,6 +813,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
+      if (!('kind' in action)) fallen = null;
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
