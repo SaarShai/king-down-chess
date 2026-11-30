@@ -447,7 +447,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 
 @media (max-width: 599px) and (orientation: portrait) {
   /* Extend the sky into the top safe area so the painting and title move together. */
-  .home-hero { background-color: #f5f0e4; }
+  /* No flat fill: the painting fades into the same paper as the page, so no straight line marks where it ends. */
   .home-hero::before {
     content: '';
     position: absolute;
@@ -461,7 +461,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .home-hero:has(.home-art-still)::before { transition: none; }
   .home-art {
     inset-block-start: var(--safe-top);
-    mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--safe-top) / 2), #000 calc(100% - 52px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--safe-top) / 2), #000 calc(100% - 120px), rgb(0 0 0 / .55) calc(100% - 64px), rgb(0 0 0 / .18) calc(100% - 26px), transparent);
   }
 }
 @media (max-width: 599px) {
@@ -548,8 +548,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .play-home:not(.home-split) .home-brand, .play-home.play-home:not(.home-split)[data-state='saved'] .home-brand { --logo-h: clamp(295px, 44dvh, 395px); padding-top: calc(14px + var(--safe-top)); }
   .play-home:not(.home-split) .home-start .home-card { padding: 0; border: 0; background: none; box-shadow: none; }
   .play-home:not(.home-split) :is(.home-topbar, .home-start) { justify-self: end; width: clamp(300px, 28vw, 390px); margin-inline-end: max(24px, var(--safe-right)); }
-  .play-home:not(.home-split) .home-topbar { grid-area: 2 / 1; }
-  .play-home:not(.home-split) .home-start { grid-area: 3 / 1; z-index: 1; padding: 14px; margin-bottom: calc(24px + var(--safe-bottom)); }
+  /* The card sits above the utility buttons, and the buttons sit on the floor tiles at the bottom edge: no button covers a figure's arm. */
+  .play-home:not(.home-split) .home-start { grid-area: 2 / 1; z-index: 1; padding: 14px; }
+  .play-home:not(.home-split) .home-topbar { grid-area: 3 / 1; margin-bottom: calc(18px + var(--safe-bottom)); }
   /* On the painting: a solid fill, no blur over the film, and the focus ring inside the button. */
   .play-home:not(.home-split) .home-top-btn.kd-button { background: var(--surface-raised); backdrop-filter: none; }
   .play-home:not(.home-split) .home-top-btn.kd-button:focus-visible { outline-offset: -4px; }

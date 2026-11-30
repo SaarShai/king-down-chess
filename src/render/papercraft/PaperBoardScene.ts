@@ -69,9 +69,10 @@ export const CORNER_INK = { light: COORD_INK, dark: '#fbf3df' } as const;
 /**
  * Corner label quads as a share of a square: ranks bottom left on the left file, files bottom right on the near rank.
  * Both sit in the near strip of the square, in front of the card's foot line: a standee leans back over the far half of its
- * own square, so a top-corner label hides behind every piece.
+ * own square, so a top-corner label hides behind every piece. The foot line is 0.2875 of a square from the centre and the
+ * phone face ends at 0.4875, so the strip is 0.20 deep: CORNER_PAD + CORNER_RANK fills it and goes no further.
  */
-const CORNER_RANK = 0.16 * TILE_SIZE, CORNER_FILE = 0.15 * TILE_SIZE, CORNER_PAD = 0.03 * TILE_SIZE;
+const CORNER_RANK = 0.19 * TILE_SIZE, CORNER_FILE = 0.18 * TILE_SIZE, CORNER_PAD = 0.01 * TILE_SIZE;
 /** True when the square at (col, row) on screen is dark. The board's checks are the same after a half turn. */
 const darkAt = (col: number, row: number): boolean => (col + row) % 2 === 1;
 
@@ -960,12 +961,21 @@ function cornerAtlas(): THREE.CanvasTexture | null {
   const r = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
   g.font = `700 ${Math.round(cell * 0.94)}px Georgia, 'Times New Roman', serif`;
+  // One scale for each row: its largest ink box, with the edge stroke, fills 90% of a cell. The glyphs keep their sizes to
+  // each other, and no ink reaches the next cell of the atlas.
+  const box = (ch: string): [number, number] => {
+    const m = g.measureText(ch);
+    return [(m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? m.width), (m.actualBoundingBoxAscent ?? cell * 0.66) + (m.actualBoundingBoxDescent ?? 0)];
+  };
+  const fill = (row: string): number => Math.min(...[...row].map(ch => box(ch)).map(([w, h]) => cell * 0.9 / (Math.max(w, h) + cell * 0.07)));
+  const files = fill('abcdefgh'), ranks = fill('12345678');
   ['abcdefgh', 'abcdefgh', '12345678', '12345678'].forEach((row, j) => [...row].forEach((ch, i) => {
-    const m = g.measureText(ch), up = m.actualBoundingBoxAscent ?? cell * 0.66, down = m.actualBoundingBoxDescent ?? 0;
+    const m = g.measureText(ch), up = m.actualBoundingBoxAscent ?? cell * 0.66, down = m.actualBoundingBoxDescent ?? 0, k = j < 2 ? files : ranks;
     const cream = j % 2 === 1, ink = cream ? CORNER_INK.dark : CORNER_INK.light;
     g.save();
-    g.translate((i + 0.5) * cell + (r() - 0.5) * 2, (j + 0.5) * cell + (up - down) / 2 + (r() - 0.5) * 2);
+    g.translate((i + 0.5) * cell + (r() - 0.5) * 2, (j + 0.5) * cell + k * (up - down) / 2 + (r() - 0.5) * 2);
     g.rotate((r() - 0.5) * 0.06);                                   // a hand, not a font
+    g.scale(k, k);
     if (cream) { g.strokeStyle = '#3b2c1e'; g.globalAlpha = 0.55; g.lineWidth = cell * 0.07; g.strokeText(ch, 0, 0); }
     else { g.strokeStyle = ink; g.globalAlpha = 0.16; g.lineWidth = cell * 0.06; g.strokeText(ch, 0, 0); }   // the ink bleeds into the fibre
     g.globalAlpha = 1; g.fillStyle = ink; g.fillText(ch, 0, 0);
