@@ -107,8 +107,9 @@ await run('cards-popup', 1440, 900, async page => {
   assert.equal(await switchCards.getAttribute('aria-checked'), before);
   assert.equal(await sheet(page).locator('h2').textContent(), 'Cards');
   assert.match(await sheet(page).locator('.setup-intro').innerText(), /same 4 cards/);
-  assert.equal(await sheet(page).locator('.gallery-card').count(), 21);
-  assert.equal(await sheet(page).locator('.gallery-card img').count(), 21);
+  // The gallery shows the default deal pool: the 11 fair-band cards.
+  assert.equal(await sheet(page).locator('.gallery-card').count(), 11);
+  assert.equal(await sheet(page).locator('.gallery-card img').count(), 11);
   await shot(page, '03-cards-popup-gallery-1440.png');
   const freeze = sheet(page).locator('[data-focus="Freeze"]');
   await freeze.click(); await settled(page);

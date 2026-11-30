@@ -400,11 +400,12 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     box.append(custom ? cardPool() : cardGallery());
     return box;
   }
-  /** The cards of the deal: a press on a card shows its rule under its picture; a second press hides it. */
+  /** The cards of the deal pool (the 11 fair-band cards by default): a press on a card shows its rule under its picture; a second press hides it. */
   function cardGallery() {
     const grid = el('div', 'panel-card-grid card-gallery');
     const rules = { ...draft.game.context.rules, ...POWERS_BALANCED };
     for (const [i, card] of RELEASED_CARDS.entries()) {
+      if (!draft.options.cardPool.includes(card.id)) continue;
       const open = cardOpen === card.id;
       const tile = keyed(button(card.name, { onPress: () => {
         cardOpen = open ? null : card.id; redrawChoice();
