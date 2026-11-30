@@ -879,6 +879,14 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   return best;
 }
 
+/**
+ * A cash-in: a power or card move that wins material at once (a capture, a Sacrifice's or a Morph's
+ * promotion, a Salvation's piece). The root plays one when it scores less than `CASH_IN` centipawns
+ * below the best move (`search`).
+ */
+const cashesIn = (m: Move): boolean => !!m.power && gain(m) > 0;
+const CASH_IN = 30;
+
 export interface SearchOptions {
   /** Wall-clock budget. Omit it together with `maxDepth` for a fixed-depth, clock-free search. */
   timeMs?: number;
@@ -1069,6 +1077,7 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
   const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0 };
   if (rootMoves.length === 0) { result.score = attacked(pos.turn) ? -MATE : 0; return result; }
 
+  const cash = new Set(rootMoves.filter(cashesIn));
   let prevElapsed = 0;
   let lastScores: { move: Move; score: number }[] = [];
   for (let depth = 1; depth <= maxDepth; depth++) {
@@ -1084,12 +1093,17 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
       if (holdTurn) {
         // This move keeps the turn: keep the depth and score sign.
         sideAt[1] = pos.turn;
-        v = negamax(depth, multi ? -INF : alpha, INF, 1, nhm);
+        v = negamax(depth, multi || alpha === -INF ? -INF : cash.has(m) ? alpha - CASH_IN : alpha, INF, 1, nhm);
       } else {
         sideAt[1] = pos.turn ^ 1;
-        // MultiPV needs every root move's true score, so it cannot use the null window.
-        v = -negamax(depth - 1, multi || i === 0 ? -INF : -alpha - 1, multi ? INF : -alpha, 1, nhm);
-        if (!multi && i > 0 && v > alpha) v = -negamax(depth - 1, -INF, -alpha, 1, nhm);
+        // MultiPV needs every root move's true score, so it cannot use the null window. A cash-in
+        // (`cashesIn`) gets a true score down to CASH_IN below alpha, for the choice after the loop
+        // (also when it keeps the turn, above).
+        if (!multi && i > 0 && cash.has(m)) v = -negamax(depth - 1, -INF, -(alpha - CASH_IN), 1, nhm);
+        else {
+          v = -negamax(depth - 1, multi || i === 0 ? -INF : -alpha - 1, multi ? INF : -alpha, 1, nhm);
+          if (!multi && i > 0 && v > alpha) v = -negamax(depth - 1, -INF, -alpha, 1, nhm);
+        }
       }
       undo(base);
       if (stop) break;
@@ -1113,10 +1127,24 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
     if (elapsed + (elapsed - prevElapsed) * 1.4 > timeMs || elapsed > timeMs * 0.75) break;
     prevElapsed = elapsed;
   }
+  // A cash-in that scores less than CASH_IN below the best move is played now, also under a band.
+  // Strict: a score of exactly that can be a fail-low bound, not a true score. Without
+  // this the search holds a Salvation or a Sacrifice for ever: it can always cash it in two plies
+  // later, and a quiet move first scores a few centipawns more, so every turn waits again.
+  const mated = Math.abs(result.score) >= MATE_BOUND;
+  let cashed: { move: Move; score: number } | undefined;
+  if (!mated && cash.size) {
+    for (const s of lastScores) if (cash.has(s.move) && s.score > result.score - CASH_IN && (!cashed || s.score > cashed.score)) cashed = s;
+    if (cashed) { result.move = cashed.move; result.score = cashed.score; }
+  }
   // Root sampling: within the band, pick uniformly. Only after a completed iteration with scores.
-  if (temperature > 0 && lastScores.length) {
+  // A found mate is played as found: inside the band a longer mate looks as good, and a chain of
+  // longer mates need never end. A power or card move joins the band only as the best move: its
+  // hold is smaller than a wide band, and a hand lists many of them (a Freeze for each enemy
+  // piece, a Sky Lift for each pair), so the band spent the cards in the first moves.
+  if (temperature > 0 && lastScores.length && !mated && !cashed) {
     const cut = result.score - temperature;
-    const candidates = lastScores.filter(s => s.score >= cut);
+    const candidates = lastScores.filter(s => s.score >= cut && (!s.move.power || s.move === result.move));
     const rng = opts.rng ?? Math.random;
     const pick = candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))];
     result.move = pick.move;
