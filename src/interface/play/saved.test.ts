@@ -159,6 +159,20 @@ describe('decisions 2 and 3: staged steps and resume', () => {
   });
 });
 
+it('a game write replays the moves that changed, not the whole game', () => {
+  const { w, draft } = started(), play = vi.spyOn(Game.prototype, 'play'), per: number[] = [];
+  for (let ply = 0; ply < 24; ply++) {
+    draft.stage(draft.legal[0]);
+    play.mockClear(); expect(w.game(snapshot(draft), prefs, true)).toBe(true); per.push(play.mock.calls.length); // the staged step
+    draft.commit();
+    play.mockClear(); expect(w.game(snapshot(draft), prefs)).toBe(true); per.push(play.mock.calls.length); // the handed-over step
+  }
+  play.mockRestore();
+  expect(Math.max(...per)).toBeLessThanOrEqual(1); // base: up to 24 replayed moves for each write
+  expect(readStored().kind).toBe('resume');
+  expect(readStored().resume!.game.history.map(h => h.lan)).toEqual(draft.game.history.map(h => h.lan));
+});
+
 describe('decision 6: a finished game', () => {
   it('a checkmate, a draw and a resignation read as finished; a staged mate does not', () => {
     const mate = draftOf('7k/8/5KQ1/8/8/8/8/8 w - - 0 1'), game = mate.game;

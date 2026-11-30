@@ -119,15 +119,24 @@ it('a Maester swap keeps its one direction', () => {
   const { draft } = powered('4k3/8/8/8/8/8/8/1M2K3 w - - 0 1', { kings: [null, null], hands: [[], []] });
   expect(draft.targets(parseSq('b1'))).toContain(parseSq('e1')); expect(draft.targets(parseSq('e1'))).not.toContain(parseSq('b1'));
 });
-it('a free action or a Haste step that reaches the 50-move draw ends the turn there (rules-round page 2)', () => {
-  for (const [king, power, fen, from, to] of [['Frost', 'Freeze', '4k3/r7/8/8/8/8/P7/4K3 w - - 99 60', 'a7', 'a7'], ['Frost', 'IceWall', '4k3/r7/8/8/8/8/P6N/4K3 w - - 99 60', 'h2', 'h2'], ['Flame', 'Haste', '4k3/r7/8/8/8/8/P7/4K2N w - - 99 60', 'h1', 'g3']] as const) {
-    const { game, draft } = powered(fen, { kings: [{ king, power }, null] });
-    draft.arm(power === 'IceWall' ? 'ward' : power.toLowerCase()); draft.stage(draft.at(parseSq(from), parseSq(to))[0]);
-    expect(game.context.status(draft.now)).toBe('draw50');
-    expect(draft.open).toBe(false); expect(draft.options(parseSq('a2'))).toEqual([]);
-    expect(() => draft.stage(draft.legal.find(m => m.from === parseSq('a2'))!)).toThrow();
-    expect(draft.canFinish).toBe(true);
-    expect(draft.commit().map(m => !!m.pass)).toEqual([false]);
-    expect(game.status).toBe('draw50'); expect(game.pos.halfmove).toBe(100);
+it('a Haste step that reaches the 50-move draw ends the turn there (rules-round page 2)', () => {
+  const { game, draft } = powered('4k3/r7/8/8/8/8/P7/4K2N w - - 99 60', { kings: [{ king: 'Flame', power: 'Haste' }, null] });
+  draft.arm('haste'); draft.stage(draft.at(parseSq('h1'), parseSq('g3'))[0]);
+  expect(game.context.status(draft.now)).toBe('draw50');
+  expect(draft.open).toBe(false); expect(draft.options(parseSq('a2'))).toEqual([]);
+  expect(() => draft.stage(draft.legal.find(m => m.from === parseSq('a2'))!)).toThrow();
+  expect(draft.canFinish).toBe(true);
+  expect(draft.commit().map(m => !!m.pass)).toEqual([false]);
+  expect(game.status).toBe('draw50'); expect(game.pos.halfmove).toBe(100);
+});
+it('a free action does not count for the 50-move draw: the move of the turn follows', () => {
+  for (const [power, fen, at] of [['Freeze', '4k3/r7/8/8/8/8/P7/4K3 w - - 99 60', 'a7'], ['IceWall', '4k3/r7/8/8/8/8/P6N/4K3 w - - 99 60', 'h2']] as const) {
+    const { game, draft } = powered(fen, { kings: [{ king: 'Frost', power }, null] });
+    draft.arm(power === 'IceWall' ? 'ward' : 'freeze'); draft.stage(draft.at(parseSq(at), parseSq(at))[0]);
+    expect(game.context.status(draft.now)).toBe('playing'); expect(draft.now.halfmove).toBe(99);
+    expect(draft.open).toBe(true);
+    draft.stage(draft.legal.find(m => m.from === parseSq('a2') && m.to === parseSq('a3'))!);
+    expect(draft.commit()).toHaveLength(2);
+    expect(game.status).toBe('playing'); expect(game.pos.halfmove).toBe(0);
   }
 });

@@ -12,12 +12,12 @@ Classic chess on 8×8 (check, checkmate, stalemate) with these deltas:
 | Castling | not official (optional) | off | **on**, FIDE rules (below) |
 | En passant | not official (optional) | off | **on**, FIDE rules (below) |
 | Promotion | any piece except a king, fairy pieces included | **Q, R, B or N — the chess set** (§6.13, revised 2026-09-17) | Q, R, B or N |
-| 50-move draw | not stated | on (100 plies) | on |
+| 50-move draw | not stated | on (100 actions; a free action does not count) | on |
 | Threefold repetition | not stated | on (3rd occurrence of the same board, side to move, and any power or card state that changes legal actions: remaining uses and unspent cards, active marks, a pending Haste or free-mark follow-up, and returnable reserves) | on; the castling rights and the en-passant square are part of the position |
 | Insufficient material | not stated | on (conservative engine check; a live Strike power prevents this draw) | on |
 | History limit (online games) | not stated | a turn that fills the game history ends the game in a draw (about 500 turns each; the owner accepted a proposal, 2026-10-26: "do!") | the same |
 
-**Draws (owner, 2026-11-22).** The engine draws by material only when it can show that neither side can give mate in any legal sequence. In Classic, this covers two kings, a king and one bishop or knight against a lone king, and kings with bishops on one square colour. A Guard or a Paladin never gives check, so a board with only Guards and Paladins is a draw. Beside a minor piece, a Guard or a Paladin (also a Guard that waits to enter, lab Guard reserve) can block a king, and a Freeze or an Ice Wall can hold it there, so a minor piece with or against a Guard or a Paladin plays on. A draw by the 50-move rule follows 100 actions without a reset. A capture or a pawn move resets the count. This includes an Ogre push of a pawn and a swap that moves a pawn (a Maester swap, a FirewallB swap).
+**Draws (owner, 2026-11-22).** The engine draws by material only when it can show that neither side can give mate in any legal sequence. In Classic, this covers two kings, a king and one bishop or knight against a lone king, and kings with bishops on one square colour. A Guard or a Paladin never gives check, so a board with only Guards and Paladins is a draw. Beside a minor piece, a Guard or a Paladin (also a Guard that waits to enter, lab Guard reserve) can block a king, and a Freeze or an Ice Wall can hold it there, so a minor piece with or against a Guard or a Paladin plays on. A draw by the 50-move rule follows 100 actions without a reset. A free Freeze, Ice Wall or Firewall does not count as an action. A capture or a pawn move resets the count. This includes an Ogre push of a pawn and a swap that moves a pawn (a Maester swap, a FirewallB swap).
 
 **Classic** is the plugin's real-chess setup (the normal start position, spec Q30, Q31). Only it sets the rule flag `classicChess`; every other setup keeps King Down's rules.
 
@@ -50,11 +50,11 @@ King Down card-game names for the standard pieces: Pike = pawn, Steed = knight, 
 | Pawn | 1 forward (2 from start rank) | 1 diagonal forward | promotes on last rank |
 | Knight, Bishop, Rook, Queen, King | standard | standard | — |
 | **Archer** | 1 square in any direction | **from a distance, without moving**: any enemy exactly 2 squares away orthogonally, or on either forward diagonal at distance 2 — blockers are ignored; never a neighbour (§6 decision 20) | gives check the same way |
-| **Paladin** | like a queen; **jumps over friendly pieces**, blocked by enemies | by moving onto the enemy | **cannot capture a king** (so never gives check); **removes itself** after capturing anything but a pawn (§6.15) |
+| **Paladin** | like a queen; **jumps over friendly pieces**, blocked by enemies | by moving onto the enemy | **cannot capture a king** (so never gives check); **removes itself** after capturing anything but a pawn (§6.15), also when a card gives the capture (Burn, Fire Starter, Control) |
 | **Guard** | 1 square any direction, empty squares only | **cannot capture** | **cannot be captured, except by a king**; blocks sliders like any piece |
-| **Maester** | 1 square any direction | onto an adjacent enemy | onto an adjacent friend = **swap places**; if maester and own king are both on their first rank they may **swap at any distance** as a move |
+| **Maester** | 1 square any direction | onto an adjacent enemy | onto an adjacent friend = **swap places**, but a swap never puts a pawn on the first or last rank; if maester and own king are both on their first rank they may **swap at any distance** as a move |
 | **Beast** | 1 square in any direction, empty only | any adjacent square, including straight ahead (§6.17) | after capturing it **may keep capturing** from its new square in the same turn, but never a king as a continuation |
-| **Ogre** | 1 square in any direction | onto an adjacent enemy, except a Guard | may push an adjacent friend or enemy, never a king, one square straight away onto an empty square; the Ogre follows into the vacated square; a Guard can be pushed |
+| **Ogre** | 1 square in any direction | onto an adjacent enemy, except a Guard | may push an adjacent friend or enemy, never a king, one square straight away onto an empty square, but never a pawn onto the first or last rank; the Ogre follows into the vacated square; a Guard can be pushed |
 
 Interactions decided in code (`canCapture`): a guard is taken only by a king; a king is never taken by a paladin; a guard captures nothing at all.
 The attacker set used for check = every piece's capture pattern, so an archer checks through blockers and a paladin never checks.
@@ -100,6 +100,7 @@ leaves the pawn where it stands, so it may still take a piece on those ranks.
 
 Engine limits in the build since 2026-10-02 (no owner word):
 - **Free mark follow-up:** a free Freeze, Ice Wall or Firewall can be followed by an ordinary move or by the end of the turn (when the king is not in check).
+- **Stalemate with a free card:** a free action is not legal in check. A side that has no move and is not in check, but can play a free action, is not in stalemate: it plays the card, then ends the turn.
 - **Flight and a pawn's first rank:** a pawn cannot use Flight to land on its own first rank (rank 1 for White, rank 8 for Black).
 - **What Sacrifice can return:** Sacrifice (and Salvation) can return a lost piece of the side except a pawn, a Guard or a king; a Paladin that removed itself after a capture counts as lost and can return.
 

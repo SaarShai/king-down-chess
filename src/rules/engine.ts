@@ -410,7 +410,9 @@ export const isStill = (m: Move): boolean => m.pass === true || isMarkTag(m.powe
  * Does the turn go on after `m` (besides `secondPlayerDoubleFirstTurn`)? The first move of a Haste
  * a Rage or a Rally, a free mark (`markFree`), and a GrowthB card (draw, then move).
  */
-export const holdsTurn = (m: Move): boolean => m.power === 'haste' || m.power === 'rage' || m.power === 'rageb' || m.power === 'rally' || m.power === 'growthb' || (RULES.markFree && isMarkTag(m.power));
+export const holdsTurn = (m: Move): boolean => m.power === 'haste' || m.power === 'rage' || m.power === 'rageb' || m.power === 'rally' || m.power === 'growthb' || isFreeMark(m);
+/** A free action: a mark that keeps the turn (`markFree`). It does not count for the 50-move rule. */
+export const isFreeMark = (m: Move): boolean => RULES.markFree && isMarkTag(m.power);
 /** A game keeps the reserve (`Position.lost`) only while a side draws on it. */
 export const keepsLost = (): boolean => drawsOnLost(WHITE) || drawsOnLost(BLACK);
 /** May a lost piece of type `t` come back (Sacrifice, Salvation)? Never a pawn, a king or a guard. */
@@ -786,13 +788,15 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         const to = step(from, df, dr);
         if (to < 0) continue;
         const v = board[to];
+        // A swap never puts an own pawn on rank 1 or 8, where it would not promote.
+        const pawnEdge = typeOf(v) === P && (rank(from) === 0 || rank(from) === 7);
         if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); }
         else if (colorOf(v) !== c) {
           if (canCapture(M, typeOf(v))) out.push({ from, to, captures: [to] });
           // Trading places is not a capture, so it adds no attack and `isAttacked` is untouched.
           if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K) out.push({ from, to, captures: [], swap: true });
         }
-        else if (mode === 'all' && guardMayLand(v, from)) out.push({ from, to, captures: [], swap: true });
+        else if (mode === 'all' && guardMayLand(v, from) && !pawnEdge) out.push({ from, to, captures: [], swap: true });
       }
       // The second square of each ray, move-only and through an empty square, like `guardStep`.
       if (RULES.maesterStep === 2 && mode === 'all') for (const [df, dr] of DIRS8) {
@@ -897,6 +901,8 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         if (!v || typeOf(v) === K) continue;
         const to = step(s, df, dr);
         if (to < 0 || board[to]) continue;
+        // As Strike, Flight and Curse: no pawn goes to rank 1 or 8, where it would not promote.
+        if (typeOf(v) === P && (rank(to) === 0 || rank(to) === 7)) continue;
         out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: [], shove: { from: s, to } });
       }
       return;
@@ -1028,6 +1034,11 @@ export function followSq(m: Move, s: number): number {
   return m.swap && s === m.to ? m.from : s;
 }
 
+/** The count of the 50-move rule after `m` from `hm`: a reset, or one more action; a free action does not count. */
+export function nextHalfmove(board: Uint8Array, m: Move, hm: number): number {
+  return resetsHalfmove(board, m) ? 0 : isFreeMark(m) ? hm : hm + 1;
+}
+
 /** Test on the board before the move. A pawn that enters by a drop does not reset the count. */
 export function resetsHalfmove(board: Uint8Array, m: Move): boolean {
   if (isStill(m)) return false;
@@ -1059,13 +1070,13 @@ export function makeMove(pos: Position, m: Move): Position {
       if (m.castle) { board[m.castle.to] = board[m.castle.from]; board[m.castle.from] = 0; }
     }
   }
-  const reset = resetsHalfmove(pos.board, m);
+  const halfmove = nextHalfmove(pos.board, m, pos.halfmove);
   // The turn holds after Black's first move under `secondPlayerDoubleFirstTurn` (see the rule's
   // comment in ./rules.ts for why that is a ply check), after the first move of a Haste or a Rage,
   // after a free mark and after a GrowthB.
   const isMark = isMarkTag(m.power);
   const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);
-  const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove: reset ? 0 : pos.halfmove + 1, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
+  const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
   let used = pos.used;
   const drawnBefore = pos.drawn?.[c] ?? 0;
   if (m.power) {
@@ -1372,8 +1383,14 @@ function ownReach(out: readonly Move[], n0: number, n1: number, s: number): void
   REACH.fill(0);
   for (let i = n0; i < n1; i++) {
     const m = out[i];
-    if (m.from === s && m.to !== s && !m.swap && !m.shove && !m.selfRemove && (!m.captures.length || (m.captures.length === 1 && m.captures[0] === m.to))) REACH[m.to] = 1;
+    if (m.from === s && m.to !== s && !m.swap && !m.shove && (!m.captures.length || (m.captures.length === 1 && m.captures[0] === m.to))) REACH[m.to] = 1;
   }
+}
+
+/** Does a Paladin `p` that takes what stands on `captures` leave the board (`paladinKamikaze`), as its own capture does? */
+function paladinLeaves(board: Uint8Array, p: number, captures: readonly number[]): boolean {
+  if (typeOf(p) !== L || RULES.paladinReturn || !captures.length) return false;
+  return RULES.paladinKamikaze === 'always' || (RULES.paladinKamikaze === 'nonPawn' && captures.some(x => typeOf(board[x]) !== P));
 }
 
 /** Card mode: is held card `k` of side `c` the first unplayed copy of its card (`used`: the played bits)? */
@@ -1644,7 +1661,8 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // An own piece, not a pawn or the king, takes as a queen would (the first piece on each of its
       // eight lines) an enemy that is not the king, standing in the zone: Burn the capital, Fire
       // Starter the enemy back rank. It lands there and keeps its type; it takes only what it may
-      // take (`canCapture`), and a capture its own moves make is not offered again.
+      // take (`canCapture`), and a capture its own moves make is not offered again. A Paladin
+      // leaves the board after it, as after its own capture.
       const zone = power === 'Burn' ? CAPITAL : backRank(c), tag: PowerTag = power === 'Burn' ? 'burn' : 'firestarter';
       for (let s = 0; s < 64; s++) {
         const p = board[s];
@@ -1656,7 +1674,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
             if (!v) continue;
             if (colorOf(v) !== c && typeOf(v) !== K && zone.includes(to) && canCapture(p, typeOf(v))) {
               if (!reach) { ownReach(out, n0, n1, s); reach = true; }
-              if (!REACH[to]) out.push({ from: s, to, captures: [to], power: tag });
+              if (!REACH[to]) out.push({ from: s, to, captures: [to], power: tag, ...(paladinLeaves(board, p, [to]) ? { selfRemove: true } : {}) });
             }
             break;
           }
@@ -1668,9 +1686,10 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // A piece, not a pawn or the king, moves the way a friendly piece next to it moves and takes
       // (not a pawn or the king, not its own type): that type's moves from this square, its shots
       // and chains included, never a swap or a shove, and only captures the mover itself may make
-      // (`canCapture` with its own byte: a guard takes nothing). It keeps its own type, so it never
-      // removes itself as a paladin does, lands where a guard may land if it is one, and is not
-      // offered a move its own moves make; one move per shape, whichever neighbours lend it.
+      // (`canCapture` with its own byte: a guard takes nothing). It keeps its own type: a Paladin
+      // leaves the board after a capture as after its own, the lender's rule does not apply; it lands
+      // where a guard may land if it is one, and is not offered a move its own moves make; one move
+      // per shape, whichever neighbours lend it.
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c || typeOf(p) === K || typeOf(p) === P) continue;
@@ -1693,7 +1712,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
             if (seen.has(key)) continue;
             seen.add(key);
             const { selfRemove: _, ...move } = m;
-            out.push({ ...move, from: s, power: 'control' });
+            out.push({ ...move, from: s, power: 'control', ...(paladinLeaves(board, p, m.captures) ? { selfRemove: true } : {}) });
           }
         }
       }
@@ -2109,10 +2128,13 @@ function mayPlay(c: Color, u: number, d: number, theirLast: CardName | undefined
 
 export type Status = 'playing' | 'checkmate' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
 
-/** Pure: repetition needs move history, so only `Game.status` can report 'drawRepetition'. */
-export function status(pos: Position): Status {
+/**
+ * Pure: repetition needs move history, so only `Game.status` can report 'drawRepetition'.
+ * `legal` gives the legal list of `pos` when the caller keeps it; it is asked only when a list is necessary.
+ */
+export function status(pos: Position, legal: () => Move[] = () => legalMoves(pos)): Status {
   if (findKing(pos.board, pos.turn) < 0) return 'checkmate';
-  if (legalMoves(pos).length === 0) return inCheck(pos) ? 'checkmate' : 'stalemate';
+  if (legal().length === 0) return inCheck(pos) ? 'checkmate' : 'stalemate';
   if (RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';
   if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';
   return 'playing';

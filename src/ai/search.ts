@@ -16,7 +16,7 @@
 import {
   A, BLACK, CardCtx, Color, G, GenMode, K, Move, P, Position, RULES, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
-  moveNumber, powerOf, powerUses, resetsHalfmove, returnable, rightsAfter, spend, tracksLast, typeOf,
+  moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, evalBoard, setDesignValue } from './eval';
@@ -55,6 +55,18 @@ let sp = 0;
 
 const bufs: Move[][] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => []);
 const orderBufs: Int32Array[] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => new Int32Array(96));
+/**
+ * `pick` on a long list: a heap of the list indexes that are not picked (`heaps`), the heap slot of each index
+ * (`heapAt`) and the heap size (`heapLen`; 0 before the node builds its heap). One set for each ply, as `orderBufs`.
+ */
+const heaps: Int32Array[] = orderBufs.map(() => new Int32Array(0));
+const heapAt: Int32Array[] = orderBufs.map(() => new Int32Array(0));
+const heapLen = new Int32Array(orderBufs.length);
+/** A list of `heapMin` moves or more is picked from the heap after `HEAP_FROM` picks. A short list, and a node that cuts off early, keep the scan. */
+let heapMin = 128;
+const HEAP_FROM = 4;
+/** For the order test only: the list length from which `pick` uses the heap (Infinity: never). */
+export function setPickHeap(min = 128): void { heapMin = min; }
 /** Zobrist key of every position on the current search path, for repetition detection. */
 const path = new Float64Array(MAX_PLY + QMAX + 2);
 const killers = new Int32Array((MAX_PLY + 2) * 2);
@@ -588,6 +600,16 @@ function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnow
   return out;
 }
 
+/**
+ * The legal list of a search node. The power gate is a search heuristic, not a rule: when the pieces
+ * have no legal move, the list opens the gate, so mate and stalemate follow the rules (`status`).
+ */
+function genNode(out: Move[], c: Color, ply: number, inCheckKnown?: boolean): Move[] {
+  genLegal(out, c, 'all', ply, inCheckKnown);
+  if (out.length === 0 && ply > powerPlyMax && usesMax[c] >= 0) genLegal(out, c, 'all', 0, inCheckKnown);
+  return out;
+}
+
 /** Test probe: the search's own legal list for `pos` at the root (power moves included). */
 export function searchLegal(pos: Position): Move[] {
   initPosition(pos);
@@ -619,6 +641,7 @@ const encode = (m: Move): number =>
 function score(moves: Move[], ply: number, ttEnc: number): Int32Array {
   if (orderBufs[ply].length < moves.length) orderBufs[ply] = new Int32Array(moves.length * 2);
   const s = orderBufs[ply];
+  heapLen[ply] = 0;
   const k0 = killers[ply * 2], k1 = killers[ply * 2 + 1];
   for (let i = 0; i < moves.length; i++) {
     const m = moves[i], enc = encode(m);
@@ -634,13 +657,63 @@ function score(moves: Move[], ply: number, ttEnc: number): Int32Array {
   return s;
 }
 
-/** Selection sort, one pick per iteration: no allocation, and cutoffs skip the rest of the work. */
-function pick(moves: Move[], s: Int32Array, i: number): void {
+/** The heap order of two list indexes: the higher score first, then the lower index (the scan's first maximum). */
+const sinks = (s: Int32Array, a: number, b: number): boolean => s[a] < s[b] || (s[a] === s[b] && a > b);
+function siftDown(h: Int32Array, at: Int32Array, s: Int32Array, slot: number, size: number): void {
+  const x = h[slot];
+  for (;;) {
+    let child = slot * 2 + 1;
+    if (child >= size) break;
+    if (child + 1 < size && sinks(s, h[child], h[child + 1])) child++;
+    if (!sinks(s, x, h[child])) break;
+    h[slot] = h[child]; at[h[slot]] = slot; slot = child;
+  }
+  h[slot] = x; at[x] = slot;
+}
+
+/**
+ * Selection sort, one pick per iteration: no allocation, and cutoffs skip the rest of the work.
+ * A long list (a beast's chains) changes to a heap after the first picks. The heap gives the scan's order
+ * exactly: the first index with the highest score, and the swap that puts the front move on the picked index.
+ */
+function pick(moves: Move[], s: Int32Array, i: number, ply: number): void {
+  const n = moves.length;
   let b = i;
-  for (let j = i + 1; j < moves.length; j++) if (s[j] > s[b]) b = j;
-  if (b === i) return;
+  if (n < heapMin || i < HEAP_FROM) {
+    for (let j = i + 1; j < n; j++) if (s[j] > s[b]) b = j;
+    if (b === i) return;
+  } else {
+    if (heaps[ply].length < n) { heaps[ply] = new Int32Array(n * 2); heapAt[ply] = new Int32Array(n * 2); }
+    const h = heaps[ply], at = heapAt[ply];
+    let size = heapLen[ply];
+    if (size === 0) {
+      size = n - i;
+      for (let j = 0; j < size; j++) { h[j] = i + j; at[i + j] = j; }
+      for (let slot = (size >> 1) - 1; slot >= 0; slot--) siftDown(h, at, s, slot, size);
+    }
+    b = h[0];
+    if (b !== i) {
+      // The front move goes to index b with its score: its heap slot now names b, and it can only sink.
+      const m = moves[i]; moves[i] = moves[b]; moves[b] = m;
+      const v = s[i]; s[i] = s[b]; s[b] = v;
+      const slot = at[i];
+      h[slot] = b; at[b] = slot; siftDown(h, at, s, slot, size);
+    }
+    // The picked move leaves the heap: the last slot fills the root.
+    const last = h[--size];
+    if (size > 0) { h[0] = last; at[last] = 0; siftDown(h, at, s, 0, size); }
+    heapLen[ply] = size;
+    return;
+  }
   const m = moves[i]; moves[i] = moves[b]; moves[b] = m;
   const v = s[i]; s[i] = s[b]; s[b] = v;
+}
+/** For the order test only: the order in which `pick` gives a list with these scores. */
+export function pickOrder(scores: ArrayLike<number>): number[] {
+  const moves = Array.from(scores, (_, from) => ({ from, to: 0, captures: [] }) as Move), s = Int32Array.from(scores);
+  heapLen[0] = 0;
+  for (let i = 0; i < moves.length; i++) pick(moves, s, i, 0);
+  return moves.map(m => m.from);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -686,7 +759,7 @@ function terminalScore(c: Color, ply: number, hm: number): number | null {
   if (board.indexOf(piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply, combine(hLo, hHi)))) {
     // Mate ends the game before a draw-clock/history condition can claim it.
-    return attacked(c) && genLegal(bufs[ply], c, 'all', ply).length === 0 ? -MATE + ply : 0;
+    return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
   }
   return materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName) ? 0 : null;
 }
@@ -699,8 +772,8 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
   const key = combine(hLo, hHi);
   path[ply] = key;
   const inChk = attacked(c);
-  // Stalemate is terminal even at the capture-search horizon, before stand-pat. No power starts here.
-  const moves = genLegal(bufs[ply], c, 'all', MAX_PLY, inChk);
+  // Stalemate is terminal even at the capture-search horizon, before stand-pat. A power starts here only when no piece can move.
+  const moves = genNode(bufs[ply], c, MAX_PLY, inChk);
   if (!moves.length) return inChk ? -MATE + ply : 0;
   let best: number;
   if (inChk) {
@@ -718,12 +791,12 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
   const s = score(moves, ply, 0);
   const stand = best;
   for (let i = 0; i < moves.length; i++) {
-    pick(moves, s, i);
+    pick(moves, s, i, ply);
     const m = moves[i];
     // Delta pruning: even winning this material would not reach alpha. Rifle shots are safe to
     // prune here too — the gain is the whole story, there is no recapture to discover.
     if (!inChk && stand + gain(m) + DELTA < alpha) continue;
-    const nhm = resetsHalfmove(board, m) ? 0 : hm + 1;
+    const nhm = nextHalfmove(board, m, hm);
     const holdTurn = holdsSearchTurn(m);
     const base = apply(m, c);
     sideAt[ply + 1] = holdTurn ? c : c ^ 1;
@@ -766,16 +839,16 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   if (inChk && ply < rootDepth * 2) depth++; // check extension, capped at twice the nominal depth
   if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm);
 
-  const moves = genLegal(bufs[ply], c, 'all', ply, inChk);
+  const moves = genNode(bufs[ply], c, ply, inChk);
   if (moves.length === 0) return inChk ? -MATE + ply : 0;
   const s = score(moves, ply, ttEnc);
 
   let best = -INF, bestEnc = 0, bound = UPPER;
   for (let i = 0; i < moves.length; i++) {
-    pick(moves, s, i);
+    pick(moves, s, i, ply);
     const m = moves[i];
     const quiet = m.captures.length === 0 && !m.promo;
-    const nhm = resetsHalfmove(board, m) ? 0 : hm + 1;
+    const nhm = nextHalfmove(board, m, hm);
     const holdTurn = holdsSearchTurn(m);
     const base = apply(m, c);
     let v: number;
@@ -1004,7 +1077,7 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
     const scores: { move: Move; score: number }[] = [];
     for (let i = 0; i < rootMoves.length; i++) {
       const m = rootMoves[i];
-      const nhm = resetsHalfmove(board, m) ? 0 : pos.halfmove + 1;
+      const nhm = nextHalfmove(board, m, pos.halfmove);
       const holdTurn = holdsSearchTurn(m);
       const base = apply(m, pos.turn);
       let v: number;

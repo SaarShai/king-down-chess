@@ -371,7 +371,7 @@ describe('draws', () => {
   it.each([
     ['7k/8/8/8/3p4/3O4/8/4K3 w - - 99 50', 'Od3>d4-d5', 'd5', P, 0, 'playing'],
     ['4k3/8/3o4/3P4/8/8/8/7K b - - 99 50', 'Od6>d5-d4', 'd4', P, 0, 'playing'],
-    ['7k/3P4/3O4/8/8/8/8/K7 w - - 99 50', 'Od6>d7-d8', 'd8', P, 0, 'playing'],
+    ['7k/8/3P4/3O4/8/8/8/K7 w - - 99 50', 'Od5>d6-d7', 'd7', P, 0, 'playing'],
     ['7k/8/8/8/3n4/3O4/8/4K3 w - - 99 50', 'Od3>d4-d5', 'd5', N, 100, 'draw50'],
   ])('sets the 50-move count on an Ogre push from %s', (fen, shove, to, pushed, halfmove, status) => {
     const game = new Game(CLASSIC_CHESS);

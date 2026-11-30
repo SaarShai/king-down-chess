@@ -14,7 +14,7 @@ import { testDatabase } from './plugin-db-config.mjs';
 import { ENGINE_STAMP, ENGINES } from './plugin-runtime-build.mjs';
 import { setupAdmission, DEFAULT_OPTIONS } from '../src/match/setup';
 import { ARCHIVE_CAPABILITIES, CARD_CASES, CLASSIC_CASES, ORDINARY_CASES, PRE_ENGINE_RECOVERY_STATES, RECOVERY_RECEIPT } from './fixtures/engine-continuation';
-import { inCheck, legalMoves, setRules, status, type Position } from '../src/rules/engine';
+import { inCheck, isFreeMark, legalMoves, setRules, status, type Position } from '../src/rules/engine';
 import { fromFen, toFen, toLan } from '../src/rules/setup';
 import { applyLan, draftTurn, replayHistory, replayLans, sendActions, type BoardMove } from '../src/plugin/screens/board-model';
 import type { View } from '../src/match/protocol';
@@ -146,9 +146,9 @@ describe('engine report', () => {
       expect(a.runtimeFolder).not.toBe(b.runtimeFolder);
       expect(a.bundles).toEqual(b.bundles);
       expect(a.bundles).toHaveLength(5);
-      writeFileSync(join(recovery, `${bundles[0]}.mjs`), 'corrupt runtime bytes');
+      writeFileSync(join(recovery, `${ARCHIVE_CAPABILITIES[0].hex}.mjs`), 'corrupt runtime bytes');
       expect(checkRuntime(input, recovery).bundles).not.toEqual(a.bundles);
-      rmSync(join(recovery, `${bundles[0]}.mjs`));
+      rmSync(join(recovery, `${ARCHIVE_CAPABILITIES[0].hex}.mjs`));
       expect(checkRuntime(input, recovery)).toMatchObject({ ok: false, missingEngines: 1 });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
@@ -381,8 +381,13 @@ function comparePosition(snapshot: MatchSnapshot, pos: Position) {
   const legal = snapshot.status === 'playing' ? legalMoves(pos).map(move => toLan(pos, move)) : [];
   expect(legal.sort()).toEqual([...snapshot.legal].sort());
 }
-function historyView(snapshot: MatchSnapshot, initialFen: string): View {
-  return { rating_policy: 'casual', game_id: 'archive-test', revision: snapshot.revision, fen: snapshot.fen,
+/** Under `markCounts` the archived engine counts a free action for the 50-move rule; the source does not. */
+function archived(step: BoardMove | undefined, pre: Position, markCounts: boolean): BoardMove | undefined {
+  if (step && markCounts && isFreeMark(step.move)) step.pos.halfmove = pre.halfmove + 1;
+  return step;
+}
+function historyView(snapshot: MatchSnapshot, initialFen: string, hex: string): View {
+  return { engine_fingerprint: `sha256:${hex}`, rating_policy: 'casual', game_id: 'archive-test', revision: snapshot.revision, fen: snapshot.fen,
     created_at: '2026-10-19T00:00:00Z', abort_open: false, seat: snapshot.turn,
     kind: 'friend', speed: 'daily', days_per_move: 3, status: snapshot.status === 'playing' ? 'playing' : 'finished',
     turn: snapshot.turn, action: snapshot.status === 'playing' ? 'ready' : 'done', in_check: snapshot.inCheck,
@@ -391,7 +396,7 @@ function historyView(snapshot: MatchSnapshot, initialFen: string): View {
 }
 
 describe.each(ARCHIVE_CAPABILITIES)('archive candidate $hex', capability => {
-  const { hex } = capability;
+  const { hex, markCounts } = capability;
   const cases = [...ORDINARY_CASES, ...(capability.classic ? CLASSIC_CASES : []), ...(capability.cards ? CARD_CASES : [])];
   it.each(cases)('compares each prefix, history and reload: $name', async test => {
     const match = new LocalMatch(pathToFileURL(join(ENGINES, `${hex}.mjs`))); matches.push(match);
@@ -405,17 +410,20 @@ describe.each(ARCHIVE_CAPABILITIES)('archive candidate $hex', capability => {
     for (const [index, lan] of test.actions.entries()) {
       const before = await match.snapshot();
       setRules(before.rules);
-      const step = applyLan(pos, lan, before.rules, before.legal);
+      const step = archived(applyLan(pos, lan, before.rules, before.legal), pos, markCounts);
       expect(step, lan).toBeDefined();
       steps.push(step!); pos = step!.pos;
       const next = await match.apply({ id: `archive-${index}`, expectedRevision: before.revision, lan });
       comparePosition(next, pos);
       expect(next.rules).toEqual(start.rules);
-      const view = historyView(next, start.fen);
+      const view = historyView(next, start.fen, hex);
       setRules(start.rules);
       const history = replayHistory(view, start.rules)!;
-      expect(history.map(step => toFen(step.pos))).toEqual(JSON.parse(await match.exportSave()).commands.map((command: { fen: string }) => command.fen));
-      const incremental = replayLans(historyView(before, start.fen), { ...view, last_commands: [{ seq: next.revision, seat: before.turn, at: '2026-10-19T00:00:00Z', action: { type: 'turn', actions: [lan] } }] }, start.rules)!;
+      // A replay that reaches the server position keeps the source count, so under `markCounts` the
+      // count after a free action can differ until the next reset; the rest of each position cannot.
+      const count = markCounts && history.some(step => isFreeMark(step.move)) ? (fen: string) => fen.split(' ').filter((_, i) => i !== 4).join(' ') : (fen: string) => fen;
+      expect(history.map(step => count(toFen(step.pos)))).toEqual(JSON.parse(await match.exportSave()).commands.map((command: { fen: string }) => count(command.fen)));
+      const incremental = replayLans(historyView(before, start.fen, hex), { ...view, last_commands: [{ seq: next.revision, seat: before.turn, at: '2026-10-19T00:00:00Z', action: { type: 'turn', actions: [lan] } }] }, start.rules)!;
       expect(incremental.map(step => toFen(step.pos))).toEqual([next.fen]);
       if (test.followups && index === 0) {
         const saved = await match.exportSave();
@@ -423,7 +431,7 @@ describe.each(ARCHIVE_CAPABILITIES)('archive candidate $hex', capability => {
           const branch = await loadMatch(saved);
           try {
             setRules(next.rules);
-            const follow = applyLan(pos, followup, next.rules)!;
+            const follow = archived(applyLan(pos, followup, next.rules), pos, markCounts)!;
             expect(follow, followup).toBeDefined();
             comparePosition(await branch.apply({ id: 'followup', expectedRevision: next.revision, lan: followup }), follow.pos);
           } finally { await branch.close(); }

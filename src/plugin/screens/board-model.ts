@@ -3,7 +3,7 @@ import { describeMove } from '../../move-text';
 import { GameRules } from '../../game-rules';
 import type { Draft } from '../client';
 import type { DraftPosition, DraftPreview, View } from '../../match/protocol';
-import { P, TAG_POWER, typeOf, type CardName, type Color, type Move, type Position, type Rules } from '../../rules/engine';
+import { P, TAG_POWER, isMarkTag, typeOf, type CardName, type Color, type Move, type Position, type Rules } from '../../rules/engine';
 import { toFen, toLan } from '../../rules/setup';
 import { turnLine, turnOf, type Mode } from '../../turn';
 import { pendingHere, staleRead, type Page } from '../../account-game/state';
@@ -140,28 +140,32 @@ export function committedPreview(before: View, next: View, preview: DraftPreview
 
 function replayActions(initial: string, actions: readonly string[], next: View, rules: Partial<Rules>): BoardMove[] | undefined {
   try {
-    const start = new GameRules(rules).fromFen(initial);
-    let pawnPush = false, pawnSwap = false;
-    const replay = (oldSwap: boolean, oldPush = false) => {
+    const context = new GameRules(rules), start = context.fromFen(initial);
+    let pawnPush = false, pawnSwap = false, freeMark = false;
+    const replay = (oldMark: boolean, oldSwap = false, oldPush = false) => {
       let pos = start;
       const steps: BoardMove[] = [];
       for (const lan of actions) {
         const step = applyLan(pos, lan, rules);
         if (!step) return;
-        const { shove, swap, from, to } = step.move;
+        const { shove, swap, from, to, power } = step.move;
         const pushesPawn = shove && typeOf(pos.board[shove.from]) === P;
         const swapsPawn = swap && typeOf(pos.board[to]) === P && typeOf(pos.board[from]) !== P;
+        const marks = context.rules.markFree && isMarkTag(power);
         if (pushesPawn) pawnPush = true;
         if (swapsPawn) pawnSwap = true;
-        if ((oldPush && pushesPawn) || (oldSwap && swapsPawn)) step.pos.halfmove = pos.halfmove + 1;
+        if (marks) freeMark = true;
+        if ((oldPush && pushesPawn) || (oldSwap && swapsPawn) || (oldMark && marks)) step.pos.halfmove = pos.halfmove + 1;
         steps.push(step); pos = step.pos;
       }
       return toFen(pos) === next.fen ? steps : undefined;
     };
     const current = replay(false);
     if (current || !next.engine_fingerprint || !needsServerPreview(next.engine_fingerprint)) return current;
-    // Ogre pawn pushes began to reset the count before pawn swaps did.
-    return (pawnSwap ? replay(true) : undefined) ?? (pawnPush ? replay(true, true) : undefined);
+    // Each older engine keeps the rules of the newer ones that follow it: Ogre pawn pushes began to
+    // reset the count, then pawn swaps, then a free action stopped to count.
+    const mark = freeMark ? replay(true) : undefined;
+    return mark ?? (pawnSwap ? replay(true, true) : undefined) ?? (pawnPush ? replay(true, true, true) : undefined);
   } catch { return; }
 }
 
