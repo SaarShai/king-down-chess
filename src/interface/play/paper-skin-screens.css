@@ -935,6 +935,36 @@
   }
 }
 
+/* A short landscape phone (568x320): the small switch fits beside the name, so More options shows without a scroll. */
+@media (max-height: 500px) {
+  :root[data-skin='paper'] .setup-feature {
+    padding: 3px 5px;
+    gap: 2px;
+  }
+
+  :root[data-skin='paper'] .setup-feature .kd-switch-indicator {
+    gap: 3px;
+  }
+
+  :root[data-skin='paper'] .setup-feature .kd-switch-track {
+    inline-size: 38px;
+    block-size: 22px;
+  }
+
+  :root[data-skin='paper'] .setup-feature .kd-switch-track::before {
+    width: 14px;
+  }
+
+  :root[data-skin='paper'] .setup-feature .kd-switch-knob {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  :root[data-skin='paper'] .setup-feature .kd-switch[aria-checked='true'] .kd-switch-knob {
+    transform: translateX(16px);
+  }
+}
+
 :root[data-skin='paper'] .setup-links > .kd-button {
   justify-self: center;
   min-height: 44px;
@@ -1388,6 +1418,17 @@
   letter-spacing: .06em;
 }
 
+/* Large text on a phone (360 px at 150%): the tracking goes, so "Pieces" stays inside its tab. */
+@container (width < 15rem) {
+  :root[data-skin='paper'] .guide-tab { letter-spacing: 0; }
+}
+
+/* Large text on a narrow phone (menus.css): the names close up and keep the 7 px gap, as on the plain skin. */
+@container (width < 13rem) {
+  :root[data-skin='paper'] .guide-tabs { padding-inline: 2px; }
+  :root[data-skin='paper'] .guide-tab { letter-spacing: -.05em; }
+}
+
 :root[data-skin='paper'] .guide-tab[aria-selected='true'] {
   background: var(--kds-bg-page);
   color: var(--kd-ink, #33251a);
@@ -1397,6 +1438,11 @@
 :root[data-skin='paper'] .list-row,
 :root[data-skin='paper'] .king-block {
   border-bottom-color: rgb(51 37 26 / .16);
+}
+
+/* The 8 px card padding takes room from the title: a column keeps the longest one-word title ("Salvation") inside its card. */
+:root[data-skin='paper'] .card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(max(calc(var(--title-room, 6.75em) + 16px), 50% - 8px), 1fr));
 }
 
 :root[data-skin='paper'] .guide-card {

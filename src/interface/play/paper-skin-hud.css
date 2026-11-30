@@ -428,7 +428,12 @@
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
-  padding: 3px 8px 3px 20px;
+  padding: 1px 8px 1px 20px;
+}
+
+/* A compact reader shows three whole lines under the title (the Knight's rule at 568x320). */
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-narrator p {
+  line-height: 1.2;
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .kd-paper-ledger-deco::before {
@@ -791,6 +796,23 @@
   text-shadow: 1px 1px 0 rgb(251 246 234 / .48);
 }
 
+/* A row up to 300 px (320 px portrait): the power name takes Cinzel's own small capitals, so the counter has room. */
+@container (max-width: 300px) {
+  :root[data-skin='paper'] .play-game .play-own .play-power [data-button-label] {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+/* A row up to 340 px with your counter (a phone): the cards do not fan, so the counter stays clear of the first card
+   and each card takes a tap on its whole 44 px with each power name. */
+@container (max-width: 340px) {
+  :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own:has(> .play-store[data-empty='false']) .play-card {
+    --fan-angle: 0deg !important;
+    --fan-drop: 0px !important;
+  }
+}
+
 :root[data-skin='paper'] .play-game .play-own .play-power small {
   font-style: italic;
   font-variant-numeric: tabular-nums;
@@ -1085,6 +1107,26 @@
   }
 }
 
+/* A card under 66 px (a landscape phone, large text, a counter beside the hand) has no room for the engraved name:
+   "Salvation" takes the reading face, so it stays whole and clear of the next card. */
+:root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card {
+  container: kd-card / inline-size;
+}
+
+@container kd-card (width < 66px) {
+  :root[data-skin='paper'] .play-game[data-hand='hand'][data-form] .play-own .play-card [data-button-label] {
+    padding: 1px 2px 2px;
+    font: 700 10.5px/1.06 var(--font-reading);
+    letter-spacing: -.01em;
+  }
+}
+
+@container kd-card (width < 50px) {
+  :root[data-skin='paper'] .play-game[data-hand='hand'][data-form] .play-own .play-card [data-button-label] {
+    font-size: 9.5px;
+  }
+}
+
 :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card .play-card-state {
   background: var(--kd-vellum);
   color: var(--kd-ink-2);
@@ -1109,6 +1151,11 @@
     transform var(--kd-dur-card-arm) var(--kd-ease-card-arm),
     box-shadow var(--kd-dur-card-arm) cubic-bezier(0.16, 1, 0.3, 1),
     translate var(--kd-dur-card-part) var(--kd-ease-card-arm);
+}
+
+/* A compact hand fills its row: the armed card lifts with no tilt, so it stays clear of the power beside it. */
+:root[data-skin='paper'] .play-game[data-hand='hand'][data-form='compact'] .play-own .play-card[aria-pressed='true'] {
+  transform: translate3d(0px, calc(var(--arm-lift, 14px) * -1), 0);
 }
 
 :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card[aria-pressed='true']::before {
@@ -1244,6 +1291,13 @@
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-turn .kd-button[data-kind='main']::before {
   width: 26px;
   height: 26px;
+}
+
+/* A compact row (a landscape phone, large text) gives the name the room: "Send" and "Turn" stay whole words. */
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-turn .kd-button[data-kind='main'] {
+  gap: 6px;
+  padding-inline: 8px;
+  letter-spacing: .06em;
 }
 
 /* Ready & Sealed: Hybrid stitched flat ochre brass cardstock (no glossy gradient) */
@@ -1541,6 +1595,11 @@
   text-shadow: 1px 1px 0 rgb(251 246 234 / .50);
 }
 
+/* The tracking follows the winner's size: a long name that reading-b.css makes smaller stays inside the card. */
+:root[data-skin='paper'] .play-game .play-result-winner {
+  letter-spacing: .06em;
+}
+
 :root[data-skin='paper'] .play-game .play-result-cause {
   color: var(--kd-ink-2);
 }
@@ -1819,9 +1878,11 @@
   gap: 5px 4px;
 }
 
-/* 5-action result cards (solo with Share result, online with rematch) on compact/narrow phones: keep all controls cleanly inside the gilt neatline frame. */
+/* 5-action result cards (solo with Share result, online with rematch) on compact/narrow phones: keep all controls cleanly
+   inside the gilt neatline frame, and each line of a rematch offer in view at 320 px (no scroll at rest). */
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) {
-  padding: 10px 10px 11px;
+  padding: 6px 8px 7px;
+  gap: 4px;
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-body {
@@ -1829,8 +1890,13 @@
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-body h3 {
-  font-size: 22px;
-  line-height: 1.08;
+  font-size: 19px;
+  line-height: 1.05;
+}
+
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-facts {
+  font-size: 13px;
+  line-height: 1.2;
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-cause {
@@ -1839,8 +1905,9 @@
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result-actions:has(> :nth-child(5)) {
-  row-gap: 7px;
+  row-gap: 4px;
   column-gap: 4px;
+  padding-bottom: 2px;
 }
 
 :root[data-skin='paper'] .play-game .play-result-actions:has(> :nth-child(5)) .kd-button:not([data-kind='main']) {
