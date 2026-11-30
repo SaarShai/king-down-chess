@@ -20,13 +20,17 @@ export async function checkDaylightSetup(browser, origin) {
     const mvpSetup = setupTable(page);
     await mvpSetup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await mvpSetup.getByRole('button', { name: 'Opponent', exact: true }).count(), 0);
+    // A new player finds Powers and Cards inside More (progress.ts). New Game has no side choice and no More options.
+    assert.equal(await mvpSetup.getByRole('button', { name: 'More options', exact: true }).count(), 0);
+    assert.equal(await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
+    await mvpSetup.getByRole('button', { name: 'More', exact: true }).click();
+    // The Cards box opens the Cards popup: the gallery of the 11 fair-band cards. Only the switch turns cards on.
     await mvpSetup.getByRole('button', { name: 'Cards', exact: true }).click();
-    assert.equal(await mvpSetup.locator('.panel-card').count(), 0);
-    assert.equal(await mvpSetup.getByRole('switch', { name: 'Cards', exact: true }).getAttribute('aria-checked'), 'true');
-    await mvpSetup.getByRole('button', { name: 'More options', exact: true }).click();
+    await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
+    assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
+    assert.equal(await mvpSetup.getByRole('switch', { name: 'Cards', exact: true }).getAttribute('aria-checked'), 'false');
     assert.equal(await mvpSetup.getByRole('radio', { name: 'Piece pool' }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radio', { name: 'Manual' }).count(), 0);
-    await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).waitFor();
     await page.goBack();
     await mvpSetup.locator('.setup-overlay').waitFor({ state: 'hidden' });
     // ?custom=1 exposes the full power-user customizers unchanged.
@@ -47,7 +51,9 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await shadow.getAttribute('src'), unknown);
     await page.keyboard.press('Escape');
     assert.equal(await setup.getByRole('switch', { name: 'Powers', exact: true }).getAttribute('aria-checked'), 'true');
+    // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Cards', exact: true }).click();
+    await setup.locator('[data-focus="cards-sheet-switch"]').click();
     assert.match(await setup.locator('.king-change').innerText(), /Spirit · Mercy replaces Frost · Freeze/);
     assert.equal(await setup.locator('.panel-card').count(), 21);
     const freeze = setup.getByRole('button', { name: 'Freeze', exact: true });
@@ -57,11 +63,12 @@ export async function checkDaylightSetup(browser, origin) {
     await freeze.press('Space');
     assert.equal(await freeze.getAttribute('aria-pressed'), 'true');
     await page.keyboard.press('Escape');
-    await setup.getByRole('button', { name: 'Opponent', exact: true }).click();
+    await setup.locator('[data-focus="opponent"]').click();
     await setup.getByRole('button', { name: 'Earth', exact: true }).click();
     assert.match(await shadow.getAttribute('src'), /mud-b\.webp$/);
+    // Random king deals a new random king to the Bot (each New Game entry does the same).
     await setup.getByRole('button', { name: 'Random king', exact: true }).click();
-    assert.equal(await shadow.getAttribute('src'), unknown);
+    assert.equal(await setup.locator('[data-focus="random-king"]').getAttribute('aria-pressed'), 'true');
     await page.keyboard.press('Escape');
     await setup.getByRole('button', { name: 'More options', exact: true }).click();
     await setup.getByRole('radio', { name: 'Piece pool' }).click();
@@ -71,9 +78,7 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await piece.isChecked(), false);
     await piece.press('Space');
     assert.equal(await piece.isChecked(), true);
-    const side = setup.getByRole('radiogroup', { name: 'Your side' });
-    await side.getByRole('radio', { name: 'Dark' }).click();
-    assert.equal(await side.getByRole('radio', { name: 'Dark' }).getAttribute('aria-checked'), 'true');
+    assert.equal(await setup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
     await minTarget(page, '.setup-sheet button:not([hidden])');
     await noSidewaysScroll(page);
     await page.goBack();

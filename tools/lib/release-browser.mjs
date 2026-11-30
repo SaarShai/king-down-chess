@@ -184,7 +184,12 @@ export function releaseDriver(page, url, touch = false) {
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
     },
-    async openSoloSetup() { await action(summary); await setup.waitFor(); },
+    async openSoloSetup() {
+      await action(summary); await setup.waitFor();
+      // A new player finds Powers and Cards inside More (progress.ts): one press shows both.
+      const more = setup.locator('[data-focus="fold"]');
+      if (await more.count()) await action(more);
+    },
     async startFromSetup() {
       await action(button(setup, homeText.startGame));
       await setup.waitFor({ state: 'hidden' });
