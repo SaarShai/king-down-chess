@@ -124,7 +124,7 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(supportsVibration()).toBe(false);
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('const custom = customSetupEnabled();');
-  expect(setup).toContain('const staticSeat = friend || (!own && !custom);');
+  expect(setup).toContain('const staticSeat = friend;');
   const menus = source('play/menus.ts');
   expect(menus).toContain("if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;");
 });
