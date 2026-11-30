@@ -110,6 +110,8 @@ export const attackBankOf = (banks: readonly RuntimeBank[], facing: string): Run
 
 /** The most banks a selected card preloads, so its first move does not wait on a frame mid-turn. */
 export const SELECTION_PRELOAD_CAP = 24;
+/** Lower preload cap on phones to avoid decode and GPU upload stalls on tap. */
+export const MOBILE_SELECTION_PRELOAD_CAP = 6;
 /**
  * The banks a selected card preloads, in the order its move needs them: every turn-route bank first (the turn plays
  * before the walk, and the turn back plays the same banks in reverse), then the walk, leap or attack toward each
@@ -304,7 +306,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
   const offStates = scene.registerTick(dt => states.step(dt));
   const offVfx = scene.registerTick(dt => vfx.update(dt));
-  const cache = sharedSpriteCache(scene.renderer);
+  const cache = sharedSpriteCache(scene.renderer, scene.profile.tier !== 'desktop');
   const runtime = createCharacterRuntime({ wake: () => {} });
   const bankCache = new Map<string, RuntimeBank[]>();
   const bankLoads = new Map<string, Promise<RuntimeBank[]>>();
@@ -638,7 +640,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
       const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
       if (idle && !reduced && pace !== 'off') { idling = card; card.piece.play(idle, { loop: true }); }
-      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped)).catch(() => {});
+      const preloadCap = scene.isPhone || scene.profile.tier !== 'desktop' ? MOBILE_SELECTION_PRELOAD_CAP : SELECTION_PRELOAD_CAP;
+      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped, preloadCap), { background: true }).catch(() => {});
     });
   }
 

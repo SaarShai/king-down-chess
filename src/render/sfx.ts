@@ -1,7 +1,7 @@
 /** Board sounds and the approved character samples. */
 import { P, N, B, R, A, L, G, M, S, O, K, type KingName } from '../rules/engine';
 import type { SoundName, SoundOptions } from '../interface/play/fx';
-import { getSharedAudioContext, traceAudio } from './audio-context';
+import { getSharedAudioContext, traceAudio, unlockSharedAudioContext } from './audio-context';
 
 declare const __KINGDOWN_ARMOUR_MODULE__: string;
 let enabled = true;
@@ -29,8 +29,12 @@ const hidden = () => typeof document !== 'undefined' && document.hidden;
 
 /** Unlock audio in a page gesture. The old screens keep their sound path. */
 export function unlockSound(): void {
-  const c = audio();
-  if (c) { void c.resume().catch(() => {}); preloadArmour(); }
+  if (!enabled) return;
+  const c = unlockSharedAudioContext();
+  if (c) {
+    if (c.state === undefined && typeof c.resume === 'function') void Promise.resolve(c.resume()).catch(() => {});
+    preloadArmour();
+  }
 }
 
 interface Bus { master: AudioNode; fx: AudioNode }
@@ -261,19 +265,30 @@ export const SOUNDS: Record<'move' | 'capture' | 'check' | 'shove' | 'shot' | 'c
   swap: (c, o, t) => { noise(c, o, t, 0.3, 1.2, 'bandpass', 400, 1800, 1.5); },
 };
 
+const RESUME_CUE_MS = 200;
+
 function play(sound: Sound, pitch = 1, volume = 1): void {
   const c = audio();
   if (!c || hidden()) return;
+  const emit = () => {
+    if (!synthOutput) { synthOutput = c.createGain(); synthOutput.connect(bus(c).fx); }
+    let out = synthOutput;
+    if (volume !== 1) {
+      out = c.createGain(); out.gain.value = volume; out.connect(synthOutput);
+    }
+    sound(c, out, c.currentTime + 0.005, pitch);
+  };
   if (c.state && c.state !== 'running') {
-    void c.resume().catch(() => {}); // A browser may keep audio locked until the next gesture; never queue bursts while paused.
+    const generation = soundGeneration, asked = performance.now();
+    if (typeof c.resume === 'function') {
+      void Promise.resolve(c.resume()).then(() => {
+        if (!enabled || generation !== soundGeneration || hidden() || (c.state && c.state !== 'running') || performance.now() - asked > RESUME_CUE_MS) return;
+        emit();
+      }).catch(() => {});
+    }
     return;
   }
-  if (!synthOutput) { synthOutput = c.createGain(); synthOutput.connect(bus(c).fx); }
-  let out = synthOutput;
-  if (volume !== 1) {
-    out = c.createGain(); out.gain.value = volume; out.connect(synthOutput);
-  }
-  sound(c, out, c.currentTime + 0.005, pitch);
+  emit();
 }
 
 /** The mastered foley files (public/audio/foley), one for each cue of the frozen manifest. */
@@ -372,17 +387,29 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
     if (f.fallback) { play(f.fallback, rate, level * (f.synthGain ?? 1)); traceAudio('synth', cue, undefined, rate, level); }
     return;
   }
-  if (c.state && c.state !== 'running') { void c.resume().catch(() => {}); return; }
-  let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined;
-  try {
-    source = c.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
-    gain = c.createGain(); gain.gain.value = level;
-    source.connect(gain); gain.connect(bus(c).fx);
-    const active = source, out = gain;
-    source.onended = () => { playingSamples.delete(active); out.disconnect(); };
-    source.start(); playingSamples.add(source);
-    traceAudio('foley', cue, FOLEY_SAMPLES[cue], rate, level);
-  } catch { source?.disconnect(); gain?.disconnect(); }
+  const emit = () => {
+    let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined;
+    try {
+      source = c.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
+      gain = c.createGain(); gain.gain.value = level;
+      source.connect(gain); gain.connect(bus(c).fx);
+      const active = source, out = gain;
+      source.onended = () => { playingSamples.delete(active); out.disconnect(); };
+      source.start(); playingSamples.add(source);
+      traceAudio('foley', cue, FOLEY_SAMPLES[cue], rate, level);
+    } catch { source?.disconnect(); gain?.disconnect(); }
+  };
+  if (c.state && c.state !== 'running') {
+    const generation = soundGeneration, asked = performance.now();
+    if (typeof c.resume === 'function') {
+      void Promise.resolve(c.resume()).then(() => {
+        if (!enabled || generation !== soundGeneration || hidden() || (c.state && c.state !== 'running') || performance.now() - asked > RESUME_CUE_MS) return;
+        emit();
+      }).catch(() => {});
+    }
+    return;
+  }
+  emit();
 }
 
 const boardFoley: Record<keyof typeof SOUNDS, Foley> = {

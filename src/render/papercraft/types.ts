@@ -14,7 +14,7 @@ export type QualityTier = 'desktop' | 'mobile' | 'low';
 export interface DeviceProfile {
   tier: QualityTier;
   shadows: ShadowTier;
-  shadowMapSize: 4096 | 2048 | 0;
+  shadowMapSize: 4096 | 2048 | 1024 | 0;
   lensPost: boolean;
   maxDpr: number;
   pcssBlockerSamples: number;

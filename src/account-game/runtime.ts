@@ -693,7 +693,7 @@ if (sound.checked) preloadArmour();
 sound.onchange = event => {
   const on = (event.target as HTMLInputElement).checked; setSound(on);
   try { localStorage.setItem('kingdown-sound', on ? 'on' : 'off'); } catch { /* a sandboxed frame may refuse storage; the switch still works for this visit */ }
-  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (session) session.type = 'ambient';
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (session) try { session.type = 'playback'; } catch { /* ignore */ }
   if (on) { unlockSound(); snd.move(); }
 };
 async function applySettings() {

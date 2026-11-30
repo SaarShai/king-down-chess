@@ -1,5 +1,6 @@
 /** One audio context for the page. No imports: Home loads this with the paper skin, before the board code. */
 let shared: AudioContext | null = null;
+const primed = new WeakSet<AudioContext>();
 
 /** The page's audio context. It makes one when the page has Web Audio, and a new one only after a close. */
 export function getSharedAudioContext(): AudioContext | null {
@@ -15,9 +16,25 @@ export function getSharedAudioContext(): AudioContext | null {
 
 /** Get the context and resume it. Call it in a user gesture. */
 export function unlockSharedAudioContext(): AudioContext | null {
+  try {
+    const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { audioSession?: { type: string } }) : undefined;
+    if (nav?.audioSession) nav.audioSession.type = 'playback';
+  } catch { /* audioSession is iOS 17+ Safari only */ }
   const c = getSharedAudioContext();
   if (c && (c.state as string) !== 'running' && c.state !== undefined && typeof c.resume === 'function') {
     try { void Promise.resolve(c.resume()).catch(() => {}); } catch { /* the page keeps the lock */ }
+  }
+  if (c && !primed.has(c)) {
+    primed.add(c);
+    try {
+      if (typeof c.createBuffer === 'function' && typeof c.createBufferSource === 'function' && c.destination) {
+        const buf = c.createBuffer(1, 1, c.sampleRate || 22050);
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        src.connect(c.destination);
+        src.start(0);
+      }
+    } catch { /* older WebKit prime is best-effort */ }
   }
   return c;
 }

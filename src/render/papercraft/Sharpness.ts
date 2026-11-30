@@ -34,7 +34,7 @@ export interface Sharpness {
 const A: Sharpness = { mode: 'a', phoneMaxDpr: 2, maxAniso: false, cas: 0, lodBias: 0, figureTooth: 0.3, normalScale: 0.55, fine: 0, wide: 0, wideBias: 0, lift: 0, liftTop: 0.5 };
 // Tuned live against the approved CPU Option E shots (same game, same camera): mean luma within 0.1 of 255 and edge
 // contrast within 0.2 % on a 3x phone and a 2x desktop. A negative LOD bias made the figures sharper and darker than E.
-const E: Sharpness = { mode: 'e', phoneMaxDpr: 3, maxAniso: true, cas: 0.35, lodBias: 0, figureTooth: 0.12, normalScale: 0.32, fine: 0.35, wide: 0.22, wideBias: 2.2, lift: 1.1, liftTop: 0.85 };
+const E: Sharpness = { mode: 'e', phoneMaxDpr: 2, maxAniso: true, cas: 0.35, lodBias: 0, figureTooth: 0.12, normalScale: 0.32, fine: 0.35, wide: 0.22, wideBias: 2.2, lift: 1.1, liftTop: 0.85 };
 
 /** The sharpness of a query string: 'a' for ?sharp=a, else 'e'. */
 export function resolveSharpness(search = ''): Sharpness {

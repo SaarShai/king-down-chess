@@ -341,4 +341,18 @@ describe('PaperMarks', () => {
     expect(marks.drawCalls()).toBe(0);
     marks.dispose();
   });
+
+  it('uses a half-resolution 1008px non-mipmapped ink sheet on phone', () => {
+    const sizes: [number, number][] = [];
+    const { host: h } = host({ isPhone: true, layout }), marks = new PaperMarks(h, {
+      createCanvas: (w, h) => { sizes.push([w, h]); return createCanvas(w, h); },
+    });
+    marks.setMarks(busy());
+    expect(sizes[0]).toEqual([1008, 1008]);
+    const sheet = marks.root.getObjectByName('ink-sheet') as THREE.Mesh;
+    const tex = (sheet.material as THREE.MeshStandardMaterial).map!;
+    expect(tex.generateMipmaps).toBe(false);
+    expect(tex.minFilter).toBe(THREE.LinearFilter);
+    marks.dispose();
+  });
 });

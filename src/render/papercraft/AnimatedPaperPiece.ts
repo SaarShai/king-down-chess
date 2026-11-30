@@ -76,6 +76,10 @@ export interface SpriteCacheOptions {
   anisotropy?: number;
   /** The character-art sharpness (Sharpness.ts; default 'e'). */
   sharp?: Sharpness;
+  /** Mobile tier: cap anisotropy to 4 and skip eager GPU uploads on background preloads. */
+  mobile?: boolean;
+  /** Most concurrent image loads in flight at once (default 3). */
+  maxConcurrent?: number;
 }
 
 const defaultLoad = async (url: string): Promise<SpriteImage> => {
@@ -89,19 +93,23 @@ const defaultLoad = async (url: string): Promise<SpriteImage> => {
 export class SpriteTextureCache {
   budgetBytes: number;
   renderer: THREE.WebGLRenderer | null;
+  mobile: boolean;
   readonly stats = { hits: 0, misses: 0, evictions: 0, loads: 0, failures: 0 };
   /** CPU time of add(): the texture set-up and the GPU upload (initTexture), summed over `frames`. The sharpness runs in the shader, so prep stays near 0. */
   readonly timing = { frames: 0, prepMs: 0, uploadMs: 0, maxMs: 0 };
   readonly sharp: Sharpness;
   private readonly entries = new Map<string, SpriteEntry>();
   private readonly inflight = new Map<string, Promise<SpriteEntry>>();
+  private readonly loadQueue: { url: string; gen: number; background: boolean; resolve: (e: SpriteEntry) => void; reject: (err: unknown) => void }[] = [];
+  private activeLoads = 0;
+  private readonly maxConcurrent: number;
   private readonly loader: (url: string) => Promise<SpriteImage>;
   private readonly anisotropy: number;
   private total = 0;
   private generation = 0;
 
-  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load = defaultLoad, renderer = null, anisotropy = 8, sharp = resolveSharpness() }: SpriteCacheOptions = {}) {
-    this.budgetBytes = budgetBytes; this.loader = load; this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp;
+  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load = defaultLoad, renderer = null, anisotropy = 8, sharp = resolveSharpness(), mobile = false, maxConcurrent = 3 }: SpriteCacheOptions = {}) {
+    this.budgetBytes = budgetBytes; this.loader = load; this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
   }
   get bytes(): number { return this.total; }
   get size(): number { return this.entries.size; }
@@ -119,7 +127,7 @@ export class SpriteTextureCache {
   }
 
   /** Make a texture from a decoded image and cache it (replaces an older entry for the url). */
-  add(url: string, image: SpriteImage): SpriteEntry {
+  add(url: string, image: SpriteImage, opts?: { deferUpload?: boolean }): SpriteEntry {
     const old = this.entries.get(url);
     if (old) { this.entries.delete(url); this.total -= old.bytes; old.texture.dispose(); }
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
@@ -127,10 +135,12 @@ export class SpriteTextureCache {
     const texture = new THREE.Texture(image as unknown as HTMLImageElement);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.premultiplyAlpha = true;         // filtered edges blend colour with alpha: no dark fringe (the shader un-premultiplies)
-    texture.anisotropy = (this.sharp.maxAniso ? this.renderer?.capabilities?.getMaxAnisotropy() : undefined) ?? this.anisotropy;
+    const maxAniso = this.sharp.maxAniso ? this.renderer?.capabilities?.getMaxAnisotropy() : undefined;
+    const targetAniso = maxAniso ?? this.anisotropy;
+    texture.anisotropy = this.mobile ? Math.min(4, targetAniso) : targetAniso;
     texture.needsUpdate = true;
     const t1 = performance.now();
-    this.renderer?.initTexture(texture);
+    if (!opts?.deferUpload) this.renderer?.initTexture(texture);
     const t2 = performance.now(), T = this.timing;
     T.frames++; T.prepMs += t1 - t0; T.uploadMs += t2 - t1; T.maxMs = Math.max(T.maxMs, t2 - t0);
     const e: SpriteEntry = { url, texture, width, height, bytes: mipBytes(width, height), pins: old?.pins ?? 0 };
@@ -140,24 +150,56 @@ export class SpriteTextureCache {
     return e;
   }
 
-  /** The cached frame, or fetch + decode + upload it once (parallel calls share one load). */
-  load(url: string): Promise<SpriteEntry> {
+  /** The cached frame, or fetch + decode + upload it once (parallel calls share one load, throttled by maxConcurrent). */
+  load(url: string, opts?: { background?: boolean }): Promise<SpriteEntry> {
     const hit = this.entries.get(url);
     if (hit) return Promise.resolve(this.get(url)!);
     let p = this.inflight.get(url);
     if (p) return p;
     const gen = this.generation;
-    this.stats.loads++;
-    p = this.loader(url).then(
-      (img) => {
-        this.inflight.delete(url);
-        if (gen !== this.generation) throw new Error('sprite cache cleared during load');
-        return this.add(url, img);
-      },
-      (err) => { this.inflight.delete(url); this.stats.failures++; throw err; },
-    );
+    const background = !!opts?.background;
+    p = new Promise<SpriteEntry>((resolve, reject) => {
+      const task = { url, gen, background, resolve, reject };
+      if (!background) {
+        const bgIdx = this.loadQueue.findIndex(q => q.background);
+        if (bgIdx >= 0) this.loadQueue.splice(bgIdx, 0, task);
+        else this.loadQueue.push(task);
+      } else {
+        this.loadQueue.push(task);
+      }
+      this.pumpLoads();
+    });
     this.inflight.set(url, p);
     return p;
+  }
+
+  private pumpLoads(): void {
+    while (this.activeLoads < this.maxConcurrent && this.loadQueue.length > 0) {
+      const task = this.loadQueue.shift()!;
+      if (task.gen !== this.generation) {
+        this.inflight.delete(task.url);
+        task.reject(new Error('sprite cache cleared during load'));
+        continue;
+      }
+      this.activeLoads++;
+      this.stats.loads++;
+      this.loader(task.url).then(
+        (img) => {
+          this.activeLoads--;
+          this.inflight.delete(task.url);
+          if (task.gen !== this.generation) { task.reject(new Error('sprite cache cleared during load')); }
+          else { task.resolve(this.add(task.url, img, { deferUpload: this.mobile && task.background })); }
+          this.pumpLoads();
+        },
+        (err) => {
+          this.activeLoads--;
+          this.inflight.delete(task.url);
+          this.stats.failures++;
+          task.reject(err);
+          this.pumpLoads();
+        },
+      );
+    }
   }
 
   /** Keep a frame that a card shows: eviction skips pinned entries. */
@@ -187,6 +229,8 @@ export class SpriteTextureCache {
   clear(): void {
     this.generation++;
     for (const e of this.entries.values()) e.texture.dispose();
+    const pending = this.loadQueue.splice(0);
+    for (const task of pending) task.reject(new Error('sprite cache cleared during load'));
     this.entries.clear(); this.inflight.clear(); this.total = 0;
   }
   dispose(): void { this.clear(); }
@@ -194,9 +238,10 @@ export class SpriteTextureCache {
 
 let shared: SpriteTextureCache | null = null;
 /** One cache for every card on the page (textures are shared between pieces that show the same frame). */
-export function sharedSpriteCache(renderer?: THREE.WebGLRenderer): SpriteTextureCache {
-  shared ??= new SpriteTextureCache({ sharp: detectSharpness() });
+export function sharedSpriteCache(renderer?: THREE.WebGLRenderer, mobile?: boolean): SpriteTextureCache {
+  shared ??= new SpriteTextureCache({ sharp: detectSharpness(), mobile: !!mobile });
   if (renderer) shared.renderer = renderer;
+  if (mobile !== undefined) shared.mobile = mobile;
   return shared;
 }
 
@@ -305,8 +350,11 @@ const FRONT_MAP = /* glsl */ `
 // form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
 // as it is, byte for byte.
 const f = (x: number): string => x.toFixed(3);
-export function frontMap(sh: Sharpness): string {
+export function frontMap(sh: Sharpness, mobile = false): string {
   if (sh.mode === 'a') return FRONT_MAP;
+  if (mobile) {
+    return FRONT_MAP.replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
+  }
   const bias = sh.lodBias ? `, ${f(sh.lodBias)}` : '';
   // the taps are one screen pixel apart in uv: the filters sharpen the image as the screen shows it, at any mip
   const pass = /* glsl */ `
@@ -349,7 +397,7 @@ const KRAFT_MAP = /* glsl */ `
 type SpriteUniforms = Record<string, THREE.IUniform>;
 type SpriteKind = 'front' | 'back' | 'core';
 
-function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness()): THREE.MeshLambertMaterial {
+function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness(), mobile = false): THREE.MeshLambertMaterial {
   const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? sh.normalScale : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
@@ -358,12 +406,12 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
     shader.vertexShader = SPRITE_VERT(shader.vertexShader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SPRITE_FRAG_PARS)
-      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh) : KRAFT_MAP)
+      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, mobile) : KRAFT_MAP)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
   // paperMaterial's key is shared by every cutout: without a key of its own three reuses the plain program
-  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}`;
-  m.alphaToCoverage = true;
+  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${mobile && kind === 'front' ? '-mob' : ''}`;
+  m.alphaToCoverage = !mobile;
   return m;
 }
 
@@ -407,6 +455,8 @@ export interface AnimatedPaperPieceOptions {
   /** Draw a contact blot under the foot (the 'contact' shadow tier). */
   contactShadow?: boolean;
   castShadow?: boolean;
+  /** Mobile tier: lighter front shader, no alphaToCoverage, skip inner kraft core slabs. */
+  mobile?: boolean;
   unitsPerBoardPx?: number;
   seed?: number;
 }
@@ -444,7 +494,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly nrm: THREE.Texture;
   private readonly mFront: THREE.MeshLambertMaterial;
   private readonly mBack: THREE.MeshLambertMaterial;
-  private readonly mCore: THREE.MeshLambertMaterial;
+  private readonly mCore: THREE.MeshLambertMaterial | null;
+  private readonly cardMats: THREE.MeshLambertMaterial[];
   private readonly depth: THREE.MeshDepthMaterial;
   private readonly pickMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   private readonly blot: THREE.Mesh | null;
@@ -506,7 +557,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.flap = new FlapSpring({ p: 1, size: 0.24, jitter: r() * 2 - 1 });
     this.root.name = `kd-piece-${o.square}`;
 
-    this.nrm = o.paper.normalMap.clone(); this.nrm.needsUpdate = true;
+    this.nrm = o.paper.normalMap;
     const t0 = blank();
     this.U = {
       uTexel: { value: new THREE.Vector2(1, 1) }, uEdge: { value: new THREE.Vector2() }, uLightDir: { value: new THREE.Vector2(...RIM_LIGHT).normalize() },
@@ -518,9 +569,11 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
-    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh);
-    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh);
-    this.mCore = spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh);
+    const mobile = !!o.mobile;
+    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile);
+    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile);
+    this.mCore = mobile ? null : spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh, mobile);
+    this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
     // the cast shadow samples the same cell as the face
     this.depth.onBeforeCompile = (shader) => { shader.uniforms.uCell = this.U.uCell; shader.vertexShader = CELL_VERT(shader.vertexShader); };
@@ -535,8 +588,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         m.position.z = z; m.castShadow = casts; m.receiveShadow = true; m.customDepthMaterial = this.depth;
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
       };
-      add(this.mFront, T * 0.5, false, cast); add(this.mBack, -T * 0.5, true, cast);
-      add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false);   // the kraft core: no self-shadow
+      add(this.mFront, T * 0.5, false, cast); add(this.mBack, -T * 0.5, true, false);
+      if (this.mCore) { add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false); }   // the kraft core: no self-shadow
     }
     this.cardMesh = new THREE.Mesh(EMPTY_GEO, this.pickMat);
     this.cardMesh.position.z = T * 0.5; this.cardMesh.userData = { half: 'full', back: false, pick: true, piece: this };
@@ -643,7 +696,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const t = this.time;
       if (this.reducedMotion) {
         onLand?.();
-        for (const m of [this.mFront, this.mBack, this.mCore]) { m.transparent = true; m.needsUpdate = true; }
+        for (const m of this.cardMats) { m.transparent = true; m.needsUpdate = true; }
         this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); });
         return;
       }
@@ -768,8 +821,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     return this.promise((done) => this.trackDone.push(done));
   }
   /** Preload every frame of the banks (resolves when all are decoded and uploaded). */
-  async preload(banks: RuntimeBank[]): Promise<void> {
-    await Promise.all([...new Set(banks.flatMap((b) => b.frames.map((f) => this.urlOf(f))))].map((u) => this.cache.load(u)));
+  async preload(banks: RuntimeBank[], opts?: { background?: boolean }): Promise<void> {
+    await Promise.all([...new Set(banks.flatMap((b) => b.frames.map((f) => this.urlOf(f))))].map((u) => this.cache.load(u, opts)));
   }
 
   /**
@@ -871,8 +924,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
     for (const g of this.geos.values()) for (const geo of Object.values(g)) geo.dispose();
     this.geos.clear();
-    for (const m of [this.mFront, this.mBack, this.mCore, this.depth, this.pickMat]) m.dispose();
-    this.nrm.dispose();
+    for (const m of [...this.cardMats, this.depth, this.pickMat]) m.dispose();
     if (this.blot) { (this.blot.material as THREE.MeshBasicMaterial).map?.dispose(); (this.blot.material as THREE.Material).dispose(); this.blot.geometry.dispose(); }
     for (const r of this.pendingResolves) r();
     this.pendingResolves.clear(); this.trackDone = []; this.tweens = []; this.track = [];
@@ -965,7 +1017,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cache.pin(url);
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
     this.frameUrl = url; this.frameKey = fkey;
-    this.mFront.map = this.mBack.map = this.mCore.map = this.depth.map = e.texture;
+    for (const m of this.cardMats) m.map = e.texture;
+    this.depth.map = e.texture;
     (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
     (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv((w.bank as MomentBank).sheet, cell, e.width, e.height));
     this.wanted = null;
@@ -984,7 +1037,6 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cardMesh.geometry = g.full;
     const [cw, ch] = bank.canvasSize, k = bankUnits(bank, this.upb);
     this.hiY = this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
-    this.nrm.repeat.set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     const ppu = 1 / k;
     (this.U.uEdge.value as THREE.Vector2).set(Math.max(1.2, RIM * 0.42 * ppu), Math.max(1.5, RIM * ppu));
     this.U.uDieCut.value = dieCutTexels(bank);
@@ -1028,10 +1080,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.setOpacity(f.opacity); this.place();
   }
   /** The materials blend (a fade). */
-  private transparent(): void { for (const m of [this.mFront, this.mBack, this.mCore]) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } } }
+  private transparent(): void { for (const m of this.cardMats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } } }
 
   private setOpacity(a: number): void {
-    for (const m of [this.mFront, this.mBack, this.mCore]) m.opacity = a;
+    for (const m of this.cardMats) m.opacity = a;
     if (this.blot) (this.blot.material as THREE.MeshBasicMaterial).opacity = a;
     this.requestRender();
   }

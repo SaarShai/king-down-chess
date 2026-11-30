@@ -208,13 +208,53 @@ describe('AnimatedPaperPiece', () => {
     const cores = meshes.filter((m) => Math.abs(Math.abs(m.position.z) - 0.35 * (0.12 * 2.6 / 4)) < 1e-9);
     expect(cores).toHaveLength(4);
     expect(cores.every((m) => !m.castShadow)).toBe(true);
-    expect(meshes.filter((m) => m.castShadow)).toHaveLength(4);
+    expect(meshes.filter((m) => m.castShadow)).toHaveLength(2);
+    expect(meshes.filter((m) => m.userData.back).every((m) => !m.castShadow)).toBe(true);
     expect(meshes.every((m) => m.customDepthMaterial instanceof THREE.MeshDepthMaterial)).toBe(true);
     const keys = new Set(meshes.map((m) => (m.material as THREE.Material).customProgramCacheKey()));
     expect([...keys].sort()).toEqual([`${SPRITE_PROGRAM_KEY}-back`, `${SPRITE_PROGRAM_KEY}-core`, `${SPRITE_PROGRAM_KEY}-front`]);
     expect(p.cardMesh.userData.pick).toBe(true);
     expect(p.height).toBeCloseTo(300 * bankUnits(IDLE), 9);
     p.dispose();
+  });
+
+  it('shares paper normalMap without cloning or disposing it, and simplifies mobile cards', () => {
+    const sharedPaper = fakePaper();
+    const disposeSpy = vi.spyOn(sharedPaper.normalMap, 'dispose');
+    const { p } = piece({ paper: sharedPaper, mobile: true });
+    const meshes: THREE.Mesh[] = [];
+    p.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.pick) meshes.push(o as THREE.Mesh); });
+    expect(meshes).toHaveLength(4); // front + back per half, no inner core slabs on mobile
+    const front = meshes.find((m) => !m.userData.back)!;
+    const mat = front.material as THREE.MeshLambertMaterial;
+    expect(mat.normalMap).toBe(sharedPaper.normalMap);
+    expect(mat.alphaToCoverage).toBe(false);
+    expect(mat.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-mob`);
+    p.dispose();
+    expect(disposeSpy).not.toHaveBeenCalled();
+  });
+
+  it('throttles concurrent sprite loads and skips eager initTexture for mobile background preloads', async () => {
+    let active = 0, peak = 0;
+    const initTexture = vi.fn();
+    const cache = new SpriteTextureCache({
+      mobile: true,
+      maxConcurrent: 3,
+      renderer: { initTexture, capabilities: { getMaxAnisotropy: () => 16 } } as unknown as THREE.WebGLRenderer,
+      load: async () => {
+        active++; peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 5));
+        active--;
+        return { width: 64, height: 64 };
+      },
+    });
+    const urls = Array.from({ length: 8 }, (_, i) => `/frame-${i}.webp`);
+    const entries = await Promise.all(urls.map((u) => cache.load(u, { background: true })));
+    expect(peak).toBeLessThanOrEqual(3);
+    expect(initTexture).not.toHaveBeenCalled();
+    expect(entries[0].texture.anisotropy).toBe(4);
+    await cache.load('/foreground.webp');
+    expect(initTexture).toHaveBeenCalledOnce();
   });
 
   it('binds the live frame to the card and its shadow depth material', async () => {
