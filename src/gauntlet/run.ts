@@ -177,6 +177,15 @@ export interface RestoredBattle {
   complete: boolean;
   /** The saved staged moves, kept only when all replayed and each is legal now; else empty. */
   staged: string[];
+  /** The end of the battle when the saved moves end it (a reload during the result animation); else null. */
+  outcome: 'win' | 'loss' | 'draw' | null;
+}
+
+/** The result of a battle game for the player (side 0), or null while it is in play. */
+export function battleOutcome(game: Pick<Game, 'status' | 'pos'>): 'win' | 'loss' | 'draw' | null {
+  if (game.status === 'playing') return null;
+  if (game.status === 'checkmate') return game.pos.turn === 1 ? 'win' : 'loss';
+  return 'draw';
 }
 
 /**
@@ -192,5 +201,5 @@ export function restoreBattleGame(state: GauntletRunState): RestoredBattle | nul
   const complete = replayed === state.activeMoves.length;
   const lans = complete && game.status === 'playing' ? new Set(game.legal.map(m => game.context.toLan(game.pos, m))) : new Set<string>();
   const staged = state.activeStaged.every(s => lans.has(s)) ? [...state.activeStaged] : [];
-  return { game, startFen: state.activeStartFen, replayed, complete, staged };
+  return { game, startFen: state.activeStartFen, replayed, complete, staged, outcome: complete ? battleOutcome(game) : null };
 }

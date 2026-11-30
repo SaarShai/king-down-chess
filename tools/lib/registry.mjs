@@ -117,6 +117,9 @@ export const checks = [
   { name: 'selftest-fail', script: 'tools/check-selftest-dirty.mjs', args: ['fail'], limit: 30, byName: true },
   { name: 'selftest-hang', script: 'tools/check-selftest-dirty.mjs', args: ['hang'], limit: 5, byName: true },
   { name: 'selftest-hold', script: 'tools/check-selftest-dirty.mjs', args: ['hold'], limit: 60, byName: true },
+  // The Solo Gauntlet run in the built page at three sizes. Its QA hook is in a test-pages build only (ciTestPages);
+  // the script serves dist/ with its own preview.
+  { name: 'gauntlet', ciTestPages: true, script: 'tools/verify-gauntlet.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
   { name: 'play-scenes', ci: 'standalone', ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];

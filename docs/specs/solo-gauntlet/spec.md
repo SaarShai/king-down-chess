@@ -21,11 +21,11 @@ The Gauntlet opens only from a URL flag. The default page `/` does not change: n
 
 | URL | Opens |
 |---|---|
-| `/?daily=1` | The Daily run of today (UTC). |
-| `/?daily=YYYY-MM-DD` | The Daily run of that UTC date. A date after today, or a bad date, opens today's run. |
+| `/?daily=1` | The Daily run of today (UTC). The link then names the date, so a reload after 00:00 UTC resumes the same run. An open run of the day before comes back first. |
+| `/?daily=YYYY-MM-DD` | The saved Daily run of that UTC date (Resume or its Chronicle). A Daily begins only on its own UTC day and only once: a saved run or a result of the day gives no Begin. An earlier date with no saved run opens Practice. A date after today, or a bad date, opens today's run. |
 | `/?gauntlet=1` | A new Practice run with a random seed. |
 | `/?gauntlet=seed:<id>` | The Practice run of seed `<id>`. The same seed always gives the same run. |
-| `/?gauntletTest=1` | Test only: a short fixed run for the browser checks. |
+| `/?gauntletTest=1` | Test only: the QA hook `window.__kdGauntletTest` for the browser checks. It exists in the dev server and a `KINGDOWN_TEST_PAGES=1` build only, never in a production build. |
 
 - `parseGauntletRoute(search)` in `src/gauntlet/rng.ts` reads the flags. With no flag it returns null and nothing of the Gauntlet loads (a dynamic import).
 - Daily number: 2026-11-29 is Daily #1. Each UTC day adds one.

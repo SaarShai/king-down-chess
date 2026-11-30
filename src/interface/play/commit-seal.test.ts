@@ -20,7 +20,7 @@ function screen({ online = false, free = false, end = 'playing' } = {}) {
     controls: { finish: { dataset: plate.dataset, style } }, sealing: [], SEAL_MS: 420, tween: () => ({ cancel: noop }), detail: { querySelectorAll: () => [] },
     screen: { dataset: {} }, beat: undefined, casting: undefined, generation: 0, boardReplay: { play: () => Promise.resolve() }, gameDialog: undefined, resignDialog: undefined, seatRings: [{}, {}], nodes: { state: {}, title: {} },
     onlineActive: online, people: { controller: { send: async () => true } },
-    gameHelp: undefined, arrangement: undefined, ended: false, thinking: false, choice: [], writer: { blocked: false }, playingAction: null, fault: null,
+    gameHelp: undefined, arrangement: undefined, ended: false, thinking: false, choice: [], writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, playingAction: null, fault: null,
     freeText: () => free ? 'Haste is spent. Move again, or End turn.' : '',
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     game, board: undefined, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,

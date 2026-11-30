@@ -266,8 +266,8 @@ function battleSeal(ctx: CardContext, o: GauntletBattleOutcome, i: number, last:
   }
 }
 
-/** One back-rank badge: gilt for a new piece, kraft for a classic one; a wax ring marks the star piece. */
-function pieceBadge(ctx: CardContext, letter: string, cx: number, cy: number, r: number, star: boolean, fonts: Required<GauntletCardOptions>['fonts']): void {
+/** One back-rank disc: gilt for a new piece, kraft for a classic one; a wax ring marks the star piece. */
+function pieceDisc(ctx: CardContext, letter: string, cx: number, cy: number, r: number, star: boolean, fonts: Required<GauntletCardOptions>['fonts']): void {
   const T = CARD_TOKENS, t = typeOfLetter(letter), fresh = t >= 7;
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -390,8 +390,10 @@ export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext,
     ctx.restore();
   }
 
-  // Warband and hand strip: the king, the back rank badges and the drafted cards.
-  const wy = sy + 458;
+  // Warband and hand strip: the king, the back rank discs and the drafted cards.
+  // The strip sits 6 px higher and the footer 4 px lower than the first draft, so about 10 px of paper
+  // parts the Star piece line from the address.
+  const wy = sy + 452;
   ctx.save();
   ctx.strokeStyle = T.gilt; ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(left, wy - 34); ctx.lineTo(right, wy - 34); ctx.stroke();
@@ -406,7 +408,7 @@ export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext,
   const back = [...s.playerBack].slice(0, 8);
   const star = letterOf(s.starPiece);
   const bx0 = left + 270, br = 19;
-  back.forEach((c, i) => pieceBadge(ctx, c, bx0 + i * 44, wy + 22, br, !!star && c.toUpperCase() === star, fonts));
+  back.forEach((c, i) => pieceDisc(ctx, c, bx0 + i * 44, wy + 22, br, !!star && c.toUpperCase() === star, fonts));
   if (s.starPiece) {
     ctx.save();
     ctx.textBaseline = 'alphabetic'; ctx.font = `italic 500 17px ${fonts.reading}`; ctx.fillStyle = T.ink3; ctx.textAlign = 'left';
@@ -434,7 +436,7 @@ export function drawGauntletShareCard(s: GauntletShareSummary, ctx: CardContext,
 
   // Footer: the replay address.
   ctx.save();
-  const fy = sy + sh - m - 22;
+  const fy = sy + sh - m - 18;
   ctx.textBaseline = 'alphabetic'; ctx.font = `700 22px ${fonts.title}`; ctx.fillStyle = T.wax;
   spaced(ctx, gauntletShareUrl(s).replace(/^https:\/\//, ''), mid, fy, 1, 'center');
   ctx.restore();

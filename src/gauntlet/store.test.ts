@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyDraft, createDailyRun, createPracticeRun, pickStarter, recordProgress, resolveBattle, restoreBattleGame } from './run';
-import { RUN_KEY, STATS_KEY, clearRun, dailyStreakOn, emptyStats, finishRun, isRunState, loadDailyRun, loadRun, loadStats, readStats, recordFinish, saveRun, saveStats, type GauntletStorage } from './store';
+import { RUN_KEY, STATS_KEY, clearRun, dailyStreakOn, emptyStats, finishRun, isRunState, loadDailyRun, loadRun, loadStats, openDaily, readStats, recordFinish, saveRun, saveStats, type GauntletStorage } from './store';
 import type { GauntletRunState } from './types';
 
 /** A storage that keeps every key it was asked for. */
@@ -21,6 +21,32 @@ const winRun = (s: GauntletRunState): GauntletRunState => {
 const loseRun = (s: GauntletRunState): GauntletRunState => resolveBattle(resolveBattle(s, 'loss'), 'loss');
 
 describe('gauntlet store', () => {
+  it('opens a Daily only on its own UTC day and once; a bare link after 00:00 UTC gives the open run of the day before', () => {
+    const day = '2026-12-05', next = '2026-12-06', at = (key: string) => new Date(`${key}T12:00:00Z`);
+    const open = pickStarter(createDailyRun(day), 0), won = winRun(open);
+    // The day of the link, nothing saved: Begin.
+    expect(openDaily(day, true, at(day), null, null)).toEqual({ dateKey: day, saved: null, canBegin: true });
+    // A saved run of the day: Resume (or its Chronicle), never a new Begin with the hearts back.
+    expect(openDaily(day, true, at(day), open, null)).toEqual({ dateKey: day, saved: open, canBegin: false });
+    expect(openDaily(day, false, at(day), won, null)).toEqual({ dateKey: day, saved: won, canBegin: false });
+    // A result of the day in the stats, with the slot gone or holding another day: no Begin.
+    const stats = recordFinish(null, won);
+    expect(openDaily(day, true, at(day), null, stats)).toEqual({ dateKey: day, saved: null, canBegin: false });
+    // After 00:00 UTC: the pinned link (the run's date) and a bare link both give the open run of the day before.
+    expect(openDaily(day, false, at(next), open, null)).toEqual({ dateKey: day, saved: open, canBegin: false });
+    expect(openDaily(next, true, at(next), open, null)).toEqual({ dateKey: day, saved: open, canBegin: false });
+    // A link that names the new day, or a finished run of the day before: the new Daily.
+    expect(openDaily(next, false, at(next), open, null)).toEqual({ dateKey: next, saved: null, canBegin: true });
+    expect(openDaily(next, true, at(next), won, null)).toEqual({ dateKey: next, saved: null, canBegin: true });
+    // An old day with no saved run of it opens Practice (null), also when the stats have its result.
+    expect(openDaily(day, false, at(next), null, null)).toBeNull();
+    expect(openDaily(day, false, at(next), won, stats)).toEqual({ dateKey: day, saved: won, canBegin: false });
+    expect(openDaily('2026-12-01', false, at(next), open, null)).toBeNull();
+    // A Practice run or a run that waits for its warband is not a saved Daily.
+    expect(openDaily(day, true, at(day), pickStarter(createPracticeRun('p'), 0), null)!.canBegin).toBe(true);
+    expect(openDaily(day, true, at(day), createDailyRun(day), null)!.saved).toBeNull();
+  });
+
   it('saves and loads a run per mode, with only the two Gauntlet keys, never the game save', () => {
     const save = '{"version":3,"game":"keep me"}';
     const st = stub({ 'kingdown.save': save });

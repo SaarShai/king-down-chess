@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { N, Q } from '../rules/engine';
 import { buildBattleGame } from './encounters';
-import { MAX_HEARTS, applyDraft, createDailyRun, createPracticeRun, pickStarter, recordProgress, resolveBattle, restoreBattleGame, startBattle, starPieceOf, startersOf, toShareSummary } from './run';
+import { MAX_HEARTS, applyDraft, battleOutcome, createDailyRun, createPracticeRun, pickStarter, recordProgress, resolveBattle, restoreBattleGame, startBattle, starPieceOf, startersOf, toShareSummary } from './run';
 import { emptyStats } from './store';
 import type { GauntletRunState } from './types';
 
@@ -127,6 +127,13 @@ describe('gauntlet run', () => {
     expect(starPieceOf('NNNNKNNN')).toBe(N);
   });
 
+  it('reads the outcome of a battle game for the player (side 0)', () => {
+    expect(battleOutcome({ status: 'playing', pos: { turn: 1 } } as never)).toBeNull();
+    expect(battleOutcome({ status: 'checkmate', pos: { turn: 1 } } as never)).toBe('win');
+    expect(battleOutcome({ status: 'checkmate', pos: { turn: 0 } } as never)).toBe('loss');
+    for (const status of ['stalemate', 'draw50', 'drawRepetition', 'drawMaterial']) expect(battleOutcome({ status, pos: { turn: 0 } } as never)).toBe('draw');
+  });
+
   it('restores a battle after a reload: the same history, repetition counts and legal staged moves', () => {
     let s = startBattle({ ...createPracticeRun('reload'), playerBack: 'RNBQKBNR' });
     const live = buildBattleGame(s).game;
@@ -150,6 +157,12 @@ describe('gauntlet run', () => {
     expect(restoreBattleGame(recordProgress(s, s.activeMoves, ['e2-e5']))!.staged).toEqual([]);
     const broken = restoreBattleGame(recordProgress(s, ['Nb1-c3', 'Zz9-z9', 'Nb8-c6'], ['e2-e4']))!;
     expect(broken).toMatchObject({ replayed: 1, complete: false, staged: [] });
+    expect(back.outcome).toBeNull();
+    // Saved moves that end the battle (a reload during the result animation) give its outcome.
+    const drawn = restoreBattleGame(recordProgress(s, [...s.activeMoves, ...shuffle]))!;
+    expect(drawn.game.status).toBe('drawRepetition');
+    expect(drawn.outcome).toBe('draw');
+    expect(restoreBattleGame(recordProgress(s, ['Nb1-c3', 'Zz9-z9']))!.outcome).toBeNull();
     expect(restoreBattleGame({ ...s, status: 'drafting' })).toBeNull();
     expect(restoreBattleGame({ ...s, activeStartFen: 'not a fen' })).toBeNull();
   });

@@ -16,6 +16,8 @@ import {
   type BattleSpec, type DraftOption, type GauntletShareSummary, type StarterView,
 } from './view-types';
 import { O } from '../../rules/engine';
+import { RUN_KEY, STATS_KEY, createDailyRun, createPracticeRun, loadRun, pickStarter, readStats, recordFinish, recordProgress, resolveBattle, saveRun, saveStats, startBattle, type GauntletRunState, type GauntletStorage } from '../../gauntlet';
+import { mountGauntlet, type GauntletHost } from './controller';
 
 const findModelNames = findNames as (text: string) => { word: string; line: number }[];
 
@@ -205,7 +207,7 @@ describe('Start folio', () => {
     const onBegin = vi.fn(), onBack = vi.fn(), onResume = vi.fn();
     const sheet = renderStartSheet(daily, { onBegin, onBack, onResume });
     const root = asNode(sheet.element);
-    expect(one(root, '.kd-gauntlet-badge').textContent).toBe('Daily #1 · 2026-11-29');
+    expect(one(root, '.kd-gauntlet-tag').textContent).toBe('Daily #1 · 2026-11-29');
     expect(root.querySelectorAll('.kd-gauntlet-piece').map(p => p.src)).toContain('/ui/pieces/archer-w.webp');
     expect(root.querySelectorAll('.kd-gauntlet-trail-stop')).toHaveLength(5);
     byLabel(root, 'Begin Daily')!.click();
@@ -222,7 +224,17 @@ describe('Start folio', () => {
     expect(byLabel(plain, 'Resume Run')).toBeUndefined();
     expect(byLabel(plain, 'Begin Daily')!.dataset.kind).toBe('main');
   });
-  it('Practice: three warband choices with aria-pressed, arrow keys, a seed badge and Begin Gauntlet', () => {
+  it('Daily with no Begin: Resume Run and Back to Home only, or a played day with Back to Home only', () => {
+    const onBegin = vi.fn(), onResume = vi.fn();
+    const resume = asNode(renderStartSheet({ ...daily, resumable: true, canBegin: false }, { onBegin, onBack: vi.fn(), onResume }).element);
+    expect(buttonsOf(resume).map(b => b.querySelector('[data-button-label]')?.textContent)).toEqual(['Resume Run', 'Back to Home']);
+    expect(startSheetView({ ...daily, canBegin: false }).begin).toBeNull();
+    const played = asNode(renderStartSheet({ ...daily, canBegin: false }, { onBegin, onBack: vi.fn() }).element);
+    expect(buttonsOf(played).map(b => b.querySelector('[data-button-label]')?.textContent)).toEqual(['Back to Home']);
+    expect(one(played, '.kd-gauntlet-lead').textContent).toBe('This device played this Daily. A new Daily opens at 00:00 UTC.');
+    expect(onBegin).not.toHaveBeenCalled();
+  });
+  it('Practice: three warband choices with aria-pressed, arrow keys, a seed tag and Begin Gauntlet', () => {
     const onBegin = vi.fn(), onSelect = vi.fn();
     const sheet = renderStartSheet(practice, { onBegin, onBack: vi.fn(), onSelect });
     const root = asNode(sheet.element);
@@ -402,6 +414,82 @@ describe('owner vocabulary', () => {
       expect(findModelNames(source), file).toEqual([]);
       expect(source.match(/'[^'\n]*\b(beginner|casual|clever|club|strong|fairy)\b[^'\n]*'/gi), file).toBeNull();
     }
+  });
+});
+
+describe('the controller', () => {
+  const DAY = '2026-12-05', NEXT = '2026-12-06', at = (key: string) => new Date(`${key}T12:00:00Z`);
+  /** A page with the stub DOM, a link, an in-memory storage and a recording host. */
+  function page(search: string, now: Date, setup: (storage: GauntletStorage) => void = () => {}) {
+    const data = new Map<string, string>();
+    const storage: GauntletStorage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); }, removeItem: k => { data.delete(k); } };
+    setup(storage);
+    const body = new StubNode('body');
+    Object.assign(document, { body, documentElement: new StubNode('html') });
+    const location = { href: `https://kingdown.dev/${search}`, get search() { return new URL(this.href).search; } };
+    vi.stubGlobal('location', location);
+    vi.stubGlobal('history', { state: null, replaceState: (_state: unknown, _title: string, url: URL) => { location.href = String(url); } });
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('localStorage', storage);
+    const host = { play: vi.fn(async () => {}), stop: vi.fn(), home: vi.fn(), announce: vi.fn() } satisfies GauntletHost;
+    const run = mountGauntlet(host, search, now);
+    const labels = () => buttonsOf(body).map(b => b.querySelector('[data-button-label]')?.textContent).filter(Boolean);
+    return { body, host, run, storage, location, labels, saved: (mode: 'daily' | 'practice') => loadRun(mode, storage) };
+  }
+  const open = (day: string) => pickStarter(createDailyRun(day), 0);
+
+  it('a Daily with a saved run gives Resume Run and no Begin, so the hearts never come back', () => {
+    const lost1 = resolveBattle(open(DAY), 'loss');
+    const p = page('?daily=1', at(DAY), st => { saveRun(lost1, st); });
+    expect(p.labels()).toEqual(['Resume Run', 'Back to Home']);
+    expect(p.location.search).toBe(`?daily=${DAY}`);
+    expect(p.saved('daily')!.hearts).toBe(1);
+  });
+  it('a bare ?daily=1 after 00:00 UTC resumes the open run of the day before and names its day in the link', () => {
+    const p = page('?daily=1', at(NEXT), st => { saveRun(open(DAY), st); });
+    expect(p.labels()).toEqual(['Resume Run', 'Back to Home']);
+    expect(p.location.search).toBe(`?daily=${DAY}`);
+    byLabel(p.body, 'Resume Run')!.click();
+    expect(p.host.play).toHaveBeenCalledOnce();
+    expect(p.saved('daily')!.dateKey).toBe(DAY);
+  });
+  it('a played day with no saved run has no Begin; an old day with no saved run opens Practice', () => {
+    const won = { ...open(DAY), status: 'won' as const, outcomes: ['won-clean', 'won-clean', 'won-clean', 'won-clean', 'won-clean'] as GauntletRunState['outcomes'] };
+    const played = page('?daily=1', at(DAY), st => { saveStats(recordFinish(null, won), st); });
+    expect(played.labels()).toEqual(['Back to Home']);
+    expect(played.saved('daily')).toBeNull();
+    const old = page('?daily=2026-11-30', at(DAY));
+    expect(old.labels()).toEqual(['Begin Gauntlet', 'Back to Home']);
+    expect(old.location.search).toBe('?gauntlet=1');
+    byLabel(old.body, 'Begin Gauntlet')!.click();
+    expect(old.saved('practice')!.status).toBe('playing');
+    expect(old.saved('daily')).toBeNull();
+    expect(readStats(old.storage)).toBeNull();
+  });
+  it('Practice: Begin starts the seed that the folio shows', () => {
+    const p = page('?gauntlet=1', at(DAY), st => { saveRun(pickStarter(createPracticeRun('abc12345'), 0), st); });
+    expect(one(p.body, '.kd-gauntlet-seed').textContent).toBe('Seed abc12345');
+    expect(p.labels()).toContain('Begin Gauntlet');
+    byLabel(p.body, 'Begin Gauntlet')!.click();
+    expect(p.saved('practice')).toMatchObject({ seed: 'abc12345', status: 'playing', activeMoves: [] });
+  });
+  it('Resume of a battle whose saved moves end it takes the result and opens no board', () => {
+    const shuffle = ['Nb1-c3', 'Nb8-c6', 'Nc3-b1', 'Nc6-b8'];
+    const drawn = recordProgress(startBattle({ ...createPracticeRun('reload'), playerBack: 'RNBQKBNR' }), [...shuffle, ...shuffle]);
+    const p = page('?gauntlet=seed:reload', at(DAY), st => { saveRun(drawn, st); });
+    byLabel(p.body, 'Resume Run')!.click();
+    expect(p.host.play).not.toHaveBeenCalled();
+    expect(p.saved('practice')).toMatchObject({ hearts: 1, status: 'playing', activeMoves: [] });
+    expect(p.body.querySelector('.kd-gauntlet-intro')).not.toBeNull();
+    expect(p.host.announce).toHaveBeenCalledWith('One heart lost. Try again.');
+  });
+  it('Begin Daily on its own day writes the run of that day under the run key only', () => {
+    const p = page('?daily=1', at(DAY));
+    expect(p.labels()).toEqual(['Begin Daily', 'Back to Home']);
+    byLabel(p.body, 'Begin Daily')!.click();
+    expect(p.saved('daily')).toMatchObject({ dateKey: DAY, status: 'playing', hearts: 2 });
+    expect(p.storage.getItem(RUN_KEY)).not.toBeNull();
+    expect(p.storage.getItem(STATS_KEY)).toBeNull();
   });
 });
 

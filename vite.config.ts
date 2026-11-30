@@ -161,7 +161,9 @@ export default defineConfig(({ command }) => {
   // Account routes share the site root; their assets must not resolve below /play/ or /g/.
   base: '/',
   define: { __KINGDOWN_CHARACTER_RUNTIME__: JSON.stringify(existsSync(new URL('./public/character-runtime/manifest.json', import.meta.url))), __KINGDOWN_ERROR_FORMS__: JSON.stringify(sourceErrorForms()), __KINGDOWN_BUILD__: JSON.stringify(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()),
-    __KINGDOWN_LOCAL_ONLINE__: JSON.stringify(localOnline) },
+    __KINGDOWN_LOCAL_ONLINE__: JSON.stringify(localOnline),
+    // The QA hooks of the test pages (the Gauntlet's ?gauntletTest=1): in the dev server and a KINGDOWN_TEST_PAGES=1 build only.
+    __KINGDOWN_TEST_HOOKS__: JSON.stringify(command === 'serve' || process.env.KINGDOWN_TEST_PAGES === '1') },
   // Both servers listen on 127.0.0.1, the address that the checks call; a `--host` flag overrides it.
   server: { host: '127.0.0.1', port: +(process.env.PORT || 5173), strictPort: true, ...(localOnline && { proxy: { '/api': { target: process.env.KINGDOWN_LOCAL_API_ORIGIN!, changeOrigin: false } } }) },
   preview: { host: '127.0.0.1', ...(localOnline && { proxy: { '/api': { target: process.env.KINGDOWN_LOCAL_API_ORIGIN!, changeOrigin: false } } }) },

@@ -72,7 +72,7 @@ export function renderChronicle(initial: ChronicleModel, actions: ChronicleActio
   const draw = (model: ChronicleModel) => {
     const view = chronicleView(model), s = model.summary;
     sheet.dataset.status = s.status;
-    const seal = el('p', 'kd-gauntlet-badge', view.seal);
+    const seal = el('p', 'kd-gauntlet-tag', view.seal);
     const title = el('h2', 'kd-gauntlet-title kd-gauntlet-chronicle-title', view.heading);
     title.id = titleId;
     const stats = el('dl', 'kd-gauntlet-stats');

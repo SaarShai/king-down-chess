@@ -5,7 +5,7 @@
  */
 import { ALWAYS_ON, DEAL_CARDS, sameKing } from './cards';
 import { ENCOUNTERS, warbandFault } from './encounters';
-import { addDays, daysBetween, isDateKey } from './rng';
+import { addDays, daysBetween, isDateKey, todayKey } from './rng';
 import type { BattleSpec, CardName, DraftOption, GauntletMode, GauntletRunState, GauntletStats, KingChoice } from './types';
 
 export const RUN_KEY = 'kingdown.gauntlet.run.v1';
@@ -93,6 +93,24 @@ export const loadRun = (mode: GauntletMode, storage: GauntletStorage | null = de
 export function loadDailyRun(dateKey: string, storage: GauntletStorage | null = defaultStorage()): GauntletRunState | null {
   const run = loadRun('daily', storage);
   return run?.dateKey === dateKey ? run : null;
+}
+
+/** What a Daily link opens: the day, the saved run of that day (Resume or its Chronicle), and if Begin may start a new run. */
+export interface DailyOpen { dateKey: string; saved: GauntletRunState | null; canBegin: boolean }
+
+/**
+ * The Daily that a link opens (pure). A Daily begins only on its own UTC day, and only once: with a saved run of
+ * the day the link gives Resume (or the Chronicle), and with a result of the day in the stats it gives no Begin.
+ * A bare `?daily=1` after 00:00 UTC gives the open run of the day before, so that run is not lost. Null: the link
+ * names another day with no saved run of it, so it opens Practice (an old day never counts for the Daily stats).
+ */
+export function openDaily(dateKey: string, bare: boolean, now: Date, slot: GauntletRunState | null, stats: GauntletStats | null): DailyOpen | null {
+  const saved = slot?.mode === 'daily' && slot.status !== 'selecting' ? slot : null;
+  if (saved && saved.dateKey === dateKey) return { dateKey, saved, canBegin: false };
+  const open = saved?.dateKey && (saved.status === 'playing' || saved.status === 'drafting');
+  if (bare && open && daysBetween(saved.dateKey!, dateKey) === 1) return { dateKey: saved.dateKey!, saved, canBegin: false };
+  if (dateKey !== todayKey(now)) return null;
+  return { dateKey, saved: null, canBegin: !stats?.dailyResults[dateKey] };
 }
 
 /** Save a run in its mode's slot. False when the storage refuses the write. */

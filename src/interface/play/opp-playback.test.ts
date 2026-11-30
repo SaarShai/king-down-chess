@@ -61,6 +61,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
   };
   const scope = {
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
+    saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, 
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
     onlineReconnecting: false, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
     mountingOnline: false, inApp, pieceView: reduce === 'symbols' ? 'symbols' : 'figures', motion: 'normal', fault: null, selected: null,

@@ -1,10 +1,11 @@
 // The Solo Gauntlet in the built game page (src/interface/gauntlet/controller.ts and its seams in main.ts).
 // It starts its own `vite preview` of dist/ on a free loopback port and stops it at the end.
 //   1. The default page (/) at 375x667, 390x844 and 1280x800: no Gauntlet node, chunk or storage key, no error.
-//   2. ?daily=2026-11-29&gauntletTest=1: the Start folio, the Boss Dossier, a real move on the board, the HUD with no
+//   2. ?daily=<the current UTC day>&gauntletTest=1: the Start folio, the Boss Dossier, a real move on the board, the HUD with no
 //      overlap on the opponent strip, no write of the saved game (also after a Settings change), a reload that restores
 //      the battle, the Spoils Draft, five battles, the Chronicle and the 1200x630 share PNG.
-// Usage: npm run build && node tools/verify-gauntlet.mjs [--out <folder>] [--budget <seconds, default 60>]
+// The QA hook exists only in a test-pages build. Usage: npm run check:browser gauntlet, or
+// KINGDOWN_TEST_PAGES=1 npm run build && node tools/verify-gauntlet.mjs [--out <folder>] [--budget <seconds, default 60>]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -17,11 +18,12 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outAt = process.argv.indexOf('--out'), budgetAt = process.argv.indexOf('--budget');
 // The time budget of the desktop run in seconds (a loaded machine is slower).
 const budget = budgetAt > 0 ? Number(process.argv[budgetAt + 1]) : 60;
-const out = resolve(outAt > 0 ? process.argv[outAt + 1] : join(repo, 'dist-gauntlet-shots'));
+const out = resolve(outAt > 0 ? process.argv[outAt + 1] : process.env.PLAYABLE_OUT || join(repo, 'dist-gauntlet-shots'));
 mkdirSync(out, { recursive: true });
 if (!existsSync(join(repo, 'dist/next.html'))) throw new Error('dist/next.html is missing: run npm run build first');
 
-const DAY = '2026-11-29';
+// The current UTC day: a Daily begins only on its own day (an old day opens Practice).
+const DAY = new Date().toISOString().slice(0, 10);
 const LINK = `/?daily=${DAY}&gauntletTest=1`;
 const VIEWPORTS = { phone375: { width: 375, height: 667 }, phone390: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
@@ -207,13 +209,15 @@ try {
   // Reload in the battle: Resume Run gives the same moves and the same board.
   const before = { state: await runState(page), board: await boardLabels(page), history: await page.locator('.play-history-toggle').getAttribute('aria-label') };
   await page.reload();
+  await page.getByRole('button', { name: 'Resume Run', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Begin Daily', exact: true }).count(), 0, 'a Daily with a saved run has no Begin');
   await page.getByRole('button', { name: 'Resume Run', exact: true }).click();
   await gameReady(page);
   const after = { state: await runState(page), board: await boardLabels(page), history: await page.locator('.play-history-toggle').getAttribute('aria-label') };
   assert.deepEqual(after.state.activeMoves, before.state.activeMoves, 'the moves come back');
   assert.deepEqual(after.board, before.board, 'the 64 squares come back');
   assert.equal(after.history, before.history, 'the history comes back');
-  note(`reload: Resume Run restores ${before.state.activeMoves.length} moves (${before.state.activeMoves.join(' ')}), all 64 squares and the history line`);
+  note(`reload: Resume Run (no Begin Daily) restores ${before.state.activeMoves.length} moves (${before.state.activeMoves.join(' ')}), all 64 squares and the history line`);
 
   // Battles 1 to 4 end by the QA hook; each opens the draft, a spoil starts the next battle.
   for (let battle = 1; battle <= 5; battle++) {

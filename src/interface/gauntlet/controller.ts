@@ -10,7 +10,7 @@ import type { Game } from '../../game';
 import type { DraftTurn } from '../play/turn';
 import { LETTERS, colorOf } from '../../rules/engine';
 import {
-  applyDraft, buildBattleGame, createDailyRun, createPracticeRun, isRunState, loadDailyRun, loadRun, newPracticeSeed,
+  applyDraft, buildBattleGame, createDailyRun, createPracticeRun, isRunState, loadRun, newPracticeSeed, openDaily,
   parseGauntletRoute, pickStarter, readStats, recordFinish, recordProgress, resolveBattle, restoreBattleGame, saveRun,
   saveStats, startersOf, toShareSummary, type GauntletRoute, type GauntletRunState, type SkillName,
 } from '../../gauntlet';
@@ -45,12 +45,14 @@ export interface GauntletRun {
   leave(): void;
 }
 
-/** The QA hook of `?gauntletTest=1` only. */
+/** The QA hook of `?gauntletTest=1`, in the dev server and a test-pages build only (`__KINGDOWN_TEST_HOOKS__`). */
 export interface GauntletTestHook {
   finishBattle(outcome: BattleOutcome): boolean;
   state(): GauntletRunState | null;
 }
 declare global { interface Window { __kdGauntletTest?: GauntletTestHook } }
+/** False in a production build: there `?gauntletTest=1` gives no hook, so no console call can end a battle. */
+declare const __KINGDOWN_TEST_HOOKS__: boolean;
 
 /** The Gauntlet values of a link. The page link keeps them while the run is open, so a reload resumes. */
 const LINK_KEYS = ['daily', 'gauntlet', 'gauntletTest'];
@@ -68,20 +70,43 @@ export function battleCounts(game: Pick<Game, 'history'>): { turns: number; capt
   return { turns, captures };
 }
 
-/** The saved run that this link can resume, or null. A finished Daily of the same day comes back as its result. */
-function savedRunOf(route: GauntletRoute, seed: string): GauntletRunState | null {
-  const saved = route.mode === 'daily' && route.dateKey ? loadDailyRun(route.dateKey) : loadRun('practice');
+/** The saved Practice run that this link can resume, or null. */
+function savedPracticeOf(route: GauntletRoute, seed: string): GauntletRunState | null {
+  const saved = loadRun('practice');
   if (!saved || !isRunState(saved)) return null;
-  if (route.mode === 'practice' && route.seed !== null && saved.seed !== seed) return null;
-  if (route.mode === 'practice' && (saved.status === 'won' || saved.status === 'lost')) return null;
+  if (route.seed !== null && saved.seed !== seed) return null;
+  if (saved.status === 'won' || saved.status === 'lost') return null;
   return saved.status === 'selecting' ? null : saved;
 }
 
-export function mountGauntlet(host: GauntletHost, search: string = location.search): GauntletRun | null {
-  const route = parseGauntletRoute(search);
-  if (!route) return null;
-  const seed = route.mode === 'daily' ? '' : route.seed ?? newPracticeSeed();
-  const fresh = (): GauntletRunState => route.mode === 'daily' ? createDailyRun(route.dateKey!) : createPracticeRun(seed);
+/**
+ * What the link opens: a Daily (see `openDaily`) or Practice. The link then names the run's day (`daily=<date>`),
+ * so a reload after 00:00 UTC resumes the same run. An old day with no saved run opens Practice.
+ */
+function openRoute(parsed: GauntletRoute, search: string, now: Date): { route: GauntletRoute; saved: GauntletRunState | null; canBegin: boolean } {
+  if (parsed.mode === 'daily' && parsed.dateKey) {
+    const slot = loadRun('daily'), bare = new URLSearchParams(search).get('daily') !== parsed.dateKey;
+    const daily = openDaily(parsed.dateKey, bare, now, slot && isRunState(slot) ? slot : null, readStats());
+    if (daily) return { route: { ...parsed, dateKey: daily.dateKey }, saved: daily.saved, canBegin: daily.canBegin };
+  }
+  const route: GauntletRoute = parsed.mode === 'daily' ? { mode: 'practice', dateKey: null, seed: null, test: parsed.test } : parsed;
+  const seed = route.seed ?? newPracticeSeed();
+  return { route: { ...route, seed }, saved: savedPracticeOf(route, seed), canBegin: true };
+}
+
+/** The link names the run: `daily=<date>`, or `gauntlet=1` for Practice. */
+function pinLink(route: GauntletRoute) {
+  const url = new URL(location.href);
+  if (route.mode === 'daily') url.searchParams.set('daily', route.dateKey!);
+  else if (url.searchParams.has('daily')) { url.searchParams.delete('daily'); url.searchParams.set('gauntlet', '1'); }
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
+}
+
+export function mountGauntlet(host: GauntletHost, search: string = location.search, now: Date = new Date()): GauntletRun | null {
+  const parsed = parseGauntletRoute(search, now);
+  if (!parsed) return null;
+  const { route, saved, canBegin } = openRoute(parsed, search, now);
+  pinLink(route);
   let run: GauntletRunState | null = null, closed = false, battle = 0, latest: Game | null = null;
   let hud: GauntletView<GauntletRunState> | null = null, sheet: { dispose(): void } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
 
@@ -107,16 +132,20 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
   }
   function exit() { cleanup(); host.home(); }
 
-  /** The Start folio: the warbands of this run, and Resume Run when a saved run is open. */
+  /**
+   * The Start folio: the warbands of this run, and Resume Run when a saved run is open. Begin starts the run
+   * that the folio shows (the same day, or the same Practice seed). A Daily with a saved run or a result of
+   * the day has no Begin, so the hearts never come back.
+   */
   function startFolio() {
-    const saved = savedRunOf(route!, seed);
     if (saved && (saved.status === 'won' || saved.status === 'lost')) { run = saved; chronicle(); return; }
-    const base = saved ?? fresh();
+    const base = saved ?? (route.mode === 'daily' ? createDailyRun(route.dateKey!) : createPracticeRun(route.seed!));
+    const begin = (): GauntletRunState => base.mode === 'daily' ? createDailyRun(base.dateKey!) : createPracticeRun(base.seed);
     let selected = 0;
-    const model = () => ({ mode: base.mode, dateKey: base.dateKey, dailyNumber: base.dailyNumber, seed: base.seed, battles: base.battles, starters: startersOf(base), selected, resumable: !!saved });
+    const model = () => ({ mode: base.mode, dateKey: base.dateKey, dailyNumber: base.dailyNumber, seed: base.seed, battles: base.battles, starters: startersOf(base), selected, resumable: !!saved, canBegin });
     const scrim = el('div', 'kd-gauntlet-scrim kd-gauntlet-start-scrim');
     const folio = renderStartSheet(model(), {
-      onBegin: index => { keep(pickStarter(fresh(), index)); on(); intro(false); },
+      onBegin: index => { if (!canBegin) return; keep(pickStarter(begin(), index)); on(); intro(false); },
       onResume: () => { run = saved; on(); resume(); },
       onBack: exit,
       onSelect: index => { selected = index; folio.update(model()); },
@@ -130,6 +159,8 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     if (run.status === 'drafting') { draft(); return; }
     const restored = restoreBattleGame(run);
     if (!restored) { intro(false); return; }
+    // The saved moves end the battle (a reload or Home during the result animation): the run takes the result now.
+    if (restored.outcome) { latest = restored.game; resolve(restored.outcome, 0); return; }
     void fight(restored.game, restored.staged);
   }
 
@@ -202,7 +233,7 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     }));
   }
 
-  if (route.test) window.__kdGauntletTest = {
+  if (__KINGDOWN_TEST_HOOKS__ && route.test) window.__kdGauntletTest = {
     finishBattle: outcome => { if (!run || run.status !== 'playing' || closed) return false; host.stop(); return resolve(outcome, 0); },
     state: () => run && structuredClone(run),
   };
