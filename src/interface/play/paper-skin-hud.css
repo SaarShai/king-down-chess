@@ -52,6 +52,37 @@
   box-shadow: none;
 }
 
+/* The keyboard cursor at the projected square corners (board-cursor.ts): a vellum halo under a dashed ink line */
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor[hidden] {
+  display: none;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor polygon {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor polygon:first-child {
+  stroke: rgb(251 246 234 / .9);
+  stroke-width: 5px;
+}
+
+:root[data-skin='paper'] .play-game .play-board > .play-key-cursor polygon:last-child {
+  stroke: var(--kd-ink);
+  stroke-width: 2.5px;
+  stroke-dasharray: 6 4;
+}
+
 :root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide'] .play-wordmark {
   font: 600 12px/1 var(--font-title);
   letter-spacing: .14em;
