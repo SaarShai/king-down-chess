@@ -5,7 +5,7 @@
  * invariants of mvp-fuzz.test.ts and the search's own legal list.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { K, N, R, SPENT, WHITE, BLACK, colorOf, inCheck, legalMoves, makeMove, parseSq, status, typeOf, type Move, type Position } from './engine';
+import { K, L, N, P, R, SPENT, WHITE, BLACK, colorOf, inCheck, legalMoves, makeMove, parseSq, status, typeOf, type Move, type Position } from './engine';
 import { positionKey } from './position-key';
 import { POWERS_BALANCED, setRules, type CardName, type KingChoice, type Rules } from './rules';
 import { fromFen, toFen, toLan } from './setup';
@@ -324,16 +324,24 @@ describe('Control and the turn', () => {
     expect(sound(pos)).toBeGreaterThan(1);
   });
 
-  it('Control borrows chains, shots and paladin captures, never a swap, a shove or a self-removal', () => {
+  it('Control borrows chains, shots and paladin captures, never a swap or a shove; a Paladin leaves after a card capture', () => {
     cards(['Control'], []);
     const pos = fromFen('4k3/8/2pnp3/3SL3/3NA3/3MO3/8/4K3 w - - 0 1');
     const control = tagged(pos, 'control');
     expect(control.length).toBeGreaterThan(0);
     for (const m of control) {
-      expect(m.swap || m.shove || m.selfRemove).toBeFalsy();
+      expect(m.swap || m.shove).toBeFalsy();
+      // Only a Paladin leaves, and only after it captures a piece (rules-edge T19).
+      if (m.selfRemove) {
+        expect(typeOf(pos.board[m.from]), toLan(pos, m)).toBe(L);
+        expect(m.captures.some(x => typeOf(pos.board[x]) !== P), toLan(pos, m)).toBe(true);
+        expect(makeMove(pos, m).board[m.to], toLan(pos, m)).toBe(0);
+        continue;
+      }
       // It keeps its own type where it lands (a shot leaves it on its square).
       expect(typeOf(makeMove(pos, m).board[m.to]), toLan(pos, m)).toBe(typeOf(pos.board[m.from]));
     }
+    expect(control.some(m => m.selfRemove)).toBe(true);
     expect(sound(pos)).toBeGreaterThan(1);
   });
 });
