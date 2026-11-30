@@ -1581,6 +1581,32 @@
   }
 }
 
+/* The solo card on a phone keeps its numbers: a smaller seal and diorama and less space give the buttons room inside the frame. */
+@media (max-width: 719px) {
+  :root[data-skin='paper'] .play-game .play-result:has(> .play-result-solo):not([data-fit~='numbers']) {
+    padding-top: 8px;
+    padding-bottom: 16px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:has(> .play-result-solo):not([data-fit~='numbers']) .play-result-seal {
+    width: 32px;
+    height: 32px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:has(> .play-result-solo):not([data-fit~='numbers']) .kd-paper-diorama {
+    height: 36px;
+    margin: 1px auto 0;
+  }
+  :root[data-skin='paper'] .play-game .play-result:has(> .play-result-solo):not([data-fit~='numbers']) :is(.kd-paper-diorama-win, .kd-paper-diorama-draw-own, .kd-paper-diorama-draw-opp) {
+    height: 33px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:has(> .play-result-solo):not([data-fit~='numbers']) .kd-paper-diorama-lose {
+    height: 28px;
+    bottom: -3px;
+  }
+  :root[data-skin='paper'] .play-game .play-result:not([data-fit~='numbers']) > .play-result-solo {
+    gap: 4px;
+  }
+}
+
 @media (min-width: 720px) {
   :root[data-skin='paper'] .play-game .kd-paper-diorama {
     width: 214px;

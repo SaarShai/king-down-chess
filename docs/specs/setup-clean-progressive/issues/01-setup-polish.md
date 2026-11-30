@@ -33,7 +33,8 @@ Review sample: `dev/labs/render-bakeoff/review/38-setup-polish-and-king-sizes/`.
    games, when no game had Powers or Cards before (`hasPlayedPowersOrCards` in `kingdown.progress`, set at the start and
    at the end of such a game), and until the player presses it. A toggle on New Game does not set the flag.
 4. The buttons stay inside the gilt frame: more bottom padding, and the fit step of the card now measures against the
-   frame, not the reader. On a 390×844 phone the numbers row and the players line go to make room.
+   frame, not the reader. On a phone the solo card takes a smaller seal and diorama and less space, so a 390×844 phone
+   keeps the numbers row and the players line.
 
 Checks: the play tests (837), `npm run test:changed` (3419), `npm run build`. Measured at 375×667, 390×844, 1280×800
 and 1440×900, with and without the offer: 0 overflow, the buttons 11 px or more above the inner gilt rule.
