@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseSync, transformSync } from 'rolldown/utils';
+import { expect, it } from 'vitest';
+
+const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), body = parseSync('main.ts', main).program.body;
+const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };
+
+/** fitResult on a stub card: the action row moves up `step` px for each part that the fit takes away. */
+function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30 }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number }) {
+  const card = { dataset: { fit: '' } as Record<string, string>,
+    // A card with no fixed height grows with its row.
+    getBoundingClientRect: () => ({ bottom: cardBottom ?? row.getBoundingClientRect().bottom + padding }),
+    querySelector: (selector: string) => selector === '.play-result-actions' ? row : null };
+  const row = { getBoundingClientRect: () => ({ bottom: rowBottom - step * card.dataset.fit.trim().split(' ').filter(Boolean).length }) };
+  const detail = { querySelector: () => card, getBoundingClientRect: () => ({ bottom: detailBottom }) };
+  const scope: Record<string, unknown> = { detail, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: `${padding}px` }) };
+  runInNewContext(transformSync('main.ts', source('fitResult')).code, scope);
+  (scope.fitResult as () => void)();
+  return card.dataset.fit.trim();
+}
+
+it('a card of fixed height (the paper skin) keeps its actions above its bottom padding: the numbers go first', () => {
+  // 390 × 844: the row ends on the detail edge, 18 px below the inner edge of the card (822 - 12).
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 828 })).toBe('numbers');
+  // A row that already clears the padding keeps every part.
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 810 })).toBe('');
+  // The parts go in order, and the fit stops after the seal.
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 900 })).toBe('numbers players seal');
+});
+
+it('a card that grows with its row (the classic skin) still fits to the reader edge', () => {
+  expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 655 })).toBe('');
+  expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 700 })).toBe('numbers players');
+});
