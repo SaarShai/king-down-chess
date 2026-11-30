@@ -184,7 +184,7 @@ it('fails a CI browser shard when every named check needs a GPU', () => {
 
 describe('browser check setup', () => {
   it('builds the test pages for a check that needs them, and only then', () => {
-    expect(checks.filter(c => c.ciTestPages).map(c => c.name)).toEqual(['play-scenes']);
+    expect(checks.filter(c => c.ciTestPages).map(c => c.name)).toEqual(['gauntlet', 'play-scenes']);
     const pages = run(['play-scenes']);
     expect(pages.result.status, pages.result.stderr + pages.result.stdout).toBe(0);
     expect(pages.build).toMatchObject({ ...CHECK_SITE_ENV, KINGDOWN_TEST_PAGES: '1' });

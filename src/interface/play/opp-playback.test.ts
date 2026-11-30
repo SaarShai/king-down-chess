@@ -61,6 +61,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
   };
   const scope = {
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
+    saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, 
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
     onlineReconnecting: false, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
     mountingOnline: false, inApp, pieceView: reduce === 'symbols' ? 'symbols' : 'figures', motion: 'normal', fault: null, selected: null,
@@ -82,7 +83,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     update: noop, announce: noop, arrangementWaiting: () => false, replyText: () => '',
     onlineRecovery: noop, automaticReady: noop, closeFloating: noop, drawMarks: noop,
     beat: undefined, casting: undefined, castOf, castIn: (family: string, tiles: { square: number }[]) => { const cast = `${family} ${tiles.map(t => sqName(t.square)).join(' ')}`; casts.push(cast); return { cancel: () => cancels.push(cast), finish: noop }; }, nodes: { title: {} }, rewind: undefined, endCardFlight: noop, cancelCheckPulse: noop, endReply: null,
-    passTurn: noop, endSeal: noop, onlineResult: () => 'You win.', closeStaleDialogs: noop, playOnlineKingResult: () => falls.push(shown),
+    passTurn: noop, endSeal: noop, onlineResult: () => 'You win.', closeStaleDialogs: noop, countGame: noop, gameType: noop, playOnlineKingResult: () => falls.push(shown),
     findKing, stateMarks, drawCheckIn: (pos: Position) => checks.push(toFen(pos)), endResult: undefined, mateHold: undefined,
     setTimeout: (run: () => void, ms: number) => { timers.set(++ids, { run, at: clock + ms }); return ids; }, clearTimeout: (id: number) => timers.delete(id),
     AbortController, closeIn: () => ({ cancel: noop, finish: noop }), reducedMotion: () => false,

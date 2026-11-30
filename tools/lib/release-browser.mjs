@@ -102,7 +102,7 @@ const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
 export function releaseDriver(page, url, touch = false) {
   const action = locator => touch ? locator.tap() : locator.click();
   const play = button(page, new RegExp(`^${text.play}$`, 'i'));
-  const summary = button(page, summaryLine({ level: 'casual', setup: 'pieces', sideChoice: 'light' }));
+  const summary = button(page, summaryLine({ level: 'casual', setup: 'pieces' }));
   const setup = dialog(page, text.newGame);
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });
@@ -184,7 +184,12 @@ export function releaseDriver(page, url, touch = false) {
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
     },
-    async openSoloSetup() { await action(summary); await setup.waitFor(); },
+    async openSoloSetup() {
+      await action(summary); await setup.waitFor();
+      // A new player finds Powers and Cards inside More (progress.ts): one press shows both.
+      const more = setup.locator('[data-focus="fold"]');
+      if (await more.count()) await action(more);
+    },
     async startFromSetup() {
       await action(button(setup, homeText.startGame));
       await setup.waitFor({ state: 'hidden' });

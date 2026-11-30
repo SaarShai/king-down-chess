@@ -2,7 +2,6 @@ import { button, icon } from '../ui/kit.js';
 import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import { panelText, text } from './texts';
-import { sideText, type SideChoice } from './sides';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import type { NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
@@ -41,7 +40,8 @@ export { typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
 export const levelName = (level: Level) => `${text[level]} ${text.computer.toLowerCase()}`;
 /** The setup line on Play: level, game type and side choice. */
-export const summaryLine = (c: { level: Level; setup: GameType; sideChoice: SideChoice }) => `${text[c.level]} · ${typeName[c.setup]} · ${sideText[c.sideChoice === 'dark' ? 'dark' : 'light']}`;
+/** The Home line of the next game. New Game has no side choice, so the line names no side. */
+export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${typeName[c.setup]}`;
 
 export interface Art {
   /** The rest still of a piece type of one side; the king follows the rules of its game. */

@@ -85,7 +85,8 @@ const SCENES: Record<string, Scene> = {
     ready: `${BOARD}[data-armed="freeze"] .play-reader .play-step`, readyText: text.armed },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   'new-game': { save: SOLO, steps: [text.newGame], ready: 'dialog.new-game-panel[open]' },
-  'setup-powers': { save: SOLO, steps: [text.newGame, 'Powers'], ready: '.setup-overlay:not([hidden])' },
+  // A first visit folds Powers and Cards into More (progress.ts): one press shows them.
+  'setup-powers': { save: SOLO, steps: [text.newGame, panelText.fold, 'Powers'], ready: '.setup-overlay:not([hidden])' },
   'setup-cards': { save: SOLO, steps: [text.newGame, text.cards], ready: '.setup-overlay:not([hidden])' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-sign-in:not([hidden])' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
