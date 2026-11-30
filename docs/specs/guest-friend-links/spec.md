@@ -1,0 +1,134 @@
+# Guest friend links
+
+Status: in-progress
+Type: feature (class C: server, database, online play)
+
+A friend opens an invite link and plays with no sign-in. The seat belongs to a random key that the
+browser keeps. Later, one tap moves the seat to an account. The server counts four steps of the loop
+with no cookie and no personal data.
+
+Base: `0467d5b57`. Branch: `feat/guest-friend-links`. Web app only.
+
+## Decisions (lead)
+
+1. **Seat key, not an anonymous Auth user.** The design note of 2026-11-29 proposed a Supabase
+   anonymous user. This build uses a server seat key. Reasons: no live Auth setting changes, the
+   session verifier keeps "refuse anonymous", and the claim is one database transaction.
+2. **Both switches stay off.** `guest_access.join_enabled` and `guest_access.counts_enabled` are
+   `false` after the migration. With both off, each reply and each screen is the same as on main.
+3. **The sender keeps an account.** A guest cannot make a link, find a game or offer a rematch.
+4. **No privacy page change in this branch.** The text change goes to the owner with the switches.
+5. **No new button plate on the result card.** On the person-game card, the `New game` plate
+   becomes `Challenge a friend`. The Bot card does not change. Home (`/`) does not change.
+6. Seat order does not change. The sender's side decides who moves first.
+
+## Data: `0027_funnel_counts.sql`
+
+- `funnel_counts (day date, event text, source text, detail text default '', count bigint, primary key (day, event, source, detail))`.
+  - `event` check: `land`, `first_move`, `game_end`, `second_game`, `share_tap`, `share_done`,
+    `challenge_made`, `guest_made`, `guest_upgraded`, `find`, `return`.
+  - `source` check: `direct`, `try`, `vs`, `friend`, `daily`, `replay`, `mail`, `other`.
+  - `detail` check: `^[a-z0-9-]{0,16}$`.
+- `funnel_budget`: one row, at most 20,000 writes in one UTC hour (pattern: `client_error_budget`).
+- RLS on, no browser grant, runtime grants and policies, a block in `plugin-deploy/runtime-role.sql`.
+- Rows hold no account, no game, no seat, no address.
+
+## Data: `0028_guest_seats.sql`
+
+- `guest_access (singleton, join_enabled boolean default false, counts_enabled boolean default false)`.
+- `guest_seats`:
+  - `id uuid primary key default gen_random_uuid()`: the guest's actor ID.
+  - `token_hash text not null unique check (token_hash ~ '^[a-f0-9]{64}$')`: SHA-256 of the seat key.
+  - `name text not null`: a server-made name in the handle format, for example `bold-ogre-k7m2`.
+  - `created_at`, `last_used_at`, `expires_at timestamptz not null` (30 days after the last use).
+  - `claimed_by uuid references auth.users (id) on delete set null`, `claimed_at timestamptz`.
+- `guest_budget`: one row, at most 500 new seats in one UTC hour.
+- `game_players.guest_id uuid references public.guest_seats (id) on delete set null`.
+  - `unique (game_id, guest_id)`; a seat never has `user_id` and `guest_id` together; a Bot seat has no `guest_id`.
+  - "Deleted player" now means: no `user_id`, no `guest_id`, not a Bot.
+- `game_invites.used_by_guest uuid references public.guest_seats (id) on delete set null`.
+- The runtime role gets column grants for the new columns. The migration is repeatable (the test bootstrap runs each file twice).
+
+## Seat key
+
+- The **browser** makes the key: 32 random bytes, base64url, 43 characters. It stores the key before
+  the first call, so a lost reply loses no seat. Storage key: `kingdown.guest-seat.v1`.
+- The key travels only in the request header `X-Kingdown-Seat`. Never in a URL, a reply body, a log,
+  a fault report or a count.
+- The server keeps only the hash. It reads the seat row on each request: no cache.
+- One browser has one key. One key holds at most 3 active games.
+- A request with `Authorization` and `X-Kingdown-Seat` together gets `400 BAD_REQUEST`.
+
+## API (all new fields are optional; old app builds see the same replies)
+
+| Route | Credential | Behaviour |
+|---|---|---|
+| `GET /api/status` | none | Adds `guest_join: boolean`. |
+| `POST /api/guest/join` body `{ token }` (the 43-character invite key) | `X-Kingdown-Seat` | Makes the seat row on first use. Seats the guest on the open link. Returns the game view. The same key and the same invite again return the same view. |
+| `GET /api/guest` | `X-Kingdown-Seat` | `{ id, name, games: [game_id] }`. |
+| `GET /api/games/:id`, `POST …/seen`, `POST …/commands`, `POST …/preview` | `X-Kingdown-Seat` | As for an account, for the guest's own seat. `rematch` gives `403 ACCOUNT_NEEDED`. |
+| `POST /api/guest/claim` body `{ seat_key }` | account bearer | Moves the guest's active seats to the account in one transaction. Returns `{ games: [game_id] }`. |
+| `POST /api/f` body `{ e, s, d }` | none | Count beacon. Always `204`. Only `land` comes from the browser. |
+| each other route | `X-Kingdown-Seat` | `401 UNAUTHENTICATED`. The guest route list is one fixed set in code. |
+
+Error codes (new): `GUEST_OFF` 403 (switch off), `SEAT_INVALID` 401 (unknown, expired or badly formed
+key), `SEAT_CLAIMED` 409 (the key is claimed; the browser drops it), `ACCOUNT_NEEDED` 403,
+`GUEST_GAME_LIMIT` 409, `OWN_GAME` 409 (the claimer sits on the other side). Existing codes keep
+their meaning (`INVITE_UNAVAILABLE`, `RATE_LIMITED`, `FORBIDDEN`, `HANDLE_NEEDED`, `FRIEND_GAME_LIMIT`).
+
+Rules:
+
+- A guest joins only an open link (no named invitation, no 6-character code).
+- A guest game is `casual`. No rating row, no badge, no history row is written for a guest.
+- The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
+  not deleted, guest under 3 active games, seat budget.
+- Limits with no account: 30 joins in one minute for each server instance, the hourly seat budget,
+  120 commands in one minute for each guest, the present in-flight limits.
+- The claim locks the seat row. It checks: the key is live or already claimed by this account (same
+  reply), the claimer has a handle, the claimer is not the opponent, no block between the two, the
+  pair limit of 5. It moves only games in `setup` or `playing`. Then it marks the row claimed; the
+  key stops working.
+- The daily job deletes a seat row 30 days after its last use when it holds no active game.
+
+## Counts (server side, when `counts_enabled`)
+
+| Step | Event | Source | Where |
+|---|---|---|---|
+| Invite made | `challenge_made` | `friend` | Open link created |
+| Invite opened | `land` | `friend` | Browser beacon on the landing page, one time for each device in a day |
+| Guest seat made | `guest_made` | `friend` | Guest join |
+| Guest move 1 | `first_move` | `friend` | The guest's first turn in a game |
+| Seat claimed | `guest_upgraded` | `friend` | Claim |
+
+No beacon in the iOS app. The device keeps its sent list in `kingdown.funnel.v1`; the list does not leave the device.
+
+## Screens (web)
+
+- **Landing** (`#join=<key>`), switch on, no account: one main button `Play now`, the line
+  `No account needed.`, and the link `Have an account? Sign in`. Switch off, or in the iOS app: as on main.
+- **Board**: the guest reaches the board after one tap when the rules need no manual arrangement.
+- **Keep line**: after the guest's first move, one quiet line near the board status:
+  `This game is on this device only.` with the action `Keep this game`. It opens the sign-in sheet.
+  After sign-in the page claims the seat and shows `Your seat is saved to your account.` The line
+  can be closed. It never covers the board.
+- **Dead link**: the present ended line, with one button that starts a Bot game.
+- **Result card, person game**: `Challenge a friend` takes the place of `New game`. It opens the
+  present send-link flow (copy, or the system share sheet on a touch device). A guest gets the
+  sign-in sheet first.
+- **Lost key** (storage cleared, private window): the game page says the seat is on another device and offers sign-in.
+
+## Checks to add
+
+- Unit and database tests for each rule above, with the failing test first.
+- Adversarial tests: forged, expired, replayed and claimed keys; two browsers on one link; two
+  accounts on one claim; claim by the opponent; a guest on each account route; a guest in another
+  game; turn order between a guest and an account; reload and offline recovery.
+- A browser check `guest-link` on Chromium and WebKit: link, one tap, board, move 1, keep line, claim.
+- The result card keeps its button count. Home keeps its markup.
+
+## Owner decisions (open)
+
+1. Turn the guest seat on (`join_enabled`). It changes friend-invites decision P4 ("sign in and choose a handle").
+2. Turn the counts on (`counts_enabled`) and approve the privacy page text.
+3. Approve `Challenge a friend` in the `New game` slot of the person-game result card.
+4. The migration runs on staging and production.
