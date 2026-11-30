@@ -67,6 +67,39 @@ describe('deferBoard', () => {
     expect(log.at(-1)).toBe('painted.skip');
   });
 
+  it('a board lost after a move gives way to a painted board that shows the position after that move', async () => {
+    const rules = new GameRules(), before = startPosition(), move = rules.legalMoves(before).find(m => m.from === 12 && m.to === 28)!;
+    const after = rules.makeMove(before, move);
+    for (const during of [false, true]) {
+      let lost!: (error: unknown) => void;
+      const paper = fake([], 'paper'), painted = fake([], 'painted');
+      if (during) paper.play = vi.fn(() => new Promise<never>(() => {}));   // the context goes while the move plays
+      const shown = vi.spyOn(painted, 'setPosition');
+      const board = deferBoard(async l => { lost = l; return paper; }, () => painted);
+      board.setPosition(before, rules);
+      await board.ready();
+      const played = board.play(move, after);
+      if (!during) await played;
+      await Promise.resolve();
+      lost(new Error('The WebGL context stays lost.'));
+      expect(board.engine).toBe('painted');
+      expect(shown).toHaveBeenCalledOnce();
+      expect(shown.mock.calls[0][0]).toEqual(after);
+      expect(shown.mock.calls[0][0]).not.toBe(after);                       // a copy: the caller may change its own object
+    }
+  });
+
+  it('a check or a king fall keeps the position', async () => {
+    let lost!: (error: unknown) => void;
+    const painted = fake([], 'painted'), shown = vi.spyOn(painted, 'setPosition'), rules = new GameRules(), before = startPosition();
+    const board = deferBoard(async l => { lost = l; return fake([], 'paper'); }, () => painted);
+    board.setPosition(before, rules);
+    await board.ready();
+    await board.play({ kind: 'fall', square: 4 }, rules.makeMove(before, rules.legalMoves(before)[0]));
+    lost(new Error('lost'));
+    expect(shown.mock.calls[0][0]).toEqual(before);
+  });
+
   it('a loss report before the first frame or after dispose does nothing', async () => {
     const log: string[] = [];
     let lost!: (error: unknown) => void;
