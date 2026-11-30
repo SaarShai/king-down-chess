@@ -588,6 +588,16 @@ function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnow
   return out;
 }
 
+/**
+ * The legal list of a search node. The power gate is a search heuristic, not a rule: when the pieces
+ * have no legal move, the list opens the gate, so mate and stalemate follow the rules (`status`).
+ */
+function genNode(out: Move[], c: Color, ply: number, inCheckKnown?: boolean): Move[] {
+  genLegal(out, c, 'all', ply, inCheckKnown);
+  if (out.length === 0 && ply > powerPlyMax && usesMax[c] >= 0) genLegal(out, c, 'all', 0, inCheckKnown);
+  return out;
+}
+
 /** Test probe: the search's own legal list for `pos` at the root (power moves included). */
 export function searchLegal(pos: Position): Move[] {
   initPosition(pos);
@@ -686,7 +696,7 @@ function terminalScore(c: Color, ply: number, hm: number): number | null {
   if (board.indexOf(piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply, combine(hLo, hHi)))) {
     // Mate ends the game before a draw-clock/history condition can claim it.
-    return attacked(c) && genLegal(bufs[ply], c, 'all', ply).length === 0 ? -MATE + ply : 0;
+    return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
   }
   return materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName) ? 0 : null;
 }
@@ -699,8 +709,8 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
   const key = combine(hLo, hHi);
   path[ply] = key;
   const inChk = attacked(c);
-  // Stalemate is terminal even at the capture-search horizon, before stand-pat. No power starts here.
-  const moves = genLegal(bufs[ply], c, 'all', MAX_PLY, inChk);
+  // Stalemate is terminal even at the capture-search horizon, before stand-pat. A power starts here only when no piece can move.
+  const moves = genNode(bufs[ply], c, MAX_PLY, inChk);
   if (!moves.length) return inChk ? -MATE + ply : 0;
   let best: number;
   if (inChk) {
@@ -766,7 +776,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   if (inChk && ply < rootDepth * 2) depth++; // check extension, capped at twice the nominal depth
   if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm);
 
-  const moves = genLegal(bufs[ply], c, 'all', ply, inChk);
+  const moves = genNode(bufs[ply], c, ply, inChk);
   if (moves.length === 0) return inChk ? -MATE + ply : 0;
   const s = score(moves, ply, ttEnc);
 

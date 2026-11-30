@@ -691,6 +691,18 @@ function keptRow(offer: KeptOffer, fallback: HTMLButtonElement): HTMLElement {
   const ask = confirmDialog({ title: sideText.openTitle, consequence: text.newCause, action: sideText.open, cancel: text.keepGame, fallback, onConfirm: () => promote(open) });
   row.append(line, open, later, ask.element); return row;
 }
+/**
+ * The game of a try link. A game that can continue is not replaced without the player's answer: the guard of the
+ * Play button (`replacement`) with the question of the kept-game offer. The stored data is read again at the answer.
+ */
+function openTry(tried: TryPieceDraft) {
+  const open = () => { void start(undefined, undefined, tried).then(() => { if (shell.route.place === 'game') announce(tried.spotlight.hint); }); };
+  const kept = replacement();
+  if (!kept) { open(); return; }
+  const ask = confirmDialog({ title: text.newTitle, consequence: text.newCause, action: text.newGame, cancel: text.keepGame, fallback: root, onConfirm: () => { if (replacement() === kept) open(); else home(); } });
+  ask.element.addEventListener('close', () => ask.element.remove());
+  document.body.append(ask.element); ask.open(root.querySelector<HTMLElement>('.home-hero-new, .home-side-new') ?? root);
+}
 /** Continue: the game in memory, or the stored game read again at the press. A save that cannot open stays on the home screen. */
 function resumeGame(source: HTMLButtonElement, memory: boolean) {
   if (memory) { void start({ game, draft, level: gameLevel, player }, source); return; }
@@ -2423,9 +2435,7 @@ shell.start();
 const tried = tryDraftFromSearch(location.search, { level, options });
 if (tried) {
   const url = new URL(location.href); url.searchParams.delete('try'); history.replaceState(history.state, '', url);
-  void start(undefined, undefined, tried).then(() => {
-    if (shell.route.place === 'game') announce(tried.spotlight.hint);
-  });
+  openTry(tried);
 }
 homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && people?.signedIn
   ? { view: people.views.find(view => view.status === 'playing' || view.status === 'waiting' || view.status === 'setup') ?? 'waiting for a join', read: () => people!.refresh(), fastStart: true, maxMs: 15_000 }

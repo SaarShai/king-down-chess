@@ -101,6 +101,28 @@ describe('terminal rules agree in the game and search', () => {
   });
 });
 
+describe('a king power as the only legal move', () => {
+  // Black's king on h8 is in check from the knight on f7 and no piece can answer. Strike can: g7xf7 or Rg8xf7.
+  const smothered = '6rk/5Npp/8/8/8/8/8/4K3 b - - 0 1';
+
+  it('is not a mate at the capture horizon', () => {
+    setRules({ kings: parseKings('none,flame:strike') });
+    const pos = fromFen(smothered);
+    expect(status(pos)).toBe('playing');
+    expect(legalMoves(pos).map(m => toLan(pos, m))).toEqual(['g7xf7!', 'Rg8xf7!']);
+    expect(quiesceScore(pos)).toBeGreaterThan(0); // Black captures the knight and keeps a rook and two pawns
+  });
+
+  it('is not a mate below the power plies of the full search', () => {
+    setRules({ kings: parseKings('none,flame:strike') });
+    // Qb3-g8, Rf8xg8, Nh6-f7 is a smothered mate without Strike. With Strike it loses the queen and the knight.
+    const pos = fromFen('5r1k/6pp/7N/8/8/1Q6/8/4K3 w - - 0 1');
+    const result = search(pos, { maxDepth: 3 });
+    expect(Math.abs(result.score)).toBeLessThan(MATE - 1000);
+    expect(toLan(pos, result.move!)).not.toBe('Qb3-g8');
+  });
+});
+
 it.each([0, 1])('returns a legal fallback with a %i ms budget', timeMs => {
   const pos = startPosition('QORKBNMS');
   const result = search(pos, { timeMs });
