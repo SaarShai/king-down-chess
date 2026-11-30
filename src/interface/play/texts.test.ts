@@ -182,3 +182,22 @@ it('names the next side of a rematch and replies to a decline', () => {
   expect(rematchLine('declined', 0)).toBe('Your opponent declined the rematch.');
   for (const state of ['none', 'closed', 'accepted'] as const) expect(rematchLine(state, 0)).toBe('');
 });
+
+// Lane K clarity guard: a new player reads each MVP short rule in under 3 seconds.
+it('keeps each MVP piece, king power and fair-band card line short, plain and in game words', async () => {
+  const { pieces, powerLines, cardLine, opponentLines } = await import('./texts');
+  const { learningEntry } = await import('./learning');
+  const { KINGS, P } = await import('../../rules/engine');
+  const { GameRules } = await import('../../game-rules');
+  const fairBand = ['Control', 'Firewall', 'Burn', 'Strike', 'SkyLift', 'Flight', 'Vault', 'Sacrifice', 'Mimic', 'Freeze', 'Salvation'] as const;
+  const darkPawn = learningEntry({ kind: 'piece', type: P }, new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null] })).short;
+  const lines = [...Object.values(pieces).map(p => p.short), ...Object.values(KINGS).flat().map(id => powerLines[id]!), ...fairBand.map(cardLine), darkPawn];
+  for (const line of lines) {
+    expect(line.length, line).toBeLessThanOrEqual(60);
+    expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(14);
+    expect(line, line).toMatch(/^[A-Z].*\.$/);
+  }
+  for (const line of [...lines, ...Object.values(opponentLines)]) {
+    expect(line, line).not.toMatch(/\b(Vault|[Cc]omputer|takes?|taken|adjacent|own type)\b/);
+  }
+});
