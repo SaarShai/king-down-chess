@@ -1,0 +1,87 @@
+// The Daily Puzzles screens and seams in Node: the view models, the words, the share card drawing and the
+// main.ts seams. The browser proof of a whole run is tools/verify-daily-puzzles.mjs.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error -- tools/lib/model-names.mjs has JSDoc types only
+import { findModelNames as findNames } from '../../../tools/lib/model-names.mjs';
+import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
+import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { WRONG_MOVE, isPuzzleLink, puzzlePrompt } from './controller';
+import { puzzleChronicleView, puzzleStartView, sealName, sealNodes } from './screens';
+import { drawDailyShareCard, dailyShareFilename } from './share';
+import type { CardContext } from '../play/result-share';
+
+const findModelNames = findNames as (text: string) => { word: string }[];
+const main = readFileSync('src/interface/play/main.ts', 'utf8');
+const day = new Date(Date.UTC(2026, 10, 30, 12));
+const complete = (misses: number[]): DailyPuzzleState => {
+  let s = firstState();
+  for (const n of misses) { for (let i = 0; i < n; i++) s = recordMiss(s); s = recordSolve(s, day); }
+  return s;
+};
+
+describe('the Daily Puzzles seams of main.ts', () => {
+  it('loads the puzzle code only by a dynamic import, for a ?daily=1 or ?puzzles=1 link', () => {
+    expect(main).not.toMatch(/^import[^\n]*from '\.\.\/daily-puzzles\//m);
+    expect(main).not.toMatch(/^import[^\n]*from '\.\.\/\.\.\/puzzles/m);
+    expect(main).toMatch(/if \(puzzleLink\(\)\) void import\('\.\.\/daily-puzzles\/controller'\)/);
+    expect(main).toMatch(/else if \(gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
+    expect(main).toMatch(/q\.get\('daily'\) === '1' \|\| q\.get\('puzzles'\) === '1'/);
+  });
+  it('a puzzle turn goes to the run before the Bot or the result card', () => {
+    const hook = main.indexOf('gauntletRun?.turnDone?.(game)'), result = main.indexOf("if (game.status !== 'playing') { showResult(); return; }\n  if (checkWasInFlight");
+    expect(hook).toBeGreaterThan(0);
+    expect(hook).toBeLessThan(result);
+  });
+  it('knows its links', () => {
+    for (const search of ['?daily=1', '?puzzles=1', '?x=2&daily=1']) expect(isPuzzleLink(search), search).toBe(true);
+    for (const search of ['', '?daily=2026-11-30', '?gauntlet=1', '?daily=0', '?puzzles=0']) expect(isPuzzleLink(search), search).toBe(false);
+  });
+});
+
+describe('the screens', () => {
+  it('the strip seals: gold for clean, crimson for retry, a ring for the puzzle in play', () => {
+    let s = recordSolve(firstState(), day);
+    s = recordSolve(recordMiss(s), day);
+    expect(sealNodes(s).map(n => n.status)).toEqual(['won-clean', 'won-retry', 'current']);
+    expect(sealNodes(recordSolve(s, day)).map(n => n.status)).toEqual(['won-clean', 'won-retry', 'won-clean']);
+    expect(sealName(2)).toBe('Seal III · Crown');
+  });
+  it('the Start folio offers Begin, then Resume at the puzzle in play', () => {
+    const fresh = puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) });
+    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Daily #1', action: 'Begin Puzzles' });
+    expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
+    const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
+    expect(later.action).toBe('Resume Puzzle 2');
+    expect(later.lead).toMatch(/stays until you complete it/);
+  });
+  it('the Chronicle names the next run and no parked word', () => {
+    const view = puzzleChronicleView(complete([0, 1, 0]));
+    expect(view.heading).toBe('Daily #1 Complete!');
+    expect(view.next).toBe('Next 3-puzzle run opens tomorrow.');
+    expect(view.seals.map(seal => seal.result)).toEqual(['Clean', 'Retry', 'Clean']);
+    expect(view.clean).toBe('2 of 3 clean');
+  });
+  it('every word a player sees: owner vocabulary, no parked word, no model name', () => {
+    const texts = [WRONG_MOVE, ...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
+      JSON.stringify(puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) })), JSON.stringify(puzzleChronicleView(complete([0, 0, 0])))];
+    for (const text of texts) {
+      expect(findModelNames(text), text).toEqual([]);
+      expect(text).not.toMatch(/\b(today|take|takes|taken|took|vault|stratus|mud|computer|lesson|trick|badge)\b/i);
+    }
+  });
+});
+
+describe('the share card', () => {
+  it('draws on a 1200x630 context with no error and names the file by set', () => {
+    const calls: string[] = [];
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...args: unknown[]) => { calls.push(String(key)); void args; },
+      set: (target, key, value) => { target[key] = value; return true; },
+    }) as unknown as CardContext;
+    const s = complete([0, 2, 0]);
+    drawDailyShareCard(s, ctx);
+    expect(calls.filter(c => c === 'fillText').length).toBeGreaterThan(10);
+    expect(dailyShareFilename(s)).toBe('king-down-daily-1.png');
+  });
+});

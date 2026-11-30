@@ -74,13 +74,14 @@ it('a game with Powers or Cards ends the offer at its start or its end; a toggle
 });
 it('the result card puts the offer beside Rematch and ends it on the press; each game end counts once', () => {
   const main = source('main.ts');
-  expect(main).toContain("actions.append(rematch, ...tryAll(), resultNewGame(), button('Home'");
+  // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
+  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...tryAll(), resultNewGame()], button('Home'");
   // The card has no "See the game" and no "Share result".
   expect(main).not.toContain("'See the game'");
   expect(main).not.toContain("'Share result'");
   expect(main).toMatch(/notePlayed\(setup\);/);
   expect(main).toMatch(/onPress: \(\) => \{\n\s*markTried\(\);/);
-  // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count.
+  // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count, nor a puzzle or Gauntlet battle.
   expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(3);
   expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');
 });

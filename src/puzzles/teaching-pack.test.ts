@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { GameRules } from '../game-rules';
+import { B, K, N, P, Q, R, colorOf, typeOf, type Color, type Move, type Position } from '../rules/engine';
+import type { Rules } from '../rules/rules';
+import { ALL_PUZZLES, TEACHING_PACK, puzzleRules, type TacticPuzzle } from './index';
+
+const CLASSIC = new Set<number>([P, N, B, R, Q, K]);
+const PIECES = new Set(['archer', 'beast', 'ogre', 'paladin', 'guard', 'maester']);
+
+/**
+ * An exhaustive mate proof. A turn that the engine holds (a free mark, a Haste first move) stays one turn.
+ * `classicOnly`: the solver may move only classic chess pieces, with no power, swap, push or pass.
+ */
+class Prover {
+  constructor(readonly ctx: GameRules, readonly solver: Color, readonly classicOnly = false) {}
+  moves(pos: Position): Move[] {
+    const all = this.ctx.legalMoves(pos);
+    if (!this.classicOnly || pos.turn !== this.solver) return all;
+    return all.filter(m => !m.power && !m.swap && !m.shove && !m.pass && CLASSIC.has(typeOf(pos.board[m.from])));
+  }
+  solverWins(pos: Position, turns: number): boolean {
+    return this.moves(pos).some(m => this.afterSolver(this.ctx.makeMove(pos, m), turns));
+  }
+  afterSolver(next: Position, turns: number): boolean {
+    if (next.turn === this.solver) return this.solverWins(next, turns);
+    if (!this.ctx.inCheck(next)) return false;
+    const status = this.ctx.status(next);
+    if (status === 'checkmate') return true;
+    if (status !== 'playing' || turns <= 1) return false;
+    return this.defenderLoses(next, turns - 1);
+  }
+  defenderLoses(pos: Position, turns: number): boolean {
+    for (const m of this.ctx.legalMoves(pos)) {
+      const next = this.ctx.makeMove(pos, m);
+      if (next.turn !== this.solver) { if (!this.defenderLoses(next, turns)) return false; continue; }
+      if (this.ctx.status(next) !== 'playing' || !this.solverWins(next, turns)) return false;
+    }
+    return true;
+  }
+  /** Each first action that forces mate. */
+  winners(pos: Position, turns: number): string[] {
+    return this.moves(pos).filter(m => this.afterSolver(this.ctx.makeMove(pos, m), turns)).map(m => this.ctx.toLan(pos, m));
+  }
+}
+
+/** The necessity tests: without the featured piece, king power or card, no mate in the same turns. */
+function ablations(p: TacticPuzzle): { name: string; rules: Partial<Rules>; classic: boolean }[] {
+  if (PIECES.has(p.category)) return [{ name: 'classic pieces only', rules: puzzleRules(p), classic: true }];
+  if (p.category === 'king') return [{ name: 'no king power', rules: { ...puzzleRules(p), kings: [null, null] }, classic: false }];
+  const hand = p.rules.hands?.[0] ?? [];
+  const out = [{ name: 'no cards', rules: { ...puzzleRules(p), hands: [[], []] } as Partial<Rules>, classic: false }];
+  if (hand.length > 1) for (const card of hand) out.push({ name: `no ${card}`, rules: { ...puzzleRules(p), hands: [hand.filter(c => c !== card), []] } as Partial<Rules>, classic: false });
+  return out;
+}
+
+const turnsOf = (p: TacticPuzzle): number => p.turns ?? 1;
+
+describe('teaching pack: catalogue', () => {
+  it('holds 20 puzzles: six new pieces, six king powers, eight cards', () => {
+    expect(TEACHING_PACK).toHaveLength(20);
+    expect(TEACHING_PACK.filter(p => PIECES.has(p.category))).toHaveLength(6);
+    expect(TEACHING_PACK.filter(p => p.category === 'king')).toHaveLength(6);
+    expect(TEACHING_PACK.filter(p => p.category === 'card')).toHaveLength(8);
+    for (const p of TEACHING_PACK) expect(p.base, p.id).toBe('balanced');
+  });
+
+  it('with the tactics pack makes 70 puzzles with no duplicate id and no duplicate FEN', () => {
+    expect(ALL_PUZZLES).toHaveLength(70);
+    expect(new Set(ALL_PUZZLES.map(p => p.id)).size).toBe(70);
+    expect(new Set(ALL_PUZZLES.map(p => p.fen)).size).toBe(70);
+    for (const p of TEACHING_PACK) expect(p.id).toMatch(/^tc-[a-z][0-9]-[a-z0-9-]+$/);
+  });
+
+  it('keeps each prompt to 12 words and each explanation to 48 characters', () => {
+    for (const p of TEACHING_PACK) {
+      expect(p.prompt.trim().split(/\s+/).length, p.prompt).toBeLessThanOrEqual(12);
+      expect(p.explanation.length, p.explanation).toBeLessThanOrEqual(48);
+      expect(p.prompt, p.id).toMatch(new RegExp(`^Mate in ${turnsOf(p)}\\b|^Your King is in check`));
+    }
+  });
+
+  it('uses the game vocabulary and no model name', async () => {
+    const spec = '../../tools/lib/model-names.mjs';
+    const { findModelNames } = await import(spec) as { findModelNames: (text: string) => { word: string }[] };
+    for (const p of TEACHING_PACK) {
+      const text = [p.id, p.title, p.prompt, p.explanation].join('\n');
+      expect(findModelNames(text), p.id).toEqual([]);
+      expect(text, p.id).not.toMatch(/\b(take|takes|taken|taking|took|fairy|fairies|stratus|vault|vaults|mud|computer|today)\b/i);
+    }
+  });
+});
+
+describe('teaching pack: engine proof', () => {
+  it.each(TEACHING_PACK.map(p => [p.id, p] as const))('%s: legal start, the line mates, the first action is the only one, and the mechanic is needed', (_, p) => {
+    const ctx = new GameRules(puzzleRules(p));
+    const start = ctx.fromFen(p.fen);
+    const kings = [0, 0];
+    start.board.forEach(v => { if (v && typeOf(v) === K) kings[colorOf(v)]++; });
+    expect(kings).toEqual([1, 1]);
+    expect(ctx.status(start)).toBe('playing');
+    expect(ctx.inCheck({ ...start, turn: (start.turn ^ 1) as Color }), 'the side that waits is in check').toBe(false);
+    // The written line is legal action by action and ends in mate by the solver.
+    let pos = start;
+    for (const lan of p.solutionLans) {
+      const move = ctx.legalMoves(pos).find(m => ctx.toLan(pos, m) === lan);
+      expect(move, `${lan} is legal`).toBeDefined();
+      pos = ctx.makeMove(pos, move!);
+    }
+    expect(ctx.status(pos)).toBe('checkmate');
+    expect(pos.turn).not.toBe(start.turn);
+    // The first action is the only first action that forces mate in the stated turns.
+    expect(new Prover(ctx, start.turn).winners(start, turnsOf(p))).toEqual([p.solutionLans[0]]);
+    for (const a of ablations(p)) expect(new Prover(new GameRules(a.rules), start.turn, a.classic).winners(start, turnsOf(p)), a.name).toEqual([]);
+  }, 120_000);
+});

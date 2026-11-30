@@ -41,7 +41,7 @@ describe('parked entry points', () => {
   });
 
   it('the new interface (next.html) keeps other parked features out', () => {
-    const files = ['next.html', ...sources('src/interface'), ...sources('src/interface/play'), ...sources('src/interface/ui'), 'src/interface/ui/kit.js'];
+    const files = ['next.html', ...sources('src/interface'), ...sources('src/interface/play'), ...sources('src/interface/ui'), ...sources('src/interface/gauntlet'), ...sources('src/interface/daily-puzzles'), 'src/interface/ui/kit.js'];
     for (const file of files) expect(read(file), file).not.toMatch(/workshop|lesson|trick|badge|today|collection|two players|pass-and-play|game link|game code|keyMoments|listMoments|\/api\/friends/i);
   });
 
