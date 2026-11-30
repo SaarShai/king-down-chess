@@ -60,6 +60,19 @@ describe('the logo split', () => {
   });
 });
 
+describe('the slice sounds', () => {
+  it('plays the draw, the whoosh and the cleave once each, at their beats', async () => {
+    const { SLICE, sliceSounds } = await import('./home-logo');
+    const heard: string[] = [], beats = sliceSounds(name => heard.push(name));
+    for (const t of [0, .1, SLICE.glide[0], .3, .5, SLICE.drop, .8, SLICE.impact, 1.2, SLICE.end]) beats(t);
+    expect(heard).toEqual(['swordDraw', 'swordWhoosh', 'swordCleave']);
+    // a late frame that jumps past two beats plays both, in order, and still once
+    const late: string[] = [], jump = sliceSounds(name => late.push(name));
+    jump(.1); jump(.8); jump(2);
+    expect(late).toEqual(['swordDraw', 'swordWhoosh', 'swordCleave']);
+  });
+});
+
 describe('the Home title', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
   const node = (tag: string) => ({ tag, className: '', textContent: '', style: {} as Record<string, string>, children: [] as unknown[], append(...nodes: unknown[]) { this.children.push(...nodes); } });

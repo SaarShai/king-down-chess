@@ -95,10 +95,10 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
   expect(precache).toContain('assets/knight-Abcd1234.webp');
 });
 
-it('precaches character sounds without caching other audio files', () => {
+it('precaches character sounds and foley files without caching other audio files', () => {
   const { bundle, files } = fixture();
-  const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav'];
-  const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav'];
+  const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];
+  const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav', 'audio/other.mp3', 'audio/foley/nested/x.mp3', 'audio/foley/move-card-a.wav', 'audio/armour/select.mp3'];
   files.push(...sounds, ...excluded);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
   for (const sound of sounds) { expect(allowlist).toContain(sound); expect(precache).toContain(sound); }

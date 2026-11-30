@@ -4,15 +4,15 @@
 // only (ply 0), never on a resumed save. A URL picks another choreography for QA (?intro=a|b|c|d):
 // - a: the board as it is: every card stands at once, no animation.
 // - b: Quick Wave: both back ranks, then both pawn ranks, each rank from its centre files out.
-// - c: Royal Unfurl (the default, 1.23 s): the Kings first with a short hero lift, the court outward from its King,
-//   the pawns last.
+// - c: Royal Unfurl (the default, 0.43 s): Light and Dark rise together from 0.00 s. The Kings first with a short hero
+//   lift, the court outward from its King (to 0.08 s), the pawns from 0.12 s to 0.20 s. No card lies flat for long.
 // - d: Diagonal Folio: one diagonal sweep from a1 to h8, as a pop-up page opens.
 // Pure: no three, no DOM. The view runs the plan; a tap or a move ends it (the cards stand at once).
 import { colorOf, K, P, typeOf } from '../../rules/engine';
 
 export type IntroOption = 'a' | 'b' | 'c' | 'd';
 export const INTRO_OPTIONS: readonly IntroOption[] = ['a', 'b', 'c', 'd'];
-/** The pop-up a new game plays with no ?intro= (Royal Unfurl). */
+/** The pop-up a new game plays with no ?intro= (Royal Unfurl: both armies at once, upright in 0.43 s). */
 export const DEFAULT_INTRO: IntroOption = 'c';
 
 /** The time a card takes from flat to upright on its hinge spring (FlapSpring size 0.24): it then quivers to rest. */
@@ -69,15 +69,16 @@ function delaysOf(option: IntroOption, board: ArrayLike<number>): { delays: Map<
     const step = depths.length > 1 ? Math.min(0.42, 0.42 * 2 / depths.length) : 0;
     for (const sq of occupied) delays.set(sq, 0.04 + depths.indexOf(depthOf(sq, board[sq])) * step + ring(sq) * 0.045);
   } else if (option === 'c') {
-    // Each army unfurls from its own King (a missing King: from the e-file of its back rank).
+    // Each army unfurls from its own King (a missing King: from the e-file of its back rank). Both armies keep the
+    // same clock: Light and Dark rise at the same time.
     const kingOf = (c: number) => occupied.find(sq => typeOf(board[sq]) === K && colorOf(board[sq]) === c) ?? (c ? 60 : 4);
     const kings = [kingOf(0), kingOf(1)];
     for (const sq of occupied) {
       const v = board[sq], king = kings[colorOf(v)];
       const away = Math.max(Math.abs(fileOf(sq) - fileOf(king)), Math.abs(rankOf(sq) - rankOf(king)));
-      if (typeOf(v) === K) { delays.set(sq, 0.04 + colorOf(v) * 0.05); lifts.push({ square: sq, at: 0.24 + colorOf(v) * 0.05, until: 0.42 + colorOf(v) * 0.05 }); }
-      else if (typeOf(v) === P) delays.set(sq, 0.8 + Math.min(4, Math.abs(fileOf(sq) - fileOf(king))) * 0.05);
-      else delays.set(sq, 0.42 + Math.min(5, Math.max(1, away) - 1) * 0.075);
+      if (typeOf(v) === K) { delays.set(sq, 0); lifts.push({ square: sq, at: 0.1, until: 0.28 }); }
+      else if (typeOf(v) === P) delays.set(sq, 0.12 + Math.min(4, Math.abs(fileOf(sq) - fileOf(king))) * 0.02);
+      else delays.set(sq, 0.02 + Math.min(5, Math.max(1, away) - 1) * 0.015);
     }
   } else {
     // a1 to h8: one diagonal a step, as a page that opens from its corner.

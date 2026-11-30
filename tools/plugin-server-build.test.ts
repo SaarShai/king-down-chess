@@ -27,6 +27,11 @@ it('routes only the site API boundary to the one MCP function for every method',
     expect(sound).toEqual([{ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true }]);
     for (const file of readdirSync('public/audio/armour')) expect(new RegExp(sound[0].src).test(`/audio/armour/${file}`), file).toBe(true);
     expect(new RegExp(sound[0].src).test('/audio/other/a.wav')).toBe(false);
+    // Every foley file, and only those, serves as audio/mpeg.
+    const foley = routes.filter(route => route.headers?.['Content-Type'] === 'audio/mpeg');
+    expect(foley).toEqual([{ src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true }]);
+    for (const file of ['move-card-a.mp3', 'capture-heavy-b.mp3', 'ui-rewind.mp3']) expect(new RegExp(foley[0].src).test(`/audio/foley/${file}`), file).toBe(true);
+    for (const path of ['/audio/foley/a.wav', '/audio/other/a.mp3', '/audio/foley/nested/a.mp3']) expect(new RegExp(foley[0].src).test(path), path).toBe(false);
     const art = routes.find(route => route.headers?.['Cache-Control'] === 'public, max-age=31536000, immutable' && route.src.includes('character-runtime'))!;
     expect(new RegExp(art.src).test(`/character-runtime/assets/${'a'.repeat(64)}.webp`)).toBe(true);
     for (const path of ['/character-runtime/manifest.json', '/character-runtime/assets/other.webp', `/character-runtime/assets/${'a'.repeat(64)}.png`]) expect(new RegExp(art.src).test(path)).toBe(false);
@@ -124,6 +129,7 @@ it('gives the host routes of the time before the page route table, with and with
     { src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true },
     { src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true },
+    { src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true },
     { src: '^/internal/.+$', dest: '/internal' }, { src: '^/api(?:/.*)?$', dest: '/mcp' },
   ];
   const online = { src: '^/(?:play(?:/.*)?|g/[^/]+/?|j/?)$', dest: '/index.html' };

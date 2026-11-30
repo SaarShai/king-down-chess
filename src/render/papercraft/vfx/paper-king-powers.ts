@@ -307,11 +307,11 @@ export const kingStrike: PaperTimelineSpec = {
 
 export const PIECE_CAPTURE_SKINS: readonly PaperTimelineSpec[] = [ogreSlam, paladinLance, queenSweep, knightImpact, rookRam, bishopArc, guardBash, maesterChime, kingStrike];
 
-/** A capturing piece's art name (PapercraftView ART) to its capture timeline. */
+/** A capturing piece's art name (PapercraftView ART) to its capture timeline. The Beast's maul ships in PaperVfx (PAPER_JUICE_TIMELINES). */
 export const PIECE_CAPTURE_TIMELINE: Readonly<Record<string, string>> = {
   ogre: 'ogre-slam', paladin: 'paladin-lance', queen: 'queen-sweep', knight: 'knight-impact', rook: 'rook-ram',
   bishop: 'bishop-arc', guard: 'guard-bash', maester: 'maester-chime', king: 'king-strike',
-  beast: 'paper-lunge', pawn: 'paper-lunge', archer: 'paper-shot',
+  beast: 'beast-maul', pawn: 'paper-lunge', archer: 'paper-shot',
 };
 
 /** Every timeline this file ships, bases before their skins. */

@@ -899,18 +899,22 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       hold,
       // The scene reports the struck figure's height just before its contact.
       onCaptureVictim: (square: number, _kind: string, _army: string, height: number) => { struck = { square, height }; },
-      onCaptureContact: (square: number, animated: boolean) => {
+      // One sound for each victim: the impact cue, unless the scene plays its own hit (the Beast's bite, the arrow's hit).
+      onCaptureContact: (square: number, animated: boolean, sceneSound = false) => {
         const victim = playingAction?.before.board[square], move = playingAction?.move;
         if (!victim || !move) return false;
-        cue('impact');
+        if (!sceneSound) cue('impact');
         if (animated) {
           shake(seatRings[colorOf(victim) === player ? 0 : 1], { amplitude: 4, ms: 260 }); pulse('medium');
-          beat?.cancel();
-          beat = strike(cells[square].getBoundingClientRect(), { from: at(cells[move.from]), height: struck?.square === square ? struck.height : undefined, ranged: move.from === move.to });
+          // The paper board draws its own slash in 3D: the 2D slash is for the painted board only.
+          if (host.dataset.engine !== 'papercraft') {
+            beat?.cancel();
+            beat = strike(cells[square].getBoundingClientRect(), { from: at(cells[move.from]), height: struck?.square === square ? struck.height : undefined, ranged: move.from === move.to });
+          }
         }
         return true;
       },
-      onKingImpact: () => { if (endResult || onlineActive) { cue('knock', { pitch: .7, volume: .7 * .85 }); pulse('medium'); } },
+      onKingImpact: () => { if (endResult || onlineActive) { cue('kingTopple'); pulse('medium'); } },
     },
   });
   board = view;
@@ -1460,8 +1464,9 @@ function showResult(deadline = armResult()) {
       cues.push(tween(won ? 700 : 900, t => resultLight(won, t), { curve: won ? ease.lin : ease.out2 }));
     }));
     cues.push(later(won ? 260 : 300, () => {
-      if (won) { cue('arrive'); cue('ting'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
-      else { cue('no', { pitch: .65 }); pulse('error'); }
+      // The result stinger plays here only (the board plays none): the fanfare on a win, the bell toll on a loss.
+      if (won) { cue('victory'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
+      else { cue('defeat'); pulse('error'); }
     }));
     void Promise.resolve(playback).catch(() => {}).then(() => finish(true));
   };
@@ -1469,8 +1474,9 @@ function showResult(deadline = armResult()) {
   deadline.open = () => finish(true);
   cues.push({ cancel: deadline.stop, finish() {} });
   if (document.hidden || deadline.late) finish(true);
-  // A mate (not a taken king, which has its own moment) holds first; reduced motion then shows the card.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall()));
+  // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
+  // the same call, with no motion, and the card comes at once.
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall()));
   else if (reducedMotion()) finish(true);
   else fall();
 }
@@ -2101,14 +2107,16 @@ function setMotion() {
   // Motion Off ends a running Replay: its restore shows the current draft.
   if (pace === 'off') boardReplay.cancel();
 }
+// A sound before the board code (the Home sword slice): the sound code loads on its own (no modulepreload on Home)
+// and starts the foley load. A beat that waits longer than LATE_SOUND_MS for it stays silent: it is past its moment.
+const LATE_SOUND_MS = 150;
+let sfxLoad: Promise<typeof import('../../render/sfx')> | undefined;
 startFx((name, options) => {
   if (!sound) return;
   if (sfx) { sfx.playDaylightSound(name, options); return; }
-  void import('../../render/sfx').then(audio => {
-    sfx = audio;
-    audio.setSound(sound);
-    if (sound) audio.playDaylightSound(name, options);
-  }).catch(() => {});
+  const asked = performance.now();
+  sfxLoad ??= import('../../render/sfx').then(audio => { sfx ??= audio; audio.setSound(sound); if (sound) audio.preloadFoley(); return audio; });
+  sfxLoad.then(audio => { if (sound && performance.now() - asked < LATE_SOUND_MS) audio.playDaylightSound(name, options); }, () => { sfxLoad = undefined; });
 });
 setFxVibration(vibration);
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { setMotion(); paperSkin.setReducedMotion(reducedMotion()); }); setMotion();

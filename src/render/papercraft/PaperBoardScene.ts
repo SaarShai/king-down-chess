@@ -6,7 +6,7 @@ import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { sharedSpriteCache, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { BoardFit } from './BoardFit';
-import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
+import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 const settled = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
@@ -25,12 +25,22 @@ export function advanceClock(seconds: number, step: (dt: number) => boolean): bo
   return active;
 }
 const smoother = (u: number): number => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
+const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** Spike D's 4-unit square scaled to TILE_SIZE. */
 const S = TILE_SIZE / 4;
 export const TILE_FACE = TILE_SIZE * 0.96;          // the grout gap between tiles
 export const TILE_THICKNESS = 0.16 * S;
 export const MAX_TILE_LIFT = 0.35;                  // ~3.5 mm at 1 unit = 1 cm
+/** The longest hit-stop (ms): a held impact frame longer than this reads as a stall, not a hit. */
+export const HIT_STOP_MAX_MS = 100;
+/** The tabletop thump: a damped spring that dips the camera and nudges it along the blow, then snaps to the base pose. */
+export const CAMERA_THUMP = { hz: 11, zeta: 0.42, drop: 0.24 * S, nudge: 0.08 * S, pitch: 1.4, maxStrength: 1.5 } as const;
+/**
+ * The landing dip of one tile (world units). The tile is TILE_THICKNESS (~0.104) thick and sits on the grout sheet, so
+ * the deepest dip (0.04) is under 39 % of it: the tile never sinks into the grout.
+ */
+export const TILE_DIP = { min: 0.01, max: 0.04, depth: 0.032, hz: 9, zeta: 0.5 } as const;
 // the stack round the tiles: a thin grout lip, a cream cardstock frame that carries the coordinates, a dark mat lip
 const GROUT_HALF = BOARD_HALF + 0.2 * S, FRAME_HALF = BOARD_HALF + 1.55 * S, MAT_HALF = BOARD_HALF + 1.75 * S;
 /** Where the a-h / 1-8 labels sit: the middle of the cream frame, from the board's centre. */
@@ -154,10 +164,25 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly tileMats: THREE.MeshLambertMaterial[] = [];
   private readonly tileMaps: THREE.Texture[] = [];
   private readonly tileLift = new Map<number, Spring>();
+  /** Landing dips (pulseTileDip): a spring per square, its pull bounded by its depth. */
+  private readonly tileDip = new Map<number, { s: Spring; depth: number }>();
+  private readonly touchedTiles = new Set<number>();
   private liftedSquare: number | null = null;
   private skin: THREE.Texture | null = null;
   private skinToken = 0;
   private readonly recoilOffset = new THREE.Vector3();
+  /** The camera pose placeCamera() last set (the thump always returns to it exactly). */
+  private readonly baseCamPos = new THREE.Vector3();
+  private readonly baseCamQuat = new THREE.Quaternion();
+  /** The thump: x = 1 is the full dip. */
+  private readonly camKick = new Spring({ value: 0, hz: CAMERA_THUMP.hz, zeta: CAMERA_THUMP.zeta });
+  private camKicking = false;
+  private camAmp = 0;
+  private readonly camDir = new THREE.Vector2();
+  private readonly camLook = new THREE.Vector3();
+  /** Seconds of hit-stop left: the ticks and the board hold still, and nothing draws. */
+  private hitStopLeft = 0;
+  private _paused = false;
   private flipAnim: { t: number; dur: number } | null = null;
   private arriveAnim: { t: number; dur: number; delays: Float32Array; resolve: () => void } | null = null;
   private readonly pieces = new Set<ScenePiece>();
@@ -239,7 +264,10 @@ export class PaperBoardScene implements PaperSceneHost {
   get isPhone(): boolean { return this._isPhone; }
 
   /** The live lift of a square's tile above BOARD_Y (world units; 0 at rest). */
-  getTileLift(square: number): number { return this.tileLift.get(square)?.x ?? 0; }
+  getTileLift(square: number): number {
+    const dip = this.tileDip.get(square);
+    return (this.tileLift.get(square)?.x ?? 0) + (dip ? clampTo(dip.s.x, -dip.depth, dip.depth) : 0);
+  }
 
   /** Lift one tile (null drops it) on a spring, up to MAX_TILE_LIFT. A new square drops the one lifted before. */
   setTileLift(square: number | null, worldUnits = MAX_TILE_LIFT): void {
@@ -263,6 +291,79 @@ export class PaperBoardScene implements PaperSceneHost {
     }
     this.recoilOffset.set(dx, 0, dz);
     this.boardGroup.position.copy(this.recoilOffset);
+    this.requestRender();
+  }
+
+  // ----- juice: pause, hit-stop, camera thump, tile dip ------------------------------------------------------------
+  /** True while setPaused(true) holds the loop. */
+  get paused(): boolean { return this._paused; }
+  /** True while a hit-stop holds the impact frame. */
+  get hitStopActive(): boolean { return this.hitStopLeft > 0; }
+  /** True while the camera thump moves. */
+  get cameraKickActive(): boolean { return this.camKicking; }
+
+  /**
+   * Pause: the ticks (pieces, marks, VFX) get no time and the loop stops, so a still board makes 0 draws. A real change
+   * (requestRender, a resize) still draws once. Resume: the loop starts again with a normal first dt (1/60 s).
+   */
+  setPaused(paused: boolean): void {
+    if (paused === this._paused) return;
+    this._paused = paused;
+    if (this.raf && paused) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    this.last = 0;
+    if (!paused) this.schedule();
+  }
+
+  /**
+   * Hold the frame on screen now (the peak of an impact) for ms, at most HIT_STOP_MAX_MS: the ticks and the board's
+   * springs get no time and nothing draws; then time goes on with a normal dt (<= 0.05 s). A second call keeps the longer
+   * hold. No-op under reduced motion.
+   */
+  triggerHitStop(ms: number): void {
+    if (this._reducedMotion || this.disposed) return;
+    const s = clampTo(ms, 0, HIT_STOP_MAX_MS) / 1000;
+    if (!(s > 0)) return;
+    this.hitStopLeft = Math.max(this.hitStopLeft, s);
+    this.schedule();
+  }
+  /** End a hit-stop now (a skip, a new game). */
+  clearHitStop(): void {
+    if (this.hitStopLeft <= 0) return;
+    this.hitStopLeft = 0;
+    this.schedule();
+  }
+
+  /**
+   * The tabletop thump: the camera dips at most CAMERA_THUMP.drop * strength (strength clamped to 0..1.5), with a nudge
+   * of at most CAMERA_THUMP.nudge along (dirX, dirZ) and a small pitch down, on a damped spring; then it snaps to the
+   * exact base pose, so picking at rest never changes. No-op under reduced motion.
+   */
+  kickCamera(strength: number, dirX = 0, dirZ = 0): void {
+    if (this._reducedMotion || this.disposed) return;
+    const k = clampTo(strength, 0, CAMERA_THUMP.maxStrength);
+    if (!(k > 0)) return;
+    if (!this.camKicking || k >= this.camAmp) {
+      const len = Math.hypot(dirX, dirZ);
+      if (len > 1e-6 && Number.isFinite(len)) this.camDir.set(dirX / len, dirZ / len); else this.camDir.set(0, 0);
+      this.camAmp = k;
+    }
+    this.camKick.v = springImpulse(1, CAMERA_THUMP.hz, CAMERA_THUMP.zeta);
+    this.camKicking = true;
+    this.requestRender();
+  }
+
+  /**
+   * A landing dip on one tile: depth (world units) clamped to TILE_DIP.min..max (default TILE_DIP.depth). The tile sinks
+   * on a stiff spring and comes back to its rest height (or its hover lift); the corner label rides it. No-op under
+   * reduced motion.
+   */
+  pulseTileDip(square: number, depth: number = TILE_DIP.depth): void {
+    if (this._reducedMotion || this.disposed || !Number.isInteger(square) || square < 0 || square > 63) return;
+    const d = clampTo(Number.isFinite(depth) ? depth : TILE_DIP.depth, TILE_DIP.min, TILE_DIP.max);
+    let e = this.tileDip.get(square);
+    if (!e) { e = { s: new Spring({ value: 0, hz: TILE_DIP.hz, zeta: TILE_DIP.zeta }), depth: d }; this.tileDip.set(square, e); }
+    e.depth = Math.max(d, Math.abs(e.s.x) > 1e-6 ? e.depth : 0);
+    e.s.v = -springImpulse(d, TILE_DIP.hz, TILE_DIP.zeta);
     this.requestRender();
   }
 
@@ -349,6 +450,13 @@ export class PaperBoardScene implements PaperSceneHost {
       this.boardGroup.position.set(0, 0, 0);
       if (this.flipAnim) { this.flipAnim = null; this.boardGroup.rotation.y = 0; }
       if (this.arriveAnim) this.arriveAnim.t = Infinity;
+      this.hitStopLeft = 0;
+      this.resetCameraKick();
+      if (this.tileDip.size) {
+        this.tileDip.clear();
+        this.layoutTiles();
+        if (this.corners) this.liftCorners();
+      }
     }
     for (const p of this.pieces) p.setReducedMotion?.(on);
     this.requestRender();
@@ -395,6 +503,9 @@ export class PaperBoardScene implements PaperSceneHost {
     this.disposed = true;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.hitStopLeft = 0;
+    this.camKicking = false; this.camKick.reset(0);
+    this.tileDip.clear();
     this.resizeObserver?.disconnect();
     this.canvas.removeEventListener('webglcontextlost', this.handleLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleRestored);
@@ -431,25 +542,34 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly frame = (now: number): void => {
     this.raf = 0;
     if (this.disposed || this.lost) return;
-    const seconds = this.last ? (now - this.last) / 1000 : 1 / 60;
+    const elapsed = this.last ? Math.max(0, (now - this.last) / 1000) : 1 / 60;
+    let dt = elapsed;                                         // advanceClock cuts it into steps of at most STEP_S
     this.last = now;
     this.stats.frames++;
-    let active = false;
+    let active = false, run = !this._paused;
+    if (run && this.hitStopLeft > 0) {
+      // the hit-stop: hold the impact frame (no ticks, no draw), then go on with the time past the hold
+      this.hitStopLeft -= elapsed;
+      if (this.hitStopLeft > 0) { run = false; active = true; } else { dt = -this.hitStopLeft; this.hitStopLeft = 0; }
+    }
     this.inFrame = true;
     try {
-      active = advanceClock(seconds, dt => {
-        if (this.disposed || this.lost) return false;
-        let moving = false;
-        // the board first: ticks (marks, glides) then read this frame's tile lift
-        if (this.stepBoard(dt)) { moving = true; this.dirty = true; }
-        for (const t of [...this.ticks]) if (t(dt)) moving = true;
-        return moving;
-      });
+      if (run) {
+        active = advanceClock(dt, step => {
+          if (this.disposed || this.lost || this._paused || this.hitStopLeft > 0) return false;
+          let moving = false;
+          // the board first: ticks (marks, glides) then read this frame's tile lift
+          if (this.stepBoard(step)) { moving = true; this.dirty = true; }
+          for (const t of [...this.ticks]) if (t(step)) moving = true;
+          return moving;
+        });
+      }
       if (this.dirty) this.draw();
     } finally { this.inFrame = false; }
     if (this.disposed || this.lost) return;
-    if (active || this.dirty) this.raf = requestAnimationFrame(this.frame);
-    else this.last = 0;                                        // at rest: no rAF, no draws
+    // a hit-stop that starts in this frame's ticks holds from the next frame
+    if (!this._paused && (active || this.dirty || this.hitStopLeft > 0)) this.raf = requestAnimationFrame(this.frame);
+    else this.last = 0;                                        // at rest or paused: no rAF, no draws
   };
 
   private draw(): void {
@@ -463,13 +583,28 @@ export class PaperBoardScene implements PaperSceneHost {
   /** The board's own springs and tweens; true while any moves. */
   private stepBoard(dt: number): boolean {
     let moving = false;
+    const touched = this.touchedTiles;
+    touched.clear();
     for (const [sq, s] of this.tileLift) {
       s.step(dt);
       if (!settled(s)) moving = true;
       else if (s.target === 0) this.tileLift.delete(sq);
-      this.tiles[sq].position.y = -TILE_THICKNESS / 2 + s.x + this.arriveOffset(sq);
+      touched.add(sq);
     }
-    if (this.corners && (this.tileLift.size || this.cornersLifted)) this.liftCorners();
+    for (const [sq, e] of this.tileDip) {
+      e.s.step(dt);
+      if (!settled(e.s)) moving = true;
+      else { this.tileDip.delete(sq); this.dirty = true; }        // draw the tile back at rest
+      touched.add(sq);
+    }
+    for (const sq of touched) this.tiles[sq].position.y = -TILE_THICKNESS / 2 + this.getTileLift(sq) + this.arriveOffset(sq);
+    if (this.corners && (touched.size || this.cornersLifted)) this.liftCorners();
+    if (this.camKicking) {
+      const k = this.camKick;
+      k.step(dt);
+      if (Math.abs(k.x) < 1e-4 && Math.abs(k.v) < 1e-4) { this.resetCameraKick(); this.dirty = true; }
+      else { this.applyCameraKick(); moving = true; }
+    }
     if (this.flipAnim) {
       const f = this.flipAnim; f.t += dt;
       const u = Math.min(1, f.t / f.dur);
@@ -570,7 +705,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (this.corners) this.corners.visible = !this.arriveAnim;   // the labels wait for the tiles to land
     for (let sq = 0; sq < 64; sq++) {
       const { x, z } = squareToWorld(sq, this._flipped), t = this.tiles[sq];
-      t.position.set(x, -TILE_THICKNESS / 2 + (this.tileLift.get(sq)?.x ?? 0) + this.arriveOffset(sq), z);
+      t.position.set(x, -TILE_THICKNESS / 2 + this.getTileLift(sq) + this.arriveOffset(sq), z);
       const u = this.arriveProgress(sq);
       t.scale.setScalar(0.9 + 0.1 * u);
       t.visible = u > 0.001;
@@ -663,8 +798,8 @@ export class PaperBoardScene implements PaperSceneHost {
     for (let i = 0; i < 16; i++) {
       const n = i & 7, col = i < 8 ? n : 0, row = i < 8 ? 7 : n;
       const file = this._flipped ? 7 - col : col, rank = this._flipped ? row : 7 - row;
-      const y = BOARD_Y + 0.004 + this.getTileLift((rank << 3) | file);
-      if (y > BOARD_Y + 0.0041) any = true;
+      const lift = this.getTileLift((rank << 3) | file), y = BOARD_Y + 0.004 + lift;
+      if (Math.abs(lift) > 1e-4) any = true;                     // a dip (below rest) counts too: the next frame puts it back
       for (let k = 0; k < 4; k++) p.setY(i * 4 + k, y);
     }
     this.cornersLifted = any;
@@ -737,13 +872,33 @@ export class PaperBoardScene implements PaperSceneHost {
     let lo = 20 * S, hi = 600 * S;
     for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
     this.placeCamera(hi);
+    if (this.camKicking) this.applyCameraKick();               // a thump in flight goes on from the new base pose
   }
   private placeCamera(dist: number): void {
     const c = this.camera, t = VIEW.target, pitch = VIEW.pitch;
     c.position.set(t.x, t.y + dist * Math.sin(pitch), t.z + dist * Math.cos(pitch));
     c.near = Math.max(1, dist * 0.4); c.far = dist * 2.2;
     c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    this.baseCamPos.copy(c.position); this.baseCamQuat.copy(c.quaternion);
     if (this.post) this.post.focus.copy(VIEW.focus);
+  }
+  /** The camera at its base pose plus the thump: a dip, a nudge along the blow and a small pitch down. */
+  private applyCameraKick(): void {
+    const c = this.camera, u = clampTo(this.camKick.x, -1, 1), t = VIEW.target;
+    const drop = CAMERA_THUMP.drop * this.camAmp * u, nudge = CAMERA_THUMP.nudge * (this.camAmp / CAMERA_THUMP.maxStrength) * u;
+    const nx = this.camDir.x * nudge, nz = this.camDir.y * nudge;
+    c.position.set(this.baseCamPos.x + nx, this.baseCamPos.y - drop, this.baseCamPos.z + nz);
+    c.lookAt(this.camLook.set(t.x + nx, t.y - drop * CAMERA_THUMP.pitch, t.z + nz));
+    c.updateMatrixWorld();
+  }
+  /** Stop the thump and put the camera back on the exact base pose. */
+  private resetCameraKick(): void {
+    const was = this.camKicking;
+    this.camKick.reset(0); this.camKicking = false; this.camAmp = 0;
+    if (!was) return;
+    this.camera.position.copy(this.baseCamPos); this.camera.quaternion.copy(this.baseCamQuat);
+    this.camera.updateMatrixWorld();
+    this.dirty = true;
   }
 }
 

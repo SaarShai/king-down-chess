@@ -277,7 +277,7 @@ export class PaintedView implements BoardView {
       if (m.power === 'freeze') return;
       if (!this.motion() || document.hidden) {
         let soundHandled = false;
-        for (const square of m.captures) soundHandled = this.options.sceneHooks?.onCaptureContact?.(square, false) === true || soundHandled;
+        m.captures.forEach((square, i) => { soundHandled = this.options.sceneHooks?.onCaptureContact?.(square, false, i > 0) === true || soundHandled; });
         if (m.captures.length) onContact?.(soundHandled);
         return;
       }

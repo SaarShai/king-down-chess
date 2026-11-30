@@ -1,0 +1,10 @@
+export const FALL: number;
+export const DEMISE: number;
+export const IMPACT: number;
+export const SWAP: number;
+export const SOLID: number[];
+export function fallFraction(ms: number): number;
+export const effectsLeft: (ms: number) => number;
+export function selfRemovalAt(t: number, at: number, end: number): { ms: number; fall: number; opacity: number };
+export const veilAt: (ms: number, p?: number, r?: number) => number;
+export const FALLEN_FILES: Readonly<Record<'frost' | 'flame' | 'stratus' | 'mud' | 'spirit' | 'shadow', string>>;
