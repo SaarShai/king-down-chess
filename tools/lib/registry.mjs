@@ -122,6 +122,8 @@ export const checks = [
   { name: 'gauntlet', ciTestPages: true, script: 'tools/verify-gauntlet.mjs', limit: 300, channel: 'chromium', byName: true },
   // The Daily Puzzles (?daily=1): a real 3-puzzle run at 375x667 and 1280x800 in the built page, and the next-day rules.
   { name: 'daily-puzzles', script: 'tools/verify-daily-puzzles.mjs', limit: 300, channel: 'chromium', byName: true },
+  // New Game: the Bot's random king and its picker, and the Cards popup with its intro and the 11-card gallery.
+  { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
   { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];

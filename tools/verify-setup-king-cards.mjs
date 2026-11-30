@@ -32,7 +32,12 @@ async function fits(page) {
   assert.deepEqual(faults, []);
 }
 async function shot(page, name) { await settled(page); await fits(page); await page.screenshot({ path: join(out, name) }); }
-async function open(page) { await page.goto(next); await page.locator('.home-summary').first().click(); await panel(page).waitFor(); await settled(page); }
+async function open(page) {
+  await page.goto(next); await page.locator('.home-summary').first().click(); await panel(page).waitFor(); await settled(page);
+  // A new player finds Powers and Cards inside "More" (progress.ts): one press shows both boxes.
+  const more = panel(page).locator('[data-focus="fold"]');
+  if (await more.count()) { await more.click(); await settled(page); }
+}
 async function run(name, width, height, task) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width < 900, serviceWorkers: 'block', deviceScaleFactor: 2 });
   await context.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
@@ -139,9 +144,11 @@ await run('cards-popup-phone', 390, 844, async page => {
   await open(page);
   await fits(page);
   await panel(page).locator('[data-focus="cards"]').click(); await sheet(page).waitFor(); await settled(page);
-  const haste = sheet(page).locator('[data-focus="Haste"]');
-  await haste.click(); await settled(page);
-  assert.equal(await haste.getAttribute('aria-expanded'), 'true');
+  // Haste is outside the fair band: the default gallery leaves it out.
+  assert.equal(await sheet(page).locator('[data-focus="Haste"]').count(), 0);
+  const flight = sheet(page).locator('[data-focus="Flight"]');
+  await flight.click(); await settled(page);
+  assert.equal(await flight.getAttribute('aria-expanded'), 'true');
   await shot(page, '05-cards-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await panel(page).locator('[data-focus="powers"]').click(); await sheet(page).waitFor(); await settled(page);
