@@ -82,9 +82,9 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
 type Scene = InstanceType<typeof PaperBoardScene>;
 
-function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2 } = {}): Scene {
+function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2; frameless?: boolean; pieceScale?: number } = {}): Scene {
   if (o.fit === 2) vi.stubGlobal('innerWidth', 390);
-  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, reducedMotion: o.reducedMotion, fit: o.fit });
+  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, reducedMotion: o.reducedMotion, fit: o.fit, frameless: o.frameless, pieceScale: o.pieceScale });
   advance(100);   // the first draw
   return s;
 }
@@ -368,5 +368,26 @@ describe('PaperBoardScene.pulseTileDip', () => {
     expect(ys()).toEqual(rest);
     expect(s.getTileLift(0)).toBe(0);
     s.dispose();
+  });
+
+  it('defaults to frameless=true and pieceScale=1.25 and scales fitCamera top allowance to prevent rank-8 clipping', () => {
+    const def = makeScene();
+    expect(def.frameless).toBe(true);
+    expect(def.pieceScale).toBe(1.25);
+    const opts = def.pieceOptions();
+    expect(opts.frameless).toBe(true);
+    const base = makeScene({ frameless: false, pieceScale: 1 });
+    expect(base.frameless).toBe(false);
+    expect(base.pieceScale).toBe(1);
+    expect(opts.unitsPerBoardPx).toBeCloseTo(base.pieceOptions().unitsPerBoardPx * 1.25, 9);
+    // 1.25x piece scale pulls the camera back to keep rank-8 pieces inside the top margin on both desktop and phone
+    def.resize(1280, 720);
+    base.resize(1280, 720);
+    expect(def.camera.position.length()).toBeGreaterThan(base.camera.position.length());
+    def.resize(390, 844);
+    base.resize(390, 844);
+    expect(def.camera.position.length()).toBeGreaterThanOrEqual(base.camera.position.length());
+    def.dispose();
+    base.dispose();
   });
 });

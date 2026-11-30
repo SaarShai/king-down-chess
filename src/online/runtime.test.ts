@@ -441,7 +441,9 @@ it('keeps mount reads without a page deadline and cancels a completed deadline',
   let done = false;
   const pending = client.call('kingdown_games', {}, { limit: false }).then(result => { done = true; return result; });
   try {
-    await vi.advanceTimersByTimeAsync(60_000); expect(done).toBe(false); expect(fetch.mock.calls[0][1]?.signal).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(11_000); expect(done).toBe(false); expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000); expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(fetch.mock.calls[0][1]?.signal?.reason).toMatchObject({ name: 'TimeoutError' });
     request.resolve(new Response('[]')); await pending;
     await client.call('kingdown_games');
     const signal = fetch.mock.calls[1][1]?.signal;

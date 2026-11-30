@@ -34,7 +34,7 @@ import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, turnRoute, walkStride, type RuntimeBank } from '../painted/character-runtime.mjs';
 import { Vector3 } from 'three';
 import { HIT_STOP_MAX_MS, PaperBoardScene } from './PaperBoardScene';
-import { AnimatedPaperPiece, leanSpringOf, sharedSpriteCache, stillOf, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
+import { AnimatedPaperPiece, framelessOf, leanSpringOf, pieceScaleOf, sharedSpriteCache, stillOf, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
 import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
@@ -297,6 +297,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
+    frameless: framelessOf(), pieceScale: pieceScaleOf(),
     onContextLost: () => { contextLost = true; finish(); reportLost(); },
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
@@ -470,7 +471,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     return {
       id: `symbol-${value}`, character: 'symbol', army: armyOf(value), kind: 'still', from: 'SE', to: 'SE', facing: 'SE', durationMs: 1,
       frames: [{ url, timeMs: 0 }], pivot: [w / 2, h], canvasSize: [w, h], bodyHeightPx: h, registrationHeightPx: h,
-      boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX),
+      boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX * (scene.pieceScale || 1)),
     };
   }
   function makeCard(square: number, value: number, rise: boolean): Card {

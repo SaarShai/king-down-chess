@@ -42,6 +42,24 @@ export const SKID_LEAN = { amount: 0.14, max: 0.3, durationMs: 300 } as const;
 const S = TILE_SIZE / 4;
 /** World units per game board px: the Archer (120 board px) stands 4.3 units on a 4-unit square, as in spike D. */
 export const UNITS_PER_BOARD_PX = (4.3 * S) / 120;
+/** Frameless cutouts are on by default on both phone and desktop (?frameless=0 restores the cream die-cut cardstock border). */
+export const DEFAULT_FRAMELESS = true;
+/** Default piece scale multiplier on both phone and desktop (?piecescale=<num> overrides). */
+export const DEFAULT_PIECE_SCALE = 1.25;
+/** ?frameless=0 restores the cream die-cut cardstock border and kraft core slabs; default is DEFAULT_FRAMELESS (true). */
+export function framelessOf(search = globalThis.location?.search ?? ''): boolean {
+  const raw = new URLSearchParams(search).get('frameless');
+  if (raw === '0') return false;
+  if (raw === '1') return true;
+  return DEFAULT_FRAMELESS;
+}
+/** ?piecescale=<num> multiplies UNITS_PER_BOARD_PX (clamped to 0.5..2.0; default DEFAULT_PIECE_SCALE). */
+export function pieceScaleOf(search = globalThis.location?.search ?? ''): number {
+  const raw = new URLSearchParams(search).get('piecescale');
+  if (!raw) return DEFAULT_PIECE_SCALE;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? clampTo(n, 0.5, 2) : DEFAULT_PIECE_SCALE;
+}
 export const CARD_THICKNESS = 0.12 * S;
 export const CARD_LEAN = THREE.MathUtils.degToRad(22);
 /** The fold line sits in the near part of the square (toward the camera, +z). */
@@ -346,14 +364,21 @@ const FRONT_MAP = /* glsl */ `
   col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
   diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
+// Frameless cutout: uses the painted silhouette alpha directly (no cream/cut die-cut margin), keeping the subtle dark
+// outline and lit inner rim so white figures stay crisp on light stone tiles.
+const FRONT_MAP_FRAMELESS = FRONT_MAP
+  .replace('col = mix( col, uDark, outN * 0.6 * inside );', 'col = mix( col, uDark, outN * 0.6 );')
+  .replace('float card = kdCardAlpha( map, vMapUv, spr.a );', 'float card = spr.a;')
+  .replace('col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );', '');
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
 // form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
 // as it is, byte for byte.
 const f = (x: number): string => x.toFixed(3);
-export function frontMap(sh: Sharpness, mobile = false): string {
-  if (sh.mode === 'a') return FRONT_MAP;
+export function frontMap(sh: Sharpness, mobile = false, frameless = false): string {
+  const base = frameless ? FRONT_MAP_FRAMELESS : FRONT_MAP;
+  if (sh.mode === 'a') return base;
   if (mobile) {
-    return FRONT_MAP.replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
+    return base.replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
   }
   const bias = sh.lodBias ? `, ${f(sh.lodBias)}` : '';
   // the taps are one screen pixel apart in uv: the filters sharpen the image as the screen shows it, at any mip
@@ -384,7 +409,7 @@ export function frontMap(sh: Sharpness, mobile = false): string {
     y2 += ( 1.0 - smoothstep( 0.12, ${f(sh.liftTop)}, y ) ) * ( pow( max( y2, 0.0 ), 0.82 ) - y2 ) * ${f(sh.lift)};
     col = mix( col, min( col * pow( clamp( y2, 0.0, 1.0 ) / y, 3.0 / 2.2 ), vec3( 1.0 ) ), inside );
   }`;
-  return FRONT_MAP
+  return base
     .replace('vec4 spr = texture2D( map, vMapUv );', `vec4 spr = texture2D( map, vMapUv${bias} );`)
     .replace('vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );', (m) => m + pass)
     .replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
@@ -393,11 +418,15 @@ const KRAFT_MAP = /* glsl */ `
   float ka = kdCardAlpha( map, vMapUv, texture2D( map, vMapUv ).a );
   diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
 `;
+const KRAFT_MAP_FRAMELESS = /* glsl */ `
+  float ka = texture2D( map, vMapUv ).a;
+  diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
+`;
 
 type SpriteUniforms = Record<string, THREE.IUniform>;
 type SpriteKind = 'front' | 'back' | 'core';
 
-function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness(), mobile = false): THREE.MeshLambertMaterial {
+function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness(), mobile = false, frameless = false): THREE.MeshLambertMaterial {
   const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? sh.normalScale : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
@@ -406,11 +435,11 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
     shader.vertexShader = SPRITE_VERT(shader.vertexShader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SPRITE_FRAG_PARS)
-      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, mobile) : KRAFT_MAP)
+      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, mobile, frameless) : (frameless ? KRAFT_MAP_FRAMELESS : KRAFT_MAP))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
   // paperMaterial's key is shared by every cutout: without a key of its own three reuses the plain program
-  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${mobile && kind === 'front' ? '-mob' : ''}`;
+  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${mobile && kind === 'front' ? '-mob' : ''}${frameless ? '-frameless' : ''}`;
   m.alphaToCoverage = !mobile;
   return m;
 }
@@ -457,6 +486,8 @@ export interface AnimatedPaperPieceOptions {
   castShadow?: boolean;
   /** Mobile tier: lighter front shader, no alphaToCoverage, skip inner kraft core slabs. */
   mobile?: boolean;
+  /** Frameless cutout (default DEFAULT_FRAMELESS = true): no cream die-cut cardstock margin or kraft core slabs. */
+  frameless?: boolean;
   unitsPerBoardPx?: number;
   seed?: number;
 }
@@ -570,9 +601,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
-    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile);
-    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile);
-    this.mCore = mobile ? null : spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh, mobile);
+    const frameless = o.frameless ?? DEFAULT_FRAMELESS;
+    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile, frameless);
+    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile, frameless);
+    this.mCore = frameless || mobile ? null : spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh, mobile, false);
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
     // the cast shadow samples the same cell as the face
@@ -581,6 +613,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
     const cast = o.castShadow ?? !o.contactShadow;
     const T = CARD_THICKNESS;
+    const zHalf = frameless ? T * 0.15 : T * 0.5;
     for (const half of ['lo', 'hi'] as const) {
       const g = half === 'lo' ? this.lo : this.hi;
       const add = (mat: THREE.Material, z: number, back: boolean, casts: boolean): void => {
@@ -588,11 +621,11 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         m.position.z = z; m.castShadow = casts; m.receiveShadow = true; m.customDepthMaterial = this.depth;
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
       };
-      add(this.mFront, T * 0.5, false, cast); add(this.mBack, -T * 0.5, true, false);
+      add(this.mFront, zHalf, false, cast); add(this.mBack, -zHalf, true, false);
       if (this.mCore) { add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false); }   // the kraft core: no self-shadow
     }
     this.cardMesh = new THREE.Mesh(EMPTY_GEO, this.pickMat);
-    this.cardMesh.position.z = T * 0.5; this.cardMesh.userData = { half: 'full', back: false, pick: true, piece: this };
+    this.cardMesh.position.z = zHalf; this.cardMesh.userData = { half: 'full', back: false, pick: true, piece: this };
     this.card.add(this.cardMesh);
 
     this.applyBank(o.bank);

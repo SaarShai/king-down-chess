@@ -14,8 +14,9 @@ vi.mock('./lib/paperkit-3d.js', () => ({
 
 const {
   AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET,
-  DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf,
+  DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, framelessOf, pieceScaleOf, frontMap, CARD_THICKNESS,
 } = await import('./AnimatedPaperPiece');
+const { resolveSharpness } = await import('./Sharpness');
 const { planCheckmateBow } = await import('./PaperCombat');
 
 const MiB = 1024 * 1024;
@@ -200,8 +201,8 @@ describe('card geometry', () => {
 });
 
 describe('AnimatedPaperPiece', () => {
-  it('builds front, back and two non-casting kraft core slabs per half, with the sprite program key', async () => {
-    const { p } = piece();
+  it('builds front, back and two non-casting kraft core slabs per half when framed (?frameless=0), with the sprite program key', async () => {
+    const { p } = piece({ frameless: false });
     const meshes: THREE.Mesh[] = [];
     p.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.pick) meshes.push(o as THREE.Mesh); });
     expect(meshes).toHaveLength(8);
@@ -229,8 +230,16 @@ describe('AnimatedPaperPiece', () => {
     const mat = front.material as THREE.MeshLambertMaterial;
     expect(mat.normalMap).toBe(sharedPaper.normalMap);
     expect(mat.alphaToCoverage).toBe(false);
-    expect(mat.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-mob`);
+    expect(mat.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-mob-frameless`);
     p.dispose();
+    const { p: framedMob } = piece({ paper: sharedPaper, mobile: true, frameless: false });
+    const framedFront = (() => {
+      let found: THREE.Mesh | null = null;
+      framedMob.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.pick && !o.userData.back && !found) found = o as THREE.Mesh; });
+      return found!;
+    })();
+    expect((framedFront.material as THREE.MeshLambertMaterial).customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-mob`);
+    framedMob.dispose();
     expect(disposeSpy).not.toHaveBeenCalled();
   });
 
@@ -596,8 +605,8 @@ describe('AnimatedPaperPiece', () => {
     b.dispose();
   });
 
-  it('prints a smooth-edged die-cut card: straight colour from the premultiplied frame, a cream margin on every face', () => {
-    const { p } = piece();
+  it('prints a smooth-edged die-cut card when framed (?frameless=0): straight colour from the premultiplied frame, a cream margin on every face', () => {
+    const { p } = piece({ frameless: false });
     const mats = new Map<string, THREE.MeshLambertMaterial>();
     p.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.userData.pick) mats.set((m.material as THREE.Material).customProgramCacheKey(), m.material as THREE.MeshLambertMaterial); });
     const compile = (m: THREE.MeshLambertMaterial) => {
@@ -880,5 +889,78 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     await run(p, 0.4); await gone;
     expect(p.visible).toBe(false);
     p.dispose();
+  });
+});
+
+describe('frameless and piecescale defaults (Option B: frameless + 1.25x)', () => {
+  it('defaults to frameless=true and piecescale=1.25, with ?frameless=0 and ?piecescale=<num> overrides', () => {
+    expect(DEFAULT_FRAMELESS).toBe(true);
+    expect(DEFAULT_PIECE_SCALE).toBe(1.25);
+    expect(framelessOf('')).toBe(true);
+    expect(framelessOf('?frameless=1')).toBe(true);
+    expect(framelessOf('?frameless=0')).toBe(false);
+    expect(pieceScaleOf('')).toBe(1.25);
+    expect(pieceScaleOf('?piecescale=1')).toBe(1);
+    expect(pieceScaleOf('?piecescale=1.15')).toBeCloseTo(1.15);
+    expect(pieceScaleOf('?piecescale=1.25')).toBeCloseTo(1.25);
+    expect(pieceScaleOf('?piecescale=5')).toBe(2);
+    expect(pieceScaleOf('?piecescale=0.1')).toBe(0.5);
+    expect(pieceScaleOf('?piecescale=abc')).toBe(1.25);
+  });
+
+  it('combines mobile and frameless cleanly in frontMap', () => {
+    const sh = resolveSharpness('');
+    const desktopFramed = frontMap(sh, false, false);
+    const desktopFrameless = frontMap(sh, false, true);
+    const mobileFramed = frontMap(sh, true, false);
+    const mobileFrameless = frontMap(sh, true, true);
+
+    expect(desktopFramed).toContain('kdCardAlpha');
+    expect(desktopFramed).toContain('uCream');
+    expect(desktopFramed).toContain('casCol');
+
+    expect(desktopFrameless).not.toContain('kdCardAlpha');
+    expect(desktopFrameless).not.toContain('uCream');
+    expect(desktopFrameless).toContain('float card = spr.a;');
+    expect(desktopFrameless).toContain('outN');
+    expect(desktopFrameless).toContain('uLit');
+    expect(desktopFrameless).toContain('casCol');
+
+    expect(mobileFramed).toContain('kdCardAlpha');
+    expect(mobileFramed).not.toContain('casCol');
+    expect(mobileFramed).not.toContain('kdLum');
+
+    expect(mobileFrameless).not.toContain('kdCardAlpha');
+    expect(mobileFrameless).not.toContain('uCream');
+    expect(mobileFrameless).not.toContain('casCol');
+    expect(mobileFrameless).not.toContain('kdLum');
+    expect(mobileFrameless).toContain('float card = spr.a;');
+    expect(mobileFrameless).toContain('outN');
+    expect(mobileFrameless).toContain('uLit');
+    expect(mobileFrameless).toContain('mix( uTooth, 0.120, inside )');
+  });
+
+  it('defaults AnimatedPaperPiece to frameless (no kraft core slabs, thin zHalf) and separates shader cache keys', () => {
+    const { p: def } = piece();
+    const { p: framed } = piece({ frameless: false });
+    const meshesOf = (root: THREE.Object3D) => {
+      const list: THREE.Mesh[] = [];
+      root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.pick) list.push(o as THREE.Mesh); });
+      return list;
+    };
+    const mDef = meshesOf(def.root);
+    const mFramed = meshesOf(framed.root);
+    expect(mDef).toHaveLength(4);
+    expect(mFramed).toHaveLength(8);
+    expect(def.cardMesh.position.z).toBeCloseTo(CARD_THICKNESS * 0.15, 9);
+    expect(framed.cardMesh.position.z).toBeCloseTo(CARD_THICKNESS * 0.5, 9);
+    const framedKeys = new Set(mFramed.map((m) => (m.material as THREE.Material).customProgramCacheKey()));
+    const defKeys = new Set(mDef.map((m) => (m.material as THREE.Material).customProgramCacheKey()));
+    for (const k of defKeys) {
+      expect(k).toContain('-frameless');
+      expect(framedKeys.has(k)).toBe(false);
+    }
+    def.dispose();
+    framed.dispose();
   });
 });

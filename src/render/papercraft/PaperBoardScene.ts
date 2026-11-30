@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
-import { sharedSpriteCache, type SpriteTextureCache } from './AnimatedPaperPiece';
+import { DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { BoardFit } from './BoardFit';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
 
@@ -124,6 +124,10 @@ export interface PaperBoardSceneOptions {
   onContextRestored?: () => void;
   /** The phone build (BoardFit.ts; default 1, the classic frame); a viewport wider than a phone builds 1. */
   fit?: BoardFit;
+  /** Frameless piece cutouts (default DEFAULT_FRAMELESS = true; ?frameless=0 restores the cream die-cut cardstock margin). */
+  frameless?: boolean;
+  /** Piece height/width multiplier (?piecescale=<num>, default DEFAULT_PIECE_SCALE = 1.25). */
+  pieceScale?: number;
 }
 
 /** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
@@ -147,6 +151,10 @@ export class PaperBoardScene implements PaperSceneHost {
   readonly stats = { draws: 0, frames: 0 };
   /** The board build in use: the phone build on a phone viewport, else 1. */
   readonly fit: BoardFit;
+  /** Frameless piece cutouts (default true; ?frameless=0 restores the die-cut cardstock margin). */
+  readonly frameless: boolean;
+  /** Piece scale multiplier (?piecescale=<num>, default 1.25). */
+  readonly pieceScale: number;
   private readonly dims: FitDims;
   onContextLost?: () => void;
   onContextRestored?: () => void;
@@ -207,6 +215,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.onContextLost = o.onContextLost; this.onContextRestored = o.onContextRestored;
     // the build is fixed before the first resize: a phone viewport takes the phone build, a wider one the classic frame
     this.fit = o.fit && o.fit !== 1 && (globalThis.innerWidth ?? Infinity) <= PHONE_MAX_WIDTH ? o.fit : 1;
+    this.frameless = o.frameless ?? DEFAULT_FRAMELESS;
+    this.pieceScale = o.pieceScale && Number.isFinite(o.pieceScale) && o.pieceScale > 0 ? clampTo(o.pieceScale, 0.5, 2) : DEFAULT_PIECE_SCALE;
     this.dims = FIT_DIMS[this.fit];
     this.ownsCanvas = !o.canvas;
     this.canvas = o.canvas ?? document.createElement('canvas');
@@ -395,7 +405,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   // ----- pieces and ticks ------------------------------------------------------------------------------------------
   /** The options an AnimatedPaperPiece on this board needs: new AnimatedPaperPiece({ ...scene.pieceOptions(), square, pieceCode, bank }). */
-  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean } {
+  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean; frameless: boolean; unitsPerBoardPx: number } {
     // the scene draws every foot's contact shade itself (footAo), so the pieces need no blot of their own
     return {
       paper: this.paper,
@@ -404,6 +414,8 @@ export class PaperBoardScene implements PaperSceneHost {
       reducedMotion: this._reducedMotion,
       contactShadow: false,
       mobile: this.isMobileTier,
+      frameless: this.frameless,
+      unitsPerBoardPx: UNITS_PER_BOARD_PX * this.pieceScale,
     };
   }
 
@@ -890,7 +902,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   /** Back the camera off until the board corners and the far rank's figures fit with a margin. */
   private fitCamera(): void {
-    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit, top = 4.6 * S;
+    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit, top = 4.6 * S * Math.max(1, this.pieceScale);
     const pts = [
       [-F, 0, -F], [F, 0, -F], [-F, 0, F], [F, 0, F],
       [-BOARD_HALF, top, -BOARD_HALF], [BOARD_HALF, top, -BOARD_HALF],

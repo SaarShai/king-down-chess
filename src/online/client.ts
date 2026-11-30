@@ -37,7 +37,11 @@ function requestSignal(signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): { 
   const cleanup = () => clearTimeout(timer);
   if (!signal) return { signal: controller.signal, cleanup };
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
-    return { signal: AbortSignal.any([signal, controller.signal]), cleanup };
+    try {
+      return { signal: AbortSignal.any([signal, controller.signal]), cleanup };
+    } catch {
+      // Safari before 17.4 has no working AbortSignal.any; fall back to manual listener forwarding.
+    }
   }
   const onAbort = () => controller.abort(signal.reason);
   if (signal.aborted) onAbort();
