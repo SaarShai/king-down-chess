@@ -12,6 +12,7 @@ import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../pain
 import { springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
 const settle = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
@@ -45,7 +46,7 @@ export const CARD_THICKNESS = 0.12 * S;
 export const CARD_LEAN = THREE.MathUtils.degToRad(22);
 /** The fold line sits in the near part of the square (toward the camera, +z). */
 export const FOOT_OFFSET_Z = 1.15 * S;
-export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v1';
+export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v2';
 export const DEFAULT_SPRITE_BUDGET = 48 * 1024 * 1024;
 const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.2, ALPHA_TEST = 0.42;
 /** The die-cut margin round the painted figure, as a fraction of the figure's height (~2 %). */
@@ -250,7 +251,12 @@ export const dieCutTexels = (bank: RuntimeBank): number => Math.max(2, DIE_CUT *
 // the sprite material: the kit's paper BRDF with a sprite pass in place of map_fragment
 // ---------------------------------------------------------------------------------------------------------------
 const displayColor = (hex: string): THREE.Color => new THREE.Color(hex).convertLinearToSRGB();
-const SPRITE_VERT = (s: string): string => s
+// uCell: the frame's sub-rect of its texture (u0, v0, du, dv); a sprite sheet's cell, or the whole frame (0, 0, 1, 1).
+// The card's own uv (vCardUv: the fibre, the foot shade) stays the card's.
+const CELL_VERT = (s: string): string => s
+  .replace('#include <common>', '#include <common>\nuniform vec4 uCell;')
+  .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = uCell.xy + vMapUv * uCell.zw;\n#endif');
+const SPRITE_VERT = (s: string): string => CELL_VERT(s)
   .replace('#include <common>', '#include <common>\nvarying vec2 vCardUv;')
   .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCardUv = uv;');
 const SPRITE_FRAG_PARS = /* glsl */ `
@@ -456,6 +462,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private tweens: Tween[] = [];
   private bank: RuntimeBank | null = null;
   private frameUrl: string | null = null;
+  /** The shown frame: its url and, on a sprite sheet, its cell. */
+  private frameKey: string | null = null;
   private wanted: { bank: RuntimeBank; frame: RuntimeFrame } | null = null;
   private loading = 0;
   private loadingUrl: string | null = null;
@@ -501,12 +509,16 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh);
     this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh);
     this.mCore = spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh);
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
+    // the cast shadow samples the same cell as the face
+    this.depth.onBeforeCompile = (shader) => { shader.uniforms.uCell = this.U.uCell; shader.vertexShader = CELL_VERT(shader.vertexShader); };
+    this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
 
     const cast = o.castShadow ?? !o.contactShadow;
     const T = CARD_THICKNESS;
@@ -684,6 +696,45 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
+   * A painted collapse (MomentSheets: collapse/<piece>/<army>): from the contact, a hit flash, then the hand-painted frames
+   * over playMs on the upright card (no lean, no squash: the painting falls), a hold on the last pose, and a fade.
+   * onFloor runs as the figure meets the floor (COLLAPSE_FLOOR of the play), onDown when it is down (the last frame), each
+   * in the card's own tick. Reduced motion: the last pose at once, then a plain fade.
+   * Resolves when the card is hidden.
+   */
+  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown }: { playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
+    this.cancelShudder(); this.cancelSkid(); this.endFall();
+    return this.promise((done) => {
+      const t = this.time;
+      this.transparent();
+      this.holdSpring(this.lean, 0); this.holdSpring(this.rock, 0); this.off.set(0, 0, 0); this.squash.set(1, 1); this.split = null; this.place();
+      const fade = (from: number) => this.tween(from, Math.max(1, fadeMs) / 1000, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }, 'defeat');
+      if (this.reducedMotion) { this.play(stillOf(bank, true)); onDown?.(); fade(t); return; }
+      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      const play = Math.max(1, playMs) / 1000;
+      this.play(bank, { durationMs: play * 1000 });
+      if (onFloor) this.tween(t + play * COLLAPSE_FLOOR, 0, () => {}, onFloor, 'defeat');
+      this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
+      fade(t + play + Math.max(0, holdMs) / 1000);
+    });
+  }
+
+  /**
+   * A mated King's painted bow (MomentSheets: bow/<design>/<army>): the hand-painted frames over playMs on the upright
+   * card; at(u) runs each frame (u 0 to 1: the view's beats). It ends held on the last frame, the kneeling bow; the
+   * card stays so until a sync plays another bank. Reduced motion: the last frame at once. Resolves at the end.
+   */
+  playBow(bank: RuntimeBank, playMs: number = bank.durationMs, at?: (u: number) => void): Promise<void> {
+    this.cancelShudder(); this.cancelSkid(); this.endFall();
+    this.setLean(0, 0); this.holdSpring(this.lean, 0); this.holdSpring(this.rock, 0);
+    if (this.reducedMotion || !(playMs > 0)) { this.play(stillOf(bank, true)); at?.(1); this.place(); this.requestRender(); return Promise.resolve(); }
+    return this.promise((done) => {
+      this.play(bank, { durationMs: playMs });
+      this.tween(this.time, playMs / 1000, (u) => at?.(u), () => { this.play(stillOf(bank, true)); done(); }, 'fall');
+    });
+  }
+
+  /**
    * Drive the card's fall on a curve, not on its spring (the mated King: PaperDefeat.kingFallAt): over durMs, lean
    * reaches leanAt(u) and the rock rollAt(u), u from 0 to 1; at(u) runs each frame (the view's beats). It ends held at
    * the last values. Reduced motion: the end at once.
@@ -823,6 +874,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   // ----- diagnostics (tests, perf HUD) -----------------------------------------------------------------------------
   get currentFrameUrl(): string | null { return this.frameUrl; }
+  /** The sheet cell shown (a painted moment), or -1 for a whole frame. */
+  get currentCell(): number { const i = this.frameKey?.lastIndexOf('#') ?? -1; return this.frameKey && i >= 0 && this.frameKey !== this.frameUrl ? Number(this.frameKey.slice(i + 1)) : -1; }
   get currentBank(): RuntimeBank | null { return this.bank; }
   get hingeP(): number { return this.flap.p; }
   get foldAmount(): number { return this.fold; }
@@ -889,7 +942,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (w.bank !== this.bank && w.bank.canvasSize.join() === this.bank?.canvasSize.join() && w.bank.pivot.join() === this.bank?.pivot.join() && bankScale(w.bank) === bankScale(this.bank!)) {
       this.bank = w.bank;                                       // same framing (a still of a bank): keep the geometry
     }
-    if (url === this.frameUrl || this.failedUrls.has(url)) { this.wanted = null; return false; }
+    const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
+    if (fkey === this.frameKey || this.failedUrls.has(url)) { this.wanted = null; return false; }
     const e = this.cache.get(url);
     if (!e) {
       if (this.loadingUrl === url) return false;
@@ -904,9 +958,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (w.bank !== this.bank) this.applyBank(w.bank);
     this.cache.pin(url);
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
-    this.frameUrl = url;
+    this.frameUrl = url; this.frameKey = fkey;
     this.mFront.map = this.mBack.map = this.mCore.map = this.depth.map = e.texture;
     (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
+    (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv((w.bank as MomentBank).sheet, cell, e.width, e.height));
     this.wanted = null;
     return true;
   }

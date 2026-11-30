@@ -4,13 +4,14 @@
 //   its character-runtime banks (turns, walks, leaps, attacks, idles) load behind it and play for actions only.
 //   At rest every card holds a one-frame still, so the board makes no draws.
 // - Input: PaperPicker on the canvas; the play screen's square grid lets taps through (data-engine on the host).
-// - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, the victim's death by its captor
-//   (PaperDefeat: crush, impale, thrown, bite, cut), promotion, the paladin's own fall, the mated King's fall) with each King power and card on its own paper timeline (paper-cards);
+// - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, the victim's painted collapse
+//   (MomentSheets; without its sheet, PaperDefeat's crush, impale, thrown, bite or cut), promotion, the paladin's own
+//   collapse, the mated King's painted bow) with each King power and card on its own paper timeline (paper-cards);
 //   reduced motion keeps slides only.
 // - Juice: each contact holds its frame (hit-stop) and thumps the camera; a Beast chain (one bot move, or a human's
 //   bites one move each) climbs three tiers; heavy and leaping pieces land with dust, a tile dip and a settle; the
-//   Ogre's shove skids its victim; the Paladin's sacrifice has its own halo; the mated King falls on the painted curve, slams into a dust veil,
-//   becomes his painted lying figure behind it and stays down until the position changes.
+//   Ogre's shove skids its victim; the Paladin's sacrifice has its own halo; the mated King bows on his painted sheet and
+//   stays on his knee until the position changes (without the sheet: he falls flat and lies as his painted figure).
 // - Start of game: on a new game (ply 0) the cards lie flat until the Versus card clears, then pop up on their
 //   hinges as Royal Unfurl, both armies at once in 0.43 s (PaperIntro; ?intro=a|b|c|d for QA). A tap or a move stands them at once; a resumed
 //   game, reduced motion and pace off skip it.
@@ -33,7 +34,8 @@ import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, turnRoute, walkStride, type RuntimeBank } from '../painted/character-runtime.mjs';
 import { Vector3 } from 'three';
 import { HIT_STOP_MAX_MS, PaperBoardScene } from './PaperBoardScene';
-import { AnimatedPaperPiece, leanSpringOf, sharedSpriteCache, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
+import { AnimatedPaperPiece, leanSpringOf, sharedSpriteCache, stillOf, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
+import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
@@ -57,6 +59,8 @@ export interface PapercraftBoardOptions {
   onArtError?: (url: string) => void;
   /** The start-of-game pop-up (PaperIntro). Default: the page's ?intro= (Royal Unfurl, 'c', without it). */
   intro?: IntroOption;
+  /** The painted moments' pack index (MomentSheets). Default: public/moments/painted.json. */
+  moments?: MomentIndex;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -408,6 +412,53 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const restOf = (c: Card) => restBankOf([...banksOf(c.character, c.army)]);
   const turnsOf = (c: Card) => banksOf(c.character, c.army).filter(b => b.kind === 'turn').map(thinTurn);
 
+  // ----- the painted moments (MomentSheets): a capture's collapse, the mated King's bow ------------------------------
+  // One sheet is one GPU texture of 12 to 22 MB, so a sheet loads only when its moment may come: the captures a
+  // selected card can make, a played move's victims, and the King that the move mates. A move pins its sheets until it
+  // ends; a card that shows a sheet pins it itself. A sheet that is not in the cache at the contact keeps the old death.
+  const moments = options.moments ?? createMomentIndex();
+  void moments.load();
+  const sheetUrl = (key: string) => { const pack = moments.pack(key); return pack ? moments.base + pack.image : null; };
+  /** Load a pack's sheet into the sprite cache. True when it is there. */
+  async function loadSheet(key: string): Promise<boolean> {
+    await moments.load();
+    const url = sheetUrl(key);
+    if (!url || disposed) return false;
+    try { await cache.load(url); return !disposed; } catch { return false; }
+  }
+  /** The collapse key of a card (null for a King, a symbol or a piece with no painted collapse). */
+  function collapseOf(card: Card): string | null {
+    const name = pieceNameOf(card.piece.pieceCode);
+    return !card.symbol && (COLLAPSE_PIECES as readonly string[]).includes(name) ? collapseKey(name, card.army) : null;
+  }
+  /** The card bank of a pack whose sheet is in the cache, at the board height of the bank the card shows (no size jump). */
+  function momentFor(card: Card, key: string | null): MomentBank | null {
+    const pack = key ? moments.pack(key) : undefined, url = key && sheetUrl(key), shown = card.piece.currentBank;
+    if (!pack || !url || !shown || card.symbol || !cache.has(url)) return null;
+    // the lying figure is not his standing height: his still is
+    const ref = shown.id.startsWith('fallen-') ? stillFor(card, card.piece.pieceCode) : shown;
+    return momentBank(key!, pack, boardHeightOf(ref), moments.base, card.army);
+  }
+  /** The sheets a move may need: its victims' collapses, a Paladin's own, and the bow of the King it mates. */
+  function movesSheets(before: Position, action: Move, after?: Position): string[] {
+    const keys = new Set<string>();
+    for (const sq of action.captures) { const c = cards.get(sq), k = c && collapseOf(c); if (k) keys.add(k); }
+    const mover = cards.get(action.from), own = mover && collapseOf(mover);
+    if (action.selfRemove && own) keys.add(own);
+    try {
+      const next = after ?? rules.makeMove(before, action), king = next.board.findIndex(v => !!v && typeOf(v) === K && colorOf(v) === next.turn);
+      if (king >= 0 && !rules.legalMoves(next).length) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
+    } catch { /* an odd position: no bow to load */ }
+    return [...keys];
+  }
+  /** Load and pin sheets for a move; the returned call unpins them. */
+  function holdSheets(keys: string[]): () => void {
+    const pinned: string[] = [];
+    let released = false;
+    for (const key of keys) void loadSheet(key).then(ok => { const url = sheetUrl(key); if (ok && url && !released) { cache.pin(url); pinned.push(url); } });
+    return () => { released = true; for (const url of pinned.splice(0)) cache.unpin(url); };
+  }
+
   // ----- cards ---------------------------------------------------------------------------------------------------
   function stillFor(card: Pick<Card, 'character' | 'army' | 'symbol'>, value: number): RuntimeBank {
     return card.symbol ? symbolBank(value) : stillBankOf(card.character, card.army);
@@ -452,20 +503,30 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (hard) layFallen();
     drawMarks();
   }
-  // A king that fell on a mate stays down until the position changes (an undo, a new game): each hard sync lays it flat again.
-  // It lies as its painted lying figure (PaperDefeat fallenArtOf) once the fall has swapped it in behind the dust.
-  let fallen: { square: number; code: number; angle: number; roll: number; design: string; side: number; swapped: boolean } | null = null;
+  // A king that is mated stays down until the position changes (an undo, a new game): each hard sync puts him down again.
+  // He kneels as the last frame of his painted bow (bow/<design>/<army>). A symbol card, or a King whose bow sheet does
+  // not load, falls flat instead and lies as his painted lying figure (PaperDefeat fallenArtOf).
+  let fallen: { square: number; code: number; angle: number; roll: number; design: string; side: number; swapped: boolean; key: string; bow: MomentBank | null } | null = null;
   function layFallen() {
     const card = fallen && cards.get(fallen.square);
     if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
-    card.piece.setLean(fallen.angle, fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
+    if (!card.symbol) fallen.bow ??= momentFor(card, fallen.key);
+    const bow = card.symbol ? null : fallen.bow;
+    card.piece.setLean(bow ? 0 : fallen.angle, bow ? 0 : fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
     fallen.swapped = true;
+    if (bow) { card.piece.play(stillOf(bow, true)); return; }
+    if (!card.symbol) {
+      // The bow's sheet may come later (an evicted sheet, symbols turned off): he kneels when it does.
+      const was = fallen;
+      void loadSheet(was.key).then(ok => { if (ok && fallen === was && !was.bow && cards.get(was.square) === card) layFallen(); });
+      void loadFallen(fallen.design, fallen.side);
+    }
     showFallen();
   }
   /** The fallen King's card shows his painted lying figure (when its art has loaded; a symbol card keeps its symbol). */
   function showFallen() {
     const card = fallen?.swapped ? cards.get(fallen.square) : undefined;
-    if (!fallen || !card || card.symbol || card.piece.pieceCode !== fallen.code) return;
+    if (!fallen || !card || card.symbol || fallen.bow || card.piece.pieceCode !== fallen.code) return;
     const bank = fallenBanks.get(`${fallen.design}:${fallen.side}`);
     if (bank) card.piece.play(bank);   // also over a still that a sync asked for in the same tick
   }
@@ -742,6 +803,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await wait(TIMING.promotePop * factor());
   }
 
+  /** A painted collapse's lengths at the pace (Fast: 0.55). */
+  const collapsePace = () => ({ playMs: COLLAPSE_MS * factor(), holdMs: COLLAPSE_HOLD_MS * factor(), fadeMs: COLLAPSE_FADE_MS * factor() });
+
   /** The paladin leaves after its strike: a shield flash, then it falls back and fades (not a pop on sync). */
   async function foldAway(card: Card, heldMs = 0): Promise<void> {
     card.piece.setFlash(0.8, '#e6b24c');
@@ -749,8 +813,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     card.piece.setFlash(0);
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
     card.piece.square = -1; dying.add(card.piece);
-    // It falls back on the King's curve and fades as the dust clears (fx-fallen.mjs selfRemovalAt).
-    await wait(card.piece.triggerSelfRemoval(SELF_REMOVAL_MS * factor()).then(() => { if (dying.delete(card.piece)) { scene.removePiece(card.piece); card.piece.dispose(); } }), 1800);
+    const gone = () => { if (dying.delete(card.piece)) { scene.removePiece(card.piece); card.piece.dispose(); } };
+    // Its painted collapse (collapse/paladin/<army>); without the sheet it falls back on the King's curve and fades as the
+    // dust clears (fx-fallen.mjs selfRemovalAt).
+    const painted = momentFor(card, collapseOf(card));
+    await wait((painted ? card.piece.triggerCollapse(painted, collapsePace()) : card.piece.triggerSelfRemoval(SELF_REMOVAL_MS * factor())).then(gone), 1800);
   }
 
   async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number, combo = 0): Promise<void> {
@@ -873,8 +940,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound });
             foley.capture();
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
+            const gone = () => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } };
+            // Its painted collapse (collapse/<piece>/<army>): the move waits until the figure is down, not for its fade.
+            const painted = momentFor(victim, collapseOf(victim));
+            if (painted) {
+              let down!: () => void;
+              const isDown = new Promise<void>(r => { down = r; });
+              const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq }); };
+              void victim.piece.triggerCollapse(painted, { ...collapsePace(), onFloor: floor, onDown: down }).then(() => { down(); gone(); });
+              others.push(wait(isDown, 1800));
+              return;
+            }
             const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped), mode = defeatModeOf(piece);
-            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x || 1, w1.z - w0.z, DEFEAT_LIFE_MS[mode] * factor()).then(() => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } });
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x || 1, w1.z - w0.z, DEFEAT_LIFE_MS[mode] * factor()).then(gone);
             others.push(wait(fall, 1800));
           };
           // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).
@@ -970,8 +1048,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const card = cards.get(square);
     if (!card || !live()) return;
     const side = colorOf(card.piece.pieceCode) as Color, design = kingDesignOf(rules, side);
-    const bow = planCheckmateBow(design), plan = kingFallPlan(design);
-    fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false };
+    const bow = planCheckmateBow(design), plan = kingFallPlan(design), key = bowKey(design, card.army);
+    const down = fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false, key, bow: null as MomentBank | null };
+    // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
+    if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
+    if (!live() || cards.get(square) !== card) return;
+    down.bow = momentFor(card, key);
+    if (down.bow) { await bowKing(card, square, design, down.bow, animated, live); return; }
     if (!card.symbol) void loadFallen(design, side);   // his lying figure loads while he falls
     const { hz, zeta } = leanSpringOf(bow.spring);
     card.piece.setLeanSpring(hz, zeta);
@@ -1009,6 +1092,34 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (fallen) { fallen.swapped = true; showFallen(); }
     // The dust clears and his flourish ends (DEMISE).
     await wait((plan.demiseMs - plan.restMs) * factor());
+  }
+
+  /**
+   * The mated King's painted bow: he bows his head and goes down on one knee over the pack's 1400 ms (at the pace). The
+   * knee meets the floor at BOW_KNEEL: the play screen's impact, a thump, a tile dip, and his element's flourish and dust
+   * at his feet (the checkmate timeline without its veil, its land beat moved to the knee). He stays on his knee
+   * (layFallen). Reduced motion: the last frame at once.
+   */
+  async function bowKing(card: Card, square: number, design: string, painted: MomentBank, animated: boolean, live: () => boolean): Promise<void> {
+    if (!animated) { layFallen(); options.sceneHooks?.onKingImpact?.(square, false); return; }
+    const playMs = painted.durationMs * factor(), kneelMs = painted.durationMs * BOW_KNEEL, plan = kingFallPlan(design);
+    const crownPos = card.piece.root.getWorldPosition(new Vector3());
+    crownPos.y += card.piece.height * 0.82;
+    const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
+    const pace = factor() * (kneelMs / plan.impactMs), base = checkmateVfxId(design), id = `${base}@bow${pace.toFixed(3)}`;
+    if (!vfx.timelineIds.includes(id)) {
+      const spec = checkmateTimeline(base.slice('checkmate-'.length), pace);
+      vfx.register({ ...spec, id, tracks: spec.tracks.filter(t => t.id !== 'veil') });
+    }
+    vfx.play(id, { toSquare: square, victim: card.piece, anchors: { impact: crownPos, body } });
+    let landed = false;
+    await card.piece.playBow(painted, playMs, u => {
+      if (landed || !live() || u < BOW_KNEEL) return;
+      landed = true;
+      options.sceneHooks?.onKingImpact?.(square, true);
+      scene.kickCamera(KING_LAND.thump * 0.6);
+      scene.pulseTileDip(square, KING_LAND.dip * 0.6);
+    });
   }
 
   function finish() {
@@ -1061,6 +1172,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
       if (!('kind' in action)) fallen = null;
+      const releaseSheets = !('kind' in action) && motionOn() ? holdSheets(movesSheets(before, action, after)) : () => {};
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
@@ -1095,7 +1207,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           clearTimeout(timer);
         }
         return { durationMs, blockedMs: performance.now() - start, skipped: skipped || own !== generation };
-      } finally { if (own === generation) { busy = false; applySelection(true); } }
+      } finally { releaseSheets(); if (own === generation) { busy = false; applySelection(true); } }
     },
     showEffect(kind, square, turns = 1) {
       if (!position?.board[square] || !Number.isInteger(turns) || turns < 1) throw new Error('A mark needs a piece and a positive turn count.');
@@ -1136,6 +1248,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
       const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
       if (isNew && cards.has(square!)) foley.select();
+      // The painted collapses its captures would play load now (a Paladin that may give itself up: its own too).
+      if (isNew && motionOn()) {
+        const keys = new Set(captures.map(sq => cards.get(sq)).map(c => c && collapseOf(c)));
+        const self = cards.get(square!);
+        if (self && captures.length && pieceNameOf(self.piece.pieceCode) === 'paladin') keys.add(collapseOf(self));
+        for (const k of keys) if (k) void loadSheet(k);
+      }
       if (square != null && cards.get(square)?.piece.rising && (intro || introArmed)) cards.get(square)!.piece.standNow();
       selection = [square, targets, captures]; applySelection();
       if (immovableTap) shudderPiece(square!);
@@ -1176,7 +1295,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   };
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {
-    engine: 'papercraft', stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board, cache, picker,
+    engine: 'papercraft', moments, stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board, cache, picker,
     /** The start-of-game pop-up: its option, whether it runs, and a restart from flat (the capture tools). */
     intro: {
       get option() { return introOption; },

@@ -720,3 +720,110 @@ describe('AnimatedPaperPiece juice', () => {
     p.dispose();
   });
 });
+
+const { momentBank, boardHeightOf } = await import('./MomentSheets');
+describe('painted moments on the card (sprite-sheet cells)', () => {
+  const pack = { image: 'painted/collapse-knight-white.webp', size: 384, columns: 4, pivot: [192, 350] as [number, number], body: 275, ms: 1100,
+    frames: [[0, 0], [100, 1], [300, 2], [500, 3], [700, 4], [925, 5]] as [number, number][] };
+  const sheetPiece = (opts: Partial<ConstructorParameters<typeof AnimatedPaperPiece>[0]> = {}) => {
+    const cache = new SpriteTextureCache({ load: async (url) => (url.endsWith('.webp') && url.includes('painted/') ? img(1536, 768) : img()) });
+    return piece({ cache, ...opts });
+  };
+  const cellOf = (p: InstanceType<typeof AnimatedPaperPiece>) => {
+    const front = p.root.getObjectsByProperty('isMesh', true).find((o) => o.userData.half === 'lo' && !o.userData.back) as THREE.Mesh;
+    return front;
+  };
+
+  it('a collapse plays every cell of its sheet at the card height and foot, holds the last pose, fades and hides', async () => {
+    const { p, cache } = sheetPiece();
+    await p.preload([IDLE]); await run(p, 0.05);
+    const height = p.height, foot = p.root.position.clone();
+    // the view builds the bank at the board height of the bank the card shows
+    const k = momentBank('collapse/knight/white', pack, boardHeightOf(p.currentBank!), '/moments/');
+    await p.preload([k]);
+    const seen: string[] = [], beats: string[] = [];
+    let hidden = false;
+    p.triggerCollapse(k, { playMs: 600, holdMs: 120, fadeMs: 200, onFloor: () => beats.push('floor'), onDown: () => beats.push('down') }).then(() => { hidden = true; });
+    for (let i = 0; i < 45; i++) { p.update(1 / 60); if (p.currentCell >= 0 && seen.at(-1) !== String(p.currentCell)) seen.push(String(p.currentCell)); if (i % 10 === 0) await flush(); }
+    expect(seen).toEqual(['0', '1', '2', '3', '4', '5']);                // every painted cell, in order
+    expect(p.currentFrameUrl).toBe('/moments/painted/collapse-knight-white.webp');
+    expect(p.height).toBeCloseTo(height, 9);                             // no size jump from the idle
+    expect(p.root.position.distanceTo(foot)).toBeLessThan(1e-9);         // the foot stays where it stood
+    expect(p.leanAngle).toBe(0);                                         // the painting falls, not the card
+    expect(beats).toEqual(['floor', 'down']);
+    expect(p.visible).toBe(true);
+    await run(p, 0.5); await flush();
+    expect(hidden).toBe(true);
+    expect(p.visible).toBe(false);
+    expect(p.currentCell).toBe(5);                                       // it faded on the last pose
+    const cell = cellOf(p).material as THREE.MeshLambertMaterial;
+    expect(cell.map).toBe(cache.get(p.currentFrameUrl!)!.texture);       // one texture for the whole sheet
+    expect(k.registrationHeightPx).toBe(275);
+    p.dispose();
+  });
+
+  it('the cell is a uniform of the face and of the shadow depth: the sheet uploads once and both sample the same cell', async () => {
+    const { p, cache } = sheetPiece();
+    const k = momentBank('collapse/knight/white', pack, 130, '/moments/');
+    await p.preload([k]);
+    expect(cache.keys().filter(u => u.includes('painted/'))).toEqual(['/moments/painted/collapse-knight-white.webp']);   // one sheet, one texture
+    p.play(k, { durationMs: 600 });
+    await run(p, 0.35);
+    const mesh = cellOf(p), depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial;
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <uv_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+    depth.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect(shader.vertexShader).toContain('vMapUv = uCell.xy + vMapUv * uCell.zw;');
+    expect(depth.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-depth`);
+    const front = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <uv_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>' };
+    (mesh.material as THREE.Material).onBeforeCompile(front as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect(front.vertexShader).toContain('vCardUv = uv;');               // the card's own uv: the fibre and foot shade
+    expect(front.uniforms.uCell).toBe(shader.uniforms.uCell);
+    const [u, v, du, dv] = (shader.uniforms.uCell.value as THREE.Vector4).toArray();
+    expect([du, dv]).toEqual([0.25, 0.5]);                               // a 4 x 2 sheet
+    expect(u).toBe((p.currentCell % 4) * 0.25);
+    expect(v).toBe(1 - (Math.floor(p.currentCell / 4) + 1) * 0.5);
+    p.play(IDLE, { loop: true }); await run(p, 0.05);
+    expect((shader.uniforms.uCell.value as THREE.Vector4).toArray()).toEqual([0, 0, 1, 1]);   // a whole frame again
+    p.dispose();
+  });
+
+  it('a bow ends held on its last cell, with no frames asked at rest; reduced motion shows it at once', async () => {
+    const bow = momentBank('bow/spirit/white', { ...pack, image: 'painted/bow-spirit-white.webp', ms: 1400 }, 130, '/moments/');
+    const { p } = sheetPiece();
+    await p.preload([bow]);
+    const us: number[] = [];
+    let done = false;
+    p.playBow(bow, 700, (u) => us.push(u)).then(() => { done = true; });
+    await run(p, 0.8); await flush();
+    expect(done).toBe(true);
+    expect(us.at(-1)).toBe(1);
+    expect(p.currentCell).toBe(5);
+    expect(p.currentBank!.id).toBe(`${bow.id}:end`);
+    expect(p.update(1 / 60)).toBe(false);                                // at rest: 0 draws
+    expect(p.leanAngle).toBe(0);
+    const still = sheetPiece({ reducedMotion: true }).p;
+    await still.preload([bow]);
+    let at = -1;
+    await still.playBow(bow, 700, (u) => { at = u; });
+    still.update(0);
+    expect(at).toBe(1);
+    expect(still.currentCell).toBe(5);
+    expect(still.update(1 / 60)).toBe(false);
+    p.dispose(); still.dispose();
+  });
+
+  it('a collapse under reduced motion shows the last pose at once, then fades without motion', async () => {
+    const { p } = sheetPiece({ reducedMotion: true });
+    const k = momentBank('collapse/knight/white', pack, 130, '/moments/');
+    await p.preload([k]);
+    let down = false;
+    const gone = p.triggerCollapse(k, { onDown: () => { down = true; } });
+    p.update(0);
+    expect(down).toBe(true);
+    expect(p.currentCell).toBe(5);
+    expect(p.leanAngle).toBe(0);
+    await run(p, 0.4); await gone;
+    expect(p.visible).toBe(false);
+    p.dispose();
+  });
+});
