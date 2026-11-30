@@ -254,6 +254,8 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .online-status .online-actions { margin: 0; }
 .online-status .online-actions p { margin: 0; font-size: 14px; line-height: 18px; }
 .online-status .online-actions .kd-button { min-height: 44px; height: 44px; padding-block: 0; }
+/* The cheer of a try link (/?try=<piece>) after its signature move. */
+.try-cheer .try-cheer-line { margin: 0; font-weight: 700; font-size: 1rem; line-height: 1.25; }
 .online-menu-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
 .people-loading { padding: 24px; }
 
