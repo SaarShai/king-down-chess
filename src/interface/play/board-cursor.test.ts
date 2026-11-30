@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { contrast } from '../../render/contrast';
-import { CURSOR_SQUARE, installBoardCursor, squareQuad, type ScreenOf } from './board-cursor';
+import { CURSOR_SQUARE, installBoardCursor, squareQuad, STILL_FRAMES, type ScreenOf } from './board-cursor';
 import { initPaperSkin } from './paper-skin';
 
 // A flat board seen from White: a1 at the bottom left, 50 px squares, square centres at 25 + 50 n.
@@ -80,6 +80,19 @@ describe('installBoardCursor', () => {
     expect(t.layer.firstElementChild.getAttribute('points')).toBe('195.0,330.0 245.0,330.0 245.0,280.0 195.0,280.0');
     t.fire('focusout'); t.frames.shift()?.();
     expect(t.frames).toHaveLength(0);
+  });
+
+  it('stops asking for frames when the camera rests, and follows again on a key press', () => {
+    const t = fakeBoard();
+    installBoardCursor(t.doc, () => flat);
+    t.fire('focusin');
+    let ran = 0;
+    while (t.frames.length && ran < 100) { t.frames.shift()!(); ran++; }
+    // the corners stay the same: STILL_FRAMES frames, then no frame at rest
+    expect(ran).toBe(STILL_FRAMES);
+    expect(t.frames).toHaveLength(0);
+    t.listeners.get('keydown')!({} as Event);
+    expect(t.frames.length).toBeGreaterThan(0);
   });
 
   it('hides when the board has no projection (the painted board, or a board that went away)', () => {

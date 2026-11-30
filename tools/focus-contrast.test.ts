@@ -58,7 +58,7 @@ it('keeps the armed mark and the board edge in forced colours, a focused card un
   expect(forced).toMatch(/\.play-card\[aria-pressed='true'\]::before \{ border: 3px solid CanvasText; \}/);
   expect(forced).toMatch(/\.play-power\[aria-pressed='true'\] \.play-power-coin \{ outline: 3px solid CanvasText;/);
   expect(forced).toMatch(/\.play-board \{ outline: 1px solid CanvasText; \}/);
-  expect(css).toMatch(/\.play-card:not\(\[aria-pressed='true'\], :focus-visible\) \{ opacity: \.6; \}/);
+  expect(css).toMatch(/\.play-card:not\(\[aria-pressed='true'\], :focus-visible\) img \{ opacity: \.45; \}/);
   expect(css).toMatch(/\.play-result-actions \.kd-button\[data-kind='main'\] \{[^}]*margin-inline: calc\(var\(--focus-width\) \+ var\(--focus-offset\)\)/);
 });
 

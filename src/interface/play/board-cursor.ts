@@ -4,6 +4,8 @@
 export type Point = { x: number; y: number };
 export type ScreenOf = (square: number) => Point;
 
+/** Frames with the same corners before the cursor stops following: the board is then at rest (0 frames). */
+export const STILL_FRAMES = 10;
 export const CURSOR_SQUARE = ".play-board-host[data-engine='papercraft'] + .play-grid .play-square:focus-visible";
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -31,7 +33,7 @@ export function paperProjection(): ScreenOf | undefined {
 
 /** Follows focus on the board squares and draws the cursor. Returns a function that removes it. */
 export function installBoardCursor(doc: Document, project: () => ScreenOf | undefined = paperProjection): () => void {
-  let shown: HTMLElement | null = null, frame = 0;
+  let shown: HTMLElement | null = null, frame = 0, still = 0;
   const layerOf = (board: Element) => {
     let layer = board.querySelector<SVGSVGElement>(':scope > svg.play-key-cursor');
     if (!layer) {
@@ -44,28 +46,36 @@ export function installBoardCursor(doc: Document, project: () => ScreenOf | unde
   };
   const view = doc.defaultView;
   const hide = () => { shown?.closest('.play-board')?.querySelector(':scope > svg.play-key-cursor')?.setAttribute('hidden', ''); shown = null; };
-  const draw = (cell: HTMLElement) => {
+  const draw = (cell: HTMLElement, followed = false) => {
     const board = cell.closest('.play-board'), screenOf = project(), square = Number(cell.dataset.square);
     if (!board || !screenOf || !Number.isInteger(square)) { hide(); return; }
     const box = board.getBoundingClientRect();
     const points = squareQuad(square, screenOf).map(p => `${(p.x - box.left).toFixed(1)},${(p.y - box.top).toFixed(1)}`).join(' ');
     const layer = layerOf(board);
-    if (layer.firstElementChild?.getAttribute('points') !== points) layer.querySelectorAll('polygon').forEach(polygon => polygon.setAttribute('points', points));
+    if (layer.firstElementChild?.getAttribute('points') !== points) { layer.querySelectorAll('polygon').forEach(polygon => polygon.setAttribute('points', points)); still = 0; }
+    else if (followed) still++;
     layer.removeAttribute('hidden'); shown = cell;
-    // The camera can move (the opening pop-up, a resize, a new fit): follow it each frame while the cursor shows.
-    if (!frame && view?.requestAnimationFrame) frame = view.requestAnimationFrame(follow);
+    // The camera can move (the opening pop-up, a resize, a new fit): follow it each frame while the corners change,
+    // and stop when they stay the same for STILL_FRAMES frames. A key press or a resize follows again.
+    if (!frame && still < STILL_FRAMES && view?.requestAnimationFrame) frame = view.requestAnimationFrame(follow);
   };
-  const follow = () => { frame = 0; if (shown?.isConnected && shown.matches(CURSOR_SQUARE)) draw(shown); else if (shown) hide(); };
+  const follow = () => { frame = 0; if (shown?.isConnected && shown.matches(CURSOR_SQUARE)) draw(shown, true); else if (shown) hide(); };
+  const wake = () => { still = 0; if (shown && !frame) follow(); };
   const onFocusIn = (event: Event) => {
     const target = event.target as Element | null;
+    still = 0;
     if (target && typeof target.matches === 'function' && target.matches(CURSOR_SQUARE)) draw(target as HTMLElement); else hide();
   };
   const onFocusOut = () => hide();
   doc.addEventListener('focusin', onFocusIn);
   doc.addEventListener('focusout', onFocusOut);
+  doc.addEventListener('keydown', wake);
+  view?.addEventListener?.('resize', wake);
   return () => {
     hide(); if (frame) view?.cancelAnimationFrame(frame); frame = 0;
     doc.removeEventListener('focusin', onFocusIn);
     doc.removeEventListener('focusout', onFocusOut);
+    doc.removeEventListener('keydown', wake);
+    view?.removeEventListener?.('resize', wake);
   };
 }
