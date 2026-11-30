@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SETTINGS as SYNCED } from '../account/sync';
-import { gameJSON, readSave, savedGame, SAVE_KEY, SETTINGS, storedSettings, writeSave, type Save } from './save';
+import { gameJSON, readSave, savedGame, SAVE_KEY, SETTINGS, storedSettings, writeSave, type Save, type SaveRead } from './save';
 import { settingsOf } from './settings';
 import { toFen } from '../rules/setup';
 import { RULES_2017 } from '../rules/rules';
@@ -166,6 +166,77 @@ describe('saved game candidates', () => {
     const reloaded = savedGame({ ...save, moves: [lan] });
     expect(toFen(reloaded.pos)).toBe(toFen(game.pos));
     expect(reloaded.pos.used).toEqual([1, 0]);
+  });
+});
+
+describe('the replay of the stored text (readSave)', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  const base = { back: 'RNBQKBNR', fen: '', white: 'human', black: 'ai', coords: true, resigned: null } as const;
+  const byFen = { ...base, back: '', fen: '3r3k/8/2p3p1/5p2/A3S3/8/8/K2L4 w - - 0 1' };
+  /** The rule of the result: one full replay of the text in a new game. */
+  const full = (raw: string): SaveRead => {
+    try { const s = JSON.parse(raw); return { save: s, unreadable: false, ...(savedGame(s).history.length < s.moves.length && { partial: true as const, raw }) }; }
+    catch { return { save: null, unreadable: true, raw }; }
+  };
+
+  it('does not replay the same text again, and replays only the moves that changed', () => {
+    const s = storage(), play = vi.spyOn(Game.prototype, 'play'), moves = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Nb8-c6'];
+    vi.stubGlobal('localStorage', s);
+    s.m.set(SAVE_KEY, JSON.stringify(byFen)); readSave(); // another start: no game of an earlier test continues
+    s.m.set(SAVE_KEY, JSON.stringify({ ...base, moves })); play.mockClear(); readSave();
+    expect(play).toHaveBeenCalledTimes(4); // a new start: the full replay
+    play.mockClear(); readSave(); readSave();
+    expect(play).not.toHaveBeenCalled(); // the same text
+    const count = (save: object) => { s.m.set(SAVE_KEY, JSON.stringify(save)); play.mockClear(); const read = readSave(); return [read.partial ?? false, play.mock.calls.length]; };
+    expect(count({ ...base, moves: [...moves, 'Bf1-c4'], staged: 1 })).toEqual([false, 1]); // a staged step
+    expect(count({ ...base, moves: [...moves, 'Bf1-c4'] })).toEqual([false, 0]); // End turn: the same moves
+    expect(count({ ...base, moves: [...moves, 'Bf1-c4', 'Ng8-f6'], gameAt: 5 })).toEqual([false, 1]); // the reply
+    expect(count({ ...base, moves })).toEqual([false, 0]); // Undo
+    expect(count({ ...base, moves: [...moves.slice(0, 3), 'd7-d6', 'd2-d4'] })).toEqual([false, 2]); // another line from move 4
+    expect(count({ ...base, moves: [...moves, 'Qd1-d8', 'a7-a6'] })).toEqual([true, 1]); // a move that is not legal: the valid part stays
+    expect(count({ ...base, moves, rules: { classicChess: true } })).toEqual([false, 4]); // other rules: a new start
+  });
+
+  it('gives the result of a full replay for each text, in each order of texts', () => {
+    const s = storage();
+    vi.stubGlobal('localStorage', s);
+    let seed = 20261129;
+    const draw = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    const starts: object[] = [base, { ...base, rules: RULES_2017 }, byFen, { ...base, rules: { classicChess: true } },
+      { ...base, rules: { ...new Game('RNBQKBNR', { kings: [{ king: 'Flame', power: 'Strike' }, { king: 'Frost', power: 'Freeze' }] }).rules } }];
+    const repeat = ['Ng1-f3', 'Ng8-f6', 'Nf3-g1', 'Nf6-g8', 'Ng1-f3', 'Ng8-f6', 'Nf3-g1', 'Nf6-g8'];
+    const check = (raw: string) => { s.m.set(SAVE_KEY, raw); expect(readSave()).toEqual(full(raw)); };
+    // A draw by repetition, one move after it, and the way back through the same texts.
+    const draws = { ...base, rules: { classicChess: true } };
+    for (const n of [8, 9, 7, 8, 6, 9, 0, 8]) check(JSON.stringify({ ...draws, moves: [...repeat, 'e2-e4'].slice(0, n) }));
+    for (let round = 0; round < 12; round++) {
+      const start = starts[draw(starts.length)], game = savedGame({ ...start, moves: [] }), moves: string[] = [];
+      for (let step = 0; step < 40; step++) {
+        const act = draw(10);
+        if (act < 6 && game.status === 'playing') { const m = game.legal[draw(game.legal.length)]; moves.push(game.context.toLan(game.pos, m)); game.play(m); }
+        else if (act < 8 && moves.length) { game.undo(); moves.pop(); }
+        const save = { ...start, moves: [...moves] }, kind = draw(12);
+        check(JSON.stringify(kind === 0 ? { ...save, moves: [...moves, 'Qd1-d8', 'a7-a6'] } // a move that is not legal
+          : kind === 1 && moves.length > 2 ? { ...save, moves: [...moves.slice(0, 2), 'zz', ...moves.slice(2)] }
+          : kind === 2 ? { ...save, moves: 'e2-e4' } // unreadable
+          : kind === 3 ? { ...save, back: 'bad' }
+          : kind === 4 ? { ...save, staged: 1, gameAt: step } : save));
+        if (kind === 5) check('{');
+        if (kind === 6) check(JSON.stringify(starts[draw(starts.length)]).replace('}', ',"moves":["e2-e4"]}')); // another game in the key
+      }
+    }
+  });
+
+  it('keeps no half-played game after a fault in a replay', () => {
+    const s = storage(), moves = ['d2-d4', 'd7-d5'];
+    vi.stubGlobal('localStorage', s);
+    const read = (m: string[]) => { const raw = JSON.stringify({ ...base, moves: m }); s.m.set(SAVE_KEY, raw); return [readSave(), full(raw)]; };
+    let [got, want] = read(moves); expect(got).toEqual(want);
+    vi.spyOn(Game.prototype, 'playLan').mockImplementationOnce(() => { throw new Error('fault'); });
+    const raw = JSON.stringify({ ...base, moves: [...moves, 'c2-c4'] }); s.m.set(SAVE_KEY, raw);
+    expect(readSave()).toEqual({ save: null, unreadable: true, raw });
+    expect(readSave()).toEqual(full(raw)); // the next read replays in full
+    [got, want] = read(moves); expect(got).toEqual(want);
   });
 });
 

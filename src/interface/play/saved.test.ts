@@ -6,7 +6,7 @@ import { GameRules } from '../../game-rules';
 import { gameJSON, savedGame, writeSave, SAVE_KEY, type Save } from '../../screen/save';
 import { stagedPlies } from '../../turn';
 import { parseSq, type Rules } from '../../rules/engine';
-import { POWERS_BALANCED, RULES_2017 } from '../../rules/rules';
+import { POWERS_BALANCED, RULES_2017, type CardName } from '../../rules/rules';
 import { toFen } from '../../rules/setup';
 import { DraftTurn } from './turn';
 import { DEAL_CARDS } from '../../match/setup';
@@ -124,6 +124,17 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     expect(two.resume!.draft.steps[0].move.power).toBe('curse'); expect(two.resume!.draft.position.used?.[0]).toBe(1);
     expect(gameType(two.resume!.game.rules)).toBe('both');
   });
+  it('owner decision 2026-11-29: a save with cards outside the default deal pool still resumes and plays', () => {
+    const kings: Rules['kings'] = [{ king: 'Spirit', power: 'Mercy' }, { king: 'Shadow', power: 'DeathTouch' }];
+    for (const hand of [['Rally', 'Curse', 'March', 'IceWall'], ['Haste', 'Leap', 'MirrorB', 'EarthQuake'], ['FireStarter', 'MorphP', 'Freeze', 'Burn']] as CardName[][]) {
+      store.set(SAVE_KEY, JSON.stringify(handedOver(powers(kings, [hand, hand]))));
+      const { kind, resume } = readStored();
+      expect(kind).toBe('resume');
+      expect(resume!.game.rules.hands).toEqual([hand, hand]);
+      const move = resume!.game.legal.find(m => !m.pass)!;
+      resume!.game.play(move); expect(resume!.game.history).toHaveLength(2);
+    }
+  });
   it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
@@ -157,6 +168,20 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     expect(readStored().kind).toBe('none');
     started(); expect(readStored().kind).toBe('empty');
   });
+});
+
+it('a game write replays the moves that changed, not the whole game', () => {
+  const { w, draft } = started(), play = vi.spyOn(Game.prototype, 'play'), per: number[] = [];
+  for (let ply = 0; ply < 24; ply++) {
+    draft.stage(draft.legal[0]);
+    play.mockClear(); expect(w.game(snapshot(draft), prefs, true)).toBe(true); per.push(play.mock.calls.length); // the staged step
+    draft.commit();
+    play.mockClear(); expect(w.game(snapshot(draft), prefs)).toBe(true); per.push(play.mock.calls.length); // the handed-over step
+  }
+  play.mockRestore();
+  expect(Math.max(...per)).toBeLessThanOrEqual(1); // base: up to 24 replayed moves for each write
+  expect(readStored().kind).toBe('resume');
+  expect(readStored().resume!.game.history.map(h => h.lan)).toEqual(draft.game.history.map(h => h.lan));
 });
 
 describe('decision 6: a finished game', () => {

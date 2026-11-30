@@ -14,22 +14,22 @@ import { markHintSeen, readHints, resetHints } from './hints';
 const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
   [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
-  [K]: /safe.*Only a king.*Guard/, [A]: /two squares.*over pieces/,
-  [S]: /each later chain step must capture/, [G]: /without capture.*only a king/, [M]: /king safe/,
-  [O]: /never push a king or off the board/, [L]: /over own pieces.*non-pawn capture removes both/,
+  [K]: /safe.*Only a king.*Guard/, [A]: /without moving.*2 straight.*2 diagonally ahead/,
+  [S]: /capture next to it and keep capturing/, [G]: /never capture.*Only a king/, [M]: /swap places with your piece next to it/,
+  [O]: /Push a neighbour one square away.*not a king/, [L]: /over own pieces.*non-pawn captures remove both/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
-  Strike: /no pawn, king or capture/, Haste: /neither move captures/, Flight: /empty square in your half.*no king/,
-  Sacrifice: /no pawn, Guard or king/, March: /any rank.*path stays clear/, Leap: /own pawns, not other pieces/,
-  HolyLight: /beside the king, not on its diagonals/, Mercy: /shelter.*except by pawns/,
-  DeathTouch: /two ahead or back.*never move/, Darkness: /capture only straight ahead/,
-  Salvation: /back rank.*no pawn, Guard or king/, MirrorB: /that card stays/,
-  Firewall: /next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
-  Burn: /d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
-  Control: /different adjacent own type.*no pawn or king/, Rally: /different pieces.*neither move captures/,
-  MorphP: /Knight or Bishop.*stays/, Mimic: /not capture.*no pawn or king/, Vault: /exactly one piece/,
-  Curse: /empty square.*no king or last-rank pawn/, SkyLift: /different own types.*no pawn or king/,
+  Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
+  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
+  HolyLight: /next to (your|the bot’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
+  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /capture only straight ahead/,
+  Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
+  Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
+  Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
+  Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
+  MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
+  Curse: /empty square.*no king or last-rank pawn/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
 };
 const subjects: LearnSubject[] = [
   ...Object.keys(pieces).map(type => ({ kind: 'piece' as const, type: +type as PieceType })),
@@ -79,7 +79,7 @@ it('V5: a refused Pawn tap also uses the active Darkness capture rule', () => {
 });
 
 it.each(Object.values(KINGS).flat())('the bot preview keeps the limit of %s', power => {
-  expect(opponentLines[power]).toMatch(power === 'Flight' ? /empty square in its half.*no king/ : resourceLimit[power]);
+  expect(opponentLines[power]).toMatch(resourceLimit[power]);
   expect(opponentLines[power]).not.toMatch(/\b(your|you)\b/i);
 });
 it.each([0, 1] as const)('King help and its legal example use the power on side %s', side => {

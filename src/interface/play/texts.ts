@@ -29,28 +29,28 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [R]: piece(R, 'Rook', 'Move on a clear rank or file; pieces block the path.'),
   [Q]: piece(Q, 'Queen', 'Move on a clear rank, file or diagonal; pieces block it.'),
   [K]: piece(K, 'King', 'Move one safe square. Only a king can capture a Guard.'),
-  [A]: piece(A, 'Archer', 'Shoot two squares straight or diagonally ahead, over pieces.'),
-  [S]: piece(S, 'Beast', 'Step one square; each later chain step must capture.'),
-  [G]: piece(G, 'Guard', 'Step without capture; only a king can capture it.'),
-  [M]: piece(M, 'Maester', 'Step or swap with an adjacent own piece; keep the king safe.'),
-  [O]: piece(O, 'Ogre', 'Push and follow; never push a king or off the board.'),
-  [L]: piece(L, 'Paladin', 'Queen paths over own pieces; non-pawn capture removes both.'),
+  [A]: piece(A, 'Archer', 'Capture without moving: 2 straight, or 2 diagonally ahead.'),
+  [S]: piece(S, 'Beast', 'Step one square, or capture next to it and keep capturing.'),
+  [G]: piece(G, 'Guard', 'Step one square; never capture. Only a king can capture it.'),
+  [M]: piece(M, 'Maester', 'Step one square, or swap places with your piece next to it.'),
+  [O]: piece(O, 'Ogre', 'Push a neighbour one square away, then step in; not a king.'),
+  [L]: piece(L, 'Paladin', 'Queen moves over own pieces; non-pawn captures remove both.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
   Freeze: 'Stop an enemy except the king. It still attacks.', IceWall: 'Protect a piece, not the king; a push still works.',
-  Strike: 'Move like a queen; no pawn, king or capture.', Haste: 'Move one piece up to twice; neither move captures.',
-  Flight: 'Move to an empty square in your half; no king.', Sacrifice: 'Replace a pawn with a lost piece; no pawn, Guard or king.',
-  March: 'Move a pawn two squares from any rank; the path stays clear.', Leap: 'Rook, Bishop or Queen: jump own pawns, not other pieces.',
-  HolyLight: 'Protect pieces beside the king, not on its diagonals.', Mercy: 'The king jumps; its shelter stops captures except by pawns.',
-  DeathTouch: 'King: capture beside it or two ahead or back; never move.', Darkness: 'Pawns step diagonally too; capture only straight ahead.',
-  Salvation: 'Your back rank: return a lost piece; no pawn, Guard or king.', MirrorB: 'Copy another card in your hand; that card stays.',
-  Firewall: 'Protect all pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
-  Burn: 'Capture on d4, e4, d5 or e5; no pawn or king can act.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
-  Control: 'Move like a different adjacent own type; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
-  MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Use another own type to move, not capture; no pawn or king.',
-  Vault: 'Jump exactly one piece with a Rook, Bishop or Queen.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
-  SkyLift: 'Swap two different own types; no pawn or king.',
+  Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
+  Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
+  March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
+  HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
+  DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Pawns also step diagonally, but capture only straight ahead.',
+  Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
+  Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
+  Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
+  Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
+  MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
+  Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
+  SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
 } satisfies Record<PowerName | ReleasedCardId, string>;
 export const cardLine = (card: CardName): string => card === 'March'
   ? 'A pawn off its start rank can move two empty squares ahead.' : powerLines[card] ?? '';
@@ -243,11 +243,11 @@ export function freeLine(action: string, canFinish: boolean, canMove: boolean): 
 /** The computer's power, in the third person. The copy table's lines speak to the owner. */
 export const opponentLines: Partial<Record<PowerName, string>> = {
   Freeze: 'The bot can stop an enemy, not the king; it stays able to attack.', IceWall: 'The bot can protect a piece, not the king; a push still works.',
-  Strike: 'The bot can move a piece like a queen; no pawn, king or capture.', Haste: 'The bot can move one piece up to twice; neither move captures.',
-  Flight: 'The bot can move to an empty square in its half; no king.', Sacrifice: 'The bot can replace a pawn with a lost piece; no pawn, Guard or king.',
-  March: 'The bot’s pawns can move two squares from any rank; the path stays clear.', Leap: 'The bot’s Rook, Bishop or Queen can jump own pawns, not other pieces.',
-  HolyLight: 'The bot protects pieces beside the king, not on its diagonals.', Mercy: 'The bot’s king jumps; its shelter stops captures except by pawns. The king captures only an adjacent pawn or Guard.',
-  DeathTouch: 'The bot’s king can capture beside it or two ahead or back; these captures never move the king.', Darkness: 'The bot’s pawns step diagonally too, but capture only straight ahead.',
+  Strike: 'The bot can move any piece but a pawn or king like a queen; no capture.', Haste: 'The bot can move one piece up to twice; neither move captures.',
+  Flight: 'The bot can move any piece but the king to an empty square in its half.', Sacrifice: 'The bot can turn one of its pawns into a piece it lost (not a Guard).',
+  March: 'The bot’s pawns can move 2 squares from any rank; both must be empty.', Leap: 'The bot’s Rook, Bishop and Queen can jump over its own pawns.',
+  HolyLight: 'Pieces next to the bot’s king (not diagonal) cannot be captured.', Mercy: 'The bot’s king moves 1–2 squares; only pawns capture its neighbours. The king captures only a pawn or Guard next to it.',
+  DeathTouch: 'The bot’s king captures without moving: 1 away, or 2 ahead or back.', Darkness: 'The bot’s pawns also step diagonally, but capture only straight ahead.',
 } satisfies Record<PowerName, string>;
 /** A short label for one choice of several actions at one square. */
 export function choiceLabel(before: Position, move: Move, card = false): string {

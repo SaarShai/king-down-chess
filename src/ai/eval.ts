@@ -9,7 +9,7 @@
 import { A, B, C, Color, G, K, L, M, N, O, P, PieceType, Position, Q, R, RULES, S, T, V, WHITE, canCapture, colorOf, typeOf } from '../rules/engine';
 import { worthOf } from '../workshop/judge';
 import type { DesignSpec } from '../rules/design';
-import { NetKind, RESIDUAL_MAX, loadNet, loadedNetB64, netHasOgre, netKind, netLoaded, nnueEval } from './nnue/net';
+import { NetKind, RESIDUAL_MAX, loadNet, loadedNetB64, netHasOgre, netKind, netLoaded, nnueEval, nnueEvalAcc } from './nnue/net';
 
 /*
  * Material values (centipawns). **Every number in this file is fitted, not reasoned** — and every
@@ -603,6 +603,16 @@ export const evalBoard = (board: Uint8Array, turn: Color, pw = -1, pb = -1): num
   if (EVALUATOR === 'nnue') return nnueEval(board, turn, pw, pb);
   const linear = evaluateBoard(board, turn);
   const r = nnueEval(board, turn, pw, pb);
+  return linear + (r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r);
+};
+
+/** `evalBoard` with the net's accumulators kept by the caller (`nnueEvalAcc`); the same number. */
+export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array): number => {
+  const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
+  if (!net) return evaluateBoard(board, turn);
+  if (EVALUATOR === 'nnue') return nnueEvalAcc(acc, turn, pw, pb);
+  const linear = evaluateBoard(board, turn);
+  const r = nnueEvalAcc(acc, turn, pw, pb);
   return linear + (r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r);
 };
 

@@ -107,9 +107,11 @@ async function send(client: PeopleController, moves: readonly (readonly [string,
 }
 
 const opening = [['c1', 'd3'], ['c8', 'd6']] as const;
+const pawnSwaps = 'k7/3m4/3p4/8/8/3P4/3M4/K7 w - - 0 1';
 const turns: { name: string; setup?: MatchSetup; moves: [string, string][]; plays: string[]; casts?: string[]; prefix?: readonly (readonly [string, string])[]; arm?: string }[] = [
-  { name: 'Light pawn swap', moves: [['d1', 'd2']], plays: ['d1 d2 swap'], prefix: opening },
-  { name: 'Dark pawn swap', moves: [['d8', 'd7']], plays: ['d8 d7 swap'], prefix: [...opening, ['d1', 'd2'], ['d6', 'c8'], ['d3', 'c1']] },
+  // A swap never puts a pawn on rank 1 or 8, so these Maesters stand on rank 2 and rank 7.
+  { name: 'Light pawn swap', moves: [['d2', 'd3']], plays: ['d2 d3 swap'], setup: { fen: pawnSwaps } },
+  { name: 'Dark pawn swap', moves: [['d7', 'd6']], plays: ['d7 d6 swap'], prefix: [['a1', 'b1']], setup: { fen: pawnSwaps } },
   { name: 'Maester and queen swap', moves: [['d1', 'e1']], plays: ['d1 e1 swap'], prefix: opening },
   { name: 'normal move', moves: [['a2', 'a3']], plays: ['a2 a3'], prefix: opening },
   { name: 'Haste turn', moves: [['b1', 'c3'], ['c3', 'd5']], plays: ['b1 c3 haste', 'c3 d5'], casts: ['shift b1 c3'], arm: 'haste',

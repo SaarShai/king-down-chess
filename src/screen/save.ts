@@ -52,9 +52,31 @@ export function readSave(): SaveRead {
   if (raw === null) return { save: null, unreadable: false };
   try {
     const s = JSON.parse(raw);
-    const game = savedGame(s);
-    return { save: s, unreadable: false, ...(game.history.length < s.moves.length && { partial: true as const, raw }) };
+    return { save: s, unreadable: false, ...(replayCount(raw, s) < s.moves.length && { partial: true as const, raw }) };
   } catch { return { save: null, unreadable: true, raw }; }
+}
+
+/** The replay of the last stored text that `readSave` read. `start` is its back rank, FEN and rules. No caller gets this game, so no caller can change it. */
+let replayed: { raw: string; start: string; game: Game } | undefined;
+/**
+ * The number of stored moves that replay. The same text gives the same number with no second replay. A text
+ * with the same start and other last moves (a step, an Undo, a reply) continues from the moves in common, so
+ * a write costs the moves that changed, not the whole game. The result is that of `savedGame`, faults included.
+ */
+function replayCount(raw: string, value: unknown): number {
+  if (replayed?.raw === raw) return replayed.game.history.length;
+  const s = checkedSave(value), start = JSON.stringify([s.back, s.fen, s.rules]), prior = replayed;
+  replayed = undefined; // a fault below leaves no half-played game behind
+  let game: Game;
+  if (prior?.start === start) {
+    game = prior.game;
+    let same = 0;
+    while (same < game.history.length && game.history[same].lan === s.moves[same]) same++;
+    while (game.history.length > same) game.undo();
+    game.playLan(s.moves.slice(same));
+  } else game = savedGame(s);
+  replayed = { raw, start, game };
+  return game.history.length;
 }
 
 /**
@@ -69,12 +91,18 @@ export function storedSettings(): Partial<Pick<Save, (typeof SETTINGS)[number]>>
   } catch { return null; }
 }
 
-/** Build the legal part in a separate game. Its history length is the replay count. */
-export function savedGame(value: unknown): Game {
+/** The fields that a replay reads have the types of a save; if not, the data is unreadable. */
+function checkedSave(value: unknown): Save {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Unreadable saved game');
   const s = value as Save;
   if (!Array.isArray(s.moves) || s.moves.some(move => typeof move !== 'string') || typeof s.back !== 'string' || typeof s.fen !== 'string') throw new Error('Unreadable saved game');
   if (s.rules !== undefined && (!s.rules || typeof s.rules !== 'object' || Array.isArray(s.rules))) throw new Error('Unreadable saved rules');
+  return s;
+}
+
+/** Build the legal part in a separate game. Its history length is the replay count. */
+export function savedGame(value: unknown): Game {
+  const s = checkedSave(value);
   const game = new Game(s.back || undefined, s.rules);
   if (!s.back) game.load(game.context.fromFen(s.fen));
   game.playLan(s.moves);

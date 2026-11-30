@@ -37,7 +37,7 @@ const issuerOrigin = 'https://web-proof.supabase.co';
 assert(process.argv.length === (mechanics || recovery || desktop || discovery || stagingLogin || signinSpeed ? 3 : 2), 'Use web-game-check.mjs [mechanics|recovery|desktop|discovery|staging-login|signin-speed]');
 if (recovery) assert(process.env.KINGDOWN_WEB_RECOVERY_OUTPUT, 'Recovery consumers require an exact external KINGDOWN_WEB_RECOVERY_OUTPUT');
 const { fromFen } = await import('../src/rules/setup.ts');
-const { M, N, P, parseSq, typeOf } = await import('../src/rules/engine.ts');
+const { A, M, N, P, parseSq, typeOf } = await import('../src/rules/engine.ts');
 const connectionString = process.env.PLUGIN_TEST_DATABASE_URL;
 testDatabase(connectionString);
 // Another branch can change the shared test schema before this check gets its slot.
@@ -478,9 +478,9 @@ try {
   assert.equal(typeOf(fromFen(combinedView.fen).board[parseSq('e5')]), P);
   assert.equal(fromFen(combinedView.fen).used?.[0] ?? 0, 0, 'Always-on March spends no card');
   await combinedMove(1, 'h6-h5', 'web');
-  combinedView = await combinedMove(0, 'Ma1<>a2', 'web');
-  assert.equal(typeOf(fromFen(combinedView.fen).board[parseSq('a2')]), M);
-  assert.equal(typeOf(fromFen(combinedView.fen).board[parseSq('a1')]), P);
+  combinedView = await combinedMove(0, 'Ma1<>b1', 'web');
+  assert.equal(typeOf(fromFen(combinedView.fen).board[parseSq('b1')]), M);
+  assert.equal(typeOf(fromFen(combinedView.fen).board[parseSq('a1')]), A);
   await combinedMove(1, 'g7-g6', 'chatgpt');
   // The emitted website opens the same full URL, then its card sheet and End turn send MorphP.
   await page.goto(origin + '/g/' + combinedId);
@@ -502,7 +502,7 @@ try {
   assert.equal(finalCombined.revision, combinedView.revision + 1);
   assert.equal(typeOf(finalPosition.board[parseSq('b2')]), N);
   assert.equal(finalPosition.used[0], 1 << morphIndex, 'Only the played MorphP card is spent');
-  const actions = ['e2-e3', 'h7-h6', 'e3-e5', 'h6-h5', 'Ma1<>a2', 'g7-g6', morph];
+  const actions = ['e2-e3', 'h7-h6', 'e3-e5', 'h6-h5', 'Ma1<>b1', 'g7-g6', morph];
   assert.deepEqual(finalCombined.history.actions, actions);
   assert.deepEqual(finalCombined.last_commands.filter(command => command.action.type === 'turn').map(command => command.action.actions), actions.map(lan => [lan]));
   combinedTurns.push({ seat: 0, lan: morph, surface: 'web', revision: finalCombined.revision });

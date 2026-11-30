@@ -12,7 +12,7 @@ import { mulberry32 } from '../../sim/rng';
 import { Net, REC, REC_P, TrainOpts, VAL_BIT, features, forward, quantise, trainNet } from '../../sim/gen';
 import { MATE, resetSearchState, search } from '../search';
 import { evalBoard, evaluateBoard, setEvaluator } from '../eval';
-import { BOARD_INPUTS, HIDDEN, INPUTS, NET_POWERS, N_WEIGHTS, N_WEIGHTS_BOARD, RESIDUAL_MAX, SCALE, loadNet, netHasOgre, nnueEval, packNet } from './net';
+import { BOARD_INPUTS, HIDDEN, INPUTS, NET_POWERS, N_WEIGHTS, N_WEIGHTS_BOARD, RESIDUAL_MAX, SCALE, loadNet, netHasOgre, nnueEval, nnueEvalAcc, nnueRefresh, nnueToggle, packNet } from './net';
 import { leafPowers } from '../search';
 import { POWERS_BALANCED, setRules } from '../../rules/rules';
 import { NET_B64 } from './weights';
@@ -98,6 +98,35 @@ describe('the nnue net', () => {
       expect([i, nnueEval(flipped, (turn ^ 1) as Color)]).toEqual([i, a]);
       expect([i, nnueEval(board, turn)]).toEqual([i, a]); // same board, same answer, every time
     }
+  });
+
+  it('gives the same answer from kept accumulators as from a full refresh, after many adds and removes', () => {
+    // The search keeps the accumulators through its make and undo (`nnueToggle`); a lab piece adds nothing.
+    const random = packNet(Int16Array.from({ length: N_WEIGHTS }, (_, i) => ((i * 2654435761) % 65535) - 32767));
+    for (const b64 of [random, NET_B64].filter(Boolean)) {
+      loadNet(b64);
+      const rng = mulberry32(7);
+      const acc = new Int32Array(2 * HIDDEN);
+      for (let g = 0; g < 20; g++) {
+        const { board } = randomBoard(rng, TYPES_O);
+        nnueRefresh(board, acc);
+        for (let i = 0; i < 200; i++) {
+          const s = Math.floor(rng() * 64), old = board[s];
+          const v = rng() < 0.4 ? 0 : piece(TYPES_O[Math.floor(rng() * TYPES_O.length)], rng() < 0.5 ? WHITE : 1);
+          if (old) nnueToggle(acc, old, s, -1);
+          if (v) nnueToggle(acc, v, s, 1);
+          board[s] = v;
+          if (i % 10) continue;
+          const turn = (rng() < 0.5 ? 0 : 1) as Color, pw = Math.floor(rng() * (NET_POWERS.length + 1)) - 1, pb = Math.floor(rng() * (NET_POWERS.length + 1)) - 1;
+          expect([g, i, nnueEvalAcc(acc, turn, pw, pb)]).toEqual([g, i, nnueEval(board, turn, pw, pb)]);
+        }
+        // A type the net cannot see changes nothing.
+        const before = Int32Array.from(acc);
+        nnueToggle(acc, piece(13 as PieceType, WHITE), 0, 1);
+        expect(acc).toEqual(before);
+      }
+    }
+    if (NET_B64) loadNet(NET_B64);
   });
 
   it('round-trips the weight blob', () => {

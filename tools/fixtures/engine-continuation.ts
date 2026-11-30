@@ -1,13 +1,14 @@
 import type { MatchSetup } from '../../src/match/index';
 import type { Status } from '../../src/rules/engine';
 
-// These rows describe archive features. They do not grant browser support.
+// These rows describe archive features. They do not grant browser support. `markCounts`: a free
+// action still counts for the 50-move rule (each engine before that rule changed).
 export const ARCHIVE_CAPABILITIES = [
-  { hex: '2675a7e6e32d635615350089a490902f4842ae26a7866d7123c6d95b49c60c5b', classic: false, cards: false },
-  { hex: 'a6f9ebec5f0f2d5ff0a7b24e726e196fd27821a5133176bcfda26b70de9b75cd', classic: false, cards: false },
-  { hex: 'a5750f9695e8f3cc341a69fb02bd709eed142ce7a36b2c69eaedd612fe1f5d16', classic: true, cards: true },
-  { hex: 'bab22e94d4df81591374763a7f3abe703c30534f80ce771ee3fe7e095dcec7da', classic: true, cards: true },
-  { hex: 'e668782a46ed3661312f39a8d246c19722686054317a4c9a35da31d726dabcb6', classic: true, cards: true },
+  { hex: '2675a7e6e32d635615350089a490902f4842ae26a7866d7123c6d95b49c60c5b', classic: false, cards: false, markCounts: true },
+  { hex: 'a6f9ebec5f0f2d5ff0a7b24e726e196fd27821a5133176bcfda26b70de9b75cd', classic: false, cards: false, markCounts: true },
+  { hex: 'a5750f9695e8f3cc341a69fb02bd709eed142ce7a36b2c69eaedd612fe1f5d16', classic: true, cards: true, markCounts: true },
+  { hex: 'bab22e94d4df81591374763a7f3abe703c30534f80ce771ee3fe7e095dcec7da', classic: true, cards: true, markCounts: true },
+  { hex: 'e668782a46ed3661312f39a8d246c19722686054317a4c9a35da31d726dabcb6', classic: true, cards: true, markCounts: true },
 ] as const;
 
 export interface ContinuationCase {

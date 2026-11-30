@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, Game, resigningSide } from './game';
-import { legalMoves, parseSq, setRules, RULES_2017, type Rules } from './rules/engine';
+import { GameRules } from './game-rules';
+import { findKing, legalMoves, parseSq, setRules, status, RULES_2017, type Rules } from './rules/engine';
 import { CLASSIC_CHESS, fromFen, toFen, toLan } from './rules/setup';
 
 /** Play the first legal move whose LAN matches, so the tests read like a score sheet. */
@@ -80,6 +81,36 @@ describe('Game history and undo', () => {
     g.newGame(CLASSIC_CHESS);
     expect(g.status).toBe('playing');
     expect(g.history).toHaveLength(0);
+  });
+});
+
+describe('one legal list for each position', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('status reads the list that `legal` keeps: after a new game, a move, an Undo and a load', () => {
+    const list = vi.spyOn(GameRules.prototype, 'legalMoves'), g = new Game(CLASSIC_CHESS);
+    const once = (act: () => void) => {
+      list.mockClear(); act();
+      expect(list).toHaveBeenCalledTimes(1); // the status asked for it
+      const kept = g.legal;
+      expect(g.legal).toBe(kept);
+      expect(list).toHaveBeenCalledTimes(1); // and no caller builds it again
+      expect(kept).toEqual(g.context.legalMoves(g.pos));
+    };
+    once(() => g.newGame(CLASSIC_CHESS));
+    const move = g.legal.find(m => toLan(g.pos, m) === 'e2-e4')!;
+    once(() => g.play(move));
+    once(() => g.undo());
+    once(() => g.load(g.context.fromFen('k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 1')));
+  });
+
+  it('gives the status of the rules for a list from the caller, and asks for the list only when it is necessary', () => {
+    setRules();
+    for (const fen of ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', '6rk/5Npp/8/8/8/8/8/4K3 b - - 0 1', 'k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 1', '8/8/8/8/8/8/8/K7 b - - 0 1']) {
+      const pos = fromFen(fen);
+      let asked = 0;
+      expect(status(pos, () => { asked++; return legalMoves(pos); }), fen).toBe(status(pos));
+      expect(asked, fen).toBe(findKing(pos.board, pos.turn) < 0 ? 0 : 1); // no king: checkmate with no list
+    }
   });
 });
 
