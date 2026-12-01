@@ -73,9 +73,16 @@ See the [forms list](../../FORMS.md).
 
 ### Review
 
-The pre-rebase audit called for engine verification, a full mate proof, history restoration, a slow-tap check, the Daily prompt repair and fresh renders. The checks below record the local pass. The independent repair check, PR CI and owner visual sign-off are open. This is a Class C change. A two-account staging pass is due before release.
+This is a Class C change (storage and browser history).
 
-The independent review of `efa1405559564c6f04015d197ccace443531c01d` found three blockers in save and browser history. The repair keeps unsaved moves on the local board, replaces the history entry on direct Learn links and on Leave, and replaces an unusable game entry with Home. The batch adds a quiet mate-in-two test and updates the Daily Forward note. Findings 4 and 5 remain open.
+1. **Initial independent review** of `efa1405559564c6f04015d197ccace443531c01d` (read-only reviewer that did not build the branch): found three blockers in save and browser history (`B1` local save guard on Learn menu entry, `B2` direct `?learn=2..20` history replacement, `B3` Leave entry replacement), plus `M5` (Learn menu Pieces and Vibration preference writes), `M6` (quiet mate-in-two proof fixture), `L7` (Daily Forward note), and PR metadata sync.
+2. **Repair batch** `b13392b4259165a2f2bc1ff955ecb427af32cd8b`: fixed `B1`, `B2`, `B3`, unusable `#game` entry replacement, `M6`, and `L7`.
+3. **Independent repair re-check** of `efa140555956..b13392b42591` (read-only): verified `B1`, `B2`, `M6`, `L7`, and unusable `#game` replacement pass. Found one new blocker (`B4`): the single route-replacement line added in `endGauntletAtHome` for `B3` can leave the puzzle board active at Home if Leave is pressed while a menu Back transition is still pending. The reviewer's two-revision timing probe confirmed that the prior `endGauntletAtHome` draws Home and closes the board cleanly in both Learn and Daily.
+4. **Rule 2 exit (`docs/CHANGES.md`)**: backed out only the faulty single line in `endGauntletAtHome` (eliminating `B4`), keeping `B1`, `B2`, unusable `#game` replacement, `M6`, and `L7`.
+5. **Known open follow-ups** (non-blocking for this PR, tracked for a dedicated Class C follow-up):
+   - **`B3` / `Menu → Home` history entry**: pressing Leave (or `Menu → Home`) still leaves the prior `#game` entry in history; pressing Back afterward opens a saved local match when one exists (with no local match, the kept unusable-entry repair replaces `#game` with `#play`). Fixing Leave and `Menu → Home` cleanly requires settling pending menu transitions (`shell.settled`) before dropping link params and replacing the entry.
+   - **`M5`**: Learn's game menu still lets Pieces and Vibration write device preferences.
+   - **Pre-release gates**: PR CI, two-account staging pass (Class C), physical phone touch/audio/share check, and owner visual sign-off remain open.
 
 ### Rebase verification
 

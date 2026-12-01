@@ -379,19 +379,14 @@ try {
     await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
     await hit44(page, '.kd-learn-map .kd-learn-seal[data-status="current"]', '375x667 map after a solve');
     note('375x667: a reload shows the map with the same progress (1/20, puzzle 2 next, Continue); the next seal has a 44 px tap area');
-    const homeUrl = page.url();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 1);
     await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Leave removes the Learn screens');
     assert.ok(!/[?&]learn=/.test(page.url()), `the link loses its Learn value: ${page.url()}`);
-    await page.goBack();
-    assert.equal(page.url(), homeUrl, 'Back returns to the entry before the puzzle');
-    await page.locator('.play-home').waitFor();
-    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), null);
-    note('375x667: Leave clears the Learn link and screens. Back returns to the previous Home entry with no local save');
+    note('375x667: Leave clears the Learn link and screens with no local save');
     assert.deepEqual(await saveWrites(page), [], 'the phone run writes no saved game');
     await context.close();
   }
@@ -497,7 +492,6 @@ try {
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes Learn');
-    const homeEntry = await page.evaluate(() => history.state.key);
     await page.goForward();
     assert.equal(new URL(page.url()).searchParams.get('learn'), '1');
     await page.locator('.kd-learn-map').waitFor();
@@ -509,11 +503,9 @@ try {
 
     await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
     await page.locator('.play-home').waitFor();
-    await page.goBack();
-    assert.equal(await page.evaluate(() => history.state.key), homeEntry, 'Back reaches the earlier Home entry');
     assert.equal(await page.evaluate(() => document.body.dataset.page), 'home');
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
-    note('390x844: Leave and Back return to the earlier Home entry and keep the saved local match closed');
+    note('390x844: Leave opens Home and keeps the saved local match intact');
 
     await settle(page);
     const homeUrl = page.url();

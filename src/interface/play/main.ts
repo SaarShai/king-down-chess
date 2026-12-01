@@ -2564,7 +2564,6 @@ let reload = location.hash === '#game' && !puzzleLink() && !learnLink() && (perf
 
 function endGauntletAtHome() {
   leaveGauntlet();
-  if (shell.route.place !== 'play') shell.go({ place: 'play' }, false, true);
   home();
 }
 
