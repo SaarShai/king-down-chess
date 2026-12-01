@@ -1,0 +1,417 @@
+/** guest-link (docs/specs/guest-friend-links): a friend opens an open invite link, plays with no account, then keeps the
+ * seat with an account. Real emitted website and compiled server on the disposable test database. A loopback account
+ * server answers the provider sign-in (a controlled WebKit page cannot use Playwright routes as its auth server).
+ * No provider, production or other external request. Runs at 390x844 and 1280x800 on the browser in PLAYABLE_BROWSER. */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'vite';
+import pg from 'pg';
+import { register } from 'tsx/esm/api';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { testDatabase } from './plugin-db-config.mjs';
+import { buildPluginServer } from './plugin-server-build.mjs';
+import { serveSite } from './web-online-check.mjs';
+import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
+
+const unregister = register();
+const connectionString = process.env.PLUGIN_TEST_DATABASE_URL;
+testDatabase(connectionString);
+// Another branch can change the shared test schema before this check gets its slot.
+execFileSync(process.execPath, [fileURLToPath(new URL('./plugin-db/bootstrap-test.mjs', import.meta.url))], { timeout: 60_000 });
+const issuerOrigin = 'https://web-proof.supabase.co';
+const work = await mkdtemp(join(tmpdir(), 'kingdown-guest-link-'));
+// Each journey has its own sender A and keeper C; the last actor sends the link of the switch-off landing.
+const VIEWPORTS = [{ name: 'phone', width: 390, height: 844, touch: true, claim: 'provider' }, { name: 'desktop', width: 1280, height: 800, touch: false, claim: 'stored' }];
+const actors = Array.from({ length: VIEWPORTS.length * 2 + 1 }, () => randomUUID());
+const OFF_SENDER = actors.length - 1;
+// Classic pieces with no powers, no cards and no arrangement: both seats are ready at the join, so play starts at once.
+const CLASSIC = { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false };
+const SEAT_STORE = 'kingdown.guest-seat.v1';
+const FUNNEL_STEPS = ['challenge_made', 'land', 'guest_made', 'first_move', 'guest_upgraded'];
+const pool = new pg.Pool({ connectionString, max: 1 });
+let app, server, accountServer, browser, savedAccess, savedGuest;
+const failures = [], requests = [], seatKeys = new Set(), proof = [];
+let accountFor = -1, lastPage;
+const unexpectedAuth = [];
+try {
+  // The account project: a loopback server that answers the PKCE sign-in with the session of `accountFor`.
+  let sessionOf;
+  accountServer = createServer((req, res) => { void (async () => {
+    const url = new URL(req.url, 'http://fixture');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'authorization, apikey, x-client-info, content-type, prefer, accept-profile, content-profile, x-supabase-api-version');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+    let body = ''; for await (const part of req) body += part;
+    const json = (data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (url.pathname === '/auth/v1/settings') return json({ external: { google: true, github: true } });
+    if (url.pathname === '/auth/v1/authorize') {
+      const target = new URL(url.searchParams.get('redirect_to'));
+      target.searchParams.set('code', 'local-proof-code');
+      res.writeHead(302, { Location: target.href }).end(); return;
+    }
+    if (url.pathname === '/auth/v1/token') {
+      const grant = url.searchParams.get('grant_type'), input = JSON.parse(body || '{}');
+      if (grant === 'pkce' && input.auth_code === 'local-proof-code' && input.code_verifier && accountFor >= 0) return json(sessionOf(accountFor));
+      unexpectedAuth.push(`token ${grant}`); return json({ error: 'invalid_grant' }, 400);
+    }
+    if (url.pathname === '/auth/v1/logout') { res.writeHead(204).end(); return; }
+    if (url.pathname.startsWith('/rest/v1/')) return json(req.method === 'GET' ? [] : body ? JSON.parse(body) : {});
+    unexpectedAuth.push(`${req.method} ${url.pathname}`); res.writeHead(404).end();
+  })().catch(() => res.destroy()); });
+  accountServer.listen(0, '127.0.0.1'); await once(accountServer, 'listening');
+  const accountOrigin = `http://127.0.0.1:${accountServer.address().port}`;
+  await build({ logLevel: 'warn', plugins: [{ name: 'guest-loopback-auth', enforce: 'pre', transform(code, id) {
+    if (id !== resolve('src/account/public-config.ts')) return;
+    // Keep the config check; connect the real SDK to the loopback account server after it passes.
+    const result = 'return { url: url.origin, publishableKey };';
+    assert(code.includes(result));
+    return code.replace(result, `return { url: ${JSON.stringify(accountOrigin)}, publishableKey };`);
+  } }], define: {
+    'import.meta.env.VITE_KINGDOWN_STAGE': JSON.stringify(''),
+    'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(issuerOrigin),
+    'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('sb_publishable_local_test'),
+  }, build: { outDir: join(work, 'site'), emptyOutDir: true } });
+  // The MCP tools set the handles, so the tree keeps the parked plugin.
+  const root = await buildPluginServer(join(work, 'combined'), { site: join(work, 'site'), chatgpt: true });
+  process.env.NODE_ENV = 'test';
+  const config = JSON.parse(await readFile(join(root, 'config.json'), 'utf8'));
+  const { configurePlugin } = await import(pathToFileURL(join(root, 'functions/mcp.func/server.mjs')).href);
+  await pool.query('insert into auth.users(id) select unnest($1::uuid[])', [actors]);
+  savedAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0].enabled;
+  savedGuest = (await pool.query('select join_enabled, counts_enabled from public.guest_access where singleton')).rows[0];
+  assert(savedGuest, 'The test database has the guest_access row (migration 0028)');
+  await pool.query('update public.web_account_access set enabled=true where singleton=true');
+  const guestSwitches = (join, counts) => pool.query('update public.guest_access set join_enabled=$1, counts_enabled=$2 where singleton', [join, counts]);
+  await guestSwitches(false, false);
+  server = createServer((req, res) => { void serveSite({ root, config, handler: app.handler }, req, res).catch(() => res.destroy()); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  // WebKit reports a site load that a navigation or a reload cancels as a page error ("due to access control checks"):
+  // a game read, a sound file (src/render/sfx.ts catches it) or the offline worker update. Only loads of this site pass;
+  // a refused load of another origin (the account server) still fails the check.
+  const CANCELLED = [{ pattern: new RegExp(`(?:^|/)${origin.replace(/^https?:\/\//, '').replace(/\./g, '\\.')}/\\S* due to access control checks\\.$`), reason: 'WebKit logs a site load that a navigation cancels' }];
+  const pair = await generateKeyPair('ES256');
+  const websiteKeys = createLocalJWKSet({ keys: [{ ...await exportJWK(pair.publicKey), kid: 'local-web', alg: 'ES256' }] });
+  const tokens = await Promise.all(actors.map(sub => new SignJWT({ sub, iss: issuerOrigin + '/auth/v1', aud: 'authenticated', role: 'authenticated', is_anonymous: false })
+    .setProtectedHeader({ alg: 'ES256', kid: 'local-web' }).setExpirationTime('15m').sign(pair.privateKey)));
+  sessionOf = i => ({ access_token: tokens[i], refresh_token: 'local-test-refresh', token_type: 'bearer', expires_in: 900, expires_at: Math.floor(Date.now() / 1000) + 900,
+    user: { id: actors[i], aud: 'authenticated', role: 'authenticated', email: 'browser@example.invalid', app_metadata: { provider: 'google' }, user_metadata: {}, created_at: new Date().toISOString() } });
+  app = await configurePlugin({ NODE_ENV: 'test', KINGDOWN_PLUGIN_ORIGIN: origin, KINGDOWN_PLUGIN_DATABASE_URL: connectionString,
+    KINGDOWN_INTERNAL_SECRET: randomUUID(), SUPABASE_URL: issuerOrigin, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_test', KINGDOWN_PLUGIN_OAUTH_CLIENT_IDS: randomUUID() },
+  { localDev: true, websiteKeys, websiteCurrentUser: async (token, actor) => { assert.equal(tokens[actors.indexOf(actor)], token); } });
+  let rpcId = 0;
+  async function tool(i, name, args = {}) {
+    const response = await fetch(origin + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json,text/event-stream', 'X-Kingdown-Dev-Actor': actors[i], 'MCP-Protocol-Version': '2025-11-25' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }) });
+    assert.equal(response.status, 200);
+    const { result, error } = await response.json(); assert(!error, `${name}: RPC error`); assert(!result.isError, `${name}: ${JSON.stringify(result)}`); return result;
+  }
+  /** One HTTP call with the account bearer of actor `i`, or with a guest seat key (`{ seat }`). */
+  async function http(who, path, body, status = 200) {
+    const headers = { 'Content-Type': 'application/json', ...typeof who === 'number' ? { Authorization: `Bearer ${tokens[who]}` } : { 'X-Kingdown-Seat': who.seat } };
+    const response = await fetch(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const text = await response.text(), value = text ? JSON.parse(text) : null;
+    assert.equal(response.status, status, `${path}: ${response.status} ${text.slice(0, 200)}`); return value;
+  }
+  const link = async i => {
+    const made = await http(i, '/api/games', { kind: 'friend', colour: 'white', options: CLASSIC, command_id: randomUUID() }, 201);
+    assert.match(made.invite.token, /^[A-Za-z0-9_-]{43}$/, 'An open link carries its 43-character key');
+    assert.equal(made.invite.url, `${origin}/j#${made.invite.token}`);
+    return { id: made.view.game_id, token: made.invite.token, url: made.invite.url };
+  };
+  /** A's turn through the HTTP API: a plain move from the server's legal list. */
+  async function accountMove(i, gameId) {
+    const view = await http(i, `/api/games/${gameId}`);
+    assert.equal(view.turn, view.seat, 'The account seat moves now');
+    const lan = view.legal.find(move => /^[a-h][1-8]-[a-h][1-8]$/.test(move)); assert(lan, 'A plain legal move');
+    await http(i, `/api/games/${gameId}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'turn', actions: [lan] } });
+  }
+  const squareIndex = sq => (sq.charCodeAt(1) - 49) * 8 + sq.charCodeAt(0) - 97;
+  /** The page's turn through the board: two square taps and Send. `reader` reads the seat's legal list from the server. */
+  async function boardMove(page, gameId, reader) {
+    await page.locator('.play-game[data-state="ready"]').waitFor();
+    const view = await reader();
+    assert.equal(view.turn, view.seat, 'The page seat moves now');
+    const lan = view.legal.find(move => /^[a-h][1-8]-[a-h][1-8]$/.test(move)); assert(lan, 'A plain legal move');
+    const [from, to] = lan.split('-');
+    await page.locator(`.play-square[data-square="${squareIndex(from)}"]`).click();
+    await page.locator(`.play-square[data-square="${squareIndex(to)}"]`).click();
+    await page.locator('.play-game[data-can-finish="true"]').waitFor();
+    const sent = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${gameId}/commands`);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    assert.equal((await sent).status(), 200, 'The board sends the turn');
+    const after = await reader();
+    assert.equal(after.revision, view.revision + 1); assert.equal(after.history.actions.at(-1), lan);
+    return lan;
+  }
+  /** A context with no session. Each request is logged; any origin other than the site and the account server is refused. */
+  async function guestContext({ width, height, touch }) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch });
+    // The route refuses an external request; the request log fails the check on one.
+    await context.route('**/*', route => {
+      const at = new URL(route.request().url()).origin;
+      if (at === origin || at === accountOrigin) return route.continue();
+      return route.abort();
+    });
+    context.on('request', request => {
+      const at = new URL(request.url()).origin;
+      if (at !== origin && at !== accountOrigin) failures.push(`External request: ${at}`);
+      requests.push({ url: request.url(), path: new URL(request.url()).pathname, body: request.postData() ?? '' });
+    });
+    return context;
+  }
+  /** The text of a control as written: innerText follows CSS text-transform. */
+  const words = locator => locator.evaluate(node => (node.textContent ?? '').trim().replace(/\s+/g, ' '));
+  const storedSeat = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SEAT_STORE);
+  const funnel = async () => Object.fromEntries((await pool.query("select event, sum(count)::int as n from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date group by event")).rows.map(row => [row.event, row.n]));
+  /** The names of the visible controls of Home. */
+  const homeControls = async page => {
+    await page.goto(origin + '/');
+    await page.locator('.play-home').waitFor();
+    await page.waitForLoadState('networkidle');
+    return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
+      .map(node => `${node.tagName.toLowerCase()}:${(node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/g, ' ')}`));
+  };
+  for (const i of actors.keys()) if (i % 2 === 0 || i === OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gl${i}-${actors[i].slice(0, 8)}` });
+  // Each keeper gets a handle too, or the claim answers HANDLE_NEEDED (a name sheet; not this check's path).
+  for (const i of actors.keys()) if (i % 2 === 1 && i !== OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gk${i}-${actors[i].slice(0, 8)}` });
+  browser = await launch({ headless: true });
+  await mkdir(env('PLAYABLE_OUT'), { recursive: true });
+
+  // 1. Both switches off: the landing is the page of main (Join the game, Not now, and the sign-in sheet on Join).
+  {
+    const offLink = await link(OFF_SENDER);
+    for (const viewport of VIEWPORTS) {
+      const context = await guestContext(viewport), page = await context.newPage(), errors = trapErrors(page);
+      page.setDefaultTimeout(15_000 * STEP);
+      await page.goto(offLink.url);
+      await page.waitForURL(url => new URL(url).pathname === '/next.html');
+      assert.equal(new URL(page.url()).hash, `#join=${offLink.token}`);
+      const join = page.getByRole('button', { name: 'Join the game', exact: true });
+      await join.waitFor();
+      assert.equal(await page.locator('.people-landing').getAttribute('data-guest'), null, 'Switch off: no guest landing');
+      assert.equal(await page.locator('[data-guest]').count(), 0, 'Switch off: no guest control');
+      assert(await page.getByRole('button', { name: 'Not now', exact: true }).isVisible(), 'Switch off: Not now as on main');
+      assert.equal(await page.getByText('Play now', { exact: true }).count(), 0);
+      await shot(page, `guest-off-landing-${viewport.name}`);
+      await join.click();
+      await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
+      const stored = await page.evaluate(() => Object.keys(localStorage).filter(key => /^kingdown\.(guest|funnel)/.test(key)));
+      assert.deepEqual(stored, [], 'Switch off: no seat key and no count list on the device');
+      assert.equal(requests.filter(request => request.path === '/api/f').length, 0, 'Switch off: no count beacon');
+      await context.close(); assertNoErrors(errors);
+    }
+  }
+  await guestSwitches(true, true);
+  const before = await funnel();
+
+  // 2. The journey at each size.
+  for (const [index, viewport] of VIEWPORTS.entries()) {
+    const A = index * 2, C = index * 2 + 1, row = { viewport: viewport.name, claim: viewport.claim };
+    proof.push(row);
+    const game = await link(A);
+    const context = await guestContext(viewport), page = await context.newPage();
+    const errors = trapErrors(page, CANCELLED);
+    lastPage = page;
+    page.setDefaultTimeout(15_000 * STEP);
+    await page.goto(game.url);
+    await page.waitForURL(url => new URL(url).pathname === '/next.html');
+    assert.equal(new URL(page.url()).hash, `#join=${game.token}`, 'The link lands on the join page with its key');
+    const play = page.locator('.people-landing[data-guest="on"] [data-guest="play"]');
+    await play.waitFor();
+    assert.equal(await words(play), 'Play now');
+    assert.equal(await words(page.locator('.people-guest-line')), 'No account needed.');
+    assert.equal(await words(page.locator('.people-landing [data-guest="sign-in"]')), 'Have an account? Sign in');
+    assert.equal(await page.getByRole('button', { name: 'Join the game', exact: true }).count(), 0, 'No sign-in wall');
+    assert.equal(await page.getByRole('button', { name: 'Continue with Google', exact: true }).count(), 0, 'No sign-in sheet');
+    await shot(page, `guest-landing-${viewport.name}`);
+    // One tap: the seat and the board.
+    const joined = page.waitForResponse(response => new URL(response.url()).pathname === '/api/guest/join');
+    await play.click();
+    assert.equal((await joined).status(), 200, 'The guest join');
+    await page.waitForURL(url => new URL(url).hash === `#online=${game.id}`);
+    await page.locator('.play-game .play-board-host').waitFor();
+    assert.equal(await page.locator('.play-square').count(), 64, 'The board shows after one tap');
+    const seat = await storedSeat(page);
+    assert.match(seat?.key ?? '', /^[A-Za-z0-9_-]{43}$/, 'The device keeps the seat key');
+    assert.deepEqual(seat.games, [game.id]); assert.match(seat.id, /^guest-/);
+    seatKeys.add(seat.key);
+    const guest = { seat: seat.key }, guestView = () => http(guest, `/api/games/${game.id}`);
+    const guestRow = (await pool.query('select p.guest_id, p.user_id from public.game_players p where p.game_id=$1 and p.guest_id is not null', [game.id])).rows;
+    assert.equal(guestRow.length, 1, 'One guest seat in the game'); assert.equal(guestRow[0].user_id, null);
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('kingdown.funnel.v1') ?? 'null')) !== null, true, 'The landing kept its count list');
+    // A (Light) moves first through the API; then the guest's first move on the board.
+    await accountMove(A, game.id);
+    row.first = await boardMove(page, game.id, guestView);
+    const keep = page.locator('.guest-keep[data-guest="keep"]');
+    await keep.waitFor();
+    assert.equal(await words(keep.locator('p')), 'This game is on this device only.');
+    assert.equal(await words(keep.locator('[data-guest="keep-action"]')), 'Keep this game');
+    const [line, boardBox] = [await keep.boundingBox(), await page.locator('.play-board-host').boundingBox()];
+    assert(line && boardBox, 'The keep line and the board have boxes');
+    const across = Math.min(line.x + line.width, boardBox.x + boardBox.width) - Math.max(line.x, boardBox.x);
+    const down = Math.min(line.y + line.height, boardBox.y + boardBox.height) - Math.max(line.y, boardBox.y);
+    assert(!(across > 1 && down > 1), `The keep line does not cover the board (line ${JSON.stringify(line)}, board ${JSON.stringify(boardBox)})`);
+    await shot(page, `guest-keep-line-${viewport.name}`);
+    // Reload: the same game and the same seat.
+    await accountMove(A, game.id);
+    await page.reload();
+    await page.locator('.play-game .play-board-host').waitFor();
+    assert.equal(new URL(page.url()).hash, `#online=${game.id}`, 'The reload opens the same game');
+    assert.deepEqual(await storedSeat(page), seat, 'The reload keeps the seat key');
+    await keep.waitFor();
+    // Offline, then online: the game comes back and a turn goes through.
+    const offlineFrom = errors.length;
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await page.waitForTimeout(3000);
+    await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine);
+    const offlineTo = errors.length;
+    row.offline_errors = errors.slice(offlineFrom, offlineTo);
+    row.second = await boardMove(page, game.id, guestView);
+    await accountMove(A, game.id);
+    await page.locator('.play-game[data-state="ready"]').waitFor();
+    // Home has no new control for a guest: the same controls as a device with no key.
+    {
+      const home = await context.newPage(), homeErrors = trapErrors(home, CANCELLED);
+      const blank = await guestContext(viewport), other = await blank.newPage(), otherErrors = trapErrors(other, CANCELLED);
+      const [withSeat, without] = [await homeControls(home), await homeControls(other)];
+      assert.deepEqual(withSeat, without, 'Home keeps its controls for a guest');
+      row.home_controls = withSeat.length;
+      await shot(home, `guest-home-${viewport.name}`);
+      await home.close(); await blank.close(); assertNoErrors(homeErrors); assertNoErrors(otherErrors);
+    }
+    // Keep this game: sign in as C, and the seat moves to C.
+    const claimed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/guest/claim', { timeout: 30_000 * STEP });
+    claimed.catch(() => {}); // A fault before the claim reply must not hide behind this wait.
+    if (viewport.claim === 'provider') {
+      await keep.locator('[data-guest="keep-action"]').click();
+      const provider = page.getByRole('button', { name: 'Continue with Google', exact: true });
+      await provider.waitFor();
+      await shot(page, `guest-keep-sign-in-${viewport.name}`);
+      accountFor = C;
+      await provider.click();
+    } else {
+      // A session that this device already holds (signed in on another tab): Keep this game claims at once.
+      await page.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(C));
+      await page.reload();
+      await keep.waitFor();
+      await keep.locator('[data-guest="keep-action"]').click();
+    }
+    const claim = await claimed;
+    assert.equal(claim.status(), 200, 'The claim');
+    assert.deepEqual((await claim.json()).games, [game.id]);
+    const note = page.locator('.guest-keep[data-guest="note"]');
+    await note.waitFor({ timeout: 30_000 * STEP });
+    assert.equal(await words(note.locator('p')), 'Your seat is saved to your account.');
+    await page.waitForURL(url => new URL(url).hash === `#online=${game.id}`);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), SEAT_STORE), null, 'The device drops the claimed key');
+    assert.equal(await page.locator('.guest-keep[data-guest="keep"]').count(), 0, 'No keep line after the claim');
+    await shot(page, `guest-claimed-${viewport.name}`);
+    const players = (await pool.query('select user_id, guest_id from public.game_players where game_id=$1 order by seat', [game.id])).rows;
+    assert.deepEqual(players.map(p => [p.user_id, p.guest_id]), [[actors[A], null], [actors[C], null]], 'The seat belongs to C');
+    assert.equal((await http(guest, '/api/guest', undefined, 409)).code, 'SEAT_CLAIMED', 'The old key is refused');
+    assert.equal((await http(guest, `/api/games/${game.id}`, undefined, 409)).code, 'SEAT_CLAIMED');
+    row.third = await boardMove(page, game.id, () => http(C, `/api/games/${game.id}`));
+    // The result card of the person game: main's plates, with Challenge a friend in the slot of New game.
+    {
+      const view = await http(A, `/api/games/${game.id}`);
+      await http(A, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
+      const actions = page.locator('.play-result .play-result-actions');
+      await actions.waitFor();
+      await page.locator('.play-result-actions [data-guest="challenge"]').waitFor();
+      const plates = await actions.evaluate(node => [...node.children].filter(child => child.matches('button, .kd-button')).map(child => (child.textContent ?? '').trim()));
+      const first = plates.slice(0, plates.indexOf('Player options'));
+      assert([[], ['Rematch'], ['Accept rematch', 'Decline'], ['Open rematch']].some(list => JSON.stringify(list) === JSON.stringify(first)), `Main's first plates: ${plates}`);
+      assert.deepEqual(plates.slice(first.length), ['Player options', 'Challenge a friend', 'Back to home'], 'The person card keeps main\'s plate count');
+      assert(!plates.includes('New game'));
+      row.result_plates = plates;
+      await shot(page, `guest-result-card-${viewport.name}`);
+    }
+    // A second device opens the used link: Play now, then the ended line with the Bot button.
+    {
+      const other = await guestContext(viewport), late = await other.newPage(), lateErrors = trapErrors(late, [...CANCELLED, { pattern: /Failed to load resource: the server responded with a status of 40[49]/, reason: 'The refused join of a used, expired or unknown link is the case under test' }]);
+      late.setDefaultTimeout(15_000 * STEP);
+      const dead = async (url, state) => {
+        await late.goto(url);
+        await late.locator('.people-landing[data-guest="on"] [data-guest="play"]').click();
+        await late.locator(`.people-landing[data-state="${state}"]`).waitFor();
+        assert(await late.getByRole('button', { name: 'Play the bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        await shot(late, `guest-${state}-${viewport.name}-${url === game.url ? 'used' : 'other'}`);
+      };
+      await dead(game.url, 'ended');
+      assert.equal(await words(late.locator('#people-landing-title')), 'This invite has ended');
+      const expired = await link(A);
+      await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [expired.id]);
+      await dead(expired.url, 'ended');
+      // An unknown key of the right form: the landing says the link does not open a game ("bad"), also with the Bot button.
+      await dead(`${origin}/j#${randomBytes(32).toString('base64url')}`, 'bad');
+      const lateSeat = await storedSeat(late);
+      if (lateSeat?.key) seatKeys.add(lateSeat.key);
+      await late.getByRole('button', { name: 'Play the bot', exact: true }).click();
+      await late.waitForFunction(() => !location.hash.startsWith('#join='));
+      await other.close(); assertNoErrors(lateErrors);
+    }
+    await context.close();
+    // Only network faults while the device is offline.
+    // While offline: network faults only. WebKit names a sound file that cannot load (sfx.ts catches it and plays the synth).
+    const network = /Failed to fetch|Load failed|NetworkError|net::ERR_INTERNET_DISCONNECTED|network connection was lost|Could not connect|King Down connection failed|Failed to load resource|\/audio\/[\w/-]+\.mp3\.?$/;
+    for (const error of row.offline_errors) assert.match(String(error), network, `Offline: network faults only: ${row.offline_errors.join(' | ')}`);
+    assertNoErrors([...errors.slice(0, offlineFrom), ...errors.slice(offlineTo)]);
+    console.log(`guest-link ${env('PLAYABLE_BROWSER')} ${viewport.name}: link, Play now, board, move 1, keep line, reload, offline, ${viewport.claim} claim, result card, dead links`);
+  }
+
+  // 3. The counts: each step of the loop at least once with the source friend, and no other data.
+  const columns = (await pool.query("select column_name from information_schema.columns where table_schema='public' and table_name='funnel_counts' order by ordinal_position")).rows.map(row => row.column_name);
+  assert.deepEqual(columns, ['day', 'event', 'source', 'detail', 'count'], 'A count row holds no account, game, seat or address');
+  let after;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    after = await funnel();
+    if (FUNNEL_STEPS.every(event => (after[event] ?? 0) - (before[event] ?? 0) >= 1)) break;
+    await new Promise(done => setTimeout(done, 250));
+  }
+  for (const event of FUNNEL_STEPS) assert((after[event] ?? 0) - (before[event] ?? 0) >= 1, `The count ${event} (friend) grows: ${JSON.stringify({ before, after })}`);
+  const details = (await pool.query("select distinct detail from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date and event=any($1)", [FUNNEL_STEPS])).rows.map(row => row.detail);
+  assert.deepEqual(details, [''], 'The loop counts carry no detail');
+
+  // 4. The seat key never goes into an address; only the claim body holds it.
+  for (const key of seatKeys) {
+    assert(!requests.some(request => request.url.includes(key)), 'No request address holds a seat key');
+    assert.deepEqual([...new Set(requests.filter(request => request.body.includes(key)).map(request => request.path))].filter(path => path !== '/api/guest/claim'), [], 'Only the claim body holds a seat key');
+  }
+  assert.deepEqual(failures, [], 'No external request');
+  assert.deepEqual(unexpectedAuth, [], 'The account server gets only the sign-in calls');
+  await writeFile(join(env('PLAYABLE_OUT'), 'guest-link-proof.json'), JSON.stringify({ browser: env('PLAYABLE_BROWSER'), journeys: proof,
+    counts: Object.fromEntries(FUNNEL_STEPS.map(event => [event, (after[event] ?? 0) - (before[event] ?? 0)])), requests: requests.length }, null, 2));
+  console.log(`PASS guest-link: ${env('PLAYABLE_BROWSER')} at ${VIEWPORTS.map(v => `${v.width}x${v.height}`).join(' and ')}; proof ${resolve(env('PLAYABLE_OUT'))}`);
+} catch (error) {
+  // The journey page at the fault, for the log reader.
+  await lastPage?.screenshot({ path: join(env('PLAYABLE_OUT'), 'guest-link-fault.png') }).catch(() => {});
+  if (lastPage) console.error('Fault page:', await lastPage.evaluate(() => ({ url: location.href, text: document.body.innerText.slice(0, 1500) })).catch(() => null));
+  throw error;
+} finally {
+  await browser?.close();
+  if (server) { server.closeAllConnections(); await new Promise(done => server.close(done)); }
+  if (accountServer) { accountServer.closeAllConnections(); await new Promise(done => accountServer.close(done)); }
+  await app?.pool.end();
+  if (savedAccess !== undefined) await pool.query('update public.web_account_access set enabled=$1 where singleton=true', [savedAccess]);
+  if (savedGuest) await pool.query('update public.guest_access set join_enabled=$1, counts_enabled=$2 where singleton', [savedGuest.join_enabled, savedGuest.counts_enabled]);
+  const games = "select g.id from public.games g where exists(select from public.game_players p where p.game_id=g.id and p.user_id=any($1::uuid[])) or g.created_by=any($1::uuid[])";
+  const seats = (await pool.query(`select distinct guest_id from public.game_players where guest_id is not null and game_id in (${games})
+    union select id from public.guest_seats where claimed_by=any($1::uuid[])`, [actors])).rows.map(row => row.guest_id);
+  await pool.query(`delete from public.outbox where payload->>'game_id' in (select id::text from (${games}) g)`, [actors]);
+  await pool.query(`delete from public.games where id in (${games})`, [actors]);
+  await pool.query('delete from public.guest_seats where id=any($1::uuid[])', [seats]);
+  await pool.query('delete from auth.users where id=any($1::uuid[])', [actors]);
+  await pool.end(); await rm(work, { recursive: true, force: true }); unregister();
+}

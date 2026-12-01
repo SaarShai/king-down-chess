@@ -96,6 +96,8 @@ export const checks = [
   { name: 'gui-board-y3', script: 'tools/plugin-browser-check.mjs', args: ['preview', 'Y3'], limit: 180, channel: 'chromium', byName: true },
   { name: 'plugin-ui-http', ci: 'plugin', script: 'tools/plugin-browser-check.mjs', args: ['http'], limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'web-game', ci: 'journey', ciSeconds: 175, script: 'tools/web-game-check.mjs', limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
+  // Guest friend links (docs/specs/guest-friend-links): link, Play now, board, keep line, claim; Chromium and WebKit, phone and desktop.
+  { name: 'guest-link', ci: 'journey', webkit: true, ciSeconds: 150, script: 'tools/guest-link-check.mjs', limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   // The same two checks on a staging build: they run the Ranked flows that production hides (staging-first-game/67).
   { name: 'plugin-ui-http-staging', script: 'tools/plugin-browser-check.mjs', args: ['http'], env: { VITE_KINGDOWN_STAGE: 'staging' }, limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'web-game-staging', script: 'tools/web-game-check.mjs', env: { VITE_KINGDOWN_STAGE: 'staging' }, limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
