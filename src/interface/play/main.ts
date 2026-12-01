@@ -280,10 +280,10 @@ function showGameMessage(message: string, { puzzle = false } = {}) {
   tween(240, t => { notice.style.transform = `translateY(${14 * (1 - t)}px)`; }, { curve: ease.OVER });
   if (!reducedMotion()) stay = later(1800, close);
   // The fx clock ends each effect at once with reduced motion, so this timer is a plain timeout.
-  else if (puzzle) { const timer = setTimeout(close, PUZZLE_MESSAGE_MS); stay = { cancel: () => clearTimeout(timer), finish: close }; }
+  else { const timer = setTimeout(close, REDUCED_MESSAGE_MS); stay = { cancel: () => clearTimeout(timer), finish: close }; }
 }
-/** A puzzle message with reduced motion closes after this time (with motion: 1800 ms). */
-const PUZZLE_MESSAGE_MS = 4000;
+/** Each game message with reduced motion closes after this time (with motion: 1800 ms). Owner, 2026-12-01. */
+const REDUCED_MESSAGE_MS = 4000;
 
 const lockedLine = () => onlineActive ? timeUpLine(people?.controller?.state() ?? onlineState) : undefined;
 function refuse(message: string, square?: number, reason?: Refusal | null) {

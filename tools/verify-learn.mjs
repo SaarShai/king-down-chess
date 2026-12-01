@@ -16,6 +16,8 @@
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
 //   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
 //      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign in the menu.
+//   9. A normal game message with reduced motion (the "cannot save" line, with a storage that refuses kingdown.save):
+//      it is still in view after 2 s and closes by itself before 8 s (4 s for each game message; owner, 2026-12-01).
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
 // Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
 // PLAYABLE_BROWSER=webkit runs it in WebKit; the default is Playwright's Chromium. The browser is silent (lib/silent.mjs).
@@ -515,6 +517,27 @@ try {
       if (adjust === 100) assert.equal(fit.lines, 1, `${size}: puzzle ${index + 1} goal "${fit.text}" takes ${fit.lines} lines`);
     }
     note(adjust === 100 ? `${size}: each of the 20 goals takes one line in the narrator` : `${size} with text-size-adjust 150% (mobile Chromium): each of the 20 goals is whole in the narrator box`);
+    await context.close();
+  }
+
+  // 9. A normal game message with reduced motion closes by itself after 4 s.
+  {
+    const { context, page } = await open({ width: 375, height: 667 });
+    await context.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, value) { if (k === 'kingdown.save') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return set.call(this, k, value); };
+    });
+    await page.goto(`${origin}/`);
+    // The message shows when the first save fails; the 4 s clock starts then, also when the board art still loads.
+    const toast = page.locator('.play-toast', { hasText: 'This device cannot save the game.' });
+    await page.locator('.home-hero-new').click();
+    await toast.waitFor({ timeout: 30_000 });
+    const shown = Date.now();
+    await page.waitForTimeout(2000);
+    assert.equal(await toast.count(), 1, 'with reduced motion the game message is still in view after 2 s');
+    await toast.waitFor({ state: 'detached', timeout: 6_000 });
+    const gone = (Date.now() - shown) / 1000;
+    note(`375x667, reduced motion: the normal game message "This device cannot save the game." closes by itself after ${gone.toFixed(1)} s`);
     await context.close();
   }
 
