@@ -18,12 +18,21 @@
 .kd-learn-seals li { display: block; }
 .kd-learn-map .kd-learn-seal { width: 34px; height: 34px; padding: 0; font-size: 13px; cursor: pointer; }
 .kd-learn-map .kd-learn-seal:disabled { cursor: default; opacity: .55; }
+/* A 44 px hit area round each open seal (the seal keeps its look). Eight seals fill a phone row, so two hit areas
+   can share a few px at their edges. */
+.kd-learn-map .kd-learn-seal::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
 .kd-learn-map .kd-learn-seal:focus-visible { outline: 2px solid var(--kd-focus, #1f5f8b); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- the strip */
 .kd-learn-hud-step { flex: none; font-variant-numeric: tabular-nums; }
 .kd-learn-hud .kd-learn-hud-act { font: 400 13px/1 var(--font-reading, Alegreya, Georgia, serif); letter-spacing: 0; }
 .kd-learn-hud .kd-button.kd-learn-hint { margin-left: auto; }
+/* Hint and Leave: on a phone the strip touches the top edge, so the 44 px hit area grows down, not up off the
+   screen (as in the Daily strip). */
+.kd-gauntlet-hud.kd-learn-hud .kd-button.kd-gauntlet-leave::before { inset: -3px -4px -15px; }
+@media (min-aspect-ratio: 5/4) and (min-height: 640px) {
+  .kd-gauntlet-hud.kd-learn-hud .kd-button.kd-gauntlet-leave::before { inset: -9px -4px; }
+}
 
 /* The hint: the card or the King's power to press first breathes gently. */
 :root[data-gauntlet='on'] [data-learn-hint='true'] { outline: 2px solid var(--kd-brass, #b8893a); outline-offset: 2px; }
@@ -47,8 +56,15 @@
   text-align: center;
 }
 .kd-learn-cheer .kd-gauntlet-tag { justify-self: center; }
-.kd-learn-cheer-line { margin: 0; font: 600 18px/1.2 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .03em; color: var(--kd-brass-deep, #9a6f2c); }
+/* A dark brass: 5.3:1 on the parchment (the brass of the seals is 3.6:1, too light for this text). */
+.kd-learn-cheer-line { margin: 0; font: 600 18px/1.2 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .03em; color: #7a5520; }
 .kd-learn-cheer .kd-gauntlet-actions { justify-content: center; }
+/* A phone: the main label keeps one line ("Next puzzle", "See the result") and takes the larger part of the row.
+   When it does not fit next to Map (large text), Map goes to a second row. */
+@media (max-width: 560px) {
+  .kd-learn-cheer .kd-gauntlet-actions > .kd-button { flex: 1 1 auto; }
+  .kd-learn-cheer .kd-gauntlet-actions > .kd-gauntlet-primary { flex-grow: 2; white-space: nowrap; letter-spacing: .06em; padding-inline: 10px; }
+}
 /* A wide screen: the card sits in the rail at the right of the board. */
 @media (min-aspect-ratio: 5/4) and (min-height: 640px) {
   .kd-learn-cheer { left: auto; right: 16px; transform: none; width: min(400px, calc(100% - 32px)); }
@@ -67,6 +83,7 @@
   .kd-learn-map { padding: 14px 12px 12px; gap: 10px; }
   .kd-learn-acts { gap: 8px; }
   .kd-learn-map .kd-learn-seal { width: 32px; height: 32px; }
+  .kd-learn-map .kd-learn-seal::before { inset: -6px; }
   .kd-learn-seals { gap: 5px; }
   .kd-learn-done { gap: 10px; }
   .kd-learn-complete .kd-learn-done-act .kd-gauntlet-seal { width: 44px; height: 44px; }
