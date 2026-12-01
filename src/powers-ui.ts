@@ -83,6 +83,8 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
  * actions under `markFree`, as the marks are.
  */
 export function cardText(card: CardName, r: Rules = DEFAULT_RULES): string {
+  // The March card is one double step, and not from the start rank; the always-on king power is the line of `powerText`.
+  if (card === 'March') return 'a pawn that is not on its start rank steps two squares forward; both squares must be empty';
   if (card in USES_RULE) return powerText(card as PowerName, r);
   const then = (t: string): string => (r.markFree ? `${t}; then make your move` : `as your move, ${t}`);
   switch (card) {

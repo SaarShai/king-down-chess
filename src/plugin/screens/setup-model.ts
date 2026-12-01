@@ -1,4 +1,4 @@
-import { ALWAYS_ON, DEFAULT_OPTIONS, RANKED_OPTIONS, DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS, selectCard, validate, type Options, type SetupAdmission } from '../../match/setup';
+import { ALWAYS_ON, DEFAULT_OPTIONS, RANKED_OPTIONS, DEAL_CARDS, DOUBLE_KINDS, FAIR_BAND_CARDS, POOL_KINDS, selectCard, validate, type Options, type SetupAdmission } from '../../match/setup';
 import { KINGS, type CardName, type KingChoice, type KingName } from '../../rules/rules';
 import type { CreationMode, View } from '../../match/protocol';
 
@@ -49,7 +49,7 @@ export function withToggle(state: SetupState, key: 'fairy' | 'arrangement' | 'cl
     options.pool = [...DEFAULT_OPTIONS.pool];
     delete options.single;
   }
-  if (key === 'cards' && on && !state.options.cards) options.cardPool = DEAL_CARDS;
+  if (key === 'cards' && on && !state.options.cards) options.cardPool = FAIR_BAND_CARDS;
   return { ...state, options };
 }
 export const hasCopy = (o: Options, letter: string, second = false) => o.pool.includes(letter) && (!second || !o.single?.includes(letter));

@@ -4,7 +4,7 @@ import { Game } from './game';
 import { Q, legalMoves, makeMove, parseKings } from './rules/engine';
 import { DEFAULT_RULES, POWERS_BALANCED, RULES_2017, setRules } from './rules/rules';
 import { fromFen, toLan } from './rules/setup';
-import { cardName, cardCost, autoQueen, coinState, coinWords, hintMoves, needsArming, powerOptions, powerText, powersRules } from './powers-ui';
+import { cardName, cardCost, cardText, autoQueen, coinState, coinWords, hintMoves, needsArming, powerOptions, powerText, powersRules } from './powers-ui';
 
 afterEach(() => setRules());
 
@@ -229,4 +229,11 @@ it('shows each card cost under the rules in force', () => {
   }
   expect(cardCost('Strike', { ...DEFAULT_RULES, markFree: true })).toBe('Uses your turn');
   expect(cardCost('MirrorB', DEFAULT_RULES)).toBe('Same cost as the copied card');
+});
+
+it('F10 C7: the March card line names one double step off the start rank, not the always-on king power', () => {
+  for (const r of [DEFAULT_RULES, { ...DEFAULT_RULES, ...POWERS_BALANCED }]) {
+    expect(cardText('March', r)).toBe('a pawn that is not on its start rank steps two squares forward; both squares must be empty');
+    expect(cardText('March', r)).not.toBe(powerText('March', r));
+  }
 });

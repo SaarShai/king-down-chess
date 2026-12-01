@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardName, KingChoice } from '../rules/engine';
 import { DEAL_CARDS } from './cards';
+import { FAIR_BAND_CARDS } from '../match/setup';
 import { warbandFault } from './encounters';
 import { applyOption, arrangeOptions, cardOptions, generateDraft, kingOptions, pieceOptions, spoilFault, type Warband } from './draft';
 import { mulberry32 } from './rng';
@@ -78,4 +79,8 @@ describe('gauntlet spoils draft', () => {
     expect(() => applyOption(start, { id: 'x', kind: 'arrange', title: '', subtitle: '', newBack: 'RNBQKBNN' })).toThrow();
     expect(() => applyOption(start, { id: 'x', kind: 'king', title: '', subtitle: '', king: { king: 'Frost', power: 'Freeze' } })).toThrow(/always on/);
   });
+});
+
+it('offers the same 11 fair-band cards as the default deal of the web game and the plugin', () => {
+  expect(DEAL_CARDS).toEqual(FAIR_BAND_CARDS);
 });

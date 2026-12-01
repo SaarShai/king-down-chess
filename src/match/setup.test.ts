@@ -4,7 +4,7 @@ import { choiceSchema, optionsSchema } from './setup-schema';
 import { createMatch, type LocalMatch, type MatchSetup } from './index';
 import { mulberry32 } from '../sim/rng';
 import { KINGS, POWERS_BALANCED, setRules, type PowerName } from '../rules/rules';
-import { ALWAYS_ON, DEAL_CARDS, DEFAULT_OPTIONS, setupAdmission, buildSetup, defaultChoice, draw, seatChoicesNeeded, validate, validateChoice, type Choice, type Options } from './setup';
+import { ALWAYS_ON, DEAL_CARDS, DEFAULT_OPTIONS, FAIR_BAND_CARDS, RANKED_OPTIONS, dealPool, setupAdmission, buildSetup, defaultChoice, draw, seatChoicesNeeded, validate, validateChoice, type Choice, type Options } from './setup';
 
 const opts = (over: Partial<Options>): Options => ({ ...DEFAULT_OPTIONS, ...over });
 
@@ -26,15 +26,33 @@ describe('game setup options', () => {
   it('defaults to fairy (all pieces), arrangement on, classic, cards and powers off (spec Q26)', () => {
     expect(DEFAULT_OPTIONS).toMatchObject({ fairy: true, arrangement: true, classic: false, cards: false, kingPowers: false });
     expect([...DEFAULT_OPTIONS.pool].sort().join('')).toBe('ABGLMNOQRS');
-    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(21);
+    expect(DEFAULT_OPTIONS.cardPool).toEqual(FAIR_BAND_CARDS);
     expect(validate(DEFAULT_OPTIONS)).toBeNull();
+  });
+  it('deals the 11 fair-band cards by default and in ranked games; all 21 released cards stay valid in a custom pool', () => {
+    expect(FAIR_BAND_CARDS).toEqual(['Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift']);
+    expect(RANKED_OPTIONS.cardPool).toBe(FAIR_BAND_CARDS);
+    expect(DEAL_CARDS).toHaveLength(21);
+    expect(validate(opts({ cards: true, cardPool: DEAL_CARDS }))).toBeNull();
+    for (let i = 1; i <= 30; i++) for (const c of draw(RANKED_OPTIONS, mulberry32(i)).hand) expect(FAIR_BAND_CARDS).toContain(c);
+  });
+  it('leaves the March card out of a deal where a king can have the March power, while four cards remain (F10 C7)', () => {
+    const pool = ['Freeze', 'March', 'Haste', 'MirrorB', 'SkyLift'] as const;
+    expect(dealPool(pool, true)).toEqual(['Freeze', 'Haste', 'MirrorB', 'SkyLift']);
+    expect(dealPool(pool, false)).toBe(pool);
+    expect(dealPool(['Freeze', 'March', 'Haste', 'SkyLift'], true)).toEqual(['Freeze', 'March', 'Haste', 'SkyLift']);
+    for (let i = 1; i <= 30; i++) {
+      expect(draw(opts({ cards: true, kingPowers: true, cardPool: pool }), mulberry32(i)).hand).not.toContain('March');
+      expect(draw(opts({ cards: true, kingPowers: true, cardPool: DEAL_CARDS }), mulberry32(i)).hand).not.toContain('March');
+    }
+    expect(Array.from({ length: 30 }, (_, i) => draw(opts({ cards: true, cardPool: pool }), mulberry32(i + 1)).hand).flat()).toContain('March');
   });
   it('keeps the default pool and card pool safe from a caller that edits a copy', () => {
     const o = { ...DEFAULT_OPTIONS };
     expect(() => (o.pool as string[]).splice(0, 3)).toThrow(TypeError);
     expect(() => (o.cardPool as string[]).push('Rage')).toThrow(TypeError);
     expect(DEFAULT_OPTIONS.pool).toHaveLength(10);
-    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(21);
+    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(11);
   });
   it('keeps at least 7 pool pieces, counted as in POOL', () => {
     expect(validate(opts({ pool: ['N', 'A', 'M', 'S'] }))).toBeNull(); // NNAAMMS

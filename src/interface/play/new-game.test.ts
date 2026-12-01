@@ -366,3 +366,13 @@ it('owner decision 2026-11-29: with Powers on and no ?custom=1, the bot king is 
     expect(new Set([...bots].map(b => b.split(':')[0])).size).toBeGreaterThan(1);
   }
 });
+
+it('F10 C7: a deal beside the always-on March king leaves the March card out', () => {
+  const mud = { king: 'Mud', power: 'March' } as const, march: CardName[] = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    expect(rulesFor('both', seeded(seed), { ...DEFAULT_OPTIONS, cardPool: DEAL_CARDS, king: mud }, 0).hands![0]).not.toContain('March');
+    march.push(...rulesFor('cards', seeded(seed), { ...DEFAULT_OPTIONS, cardPool: DEAL_CARDS, king: null }, 0).hands![0]);
+  }
+  // With no king power, the March card stays in a custom deal.
+  expect(march).toContain('March');
+});

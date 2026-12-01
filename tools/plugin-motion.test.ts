@@ -441,9 +441,10 @@ async function pickFour(frame: FrameLocator, cards: string[]) {
   await newGame(frame, only(['Cards']), false);
   const toggle = frame.locator('#setup-toggle-cards');
   await toggle.uncheck(); await toggle.check();
-  for (const box of await frame.locator('#setup-card-pool input').all()) {
-    if (!cards.includes(await box.inputValue())) await box.uncheck();
-  }
+  // Cards on checks the fair-band cards: check the wanted ones first, so the last four never lock a card out.
+  const boxes = await frame.locator('#setup-card-pool input').all();
+  for (const box of boxes) if (cards.includes(await box.inputValue())) await box.check();
+  for (const box of boxes) if (!cards.includes(await box.inputValue())) await box.uncheck();
 }
 const spentStyle = (coin: Locator) => coin.evaluate(e => e.isConnected ? { opacity: getComputedStyle(e).opacity, filter: getComputedStyle(e).filter, paintOpacity: getComputedStyle(e.querySelector('.coin-paint')!).opacity, paintTransform: getComputedStyle(e.querySelector('.coin-paint')!).transform, paintFilter: getComputedStyle(e.querySelector('.coin-paint')!).filter } : null);
 it.each([false, true])('releases Freeze at its card and rests in the same spent style (reduced motion %s)', async reduced => {

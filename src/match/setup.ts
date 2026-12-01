@@ -12,6 +12,13 @@ import type { MatchSetup } from './index';
 
 /** The deal list of spec Q20, in its order. */
 export const DEAL_CARDS: readonly CardName[] = RELEASED_CARDS.map(card => card.id);
+/**
+ * The default deal pool (owner decision, 2026-11-29): the 11 released cards whose full 95% interval in `cards-d1`
+ * (docs/balance/evidence.json, 600 games each) is inside the fair band of +0.70 to +3.00 pawns. All 21 released cards
+ * stay in the engine, in saved games and replays, and in the ?custom=1 card editor. The order is the DEAL_CARDS order.
+ */
+const FAIR_BAND = new Set<CardName>(['Control', 'Firewall', 'Burn', 'Strike', 'SkyLift', 'Flight', 'Vault', 'Sacrifice', 'Mimic', 'Freeze', 'Salvation']);
+export const FAIR_BAND_CARDS: readonly CardName[] = Object.freeze(DEAL_CARDS.filter(card => FAIR_BAND.has(card)));
 /** The last four cards of a choice stay on: a hand needs four. */
 export const cardLocked = (picked: readonly CardName[], card: CardName) => picked.length <= 4 && picked.includes(card);
 export const selectCard = (picked: readonly CardName[], card: CardName, on: boolean): readonly CardName[] =>
@@ -24,7 +31,7 @@ export interface Options { fairy: boolean; pool: readonly string[]; single?: str
 /** The five feature switches that a random game must share with a Find (owner, D1 a). The piece and card pools may differ. */
 export const switches = ({ fairy, arrangement, classic, cards, kingPowers }: Options) => JSON.stringify({ fairy, arrangement, classic, cards, kingPowers });
 /** Frozen to the arrays: a caller copies them (`[...o.pool]`) before an edit. */
-export const DEFAULT_OPTIONS: Readonly<Options> = Object.freeze({ fairy: true, pool: Object.freeze([...POOL_KINDS]), arrangement: true, classic: false, cards: false, cardPool: Object.freeze([...DEAL_CARDS]), kingPowers: false });
+export const DEFAULT_OPTIONS: Readonly<Options> = Object.freeze({ fairy: true, pool: Object.freeze([...POOL_KINDS]), arrangement: true, classic: false, cards: false, cardPool: FAIR_BAND_CARDS, kingPowers: false });
 
 /** The first ranked family is fixed before the army and cards are drawn. */
 export const RANKED_OPTIONS: Readonly<Options> = Object.freeze({ ...DEFAULT_OPTIONS, arrangement: false, cards: true, kingPowers: true });
@@ -51,11 +58,23 @@ export function validate(o: Options): string | null {
 /** The draw: the army both sides field (8 letters, the king included) and the hand both sides hold. */
 export interface Draw { army: string; hand: CardName[] }
 
-/** Draws the army through `randomBackRank` (or the chess start with Classic) and deals 4 cards, the same for both sides. */
+/**
+ * The cards a deal draws from. Beside the always-on March king the March card adds no move (F10 C7), so it stays out
+ * of the deal when a king can have March, unless fewer than four cards would remain.
+ */
+export function dealPool(pool: readonly CardName[], marchKing: boolean): readonly CardName[] {
+  const rest = marchKing ? pool.filter(card => card !== 'March') : pool;
+  return rest.length >= 4 ? rest : pool;
+}
+
+/**
+ * Draws the army through `randomBackRank` (or the chess start with Classic) and deals 4 cards, the same for both sides.
+ * The seats choose their kings after the draw, so with king powers on the deal leaves out the March card.
+ */
 export function draw(o: Options, rng: () => number): Draw {
   const error = validate(o); if (error) throw new Error(error);
   const army = o.classic ? CLASSIC_CHESS : new GameRules().randomBackRank(rng, o.fairy ? countedPool(o) : 'QRRBBNN');
-  return { army, hand: o.cards ? shuffle([...o.cardPool], rng).slice(0, 4) : [] };
+  return { army, hand: o.cards ? shuffle([...dealPool(o.cardPool, o.kingPowers)], rng).slice(0, 4) : [] };
 }
 
 /** The choices each seat makes before the game: a king and power, and its own order of the army. */

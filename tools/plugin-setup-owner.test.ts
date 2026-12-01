@@ -312,7 +312,8 @@ it.each([1280,390,320])('F-117 shows all cards in a bounded box at %s pixels', a
     const box=grid.locator('input').first(); const bounds=(await box.locator('..').boundingBox())!;
     expect(bounds.width).toBeGreaterThanOrEqual(44); expect(bounds.height).toBeGreaterThanOrEqual(44);
     await box.uncheck(); expect(await frame.locator('#menu-sheet').count()).toBe(0);
-    expect(await grid.locator('.out').count()).toBe(1);
+    // The 10 cards outside the fair band start unchecked; the unchecked Freeze makes 11.
+    expect(await grid.locator('.out').count()).toBe(11);
     const tile=grid.locator('[data-card="Haste"] button'); await tile.click();
     expect(await frame.locator('#menu-sheet small').textContent()).not.toBe('');
     expect(await frame.locator('#menu-sheet .cf-cost').textContent()).not.toBe('');
@@ -322,18 +323,18 @@ it.each([1280,390,320])('F-117 shows all cards in a bounded box at %s pixels', a
     expect(await frame.locator('#cards-heading').getAttribute('aria-expanded')).toBe('false');
   } finally {await page.close();}
 });
-it('F-117 selects all cards on enable, refuses the fourth removal and keeps focus', async () => {
+it('F-117 checks the 11 fair-band cards on enable, refuses the fourth removal and keeps focus', async () => {
   const {page, frame} = await sections();
   try {
     const cards = frame.locator('#setup-card-pool input'), live = frame.locator('#setup-start-status');
     const count = frame.locator('#cards-count');
     await frame.locator('#setup-toggle-cards').check();
     expect(await frame.locator('#fairy-body').isHidden()).toBe(true);
-    expect(await frame.locator('#setup-card-pool input:checked').count()).toBe(21);
+    expect(await frame.locator('#setup-card-pool input:checked').count()).toBe(11);
     expect(await count.innerText()).toBe('Randomized 4 cards hand.');
-    for (const box of (await cards.all()).slice(4).reverse()) await box.uncheck();
-    expect(await count.innerText()).toBe('Your 4 cards: Freeze, Ice Wall, Strike and Haste.');
-    const fourth = cards.nth(3);
+    for (const box of (await frame.locator('#setup-card-pool input:checked').all()).slice(4).reverse()) await box.uncheck();
+    expect(await count.innerText()).toBe('Your 4 cards: Freeze, Strike, Flight and Sacrifice.');
+    const fourth = cards.and(frame.locator('[value="Sacrifice"]'));
     await fourth.focus(); await page.keyboard.press('Space');
     expect(await fourth.isChecked()).toBe(true);
     expect(await fourth.evaluate(e => e === document.activeElement)).toBe(true);
@@ -347,7 +348,7 @@ it('F-117 selects all cards on enable, refuses the fourth removal and keeps focu
     await options.click();
     await expect.poll(() => live.textContent()).toBe('');
     await options.click();
-    await frame.locator('#setup-card-Haste').click();
+    await frame.locator('#setup-card-Sacrifice').click();
     const sheet = frame.locator('#menu-sheet');
     await sheet.getByRole('checkbox').click();
     expect(await sheet.getByRole('checkbox').isChecked()).toBe(true);
@@ -355,7 +356,7 @@ it('F-117 selects all cards on enable, refuses the fourth removal and keeps focu
     await frame.locator('#setup-done').click();
     await frame.locator('#setup-toggle-cards').uncheck();
     await frame.locator('#setup-toggle-cards').check();
-    expect(await frame.locator('#setup-card-pool input:checked').count()).toBe(21);
+    expect(await frame.locator('#setup-card-pool input:checked').count()).toBe(11);
   } finally { await page.close(); }
 });
 

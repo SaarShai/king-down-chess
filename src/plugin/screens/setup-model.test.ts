@@ -47,7 +47,7 @@ it('starts a new account with the approved defaults and no king pick', () => {
   expect(readSetup(null)).toEqual({
     mode: 'casual', kind: 'solo', colour: 'white', level: 'club', king: null,
     options: { fairy: true, pool: ['Q','O','L','R','B','N','A','G','M','S'], arrangement: true, classic: false, cards: false,
-      cardPool: ['Freeze','IceWall','Strike','Haste','Flight','Sacrifice','March','Leap','Salvation','MirrorB','Firewall','EarthQuake','Burn','FireStarter','Control','Rally','MorphP','Mimic','Vault','Curse','SkyLift'], kingPowers: false },
+      cardPool: ['Freeze','Strike','Flight','Sacrifice','Salvation','Firewall','Burn','Control','Mimic','Vault','SkyLift'], kingPowers: false },
   });
 });
 
