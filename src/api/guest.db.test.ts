@@ -263,7 +263,9 @@ suite('guest seats over the website API (runtime role)', () => {
   await switches(true, true);
   const beacons: [unknown, Record<string, string>][] = [
    [{ e: 'land', s: 'friend' }, { Origin: address }],
-   [{ e: 'land', s: 'friend', d: 'ab-1' }, { Origin: address, 'Sec-Fetch-Site': 'same-origin' }],
+   [{ e: 'land', s: 'friend', d: '' }, { Origin: address, 'Sec-Fetch-Site': 'same-origin' }],
+   [{ e: 'land', s: 'friend', d: 'ab-1' }, { Origin: address }],
+   [{ e: 'land', s: 'direct' }, { Origin: address }],
    [{ e: 'guest_made', s: 'friend' }, { Origin: address }],
    [{ e: 'land', s: 'nowhere' }, { Origin: address }],
    [{ e: 'land', s: 'friend', d: 'UPPER' }, { Origin: address }],
@@ -278,7 +280,15 @@ suite('guest seats over the website API (runtime role)', () => {
    const reply = await call('POST /api/f', { body, headers });
    expect([body, reply.status, reply.text]).toEqual([body, 204, '']);
   }
+  // Only what the landing sends: 'friend' with no detail. One row a day at most.
   expect(await rows('select event,source,detail,count::int from public.funnel_counts order by detail')).toEqual([
-   { event: 'land', source: 'friend', detail: '', count: 1 }, { event: 'land', source: 'friend', detail: 'ab-1', count: 1 }]);
+   { event: 'land', source: 'friend', detail: '', count: 2 }]);
+  // Beacons stop at half the hourly budget; the server's own counts still have the other half.
+  await admin.query("update public.funnel_budget set count=10000");
+  expect((await call('POST /api/f', { body: { e: 'land', s: 'friend' }, headers: { Origin: address } })).status).toBe(204);
+  const { token } = await link(await account('budget'));
+  expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token } })).status).toBe(200);
+  await vi.waitFor(async () => expect(await rows('select event,count::int from public.funnel_counts order by event')).toEqual([
+   { event: 'challenge_made', count: 1 }, { event: 'guest_made', count: 1 }, { event: 'land', count: 2 }]));
  });
 });

@@ -21,7 +21,7 @@ import type { Sender } from '../online/mail';
 import { ACTOR_UUID, AuthenticationError, AuthenticationUnavailable, isLoopback, pluginOrigin } from '../plugin/auth';
 import { diagnostic } from '../plugin/diagnostics';
 import { errorAdmission, readClientError, recordServerError, type ErrorWriter } from '../diagnostics/server';
-import { funnelAdmission, readFunnelBeacon, type FunnelWriter } from '../diagnostics/funnel-server';
+import { BEACON_BUDGET, funnelAdmission, readFunnelBeacon, type FunnelWriter } from '../diagnostics/funnel-server';
 import { WEB_ACCOUNT_ACCESS_TTL_MS } from './account-access';
 import type { WebAccountStatus } from '../online/account-access';
 
@@ -288,7 +288,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    try {
     if (funnel && req.headers.host?.toLowerCase() === new URL(origin).host && req.headers.origin === origin && (!site || site === 'same-origin') && admitBeacon()) {
      const beacon = await readFunnelBeacon(req);
-     if (beacon) await funnel(beacon.e, beacon.s, beacon.d);
+     if (beacon) await funnel(beacon.e, beacon.s, beacon.d, BEACON_BUDGET);
     }
    } catch { /* Dropped counts have the same empty response. */ }
    req.resume(); respond(res, 204); return;

@@ -107,7 +107,9 @@ Rules:
 | Guest move 1 | `first_move` | `friend` | The guest's first turn in a game |
 | Seat claimed | `guest_upgraded` | `friend` | Claim |
 
-No beacon in the iOS app. The landing sends the beacon only when the status reply says `guest_counts: true`, so with both
+The beacon accepts only `{ e: 'land', s: 'friend' }` with no detail (an empty `d` at most), so the table gets at most a
+few rows a day and needs no cleanup job. Beacon writes use at most 10,000 of the 20,000 hourly writes; the server's own
+counts keep the rest. No beacon in the iOS app. The landing sends the beacon only when the status reply says `guest_counts: true`, so with both
 switches off the page sends nothing. The device keeps its sent list in `kingdown.funnel.v1`; the list does not leave the device.
 
 ## Screens (web)
