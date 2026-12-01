@@ -582,11 +582,14 @@ function leaveHome() {
 
 /** Leave a Gauntlet battle: its screens go and the next game's choices come back. The run stays saved. */
 function leaveGauntlet() {
-  if (!gauntletActive) return;
-  gauntletOpen++; // a battle that still waits for the board code does not open (start)
-  gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; puzzleCheer = ''; liveGame = false;
-  if (gauntletKeep) ({ setup, level } = gauntletKeep);
-  gauntletKeep = null; gauntletRun?.leave();
+  if (gauntletActive) {
+    gauntletOpen++; // a battle that still waits for the board code does not open (start)
+    gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; puzzleCheer = ''; liveGame = false;
+    if (gauntletKeep) ({ setup, level } = gauntletKeep);
+    gauntletKeep = null;
+  }
+  gauntletRun?.leave();
+  gauntletRun = null;
 }
 /** A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep). */
 function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }) {
@@ -603,7 +606,7 @@ function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string
 }
 function home(newArmy = false) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
-  leaveGauntlet();
+  if (gauntletActive) leaveGauntlet();
   if (shell.route.place !== 'play') { if (newArmy) next = createDraft(accepted()); shell.go({ place: 'play' }); return; }
   const enteringHome = document.body.dataset.page !== 'home';
   const active = document.activeElement as HTMLElement | null;
@@ -2512,6 +2515,7 @@ async function restoreResult(route: Route) {
 function renderPlace(route: Route) {
   if (reload) { reload = false; void restoreResult(route); return; }
   clearResult();
+  if (route.place !== 'game') leaveGauntlet();
   homePoll?.update();
   if (route.place !== 'play') clearInviteLinkStatus();
   if (route.place !== 'play' && route.place !== 'you' && route.place !== 'person') leaveHome();
@@ -2526,8 +2530,9 @@ function renderPlace(route: Route) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
   gameHelp?.close(); closeGuidePanel();
   if (route.place === 'game') {
+    if (mountLinkedPuzzle(route)) return;
     if (liveGame && !ended) { void start({ game, draft, level: gameLevel, player }); return; }
-    if (gauntletActive || gauntletLink() || learnLink()) { shell.go({ place: 'play' }); return; } // a Gauntlet or Learn link never opens the saved game
+    if (gauntletActive || gauntletLink()) { shell.go({ place: 'play' }); return; }
     const now = readStored();
     if (now.resume) { writer.load(now.save); void start({ ...now.resume, level: levelOf(now.save!.skill), playedMs: savedPlayTime(now.save) }); return; }
     shell.go({ place: 'play' }); return;
@@ -2545,46 +2550,61 @@ function renderPlace(route: Route) {
     (section, entry) => shell.go({ place: 'guide', ...(section && { section }), ...(entry && { entry }) }),
     announce, { onBack: closeHomeGuide }));
 }
-// Only a reload of the game screen opens the marked card again, in the same history entry. A new visit opens Home.
-let reload = location.hash === '#game' && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload' && !!markedResult(readStored());
 const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest|puzzles)=(?!0?(?:&|#|$))/.test(location.search);
 // ?daily=1 and ?puzzles=1 open the Daily Puzzles; ?daily=<date> stays the five-battle Daily Gauntlet.
 const puzzleLink = () => { const q = new URLSearchParams(location.search); return q.get('daily') === '1' || q.get('puzzles') === '1'; };
 // ?learn=1 opens Learn the pieces (its map); ?learn=2 to ?learn=20 open that puzzle when it is open.
 const learnLink = () => /^(?:[1-9]|1\d|20)$/.test(new URLSearchParams(location.search).get('learn') ?? '');
+// Only a reload of the normal game screen opens the marked card again, in the same history entry.
+let reload = location.hash === '#game' && !puzzleLink() && !learnLink() && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload' && !!markedResult(readStored());
+
+function endGauntletAtHome() {
+  leaveGauntlet();
+  home();
+}
+
+/** Open the puzzle link on load or when history returns to its game entry. */
+function mountLinkedPuzzle(route: Route): boolean {
+  const search = location.search;
+  const stillHere = () => shell.route === route && location.search === search;
+  if (puzzleLink()) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
+    if (!stillHere()) return;
+    gauntletRun = mountDailyPuzzles({
+      play: playPuzzle,
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
+      // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
+      solved: (line, more) => { ended = true; resultCause = line; puzzleCheer = more ?? ''; selected = inspected = null; update(); puzzleWin(); },
+      home: endGauntletAtHome,
+      announce,
+    });
+  }).catch(() => announce(text.loadFailed));
+  else if (learnLink()) void import('../learn/controller').then(({ mountLearn }) => {
+    if (!stillHere()) return;
+    gauntletRun = mountLearn({
+      play: playPuzzle,
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
+      solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
+      home: endGauntletAtHome,
+      announce,
+      draft: () => draft,
+      hint: hint => { puzzleHint = hint && { ...hint, squares: hint.squares.map(parseSq) }; if (board) drawMarks(); },
+      reduced: reducedMotion,
+    });
+  }).catch(() => announce(text.loadFailed));
+  else return false;
+  return true;
+}
+
 const shell = mountShell(root, renderPlace);
 if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.
 shell.start();
-// A ?daily=1 or ?puzzles=1 link opens the Daily Puzzles; another ?daily= or ?gauntlet= link opens the Solo Gauntlet.
-// Their code loads only for such a link.
-if (puzzleLink()) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
-  gauntletRun = mountDailyPuzzles({
-    play: playPuzzle,
-    notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
-    // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
-    solved: (line, more) => { ended = true; resultCause = line; puzzleCheer = more ?? ''; selected = inspected = null; update(); puzzleWin(); },
-    home: () => { if (shell.route.place === 'play') home(); else shell.go({ place: 'play' }); },
-    announce,
-  });
-}).catch(() => announce(text.loadFailed));
-else if (learnLink()) void import('../learn/controller').then(({ mountLearn }) => {
-  gauntletRun = mountLearn({
-    play: playPuzzle,
-    notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
-    solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
-    home: () => { if (shell.route.place === 'play') home(); else shell.go({ place: 'play' }); },
-    announce,
-    draft: () => draft,
-    hint: hint => { puzzleHint = hint && { ...hint, squares: hint.squares.map(parseSq) }; if (board) drawMarks(); },
-    reduced: reducedMotion,
-  });
-}).catch(() => announce(text.loadFailed));
-else if (gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
+// A dated Daily Gauntlet or ?gauntlet= link loads the Solo Gauntlet.
+if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
   gauntletRun = mountGauntlet({
     play: playGauntlet,
     stop: () => { generation++; engine.cancel(); endResult?.(); endReply = null; board?.skip(); thinking = false; ended = true; liveGame = false; stopGameTime(); if (screen) screen.inert = true; },
-    home: () => { if (shell.route.place === 'play') home(); else shell.go({ place: 'play' }); },
+    home: endGauntletAtHome,
     announce,
   });
 }).catch(() => announce(text.loadFailed));

@@ -92,7 +92,7 @@ function host() {
   const calls = { notice: [] as string[], solved: [] as string[], announce: [] as string[], home: 0 };
   return {
     boards, calls,
-    play: vi.fn(async ({ game }: { game: Game }) => { boards.push(game); }),
+    play: vi.fn(async ({ game }: { game: Game; prompt: string }) => { boards.push(game); }),
     notice: (line: string) => { calls.notice.push(line); },
     solved: (line: string, more?: string) => { calls.solved.push(more ? `${line} | ${more}` : line); },
     announce: (line: string) => { calls.announce.push(line); },
@@ -103,6 +103,28 @@ const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve();
 const solve = (game: Game, index: number) => { game.playLan(solutionTurns(setPuzzles(1)[index])[0].lans); };
 
 describe('the run on the game page', () => {
+  it.each([22, 23])('set %i counts down to mate in one after the Bot reply', async activeSetNumber => {
+    const state = { ...firstState(), activeSetNumber, puzzleIndex: 1, results: ['clean'] };
+    store.set('kingdown.dailyPuzzles.v1', JSON.stringify(state));
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    buttonNamed('Resume Puzzle 2')!.click();
+    const board = h.boards[0], puzzle = setPuzzles(activeSetNumber)[1];
+    expect(h.play.mock.calls[0][0].prompt).toMatch(/^Mate in 2\./);
+    const [first, reply, last] = solutionTurns(puzzle);
+    board.playLan(first.lans);
+    expect(run.turnDone(board)).toBe(true);
+    await flush();
+    expect(h.play.mock.calls[1][0]).toMatchObject({
+      game: board,
+      prompt: h.play.mock.calls[0][0].prompt.replace(/^Mate in 2\./, 'Now mate in 1.'),
+    });
+    expect(board.history.map(turn => turn.lan)).toEqual([...first.lans, ...reply.lans]);
+    expect(h.calls.announce).toEqual(['The Bot replies. Your turn.']);
+    board.playLan(last.lans);
+    expect(run.turnDone(board)).toBe(true);
+    expect(h.calls.solved).toHaveLength(1);
+  });
+
   it('a wrong move plays the refusal cue, costs a heart and shows the message on the new board', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
     expect(doc.activeElement).toBe(buttonNamed('Begin Puzzles'));

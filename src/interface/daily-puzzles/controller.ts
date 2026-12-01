@@ -70,6 +70,7 @@ export const isPuzzleLink = (search: string): boolean => {
 export const puzzlePrompt = (p: TacticPuzzle): string => ownerWords(p.prompt);
 
 export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new Date()): PuzzleRun {
+  const search = new URL(location.href).search;
   let state: DailyPuzzleState = openState(loadDailyPuzzles(), now());
   saveDailyPuzzles(state);
   let closed = false, playing: { puzzle: TacticPuzzle; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +92,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     closeSheet(); hud?.dispose(); hud = null;
     delete document.documentElement.dataset.gauntlet;
     const url = new URL(location.href);
+    if (url.search !== search) return;
     // A link with both values (?learn=1&daily=1) opens the Daily Puzzles: Leave drops the Learn value too.
     for (const key of [...LINK_KEYS, 'learn']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
@@ -111,7 +113,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const board = game ?? puzzleGame(puzzle);
     playing = { puzzle, game: board };
     on();
-    await host.play({ game: board, prompt: puzzlePrompt(puzzle), boss: { title: 'Bot', tier: sealName(index), portrait: bossPortrait(index * 2) } });
+    const prompt = game ? puzzlePrompt(puzzle).replace(/^Mate in 2\./, 'Now mate in 1.') : puzzlePrompt(puzzle);
+    await host.play({ game: board, prompt, boss: { title: 'Bot', tier: sealName(index), portrait: bossPortrait(index * 2) } });
   }
 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */

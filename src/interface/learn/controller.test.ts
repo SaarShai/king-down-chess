@@ -78,10 +78,10 @@ describe('the Learn seams of main.ts', () => {
   it('loads the Learn code only by a dynamic import, for a ?learn= link', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/learn\//m);
     expect(main).toMatch(/else if \(learnLink\(\)\) void import\('\.\.\/learn\/controller'\)/);
-    expect(main.indexOf("void import('../learn/controller')")).toBeGreaterThan(main.indexOf('shell.start();'));
+    expect(main).toMatch(/shell\.start\(\);[\s\S]*?if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\)/);
   });
   it('a Learn link never opens the saved game', () => {
-    expect(main).toMatch(/if \(gauntletActive \|\| gauntletLink\(\) \|\| learnLink\(\)\) \{ shell\.go\(\{ place: 'play' \}\); return; \}/);
+    expect(main).toMatch(/if \(route\.place === 'game'\) \{\n {4}if \(mountLinkedPuzzle\(route\)\) return;[\s\S]*?const now = readStored\(\);/);
   });
   it('the link test of main.ts matches the controller parser', () => {
     const link = new RegExp(/const learnLink = \(\) => \/(.+?)\/\.test\(new URLSearchParams\(location\.search\)\.get\('learn'\)/.exec(main)![1]);
@@ -96,7 +96,7 @@ describe('the Learn seams of main.ts', () => {
     // tools/verify-learn.mjs holds the board code and presses Leave in the wait; this pins the guard in start().
     expect(main).toMatch(/const battle = gauntletActive \? gauntletOpen : -1;/);
     expect(main).toMatch(/if \(battle >= 0 && \(!gauntletActive \|\| battle !== gauntletOpen\)\) return;/);
-    expect(main).toMatch(/function leaveGauntlet\(\) \{\n {2}if \(!gauntletActive\) return;\n {2}gauntletOpen\+\+;/);
+    expect(main).toMatch(/function leaveGauntlet\(\) \{\n {2}if \(gauntletActive\) \{\n {4}gauntletOpen\+\+;/);
   });
   it('a puzzle menu has no Resign', () => {
     expect(main).toMatch(/showResign: !ended && !gauntletPrompt,/);
@@ -354,7 +354,7 @@ describe('the page storage', () => {
       complete: () => ({ element: {} as HTMLElement, update() {}, focus() {}, dispose() {} }),
       frame() {},
     };
-    const run = mountLearn(host, '?learn=1', screens);
+    const run = mountLearn(host, location.search, screens);
     await flush();
     const game = games[0];
     game.playLan(CAMPAIGN[0].puzzle.solutionLans);

@@ -12,9 +12,8 @@
 //      puzzles), the end screen, Play again, Back to Home. Hints on the way: a King's power and three cards pulse,
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
-//   6. The menu row on the default page (no query value): "Learn the pieces" opens the map, and kingdown.save does
-//      not change. An online game menu has no row: src/interface/learn/controller.test.ts holds that seam (with the
-//      Daily Puzzles and Gauntlet menus).
+//   6. The menu row opens the map after a local move. Back goes Home and Forward opens Learn again without a save
+//      write. A direct puzzle link restores its board. The online menu gate is checked in controller.test.ts.
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
 //   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
 //      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign and no
@@ -23,6 +22,7 @@
 //      storage that refuses kingdown.save once the game shows):
 //      it is still in view after 3 s and closes by itself between 3.5 s and 6.5 s (4 s for each game message; owner,
 //      2026-12-01; a software-WebGL run measured 4.3 s).
+//   10. A slow pointer-up and its queued click select the Archer once per tap, including sequential taps.
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
 // Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
 // PLAYABLE_BROWSER=webkit runs it in WebKit; the default is Playwright's Chromium. The browser is silent (lib/silent.mjs).
@@ -415,7 +415,7 @@ try {
     for (let index = 0; index < PUZZLES.length; index++) {
       await puzzleOn(page, index);
       if (index === 0) await stripFits(page, '1/20');
-      if ([8, 13, 19].includes(index)) await shot(page, `07-puzzle${index + 1}-1280.png`);
+      if ([0, 1, 8, 13, 18, 19].includes(index)) await shot(page, `07-puzzle${index + 1}-1280.png`);
       await solve(page, index, { hints: true });
       assert.equal((await stored(page)).solved.length, index + 1, `puzzle ${index + 1} is stored as solved`);
       note(`1280x800: puzzle ${index + 1} solved by real clicks (${PUZZLES[index].steps.map(s => typeof s === 'string' ? s : s.use ?? s.pick ?? `Bot to ${s.bot}`).join(', ')})`);
@@ -462,13 +462,17 @@ try {
     await context.close();
   }
 
-  // 6. The menu row on the default page.
+  // 6. The menu row, browser history and the saved local game.
   {
-    const { context, page } = await open({ width: 1280, height: 800 });
+    const { context, page } = await open({ width: 390, height: 844 });
     await page.goto(`${origin}/`);
     await page.locator('.home-hero-new').click();
-    await page.waitForSelector('.play-grid:not([inert])');
+    await gameReady(page);
+    for (const action of ['e2', 'e4', 'end']) await step(page, action);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.[0] === 'e2-e4');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'History', exact: true }).waitFor();
+    await shot(page, '10-menu-after-move-390.png');
     await assertSilent(page, 'step 6, the game menu');
     await settle(page);
     const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
@@ -476,7 +480,34 @@ try {
     await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
     assert.match(page.url(), /[?&]learn=1/);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'the Learn row does not change the saved game');
-    note('the default game menu shows "Learn the pieces"; it opens the map, and kingdown.save stays the same');
+    await shot(page, '11-map-390.png');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await puzzleOn(page, 0);
+    await page.goBack();
+    await page.locator('.play-home').waitFor();
+    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes Learn');
+    await page.goForward();
+    assert.equal(new URL(page.url()).searchParams.get('learn'), '1');
+    await page.locator('.kd-learn-map').waitFor();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await puzzleOn(page, 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'Back and Forward preserve the local save');
+    assert.deepEqual(await saveWrites(page), [], 'the Learn document does not write the local game');
+    note('390x844: Learn and History show after a local move. Back opens Home. Forward opens the Learn map and Start works. The local save is intact');
+
+    await settle(page);
+    await page.goto(`${origin}/?learn=19`);
+    await puzzleOn(page, 18);
+    await page.getByRole('button', { name: 'Show a hint' }).click();
+    await page.goBack();
+    await page.locator('.play-home').waitFor();
+    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes the direct puzzle');
+    await page.goForward();
+    assert.equal(new URL(page.url()).searchParams.get('learn'), '19');
+    await puzzleOn(page, 18);
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'the direct link preserves the local save');
+    assert.deepEqual(await saveWrites(page), []);
+    note('Back and Forward from ?learn=19 open Home then the Strike board. The local save is intact');
     await context.close();
   }
 
@@ -553,6 +584,39 @@ try {
     const gone = (Date.now() - shown) / 1000;
     assert.ok(gone >= 3.5 && gone <= 6.5, `with reduced motion the game message closes between 3.5 s and 6.5 s, not after ${gone.toFixed(1)} s`);
     note(`375x667, reduced motion: the normal game message "This device cannot save the game." closes by itself after ${gone.toFixed(1)} s`);
+    await context.close();
+  }
+
+  // 10. The shared board handles two sequential taps with a queued click after each slow pointer-up.
+  {
+    const { context, page } = await open({ width: 390, height: 844 });
+    await page.goto(`${origin}/?learn=1`);
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await puzzleOn(page, 0);
+    assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft');
+    for (const selected of ['true', 'false']) {
+      const tap = await square(page, 'f4').evaluate(cell => {
+        const rect = cell.getBoundingClientRect();
+        const init = { bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2, pointerType: 'touch', isPrimary: true };
+        cell.dispatchEvent(new PointerEvent('pointerdown', init));
+        const up = new PointerEvent('pointerup', init);
+        const click = new MouseEvent('click', { ...init, detail: 1 });
+        cell.closest('.play-board').addEventListener('pointerup', () => {
+          const ready = performance.now() + 150;
+          while (performance.now() < ready) { /* Hold the handler while the click is queued. */ }
+        }, { once: true });
+        const started = performance.now();
+        cell.dispatchEvent(up);
+        const elapsed = performance.now() - started;
+        const afterUp = cell.getAttribute('aria-selected');
+        cell.dispatchEvent(click);
+        return { elapsed, gap: click.timeStamp - up.timeStamp, afterUp, afterClick: cell.getAttribute('aria-selected') };
+      });
+      assert.ok(tap.elapsed >= 150 && tap.gap < 120, 'the handler takes more time than the gap between the events');
+      assert.equal(tap.afterUp, selected, 'the pointer-up toggles selection');
+      assert.equal(tap.afterClick, selected, 'the queued click does not toggle selection again');
+    }
+    note('papercraft: two sequential taps toggle the Archer once each, with a queued click and a slow pointer-up');
     await context.close();
   }
 

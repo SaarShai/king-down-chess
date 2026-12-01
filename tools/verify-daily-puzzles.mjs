@@ -9,7 +9,7 @@
 //      and Rule B: the next UTC day opens set 2. ?puzzles=1 opens the same run.
 //   4. 390x844 (a phone): the Start folio, a wrong move and a solve. No part of the strip, the sheets or the message
 //      overlaps another, every action is 44 px or more to a finger, the page does not scroll sideways. The browser
-//      Back button on a puzzle board goes to Home.
+//      Back button on a puzzle board goes to Home. Forward opens the saved run for either link.
 //   5. The phone's text at 150%: at 390x844 the strip title stays in its row and the Start folio fits; at 375x667 the
 //      Chronicle fits with both actions in view.
 //   6. WebKit at 390x844: the strip, the Chronicle, and a 1200x630 share PNG (download and copy) with the status line.
@@ -17,6 +17,7 @@
 //   8. 375x667 with the phone's text at 150% by text-size-adjust only (mobile Chromium): each prompt is whole in the
 //      narrator box; the cheer of a solve shows in the narrator of the solved board, and no message goes over the next
 //      board. The puzzle menu has no Resign (step 3).
+//   9. Set 23: the narrator counts down after the Bot's reply, and the player can finish the puzzle.
 //      WebKit is optional: when it is not installed, the check says so and the other steps still count.
 //   No write of kingdown.save or the game settings at any step. No console or page error.
 // Usage: npm run check:browser daily-puzzles, or npm run build && node tools/verify-daily-puzzles.mjs [--out <folder>]
@@ -283,6 +284,16 @@ try {
     await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex]), [1, 1]);
     note('Rule A in the page: three days later the same set (Daily #1) waits at puzzle 2, with Resume Puzzle 2');
+    await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
+    await puzzleOn(page, 1);
+    await page.goBack();
+    await page.locator('.play-home').waitFor();
+    assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Back removes Daily');
+    await page.goForward();
+    assert.equal(new URL(page.url()).searchParams.get('daily'), '1');
+    await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
+    await puzzleOn(page, 1);
+    note('375x667: Back opens Home and Forward restores the run at ?daily=1 with puzzle 2 ready to resume');
     assert.deepEqual(await saveWrites(page), [], 'the phone run writes no saved game');
     await context.close();
   }
@@ -391,7 +402,15 @@ try {
   // 4. A 390x844 phone: the Start folio, a wrong move and a solve, with the layout checks at each step.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
-    await page.goto(`${origin}/?daily=1`);
+    await page.goto(`${origin}/`);
+    await page.locator('.home-hero-new').click();
+    await gameReady(page);
+    await move(page, 'e2', 'e4');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length > 0);
+    await settle(page);
+    await page.goto(`${origin}/?puzzles=1`);
+    const localSave = await page.evaluate(() => localStorage.getItem('kingdown.save'));
+    assert.ok(localSave, 'the device has a local game to preserve');
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Begin Puzzles', 'the focus is on Begin Puzzles');
@@ -421,7 +440,13 @@ try {
     await page.goBack();
     await page.locator('.play-home').waitFor();
     await page.waitForFunction(() => !document.querySelector('[class*="kd-daily"]') && !document.documentElement.dataset.gauntlet, null, { timeout: 10_000 });
-    note('390x844: the browser Back button on a puzzle board goes to Home, with no puzzle node and no data-gauntlet left');
+    await page.goForward();
+    assert.equal(new URL(page.url()).searchParams.get('puzzles'), '1');
+    await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
+    await puzzleOn(page, 1);
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), localSave, 'Back and Forward preserve the local save');
+    assert.deepEqual(await saveWrites(page), [], 'the Daily document does not write the local game');
+    note('390x844: Back opens Home and removes the Daily screens. Forward restores ?puzzles=1 at puzzle 2 and preserves the local save');
     await context.close();
   }
 
@@ -535,6 +560,31 @@ try {
     note('375x667 with text-size-adjust 150%: each prompt is whole in the narrator; each cheer shows in the narrator, and no message goes over the next board');
     await context.close();
   } else console.log(`--  ${engine(browser)}: the text-size-adjust cell runs in Chromium only (no mobile context)`);
+
+  // 9. Daily set 23, Strike: the prompt changes after the written reply.
+  {
+    const seed = JSON.stringify({ ...JSON.parse(completed), activeSetNumber: 23, puzzleIndex: 1, results: ['clean'], missed: false, heartsLeft: 2 });
+    const { context, page } = await open({ width: 1280, height: 800 }, at(0), { seed });
+    await page.goto(`${origin}/?daily=1`);
+    await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
+    await gameReady(page);
+    await page.locator('.play-instruction', { hasText: /^Mate in 2\./ }).waitFor();
+    await page.locator('.play-card').filter({ hasText: 'Strike' }).click();
+    await move(page, 'b4', 'e7');
+    await page.locator('.play-instruction', { hasText: /^Now mate in 1\./ }).waitFor();
+    await gameReady(page);
+    assert.match(await labelOf(page, 'h8'), /King/i, 'the written Bot reply puts the King on h8');
+    await shot(page, '13-turn2-prompt-1280.png');
+    await page.locator('.play-card').filter({ hasText: 'Freeze' }).click();
+    await square(page, 'b7').click();
+    await move(page, 'a1', 'h1');
+    await page.locator('.play-reader', { hasText: 'Seal II · Tactic: solved clean.' }).waitFor();
+    assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.results]), [2, ['clean', 'clean']]);
+    assert.deepEqual(await saveWrites(page), []);
+    note('1280x800, Daily #23: the Bot replies to Strike. The narrator shows "Now mate in 1." Freeze and the Rook finish the puzzle');
+    await assertSilent(page, 'step 9, Daily #23');
+    await context.close();
+  }
 
   assert.deepEqual(errors, [], 'no console or page error');
   note('silent: in each step with a click, sound went only through the gain of 0, and no connection reached the speakers');

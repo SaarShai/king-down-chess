@@ -108,11 +108,12 @@ export function boardHint(hint: PuzzleHint, level: 1 | 2, game: Game): BoardHint
 
 const domScreens: LearnScreens = { map: dom.renderMap, strip: dom.renderStrip, cheer: dom.renderCheer, complete: dom.renderComplete, frame: dom.frame };
 
-const defaultEnv = (): LearnEnv => ({
+const defaultEnv = (search: string): LearnEnv => ({
   load: () => loadLearn(),
   save: s => { saveLearn(s); },
   dropParam: key => {
     const url = new URL(location.href);
+    if (url.search !== search) return;
     url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
   },
@@ -120,7 +121,7 @@ const defaultEnv = (): LearnEnv => ({
   now: () => new Date(),
 });
 
-export function mountLearn(host: LearnHost, search: string = location.search, screens: LearnScreens = domScreens, env: LearnEnv = defaultEnv()): LearnRun {
+export function mountLearn(host: LearnHost, search: string = location.search, screens: LearnScreens = domScreens, env: LearnEnv = defaultEnv(search)): LearnRun {
   const asked = learnLink(search);
   let state: LearnState = openState(env.load());
   let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;

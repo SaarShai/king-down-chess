@@ -25,7 +25,7 @@ class Prover {
   }
   afterSolver(next: Position, turns: number): boolean {
     if (next.turn === this.solver) return this.solverWins(next, turns);
-    if (!this.ctx.inCheck(next)) return false;
+    if (turns <= 1 && !this.ctx.inCheck(next)) return false;
     const status = this.ctx.status(next);
     if (status === 'checkmate') return true;
     if (status !== 'playing' || turns <= 1) return false;
