@@ -17,7 +17,7 @@ import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
 import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
-import { receiptKey } from '../receipt';
+import { receiptKey, receiptStore } from '../receipt';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
 import { guestText } from '../screens/copy';
@@ -123,6 +123,7 @@ export function onlineHost(options: HostOptions) {
       return value;
     }
     return {
+      claim: (key: string) => checked(scoped.guestClaim(key)),
       profile: () => checked(scoped.profile()),
       setGuests: (allowed: boolean) => checked(scoped.updateProfile({ challenge_from: allowed ? 'everyone' : 'signed-in' })),
       report: (...args: Parameters<typeof scoped.report>) => checked(scoped.report(...args)),
@@ -214,7 +215,7 @@ export function onlineHost(options: HostOptions) {
       for (const side of [0, 1] as const) pairs.push([seatKingKey(seat.id, { game_id: game, seat: side }), seatKingKey(account, { game_id: game, seat: side })]);
     }
     try {
-      await (writer ?? accountData(account, storage)).write(() => {
+      await accountData(account, storage).write(() => {
         for (const [from, to] of pairs) {
           const value = guestStorage.getItem(from);
           if (value === null) continue;
@@ -230,16 +231,27 @@ export function onlineHost(options: HostOptions) {
     const seat = app ? null : seats.read(), account = session;
     if (!seat?.games.length || !account) return { ok: false, code: 'NO_SEAT', message: '' };
     const running = guestPlay?.key === seat.key ? controller : undefined, gameId = running?.gameId;
+    const recipient = accountSafety();
     claiming = true;
     try {
       if (running) await idle(running);
       let games: string[];
       try {
-        // A command receipt belongs to its actor. Settle it before the transfer.
-        const moved = await accountData(seat.id, guestStorage).write(async () => {
-          if (guestStorage.getItem(receiptKey(seat.id))) return;
-          return (await api.guestClaim(seat.key)).games;
-        });
+        // One pending command per actor. Hold both receipt slots while the server moves the seat.
+        const guestKey = receiptKey(seat.id), accountKey = receiptKey(account.userId);
+        const accountGate = accountData(account.userId, storage);
+        const moved = await accountData(seat.id, guestStorage).write(() => accountGate.write(async () => {
+          const pending = guestStorage.getItem(guestKey), existing = storage.getItem(accountKey);
+          if (pending && existing && pending !== existing) return;
+          const command = receiptStore(seat.id, guestStorage).read();
+          if (command === 'unreadable') return;
+          const { games } = await recipient.claim(seat.key);
+          if (pending && command) {
+            if (games.includes(command.args.game_id)) storage.setItem(accountKey, pending);
+            guestStorage.removeItem(guestKey);
+          }
+          return games;
+        }));
         if (!moved) return { ok: false, code: 'PENDING_COMMAND', message: '' };
         games = moved;
       }

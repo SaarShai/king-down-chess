@@ -85,7 +85,7 @@ export class PostgresMatchStore {
    union all select other_id,'follow',null::timestamptz from public.relations where user_id=$1 and kind='follow'
   ), people as (select (select max(c.recent) from candidates c where c.user_id=p.id) as recent,p.id as user_id,p.handle,p.icon,case when exists(select from candidates c where c.user_id=p.id and c.source='recent') then 'recent' when exists(select from candidates c where c.user_id=p.id) then 'follow' else 'lookup' end as source
    from public.profiles p where p.id<>$1 and p.handle is not null and ${unblocked('$1', 'p.id')}
-   and (p.challenge_from='everyone' or p.challenge_from='follows' and exists(select from public.relations where user_id=p.id and other_id=$1 and kind='follow'))
+   and (p.challenge_from in ('signed-in','everyone') or p.challenge_from='follows' and exists(select from public.relations where user_id=p.id and other_id=$1 and kind='follow'))
    and ($4::text is null and exists(select from candidates c where c.user_id=p.id) or p.handle=$4))
    , ordered as (select *,row_number() over(order by source desc,recent desc nulls last,user_id) as position from people)
    select user_id,handle,icon,source from ordered where $2::uuid is null or position>(select position from ordered where user_id=$2)

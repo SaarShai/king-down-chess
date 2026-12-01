@@ -293,8 +293,10 @@ try {
     const A = index * 2, C = index * 2 + 1, row = { viewport: viewport.name, claim: viewport.claim };
     proof.push(row);
     const sender = await guestContext(viewport), settingsPage = await sender.newPage();
-    await settingsPage.addInitScript(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
-    await settingsPage.goto(origin + '/next.html');
+    lastPage = settingsPage;
+    await settingsPage.goto(origin + '/');
+    await settingsPage.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
+    await settingsPage.reload();
     await settingsPage.locator('.home-settings-btn').click();
     const permission = settingsPage.getByRole('switch', { name: 'Allow guests on my open friend links' });
     await permission.waitFor();
@@ -551,7 +553,7 @@ try {
 } catch (error) {
   // The journey page at the fault, for the log reader.
   await lastPage?.screenshot({ path: join(env('PLAYABLE_OUT'), 'guest-link-fault.png') }).catch(() => {});
-  if (lastPage) console.error('Fault page:', await lastPage.evaluate(() => ({ url: location.href, text: document.body.innerText.slice(0, 1500) })).catch(() => null));
+  if (lastPage) console.error('Fault page:', await lastPage.evaluate(() => ({ path: location.pathname, text: document.body.innerText.slice(0, 1500) })).catch(() => null));
   throw error;
 } finally {
   // The switches go back first: an open wait that rejects when the browser closes cannot leave them on.

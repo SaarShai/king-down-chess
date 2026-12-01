@@ -6,7 +6,7 @@ import { peopleServer } from '../server';
 import { onlineClient, SEAT_HEADER } from '../../../online/client';
 import { draftKey, GUEST_CLAIM_MARK, onlineOptions, type HostOptions } from './index';
 import { SEAT_STORE } from '../guest-seat';
-import { receiptKey } from '../receipt';
+import { receiptKey, receiptOf } from '../receipt';
 
 type Call = { method: string; path: string; url: string; auth: string | null; seat: string | null };
 let service: ReturnType<typeof fixtureService>;
@@ -206,6 +206,18 @@ it('keeps both pending command records when a claim must wait for a guest move',
   expect(t.storage.getItem(receiptKey(seat.id))).toBe('guest command');
   expect(t.storage.getItem(receiptKey('bob'))).toBe('account command');
   expect(host.guestHolds(t.created.game_id)).toBe(true);
+});
+
+it('moves a pending command to the account with the exact game and command IDs', async () => {
+  const t = await setup(), host = t.onlineHost(t.options);
+  await host.host.guest!.join({ token: t.link.token });
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!);
+  const saved = JSON.stringify(receiptOf(t.created.game_id, 2, { type: 'resign' }, 'pending-command'));
+  t.storage.setItem(receiptKey(seat.id), saved);
+  await t.signIn(host);
+  expect(await host.claimSeat()).toMatchObject({ ok: true, games: [t.created.game_id] });
+  expect(t.storage.getItem(receiptKey('bob'))).toBe(saved);
+  expect(t.storage.getItem(receiptKey(seat.id))).toBeNull();
 });
 
 it('a sign-in does not stop the guest game; the claim moves the seat, its records and the page to the account', async () => {

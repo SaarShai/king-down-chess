@@ -41,7 +41,7 @@ export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: 
 export function claimLine(outcome: ClaimOutcome): string {
   if (outcome.ok) return outcome.games.length ? guestText.saved : 'There were no games to move to your account.';
   switch (outcome.code) {
-    case 'PENDING_COMMAND': return 'Check the pending guest move, then keep your game.';
+    case 'PENDING_COMMAND': return 'Check the pending move on your account or guest board, then keep your game.';
     case 'OWN_GAME': return guestText.ownGame;
     case 'SEAT_CLAIMED': return guestText.claimed;
     case 'SEAT_INVALID': return guestText.expired;
