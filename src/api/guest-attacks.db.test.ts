@@ -617,6 +617,34 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect(await rows('select * from public.funnel_counts')).toEqual([]);
  });
 
+ it('answers a short database fault in the switch read with a retryable 503 on each guest route and the claim, not GUEST_OFF', async () => {
+  const guest = await seated(), open = await link(), keeper = await account('keeper'), logged = logs.length;
+  const spy = vi.spyOn(runtime, 'query');
+  const fault = (code: string) => spy.mockImplementationOnce((() => Promise.reject(Object.assign(new Error('switch read failed'), { code }))) as never);
+  try {
+   for (const route of GUEST_ROUTES) {
+    const [method, template] = route.split(' ');
+    fault('57014');
+    const reply = await call(`${method} ${path(template, guest.gameId)}`, { seat: guest.key, body: guestBody(route, guest.view, open.token) });
+    expect([route, reply.status, reply.body.code, reply.headers.get('Retry-After')]).toEqual([route, 503, 'UNAVAILABLE', '5']);
+   }
+   fault('08006');
+   const claim = await call('POST /api/guest/claim', { user: keeper, body: { seat_key: guest.key } });
+   expect([claim.status, claim.body.code]).toEqual([503, 'UNAVAILABLE']);
+   // The status read answers as before: a fault there means no guest offer, and account status stays open.
+   fault('57014');
+   expect((await call('GET /api/status?guest=1')).body).toMatchObject({ account_access: 'open', guest_join: false, guest_counts: false });
+   // A missing table is still the switch off.
+   fault('42P01');
+   const off = await call(`GET /api/games/${guest.gameId}`, { seat: guest.key });
+   expect([off.status, off.body.code]).toEqual([403, 'GUEST_OFF']);
+  } finally { spy.mockRestore(); }
+  // The next read works: the seat and its game are as before.
+  const again = await call(`GET /api/games/${guest.gameId}`, { seat: guest.key });
+  expect([again.status, again.body.revision]).toEqual([200, guest.view.revision]);
+  expect(logs.slice(logged).filter(line => line.includes('King Down API failed'))).toEqual([]);
+ });
+
  it('gives the same claim reply again after the daily cleanup removed the used invitation (spec, Rules: "same reply")', async () => {
   const guest = await seated(), keeper = await account('keeper');
   const first = await call('POST /api/guest/claim', { user: keeper, body: { seat_key: guest.key } });

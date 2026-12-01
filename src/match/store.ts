@@ -123,12 +123,16 @@ export class PostgresMatchStore {
  async seen(game: string, user: string | { guest: string }): Promise<void> {
   await this.pool.query(`update public.game_players set last_seen_at=statement_timestamp() where game_id=$1 and ${typeof user === 'string' ? 'user_id' : 'guest_id'}=$2 and (last_seen_at is null or last_seen_at<=statement_timestamp()-interval '30 seconds')`, [game, typeof user === 'string' ? user : user.guest]);
  }
- /** The operator's guest switches (0028). A missing table, row or grant means both are off. */
+ /** The operator's guest switches (0028). A missing table, row or grant means both are off. Any other fault (a timeout,
+  * a lost connection) is a retryable 503: a short fault must not read as the switch off and stop a live guest game. */
  async guestAccess(client: Client = this.pool): Promise<{ join: boolean; counts: boolean; ready: boolean }> {
   try {
    const row = (await client.query('select join_enabled,counts_enabled from public.guest_access where singleton')).rows[0];
    return { join: row?.join_enabled === true, counts: row?.counts_enabled === true, ready: !!row };
-  } catch { return { join: false, counts: false, ready: false }; }
+  } catch (error) {
+   if (['42P01', '42501'].includes((error as { code?: unknown }).code as string)) return { join: false, counts: false, ready: false };
+   throw new MatchServiceError('UNAVAILABLE', 503, 'Guest seats do not answer now. Retry.');
+  }
  }
  /** The seat of a key hash, read on each request (no cache). A live seat's expiry moves on at most once an hour, so a read seldom writes. */
  async guestSeat(seatHash: string): Promise<{ id: string; name: string; claimed: boolean; live: boolean } | undefined> {

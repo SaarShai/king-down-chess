@@ -30,13 +30,15 @@ async function setup(extra: Partial<HostOptions> = {}) {
   await service.handle('alice', { handle: 'alice' }); await service.handle('bob', { handle: 'bob' });
   const created = await service.create('alice', { kind: 'friend', options: onlineOptions('pieces') }), link = await service.invite('alice', created.game_id);
   const server = fakeServer(service), calls: Call[] = [], refused = new Set<string>();
-  const control: { claim?: { status: number; code: string; message?: string }; guestOn: boolean; countsOn?: boolean } = { guestOn: true };
+  const control: { claim?: { status: number; code: string; message?: string }; guestOn: boolean; countsOn?: boolean; fault?: boolean } = { guestOn: true };
   const fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), 'http://fake'), headers = new Headers(init.headers), seat = headers.get(SEAT_HEADER), auth = headers.get('Authorization');
     calls.push({ method: init.method ?? 'GET', path: url.pathname, url: String(input), auth, seat });
     if (auth && seat) return Response.json({ code: 'BAD_REQUEST', message: 'Two credentials' }, { status: 400 });
     if (url.pathname === '/api/status') return Response.json({ account_access: 'open', valid_for_ms: 1, guest_join: control.guestOn, guest_counts: control.countsOn ?? false });
     if (seat) {
+      // A short server fault (the switch read failed): a retryable 503, as the API answers it.
+      if (control.fault) return Response.json({ code: 'UNAVAILABLE', message: 'Guest seats do not answer now. Retry.' }, { status: 503 });
       if (refused.has(seat)) return Response.json({ code: 'SEAT_CLAIMED', message: 'This game moved to an account. Sign in to play it.' }, { status: 409 });
       const forward = new Headers(init.headers); forward.delete(SEAT_HEADER); forward.set('Authorization', 'Bearer bob');
       if (url.pathname === '/api/guest/join') return server.fetch('/api/invites/redeem', { ...init, headers: forward });
@@ -118,6 +120,38 @@ it('a reload with the stored key opens the same game as the guest; a lost connec
   expect(again.controller!.state().connection).toBe('online');
   expect(t.calls.filter(call => call.path === `/api/games/${t.created.game_id}`).every(call => call.seat === key)).toBe(true);
   again.stopGame();
+});
+
+it('a short server fault (503) keeps the guest game and its key: no sign-in or lost-seat state, and the page retries', async () => {
+  const t = await setup(), host = t.onlineHost(t.options), id = t.created.game_id;
+  // The landing join: the key is stored before the call and stays after a fault; the same key joins on the retry.
+  t.control.fault = true;
+  await expect(host.host.guest!.join({ token: t.link.token })).rejects.toMatchObject({ code: 'UNAVAILABLE', status: 503 });
+  const key = JSON.parse(t.storage.getItem(SEAT_STORE)!).key;
+  t.control.fault = false;
+  await host.host.guest!.join({ token: t.link.token });
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ key, games: [id] });
+  await host.open(id, () => {});
+  await t.alice.open(id);
+  t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
+  await host.controller!.refresh();
+  // The poll and the send meet the fault: the page is down, not signed out, and the seat holds its game.
+  t.control.fault = true;
+  // Poll faults stay quiet until the third in a row, as for an account.
+  for (let i = 0; i < 3; i++) await host.controller!.refresh();
+  expect(host.controller!.state().connection).toBe('down');
+  host.controller!.stage(host.controller!.state().draft!.at(52, 36)[0]);
+  expect(await host.controller!.send()).toBe(false);
+  expect(host.controller!.state().connection).toBe('down');
+  expect([host.guestSeat, host.guestGame, host.guestHolds(id), host.seatLost(id)]).toEqual([true, id, true, false]);
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ key, games: [id] });
+  // The fault ends: the next poll goes on with the same key, and Send again takes the kept turn to the server.
+  t.control.fault = false;
+  await host.controller!.refresh();
+  expect(host.controller!.state().connection).toBe('online');
+  expect(await host.controller!.send()).toBe(true);
+  await t.alice.refresh(); expect(t.alice.state().phase).toBe('your-move');
+  host.stopGame();
 });
 
 it('a key that the server refuses goes: the game page shows the sign-in state and the seat is lost', async () => {

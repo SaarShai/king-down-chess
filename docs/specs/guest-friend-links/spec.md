@@ -78,6 +78,9 @@ Error codes (new): `BAD_REQUEST` 400 (two credentials), `GUEST_OFF` 403 (switch 
 key; a badly formed key gets it before the switch read, so also with the switch off; on the claim route it has no `WWW-Authenticate` header and does not mean a lost session), `SEAT_CLAIMED` 409 (the key is claimed; the browser drops it), `ACCOUNT_NEEDED` 403,
 `GUEST_GAME_LIMIT` 409, `OWN_GAME` 409 (the claimer sits on the other side). Existing codes keep
 their meaning (`INVITE_UNAVAILABLE`, `RATE_LIMITED`, `FORBIDDEN`, `HANDLE_NEEDED`, `FRIEND_GAME_LIMIT`).
+Only a missing `guest_access` table, row or grant reads as the switch off. Any other fault of the switch read (a timeout,
+a lost connection) gives `UNAVAILABLE` 503 with `Retry-After` on each guest route and the claim. The page keeps the game
+and the key and retries, as for an account. On `GET /api/status?guest=1` the same fault gives `guest_join: false`.
 
 Rules:
 

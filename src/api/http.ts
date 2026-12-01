@@ -173,7 +173,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     const access = await readAccess(true);
     const remaining = access?.enabled === true && Number.isFinite(access.expiresAt) ? Math.floor(Math.min(WEB_ACCOUNT_ACCESS_TTL_MS, access.expiresAt - performance.now())) : 0;
     if (remaining > 0) {
-     const access = query.get('guest') === '1' ? await games.guestAccess() : undefined;
+     const access = query.get('guest') === '1' ? await games.guestAccess().catch(() => ({ join: false, counts: false })) : undefined;
+     // A fault in the switch read means no guest offer here: the account status stays as on main.
      // `guest_counts` tells the landing to send its beacon: with both switches off the page sends nothing, as on main.
      const guestStatus = access ? { guest_join: !!operations?.has('POST /api/guest/join') && access.join, guest_counts: !!funnel && access.counts } : {};
      return { account_access: 'open', valid_for_ms: remaining, ...museStatus, ...guestStatus };
