@@ -81,7 +81,8 @@ Rules:
 - A guest joins only an open link (no named invitation, no 6-character code). A host whose challenge setting is
   `nobody` or `follows` takes no guest (`INVITE_UNAVAILABLE`), as for an account with no follow.
 - The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
-- A guest game is `casual`. No rating row, no badge, no history row is written for a guest.
+- A guest game is `casual`. No rating row, no badge, no history row is written for a guest. A guest
+  joins only a `casual` game: an old `legacy` link gives `INVITE_UNAVAILABLE`, so a later claim cannot rate it.
 - The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
   not deleted, guest under 3 active games, seat budget.
 - Limits with no account: 30 joins in one minute for each server instance, the hourly seat budget,

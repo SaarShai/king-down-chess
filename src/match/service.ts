@@ -695,7 +695,8 @@ export class GameService {
    if (seat && invite.state === 'accepted' && invite.used_by_guest === seat.id && game.players[s].guest_id === seat.id) return this.render(game, s, { client, rules: true });
    if ((invite.state === 'open' || invite.state === 'cancelled' && game.end_reason === 'no_start') && await this.store.inviteExpired(client, invite.token_hash)) fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.expired);
    if (invite.state !== 'open') fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.closed);
-   if (game.status !== 'waiting' || game.players[s].user_id || game.players[s].guest_id || game.players[s].computer || !host) this.unavailable();
+   // A guest game is casual (spec, Rules): an old legacy link takes no guest, so a later claim cannot rate it.
+   if (game.status !== 'waiting' || game.rating_policy !== 'casual' || game.players[s].user_id || game.players[s].guest_id || game.players[s].computer || !host) this.unavailable();
    if (!await this.store.takesGuests(client, host!)) this.unavailable();
    if (seat && await this.store.guestActiveCount(client, seat.id) >= GUEST_GAMES) fail('GUEST_GAME_LIMIT', 409, `A guest plays at most ${GUEST_GAMES} games at a time. Finish a game, or sign in.`);
    if (!seat) {

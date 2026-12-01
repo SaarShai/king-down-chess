@@ -116,6 +116,18 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   const shy = await account('shy'), closed = await link(shy);
   await admin.query("update public.profiles set challenge_from='follows' where id=$1", [shy]);
   await expect(games.guestJoin(sha(seatKey()), closed.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
+  const quiet = await account('quiet'), none = await link(quiet);
+  await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [quiet]);
+  await expect(games.guestJoin(sha(seatKey()), none.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
+  // A deleted sender takes no guest.
+  const gone = await account('gone'), left = await link(gone);
+  await admin.query('delete from auth.users where id=$1', [gone]);
+  await expect(games.guestJoin(sha(seatKey()), left.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
+  // A guest game is casual: an old link of a legacy game takes no guest, so a later claim cannot rate it.
+  const old = await link(host);
+  await admin.query(`begin; alter table public.games disable trigger games_rating_policy_fixed;
+   update public.games set rating_policy='legacy' where id='${old.gameId}'; alter table public.games enable trigger games_rating_policy_fixed; commit`);
+  await expect(games.guestJoin(sha(seatKey()), old.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
   await expect(games.guestJoin(sha(seatKey()), 'not-a-token')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   // No refused join leaves a seat row.
   expect(await rows('select count(*)::int as n from public.guest_seats')).toEqual([{ n: 1 }]);
