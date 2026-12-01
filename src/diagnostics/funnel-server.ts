@@ -1,6 +1,7 @@
 /** Server-only daily counts of the invite loop (migration 0027; docs/specs/guest-friend-links). A count holds an event, a
  * source and a short detail: no account, game, seat, key or address. The count beacon (POST /api/f) and the game
  * service write through one writer. It writes only when guest_access.counts_enabled is true, and it never fails a caller. */
+import { waitUntil } from '@vercel/functions';
 import type { IncomingMessage } from 'node:http';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -8,6 +9,9 @@ import { FUNNEL_EVENTS, FUNNEL_SOURCES, type FunnelEvent, type FunnelSource } fr
 
 /** `cap`: the most writes in the hour that this call may join (the browser beacon gets half the budget). */
 export type FunnelWriter = (event: FunnelEvent, source: FunnelSource, detail?: string, cap?: number) => Promise<void>;
+export function scheduleCount(writer: FunnelWriter, ...args: Parameters<FunnelWriter>): void {
+ waitUntil(Promise.resolve().then(() => writer(...args)).catch(() => { console.warn('Invite count unavailable'); }));
+}
 export const MAX_FUNNEL_BODY = 256;
 const DETAIL = /^[a-z0-9-]{0,16}$/;
 /** The browser sends only `land` from the friend landing, with no detail (spec, Counts): at most one row a day. */

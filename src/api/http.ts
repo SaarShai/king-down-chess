@@ -21,7 +21,7 @@ import type { Sender } from '../online/mail';
 import { ACTOR_UUID, AuthenticationError, AuthenticationUnavailable, isLoopback, pluginOrigin } from '../plugin/auth';
 import { diagnostic } from '../plugin/diagnostics';
 import { errorAdmission, readClientError, recordServerError, type ErrorWriter } from '../diagnostics/server';
-import { BEACON_BUDGET, funnelAdmission, readFunnelBeacon, type FunnelWriter } from '../diagnostics/funnel-server';
+import { BEACON_BUDGET, funnelAdmission, readFunnelBeacon, scheduleCount, type FunnelWriter } from '../diagnostics/funnel-server';
 import { WEB_ACCOUNT_ACCESS_TTL_MS } from './account-access';
 import type { WebAccountStatus } from '../online/account-access';
 
@@ -109,7 +109,7 @@ export interface ApiOptions {
  currentUser?: (token: string, actor: string) => Promise<void>;
 }
 /** `guest`: set only on a GUEST_ROUTES route with a live seat key; `actor` is then the seat ID. The join route has no seat yet (its id is empty). */
-type Guest = GuestActor & { hash: string; name: string; admit?: () => boolean };
+type Guest = GuestActor & { hash: string; name: string; recoverOnly?: boolean; admit?: () => boolean };
 type Route = (actor: string, id: string, body: unknown, query: URLSearchParams, app?: boolean, guest?: Guest) => Promise<unknown>;
 /** The invitation as the website shares it: a link built from the fixed origin, and the short code. */
 export type InviteLink = Invite & { url: string };
@@ -139,7 +139,7 @@ function queryInput(query: URLSearchParams): Record<string, string> {
  for (const [key, value] of query) { if (Object.hasOwn(input, key)) throw failure('INVALID_INPUT', 400, 'Repeated query parameter'); input[key] = value; }
  return input;
 }
-const guestJoinSchema = z.strictObject({ token: z.string().max(100) });
+const guestJoinSchema = z.strictObject({ token: z.string().max(100), recover_only: z.literal(true).optional() });
 const claimSchema = z.strictObject({ seat_key: z.string().max(100) });
 const redeemSchema = z.union([z.strictObject({ invite_id: z.string().regex(/^[a-f0-9]{64}$/) }), z.strictObject({ token: z.string().max(100) }), z.strictObject({ code: z.string().max(20) })]);
 
@@ -218,7 +218,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    if (localSolo && !app && type === 'rematch' && (await games.view(actor, id)).kind === 'solo') throw failure('NOT_ALLOWED', 403, 'Solo games run on this device.');
    const limit = commandLimit((body as { action?: { type?: unknown; choice?: unknown } } | null)?.action); if (limit) await playerService().toolTry(actor, limit); const view = await games.command(actor, id, body, 'web'); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view }; },
   // Guest seats (docs/specs/guest-friend-links). An account has no seat key, so it gets FORBIDDEN on the two guest-only routes.
-  'POST /api/guest/join': (_actor, _id, body, _query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guestJoin(guest.hash, parse(guestJoinSchema, body).token, guest.admit); },
+  'POST /api/guest/join': (_actor, _id, body, _query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guestJoin(guest.hash, parse(guestJoinSchema, body).token, guest.admit, guest.recoverOnly); },
   'GET /api/guest': (_actor, _id, _body, _query, _app, guest): Promise<GuestReply> => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guest({ id: guest.guest, name: guest.name }); },
   'POST /api/guest/claim': async (actor, _id, body): Promise<ClaimReply> => {
    const input = parse(claimSchema, body);
@@ -296,7 +296,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    try {
     if (funnel && req.headers.host?.toLowerCase() === new URL(origin).host && req.headers.origin === origin && (!site || site === 'same-origin') && admitBeacon()) {
      const beacon = await readFunnelBeacon(req);
-     if (beacon) await funnel(beacon.e, beacon.s, beacon.d, BEACON_BUDGET);
+     if (beacon) scheduleCount(funnel, beacon.e, beacon.s, beacon.d, BEACON_BUDGET);
     }
    } catch { /* Dropped counts have the same empty response. */ }
    req.resume(); respond(res, 204); return;
@@ -339,24 +339,27 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     if (!GUEST_ROUTES.has(route.key)) throw failure('UNAUTHENTICATED', 401, 'Sign in again');
     // The key format first: a badly formed key costs no database read.
     if (typeof seatKey !== 'string' || !SEAT_KEY.test(seatKey)) throw failure('SEAT_INVALID', 401, 'This guest seat is not valid. Open the invitation again, or sign in.');
+    // Bound guest readers before they buffer any body or take a shared write slot.
+    admitGuest();
+    let recoverOnly = false;
     if (route.key === 'POST /api/guest/join') {
      // The other cheap checks of a join with no account, before any write slot or database read: the body and its token
      // format, then a look at the instance window (only a join that finds its invite row spends it).
      body = await readJson(req); read = true;
-     if (!INVITE_TOKEN.test(parse(guestJoinSchema, body).token.trim())) throw failure('INVALID_INPUT', 400, 'Invalid invitation');
-     if (admitJoin.full('instance')) throw joinShut();
+     const input = parse(guestJoinSchema, body);
+     recoverOnly = input.recover_only === true;
+     if (!INVITE_TOKEN.test(input.token.trim())) throw failure('INVALID_INPUT', 400, 'Invalid invitation');
+     if (!recoverOnly && admitJoin.full('instance')) throw joinShut();
     }
-    // Use only the transport peer. The instance budget also bounds traffic from many peers.
-    admitGuest();
     await accountAccess();
     const access = await games.guestAccess();
-    if (!(route.key === 'POST /api/guest/join' ? access.join : access.play)) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
+    if (!access.play) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
     const seatHash = createHash('sha256').update(seatKey).digest('hex');
     if (route.key === 'POST /api/guest/join') {
      // The service calls admit once the invite row exists: only then does the join spend the instance window, take a
      // write slot and an engine slot. A join with a junk token holds none of them.
      const seatActor = `seat:${seatHash}`;
-     guest = { guest: '', hash: seatHash, name: '', admit: () => {
+     guest = { guest: '', hash: seatHash, name: '', recoverOnly: recoverOnly || !access.join, admit: () => {
       if (admitJoin.full('instance')) { joinShut(); return false; }
       if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
       if (active >= MAX_ACTIVE_ENGINE) { res.setHeader('Retry-After', '1'); throw failure('UNAVAILABLE', 503, 'This server instance is busy. Retry.'); }
@@ -368,8 +371,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     } else { const seat = await games.guestSeat(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
     if (route.method !== 'GET' && route.key !== 'POST /api/guest/join') {
      if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
-     release = admit(`guest:${actor}`);
      if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/preview') && !guestCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
+     body = await readJson(req); read = true;
+     release = admit(`guest:${actor}`);
     }
    } else {
     await accountAccess();

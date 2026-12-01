@@ -8,7 +8,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
-import { createServer, request, type OutgoingHttpHeaders, type Server } from 'node:http';
+import { createServer, request, type IncomingMessage, type OutgoingHttpHeaders, type Server } from 'node:http';
 import { format } from 'node:util';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import pg from 'pg';
@@ -539,7 +539,13 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   options.admit = actor => { taken.push(actor); return shared(actor); };
   try {
    api = createApiHandler(options);
-   // Four joins with no account send their bodies slowly: they hold no write slot, so an account write still runs.
+   let readers = 0;
+   const observe = (req: IncomingMessage) => {
+    if (!req.headers['x-kingdown-seat']) return;
+    const iterate = req.iterator.bind(req);
+    vi.spyOn(req, 'iterator').mockImplementation(options => { readers++; return iterate(options); });
+   };
+   server.prependListener('request', observe);
    const slow = (seat: string) => {
     const body = JSON.stringify({ token: 'x'.repeat(43) });
     let finish = () => {};
@@ -550,17 +556,21 @@ suite('guest seats under attack over the website API (runtime role)', () => {
     });
     return { status, finish: () => finish() };
    };
-   const held = [seatKey(), seatKey(), seatKey(), seatKey()].map(slow);
+   const held = [seatKey(), seatKey(), seatKey()].map(slow);
    try {
-    await new Promise(done => setTimeout(done, 300));
+    await vi.waitFor(() => expect(readers).toBe(3));
+    for (const route of ['POST /api/guest/join', `POST /api/games/${randomUUID()}/commands`]) {
+     expect((await call(route, { seat: seatKey(), body: {} })).status).toBe(429);
+    }
+    expect(readers).toBe(3);
     expect(taken.filter(actor => actor.startsWith('guest:'))).toEqual([]);
     const made = await call('POST /api/games', { user: host, body: { kind: 'friend', options: CLASSIC, command_id: randomUUID() } });
     expect(made.status).toBe(201);
    } finally {
-    // The four bodies overlap above. Complete one lookup at a time so this check measures body admission.
+    server.removeListener('request', observe);
     for (const one of held) { one.finish(); await one.status; }
    }
-   expect(await Promise.all(held.map(one => one.status))).toEqual([404, 404, 404, 404]);
+   expect(await Promise.all(held.map(one => one.status))).toEqual([404, 404, 404]);
    // A well-formed token with no invite row takes no write slot either; a join that finds its row takes one.
    taken.length = 0;
    expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'y'.repeat(43) } })).status).toBe(404);
@@ -598,9 +608,16 @@ suite('guest seats under attack over the website API (runtime role)', () => {
 
  it('answers each count beacon with 204 and stores only a same-site land count within the limits', async () => {
   await switches(true, true);
+  let lastWrite = Promise.resolve();
+  const withWriter: ApiOptions = { ...options, funnel: (...args) => lastWrite = options.funnel!(...args) };
+  api = createApiHandler(withWriter);
   const count = async () => (await rows("select coalesce(sum(count),0)::int as n from public.funnel_counts"))[0].n as number;
-  const beacon = (body: string | string[], headers: OutgoingHttpHeaders = {}) =>
-   raw('POST', '/api/f', Object.fromEntries(Object.entries({ Origin: address, 'Content-Type': 'text/plain', ...headers }).filter(([, value]) => value !== undefined)), body);
+  const beacon = async (body: string | string[], headers: OutgoingHttpHeaders = {}) => {
+   const reply = await raw('POST', '/api/f', Object.fromEntries(Object.entries({ Origin: address, 'Content-Type': 'text/plain', ...headers }).filter(([, value]) => value !== undefined)), body);
+   // Exercise the minute budget independently of the writer's two-concurrent-count limit.
+   await lastWrite;
+   return reply;
+  };
   const good = JSON.stringify({ e: 'land', s: 'friend' });
   expect((await beacon(good)).status).toBe(204);
   expect(await count()).toBe(1);
@@ -625,12 +642,12 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect(await count()).toBe(1);
   // 300 beacons in one minute for each instance: the rest are dropped.
   await admin.query('delete from public.funnel_budget; delete from public.funnel_counts');
-  api = createApiHandler(options);
+  api = createApiHandler(withWriter);
   for (let i = 0; i < 305; i++) expect((await beacon(good)).status).toBe(204);
   expect(await count()).toBe(300);
   // The counts switch off: nothing stored.
   await switches(true, false);
-  api = createApiHandler(options);
+  api = createApiHandler(withWriter);
   await admin.query('delete from public.funnel_counts');
   expect((await beacon(good)).status).toBe(204);
   expect(await count()).toBe(0);
@@ -666,6 +683,21 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call('POST /api/guest/claim', { user: await account('keeper'), body: { seat_key: next.key } })).status).toBe(200);
   expect((await call('POST /api/f', { body: { e: 'land', s: 'friend' }, headers: { Origin: address } })).status).toBe(204);
   expect(await rows('select * from public.funnel_counts')).toEqual([]);
+ });
+
+ it('recovers one committed join after its reply is lost and admission closes', async () => {
+  const open = await link(), key = seatKey();
+  const join = () => call('POST /api/guest/join', { seat: key, body: { token: open.token } });
+  await join(); // The browser never receives this view.
+  await switches(false);
+  expect((await join()).body).toMatchObject({ game_id: open.gameId, speed: 'daily' });
+  expect((await call('GET /api/guest', { seat: key })).body.games).toEqual([open.gameId]);
+  expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).body.code).toBe('GUEST_OFF');
+  expect(await rows('select count(*)::int as n from public.guest_seats')).toEqual([{ n: 1 }]);
+  expect(await rows('select id from public.games')).toEqual([{ id: open.gameId }]);
+  expect(await rows("select game_id from public.game_commands where kind='join'")).toEqual([{ game_id: open.gameId }]);
+  await admin.query('update public.guest_access set guest_seats_hard_stop=true');
+  expect((await call('POST /api/guest/claim', { user: await account('keeper'), body: { seat_key: key } })).body).toEqual({ games: [open.gameId] });
  });
 
  it('drains a seated game through preview, move, resignation and claim', async () => {

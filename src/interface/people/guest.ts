@@ -36,11 +36,12 @@ export function closeKeepLine(storage: Pick<Storage, 'getItem' | 'setItem'>, gam
 }
 
 /** The answer of a claim. `game` is the open game when the claim moved it (then the page opens it as an account game). */
-export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: false; code: ErrorCode | 'NO_SEAT' | 'PENDING_COMMAND'; message: string };
+export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: false; code: ErrorCode | 'NO_SEAT' | 'PENDING_COMMAND' | 'CLAIM_ACCOUNT'; message: string };
 /** The line after a claim. HANDLE_NEEDED has no line: the page opens the name sheet and claims again. */
 export function claimLine(outcome: ClaimOutcome): string {
   if (outcome.ok) return outcome.games.length ? guestText.saved : 'There were no games to move to your account.';
   switch (outcome.code) {
+    case 'CLAIM_ACCOUNT': return 'Sign in to the account that started saving this seat.';
     case 'PENDING_COMMAND': return 'Check the pending move on your account or guest board, then keep your game.';
     case 'OWN_GAME': return guestText.ownGame;
     case 'SEAT_CLAIMED': return guestText.claimed;

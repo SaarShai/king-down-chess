@@ -72,7 +72,7 @@ export interface LandingHost extends SignInHost {
    * (the landing sends its beacon only with it on), `join` seats a guest with no account and opens the board, `playBot`
    * starts a Bot game.
    */
-  guest?: { enabled(): Promise<boolean>; counts?(): Promise<boolean>; join(key: InviteKey): Promise<void>; playBot?(): void };
+  guest?: { enabled(key?: InviteKey): Promise<boolean>; counts?(): Promise<boolean>; join(key: InviteKey): Promise<void>; playBot?(): void };
 }
 
 /** The page. It reads the invite at once. */
@@ -82,16 +82,16 @@ export function landingPage(host: LandingHost, fragment: string) {
   element.setAttribute('aria-labelledby', 'people-landing-title');
   let known: JoinPreview | undefined, joining = false, offer = false;
 
-  const read = async () => {
+  const read = async (checked?: boolean) => {
     say(status);
     if (!key) return render(landingState(key, null, undefined));
     // The switch read runs beside the preview; a failed read is "off" (the page as on main).
-    const enabled = host.guest && !host.me() ? host.guest.enabled().catch(() => false) : Promise.resolve(false);
+    const enabled = checked !== undefined ? Promise.resolve(checked) : host.guest && !host.me() ? host.guest.enabled(key).catch(() => false) : Promise.resolve(false);
     // The page does not wait for a slow switch read: it draws the page of main, and an "on" that comes later draws the offer.
     const offered = async () => {
       let late = false;
       const on = await inTime(enabled, SWITCH_GRACE_MS, undefined);
-      if (on === undefined) { late = true; void enabled.then(now => { if (now && late && !offer && !joining && element.isConnected && !host.me() && !document.querySelector('dialog[open]')) void read(); }); }
+      if (on === undefined) { late = true; void enabled.then(now => { if (now && late && !offer && !joining && element.isConnected && !host.me() && !document.querySelector('dialog[open]')) void read(now); }); }
       offer = guestOffer({ app: !host.guest, signedIn: !!host.me(), enabled: on === true });
     };
     try { known = await host.preview(key); await offered(); render(landingState(key, host.me()?.handle ?? null, known)); }

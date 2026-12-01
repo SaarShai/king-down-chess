@@ -264,6 +264,8 @@ suite('guest seats over the website API (runtime role)', () => {
   await switches(false, true);
   expect((await call('GET /api/status?guest=1')).body).toMatchObject({ guest_join: false, guest_counts: true });
   await switches(true, true);
+  let lastWrite = Promise.resolve();
+  api = createApiHandler({ ...options, funnel: (...args) => lastWrite = options.funnel!(...args) });
   const beacons: [unknown, Record<string, string>][] = [
    [{ e: 'land', s: 'friend' }, { Origin: address }],
    [{ e: 'land', s: 'friend', d: '' }, { Origin: address, 'Sec-Fetch-Site': 'same-origin' }],
@@ -282,6 +284,7 @@ suite('guest seats over the website API (runtime role)', () => {
   for (const [body, headers] of beacons) {
    const reply = await call('POST /api/f', { body, headers });
    expect([body, reply.status, reply.text]).toEqual([body, 204, '']);
+   await lastWrite;
   }
   // Only what the landing sends: 'friend' with no detail. One row a day at most.
   expect(await rows('select event,source,detail,count::int from public.funnel_counts order by detail')).toEqual([

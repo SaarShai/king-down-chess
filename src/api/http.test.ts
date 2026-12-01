@@ -705,3 +705,18 @@ it('refuses a web solo rematch before creating a game but keeps friend rematches
  expect((await call(`/api/games/${gameId}/commands`, { token, method: 'POST', body })).status).toBe(200);
  expect(games.command).toHaveBeenCalledOnce();
 });
+
+it('returns an empty beacon response while the count writer is held', async () => {
+ let release!: () => void;
+ const held = new Promise<void>(done => { release = done; });
+ const writer = vi.fn(() => held);
+ useApi({ funnel: writer });
+ try {
+  let status: number | undefined;
+  const response = call('/api/f', { method: 'POST', headers: { Origin: address }, body: { e: 'land', s: 'friend' } })
+   .then(async reply => { expect(await reply.text()).toBe(''); status = reply.status; });
+  await vi.waitFor(() => expect(status).toBe(204));
+  await response;
+  expect(writer).toHaveBeenCalledOnce();
+ } finally { release(); }
+});

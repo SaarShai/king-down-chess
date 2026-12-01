@@ -21,6 +21,7 @@ const samples: { [K in keyof Client]: (client: Client) => Promise<unknown> } = {
   requestDeletion: c => c.requestDeletion(), cancelDeletion: c => c.cancelDeletion(), notifications: c => c.notifications(),
   setNotifications: c => c.setNotifications({} as never), relations: c => c.relations(), relate: c => c.relate('block', { handle: 'a' }),
   unrelate: c => c.unrelate('block', { handle: 'a' }), report: c => c.report({} as never),
+  recoverGuestJoin: c => c.recoverGuestJoin('a'.repeat(43)),
   status: c => c.status(), guestJoin: c => c.guestJoin('a'.repeat(43)), guestStatus: c => c.guestStatus(), guestClaim: c => c.guestClaim('a'.repeat(43)),
 };
 

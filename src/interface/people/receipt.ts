@@ -49,19 +49,24 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** Another saved command waits. It must settle before a new command starts. */
 export class ReceiptBusy extends Error { constructor() { super('Retry the saved command before you start another command.'); this.name = 'ReceiptBusy'; } }
 
+export function parseReceipt(raw: string | null): Receipt | 'unreadable' | undefined {
+  if (!raw) return;
+  try {
+    const value = JSON.parse(raw) as Receipt;
+    if (value && typeof value.name === 'string' && value.args && typeof value.args.command_id === 'string') return value;
+  } catch { /* unreadable below */ }
+  return 'unreadable';
+}
+
 export function receiptStore(userId: string, storage: Store, locks: LockManager | undefined = browserLocks()) {
   const key = receiptKey(userId), gate = accountData(userId, storage, locks);
   let unreadable: string | null = null;
   /** The saved receipt; 'unreadable' when the stored bytes are not a receipt. */
   function read(): Receipt | 'unreadable' | undefined {
     const raw = storage.getItem(key);
-    if (!raw) return;
-    try {
-      const value = JSON.parse(raw) as Receipt;
-      if (value && typeof value.name === 'string' && value.args && typeof value.args.command_id === 'string') return value;
-    } catch { /* unreadable below */ }
-    unreadable = raw;
-    return 'unreadable';
+    const receipt = parseReceipt(raw);
+    if (receipt === 'unreadable') unreadable = raw;
+    return receipt;
   }
   return {
     read, data: gate,

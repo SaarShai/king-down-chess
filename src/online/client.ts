@@ -103,6 +103,7 @@ export function onlineClient({ token, seat, origin = '', fetch: send = (input, i
     },
     /** Seat the guest on an open link (seat key only). The same key and link again give the same view. */
     guestJoin: (token: string, signal?: AbortSignal) => call<View>('POST', '/api/guest/join', { token }, signal),
+    recoverGuestJoin: (token: string) => call<View>('POST', '/api/guest/join', { token, recover_only: true }),
     /** The guest's seat and games (seat key only). */
     guestStatus: (signal?: AbortSignal) => call<GuestReply>('GET', '/api/guest', undefined, signal),
     /** Move the guest's seats to the signed-in account (account token only; the key goes in the body). */

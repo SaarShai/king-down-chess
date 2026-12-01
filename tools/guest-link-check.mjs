@@ -295,6 +295,8 @@ try {
     const sender = await guestContext(viewport), settingsPage = await sender.newPage();
     lastPage = settingsPage;
     await settingsPage.goto(origin + '/');
+    // Finish the fresh visit before installing the returning player's session.
+    await settingsPage.locator('.home-settings-btn').waitFor();
     await settingsPage.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
     await settingsPage.reload();
     await settingsPage.locator('.home-settings-btn').click();

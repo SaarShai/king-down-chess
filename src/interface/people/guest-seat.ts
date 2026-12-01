@@ -15,7 +15,8 @@ export const SEAT_KEY_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 const KEPT_GAMES = 20;
 const LOCK = 'kingdown.guest-seat';
 
-export interface GuestSeat { key: string; id: string; games: string[] }
+interface PendingClaim { account: string; receipt: string | null }
+export interface GuestSeat { key: string; id: string; games: string[]; claim?: PendingClaim }
 /** A seat, or the mark that the server refused this browser's key (claimed elsewhere or expired), with that seat's games. */
 type SeatRecord = GuestSeat | { lost: true; id?: string; games: string[] };
 
@@ -32,8 +33,10 @@ function parse(raw: string | null): SeatRecord | null {
   try {
     const value = JSON.parse(raw);
     if (value?.lost === true) return { lost: true, ...(typeof value.id === 'string' && { id: value.id }), games: Array.isArray(value.games) ? value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) : [] };
-    if (typeof value?.key === 'string' && SEAT_KEY_FORMAT.test(value.key) && typeof value.id === 'string' && /^guest-[0-9a-f-]{36}$/.test(value.id) && Array.isArray(value.games))
-      return { key: value.key, id: value.id, games: value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) };
+    if (typeof value?.key === 'string' && SEAT_KEY_FORMAT.test(value.key) && typeof value.id === 'string' && /^guest-[0-9a-f-]{36}$/.test(value.id) && Array.isArray(value.games)) {
+      if (value.claim !== undefined && (typeof value.claim?.account !== 'string' || !(value.claim.receipt === null || typeof value.claim.receipt === 'string'))) return null;
+      return { key: value.key, id: value.id, games: value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES), ...(value.claim && { claim: value.claim }) };
+    }
   } catch { /* A record that cannot parse is no seat. */ }
   return null;
 }
@@ -80,12 +83,36 @@ export function guestSeats({ storage, locks = browserLocks(), random = crypto, u
       return { seat: seat() ?? made, saved };
     }),
     /** Add a game of this seat (first in the list). */
-    addGame: (gameId: string) => locked(() => {
+    addGame: (gameId: string, key?: string) => locked(() => {
       const kept = seat();
-      if (kept && !kept.games.includes(gameId)) write({ ...kept, games: [gameId, ...kept.games].slice(0, KEPT_GAMES) });
+      if (kept && (!key || kept.key === key) && !kept.games.includes(gameId)) write({ ...kept, games: [gameId, ...kept.games].slice(0, KEPT_GAMES) });
+    }),
+    beginClaim: (key: string, account: string, receipt: string | null) => locked(() => {
+      const kept = seat();
+      if (!kept || kept.key !== key || kept.claim && kept.claim.account !== account) return;
+      if (kept.claim) return kept.claim;
+      const claim = { account, receipt };
+      const memoryOnly = memory !== undefined;
+      if (!write({ ...kept, claim }) && !memoryOnly) {
+        memory = undefined;
+        throw new Error('The pending claim cannot save on this device.');
+      }
+      return claim;
+    }),
+    cancelClaim: (key: string, account: string) => locked(() => {
+      const kept = seat();
+      if (kept?.key === key && kept.claim?.account === account) {
+        const { claim, ...rest } = kept;
+        write(rest);
+      }
     }),
     /** The server refused this key: drop it and keep the lost mark. Only the same key goes. */
-    drop: (key: string) => locked(() => { const kept = seat(); if (kept?.key === key) write({ lost: true, id: kept.id, games: kept.games }); }),
+    drop: (key: string) => locked(() => {
+      const kept = seat();
+      if (kept?.key !== key || kept.claim) return false;
+      write({ lost: true, id: kept.id, games: kept.games });
+      return true;
+    }),
     /** The key moved to an account: remove the record. Only the same key goes. */
     clear: (key: string, id?: string) => locked(() => {
       const kept = record();

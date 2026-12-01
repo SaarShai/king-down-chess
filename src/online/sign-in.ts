@@ -39,21 +39,29 @@ export function signInPath(route: SignInRoute, entryPath?: '/next.html'): string
   if (route.screen === 'join') return `${entryPath}#join=${route.key ?? ''}`;
   return entryPath + (route.screen === 'new-friend' ? '#person' : '#play');
 }
-export async function beginAccountSignIn(provider: Provider, target: string, host: SignInHost): Promise<void> {
+// A slower provider startup cannot replace the sign-in that superseded it.
+const starting = new WeakMap<SignInHost, symbol>();
+export function cancelAccountSignIn(host: SignInHost) {
+  starting.delete(host);
+  host.storage.removeItem(FLOW_KEY);
+}
+export async function beginAccountSignIn(provider: Provider, target: string, host: SignInHost, claimSeatId?: string): Promise<void> {
+  cancelAccountSignIn(host);
   const route = targetRoute(target, new URL(host.location.href).origin, host.entryPath);
   if (!route || (provider !== 'google' && provider !== 'github' && !(provider === 'facebook' && host.entryPath) && !(provider === 'apple' && host.entryPath && appleSignInEnabled(import.meta.env)))) throw new TypeError('Invalid sign-in target');
-  host.storage.removeItem(FLOW_KEY);
+  const attempt = Symbol();
+  starting.set(host, attempt);
   const { url, flowId } = await (await host.client()).startAccountSignIn(provider, ...(host.entryPath ? [{ entryPath: host.entryPath }] : []));
   const created = host.now();
-  if (!FLOW.test(flowId) || !Number.isFinite(created)) throw new TypeError('Sign-in did not start');
-  host.storage.setItem(FLOW_KEY, JSON.stringify({ flow: flowId, target: route.screen === 'you' ? YOU_SIGN_IN : accountPath(route), created }));
-  host.location.assign(url);
+  if (starting.get(host) !== attempt || !FLOW.test(flowId) || !Number.isFinite(created)) throw new TypeError('Sign-in did not start');
+  host.storage.setItem(FLOW_KEY, JSON.stringify({ flow: flowId, target: route.screen === 'you' ? YOU_SIGN_IN : accountPath(route), created, claimSeatId }));
+  try { host.location.assign(url); } catch (error) { cancelAccountSignIn(host); throw error; }
 }
 
 export type SignInReturn =
   | { status: 'none' }
   | { status: 'retry'; reason?: 'expired'; route?: { screen: 'you' } }
-  | { status: 'signed-in'; session: AccountSession; route: SignInRoute };
+  | { status: 'signed-in'; session: AccountSession; route: SignInRoute; claimSeatId?: string };
 
 export async function consumeSignInReturn(host: SignInHost): Promise<SignInReturn> {
   const url = new URL(host.location.href), query = url.searchParams, fragment = new URLSearchParams(url.hash.slice(1));
@@ -68,10 +76,12 @@ export async function consumeSignInReturn(host: SignInHost): Promise<SignInRetur
   if (!cleared || !stored || url.pathname !== (host.entryPath ?? '/play/') || url.username || url.password) return retry;
   try {
     const record = JSON.parse(stored);
-    if (!record || typeof record !== 'object' || Array.isArray(record) || Object.keys(record).length !== 3
+    if (!record || typeof record !== 'object' || Array.isArray(record) || Object.keys(record).some(key => !['flow', 'created', 'target', 'claimSeatId'].includes(key))
       || typeof record.flow !== 'string' || !FLOW.test(record.flow) || typeof record.created !== 'number') return retry;
     const age = host.now() - record.created, route = targetRoute(record.target, url.origin, host.entryPath);
     if (!Number.isFinite(age) || age < 0 || !route) return retry;
+    if ('claimSeatId' in record && (!host.entryPath || !['game', 'new-friend'].includes(route.screen)
+      || typeof record.claimSeatId !== 'string' || !/^guest-[0-9a-f-]{36}$/.test(record.claimSeatId))) return retry;
     if (route.screen === 'you') retry = { ...retry, route };
     if (query.getAll('code').length !== 1 || !query.get('code') || query.getAll('sb_flow_id').length !== 1
       || query.get('sb_flow_id') !== record.flow || CALLBACK_FIELDS.some(key => fragment.has(key))
@@ -79,6 +89,6 @@ export async function consumeSignInReturn(host: SignInHost): Promise<SignInRetur
     if (age > MAX_AGE_MS) return { ...retry, reason: 'expired' };
     const session = await (await host.client()).finishAccountSignIn(query.get('code')!, record.flow);
     host.history.replaceState(host.history.state, '', signInPath(route, host.entryPath));
-    return { status: 'signed-in', session, route };
+    return { status: 'signed-in', session, route, ...(record.claimSeatId && { claimSeatId: record.claimSeatId }) };
   } catch { return retry; }
 }

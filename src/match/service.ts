@@ -10,8 +10,7 @@ import { diagnostic } from '../plugin/diagnostics';
 import { buildSetup, RANKED_OPTIONS, defaultChoice, draw, seatChoicesNeeded, switches, setupAdmission, validateChoice } from './setup';
 import type { HistoryPage, PlayerRecord } from './protocol';
 import { gameHistory, gameOutcome, opponentRating, playerRecord, recordResult } from './results';
-import { waitUntil } from '@vercel/functions';
-import type { FunnelWriter } from '../diagnostics/funnel-server';
+import { scheduleCount, type FunnelWriter } from '../diagnostics/funnel-server';
 import type { ClaimReply, GuestReply } from './protocol';
 export { MatchServiceError } from './store';
 
@@ -162,7 +161,7 @@ export class GameService {
  withStore(store: PostgresMatchStore): GameService { return new GameService(store, this.inviteSecret, this.funnel); }
  private count(event: Parameters<FunnelWriter>[0]): void {
   const write = this.funnel;
-  if (write) waitUntil(Promise.resolve().then(() => write(event, 'friend')).catch(() => { console.warn('Invite count unavailable'); }));
+  if (write) scheduleCount(write, event, 'friend');
  }
  private codeHash(code: string): string {
   const secret = this.inviteSecret;
@@ -682,10 +681,17 @@ export class GameService {
  /** A guest takes the open seat of an open link (spec, Rules). The first join of a key makes its seat row in the same
   * transaction, after the invitation passes, so a refused join keeps no row and spends no budget. The same key and
   * the same invitation again give the same view. Lock order: the host's account, the key, the game, the invitation. */
- async guestJoin(seatHash: string, token: unknown, admit?: () => boolean): Promise<View> {
+ async guestJoin(seatHash: string, token: unknown, admit?: () => boolean, recoverOnly = false): Promise<View> {
   const key = typeof token === 'string' ? token.trim() : '';
   if (!/^[a-f0-9]{64}$/.test(seatHash) || !/^[A-Za-z0-9_-]{43}$/.test(key)) fail('INVALID_INPUT', 400, 'Invalid invitation');
   const value = hash(key);
+  if (recoverOnly) {
+   const joined = (await this.store.pool.query(`select i.game_id,s.id from public.guest_seats s
+    join public.game_invites i on i.used_by_guest=s.id where s.token_hash=$1 and i.token_hash=$2
+    and i.state='accepted' and s.claimed_at is null and s.expires_at>statement_timestamp()`, [seatHash, value])).rows[0];
+   if (!joined) return fail('GUEST_OFF', 403, 'New guest seats are closed. Sign in to join.');
+   return this.view({ guest: joined.id }, joined.game_id);
+  }
   const found = (await this.store.pool.query('select * from public.game_invites where token_hash=$1', [value])).rows[0] ?? this.unavailable();
   // A named invitation is for its account only.
   if (found.recipient_id) this.unavailable();

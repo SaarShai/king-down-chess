@@ -4,8 +4,8 @@ import { fakeServer, memoryStorage } from '../fake-server';
 import { peopleController, type PeopleState } from '../controller';
 import { peopleServer } from '../server';
 import { onlineClient, SEAT_HEADER } from '../../../online/client';
-import { draftKey, GUEST_CLAIM_MARK, onlineOptions, type HostOptions } from './index';
-import { SEAT_STORE } from '../guest-seat';
+import { draftKey, onlineOptions, type HostOptions } from './index';
+import { guestSeats, SEAT_STORE } from '../guest-seat';
 import { receiptKey, receiptOf } from '../receipt';
 
 type Call = { method: string; path: string; url: string; auth: string | null; seat: string | null };
@@ -30,7 +30,8 @@ async function setup(extra: Partial<HostOptions> = {}) {
   await service.handle('alice', { handle: 'alice' }); await service.handle('bob', { handle: 'bob' });
   const created = await service.create('alice', { kind: 'friend', options: onlineOptions('pieces') }), link = await service.invite('alice', created.game_id);
   const server = fakeServer(service), calls: Call[] = [], refused = new Set<string>();
-  const control: { claim?: { status: number; code: string; message?: string }; guestOn: boolean; countsOn?: boolean; fault?: boolean } = { guestOn: true };
+  const joined = new Map<string, string>();
+  const control: { loseJoin?: boolean; loseClaim?: boolean; hardStop?: boolean; claim?: { status: number; code: string; message?: string }; guestOn: boolean; countsOn?: boolean; fault?: boolean } = { guestOn: true };
   const fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), 'http://fake'), headers = new Headers(init.headers), seat = headers.get(SEAT_HEADER), auth = headers.get('Authorization');
     calls.push({ method: init.method ?? 'GET', path: url.pathname, url: String(input), auth, seat });
@@ -38,16 +39,27 @@ async function setup(extra: Partial<HostOptions> = {}) {
     if (url.searchParams.get('seat_only') === '1') return Response.json(auth === 'Bearer bob');
     if (url.pathname === '/api/status') return Response.json({ account_access: 'open', valid_for_ms: 1, guest_join: control.guestOn, guest_counts: control.countsOn ?? false });
     if (seat) {
+      if (control.hardStop) return Response.json({ code: 'GUEST_OFF' }, { status: 403 });
       // A short server fault (the switch read failed): a retryable 503, as the API answers it.
       if (control.fault) return Response.json({ code: 'UNAVAILABLE', message: 'Guest seats do not answer now. Retry.' }, { status: 503 });
       if (refused.has(seat)) return Response.json({ code: 'SEAT_CLAIMED', message: 'This game moved to an account. Sign in to play it.' }, { status: 409 });
       const forward = new Headers(init.headers); forward.delete(SEAT_HEADER); forward.set('Authorization', 'Bearer bob');
-      if (url.pathname === '/api/guest/join') return server.fetch('/api/invites/redeem', { ...init, headers: forward });
+      if (url.pathname === '/api/guest') return Response.json({ games: joined.has(seat) ? [created.game_id] : [] });
+      if (url.pathname === '/api/guest/join') {
+        const input = JSON.parse(String(init.body));
+        if (joined.get(seat) === input.token) return server.fetch('/api/games/' + created.game_id, { headers: forward });
+        if (input.recover_only || !control.guestOn) return Response.json({ code: 'GUEST_OFF' }, { status: 403 });
+        const reply = await server.fetch('/api/invites/redeem', { ...init, headers: forward });
+        if (reply.ok) joined.set(seat, input.token);
+        if (control.loseJoin) throw new Error('Join reply lost');
+        return reply;
+      }
       return server.fetch(input, { ...init, headers: forward });
     }
     if (url.pathname === '/api/guest/claim') {
       if (control.claim) return Response.json({ code: control.claim.code, message: control.claim.message ?? control.claim.code }, { status: control.claim.status });
       refused.add(JSON.parse(String(init.body)).seat_key);
+      if (control.loseClaim) throw new Error('Claim reply lost');
       return Response.json({ games: [created.game_id] });
     }
     return server.fetch(input, init);
@@ -281,9 +293,9 @@ it('a provider sign-in of a guest flow marks the tab and returns to the game whi
   expect(await host.claimSeat()).toMatchObject({ ok: false, code: 'NO_SEAT' });
   await host.host.guest!.join({ token: t.link.token });
   await host.open(t.created.game_id, () => {});
-  const target = () => JSON.parse((sessionStorage as Storage).getItem('kingdown.account-signin')!).target;
+  const target = () => JSON.parse(t.tab.getItem('kingdown.account-signin')!).target;
   await host.startGuestSignIn('google');
-  expect(t.tab.getItem(GUEST_CLAIM_MARK)).toBe(JSON.parse(t.storage.getItem(SEAT_STORE)!).id); expect(started).toEqual(['google']); expect(assign).toHaveBeenCalledWith('https://auth.test/start');
+  expect(JSON.parse(t.tab.getItem('kingdown.account-signin')!)).toMatchObject({ flow: 'flow-12345678', claimSeatId: JSON.parse(t.storage.getItem(SEAT_STORE)!).id }); expect(started).toEqual(['google']); expect(assign).toHaveBeenCalledWith('https://auth.test/start');
   expect(target()).toBe(`/g/${t.created.game_id}`);
   // A finished game (the result card): the return opens "Play a person", whose sheet sends the link.
   await t.alice.open(t.created.game_id); expect(await t.alice.resign()).toBe(true);
@@ -291,6 +303,99 @@ it('a provider sign-in of a guest flow marks the tab and returns to the game whi
   await host.startGuestSignIn('google');
   expect(target()).toBe('/play/friend');
   host.stopGame();
+});
+
+it('a failed Keep sign-in followed by a Settings provider return sends zero claims', async () => {
+  const page = Object.assign(new URL('https://kingdown.test/next.html'), { assign: vi.fn() });
+  vi.stubGlobal('location', page);
+  const t = await setup(), account = { userId: 'bob', accessToken: 'bob' };
+  const start = vi.fn().mockRejectedValueOnce(new Error('Provider unavailable'))
+    .mockResolvedValue({ flowId: 'settings-flow', url: 'https://auth.test/start' });
+  const auth = async () => ({ onSession() {}, readSession: async () => account, startAccountSignIn: start, finishAccountSignIn: async () => account }) as never;
+  const host = t.onlineHost({ ...t.options, auth });
+  await host.host.guest!.join({ token: t.link.token });
+  await host.open(t.created.game_id, () => {});
+  await expect(host.startGuestSignIn('google')).rejects.toThrow('Provider unavailable');
+  expect(t.tab.getItem('kingdown.account-signin')).toBeNull();
+  await host.startAccountSignIn('google');
+  page.search = '?code=one-use-code&sb_flow_id=settings-flow';
+  host.stopGame();
+  const returned = t.onlineHost({ ...t.options, auth });
+  expect(await returned.init()).toMatchObject({ status: 'signed-in', route: { screen: 'you' } });
+  expect(t.calls.filter(call => call.path === '/api/guest/claim')).toHaveLength(0);
+  expect(returned.guestSeat).toBe(true);
+});
+
+it.each(['drain', 'hard stop'])('reopens after a lost join reply and claims with the saved key during %s', async mode => {
+  const t = await setup(), first = t.onlineHost(t.options), invite = { token: t.link.token };
+  t.control.loseJoin = true;
+  await expect(first.host.guest!.join(invite)).rejects.toThrow('Join reply lost');
+  const saved = JSON.parse(t.storage.getItem(SEAT_STORE)!);
+  expect(saved.games).toEqual([]);
+  t.control.guestOn = false;
+  t.control.hardStop = mode === 'hard stop';
+  const again = t.onlineHost(t.options);
+  if (!t.control.hardStop) expect(await again.host.guest!.enabled(invite)).toBe(true);
+  await again.open(t.created.game_id, () => {});
+  expect(again.guestGame).toBe(t.created.game_id);
+  if (t.control.hardStop) expect(JSON.parse(t.storage.getItem(SEAT_STORE)!).games).toEqual([]);
+  else expect(again.controller!.state().view?.game_id).toBe(t.created.game_id);
+  await t.signIn(again);
+  expect(await again.claimSeat()).toMatchObject({ ok: true, games: [t.created.game_id] });
+});
+
+it('recovers an active Daily board after twenty newer games evict its local ID', async () => {
+  const t = await setup(), first = t.onlineHost(t.options), id = t.created.game_id;
+  await first.host.guest!.join({ token: t.link.token });
+  const seats = guestSeats({ storage: t.storage });
+  for (let i = 0; i < 20; i++) await seats.addGame(crypto.randomUUID());
+  expect(seats.read()?.games).not.toContain(id);
+  t.control.guestOn = false;
+  const again = t.onlineHost(t.options);
+  await again.open(id, () => {});
+  expect(t.calls.some(call => call.path === '/api/guest' && call.seat === seats.read()?.key)).toBe(true);
+  expect(again.controller!.state().view?.game_id).toBe(id);
+  expect(again.controller!.state().view?.speed).toBe('daily');
+  expect(again.guestHolds(id)).toBe(true);
+  again.stopGame();
+});
+
+it.each(['lost reply', 'account storage full'])('a second tab keeps the original receipt after claim and %s', async fault => {
+  const t = await setup();
+  let failWrite = fault === 'account storage full';
+  const options = { ...t.options, storage: { ...t.storage, setItem(key: string, value: string) {
+    if (failWrite && key === receiptKey('bob')) throw new Error('Storage full');
+    t.storage.setItem(key, value);
+  } } };
+  const first = t.onlineHost(options), second = t.onlineHost({ ...options, tab: memoryStorage() });
+  const id = t.created.game_id;
+  await first.host.guest!.join({ token: t.link.token });
+  await second.open(id, () => {});
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!);
+  const receipt = JSON.stringify(receiptOf(id, 2, { type: 'resign' }, 'original-command'));
+  t.storage.setItem(receiptKey(seat.id), receipt);
+  await t.signIn(first);
+  t.control.loseClaim = fault === 'lost reply';
+  expect(await first.claimSeat()).toMatchObject({ ok: false, code: 'UNAVAILABLE' });
+  expect(t.refused.has(seat.key)).toBe(true);
+  await second.controller!.refresh();
+  expect(second.controller!.state().connection).toBe('auth');
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ key: seat.key, claim: { account: 'bob', receipt } });
+  const other = t.onlineHost({ ...options, auth: async () => ({
+    onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }),
+  }) as never });
+  await other.signIn();
+  expect(await other.claimSeat()).toMatchObject({ ok: false, code: 'CLAIM_ACCOUNT' });
+  expect(t.calls.filter(call => call.path === '/api/guest/claim')).toHaveLength(1);
+  t.control.loseClaim = false;
+  failWrite = false;
+  const retry = t.onlineHost(t.options);
+  await t.signIn(retry);
+  expect(await retry.claimSeat()).toMatchObject({ ok: true, games: [id] });
+  expect(t.storage.getItem(receiptKey('bob'))).toBe(receipt);
+  expect(t.storage.getItem(receiptKey(seat.id))).toBeNull();
+  expect(t.storage.getItem(SEAT_STORE)).toBeNull();
+  second.stopGame();
 });
 
 it('in the iOS app there is no guest path: no switch read, no Play now, a stored key opens nothing', async () => {
