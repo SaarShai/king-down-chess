@@ -79,13 +79,29 @@ The single repair commit is `50960212ba2a5354e3ea9eaae92982fcfe3d2ff1`.
 
 During verification, the route sample check required a sample for the recovery lookup. Two beacon fixtures required explicit waits for the background writes. The first Chromium run reached the returning-player notice because the fixture installed a session before Home opened. The repair adds a wait for Home before that fixture step. Both browsers then passed on a clean checkout of the repair commit inside the worktree.
 
-The same reviewer still needs to check this repair against the reviewed head. Fresh CI and two-account staging remain release gates. The earlier full-suite results above apply to the earlier head.
+### Browser claim re-check and repair
+
+The re-check on `af72269524dac0964fadef603657d3fe2d8d5c3f` requested changes for three browser cases. Each new regression failed on that head. Local repair commit `9eb0caf08047f060592c88023843a3edd7ac1629` changes the guest seat store, the browser host and their tests.
+
+- A tab saves the key, then fails to save a game ID. A second tab reopens the invite and loses its claim reply. The first tab receives `SEAT_CLAIMED` and reads the latest shared record under the seat lock. The record stays byte-for-byte intact. A third tab recovers the original command receipt for the claiming account.
+- The opponent gets a 503 and then `OWN_GAME`. The refusal releases the account binding and keeps the key and receipt. The eligible account sends the next request and receives the original receipt. This also passes when only the pending claim holds a copy of the receipt.
+- During an emergency stop, a saved guest game A and an unverified account board B use separate sign-in paths. Ordinary provider sign-in returns to B and sends zero claims. A known guest board still offers Keep.
+
+| Local check | Result |
+|---|---|
+| `npm run typecheck` and `npm run build` | Both TypeScript projects pass. The build passes with 591 modules. |
+| Focused `npm test -- --maxWorkers=2` | 595 tests in 32 files pass with zero skips. The selection covers all people and host files, the client and provider return, all five guest database suites, HTTP, admission, counts, seat display and iOS Build 8. The database is disposable PostgreSQL 17. |
+| `npm run test:docs` | 222 tests pass in 21 files. The shallow checkout skips the pinned-history check. |
+| `PLAYABLE_BROWSER=chromium npm run check:browser guest-link` | The phone and desktop journey passes in 88.2 s. |
+| `PLAYABLE_BROWSER=webkit npm run check:browser guest-link` | The phone and desktop journey passes in 85.2 s. |
+
+The browser checks use a local provider. The earlier full-suite result applies to the earlier head. The repair stays local. Independent review, fresh CI, two-account staging and owner approval remain release gates.
 
 ## Class C release record
 
 The earlier [CI run](https://github.com/SaarShai/king-down-chess/actions/runs/46642142717) passed 19 checks on the prior remote head `1ec15509481fcfc8939ab1e1297ffc49d3470339`. The review and repair above supersede the earlier review record. Keep the PR in draft until these gates pass.
 
-1. Have the same reviewer check the repair commit above. Record that verdict in this ticket and the PR. Push only with owner authority and record fresh CI for that SHA.
+1. Record the re-check verdict on the PR when authorized. Obtain independent review of the browser repair before release. Push only with owner authority and record fresh CI for that SHA.
 2. On authorized staging, apply 0027 in one transaction. Apply 0028 phase 1 in one transaction, phases 2 and 3 as separate concurrent index builds, then phase 4 to check indexes and phases 5 and 6 to validate the constraints. Check RLS, runtime grants, browser denial, valid indexes and all three false values. Reapply and check that operator values persist. Follow the [database runbook](../../../../supabase/README.md#release-and-rollback) if a concurrent build fails.
 3. With both features off, use two test accounts to create and accept an open link, decline or expire a link, move, reload and check history. Check the old server binary with guest rows present. With temporary staging admission, check the signed-in default and explicit host opt-in, a fresh browser joining, move one and reload, then claim into the second account. Check a finished board after reload. Check request, edge and trace logs with a disposable seat to confirm the credential is absent. Record the transport peer behind the staging proxy and measure poll limits and account play under guest load.
 4. Stop new joins with `join_enabled=false`. Keep the compatible server online during the drain. Finish and claim a seated game. Test the emergency stop with `guest_seats_hard_stop=true`, signed-in claim, and recovery with the stop false. Keep counts independent. Retain the additive schema and the server that can recover unclaimed seats.
