@@ -1,7 +1,7 @@
 /** Count the same move events from a live game's history and from its saved notation.
  */
 import { A, C, G, K, L, LETTERS, Move, P, type PieceType, Position, S, colorOf, inCheck, legalMoves, makeMove, typeOf } from '../rules/engine';
-import { fromFen, toLan } from '../rules/setup';
+import { fromFen, legacyStrikeForLan, toLan } from '../rules/setup';
 import { RULES } from '../rules/rules';
 import type { Events, GameRecord } from './game';
 
@@ -82,7 +82,8 @@ export function parseLan(board: Uint8Array, lan: string): Move {
 /** Classic moves use the live castling rights and en passant square. Powers and drops also need the full position. */
 export function recordMove(pos: Position, lan: string, gameId?: number, ply?: number): Move {
   if (RULES.classicChess || /[!~@]|^--$/.test(lan)) {
-    const move = legalMoves(pos).find(m => toLan(pos, m) === lan);
+    const legal = legalMoves(pos);
+    const move = legal.find(m => toLan(pos, m) === lan) ?? legacyStrikeForLan(pos, lan, legal);
     if (!move) throw new Error(`game ${gameId ?? '?'} ply ${ply ?? '?'}: parsed nothing from ${lan}`);
     return move;
   }

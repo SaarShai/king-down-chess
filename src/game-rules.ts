@@ -40,6 +40,9 @@ export class GameRules {
   status(pos: engine.Position, legal?: () => engine.Move[]) { return this.#scoped(() => engine.status(pos, legal)); }
   makeMove(pos: engine.Position, move: engine.Move) { return this.#scoped(() => engine.makeMove(pos, move)); }
   toLan(pos: engine.Position, move: engine.Move) { return setup.toLan(pos, move); }
+  legacyStrikeForLan(pos: engine.Position, lan: string, legal: readonly engine.Move[]) {
+    return this.#scoped(() => setup.legacyStrikeForLan(pos, lan, legal));
+  }
   genPiece(board: Uint8Array, from: number, mode: engine.GenMode, out: engine.Move[]) { return this.#scoped(() => engine.genPiece(board, from, mode, out)); }
   designedMoves(board: Uint8Array, from: number, design: DesignSpec, state: TryState, refused?: Refused[]) {
     return this.#scoped(() => { const moves: engine.Move[] = []; genDesigned(board, from, 'all', moves, design, refused, state); return moves; });

@@ -105,7 +105,8 @@ export class Game {
     let n = 0;
     for (const lan of lans) {
       if (this.status !== 'playing') break;
-      const m = this.legal.find(x => this.context.toLan(this.pos, x) === lan);
+      const m = this.legal.find(x => this.context.toLan(this.pos, x) === lan)
+        ?? this.context.legacyStrikeForLan(this.pos, lan, this.legal);
       if (!m) break;
       this.play(m);
       n++;

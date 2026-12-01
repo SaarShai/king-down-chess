@@ -5,7 +5,7 @@ import { fromFen, toFen, toLan, waitGuards } from '../rules/setup';
 import { readFileSync } from 'node:fs';
 import { Game } from '../game';
 import { netBlob } from '../ai/nnue/net';
-import { type EvalParams, type Evaluator, effectiveEvaluator, evaluatorName, setDesignValue, setEvalParams, withEvaluatorTrace } from '../ai/eval';
+import { type EvalParams, type Evaluator, captureEvalState, effectiveEvaluator, evaluatorName, setDesignValue, setEvalParams, shippedEvalParams, withEvaluatorTrace } from '../ai/eval';
 import { resetSearchState, search, setPowerHold, type SearchResult } from '../ai/search';
 import { positionKey } from '../rules/position-key';
 import { type EndProfile, Job, RunSpec, adjudication, cutoffThresholds, endProfileOf, sideOptions } from './spec';
@@ -167,8 +167,9 @@ function resolve(pos: Position, legal: readonly Move[], m: Move | null | undefin
 
 export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
   const t0 = performance.now();
+  const priorEval = captureEvalState();
   setRules(spec.rules); // per game: cheap, and an A/B run changes rules between sub-runs
-  setEvalParams();
+  setEvalParams({ ...shippedEvalParams(), evaluator: priorEval.evaluator, ...(priorEval.net ? { net: priorEval.net } : {}) });
   setDesignValue(RULES.design, spec.values); // same reason; a design in `T` gets its judge worth, and no design and no `values` restore the shipped constants
   setPowerHold(spec.powerHold, spec.powerHoldSides);
   const rng = mulberry32(job.seed);
@@ -195,68 +196,72 @@ export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
   let result: 1 | 0.5 | 0 = 0.5;
   let winStreak = 0, winSign = 0, quietStreak = 0;
 
-  while (game.status === 'playing') {
-    if (moves.length >= maxPlies) { reason = 'plyCap'; break; }
-    const pos = game.pos, legal = game.legal, c = pos.turn;
-    history.push(positionKey(pos));
-    const t = performance.now();
-    let move: Move | null, cp: number | undefined, nodes: number | undefined, depth: number | undefined;
-    let gap: number | undefined;
-    let evaluation: Pick<PlyRecord, 'requestedEvaluator' | 'effectiveEvaluator' | 'leafCalls' | 'fallbackLeaves'> | undefined;
+  try {
+    while (game.status === 'playing') {
+      if (moves.length >= maxPlies) { reason = 'plyCap'; break; }
+      const pos = game.pos, legal = game.legal, c = pos.turn;
+      history.push(positionKey(pos));
+      const t = performance.now();
+      let move: Move | null, cp: number | undefined, nodes: number | undefined, depth: number | undefined;
+      let gap: number | undefined;
+      let evaluation: Pick<PlyRecord, 'requestedEvaluator' | 'effectiveEvaluator' | 'leafCalls' | 'fallbackLeaves'> | undefined;
 
-    if (moves.length < openingPlies) {
-      // A random opening move is one of the pieces' own moves, never a king power: Flight alone
-      // adds ~200 moves a position, so a uniform pick would spend the powers by chance. With no
-      // powers in play the list is unchanged, so earlier runs replay exactly.
-      const own = legal.some(m => m.power || m.pass) ? legal.filter(m => !m.power && !m.pass) : legal;
-      move = own[Math.floor(rng() * own.length)] ?? null;
-    } else {
-      // Two evaluations in one process: swap the tables, and drop the transposition table with
-      // them — an entry stored by one side's evaluation is not a score the other side may read.
-      if (evals) { setEvalParams(evals[c]); resetSearchState(); }
-      const trace = withEvaluatorTrace(() => search(pos, { ...opts[c], history, ...(spec.multiPv ? { multiPv: 2 as const } : {}) }));
-      const r = trace.value as Partial<SearchResult>;
-      evaluation = { requestedEvaluator: evaluatorName(), effectiveEvaluator: effectiveEvaluator(pos),
-        leafCalls: trace.leafCalls, fallbackLeaves: trace.fallbackLeaves };
-      move = resolve(pos, legal, r?.move) ?? legal[0] ?? null;
-      if (typeof r?.score === 'number') cp = c === WHITE ? r.score : -r.score;
-      if (typeof r?.nodes === 'number') nodes = r.nodes;
-      if (typeof r?.depth === 'number') depth = r.depth;
-      if (typeof r?.second === 'number' && typeof r?.score === 'number') gap = Math.max(0, r.score - r.second);
-    }
-    if (!move) break; // status would not be 'playing' if this happened; belt and braces
+      if (moves.length < openingPlies) {
+        // A random opening move is one of the pieces' own moves, never a king power: Flight alone
+        // adds ~200 moves a position, so a uniform pick would spend the powers by chance. With no
+        // powers in play the list is unchanged, so earlier runs replay exactly.
+        const own = legal.some(m => m.power || m.pass) ? legal.filter(m => !m.power && !m.pass) : legal;
+        move = own[Math.floor(rng() * own.length)] ?? null;
+      } else {
+        // Two evaluations in one process: swap the tables, and drop the transposition table with
+        // them — an entry stored by one side's evaluation is not a score the other side may read.
+        if (evals) { setEvalParams(evals[c]); resetSearchState(); }
+        const trace = withEvaluatorTrace(() => search(pos, { ...opts[c], history, ...(spec.multiPv ? { multiPv: 2 as const } : {}) }));
+        const r = trace.value as Partial<SearchResult>;
+        evaluation = { requestedEvaluator: evaluatorName(), effectiveEvaluator: effectiveEvaluator(pos),
+          leafCalls: trace.leafCalls, fallbackLeaves: trace.fallbackLeaves };
+        move = resolve(pos, legal, r?.move) ?? legal[0] ?? null;
+        if (typeof r?.score === 'number') cp = c === WHITE ? r.score : -r.score;
+        if (typeof r?.nodes === 'number') nodes = r.nodes;
+        if (typeof r?.depth === 'number') depth = r.depth;
+        if (typeof r?.second === 'number' && typeof r?.score === 'number') gap = Math.max(0, r.score - r.second);
+      }
+      if (!move) break; // status would not be 'playing' if this happened; belt and braces
 
-    const mt = move.drop ?? typeOf(pos.board[move.from]); // a drop's square is empty
-    const letter = LETTERS[mt];
-    if (mt) bump(stats[c].moves, letter); // an Earth Quake's square may be empty
-    touched[move.from] = 1;
-    touched[move.to] = 1;
-    if (move.drop2 !== undefined) touched[move.drop2] = 1; // a Spawn2's second pawn
-    if (move.captures.length) {
-      if (firstCapturePly === null) firstCapturePly = moves.length + 1;
-      bump(stats[c].captures, letter, move.captures.length);
-      for (const v of move.captures) { touched[v] = 1; bump(stats[c ^ 1].taken, LETTERS[typeOf(pos.board[v])]); }
-    }
-    moves.push({
-      lan: toLan(pos, move), ...evaluation,
-      ...(cp === undefined ? {} : { cp }), ...(depth === undefined ? {} : { depth }),
-      ...(nodes === undefined ? {} : { nodes }),
-      ...(gap === undefined ? {} : { gap }),
-      legal: legal.length, ms: +(performance.now() - t).toFixed(2), by: c,
-    });
-    game.play(move);
-    if (game.status !== 'playing') break;
+      const mt = move.drop ?? typeOf(pos.board[move.from]); // a drop's square is empty
+      const letter = LETTERS[mt];
+      if (mt) bump(stats[c].moves, letter); // an Earth Quake's square may be empty
+      touched[move.from] = 1;
+      touched[move.to] = 1;
+      if (move.drop2 !== undefined) touched[move.drop2] = 1; // a Spawn2's second pawn
+      if (move.captures.length) {
+        if (firstCapturePly === null) firstCapturePly = moves.length + 1;
+        bump(stats[c].captures, letter, move.captures.length);
+        for (const v of move.captures) { touched[v] = 1; bump(stats[c ^ 1].taken, LETTERS[typeOf(pos.board[v])]); }
+      }
+      moves.push({
+        lan: toLan(pos, move), ...evaluation,
+        ...(cp === undefined ? {} : { cp }), ...(depth === undefined ? {} : { depth }),
+        ...(nodes === undefined ? {} : { nodes }),
+        ...(gap === undefined ? {} : { gap }),
+        legal: legal.length, ms: +(performance.now() - t).toFixed(2), by: c,
+      });
+      game.play(move);
+      if (game.status !== 'playing') break;
 
-    // Fishtest-style live adjudication: resign on a lasting big eval, draw on a lasting dead one.
-    if (cp !== undefined && adj && !cutoff) {
-      const sign = cp >= adj.resignCp ? 1 : cp <= -adj.resignCp ? -1 : 0;
-      winStreak = sign !== 0 && sign === winSign ? winStreak + 1 : sign === 0 ? 0 : 1;
-      winSign = sign;
-      quietStreak = Math.abs(cp) <= adj.drawCp ? quietStreak + 1 : 0;
-      if (winStreak >= adj.resignPlies) cutoff = { ply: moves.length, reason: 'adjudicatedResign', result: sign > 0 ? 1 : 0 };
-      else if (moves.length > adj.drawAfterPly && quietStreak >= adj.drawPlies) cutoff = { ply: moves.length, reason: 'adjudicatedDraw', result: 0.5 };
-      if (cutoff && endProfile === 'throughput') { ({ reason, result } = cutoff); break; }
+      // Fishtest-style live adjudication: resign on a lasting big eval, draw on a lasting dead one.
+      if (cp !== undefined && adj && !cutoff) {
+        const sign = cp >= adj.resignCp ? 1 : cp <= -adj.resignCp ? -1 : 0;
+        winStreak = sign !== 0 && sign === winSign ? winStreak + 1 : sign === 0 ? 0 : 1;
+        winSign = sign;
+        quietStreak = Math.abs(cp) <= adj.drawCp ? quietStreak + 1 : 0;
+        if (winStreak >= adj.resignPlies) cutoff = { ply: moves.length, reason: 'adjudicatedResign', result: sign > 0 ? 1 : 0 };
+        else if (moves.length > adj.drawAfterPly && quietStreak >= adj.drawPlies) cutoff = { ply: moves.length, reason: 'adjudicatedDraw', result: 0.5 };
+        if (cutoff && endProfile === 'throughput') { ({ reason, result } = cutoff); break; }
+      }
     }
+  } finally {
+    if (evals) setEvalParams(priorEval);
   }
 
   for (const [ply, { pos, move }] of game.history.entries()) {

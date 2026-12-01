@@ -1,5 +1,5 @@
 /** Start positions, FEN-style serialisation and move notation. */
-import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
+import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
 import { ALL_CARDS, DEFAULT_RULES, RULES, type Rules } from './rules';
 
 /** King Down Classic pool: 7 of these join the king on the back rank. */
@@ -296,6 +296,17 @@ function lanOf(pos: Position, m: Move): string {
   else if (m.power === 'firestarter') s += '!T';
   else if (m.power === 'control') s += '!O';
   return s;
+}
+
+/** Match a saved duplicate Strike move (`Qd1-e2!`, `Qd1-e2!!Y`, `Qd1-e2!!Z`) against an ordinary legal twin. */
+export function legacyStrikeForLan(pos: Position, lan: string, legal: readonly Move[]): Move | null {
+  let base: string, via: 'mirror' | 'mirrorb' | undefined;
+  if (lan.endsWith('!!Y')) { base = lan.slice(0, -3); via = 'mirror'; }
+  else if (lan.endsWith('!!Z')) { base = lan.slice(0, -3); via = 'mirrorb'; }
+  else if (lan.endsWith('!') && !lan.startsWith('!')) { base = lan.slice(0, -1); }
+  else return null;
+  const twin = legal.find(x => toLan(pos, x) === base);
+  return twin ? legacyStrikeMove(pos, twin, via) : null;
 }
 
 export { rank };

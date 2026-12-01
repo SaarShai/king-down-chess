@@ -9,7 +9,7 @@ import { RunSpec, adjudication, buildJobs, loadSpec, parseFlags, parseRuleFlags,
 import { sourceId, specKey } from './identity';
 import { checkResume, stampOf } from './run';
 import { eventsMatch, replayRecord } from './replay';
-import { ARCHER_V, GUARD_V, PAWN_V, VALUES, evaluate, setPieceValues } from '../ai/eval';
+import { ARCHER_V, GUARD_V, PAWN_V, VALUES, evaluate, evaluatorName, setEvaluator, setPieceValues } from '../ai/eval';
 import { PRESETS, specOf } from '../workshop/model';
 import { worthOf } from '../workshop/judge';
 import { armStats, swapRank, valueSpecs } from './experiments';
@@ -18,7 +18,7 @@ import { Game } from '../game';
 import * as searchModule from '../ai/search';
 import { A, BLACK, G, T, WHITE, legalMoves, moverAt, parseSq } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
-import { setRules } from '../rules/rules';
+import { POWERS_BALANCED, type Rules, setRules } from '../rules/rules';
 import { CLASSIC_CHESS } from '../rules/setup';
 
 // The end-to-end run writes to a temporary folder, never to the results store of this machine. vi.hoisted runs
@@ -638,5 +638,33 @@ describe('end profile', () => {
     expect(fast).toMatchObject({ reason: 'adjudicatedResign', rulesStatus: 'playing', continuationKey,
       cutoff: { ply: 1, reason: 'adjudicatedResign' } });
     expect(natural).toMatchObject({ reason: 'plyCap', rulesStatus: 'playing', continuationKey, cutoff: fast.cutoff });
+  });
+
+  it('honours the caller evaluator when playGame runs without per-side evalParams', () => {
+    try {
+      setEvaluator('residual');
+      const rec = playGame({ ...spec, maxPlies: 2, adjudicate: false }, buildJobs(spec)[0]);
+      expect(rec.moves[0]).toMatchObject({ requestedEvaluator: 'residual', effectiveEvaluator: 'residual' });
+      expect(evaluatorName()).toBe('residual');
+    } finally {
+      setEvaluator('linear');
+    }
+  });
+
+  it('replays a recorded legacy duplicate Strike and counts its Strike use', () => {
+    const rules: Partial<Rules> = { ...POWERS_BALANCED, hands: [['Strike', 'Freeze', 'Haste', 'Burn'], ['Strike', 'Freeze', 'Haste', 'Burn']] };
+    setRules(rules);
+    const startFen = new Game(CLASSIC_CHESS, rules).pos;
+    const line = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Nb8-c6', 'Bf1-c4', 'Ng8-f6', 'd2-d3', 'Bf8-c5', 'Bc1-g5', 'd7-d6', 'Qd1-e2!', 'h7-h6', 'Bg5-h4', 'g7-g5'];
+    const replayed = replayRecord({
+      gameId: 1,
+      startFen: `${CLASSIC_CHESS.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${CLASSIC_CHESS} w - - 0 1`,
+      moves: line.map(lan => ({ lan })),
+    });
+    expect(startFen.turn).toBe(WHITE);
+    expect(replayed.plies).toBe(14);
+    expect(replayed.events.strikes).toEqual([1, 0]);
+    expect(replayed.end.used?.[0]).toBe(1);
+    setRules();
   });
 });

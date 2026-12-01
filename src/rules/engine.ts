@@ -2260,6 +2260,51 @@ export function legalMoves(pos: Position, mode: GenMode = 'all'): Move[] {
   });
 }
 
+/** Accept a saved duplicate Strike move during replay when its ordinary twin is legal. */
+export function legacyStrikeMove(pos: Position, twin: Move, via?: 'mirror' | 'mirrorb'): Move | null {
+  if (pos.haste !== undefined || pos.free) return null;
+  const c = pos.turn, used = pos.used?.[c] ?? 0, ctx = cardCtx(pos, c);
+  if (!canSpend(c, used, ctx.drawn) || !ready('Strike', ctx.move)) return null;
+  const hand = handOf(c);
+  if (!hand.length) {
+    if (via || powerOf(c) !== 'Strike') return null;
+  } else {
+    const n = heldCount(c, ctx.drawn);
+    const has = (name: CardName): boolean => {
+      for (let k = 0; k < n; k++) if (cardAt(c, k) === name && !(used >> k & 1) && ready(name, ctx.move)) return true;
+      return false;
+    };
+    if (!via) { if (!has('Strike')) return null; }
+    else if (via === 'mirror') { if (!has('Mirror') || ctx.last !== 'Strike') return null; }
+    else if (!has('MirrorB') || !has('Strike')) return null;
+  }
+  if (twin.power || twin.swap || twin.shove || twin.pushes || twin.promo || twin.drop || twin.castle || twin.pass) return null;
+  const p = pos.board[twin.from];
+  if (!p || colorOf(p) !== c || typeOf(p) === K || (typeOf(p) === P && !RULES.strikePawns)) return null;
+  const capture = RULES.strikeMode === 'capture';
+  if (twin.captures.length > 1) return null;
+  const target = twin.captures.length ? twin.captures[0] : twin.to;
+  const edge = typeOf(p) === P && (rank(target) === 0 || rank(target) === 7);
+  if (!twin.captures.length) {
+    if (capture || twin.from === twin.to || edge || !guardMayLand(p, target)) return null;
+  } else {
+    const v = pos.board[target];
+    if (!RULES.strikeCaptures || !v || colorOf(v) === c || typeOf(v) === K || !canCapture(p, typeOf(v))) return null;
+    if (typeOf(p) === P && inLight(pos.board, target, (c ^ 1) as Color)) return null;
+    if (capture ? twin.to !== twin.from : (twin.to !== target || edge || !guardMayLand(p, target))) return null;
+  }
+  // Unobstructed queen ray from mover to target (a Paladin jump over a friend is never a Strike).
+  const df = file(target) - file(twin.from), dr = rank(target) - rank(twin.from);
+  if ((!df && !dr) || (df !== 0 && dr !== 0 && Math.abs(df) !== Math.abs(dr))) return null;
+  const sf = Math.sign(df), sr = Math.sign(dr);
+  for (let s = step(twin.from, sf, sr); s !== target; s = step(s, sf, sr)) if (s < 0 || pos.board[s]) return null;
+  const selfRemove = paladinLeaves(pos.board, p, twin.captures);
+  const m: Move = { from: twin.from, to: twin.to, captures: [...twin.captures], power: 'strike' };
+  if (selfRemove) m.selfRemove = true;
+  if (via) m.via = via;
+  return m;
+}
+
 /** A material draw needs proof that no legal sequence can give mate. */
 export function insufficientMaterial(board: Uint8Array): boolean {
   // `pieces` counts the minors. A guard, a paladin or a no-capture ogre (`others`) never gives check.
