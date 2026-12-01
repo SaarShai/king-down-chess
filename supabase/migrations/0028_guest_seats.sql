@@ -22,6 +22,8 @@ create table if not exists public.guest_seats (
  claimed_at timestamptz,
  check (claimed_by is null or claimed_at is not null)
 );
+-- The games of the first claim: a repeat claim by the same account gets the same reply after the invitations go.
+alter table public.guest_seats add column if not exists claimed_games uuid[] not null default '{}';
 create index if not exists guest_seats_expiry on public.guest_seats (expires_at);
 -- One row allows at most 500 new seats in one UTC hour across all instances.
 create table if not exists public.guest_budget (
@@ -54,7 +56,7 @@ do $$ begin
   grant select on public.guest_access to kingdown_plugin_runtime;
   drop policy if exists kingdown_plugin_runtime on public.guest_access;
   create policy kingdown_plugin_runtime on public.guest_access for select to kingdown_plugin_runtime using (true);
-  grant select, insert (token_hash, name), update (last_used_at, expires_at, claimed_by, claimed_at), delete on public.guest_seats to kingdown_plugin_runtime;
+  grant select, insert (token_hash, name), update (last_used_at, expires_at, claimed_by, claimed_at, claimed_games), delete on public.guest_seats to kingdown_plugin_runtime;
   drop policy if exists kingdown_plugin_runtime on public.guest_seats;
   create policy kingdown_plugin_runtime on public.guest_seats for all to kingdown_plugin_runtime using (true) with check (true);
   drop policy if exists kingdown_plugin_runtime_old_seats on public.guest_seats;

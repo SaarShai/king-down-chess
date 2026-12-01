@@ -727,11 +727,11 @@ export class GameService {
   const reply = await this.store.transaction(async client => {
    await this.store.lockAccounts(client, [account, ...opponents]);
    await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`guest:${seatHash}`]);
-   const seat = (await client.query('select id,claimed_by,claimed_at is not null as claimed,expires_at>statement_timestamp() as live from public.guest_seats where token_hash=$1 for update', [seatHash])).rows[0];
+   const seat = (await client.query('select id,claimed_by,claimed_games,claimed_at is not null as claimed,expires_at>statement_timestamp() as live from public.guest_seats where token_hash=$1 for update', [seatHash])).rows[0];
    if (seat?.claimed) {
     if (seat.claimed_by !== account) fail('SEAT_CLAIMED', 409, 'This guest seat moved to another account.');
-    return { games: (await client.query(`select i.game_id from public.game_invites i join public.game_players p on p.game_id=i.game_id and p.seat=i.seat
-     where i.used_by_guest=$1 and p.user_id=$2 order by i.game_id`, [seat.id, account])).rows.map(r => r.game_id as string), again: true };
+    // The seat row keeps the first reply: the daily cleanup and an account deletion remove the used invitations.
+    return { games: seat.claimed_games as string[], again: true };
    }
    if (!seat?.live) fail('SEAT_INVALID', 401, SEAT_INVALID);
    await this.requireHandle(account, client);
@@ -758,8 +758,8 @@ export class GameService {
     if ((error as { code?: string }).code === '23505') fail('OWN_GAME', 409, 'You play the other side of this game.');
     throw error;
    }
-   await client.query(`update public.guest_seats set claimed_by=$2,claimed_at=statement_timestamp(),last_used_at=statement_timestamp(),
-    expires_at=statement_timestamp()+interval '${GUEST_SEAT_DAYS} days' where id=$1`, [seat.id, account]);
+   await client.query(`update public.guest_seats set claimed_by=$2,claimed_at=statement_timestamp(),last_used_at=statement_timestamp(),claimed_games=$3::uuid[],
+    expires_at=statement_timestamp()+interval '${GUEST_SEAT_DAYS} days' where id=$1`, [seat.id, account, ids]);
    return { games: ids, again: false };
   });
   if (!reply.again) await this.count('guest_upgraded');
