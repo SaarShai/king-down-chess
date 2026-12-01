@@ -319,8 +319,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    if (seatKey !== undefined) {
     // A guest: a fixed route list, the switch read on each request, and the seat row read on each request (no cache).
     if (!GUEST_ROUTES.has(route.key)) throw failure('UNAUTHENTICATED', 401, 'Sign in again');
-    if (!(await games.guestAccess()).join) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
+    // The key format first: a badly formed key costs no database read.
     if (typeof seatKey !== 'string' || !SEAT_KEY.test(seatKey)) throw failure('SEAT_INVALID', 401, 'This guest seat is not valid. Open the invitation again, or sign in.');
+    if (!(await games.guestAccess()).join) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
     const seatHash = createHash('sha256').update(seatKey).digest('hex');
     if (route.key === 'POST /api/guest/join') {
      // The instance window counts a join only once its invite row exists (the service calls admit): junk spends nothing.

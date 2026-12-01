@@ -221,13 +221,13 @@ suite('guest seats under attack over the website API (runtime role)', () => {
     expect([route, label, calls.filter(name => name !== 'games.guestAccess' && name !== 'games.guestSeat')]).toEqual([route, label, []]);
    }
   }
-  // On the join route a badly formed key stops before the service; the join admission is not spent on it.
+  // On the join route a badly formed key stops before the switch read and the service; the join admission is not spent on it.
   const { token } = await link();
   for (const [label, key] of forged.filter(([, key]) => typeof key !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(key))) {
    calls.length = 0;
    const reply = await raw('POST', '/api/guest/join', { 'X-Kingdown-Seat': key, 'Content-Type': 'application/json' }, JSON.stringify({ token }));
    expect([label, reply.status, reply.body?.code]).toEqual([label, 401, 'SEAT_INVALID']);
-   expect([label, calls]).toEqual([label, ['games.guestAccess']]);
+   expect([label, calls]).toEqual([label, []]);
   }
   // A header past the server's limit never reaches the handler.
   calls.length = 0;
@@ -597,6 +597,10 @@ suite('guest seats under attack over the website API (runtime role)', () => {
    const reply = await call(`${method} ${path(template, guest.gameId)}`, { seat: guest.key, body: guestBody(route, guest.view, open.token) });
    expect([route, reply.status, reply.body.code]).toEqual([route, 403, 'GUEST_OFF']);
    expect([route, calls]).toEqual([route, ['games.guestAccess']]);
+   // A badly formed key stops before any database read, with the switch on or off.
+   calls.length = 0;
+   const bad = await call(`${method} ${path(template, guest.gameId)}`, { seat: 'not a key', body: guestBody(route, guest.view, open.token) });
+   expect([route, bad.status, bad.body.code, calls]).toEqual([route, 401, 'SEAT_INVALID', []]);
   }
   expect((await call('GET /api/status?guest=1')).body.guest_join).toBe(false);
   expect((await call('GET /api/status')).body).toEqual({ account_access: 'open', valid_for_ms: expect.any(Number) });

@@ -75,7 +75,7 @@ Base: `0467d5b57`. Branch: `feat/guest-friend-links`. Web app only.
 | each other route | `X-Kingdown-Seat` | `401 UNAUTHENTICATED`. The guest route list is one fixed set in code. With `join_enabled` off, each guest route gives `GUEST_OFF`. An account on `/api/guest/join` or `GET /api/guest` gets `403 FORBIDDEN`. |
 
 Error codes (new): `BAD_REQUEST` 400 (two credentials), `GUEST_OFF` 403 (switch off), `SEAT_INVALID` 401 (unknown, expired or badly formed
-key; on the claim route it has no `WWW-Authenticate` header and does not mean a lost session), `SEAT_CLAIMED` 409 (the key is claimed; the browser drops it), `ACCOUNT_NEEDED` 403,
+key; a badly formed key gets it before the switch read, so also with the switch off; on the claim route it has no `WWW-Authenticate` header and does not mean a lost session), `SEAT_CLAIMED` 409 (the key is claimed; the browser drops it), `ACCOUNT_NEEDED` 403,
 `GUEST_GAME_LIMIT` 409, `OWN_GAME` 409 (the claimer sits on the other side). Existing codes keep
 their meaning (`INVITE_UNAVAILABLE`, `RATE_LIMITED`, `FORBIDDEN`, `HANDLE_NEEDED`, `FRIEND_GAME_LIMIT`).
 
