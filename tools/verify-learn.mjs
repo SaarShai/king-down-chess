@@ -1,6 +1,7 @@
 // Learn the pieces (?learn=1) in the built game page: src/interface/learn/ and its seams in main.ts.
 // It starts its own `vite preview` of dist/ on a free loopback port and stops it at the end.
-//   1. The default page (/) at 375x667 and 1280x800: no Learn node, chunk or storage key, and no menu row.
+//   1. The default page (/) at 375x667 and 1280x800: Home has no Learn node, chunk, storage key or "Learn the pieces"
+//      control. The game menu of a local game has the "Learn the pieces" row with the play icon (owner, 2026-12-01).
 //   2. 375x667: the map fits with no scroll; Start; the strip with no overlap on the opponent strip; a hint in two
 //      steps (the piece, then the target); puzzle 1 solved by real clicks; the solved card covers no square of rank 1
 //      or rank 8; Enter opens puzzle 2; a wrong move (the message, the start position again, one miss); a reload
@@ -10,7 +11,8 @@
 //      puzzles), the end screen, Play again, Back to Home. Hints on the way: a King's power and three cards pulse,
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
-//   6. The menu row: ?learnEntry=1 shows "Learn the pieces" in the game menu, and it opens the map.
+//   6. The menu row on the default page (no query value): "Learn the pieces" opens the map, and kingdown.save does
+//      not change. An online game menu has no row: src/interface/learn/controller.test.ts holds that seam.
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
 //   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
 //      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign in the menu.
@@ -292,14 +294,17 @@ try {
     assert.deepEqual({ ...facts, writes: learnWrites.length }, { nodes: 0, attribute: null, chunk: 0, key: null, writes: 0 }, `default page at ${viewport.width}`);
     note(`default / at ${viewport.width}x${viewport.height}: 0 Learn nodes, 0 controller chunk loads, 0 ${KEY} writes`);
     if (viewport.width === 1280) {
-      // The default game menu has no Learn row.
+      // Home has no Learn control; the game menu of a local game has the row.
+      assert.equal(await page.getByRole('button', { name: 'Learn the pieces' }).count(), 0, 'Home has no Learn control');
       await page.locator('.home-hero-new').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       await page.locator('.game-menu').waitFor();
-      assert.equal(await page.getByRole('button', { name: 'Learn the pieces' }).count(), 0, 'the default game menu has no Learn row');
+      const row = page.locator('.game-menu').getByRole('button', { name: 'Learn the pieces' });
+      assert.equal(await row.count(), 1, 'the default game menu has the Learn row');
+      assert.equal(await row.locator('svg.kd-icon[data-icon="play"]').count(), 1, 'the Learn row has the play icon');
       assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 1, 'the default game menu has Resign');
-      note('the default game menu has Resign and no "Learn the pieces" row');
+      note('Home has no "Learn the pieces" control; the default game menu has Resign and the "Learn the pieces" row with its icon');
     }
     await context.close();
   }
@@ -449,19 +454,21 @@ try {
     await context.close();
   }
 
-  // 6. The menu row behind the switch.
+  // 6. The menu row on the default page.
   {
     const { context, page } = await open({ width: 1280, height: 800 });
-    await page.goto(`${origin}/?learnEntry=1`);
+    await page.goto(`${origin}/`);
     await page.locator('.home-hero-new').click();
     await page.waitForSelector('.play-grid:not([inert])');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await assertSilent(page, 'step 6, the game menu');
     await settle(page);
+    const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
     await page.getByRole('button', { name: 'Learn the pieces' }).click();
     await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
     assert.match(page.url(), /[?&]learn=1/);
-    note('?learnEntry=1: the game menu shows "Learn the pieces", and it opens the map');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'the Learn row does not change the saved game');
+    note('the default game menu shows "Learn the pieces"; it opens the map, and kingdown.save stays the same');
     await context.close();
   }
 

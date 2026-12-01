@@ -101,10 +101,10 @@ describe('the Learn seams of main.ts', () => {
   it('a puzzle menu has no Resign', () => {
     expect(main).toMatch(/showResign: !ended && !gauntletPrompt,/);
   });
-  it('the menu row waits for the switch', () => {
-    expect(main).toMatch(/onLearn: learnEntry\(\) && !onlineActive \? /);
-    expect(main).toMatch(/get\('learnEntry'\) === '1'/);
-    expect(main).toMatch(/localStorage\.getItem\('kingdown\.learnEntry'\) === '1'/);
+  it('every local game menu has the row; an online game menu has none (owner, 2026-12-01)', () => {
+    expect(main).toMatch(/onLearn: !onlineActive \? \(\) => closeMenu\(\(\) => location\.assign\('\?learn=1'\)\) : undefined,/);
+    // The old switch is gone: no address value and no storage key decides the row.
+    expect(main).not.toMatch(/learnEntry/);
   });
 });
 

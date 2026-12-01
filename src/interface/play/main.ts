@@ -2441,7 +2441,8 @@ function openMenuDialog() {
       // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry. Leave is in the strip.
       showResign: !ended && !gauntletPrompt,
       onlineActions: actions,
-      onLearn: learnEntry() && !onlineActive ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
+      // Learn the pieces: every local game menu has the row (owner, 2026-12-01); an online game menu has none.
+      onLearn: !onlineActive ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
     }));
     showGameDialog(dialog);
   });
@@ -2548,8 +2549,6 @@ const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest|puzzles)=(?!0?(?:
 const puzzleLink = () => { const q = new URLSearchParams(location.search); return q.get('daily') === '1' || q.get('puzzles') === '1'; };
 // ?learn=1 opens Learn the pieces (its map); ?learn=2 to ?learn=20 open that puzzle when it is open.
 const learnLink = () => /^(?:[1-9]|1\d|20)$/.test(new URLSearchParams(location.search).get('learn') ?? '');
-// The menu row to Learn waits for the owner (docs/specs/teaching-campaign/ui.md): ?learnEntry=1 or 'kingdown.learnEntry' = '1' shows it.
-const learnEntry = () => { if (new URLSearchParams(location.search).get('learnEntry') === '1') return true; try { return localStorage.getItem('kingdown.learnEntry') === '1'; } catch { return false; } };
 const shell = mountShell(root, renderPlace);
 if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.

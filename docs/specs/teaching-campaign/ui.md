@@ -1,13 +1,13 @@
 # Learn the pieces: the runner
 
-Status: needs-triage (the runner is built; the owner decides on the menu row, see the end)
+Status: ready-for-agent (the runner and the menu row are built; the owner said yes to the row on 2026-12-01)
 
 The 20 teaching puzzles of `ticket.md` on the game page. The code is in `src/interface/learn/` and its seams in `src/interface/play/main.ts`. The browser check is `tools/verify-learn.mjs` (`npm run check:browser learn`).
 
 ## Links
 
 - `?learn=1` opens the map. `?learn=2` to `?learn=20` open that puzzle directly (for proof pictures). Puzzle 1 has no direct link, because `?learn=1` is the map.
-- `main.ts` loads `src/interface/learn/controller.ts` with a dynamic import, only for a `?learn=` link. The default page has no Learn code, node or storage key.
+- `main.ts` loads `src/interface/learn/controller.ts` with a dynamic import, only for a `?learn=` link. Home has no Learn code, node or storage key.
 - A Learn link never opens the saved game. Learn never writes `kingdown.save` or the game settings keys. It writes only `kingdown.learn.v1` (`src/puzzles/campaign-store.ts`).
 - The Bot never thinks in Learn. A two-turn puzzle plays the written Bot reply.
 - Leave (and Home from the game menu) removes the `learn` value from the address and goes Home. The progress stays.
@@ -26,23 +26,12 @@ The screens use the folio styles and the wax seals of the Gauntlet and the Daily
 
 Accessibility: each control is a real button with a name. The map and the end screen are dialogs that keep the Tab focus. The goal, the hint, the wrong-move line, the Bot reply and the cheer go to the live region.
 
-## Open owner decision: the menu row
+## The menu row
 
-`docs/PARKED.md` parks the old Learn entry, and a visual build waits for the owner's yes. So the entry is one row, "Learn the pieces", in the game menu (not on Home; Home does not change). The row shows only when:
-
-- the address has `?learnEntry=1`, or
-- `localStorage['kingdown.learnEntry']` is `'1'`.
-
-The default page has no row.
-
-To turn the row on for all players, change one line in `src/interface/play/main.ts`:
-
-```ts
-const learnEntry = () => true;
-```
+The game menu of each local game has the row "Learn the pieces" (with the play icon, after the Guide and History rows). The row opens the map at `?learn=1`. An online game menu has no row. Home does not change. This is the owner's decision of 2026-12-01 (PR 497). It replaces the old switch (`?learnEntry=1` and the `kingdown.learnEntry` key), which is removed.
 
 ## Proof
 
-- `tools/verify-learn.mjs`: the default page, the phone run (map, hint, solve, wrong move, reload, Leave), the strip at 390x844 and at 150 % text, all 20 puzzles by real clicks at 1280x800 with hints for a King's power, three cards, a mid-turn hint and a second-turn hint, one solve with full motion (and no Resign in the menu), the menu row behind the switch, Leave while the board code loads (no normal game, no `kingdown.save`), each goal on one line at 375x667, and each goal whole in the narrator with text-size-adjust 150% at 375x667 and 390x844 (Chromium). 44 px hit areas for the map seals, Hint and Leave.
+- `tools/verify-learn.mjs`: the default page (no Learn control on Home; the row in the game menu), the phone run (map, hint, solve, wrong move, reload, Leave), the strip at 390x844 and at 150 % text, all 20 puzzles by real clicks at 1280x800 with hints for a King's power, three cards, a mid-turn hint and a second-turn hint, one solve with full motion (and no Resign in the menu), the menu row on the default page (it opens the map, and `kingdown.save` stays the same), Leave while the board code loads (no normal game, no `kingdown.save`), each goal on one line at 375x667, and each goal whole in the narrator with text-size-adjust 150% at 375x667 and 390x844 (Chromium). 44 px hit areas for the map seals, Hint and Leave.
 - The check runs in Chromium (the default) and in WebKit (`PLAYABLE_BROWSER=webkit`). WebKit sometimes reports "ResizeObserver loop completed with undelivered notifications" on the game page with the strip. The Gauntlet page (`?gauntlet=1`) shows the same note. The check counts it in WebKit and does not fail on it.
 - `src/interface/learn/controller.test.ts` and `screens.test.ts`: the run with fake screens, the view models and the `main.ts` seams.
