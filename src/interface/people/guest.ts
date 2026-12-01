@@ -35,7 +35,8 @@ export function claimLine(outcome: ClaimOutcome): string {
   if (outcome.ok) return guestText.saved;
   switch (outcome.code) {
     case 'OWN_GAME': return guestText.ownGame;
-    case 'SEAT_CLAIMED': case 'SEAT_INVALID': return guestText.claimed;
+    case 'SEAT_CLAIMED': return guestText.claimed;
+    case 'SEAT_INVALID': return guestText.expired;
     case 'FORBIDDEN': return guestText.blocked;
     case 'FRIEND_GAME_LIMIT': {
       const handle = /^You have \d+ games with (.+?)\. /.exec(outcome.message)?.[1] ?? 'this player';

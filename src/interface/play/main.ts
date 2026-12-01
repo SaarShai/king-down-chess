@@ -512,7 +512,13 @@ function challengeFriend(source: HTMLElement) {
     const send = () => { const go = () => void sendPersonLink(sheet, host.host, host.host.rules, () => sheet.close()); if (host.host.me()?.handle) go(); else nameSheet(sheet, host.host, go); };
     const signedIn = () => {
       if (!host.guestSeat) { send(); return; }
-      claimSeat(host, sheet, outcome => { const line = claimLine(outcome); announce(line); if (outcome.ok || outcome.code === 'NO_SEAT') send(); else { sheet.close(); claimShown(outcome); } });
+      // A claim that fails does not stop the link: the account sends it, and the card shows the claim's line.
+      claimSeat(host, sheet, outcome => {
+        if (outcome.ok || outcome.code === 'NO_SEAT') { if (outcome.ok) announce(claimLine(outcome)); send(); return; }
+        const line = claimLine(outcome); announce(line);
+        if (reading === 'result' && screen?.isConnected) showGameMessage(line);
+        send();
+      });
     };
     if (host.signedIn) signedIn();
     else signInSheet(sheet, { ...host.host, start: host.guestSeat ? host.startGuestSignIn : host.host.start }, { kind: 'person' }, signedIn);

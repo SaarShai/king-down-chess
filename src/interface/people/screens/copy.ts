@@ -101,7 +101,7 @@ export const guestText = {
   keep: 'This game is on this device only.', keepAction: 'Keep this game', close: 'Close',
   saving: 'Saving your seat…', saved: 'Your seat is saved to your account.',
   ownGame: 'This account plays the other side of this game. Sign in with another account to keep it.',
-  claimed: 'This seat is saved to another account.',
+  claimed: 'This seat is saved to another account.', expired: 'This guest seat has expired.',
   pairLimit: (count: number, handle: string) => `You have ${count} games with ${handle}. Finish one, then keep this game.`,
   blocked: 'This seat cannot move to this account.',
   failed: 'Your seat cannot save now. Try again.',

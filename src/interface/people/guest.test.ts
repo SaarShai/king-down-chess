@@ -38,7 +38,8 @@ it('a claim gives one clear line for each answer', () => {
   expect(claimLine({ ok: true, games: ['game-a'], game: 'game-a' })).toBe('Your seat is saved to your account.');
   expect(claimLine({ ok: false, code: 'OWN_GAME', message: '' })).toBe(guestText.ownGame);
   expect(claimLine({ ok: false, code: 'SEAT_CLAIMED', message: '' })).toBe(guestText.claimed);
-  expect(claimLine({ ok: false, code: 'SEAT_INVALID', message: '' })).toBe(guestText.claimed);
+  // An unknown or expired key is not a seat of another account.
+  expect(claimLine({ ok: false, code: 'SEAT_INVALID', message: '' })).toBe('This guest seat has expired.');
   expect(claimLine({ ok: false, code: 'FORBIDDEN', message: '' })).toBe(guestText.blocked);
   expect(claimLine({ ok: false, code: 'FRIEND_GAME_LIMIT', message: INVITE_NOTICES.gameLimit(5, 'jo-m', true) })).toBe('You have 5 games with jo-m. Finish one, then keep this game.');
   expect(claimLine({ ok: false, code: 'UNAVAILABLE', message: '' })).toBe(guestText.failed);
