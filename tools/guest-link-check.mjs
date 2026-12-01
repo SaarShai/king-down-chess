@@ -37,6 +37,7 @@ const SEAT_STORE = 'kingdown.guest-seat.v1';
 const FUNNEL_STEPS = ['challenge_made', 'land', 'guest_made', 'first_move', 'guest_upgraded'];
 const pool = new pg.Pool({ connectionString, max: 1 });
 let app, server, accountServer, browser, savedAccess, savedGuest;
+// A wait made before its click is marked handled, so a fault before the reply is reported, not the closed wait.
 const failures = [], requests = [], seatKeys = new Set(), proof = [];
 let accountFor = -1, lastPage;
 const unexpectedAuth = [];
@@ -147,6 +148,7 @@ try {
     await page.locator(`.play-square[data-square="${squareIndex(to)}"]`).click();
     await page.locator('.play-game[data-can-finish="true"]').waitFor();
     const sent = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${gameId}/commands`);
+    sent.catch(() => {});
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     assert.equal((await sent).status(), 200, 'The board sends the turn');
     const after = await reader();
@@ -236,6 +238,7 @@ try {
     await shot(page, `guest-landing-${viewport.name}`);
     // One tap: the seat and the board.
     const joined = page.waitForResponse(response => new URL(response.url()).pathname === '/api/guest/join');
+    joined.catch(() => {});
     await play.click();
     assert.equal((await joined).status(), 200, 'The guest join');
     await page.waitForURL(url => new URL(url).hash === `#online=${game.id}`);
@@ -293,7 +296,7 @@ try {
     }
     // Keep this game: sign in as C, and the seat moves to C.
     const claimed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/guest/claim', { timeout: 30_000 * STEP });
-    claimed.catch(() => {}); // A fault before the claim reply must not hide behind this wait.
+    claimed.catch(() => {});
     if (viewport.claim === 'provider') {
       await keep.locator('[data-guest="keep-action"]').click();
       const provider = page.getByRole('button', { name: 'Continue with Google', exact: true });
@@ -400,12 +403,13 @@ try {
   if (lastPage) console.error('Fault page:', await lastPage.evaluate(() => ({ url: location.href, text: document.body.innerText.slice(0, 1500) })).catch(() => null));
   throw error;
 } finally {
+  // The switches go back first: an open wait that rejects when the browser closes cannot leave them on.
+  if (savedGuest) await pool.query('update public.guest_access set join_enabled=$1, counts_enabled=$2 where singleton', [savedGuest.join_enabled, savedGuest.counts_enabled]);
   await browser?.close();
   if (server) { server.closeAllConnections(); await new Promise(done => server.close(done)); }
   if (accountServer) { accountServer.closeAllConnections(); await new Promise(done => accountServer.close(done)); }
   await app?.pool.end();
   if (savedAccess !== undefined) await pool.query('update public.web_account_access set enabled=$1 where singleton=true', [savedAccess]);
-  if (savedGuest) await pool.query('update public.guest_access set join_enabled=$1, counts_enabled=$2 where singleton', [savedGuest.join_enabled, savedGuest.counts_enabled]);
   const games = "select g.id from public.games g where exists(select from public.game_players p where p.game_id=g.id and p.user_id=any($1::uuid[])) or g.created_by=any($1::uuid[])";
   const seats = (await pool.query(`select distinct guest_id from public.game_players where guest_id is not null and game_id in (${games})
     union select id from public.guest_seats where claimed_by=any($1::uuid[])`, [actors])).rows.map(row => row.guest_id);
