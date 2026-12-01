@@ -191,7 +191,8 @@ try {
       const r = box(reader), hand = box(own).top;
       const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
-      const out = { reader: r, hand, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
+      const out = { reader: r, hand, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
       if (offer) detail.replaceChildren(...kept);
@@ -204,6 +205,7 @@ try {
       if (offerHand) assert(got.buttons <= got.hand, `${at}: the offer buttons end above the hand`);
     } else {
       assert(got.line > 0 && got.line <= 24, `${at}: the keep line is one row`);
+      assert(!got.cut, `${at}: the line shows its whole text`);
       assert(got.reader.bottom <= got.hand + 1, `${at}: the reader ends above the hand`);
     }
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
