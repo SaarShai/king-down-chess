@@ -36,6 +36,43 @@ function outcomes(pos: Position, moves: Move[]) {
 
 afterEach(() => { resetSearchState(); setRules(); setEvaluator('linear'); });
 
+// Run the cold workers before this process builds the exhaustive successor sets.
+it.runIf(process.env.KINGDOWN_ENGINE_BENCH === '1')('finishes the cold production-worker decision within one second', async () => {
+  const { pos, history, rules } = witness();
+  const { build } = await import('vite');
+  const bundle = await build({
+    configFile: false, publicDir: false, logLevel: 'silent',
+    build: { write: false, minify: true, rolldownOptions: { input: resolve('src/ai/worker.ts'), output: { format: 'iife' } } },
+  });
+  if (!('output' in bundle)) throw new Error('Missing search worker build');
+  const code = bundle.output.find(file => file.type === 'chunk')?.code;
+  if (!code) throw new Error('Missing search worker code');
+  const milliseconds: number[] = [];
+  // Use the web worker entry. Start the clock when its message arrives, after boot.
+  for (let run = 0; run < 5; run++) {
+    const worker = new Worker(`
+      const { parentPort } = require('node:worker_threads');
+      let start = 0;
+      globalThis.self = { postMessage: value => parentPort.postMessage({ value, ms: performance.now() - start }) };
+      ${code}
+      parentPort.on('message', data => { start = performance.now(); self.onmessage({data}); });
+    `, { eval: true });
+    try {
+      const options = { signal: AbortSignal.timeout(12_000) };
+      const [ready] = await once(worker, 'message', options);
+      expect(ready.value.ready).toBe(true);
+      const decision = once(worker, 'message', options);
+      worker.postMessage({ id: 1, pos, rules, opts: { maxDepth: 3, history } });
+      const [{ value, ms }] = await decision;
+      expect(value).toMatchObject({ depth: 3, incomplete: false, score: 274 });
+      expect(toLan(pos, value.move)).toBe(bestLan);
+      milliseconds.push(ms);
+    } finally { await worker.terminate(); }
+  }
+  console.info({ milliseconds });
+  expect(milliseconds.sort((a, b) => a - b)[2]).toBeLessThan(1000);
+}, 45_000);
+
 it('keeps the exact legal successor population at game 225 ply 12', () => {
   const { pos, legal } = witness();
   expect(legal).toHaveLength(7485);
@@ -57,42 +94,6 @@ it('completes the registered full depth-3 decision in game 225', () => {
   expect(result.move && toLan(pos, result.move)).toBe(bestLan);
   expect(result.nodes).toBeLessThan(380_000);
 }, 180_000);
-
-it.runIf(process.env.KINGDOWN_ENGINE_BENCH === '1')('finishes the cold production-worker decision within one second', async () => {
-  const { pos, history, rules } = witness();
-  const { build } = await import('vite');
-  const bundle = await build({
-    configFile: false, publicDir: false, logLevel: 'silent',
-    build: { write: false, minify: true, rolldownOptions: { input: resolve('src/ai/worker.ts'), output: { format: 'iife' } } },
-  });
-  if (!('output' in bundle)) throw new Error('Missing search worker build');
-  const code = bundle.output.find(file => file.type === 'chunk')?.code;
-  if (!code) throw new Error('Missing search worker code');
-  const milliseconds: number[] = [];
-  // Use the web worker entry. Start the clock when its message arrives, after boot.
-  for (let run = 0; run < 3; run++) {
-    const worker = new Worker(`
-      const { parentPort } = require('node:worker_threads');
-      let start = 0;
-      globalThis.self = { postMessage: value => parentPort.postMessage({ value, ms: performance.now() - start }) };
-      ${code}
-      parentPort.on('message', data => { start = performance.now(); self.onmessage({data}); });
-    `, { eval: true });
-    try {
-      const options = { signal: AbortSignal.timeout(12_000) };
-      const [ready] = await once(worker, 'message', options);
-      expect(ready.value.ready).toBe(true);
-      const decision = once(worker, 'message', options);
-      worker.postMessage({ id: 1, pos, rules, opts: { maxDepth: 3, history } });
-      const [{ value, ms }] = await decision;
-      expect(value).toMatchObject({ depth: 3, incomplete: false, score: 274 });
-      expect(toLan(pos, value.move)).toBe(bestLan);
-      milliseconds.push(ms);
-    } finally { await worker.terminate(); }
-  }
-  console.info({ milliseconds });
-  expect(milliseconds.sort((a, b) => a - b)[1]).toBeLessThan(1000);
-}, 45_000);
 
 it('uses the capture directions of the active rules in a cached graph', () => {
   const { board } = fromFen('4k3/8/8/2ppp3/3S4/8/8/4K3 w - - 0 1');
@@ -145,6 +146,7 @@ it('keeps all successors with more than 32 potential victims', () => {
 it.each([
   ['4k3/8/3pppp1/3pprp1/2Sppnp1/8/8/4K3 w - - 0 1', false],
   ['4k3/8/3pppp1/3pprp1/2Sppnp1/8/8/4K3 w - - 0 1', true],
+  ['4k3/P7/3pppp1/3pprp1/2Sppnp1/8/8/4K3 w - - 0 1', false],
   ['4k3/8/8/2sPPNP1/3PPQP1/3PPPP1/8/4K3 b - - 0 1', false],
 ] as const)('matches a full root scan at %s with repetition %s', (fen, repeated) => {
   setRules(POWERS_BALANCED);

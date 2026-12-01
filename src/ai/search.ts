@@ -14,7 +14,7 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, CardCtx, Color, G, GenMode, K, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  A, BLACK, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
@@ -923,6 +923,7 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
   let moves: Move[];
   let best: number;
   let streams: RankedCapture[][] | undefined;
+  let otherCapturesPending = false, maxOtherOrder = Infinity, maxOtherGain = Infinity;
   let lazy = false, king = -1, lobber = false, skipCheck = false;
   if (inChk) {
     moves = genNode(bufs[ply], c, MAX_PLY, inChk);
@@ -954,14 +955,34 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     if (best > alpha) alpha = best;
     if (short && any) {
       const merge = broadRoot && powerPlyMax < MAX_PLY && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
-      genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors', merge);
       if (merge) {
         streams = [];
-        for (let from = 0; from < 64; from++) if (board[from] === piece(S, c)) {
+        // Other pieces capture one victim. A promotion, design or negative removal value can exceed that bound.
+        let maxVictim = 0, minAttacker = Infinity, promotionPossible = false;
+        for (let from = 0; from < 64; from++) {
+          const occupant = board[from];
+          if (!occupant) continue;
+          const type = typeOf(occupant);
+          if (colorOf(occupant) !== c) {
+            maxVictim = Math.max(maxVictim, VALUES[type]);
+            continue;
+          }
+          if (type !== S) {
+            minAttacker = Math.min(minAttacker, VALUES[type]);
+            if (type === P && (from >> 3) === (c === WHITE ? 6 : 1)) promotionPossible = true;
+            continue;
+          }
           const ranked = rankedBeast(from);
           if (ranked.length) streams.push(ranked);
         }
-      }
+        otherCapturesPending = true;
+        if (!RULES.design && !classic && !promotionPossible && VALUES[L] >= 0 &&
+            Number.isFinite(maxVictim) && Number.isFinite(minAttacker)) {
+          maxOtherGain = maxVictim;
+          maxOtherOrder = 16 * maxVictim - minAttacker;
+        }
+        moves.length = 0;
+      } else genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors');
     }
     if (!short && proved) genCandidates(moves, c, 'all', MAX_PLY, 'successors');
     lazy = broadRoot && any;
@@ -975,7 +996,6 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     }
     moves.length = n;
   }
-  if (streams) streams.push(rankCaptures(moves));
   const heads = streams?.map(() => 0);
   const s = streams ? undefined : score(moves, ply, 0);
   const stand = best;
@@ -986,6 +1006,19 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
       for (let j = 0; j < streams.length; j++) {
         const next = streams[j][heads[j]];
         if (next && (!ranked || next.order > ranked.order)) { pickStream = j; ranked = next; }
+      }
+      // The Beast lists win ties. Generate other captures only when one can come first.
+      // A rising alpha can put every other capture below the same delta test used below.
+      if (otherCapturesPending && stand + maxOtherGain + DELTA < alpha) otherCapturesPending = false;
+      if (otherCapturesPending && (!ranked || ranked.order < maxOtherOrder)) {
+        genCandidates(moves, c, 'captures', MAX_PLY, 'successors', true);
+        let n = 0;
+        for (const move of moves) if (move.captures.length) moves[n++] = move;
+        moves.length = n;
+        streams.push(rankCaptures(moves));
+        heads.push(0);
+        otherCapturesPending = false;
+        continue;
       }
       if (!ranked) break;
       heads[pickStream]++;
