@@ -101,11 +101,26 @@ The local file `.local-online/kernel-checks/verification.zip` holds the command 
 ## Open check
 
 The department quick gate returns exit 2 at seed 2026. It reports `results differ from frozen reference: lab2,feel`.
-Its stamp check requires the old 12-character keys. Its Bot reader accepts only exit 0 and expects the old summary fields.
+Its stamp check requires the old 12-character keys. Its Bot reader calls the tool without a hold-out seed, accepts only exit 0, and expects the old flat `summary.json` and row shapes.
 Its result check requires the old lab and Bot hashes.
-The new source and weight keys include the full SHA-256 digest. A Bot pairing with zero resolved games now returns exit 3.
+The new source and weight keys include the full SHA-256 digest. A Bot pairing with zero resolved games or a missing hold-out seed now returns exit 3.
 All eight quick lab games pass record validation and replay in four modes. They have one draw, zero ply caps and a mean of 92 plies.
 The six Bot games end in one repetition, one checkmate and four ply caps.
 The puzzle outcome hash matches the frozen reference.
-The department must update the two readers and register the new keys and outcomes before this gate can pass.
+The department must update the two readers, pass a hold-out seed or accept exit 3, and register the new keys and outcomes before this gate can pass.
 The staged schedules provide no campaign certificate.
+
+## Independent review
+
+- **Kind:** Independent review by a reviewer that did not build the change (`docs/CHANGES.md`, Class B/C).
+- **Initial reviewed head:** `23fa336a420a24ea4d62c94462d48c9df999ba99` against `0467d5b57`.
+- **Initial verdict:** 1 Blocker (`B1`: old local saves and sim records with a duplicate quiet Strike stopped replaying after the rule change), 1 High (`H1`: `playGame` called bare `setEvalParams()`, resetting a caller's active evaluator back to `linear`), plus non-blocking Medium/Low follow-ups (`M1`–`M5`, `L1`–`L14`). Zero soundness issues in Beast deduplication, quiescence capture bound, legality shortcut, stop handling, or per-side card pricing.
+- **Repair commit:** `7bb0dcadf9919bffc7f01b876f809a5f28484a62` — adds `legacyStrikeMove` / `legacyStrikeForLan` replay fallback in `Game.playLan` and `recordMove` (live `legalMoves` unchanged), preserves the caller's active evaluator and net in `playGame` with `try/finally` restoration for per-side `evalParams`, and publishes the matching archived runtime pair `engines/1dce4e85da7352ea5d6c0c3756b8dbec5333a5a3b69f8bdb0495246ecd713dc7.{mjs,save.json}`.
+- **Re-check head & verdict:** `7bb0dcadf9919bffc7f01b876f809a5f28484a62` — **APPROVED (0 Blockers, 0 High)**. All 31 `B1` probes and 12 `H1` probes passed; full `npm test` passed (`9,530` + `121` = `9,651` passed, `0` failed), `npm run typecheck`, `npm run test:docs`, and `npm run build` passed.
+- **Open non-blocking follow-ups:**
+  - `M1`: Web Bot starts each move with cleared transposition/history tables under `tableContext`; measure or keep as-is.
+  - `M2`: Returning plugin accounts whose `last_setup` saved all 21 cards retain their saved pool until changed.
+  - `M3`: Custom-pool March filter checks dealt March king on Web vs. any king powers on Match/Plugin.
+  - `M4`: Card holds are priced by card owner (`side-owned-search-holds`).
+  - `M5`: Standardize lab2 CLI refusal exit codes (`2` vs. `1`).
+  - Staged un-handed-over legacy duplicate Strikes (`src/interface/play/saved.ts:99`, `src/interface/play/main.ts:580`) and old-app online check (`docs/FORMS.md`) before production publish.
