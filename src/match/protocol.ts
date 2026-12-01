@@ -66,7 +66,9 @@ export type CreateOptions = Omit<z.infer<typeof createSchema>, 'options'> & { op
 
 export type ErrorCode = 'INVALID_INPUT' | 'NOT_FOUND' | 'FORBIDDEN' | 'WAITING' | 'NOT_ALLOWED' | 'STALE_REVISION' | 'INVALID_MOVE' | 'WRONG_TURN'
   | 'MATCH_TERMINAL' | 'MATCH_LIMIT' | 'MATCH_INCOMPATIBLE' | 'MATCH_REMOVED' | 'COMMAND_CONFLICT' | 'INVITE_UNAVAILABLE' | 'UNAVAILABLE' | 'HANDLE_TAKEN'
-  | 'FRIEND_GAME_LIMIT' | 'FRIEND_INVITE_LIMIT' | 'OPEN_INVITE_LIMIT' | 'RATE_LIMITED' | 'UNAUTHENTICATED' | 'HANDLE_NEEDED' | 'RANKED_UNAVAILABLE' | 'BOARD_EXPIRED';
+  | 'FRIEND_GAME_LIMIT' | 'FRIEND_INVITE_LIMIT' | 'OPEN_INVITE_LIMIT' | 'RATE_LIMITED' | 'UNAUTHENTICATED' | 'HANDLE_NEEDED' | 'RANKED_UNAVAILABLE' | 'BOARD_EXPIRED'
+  // Guest seats (docs/specs/guest-friend-links): the switch is off, a bad or claimed seat key, an account-only action, the limits.
+  | 'BAD_REQUEST' | 'GUEST_OFF' | 'SEAT_INVALID' | 'SEAT_CLAIMED' | 'ACCOUNT_NEEDED' | 'GUEST_GAME_LIMIT' | 'OWN_GAME';
 export type Reply = { type: 'ack'; command_id: string; revision: number; view: View } | { type: 'reject'; command_id: string; code: ErrorCode; message: string };
 
 export type GameStatus = 'waiting' | 'setup' | 'playing' | 'finished' | 'aborted';
@@ -81,7 +83,8 @@ export interface LoggedCommand { seq: number; seat: Seat | null; action: LoggedA
 /** `deleted`: the account was deleted; show "Deleted player". `last_seen_ms`: time since the seat's last command,
  * null unless the opponent's "who sees that I am online" setting lets you see it (and no block). The setting does not
  * hide the time of each move in a shared game (`last_commands[].at`, `deadline_at`): the safety page says so. */
-export interface Opponent { handle: string | null; icon: Icon | null; avatar?: string | null; rating?: { rating: number; provisional: boolean }; computer: boolean; deleted: boolean; last_seen_ms: number | null }
+export interface Opponent { handle: string | null; icon: Icon | null; avatar?: string | null; rating?: { rating: number; provisional: boolean }; computer: boolean; deleted: boolean; last_seen_ms: number | null;
+  /** A guest seat with no account; `handle` is its server-made name. */ guest?: true }
 
 /** One seat's public view, never the full save. Full reads include rules and move history. */
 export interface View {
@@ -158,8 +161,18 @@ export interface Lobby { games: LobbyEntry[]; active_count?: number }
 export interface GameFeatures { fairy: boolean; arrangement: boolean; classic: boolean; cards: boolean; powers: boolean; king: KingName; power: PowerName | null }
 export interface HistoryEntry {
  rating_policy: RatingPolicy; game_id: string; finished_at: string; kind: 'solo' | 'friend' | 'random'; colour: 'white' | 'black'; result: 'won' | 'drawn' | 'lost'; reason: EndReason;
- opponent: { handle: string | null; icon: string | null; computer: boolean; deleted: boolean; level: SkillName | null }; features: GameFeatures;
+ opponent: { handle: string | null; icon: string | null; computer: boolean; deleted: boolean; level: SkillName | null;
+  /** A guest seat (only when true): `handle` is its server-made name, not an account handle. */ guest?: true }; features: GameFeatures;
 }
+/** GET /api/guest: the guest seat of the X-Kingdown-Seat key and its games, active first. */
+export interface GuestReply { id: string; name: string; games: string[] }
+/** POST /api/guest/claim: the active games that the claim moved to the account. */
+export interface ClaimReply { games: string[] }
+/** The count beacon (POST /api/f) and the server counts (migration 0027). The browser sends only `land`. */
+export const FUNNEL_EVENTS = ['land', 'first_move', 'game_end', 'second_game', 'share_tap', 'share_done', 'challenge_made', 'guest_made', 'guest_upgraded', 'find', 'return'] as const;
+export const FUNNEL_SOURCES = ['direct', 'try', 'vs', 'friend', 'daily', 'replay', 'mail', 'other'] as const;
+export type FunnelEvent = typeof FUNNEL_EVENTS[number];
+export type FunnelSource = typeof FUNNEL_SOURCES[number];
 export interface HistoryPage { games: HistoryEntry[]; next_before: string | null }
 export interface PlayerRecord {
  totals: { played: number; won: number; drawn: number; lost: number };

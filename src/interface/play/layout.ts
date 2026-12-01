@@ -15,11 +15,12 @@ export interface GameLayout {
 /** The page gutter round a phone board (W <= 500) in the papercraft slim-lip build (BoardFit.ts 2); build 1 keeps 16 / 8. */
 const PHONE_EDGE = 4;
 
-export function gameLayout(W: number, H: number, _setup: Setup, fit = 1): GameLayout {
+/** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first. */
+export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 0): GameLayout {
   if (W < H * 1.25) {
     const compact = H < 760, form = compact ? 'compact' : 'tall';
     const scale = compact ? 1 : Math.min(1.2, Math.max(1, Math.min(W / 390, H / 844)));
-    const opp = compact ? 48 : 60, reader = compact ? 60 : 76, fin = compact ? 48 : 56;
+    const opp = compact ? 48 : 60, reader = (compact ? 60 : 76) + line, fin = compact ? 48 : 56;
     const own = Math.round(compact ? 90 : 110 * scale);
     const top = compact ? 2 : 6, bottom = compact ? 6 : 16;
     const toBoard = compact ? 17 : 20, toReader = compact ? 6 : 12;
@@ -36,7 +37,7 @@ export function gameLayout(W: number, H: number, _setup: Setup, fit = 1): GameLa
       handY: actionY - toActions - own, actionY };
   }
   const compact = H < 640;
-  const opp = compact ? 48 : 60, reader = compact ? 60 : 76, own = compact ? 90 : 124, fin = compact ? 48 : 56;
+  const opp = compact ? 48 : 60, reader = (compact ? 60 : 76) + line, own = compact ? 90 : 124, fin = compact ? 48 : 56;
   const gap = compact ? 22 : 56;
   const board = Math.max(8, Math.min(704, H - (compact ? 16 : 112), W - gap - (compact ? 256 : 370)));
   const col = Math.min(380, W - board - gap - 32);

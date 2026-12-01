@@ -9,7 +9,8 @@ import type { EndReason, ErrorCode, RatingPolicy, GameStatus, InboxEntry, LobbyE
 export class MatchServiceError extends Error {
  constructor(public code: ErrorCode, public status: number, message: string, public details?: LimitDetails) { super(message); this.name = 'MatchServiceError'; }
 }
-export interface Player { seat: Seat; user_id: string | null; computer: boolean; handle_at_start: string | null; /** current, from profiles */ handle: string | null; icon?: Icon | null; power: string; choice: Choice | null; ready: boolean; action: SeatAction; turns_played: number; draw_offers: number; said: Preset[]; last_seen_at: Date | null; last_seen_ms: number | null; last_surface: Surface | null; active: boolean; ended_at: Date | null }
+/** `user_id` is an account only. A guest seat (migration 0028) has `guest_id` and keeps its server-made name in `handle_at_start` and `handle`. */
+export interface Player { seat: Seat; user_id: string | null; guest_id?: string | null; computer: boolean; handle_at_start: string | null; /** current, from profiles */ handle: string | null; icon?: Icon | null; power: string; choice: Choice | null; ready: boolean; action: SeatAction; turns_played: number; draw_offers: number; said: Preset[]; last_seen_at: Date | null; last_seen_ms: number | null; last_surface: Surface | null; active: boolean; ended_at: Date | null }
 export interface Game {
  rating_policy: RatingPolicy; id: string; kind: 'solo' | 'friend' | 'random'; speed: 'daily' | 'live'; days_per_move: 1 | 3 | 7 | null; category: string; readings: string | null; colour_rule: 'white' | 'black' | 'random';
  setup_admission: SetupAdmission | null; options: Options | null; draw: string | null; deal: CardName[] | null; level: SkillName; setup_deadline_at: Date | null; rematch_offer: Seat | null; rematch_game_id: string | null;
@@ -22,7 +23,8 @@ export interface Game {
 export interface Log { seat: Seat | null; actor_id: string | null; command_id: string | null; kind: string; payload: object; actions: string[] | null; surface: Surface | null; received_at: Date }
 type Client = Pool | PoolClient;
 const GAME = 'rating_policy,id,kind,speed,days_per_move,category,readings,colour_rule,engine_fingerprint,setup,rules,status,result,end_reason,turn,revision,draw_offer,snapshot,deadline_at,deadline_kind,moves,created_by,created_at,started_at,finished_at,updated_at,options,draw,deal,level,setup_deadline_at,rematch_offer,rematch_game_id,setup_admission';
-const PLAYER = 'p.seat,p.user_id,p.computer,p.handle_at_start,pr.handle,pr.icon,p.power,p.choice,p.ready,p.action,p.turns_played,p.draw_offers,p.said,p.last_seen_at,(extract(epoch from statement_timestamp()-p.last_seen_at)*1000)::double precision as last_seen_ms,p.last_surface,p.active,p.ended_at';
+// to_jsonb reads guest_id also on a database without 0028, so account games work before that migration.
+const PLAYER = "p.seat,p.user_id,(to_jsonb(p)->>'guest_id')::uuid as guest_id,p.computer,p.handle_at_start,coalesce(pr.handle,case when to_jsonb(p)->>'guest_id' is not null then p.handle_at_start end) as handle,pr.icon," + 'p.power,p.choice,p.ready,p.action,p.turns_played,p.draw_offers,p.said,p.last_seen_at,(extract(epoch from statement_timestamp()-p.last_seen_at)*1000)::double precision as last_seen_ms,p.last_surface,p.active,p.ended_at';
 /** SQL: no block either way between users `a` and `b`. */
 const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
 /** SQL: `viewer` may see when `other` was last seen (their "who sees that I am online", given in `setting`). */
@@ -118,8 +120,49 @@ export class PostgresMatchStore {
   return true;
  }
  /** The user's seat activity, at most once each 30 seconds; a user with no seat changes nothing. */
- async seen(game: string, user: string): Promise<void> {
-  await this.pool.query("update public.game_players set last_seen_at=statement_timestamp() where game_id=$1 and user_id=$2 and (last_seen_at is null or last_seen_at<=statement_timestamp()-interval '30 seconds')", [game, user]);
+ async seen(game: string, user: string | { guest: string }): Promise<void> {
+  await this.pool.query(`update public.game_players set last_seen_at=statement_timestamp() where game_id=$1 and ${typeof user === 'string' ? 'user_id' : 'guest_id'}=$2 and (last_seen_at is null or last_seen_at<=statement_timestamp()-interval '30 seconds')`, [game, typeof user === 'string' ? user : user.guest]);
+ }
+ /** The operator's guest switches (0028). A missing table, row or grant means both are off. Any other fault (a timeout,
+  * a lost connection) is a retryable 503: a short fault must not read as the switch off and stop a live guest game. */
+ async guestAccess(client: Client = this.pool): Promise<{ join: boolean; counts: boolean; play: boolean; ready: boolean }> {
+  try {
+   const row = (await client.query('select join_enabled,counts_enabled,guest_seats_hard_stop from public.guest_access where singleton')).rows[0];
+   return { play: !!row && !row.guest_seats_hard_stop, join: row?.join_enabled === true && !row.guest_seats_hard_stop, counts: row?.counts_enabled === true, ready: !!row };
+  } catch (error) {
+   if (['42P01', '42501'].includes((error as { code?: unknown }).code as string)) return { join: false, counts: false, play: false, ready: false };
+   throw new MatchServiceError('UNAVAILABLE', 503, 'Guest seats do not answer now. Retry.');
+  }
+ }
+ /** The seat of a key hash, read on each request (no cache). A live seat's expiry moves on at most once an hour, so a read seldom writes. */
+ async guestSeat(seatHash: string): Promise<{ id: string; name: string; claimed: boolean; live: boolean } | undefined> {
+  return (await this.pool.query(`with seat as (select id,name,claimed_at is not null as claimed,expires_at>statement_timestamp() as live from public.guest_seats where token_hash=$1),
+   touch as (update public.guest_seats set last_used_at=statement_timestamp(),expires_at=statement_timestamp()+interval '30 days'
+    where token_hash=$1 and claimed_at is null and expires_at>statement_timestamp() and last_used_at<=statement_timestamp()-interval '1 hour')
+   select * from seat`, [seatHash])).rows[0];
+ }
+ /** A guest's games, active first, then the newest. */
+ async guestGames(guest: string): Promise<string[]> {
+  return (await this.pool.query(`select p.game_id from public.game_players p join public.games g on g.id=p.game_id where p.guest_id=$1
+   order by g.status in ('waiting','setup','playing') desc,g.updated_at desc,g.id limit 20`, [guest])).rows.map(r => r.game_id);
+ }
+ async guestActiveCount(client: Client, guest: string): Promise<number> {
+  return (await client.query(`select count(*)::int as n from public.game_players p join public.games g on g.id=p.game_id
+   where p.guest_id=$1 and g.status in ('waiting','setup','playing')`, [guest])).rows[0].n;
+ }
+ /** New guest seats that the links of `host` made in the last hour. The join holds the host's account lock, so the count is exact. */
+ async guestHostSeats(client: Client, host: string): Promise<number> {
+  return (await client.query("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host])).rows[0].n;
+ }
+ /** Takes one slot of the hourly budget of new guest seats (at most 500 in one hour). False when the budget is spent. */
+ async guestBudget(client: Client): Promise<boolean> {
+  return !!(await client.query(`insert into public.guest_budget(singleton,hour,count) values(true,date_trunc('hour',statement_timestamp()),1)
+   on conflict(singleton) do update set hour=excluded.hour,count=case when guest_budget.hour<excluded.hour then 1 else guest_budget.count+1 end
+   where guest_budget.hour<excluded.hour or guest_budget.count<500 returning 1`)).rowCount;
+ }
+ /** A host who takes a guest: an account with a handle that lets players with no follow challenge it. */
+ async guestPermission(client: Client, host: string): Promise<string | undefined> {
+  return (await client.query("select challenge_from from public.profiles where id=$1 and handle is not null", [host])).rows[0]?.challenge_from;
  }
  /** Writes `next` (revision = before + 1) and its log row. State and snapshot are written only when they changed. */
  async save(client: PoolClient, before: Game, next: Game, log: Log): Promise<void> {
@@ -131,6 +174,9 @@ export class PostgresMatchStore {
   for (const p of next.players) await client.query(`update public.game_players set user_id=$3,handle_at_start=coalesce(handle_at_start,(select handle from public.profiles where id=$3)),action=$4,turns_played=$5,draw_offers=$6,said=$7,
    last_seen_at=greatest(last_seen_at,$8),last_surface=$9,active=$10,ended_at=$11,choice=$12,ready=$13,power=$14 where game_id=$1 and seat=$2`,
    [next.id, p.seat, p.user_id, p.action, p.turns_played, p.draw_offers, p.said, p.last_seen_at, p.last_surface, p.active, p.ended_at, p.choice, p.ready, p.power]);
+  // Only a guest join changes guest_id, so an account game writes no 0028 column. The seat keeps the guest's name as the handle its opponent saw.
+  for (const p of next.players) if ((p.guest_id ?? null) !== (before.players[p.seat].guest_id ?? null))
+   await client.query('update public.game_players set guest_id=$3,handle_at_start=coalesce(handle_at_start,$4) where game_id=$1 and seat=$2', [next.id, p.seat, p.guest_id ?? null, p.handle_at_start]);
   await client.query(`insert into public.game_commands(game_id,seq,seat,actor_id,command_id,kind,payload,actions,turn_after,status_after,surface,received_at)
    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
    [next.id, next.revision, log.seat, log.actor_id, log.command_id, log.kind, log.payload, log.actions, next.turn, next.status, log.surface, log.received_at]);
@@ -184,12 +230,12 @@ export class PostgresMatchStore {
     nullif(split_part(g.snapshot->>'fen',' ',6),'')::int as move,
     case when g.kind='friend' and g.status='waiting' then (select token_hash from public.game_invites where game_id=g.id) end as invite_id,
     case when g.status='waiting' then case when g.kind='random' then g.created_at+interval '24 hours' else (select expires_at from public.game_invites where game_id=g.id) end end as open_until,
-    op.user_id as op_user,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,pr.handle as op_handle,pr.icon as op_icon,kingdown_jobs.user_avatar($1,op.user_id) as op_avatar
+    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as op_handle,pr.icon as op_icon,kingdown_jobs.user_avatar($1,op.user_id) as op_avatar
    from public.game_players me join public.games g on g.id=me.game_id
    join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
    where me.user_id=$1 and me.active order by me.action='ready' desc,g.deadline_at asc nulls last,g.updated_at desc limit 100`, [actor]);
-  return result.rows.map(({ op_user, op_computer, op_seen, op_handle, op_icon, op_avatar, ...r }) => ({ ...r, created_at: r.created_at.toISOString(), open_until: r.open_until?.toISOString() ?? null, deadline_at: r.deadline_at?.toISOString() ?? null, updated_at: r.updated_at.toISOString(),
-   opponent: r.status === 'waiting' && !op_user ? null : { handle: op_handle ?? null, icon: op_icon ?? null, avatar: op_avatar ?? null, computer: op_computer, deleted: !op_user && !op_computer, last_seen_ms: op_seen } }));
+  return result.rows.map(({ op_user, op_guest, op_computer, op_seen, op_handle, op_icon, op_avatar, ...r }) => ({ ...r, created_at: r.created_at.toISOString(), open_until: r.open_until?.toISOString() ?? null, deadline_at: r.deadline_at?.toISOString() ?? null, updated_at: r.updated_at.toISOString(),
+   opponent: r.status === 'waiting' && !op_user ? null : { handle: op_handle ?? null, icon: op_icon ?? null, avatar: op_avatar ?? null, computer: op_computer, deleted: !op_user && !op_computer && !op_guest, ...(op_guest && { guest: true }), last_seen_ms: op_seen } }));
  }
  /** Open random games, oldest first. `switches` (JSON) keeps only games whose options contain those values. */
  async lobby(actor: string, { client = this.pool as Client, lock = false, switches, ratingPolicy }: { client?: Client; lock?: boolean; switches?: string; ratingPolicy?: RatingPolicy } = {}): Promise<LobbyEntry[]> {
@@ -211,6 +257,10 @@ export class PostgresMatchStore {
    coalesce((select ${online('$1', '$2', 'online_visible_to')} from public.profiles where id=$2), false) as online,
    kingdown_jobs.user_avatar($1, $2) as avatar`, [viewer, other]);
   return result.rows[0];
+ }
+ /** The viewer's quiet mode: it hides a guest opponent's presets. */
+ async quiet(client: Client, viewer: string): Promise<boolean> {
+  return (await client.query('select quiet_mode from public.profiles where id=$1', [viewer])).rows[0]?.quiet_mode === true;
  }
  async avatar(client: Client, viewer: string, subject: string): Promise<string | null> {
   return (await client.query('select kingdown_jobs.user_avatar($1,$2) as url', [viewer, subject])).rows[0]?.url ?? null;

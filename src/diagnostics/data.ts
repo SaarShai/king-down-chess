@@ -86,6 +86,7 @@ const fixedRoutes = new Set([
  '/api/invites/preview', '/api/invites/redeem', '/api/me/games', '/api/me/profile',
  '/api/me/settings', '/api/me/handle', '/api/me/record', '/api/blocks',
  '/api/me/deletion', '/api/me/notifications', '/api/relations', '/api/reports',
+ '/api/guest', '/api/guest/join', '/api/guest/claim', '/api/f',
 ]);
 
 /** Use only the patterns in online/routes.ts and api/http.ts, and the old board page. Drop all other paths. */

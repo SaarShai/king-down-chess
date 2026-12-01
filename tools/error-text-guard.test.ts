@@ -33,6 +33,14 @@ const FORMS: Record<ErrorCode, { widget: 'refused' | 'failed'; web: FaultKind; m
   HANDLE_NEEDED: { widget: 'failed', web: 'refused', muse: false },
   RANKED_UNAVAILABLE: { widget: 'refused', web: 'refused', muse: false },
   BOARD_EXPIRED: { widget: 'failed', web: 'refused', muse: false },
+  // Guest seats: web routes only (the plugin and Muse never send a seat key).
+  BAD_REQUEST: { widget: 'failed', web: 'refused', muse: false },
+  GUEST_OFF: { widget: 'failed', web: 'refused', muse: false },
+  SEAT_INVALID: { widget: 'failed', web: 'refused', muse: false },
+  SEAT_CLAIMED: { widget: 'failed', web: 'refused', muse: false },
+  ACCOUNT_NEEDED: { widget: 'failed', web: 'refused', muse: false },
+  GUEST_GAME_LIMIT: { widget: 'failed', web: 'refused', muse: false },
+  OWN_GAME: { widget: 'failed', web: 'refused', muse: false },
 };
 
 it('each service code has a widget outcome, a web fault kind and a Muse sentence choice', () => {

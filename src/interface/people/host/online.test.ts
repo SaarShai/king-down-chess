@@ -181,6 +181,22 @@ it('Home keeps a result row for 24 hours after the end, seen or not; after that 
   // The seen key does not change.
   expect(storage.getItem('kingdown.people-seen.alice.fresh')).toBe(rows.fresh);
 });
+it('Play again lists no guest opponent: a guest name is not an account handle, so an invite to it would fail', async () => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const row = (game_id: string, handle: string, extra = {}) => ({ game_id, finished_at: new Date().toISOString(), result: 'won', opponent: { handle, icon: null, computer: false, deleted: false, level: null, ...extra } });
+  const send = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'https://kingdown.test').pathname;
+    if (path === '/api/me/games') return Response.json({ games: [], invitations: [] });
+    if (path === '/api/me/record') return Response.json({ history: [row('g1', 'bold-ogre-k7m2', { guest: true }), row('g2', 'bob'), row('g3', 'calm-fox-a1b2', { guest: true }), row('g4', 'carol')] });
+    return Response.json({ me: { handle: 'alice', icon: null } });
+  });
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn();
+  expect((await host.host.recent()).map(entry => entry.handle)).toEqual(['bob', 'carol']);
+});
 it('each computer level has its approved portrait', () => {
   expect(['casual','clever','club'].map(level => computerPortrait(level as 'casual'))).toEqual([1,2,3].map(n => `/interface/computer-king-${n}-96.webp`));
 });

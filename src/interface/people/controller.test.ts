@@ -337,7 +337,7 @@ it('the poll reads at the old cadence while the page shows, and not while it is 
 it('has no DOM: the people modules name no page part, and only start() reads the page and the window', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   const files = readdirSync(import.meta.dirname).filter(name => name.endsWith('.ts') && !name.includes('.test.') && name !== 'fake-server.ts');
-  expect(files.sort()).toEqual(['controller.ts', 'receipt.ts', 'replica.ts', 'seat-king.ts', 'server.ts', 'words.ts']);
+  expect(files.sort()).toEqual(['controller.ts', 'guest-seat.ts', 'guest.ts', 'receipt.ts', 'replica.ts', 'seat-king.ts', 'server.ts', 'words.ts']);
   for (const name of files) {
     const text = readFileSync(`${import.meta.dirname}/${name}`, 'utf8');
     expect(text, name).not.toMatch(/\bdocument\.|\bwindow\b|querySelector|HTMLElement|innerHTML|localStorage/);

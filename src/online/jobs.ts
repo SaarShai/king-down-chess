@@ -116,26 +116,34 @@ async function sendNotices(send: Sender, notices: Mail[], budget: Budget): Promi
 /**
  * The periods in public/privacy.html: deletes expired invitations after the sweep, boards older than 7 days, outbox rows
  * made or done more than 30 days ago (the MVP sends no email, so most rows are never done), reports older than
- * 12 months that no hold covers, and faults older than 30 days. The report delete uses the database clock:
+ * 12 months that no hold covers, faults older than 30 days, and guest seats 30 days after their last use when they hold
+ * no active game (migration 0028; runtime-role.sql block 17 lets this role delete no seat before its expiry). The report delete uses the database clock:
  * runtime-role.sql (tenth block) lets this role delete no newer or held report.
  * Each statement is one step under the rule in budget.ts and keeps CLEANUP_RESERVE_MS for the deletions and the emails.
  * A step that fails or times out is logged and the next one runs; at the first step with no time, cleanup stops, and
  * the next daily run does the rest.
  */
-export async function cleanup(games: GameService, now = new Date(), deadline = Infinity): Promise<{ invites: number; outbox: number; boards: number; reports: number }> {
+export async function cleanup(games: GameService, now = new Date(), deadline = Infinity): Promise<{ invites: number; outbox: number; boards: number; reports: number; guests: number }> {
  const budget = new Budget(deadline).keep(CLEANUP_RESERVE_MS), pool = budget.pool(games.store.pool);
- const counts = { invites: 0, outbox: 0, boards: 0, reports: 0 };
+ const counts = { invites: 0, outbox: 0, boards: 0, reports: 0, guests: 0 };
  const steps: [keyof typeof counts, string, unknown[]][] = [
   ['invites', `delete from public.game_invites i where i.expires_at<=$1
    and not exists(select from public.games g where g.id=i.game_id and g.status='waiting')`, [now]],
   ['outbox', `delete from public.outbox where done_at<=$1::timestamptz-interval '30 days' or created_at<=$1::timestamptz-interval '30 days'`, [now]],
   ['boards', "delete from public.plugin_boards where created_at<$1::timestamptz-interval '7 days'", [now]],
   ['reports', "delete from public.reports where created_at<now()-interval '12 months' and (hold_until is null or hold_until<=now())", []],
+  // The database clock, as the delete policy uses. A deleted seat leaves its ended games with no player (on delete set null).
+  ['guests', `delete from public.guest_seats s where s.expires_at<now() and not exists(select from public.game_players p join public.games g on g.id=p.game_id
+   where p.guest_id=s.id and g.status in ('waiting','setup','playing'))`, []],
  ];
  try {
   for (const [name, text, values] of steps) {
    try { counts[name] = (await pool.query(text, values)).rowCount ?? 0; }
-   catch (error) { if (error instanceof OutOfTime) throw error; console.error('King Down cleanup failed', { step: name, ...diagnostic(error) }); }
+   catch (error) {
+    if (error instanceof OutOfTime) throw error;
+    // Before migration 0028 there is no seat table, so there is nothing to clean.
+    if (!(name === 'guests' && (error as { code?: string }).code === '42P01')) console.error('King Down cleanup failed', { step: name, ...diagnostic(error) });
+   }
   }
   // Fault cleanup that fails stops only itself (it logs nothing: the fault recorder may be the part that fails).
   if (import.meta.env?.KINGDOWN_ERROR_RECORDER !== false) try {

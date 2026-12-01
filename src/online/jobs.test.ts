@@ -266,7 +266,7 @@ describe('daily time rule', () => {
  it('does no daily work after the deadline: no cleanup statement and no due-account read', async () => {
   const { games, pool } = slow({ accounts: users.slice(0, 1) });
   vi.setSystemTime(26_000);
-  expect(await cleanup(games, new Date(), 25_000)).toEqual({ invites: 0, outbox: 0, boards: 0, reports: 0 });
+  expect(await cleanup(games, new Date(), 25_000)).toEqual({ invites: 0, outbox: 0, boards: 0, reports: 0, guests: 0 });
   expect(await runDeletions(games, async () => {}, 25_000)).toBe(0);
   expect(await runDeletions(games, undefined, 25_000)).toBe(0);
   expect(pool.connect).not.toHaveBeenCalled();
