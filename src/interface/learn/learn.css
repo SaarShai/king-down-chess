@@ -18,9 +18,11 @@
 .kd-learn-seals li { display: block; }
 .kd-learn-map .kd-learn-seal { width: 34px; height: 34px; padding: 0; font-size: 13px; cursor: pointer; }
 .kd-learn-map .kd-learn-seal:disabled { cursor: default; opacity: .55; }
-/* A 44 px hit area round each open seal (the seal keeps its look). Eight seals fill a phone row, so two hit areas
-   can share a few px at their edges. */
-.kd-learn-map .kd-learn-seal::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
+/* A 44 px hit area round each open seal (the seal keeps its look). The ::before box starts inside the 2 px border,
+   so the inset is 2 px more than the 5 px of room round the seal. A locked seal takes no tap, so it has no hit area.
+   Eight seals fill a phone row: the hit areas of two open seals (two solved ones) share the gap between them. */
+.kd-learn-map .kd-learn-seal::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+.kd-learn-map .kd-learn-seal:disabled::before { content: none; }
 .kd-learn-map .kd-learn-seal:focus-visible { outline: 2px solid var(--kd-focus, #1f5f8b); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- the strip */
@@ -83,8 +85,8 @@
   .kd-learn-map { padding: 14px 12px 12px; gap: 10px; }
   .kd-learn-acts { gap: 8px; }
   .kd-learn-map .kd-learn-seal { width: 32px; height: 32px; }
-  .kd-learn-map .kd-learn-seal::before { inset: -6px; }
-  .kd-learn-seals { gap: 5px; }
+  .kd-learn-map .kd-learn-seal::before { inset: -8px; }
+  .kd-learn-seals { gap: 6px; }
   .kd-learn-done { gap: 10px; }
   .kd-learn-complete .kd-learn-done-act .kd-gauntlet-seal { width: 44px; height: 44px; }
   .kd-learn-cheer { padding: 10px 12px; gap: 6px; }
