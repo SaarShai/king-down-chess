@@ -28,17 +28,19 @@ An earlier run of this work stopped part-way. For the rows Strip (cut word, Leav
 | Chronicle | The stat values ("1/3 puzzles", "2 of 3 clean") wrapped at 375 px. | Short values ("3/3", "2/3", "1/2") with a full label for a screen reader. |
 | Share card | Seal titles at 16 px and results at 13 px were hard to read in a chat preview. The streak group was not centred. The link was upper case ("?DAILY=1"), which does not open the puzzles. | Titles 20 px, results 16 px, the streak seal and its words centred as one group, the link in its true case (`kingdown.dev/?daily=1`). No board, no move, no square. The share text does not change. WebKit draws the same card. |
 | Wrong move | Only the message. | The game's refusal cue: sound `no` and the `refuse` buzz, as for a refused tap. The message is announced (live region). |
-| Solve | No cue; a 1200 ms pause; the cheer went away with the next board. | The board's win moment, as in Learn (`puzzleWin` in `main.ts`): at a checkmate the King falls, then sound `victory` and the `success` buzz; else only the cue. The controller plays no cue. A 900 ms pause. The cheer shows on the next board. |
+| Solve | No cue; a 1200 ms pause; the cheer went away with the next board. | The board's win moment, as in Learn (`puzzleWin` in `main.ts`): at a checkmate the King falls, then sound `victory` and the `success` buzz; else only the cue. The controller plays no cue. The narrator of the solved board shows the cheer (the seal line, and the explanation under it) for 2.4 s; on a phone the narrator box grows to the cheer. Then the next puzzle opens with no message on it. After the last puzzle a 900 ms pause, then the Chronicle with the cheer. |
+| Wrong move, message | The message played the `ting` cue after the refusal cue, and with reduced motion it stayed until the player closed it. | A puzzle message plays no cue of its own and closes after 4 s also with reduced motion. |
 
 Cues start only after the player's own End turn, so nothing plays before the first gesture. The buzz has its own gesture check. The sound follows the Sound setting of the game.
 
 ## Faults outside these files (for main.ts and the game styles)
 
-1. Text at 150% on a phone: the narrator box cuts the puzzle goal ("Win the queen. Your Archer does not" and "move." under the edge). The game layout gives the reader a px height (`.play-reader` in `play.css` and `reading-b.css`, sized by `layout.ts`); large text does not grow it. We did not find a small, safe change.
-2. The game message (`.play-toast`) sits above the action row in the centre of the game box. At 1280x800 the cheer of puzzle 1 covers the Holy Light power mark and its "Always on" line on puzzle 2 (a passive power: the player does not press it). With reduced motion a message has no timer, so it stays until the player closes it. This is the same for every game message. A possible change in `showGameMessage` (`main.ts`): `stay = later(reducedMotion() ? 4000 : 1800, close);` in place of `if (!reducedMotion()) stay = later(1800, close);`. We did not test it.
+1. Fixed: text at 150% on a phone cut the puzzle goal in the narrator box. On a phone (the compact and tall forms) the goal is now the only line of the narrator, with no "Your turn." line above it. `tools/verify-daily-puzzles.mjs` step 8 checks it with text-size-adjust 150% at 375x667.
+2. Fixed: the cheer of a solve no longer goes over the next board as a message (it covered squares and the King's power). A puzzle message (`showGameMessage(line, { puzzle: true })`) has no cue of its own and closes after 4 s also with reduced motion. A normal game message does not change.
 3. Done in the integration: the Daily `solved` seam in `main.ts` calls `puzzleWin()`, as Learn does, and the controller plays no win cue, so the cue plays one time.
 4. A cleaner seam for the Chronicle row above: a host call such as `clearNotice()` in place of the controller's removal of `.play-toast`.
 5. The browser Back button on a puzzle board goes to Home and removes the puzzle screens (checked). Forward after that opens `?daily=1#play` on Home with no puzzle screen: the link keeps `?daily=1` in that history entry. The shell owns the history.
+6. Fixed: Leave while the board code loads (the first puzzle of a visit) opened the puzzle as a normal Fierce game, and its next move wrote `kingdown.save`. `start()` in `main.ts` now stops a Gauntlet battle or puzzle that the player left in that wait. Step 7 of both checks holds the board code and presses Leave.
 
 ## Checks
 
