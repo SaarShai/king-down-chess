@@ -479,11 +479,12 @@ function placeKeepLine() {
   const line = el('div', 'guest-keep'); line.dataset.guest = note ? 'note' : 'keep'; line.dataset.mark = mark;
   line.append(el('p', '', note ?? guestText.keep));
   if (!note) { const keep: HTMLButtonElement = button(guestText.keepAction, { onPress: () => keepGame(keep) }); keep.dataset.guest = 'keep-action'; keep.classList.add('text-button'); line.append(keep); }
-  const close = closeX(guestText.close, () => {
+  const close = closeX(note ? 'Dismiss seat update' : 'Dismiss keep game reminder', () => {
     if (note) keepNote = undefined;
     else { keepClosed.push(id); try { closeKeepLine(localStorage, id); } catch { /* The page list keeps the close. */ } }
     line.remove();
     if (keepRoom() !== keepRow) layout();
+    cells[cursor]?.focus({ preventScroll: true });
   });
   close.dataset.guest = 'keep-close'; line.append(close);
   reader.insertBefore(line, detail);

@@ -347,7 +347,7 @@ try {
     row.first = await boardMove(page, game.id, guestView);
     const keep = page.locator('.guest-keep[data-guest="keep"]');
     await keep.waitFor();
-    assert.equal(await words(keep.locator('p')), 'This game is on this device only.');
+    assert.equal(await words(keep.locator('p')), 'Your seat is in this browser.');
     assert.equal(await words(keep.locator('[data-guest="keep-action"]')), 'Keep this game');
     const [line, boardBox] = [await keep.boundingBox(), await page.locator('.play-board-host').boundingBox()];
     assert(line && boardBox, 'The keep line and the board have boxes');
@@ -431,6 +431,8 @@ try {
     assert.equal(await page.locator('.guest-keep[data-guest="keep"]').count(), 0, 'No keep line after the claim');
     await readerRoom(page, `claim note ${viewport.name}`);
     await shot(page, `guest-claimed-${viewport.name}`);
+    await note.getByRole('button', { name: 'Dismiss seat update' }).click();
+    assert(await page.locator('.play-square:focus').count(), 'Dismissing the seat update returns focus to the board');
     const players = (await pool.query('select user_id, guest_id from public.game_players where game_id=$1 order by seat', [game.id])).rows;
     assert.deepEqual(players.map(p => [p.user_id, p.guest_id]), [[actors[A], null], [actors[C], null]], 'The seat belongs to C');
     assert.equal((await http(guest, '/api/guest', undefined, 409)).code, 'SEAT_CLAIMED', 'The old key is refused');

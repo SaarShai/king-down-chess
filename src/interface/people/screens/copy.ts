@@ -98,7 +98,7 @@ export const guestText = {
   play: 'Play now', noAccount: 'No account needed.', signIn: 'Have an account? Sign in',
   unsaved: 'Your seat stays for this visit. It cannot save on this device.',
   gameLimit: 'You have 3 games with no account. Finish one, or sign in to play more.',
-  keep: 'This game is on this device only.', keepAction: 'Keep this game', close: 'Close',
+  keep: 'Your seat is in this browser.', keepAction: 'Keep this game',
   saving: 'Saving your seat…', saved: 'Your seat is saved to your account.',
   ownGame: 'This account plays the other side of this game. Sign in with another account to keep it.',
   claimed: 'This seat is saved to another account.', expired: 'This guest seat has expired.',
