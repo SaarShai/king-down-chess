@@ -105,7 +105,7 @@ export function onlineClient({ token, seat, origin = '', fetch: send = (input, i
     guestJoin: (token: string, signal?: AbortSignal) => call<View>('POST', '/api/guest/join', { token }, signal),
     /** The guest's seat and games (seat key only). */
     guestStatus: (signal?: AbortSignal) => call<GuestReply>('GET', '/api/guest', undefined, signal),
-    /** Move the guest's active seats to the signed-in account (account token only; the key goes in the body). */
+    /** Move the guest's seats to the signed-in account (account token only; the key goes in the body). */
     guestClaim: (seat_key: string, signal?: AbortSignal) => call<ClaimReply>('POST', '/api/guest/claim', { seat_key }, signal),
     /** A friend game comes with its invitation. */
     create: (options: CreateOptions, command_id: string = crypto.randomUUID(), signal?: AbortSignal) => call<{ view: View; invite?: InviteLink }>('POST', '/api/games', { ...options, ...(command_id && { command_id }) }, signal),
@@ -119,6 +119,7 @@ export function onlineClient({ token, seat, origin = '', fetch: send = (input, i
     cancel: (gameId: string, signal?: AbortSignal) => call<View>('POST', `/api/games/${encodeURIComponent(gameId)}/cancel`, {}, signal),
     block: (input: { game_id?: string; user_id?: string; blocked?: boolean }, signal?: AbortSignal) => call<{ blocked: boolean; view?: View }>('POST', '/api/blocks', input, signal),
     /** The full view (with the rules), or the commands after `since`. */
+    hasAccountSeat: (gameId: string) => call<boolean>('GET', `/api/games/${encodeURIComponent(gameId)}?seat_only=1`),
     game: (gameId: string, since?: number, signal?: AbortSignal) => call<View>('GET', `/api/games/${encodeURIComponent(gameId)}${since === undefined ? '' : `?since=${since}`}`, undefined, signal),
     previewDraft: (gameId: string, input: DraftInput, signal?: AbortSignal) => call<DraftPreview>('POST', `/api/games/${encodeURIComponent(gameId)}/preview`, input, signal),
     /** Records activity only when the caller asks for it. */

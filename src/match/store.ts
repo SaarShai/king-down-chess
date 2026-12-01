@@ -85,7 +85,7 @@ export class PostgresMatchStore {
    union all select other_id,'follow',null::timestamptz from public.relations where user_id=$1 and kind='follow'
   ), people as (select (select max(c.recent) from candidates c where c.user_id=p.id) as recent,p.id as user_id,p.handle,p.icon,case when exists(select from candidates c where c.user_id=p.id and c.source='recent') then 'recent' when exists(select from candidates c where c.user_id=p.id) then 'follow' else 'lookup' end as source
    from public.profiles p where p.id<>$1 and p.handle is not null and ${unblocked('$1', 'p.id')}
-   and (p.challenge_from in ('signed-in','everyone') or p.challenge_from='follows' and exists(select from public.relations where user_id=p.id and other_id=$1 and kind='follow'))
+   and (p.challenge_from='everyone' or p.challenge_from='follows' and exists(select from public.relations where user_id=p.id and other_id=$1 and kind='follow'))
    and ($4::text is null and exists(select from candidates c where c.user_id=p.id) or p.handle=$4))
    , ordered as (select *,row_number() over(order by source desc,recent desc nulls last,user_id) as position from people)
    select user_id,handle,icon,source from ordered where $2::uuid is null or position>(select position from ordered where user_id=$2)
@@ -125,12 +125,12 @@ export class PostgresMatchStore {
  }
  /** The operator's guest switches (0028). A missing table, row or grant means both are off. Any other fault (a timeout,
   * a lost connection) is a retryable 503: a short fault must not read as the switch off and stop a live guest game. */
- async guestAccess(client: Client = this.pool): Promise<{ join: boolean; counts: boolean; ready: boolean }> {
+ async guestAccess(client: Client = this.pool): Promise<{ join: boolean; counts: boolean; play: boolean; ready: boolean }> {
   try {
-   const row = (await client.query('select join_enabled,counts_enabled from public.guest_access where singleton')).rows[0];
-   return { join: row?.join_enabled === true, counts: row?.counts_enabled === true, ready: !!row };
+   const row = (await client.query('select join_enabled,counts_enabled,guest_seats_hard_stop from public.guest_access where singleton')).rows[0];
+   return { play: !!row && !row.guest_seats_hard_stop, join: row?.join_enabled === true && !row.guest_seats_hard_stop, counts: row?.counts_enabled === true, ready: !!row };
   } catch (error) {
-   if (['42P01', '42501'].includes((error as { code?: unknown }).code as string)) return { join: false, counts: false, ready: false };
+   if (['42P01', '42501'].includes((error as { code?: unknown }).code as string)) return { join: false, counts: false, play: false, ready: false };
    throw new MatchServiceError('UNAVAILABLE', 503, 'Guest seats do not answer now. Retry.');
   }
  }
@@ -161,8 +161,8 @@ export class PostgresMatchStore {
    where guest_budget.hour<excluded.hour or guest_budget.count<500 returning 1`)).rowCount;
  }
  /** A host who takes a guest: an account with a handle that lets players with no follow challenge it. */
- async takesGuests(client: Client, host: string): Promise<boolean> {
-  return (await client.query("select exists(select from public.profiles where id=$1 and handle is not null and challenge_from in ('signed-in','everyone')) as allowed", [host])).rows[0].allowed;
+ async guestPermission(client: Client, host: string): Promise<string | undefined> {
+  return (await client.query("select challenge_from from public.profiles where id=$1 and handle is not null", [host])).rows[0]?.challenge_from;
  }
  /** Writes `next` (revision = before + 1) and its log row. State and snapshot are written only when they changed. */
  async save(client: PoolClient, before: Game, next: Game, log: Log): Promise<void> {

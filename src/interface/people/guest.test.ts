@@ -36,6 +36,7 @@ it('the keep line shows after the guest move 1 only, in a playing game, and one 
 });
 
 it('a claim gives one clear line for each answer', () => {
+  expect(claimLine({ ok: true, games: [] })).toBe('There were no games to move to your account.');
   expect(claimLine({ ok: true, games: ['game-a'], game: 'game-a' })).toBe('Your seat is saved to your account.');
   expect(claimLine({ ok: false, code: 'OWN_GAME', message: '' })).toBe(guestText.ownGame);
   expect(claimLine({ ok: false, code: 'SEAT_CLAIMED', message: '' })).toBe(guestText.claimed);

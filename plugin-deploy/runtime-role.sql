@@ -217,6 +217,7 @@ commit;
 
 -- 17. Guest seats (0028). The runtime reads the operator's switches only. It deletes a seat row only after its expiry.
 begin;
+grant execute on function public.guest_write_open(boolean) to kingdown_plugin_runtime;
 grant select on public.guest_access to kingdown_plugin_runtime;
 drop policy if exists kingdown_plugin_runtime on public.guest_access;
 create policy kingdown_plugin_runtime on public.guest_access for select to kingdown_plugin_runtime using (true);

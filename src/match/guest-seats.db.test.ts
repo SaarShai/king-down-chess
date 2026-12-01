@@ -9,6 +9,7 @@ import { ownTestDatabase } from '../../tools/plugin-db/own-test-db';
 import { withRoleLock } from '../../tools/plugin-db/role-lock.mjs';
 import { createFunnelWriter } from '../diagnostics/funnel-server';
 import { cleanup } from '../online/jobs';
+import { createPinnedMatch, loadMatch } from './index';
 import type { View } from './protocol';
 import { GameService, guestName } from './service';
 import { DEFAULT_OPTIONS } from './setup';
@@ -25,12 +26,14 @@ const command = (view: View, action: object) => ({ command_id: randomUUID(), exp
 
 suite('guest seats on PostgreSQL (runtime role)', () => {
  let own: URL, admin: pg.Pool, runtime: pg.Pool, games: GameService;
+ const pendingCounts: Promise<void>[] = [];
+ const flushCounts = () => Promise.all(pendingCounts.splice(0));
  const role = `guest_test_${randomUUID().replaceAll('-', '')}`;
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  async function account(name: string, handle = true): Promise<string> {
   const id = randomUUID();
   await admin.query('insert into auth.users(id) values($1)', [id]);
-  if (handle) await admin.query('update public.profiles set handle=$2 where id=$1', [id, `${name}-${id.slice(0, 6)}`]);
+  if (handle) await admin.query("update public.profiles set handle=$2,challenge_from='everyone' where id=$1", [id, `${name}-${id.slice(0, 6)}`]);
   return id;
  }
  /** An open link from `host`: the guest takes Black. */
@@ -55,13 +58,18 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    .then(sql => admin.query(`${sql.replaceAll('kingdown_plugin_runtime', role)}; alter role ${role} password '${password}'`)));
   const url = new URL(own.href); url.username = role; url.password = password;
   runtime = new pg.Pool({ connectionString: url.href, max: 4 });
-  games = new GameService(new PostgresMatchStore(runtime), secret, createFunnelWriter(runtime));
+  const write = createFunnelWriter(runtime);
+  games = new GameService(new PostgresMatchStore(runtime), secret, (...args) => {
+   const count = write(...args); pendingCounts.push(count); return count;
+  });
  }, 120_000);
  beforeEach(async () => {
+  await flushCounts();
   await admin.query('delete from public.games; delete from public.guest_seats; delete from public.guest_budget; delete from public.funnel_counts; delete from public.funnel_budget; delete from auth.users');
   await switches(true);
  });
  afterAll(async () => {
+  await flushCounts();
   await runtime?.end();
   if (!admin) return;
   try { await withRoleLock(own.href, () => admin.query(`drop owned by ${role}; drop role if exists ${role}`)); }
@@ -70,7 +78,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
 
  it('makes a repeatable schema with both switches off and no browser access', async () => {
   await admin.query('delete from public.guest_access; insert into public.guest_access default values');
-  expect(await rows('select * from public.guest_access')).toEqual([{ singleton: true, join_enabled: false, counts_enabled: false }]);
+  expect(await rows('select * from public.guest_access')).toEqual([{ singleton: true, join_enabled: false, counts_enabled: false, guest_seats_hard_stop: false }]);
   for (const table of ['guest_access', 'guest_seats', 'guest_budget', 'funnel_counts', 'funnel_budget']) {
    expect((await rows(`select relrowsecurity from pg_class where oid='public.${table}'::regclass`))[0].relrowsecurity, table).toBe(true);
    expect(await rows(`select a.privilege_type from pg_class c, lateral aclexplode(c.relacl) a join pg_roles r on r.oid=a.grantee
@@ -78,15 +86,21 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   }
   // The runtime role reads the switches only.
   await expect(runtime.query('update public.guest_access set join_enabled=true')).rejects.toMatchObject({ code: '42501' });
-  expect(await new PostgresMatchStore(runtime).guestAccess()).toEqual({ join: false, counts: false, ready: true });
+  expect(await new PostgresMatchStore(runtime).guestAccess()).toEqual({ join: false, counts: false, play: true, ready: true });
   await admin.query('delete from public.guest_access');
-  expect(await new PostgresMatchStore(runtime).guestAccess()).toEqual({ join: false, counts: false, ready: false });
-  await admin.query('insert into public.guest_access default values');
+  expect(await new PostgresMatchStore(runtime).guestAccess()).toEqual({ join: false, counts: false, play: false, ready: false });
+  await admin.query('insert into public.guest_access(join_enabled,counts_enabled,guest_seats_hard_stop) values(true,true,true)');
+  const migration = await readFile(new URL('../../supabase/migrations/0028_guest_seats.sql', import.meta.url), 'utf8');
+  for (const phase of migration.split(/^-- migrate:next\s*$/m)) await admin.query(phase);
+  expect(await rows('select * from public.guest_access')).toEqual([{ singleton: true, join_enabled: true, counts_enabled: true, guest_seats_hard_stop: true }]);
+  await admin.query('update public.guest_access set guest_seats_hard_stop=false');
  });
 
  it('seats a guest on an open link, keeps the same view for a retry, and shows the guest to the host', async () => {
   const { host, gameId, token, key, view, seat } = await join();
   expect(view).toMatchObject({ game_id: gameId, seat: 1, status: 'playing', kind: 'friend', rating_policy: 'casual', rematch_allowed: false });
+  expect(view.invitation).toBeUndefined();
+  expect(JSON.stringify(view)).not.toContain(host);
   expect(seat.name).toMatch(/^[a-z][a-z0-9_-]{1,18}[a-z0-9]$/);
   expect(await rows('select seat,user_id,guest_id,handle_at_start from public.game_players where game_id=$1 order by seat', [gameId]))
    .toEqual([{ seat: 0, user_id: host, guest_id: null, handle_at_start: expect.any(String) }, { seat: 1, user_id: null, guest_id: seat.id, handle_at_start: seat.name }]);
@@ -120,6 +134,8 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [quiet]);
   await expect(games.guestJoin(sha(seatKey()), none.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
   // A deleted sender takes no guest.
+  await admin.query("update public.profiles set challenge_from='signed-in' where id=$1", [shy]);
+  await expect(games.guestJoin(sha(seatKey()), closed.token)).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED' });
   const gone = await account('gone'), left = await link(gone);
   await admin.query('delete from auth.users where id=$1', [gone]);
   await expect(games.guestJoin(sha(seatKey()), left.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
@@ -235,15 +251,66 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   await expect(games.command(host, gameId, command(hostView, { type: 'rematch', choice: 'offer' }))).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED', status: 403 });
  });
 
+ it('plays four plies with the pinned engine, manual setup and the eleven-card pool, then claims the board', async () => {
+  const host = await account('host'), keeper = await account('keeper'), key = seatKey();
+  const created = await games.create(host, { kind: 'friend', open_link: true, colour: 'white', options: { ...DEFAULT_OPTIONS, cards: true, kingPowers: true } });
+  const id = created.game_id, joined = await games.guestJoin(sha(key), created.invite!.token);
+  expect(joined.status).toBe('setup'); expect(joined.options?.cardPool).toHaveLength(11);
+  const guest = { guest: (await games.guestSeat(sha(key))).id };
+  for (const actor of [host, guest]) {
+   const view = await games.view(actor, id);
+   await games.command(actor, id, command(view, { type: 'choose', choice: { king: { king: 'Shadow', power: 'Darkness' }, order: joined.draw }, ready: true }));
+  }
+  const [row] = await rows('select setup,engine_fingerprint from public.games where id=$1', [id]);
+  const archive = new URL('../../engines/' + row.engine_fingerprint.slice('sha256:'.length) + '.save.json', import.meta.url);
+  expect(JSON.parse(await readFile(archive, 'utf8')).engine).toBe(row.engine_fingerprint);
+  const oracle = await createPinnedMatch(row.setup, row.engine_fingerprint);
+  try {
+   for (let ply = 0; ply < 4; ply++) {
+    const actor = ply % 2 ? guest : host, view = await games.view(actor, id), expected = await oracle.snapshot();
+    expect(view.rules).toEqual(expected.rules); expect(view.legal).toEqual(expected.legal);
+    const lan = plain(view);
+    expect(lan).toBeTruthy();
+    const after = await oracle.apply({ id: 'turn-' + ply, expectedRevision: ply, lan });
+    const played = await games.command(actor, id, command(view, { type: 'turn', actions: [lan] }));
+    expect(played).toMatchObject({ fen: after.fen, turn: after.turn, engine_fingerprint: row.engine_fingerprint });
+   }
+   const before = await games.view(guest, id);
+   expect(await games.claim(keeper, key)).toEqual({ games: [id] });
+   const after = await games.view(keeper, id);
+   expect(after).toMatchObject({ fen: before.fen, rules: before.rules, history: before.history, revision: before.revision, seat: before.seat });
+   const [saved] = await rows('select state from public.games where id=$1', [id]);
+   const replay = await loadMatch(saved.state);
+   try { expect(await replay.snapshot()).toEqual(await oracle.snapshot()); } finally { await replay.close(); }
+  } finally { await oracle.close(); }
+ });
+
+ it('returns an empty transfer for a seat with no remaining game', async () => {
+  const { gameId, key } = await join(), keeper = await account('keeper');
+  await admin.query('delete from public.games where id=$1', [gameId]);
+  expect(await Promise.all([games.claim(keeper, key), games.claim(keeper, key)])).toEqual([{ games: [] }, { games: [] }]);
+ });
+
+ it('returns the open link while the count writer is still pending', async () => {
+  let release!: () => void;
+  const held = new Promise<void>(done => { release = done; });
+  const write = vi.fn(() => held);
+  try {
+   const host = await account('host'), service = new GameService(games.store, secret, write);
+   expect((await service.create(host, { kind: 'friend', open_link: true, options: CLASSIC })).invite).toBeDefined();
+   expect(write).toHaveBeenCalledWith('challenge_made', 'friend');
+  } finally { release(); }
+ });
+
  it('claims the active games in one step, then refuses the key; the same account gets the same reply', async () => {
   const key = seatKey(), first = await join(undefined, key), second = await join(undefined, key);
   const ended = await join(undefined, key);
   await games.command(ended.guest, ended.gameId, command(ended.view, { type: 'resign' }));
   const me = await account('keeper');
   const reply = await games.claim(me, key);
-  expect(reply).toEqual({ games: [first.gameId, second.gameId].sort() });
+  expect(reply).toEqual({ games: [first.gameId, second.gameId, ended.gameId].sort() });
   expect(await rows('select game_id,user_id,guest_id from public.game_players where seat=1 order by game_id'))
-   .toEqual([...[first.gameId, second.gameId].map(game_id => ({ game_id, user_id: me, guest_id: null })), { game_id: ended.gameId, user_id: null, guest_id: first.seat.id }].sort((a, b) => a.game_id < b.game_id ? -1 : 1));
+   .toEqual([first.gameId, second.gameId, ended.gameId].sort().map(game_id => ({ game_id, user_id: me, guest_id: null })));
   expect(await games.claim(me, key)).toEqual(reply);
   await expect(games.claim(await account('thief'), key)).rejects.toMatchObject({ code: 'SEAT_CLAIMED', status: 409 });
   await expect(games.guestSeat(sha(key))).rejects.toMatchObject({ code: 'SEAT_CLAIMED' });
@@ -287,7 +354,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
  });
 
  it('counts the loop steps only with the counts switch, within the hourly budget, with no seat or game data', async () => {
-  await join();
+  await join(); await flushCounts();
   expect(await rows('select * from public.funnel_counts')).toEqual([]);
   await switches(true, true);
   const { host, gameId, guest, key } = await join();
@@ -296,7 +363,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   const mine = await games.view(guest, gameId);
   const next = await games.command(guest, gameId, command(mine, { type: 'turn', actions: [plain(mine)] }));
   expect(moved.revision).toBeLessThan(next.revision);
-  await games.claim(await account('counted'), key);
+  await games.claim(await account('counted'), key); await flushCounts();
   expect(await rows('select event,source,detail,count::int from public.funnel_counts order by event')).toEqual([
    { event: 'challenge_made', source: 'friend', detail: '', count: 1 },
    { event: 'first_move', source: 'friend', detail: '', count: 1 },
@@ -306,13 +373,13 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(Object.keys((await rows('select * from public.funnel_counts'))[0]).sort()).toEqual(['count', 'day', 'detail', 'event', 'source']);
   // A rotated code for the same link is no new challenge.
   const again = await link(host);
-  await games.invite(host, again.gameId, {});
+  await games.invite(host, again.gameId, {}); await flushCounts();
   expect(await rows("select count::int from public.funnel_counts where event='challenge_made'")).toEqual([{ count: 2 }]);
   // A spent budget drops the count; the caller still succeeds.
   await admin.query("update public.funnel_budget set count=20000");
   const write = createFunnelWriter(runtime);
   await write('land', 'friend');
-  await link(host);
+  await link(host); await flushCounts();
   expect(await rows("select count::int from public.funnel_counts where event in ('land','challenge_made') order by event")).toEqual([{ count: 2 }]);
   await admin.query("update public.funnel_budget set hour=hour-interval '1 hour'");
   await write('land', 'friend', 'x-1');

@@ -13,6 +13,7 @@ const samples: { [K in keyof Client]: (client: Client) => Promise<unknown> } = {
   settings: async c => { await c.settings().catch(() => undefined); return c.settings({ symbols_only: true }); },
   handle: c => c.handle({ handle: 'a' }), record: c => c.record(), lobby: c => c.lobby(),
   find: c => c.find({}), accept: c => c.accept(id), cancel: c => c.cancel(id), block: c => c.block({ game_id: id }),
+  hasAccountSeat: c => c.hasAccountSeat(id),
   game: c => c.game(id, 0), previewDraft: c => c.previewDraft(id, {} as never), seen: c => c.seen(id),
   command: c => c.command(id, 0, {} as never), invite: c => c.invite(id), redeem: c => c.redeem({ code: 'ABC234' }),
   declineInvite: c => c.declineInvite(id), friends: c => c.friends(), games: c => c.games(), invitations: c => c.invitations(),

@@ -32,7 +32,7 @@ suite('games with a guest seat end safely on PostgreSQL (runtime role)', () => {
  async function account(name: string): Promise<string> {
   const id = randomUUID();
   await admin.query('insert into auth.users(id) values($1)', [id]);
-  await admin.query('update public.profiles set handle=$2 where id=$1', [id, `${name}-${id.slice(0, 6)}`]);
+  await admin.query("update public.profiles set handle=$2,challenge_from='everyone' where id=$1", [id, `${name}-${id.slice(0, 6)}`]);
   return id;
  }
  /** A game on an open link: the host is White; Black is a guest, or the account `joiner`. */

@@ -72,7 +72,7 @@ export const ENABLED_WEB_OPERATIONS = new Set([
   'GET /api/me/record',
   'GET /api/blocks',
   'POST /api/blocks',
-  // Guest seats (0028): each answers GUEST_OFF until the owner sets guest_access.join_enabled.
+  // Guest seats (0028): admission, drain and signed-in recovery.
   'POST /api/guest/join',
   'GET /api/guest',
   'POST /api/guest/claim',

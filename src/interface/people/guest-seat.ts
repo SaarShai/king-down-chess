@@ -17,7 +17,7 @@ const LOCK = 'kingdown.guest-seat';
 
 export interface GuestSeat { key: string; id: string; games: string[] }
 /** A seat, or the mark that the server refused this browser's key (claimed elsewhere or expired), with that seat's games. */
-type SeatRecord = GuestSeat | { lost: true; games: string[] };
+type SeatRecord = GuestSeat | { lost: true; id?: string; games: string[] };
 
 /** 32 random bytes as base64url with no padding: 43 characters. */
 export function makeSeatKey(random: Pick<Crypto, 'getRandomValues'> = crypto): string {
@@ -31,7 +31,7 @@ function parse(raw: string | null): SeatRecord | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw);
-    if (value?.lost === true) return { lost: true, games: Array.isArray(value.games) ? value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) : [] };
+    if (value?.lost === true) return { lost: true, ...(typeof value.id === 'string' && { id: value.id }), games: Array.isArray(value.games) ? value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) : [] };
     if (typeof value?.key === 'string' && SEAT_KEY_FORMAT.test(value.key) && typeof value.id === 'string' && /^guest-[0-9a-f-]{36}$/.test(value.id) && Array.isArray(value.games))
       return { key: value.key, id: value.id, games: value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) };
   } catch { /* A record that cannot parse is no seat. */ }
@@ -85,9 +85,12 @@ export function guestSeats({ storage, locks = browserLocks(), random = crypto, u
       if (kept && !kept.games.includes(gameId)) write({ ...kept, games: [gameId, ...kept.games].slice(0, KEPT_GAMES) });
     }),
     /** The server refused this key: drop it and keep the lost mark. Only the same key goes. */
-    drop: (key: string) => locked(() => { const kept = seat(); if (kept?.key === key) write({ lost: true, games: kept.games }); }),
+    drop: (key: string) => locked(() => { const kept = seat(); if (kept?.key === key) write({ lost: true, id: kept.id, games: kept.games }); }),
     /** The key moved to an account: remove the record. Only the same key goes. */
-    clear: (key: string) => locked(() => { if (seat()?.key === key) write(null); }),
+    clear: (key: string, id?: string) => locked(() => {
+      const kept = record();
+      if (kept && ('key' in kept ? kept.key === key : !!id && kept.id === id)) write(null);
+    }),
   };
 }
 export type GuestSeats = ReturnType<typeof guestSeats>;

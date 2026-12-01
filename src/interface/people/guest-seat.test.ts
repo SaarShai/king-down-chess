@@ -46,6 +46,16 @@ it('a storage that throws keeps the key in memory for the visit and says that it
   expect((await kept.ensure()).saved).toBe(false); expect(kept.read()).not.toBeNull();
 });
 
+it('clears a lost mark written by another tab during the same claim', async () => {
+  const storage = memoryStorage(), first = guestSeats({ storage }), second = guestSeats({ storage });
+  const { seat } = await first.ensure();
+  await first.addGame('game-a');
+  await second.drop(seat.key);
+  await first.clear(seat.key, seat.id);
+  expect(second.lost('game-a')).toBe(false);
+  expect(storage.getItem(SEAT_STORE)).toBeNull();
+});
+
 it('a refused key is dropped with the lost mark; a claimed key is removed; another key is never touched', async () => {
   const storage = memoryStorage(), seats = guestSeats({ storage, locks: undefined });
   const first = (await seats.ensure()).seat;
@@ -53,7 +63,7 @@ it('a refused key is dropped with the lost mark; a claimed key is removed; anoth
   await seats.drop('x'.repeat(43)); expect(seats.read()?.key).toBe(first.key);
   // The lost mark keeps the seat's games: only their pages show the lost state.
   await seats.drop(first.key); expect(seats.read()).toBeNull(); expect(seats.lost('game-a')).toBe(true); expect(seats.lost('game-b')).toBe(false);
-  expect(JSON.parse(storage.getItem(SEAT_STORE)!)).toEqual({ lost: true, games: ['game-a'] });
+  expect(JSON.parse(storage.getItem(SEAT_STORE)!)).toEqual({ lost: true, id: first.id, games: ['game-a'] });
   const second = (await seats.ensure()).seat;
   expect(second.key).not.toBe(first.key); expect(seats.lost('game-a')).toBe(false);
   await seats.clear(first.key); expect(seats.read()?.key).toBe(second.key);

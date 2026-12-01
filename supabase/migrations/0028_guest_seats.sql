@@ -1,6 +1,6 @@
 -- Guest seats (docs/specs/guest-friend-links/spec.md): a friend plays an open invite link with no account. The browser
--- keeps a random seat key; the server keeps only its SHA-256. A claim moves the seat's active games to an account.
--- Both switches stay off. Run each marked phase as a separate query. Do not wrap this file in a transaction.
+-- keeps a random seat key; the server keeps only its SHA-256. A claim moves the seat's games to an account.
+-- All switches start off. Run each marked phase as a separate query. Do not wrap this file in a transaction.
 -- Safe to run again.
 begin;
 set local lock_timeout = '5s';
@@ -10,6 +10,13 @@ create table if not exists public.guest_access (
  join_enabled boolean not null default false,
  counts_enabled boolean not null default false
 );
+alter table public.guest_access add column if not exists guest_seats_hard_stop boolean not null default false;
+-- Hold a shared row lock through seat creation. Only the operator may change a switch.
+create or replace function public.guest_write_open(new_seat boolean) returns boolean
+language sql volatile security definer set search_path = '' as $$
+ select (join_enabled or not new_seat) and not guest_seats_hard_stop from public.guest_access where singleton for share
+$$;
+revoke all on function public.guest_write_open(boolean) from public, anon, authenticated;
 insert into public.guest_access(singleton) values (true) on conflict (singleton) do nothing;
 create table if not exists public.guest_seats (
  id uuid primary key default gen_random_uuid(),
@@ -56,6 +63,7 @@ revoke all on public.guest_budget from public, anon, authenticated;
 -- An existing deployment has this role. A new database adds it with runtime-role.sql.
 do $$ begin
  if exists(select from pg_roles where rolname='kingdown_plugin_runtime') then
+  grant execute on function public.guest_write_open(boolean) to kingdown_plugin_runtime;
   grant select on public.guest_access to kingdown_plugin_runtime;
   drop policy if exists kingdown_plugin_runtime on public.guest_access;
   create policy kingdown_plugin_runtime on public.guest_access for select to kingdown_plugin_runtime using (true);

@@ -77,7 +77,7 @@ suite('guest seats over the website API (runtime role)', () => {
  async function account(name: string): Promise<string> {
   const id = randomUUID();
   await admin.query('insert into auth.users(id) values($1)', [id]);
-  await admin.query('update public.profiles set handle=$2 where id=$1', [id, `${name}-${id.slice(0, 6)}`]);
+  await admin.query("update public.profiles set handle=$2,challenge_from='everyone' where id=$1", [id, `${name}-${id.slice(0, 6)}`]);
   return id;
  }
  /** One API call. `seat` sends the guest key; `user` sends a session for that account. */
@@ -134,7 +134,7 @@ suite('guest seats over the website API (runtime role)', () => {
   expect((await call('GET /api/me/games', { user: host })).status).toBe(200);
   for (const key of ['POST /api/guest/join', 'GET /api/guest', `GET /api/games/${gameId}`]) {
    const reply = await call(key, { seat: seatKey(), body: key === 'POST /api/guest/join' ? { token } : undefined });
-   expect([key, reply.status, reply.body.code]).toEqual([key, 403, 'GUEST_OFF']);
+   expect([reply.status, reply.body.code]).toEqual(key === 'POST /api/guest/join' ? [403, 'GUEST_OFF'] : [401, 'SEAT_INVALID']);
   }
   expect(await rows('select count(*)::int as n from public.guest_seats')).toEqual([{ n: 0 }]);
   expect((await call('POST /api/f', { body: { e: 'land', s: 'friend' }, headers: { Origin: address } })).status).toBe(204);
@@ -154,7 +154,10 @@ suite('guest seats over the website API (runtime role)', () => {
   expect(await rows('select token_hash from public.guest_seats')).toEqual([{ token_hash: createHash('sha256').update(key).digest('hex') }]);
   // The host moves; the guest reads, previews and answers.
   const hostView = (await call(`GET /api/games/${gameId}`, { user: host })).body as View;
-  expect(hostView.opponent).toMatchObject({ handle: me.body.name, guest: true, deleted: false });
+  expect(hostView.opponent).toMatchObject({ handle: me.body.name, icon: null, avatar: null, computer: false, guest: true, deleted: false });
+  expect(hostView.opponent).toHaveProperty('last_seen_ms');
+  expect((await call(`GET /api/games/${gameId}?seat_only=1`, { user: host })).body).toBe(true);
+  expect((await call(`GET /api/games/${gameId}?seat_only=1`, { user: await account('other') })).body).toBe(false);
   const moved = await call(`POST /api/games/${gameId}/commands`, { user: host, body: { command_id: randomUUID(), expected_revision: hostView.revision, action: { type: 'turn', actions: [plain(hostView)] } } });
   expect(moved.status).toBe(200);
   const mine = (await call(`GET /api/games/${gameId}`, { seat: key })).body as View;

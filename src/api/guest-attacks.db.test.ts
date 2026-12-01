@@ -47,7 +47,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
  const keys: string[] = [], replies: string[] = [], logs: string[] = [];
  const seatKey = () => { const key = randomBytes(32).toString('base64url'); keys.push(key); return key; };
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
- const switches = (join: boolean, counts = false) => admin.query('update public.guest_access set join_enabled=$1,counts_enabled=$2', [join, counts]);
+ const switches = (join: boolean, counts = false) => admin.query('update public.guest_access set join_enabled=$1,counts_enabled=$2,guest_seats_hard_stop=false', [join, counts]);
  const record = <T extends object>(name: string, target: T): T => new Proxy(target, {
   get(object, prop) {
    const value = Reflect.get(object, prop, object);
@@ -57,7 +57,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
  async function account(name: string, handle = true): Promise<string> {
   const id = randomUUID();
   await admin.query('insert into auth.users(id) values($1)', [id]);
-  if (handle) await admin.query('update public.profiles set handle=$2 where id=$1', [id, `${name}-${id.slice(0, 6)}`]);
+  if (handle) await admin.query("update public.profiles set handle=$2,challenge_from='everyone' where id=$1", [id, `${name}-${id.slice(0, 6)}`]);
   return id;
  }
  function keep(reply: Reply): Reply { replies.push(reply.text, JSON.stringify([...reply.headers])); return reply; }
@@ -476,7 +476,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call('GET /api/guest', { seat: guest.key })).status).toBe(200);
  });
 
- it('refuses claims by the opponent, across a block either way, past the pair limit and with no handle; a finished game does not move', async () => {
+ it('refuses claims by the opponent, across a block either way, past the pair limit and with no handle; a finished game moves with its board', async () => {
   const guest = await seated(), done = await seated(await account('done-host'), guest.key);
   expect((await call(`POST /api/games/${done.gameId}/commands`, { seat: guest.key, body: { command_id: randomUUID(), expected_revision: done.view.revision, action: { type: 'resign' } } })).status).toBe(200);
   const claim = (user: string) => call('POST /api/guest/claim', { user, body: { seat_key: guest.key } });
@@ -491,12 +491,15 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect([limited.status, limited.body.code, limited.body.count]).toEqual([409, 'FRIEND_GAME_LIMIT', 5]);
   expect(await rows('select claimed_at from public.guest_seats where token_hash=$1', [sha(guest.key)])).toEqual([{ claimed_at: null }]);
   const keeper = await account('keeper'), kept = await claim(keeper);
-  expect([kept.status, kept.body]).toEqual([200, { games: [guest.gameId] }]);
-  expect(await rows('select user_id,guest_id from public.game_players where game_id=$1 and seat=1', [done.gameId])).toEqual([{ user_id: null, guest_id: guest.id }]);
-  // A claim of a finished game writes no rating, badge or history row for the account.
+  expect([kept.status, kept.body]).toEqual([200, { games: [guest.gameId, done.gameId].sort() }]);
+  expect(await rows('select user_id,guest_id from public.game_players where game_id=$1 and seat=1', [done.gameId])).toEqual([{ user_id: keeper, guest_id: null }]);
+  expect((await call(`GET /api/games/${done.gameId}`, { user: keeper })).body).toMatchObject({ status: 'finished', seat: 1 });
+  // A claim of a finished game writes no rating or badge for the account.
   expect(await rows('select count(*)::int as n from public.player_badges where user_id=$1', [keeper])).toEqual([{ n: 0 }]);
   expect(await rows('select count(*)::int as n from public.rating_history where user_id=$1', [keeper])).toEqual([{ n: 0 }]);
-  expect((await call('GET /api/me/record', { user: keeper })).body.record.totals.played).toBe(0);
+  const record = (await call('GET /api/me/record', { user: keeper })).body;
+  expect(record.record.totals.played).toBe(1);
+  expect(record.history.map((entry: { game_id: string }) => entry.game_id)).toEqual([done.gameId]);
  });
 
  it('limits a guest to 3 active games, new seats to the hourly budget, and joins for each instance', async () => {
@@ -630,10 +633,11 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect(await count()).toBe(0);
  });
 
- it('gives GUEST_OFF on every guest route with the join switch off, says guest_join false, and stores no count with the counts switch off', async () => {
+ it('gives GUEST_OFF on every guest route during an emergency stop, says guest_join false, and stores no count with the counts switch off', async () => {
   const guest = await seated();
   const open = await link();
-  await switches(false, true);
+  await switches(true, true);
+  await admin.query('update public.guest_access set guest_seats_hard_stop=true');
   for (const route of GUEST_ROUTES) {
    const [method, template] = route.split(' ');
    calls.length = 0;
@@ -648,6 +652,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call('GET /api/status?guest=1')).body.guest_join).toBe(false);
   expect((await call('GET /api/status')).body).toEqual({ account_access: 'open', valid_for_ms: expect.any(Number) });
   expect(await revision(guest.gameId)).toBe(guest.view.revision);
+  expect((await call('POST /api/guest/claim', { user: await account('stopped'), body: { seat_key: guest.key } })).body).toEqual({ games: [guest.gameId] });
   // The join switch on, the counts switch off: a link, a join, a first move and a claim store no count.
   await switches(true, false);
   const next = await seated();
@@ -658,6 +663,42 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call('POST /api/guest/claim', { user: await account('keeper'), body: { seat_key: next.key } })).status).toBe(200);
   expect((await call('POST /api/f', { body: { e: 'land', s: 'friend' }, headers: { Origin: address } })).status).toBe(204);
   expect(await rows('select * from public.funnel_counts')).toEqual([]);
+ });
+
+ it('drains a seated game through preview, move, resignation and claim', async () => {
+  const guest = await seated(), open = await link();
+  await switches(false);
+  expect((await call('POST /api/guest/join', { seat: guest.key, body: { token: open.token } })).body.code).toBe('GUEST_OFF');
+  const game = `/api/games/${guest.gameId}`;
+  const turn = (view: View) => ({ command_id: randomUUID(), expected_revision: view.revision, action: { type: 'turn', actions: [plain(view)] } });
+  const hostView = (await call('GET ' + game, { user: host })).body;
+  expect((await call('POST ' + game + '/commands', { user: host, body: turn(hostView) })).status).toBe(200);
+  const mine = (await call('GET ' + game, { seat: guest.key })).body;
+  expect((await call('POST ' + game + '/preview', { seat: guest.key, body: guestBody('POST /api/games/:id/preview', mine) })).status).toBe(200);
+  expect((await call('POST ' + game + '/commands', { seat: guest.key, body: turn(mine) })).status).toBe(200);
+  const after = (await call('GET ' + game, { user: host })).body;
+  expect((await call('POST ' + game + '/commands', { user: host, body: guestBody('POST /api/games/:id/commands', after) })).body.view.status).toBe('finished');
+  const keeper = await account('keeper');
+  expect((await call('POST /api/guest/claim', { user: keeper, body: { seat_key: guest.key } })).body).toEqual({ games: [guest.gameId] });
+  expect((await call('GET ' + game, { user: keeper })).body).toMatchObject({ status: 'finished', seat: 1 });
+ });
+
+ it.each(['unknown seat', 'unknown invite', 'valid poll'])('bounds %s before any database access', async kind => {
+  const guest = await seated();
+  const access = vi.spyOn(options, 'webAccountAccess');
+  api = createApiHandler(options);
+  const probe = () => kind === 'unknown invite' ? call('POST /api/guest/join', { seat: seatKey(), body: { token: seatKey() } })
+   : call('GET /api/guest', { seat: kind === 'valid poll' ? guest.key : seatKey() });
+  const status = kind === 'unknown invite' ? 404 : kind === 'valid poll' ? 200 : 401;
+  for (let i = 0; i < 180; i++) expect((await probe()).status).toBe(status);
+  calls.length = 0; access.mockClear();
+  const sql = vi.spyOn(runtime, 'query'), connect = vi.spyOn(runtime, 'connect');
+  try {
+   const blocked = await probe();
+   expect([blocked.status, blocked.headers.get('Retry-After'), calls]).toEqual([429, '60', []]);
+   expect(access).not.toHaveBeenCalled(); expect(sql).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
+  } finally { sql.mockRestore(); connect.mockRestore(); access.mockRestore(); }
+  expect((await call(`GET /api/games/${guest.gameId}`, { user: host })).status).toBe(200);
  });
 
  it('answers a short database fault in the switch read with a retryable 503 on each guest route and the claim, not GUEST_OFF', async () => {
@@ -706,6 +747,18 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   const report = await call('POST /api/reports', { user: host, body: { target: 'player', category: REPORT_CATEGORIES[0], game_id: guest.gameId } });
   expect([report.status, report.body?.code]).toEqual([404, 'NOT_FOUND']);
   expect((await call(`GET /api/games/${guest.gameId}`, { seat: guest.key })).status).toBe(200);
+ });
+
+ it('records a fixed claim fault when a dependency includes the request value in an error', async () => {
+  const key = seatKey(), writer = vi.fn(async () => {}), user = await account('keeper');
+  const fault = vi.spyOn(GameService.prototype, 'claim').mockRejectedValueOnce(new Error(key));
+  api = createApiHandler({ ...options, recordError: writer, build: 'a'.repeat(40) });
+  try {
+   const reply = await call('POST /api/guest/claim', { user, body: { seat_key: key } });
+   expect(reply.status).toBe(500);
+   expect(writer).toHaveBeenCalledWith(expect.objectContaining({ message: 'Guest claim failed' }));
+   expect(JSON.stringify(writer.mock.calls)).not.toContain(key);
+  } finally { fault.mockRestore(); }
  });
 
  it('keeps the key and its hash out of every reply, log line and table row in a full journey', async () => {

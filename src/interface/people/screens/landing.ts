@@ -128,7 +128,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     catch (error) {
       if (error instanceof ObsoleteAction) return;
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
-      if (fault.code === 'GUEST_OFF') { offer = false; render(landingState(key, null, undefined, known)); }
+      if (fault.code === 'GUEST_OFF' || fault.code === 'ACCOUNT_NEEDED') { offer = false; render(landingState(key, null, undefined, known)); }
       else if (fault.code === 'GUEST_GAME_LIMIT') say(status, guestText.gameLimit);
       else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
       else render(landingState(key, host.me()?.handle ?? null, fault, known));

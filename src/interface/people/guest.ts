@@ -10,7 +10,7 @@ import { guestText } from './screens/copy';
 import { humanOpponent } from '../../plugin/screens/board-model';
 
 /** The landing waits this long for the switch read after it knows the invite. Then it draws the page of main. */
-export const SWITCH_GRACE_MS = 400;
+export const SWITCH_GRACE_MS = 100;
 /** The value when it comes in time; `late` after `ms` or on a fault. */
 export function inTime<T>(value: Promise<T>, ms: number, late: T, wait: (run: () => void, ms: number) => void = (run, n) => { setTimeout(run, n); }): Promise<T> {
   return new Promise(done => { wait(() => done(late), ms); value.then(done, () => done(late)); });
@@ -36,11 +36,12 @@ export function closeKeepLine(storage: Pick<Storage, 'getItem' | 'setItem'>, gam
 }
 
 /** The answer of a claim. `game` is the open game when the claim moved it (then the page opens it as an account game). */
-export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: false; code: ErrorCode | 'NO_SEAT'; message: string };
+export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: false; code: ErrorCode | 'NO_SEAT' | 'PENDING_COMMAND'; message: string };
 /** The line after a claim. HANDLE_NEEDED has no line: the page opens the name sheet and claims again. */
 export function claimLine(outcome: ClaimOutcome): string {
-  if (outcome.ok) return guestText.saved;
+  if (outcome.ok) return outcome.games.length ? guestText.saved : 'There were no games to move to your account.';
   switch (outcome.code) {
+    case 'PENDING_COMMAND': return 'Check the pending guest move, then keep your game.';
     case 'OWN_GAME': return guestText.ownGame;
     case 'SEAT_CLAIMED': return guestText.claimed;
     case 'SEAT_INVALID': return guestText.expired;

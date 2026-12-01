@@ -254,12 +254,24 @@ try {
       // The status read hangs: the landing must draw the page of main with no wait for it (the client gives up after 12 s).
       let release = () => {}; const held = new Promise(done => { release = done; });
       await page.route(url => url.pathname === '/api/status', async route => { await held; await route.continue().catch(() => {}); });
+      await page.addInitScript(() => {
+        const observer = new MutationObserver(() => {
+          const landing = document.querySelector('.people-landing');
+          if (!landing) return;
+          window.landingStarted ??= performance.now();
+          if (landing.querySelector('button')) { window.landingWait = performance.now() - window.landingStarted; observer.disconnect(); }
+        });
+        observer.observe(document, { childList: true, subtree: true });
+      });
       await page.goto(offLink.url);
       await page.waitForURL(url => new URL(url).pathname === '/next.html');
       assert.equal(new URL(page.url()).hash, `#join=${offLink.token}`);
       const join = page.getByRole('button', { name: 'Join the game', exact: true });
       await join.waitFor({ timeout: 10_000 });
+      const elapsed = await page.evaluate(() => window.landingWait);
       release();
+      assert(elapsed <= 400, `Signed-out landing took ${elapsed} ms with status held`);
+      console.log(`Held status: landing controls in ${elapsed} ms at ${viewport.name}`);
       assert.equal(await page.locator('.people-landing').getAttribute('data-guest'), null, 'Switch off: no guest landing');
       assert.equal(await page.locator('[data-guest]').count(), 0, 'Switch off: no guest control');
       assert(await page.getByRole('button', { name: 'Not now', exact: true }).isVisible(), 'Switch off: Not now as on main');
@@ -280,6 +292,22 @@ try {
   for (const [index, viewport] of VIEWPORTS.entries()) {
     const A = index * 2, C = index * 2 + 1, row = { viewport: viewport.name, claim: viewport.claim };
     proof.push(row);
+    const sender = await guestContext(viewport), settingsPage = await sender.newPage();
+    await settingsPage.addInitScript(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
+    await settingsPage.goto(origin + '/next.html');
+    await settingsPage.locator('.home-settings-btn').click();
+    const permission = settingsPage.getByRole('switch', { name: 'Allow guests on my open friend links' });
+    await permission.waitFor();
+    assert.equal(await permission.getAttribute('aria-checked'), 'false', 'The host starts with signed-in players only');
+    for (const expected of ['everyone', 'signed-in', 'everyone']) {
+      const changed = settingsPage.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/me/profile');
+      await permission.click();
+      const reply = await changed;
+      assert.equal(reply.status(), 200);
+      assert.equal((await reply.json()).challenge_from, expected);
+    }
+    await shot(settingsPage, `guest-host-permission-${viewport.name}`);
+    await sender.close();
     const game = await link(A);
     const context = await guestContext(viewport), page = await context.newPage();
     const errors = trapErrors(page, CANCELLED);
@@ -487,7 +515,7 @@ try {
     await lost.waitFor();
     assert.equal(await words(lost.locator('h2')), 'This seat is on another device');
     assert(await lost.locator('[data-guest="sign-in"]').isVisible(), 'The lost state offers sign-in');
-    assert.deepEqual(await storedSeat(page), { lost: true, games: [game.id] }, 'The device keeps the lost mark of this game only');
+    assert.deepEqual(await storedSeat(page), { lost: true, id: seat.id, games: [game.id] }, 'The device keeps the lost mark of this game only');
     await shot(page, `guest-seat-lost-${viewport.name}`);
     const other = await link(0);
     await page.goto(`${origin}/next.html#online=${other.id}`);

@@ -35,6 +35,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
     const url = new URL(String(input), 'http://fake'), headers = new Headers(init.headers), seat = headers.get(SEAT_HEADER), auth = headers.get('Authorization');
     calls.push({ method: init.method ?? 'GET', path: url.pathname, url: String(input), auth, seat });
     if (auth && seat) return Response.json({ code: 'BAD_REQUEST', message: 'Two credentials' }, { status: 400 });
+    if (url.searchParams.get('seat_only') === '1') return Response.json(auth === 'Bearer bob');
     if (url.pathname === '/api/status') return Response.json({ account_access: 'open', valid_for_ms: 1, guest_join: control.guestOn, guest_counts: control.countsOn ?? false });
     if (seat) {
       // A short server fault (the switch read failed): a retryable 503, as the API answers it.
@@ -164,7 +165,7 @@ it('a key that the server refuses goes: the game page shows the sign-in state an
   expect(host.seatLost(t.created.game_id)).toBe(true); expect(host.guestSeat).toBe(false);
   // Only the refused seat's games are lost: another game page keeps main's sign-in state.
   expect(host.seatLost('another-game')).toBe(false);
-  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toEqual({ lost: true, games: [t.created.game_id] });
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toEqual({ lost: true, id: expect.stringMatching(/^guest-/), games: [t.created.game_id] });
   host.stopGame();
   // A reload keeps the lost mark: the page shows the sign-in state of a lost seat.
   const reload = t.onlineHost(t.options), states: PeopleState[] = [];
@@ -191,6 +192,20 @@ it('a second tab on the guest game: after the claim in the first tab, the seat n
   // The page then opens the game again as the account (guestRecovery 'reopen'), not Sign in again.
   expect([second.signedIn, second.guestGame, second.guestHolds(id), second.seatLost(id)]).toEqual([true, id, false, false]);
   second.stopGame();
+});
+
+it('keeps both pending command records when a claim must wait for a guest move', async () => {
+  const t = await setup(), host = t.onlineHost(t.options);
+  await host.host.guest!.join({ token: t.link.token });
+  await t.signIn(host);
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!);
+  t.storage.setItem(receiptKey(seat.id), 'guest command');
+  t.storage.setItem(receiptKey('bob'), 'account command');
+  expect(await host.claimSeat()).toMatchObject({ ok: false, code: 'PENDING_COMMAND' });
+  expect(t.calls.some(call => call.path === '/api/guest/claim')).toBe(false);
+  expect(t.storage.getItem(receiptKey(seat.id))).toBe('guest command');
+  expect(t.storage.getItem(receiptKey('bob'))).toBe('account command');
+  expect(host.guestHolds(t.created.game_id)).toBe(true);
 });
 
 it('a sign-in does not stop the guest game; the claim moves the seat, its records and the page to the account', async () => {
@@ -225,8 +240,8 @@ it.each([['OWN_GAME', 409, true], ['HANDLE_NEEDED', 409, true], ['FRIEND_GAME_LI
   expect(await host.claimSeat()).toMatchObject({ ok: false, code });
   expect(host.guestSeat).toBe(kept);
   expect(host.guestGame).toBe(kept ? t.created.game_id : undefined);
-  // A seat that still holds the game opens it as the guest, also with an account session.
-  if (kept) { await host.open(t.created.game_id, () => {}); expect(host.guestGame).toBe(t.created.game_id); }
+  // The fixture account also owns this game. It gets its account seat on reload.
+  if (kept) { await host.open(t.created.game_id, () => {}); expect(host.guestGame).toBeUndefined(); }
   host.stopGame();
 });
 
@@ -256,7 +271,7 @@ it('a provider sign-in of a guest flow marks the tab and returns to the game whi
   await host.open(t.created.game_id, () => {});
   const target = () => JSON.parse((sessionStorage as Storage).getItem('kingdown.account-signin')!).target;
   await host.startGuestSignIn('google');
-  expect(t.tab.getItem(GUEST_CLAIM_MARK)).toBe('1'); expect(started).toEqual(['google']); expect(assign).toHaveBeenCalledWith('https://auth.test/start');
+  expect(t.tab.getItem(GUEST_CLAIM_MARK)).toBe(JSON.parse(t.storage.getItem(SEAT_STORE)!).id); expect(started).toEqual(['google']); expect(assign).toHaveBeenCalledWith('https://auth.test/start');
   expect(target()).toBe(`/g/${t.created.game_id}`);
   // A finished game (the result card): the return opens "Play a person", whose sheet sends the link.
   await t.alice.open(t.created.game_id); expect(await t.alice.resign()).toBe(true);
@@ -282,6 +297,7 @@ it('the switch read off gives no offer, and asks again later', async () => {
   const t = await setup(), host = t.onlineHost(t.options);
   t.control.guestOn = false;
   expect(await host.host.guest!.enabled()).toBe(false);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5001);
   t.control.guestOn = true;
   expect(await host.host.guest!.enabled()).toBe(true);
 });
@@ -305,8 +321,10 @@ it('the landing beacon follows the counts switch: both switches off send nothing
   const t = await setup(), host = t.onlineHost(t.options);
   t.control.guestOn = false;
   expect([await host.host.guest!.enabled(), await host.host.guest!.counts!()]).toEqual([false, false]);
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5001);
   t.control.countsOn = true;
   expect(await host.host.guest!.counts!()).toBe(true);
+  now.mockReturnValue(Date.now() + 5001);
   // One read serves the offer and the beacon while the join switch is on.
   t.control.guestOn = true;
   const before = t.calls.filter(call => call.path === '/api/status').length;

@@ -47,7 +47,7 @@ import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPane
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
-import { dismissSheet, gameMenu, settingsSheet, type Settings } from './menus';
+import { dismissSheet, gameMenu, settingsSheet, switchSetting, type Settings } from './menus';
 import { createTryPieceDraft, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { allowedAvatarUrl } from '../../account/public-config';
 import { AUTH_KEY } from '../../account/session';
@@ -505,7 +505,6 @@ function claimShown(outcome: ClaimOutcome) {
   announce(line);
   const card = reading === 'result' && screen?.isConnected;
   if (card) showGameMessage(line); else keepNote = { game: id, line };
-  // A finished game stays a guest game (the claim moves only active games): its card stays.
   if (outcome.ok ? outcome.game === id : !card && (outcome.code === 'SEAT_CLAIMED' || outcome.code === 'SEAT_INVALID')) void openOnline(id);
   else if (board) update();
 }
@@ -514,7 +513,7 @@ function keepGame(source: HTMLElement) {
   void loadPeople().then(host => {
     const sheet = peopleSheet(source);
     const after = () => {
-      if (host.guestSeat) { claimSeat(host, sheet, outcome => { sheet.close(); claimShown(outcome); }); return; }
+      if (host.guestGame && host.guestHolds(host.guestGame)) { claimSeat(host, sheet, outcome => { sheet.close(); claimShown(outcome); }); return; }
       sheet.close();
       if (onlineActive && shell.route.place === 'online') void openOnline(shell.route.entry!);
     };
@@ -528,7 +527,7 @@ function challengeFriend(source: HTMLElement) {
     const sheet = peopleSheet(source);
     const send = () => { const go = () => void sendPersonLink(sheet, host.host, host.host.rules, () => sheet.close()); if (host.host.me()?.handle) go(); else nameSheet(sheet, host.host, go); };
     const signedIn = () => {
-      if (!host.guestSeat) { send(); return; }
+      if (!host.guestGame || !host.guestHolds(host.guestGame)) { send(); return; }
       // A claim that fails does not stop the link: the account sends it, and the card shows the claim's line.
       claimSeat(host, sheet, outcome => {
         if (outcome.ok || outcome.code === 'NO_SEAT') { if (outcome.ok) announce(claimLine(outcome)); send(); return; }
@@ -538,7 +537,7 @@ function challengeFriend(source: HTMLElement) {
       });
     };
     if (host.signedIn) signedIn();
-    else signInSheet(sheet, host.guestSeat ? host.guestSignIn() : host.host, { kind: 'person' }, signedIn);
+    else signInSheet(sheet, host.guestGame && host.guestHolds(host.guestGame) ? host.guestSignIn() : host.host, { kind: 'person' }, signedIn);
   }).catch(() => announce(peopleLoadError));
 }
 async function openOnline(id: string) {
@@ -2512,6 +2511,20 @@ function buildAccountSection() {
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
       button('Blocked players', { onPress: () => fromSettings(source => openPeopleLayer(onClose => blockedPlayers(host.safety, source, onClose))) }),
       button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) }));
+    const slot = el('div');
+    if (host.guestPermission) {
+      slot.hidden = true; section.append(slot);
+      void host.guestPermission().then(permission => {
+        if (!permission || !slot.isConnected) return;
+        const control = switchSetting('Allow guests on my open friend links', permission.allowed, async allowed => {
+          control.disabled = true;
+          try { await permission.set(allowed); }
+          catch { showAccount(); announce('Could not change who can join. Try again.'); }
+          finally { control.disabled = false; }
+        });
+        slot.append(control); slot.hidden = false;
+      }).catch(() => {});
+    }
   } else if (peopleStatus === 'checking') section.append(el('p', '', 'Checking sign-in…'));
   else {
     const signIn = button(text.signIn, { onPress: () => fromSettings(source => accountSignIn(source, true)) });

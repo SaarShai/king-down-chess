@@ -40,7 +40,7 @@ suite('guest seat races on PostgreSQL (runtime role, two instances)', () => {
  async function account(name: string): Promise<string> {
   const id = randomUUID();
   await admin.query('insert into auth.users(id) values($1)', [id]);
-  await admin.query('update public.profiles set handle=$2 where id=$1', [id, `${name}-${id.slice(0, 6)}`]);
+  await admin.query("update public.profiles set handle=$2,challenge_from='everyone' where id=$1", [id, `${name}-${id.slice(0, 6)}`]);
   return id;
  }
  async function link(host?: string) {
@@ -77,6 +77,20 @@ suite('guest seat races on PostgreSQL (runtime role, two instances)', () => {
   if (!admin) return;
   try { await withRoleLock(own.href, () => admin.query(`drop owned by ${role}; drop role if exists ${role}`)); }
   finally { await admin.end(); }
+ });
+
+ it('rejects a join that passed admission before the operator closed it', async () => {
+  const open = await link(), store = services[0].store;
+  const original = store.lockAccounts.bind(store);
+  const lock = vi.spyOn(store, 'lockAccounts').mockImplementationOnce(async (client, ids) => {
+   await original(client, ids);
+   await admin.query('update public.guest_access set join_enabled=false');
+  });
+  try {
+   await expect(services[0].guestJoin(sha(seatKey()), open.token)).rejects.toMatchObject({ code: 'GUEST_OFF' });
+   expect((await gameRows(open.gameId)).joins).toBe(0);
+   expect(await rows('select id from public.guest_seats')).toEqual([]);
+  } finally { lock.mockRestore(); }
  });
 
  it('seats exactly one of four keys that open one link at the same time, each round', async () => {
@@ -177,7 +191,7 @@ suite('guest seat races on PostgreSQL (runtime role, two instances)', () => {
   }
  });
 
- it('moves nothing that ends during a claim: a resign and a claim race', async () => {
+ it('keeps the finished board when a resign and a claim race', async () => {
   for (let round = 0; round < ROUNDS; round++) {
    const guest = await seated(), me = await account('me');
    const hostView = await services[0].view(guest.host, guest.gameId);
@@ -185,11 +199,9 @@ suite('guest seat races on PostgreSQL (runtime role, two instances)', () => {
     later(round % 2 ? round : 0, () => services[1 - round % 2].command(guest.host, guest.gameId, command(hostView, { type: 'resign' })))]);
    expect([round, codes(results)]).toEqual([round, []]);
    const after = await gameRows(guest.gameId), claimed = (results[0] as PromiseFulfilledResult<{ games: string[] }>).value.games;
-   orders.push(claimed.length ? 'claim first' : 'resign first');
-   if (round === ROUNDS - 1) report('claim against resign');
+   expect(claimed).toEqual([guest.gameId]);
    expect(after.status).toBe('finished');
-   // Either the claim moved the game before the end, or the game ended first and stays with the guest seat.
-   expect([round, claimed.length ? after.players[1].user_id : after.players[1].guest_id]).toEqual([round, claimed.length ? me : guest.seat.id]);
+   expect(after.players[1]).toMatchObject({ user_id: me, guest_id: null });
    expect(await rows('select count(*)::int as n from public.rating_history where game_id=$1', [guest.gameId])).toEqual([{ n: 0 }]);
   }
  });

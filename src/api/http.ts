@@ -32,7 +32,7 @@ export const MAX_ACTIVE_ENGINE = 4;
 export const APP_ORIGIN = 'capacitor://localhost';
 const AUTH_DOWN = new Set(['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT', 'ERR_JWKS_INVALID']); // the key set did not load
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
-/** The guest seat key header (docs/specs/guest-friend-links). The server keeps and logs only its SHA-256. */
+/** The guest seat key header (docs/specs/guest-friend-links). The database stores only its SHA-256. */
 export const SEAT_HEADER = 'x-kingdown-seat';
 /** The 43-character invite key of an open link (service.ts guestJoin checks it again). */
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -40,17 +40,19 @@ const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 export const GUEST_ROUTES: ReadonlySet<string> = new Set(['POST /api/guest/join', 'GET /api/guest', 'GET /api/games/:id', 'POST /api/games/:id/seen', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview']);
 /** Limits with no account (spec, Rules): joins for each server instance, and commands for each guest, in one minute. */
 export const GUEST_JOINS_PER_MINUTE = 30, GUEST_COMMANDS_PER_MINUTE = 120;
-/** A fixed one-minute window for each key, in memory. The map drops old windows when it grows. `full` only looks: it spends nothing. */
-function minuteLimit(limit: number): ((key: string) => boolean) & { full: (key: string) => boolean } {
- const windows = new Map<string, { start: number; count: number }>();
- const take = (key: string) => {
-  const now = Date.now();
-  if (windows.size > 10_000) for (const [k, w] of windows) if (now - w.start >= 60_000) windows.delete(k);
-  const w = windows.get(key);
-  if (!w || now - w.start >= 60_000) { windows.set(key, { start: now, count: 1 }); return true; }
-  return ++w.count <= limit;
- };
- return Object.assign(take, { full: (key: string) => { const w = windows.get(key); return !!w && Date.now() - w.start < 60_000 && w.count >= limit; } });
+/** Drop the whole fixed window after one minute. A new identity cannot evict a live one. */
+function minuteLimit(limit: number) {
+ const counts = new Map<string, number>();
+ let until = 0;
+ function full(key: string) {
+  if (performance.now() >= until) { counts.clear(); until = performance.now() + 60_000; }
+  return (counts.get(key) ?? 0) >= limit || (!counts.has(key) && counts.size >= 1024);
+ }
+ return Object.assign((key: string) => {
+  if (full(key)) return false;
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+  return true;
+ }, { full });
 }
 
 /** A website session token (Supabase Auth, 1 hour) gives its user ID. Refused: another audience, an OAuth access
@@ -200,6 +202,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   'GET /api/games/:id': (actor, id, _, query, _app, guest) => {
    const since = query.get('since');
    if (since !== null && !/^\d{1,4}$/.test(since)) throw failure('INVALID_INPUT', 400, 'Invalid revision');
+   if (!guest && query.get('seat_only') === '1') return games.hasAccountSeat(actor, id);
    return games.view(guest ? { guest: guest.guest } : actor, id, since === null ? undefined : Number(since));
   },
   // A guest has no account counters: the API counts its commands and previews in memory (GUEST_COMMANDS_PER_MINUTE).
@@ -257,7 +260,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
  };
  const created = new Set(['POST /api/games', 'POST /api/reports']);
  const table = Object.entries(routes).map(([key, run]) => { const [method, path] = key.split(' '); return { key, method, dynamic: path.includes(':id'), pattern: new RegExp(`^${path.replace(':id', '([^/]+)')}$`), run }; });
- let active = 0;
+ let active = 0, guestActive = 0;
+ const guestPeer = minuteLimit(180), guestInstance = minuteLimit(1800);
  const admitJoin = minuteLimit(GUEST_JOINS_PER_MINUTE), guestCommand = minuteLimit(GUEST_COMMANDS_PER_MINUTE), admitBeacon = funnelAdmission();
  // Read these options only in website builds to keep the plugin function unchanged.
  const recorder = import.meta.env?.KINGDOWN_ERROR_RECORDER !== false ? arguments[0] as ApiOptions : undefined;
@@ -311,13 +315,22 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   if (!route) { req.resume(); res.setHeader('Allow', allowed.map(r => r.method).join(', ')); respond(res, 405, { code: 'NOT_ALLOWED', message: 'Method not allowed' }); return; }
   const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview', 'POST /api/guest/join'].includes(route.key);
   let body: unknown, read = false, held = false, release: (() => void) | undefined;
+  let guestSlot = false;
+  const admitGuest = () => {
+   if (guestActive >= MAX_ACTIVE_ENGINE - 1 || !guestPeer(req.socket?.remoteAddress ?? 'local') || !guestInstance('all')) {
+    res.setHeader('Retry-After', guestActive >= MAX_ACTIVE_ENGINE - 1 ? '1' : '60');
+    throw failure('RATE_LIMITED', 429, 'Too many guest requests. Retry later.');
+   }
+   guestActive++; guestSlot = true;
+  };
   const joinShut = () => { res.setHeader('Retry-After', '60'); return failure('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.'); };
   try {
    if (route.key === 'GET /api/status') {
     req.resume(); res.setHeader('Referrer-Policy', 'no-referrer');
-    respond(res, 200, await route.run('', '', undefined, new URL(req.url!, origin).searchParams)); return;
+    const query = new URL(req.url!, origin).searchParams;
+    if (query.get('guest') === '1') admitGuest();
+    respond(res, 200, await route.run('', '', undefined, query)); return;
    }
-   await accountAccess();
    const seatKey = req.headers[SEAT_HEADER];
    let actor: string, guest: Guest | undefined;
    if (seatKey !== undefined && req.headers.authorization !== undefined) throw failure('BAD_REQUEST', 400, 'Send one credential: a session or a guest seat key.');
@@ -333,7 +346,11 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
      if (!INVITE_TOKEN.test(parse(guestJoinSchema, body).token.trim())) throw failure('INVALID_INPUT', 400, 'Invalid invitation');
      if (admitJoin.full('instance')) throw joinShut();
     }
-    if (!(await games.guestAccess()).join) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
+    // Use only the transport peer. The instance budget also bounds traffic from many peers.
+    admitGuest();
+    await accountAccess();
+    const access = await games.guestAccess();
+    if (!(route.key === 'POST /api/guest/join' ? access.join : access.play)) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
     const seatHash = createHash('sha256').update(seatKey).digest('hex');
     if (route.key === 'POST /api/guest/join') {
      // The service calls admit once the invite row exists: only then does the join spend the instance window, take a
@@ -355,6 +372,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
      if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/preview') && !guestCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
     }
    } else {
+    await accountAccess();
     if (!verify) throw failure('UNAVAILABLE', 503, 'Website sign-in is not configured');
     const bearer = /^Bearer ([A-Za-z0-9._~-]{1,16384})$/i.exec(req.headers.authorization ?? '')?.[1];
     try { if (!bearer) throw new AuthenticationError(); actor = await verify(bearer); }
@@ -384,6 +402,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    } finally { if (held) { active--; held = false; } }
   } catch (error) {
    const known = error instanceof MatchServiceError ? error : error instanceof AuthenticationUnavailable ? failure('UNAVAILABLE', 503, error.message) : error instanceof AuthenticationError ? failure('UNAUTHENTICATED', 401, 'Sign in again') : failure('UNAVAILABLE', 500, 'Request failed. Retry.');
+   if (known.status === 429 && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '60');
    if (known.status === 503 && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '5');
    if (known.status === 401 && known.code === 'UNAUTHENTICATED') res.setHeader('WWW-Authenticate', 'Bearer');
    if (known.status === 413) { res.setHeader('Connection', 'close'); req.resume(); }
@@ -392,9 +411,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    respond(res, known.status, { ...(route.key === 'POST /api/games/:id/commands' && { type: 'reject', command_id: typeof commandId === 'string' ? commandId : '' }), code: known.code, message: known.message, ...known.details });
    if (import.meta.env?.KINGDOWN_ERROR_RECORDER !== false) {
     release?.(); release = undefined;
-    if (!(error instanceof MatchServiceError || error instanceof AuthenticationError || error instanceof AuthenticationUnavailable)) waitUntil(recordServerError(recorder?.recordError, error, route.key.split(' ')[1], recorder?.build ?? ''));
+    if (!(error instanceof MatchServiceError || error instanceof AuthenticationError || error instanceof AuthenticationUnavailable)) waitUntil(recordServerError(recorder?.recordError, route.key === 'POST /api/guest/claim' ? new Error('Guest claim failed') : error, route.key.split(' ')[1], recorder?.build ?? ''));
    }
-  } finally { release?.(); }
+  } finally { release?.(); if (guestSlot) guestActive--; }
  };
 }
 

@@ -50,6 +50,7 @@ export function createFunnelWriter(pool: Pool): FunnelWriter {
   let client;
   try {
    client = await pool.connect();
+   if (!(await client.query('select from public.guest_access where singleton and counts_enabled')).rowCount) return;
    await client.query('begin');
    await client.query("set local statement_timeout = 500; set local lock_timeout = 500; set local timezone = 'UTC'");
    await client.query(`with enabled as (select from public.guest_access where singleton and counts_enabled),
