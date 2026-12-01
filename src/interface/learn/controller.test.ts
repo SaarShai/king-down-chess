@@ -87,6 +87,10 @@ describe('the Learn seams of main.ts', () => {
     const link = new RegExp(/const learnLink = \(\) => \/(.+?)\/\.test\(new URLSearchParams\(location\.search\)\.get\('learn'\)/.exec(main)![1]);
     for (let n = 1; n <= 20; n++) expect(link.test(String(n)), String(n)).toBe(true);
     for (const value of ['', '0', '21', '01', 'x', '1x']) expect(link.test(value), value).toBe(false);
+    // The page and the controller accept the same values: a value that main.ts refuses never opens a Learn screen.
+    for (const value of ['', '0', '00', '01', '09', '1', '2', '9', '10', '19', '20', '21', '99', '100', '-1', '1 ', ' 1', 'x', '1x', '1.0', '+1']) {
+      expect(learnLink(`?learn=${encodeURIComponent(value)}`) !== null, JSON.stringify(value)).toBe(link.test(value));
+    }
   });
   it('a puzzle start that waits for the board code stops when the player leaves (no normal game, no kingdown.save)', () => {
     // tools/verify-learn.mjs holds the board code and presses Leave in the wait; this pins the guard in start().
@@ -252,6 +256,8 @@ describe('the run', () => {
     expect(game.history.map(x => x.lan)).toEqual(['R@g1!R', 'Kg8-h8']);
     expect(h.board()).toBe(game);
     expect(h.said.at(-1)).toBe(BOT_REPLIES);
+    // The second turn's goal counts down.
+    expect(h.log.filter(l => l.startsWith('play '))).toEqual(['play Mate in 2. Two captured pieces can come back.', 'play Now mate in 1. Two captured pieces can come back.']);
     game.playLan(['!S:f6=B']);
     expect(h.run.turnDone(game)).toBe(true);
     expect(h.state!.solved).toContain(CAMPAIGN[index].puzzle.id);

@@ -42,8 +42,14 @@ describe('Learn campaign: the data', () => {
 
   it('gives each puzzle a goal of 12 words at most, a cheer of 48 characters at most, and a trap', () => {
     for (const s of CAMPAIGN) {
-      expect(s.goal).toBe(s.puzzle.prompt);
+      // The goal is the prompt, or a shorter form that keeps the prompt's first sentence ("Mate in 2.").
+      if (s.goal !== s.puzzle.prompt) {
+        expect(s.goal.length, s.goal).toBeLessThan(s.puzzle.prompt.length);
+        expect(s.goal.split('. ')[0], s.goal).toBe(s.puzzle.prompt.split('. ')[0]);
+      }
       expect(s.goal.trim().split(/\s+/).length, s.goal).toBeLessThanOrEqual(12);
+      // One line in the narrator of a 375 px phone (tools/verify-learn.mjs measures it).
+      expect(s.goal.length, s.goal).toBeLessThanOrEqual(55);
       expect(s.cheer).toBe(s.puzzle.explanation);
       expect(s.cheer.length, s.cheer).toBeLessThanOrEqual(48);
       expect(s.trap?.lan, s.puzzle.id).toBeTruthy();

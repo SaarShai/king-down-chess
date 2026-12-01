@@ -27,7 +27,7 @@ export const CAMPAIGN_ACTS: readonly CampaignAct[] = [
 export interface CampaignStep {
   puzzle: TacticPuzzle;
   act: 1 | 2 | 3;
-  /** The one-line goal: the puzzle's prompt (12 words at most). */
+  /** The one-line goal: the puzzle's prompt, or a shorter form of it (12 words and 55 characters at most: one line on a 375 px phone, which tools/verify-learn.mjs checks). */
   goal: string;
   /** The line that the player sees after the solve (48 characters at most). */
   cheer: string;
@@ -59,11 +59,23 @@ const TRAPS: Readonly<Record<string, CampaignStep['trap']>> = {
   'tc-c8-firewall-flight-wall-of-fire': { lan: 'Rf1-f8', why: 'The rook gives check, but the king escapes to e7.' },
 };
 
+/**
+ * A shorter goal where the puzzle's prompt takes two lines in the narrator of a 375 px phone. The prompt stays as it
+ * is in the teaching pack (the Daily sets use it too).
+ */
+const SHORT_GOALS: Readonly<Record<string, string>> = {
+  'tc-k2-shadow-the-king-hunts': 'Mate in 1. Death Touch hits 2 squares ahead.',
+  'tc-c4-control-borrowed-move': 'Mate in 1. Control: move as a neighbour.',
+  'tc-c5-mimic-the-archer-flies': 'Mate in 1. Mimic: copy another piece.',
+  'tc-c7-strike-freeze-strike-then-freeze': 'Mate in 2. Strike, then Freeze.',
+  'tc-c8-firewall-flight-wall-of-fire': 'Mate in 2. Flight, then Firewall.',
+};
+
 const actAt = (index: number): CampaignAct => CAMPAIGN_ACTS.find(a => index >= a.first && index <= a.last)!;
 
 /** The 20 puzzles in play order: the teaching pack order. */
 export const CAMPAIGN: readonly CampaignStep[] = TEACHING_PACK.map((puzzle, i) => ({
-  puzzle, act: actAt(i).n, goal: puzzle.prompt, cheer: puzzle.explanation, trap: TRAPS[puzzle.id],
+  puzzle, act: actAt(i).n, goal: SHORT_GOALS[puzzle.id] ?? puzzle.prompt, cheer: puzzle.explanation, trap: TRAPS[puzzle.id],
 }));
 
 /** The puzzle ids in play order. */

@@ -85,14 +85,15 @@ const REDUCED_PAUSE_MS = 250;
  * Null: no Learn link.
  */
 export function learnLink(search: string): number | null {
-  const value = new URLSearchParams(search).get(LINK_KEY);
-  if (!value || !/^\d{1,2}$/.test(value)) return null;
+  // The same values as the link test of main.ts: 1 to 20, with no lead zero.
+  const value = new URLSearchParams(search).get(LINK_KEY) ?? '';
+  if (!/^[1-9]\d?$/.test(value)) return null;
   const n = Number(value);
-  return n >= 1 && n <= TOTAL ? n - 1 : null;
+  return n <= TOTAL ? n - 1 : null;
 }
 
-/** The narrator line of a puzzle: its goal, in the owner's words. */
-export const goalLine = (p: TacticPuzzle): string => ownerWords(p.prompt);
+/** The narrator line of a puzzle: its campaign goal (src/puzzles/campaign.ts), in the owner's words. */
+export const goalLine = (p: TacticPuzzle): string => ownerWords(CAMPAIGN.find(s => s.puzzle.id === p.id)?.goal ?? p.prompt);
 
 /** The hint at a level: 1 shows the piece to move (and the card or power to press), 2 also shows the target. */
 export function boardHint(hint: PuzzleHint, level: 1 | 2, game: Game): BoardHint {
@@ -172,7 +173,9 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     const puzzle = CAMPAIGN[index].puzzle, board = game ?? puzzleGame(puzzle);
     playing = { index, game: board };
     stripOn(index);
-    await host.play({ game: board, prompt: goalLine(puzzle), boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } });
+    // After the Bot's reply, a two-turn goal counts down: "Mate in 2." becomes "Now mate in 1.".
+    const prompt = game ? goalLine(puzzle).replace(/^Mate in 2\./, 'Now mate in 1.') : goalLine(puzzle);
+    await host.play({ game: board, prompt, boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } });
     if (closed) return;
     if (line === WRONG_MOVE) host.notice(line);
     else host.announce(line ?? goalLine(puzzle));
