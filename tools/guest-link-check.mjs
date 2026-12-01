@@ -272,16 +272,21 @@ try {
     assert.equal(new URL(page.url()).hash, `#online=${game.id}`, 'The reload opens the same game');
     assert.deepEqual(await storedSeat(page), seat, 'The reload keeps the seat key');
     await keep.waitFor();
-    // Offline, then online: the game comes back and a turn goes through.
+    // Offline, then online: A moves while the device is offline; the page shows that move after the outage, and a turn goes through.
+    row.second = await boardMove(page, game.id, guestView);
+    await page.locator('.play-game[data-state="thinking"]').waitFor();
     const offlineFrom = errors.length;
     await context.setOffline(true);
     await page.waitForFunction(() => !navigator.onLine);
+    await accountMove(A, game.id);
     await page.waitForTimeout(3000);
+    assert.equal(await page.locator('.play-game[data-state="thinking"]').count(), 1, 'Offline: the page cannot see the new move');
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine);
+    await page.locator('.play-game[data-state="ready"]').waitFor({ timeout: 30_000 * STEP });
     const offlineTo = errors.length;
     row.offline_errors = errors.slice(offlineFrom, offlineTo);
-    row.second = await boardMove(page, game.id, guestView);
+    row.after_offline = await boardMove(page, game.id, guestView);
     await accountMove(A, game.id);
     await page.locator('.play-game[data-state="ready"]').waitFor();
     // Home has no new control for a guest: the same controls as a device with no key.
