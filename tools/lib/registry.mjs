@@ -121,10 +121,13 @@ export const checks = [
   // the script serves dist/ with its own preview.
   { name: 'gauntlet', ciTestPages: true, script: 'tools/verify-gauntlet.mjs', limit: 300, channel: 'chromium', byName: true },
   // The Daily Puzzles (?daily=1): a real 3-puzzle run at 375x667 and 1280x800 in the built page, and the next-day rules.
-  { name: 'daily-puzzles', script: 'tools/verify-daily-puzzles.mjs', limit: 300, channel: 'chromium', byName: true },
+  // CI runs it in a journey shard on each pull request (owner, 2026-12-01). ciSeconds: about 2.5 times the 62 s of a
+  // software-WebGL run on a Mac, until a CI log gives the real time.
+  { name: 'daily-puzzles', ci: 'journey', ciSeconds: 150, script: 'tools/verify-daily-puzzles.mjs', limit: 300, channel: 'chromium', byName: true },
   // Learn the pieces (?learn=1): the map, a hint, a wrong move and a reload at 375x667, the strip at 390x844 and at 150%
-  // text, and all 20 teaching puzzles by real clicks at 1280x800 in the built page.
-  { name: 'learn', script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
+  // text, and all 20 teaching puzzles by real clicks at 1280x800 in the built page. CI runs it as daily-puzzles;
+  // a software-WebGL run on a Mac takes 194 s.
+  { name: 'learn', ci: 'journey', ciSeconds: 300, script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
   // New Game: the Bot's random king and its picker, and the Cards popup with its intro and the 11-card gallery.
   { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).

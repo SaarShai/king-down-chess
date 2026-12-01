@@ -58,7 +58,7 @@ const localOnly: Record<string, string> = Object.fromEntries([
   ['production-comparison', 'compares two built artifacts whose paths you set (KINGDOWN_COMPARISON_*_DIST)'],
   ['cache-registration', 'serves its own worker fixture on loopback; a lane runs it by hand'],
   ...['painted-leaps', 'movement-runtime', 'king-capture-facing', 'stratus-idle-exit', 'stratus-registration',
-    'character-runtime', 'layout-title', 'layout-zoom', 'w6-parts', 'search-worker', 'king-labels', 'gauntlet', 'daily-puzzles', 'learn', 'setup-king-cards']
+    'character-runtime', 'layout-title', 'layout-zoom', 'w6-parts', 'search-worker', 'king-labels', 'gauntlet', 'setup-king-cards']
     .map(name => [name, 'a focused check that a lane runs by hand']),
   ...['ui-review-samples', 'effects-animation', 'effects-concepts', 'effects-comparisons', 'card-art', 'card-crops',
     'card-art-wide', 'card-motion', 'wide-card-motion', 'effects-game', 'motion-concepts', 'effects-states']

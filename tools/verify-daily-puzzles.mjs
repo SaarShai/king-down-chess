@@ -23,6 +23,7 @@
 // (default: $TMPDIR/kingdown-daily-puzzles-shots)
 // DAILY_PUZZLES_PORT=<port> sets the preview port (default: a free loopback port).
 // PLAYABLE_BROWSER=webkit runs steps 1 to 5 in WebKit; the clipboard text is then read in Chromium only.
+// PLAYABLE_SOFTWARE_GL=1 makes Chromium draw WebGL in software, as on the CI runner.
 // Every browser is silent (lib/silent.mjs).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -231,7 +232,9 @@ function pngSize(path) {
 }
 
 try {
-  browser = await MAIN.launch({ args: muteArgs(MAIN.name()) });
+  // PLAYABLE_SOFTWARE_GL=1: Chromium draws WebGL with SwiftShader, as on the CI runner (the same flags as lib/checks.mjs).
+  const softwareGl = MAIN === chromium && process.env.PLAYABLE_SOFTWARE_GL === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
+  browser = await MAIN.launch({ args: [...muteArgs(MAIN.name()), ...softwareGl] });
   for (let i = 0; ; i++) {
     try { if ((await fetch(`${origin}/`)).ok) break; } catch { /* not yet */ }
     if (i > 100) throw new Error(`vite preview does not answer:\n${serverLog}`);

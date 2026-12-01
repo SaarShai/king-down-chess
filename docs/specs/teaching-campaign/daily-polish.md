@@ -47,4 +47,5 @@ Cues start only after the player's own End turn, so nothing plays before the fir
 - `npm run typecheck`
 - `KINGDOWN_TEST_FILE='src/{interface/daily-puzzles/{screens,controller},interface/gauntlet/share,parked}.test.ts' npm test` (the space-separated form finds no file: the setting takes one glob)
 - `npm run build && node tools/verify-daily-puzzles.mjs` (`DAILY_PUZZLES_PORT=4182` sets the port). New steps: 390x844 with the browser Back button, text at 150% (390x844 and a 375x667 Chronicle), and WebKit at 390x844, with overlap, hit-area, fit and focus checks. "Leave reachable with a thumb" is checked as a 44 px hit area in the screen; Leave stays at the top right of the strip.
+- CI runs `daily-puzzles` on each pull request in a `browser-default` shard (owner decision, 2026-12-01). `PLAYABLE_SOFTWARE_GL=1` makes the check's Chromium draw WebGL in software, as on the CI runner.
 - The frameless 1.25x pieces are the default board, so every screenshot shows them. No top-row piece touches the strip at 375, 390 or 1280.
