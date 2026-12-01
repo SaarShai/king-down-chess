@@ -263,8 +263,8 @@ function announce(message: string) {
   if (live.element.textContent === message) { live.clear(); liveTimer = setTimeout(() => live.announce(message), 60); } else live.announce(message);
 }
 /**
- * A message over the board. `puzzle` (Learn and Daily): no cue of its own (the run plays the refusal cue of a wrong
- * move), and the message closes also with reduced motion, so it never stays over the next puzzle.
+ * A message over the board. `puzzle` (Learn and Daily): no cue and no pulse of its own (the run plays the refusal cue
+ * of a wrong move). With reduced motion each message closes after REDUCED_MESSAGE_MS.
  */
 function showGameMessage(message: string, { puzzle = false } = {}) {
   screen.querySelector('.play-toast')?.remove();
