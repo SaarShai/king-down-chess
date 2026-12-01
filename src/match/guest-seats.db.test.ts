@@ -147,6 +147,39 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(await rows('select count from public.guest_budget')).toEqual([{ count: 1 }]);
  });
 
+ it('limits the new guest seats of one host to 20 in one hour, in the join transaction; known seats and other hosts still join', async () => {
+  const host = await account('busy'), known = seatKey();
+  await join(await account('first'), known);
+  for (let i = 0; i < 20; i++) {
+   const { gameId } = await join(host);
+   await admin.query("update public.games set status='aborted',end_reason='abort' where id=$1", [gameId]);
+  }
+  const seats = async () => (await rows('select count(*)::int as n from public.guest_seats'))[0].n;
+  const made = async () => (await rows('select count(*)::int as n from public.guest_seats where made_by=$1', [host]))[0].n;
+  const before = { seats: await seats(), budget: await rows('select count from public.guest_budget'), made: await made() };
+  expect(before.made).toBe(20);
+  const open = await link(host);
+  await expect(games.guestJoin(sha(seatKey()), open.token)).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+  // The refused join keeps no seat and spends no global budget, and the link stays open.
+  expect({ seats: await seats(), budget: await rows('select count from public.guest_budget'), made: await made() }).toEqual(before);
+  expect(await rows('select state from public.game_invites where game_id=$1', [open.gameId])).toEqual([{ state: 'open' }]);
+  // A known seat makes no new seat: it still joins the host's link. Another host still takes a new seat.
+  await games.guestJoin(sha(known), open.token);
+  await join(await account('quiet'));
+  expect(await made()).toBe(20);
+  // A new hour: the host takes new seats again.
+  await admin.query("update public.guest_seats set created_at=created_at-interval '1 hour' where made_by=$1", [host]);
+  await join(host);
+  // Two joins at the same time take the last place of the hour once.
+  await admin.query(`insert into public.guest_seats(token_hash,name,made_by) select md5(random()::text)||md5(random()::text),'fake-seat-'||g,$1
+   from generate_series(1,18) g`, [host]);
+  const [a, b] = [await link(host), await link(host)];
+  const raced = await Promise.allSettled([games.guestJoin(sha(seatKey()), a.token), games.guestJoin(sha(seatKey()), b.token)]);
+  expect(raced.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+  expect(raced.find(r => r.status === 'rejected')).toMatchObject({ reason: { code: 'RATE_LIMITED', status: 429 } });
+  expect((await rows("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host]))[0].n).toBe(20);
+ });
+
  it('refuses a seat key that is claimed or expired', async () => {
   const { key, token, seat } = await join();
   await admin.query("update public.guest_seats set expires_at=now()-interval '1 second' where id=$1", [seat.id]);

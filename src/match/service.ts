@@ -63,6 +63,8 @@ export type Actor = string | GuestActor;
 /** The seat key that the browser makes: 32 random bytes, base64url. */
 export const SEAT_KEY = /^[A-Za-z0-9_-]{43}$/;
 export const GUEST_GAMES = 3, GUEST_SEAT_DAYS = 30;
+/** New guest seats that one host's links make in one hour (spec, Rules): one account cannot spend the global budget. */
+export const GUEST_HOST_SEATS = 20;
 const SEAT_INVALID = 'This guest seat is not valid. Open the invitation again, or sign in.';
 const ACCOUNT_NEEDED = 'Sign in to play again with this player.';
 const actorOf = (actor: Actor): Actor => typeof actor === 'string' ? id(actor) : { guest: id(actor.guest) };
@@ -702,8 +704,10 @@ export class GameService {
    if (!await this.store.takesGuests(client, host!)) this.unavailable();
    if (seat && await this.store.guestActiveCount(client, seat.id) >= GUEST_GAMES) fail('GUEST_GAME_LIMIT', 409, `A guest plays at most ${GUEST_GAMES} games at a time. Finish a game, or sign in.`);
    if (!seat) {
+    // The host's own limit first, so a refused host spends no slot of the global budget.
+    if (await this.store.guestHostSeats(client, host!) >= GUEST_HOST_SEATS) fail('RATE_LIMITED', 429, 'This player has too many new guests this hour. Try again later, or sign in.');
     if (!await this.store.guestBudget(client)) fail('RATE_LIMITED', 429, 'Too many new guests. Try again later, or sign in.');
-    seat = (await client.query('insert into public.guest_seats(token_hash,name) values($1,$2) returning id,name', [seatHash, guestName()])).rows[0];
+    seat = (await client.query('insert into public.guest_seats(token_hash,name,made_by) values($1,$2,$3) returning id,name', [seatHash, guestName(), host])).rows[0];
     made = true;
    }
    const next = step(game);

@@ -150,6 +150,10 @@ export class PostgresMatchStore {
   return (await client.query(`select count(*)::int as n from public.game_players p join public.games g on g.id=p.game_id
    where p.guest_id=$1 and g.status in ('waiting','setup','playing')`, [guest])).rows[0].n;
  }
+ /** New guest seats that the links of `host` made in the last hour. The join holds the host's account lock, so the count is exact. */
+ async guestHostSeats(client: Client, host: string): Promise<number> {
+  return (await client.query("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host])).rows[0].n;
+ }
  /** Takes one slot of the hourly budget of new guest seats (at most 500 in one hour). False when the budget is spent. */
  async guestBudget(client: Client): Promise<boolean> {
   return !!(await client.query(`insert into public.guest_budget(singleton,hour,count) values(true,date_trunc('hour',statement_timestamp()),1)

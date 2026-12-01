@@ -24,7 +24,10 @@ create table if not exists public.guest_seats (
 );
 -- The games of the first claim: a repeat claim by the same account gets the same reply after the invitations go.
 alter table public.guest_seats add column if not exists claimed_games uuid[] not null default '{}';
+-- The host whose link made the seat: one host's links make at most 20 new seats in one hour (service.ts GUEST_HOST_SEATS).
+alter table public.guest_seats add column if not exists made_by uuid references auth.users (id) on delete set null;
 create index if not exists guest_seats_expiry on public.guest_seats (expires_at);
+create index if not exists guest_seats_made_by on public.guest_seats (made_by, created_at) where made_by is not null;
 -- One row allows at most 500 new seats in one UTC hour across all instances.
 create table if not exists public.guest_budget (
  singleton boolean primary key check (singleton),
@@ -56,7 +59,7 @@ do $$ begin
   grant select on public.guest_access to kingdown_plugin_runtime;
   drop policy if exists kingdown_plugin_runtime on public.guest_access;
   create policy kingdown_plugin_runtime on public.guest_access for select to kingdown_plugin_runtime using (true);
-  grant select, insert (token_hash, name), update (last_used_at, expires_at, claimed_by, claimed_at, claimed_games), delete on public.guest_seats to kingdown_plugin_runtime;
+  grant select, insert (token_hash, name, made_by), update (last_used_at, expires_at, claimed_by, claimed_at, claimed_games), delete on public.guest_seats to kingdown_plugin_runtime;
   drop policy if exists kingdown_plugin_runtime on public.guest_seats;
   create policy kingdown_plugin_runtime on public.guest_seats for all to kingdown_plugin_runtime using (true) with check (true);
   drop policy if exists kingdown_plugin_runtime_old_seats on public.guest_seats;
