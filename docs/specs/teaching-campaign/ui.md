@@ -28,7 +28,7 @@ Accessibility: each control is a real button with a name. The map and the end sc
 
 ## The menu row
 
-The game menu of each local game has the row "Learn the pieces" (with the play icon, after the Guide and History rows). The row opens the map at `?learn=1`. An online game menu has no row. Home does not change. This is the owner's decision of 2026-12-01 (PR 497). It replaces the old switch (`?learnEntry=1` and the `kingdown.learnEntry` key), which is removed.
+The game menu of a normal local game (not online, not a Learn, Daily Puzzles or Gauntlet board) has the row "Learn the pieces" (with the play icon, after the Guide and History rows). The row opens the map at `?learn=1`. Other game menus have no row. Home does not change. This is the owner's decision of 2026-12-01 (PR 497). It replaces the old switch (`?learnEntry=1` and the `kingdown.learnEntry` key), which is removed.
 
 ## Proof
 

@@ -2443,8 +2443,9 @@ function openMenuDialog() {
       // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry. Leave is in the strip.
       showResign: !ended && !gauntletPrompt,
       onlineActions: actions,
-      // Learn the pieces: every local game menu has the row (owner, 2026-12-01); an online game menu has none.
-      onLearn: !onlineActive ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
+      // Learn the pieces: the menu of a normal local game has the row (owner, 2026-12-01). An online game, a Learn
+      // puzzle, a Daily Puzzle and a Gauntlet battle (gauntletActive) have none.
+      onLearn: !onlineActive && !gauntletActive ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
     }));
     showGameDialog(dialog);
   });

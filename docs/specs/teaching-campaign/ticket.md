@@ -44,7 +44,7 @@ The F1 proof ran before the rules fixes of PR 494 (C1, C2, C3, C5). The tests on
 
 The Learn screens and the menu entry use the exports of `campaign.ts` and `campaign-store.ts`. Their workers add their parts here.
 
-- The menu entry (owner decision, 2026-12-01, PR 497): the game menu of each local game has the row "Learn the pieces". It opens the map at `?learn=1`. An online game menu and Home have no Learn entry. `ui.md` holds the details.
+- The menu entry (owner decision, 2026-12-01, PR 497): the game menu of a normal local game (not online, not a Learn, Daily Puzzles or Gauntlet board) has the row "Learn the pieces". It opens the map at `?learn=1`. Other game menus and Home have no Learn entry. `ui.md` holds the details.
 
 ## Checks
 

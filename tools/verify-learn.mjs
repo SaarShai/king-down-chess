@@ -1,7 +1,8 @@
 // Learn the pieces (?learn=1) in the built game page: src/interface/learn/ and its seams in main.ts.
 // It starts its own `vite preview` of dist/ on a free loopback port and stops it at the end.
 //   1. The default page (/) at 375x667 and 1280x800: Home has no Learn node, chunk, storage key or "Learn the pieces"
-//      control. The game menu of a local game has the "Learn the pieces" row with the play icon (owner, 2026-12-01).
+//      control. The game menu of a normal local game has the "Learn the pieces" row with the play icon (owner,
+//      2026-12-01).
 //   2. 375x667: the map fits with no scroll; Start; the strip with no overlap on the opponent strip; a hint in two
 //      steps (the piece, then the target); puzzle 1 solved by real clicks; the solved card covers no square of rank 1
 //      or rank 8; Enter opens puzzle 2; a wrong move (the message, the start position again, one miss); a reload
@@ -12,10 +13,12 @@
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
 //   6. The menu row on the default page (no query value): "Learn the pieces" opens the map, and kingdown.save does
-//      not change. An online game menu has no row: src/interface/learn/controller.test.ts holds that seam.
+//      not change. An online game menu has no row: src/interface/learn/controller.test.ts holds that seam (with the
+//      Daily Puzzles and Gauntlet menus).
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
 //   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
-//      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign in the menu.
+//      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign and no
+//      "Learn the pieces" row in the menu of a Learn puzzle.
 //   9. A normal game message with reduced motion (the "cannot save" line: a Coordinates change in the game menu, with a
 //      storage that refuses kingdown.save once the game shows):
 //      it is still in view after 2 s and closes by itself before 8 s (4 s for each game message; owner, 2026-12-01).
@@ -174,11 +177,12 @@ const goalFit = page => page.evaluate(() => {
   const g = goal.getBoundingClientRect(), c = clip.getBoundingClientRect();
   return { text: goal.textContent, bottom: g.bottom, clip: c.bottom, lines: Math.round(g.height / parseFloat(getComputedStyle(goal).lineHeight)) };
 });
-/** The game menu of a puzzle has no Resign (a resign ended in a normal result card with no retry). */
+/** The game menu of a puzzle has no Resign (a resign ended in a normal result card with no retry) and no Learn row. */
 async function noResign(page, at) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.locator('.game-menu').waitFor();
   assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 0, `${at}: the puzzle menu has no Resign`);
+  assert.equal(await page.locator('.game-menu').getByRole('button', { name: 'Learn the pieces', exact: true }).count(), 0, `${at}: the puzzle menu has no "Learn the pieces" row`);
   await page.keyboard.press('Escape');
   await page.locator('.game-menu').waitFor({ state: 'detached' });
 }
@@ -448,7 +452,7 @@ try {
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
     await noResign(page, '1280x800 puzzle 1');
-    note('1280x800: the game menu of a Learn puzzle has no Resign');
+    note('1280x800: the game menu of a Learn puzzle has no Resign and no "Learn the pieces" row');
     await solve(page, 0);
     await page.waitForTimeout(1500);
     assert.deepEqual(await saveWrites(page), []);
