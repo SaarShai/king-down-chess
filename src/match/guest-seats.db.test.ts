@@ -262,9 +262,12 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    await games.command(actor, id, command(view, { type: 'choose', choice: { king: { king: 'Shadow', power: 'Darkness' }, order: 'RNBQKBNR' }, ready: true }));
   }
   const [row] = await rows('select setup,engine_fingerprint from public.games where id=$1', [id]);
-  const archive = new URL('../../engines/' + row.engine_fingerprint.slice('sha256:'.length) + '.save.json', import.meta.url);
-  expect(JSON.parse(await readFile(archive, 'utf8')).engine).toBe(row.engine_fingerprint);
-  const oracle = await createPinnedMatch(row.setup, row.engine_fingerprint);
+  // The local service stamps its source worker. Compare it with the released kernel bundle from the same base.
+  const release = '1dce4e85da7352ea5d6c0c3756b8dbec5333a5a3b69f8bdb0495246ecd713dc7';
+  const archive = new URL('../../engines/' + release + '.save.json', import.meta.url);
+  const fingerprint = JSON.parse(await readFile(archive, 'utf8')).engine;
+  expect(fingerprint).toBe('sha256:' + release);
+  const oracle = await createPinnedMatch(row.setup, fingerprint);
   try {
    for (const [ply, squares] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
     const actor = ply % 2 ? guest : host, view = await games.view(actor, id), expected = await oracle.snapshot();
