@@ -1,0 +1,244 @@
+/**
+ * Learn the pieces: the 20 teaching puzzles on the game page. main.ts loads this module only for a `?learn=`
+ * link, so the default page has no Learn code, node or storage key.
+ *
+ * The controller owns the progress (`kingdown.learn.v1`, src/puzzles/campaign-store.ts) and its screens. The
+ * game page owns the board: `host.play` opens a puzzle on it, and `turnDone` judges each turn that the player
+ * ends. The Bot never thinks here: a two-turn puzzle plays the Bot's written reply. Learn never writes
+ * `kingdown.save`.
+ */
+import type { Game } from '../../game';
+import { findKing, sqName } from '../../rules/engine';
+import { CAMPAIGN, hintFor, type PuzzleHint, type StagedTurn } from '../../puzzles/campaign';
+import {
+  isComplete, loadLearn, openState, recordHint, recordMiss, recordSolve, saveLearn, type LearnState,
+} from '../../puzzles/campaign-store';
+import { judgeTurn, puzzleGame } from '../../puzzles/play';
+import { bossPortrait, ownerWords } from '../gauntlet/view-types';
+import { pulse, sound } from '../play/fx';
+import type { TacticPuzzle } from '../../puzzles';
+import * as dom from './screens';
+import { TOTAL, cheerView, isOpen, type CheerView, type LearnView, type StripActions } from './screens';
+
+/** The hint that the board shows: square names, and the card or the King's power to press first. */
+export interface BoardHint { squares: string[]; card?: string; power?: boolean }
+
+/** The game page side (main.ts). */
+export interface LearnHost {
+  /** Open a puzzle on the game screen. The narrator shows `prompt` while the player chooses. */
+  play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
+  /** A short message over the board. */
+  notice(line: string): void;
+  /** The puzzle is solved: the board takes no more input, plays its win moment, and the narrator shows `line`. */
+  solved(line: string): void;
+  /** Go to Home. The game page then calls `leave`. */
+  home(): void;
+  announce(line: string): void;
+  /** The open turn on the board: the steps that the player staged and did not end yet. */
+  draft(): StagedTurn | undefined;
+  /** Show the hint on the board (null: no hint). */
+  hint(hint: BoardHint | null): void;
+  /** True when the player asks for reduced motion. */
+  reduced?(): boolean;
+}
+
+/** The calls of the game page into the run. */
+export interface LearnRun {
+  /** The player ended a turn on `game`. True: the run takes the turn, and the Bot does not reply. */
+  turnDone(game: Game): boolean;
+  /** The player staged or removed a step: the hint goes. */
+  moved(): void;
+  ended(): void;
+  leave(): void;
+}
+
+/** The screens. The page uses ./screens; the unit tests give their own. */
+export interface LearnScreens {
+  map(s: LearnState, actions: { onPlay(index: number): void; onBack(): void }): LearnView<LearnState>;
+  strip(index: number, actions: StripActions): LearnView<number>;
+  cheer(view: CheerView, actions: { onNext(): void; onMap(): void }): LearnView;
+  complete(s: LearnState, actions: { onAgain(): void; onDaily(): void; onHome(): void }): LearnView<LearnState>;
+  frame(on: boolean): void;
+}
+
+/** The page around the run: storage, the address and the clock. The unit tests give their own. */
+export interface LearnEnv {
+  load(): LearnState | null;
+  save(s: LearnState): void;
+  /** Remove `key` from the address, with no new history entry. */
+  dropParam(key: string): void;
+  /** Open another page of the game. */
+  go(url: string): void;
+  now(): Date;
+}
+
+export const WRONG_MOVE = 'Not the winning move — try again';
+export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
+export const BOT_REPLIES = 'The Bot replies. Your turn.';
+export const LINK_KEY = 'learn';
+/** The pause after a solve, so the board shows the win first. */
+export const SOLVED_PAUSE_MS = 900;
+const REDUCED_PAUSE_MS = 250;
+
+/**
+ * The link value: 0 opens the map (`?learn=1`), 1 to 19 opens that puzzle (`?learn=2` to `?learn=20`).
+ * Null: no Learn link.
+ */
+export function learnLink(search: string): number | null {
+  const value = new URLSearchParams(search).get(LINK_KEY);
+  if (!value || !/^\d{1,2}$/.test(value)) return null;
+  const n = Number(value);
+  return n >= 1 && n <= TOTAL ? n - 1 : null;
+}
+
+/** The narrator line of a puzzle: its goal, in the owner's words. */
+export const goalLine = (p: TacticPuzzle): string => ownerWords(p.prompt);
+
+/** The hint at a level: 1 shows the piece to move (and the card or power to press), 2 also shows the target. */
+export function boardHint(hint: PuzzleHint, level: 1 | 2, game: Game): BoardHint {
+  let squares = hint.squares;
+  // Firewall stages by a tap on the own King (src/interface/play/main.ts, a direct action).
+  if (!squares.length && hint.card === 'Firewall') {
+    const king = findKing(game.pos.board, game.pos.turn);
+    if (king >= 0) squares = [sqName(king)];
+  }
+  return { squares: level === 1 ? squares.slice(0, 1) : squares, ...(hint.card && { card: hint.card }), ...(hint.power && { power: true }) };
+}
+
+const domScreens: LearnScreens = { map: dom.renderMap, strip: dom.renderStrip, cheer: dom.renderCheer, complete: dom.renderComplete, frame: dom.frame };
+
+const defaultEnv = (): LearnEnv => ({
+  load: () => loadLearn(),
+  save: s => { saveLearn(s); },
+  dropParam: key => {
+    const url = new URL(location.href);
+    url.searchParams.delete(key);
+    history.replaceState(history.state, '', url);
+  },
+  go: url => location.assign(url),
+  now: () => new Date(),
+});
+
+export function mountLearn(host: LearnHost, search: string = location.search, screens: LearnScreens = domScreens, env: LearnEnv = defaultEnv()): LearnRun {
+  const asked = learnLink(search);
+  let state: LearnState = openState(env.load());
+  let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
+  let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0;
+
+  const keep = (next: LearnState) => { state = next; env.save(next); };
+  const show = <M>(view: LearnView<M>) => { sheet?.dispose(); sheet = view as LearnView<unknown>; view.focus(); };
+  const closeSheet = () => { sheet?.dispose(); sheet = null; };
+  const clearHint = () => { if (hintLevel) host.hint(null); hintLevel = 0; };
+  const stripOn = (index: number) => {
+    screens.frame(true);
+    if (strip) strip.update(index);
+    else strip = screens.strip(index, { onHint: hint, onLeave: exit });
+  };
+  const stripOff = () => { strip?.dispose(); strip = null; };
+
+  /** The screens go and the link loses its Learn value. The progress stays saved. */
+  function cleanup() {
+    if (closed) return;
+    closed = true; playing = null; clearTimeout(pause);
+    closeSheet(); stripOff(); screens.frame(false);
+    env.dropParam(LINK_KEY);
+  }
+  function exit() { cleanup(); host.home(); }
+
+  function map() {
+    clearTimeout(pause); playing = null; clearHint(); stripOff();
+    show(screens.map(state, { onPlay: index => { void open(index); }, onBack: exit }));
+  }
+
+  function complete() {
+    clearTimeout(pause); playing = null; clearHint(); stripOff();
+    show(screens.complete(state, {
+      onAgain: () => { void open(0); },
+      onDaily: () => { cleanup(); env.go('?daily=1'); },
+      onHome: exit,
+    }));
+  }
+
+  /**
+   * Open puzzle `index` on a new board: its start position (also after a wrong move), or `game` after the Bot's
+   * reply. `line` goes to the live region when the board is ready: the goal, the wrong-move line or the reply.
+   * `direct`: open the puzzle also when it is locked: a `?learn=<n>` link (for proof pictures), and a retry or the
+   * reply of the puzzle in play. The progress stays.
+   */
+  async function open(index: number, { game, line, direct = false }: { game?: Game; line?: string; direct?: boolean } = {}) {
+    if (closed || !direct && !isOpen(state, index)) return;
+    clearTimeout(pause); closeSheet(); clearHint();
+    if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
+    const puzzle = CAMPAIGN[index].puzzle, board = game ?? puzzleGame(puzzle);
+    playing = { index, game: board };
+    stripOn(index);
+    await host.play({ game: board, prompt: goalLine(puzzle), boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } });
+    if (closed) return;
+    if (line === WRONG_MOVE) host.notice(line);
+    else host.announce(line ?? goalLine(puzzle));
+  }
+
+  function hint() {
+    if (closed || !playing) return;
+    const { index, game } = playing, found = hintFor(CAMPAIGN[index].puzzle, game, host.draft());
+    if (!found) { host.notice(HINT_UNDO); return; }
+    const level: 1 | 2 = hintLevel === 0 ? 1 : 2;
+    if (level > hintLevel) keep(recordHint(state, CAMPAIGN[index].puzzle.id));
+    hintLevel = level;
+    const shown = boardHint(found, level, game);
+    host.hint(shown);
+    host.announce(hintWords(shown, level));
+  }
+
+  function solved(index: number, game: Game) {
+    const id = CAMPAIGN[index].puzzle.id, wasComplete = isComplete(state);
+    keep(recordSolve(state, id, env.now()));
+    playing = null; clearHint();
+    host.solved(game.status === 'checkmate' ? 'Checkmate.' : 'Solved.');
+    const last = isComplete(state) && (!wasComplete || index === TOTAL - 1);
+    const view = cheerView(index, last);
+    host.announce(`${view.tag}. ${view.line}`);
+    clearTimeout(pause);
+    pause = setTimeout(() => {
+      if (closed) return;
+      show(screens.cheer(view, { onNext: () => { if (last) complete(); else void open(state.current); }, onMap: map }));
+    }, host.reduced?.() ? REDUCED_PAUSE_MS : SOLVED_PAUSE_MS);
+  }
+
+  if (asked !== null && asked > 0) void open(asked, { direct: true });
+  else map();
+
+  return {
+    turnDone(game) {
+      if (closed || !playing || playing.game !== game) return false;
+      const { index } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game);
+      clearHint();
+      if (verdict.kind === 'wrong') {
+        // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
+        sound('no'); pulse('refuse');
+        keep(recordMiss(state, CAMPAIGN[index].puzzle.id));
+        void open(index, { line: WRONG_MOVE, direct: true });
+        return true;
+      }
+      if (verdict.kind === 'reply') {
+        game.playLan(verdict.lans);
+        void open(index, { game, line: BOT_REPLIES, direct: true });
+        return true;
+      }
+      solved(index, game);
+      return true;
+    },
+    moved() { clearHint(); },
+    ended() {},
+    leave: cleanup,
+  };
+}
+
+/** The words that the live region reads for a hint. */
+export function hintWords(h: BoardHint, level: 1 | 2): string {
+  const control = h.card ? `Play the ${cardWords(h.card)} card. ` : h.power ? 'Use your King’s power. ' : '';
+  const [from, to] = h.squares;
+  if (!from) return `Hint: ${control.trim() || 'Look at the board.'}`;
+  return `Hint: ${control}${level === 2 && to ? `${from} to ${to}.` : `Start on ${from}.`}`;
+}
+const cardWords = (card: string): string => ownerWords(card === 'IceWall' ? 'Ice Wall' : card);
