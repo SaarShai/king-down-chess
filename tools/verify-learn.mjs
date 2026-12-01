@@ -146,20 +146,20 @@ const square = (page, name) => page.locator(`.play-square[aria-label^="${name} "
 const labelOf = (page, name) => square(page, name).getAttribute('aria-label');
 const box = (page, selector) => page.locator(selector).first().boundingBox();
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
-/** The hit area of each shown button of `selector` in px (an absolute ::before counts; its part above the screen does not). */
-const hitAreas = (page, selector) => page.$$eval(selector, nodes => nodes.filter(n => n.getBoundingClientRect().width > 0).map(n => {
-  const r = n.getBoundingClientRect(), before = getComputedStyle(n, '::before');
-  let w = r.width, h = r.height;
-  if (before.content !== 'none' && before.position === 'absolute') {
-    const [t, ri, bo, l] = ['top', 'right', 'bottom', 'left'].map(side => parseFloat(before[side]) || 0);
-    w = Math.max(w, r.width - l - ri); h = Math.max(h, r.height - t - bo) + Math.min(0, r.top + t);
-  }
-  return { name: n.getAttribute('aria-label') || n.textContent.trim(), w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
+/**
+ * The tap area of each shown, enabled button of `selector` in px, as a finger gets it: from the centre, the
+ * distance in each direction that elementFromPoint still finds the button (its ::before counts; a part off the
+ * screen or under another element does not).
+ */
+const tapAreas = (page, selector) => page.$$eval(selector, nodes => nodes.filter(n => n.getBoundingClientRect().width > 0 && !n.disabled).map(n => {
+  const r = n.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const reach = (dx, dy) => { let d = 0; while (d < 40 && n.contains(document.elementFromPoint(cx + dx * (d + 1), cy + dy * (d + 1)))) d++; return d; };
+  return { name: n.getAttribute('aria-label') || n.textContent.trim(), w: reach(-1, 0) + reach(1, 0) + 1, h: reach(0, -1) + reach(0, 1) + 1 };
 }));
 const hit44 = async (page, selector, at) => {
-  const areas = await hitAreas(page, selector);
+  const areas = await tapAreas(page, selector);
   assert.ok(areas.length > 0, `${at}: ${selector} shows`);
-  for (const a of areas) assert.ok(a.w >= 43.5 && a.h >= 43.5, `${at}: ${a.name} has a ${a.w}x${a.h} px hit area (44 px or more)`);
+  for (const a of areas) assert.ok(a.w >= 44 && a.h >= 44, `${at}: ${a.name} has a ${a.w}x${a.h} px tap area (44 px or more)`);
   return areas.length;
 };
 /** The goal in the narrator: its bottom, the bottom of the narrator box that clips it, and its number of lines. */
@@ -319,14 +319,14 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Start', 'the focus is on Start');
     note('375x667: the map shows 3 acts and 20 seals (1 open, 19 locked) with no scroll; the focus is on Start');
     await hit44(page, '.kd-learn-map .kd-learn-seal', '375x667 map');
-    note('375x667: each of the 20 map seals has a hit area of 44 px or more');
+    note('375x667: the open map seal has a tap area of 44 px or more (elementFromPoint); a locked seal takes no tap');
     await shot(page, '01-map-375.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
     await stripFits(page, '1/20');
     note('375x667: the strip shows LEARN, 1/20, HINT and LEAVE in 32 px, with no overlap on the opponent strip or the board');
     await hit44(page, '.kd-learn-hud .kd-button', '375x667 strip');
-    note('375x667: Hint and Leave in the strip have a hit area of 44 px or more in the screen');
+    note('375x667: Hint and Leave in the strip have a tap area of 44 px or more in the screen (elementFromPoint)');
     // The hint: first the piece, then also the target.
     await page.getByRole('button', { name: 'Show a hint' }).click();
     await page.locator('.play-square[data-hint="piece"]').waitFor();
@@ -363,7 +363,8 @@ try {
     assert.match(await page.locator('.kd-learn-map .kd-gauntlet-tag').innerText(), /1\/20/);
     assert.deepEqual(await page.$$eval('.kd-learn-map .kd-learn-seal', nodes => nodes.slice(0, 3).map(n => n.dataset.status)), ['won-clean', 'current', 'locked']);
     await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
-    note('375x667: a reload shows the map with the same progress (1/20, puzzle 2 next, Continue)');
+    await hit44(page, '.kd-learn-map .kd-learn-seal[data-status="current"]', '375x667 map after a solve');
+    note('375x667: a reload shows the map with the same progress (1/20, puzzle 2 next, Continue); the next seal has a 44 px tap area');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 1);
     await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
