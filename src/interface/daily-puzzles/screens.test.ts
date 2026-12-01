@@ -8,7 +8,7 @@ import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState 
 import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { WRONG_MOVE, isPuzzleLink, puzzlePrompt } from './controller';
 import { puzzleChronicleView, puzzleStartView, sealName, sealNodes } from './screens';
-import { drawDailyShareCard, dailyShareFilename } from './share';
+import { cardLink, drawDailyShareCard, dailyShareFilename } from './share';
 import type { CardContext } from '../play/result-share';
 
 const findModelNames = findNames as (text: string) => { word: string }[];
@@ -83,5 +83,9 @@ describe('the share card', () => {
     drawDailyShareCard(s, ctx);
     expect(calls.filter(c => c === 'fillText').length).toBeGreaterThan(10);
     expect(dailyShareFilename(s)).toBe('king-down-daily-1.png');
+  });
+  it('prints the link in its true case, so a typed link opens the puzzles', () => {
+    expect(cardLink()).toBe('kingdown.dev/?daily=1');
+    expect(isPuzzleLink(`?${cardLink().split('?')[1]}`)).toBe(true);
   });
 });

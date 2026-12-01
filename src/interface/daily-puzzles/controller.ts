@@ -13,8 +13,11 @@ import {
 } from '../../puzzles/daily';
 import { judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
+import { copyText } from '../../clipboard';
+import { downloadBlob } from '../gauntlet/share';
 import { bossPortrait, ownerWords } from '../gauntlet/view-types';
-import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleStart, sealName } from './screens';
+import { pulse, sound } from '../play/fx';
+import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleStart, sealName, type ShareReport } from './screens';
 import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
 
@@ -24,7 +27,7 @@ export interface PuzzleHost {
   play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
   /** A short message over the board. */
   notice(line: string): void;
-  /** The puzzle is solved: the board takes no more input, and the narrator shows `line`. */
+  /** The puzzle is solved: the board takes no more input, plays its win moment and cue, and the narrator shows `line`. */
   solved(line: string): void;
   /** Go to Home. The game page then calls `leave` when a puzzle was open. */
   home(): void;
@@ -43,8 +46,11 @@ export interface PuzzleRun {
 export const WRONG_MOVE = 'Not the winning move — try again';
 /** The links that open the Daily Puzzles. */
 const LINK_KEYS = ['daily', 'puzzles'];
-/** The pause after a solve, so the board shows the winning move first. */
-const SOLVED_PAUSE_MS = 1200;
+/**
+ * The pause after a solve: the board shows the winning move, the seal stamps gold, and the win cue plays.
+ * Then the next puzzle opens, and its notice gives the cheer of the solved puzzle.
+ */
+export const SOLVED_PAUSE_MS = 900;
 
 /** A `?daily=1` or `?puzzles=1` link. */
 export const isPuzzleLink = (search: string): boolean => {
@@ -99,18 +105,22 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     await host.play({ game: board, prompt: puzzlePrompt(puzzle), boss: { title: 'Bot', tier: sealName(index), portrait: bossPortrait(index * 2) } });
   }
 
-  function chronicle() {
+  /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */
+  function chronicle(cheer?: string) {
     if (!isComplete(state)) return;
     on();
+    // A board message (the cheer of puzzle 2) does not stay under the sheet: with reduced motion it has no timer.
+    document.querySelectorAll('.play-toast').forEach(node => node.remove());
     const card = renderDailyShareCard(state);
     show(renderPuzzleChronicle(state, {
       onShare: async () => {
-        const done = await shareDailyResult(state, card, defaultShareEnv());
+        const legs = { copied: false, saved: false };
+        const done = await shareDailyResult(state, card, defaultShareEnv(legs));
         if (done === 'failed') throw new Error('share failed');
-        return done === 'cancelled' ? undefined : done;
+        return done === 'cancelled' ? undefined : { done, ...legs } satisfies ShareReport;
       },
       onHome: exit,
-    }) as GauntletView<never>);
+    }, cheer) as GauntletView<never>);
   }
 
   if (isComplete(state)) chronicle(); else startFolio();
@@ -120,6 +130,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       if (closed || !playing || playing.game !== game) return false;
       const { puzzle } = playing, verdict = judgeTurn(puzzle, game);
       if (verdict.kind === 'wrong') {
+        // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
+        sound('no'); pulse('refuse');
         keep(recordMiss(state));
         void open().then(() => { if (!closed) host.notice(WRONG_MOVE); });
         return true;
@@ -130,12 +142,24 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         return true;
       }
       const index = state.puzzleIndex;
-      keep(recordSolve(state, now()));
+      state = recordSolve(state, now());
+      saveDailyPuzzles(state);
+      // The strip stamps the solved seal and keeps its title until the next puzzle opens.
+      hud?.update(solvedView(state, index));
       playing = null;
+      // host.solved plays the board's win moment and its cue (main.ts puzzleWin), so the controller plays none.
       host.solved(game.status === 'checkmate' ? 'Checkmate.' : 'Solved.');
-      host.notice(`${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}. ${puzzle.explanation}`);
+      const cheer = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}. ${puzzle.explanation}`;
+      const last = isComplete(state);
+      // The last cheer goes on the Chronicle, so no toast stays under the sheet. The other cheers show on the next
+      // board, so the new board does not remove them.
+      if (last) host.announce(cheer);
       clearTimeout(pause);
-      pause = setTimeout(() => { if (closed) return; if (isComplete(state)) chronicle(); else void open(); }, SOLVED_PAUSE_MS);
+      pause = setTimeout(() => {
+        if (closed) return;
+        if (last) { chronicle(cheer); return; }
+        void open().then(() => { if (!closed) host.notice(cheer); });
+      }, SOLVED_PAUSE_MS);
       return true;
     },
     moved() {},
@@ -144,11 +168,19 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   };
 }
 
-/** The share sheet where the browser has one (share.ts adds the clipboard and the PNG download). */
-function defaultShareEnv() {
+/** The strip during the pause after a solve: the solved seal in its wax, and its title. */
+export const solvedView = (s: DailyPuzzleState, index: DailyPuzzleState['puzzleIndex']): DailyPuzzleState => isComplete(s) ? s : { ...s, puzzleIndex: index };
+
+/**
+ * The share sheet where the browser has one. Else share.ts saves the PNG and copies the text; `legs` records
+ * each leg that worked, so the Chronicle tells the player both.
+ */
+function defaultShareEnv(legs: { copied: boolean; saved: boolean }) {
   const nav = globalThis.navigator;
   return {
     share: typeof nav?.share === 'function' ? (data: ShareData) => nav.share(data) : undefined,
     canShare: typeof nav?.canShare === 'function' ? (data: ShareData) => nav.canShare(data) : undefined,
+    copy: async (text: string) => (legs.copied = await copyText(text)),
+    download: (blob: Blob, filename: string) => (legs.saved = downloadBlob(blob, filename)),
   };
 }
