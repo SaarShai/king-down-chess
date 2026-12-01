@@ -173,6 +173,55 @@ try {
   }
   /** The text of a control as written: innerText follows CSS text-transform. */
   const words = locator => locator.evaluate(node => (node.textContent ?? '').trim().replace(/\s+/g, ' '));
+  /** The keep line is one row, and the reader keeps its own words: each text of the detail lies in the reader, and the reader
+   * ends above the hand. `offer: true` puts a draw offer in the detail for the measure; the line then hides and the offer
+   * buttons end above the hand. The detail's own nodes come back after the measure. */
+  async function readerRoom(page, label, { offer = false } = {}) {
+    const got = await page.evaluate(offer => {
+      const reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail'), line = reader?.querySelector(':scope > .guest-keep');
+      const own = document.querySelector('.play-own');
+      if (!reader || !detail || !line || !own) return { missing: true };
+      const kept = offer ? [...detail.childNodes] : [];
+      if (offer) {
+        const status = document.createElement('section'); status.className = 'online-status';
+        status.innerHTML = '<p class="play-turn-state">Your turn.</p><section class="online-actions"><p>Your opponent offers a draw.</p><button class="kd-button" type="button">Accept draw</button><button class="kd-button" type="button">Keep playing</button></section>';
+        detail.replaceChildren(status);
+      }
+      const box = node => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+      const r = box(reader), hand = box(own).top;
+      const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
+        .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
+      const out = { reader: r, hand, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+        overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
+        buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
+      if (offer) detail.replaceChildren(...kept);
+      return out;
+    }, offer);
+    const at = `${label}: ${JSON.stringify(got)}`;
+    assert(!got.missing, `${at}: the reader, the detail, the keep line and the hand show`);
+    if (offer) {
+      assert.equal(got.line, 0, `${at}: the keep line hides while the reader shows an offer`);
+      assert(got.buttons <= got.hand, `${at}: the offer buttons end above the hand`);
+    } else {
+      assert(got.line > 0 && got.line <= 24, `${at}: the keep line is one row`);
+      assert(got.reader.bottom <= got.hand + 1, `${at}: the reader ends above the hand`);
+    }
+    assert(got.overflow <= 1, `${at}: the detail shows all its words`);
+    assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
+  }
+  /** readerRoom at the viewport size and at a compact size of the same kind (375x667 phone, 844x390 rail). */
+  async function readerRooms(page, viewport, label) {
+    await readerRoom(page, `${label} ${viewport.name}`);
+    await readerRoom(page, `${label} ${viewport.name} offer`, { offer: true });
+    const compact = viewport.width < viewport.height ? { width: 375, height: 667 } : { width: 844, height: 390 };
+    await page.setViewportSize(compact);
+    await page.locator(`.play-game[data-form="compact"]`).waitFor();
+    await page.waitForTimeout(200);
+    await readerRoom(page, `${label} ${viewport.name} compact`);
+    await readerRoom(page, `${label} ${viewport.name} compact offer`, { offer: true });
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.locator(`.play-game:not([data-form="compact"])`).waitFor();
+  }
   const storedSeat = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SEAT_STORE);
   const funnel = async () => Object.fromEntries((await pool.query("select event, sum(count)::int as n from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date group by event")).rows.map(row => [row.event, row.n]));
   /** The names of the visible controls of Home. */
@@ -271,6 +320,7 @@ try {
       reader.dataset.floating = 'true'; const shown = getComputedStyle(keepLine).display; delete reader.dataset.floating; return shown;
     });
     assert.equal(floating, 'none', 'The keep line hides in the floating panel');
+    await readerRooms(page, viewport, 'keep line, their move');
     await shot(page, `guest-keep-line-${viewport.name}`);
     // A poll draws the page again: focus stays on Keep this game.
     await keep.locator('[data-guest="keep-action"]').focus();
@@ -278,6 +328,7 @@ try {
     await accountMove(A, game.id);
     await page.locator('.play-game[data-state="ready"]').waitFor();
     assert(await keep.locator('[data-guest="keep-action"]').evaluate(node => node === document.activeElement), 'Focus stays on Keep this game after a poll');
+    await readerRoom(page, `keep line, your turn ${viewport.name}`);
     // Reload: the same game and the same seat.
     await page.reload();
     await page.locator('.play-game .play-board-host').waitFor();
@@ -337,6 +388,7 @@ try {
     await page.waitForURL(url => new URL(url).hash === `#online=${game.id}`);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), SEAT_STORE), null, 'The device drops the claimed key');
     assert.equal(await page.locator('.guest-keep[data-guest="keep"]').count(), 0, 'No keep line after the claim');
+    await readerRoom(page, `claim note ${viewport.name}`);
     await shot(page, `guest-claimed-${viewport.name}`);
     const players = (await pool.query('select user_id, guest_id from public.game_players where game_id=$1 order by seat', [game.id])).rows;
     assert.deepEqual(players.map(p => [p.user_id, p.guest_id]), [[actors[A], null], [actors[C], null]], 'The seat belongs to C');
