@@ -61,7 +61,7 @@ import { homeInvite, personGame, personTurn, personWords, timeUpLine } from '../
 import { timeWords } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { guestText, landingText, passingNote, signInText } from '../people/screens/copy';
-import { challengeOffered, claimLine, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
+import { challengeOffered, claimLine, guestRecovery, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
@@ -630,9 +630,13 @@ async function onlineRecovery(state: PeopleState) {
   const { recoveryPanel, signInAgain } = await import('../people/screens/recovery');
   if (!onlineActive || onlineState !== state) return;
   root.querySelector('.online-recovery')?.remove();
-  if (state.connection === 'auth' && (host.guestGame === shell.route.entry || host.seatLost) && !host.signedIn) {
+  const entry = shell.route.entry ?? '';
+  const guest = guestRecovery({ auth: state.connection === 'auth', signedIn: host.signedIn, guestGame: host.guestGame === entry, lost: host.seatLost(entry), holds: host.guestHolds(entry) });
+  // Another tab moved the seat to the account that this page now shares: open the game as that account.
+  if (guest === 'reopen') { void openOnline(entry); return; }
+  if (guest !== 'main') {
     // A guest seat that the server refused (lost key, claimed elsewhere) or a switch that went off: sign in, then claim.
-    const lost = host.seatLost, panel = el('section', 'online-recovery'); panel.dataset.state = lost ? 'seat-lost' : 'guest-auth';
+    const lost = guest === 'seat-lost', panel = el('section', 'online-recovery'); panel.dataset.state = lost ? 'seat-lost' : 'guest-auth';
     const title = el('h2', '', lost ? guestText.lostTitle : guestText.keepTitle); title.tabIndex = -1;
     const signIn: HTMLButtonElement = button(guestText.signInAction, { kind: 'main', onPress: () => keepGame(signIn) }); signIn.dataset.guest = 'sign-in';
     panel.append(title, el('p', '', lost ? guestText.lostLine : guestText.keepLine), signIn, button(text.home, { onPress: () => shell.go({ place: 'play' }) }));

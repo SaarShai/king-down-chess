@@ -74,7 +74,10 @@ export function onlineHost(options: HostOptions) {
   const app = options.app ?? inApp, tab = options.tab ?? sessionStorage;
   // The guest seat (docs/specs/guest-friend-links). It never sets `session`, `profile` or `views`, so Home stays as for a signed-out player.
   const seats = guestSeats({ storage }), guestStorage = visitStorage(storage);
-  let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0, claiming = false, seatLost = false;
+  let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0, claiming = false;
+  // The games of a key that the server refused on this page (the stored mark keeps them too, when storage works).
+  const lostGames = new Set<string>();
+  const loseSeat = async (key: string) => { const kept = seats.read(); if (kept?.key === key) for (const game of kept.games) lostGames.add(game); await seats.drop(key); };
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
   let profile: { handle: string | null; icon: Icon | null } | null = null, views: View[] = [], loading: Promise<void> | undefined;
@@ -148,7 +151,7 @@ export function onlineHost(options: HostOptions) {
       try { return await run(...args); } catch (error) {
         if (!(error instanceof OnlineError)) throw error;
         const refused = error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID';
-        if (refused && !claiming) { seatLost = true; await seats.drop(key); }
+        if (refused && !claiming) await loseSeat(key);
         if (refused || error.code === 'GUEST_OFF') throw new OnlineError('UNAUTHENTICATED', 401, error.message);
         throw error;
       }
@@ -167,7 +170,6 @@ export function onlineHost(options: HostOptions) {
         if (attempt === 0 && error instanceof OnlineError && (error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID')) { await seats.drop(seat.key); continue; }
         throw error;
       }
-      seatLost = false;
       await seats.addGame(view.game_id);
       let kingFailed = false;
       await bindSeatKing(guestStorage, seat.id, view, preferredKing(storage), () => { kingFailed = true; }, accountData(seat.id, guestStorage)).catch(() => { kingFailed = true; });
@@ -231,13 +233,12 @@ export function onlineHost(options: HostOptions) {
       try { games = (await api.guestClaim(seat.key)).games; }
       catch (error) {
         const code = error instanceof OnlineError ? error.code : 'UNAVAILABLE', message = error instanceof Error ? error.message : '';
-        if (code === 'SEAT_CLAIMED' || code === 'SEAT_INVALID') { if (running && controller === running) stopGame(); seatLost = true; await seats.drop(seat.key); }
+        if (code === 'SEAT_CLAIMED' || code === 'SEAT_INVALID') { if (running && controller === running) stopGame(); await loseSeat(seat.key); }
         return { ok: false, code, message };
       }
       if (running && controller === running) stopGame();
       await moveRecords(seat, account.userId, games);
       await seats.clear(seat.key);
-      seatLost = false;
       return { ok: true, games, ...(gameId && games.includes(gameId) ? { game: gameId } : {}) };
     } finally { claiming = false; }
   }
@@ -468,8 +469,10 @@ export function onlineHost(options: HostOptions) {
     get guestGame() { return guestPlay ? controller?.gameId : undefined; },
     /** This browser holds a guest seat key (website only). */
     get guestSeat() { return !app && !!seats.read(); },
-    /** The server refused this browser's key (claimed by an account or expired). */
-    get seatLost() { return !app && (seatLost || seats.lost()); },
+    /** The server refused this browser's key (claimed by an account or expired), and that seat held this game. */
+    seatLost(gameId: string) { return !app && (lostGames.has(gameId) || seats.lost(gameId)); },
+    /** This browser's live guest seat holds this game. */
+    guestHolds(gameId: string) { return !app && !!seats.read()?.games.includes(gameId); },
     /** A provider sign-in of a guest flow: the return claims the seat. */
     startGuestSignIn: async (way: Provider) => {
       try { tab.setItem(GUEST_CLAIM_MARK, '1'); } catch { /* The return then needs one more tap on Keep this game. */ }

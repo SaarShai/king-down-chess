@@ -49,12 +49,17 @@ it('a storage that throws keeps the key in memory for the visit and says that it
 it('a refused key is dropped with the lost mark; a claimed key is removed; another key is never touched', async () => {
   const storage = memoryStorage(), seats = guestSeats({ storage, locks: undefined });
   const first = (await seats.ensure()).seat;
+  await seats.addGame('game-a');
   await seats.drop('x'.repeat(43)); expect(seats.read()?.key).toBe(first.key);
-  await seats.drop(first.key); expect(seats.read()).toBeNull(); expect(seats.lost()).toBe(true);
+  // The lost mark keeps the seat's games: only their pages show the lost state.
+  await seats.drop(first.key); expect(seats.read()).toBeNull(); expect(seats.lost('game-a')).toBe(true); expect(seats.lost('game-b')).toBe(false);
+  expect(JSON.parse(storage.getItem(SEAT_STORE)!)).toEqual({ lost: true, games: ['game-a'] });
   const second = (await seats.ensure()).seat;
-  expect(second.key).not.toBe(first.key); expect(seats.lost()).toBe(false);
+  expect(second.key).not.toBe(first.key); expect(seats.lost('game-a')).toBe(false);
   await seats.clear(first.key); expect(seats.read()?.key).toBe(second.key);
-  await seats.clear(second.key); expect(storage.getItem(SEAT_STORE)).toBeNull(); expect(seats.lost()).toBe(false);
+  await seats.clear(second.key); expect(storage.getItem(SEAT_STORE)).toBeNull(); expect(seats.lost('game-a')).toBe(false);
+  // An old mark with no game list marks no game.
+  storage.setItem(SEAT_STORE, JSON.stringify({ lost: true })); expect(seats.lost('game-a')).toBe(false); expect(seats.read()).toBeNull();
 });
 
 it('an unreadable record is no seat', () => {

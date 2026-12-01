@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { challengeOffered, claimLine, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
+import { challengeOffered, claimLine, guestRecovery, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
 import { guestText } from './screens/copy';
 import { INVITE_NOTICES } from '../../match/invite-notices';
 import { memoryStorage } from './fake-server';
@@ -69,4 +69,18 @@ it('offers Challenge a friend only on the website, in a person game, with the jo
   expect(challengeOffered({ app: true, kind: 'friend', guest: false, join: true })).toBe(false);
   expect(challengeOffered({ app: false, kind: 'solo', guest: false, join: true })).toBe(false);
   expect(challengeOffered({ app: false, kind: undefined, guest: false, join: true })).toBe(false);
+});
+
+it('the sign-in state of a game page: the lost seat and the guest game only for their own game; a claimed seat reopens as the account', () => {
+  const base = { auth: true, signedIn: false, guestGame: false, lost: false, holds: false };
+  // Not a guest game and no lost mark for it: main's state (Sign in again), also after a lost seat on another game.
+  expect(guestRecovery(base)).toBe('main');
+  expect(guestRecovery({ ...base, auth: false, guestGame: true, lost: true })).toBe('main');
+  expect(guestRecovery({ ...base, lost: true })).toBe('seat-lost');
+  expect(guestRecovery({ ...base, guestGame: true, holds: true })).toBe('guest-auth');
+  // Signed in (another tab claimed the seat): the game opens again as an account game, one time.
+  expect(guestRecovery({ ...base, signedIn: true, guestGame: true })).toBe('reopen');
+  // Signed in with the key still holding the game (the switch went off): keep the game, no Sign in again loop.
+  expect(guestRecovery({ ...base, signedIn: true, guestGame: true, holds: true })).toBe('guest-auth');
+  expect(guestRecovery({ ...base, signedIn: true, lost: true })).toBe('main');
 });

@@ -45,6 +45,17 @@ export function claimLine(outcome: ClaimOutcome): string {
   }
 }
 
+/**
+ * The sign-in state of a game page that the server refused (`auth`). `lost`: the refused seat held this game. `holds`: this
+ * browser's live seat holds it. A signed-in page on a guest game whose seat moved (another tab claimed it) opens the game
+ * again as the account; any other page keeps main's state.
+ */
+export type GuestRecovery = 'seat-lost' | 'guest-auth' | 'reopen' | 'main';
+export function guestRecovery({ auth, signedIn, guestGame, lost, holds }: { auth: boolean; signedIn: boolean; guestGame: boolean; lost: boolean; holds: boolean }): GuestRecovery {
+  if (!auth) return 'main';
+  if (!signedIn) return lost ? 'seat-lost' : guestGame ? 'guest-auth' : 'main';
+  return !guestGame ? 'main' : holds ? 'guest-auth' : 'reopen';
+}
 /** "Challenge a friend" shows on the website, in a person game, when guests can join (or the viewer is a guest). Else main's "New game". */
 export function challengeOffered({ app, kind, guest, join }: { app: boolean; kind: View['kind'] | undefined; guest: boolean; join: boolean }): boolean {
   return !app && !!kind && kind !== 'solo' && (guest || join);

@@ -126,18 +126,36 @@ it('a key that the server refuses goes: the game page shows the sign-in state an
   t.refused.add(JSON.parse(t.storage.getItem(SEAT_STORE)!).key);
   await host.controller!.refresh();
   expect(host.controller!.state().connection).toBe('auth');
-  expect(host.seatLost).toBe(true); expect(host.guestSeat).toBe(false);
-  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toEqual({ lost: true });
+  expect(host.seatLost(t.created.game_id)).toBe(true); expect(host.guestSeat).toBe(false);
+  // Only the refused seat's games are lost: another game page keeps main's sign-in state.
+  expect(host.seatLost('another-game')).toBe(false);
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toEqual({ lost: true, games: [t.created.game_id] });
   host.stopGame();
   // A reload keeps the lost mark: the page shows the sign-in state of a lost seat.
   const reload = t.onlineHost(t.options), states: PeopleState[] = [];
-  expect(reload.seatLost).toBe(true);
+  expect(reload.seatLost(t.created.game_id)).toBe(true); expect(reload.seatLost('another-game')).toBe(false);
   await reload.open(t.created.game_id, state => states.push(state));
   expect(states.at(-1)).toMatchObject({ connection: 'auth' }); expect(reload.guestGame).toBeUndefined();
   // A new Play now makes a new key and clears the mark.
   const before = t.storage.getItem(SEAT_STORE);
   await reload.host.guest!.join({ token: t.link.token }).catch(() => {});
   expect(t.storage.getItem(SEAT_STORE)).not.toBe(before);
+});
+
+it('a second tab on the guest game: after the claim in the first tab, the seat no longer holds the game', async () => {
+  const t = await setup(), first = t.onlineHost(t.options), id = t.created.game_id;
+  await first.host.guest!.join({ token: t.link.token });
+  const second = t.onlineHost(t.options);
+  await second.open(id, () => {});
+  expect([second.guestGame, second.guestHolds(id)]).toEqual([id, true]);
+  await t.signIn(first);
+  expect((await first.claimSeat()).ok).toBe(true);
+  await t.signIn(second);
+  await second.controller!.refresh();
+  expect(second.controller!.state().connection).toBe('auth');
+  // The page then opens the game again as the account (guestRecovery 'reopen'), not Sign in again.
+  expect([second.signedIn, second.guestGame, second.guestHolds(id), second.seatLost(id)]).toEqual([true, id, false, false]);
+  second.stopGame();
 });
 
 it('a sign-in does not stop the guest game; the claim moves the seat, its records and the page to the account', async () => {

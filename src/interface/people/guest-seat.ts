@@ -16,8 +16,8 @@ const KEPT_GAMES = 20;
 const LOCK = 'kingdown.guest-seat';
 
 export interface GuestSeat { key: string; id: string; games: string[] }
-/** A seat, or the mark that the server refused this browser's key (claimed elsewhere or expired). */
-type SeatRecord = GuestSeat | { lost: true };
+/** A seat, or the mark that the server refused this browser's key (claimed elsewhere or expired), with that seat's games. */
+type SeatRecord = GuestSeat | { lost: true; games: string[] };
 
 /** 32 random bytes as base64url with no padding: 43 characters. */
 export function makeSeatKey(random: Pick<Crypto, 'getRandomValues'> = crypto): string {
@@ -31,7 +31,7 @@ function parse(raw: string | null): SeatRecord | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw);
-    if (value?.lost === true) return { lost: true };
+    if (value?.lost === true) return { lost: true, games: Array.isArray(value.games) ? value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) : [] };
     if (typeof value?.key === 'string' && SEAT_KEY_FORMAT.test(value.key) && typeof value.id === 'string' && /^guest-[0-9a-f-]{36}$/.test(value.id) && Array.isArray(value.games))
       return { key: value.key, id: value.id, games: value.games.filter((id: unknown): id is string => typeof id === 'string').slice(0, KEPT_GAMES) };
   } catch { /* A record that cannot parse is no seat. */ }
@@ -67,8 +67,8 @@ export function guestSeats({ storage, locks = browserLocks(), random = crypto, u
   return {
     /** The stored seat, or null. */
     read: seat,
-    /** True when the server refused this browser's key and no new key was made since. */
-    lost: () => { const value = record(); return !!value && 'lost' in value; },
+    /** True when the server refused this browser's key for this game and no new key was made since. */
+    lost: (gameId: string) => { const value = record(); return !!value && 'lost' in value && value.games.includes(gameId); },
     /** True while the seat lives only in memory (a refused storage). */
     get unsaved() { return memory !== undefined && !!memory && 'key' in memory; },
     /** The seat of this browser. One lock for all tabs: two tabs make one key. `saved` is false when only memory keeps it. */
@@ -85,7 +85,7 @@ export function guestSeats({ storage, locks = browserLocks(), random = crypto, u
       if (kept && !kept.games.includes(gameId)) write({ ...kept, games: [gameId, ...kept.games].slice(0, KEPT_GAMES) });
     }),
     /** The server refused this key: drop it and keep the lost mark. Only the same key goes. */
-    drop: (key: string) => locked(() => { if (seat()?.key === key) write({ lost: true }); }),
+    drop: (key: string) => locked(() => { const kept = seat(); if (kept?.key === key) write({ lost: true, games: kept.games }); }),
     /** The key moved to an account: remove the record. Only the same key goes. */
     clear: (key: string) => locked(() => { if (seat()?.key === key) write(null); }),
   };

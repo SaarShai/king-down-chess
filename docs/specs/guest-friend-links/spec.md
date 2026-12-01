@@ -128,12 +128,13 @@ switches off the page sends nothing. The device keeps its sent list in `kingdown
   present send-link flow (copy, or the system share sheet on a touch device). A guest gets the
   sign-in sheet first.
 - **Lost key**: when the server refuses the key (`SEAT_CLAIMED`, `SEAT_INVALID`), the browser drops it and the game
-  page says `This seat is on another device` and offers sign-in. A browser whose storage was cleared has no mark of
+  page of each game of that seat says `This seat is on another device` and offers sign-in. Other game pages keep main's
+  state. A signed-in tab whose guest game moved to that account (a claim in another tab) opens the game as the account. A browser whose storage was cleared has no mark of
   the seat, so its game page shows the present sign-in state of main (`Sign in again`).
 - **Claim trigger**: only a guest flow claims (Keep this game, Challenge a friend, the guest sign-in state, and the
   provider return that one of them started, marked in the tab as `kingdown.guest-claim`). Any other sign-in keeps the key.
 - **Browser storage**: `kingdown.guest-seat.v1` holds JSON `{ key, id, games }` (the key, the local ID, the guest's
-  game IDs) or `{ lost: true }`. `kingdown.guest-keep-closed` lists the games whose keep line is closed.
+  game IDs) or `{ lost: true, games }` (the games of the refused key). `kingdown.guest-keep-closed` lists the games whose keep line is closed.
 - **Local records**: the browser names the guest's receipt, seat king and draft records with a local ID
   (`guest-<uuid>`, stored with the key), not the server's seat ID, so a reload works offline.
 
