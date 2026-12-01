@@ -224,6 +224,8 @@ try {
     await readerRoom(page, `${label} ${viewport.name} compact offer`, { offer: true, offerHand: false });
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.locator(`.play-game:not([data-form="compact"])`).waitFor();
+    // The board draws again after the resize (WebKit takes a moment): the next shot shows it.
+    await page.waitForTimeout(1000);
   }
   const storedSeat = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SEAT_STORE);
   const funnel = async () => Object.fromEntries((await pool.query("select event, sum(count)::int as n from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date group by event")).rows.map(row => [row.event, row.n]));
