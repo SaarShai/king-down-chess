@@ -21,7 +21,8 @@
 //      "Learn the pieces" row in the menu of a Learn puzzle.
 //   9. A normal game message with reduced motion (the "cannot save" line: a Coordinates change in the game menu, with a
 //      storage that refuses kingdown.save once the game shows):
-//      it is still in view after 2 s and closes by itself before 8 s (4 s for each game message; owner, 2026-12-01).
+//      it is still in view after 3 s and closes by itself between 3.5 s and 6.5 s (4 s for each game message; owner,
+//      2026-12-01; a software-WebGL run measured 4.3 s).
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
 // Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
 // PLAYABLE_BROWSER=webkit runs it in WebKit; the default is Playwright's Chromium. The browser is silent (lib/silent.mjs).
@@ -546,10 +547,11 @@ try {
     const shown = Date.now();
     await page.keyboard.press('Escape');
     await page.locator('.game-menu').waitFor({ state: 'detached' });
-    await page.waitForTimeout(Math.max(0, 2000 - (Date.now() - shown)));
-    assert.equal(await toast.count(), 1, 'with reduced motion the game message is still in view after 2 s');
-    await toast.waitFor({ state: 'detached', timeout: 6_000 });
+    await page.waitForTimeout(Math.max(0, 3000 - (Date.now() - shown)));
+    assert.equal(await toast.count(), 1, 'with reduced motion the game message is still in view after 3 s');
+    await toast.waitFor({ state: 'detached', timeout: Math.max(1, 6500 - (Date.now() - shown)) });
     const gone = (Date.now() - shown) / 1000;
+    assert.ok(gone >= 3.5 && gone <= 6.5, `with reduced motion the game message closes between 3.5 s and 6.5 s, not after ${gone.toFixed(1)} s`);
     note(`375x667, reduced motion: the normal game message "This device cannot save the game." closes by itself after ${gone.toFixed(1)} s`);
     await context.close();
   }
