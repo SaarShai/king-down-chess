@@ -66,16 +66,36 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
   const leave = button('Leave', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
   leave.setAttribute('aria-label', 'Leave the daily puzzles');
+  let before: BattleStatus[] = [];
   const draw = (s: DailyPuzzleState) => {
     const at = s.puzzleIndex, done = isComplete(s);
+    const nodes = sealNodes(s), seals = sealList(nodes, 'kd-gauntlet-hud-seals');
+    // A seal that turns to wax now stamps once (CSS, no motion in reduced motion).
+    nodes.forEach((node, i) => { if (before.length && before[i] !== node.status && node.status.startsWith('won')) (seals.children[i] as HTMLElement).dataset.fresh = ''; });
+    before = nodes.map(node => node.status);
     const title = el('span', 'kd-gauntlet-hud-boss kd-daily-hud-title');
     title.append(el('b', 'kd-gauntlet-hud-tier', `Seal ${SEAL_NUMERALS[at]}`), el('span', 'kd-daily-hud-name', done ? 'Complete' : SEAL_TITLES[at]));
     bar.dataset.status = done ? 'won' : 'playing';
     bar.title = `Daily #${s.activeSetNumber}. Puzzle ${at + 1} of 3: ${SEAL_TITLES[at]}. ${heartsLabel(s.heartsLeft, SET_HEARTS)}.`;
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), sealList(sealNodes(s), 'kd-gauntlet-hud-seals'), heartRow(s.heartsLeft), title, leave);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, heartRow(s.heartsLeft), title, leave);
   };
   draw(initial);
   return { element: bar, update: draw, focus: () => leave.focus(), dispose: () => bar.remove() };
+}
+
+/**
+ * The keys of an open sheet: Escape does `onEscape`, and Tab stays on the sheet's actions. The listener is on the
+ * document, so the keys work also when the focus is on the page body (WebKit does not focus a clicked button).
+ * The return value removes the listener.
+ */
+export function sheetKeys(scrim: HTMLElement, controls: () => readonly HTMLElement[], onEscape: () => void): () => void {
+  const onKey = (event: KeyboardEvent) => {
+    if (!scrim.isConnected || event.defaultPrevented) return;
+    if (event.key === 'Escape') { event.preventDefault(); onEscape(); }
+    else trapTab(event, controls());
+  };
+  document.addEventListener('keydown', onKey);
+  return () => document.removeEventListener('keydown', onKey);
 }
 
 // ---------------------------------------------------------------- the Start folio
@@ -98,12 +118,14 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
 }
 
 export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin(): void; onBack(): void }): GauntletView<PuzzleStartModel> {
-  const scrim = el('div', 'kd-gauntlet-scrim kd-gauntlet-start-scrim');
+  const scrim = el('div', 'kd-gauntlet-scrim kd-gauntlet-start-scrim kd-daily-scrim');
   const root = el('section', 'kd-gauntlet-start kd-gauntlet-folio kd-daily-start');
   const titleId = viewId('kd-daily-start-title');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', titleId);
   scrim.append(root);
-  let first: HTMLButtonElement | null = null;
+  let first: HTMLButtonElement | null = null, controls: HTMLButtonElement[] = [];
   const draw = (next: PuzzleStartModel) => {
     const view = puzzleStartView(next);
     const head = el('header', 'kd-gauntlet-head');
@@ -128,16 +150,37 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
     const foot = el('footer', 'kd-gauntlet-actions');
     first = button(view.action, { kind: 'main', onPress: () => actions.onBegin() });
     first.classList.add('kd-gauntlet-primary');
-    foot.append(first, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() }));
+    controls = [first, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() })];
+    foot.append(...controls);
     root.replaceChildren(head, el('p', 'kd-gauntlet-lead', view.lead), trail, hearts, foot);
   };
+  // Escape goes back to Home, as Back to Home does; Tab stays on the two actions.
+  const stopKeys = sheetKeys(scrim, () => controls, actions.onBack);
   draw(model);
-  return { element: scrim, update: draw, focus: () => first?.focus(), dispose: () => scrim.remove() };
+  return { element: scrim, update: draw, focus: () => first?.focus(), dispose: () => { stopKeys(); scrim.remove(); } };
 }
 
 // ---------------------------------------------------------------- the Chronicle
 
-export interface PuzzleChronicleView { heading: string; tag: string; cleared: string; clean: string; streak: string | null; next: string; seals: { numeral: string; title: string; result: string; status: BattleStatus }[] }
+export interface PuzzleChronicleView {
+  heading: string; tag: string; cleared: string; clean: string; streak: string | null; next: string;
+  /** The three stat tiles: a short term and a short value, so a value fits on one line at 375 px. */
+  stats: { term: string; value: string; label: string }[];
+  seals: { numeral: string; title: string; result: string; status: BattleStatus }[];
+}
+
+/** What a share did: the share sheet, or the PNG download and the clipboard copy (each true when it worked). */
+export interface ShareReport { done: ShareOutcome; copied: boolean; saved: boolean }
+export const SHARE_FAILED = 'Share did not work. Try again.';
+/** The status line after a share. Short, so it stays on one line on a phone. */
+export function shareStatus(report: ShareReport | null): string {
+  if (!report) return '';
+  if (report.done === 'shared') return 'Shared.';
+  if (report.saved && report.copied) return 'Picture saved. Result copied.';
+  if (report.saved || report.done === 'downloaded') return 'Picture saved.';
+  if (report.copied || report.done === 'copied') return 'Result copied.';
+  return '';
+}
 
 export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
   const clean = s.results.filter(r => r === 'clean').length;
@@ -148,19 +191,28 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
     clean: `${clean} of 3 clean`,
     streak: s.streak > 0 ? `Daily streak: ${s.streak}` : null,
     next: 'Next 3-puzzle run opens tomorrow.',
+    stats: [
+      { term: 'Puzzles', value: `${s.results.length}/3`, label: `${s.results.length} of 3 puzzles solved` },
+      { term: 'Clean', value: `${clean}/3`, label: `${clean} of 3 clean` },
+      { term: 'Hearts', value: `${s.heartsLeft}/${SET_HEARTS}`, label: heartsLabel(s.heartsLeft, SET_HEARTS) },
+    ],
     seals: sealNodes(s).map((node, i) => ({ numeral: SEAL_NUMERALS[i], title: SEAL_TITLES[i], result: node.status === 'won-clean' ? 'Clean' : node.status === 'won-retry' ? 'Retry' : '', status: node.status })),
   };
 }
 
-export function renderPuzzleChronicle(s: DailyPuzzleState, actions: { onShare(): Promise<ShareOutcome | void>; onHome(): void }): GauntletView<DailyPuzzleState> {
-  const scrim = el('div', 'kd-gauntlet-scrim');
+/**
+ * The Chronicle. `cheer` is the line of the last puzzle when the run completes now: the Chronicle shows it, so no
+ * toast stays under the sheet. A Chronicle that opens again later has no cheer.
+ */
+export function renderPuzzleChronicle(s: DailyPuzzleState, actions: { onShare(): Promise<ShareReport | void>; onHome(): void }, cheer?: string): GauntletView<DailyPuzzleState> {
+  const scrim = el('div', 'kd-gauntlet-scrim kd-daily-scrim');
   const sheet = el('div', 'kd-gauntlet-chronicle kd-gauntlet-folio kd-daily-chronicle');
   const titleId = viewId('kd-daily-chronicle-title');
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-modal', 'true');
   sheet.setAttribute('aria-labelledby', titleId);
   scrim.append(sheet);
-  const status = el('p', 'kd-gauntlet-status');
+  const status = el('p', 'kd-gauntlet-status kd-daily-share-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   let controls: HTMLButtonElement[] = [], share: HTMLButtonElement | null = null;
@@ -169,13 +221,15 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: { onShare():
     const node = share;
     setButtonState(node, { busy: true });
     try {
-      const done = await actions.onShare();
-      setButtonState(node, { label: done ? SHARE_DONE[done] : 'Share Result' });
-      status.textContent = done === 'copied' ? 'The result is on your clipboard.' : done === 'downloaded' ? 'The picture is saved.' : done === 'shared' ? 'Shared.' : '';
+      const report = await actions.onShare() ?? null;
+      setButtonState(node, { label: report ? SHARE_DONE[report.done] : 'Share Result' });
+      status.textContent = shareStatus(report);
     } catch {
       setButtonState(node, { label: 'Share Result' });
-      status.textContent = 'Share did not work. Try again.';
+      status.textContent = SHARE_FAILED;
     }
+    // The focus comes back to the sheet after the share sheet or the download (WebKit leaves it on the body).
+    if (node.isConnected && !sheet.contains(document.activeElement)) node.focus({ preventScroll: true });
   };
   const draw = (state: DailyPuzzleState) => {
     const view = puzzleChronicleView(state);
@@ -197,10 +251,12 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: { onShare():
       seals.append(item);
     }
     const stats = el('dl', 'kd-gauntlet-stats');
-    const stat = (term: string, value: string) => { const box = el('div', 'kd-gauntlet-stat'); box.append(el('dt', '', term), el('dd', '', value)); stats.append(box); };
-    stat('Puzzles', view.cleared);
-    stat('Clean', view.clean);
-    stat('Hearts', `${state.heartsLeft}/${SET_HEARTS}`);
+    for (const { term, value, label } of view.stats) {
+      const box = el('div', 'kd-gauntlet-stat'), dd = el('dd', '', value);
+      dd.setAttribute('aria-label', label);
+      box.append(el('dt', '', term), dd);
+      stats.append(box);
+    }
     const extras = el('div', 'kd-gauntlet-extras');
     if (view.streak) extras.append(el('span', 'kd-gauntlet-streak', view.streak));
     const foot = el('footer', 'kd-gauntlet-actions');
@@ -209,12 +265,11 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: { onShare():
     controls = [share, button('Back to Home', { kind: 'quiet', onPress: () => actions.onHome() })];
     foot.append(...controls);
     status.textContent = '';
-    sheet.replaceChildren(el('p', 'kd-gauntlet-tag', view.tag), title, seals, stats, extras, el('p', 'kd-gauntlet-lead kd-daily-next', view.next), foot, status);
+    const parts: HTMLElement[] = [el('p', 'kd-gauntlet-tag', view.tag), title];
+    if (cheer) parts.push(el('p', 'kd-daily-cheer', cheer));
+    sheet.replaceChildren(...parts, seals, stats, extras, el('p', 'kd-gauntlet-lead kd-daily-next', view.next), foot, status);
   };
-  scrim.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (event.key === 'Escape') { event.preventDefault(); actions.onHome(); }
-    else trapTab(event, controls);
-  });
+  const stopKeys = sheetKeys(scrim, () => controls, actions.onHome);
   draw(s);
-  return { element: scrim, update: draw, focus: () => share?.focus(), dispose: () => scrim.remove() };
+  return { element: scrim, update: draw, focus: () => share?.focus(), dispose: () => { stopKeys(); scrim.remove(); } };
 }

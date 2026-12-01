@@ -13,6 +13,12 @@ export const dailyShareFilename = (s: DailyPuzzleState): string => `king-down-da
 
 type Fonts = { title: string; reading: string };
 
+/** The width of `text` drawn by `spaced` with the current font. */
+const spacedWidth = (ctx: CardContext, text: string, spacing: number): number =>
+  [...text].reduce((sum, ch) => sum + ctx.measureText(ch).width, 0) + spacing * Math.max(0, [...text].length - 1);
+/** The link under the card, in its true case: a typed `?DAILY=1` does not open the puzzles. */
+export const cardLink = (): string => DAILY_PUZZLES_SITE.replace(/^https:\/\//, '');
+
 /** One big seal: gold wax with a crown on Seal III, gold wax for a clean solve, crimson wax for a retry. */
 function seal(ctx: CardContext, result: 'clean' | 'retry' | undefined, i: number, cx: number, cy: number, r: number, rnd: () => number, fonts: Fonts): void {
   const T = CARD_TOKENS;
@@ -78,16 +84,21 @@ export function drawDailyShareCard(s: DailyPuzzleState, ctx: CardContext, opts: 
     const cx = x0 + i * gap, result = s.results[i];
     seal(ctx, result, i, cx, y0, r, rnd, fonts);
     ctx.save();
-    ctx.textBaseline = 'alphabetic'; ctx.font = `700 16px ${fonts.title}`; ctx.fillStyle = T.ink2;
-    spaced(ctx, SEAL_TITLES[i].toUpperCase(), cx, y0 + r + 34, 3, 'center');
-    ctx.font = `700 13px ${fonts.title}`; ctx.fillStyle = result === 'retry' ? T.waxDeep : T.ink3;
-    spaced(ctx, result === 'clean' ? 'CLEAN' : result === 'retry' ? 'RETRY' : '', cx, y0 + r + 56, 3, 'center');
+    // 20 px and 16 px: the words stay legible when a chat shows the card at a third of its size.
+    ctx.textBaseline = 'alphabetic'; ctx.font = `700 20px ${fonts.title}`; ctx.fillStyle = T.ink2;
+    spaced(ctx, SEAL_TITLES[i].toUpperCase(), cx, y0 + r + 38, 3, 'center');
+    ctx.font = `700 16px ${fonts.title}`; ctx.fillStyle = result === 'retry' ? T.waxDeep : T.ink3;
+    spaced(ctx, result === 'clean' ? 'CLEAN' : result === 'retry' ? 'RETRY' : '', cx, y0 + r + 64, 3, 'center');
     ctx.restore();
   }
 
-  // The streak seal.
+  // The streak seal and its words, centred as one group.
   if (s.streak > 0) {
-    const scx = mid - 70, ry = sy + 480;
+    const label = 'DAY STREAK', ry = sy + 486;
+    ctx.save(); ctx.font = `700 18px ${fonts.title}`;
+    const group = 48 + 14 + spacedWidth(ctx, label, 3);
+    ctx.restore();
+    const scx = mid - group / 2 + 24;
     ctx.save();
     ctx.shadowColor = `${T.shadow}.35)`; ctx.shadowBlur = 6; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 3;
     waxDisc(ctx, scx, ry, 24, rnd);
@@ -98,15 +109,15 @@ export function drawDailyShareCard(s: DailyPuzzleState, ctx: CardContext, opts: 
     ctx.save();
     ctx.fillStyle = T.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 22px ${fonts.title}`;
     ctx.fillText(String(s.streak), scx, ry + 1);
-    ctx.font = `700 15px ${fonts.title}`; ctx.fillStyle = T.ink3;
-    spaced(ctx, 'DAY STREAK', scx + 36, ry + 1, 3, 'left');
+    ctx.font = `700 18px ${fonts.title}`; ctx.fillStyle = T.ink2;
+    spaced(ctx, label, scx + 24 + 14, ry + 1, 3, 'left');
     ctx.restore();
   }
 
   ctx.save();
   const fy = sy + sh - m - 18;
-  ctx.textBaseline = 'alphabetic'; ctx.font = `700 22px ${fonts.title}`; ctx.fillStyle = T.wax;
-  spaced(ctx, DAILY_PUZZLES_SITE.replace(/^https:\/\//, '').toUpperCase(), mid, fy, 1, 'center');
+  ctx.textBaseline = 'alphabetic'; ctx.font = `700 26px ${fonts.reading}`; ctx.fillStyle = T.wax;
+  spaced(ctx, cardLink(), mid, fy, 0.5, 'center');
   ctx.restore();
   ctx.restore();
 }

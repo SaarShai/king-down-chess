@@ -1,13 +1,53 @@
 /* King Down · Daily Puzzles. The Gauntlet folio styles (gauntlet.css) with three seals in place of five.
    Gold wax is a clean solve, crimson wax a solve after a retry. */
 
-/* The strip: the seal title takes the free room; the hearts stay at their size. */
-.kd-daily-hud .kd-daily-hud-title { font: 600 12px/1 var(--font-title, Cinzel, Georgia, serif); }
-.kd-daily-hud-name { font: 400 13px/1 var(--font-reading, Alegreya, Georgia, serif); letter-spacing: 0; }
-@media (max-width: 400px) {
-  /* 375 px: the strip keeps "Seal I Warm-up" (the Gauntlet strip hides its boss title). */
-  .kd-daily-hud .kd-gauntlet-hud-tier { margin-right: 4px; }
+/* The strip: the seal title takes the free room; the hearts stay at their size.
+   The title is one 32 px row that wraps: a word that does not fit goes to a hidden second row. So the strip
+   shows "Seal I Warm-up", then "Seal I", then nothing as the room gets less (large text, 375 px). It never
+   shows a cut word. The opponent strip under it also names the seal. */
+.kd-gauntlet-hud.kd-daily-hud .kd-daily-hud-title {
+  display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 5px;
+  height: 32px; overflow: hidden; text-overflow: clip;
+  font: 600 12px/1 var(--font-title, Cinzel, Georgia, serif);
 }
+/* Each word box is 32 px high and centres its text. A line height in px is not used: a phone that enlarges
+   text (text-size-adjust) enlarges a px line height too, and the text then sits low in the strip. */
+.kd-gauntlet-hud.kd-daily-hud .kd-daily-hud-title > * { flex: none; display: inline-flex; align-items: center; height: 32px; margin: 0; line-height: 1; }
+.kd-daily-hud-name { font: 400 13px/1 var(--font-reading, Alegreya, Georgia, serif); letter-spacing: 0; }
+/* Leave: on a phone the strip touches the top edge, so the 44 px hit area grows down, not up off the screen. */
+.kd-gauntlet-hud.kd-daily-hud .kd-button.kd-gauntlet-leave::before { inset: -3px -4px -15px; }
+@media (min-aspect-ratio: 5/4) and (min-height: 640px) {
+  .kd-gauntlet-hud.kd-daily-hud .kd-button.kd-gauntlet-leave::before { inset: -9px -4px; }
+}
+/* A seal not yet reached: ink 2 on kraft (5.2:1), not ink 3 (3.9:1), for its 10 px numeral. */
+.kd-gauntlet-hud.kd-daily-hud .kd-gauntlet-seal[data-status='locked'] { color: var(--kd-ink-2, #5c4632); }
+/* A seal that turns to wax stamps once. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .kd-daily-hud .kd-gauntlet-seal[data-fresh] {
+    animation: kd-gauntlet-stamp var(--kd-dur-wax-stamp, 240ms) var(--kd-ease-wax-stamp, ease-out) both;
+  }
+}
+
+/* The sheets. The scrim starts at the top and the sheet centres with auto margins: a tall sheet (large text, a
+   short phone) then scrolls from its top edge and is never cut above the screen. In a run the sheet stays
+   below the strip. */
+.kd-gauntlet-scrim.kd-daily-scrim { place-items: start center; }
+.kd-daily-scrim > .kd-gauntlet-folio { margin-block: auto; }
+:root[data-gauntlet='on'] .kd-gauntlet-scrim.kd-daily-scrim { padding-top: calc(var(--safe-top, 0px) + var(--gauntlet-bar, 34px) + 8px); }
+@media (min-aspect-ratio: 5/4) and (min-height: 640px) {
+  :root[data-gauntlet='on'] .kd-gauntlet-scrim.kd-daily-scrim { padding-top: calc(var(--safe-top, 0px) + var(--gauntlet-bar, 34px) + 16px); }
+}
+/* A button label breaks between words only. On a phone the two actions stack, full width. */
+.kd-daily-scrim .kd-gauntlet-actions > .kd-button { overflow-wrap: normal; word-break: normal; hyphens: none; }
+@media (max-width: 560px) {
+  .kd-daily-scrim .kd-gauntlet-actions > .kd-button { flex: 1 1 100%; }
+  /* Large text on a phone: the main label keeps one line, so the Chronicle fits a 375 × 667 screen. */
+  :root .kd-daily-scrim .kd-gauntlet-actions > .kd-button[data-kind='main'] { letter-spacing: .06em; padding-inline: 10px; }
+}
+
+/* The pause after a solve: the narrator shows the cheer (the seal line and the explanation). The turn controls are
+   hidden then, so on a phone the narrator box grows to the cheer, also at 150% text (main.ts sets the flag). */
+.play-game[data-layout][data-puzzle-cheer='true']:not([data-form='wide']) .play-reader:not([data-floating='true']) { max-height: none; }
 
 /* The Start folio: three stops, each with its seal. */
 .kd-daily-start { width: min(560px, calc(100% - 24px)); }
@@ -25,6 +65,10 @@
 .kd-daily-big-seal-words b { font: 600 11px/1 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .1em; text-transform: uppercase; }
 .kd-daily-big-seal-words span { font-size: 13px; color: var(--kd-ink-3, #6e5a45); }
 .kd-daily-next { text-align: center; }
+/* The cheer of the last puzzle, when the run completes now. */
+.kd-daily-chronicle .kd-daily-cheer { margin: 0; text-align: center; font-size: 15px; line-height: 1.35; color: var(--kd-ink-2, #5c4632); }
+/* The share status keeps its line when empty, so the sheet does not move when it fills. */
+.kd-daily-chronicle .kd-gauntlet-status.kd-daily-share-status { display: block; min-height: 1.35em; line-height: 1.35; text-align: center; font-size: 14px; }
 
 @media (max-width: 380px), (max-height: 700px) and (max-aspect-ratio: 5/4) {
   .kd-daily-trail .kd-gauntlet-trail-title { display: block; font-size: 12px; }

@@ -1,0 +1,103 @@
+/* King Down · Learn the pieces. The Gauntlet folio styles (gauntlet.css) and its wax seals: no new look.
+   Gold wax is a solved puzzle, the ring is the next one, a dim seal is locked. */
+
+/* ---------------------------------------------------------------- the map */
+.kd-learn-map {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 20px 18px 18px;
+  display: grid;
+  gap: 14px;
+}
+.kd-learn-acts { display: grid; gap: 12px; }
+.kd-learn-act { display: grid; gap: 6px; }
+.kd-learn-act-name { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 400 15px/1.1 var(--font-reading, Alegreya, Georgia, serif); color: var(--kd-ink-2, #5c4632); }
+.kd-learn-act-name b { font: 600 11px/1 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .1em; text-transform: uppercase; color: var(--kd-ink, #33251a); }
+.kd-learn-seals { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.kd-learn-seals li { display: block; }
+.kd-learn-map .kd-learn-seal { width: 34px; height: 34px; padding: 0; font-size: 13px; cursor: pointer; }
+.kd-learn-map .kd-learn-seal:disabled { cursor: default; opacity: .55; }
+/* A 44 px hit area round each open seal (the seal keeps its look). The ::before box starts inside the 2 px border,
+   so the inset is 2 px more than the 5 px of room round the seal. A locked seal takes no tap, so it has no hit area.
+   Eight seals fill a phone row: the hit areas of two open seals (two solved ones) share the gap between them. */
+.kd-learn-map .kd-learn-seal::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+.kd-learn-map .kd-learn-seal:disabled::before { content: none; }
+.kd-learn-map .kd-learn-seal:focus-visible { outline: 2px solid var(--kd-focus, #1f5f8b); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- the strip */
+.kd-learn-hud-step { flex: none; font-variant-numeric: tabular-nums; }
+.kd-learn-hud .kd-learn-hud-act { font: 400 13px/1 var(--font-reading, Alegreya, Georgia, serif); letter-spacing: 0; }
+.kd-learn-hud .kd-button.kd-learn-hint { margin-left: auto; }
+/* Hint and Leave: on a phone the strip touches the top edge, so the 44 px hit area grows down, not up off the
+   screen (as in the Daily strip). */
+.kd-gauntlet-hud.kd-learn-hud .kd-button.kd-gauntlet-leave::before { inset: -3px -4px -15px; }
+@media (min-aspect-ratio: 5/4) and (min-height: 640px) {
+  .kd-gauntlet-hud.kd-learn-hud .kd-button.kd-gauntlet-leave::before { inset: -9px -4px; }
+}
+
+/* The hint: the card or the King's power to press first breathes gently. */
+:root[data-gauntlet='on'] [data-learn-hint='true'] { outline: 2px solid var(--kd-brass, #b8893a); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-gauntlet='on']:not([data-motion='reduce']) [data-learn-hint='true'] { animation: kd-learn-breathe 1.4s ease-in-out infinite; }
+}
+@keyframes kd-learn-breathe { 50% { outline-color: transparent; } }
+
+/* ---------------------------------------------------------------- the solved card
+   It docks at the bottom of the screen, over the turn controls, so no piece on the board is under it. */
+.kd-learn-cheer {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(var(--safe-bottom, 0px) + 8px);
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 16px));
+  padding: 14px 16px 14px;
+  display: grid;
+  gap: 8px;
+  text-align: center;
+}
+.kd-learn-cheer .kd-gauntlet-tag { justify-self: center; }
+/* A dark brass: 5.3:1 on the parchment (the brass of the seals is 3.6:1, too light for this text). */
+.kd-learn-cheer-line { margin: 0; font: 600 18px/1.2 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .03em; color: #7a5520; }
+.kd-learn-cheer .kd-gauntlet-actions { justify-content: center; }
+/* A phone: the main label keeps one line ("Next puzzle", "See the result") and takes the larger part of the row.
+   When it does not fit next to Map (large text), Map goes to a second row. */
+@media (max-width: 560px) {
+  .kd-learn-cheer .kd-gauntlet-actions > .kd-button { flex: 1 1 auto; }
+  .kd-learn-cheer .kd-gauntlet-actions > .kd-gauntlet-primary { flex-grow: 2; white-space: nowrap; letter-spacing: .06em; padding-inline: 10px; }
+}
+/* A wide screen: the card sits in the rail at the right of the board. */
+@media (min-aspect-ratio: 5/4) and (min-height: 640px) {
+  .kd-learn-cheer { left: auto; right: 16px; transform: none; width: min(400px, calc(100% - 32px)); }
+}
+
+/* ---------------------------------------------------------------- the end screen */
+.kd-learn-done { display: flex; justify-content: center; gap: 18px; margin: 4px 0; padding: 0; list-style: none; }
+.kd-learn-done-act { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.kd-learn-complete .kd-learn-done-act .kd-gauntlet-seal { width: 52px; height: 52px; font-size: 16px; }
+.kd-learn-done-words { display: grid; justify-items: center; gap: 2px; }
+.kd-learn-done-words b { font: 600 11px/1 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .1em; text-transform: uppercase; }
+.kd-learn-done-words span { font-size: 13px; color: var(--kd-ink-3, #6e5a45); }
+.kd-learn-hints { text-align: center; }
+
+@media (max-width: 380px), (max-height: 700px) and (max-aspect-ratio: 5/4) {
+  .kd-learn-map { padding: 14px 12px 12px; gap: 10px; }
+  .kd-learn-acts { gap: 8px; }
+  .kd-learn-map .kd-learn-seal { width: 32px; height: 32px; }
+  .kd-learn-map .kd-learn-seal::before { inset: -8px; }
+  .kd-learn-seals { gap: 6px; }
+  .kd-learn-done { gap: 10px; }
+  .kd-learn-complete .kd-learn-done-act .kd-gauntlet-seal { width: 44px; height: 44px; }
+  .kd-learn-cheer { padding: 10px 12px; gap: 6px; }
+  .kd-learn-cheer-line { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .kd-learn-cheer { animation: kd-learn-rise var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, cubic-bezier(0.22, 1, 0.36, 1)) both; }
+}
+@keyframes kd-learn-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+@media (forced-colors: active) {
+  .kd-learn-cheer { border: 1px solid CanvasText; }
+  :root[data-gauntlet='on'] [data-learn-hint='true'] { outline-color: Highlight; }
+}

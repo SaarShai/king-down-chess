@@ -20,6 +20,8 @@ it('uses the same settings in Account & settings and the game Menu; Board style 
   expect(menus).toContain("(name === 'board' && inGame)");
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
+  // Learn the pieces (owner, 2026-12-01): a row with the play icon, beside the Guide row with its book icon.
+  expect(menus).toContain("if (o.onLearn) exits.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }))");
   expect(menus).not.toContain('handView');
 });
 it('iOS need P1: the About links use the public origin', () => {

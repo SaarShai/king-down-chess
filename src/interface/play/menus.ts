@@ -91,6 +91,8 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
 export function gameMenu(s: Settings, o: {
   saveLine: string; onClose(): void; onHome(): void; onGuide(): void; onHistory?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
+  /** Learn the pieces: the row opens the Learn map (?learn=1). main.ts gives it in a local game, not in an online game. */
+  onLearn?(): void;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
   const title = el('h3', '', text.menu); title.id = 'game-menu-title'; title.tabIndex = -1;
@@ -98,6 +100,7 @@ export function gameMenu(s: Settings, o: {
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
   exits.append(button(text.homeLabel, { onPress: o.onHome }), button(text.guide, { icon: 'learn', onPress: o.onGuide }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
+  if (o.onLearn) exits.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }));
   body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);

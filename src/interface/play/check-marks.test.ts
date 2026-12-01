@@ -11,7 +11,7 @@ import { actorMarks, mergeMarks, previewMarks, resultMarks, stateMarks } from '.
 const filename = new URL(process.env.KINGDOWN_CHECK_MARKS_SOURCE ?? './main.ts', import.meta.url);
 const source = readFileSync(filename, 'utf8');
 const declarations = parseSync(filename.pathname, source).program.body
-  .filter(node => node.type === 'FunctionDeclaration' && ['drawMarks', 'animate', 'newCheck'].includes(node.id?.name ?? ''));
+  .filter(node => node.type === 'FunctionDeclaration' && ['drawMarks', 'drawPuzzleHint', 'animate', 'newCheck'].includes(node.id?.name ?? ''));
 // Run the play screen's real board marks and move playback with a recording board.
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
 const rules = new GameRules({ ...POWERS_BALANCED, kings: [null, null] });
@@ -26,6 +26,8 @@ function screen(pos: Position, { ended = false, rules: context = rules } = {}) {
     routeLine: () => '', stateDescriptions: () => [], player: 0, cpu: () => 1, detail: { querySelector: () => null }, cells: [], lastActions: [], checkPulse: null,
     checkShown: false, cancelCheckPulse: noop, endSeal: noop, beat: undefined, casting: undefined, castBeat: noop, refuse: noop,
     finalCheckCue: (p: Position) => checks.push(`cue ${p.turn}`), drawCheckIn: (p: Position) => checks.push(`draw ${p.turn}`),
+    // No Learn hint on these boards: drawPuzzleHint runs with no hint and adds no mark.
+    puzzleHint: null, resources: [], PLAIN: {},
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   return { scope, marks, checks };

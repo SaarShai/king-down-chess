@@ -9,7 +9,7 @@ The ticket, [specs/park-lean/spec.md](specs/park-lean/spec.md), holds the owner'
 | Feature | What the player no longer sees | Source that stays |
 | --- | --- | --- |
 | Workshop | The Workshop button on the title (`#title-workshop`), the Workshop row of the menu (`#workshop-btn`), the `?design=` link, and "Bring a design" in New game | `src/workshop/` (with `play-design.ts`, the design-in-a-game code from `new-game.ts`) |
-| Lessons | Learn on the title (`#title-learn`), the lesson shelf in the Guide, `#lesson-progress`, `#next-lesson` and Show me | `src/lessons.ts`, `src/lesson-shelf-ui.ts`, `src/lesson-store.ts`; the lesson engine in `src/screen/play.ts` (no entry point; the play tests use it) |
+| Lessons | Learn on the title (`#title-learn`), the lesson shelf in the Guide, `#lesson-progress`, `#next-lesson` and Show me. The new page has its own Learn entry: the game menu row "Learn the pieces" opens the Learn campaign at `?learn=1` (owner decision, 2026-12-01, PR 497; [specs/teaching-campaign/ui.md](specs/teaching-campaign/ui.md)). | `src/lessons.ts`, `src/lesson-shelf-ui.ts`, `src/lesson-store.ts`; the lesson engine in `src/screen/play.ts` (no entry point; the play tests use it). This old lesson source stays parked. |
 | Tricks and seals | The Tricks row and page, the seal dots, and the seals at the end of a turn | `src/tricks.ts` and its tests |
 | Today's army | `#home-today`, the Extra row, the Today option in New game, and "Copy today's result" | `todayDeal` in `src/ui/home.ts`, `shareResultText` in `src/screen/moments.ts` |
 | Lab armies | The example armies (`src/try-these.ts`), the Catapult lab, Ogre practice and the Custom army prompt under "More…" in New game | The Catapult piece stays in the engine |
