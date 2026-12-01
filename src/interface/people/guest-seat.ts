@@ -50,16 +50,23 @@ export interface SeatOptions {
 
 /** The seat record of one storage. Each read goes to the storage, so a change in another tab shows at once. */
 export function guestSeats({ storage, locks = browserLocks(), random = crypto, uuid = () => crypto.randomUUID() }: SeatOptions) {
-  // Set only after a refused write: then the memory copy is the truth for this visit.
+  // A failed write stays in memory until another tab changes the shared record.
   let memory: SeatRecord | null | undefined;
+  let lastShared: string | null = null;
   const locked = <T>(run: () => T | Promise<T>) => accountLock(LOCK, locks, run);
   function record(): SeatRecord | null {
-    if (memory !== undefined) return memory;
-    try { return parse(storage.getItem(SEAT_STORE)); } catch { return null; }
+    try {
+      const shared = storage.getItem(SEAT_STORE);
+      if (shared !== lastShared) memory = undefined;
+      lastShared = shared;
+      return memory === undefined ? parse(shared) : memory;
+    } catch { return memory ?? null; }
   }
   /** Write the record; false when the storage refuses it (the record then stays in memory). */
   function write(next: SeatRecord | null): boolean {
     try {
+      // A tab with a memory copy must still be able to check the shared record.
+      if (memory !== undefined && storage.getItem(SEAT_STORE) !== lastShared) throw new Error('The shared seat changed.');
       if (next) storage.setItem(SEAT_STORE, JSON.stringify(next)); else storage.removeItem(SEAT_STORE);
       if (JSON.stringify(parse(storage.getItem(SEAT_STORE))) !== JSON.stringify(next)) throw new Error('The seat record does not read back.');
       memory = undefined;
@@ -92,9 +99,11 @@ export function guestSeats({ storage, locks = browserLocks(), random = crypto, u
       if (!kept || kept.key !== key || kept.claim && kept.claim.account !== account) return;
       if (kept.claim) return kept.claim;
       const claim = { account, receipt };
-      const memoryOnly = memory !== undefined;
+      const shared = parse(lastShared);
+      const memoryOnly = memory !== undefined && !(shared && 'key' in shared && shared.key === key);
+      const previous = memory;
       if (!write({ ...kept, claim }) && !memoryOnly) {
-        memory = undefined;
+        memory = previous;
         throw new Error('The pending claim cannot save on this device.');
       }
       return claim;

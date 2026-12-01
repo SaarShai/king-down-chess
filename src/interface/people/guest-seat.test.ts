@@ -46,6 +46,24 @@ it('a storage that throws keeps the key in memory for the visit and says that it
   expect((await kept.ensure()).saved).toBe(false); expect(kept.read()).not.toBeNull();
 });
 
+it('a failed game list write keeps the local game but a shared key still needs a durable claim', async () => {
+  const storage = memoryStorage();
+  let full = false;
+  const seats = guestSeats({ storage: { ...storage, setItem(key, value) {
+    if (full) throw new Error('Storage full');
+    storage.setItem(key, value);
+  } } });
+  const { seat } = await seats.ensure();
+  full = true;
+  await seats.addGame('game-a', seat.key);
+  await expect(seats.beginClaim(seat.key, 'account', null)).rejects.toThrow();
+  expect(seats.read()).toEqual({ ...seat, games: ['game-a'] });
+  expect(JSON.parse(storage.getItem(SEAT_STORE)!)).toEqual(seat);
+  full = false;
+  await seats.beginClaim(seat.key, 'account', null);
+  expect(guestSeats({ storage }).read()?.claim).toEqual({ account: 'account', receipt: null });
+});
+
 it('clears a lost mark written by another tab during the same claim', async () => {
   const storage = memoryStorage(), first = guestSeats({ storage }), second = guestSeats({ storage });
   const { seat } = await first.ensure();

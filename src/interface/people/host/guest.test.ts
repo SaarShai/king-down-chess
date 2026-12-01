@@ -6,6 +6,7 @@ import { peopleServer } from '../server';
 import { onlineClient, SEAT_HEADER } from '../../../online/client';
 import { draftKey, onlineOptions, type HostOptions } from './index';
 import { guestSeats, SEAT_STORE } from '../guest-seat';
+import { guestRecovery } from '../guest';
 import { receiptKey, receiptOf } from '../receipt';
 
 type Call = { method: string; path: string; url: string; auth: string | null; seat: string | null };
@@ -68,15 +69,15 @@ async function setup(extra: Partial<HostOptions> = {}) {
   const listeners: ((session: unknown) => void)[] = [];
   const auth = async () => ({
     onSession: (listener: (session: unknown) => void) => { listeners.push(listener); return () => {}; },
-    readSession: async () => account ? { userId: 'bob', accessToken: 'bob' } : null,
+    readSession: async () => account ? { userId: account, accessToken: account } : null,
     providers: async () => ['google', 'email'],
   }) as never;
   const storage = memoryStorage(), tab = memoryStorage(), opened: [string, string | undefined][] = [];
   const options: HostOptions = { auth, storage, tab, fetch, app: false, rules: () => 'pieces', setRules() {}, changed() {}, open: (id, line) => opened.push([id, line]), home() {}, toast() {}, ...extra };
   const { onlineHost } = await import('./index');
-  const signIn = async (host: ReturnType<typeof onlineHost>) => {
-    account = 'bob';
-    for (const listener of listeners) listener({ user: { id: 'bob' }, access_token: 'bob' });
+  const signIn = async (host: ReturnType<typeof onlineHost>, userId = 'bob') => {
+    account = userId;
+    for (const listener of listeners) listener({ user: { id: userId }, access_token: userId });
     await host.signIn();
   };
   const alice = peopleController({ userId: 'alice', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'alice', fetch: server.fetch, wait: async () => {} })) });
@@ -337,11 +338,27 @@ it.each(['drain', 'hard stop'])('reopens after a lost join reply and claims with
   const again = t.onlineHost(t.options);
   if (!t.control.hardStop) expect(await again.host.guest!.enabled(invite)).toBe(true);
   await again.open(t.created.game_id, () => {});
-  expect(again.guestGame).toBe(t.created.game_id);
-  if (t.control.hardStop) expect(JSON.parse(t.storage.getItem(SEAT_STORE)!).games).toEqual([]);
-  else expect(again.controller!.state().view?.game_id).toBe(t.created.game_id);
+  if (t.control.hardStop) {
+    expect(again.guestGame).toBeUndefined();
+    expect(JSON.parse(t.storage.getItem(SEAT_STORE)!).games).toEqual([]);
+  } else {
+    expect(again.guestGame).toBe(t.created.game_id);
+    expect(again.controller!.state().view?.game_id).toBe(t.created.game_id);
+  }
   await t.signIn(again);
   expect(await again.claimSeat()).toMatchObject({ ok: true, games: [t.created.game_id] });
+});
+
+it('offers Keep on a locally verified guest board during a hard stop', async () => {
+  const t = await setup(), host = t.onlineHost(t.options), id = t.created.game_id;
+  await host.host.guest!.join({ token: t.link.token });
+  t.control.hardStop = true;
+  await host.open(id, () => {});
+  expect(host.controller!.state().connection).toBe('auth');
+  expect(host.guestGame).toBe(id);
+  expect(host.guestHolds(id)).toBe(true);
+  await t.signIn(host);
+  expect(await host.claimSeat()).toEqual({ ok: true, games: [id], game: id });
 });
 
 it('recovers an active Daily board after twenty newer games evict its local ID', async () => {
@@ -396,6 +413,104 @@ it.each(['lost reply', 'account storage full'])('a second tab keeps the original
   expect(t.storage.getItem(receiptKey(seat.id))).toBeNull();
   expect(t.storage.getItem(SEAT_STORE)).toBeNull();
   second.stopGame();
+});
+
+it('a stale tab with a failed game ID write preserves a later claim and its original receipt', async () => {
+  const t = await setup(), id = t.created.game_id, invite = { token: t.link.token };
+  let failed = false;
+  const first = t.onlineHost({ ...t.options, storage: { ...t.storage, setItem(key, value) {
+    if (!failed && key === SEAT_STORE && JSON.parse(value).games.includes(id)) {
+      failed = true;
+      throw new Error('Storage full');
+    }
+    t.storage.setItem(key, value);
+  } } });
+  await first.host.guest!.join(invite);
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!);
+  expect(failed).toBe(true);
+  expect(seat.games).toEqual([]);
+  await first.open(id, () => {});
+
+  const second = t.onlineHost({ ...t.options, tab: memoryStorage() });
+  await second.host.guest!.join(invite);
+  const receipt = JSON.stringify(receiptOf(id, 2, { type: 'resign' }, 'original-command'));
+  t.storage.setItem(receiptKey(seat.id), receipt);
+  await t.signIn(second);
+  t.control.loseClaim = true;
+  expect(await second.claimSeat()).toMatchObject({ ok: false, code: 'UNAVAILABLE' });
+  const pending = t.storage.getItem(SEAT_STORE)!;
+  expect(JSON.parse(pending)).toEqual({ ...seat, games: [id], claim: { account: 'bob', receipt } });
+  await first.controller!.refresh();
+  expect(first.controller!.state().connection).toBe('auth');
+  expect(t.storage.getItem(SEAT_STORE)).toBe(pending);
+
+  t.control.loseClaim = false;
+  const third = t.onlineHost({ ...t.options, tab: memoryStorage() });
+  await t.signIn(third);
+  expect(await third.claimSeat()).toMatchObject({ ok: true, games: [id] });
+  expect(t.storage.getItem(receiptKey('bob'))).toBe(receipt);
+  first.stopGame();
+});
+
+it.each([false, true])('an OWN_GAME retry releases the opponent binding and the eligible account keeps the receipt (claim copy only: %s)', async claimCopyOnly => {
+  const t = await setup(), host = t.onlineHost(t.options), id = t.created.game_id;
+  await host.host.guest!.join({ token: t.link.token });
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!);
+  const receipt = JSON.stringify(receiptOf(id, 2, { type: 'resign' }, 'original-command'));
+  t.storage.setItem(receiptKey(seat.id), receipt);
+  await t.signIn(host, 'alice');
+  t.control.claim = { status: 503, code: 'UNAVAILABLE' };
+  expect(await host.claimSeat()).toMatchObject({ ok: false, code: 'UNAVAILABLE' });
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ claim: { account: 'alice', receipt } });
+
+  if (claimCopyOnly) t.storage.removeItem(receiptKey(seat.id));
+  t.control.claim = { status: 409, code: 'OWN_GAME' };
+  expect(await host.claimSeat()).toMatchObject({ ok: false, code: 'OWN_GAME' });
+  expect(t.storage.getItem(receiptKey(seat.id))).toBe(receipt);
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!).key).toBe(seat.key);
+  await t.signIn(host, 'bob');
+  t.control.claim = undefined;
+  expect(await host.claimSeat()).toMatchObject({ ok: true, games: [id] });
+  expect(t.calls.filter(call => call.path === '/api/guest/claim').map(call => call.auth))
+    .toEqual(['Bearer alice', 'Bearer alice', 'Bearer bob']);
+  expect(t.storage.getItem(receiptKey('bob'))).toBe(receipt);
+});
+
+it('a provider return opens the account board during a hard stop and sends zero claims for the guest board', async () => {
+  const t = await setup(), board = await service.create('bob', { kind: 'friend', options: onlineOptions('pieces') });
+  const id = board.game_id, page = Object.assign(new URL('https://kingdown.test/next.html#online=' + id), { assign: vi.fn() });
+  vi.stubGlobal('location', page);
+  const account = { userId: 'bob', accessToken: 'bob' };
+  let signedIn = false;
+  const auth = async () => ({
+    onSession() {}, readSession: async () => signedIn ? account : null,
+    startAccountSignIn: async () => ({ flowId: 'board-flow', url: 'https://auth.test/start' }),
+    finishAccountSignIn: async () => { signedIn = true; return account; },
+  }) as never;
+  const host = t.onlineHost({ ...t.options, auth });
+  await host.host.guest!.join({ token: t.link.token });
+  const saved = t.storage.getItem(SEAT_STORE)!;
+  expect(JSON.parse(saved).games).toEqual([t.created.game_id]);
+  t.control.hardStop = true;
+  const states: PeopleState[] = [];
+  await host.open(id, state => states.push(state));
+  expect(t.calls.some(call => call.path === '/api/guest' && call.seat === JSON.parse(saved).key)).toBe(true);
+  expect(states.at(-1)?.connection).toBe('auth');
+  const recovery = guestRecovery({ auth: true, signedIn: host.signedIn, guestGame: host.guestGame === id, holds: host.guestHolds(id), lost: host.seatLost(id) });
+  expect(recovery).toBe('main');
+  await host.host.start('google');
+  page.search = '?code=one-use-code&sb_flow_id=board-flow';
+  page.hash = '';
+  const returned = t.onlineHost({ ...t.options, auth });
+  const result = await returned.init();
+  expect(result).toMatchObject({ status: 'signed-in', route: { screen: 'game', gameId: id } });
+  if (result.status !== 'signed-in' || result.route.screen !== 'game') throw new Error('Missing board route');
+  await returned.open(result.route.gameId, () => {});
+  expect(returned.controller!.state().view?.game_id).toBe(id);
+  expect(returned.guestGame).toBeUndefined();
+  expect(t.calls.filter(call => call.path === '/api/guest/claim')).toHaveLength(0);
+  expect(t.storage.getItem(SEAT_STORE)).toBe(saved);
+  returned.stopGame();
 });
 
 it('in the iOS app there is no guest path: no switch read, no Play now, a stored key opens nothing', async () => {

@@ -256,7 +256,10 @@ export function onlineHost(options: HostOptions) {
         catch (error) {
           if (error instanceof OnlineError) {
             const retired = error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID';
-            if (retired || !kept.claim && ['HANDLE_NEEDED', 'OWN_GAME', 'FRIEND_GAME_LIMIT', 'FORBIDDEN'].includes(error.code)) {
+            // A committed claim returns its saved reply before the opponent check.
+            const opponent = error.code === 'OWN_GAME';
+            if (opponent && receipt && !local) storage.setItem(guestKey, receipt);
+            if (retired || opponent || !kept.claim && ['HANDLE_NEEDED', 'FRIEND_GAME_LIMIT', 'FORBIDDEN'].includes(error.code)) {
               await seats.cancelClaim(seat.key, account.userId);
             }
             if (retired) {
@@ -394,7 +397,11 @@ export function onlineHost(options: HostOptions) {
       const ways = await availableProviders(url, publishableKey, { apple: appleSignInEnabled(import.meta.env), github: params.get('github') === '1' });
       return params.get('facebook') === '1' ? ways : ways.filter(way => way !== 'facebook');
     },
-    start: way => startSignIn(way, location.hash.startsWith('#join=') ? '/j#' + location.hash.slice(6) : controller?.gameId ? '/g/' + controller.gameId : '/play/friend'),
+    start: way => {
+      if (location.hash.startsWith('#join=')) return startSignIn(way, '/j#' + location.hash.slice(6));
+      const game = controller?.gameId ?? (location.hash.startsWith('#online=') && location.hash.slice(8));
+      return startSignIn(way, game ? '/g/' + game : '/play/friend');
+    },
     sendCode: async email => { cancelAccountSignIn(returnHost); return (await auth()).sendEmailCode(email); },
     verifyCode: async (email, code) => { await (await auth()).verifyEmailCode(email, code); await signIn(); void refresh(); },
     checkName: async handle => (await api.handle({ handle, check: true })).available === true,
@@ -555,7 +562,7 @@ export function onlineHost(options: HostOptions) {
             if (holds) await seats.addGame(id, seat.key);
           } catch (error) {
             if (error instanceof OnlineError && (error.code === 'SEAT_INVALID' || error.code === 'SEAT_CLAIMED')) await seats.drop(seat.key);
-            else holds = true; // The board handles a temporary fault or offers Keep during a hard stop.
+            // A failed lookup gives no proof that the saved seat holds this board.
           }
         }
         if (mark !== guestEpoch || session !== account) return;
