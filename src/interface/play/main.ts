@@ -2419,9 +2419,10 @@ function openMenuDialog() {
       onGuide: () => closeMenu(openGameGuide),
       onHistory: game.history.length ? () => closeMenu(openGameHistory) : undefined,
       onResign: () => closeMenu(openResign),
-      showResign: !ended,
+      // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry. Leave is in the strip.
+      showResign: !ended && !gauntletPrompt,
       onlineActions: actions,
-      onLearn: learnEntry() ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
+      onLearn: learnEntry() && !onlineActive ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
     }));
     showGameDialog(dialog);
   });

@@ -94,8 +94,11 @@ describe('the Learn seams of main.ts', () => {
     expect(main).toMatch(/if \(battle >= 0 && \(!gauntletActive \|\| battle !== gauntletOpen\)\) return;/);
     expect(main).toMatch(/function leaveGauntlet\(\) \{\n {2}if \(!gauntletActive\) return;\n {2}gauntletOpen\+\+;/);
   });
+  it('a puzzle menu has no Resign', () => {
+    expect(main).toMatch(/showResign: !ended && !gauntletPrompt,/);
+  });
   it('the menu row waits for the switch', () => {
-    expect(main).toMatch(/onLearn: learnEntry\(\) \? /);
+    expect(main).toMatch(/onLearn: learnEntry\(\) && !onlineActive \? /);
     expect(main).toMatch(/get\('learnEntry'\) === '1'/);
     expect(main).toMatch(/localStorage\.getItem\('kingdown\.learnEntry'\) === '1'/);
   });
