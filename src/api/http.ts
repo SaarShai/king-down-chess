@@ -118,8 +118,8 @@ export type LobbyReply = Lobby & { server_now: string };
 export type BlockReply = { blocked: boolean; view?: View };
 export type AckReply = Extract<Reply, { type: 'ack' }>;
 export type InvitationsReply = { games: InboxEntry[] } & InvitationPage;
-/** `guest_join` comes only with `?guest=1`: the shipped parsers refuse an unknown field. */
-export type StatusReply = WebAccountStatus & { guest_join?: boolean };
+/** `guest_join` and `guest_counts` come only with `?guest=1`: the shipped parsers refuse an unknown field. */
+export type StatusReply = WebAccountStatus & { guest_join?: boolean; guest_counts?: boolean };
 export type { ClaimReply, GuestReply };
 const emptySchema = z.strictObject({}).optional();
 const startSchema = createSchema.safeExtend({ command_id: commandSchema.shape.command_id });
@@ -173,11 +173,13 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     const access = await readAccess(true);
     const remaining = access?.enabled === true && Number.isFinite(access.expiresAt) ? Math.floor(Math.min(WEB_ACCOUNT_ACCESS_TTL_MS, access.expiresAt - performance.now())) : 0;
     if (remaining > 0) {
-     const guestStatus = query.get('guest') === '1' ? { guest_join: !!operations?.has('POST /api/guest/join') && (await games.guestAccess()).join } : {};
+     const access = query.get('guest') === '1' ? await games.guestAccess() : undefined;
+     // `guest_counts` tells the landing to send its beacon: with both switches off the page sends nothing, as on main.
+     const guestStatus = access ? { guest_join: !!operations?.has('POST /api/guest/join') && access.join, guest_counts: !!funnel && access.counts } : {};
      return { account_access: 'open', valid_for_ms: remaining, ...museStatus, ...guestStatus };
     }
    }
-   return { account_access: 'closed', valid_for_ms: 0, ...museStatus, ...query.get('guest') === '1' && { guest_join: false } };
+   return { account_access: 'closed', valid_for_ms: 0, ...museStatus, ...query.get('guest') === '1' && { guest_join: false, guest_counts: false } };
   },
   // A friend game comes with its invitation (part 03, section 4.4); a lost link gets a new one from /invite.
   'POST /api/games': async (actor, _, body, _query, app): Promise<CreateReply> => {

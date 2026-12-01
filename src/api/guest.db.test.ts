@@ -129,7 +129,7 @@ suite('guest seats over the website API (runtime role)', () => {
   await switches(false);
   const host = await account('off');
   expect((await call('GET /api/status')).body).toEqual({ account_access: 'open', valid_for_ms: expect.any(Number) });
-  expect((await call('GET /api/status?guest=1')).body).toEqual({ account_access: 'open', valid_for_ms: expect.any(Number), guest_join: false });
+  expect((await call('GET /api/status?guest=1')).body).toEqual({ account_access: 'open', valid_for_ms: expect.any(Number), guest_join: false, guest_counts: false });
   const { gameId, token } = await link(host);
   expect((await call('GET /api/me/games', { user: host })).status).toBe(200);
   for (const key of ['POST /api/guest/join', 'GET /api/guest', `GET /api/games/${gameId}`]) {
@@ -236,6 +236,11 @@ suite('guest seats over the website API (runtime role)', () => {
  });
 
  it('answers every count beacon with 204 and stores only an allowed land count', async () => {
+  await switches(true, true);
+  // The landing sends its beacon only when the status reply says so: each switch reads alone.
+  expect((await call('GET /api/status?guest=1')).body).toMatchObject({ guest_join: true, guest_counts: true });
+  await switches(false, true);
+  expect((await call('GET /api/status?guest=1')).body).toMatchObject({ guest_join: false, guest_counts: true });
   await switches(true, true);
   const beacons: [unknown, Record<string, string>][] = [
    [{ e: 'land', s: 'friend' }, { Origin: address }],
