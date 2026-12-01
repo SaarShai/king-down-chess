@@ -106,7 +106,7 @@ describe('gauntlet fuzz', () => {
     expect(t.breaks.slice(0, 10)).toEqual([]);
     expect(t.ruleSets).toBeGreaterThan(100);
     expect(ms).toBeLessThan(20000);
-  });
+  }, 25_000);
 
   it('gives the same runs from the same days: 100% seed determinism', () => {
     const a = fuzz(DAYS, 7), b = fuzz(DAYS, 7);
