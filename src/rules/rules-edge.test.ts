@@ -1,8 +1,8 @@
 /**
- * Rules edge cases on cards, king powers and the new pieces: 20 cases, each against docs/RULES.md.
+ * Rules edge cases on cards, king powers and the new pieces: 21 cases, each against docs/RULES.md.
  * T16 holds the stalemate rule with a free card. T17 to T20 hold the pawn limit of the Ogre push and
  * the Maester swap, the Paladin that leaves after a card capture, and the free action that does not
- * count for the 100-action draw.
+ * count for the 100-action draw. T21 holds a Strike that never repeats a move the piece has.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { BLACK, LETTERS, Position, WHITE, colorOf, inCheck, legalMoves, makeMove, parseSq, status, typeOf } from './engine';
@@ -249,5 +249,18 @@ describe('rules edge cases: pawn ranks, the Paladin and the draw count', () => {
     game.load(pos);
     game.play(game.legal.find(m => m.power === 'freeze')!);
     expect(game.status).toBe('playing');
+  });
+});
+
+describe('rules edge cases: a card move the piece already has', () => {
+  it('T21 Strike offers no move that a Queen or a Paladin makes without the card', () => {
+    official([null, null], [['Strike'], []]);
+    for (const fen of ['4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1', '4k3/8/8/8/3L4/8/8/4K3 w - - 0 1', '4k3/8/1n6/8/3Q4/8/5L2/4K3 w - - 0 1']) {
+      const pos = fromFen(fen), all = lans(pos);
+      expect(marked(pos, '!').filter(l => all.includes(l.slice(0, -1)))).toEqual([]);
+    }
+    expect(marked(fromFen('4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1'), '!')).toEqual([]);
+    // The filter is per piece and per square: a Knight still gets its queen lines.
+    expect(from(fromFen('4k3/8/8/8/3N4/8/8/4K3 w - - 0 1'), 'Nd4').filter(l => l.endsWith('!'))).toContain('Nd4-d8!');
   });
 });

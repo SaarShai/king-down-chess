@@ -42,15 +42,15 @@ export const learningNotes: Record<string, Note> = {
     "Use your king to capture it, or use an Ogre to push it."
   ],
   "Maester": [
-    "The swap captures nothing. Your king must end on a safe square. A normal capture cannot capture a Guard.",
+    "The swap captures nothing. A swap never puts a pawn on rank 1 or 8. Your king must end on a safe square. A normal capture cannot capture a Guard.",
     "Attack the king’s possible landing square to prevent its swap."
   ],
   "Ogre": [
-    "Never push a king. The destination must be empty and on the board. An edge does not remove a piece. You can push a Guard, but cannot capture it.",
+    "Never push a king. A push never puts a pawn on rank 1 or 8. The destination must be empty and on the board. An edge does not remove a piece. You can push a Guard, but cannot capture it.",
     "Block the square behind a piece, or put it at the edge."
   ],
   "Paladin": [
-    "Enemies block the path. It cannot capture a king or Guard and never gives check. After it captures anything except a pawn, remove the Paladin too.",
+    "Enemies block the path. It cannot capture a king or Guard and never gives check. After it captures anything except a pawn, remove the Paladin too, also after a card capture.",
     "An enemy piece blocks its path. A non-pawn capture also removes it."
   ],
   "Freeze": [
@@ -74,7 +74,7 @@ export const learningNotes: Record<string, Note> = {
     "Cover landing squares in the opponent’s half."
   ],
   "Sacrifice": [
-    "You cannot return a pawn, Guard or king. Use the piece type at capture. A Paladin that left the board after its capture can return.",
+    "You cannot return a pawn, Guard or king. Use the piece type at capture. A Paladin that left the board after its capture can return. A frozen pawn cannot change.",
     "Capture valuable pieces only when their return is safe for you."
   ],
   "March": [
@@ -118,15 +118,15 @@ export const learningNotes: Record<string, Note> = {
     "Use occupied destination squares or the edge to prevent a push."
   ],
   "Burn": [
-    "No king or Guard target. Other capture protection still applies.",
+    "No king or Guard target. Other capture protection still applies. A Paladin leaves the board after a capture of a piece.",
     "Block the path or leave the four centre squares."
   ],
   "FireStarter": [
-    "No king or Guard target. Other capture protection still applies.",
+    "No king or Guard target. Other capture protection still applies. A Paladin leaves the board after a capture of a piece.",
     "Block the path to your back rank."
   ],
   "Control": [
-    "Neither piece can be a pawn or king. Use a different adjacent type. A Guard still cannot capture. The moving piece keeps its type. Do not capture a king. The borrowed move cannot swap or push.",
+    "Neither piece can be a pawn or king. Use a different adjacent type. A Guard still cannot capture. The moving piece keeps its type: a Paladin leaves the board after a capture of a piece. Do not capture a king. The borrowed move cannot swap or push.",
     "Separate the two pieces, or block the borrowed path."
   ],
   "Rally": [

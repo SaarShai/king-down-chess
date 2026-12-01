@@ -70,9 +70,9 @@ const ARCHER_READ: Record<ArcherShots, string> = {
   fwdNearOver2: 'Shoots nearby diagonally forward; 2 straight or diagonally forward, only over a piece.',
 };
 
-const paladinLeaves = (mode: Rules['paladinKamikaze']) => mode === 'always' ? 'Leaves the board after each take.'
+const paladinLeaves = (mode: Rules['paladinKamikaze']) => mode === 'always' ? 'Leaves the board after each take, also a card take.'
   : mode === 'never' ? 'Stays on the board after each take.'
-  : 'Leaves the board after a take, except a pawn.';
+  : 'Leaves the board after a take, also a card take, except a pawn.';
 
 /** One guide for both the dialog table and the hover card — reads owned rules and POOL. */
 export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
@@ -105,7 +105,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: step,
         captures: ARCHER_SHOT_TEXT[r.archerShots],
-        special: 'Never takes by moving onto a piece. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot take a king or give check.'),
+        special: 'Without a card, never takes by moving onto a piece. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot take a king or give check.'),
       };
     }
     case L: {
@@ -139,7 +139,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: 'Moves 1 square in any direction.',
         captures: 'Takes an adjacent enemy.',
-        special: `Move onto your own piece to swap places.${long}${any}`,
+        special: `Move onto your own piece to swap places. A swap never puts a pawn on rank 1 or 8.${long}${any}`,
       };
     }
     case S: {
@@ -165,7 +165,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: 'Moves 1 square in any direction.',
         captures: 'Takes an enemy beside it, except a Guard.',
-        special: `It can shove a neighbour 1 square away. ${shove} It can shove a Guard, but not a king. A shove takes no piece.`,
+        special: `It can shove a neighbour 1 square away. ${shove} It can shove a Guard, but not a king. A shove takes no piece and never puts a pawn on rank 1 or 8.`,
       };
     }
     case C:

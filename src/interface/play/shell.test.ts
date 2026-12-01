@@ -72,10 +72,10 @@ it('describes the four game types that New game can deal', () => {
 });
 it('gives the same optional move and safe end after a free action', () => {
   const context = new GameRules(POWERS_BALANCED);
-  const followUp = 'After a free action, you can move a piece. If your king is safe, you can select End turn.';
+  const followUp = 'After a free action, you can move a piece. You can also select End turn.';
   const steps = guideEntries('How a turn works');
   // The Guide pages (turn steps, and the Kings and Cards pages through learningPanel) name both finish buttons.
-  expect(guideFollowUp).toBe('After a free action, you can move a piece. If your king is safe, you can select End turn or Send.');
+  expect(guideFollowUp).toBe('After a free action, you can move a piece. You can also select End turn or Send.');
   for (const id of ['power', 'card']) expect(steps.find(entry => entry.id === id)?.full).toContain(guideFollowUp);
   expect(steps.find(entry => entry.id === 'finish')?.full).toContain('a free action that leaves your king safe');
   for (const [section, ids] of [['Kings and powers', ['Freeze', 'IceWall']], ['Cards', ['Freeze', 'IceWall', 'Firewall']]] as const) {

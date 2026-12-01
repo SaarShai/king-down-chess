@@ -290,8 +290,8 @@ it.each([
   ['3o4/3P4/8', (m: Move) => !!m.shove, {}, 'shove', 'Their ogre shoved a piece 1 square and stepped into its place.'],
   ['3o4/3P4/8', (m: Move) => !!m.shove, { ogreMode: 'repel' }, 'shove', 'Their ogre shoved a piece 1 square and stayed in place.'],
   ['3s4/3P4/3P4', (m: Move) => m.captures.length === 2, {}, 'chain', 'Their beast took 2 pieces; it can bite again after a bite.'],
-  ['3l4/8/3N4', (m: Move) => m.captures.length === 1, {}, 'leave', 'Their paladin is gone; it leaves the board after a take, except a pawn.'],
-  ['3l4/8/3N4', (m: Move) => m.captures.length === 1, { paladinKamikaze: 'always' }, 'leave', 'Their paladin is gone; it leaves the board after each take.'],
+  ['3l4/8/3N4', (m: Move) => m.captures.length === 1, {}, 'leave', 'Their paladin is gone; it leaves the board after a take, also a card take, except a pawn.'],
+  ['3l4/8/3N4', (m: Move) => m.captures.length === 1, { paladinKamikaze: 'always' }, 'leave', 'Their paladin is gone; it leaves the board after each take, also a card take.'],
   ['3m4/3n4/8', (m: Move) => !!m.swap, {}, 'swap', 'Their maester swapped places with one of their pieces.'],
 ] as const)('teaches the enemy %s move once in the rule words (option A)', (ranks, pick, rules, kind, words) => {
   setRules(rules as Partial<Rules>);
@@ -310,7 +310,7 @@ it('uses Select in the shared Beast and Reaver rules', () => {
 it.each([
   ['3a4/8/3P4', (move: Move) => move.from === move.to, { archerShots: 'classic' }, { archerShots: 'far2' }, 'shot', 'Their archer took without moving; it shoots near diagonals or 2 squares straight.'],
   ['3o4/3P4/8', (move: Move) => !!move.shove, { ogreMode: 'repel' }, { ogreMode: 'push' }, 'shove', 'Their ogre shoved a piece 1 square and stayed in place.'],
-  ['3l4/8/3N4', (move: Move) => move.captures.length === 1, { paladinKamikaze: 'always' }, { paladinKamikaze: 'never' }, 'leave', 'Their paladin is gone; it leaves the board after each take.'],
+  ['3l4/8/3N4', (move: Move) => move.captures.length === 1, { paladinKamikaze: 'always' }, { paladinKamikaze: 'never' }, 'leave', 'Their paladin is gone; it leaves the board after each take, also a card take.'],
 ] as const)('teaches the stored %s rule while the ambient rules differ', (ranks, pick, owned, other, kind, words) => {
   const context = new GameRules(owned);
   const pos = context.fromFen(`4k3/8/8/${ranks}/8/K7 b - - 0 1`), move = context.legalMoves(pos).find(pick)!;
@@ -318,6 +318,6 @@ it.each([
   setRules(other);
   const ambient = structuredClone(RULES);
   expect(teachNote(pos, move, context.rules)).toEqual([kind, words]);
-  if ('paladinKamikaze' in owned) expect(pieceGuide(context, L).special).toContain('Leaves the board after each take.');
+  if ('paladinKamikaze' in owned) expect(pieceGuide(context, L).special).toContain('Leaves the board after each take, also a card take.');
   expect(RULES).toEqual(ambient);
 });

@@ -1,7 +1,7 @@
 /**
  * King Down Chess rules engine (single source of truth).
  * Board: 64 cells, a1 = 0 … h8 = 63; file = sq & 7, rank = sq >> 3. White moves up (+rank).
- * Standard chess + 5 King Down fairy pieces. No castling, no en passant, except under `Rules.classicChess`.
+ * Standard chess + 6 King Down new pieces. No castling, no en passant, except under `Rules.classicChess`.
  *
  * Every rule the balance lab varies lives in `./rules.ts` as one module-level object, `RULES`.
  * Read that file's header for why it is module state and not a field on `Position`. With no call
@@ -1441,20 +1441,22 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // Any own non-king piece moves as a queen, as the whole turn; it keeps its own type (`landed`)
       // and its own capture rules (`canCapture` with the real byte), and never takes a king.
       // A pawn never lands on the first or last rank: it would not promote, and could not move on.
+      // A square its own moves reach is not offered again (as Burn, Hop, Mimic and Control): a Queen gets none.
       const capture = RULES.strikeMode === 'capture';
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c || typeOf(p) === K || (typeOf(p) === P && !RULES.strikePawns)) continue;
+        if (!capture) ownReach(out, n0, n1, s);
         for (const [df, dr] of DIRS8) {
           for (let to = step(s, df, dr); to >= 0; to = step(to, df, dr)) {
             const v = board[to], edge = typeOf(p) === P && (rank(to) === 0 || rank(to) === 7);
             if (!v) {
-              if (!capture && !edge) out.push({ from: s, to, captures: [], power: 'strike' });
+              if (!capture && !edge && !REACH[to]) out.push({ from: s, to, captures: [], power: 'strike' });
               continue;
             }
             // The first occupied square stops the walk in both readings; only `move` passes through
             // empty squares. `capture` takes a queen-reach victim and stays where it stood.
-            if (RULES.strikeCaptures && colorOf(v) !== c && typeOf(v) !== K && canCapture(p, typeOf(v)) && !(typeOf(p) === P && inLight(board, to, c ^ 1)) && (capture || !edge)) {
+            if (RULES.strikeCaptures && colorOf(v) !== c && typeOf(v) !== K && canCapture(p, typeOf(v)) && !(typeOf(p) === P && inLight(board, to, c ^ 1)) && (capture || !edge && !REACH[to])) {
               out.push(capture ? { from: s, to: s, captures: [to], power: 'strike' } : { from: s, to, captures: [to], power: 'strike' });
             }
             break;

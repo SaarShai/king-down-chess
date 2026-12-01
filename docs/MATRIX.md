@@ -158,7 +158,7 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 | MirrorB | card ● (released as **Mirror**) | copy: another card of the hand, which stays | — | the copied card's | the copied card's | the copied card's | the copied card's |
 | Firewall | card ● | mark: every own piece | — | then make the move | never | all own pieces | opponent's next turn |
 | FirewallB | card ◐ | special move: trade squares with an enemy next to it | — | is the turn's move | never | an own piece and an enemy piece, neither a king | instant |
-| Earth Quake | card ● | special move: push the pieces next to a square | — | is the turn's move | never | pieces and pawns of either side, not kings | instant |
+| Earth Quake | card ● | special move: push the pieces next to a square | — | is the turn's move | never | pieces and pawns of either side, not kings; a pawn is never pushed onto rank 1 or 8 | instant |
 | Earth Quake B | card ◐ | special move: the same, a square next to an own piece | — | is the turn's move | never | pieces and pawns of either side, not kings | instant |
 | Burn | card ● | special move: take in the capital as a queen | — | is the turn's move | must | an own piece, not a pawn or the king; an enemy on d4 e4 d5 e5, not the king | instant |
 | Fire Starter | card ● | special move: the same on the enemy back rank | — | is the turn's move | must | as Burn, on the enemy back rank | instant |
@@ -179,6 +179,18 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 Every card is one use; "Uses (king)" is the official count of a king power (`POWERS_BALANCED` over the rule defaults).
 "Then make the move" for the marks is `markFree`, official for the kings and used in every card measurement. Flight is
 a special move here: it moves a piece already on the board (A.1 lists it under 1b, arriving, by its zone).
+
+**The default deal (owner, 2026-11-29).** The 21 released cards stay in the engine, but a default deal draws from the
+11 fair-band cards only (`FAIR_BAND_CARDS` in `src/match/setup.ts`; the web game, the plugin, ranked games and the
+Gauntlet use the same list): Freeze, Strike, Flight, Sacrifice, Salvation, Firewall, Burn, Control, Mimic, Hop
+(`Vault`) and Sky Lift. The other 10 are benched: they show only in the `?custom=1` pool editor and in a custom pool:
+Ice Wall, Haste, March, Leap, Mirror (`MirrorB`), Earth Quake, Fire Starter, Rally, Morph (`MorphP`) and Curse. A deal
+leaves the March card out when a king has, or can choose, the always-on March power (`dealPool`, F10 C7).
+
+**Pawn ranks and the Paladin (F10 C1 to C3, 2026-11-30).** An Ogre push and a Maester swap never put a pawn on rank 1
+or 8 (C1, C2), as Earth Quake never does. A Paladin that captures a piece (not a pawn) with Burn, Fire Starter or
+Control leaves the board, as after its own capture (C3, rule A). A card never offers a move that the piece makes
+without it: Burn, Fire Starter, Hop, Mimic, Control and, since 2026-12-01, Strike (C9).
 
 ### C.3 Ideas: the 2014 cards not built (2026-10-06)
 
@@ -209,7 +221,7 @@ game. It belongs to a piece ("when *this* pawn reaches the last rank") or to the
 | Reaches a zone (a rank, the own half, the capital) | piece | ● pawn on the last rank promotes · ● pawn double step from its start rank · ● Maester–king long swap, both on the home rank · ◐ guard double step from the home rank · ◐ capital rules C2–C5 (B.2) | stronger on the enemy half |
 | Tag team: next to a given piece | piece | ● Mercy and Holy Light: pieces next to (beside, in front of, behind) the king cannot be taken · ● Maester swaps with a friend next to it · ◐ Control (moves as a friendly neighbour) · ◐ FirewallB (trades with an enemy next to it) | Archer next to a Beast also shoots 3 squares away |
 | Turn N | game | ◐ `fromMove`: a spendable power or card not before the side's move N · ◐ Black's double first turn (`secondPlayerDoubleFirstTurn`) | a piece that wakes at turn N |
-| A capture | piece | ● Paladin dies after taking a non-pawn · ● Beast may take again (a chain) · ◐ RageB's second move must take · ◐ a guard spent after one capture (rejected) | a piece that grows after its first capture |
+| A capture | piece | ● Paladin dies after taking a non-pawn, also with a card · ● Beast may take again (a chain) · ◐ RageB's second move must take · ◐ a guard spent after one capture (rejected) | a piece that grows after its first capture |
 | A piece lost | own side | ● Sacrifice and ◐ Salvation use the side's captured pieces | — |
 | A card is played: any card or a given one, by either side | game | ◐ Mirror plays the card the opponent played last · ◐ Rescue answers the side's own last mark card | when the opponent plays any card, your guard may step; when you play Freeze, your next card is free |
 | Material behind (own side) | own side | ◐ Sacrifice with `sacrificeBehind` | — |
