@@ -286,4 +286,26 @@ The file checks for invalid indexes before it attaches constraints. Do not skip 
   The server reads `guest_id` so that account games still work before 0028; a missing `guest_access` table or row means the switches are off.
   Apply 0028 on staging before a deploy that depends on it.
   Apply 0028 on production before the release that carries it.
-  Turning on either switch needs the owner's word (spec, owner decisions 1 and 2): `update public.guest_access set join_enabled=true;`.
+  A fresh installation starts with `join_enabled=false`, `counts_enabled=false` and `guest_seats_hard_stop=false`.
+  Re-running 0028 preserves operator values. Only the operator changes the switches.
+  The runtime role can execute `guest_write_open(boolean)` to hold a shared row lock during a guest write.
+
+### Release and rollback
+
+1. Apply 0027 as one transaction. Check count-table RLS, runtime grants and the hourly budget constraint.
+2. Apply 0028 phase 1 as one transaction. Check seat tables, switch row, column grants, policies, the restricted lock function and the unvalidated constraints.
+3. Apply phases 2 and 3 separately outside transactions. Check `pg_index.indisvalid` for `game_players_one_guest` and `game_invites_guest`.
+4. Run phase 4 (index check), phase 5 (player constraints), then phase 6 (invite constraint). Check `pg_constraint.convalidated`. Inspect switch values and confirm browser roles have no table access or permission to execute the lock function.
+5. For normal rollback set `join_enabled=false`. Set `counts_enabled=false` to stop counts independently.
+   Leave the guest-compatible server running. Existing games can read, move, preview, finish and claim.
+   Count outstanding games with the query below. Keep finished-board access and claim available while any unclaimed seats need them.
+6. For an emergency set `join_enabled=false, guest_seats_hard_stop=true`. This refuses seat-key requests.
+   A signed-in account can still claim. Daily clocks continue. Set only `guest_seats_hard_stop=false` to resume a drain.
+   An older server cannot serve outstanding guest boards. Rehearse the binary rollback on staging with guest rows present.
+   Keep the additive schema and restore the compatible server for guest recovery. Do not delete seats or reverse the migrations.
+
+```sql
+select g.status, count(*) from public.game_players p
+join public.games g on g.id=p.game_id
+where p.guest_id is not null group by g.status;
+```
