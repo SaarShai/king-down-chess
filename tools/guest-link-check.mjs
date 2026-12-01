@@ -234,6 +234,8 @@ try {
     await page.goto(origin + '/');
     await page.locator('.play-home').waitFor();
     await page.waitForLoadState('networkidle');
+    // Home draws Sign in after the account read. Both devices are signed out, so each must show it; a slow machine draws it late.
+    await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
       .map(node => `${node.tagName.toLowerCase()}:${(node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/g, ' ')}`));
   };
