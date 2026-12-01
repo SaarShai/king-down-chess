@@ -1,14 +1,14 @@
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab2-test-${process.pid}`; });
+vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
 import { evaluatorName } from '../../ai/eval';
-import { ruleDiff, RULES } from '../../rules/rules';
-import { schedule } from './contexts';
-import { playLabJob, readRecords, readRun, runFiles, runJobs } from './runners';
+import { ruleDiff, RULES, setRules } from '../../rules/rules';
+import { gameRules, schedule } from './contexts';
+import { cardPlays, evalFiles, playLabJob, readLegacyRecords, readRun, runFiles, runJobs } from './runners';
 import type { LabMode, ModeOptions } from './types';
 
 const opts = (mode: LabMode, extra: Partial<ModeOptions> = {}): ModeOptions => ({
@@ -20,7 +20,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 describe('playLabJob', () => {
   it('plays residual against linear with a full trace, records the cards played, and restores the shipped state', () => {
     const job = schedule(opts('eval-parity'))[0];
-    const r = playLabJob(job);
+    const r = playLabJob(job, job.evaluators.includes('residual') ? evalFiles(dir) : undefined);
     expect(r.plies).toBeGreaterThan(0);
     expect(r.evaluators).toEqual(['residual', 'linear']);
     expect(r.moves.some(m => m.cp !== undefined)).toBe(true);
@@ -35,17 +35,17 @@ describe('playLabJob', () => {
       expect(r.moves[p.ply].by).toBe(p.side);
       expect(r.moves[p.ply].lan).toMatch(/![A-Z]|!$|~|@/);
     }
-    expect(r.src).toMatch(/^[0-9a-f]{12}$/);
+    expect(r.src).toMatch(/^kd-source-v1:[0-9a-f]{64}$/);
     expect(r.specKey).toBe(job.specKey);
     expect(evaluatorName()).toBe('linear');
     expect(ruleDiff(RULES)).toEqual({});
-    expect(playLabJob(job).moves.map(m => m.lan)).toEqual(r.moves.map(m => m.lan));
+    expect(playLabJob(job, evalFiles(dir)).moves.map(m => m.lan)).toEqual(r.moves.map(m => m.lan));
   });
 
   it('plays an always-on king beside a hand', () => {
     const job = schedule(opts('powers-x-cards', { cards: ['Control'] }))[0];
     expect(job.kings).toEqual(['Spirit:HolyLight', 'none']);
-    const r = playLabJob(job);
+    const r = playLabJob(job, job.evaluators.includes('residual') ? evalFiles(dir) : undefined);
     expect(r.kings).toEqual(['Spirit:HolyLight', 'none']);
     expect(r.turns).toBeGreaterThanOrEqual(Math.ceil(r.plies / 2) - 1);
   });
@@ -61,7 +61,12 @@ describe('runJobs', () => {
     expect(readRun(dir, 'r1').map(r => r.gameId)).toEqual([0, 1]);
     await expect(runJobs(jobs, { out: dir, id: 'r1', workers: 1, header: { test: 2 }, log })).rejects.toThrow(/another run/);
     appendFileSync(runFiles(dir, 'r1').jsonl, '{"torn');
-    expect(readRecords([runFiles(dir, 'r1').jsonl])).toHaveLength(2);
+    expect(() => readRun(dir, 'r1')).toThrow(/Incomplete line/);
+    const rows = readLegacyRecords([runFiles(dir, 'r1').jsonl]);
+    expect(rows).toHaveLength(2);
+    const legacy = join(dir, 'legacy.jsonl');
+    writeFileSync(legacy, rows.map(r => JSON.stringify(r)).join('\n'));
+    expect(readLegacyRecords([legacy])).toEqual(rows);
   });
 
   it('names shard files apart and reads them back with the main file', async () => {
@@ -70,4 +75,40 @@ describe('runJobs', () => {
     expect(runFiles(dir, 'r2', { k: 0, n: 2 }).jsonl).toMatch(/r2\.shard0of2\.jsonl$/);
     expect(readRun(dir, 'r2')).toHaveLength(2);
   });
+});
+
+it('records a last-ply mate in both end profiles', () => {
+  const [base] = schedule(opts('cards4', { maxPlies: 1, openingRandomPlies: 0, search: { depth: 2 } }));
+  for (const endProfile of ['natural', 'throughput'] as const) {
+    const record = playLabJob({
+      ...base, fen: '7k/8/5KQ1/8/8/8/8/8 w - - 0 1', hands: [[], []],
+      endProfile, adjudication: { resignCp: 1, resignPlies: 1 },
+    });
+    expect(record.moves.map(m => m.lan)).toEqual(['Qg6-g7']);
+    expect(record).toMatchObject({ endProfile, reason: 'checkmate', rulesStatus: 'checkmate', result: 1, cutoff: null });
+  }
+});
+
+it('attributes MirrorB spending to the holder and Freeze as its copied effect on both colors', () => {
+  try {
+    for (const side of [0, 1] as const) {
+      const fen = side === 0 ? '4k3/7p/8/8/8/8/8/4K3 w - - 0 1' : '4k3/8/8/8/8/8/7P/4K3 b - - 0 1';
+      const hands: [[], ['MirrorB', 'Freeze']] | [['MirrorB', 'Freeze'], []] = side ? [[], ['MirrorB', 'Freeze']] : [['MirrorB', 'Freeze'], []];
+      setRules(gameRules(['none', 'none'], hands));
+      const moves = [{ lan: side ? '!F:h2!Z' : '!F:h7!Z', ms: 0, legal: 1 }];
+      expect(cardPlays({ gameId: 0, startFen: fen, moves }, hands)).toEqual([{ side, card: 'MirrorB', effect: 'Freeze', ply: 0 }]);
+    }
+  } finally { setRules(); }
+});
+
+it('observes an early cutoff in a matched natural continuation', () => {
+  const [base] = schedule(opts('cards4', { maxPlies: 1, openingRandomPlies: 0, search: { depth: 1 } }));
+  const j = { ...base, fen: '7k/8/8/8/8/8/Q7/K7 w - - 0 1', hands: [[], []] as [[], []],
+    adjudication: { resignCp: 1, resignPlies: 1 }, continuationKey: 'matched-test-start' };
+  const natural = playLabJob({ ...j, endProfile: 'natural' });
+  const throughput = playLabJob({ ...j, endProfile: 'throughput' });
+  const standalone = playLabJob({ ...j, endProfile: 'natural', continuationKey: undefined });
+  expect(natural).toMatchObject({ reason: 'plyCap', rulesStatus: 'playing', result: 0.5, cutoff: throughput.cutoff, continuationKey: j.continuationKey });
+  expect(throughput).toMatchObject({ reason: 'adjudicatedResign', rulesStatus: 'playing', result: 1 });
+  expect(standalone).toMatchObject({ reason: 'plyCap', cutoff: { reason: 'plyCap', ply: 1, result: 0.5 }, continuationKey: null });
 });

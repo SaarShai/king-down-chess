@@ -5,10 +5,12 @@
  * count for the 100-action draw.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { BLACK, LETTERS, Position, WHITE, colorOf, inCheck, legalMoves, makeMove, parseSq, status, typeOf } from './engine';
+import { BLACK, L, LETTERS, N, P, Position, WHITE, colorOf, inCheck, legalMoves, makeMove, parseSq, status, typeOf } from './engine';
 import { fromFen, startPosition, toFen, toLan } from './setup';
-import { CardName, KingChoice, POWERS_BALANCED, setRules } from './rules';
+import { CardName, KingChoice, POWERS_BALANCED, Rules, setRules } from './rules';
 import { Game } from '../game';
+import { probeApply, searchLegal } from '../ai/search';
+import { positionKey } from './position-key';
 
 type Kings = [KingChoice | null, KingChoice | null];
 const king = (name: string, power: string): KingChoice => ({ king: name, power } as KingChoice);
@@ -249,5 +251,87 @@ describe('rules edge cases: pawn ranks, the Paladin and the draw count', () => {
     game.load(pos);
     game.play(game.legal.find(m => m.power === 'freeze')!);
     expect(game.status).toBe('playing');
+  });
+});
+
+describe.each([WHITE, BLACK] as const)('Maester and Strike landing rules for side %i', side => {
+  const fen = (white: string): Position => {
+    if (side === WHITE) return fromFen(white);
+    const [board, , ...fields] = white.split(' ');
+    const mirror = board.split('/').reverse().join('/').replace(/[a-z]/gi,
+      letter => letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase());
+    return fromFen([mirror, 'b', ...fields].join(' '));
+  };
+  const lan = (white: string): string => side === WHITE ? white : white.replace(/[1-8]/g, r => String(9 - Number(r)));
+  const apply = (pos: Position, action: string) => {
+    const move = legalMoves(pos).find(m => toLan(pos, m) === lan(action));
+    expect(move).toBeDefined();
+    expect(probeApply(pos, move!).after).toBe(positionKey(makeMove(pos, move!)));
+    return makeMove(pos, move!);
+  };
+  const check = (pos: Position, action: string, expected: boolean): void => {
+    expect(has(pos, lan(action))).toBe(expected);
+    expect(searchLegal(pos).some(m => toLan(pos, m) === lan(action))).toBe(expected);
+  };
+
+  it.each([
+    [{ maesterSwapAny: true }, '4k3/8/8/8/P7/8/8/M3K3 w - - 0 1', 'Ma1<>a4'],
+    [{ maesterSwapEnemy: true }, '4k3/8/8/8/8/8/p7/M3K3 w - - 0 1', 'Ma1<>a2'],
+    [{ maesterSwapEnemy: true, guardNoCapital: true }, '4k3/8/8/8/3M4/3g4/8/4K3 w - - 0 1', 'Md4<>d3'],
+  ] as const)('rejects an illegal swap with %o', (rules, board, action) => {
+    setRules({ ...POWERS_BALANCED, ...rules });
+    check(fen(board), action, false);
+  });
+
+  it('keeps a long interior swap', () => {
+    setRules({ ...POWERS_BALANCED, maesterSwapAny: true });
+    const pos = fen('4k3/8/8/8/P7/8/M7/4K3 w - - 0 1');
+    check(pos, 'Ma2<>a4', true);
+    expect(at(apply(pos, 'Ma2<>a4'), lan('a2')).toUpperCase()).toBe('P');
+  });
+
+  const strike = (extra: Partial<Rules> = {}, useKing = false): void => {
+    const hands: [CardName[], CardName[]] = [[], []], kings: Kings = [null, null];
+    if (useKing) kings[side] = king('Flame', 'Strike');
+    else hands[side] = ['Strike'];
+    setRules({ ...POWERS_BALANCED, guardNoCapital: true, hands, kings, ...extra });
+  };
+
+  it('crosses an empty capital square without landing on it', () => {
+    strike();
+    const pos = fen('4k3/8/8/8/8/8/8/G3K3 w - - 0 1');
+    check(pos, 'Ga1-d4!', false);
+    check(pos, 'Ga1-e5!', false);
+    check(pos, 'Ga1-f6!', true);
+  });
+
+  it.each(['move', 'capture'] as const)('applies Paladin removal in Strike %s mode', strikeMode => {
+    const hands: [CardName[], CardName[]] = [['Salvation'], ['Salvation']];
+    hands[side].unshift('Strike');
+    strike({ strikeMode, strikeCaptures: true, hands });
+    const separator = strikeMode === 'move' ? 'x' : '*';
+    for (const [victim, survives] of [['n', false], ['p', true]] as const) {
+      const pos = fen(`4k3/8/8/8/3${victim}4/8/8/L3K3 w - - 0 1`);
+      const action = `La1${separator}d4`;
+      if (strikeMode === 'move') check(pos, action + '!', false); // The ordinary capture has the same effect.
+      const next = apply(pos, strikeMode === 'move' ? action : action + '!');
+      expect(at(next, lan('a1')).toUpperCase()).toBe(survives && strikeMode === 'capture' ? 'L' : '.');
+      expect(at(next, lan('d4')).toUpperCase()).toBe(survives && strikeMode === 'move' ? 'L' : '.');
+      expect(next.used?.[side] ?? 0).toBe(strikeMode === 'capture' ? 1 : 0);
+      expect(next.lost?.[side * 16 + L]).toBe(survives ? 0 : 1);
+      expect(next.lost?.[(side ^ 1) * 16 + (survives ? P : N)]).toBe(1);
+    }
+  });
+
+  it.each([false, true])('keeps only the ordinary board effect (King use %s)', useKing => {
+    strike({ strikeCaptures: true }, useKing);
+    const queen = fen('4k3/p7/8/8/8/8/Q7/4K3 w - - 0 1');
+    check(queen, 'Qa2-a3', true);
+    check(queen, 'Qa2-a3!', false);
+    check(queen, 'Qa2xa7', true);
+    check(queen, 'Qa2xa7!', false);
+    const knight = fen('4k3/8/8/8/8/8/N7/4K3 w - - 0 1');
+    check(knight, 'Na2-a3!', true);
+    expect(apply(knight, 'Na2-a3!').used?.[side]).toBe(1);
   });
 });

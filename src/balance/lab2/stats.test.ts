@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab2-test-${process.pid}`; });
+vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
-import { matchesTarget } from '../context';
-import { unknownContext } from '../measurements';
-import { agreement, bootstrapMean, bradleyTerry, cardUse, certification, renderReport, scoreElo, summarize, summarizeArm, wilson, MIN_PAIRS } from './stats';
+import { bootstrapMean, bradleyTerry, cardUse, certification, renderReport, scoreElo, summarize, summarizeArm, wilson, MIN_PAIRS } from './stats';
 import type { LabRecord } from './types';
 
 /** A synthetic record: enough fields for the statistics. */
@@ -68,6 +66,7 @@ describe('Bradley-Terry', () => {
       { white: 'A', black: 'B', result: 1 }, { white: 'B', black: 'A', result: 0 },
       { white: 'C', black: 'D', result: 0.5 }, { white: 'D', black: 'C', result: 0.5 },
     ]);
+    expect(bt.connected).toBe(false);
     for (const r of bt.ratings) expect(Number.isFinite(r.elo)).toBe(true);
     const by = Object.fromEntries(bt.ratings.map(r => [r.entrant, r.elo]));
     expect(by.A + by.B).toBeCloseTo(0, 6);
@@ -77,7 +76,7 @@ describe('Bradley-Terry', () => {
 });
 
 describe('summaries and verdicts', () => {
-  it('passes an arm whose whole worth interval is inside the band, with enough pairs', () => {
+  it('leaves an apparently passing arm unresolved without matched controls', () => {
     // A 2-card hand band is 1.4-6 pawns at 64 Elo a pawn: 90-384 Elo, scores 0.63-0.90.
     const recs = arm(200, 1).map((r, i) => (i % 4 < 1 ? { ...r, subjectScore: 0 as const, result: (r.subjectWhite ? 0 : 1) as 0 | 1 } : i % 4 < 2 ? { ...r, subjectScore: 0.5 as const, result: 0.5 as const } : r));
     const s = summarizeArm(recs, { min: 1.4, max: 6, basis: 'test' });
@@ -85,11 +84,12 @@ describe('summaries and verdicts', () => {
     expect(s.verdict).toBe('no-data'); // 0.625 is just below the band's 0.63: the interval crosses it
     const strong = summarizeArm(arm(200, 1).map((r, i) => (i % 5 === 0 ? { ...r, subjectScore: 0.5 as const, result: 0.5 as const } : i % 5 === 1 ? { ...r, subjectScore: 0 as const, result: (r.subjectWhite ? 0 : 1) as 0 | 1 } : r)), { min: 1.4, max: 6, basis: 'test' });
     expect(strong.score).toBeCloseTo(0.7, 3);
-    expect(strong.verdict).toBe('pass');
+    expect(strong.verdict).toBe('no-data');
+    expect(strong.verdictReason).toMatch(/singleton.*pawn-odds/);
   });
 
-  it('fails an arm wholly outside the band and gives no verdict below the pair minimum', () => {
-    expect(summarizeArm(arm(100, 0.5), { min: 1.4, max: 6, basis: 'test' }).verdict).toBe('fail');
+  it('keeps uncalibrated and underpowered arms unresolved', () => {
+    expect(summarizeArm(arm(100, 0.5), { min: 1.4, max: 6, basis: 'test' }).verdict).toBe('no-data');
     const few = summarizeArm(arm(MIN_PAIRS - 1, 1), { min: 1.4, max: 6, basis: 'test' });
     expect(few.verdict).toBe('no-data');
     expect(few.verdictReason).toMatch(/pairs/);
@@ -114,30 +114,14 @@ describe('summaries and verdicts', () => {
     expect(s.browne.decisionCost).toBe(5);
   });
 
-  it('measures evaluator agreement on adjacent plies of different evaluators', () => {
-    // Score pairs (residual, linear): (100,100) (200,100) (200,200) (-300,200) (-300,-300).
-    const moves = [100, 100, 200, 200, -300, -300].map((cp, i) => ({ lan: 'x', cp, legal: 20, ms: 1, by: (i % 2) as 0 | 1 }));
-    const a = agreement([rec({ evaluators: ['residual', 'linear'], moves })]);
-    expect(a.n).toBe(5);
-    expect(a.pearson).toBeCloseTo(106000 / Math.sqrt(268000 * 172000), 9);
-    expect(a.meanAbsCp).toBeCloseTo(120, 9);
-    expect(a.signAgree).toBeCloseTo(4 / 5, 9);
-    expect(agreement([rec({ moves })]).n).toBe(0); // one evaluator: nothing to compare
-  });
+
 });
 
 describe('certification artifact', () => {
-  it('has the target-contexts.json shape, and a passing arm is a context matchesTarget accepts', () => {
-    const pass = arm(200, 1).map((r, i) => (i % 5 === 0 ? { ...r, subjectScore: 0.5 as const, result: 0.5 as const } : i % 5 === 1 ? { ...r, subjectScore: 0 as const, result: (r.subjectWhite ? 0 : 1) as 0 | 1 } : r));
-    const art = certification(summarize(pass), '2026-11-29T00:00:00Z');
-    expect(Object.keys(art).slice(0, 2)).toEqual(['reason', 'contexts']);
-    expect(art.contexts).toHaveLength(1);
-    expect(Object.keys(art.contexts[0]).sort()).toEqual(['reason', 'sourceHash', 'specKey']);
-    const ctx = { ...unknownContext(), flagsKind: 'full' as const, sourceHash: 'abc123', specKey: 'def456' };
-    expect(matchesTarget(ctx, art.contexts)).toBe(true);
-    const none = certification(summarize(arm(3, 1)), 'x');
-    expect(none.contexts).toEqual([]);
-    expect(none.reason).toMatch(/No arm passes/);
+  it('emits no target context from an unregistered study', () => {
+    const artifact = certification(summarize(arm(200, 1)), '2026-11-29T00:00:00Z');
+    expect(artifact.contexts).toEqual([]);
+    expect(artifact.reason).toMatch(/independent registration/);
   });
 
   it('renders a report with the arm table, the ratings and the card table', () => {

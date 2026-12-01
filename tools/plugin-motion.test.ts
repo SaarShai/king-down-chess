@@ -441,6 +441,7 @@ async function pickFour(frame: FrameLocator, cards: string[]) {
   await newGame(frame, only(['Cards']), false);
   const toggle = frame.locator('#setup-toggle-cards');
   await toggle.uncheck(); await toggle.check();
+  for (const card of cards) await frame.locator(`#setup-card-pool input[value="${card}"]`).check();
   for (const box of await frame.locator('#setup-card-pool input').all()) {
     if (!cards.includes(await box.inputValue())) await box.uncheck();
   }

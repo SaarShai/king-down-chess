@@ -38,7 +38,7 @@ depth 4) and **Templar** (rejected) are **paused in the lab** (`docs/research/si
 | **1b Arriving — friendly half only** | — | — | — | — | — | — | — | — | — | — | — | — | — | ○ Flight (Sky) relocates within own half [1] |
 | **2 Shield — cannot be taken by X** | — | — | — | — | — | ● never taken (mated) | — | — | ● by all but a king ◐ off | — | — | — | — | ○ Ice Wall (1 turn, any own piece), ○ Shield card, ○ Holy Light (king vs pawns) |
 | **3 Handicap — cannot take X** | — | — | — | — | — | — | ◐ a king | ● a king ◐ off | ● anything ◐ pawns / any | — | ● a king as a chain step | — | — | ○ Holy Light (king vs pawns), ○ Mercy (king takes nothing) |
-| **4a Movement — special first move** | ● 2 forward from home rank | — | — | — | — | — | — | — | ◐ 2 from home rank, slide or leap (Q1) | — | — | — | — | ○ March (pawns 2 forward always), ○ Darkness (no double step) |
+| **4a Movement — special first move** | ● 2 forward from home rank | — | — | — | — | — | — | — | ◐ 2 from home rank, slide or leap (Q1) | — | — | — | — | ○ March king (a pawn may step two squares from any rank), ○ Darkness (no double step) |
 | **4b Taking = moving?** | differs | same | same | same | same | same | differs (shoots) | same | n/a | same | differs [2] | same | differs: it never takes by moving ◐ `land` makes the lob a displacement capture | ○ Death Touch (king shoots adjacent), ○ Darkness (pawns swap move/take) |
 | **4c Hop — over any piece** | — | ● | — | — | — | — | — | — | ◐ leap, home rank only (Q1) | — | — | — | — | ○ Leap card (range not obstructed) |
 | **4d Hop — over friends only** | — | — | — | — | — | — | — | ● ◐ off = blocked | — | — | — | — | — | ○ Mercy (king), ○ Earth Leap (over own pawns) |
@@ -141,7 +141,7 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 | Haste | both ● / ◐ | extra move: the same piece | 1 | extra move | never (printed: may) | an own piece, the king included | instant |
 | Flight | both ● / ◐ | special move: to an empty square of the own half | 1 | is the turn's move | never | an own piece or pawn, not the king | instant |
 | Sacrifice | both ● / ◐ | arrival: a pawn becomes a lost piece | 1 | is the turn's move | never | an own pawn; the piece not a pawn, guard or king | instant |
-| March | both ● / ◐ | always-on (king) · special move (card): a pawn's double step from any rank | — (printed 3) | is the turn's move | never | own pawns | always (king) · instant (card) |
+| March | both ● / ◐ | The king lets a pawn step two squares from any rank. The card gives this move only to a pawn off its start rank. | — (printed 3) | is the turn's move | never | own pawns | always (king) · instant (card) |
 | Leap | both ● / ◐ | special move: a slider passes its own pawns | 3 | is the turn's move | may, not a king | an own rook, bishop or queen | instant |
 | Holy Light | king power ● | always-on | — | — | the king may take pawns | own king: no enemy pawn takes it; own pieces beside, in front of or behind it cannot be taken | always |
 | Mercy | king power ● | always-on: the king steps 1–2 and jumps own pieces | — | — | the king takes only a pawn or a guard | own pieces next to the king cannot be taken, except by pawns | always |
@@ -179,6 +179,13 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 Every card is one use; "Uses (king)" is the official count of a king power (`POWERS_BALANCED` over the rule defaults).
 "Then make the move" for the marks is `markFree`, official for the kings and used in every card measurement. Flight is
 a special move here: it moves a piece already on the board (A.1 lists it under 1b, arriving, by its zone).
+
+The default deal uses the eleven cards in `DEFAULT_DEAL` in `src/content/cards.ts`. Each side gets the same four cards. The custom pool permits all 21 released cards.
+A deal skips March when a king can use March and four other cards remain. The March card requires a pawn off its start rank and two empty squares ahead.
+
+A push or swap cannot put a pawn on rank 1 or 8. A Guard obeys its landing rule when it swaps or uses Strike.
+A Paladin that captures a non-pawn leaves the board. This includes card captures and captures with a king power. A pawn capture keeps the Paladin on the board under the stock rules.
+A Strike that has the same board effect as an ordinary move uses the ordinary move.
 
 ### C.3 Ideas: the 2014 cards not built (2026-10-06)
 

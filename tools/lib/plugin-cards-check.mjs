@@ -14,6 +14,7 @@ export async function checkCardChoices(page, frame, mount, setup, cards) {
     return getComputedStyle(el).transform;
   });
   assert.equal(await grid.locator('[data-card]').count(),cards.length);
+  assert.deepEqual(await selected(),setup.options.cardPool,'The new game opens with its registered deal');
   assert.equal(await grid.locator('small, .cf-cost').count(),0,'Tiles show art and name only');
   for(const [width,height] of [[1280,800],[1000,900],[393,900],[390,844],[320,568],[197,900]]) {
     await page.setViewportSize({width,height});
@@ -51,6 +52,8 @@ export async function checkCardChoices(page, frame, mount, setup, cards) {
   await useHaste.check();
   assert.equal(await transform(haste),'matrix(1, 0, 0, 1, 0, -3)','A checked card lifts 3 px');
   const picked=['MirrorB','MorphP','Haste','Flight'];
+  // Select the four target cards before clearing other cards. The minimum applies at every click.
+  for(const card of picked) await grid.locator(`input[value="${card}"]`).check();
   for(const card of cards.filter(card=>!picked.includes(card))) await grid.locator(`input[value="${card}"]`).uncheck();
   await useHaste.click();
   assert.deepEqual(await selected(),cards.filter(card=>picked.includes(card)));

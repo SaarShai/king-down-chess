@@ -25,17 +25,17 @@ import { tsWorker } from './ts-worker';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve as resolvePath } from 'node:path';
 import {
-  A, B, Color, G, K, L, LETTERS, M, Move, N, P, PieceType, Position, Q, R, S, WHITE,
+  A, B, Color, G, K, L, M, N, P, PieceType, Position, Q, R, S, WHITE,
   canCapture, colorOf, inCheck, makeMove, typeOf,
 } from '../rules/engine';
-import { RULES, setRules } from '../rules/rules';
+import { setRules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
 import { EvalParams, PST_LETTERS, evalParams, evaluate } from '../ai/eval';
 import { quiesceScore, resetSearchState } from '../ai/search';
 import type { GameRecord } from './game';
 import { DEFAULTS, OUT_DIR, RunSpec, parseFlags, paths } from './spec';
 import { readRun } from './run';
-import { countMove, emptyEvents, eventsMatch } from './replay';
+import { countMove, emptyEvents, eventsMatch, recordMove } from './replay';
 import { sourceId } from './identity';
 
 export const TUNE_DIR = 'sim/tune';
@@ -259,41 +259,7 @@ const VAL_EVERY = 10;
 const QUIET_CP = 50;
 const PER_GAME = 30, MIN_GAP = 4;
 
-/** `Sd4xe5xf6`, `Ae4*d5`, `Ma1<>e1`, `Oe4>f5-f6` (shove), `d7xe8=Q` -> the move the recorder made. */
-export function parseLan(board: Uint8Array, lan: string): Move {
-  const sq = (n: string): number => ((n.charCodeAt(1) - 49) << 3) | (n.charCodeAt(0) - 97);
-  let text = lan;
-  let promo: PieceType | undefined;
-  const eq = text.indexOf('=');
-  if (eq >= 0) { promo = LETTERS.indexOf(text.slice(eq + 1)) as PieceType; text = text.slice(0, eq); }
-  if (/^[PNBRQKALGMSOCV]/.test(text)) text = text.slice(1);
-  // Strike (Flame A): a trailing `!` marks the one queen-like action, so replay spends the flag.
-  let strike = false;
-  if (text.endsWith('!')) { strike = true; text = text.slice(0, -1); }
-  const mark = (m: Move): Move => (strike ? { ...m, power: 'strike' } : m);
-  const from = sq(text.slice(0, 2)), rest = text.slice(2);
-  if (rest.startsWith('>')) {
-    // Mirror engine.ts: under `ogreMode: 'push'` the ogre follows onto the square it emptied.
-    const shove = { from: sq(rest.slice(1, 3)), to: sq(rest.slice(4)) };
-    return mark({ from, to: RULES.ogreMode === 'push' ? shove.from : from, captures: [], shove });
-  }
-  if (rest.startsWith('<>')) return mark({ from, to: sq(rest.slice(2)), captures: [], swap: true });
-  if (rest.startsWith('*')) return mark({ from, to: from, captures: [sq(rest.slice(1))] });
-  // Reaver: `xc3-d3` is one capture then a step onto the landing square; `-d3` alone is a quiet move.
-  if (/^x/.test(rest) && rest.includes('-')) {
-    const [caps, land] = rest.split('-');
-    return mark({ from, to: sq(land), captures: caps.split('x').filter(Boolean).map(sq) });
-  }
-  if (rest.startsWith('-')) return mark({ from, to: sq(rest.slice(1)), captures: [], ...(promo ? { promo } : {}) });
-  const captures = rest.split('x').filter(Boolean).map(sq);
-  const m: Move = mark({ from, to: captures[captures.length - 1], captures, ...(promo ? { promo } : {}) });
-  if (typeOf(board[from]) === L) {
-    // Mirror engine.ts: 'always' dies on any capture, 'nonPawn' survives pawn captures, 'never' never dies.
-    const k = RULES.paladinKamikaze as string, victim = typeOf(board[m.to]);
-    if (k === 'always' || (k === 'nonPawn' && victim !== P)) m.selfRemove = true;
-  }
-  return m;
-}
+export { parseLan } from './replay';
 
 export interface SampleStats { runs: number; games: number; kept: number; inCheck: number; noisy: number; val: number }
 
@@ -306,7 +272,7 @@ function sampleGame(rec: GameRecord, isVal: boolean, out: number[][], st: Sample
   const result = Math.round(rec.result * 2); // 0 | 1 | 2
   for (let i = 0; i < total; i++) {
     const lan = rec.moves[i].lan;
-    const m = parseLan(pos.board, lan);
+    const m = recordMove(pos, lan);
     if (toLan(pos, m) !== lan) throw new Error(`game ${rec.gameId} ply ${i}: parsed ${toLan(pos, m)} from ${lan}`);
     if (i >= open && (i - open) % stride === 0) {
       if (inCheck(pos)) st.inCheck++;

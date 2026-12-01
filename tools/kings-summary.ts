@@ -13,7 +13,7 @@ import { resultsRoot } from './lib/results-root.mjs';
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readRecords } from '../src/sim/analyze';
-import { parseLan } from '../src/sim/tune';
+import { recordMove } from '../src/sim/replay';
 import { parseKings, setRules } from '../src/rules/rules';
 import { fromFen } from '../src/rules/setup';
 import { B, K, P, Q, R, file, makeMove, rank, typeOf } from '../src/rules/engine';
@@ -76,7 +76,7 @@ function counters(id: string, arm: string, rule: string): Record<string, number>
     let pos = fromFen(rec.startFen);
     for (const ply of rec.moves) {
       const lan = ply.lan;
-      const m = parseLan(pos.board, lan);
+      const m = recordMove(pos, lan);
       const t = typeOf(pos.board[m.from]);
       const dx = Math.abs(file(m.to) - file(m.from)), dy = rank(m.to) - rank(m.from);
       // March: a two-square pawn step from anywhere but the home rank.

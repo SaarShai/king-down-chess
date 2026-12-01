@@ -1,3 +1,4 @@
+import { mulberry32 } from '../../sim/rng';
 import { expect, it } from 'vitest';
 import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, type Choices } from './new-game';
 import { gameType } from './saved';
@@ -365,4 +366,14 @@ it('owner decision 2026-11-29: with Powers on and no ?custom=1, the bot king is 
     expect(bots.size).toBeGreaterThanOrEqual(Math.min(4, legal.length));
     expect(new Set([...bots].map(b => b.split(':')[0])).size).toBeGreaterThan(1);
   }
+});
+
+it('keeps the reviewed ordered web hands and omits a redundant March', () => {
+  for (const [seed, hand] of [[7, ['Burn','Salvation','Strike','Vault']], [20261201, ['Strike','Control','Firewall','Vault']]] as const) {
+    const draft = createDraft({ setup: 'cards', level: 'casual', sideChoice: 'light' }, mulberry32(seed));
+    expect(draft.rules.hands).toEqual([hand, hand]);
+  }
+  const options = { cardPool: ['March','Freeze','Burn','Control','Strike'], king: { king: 'Mud', power: 'March' } } as const;
+  expect(rulesFor('both', () => 0.999999, options).hands?.[0]).toEqual(options.cardPool.slice(1));
+  expect(rulesFor('cards', () => 0.999999, options).hands?.[0]).toEqual(options.cardPool.slice(0, 4));
 });

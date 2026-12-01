@@ -1,11 +1,9 @@
 /** The fair-band cards of the Gauntlet, the legal player kings and their display labels. */
 import type { CardName, KingChoice, KingName, PowerName } from '../rules/engine';
 import { kingDisplayName } from '../king-label';
+import { DEFAULT_DEAL } from '../content/cards';
 
-/** The eleven fair-band cards, in deal order. A draft offers only these. */
-export const DEAL_CARDS: readonly CardName[] = Object.freeze([
-  'Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift',
-] as CardName[]);
+export const DEAL_CARDS: readonly CardName[] = DEFAULT_DEAL;
 
 /** The player kings: always-on powers under `POWERS_BALANCED`, so a king and a hand can go together. */
 export const ALWAYS_ON: readonly KingChoice[] = Object.freeze([

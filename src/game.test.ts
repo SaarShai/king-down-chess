@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, Game, resigningSide } from './game';
 import { GameRules } from './game-rules';
-import { findKing, legalMoves, parseSq, setRules, status, RULES_2017, type Rules } from './rules/engine';
+import { findKing, legalMoves, parseSq, setRules, status, POWERS_BALANCED, RULES_2017, type Rules } from './rules/engine';
 import { CLASSIC_CHESS, fromFen, toFen, toLan } from './rules/setup';
 
 /** Play the first legal move whose LAN matches, so the tests read like a score sheet. */
@@ -155,6 +155,25 @@ describe('Game.playLan (autosave restore)', () => {
     expect(g.playLan(['e2-e4', 'e7-e5', 'Qd1-d8', 'Ng1-f3'])).toBe(2);
     expect(g.history).toHaveLength(2);
     expect(g.status).toBe('playing');
+  });
+
+  it('replays a saved duplicate Strike, spends the card and refuses invalid or spent Strikes', () => {
+    const rules: Partial<Rules> = { ...POWERS_BALANCED, hands: [['Strike', 'Freeze', 'Haste', 'Burn'], ['Strike', 'Freeze', 'Haste', 'Burn']] };
+    const line = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Nb8-c6', 'Bf1-c4', 'Ng8-f6', 'd2-d3', 'Bf8-c5', 'Bc1-g5', 'd7-d6', 'Qd1-e2!', 'h7-h6', 'Bg5-h4', 'g7-g5'];
+    const g = new Game(CLASSIC_CHESS, rules);
+    expect(g.playLan(line.slice(0, 10))).toBe(10);
+    // Live play still hides the duplicate Strike.
+    expect(g.legal.some(m => toLan(g.pos, m) === 'Qd1-e2!')).toBe(false);
+    // Replay accepts the saved duplicate Strike and spends White's Strike card (bit 0).
+    expect(g.playLan(line.slice(10))).toBe(4);
+    expect(g.pos.used?.[0]).toBe(1);
+    expect(g.history[10].lan).toBe('Qd1-e2!');
+    // Once Strike is spent, another saved duplicate Strike is refused.
+    expect(g.playLan(['Qe2-d2!'])).toBe(0);
+    // A knight jump or a Paladin jumping a friend is never accepted as a Strike.
+    const jump = new Game('LNBQKBNR', rules);
+    expect(jump.playLan(['Nb1-c3!'])).toBe(0);
+    expect(jump.playLan(['La1-a4!'])).toBe(0);
   });
 
   it.each([
@@ -364,7 +383,7 @@ describe('Engine.cancel', () => {
     const setEvaluator = vi.fn((e: string) => { calls.push(`setEvaluator:${e}`); });
     const searchOwned = vi.fn(() => { calls.push('searchOwned'); return { move: null, score: 0, depth: 0, nodes: 0 }; });
     vi.doMock('./ai/search', () => ({ searchOwned }));
-    vi.doMock('./ai/eval', () => ({ setEvaluator }));
+    vi.doMock('./ai/eval', async (actual) => ({ ...await actual<typeof import('./ai/eval')>(), setEvaluator }));
     vi.resetModules();
     try {
       const { Engine: FreshEngine, Game: FreshGame } = await import('./game');

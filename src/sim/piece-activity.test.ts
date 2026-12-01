@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // the cases play whole games; under load one takes more than vitest's 5 s
 import { B, G, LETTERS, M, N, P, Q, R } from '../rules/engine';
 import { F, GAME, type StoredGame, addGame, at, countGame, fromRun, fromTournament, median, newTally, reportText, summarise, total, verdict } from '../../tools/piece-activity';
@@ -173,3 +173,93 @@ describe('piece activity counting', () => {
     expect(reportText(tally, 0)).not.toMatch(/\| (PASS|FAIL) /);
   });
 });
+
+it('refuses a trace with a missing random action or a missing power action', async () => {
+  const { measureActivity } = await import('../../tools/piece-activity');
+  const game: StoredGame = {
+    key: 'strata', gameId: 3, startFen: CLASSIC, lans: ['e2-e4', 'e7-e5', 'Ng1-f3!H', 'Nf3-g5'],
+    rules: { kings: [{ king: 'Flame', power: 'Haste' }, null] }, openingPlies: 2, result: 0.5, ordinary: false,
+  };
+  const registration = { ...game, actions: 4, traceDigest: '' };
+  expect(measureActivity(registration, { ...game, lans: game.lans.slice(1) }).code).toBe(3);
+  expect(measureActivity(registration, { ...game, lans: game.lans.filter(lan => !lan.includes('!')) }).code).toBe(3);
+});
+
+it('retains opening actions, spent powers and first use by the starting piece', async () => {
+  const { measureActivity } = await import('../../tools/piece-activity');
+  const { digest } = await import('./identity');
+  const g: StoredGame = {
+    key: 'strata', gameId: 3, startFen: CLASSIC, lans: ['e2-e4', 'e7-e5', 'Ng1-f3!H', 'Nf3-g5'],
+    rules: { kings: [{ king: 'Flame', power: 'Haste' }, null] }, openingPlies: 2, result: 0.5, ordinary: false,
+  };
+  const measured = measureActivity({ actions: g.lans.length, traceDigest: digest(g.lans) }, g);
+  expect(measured.code).toBe(0);
+  if (measured.code !== 0) throw new Error(measured.issue);
+  expect(measured.cells.filter(c => c.moves).map(c => [c.source, c.action, c.color, c.piece, c.moves])).toEqual([
+    ['random', 'ordinary', 0, 'P', 1], ['random', 'ordinary', 1, 'P', 1],
+    ['chosen', 'ordinary', 0, 'N', 1], ['chosen', 'power', 0, 'N', 1],
+  ]);
+  expect(measured.starts.find(p => p.type === N && p.first !== null)?.first).toBe(3);
+  expect(measured.cells.find(c => c.source === 'chosen' && c.action === 'power' && c.piece === 'N' && c.color === 0)).toMatchObject({
+    eligibleStarts: 2, usedStarts: 1,
+  });
+  expect(measured.spends[2]).toMatchObject({ item: 'Haste', effect: 'Haste' });
+});
+
+it('pairs each substitution with color, file and pawn odds controls', async () => {
+  const { rosterSchedule, measureRoster, measureActivity } = await import('../../tools/piece-activity');
+  const { digest } = await import('./identity');
+  const plan = { seed: 7, blocks: 8, piece: 'G', reference: 'N', oddsOffset: 2, search: { depth: 2, maxPlies: 120, evaluator: 'residual' as const }, openingPlies: 2, rules: {} };
+  const jobs = rosterSchedule(plan);
+  expect(jobs).toHaveLength(128);
+  for (let block = 0; block < 8; block++) {
+    const rows = jobs.filter(j => j.block === block);
+    expect(new Set(rows.map(j => j.seed)).size).toBe(1);
+    expect(new Set(rows.map(j => j.base)).size).toBe(1);
+    for (const mirror of [false, true]) for (const color of [0, 1] as const) {
+      const arms = rows.filter(j => j.mirror === mirror && j.color === color);
+      expect(arms.map(j => j.arm)).toEqual(['control', 'substitution', 'offset', 'pawn']);
+      expect(new Set(arms.map(j => j.file)).size).toBe(1);
+      expect(arms[0].pawnFile).toBe(mirror ? 7 - block : block);
+      const ranks = arms.map(j => j.startFen.split(' ')[0].split('/'));
+      const ownRank = color === 0 ? 7 : 0;
+      expect(ranks[1][ownRank][arms[0].file].toUpperCase()).toBe('G');
+      expect(ranks[0][ownRank][arms[0].file].toUpperCase()).toBe('N');
+      expect(ranks[1].filter((rank, i) => rank !== ranks[2][i])).toHaveLength(1);
+    }
+  }
+  expect(measureRoster(plan, {}, [])).toMatchObject({ code: 3, worth: null, blocks: 0 });
+  const guard: StoredGame = { key: 'guard', gameId: 0, rules: {}, openingPlies: 0, ordinary: true,
+    startFen: '7k/p7/8/8/4g3/4K3/8/8 w - - 0 1', result: 0.5, lans: ['Ke3xe4'] };
+  expect(measureActivity({ actions: 1, traceDigest: digest(guard.lans) }, guard)).toMatchObject({
+    code: 0, guard: { kingCanTakeGuard: 1, guardTakenByKing: 1, guardTakenByOther: 0 },
+  });
+  const knight = { ...guard, startFen: '7k/p7/8/8/4g3/2N1K3/8/8 w - - 0 1', lans: ['Nc3xe4'] };
+  expect(measureActivity({ actions: 1, traceDigest: digest(knight.lans) }, knight).code).toBe(2);
+});
+
+it('collects and reads all 16 matched starts through the registered CLI', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'kingdown-roster-caps-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const plan = { seed: 7, blocks: 1, piece: 'G', reference: 'N', oddsOffset: 2, openingPlies: 1, rules: {},
+    search: { depth: 1, maxPlies: 1, evaluator: 'linear' } };
+  writeFileSync(`${dir}/plan.json`, JSON.stringify(plan));
+  const args = ['--import', 'tsx', 'tools/piece-activity.ts'];
+  const collect = spawnSync(process.execPath, [...args, '--collect', `${dir}/plan.json`, `${dir}/collection.json`, 'local'], { encoding: 'utf8', timeout: 8_000 });
+  expect(collect.status, collect.stderr).toBe(0);
+  const check = spawnSync(process.execPath, [...args, '--registered', `${dir}/collection.json`], { encoding: 'utf8', timeout: 8_000 });
+  expect(check.status, check.stderr).toBe(3);
+  const report = JSON.parse(check.stdout);
+  expect(report).toMatchObject({ code: 3, capped: 16, blocks: 0, worth: null });
+  expect(report.rows).toHaveLength(16);
+  const collection = JSON.parse(readFileSync(`${dir}/collection.json`, 'utf8'));
+  collection.traces[0].lans = [];
+  writeFileSync(`${dir}/missing.json`, JSON.stringify(collection));
+  const omitted = spawnSync(process.execPath, [...args, '--registered', `${dir}/missing.json`], { encoding: 'utf8', timeout: 8_000 });
+  expect(omitted.status, omitted.stderr).toBe(3);
+  expect(JSON.parse(omitted.stdout).issues).toContain('0/0/0/control: Missing registered actions');
+}, 20_000);

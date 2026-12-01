@@ -35,3 +35,18 @@ export const RELEASED_CARDS = [
 ] as const satisfies readonly ReleasedCard[];
 /** The ID of a released card. A table typed by this key fails the type check when a new card has no entry. */
 export type ReleasedCardId = (typeof RELEASED_CARDS)[number]['id'];
+
+/** Custom games use the full released list. The default deal follows its order. */
+export const DEAL_CARDS: readonly CardName[] = Object.freeze(RELEASED_CARDS.map(card => card.id));
+const FAIR_IDS = [
+  'Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift',
+] as const satisfies readonly ReleasedCardId[];
+export type FairBandCard = typeof FAIR_IDS[number];
+const fairIds: ReadonlySet<CardName> = new Set(FAIR_IDS);
+export const FAIR_BAND_CARDS = Object.freeze(DEAL_CARDS.filter((card): card is FairBandCard => fairIds.has(card)));
+export const DEFAULT_DEAL = FAIR_BAND_CARDS;
+
+/** Keep four choices when March is the fourth card. */
+export function dealPool(pool: readonly CardName[], marchEligible: boolean): readonly CardName[] {
+  return marchEligible && pool.length > 4 ? pool.filter(card => card !== 'March') : pool;
+}

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BLACK, Color, Move, POWERS_BALANCED, Position, Q, WHITE, colorOf, isAttacked, legalMoves, makeMove, parseKings, parseSq, piece, setRules, status, typeOf,
+  BLACK, Color, Move, POWERS_BALANCED, Position, Q, R, WHITE, colorOf, isAttacked, legalMoves, makeMove, parseKings, parseSq, piece, setRules, status, typeOf,
 } from '../rules/engine';
 import { fromFen, randomBackRank, startPosition, toLan } from '../rules/setup';
-import { MATE, evaluate, quiesceScore, resetSearchState, search } from './search';
+import { MATE, VALUES, evaluate, leafPowers, probeApply, quiesceScore, resetSearchState, search, setEvaluator, setPowerHold } from './search';
 import { positionKey } from '../rules/position-key';
-import { setDesignValue, setPieceValues } from './eval';
+import { setDesignValue, setPieceValues, withEvaluatorTrace } from './eval';
 import { PRESETS, specOf } from '../workshop/model';
 
 const MID = '1sakg1l1/1p1pppq1/3b4/r1p3p1/p1PPB1Pp/4P2P/PP1GQP2/RSAKL3 w - - 0 13';
@@ -329,4 +329,90 @@ describe('self-play with a design (ticket 17)', () => {
     } finally { setRules(); setPieceValues(); }
     expect(plies).toBeGreaterThan(6 * 10);
   }, 120_000);
+});
+
+it('stops at one charged node and leaves ungraded root alternatives', () => {
+  setRules();
+  resetSearchState();
+  const pos = fromFen('4k3/7p/8/8/8/8/7P/4K3 w - - 0 1');
+  const result = search(pos, { maxDepth: 2, multiPv: 2, nodeBudget: 1, history: [123] });
+  expect(result.nodes).toBe(1);
+  expect(result.depth).toBe(0);
+  expect(result.incomplete).toBe(true);
+  expect(result.alternatives?.length).toBe(legalMoves(pos).length);
+  expect(result.alternatives?.every(a => a.score === null && a.depth === 0 && a.history[0] === 123)).toBe(true);
+});
+
+it.each([WHITE, BLACK] as const)('sets Salvation apart from Sacrifice and the other side for side %i', side => {
+  const lost = new Array<number>(32).fill(0);
+  lost[R] = lost[16 + R] = 1;
+  const pos = { ...fromFen('4k3/7p/8/8/8/8/7P/4K3 w - - 0 1'), turn: side, lost };
+  const values = { sacrificeShare: 0.35, salvationShare: 0.5 };
+  const higher = { salvationShare: 0.95 };
+  const sides = side === WHITE ? [higher, undefined] as const : [undefined, higher] as const;
+  try {
+    setRules({ ...POWERS_BALANCED, hands: [['Sacrifice'], ['Sacrifice']] });
+    setPowerHold(values, sides);
+    expect(leafPowers(pos).term).toBe(0);
+    setRules({ ...POWERS_BALANCED, hands: [['Sacrifice', 'Salvation'], ['Sacrifice', 'Salvation']] });
+    expect(leafPowers(pos).term).toBe(Math.round(0.95 * VALUES[R]) - Math.round(0.5 * VALUES[R]));
+    expect(leafPowers({ ...pos, turn: (side ^ 1) as Color }).term).toBe(-leafPowers(pos).term);
+  } finally { setPowerHold(); setRules(); }
+});
+
+it('keeps the last full depth, stamps the attempted grades and leaves warm tables intact', () => {
+  setRules();
+  const pos = fromFen('4k3/7p/8/8/8/8/7P/4K3 w - - 0 1');
+  const history = [positionKey(makeMove(pos, legalMoves(pos)[0]))];
+  const opts = { maxDepth: 1, multiPv: 2, history } as const;
+  const before = structuredClone(pos);
+  resetSearchState();
+  const full = search(pos, opts);
+  resetSearchState();
+  const capped = search(pos, { ...opts, maxDepth: 2, nodeBudget: full.nodes + 1 });
+  expect(capped).toMatchObject({ move: full.move, score: full.score, depth: 1, second: full.second,
+    nodes: full.nodes + 1, incomplete: true });
+  expect(capped.alternatives?.some(row => row.score === null)).toBe(true);
+  for (const row of capped.alternatives ?? []) {
+    expect(row).toMatchObject({ history, position: positionKey(pos), halfmove: pos.halfmove,
+      ply: pos.ply, budget: { maxDepth: 2, nodeBudget: full.nodes + 1, powerPlies: 2 }, evaluator: 'linear' });
+  }
+  expect(pos).toEqual(before);
+  expect(search(pos, opts)).toEqual(full);
+});
+
+it('stamps the effective fallback evaluator for a multi-line root', () => {
+  setRules();
+  resetSearchState();
+  setEvaluator('residual');
+  try {
+    const pos = fromFen('4k3/7p/8/8/8/8/7P/C3K3 w - - 0 1');
+    const trace = withEvaluatorTrace(() => search(pos, { maxDepth: 1, multiPv: 2 }));
+    const rows = trace.value.alternatives!;
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every(row => row.requestedEvaluator === 'residual' && row.evaluator === 'linear' &&
+      row.depth === 1 && row.score !== null)).toBe(true);
+    expect(trace.fallbackLeaves).toBeGreaterThan(0);
+    expect(rows.reduce((sum, row) => sum + (row.fallbackLeaves ?? 0), 0)).toBe(trace.fallbackLeaves);
+  } finally { setEvaluator('linear'); }
+});
+
+it.each([
+  [WHITE, '4k3/7p/8/8/8/8/8/4K3 w - - 0 1', '!F:h7!Z'],
+  [BLACK, '4k3/8/8/8/8/8/7P/4K3 b - - 0 1', '!F:h2!Z'],
+] as const)('spends MirrorB and applies the copied Freeze on side %i', (side, fen, lan) => {
+  const hands: [[], ['MirrorB', 'Freeze']] | [['MirrorB', 'Freeze'], []] =
+    side === WHITE ? [['MirrorB', 'Freeze'], []] : [[], ['MirrorB', 'Freeze']];
+  setRules({ ...POWERS_BALANCED, hands });
+  try {
+    const pos = fromFen(fen);
+    const move = legalMoves(pos).find(m => toLan(pos, m) === lan)!;
+    expect(move).toMatchObject({ power: 'freeze', via: 'mirrorb' });
+    const next = makeMove(pos, move);
+    expect(next.used?.[side]).toBe(1);
+    expect(next.marks?.[side]?.sq).toBe(move.to);
+    expect(next.free).toBe(true);
+    expect(next.turn).toBe(side);
+    expect(probeApply(pos, move)).toEqual({ after: positionKey(next), back: positionKey(pos) });
+  } finally { setRules(); }
 });

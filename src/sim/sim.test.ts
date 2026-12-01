@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { GameRecord, startGame, playGame } from './game';
 import { analyze, elo, excessDecisiveness, fitValues, group, leadMetrics, matchStats, materialDelta, pentanomial, phi, readRecords, sprt, trajectory, utilisation, wilson } from './analyze';
 import { RunSpec, adjudication, buildJobs, loadSpec, parseFlags, parseRuleFlags, parseValues, paths, sampleBackRank, sideOptions, usePairs } from './spec';
+import { sourceId, specKey } from './identity';
 import { checkResume, stampOf } from './run';
 import { eventsMatch, replayRecord } from './replay';
-import { ARCHER_V, GUARD_V, PAWN_V, VALUES, evaluate, setPieceValues } from '../ai/eval';
+import { ARCHER_V, GUARD_V, PAWN_V, VALUES, evaluate, evaluatorName, setEvaluator, setPieceValues } from '../ai/eval';
 import { PRESETS, specOf } from '../workshop/model';
 import { worthOf } from '../workshop/judge';
 import { armStats, swapRank, valueSpecs } from './experiments';
@@ -17,7 +18,7 @@ import { Game } from '../game';
 import * as searchModule from '../ai/search';
 import { A, BLACK, G, T, WHITE, legalMoves, moverAt, parseSq } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
-import { setRules } from '../rules/rules';
+import { POWERS_BALANCED, type Rules, setRules } from '../rules/rules';
 import { CLASSIC_CHESS } from '../rules/setup';
 
 // The end-to-end run writes to a temporary folder, never to the results store of this machine. vi.hoisted runs
@@ -287,6 +288,9 @@ describe('runner (end to end)', () => {
     const other = stampOf({ ...spec, rules: { guardCaptures: 'any' } });
     writeFileSync(file, [line(jobs[0]), line(jobs[1], other)].join('\n') + '\n');
     expect(() => checkResume(spec, jobs, file)).toThrow(/more than one stamp|mixes/);
+
+    writeFileSync(file, line(jobs[0], { stampVersion: undefined, src: '7fe96362c925', specKey: '7689c1fbe86d' }) + '\n');
+    expect(() => checkResume(spec, jobs, file)).toThrow(/legacy stamp/);
 
     // Identical spec resumes; a changed search setting or source does not, even with the same ranks.
     writeFileSync(file, jobs.map(j => line(j)).join('\n') + '\n');
@@ -574,5 +578,93 @@ describe('material regression', () => {
     expect(fit.bias).toBeCloseTo(0, 2);
     // No game started with a guard imbalance, so the guard is not identified by this corpus.
     expect(fit.implied.G.identified).toBe(false);
+  });
+});
+
+describe('experiment identity', () => {
+  const base: RunSpec = { id: 'hold', games: 2, ai: { depth: 1 }, seed: 3 };
+  it('hashes framed source bytes in relative path order', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kd-source-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src/a.ts'), 'bc');
+      expect(sourceId(root + '/.')).toBe(sourceId(root));
+      expect(sourceId(root)).toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
+      rmSync(join(root, 'src/a.ts'));
+      writeFileSync(join(root, 'src/ab.ts'), 'c');
+      expect(sourceId(root)).not.toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+  it('pins ordered deals, both holds and evaluator bytes', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kd-weights-'));
+    try {
+      const a = join(root, 'a.json'), b = join(root, 'b.json');
+      writeFileSync(a, 'abc'); writeFileSync(b, 'abc');
+      const key = (white: string) => specKey({ ...base, evalParams: { white } });
+      expect(key(a)).toMatch(/^[a-f0-9]{64}$/);
+      expect(key(a)).toBe(key(b));
+      writeFileSync(b, 'abd');
+      expect(key(a)).not.toBe(key(b));
+      const matched = { ...base, continuationKey: 'paired', endProfile: 'natural' as const };
+      expect(specKey({ ...matched, adjudicate: { evalCp: 400 } }))
+        .toBe(specKey({ ...matched, adjudicate: { resignCp: 400 } }));
+      expect(specKey({ ...matched, adjudicate: { resignCp: 500 } }))
+        .not.toBe(specKey({ ...matched, adjudicate: { resignCp: 400 } }));
+      const keys = [specKey({ ...base, powerHold: { Burn: 0 } }), specKey({ ...base, powerHold: { Burn: 2 } }),
+        specKey({ ...base, powerHoldSides: [{ Burn: 2 }, undefined] }), specKey({ ...base, powerHoldSides: [undefined, { Burn: 2 }] })];
+      expect(new Set(keys).size).toBe(4);
+      expect(specKey({ ...base, powerHold: { Burn: 0, Strike: 2 } })).toBe(specKey({ ...base, powerHold: { Strike: 2, Burn: 0 } }));
+      expect(specKey({ ...base, rules: { hands: [['Burn', 'Strike'], []] } }))
+        .not.toBe(specKey({ ...base, rules: { hands: [['Strike', 'Burn'], []] } }));
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('end profile', () => {
+  const spec: RunSpec = { id: 'cutoff', games: 1, seed: 3, ai: { depth: 2 }, openingRandomPlies: 0,
+    maxPlies: 1, adjudicate: { resignCp: 1, resignPlies: 1 }, backRanks: ['RNBQKBNR'] };
+  for (const endProfile of ['natural', 'throughput'] as const) {
+    it('records last-ply mate under ' + endProfile, () => {
+      const job = { ...buildJobs(spec)[0], fen: '7k/8/5KQ1/8/8/8/8/8 w - - 0 1' };
+      const rec = playGame({ ...spec, endProfile }, job);
+      expect(rec.moves.map(m => m.lan)).toEqual(['Qg6-g7']);
+      expect(rec).toMatchObject({ reason: 'checkmate', result: 1, endProfile, rulesStatus: 'checkmate', cutoff: null, continuationKey: null });
+    });
+  }
+  it('records a cutoff and the matching continuation separately', () => {
+    const job = { ...buildJobs(spec)[0], fen: '7k/8/8/8/8/8/2R5/K7 w - - 0 1' }, continuationKey = 'holdout-3';
+    const fast = playGame({ ...spec, endProfile: 'throughput', continuationKey }, job);
+    const natural = playGame({ ...spec, endProfile: 'natural', continuationKey }, job);
+    expect(fast).toMatchObject({ reason: 'adjudicatedResign', rulesStatus: 'playing', continuationKey,
+      cutoff: { ply: 1, reason: 'adjudicatedResign' } });
+    expect(natural).toMatchObject({ reason: 'plyCap', rulesStatus: 'playing', continuationKey, cutoff: fast.cutoff });
+  });
+
+  it('honours the caller evaluator when playGame runs without per-side evalParams', () => {
+    try {
+      setEvaluator('residual');
+      const rec = playGame({ ...spec, maxPlies: 2, adjudicate: false }, buildJobs(spec)[0]);
+      expect(rec.moves[0]).toMatchObject({ requestedEvaluator: 'residual', effectiveEvaluator: 'residual' });
+      expect(evaluatorName()).toBe('residual');
+    } finally {
+      setEvaluator('linear');
+    }
+  });
+
+  it('replays a recorded legacy duplicate Strike and counts its Strike use', () => {
+    const rules: Partial<Rules> = { ...POWERS_BALANCED, hands: [['Strike', 'Freeze', 'Haste', 'Burn'], ['Strike', 'Freeze', 'Haste', 'Burn']] };
+    setRules(rules);
+    const startFen = new Game(CLASSIC_CHESS, rules).pos;
+    const line = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Nb8-c6', 'Bf1-c4', 'Ng8-f6', 'd2-d3', 'Bf8-c5', 'Bc1-g5', 'd7-d6', 'Qd1-e2!', 'h7-h6', 'Bg5-h4', 'g7-g5'];
+    const replayed = replayRecord({
+      gameId: 1,
+      startFen: `${CLASSIC_CHESS.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${CLASSIC_CHESS} w - - 0 1`,
+      moves: line.map(lan => ({ lan })),
+    });
+    expect(startFen.turn).toBe(WHITE);
+    expect(replayed.plies).toBe(14);
+    expect(replayed.events.strikes).toEqual([1, 0]);
+    expect(replayed.end.used?.[0]).toBe(1);
+    setRules();
   });
 });

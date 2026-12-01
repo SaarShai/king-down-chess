@@ -3,11 +3,11 @@ import { parentPort } from 'node:worker_threads';
 import { RULES, setRules } from '../rules/rules';
 import { toLan } from '../rules/setup';
 import { resetSearchState, search } from '../ai/search';
-import { setDesignValue, setEvaluator } from '../ai/eval';
+import { PRODUCT_EVALUATORS, setDesignValue, setEvaluator } from '../ai/eval';
 import { skillPlan } from '../ai/skill';
 import type { RuntimeSearch } from './index';
 
-setEvaluator('linear');
+setEvaluator(PRODUCT_EVALUATORS.match);
 /** `askedAt` (epoch ms, `performance.timeOrigin` based) is when the caller asked; the cap includes the time since then. */
 function choose(context: RuntimeSearch & { askedAt?: number }): string {
   setRules(context.rules);

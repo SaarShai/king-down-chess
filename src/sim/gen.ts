@@ -27,9 +27,8 @@ import { evaluate, evaluateBoard, setEvaluator } from '../ai/eval';
 import { quiesceScore, resetSearchState } from '../ai/search';
 import { BOARD_INPUTS, HIDDEN, INPUTS, N_WEIGHTS, NetKind, QA, QB, RESIDUAL_MAX, SCALE, W_MAX, featureIndex, packNet, powerFeature } from '../ai/nnue/net';
 import { parseFlags, paths } from './spec';
-import { parseLan } from './tune';
 import { readRun } from './run';
-import { countMove, emptyEvents, eventsMatch } from './replay';
+import { countMove, emptyEvents, eventsMatch, recordMove } from './replay';
 import { sourceId } from './identity';
 import { mulberry32 } from './rng';
 import type { GameRecord } from './game';
@@ -71,7 +70,7 @@ function sampleGame(rec: GameRecord, isVal: boolean, out: number[], st: SampleSt
   const events = emptyEvents();
   for (let i = 0; i < rec.moves.length; i++) {
     const ply = rec.moves[i];
-    const m = parseLan(pos.board, ply.lan);
+    const m = recordMove(pos, ply.lan);
     if (toLan(pos, m) !== ply.lan) throw new Error(`game ${rec.gameId} ply ${i}: parsed ${toLan(pos, m)} from ${ply.lan}`);
     if (ply.cp === undefined) st.noScore++;
     else if (Math.abs(ply.cp) > CP_CAP) st.decided++;

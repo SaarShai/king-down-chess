@@ -3,7 +3,7 @@
  * moves, an upper bound is never drawn, the same seed gives the same choices, and the four levels
  * lose strictly more cp from Strong down to Beginner.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { mulberry32 } from '../sim/rng';
 import { FEEL_PROFILES, MATE_BOUND, classifyMoveDrop, feelSelect, type FeelProfile, type ScoredCandidate } from './feel';
 import { MATE } from './search';
@@ -242,4 +242,107 @@ describe('classifyMoveDrop', () => {
     expect(classifyMoveDrop(MATE - 3, MATE - 5)).toBe('exact');
     expect(classifyMoveDrop(-MATE + 3, -MATE + 1)).toBe('exact');
   });
+});
+
+it('returns exit 3 when all six real ladder games hit the ply cap', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'kingdown-feel-caps-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const args = ['--import', 'tsx', 'tools/bot-feel-lab.ts'];
+  const run = spawnSync(process.execPath, [...args, '--out', dir, '--games', '6', '--workers', '1', '--cards', '1',
+    '--max-plies', '1', '--nodes', '100', '--grade-nodes', '1', '--holdout-seed', '4243'], { encoding: 'utf8', timeout: 8_000 });
+  expect(run.status, run.stderr).toBe(3);
+  const { code, summary } = JSON.parse(readFileSync(`${dir}/summary.json`, 'utf8'));
+  expect(code).toBe(3);
+  expect(summary.pairs.map((p: { capped: number; resolved: number; allScore: number }) =>
+    [p.capped, p.resolved, p.allScore])).toEqual([[2, 0, 0.5], [2, 0, 0.5], [2, 0, 0.5]]);
+  expect(spawnSync(process.execPath, [...args, '--report', dir], { encoding: 'utf8', timeout: 8_000 }).status).toBe(3);
+  expect(readFileSync(`${dir}/shard-0.jsonl`, 'utf8').trim().split('\n')).toHaveLength(6);
+}, 20_000);
+
+it('grades every alternative on one state and charges the MirrorB bit on either side', async () => {
+  const { Game } = await import('../game');
+  const { POWERS_BALANCED } = await import('../rules/rules');
+  const { gradeDecision } = await import('../sim/study-decision');
+  for (const side of [0, 1] as const) {
+    const game = new Game('RNBQKBNR', {
+      ...POWERS_BALANCED, kings: [null, null], hands: side === 0 ? [['MirrorB', 'Freeze'], []] : [[], ['MirrorB', 'Freeze']],
+    });
+    game.load(game.context.fromFen(side === 0
+      ? '4k3/7p/8/8/8/8/8/4K3 w - - 0 1' : '4k3/8/8/8/8/8/7P/4K3 b - - 0 1'));
+    const lan = side === 0 ? '!F:h7!Z' : '!F:h2!Z';
+    const move = game.legal.find(m => game.context.toLan(game.pos, m) === lan)!;
+    expect(move).toBeDefined();
+    const before = game.pos;
+    const grade = gradeDecision(game, move, 2000);
+    expect(grade).toMatchObject({ played: lan, complete: true, requestedEvaluator: 'residual', effectiveEvaluator: 'residual', budget: 2000 });
+    expect(grade.alternatives.map(a => a.lan).sort()).toEqual(game.legal.map(m => game.context.toLan(game.pos, m)).sort());
+    expect(grade.alternatives.find(a => a.lan === lan)?.spend).toEqual({ kind: 'card', item: 'MirrorB', bit: 0, effect: 'Freeze' });
+    expect(grade.alternatives.find(a => a.lan === lan.slice(0, -2))?.spend).toEqual({ kind: 'card', item: 'Freeze', bit: 1, effect: 'Freeze' });
+    expect(game.pos).toBe(before);
+    const short = gradeDecision(game, move, 1);
+    expect(short).toMatchObject({ stateDigest: grade.stateDigest, historyDigest: grade.historyDigest, complete: false, lossCp: null });
+    expect(short.alternatives).toHaveLength(grade.alternatives.length);
+    expect(short.alternatives.every(row => row.nodes <= 1)).toBe(true);
+    expect(short.alternatives.some(row => row.reason === 'budget' && row.cp === null)).toBe(true);
+  }
+});
+
+it('records the mate before the resignation streak or the ply cap', async () => {
+  const { playBotGame } = await import('../../tools/bot-feel-lab');
+  const job = { gameId: 0, pairId: 0, white: 'strong', black: 'strong', seed: 5, army: 'RNBQKBNR', hand: [] } as const;
+  for (const endProfile of ['natural', 'throughput'] as const) {
+    const a = { games: 1, seed: 5, cards: 0, maxPlies: 1, nodes: 4000, gradeNodes: 500, endProfile };
+    const game = playBotGame(a, { ...job, hand: [] }, '7k/8/5KQ1/8/8/8/8/8 w - - 0 1', 1, 1);
+    expect(game.moves.map(m => m.lan)).toEqual(['Qg6-g7']);
+    expect(game).toMatchObject({ reason: 'checkmate', rulesStatus: 'checkmate', result: 1, endProfile, cutoff: null, continuationKey: null });
+  }
+});
+
+it('grades a repeated position from the actual move history', async () => {
+  const { Game } = await import('../game');
+  const { gradeDecision } = await import('../sim/study-decision');
+  const game = new Game('RNBQKBNR', { threefold: true });
+  game.load(game.context.fromFen('4k3/7p/8/8/8/8/P7/4K3 w - - 0 1'));
+  const cycle = ['Ke1-d1', 'Ke8-d8', 'Kd1-e1', 'Kd8-e8'];
+  expect(game.playLan([...cycle, ...cycle.slice(0, 3)])).toBe(7);
+  const move = game.legal.find(m => game.context.toLan(game.pos, m) === cycle[3])!;
+  expect(move).toBeDefined();
+  const grade = gradeDecision(game, move, 2000);
+  expect(grade.alternatives.find(a => a.lan === cycle[3])).toMatchObject({ cp: 0, nodes: 1 });
+  game.play(move);
+  expect(game.status).toBe('drawRepetition');
+});
+
+it('uses one linear fallback for every alternative on an unsupported board', async () => {
+  const { Game } = await import('../game');
+  const { evaluatorName } = await import('./eval');
+  const { gradeDecision } = await import('../sim/study-decision');
+  const game = new Game('RNBQKBNR');
+  game.load(game.context.fromFen('4k3/7p/8/8/8/8/P7/1C2K3 w - - 0 1'));
+  const prior = evaluatorName(), grade = gradeDecision(game, game.legal[0], 2000);
+  expect(grade).toMatchObject({ complete: true, requestedEvaluator: 'residual', effectiveEvaluator: 'linear' });
+  expect(grade.alternatives).toHaveLength(game.legal.length);
+  expect(evaluatorName()).toBe(prior);
+});
+
+it('records the Bot evaluator it used when a caller has older weights', async () => {
+  const { Game } = await import('../game');
+  const { chooseBot } = await import('../sim/study-decision');
+  const { captureEvalState, setEvalParams } = await import('./eval');
+  const { N_WEIGHTS_BOARD, loadNet, netHasOgre } = await import('./nnue/net');
+  const saved = captureEvalState();
+  try {
+    loadNet(Buffer.alloc(2 * N_WEIGHTS_BOARD).toString('base64'), 'residual');
+    const game = new Game('RNBQKBNR');
+    game.load(game.context.fromFen('4k3/7p/8/8/8/8/P7/O3K3 w - - 0 1'));
+    const choice = chooseBot(game, 'strong', 100, mulberry32(123));
+    expect(choice.effectiveEvaluator).toBe('residual');
+    expect(netHasOgre()).toBe(false);
+  } finally {
+    setEvalParams(saved);
+  }
 });

@@ -3,9 +3,9 @@
  * the side that the next game uses, so the army on the screen is the army of the new game. No DOM and no storage.
  */
 import { Game } from '../../game';
-import { GameRules } from '../../game-rules';
 import { A, G, K, KINGS, L, M, O, P, S, colorOf, typeOf, type Color, type KingName, type PieceType, type PowerName, type Rules } from '../../rules/engine';
-import { shuffle } from '../../rules/setup';
+import { FAIR_BAND_CARDS, dealPool } from '../../content/cards';
+import { drawProductBackRank, shuffle } from '../../rules/setup';
 import { ALWAYS_ON, DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import type { CardName, KingChoice } from '../../rules/rules';
 import { hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
@@ -60,13 +60,7 @@ export interface GameOptions {
   /** The computer's preferred king and power. No choice leaves the deal random. */
   opponentKing?: KingChoice;
 }
-/**
- * The default deal pool (owner decision, 2026-11-29): the 11 released cards whose full 95% interval in `cards-d1`
- * (docs/balance/evidence.json, 600 games each) is inside the fair band of +0.70 to +3.00 pawns. All 21 released cards
- * stay in the engine, in saved games and replays, and in the ?custom=1 card editor. The order is the DEAL_CARDS order.
- */
-const FAIR_BAND = new Set<CardName>(['Control', 'Firewall', 'Burn', 'Strike', 'SkyLift', 'Flight', 'Vault', 'Sacrifice', 'Mimic', 'Freeze', 'Salvation']);
-export const FAIR_BAND_CARDS: readonly CardName[] = Object.freeze(DEAL_CARDS.filter(card => FAIR_BAND.has(card)));
+export { FAIR_BAND_CARDS };
 export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: FAIR_BAND_CARDS, king: { king: 'Spirit', power: 'Mercy' } as const });
 /** Keep the preferred power; cards use a legal power until cards go off again. */
 export function shownKing(setup: GameType, preferred: KingChoice | null): KingChoice {
@@ -184,16 +178,12 @@ export function rulesFor(setup: GameType, random: () => number = Math.random, op
   const dealt: [KingChoice | null, KingChoice | null] = hasPowers(setup) ? [pick(), pick()] : [null, null];
   if (mine) dealt[player] = mine;
   if (mine && options.opponentKing) dealt[player ^ 1] = shownKing(setup, options.opponentKing);
-  const hand = hasCards(setup) ? shuffle([...options.cardPool], random).slice(0, 4) : [];
+  const hand = hasCards(setup) ? shuffle([...dealPool(options.cardPool, dealt.some(k => k?.power === 'March'))], random).slice(0, 4) : [];
   return rulesOf(setup, dealt, [hand, hand]);
 }
 /** A dealt back rank from the pool, with two different special types at least when the pool has them: two Archers or two Maesters alone are not enough. */
 export function dealArmy(pool: readonly string[] = POOL_KINDS, random: () => number = Math.random, seconds: readonly string[] = DOUBLE_KINDS): string {
-  const letters = poolLetters(pool, seconds), specials = new Set(letters.split('').filter(c => 'ALGMSO'.includes(c))).size, context = new GameRules();
-  let back: string;
-  do back = context.randomBackRank(random, letters);
-  while (specials >= 2 && new Set(back.split('').filter(c => 'ALGMSO'.includes(c))).size < 2);
-  return back;
+  return drawProductBackRank(random, poolLetters(pool, seconds));
 }
 
 /** The accepted choices: the stored setup, the level of the save, the stored side choice. */

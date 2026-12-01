@@ -105,7 +105,8 @@ export class Game {
     let n = 0;
     for (const lan of lans) {
       if (this.status !== 'playing') break;
-      const m = this.legal.find(x => this.context.toLan(this.pos, x) === lan);
+      const m = this.legal.find(x => this.context.toLan(this.pos, x) === lan)
+        ?? this.context.legacyStrikeForLan(this.pos, lan, this.legal);
       if (!m) break;
       this.play(m);
       n++;
@@ -186,9 +187,9 @@ export class Engine {
     const live = (): boolean => id === this.id && game.identity === owner;
     const inline = (resolve: (result: SearchResult) => void, reject: (error: unknown) => void): void => {
       // The adopted Q6 residual net, as in the worker (src/ai/worker.ts). It loads with the search, not the page.
-      import('./ai/search').then(({ searchOwned }) => import('./ai/eval').then(({ setEvaluator }) => {
+      import('./ai/search').then(({ searchOwned }) => import('./ai/eval').then(({ PRODUCT_EVALUATORS, setEvaluator }) => {
         if (!live()) return;
-        setEvaluator('residual');
+        setEvaluator(PRODUCT_EVALUATORS.browser);
         resolve(searchOwned(owner, context.rules, pos, options));
       })).catch(error => { if (live()) reject(error); });
     };

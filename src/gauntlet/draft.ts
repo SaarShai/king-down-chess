@@ -116,7 +116,7 @@ export function applyOption(w: Warband, o: DraftOption): Warband {
   } else if (o.kind === 'piece') {
     const f = o.replaceIndex ?? -1;
     if (f < 0 || f > 7 || w.back[f] !== o.oldPiece || !o.newPiece || o.newPiece.length !== 1) throw new Error(`draft ${o.id}: the piece does not fit`);
-    if (pieceValue(o.newPiece) <= pieceValue(o.oldPiece)) throw new Error(`draft ${o.id}: not an upgrade`);
+    if (pieceValue(o.newPiece) < pieceValue(o.oldPiece) + MIN_UPGRADE) throw new Error(`draft ${o.id}: not an upgrade`);
     next = { ...w, back: w.back.slice(0, f) + o.newPiece + w.back.slice(f + 1) };
   } else if (o.kind === 'king') {
     if (!o.king) throw new Error(`draft ${o.id}: no king`);

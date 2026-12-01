@@ -1,4 +1,5 @@
 #!/usr/bin/env -S npx tsx
+import { digest } from '../src/sim/identity';
 import { resultsRoot } from './lib/results-root.mjs';
 /**
  * Piece activity against the piece-balance criteria the owner adopted on 2026-10-03
@@ -7,6 +8,9 @@ import { resultsRoot } from './lib/results-root.mjs';
  *
  *   npx tsx tools/piece-activity.ts <id | file.jsonl> ... [--dir sim/out] [--withPowers]
  *       [--withRandomOpening] [--boot 500]
+ *
+ * Matched study: --schedule <plan.json>, --collect <plan.json> <new-output.json> <local|m1>,
+ * or --registered <collection.json>. Use the schedule to check starts before collection.
  *
  * An id is a tournament (`<dir>/<id>.tournament.json`: its main file and its shard files) or a run
  * of src/sim/run.ts (`<dir>/<id>.jsonl`). Every game is replayed with the engine under the rules it
@@ -25,14 +29,23 @@ import { resultsRoot } from './lib/results-root.mjs';
  *
  * Intervals: 95%, from `--boot` resamples of the games (a game is the independent unit).
  */
-import { createReadStream, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { G, K, LETTERS, NAMES, P, PieceType, colorOf, legalMoves, typeOf } from '../src/rules/engine';
+import { Game } from '../src/game';
+import { GameRules } from '../src/game-rules';
+import { oddsWorth, type Estimate } from '../src/balance/criteria';
+import { elo } from '../src/sim/analyze';
+import { SHIPPED_VALUES } from '../src/ai/piece-values';
+import { spentResource } from '../src/sim/study-decision';
+import { G, K, LETTERS, NAMES, P, PieceType, colorOf, followSq, isStill, legalMoves, typeOf, type Color, type Move } from '../src/rules/engine';
 import { RULES, Rules, setRules } from '../src/rules/rules';
 import { POOL, fromFen, startPosition, toFen, toLan } from '../src/rules/setup';
-import type { GameRecord } from '../src/sim/game';
+import { playGame, type GameRecord } from '../src/sim/game';
+import { evalParams, setEvaluator } from '../src/ai/eval';
+import { netBlob } from '../src/ai/nnue/net';
+import { studyHost } from '../src/sim/study-host';
 import { replayRecord } from '../src/sim/replay';
 import { mulberry32 } from '../src/sim/rng';
 import { type TRecord, type TournamentSpec, gameSpec } from '../src/sim/tournament';
@@ -372,6 +385,335 @@ export function reportText(tally: Tally, B = 500, head: string[] = []): string {
   return lines.join('\n') + '\n';
 }
 
+interface TraceReceipt {
+  actions: number;
+  traceDigest: string;
+}
+interface ActivityStart {
+  type: PieceType;
+  color: Color;
+  square: number | null;
+  first: number | null;
+  exposed: number;
+  opportunities: number;
+}
+interface ActivityCell {
+  phase: number;
+  source: 'random' | 'chosen';
+  action: 'ordinary' | 'power' | 'pass';
+  color: Color;
+  piece: string | null;
+  starts: number;
+  exposures: number;
+  opportunities: number;
+  captureOpportunities: number;
+  eligibleStarts: number;
+  usedStarts: number;
+  moves: number;
+  captures: number;
+  affected: number;
+}
+export function measureActivity(registration: TraceReceipt, g: StoredGame) {
+  if (g.lans.length < registration.actions) return { code: 3 as const, issue: 'Missing registered actions' };
+  if (g.lans.length !== registration.actions || digest(g.lans) !== registration.traceDigest) {
+    return { code: 2 as const, issue: 'The action trace differs from its receipt' };
+  }
+  const game = new Game('RNBQKBNR', g.rules);
+  game.load(game.context.fromFen(g.startFen));
+  const startFen = toFen(game.pos);
+  const initial: ActivityStart[] = [];
+  const addStart = (type: PieceType, color: Color, square: number | null) => {
+    const id = initial.length;
+    initial.push({ type, color, square, first: null, exposed: 0, opportunities: 0 });
+    return id;
+  };
+  const waiting = ([0, 1] as const).map(c =>
+    Array.from({ length: game.pos.waiting?.[c] ?? 0 }, () => addStart(G, c, null)));
+  let ids = Array.from(game.pos.board, (pc, square) => pc ? addStart(typeOf(pc), colorOf(pc), square) : -1);
+  const cells = new Map<string, ActivityCell>();
+  const eligible = new Map<ActivityCell, Set<number>>(), used = new Map<ActivityCell, Set<number>>();
+  const mark = (groups: typeof eligible, cell: ActivityCell, id: number) => {
+    const ids = groups.get(cell) ?? new Set<number>();
+    ids.add(id);
+    groups.set(cell, ids);
+  };
+  const spends: ReturnType<typeof spentResource>[] = [];
+  let guardTakenByKing = 0, guardTakenByOther = 0, kingCanTakeGuard = 0;
+  for (const [i, lan] of g.lans.entries()) {
+    const { pos } = game;
+    if (game.status !== 'playing') return { code: 2 as const, issue: `Action after the end at ply ${i + 1}` };
+    const legal = game.legal, matches = legal.filter(m => game.context.toLan(pos, m) === lan);
+    if (matches.length !== 1) return { code: 2 as const, issue: `Illegal or ambiguous action at ply ${i + 1}` };
+    const move = matches[0], phase = phaseOf(i + 1), source = i < g.openingPlies ? 'random' : 'chosen';
+    const cell = (action: ActivityCell['action'], piece: string | null, color = pos.turn) => {
+      const key = [phase, source, action, color, piece].join('/');
+      let row = cells.get(key);
+      if (!row) {
+        row = { phase, source, action, color, piece, starts: 0, exposures: 0, opportunities: 0, captureOpportunities: 0, eligibleStarts: 0, usedStarts: 0, moves: 0, captures: 0, affected: 0 };
+        cells.set(key, row);
+        row.starts = initial.filter(s => s.color === color && LETTERS[s.type] === piece).length;
+      }
+      return row;
+    };
+    const kind = (m: Move) => m.pass ? 'pass' : m.power ? 'power' : 'ordinary';
+    const actor = (m: Move) => {
+      if (isStill(m) || m.pushes || m.power === 'curse') return { type: 0, id: -1 };
+      return m.drop ? { type: m.drop, id: m.power ? -1 : waiting[pos.turn].at(-1) ?? -1 }
+        : { type: typeOf(pos.board[m.from]), id: ids[m.from] };
+    };
+    const exposed = [...ids.filter(id => id >= 0 && initial[id].color === pos.turn), ...waiting[pos.turn]];
+    for (const id of exposed) initial[id].exposed++;
+    const types: number[] = Array.from(pos.board).filter(pc => pc && colorOf(pc) === pos.turn).map(typeOf);
+    types.push(...waiting[pos.turn].map(() => G));
+    for (const type of types) {
+      for (const action of ['ordinary', 'power', 'pass'] as const) cell(action, LETTERS[type]).exposures++;
+    }
+    const opportunities = new Set<number>();
+    for (const m of legal) {
+      const { type, id } = actor(m), row = cell(kind(m), type ? LETTERS[type] : null);
+      row.opportunities++;
+      if (m.captures.length) row.captureOpportunities++;
+      if (id >= 0) { opportunities.add(id); mark(eligible, row, id); }
+    }
+    for (const id of opportunities) initial[id].opportunities++;
+    if (legal.some(m => typeOf(pos.board[m.from]) === K && m.captures.some(s => typeOf(pos.board[s]) === G))) kingCanTakeGuard++;
+    const { type, id } = actor(move), row = cell(kind(move), type ? LETTERS[type] : null);
+    row.moves++;
+    row.captures += move.captures.length;
+    for (const s of move.captures) {
+      if (typeOf(pos.board[s]) !== G) continue;
+      if (type === K) guardTakenByKing++;
+      else guardTakenByOther++;
+    }
+    if (id >= 0) { initial[id].first ??= i + 1; mark(used, row, id); }
+    game.play(move);
+    spends.push(spentResource(pos, game.pos, move, game.rules));
+    if (isStill(move)) continue;
+    const nextIds = ids.map(() => -1);
+    for (const [square, id] of ids.entries()) {
+      if (id < 0) continue;
+      const dest = followSq(move, square);
+      if (dest >= 0 && !(square === move.from && move.promo)) {
+        if (typeOf(game.pos.board[dest]) !== initial[id].type || colorOf(game.pos.board[dest]) !== initial[id].color) {
+          return { code: 2 as const, issue: `Starting piece lost at ply ${i + 1}` };
+        }
+        nextIds[dest] = id;
+        if (square !== dest && (square !== move.from || move.power === 'curse')) {
+          cell(kind(move), LETTERS[initial[id].type], initial[id].color).affected++;
+        }
+      }
+    }
+    if (move.drop && !move.power) nextIds[move.to] = waiting[pos.turn].pop() ?? -1;
+    ids = nextIds;
+  }
+  for (const cell of cells.values()) {
+    cell.eligibleStarts = eligible.get(cell)?.size ?? 0;
+    cell.usedStarts = used.get(cell)?.size ?? 0;
+  }
+  const result = game.status === 'playing' ? null : game.status === 'checkmate' ? Number(game.pos.turn === 1) : 0.5;
+  if (result !== null && result !== g.result) return { code: 2 as const, issue: 'The recorded result differs from the rules result' };
+  return { code: 0 as const, actions: g.lans.length, startFen, result, rulesStatus: game.status, starts: initial, cells: [...cells.values()], spends,
+    guard: { kingCanTakeGuard, guardTakenByKing, guardTakenByOther } };
+}
+
+const rosterEvaluators = { linear: digest({ ...evalParams(), evaluator: 'linear' }), residual: digest({ ...evalParams(), evaluator: 'residual', weights: netBlob() }) };
+
+interface RosterPlan {
+  seed: number;
+  blocks: number;
+  piece: string;
+  reference: string;
+  oddsOffset: number;
+  search: { depth: number; maxPlies: number; evaluator: 'linear' | 'residual' };
+  openingPlies: number;
+  rules: Partial<Rules>;
+}
+const ROSTER_ARMS = ['control', 'substitution', 'offset', 'pawn'] as const;
+interface RosterJob {
+  key: string; arm: typeof ROSTER_ARMS[number]; block: number; color: Color; mirror: boolean;
+  file: number; pawnFile: number; seed: number; base: string; openingPlies: number;
+  startFen: string; rules: Rules; budget: RosterPlan['search'] & { evaluatorDigest: string }; startDigest: string;
+}
+export function rosterSchedule(plan: RosterPlan) {
+  const { seed, blocks, piece, reference, oddsOffset, openingPlies, search } = plan;
+  if (!search || ![search.depth, search.maxPlies].every(n => Number.isSafeInteger(n) && n > 0) || !Object.hasOwn(rosterEvaluators, search.evaluator) ||
+    ![seed, blocks, openingPlies].every(n => Number.isSafeInteger(n) && n >= 0) || blocks < 1 ||
+    !/^[ALGMOSQRBN]$/.test(piece) || !/^[NBRQ]$/.test(reference) || piece === reference ||
+    !Number.isInteger(oddsOffset) || Math.abs(oddsOffset) > 3) throw new Error('Invalid roster plan');
+  const context = new GameRules(plan.rules);
+  if (!context.rules.guardImmune || context.rules.guardCaptures !== 'none' || context.rules.guardReserve !== 'off' || context.rules.classicChess) {
+    throw new Error('The roster plan requires shipped Guard capture and placement rules');
+  }
+  const budget = { ...search, evaluatorDigest: rosterEvaluators[search.evaluator] };
+  const rng = mulberry32(seed), expected: RosterJob[] = [];
+  for (let block = 0; block < blocks; block++) {
+    let base = '', file = -1;
+    for (let attempt = 0; file < 0 && attempt < 1000; attempt++) {
+      base = context.randomBackRank(rng, POOL.replaceAll(piece, ''));
+      const candidates = [...base].flatMap((p, f) => p === reference && (piece !== 'G' || Math.abs(f - base.indexOf('K')) === 1) ? [f] : []);
+      if (candidates.length) file = candidates[Math.floor(rng() * candidates.length)];
+    }
+    if (file < 0) throw new Error('No eligible substitution file');
+    const gameSeed = Math.floor(rng() * 2 ** 32);
+    const substituted = base.slice(0, file) + piece + base.slice(file + 1);
+    for (const mirror of [false, true]) for (const color of [0, 1] as const) {
+      const orient = (s: string) => mirror ? [...s].reverse().join('') : s;
+      const rules = color === 0 ? context.rules : new GameRules({
+        ...context.rules, kings: [context.rules.kings[1], context.rules.kings[0]],
+        hands: [context.rules.hands[1], context.rules.hands[0]], piles: [context.rules.piles[1], context.rules.piles[0]],
+      }).rules;
+      const pawns = (holes: number[]) => {
+        const rank = orient(Array.from({ length: 8 }, (_, f) => holes.includes(f) ? '1' : 'P').join(''));
+        return rank.replace(/1+/g, run => String(run.length));
+      };
+      const pawnFile = block % 8, offsets = Array.from({ length: Math.abs(oddsOffset) }, (_, i) => (pawnFile + i) % 8);
+      for (const arm of ROSTER_ARMS) {
+        const sideBack = arm === 'substitution' ? substituted : base;
+        const hasOffset = arm === 'substitution' || arm === 'offset';
+        const sidePawns = pawns(arm === 'pawn' ? [pawnFile] : hasOffset && oddsOffset < 0 ? offsets : []);
+        const otherPawns = pawns(hasOffset && oddsOffset > 0 ? offsets : []);
+        const back = color === 0 ? [orient(sideBack), orient(base)] : [orient(base), orient(sideBack)];
+        const pp = color === 0 ? [sidePawns, otherPawns] : [otherPawns, sidePawns];
+        const startFen = `${back[1].toLowerCase()}/${pp[1].toLowerCase()}/8/8/8/8/${pp[0]}/${back[0]} w - - 0 1`;
+        expected.push({ key: [block, Number(mirror), color, arm].join('/'), arm, block, color, mirror,
+          file: mirror ? 7 - file : file, pawnFile: mirror ? 7 - pawnFile : pawnFile, seed: gameSeed, base, openingPlies, startFen, rules, budget,
+          startDigest: digest([startFen, rules, gameSeed, openingPlies, budget, 'natural']) });
+      }
+    }
+  }
+  return expected;
+}
+
+interface RegisteredTrace extends StoredGame {
+  seed: number;
+  startDigest: string;
+  endProfile: 'natural';
+  rulesStatus: string;
+}
+
+function collectRoster(plan: RosterPlan, machine: string) {
+  const host = studyHost(machine, plan.blocks * 16, 1);
+  const jobs = rosterSchedule(plan);
+  setEvaluator(plan.search.evaluator);
+  const receipts: Record<string, TraceReceipt> = {};
+  const traces: RegisteredTrace[] = jobs.map((job, gameId) => {
+    const ranks = job.startFen.split(' ')[0].split('/');
+    const record = playGame({
+      id: 'roster', games: jobs.length, seed: job.seed, endProfile: 'natural', rules: job.rules,
+      openingRandomPlies: job.openingPlies, maxPlies: job.budget.maxPlies, ai: { depth: job.budget.depth },
+    }, {
+      gameId, pairId: job.block, colourSwapped: false, configId: job.key, seed: job.seed,
+      backRankWhite: ranks[7], backRankBlack: ranks[0].toUpperCase(), fen: job.startFen,
+    });
+    const trace = fromRun(record, 'roster.jsonl', job.rules);
+    receipts[job.key] = { actions: record.plies, traceDigest: digest(trace.lans) };
+    return { ...trace, key: job.key, seed: job.seed, startDigest: job.startDigest, endProfile: 'natural', rulesStatus: record.rulesStatus };
+  });
+  return { plan, host, receipts, traces };
+}
+
+export function measureRoster(plan: RosterPlan, receipts: Record<string, TraceReceipt>, traces: RegisteredTrace[]) {
+  const schedule = rosterSchedule(plan), expected = new Map(schedule.map(row => [row.key, row]));
+  const seen = new Set<string>(), issues: string[] = [];
+  let invalid = false;
+  const rows: { job: RosterJob; activity: Extract<ReturnType<typeof measureActivity>, { code: 0 }> }[] = [];
+  for (const trace of traces) {
+    const job = expected.get(trace.key);
+    if (!job || ![0, 0.5, 1].includes(trace.result) || seen.has(trace.key) || job.startDigest !== trace.startDigest || job.seed !== trace.seed ||
+        job.startFen !== trace.startFen || job.openingPlies !== trace.openingPlies ||
+        digest(job.rules) !== digest(new GameRules(trace.rules).rules) || trace.endProfile !== 'natural') {
+      issues.push(`Foreign or duplicate row ${trace.key}`);
+      invalid = true;
+      continue;
+    }
+    seen.add(trace.key);
+    const receipt = receipts[trace.key];
+    if (!receipt) { issues.push(`Missing trace receipt ${trace.key}`); continue; }
+    const activity = measureActivity(receipt, trace);
+    if (activity.code !== 0) { issues.push(`${trace.key}: ${activity.issue}`); invalid ||= activity.code === 2; continue; }
+    if (trace.rulesStatus !== activity.rulesStatus) {
+      issues.push(`${trace.key}: Recorded rules status differs from replay`);
+      invalid = true;
+      continue;
+    }
+    rows.push({ job, activity });
+  }
+  for (const key of Object.keys(receipts)) if (!expected.has(key)) { issues.push(`Foreign receipt ${key}`); invalid = true; }
+  if (rows.length !== schedule.length) issues.push(`${schedule.length - rows.length} registered games lack complete traces`);
+  const capped = rows.filter(r => r.activity.result === null).length;
+  if (capped) issues.push(`${capped} games lack natural outcomes`);
+  if (plan.blocks < 8) issues.push('Pawn calibration requires all eight files');
+  const guard = rows.reduce((total, { activity: a }) => ({
+    kingCanTakeGuard: total.kingCanTakeGuard + a.guard.kingCanTakeGuard,
+    guardTakenByKing: total.guardTakenByKing + a.guard.guardTakenByKing,
+    guardTakenByOther: total.guardTakenByOther + a.guard.guardTakenByOther,
+  }), { kingCanTakeGuard: 0, guardTakenByKing: 0, guardTakenByOther: 0 });
+  if (guard.guardTakenByOther) { issues.push('A non-King captured a Guard'); invalid = true; }
+  const arms = ROSTER_ARMS;
+  type ArmMetrics = { score: number; white: number; draws: number; plies: number };
+  const blocks: Record<typeof arms[number], ArmMetrics>[] = [];
+  for (let block = 0; block < plan.blocks; block++) {
+    const games = rows.filter(r => r.job.block === block);
+    if (games.length !== 16 || games.some(r => r.activity.result === null)) continue;
+    blocks.push(Object.fromEntries(arms.map(arm => {
+      const sample = games.filter(r => r.job.arm === arm);
+      const mean = (f: (r: typeof sample[number]) => number) => sample.reduce((n, r) => n + f(r), 0) / sample.length;
+      return [arm, { score: mean(r => r.job.color === 0 ? r.activity.result! : 1 - r.activity.result!),
+        white: mean(r => r.activity.result!), draws: mean(r => Number(r.activity.result === 0.5)), plies: mean(r => r.activity.actions) }];
+    })) as Record<typeof arms[number], ArmMetrics>);
+  }
+  const mean = (xs: number[]) => xs.reduce((sum, n) => sum + n, 0) / xs.length;
+  const resample = mulberry32(plan.seed ^ 0x5bd1e995);
+  const estimates = (sample: typeof blocks) => {
+    const metric = (arm: typeof arms[number], key: keyof ArmMetrics) => mean(sample.map(b => b[arm][key]));
+    return {
+      scoreDelta: metric('substitution', 'score') - metric('control', 'score'),
+      whiteDelta: metric('substitution', 'white') - metric('control', 'white'),
+      drawDelta: metric('substitution', 'draws') - metric('control', 'draws'),
+      lengthDelta: metric('substitution', 'plies') / metric('control', 'plies') - 1,
+      pawnElo: elo(metric('control', 'score')) - elo(metric('pawn', 'score')),
+      adjustedElo: elo(metric('substitution', 'score')) - elo(metric('control', 'score')),
+      offsetElo: elo(metric('offset', 'score')) - elo(metric('control', 'score')),
+    };
+  };
+  const observed = blocks.length ? estimates(blocks) : null;
+  const samples = blocks.length > 1 ? Array.from({ length: 2000 }, () =>
+    estimates(blocks.map(() => blocks[Math.floor(resample() * blocks.length)]))) : [];
+  const estimate = (id: keyof NonNullable<typeof observed>): Estimate => {
+    const value = observed?.[id] ?? null;
+    const xs = samples.map(s => s[id]).filter(Number.isFinite).sort((a, b) => a - b), tail = 0.05 / (2 * 8);
+    return { id, value, low: xs.length && value !== null ? Math.min(value, xs[Math.floor(tail * (xs.length - 1))]) : null,
+      high: xs.length && value !== null ? Math.max(value, xs[Math.ceil((1 - tail) * (xs.length - 1))]) : null };
+  };
+  const metrics = (['scoreDelta', 'whiteDelta', 'drawDelta', 'lengthDelta', 'pawnElo', 'adjustedElo', 'offsetElo'] as const).map(estimate);
+  const referencePawns = SHIPPED_VALUES[LETTERS.indexOf(plan.reference)] / 100;
+  const scale = estimate('pawnElo'), offset = estimate('offsetElo');
+  const adjustedReference = scale.value && scale.value > 0 ? referencePawns - offset.value! / scale.value : null;
+  const local = !issues.length && adjustedReference !== null ? oddsWorth(estimate('adjustedElo'), scale, adjustedReference) : null;
+  const prices = samples.map(s => referencePawns + (s.adjustedElo - s.offsetElo) / s.pawnElo).sort((a, b) => a - b);
+  const usable = prices.length && samples.every(s => s.pawnElo > 0 && Number.isFinite(s.lengthDelta));
+  const tail = 0.05 / (2 * 8);
+  const worth = local?.value != null && usable ? { ...local,
+    interval: [Math.min(local.value, prices[Math.floor(tail * (prices.length - 1))]), Math.max(local.value, prices[Math.ceil((1 - tail) * (prices.length - 1))])],
+    intervalKind: 'paired bootstrap with matched pawn and offset controls',
+  } : local?.bound != null ? local : null;
+  if (!worth && !issues.length) issues.push('The matched pawn scale does not support a Guard or roster price');
+  const strata = new Map<string, Omit<ActivityCell, 'color'>>();
+  for (const { job, activity } of rows) for (const cell of activity.cells) {
+    const key = [job.arm, cell.phase, cell.source, cell.action, cell.color === job.color ? 'subject' : 'other', cell.piece].join('/');
+    const group = strata.get(key);
+    if (!group) { const { color: _color, ...counts } = cell; strata.set(key, counts); continue; }
+    for (const field of ['starts', 'exposures', 'opportunities', 'captureOpportunities', 'eligibleStarts', 'usedStarts', 'moves', 'captures', 'affected'] as const) group[field] += cell[field];
+  }
+  return { code: invalid ? 2 : issues.length ? 3 : 0, issues, guard, blocks: blocks.length, capped, metrics, worth, strata: Object.fromEntries(strata), rows,
+    interval: 'matched army-block bootstrap with Bonferroni tails',
+    controls: { randomizedSubstitution: true, mirrorFilesAndColors: true,
+      includesOpeningAndPowerActions: rows.length === schedule.length,
+      guardCaptureException: 'king-only',
+      starts: rows.reduce((n, r) => n + r.activity.starts.filter(p => p.type !== P && p.type !== K).length, 0),
+      opportunities: rows.reduce((n, r) => n + r.activity.cells.reduce((sum, c) => sum + c.opportunities, 0), 0) } };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Reading files.
 
@@ -397,6 +739,24 @@ export function sources(arg: string, dir: string): { files: string[]; spec?: Tou
 }
 
 async function main(argv: readonly string[]): Promise<void> {
+  if (argv[0] === '--collect') {
+    if (argv.length !== 4) throw new Error('Use --collect <plan.json> <new-output.json> <machine>');
+    if (existsSync(argv[2])) throw new Error('The study output already exists');
+    const data = collectRoster(JSON.parse(readFileSync(argv[1], 'utf8')), argv[3]);
+    writeFileSync(argv[2], JSON.stringify(data) + '\n', { flag: 'wx' });
+    return;
+  }
+  if (argv[0] === '--schedule' || argv[0] === '--registered') {
+    if (argv.length !== 2) throw new Error('Supply one study file');
+    const input = JSON.parse(readFileSync(argv[1], 'utf8'));
+    if (argv[0] === '--schedule') console.log(JSON.stringify(rosterSchedule(input)));
+    else {
+      const report = measureRoster(input.plan, input.receipts, input.traces);
+      console.log(JSON.stringify(report));
+      process.exitCode = report.code;
+    }
+    return;
+  }
   const args: string[] = [];
   let dir = resultsRoot(), B = 500, withPowers = false, countOpening = false;
   for (let i = 0; i < argv.length; i++) {
@@ -445,5 +805,5 @@ async function main(argv: readonly string[]): Promise<void> {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolvePath(process.argv[1])) {
-  main(process.argv.slice(2)).catch(e => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });
+  main(process.argv.slice(2)).catch(e => { console.error(e instanceof Error ? e.message : e); process.exitCode = ['--schedule', '--registered', '--collect'].includes(process.argv[2]) ? 2 : 1; });
 }

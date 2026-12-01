@@ -1,11 +1,11 @@
 import { Position } from '../rules/engine';
 import { Rules, setRules } from '../rules/rules';
-import { setDesignValue, setEvaluator } from './eval';
+import { PRODUCT_EVALUATORS, setDesignValue, setEvaluator } from './eval';
 import { SearchOptions, search } from './search';
 
 // The adopted Q6 residual net (src/ai/nnue/weights.ts). The worker builds its own module graph,
 // so it must set this itself; Engine.think (src/game.ts) does the same for the inline fallback.
-setEvaluator('residual');
+setEvaluator(PRODUCT_EVALUATORS.browser);
 
 /**
  * Engine keeps this module graph for one game lifetime, including each action of a held turn.

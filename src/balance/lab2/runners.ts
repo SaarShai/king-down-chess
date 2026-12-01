@@ -2,48 +2,60 @@
  * Balance Lab 2.0 runners: play lab jobs with `playGame`, in this thread or in worker threads, one
  * JSON line per game. A run resumes by game id; its header (`<id>.lab2.json`) must match.
  */
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { Worker } from 'node:worker_threads';
-import { evalParams, setEvalParams } from '../../ai/eval';
-import { setPowerHold } from '../../ai/search';
+import { captureEvalState, evaluate, setEvalParams, VALUES } from '../../ai/eval';
+import { leafPowers, setPowerHold, withPowerHold } from '../../ai/search';
+import { G, TAG_POWER } from '../../rules/engine';
 import { RULES, setRules } from '../../rules/rules';
 import type { CardName } from '../../rules/rules';
 import { playGame } from '../../sim/game';
 import type { GameRecord } from '../../sim/game';
 import { leadMetrics } from '../../sim/metrics';
 import { replayRecord } from '../../sim/replay';
-import { sourceId } from '../../sim/identity';
+import { digest, sourceId } from '../../sim/identity';
 import { tsWorker } from '../../sim/ts-worker';
-import { gameSpec } from './contexts';
+import { evaluatorTables, gameSpec, LAB_ROOT, REGISTERED_HOLD, schedule } from './contexts';
 import type { EvalFiles } from './contexts';
-import type { CardPlay, LabJob, LabRecord } from './types';
+import type { CardPlay, LabJob, LabRecord, ModeOptions } from './types';
+import { Game } from '../../game';
+import { readJson, requireLab, same, whole } from './campaign';
+import { runFiles, runShard, validateRecord } from './storage';
+export { runFiles } from './storage';
 
-/** Write the two evaluator files once per process (the shipped tables; only the evaluator differs). */
-let evalDir: EvalFiles | null = null;
-export function evalFiles(): EvalFiles {
-  if (evalDir) return evalDir;
-  const dir = join(tmpdir(), `kd-lab2-eval-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
-  setEvalParams();
-  const shipped = evalParams();
+/** Write the same shipped tables for both evaluators. */
+const fileCache = new Map<string, EvalFiles>();
+export function evalFiles(out = tmpdir()): EvalFiles {
+  const hit = fileCache.get(out);
+  if (hit) return hit;
+  const dir = mkdtempSync(join(out, 'kd-lab2-eval-'));
   const files = { linear: join(dir, 'linear.json'), residual: join(dir, 'residual.json') };
-  writeFileSync(files.linear, JSON.stringify({ ...shipped, evaluator: 'linear' }));
-  writeFileSync(files.residual, JSON.stringify({ ...shipped, evaluator: 'residual' }));
-  return (evalDir = files);
+  writeFileSync(files.linear, JSON.stringify(evaluatorTables('linear')), { flag: 'wx' });
+  writeFileSync(files.residual, JSON.stringify(evaluatorTables('residual')), { flag: 'wx' });
+  fileCache.set(out, files);
+  return files;
+}
+function verifyEvalFiles(files: EvalFiles | undefined): void {
+  if (!files) return;
+  for (const name of ['linear', 'residual'] as const) {
+    if (readFileSync(files[name], 'utf8') !== JSON.stringify(evaluatorTables(name))) throw new Error('Lab evaluator file changed: ' + name);
+  }
 }
 
 /** The cards each side played, from the hand bits of `Position.used`. Needs the game's rules set. */
-export function cardPlays(rec: GameRecord, hands: readonly [readonly CardName[], readonly CardName[]]): CardPlay[] {
+export function cardPlays(rec: Pick<GameRecord, 'gameId' | 'startFen' | 'moves'>, hands: readonly [readonly CardName[], readonly CardName[]]): CardPlay[] {
   const out: CardPlay[] = [];
   if (!hands[0].length && !hands[1].length) return out;
-  replayRecord(rec, (pos, _m, next, ply) => {
+  replayRecord(rec, (pos, move, next, ply) => {
     const c = pos.turn;
     const before = pos.used?.[c] ?? 0, after = next.used?.[c] ?? 0;
     const fresh = after & ~before;
-    for (let k = 0; k < hands[c].length; k++) if (fresh >> k & 1) out.push({ side: c as 0 | 1, card: hands[c][k], ply });
+    for (let k = 0; k < hands[c].length; k++) if (fresh >> k & 1) {
+      out.push({ side: c, card: hands[c][k], ply, ...(move.via && move.power && { effect: TAG_POWER[move.power] }) });
+    }
   });
   return out;
 }
@@ -57,12 +69,33 @@ export function turnsOf(rec: GameRecord): number {
   return Math.ceil(sides / 2);
 }
 
-let src: string | null = null;
+export function neutralGrades(j: LabJob, rec: Pick<GameRecord, 'startFen' | 'moves'>): number[] {
+  const { spec } = gameSpec(j, { linear: '', residual: '' });
+  const prior = { ...RULES }, evaluation = captureEvalState();
+  try {
+    setRules(spec.rules);
+    setEvalParams(evaluatorTables('linear'));
+    const game = new Game(j.backRank, spec.rules);
+    game.load(game.context.fromFen(rec.startFen));
+    return withPowerHold(REGISTERED_HOLD, () => rec.moves.map(({ lan }) => {
+      const { pos } = game;
+      const side = pos.turn;
+      const waiting = (pos.waiting?.[side] ?? 0) - (pos.waiting?.[side ^ 1] ?? 0);
+      const cp = (evaluate(pos) + leafPowers(pos).term + waiting * VALUES[G]) * (side === 0 ? 1 : -1);
+      if (game.playLan([lan]) !== 1) throw new Error('Illegal move in neutral grade: ' + lan);
+      return cp;
+    }));
+  } finally {
+    setEvalParams(evaluation);
+    Object.assign(RULES, prior);
+  }
+}
+
+let source: string | undefined;
 /** Play one lab job and keep what the lab reports. Restores the shipped evaluation and rules after. */
-export function playLabJob(j: LabJob): LabRecord {
-  const files = j.evaluators[0] !== 'linear' || j.evaluators[1] !== 'linear' ? evalFiles() : undefined;
+export function playLabJob(j: LabJob, files?: EvalFiles, stamp = source ??= sourceId(LAB_ROOT)): LabRecord {
+  if (!files && (j.expected || j.evaluators.some(e => e !== 'linear'))) files = evalFiles();
   const { spec, job } = gameSpec(j, files);
-  src ??= sourceId();
   setEvalParams();
   try {
     const rec = playGame(spec, job);
@@ -74,7 +107,12 @@ export function playLabJob(j: LabJob): LabRecord {
       result: rec.result, subjectScore: j.subjectWhite ? rec.result : 1 - rec.result,
       reason: rec.reason, plies: rec.plies, turns: turnsOf(rec), ms: rec.ms,
       lead: leadMetrics(rec, rulesNow), cardPlays: plays, moves: rec.moves,
-      src, specKey: j.specKey,
+      src: stamp, specKey: j.specKey, startFen: rec.startFen,
+      endProfile: rec.endProfile, rulesStatus: rec.rulesStatus, cutoff: rec.cutoff, continuationKey: rec.continuationKey,
+      ...(j.expected && {
+        ...j.expected, stratum: j.stratum,
+        ...(j.mode === 'cards4' && j.arm === 'four-mirror' && { gradeWhiteCp: neutralGrades(j, rec) }),
+      }),
     };
   } finally {
     setEvalParams();
@@ -83,89 +121,126 @@ export function playLabJob(j: LabJob): LabRecord {
   }
 }
 
-export interface RunFiles { jsonl: string; header: string }
-export const runFiles = (out: string, id: string, shard?: { k: number; n: number }): RunFiles => ({
-  jsonl: join(out, `${id}${shard ? `.shard${shard.k}of${shard.n}` : ''}.jsonl`),
-  header: join(out, `${id}.lab2.json`),
-});
-
-/** Every record of a run id: its main file and its shard files, each game once. */
+/** Read completed study shards. Historical imports use a separate path. */
 export function readRun(out: string, id: string): LabRecord[] {
+  const { header } = runFiles(out, id);
   if (!existsSync(out)) return [];
   const names = readdirSync(out).filter(f => f === `${id}.jsonl` || (f.startsWith(`${id}.shard`) && f.endsWith('.jsonl')));
-  return readRecords(names.map(f => join(out, f)));
+  if (!names.length) return [];
+  const rows = readStudyRows(names.map(f => join(out, f)), false);
+  const saved = readJson(header) as { schema?: string; options?: ModeOptions; src?: string; scheduleDigest?: string };
+  if (saved.schema === 'king-down/lab2-study/2') {
+    requireLab(saved.options && saved.src === sourceId(LAB_ROOT), 'Study source differs from this checkout');
+    const jobs = schedule(saved.options);
+    requireLab(saved.scheduleDigest === digest(jobs), 'Study schedule differs from the header');
+    for (const row of rows) {
+      const job = jobs[row.gameId];
+      requireLab(job, 'Foreign study game');
+      validateRecord(row, job, saved.src, true);
+    }
+  }
+  return rows;
 }
 
-/** Records from JSONL files; a torn last line (a stopped run) is skipped. */
-export function readRecords(paths: readonly string[]): LabRecord[] {
+function readStudyRows(paths: readonly string[], legacy: boolean): LabRecord[] {
   const seen = new Map<string, LabRecord>();
   for (const p of paths) {
-    for (const line of readFileSync(p, 'utf8').split('\n')) {
+    const raw = readFileSync(p, 'utf8');
+    if (!legacy && !raw.endsWith('\n')) throw new Error('Incomplete line in ' + p);
+    const lines = raw.split('\n');
+    for (const [i, line] of lines.entries()) {
       if (!line.trim()) continue;
       let r: LabRecord;
-      try { r = JSON.parse(line) as LabRecord; } catch { continue; }
-      seen.set(`${r.mode}|${r.gameId}`, r);
+      try { r = JSON.parse(line) as LabRecord; }
+      catch (e) {
+        if (legacy && i === lines.length - 1 && !raw.endsWith('\n')) break;
+        throw e;
+      }
+      if (r.startKey !== undefined || r.sourceId !== undefined) throw new Error('Use collect for registered game rows');
+      if (!legacy) {
+        requireLab(r.endProfile === 'natural' || r.endProfile === 'throughput', 'Use import for historical game rows');
+        requireLab(typeof r.mode === 'string' && typeof r.arm === 'string' && whole(r.gameId) && whole(r.pair) &&
+          /^kd-source-v1:[a-f0-9]{64}$/.test(r.src) && /^[a-f0-9]{64}$/.test(r.specKey) && [0, 0.5, 1].includes(r.result) &&
+          Array.isArray(r.moves) && r.plies === r.moves.length, 'Invalid study row');
+      }
+      const k = JSON.stringify([r.mode, r.gameId]);
+      if (seen.has(k) && !same(seen.get(k), r)) throw new Error('Conflicting retry in ' + p);
+      seen.set(k, r);
     }
   }
   return [...seen.values()].sort((a, b) => a.mode.localeCompare(b.mode) || a.gameId - b.gameId);
 }
+
+export const readLegacyRecords = (paths: readonly string[]): LabRecord[] => readStudyRows(paths, true);
 
 export interface RunOptions {
   out: string;
   id: string;
   workers: number;
   shard?: { k: number; n: number };
-  /** The header that the run's files must match (mode options, schedule size, source hash). */
   header: Record<string, unknown>;
   log?: (line: string) => void;
 }
 
-/** Play the jobs not yet in the run's files. Returns the number of games played now. */
 export async function runJobs(jobs: readonly LabJob[], o: RunOptions): Promise<number> {
   const log = o.log ?? console.log;
-  mkdirSync(o.out, { recursive: true });
   const f = runFiles(o.out, o.id, o.shard);
-  const header = JSON.stringify(o.header, null, 2) + '\n';
-  if (existsSync(f.header)) {
-    if (readFileSync(f.header, 'utf8') !== header) throw new Error(`[${o.id}] ${f.header} holds another run; give this one a new --id`);
-  } else writeFileSync(f.header, header);
-  const done = new Set(readRun(o.out, o.id).map(r => r.gameId));
-  const todo = jobs.filter(j => !done.has(j.gameId));
-  log(`[${o.id}] ${jobs.length} games (${jobs.length - todo.length} done), ${Math.min(o.workers, todo.length)} workers -> ${f.jsonl}`);
-  if (!todo.length) return 0;
-  const stream = createWriteStream(f.jsonl, { flags: 'a' });
-  const write = (r: LabRecord): void => { stream.write(JSON.stringify(r) + '\n'); };
-  let finished = 0;
-  try {
+  const src = sourceId(LAB_ROOT);
+  for (const job of jobs) if (job.expected && job.expected.sourceId !== src) throw new Error('Game source differs from the scheduled source');
+  let files: EvalFiles | undefined;
+  return runShard(f, o.header, jobs, src, async (todo, write) => {
+    log(`[${o.id}] ${jobs.length} games, ${todo.length} to play, ${Math.min(o.workers, todo.length)} workers`);
+    if (!todo.length) return;
+    files = todo.some(j => j.expected || j.evaluators.some(e => e !== 'linear')) ? evalFiles(o.out) : undefined;
+    verifyEvalFiles(files);
+    let finished = 0;
+    const save = (r: LabRecord): void => {
+      write(r);
+      log(`[${o.id}] ${++finished}/${todo.length} ${r.arm} (${r.reason}, ${r.plies} plies)`);
+    };
     if (o.workers <= 1) {
-      for (const j of todo) { write(playLabJob(j)); finished++; log(`[${o.id}] ${finished}/${todo.length} ${j.arm}`); }
-    } else {
-      await new Promise<void>((resolve, reject) => {
-        const workers: Worker[] = [];
-        const retired = new Set<Worker>();
-        let next = 0;
-        for (let i = 0; i < Math.min(o.workers, todo.length); i++) {
-          const w = tsWorker(new URL(import.meta.url), { workerData: { role: 'lab2' } });
-          w.on('message', (r: LabRecord) => {
-            write(r);
-            finished++;
-            log(`[${o.id}] ${finished}/${todo.length} ${r.arm} (${r.reason}, ${r.plies} plies)`);
-            if (next < todo.length) w.postMessage(todo[next++]);
-            else { retired.add(w); void w.terminate(); if (finished === todo.length) resolve(); }
-          });
-          w.on('error', reject);
-          w.on('exit', code => { if (!retired.has(w)) reject(new Error(`[${o.id}] a worker exited (code ${code}) with ${todo.length - finished} games unplayed`)); });
-          workers.push(w);
-        }
-        for (const w of workers) if (next < todo.length) w.postMessage(todo[next++]);
-      });
+      for (const j of todo) save(playLabJob(j, files, src));
+      return;
     }
-  } finally {
-    await new Promise<void>(res => stream.end(res));
-  }
-  return finished;
+
+    const workers: Worker[] = [];
+    let stopped = false;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let next = 0;
+        const fail = (err: unknown): void => { stopped = true; reject(err); };
+        const send = (worker: Worker): void => {
+          if (!stopped && next < todo.length) worker.postMessage(todo[next++]);
+        };
+        for (let i = 0; i < Math.min(o.workers, todo.length); i++) {
+          const worker = tsWorker(new URL(import.meta.url), { workerData: { role: 'lab2', files, src } });
+          workers.push(worker);
+          worker.on('error', fail);
+          worker.on('exit', code => { if (!stopped) fail(new Error(`Worker exited with code ${code}`)); });
+          worker.on('message', (row: LabRecord) => {
+            if (stopped) return;
+            try {
+              save(row);
+              if (finished === todo.length) { stopped = true; resolve(); }
+              else send(worker);
+            } catch (err) { fail(err); }
+          });
+          send(worker);
+        }
+      });
+    } finally {
+      stopped = true;
+      await Promise.allSettled(workers.map(w => w.terminate()));
+    }
+  }, () => {
+    verifyEvalFiles(files);
+    if (src !== sourceId(LAB_ROOT)) throw new Error('Game source changed while running the shard');
+  });
 }
 
 if (!isMainThread && (workerData as { role?: string } | null)?.role === 'lab2') {
-  parentPort!.on('message', (j: LabJob) => parentPort!.postMessage(playLabJob(j)));
+  const { files, src } = workerData as { files?: EvalFiles; src: string };
+  if (src !== sourceId(LAB_ROOT)) throw new Error('Worker loaded a different game source');
+  verifyEvalFiles(files);
+  parentPort!.on('message', (j: LabJob) => parentPort!.postMessage(playLabJob(j, files, src)));
 }

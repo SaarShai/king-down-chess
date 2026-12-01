@@ -563,13 +563,16 @@ describe('rule toggles', () => {
   });
 
   it('maesterSwapEnemy=true: it trades places with an adjacent enemy, but never with a king', () => {
-    const pos = fromFen('7K/8/8/8/8/8/pk6/M7 w - - 0 1'); // black pawn a2, black king b2
-    expect(lan(pos, movesFrom(pos, 'a1'))).toEqual(['Ma1-b1', 'Ma1xa2', 'Ma1xb2']);
+    const pos = fromFen('7K/8/8/8/8/pk6/M7/8 w - - 0 1'); // The pawn can land on a2.
+    const ordinary = ['Ma2-a1', 'Ma2-b1', 'Ma2-b2', 'Ma2xa3', 'Ma2xb3'];
+    expect(lan(pos, movesFrom(pos, 'a2'))).toEqual(ordinary);
     setRules({ maesterSwapEnemy: true });
-    expect(lan(pos, movesFrom(pos, 'a1'))).toEqual(['Ma1-b1', 'Ma1<>a2', 'Ma1xa2', 'Ma1xb2']);
-    const swapped = makeMove(pos, movesFrom(pos, 'a1').find(m => m.swap)!);
-    expect([typeOf(at(swapped, 'a2')), typeOf(at(swapped, 'a1'))]).toEqual([M, P]);
-    expect(colorOf(at(swapped, 'a1'))).toBe(BLACK); // the enemy pawn is still the enemy's
+    const moves = movesFrom(pos, 'a2');
+    expect(lan(pos, moves.filter(m => !m.swap))).toEqual(ordinary);
+    expect(lan(pos, moves.filter(m => m.swap))).toEqual(['Ma2<>a3']);
+    const swapped = makeMove(pos, moves.find(m => m.swap)!);
+    expect([typeOf(at(swapped, 'a3')), typeOf(at(swapped, 'a2'))]).toEqual([M, P]);
+    expect(colorOf(at(swapped, 'a2'))).toBe(BLACK);
     crossCheckAttacks(125);
   });
 

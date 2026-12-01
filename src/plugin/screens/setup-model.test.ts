@@ -47,7 +47,7 @@ it('starts a new account with the approved defaults and no king pick', () => {
   expect(readSetup(null)).toEqual({
     mode: 'casual', kind: 'solo', colour: 'white', level: 'club', king: null,
     options: { fairy: true, pool: ['Q','O','L','R','B','N','A','G','M','S'], arrangement: true, classic: false, cards: false,
-      cardPool: ['Freeze','IceWall','Strike','Haste','Flight','Sacrifice','March','Leap','Salvation','MirrorB','Firewall','EarthQuake','Burn','FireStarter','Control','Rally','MorphP','Mimic','Vault','Curse','SkyLift'], kingPowers: false },
+      cardPool: ['Freeze','Strike','Flight','Sacrifice','Salvation','Firewall','Burn','Control','Mimic','Vault','SkyLift'], kingPowers: false },
   });
 });
 
@@ -172,4 +172,12 @@ it('keeps Random and all old level values in the server and settings schemas', a
       expect(createSchema.parse({ kind, options: saved.options, level, colour: 'random' })).toMatchObject({ level, colour: 'random' });
     }
   }
+});
+
+it('opens the same eleven-card deal for new, ranked and toggled games', () => {
+  const fair = ['Freeze','Strike','Flight','Sacrifice','Salvation','Firewall','Burn','Control','Mimic','Vault','SkyLift'];
+  const fresh = readSetup(null);
+  expect(fresh.options.cardPool).toEqual(fair);
+  expect(createArguments(withToggle(fresh, 'cards', true)).options.cardPool).toEqual(fair);
+  expect(RANKED_OPTIONS.cardPool).toEqual(fair);
 });

@@ -1,3 +1,4 @@
+import { replayRecord } from '../sim/replay';
 import { GameRules } from '../game-rules';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Move, Position, legalMoves, makeMove, parseSq, perft } from './engine';
@@ -307,4 +308,19 @@ describe('classic chess: the move text', () => {
     const ep = play(startPosition(CLASSIC_CHESS), 'e2-e4', 'a7-a6', 'e4-e5', 'd7-d5');
     expect(describeMove(new GameRules(RULES), ep, find(ep, 'e5xd6'))).toBe('White pawn e5 to d6, taking the pawn on d5 en passant.');
   });
+});
+
+it.each([
+  ['4k3/8/8/8/8/8/8/4K2R w K - 0 1', 'O-O'],
+  ['4k2r/8/8/8/8/8/8/4K3 b k - 0 1', 'O-O'],
+  ['4k3/8/8/8/8/8/8/R3K3 w Q - 0 1', 'O-O-O'],
+  ['r3k3/8/8/8/8/8/8/4K3 b q - 0 1', 'O-O-O'],
+  ['4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2', 'e5xd6'],
+  ['4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 2', 'e4xd3'],
+])('replays the complete classic position %s after %s', (fen, lan) => {
+  classic();
+  const live = play(fromFen(fen), lan);
+  const { end } = replayRecord({ gameId: 0, startFen: fen, moves: [{ lan }] });
+  expect(end).toEqual(live);
+  expect(toFen(end)).toBe(toFen(live));
 });
