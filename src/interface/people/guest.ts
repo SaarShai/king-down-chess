@@ -7,6 +7,7 @@ import type { Rematch } from './controller';
 import type { Game } from '../../game';
 import { limitCount } from './screens/problems';
 import { guestText } from './screens/copy';
+import { humanOpponent } from '../../plugin/screens/board-model';
 
 /** The landing offers "Play now" only on the website, with no account, when the server says that guests can join. */
 export const guestOffer = ({ app, signedIn, enabled }: { app: boolean; signedIn: boolean; enabled: boolean }) => !app && !signedIn && enabled;
@@ -57,6 +58,8 @@ export function guestRecovery({ auth, signedIn, guestGame, lost, holds }: { auth
   if (!signedIn) return lost ? 'seat-lost' : guestGame ? 'guest-auth' : 'main';
   return !guestGame ? 'main' : holds ? 'guest-auth' : 'reopen';
 }
+/** Player options (report, block): only when both sides are accounts. The server has no report or block for a guest seat. */
+export const safetyShown = (view: View, guestViewer: boolean) => humanOpponent(view) && !view.opponent?.guest && !guestViewer;
 /** "Challenge a friend" shows on the website, in a person game, when guests can join (or the viewer is a guest). Else main's "New game". */
 export function challengeOffered({ app, kind, guest, join }: { app: boolean; kind: View['kind'] | undefined; guest: boolean; join: boolean }): boolean {
   return !app && !!kind && kind !== 'solo' && (guest || join);

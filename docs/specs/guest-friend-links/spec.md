@@ -84,6 +84,9 @@ Rules:
 - A guest joins only an open link (no named invitation, no 6-character code). A host whose challenge setting is
   `nobody` or `follows` takes no guest (`INVITE_UNAVAILABLE`), as for an account with no follow.
 - The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
+- Block and report need an account on both sides: a block or a report of a guest gets `404 NOT_FOUND`, and a guest has
+  no session for them. So no page shows `Player options` in a game with a guest seat (card, menu, waiting and ended
+  pages). An account's quiet mode hides a guest's preset messages, as an account's.
 - A guest game is `casual`. No rating row, no badge, no history row is written for a guest. A guest
   joins only a `casual` game: an old `legacy` link gives `INVITE_UNAVAILABLE`, so a later claim cannot rate it.
 - The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
@@ -153,3 +156,5 @@ switches off the page sends nothing. The device keeps its sent list in `kingdown
 2. Turn the counts on (`counts_enabled`) and approve the privacy page text.
 3. Approve `Challenge a friend` in the `New game` slot of the person-game result card.
 4. The migration runs on staging and production.
+5. Approve no `Player options` in a game with a guest (lead choice of 2026-12-01): the account leaves with `Home`; it
+   cannot block or report the guest seat.

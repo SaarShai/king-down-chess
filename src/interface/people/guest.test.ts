@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
-import { challengeOffered, claimLine, guestRecovery, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
+import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
 import { guestText } from './screens/copy';
 import { INVITE_NOTICES } from '../../match/invite-notices';
 import { memoryStorage } from './fake-server';
 import type { Rematch } from './controller';
+import type { View } from '../../match/protocol';
 
 it('the landing offers Play now only on the website, signed out, with the switch on', () => {
   expect(guestOffer({ app: false, signedIn: false, enabled: true })).toBe(true);
@@ -58,8 +59,8 @@ it('the person card keeps the plate count of main: Challenge a friend takes the 
     // No challenge (switch off, the iOS app, a Bot game): main's card, plate for plate.
     expect(personCardPlates(rematch, { human, challenge: false }).map(plate => names[plate]), `${rematch} ${human} off`).toEqual(mainPersonCard(rematch, human));
   }
-  // A guest game: no rematch (rematch_allowed is false), a person opponent.
-  expect(personCardPlates('closed', { human: true, challenge: true })).toEqual(['options', 'challenge', 'home']);
+  // A guest game: no rematch (rematch_allowed is false) and no Player options (safetyShown is false with a guest seat).
+  expect(personCardPlates('closed', { human: false, challenge: true })).toEqual(['challenge', 'home']);
 });
 
 it('offers Challenge a friend only on the website, in a person game, with the join switch on or for a guest', () => {
@@ -84,4 +85,16 @@ it('the sign-in state of a game page: the lost seat and the guest game only for 
   // Signed in with the key still holding the game (the switch went off): keep the game, no Sign in again loop.
   expect(guestRecovery({ ...base, signedIn: true, guestGame: true, holds: true })).toBe('guest-auth');
   expect(guestRecovery({ ...base, signedIn: true, lost: true })).toBe('main');
+});
+
+it('Player options (report, block) show only when both sides are accounts: a guest has no safety route', () => {
+  const view = (opponent: Partial<NonNullable<View['opponent']>> | null, kind: View['kind'] = 'friend') =>
+    ({ kind, opponent: opponent && { handle: 'jo-m', icon: null, avatar: null, computer: false, deleted: false, last_seen_ms: null, ...opponent } }) as View;
+  expect(safetyShown(view({}), false)).toBe(true);
+  expect(safetyShown(view({ guest: true }), false)).toBe(false);
+  expect(safetyShown(view({}), true)).toBe(false);
+  expect(safetyShown(view({ computer: true }), false)).toBe(false);
+  expect(safetyShown(view({ deleted: true }), false)).toBe(false);
+  expect(safetyShown(view(null), false)).toBe(false);
+  expect(safetyShown(view({}, 'solo'), false)).toBe(false);
 });

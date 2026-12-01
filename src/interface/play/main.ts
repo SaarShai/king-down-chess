@@ -61,13 +61,12 @@ import { homeInvite, personGame, personTurn, personWords, timeUpLine } from '../
 import { timeWords } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { guestText, landingText, passingNote, signInText } from '../people/screens/copy';
-import { challengeOffered, claimLine, guestRecovery, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
+import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
 import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
-import { humanOpponent } from '../../plugin/screens/board-model';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
 
@@ -554,7 +553,7 @@ function receiveOnline(state: PeopleState) {
     endEntry(); boardReplay.cancel(); board?.dispose(); board = undefined; liveGame = false; ended = true; thinking = false;
     const page = el('section', 'people-landing'), title = el('h1', '', onlineResult(state)); title.tabIndex = -1;
     page.append(title, button(text.home, { kind: 'main', onPress: () => shell.go({ place: 'play' }) }));
-    if (people && humanOpponent(state.view)) page.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
+    if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) page.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
     root.replaceChildren(page); title.focus({ preventScroll: true }); return;
   }
   if (state.view && (state.phase === 'waiting' || state.phase === 'setup' && !arrangement) && !board) {
@@ -562,7 +561,7 @@ function receiveOnline(state: PeopleState) {
     const box = el('section', 'online-waiting');
     const line = takeOnlineNotice(state); if (line) box.append(el('p', 'play-notice', line));
     box.append(el('h1', '', state.phase === 'waiting' ? invited ? `Invite sent to ${invited.handle}` : 'Waiting for a player' : 'Getting the game ready'), onlineActions(state), button(text.home, { onPress: () => shell.go({ place: 'play' }) }));
-    if (people && humanOpponent(state.view)) box.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
+    if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) box.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
     root.replaceChildren(box);
     automaticReady(state);
     return;
@@ -1901,7 +1900,7 @@ function renderReader(actions?: HTMLElement) {
     if (host && !challenge && !inApp && state.view && state.view.kind !== 'solo') void host.readGuestJoin().then(on => {
       if (on && onlineActive && onlineState?.view?.game_id === state.view?.game_id && reading === 'result' && detail.dataset.mode === 'result') { detail.dataset.mode = ''; update(); }
     });
-    for (const plate of personCardPlates(state.rematch, { human: !!state.view && humanOpponent(state.view), challenge })) switch (plate) {
+    for (const plate of personCardPlates(state.rematch, { human: !!state.view && safetyShown(state.view, guestViewer), challenge })) switch (plate) {
       case 'accept': actions.append(button('Accept rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('accept'); } })); break;
       case 'decline': actions.append(button('Decline', { onPress: () => { void people!.controller!.rematch('decline'); } })); break;
       case 'open': actions.append(button('Open rematch', { kind: 'main', onPress: () => shell.go({ place: 'online', entry: state.rematchGame! }) })); break;
@@ -2558,7 +2557,7 @@ function openMenuDialog() {
     if (state) {
       if (state.canOfferDraw) actions.append(button('Offer draw', { onPress: () => { void people!.controller!.offerDraw(); closeMenu(); } }));
       if (state.abortOpen) actions.append(button('End with no result', { onPress: () => { void people!.controller!.abort(); closeMenu(); } }));
-      if (people && state.view && humanOpponent(state.view)) actions.append(...playerSafety(people.safety, { game_id: state.view.game_id },
+      if (people && state.view && safetyShown(state.view, people.guestGame === state.view.game_id)) actions.append(...playerSafety(people.safety, { game_id: state.view.game_id },
         () => { void people?.controller?.refresh(); }, closeMenu, menuButton, openPeopleLayer));
     }
     dialog.append(gameMenu(settings(), {

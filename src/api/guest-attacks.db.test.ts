@@ -628,14 +628,12 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect([again.status, again.body]).toEqual([200, first.body]);
  });
 
- it('answers a block or a report of a guest opponent with no server error and no row', async () => {
+ it('answers a block or a report of a guest opponent with NOT_FOUND and no row (spec, Rules: no Player options with a guest)', async () => {
   const guest = await seated();
   const block = await call('POST /api/blocks', { user: host, body: { game_id: guest.gameId, blocked: true } });
-  expect(block.status).toBeLessThan(500);
+  expect([block.status, block.body?.code]).toEqual([404, 'NOT_FOUND']);
   const report = await call('POST /api/reports', { user: host, body: { target: 'player', category: REPORT_CATEGORIES[0], game_id: guest.gameId } });
-  expect(report.status).toBeLessThan(500);
-  // Moderation of a guest is not designed yet (spec-silent): this test pins only "no server error".
-  process.stdout.write(`guest moderation: block ${block.status} ${block.body?.code}, report ${report.status} ${report.body?.code}\n`);
+  expect([report.status, report.body?.code]).toEqual([404, 'NOT_FOUND']);
   expect((await call(`GET /api/games/${guest.gameId}`, { seat: guest.key })).status).toBe(200);
  });
 
