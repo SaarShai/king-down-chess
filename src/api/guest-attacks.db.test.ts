@@ -556,7 +556,10 @@ suite('guest seats under attack over the website API (runtime role)', () => {
     expect(taken.filter(actor => actor.startsWith('guest:'))).toEqual([]);
     const made = await call('POST /api/games', { user: host, body: { kind: 'friend', options: CLASSIC, command_id: randomUUID() } });
     expect(made.status).toBe(201);
-   } finally { for (const one of held) one.finish(); }
+   } finally {
+    // The four bodies overlap above. Complete one lookup at a time so this check measures body admission.
+    for (const one of held) { one.finish(); await one.status; }
+   }
    expect(await Promise.all(held.map(one => one.status))).toEqual([404, 404, 404, 404]);
    // A well-formed token with no invite row takes no write slot either; a join that finds its row takes one.
    taken.length = 0;

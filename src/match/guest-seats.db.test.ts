@@ -253,25 +253,25 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
 
  it('plays four plies with the pinned engine, manual setup and the eleven-card pool, then claims the board', async () => {
   const host = await account('host'), keeper = await account('keeper'), key = seatKey();
-  const created = await games.create(host, { kind: 'friend', open_link: true, colour: 'white', options: { ...DEFAULT_OPTIONS, cards: true, kingPowers: true } });
+  const created = await games.create(host, { kind: 'friend', open_link: true, colour: 'white', options: { ...DEFAULT_OPTIONS, pool: ['Q', 'R', 'B', 'N'], cards: true, kingPowers: true } });
   const id = created.game_id, joined = await games.guestJoin(sha(key), created.invite!.token);
   expect(joined.status).toBe('setup'); expect(joined.options?.cardPool).toHaveLength(11);
   const guest = { guest: (await games.guestSeat(sha(key))).id };
   for (const actor of [host, guest]) {
    const view = await games.view(actor, id);
-   await games.command(actor, id, command(view, { type: 'choose', choice: { king: { king: 'Shadow', power: 'Darkness' }, order: joined.draw }, ready: true }));
+   await games.command(actor, id, command(view, { type: 'choose', choice: { king: { king: 'Shadow', power: 'Darkness' }, order: 'RNBQKBNR' }, ready: true }));
   }
   const [row] = await rows('select setup,engine_fingerprint from public.games where id=$1', [id]);
   const archive = new URL('../../engines/' + row.engine_fingerprint.slice('sha256:'.length) + '.save.json', import.meta.url);
   expect(JSON.parse(await readFile(archive, 'utf8')).engine).toBe(row.engine_fingerprint);
   const oracle = await createPinnedMatch(row.setup, row.engine_fingerprint);
   try {
-   for (let ply = 0; ply < 4; ply++) {
+   for (const [ply, squares] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
     const actor = ply % 2 ? guest : host, view = await games.view(actor, id), expected = await oracle.snapshot();
     expect(view.rules).toEqual(expected.rules); expect(view.legal).toEqual(expected.legal);
-    const lan = plain(view);
-    expect(lan).toBeTruthy();
-    const after = await oracle.apply({ id: 'turn-' + ply, expectedRevision: ply, lan });
+    const lan = view.legal.find(move => move.replace(/[^a-h1-8]/g, '') === squares);
+    expect(lan, squares).toBeDefined();
+    const after = await oracle.apply({ id: 'turn-' + ply, expectedRevision: ply, lan: lan! });
     const played = await games.command(actor, id, command(view, { type: 'turn', actions: [lan] }));
     expect(played).toMatchObject({ fen: after.fen, turn: after.turn, engine_fingerprint: row.engine_fingerprint });
    }
