@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
+import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, guestOffer, inTime, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
 import { guestText } from './screens/copy';
 import { INVITE_NOTICES } from '../../match/invite-notices';
 import { memoryStorage } from './fake-server';
@@ -97,4 +97,13 @@ it('Player options (report, block) show only when both sides are accounts: a gue
   expect(safetyShown(view({ deleted: true }), false)).toBe(false);
   expect(safetyShown(view(null), false)).toBe(false);
   expect(safetyShown(view({}, 'solo'), false)).toBe(false);
+});
+
+it('the landing does not wait for a slow switch read: a late read counts as off, a read in time keeps its answer', async () => {
+  let late = () => {};
+  const wait = (run: () => void) => { late = run; };
+  const slow = inTime(new Promise<boolean>(() => {}), 400, false, wait); late();
+  expect(await slow).toBe(false);
+  expect(await inTime(Promise.resolve(true), 400, false, wait)).toBe(true);
+  expect(await inTime(Promise.reject<boolean>(new Error('down')), 400, false, wait)).toBe(false);
 });

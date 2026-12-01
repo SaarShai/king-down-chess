@@ -251,11 +251,15 @@ try {
     for (const viewport of VIEWPORTS) {
       const context = await guestContext(viewport), page = await context.newPage(), errors = trapErrors(page);
       page.setDefaultTimeout(15_000 * STEP);
+      // The status read hangs: the landing must draw the page of main with no wait for it (the client gives up after 12 s).
+      let release = () => {}; const held = new Promise(done => { release = done; });
+      await page.route(url => url.pathname === '/api/status', async route => { await held; await route.continue().catch(() => {}); });
       await page.goto(offLink.url);
       await page.waitForURL(url => new URL(url).pathname === '/next.html');
       assert.equal(new URL(page.url()).hash, `#join=${offLink.token}`);
       const join = page.getByRole('button', { name: 'Join the game', exact: true });
-      await join.waitFor();
+      await join.waitFor({ timeout: 10_000 });
+      release();
       assert.equal(await page.locator('.people-landing').getAttribute('data-guest'), null, 'Switch off: no guest landing');
       assert.equal(await page.locator('[data-guest]').count(), 0, 'Switch off: no guest control');
       assert(await page.getByRole('button', { name: 'Not now', exact: true }).isVisible(), 'Switch off: Not now as on main');

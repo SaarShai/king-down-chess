@@ -9,6 +9,12 @@ import { limitCount } from './screens/problems';
 import { guestText } from './screens/copy';
 import { humanOpponent } from '../../plugin/screens/board-model';
 
+/** The landing waits this long for the switch read after it knows the invite. Then it draws the page of main. */
+export const SWITCH_GRACE_MS = 400;
+/** The value when it comes in time; `late` after `ms` or on a fault. */
+export function inTime<T>(value: Promise<T>, ms: number, late: T, wait: (run: () => void, ms: number) => void = (run, n) => { setTimeout(run, n); }): Promise<T> {
+  return new Promise(done => { wait(() => done(late), ms); value.then(done, () => done(late)); });
+}
 /** The landing offers "Play now" only on the website, with no account, when the server says that guests can join. */
 export const guestOffer = ({ app, signedIn, enabled }: { app: boolean; signedIn: boolean; enabled: boolean }) => !app && !signedIn && enabled;
 

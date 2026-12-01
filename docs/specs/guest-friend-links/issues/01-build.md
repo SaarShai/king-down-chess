@@ -16,13 +16,16 @@ the web screens, the checks. Both switches stay off. No deploy, no merge.
 
 ## Evidence
 
-- Head `e9c47f54a`: `npm run typecheck` exit 0; `npm run test:docs` 222 passed; full `npm test` 523 files and
+- Before the CI repairs (`e9c47f54a`): `npm run typecheck` exit 0; `npm run test:docs` 222 passed; full `npm test` 523 files and
   9,924 tests passed, exit 0.
 - `npm run check:browser guest-link` passes on Chromium and WebKit.
 - Review: three rounds by three independent reviewers (security, client, contract), then one repair pass with a
   second reviewer. No open P0, P1 or P2 finding.
 - Visual proof: 64 PNG files (16 states, Chromium and WebKit, 390x844 and 1280x800). Not approved: ready for
   the owner's review.
+- CI: all 19 checks passed on `ca15c8d2d`.
+- Later repair: the invite landing does not wait for a slow switch read. The browser check holds the status read
+  and fails when the bounded wait is removed.
 - Not done: the staging pass with two accounts.
 
 ## Backlog (open P3 findings)
@@ -31,7 +34,6 @@ With both switches off:
 
 - `POST /api/f` answers 204; on main the path answered 404.
 - The app preflight allows the `X-Kingdown-Seat` header.
-- A signed-out invite landing waits for the status read (at most 12 s) before it draws.
 - Link creation waits for the read of the counts switch.
 
 With the join switch on:

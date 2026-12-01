@@ -131,6 +131,8 @@ switches off the page sends nothing. The device keeps its sent list in `kingdown
 
 - **Landing** (`#join=<key>`), switch on, no account: one main button `Play now`, the line
   `No account needed.`, and the link `Have an account? Sign in`. Switch off, or in the iOS app: as on main.
+  The page waits at most 400 ms for the switch read after it knows the invite. Then it draws the page of main; an
+  "on" answer that comes later draws the offer.
 - **Board**: the guest reaches the board after one tap when the rules need no manual arrangement.
 - **Keep line**: after the guest's first move, one quiet line near the board status:
   `This game is on this device only.` with the action `Keep this game`. It opens the sign-in sheet.

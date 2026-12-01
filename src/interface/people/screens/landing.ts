@@ -11,7 +11,7 @@ import { profilePortrait } from '../host/portrait';
 import { copyText } from '../../../clipboard';
 import { button, setButtonState } from '../../ui/kit.js';
 import { guestText, landingText, personText } from './copy';
-import { guestOffer } from '../guest';
+import { guestOffer, inTime, SWITCH_GRACE_MS } from '../guest';
 import { limitCount, serviceLine } from './problems';
 import { ObsoleteAction, faultOf, inviteKey, type Fault, type InviteKey } from '../server';
 import { node, peopleSheet, picture, say, statusLine } from './sheet';
@@ -87,7 +87,13 @@ export function landingPage(host: LandingHost, fragment: string) {
     if (!key) return render(landingState(key, null, undefined));
     // The switch read runs beside the preview; a failed read is "off" (the page as on main).
     const enabled = host.guest && !host.me() ? host.guest.enabled().catch(() => false) : Promise.resolve(false);
-    const offered = async () => { offer = guestOffer({ app: !host.guest, signedIn: !!host.me(), enabled: await enabled }); };
+    // The page does not wait for a slow switch read: it draws the page of main, and an "on" that comes later draws the offer.
+    const offered = async () => {
+      let late = false;
+      const on = await inTime(enabled, SWITCH_GRACE_MS, undefined);
+      if (on === undefined) { late = true; void enabled.then(now => { if (now && late && !offer && !joining && element.isConnected && !host.me() && !document.querySelector('dialog[open]')) void read(); }); }
+      offer = guestOffer({ app: !host.guest, signedIn: !!host.me(), enabled: on === true });
+    };
     try { known = await host.preview(key); await offered(); render(landingState(key, host.me()?.handle ?? null, known)); }
     catch (error) {
       await offered();
