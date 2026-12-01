@@ -842,7 +842,8 @@ export class GameService {
   // A guest viewer has no account: it reads no account row (privacy, rating, outcome) and sees no last-seen time of an account.
   const me = game.players[seat], viewer = me.user_id ?? me.guest_id!, guests = game.players.some(p => p.guest_id);
   // A block or my quiet mode hides the opponent's presets; their own setting decides if I see when they were last here.
-  const sees = !opponent.user_id ? { presets: true, online: true, unblocked: true }
+  // A guest opponent can send presets too: only my quiet mode hides them (no block exists for a guest).
+  const sees = !opponent.user_id ? { presets: !opponent.guest_id || !me.user_id || !await this.store.quiet(client ?? this.store.pool, me.user_id), online: true, unblocked: true }
    : me.user_id ? await this.store.privacy(client ?? this.store.pool, me.user_id, opponent.user_id) : { presets: true, online: false, unblocked: true, avatar: null };
   const commands = await this.store.commands(game.id, since, client);
   const db = client ?? this.store.pool;

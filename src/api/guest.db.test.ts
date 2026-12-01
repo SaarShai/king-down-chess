@@ -177,6 +177,20 @@ suite('guest seats over the website API (runtime role)', () => {
   }
  });
 
+ it("hides a guest's preset message from an account with quiet mode on, as from an account opponent", async () => {
+  const host = await account('quiet'), key = seatKey(), { gameId, token } = await link(host);
+  await admin.query('update public.profiles set quiet_mode=true where id=$1', [host]);
+  const joined = (await call('POST /api/guest/join', { seat: key, body: { token } })).body as View;
+  const said = await call(`POST /api/games/${gameId}/commands`, { seat: key, body: { command_id: randomUUID(), expected_revision: joined.revision, action: { type: 'say', preset: 'hello' } } });
+  expect(said.status).toBe(200);
+  const seen = (await call(`GET /api/games/${gameId}`, { user: host })).body as View;
+  expect(seen.last_commands.filter(entry => entry.seat === 1 && entry.action.type !== 'join').map(entry => entry.action.type)).toEqual(['hidden']);
+  expect(seen.opponent).toMatchObject({ guest: true });
+  await admin.query('update public.profiles set quiet_mode=false where id=$1', [host]);
+  const open = (await call(`GET /api/games/${gameId}`, { user: host })).body as View;
+  expect(open.last_commands.filter(entry => entry.seat === 1 && entry.action.type !== 'join').map(entry => entry.action)).toEqual([{ type: 'say', preset: 'hello' }]);
+ });
+
  it('refuses a seat key on every other route, two credentials, and a bad or unknown key', async () => {
   const key = seatKey(), host = await account('routes'), { token } = await link(host);
   await call('POST /api/guest/join', { seat: key, body: { token } });

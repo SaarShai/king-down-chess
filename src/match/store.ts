@@ -250,6 +250,10 @@ export class PostgresMatchStore {
    kingdown_jobs.user_avatar($1, $2) as avatar`, [viewer, other]);
   return result.rows[0];
  }
+ /** The viewer's quiet mode: it hides a guest opponent's presets. */
+ async quiet(client: Client, viewer: string): Promise<boolean> {
+  return (await client.query('select quiet_mode from public.profiles where id=$1', [viewer])).rows[0]?.quiet_mode === true;
+ }
  async avatar(client: Client, viewer: string, subject: string): Promise<string | null> {
   return (await client.query('select kingdown_jobs.user_avatar($1,$2) as url', [viewer, subject])).rows[0]?.url ?? null;
  }
