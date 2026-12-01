@@ -52,4 +52,42 @@ The Learn screens and the menu entry use the exports of `campaign.ts` and `campa
 - `KINGDOWN_TEST_FILE='{src/puzzles/{teaching-pack,campaign,campaign-store,daily,tactics-pack}.test.ts,src/ai/feel.test.ts,src/parked.test.ts,tools/engines.test.ts}' npm test` passes 8 files: 567 tests pass and 12 skip, in about 12 s.
 - `KINGDOWN_TEST_FILE` takes one glob. A list with spaces finds no file; use braces.
 
+## PR 497 rebase and audit
+
+Base: `8434798b4` (PR 500). Rebased feature start: `25749ea46`. The audit read draft head `910ea7c23` before the rebase. This pass checks the feature on the landed engine.
+
+- The search still exports `MATE_BOUND`. The mate proof tries quiet and checking first actions in c6 to c8. Each puzzle still has one winning first action. The reply, trap, and necessity checks pass with the full proof. The puzzle data stays the same.
+- Browser Back closes the puzzle screens. Forward opens the Learn map, the linked Learn board, or the Daily Puzzles folio at its saved step. Both Daily link values work. Both journeys check the local save and Leave during board load.
+- The shared papercraft input check queues a click during a slow pointer-up. Two taps each change the Archer selection one time.
+- Daily sets 22 and 23 show “Now mate in 1.” after the Bot reply. The unit tests play both written lines to mate. The browser journey plays the Strike line in set 23.
+
+### Forms
+
+See the [forms list](../../FORMS.md).
+
+- Web game screen (`src/interface/play`): changed. Learn and Daily Puzzles run on the local game screen.
+- Plugin board screen (`src/plugin`): no change. The website account pages use this screen.
+- Tool text (`src/plugin/server.ts`, `src/muse/tools.ts`): no change.
+- iOS app: the next iOS build carries the Learn and Daily Puzzles polish because the app bundles the web build.
+- ChatGPT listing (`docs/submission/package`): no change.
+
+### Review
+
+The pre-rebase audit called for engine verification, a full mate proof, history restoration, a slow-tap check, the Daily prompt repair and fresh renders. The checks below record the local pass. Fresh independent review, PR CI and owner visual sign-off are open. This is a Class C change. A two-account staging pass is due before release.
+
+### Rebase verification
+
+The browser checks and eight review PNGs use game code commit `5e1ac761853ba5172e8da0ef17451e33acaec522`. Visual status is **READY FOR OWNER REVIEW**. The Archer capture shows the existing startup cursor on e2.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` and `npm run build` | Pass |
+| Focused `npm test` | 10 files, 441 tests pass. `src/puzzles/daily.test.ts` checks the Daily Sets table and replays the 69 entries in the table plus the spare. |
+| `npm run test:changed` | Selects the full suite. Vitest reports 502 files and 9,691 tests pass, with 19 files and 388 tests skipped. The Node runner reports 121 tests pass. |
+| `npm run test:docs` | 21 files, 220 tests pass and 1 skips. |
+| Chromium | Learn 73 checks, Daily Puzzles 39 checks, menu notice 4 viewports. |
+| WebKit | Learn 71 checks, Daily Puzzles 35 checks. The Chronicle downloads a 1200 × 630 share PNG. |
+
+Both engines solve all 20 Learn puzzles through board input. The browser checks use muted sound. Physical phone input and native sharing still need device checks.
+
 ## Comments

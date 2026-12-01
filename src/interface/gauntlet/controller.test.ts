@@ -10,7 +10,7 @@ const main = readFileSync('src/interface/play/main.ts', 'utf8');
 describe('the Gauntlet seams of main.ts', () => {
   it('loads the Gauntlet code only by a dynamic import', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/(gauntlet\/|\.\.\/gauntlet)/m);
-    expect(main).toMatch(/if \(gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
+    expect(main).toMatch(/if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
     expect(main).toMatch(/^shell\.start\(\);$/m);
   });
   it('a Gauntlet battle writes its run, never the saved game or its settings', () => {

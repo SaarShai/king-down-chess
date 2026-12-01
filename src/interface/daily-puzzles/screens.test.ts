@@ -25,7 +25,7 @@ describe('the Daily Puzzles seams of main.ts', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/daily-puzzles\//m);
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/\.\.\/puzzles/m);
     expect(main).toMatch(/if \(puzzleLink\(\)\) void import\('\.\.\/daily-puzzles\/controller'\)/);
-    expect(main).toMatch(/else if \(gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
+    expect(main).toMatch(/if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
     expect(main).toMatch(/q\.get\('daily'\) === '1' \|\| q\.get\('puzzles'\) === '1'/);
   });
   it('a puzzle turn goes to the run before the Bot or the result card', () => {
