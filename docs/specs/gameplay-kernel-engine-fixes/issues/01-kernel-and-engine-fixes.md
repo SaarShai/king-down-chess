@@ -23,11 +23,16 @@ Use the approved Class B/C patch register of 1 December 2026. Start at `0467d5b5
 
 ## First failures
 
-The base gives 16 research rule violations in the 10,000-transition fuzzer.
+The base records 16 counterexamples and 17 research violations in 10,000 transitions.
 It gives 20 drifts in 97 reviewed canon checks.
 The source and end-profile tests, classic chess replays, default deals, research controls, evaluator trace and engine cases fail before their changes.
 Six capped Bot games give three scores of 0.5 with zero resolved outcomes.
 A valid study must report this result as inconclusive.
+
+The base accepts zero pairs, a time and depth limit together, and an unverified host label above the local limit.
+It schedules two card arms and one evaluator arm. It accepts a Black row from a different source, keeps a conflicting retry and skips a torn line.
+It also reports two adjacent-ply grades for a sample with no readings of the same position.
+The registered run tests cover each refusal. They distinguish an orphan color from a missing block.
 
 All three failed browser jobs in the earlier card change stop when the card check tries to clear Hop at the four-card minimum.
 The check now selects its four named cards before it clears the other cards.
@@ -48,7 +53,59 @@ Both schedules have staged status.
 - iOS app — changed. A new build carries the rules and Guide. The listing screenshots do not change.
 - ChatGPT listing (`docs/submission/package`) — no change.
 
+## Beast witness
+
+Game 225 has 7,485 legal paths before ply 13. The Beast generates 7,441 of them.
+Play and replay keep every legal path. Search reaches each of the 1,781 distinct positions once at the root.
+For the same piece, ability and landing, the captured squares determine the board, losses, marks and castling rights.
+These fields give the same position key for each order. A Paladin checks the types of all captured pieces for self-removal.
+An independent comparison covers 17,280 ordered capture graphs. A second comparison checks all 116,484 root move grades in nine positions.
+It covers both colors, repetition, promotions, cards, King powers and a negative Paladin value.
+
+Use the recorded rules, residual weights, repetition history and a cold depth-three search.
+On this Mac the pilot engine takes 2,624.439839 seconds and visits 1,769,352 nodes.
+The same benchmark takes 0.860425, 0.883271 and 0.871472 seconds with the new engine.
+The median time is 0.871472 seconds. The pilot search takes 3,011.50 times as long. Each new run visits 368,145 nodes.
+The study worker takes a median of 0.944755 seconds. The web worker takes 0.781675 seconds.
+Both engines select `Sa6xb6xb7xa7xb8xc7xd7xd8xe8xf8xe7xf6xf7` at +274 centipawns.
+The complete 151-ply game on the M1 takes 4,721.011771 seconds.
+The replay ends in the same 50-move draw.
+
 ## Verification
 
-The first rules rerun passes all 164 fixtures and 10,000 transitions. Both stock and research rules give zero violations.
-The recorded 151-ply game replays to the 50-move draw. Before ply 13, both searches select the same Beast path at +274 centipawns.
+Commits `b8a15d340` and `4a904f42a` contain the code and regression tests.
+Two earlier timing checks exceed one second. Their medians are 1.078481 and 1.147380 seconds.
+Search now generates other captures only when they can come first. The time check uses the median of all five fresh workers.
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Both TypeScript projects pass. |
+| `npm run test:docs` | 21 files pass. 220 tests pass. One test skips. |
+| `npm test`, disposable PostgreSQL 17 | 515 test files pass and one skips. 9,897 tests pass and 18 skip. The second runner passes 121 of 121. Zero failures. |
+| `npm run test:changed`, default environment | The plan selects all 547 files. 9,527 tests and 121 second-runner tests pass. 388 tests skip. Zero failures. |
+| Witness with `KINGDOWN_ENGINE_BENCH=1` | Both runs pass 12 of 12. The five-worker medians are 778.248 and 787.230 milliseconds. |
+| Muse archive, plugin setup, match setup and runtime build tests | All 97 tests in four files pass. |
+| `npm run build` | Vite builds 583 modules in 8.93 seconds. |
+| `npm run check:browser` | All 12 checks pass across nine check names. The three earlier failing configurations pass. |
+| Rules fuzzer, seed 20261201 | 10,000 unique transitions, 164 of 164 fixtures and 287,280 of 287,280 configuration checks. Stock and research both give zero violations. |
+| Canon drift and export | 101 of 101 checks pass. The export is current. |
+| Independent campaign contract | Four experiment keys, 159,944 game keys, six arms and eight readings on four states agree. All readings complete without fallback. |
+| Teaching campaign and Muse | All 20 puzzles pass at depth six. All six tool calls pass through a complete game. |
+
+The browser runs cover `daylight-tabs`, `next-rule-text`, `plugin-ui`, `plugin-ui-http`, `muse-docs`, `setup-king-cards`, `plugin-oauth`, `plugin-privacy` and `plugin-skylift`.
+The three earlier failing jobs use the Chromium HTTP group and the opening group on Chromium and WebKit.
+Set `KINGDOWN_PLUGIN_UI_PART=opening` and set `PLAYABLE_BROWSER` to each browser for the opening check.
+Use `KINGDOWN_ENGINE_BENCH=1 KINGDOWN_TEST_FILE=src/ai/search-beast.test.ts npm test` to run the recorded search and the worker time check.
+The local file `.local-online/kernel-checks/verification.zip` holds the command output, measurements and quick smoke records.
+
+## Open check
+
+The department quick gate returns exit 2 at seed 2026. It reports `results differ from frozen reference: lab2,feel`.
+Its stamp check requires the old 12-character keys. Its Bot reader accepts only exit 0 and expects the old summary fields.
+Its result check requires the old lab and Bot hashes.
+The new source and weight keys include the full SHA-256 digest. A Bot pairing with zero resolved games now returns exit 3.
+All eight quick lab games pass record validation and replay in four modes. They have one draw, zero ply caps and a mean of 92 plies.
+The six Bot games end in one repetition, one checkmate and four ply caps.
+The puzzle outcome hash matches the frozen reference.
+The department must update the two readers and register the new keys and outcomes before this gate can pass.
+The staged schedules provide no campaign certificate.
