@@ -104,7 +104,7 @@ export interface ApiOptions {
  currentUser?: (token: string, actor: string) => Promise<void>;
 }
 /** `guest`: set only on a GUEST_ROUTES route with a live seat key; `actor` is then the seat ID. The join route has no seat yet (its id is empty). */
-type Guest = GuestActor & { hash: string; name: string };
+type Guest = GuestActor & { hash: string; name: string; admit?: () => boolean };
 type Route = (actor: string, id: string, body: unknown, query: URLSearchParams, app?: boolean, guest?: Guest) => Promise<unknown>;
 /** The invitation as the website shares it: a link built from the fixed origin, and the short code. */
 export type InviteLink = Invite & { url: string };
@@ -211,7 +211,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    if (localSolo && !app && type === 'rematch' && (await games.view(actor, id)).kind === 'solo') throw failure('NOT_ALLOWED', 403, 'Solo games run on this device.');
    const limit = commandLimit((body as { action?: { type?: unknown; choice?: unknown } } | null)?.action); if (limit) await playerService().toolTry(actor, limit); const view = await games.command(actor, id, body, 'web'); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view }; },
   // Guest seats (docs/specs/guest-friend-links). An account has no seat key, so it gets FORBIDDEN on the two guest-only routes.
-  'POST /api/guest/join': (_actor, _id, body, _query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guestJoin(guest.hash, parse(guestJoinSchema, body).token); },
+  'POST /api/guest/join': (_actor, _id, body, _query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guestJoin(guest.hash, parse(guestJoinSchema, body).token, guest.admit); },
   'GET /api/guest': (_actor, _id, _body, _query, _app, guest): Promise<GuestReply> => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guest({ id: guest.guest, name: guest.name }); },
   'POST /api/guest/claim': async (actor, _id, body): Promise<ClaimReply> => {
    const input = parse(claimSchema, body);
@@ -323,8 +323,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     if (typeof seatKey !== 'string' || !SEAT_KEY.test(seatKey)) throw failure('SEAT_INVALID', 401, 'This guest seat is not valid. Open the invitation again, or sign in.');
     const seatHash = createHash('sha256').update(seatKey).digest('hex');
     if (route.key === 'POST /api/guest/join') {
-     if (!admitJoin('instance')) { res.setHeader('Retry-After', '60'); throw failure('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.'); }
-     guest = { guest: '', hash: seatHash, name: '' }; actor = `seat:${seatHash}`;
+     // The instance window counts a join only once its invite row exists (the service calls admit): junk spends nothing.
+     guest = { guest: '', hash: seatHash, name: '', admit: () => { if (admitJoin('instance')) return true; res.setHeader('Retry-After', '60'); return false; } }; actor = `seat:${seatHash}`;
     } else { const seat = await games.guestSeat(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
     if (route.method !== 'GET') {
      if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');

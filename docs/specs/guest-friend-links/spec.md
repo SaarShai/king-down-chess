@@ -88,7 +88,8 @@ Rules:
   joins only a `casual` game: an old `legacy` link gives `INVITE_UNAVAILABLE`, so a later claim cannot rate it.
 - The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
   not deleted, guest under 3 active games, seat budget.
-- Limits with no account: 30 joins in one minute for each server instance, the hourly seat budget,
+- Limits with no account: 30 joins in one minute for each server instance (a join counts only when its invite row
+  exists, so a badly formed or unknown token spends nothing), the hourly seat budget,
   120 commands in one minute for each guest, the present in-flight limits.
 - The claim locks the seat row. It checks: the key is live or already claimed by this account (same
   reply), the claimer has a handle, the claimer is not the opponent, no block between the two, the

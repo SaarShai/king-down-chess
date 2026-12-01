@@ -236,10 +236,15 @@ suite('guest seats over the website API (runtime role)', () => {
  it('limits joins for each instance and commands for each guest', async () => {
   const { token } = await link(await account('limits'));
   const statuses: number[] = [];
-  for (let i = 0; i < 31; i++) statuses.push((await call('POST /api/guest/join', { seat: seatKey(), body: { token: i ? 'x'.repeat(43) : token } })).status);
-  expect(statuses[0]).toBe(200);
-  expect(statuses.slice(1, 30).every(status => status === 404)).toBe(true);
-  expect(statuses[30]).toBe(429);
+  // A join with no invite row spends nothing: junk keys and tokens cannot shut the door on real guests.
+  for (let i = 0; i < 40; i++) statuses.push((await call('POST /api/guest/join', { seat: seatKey(), body: { token: i % 2 ? 'x'.repeat(43) : 'x' } })).status);
+  expect(statuses.every(status => status === 404 || status === 400)).toBe(true);
+  expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token } })).status).toBe(200);
+  // A join that finds the invite row counts, also when it is refused: 1 + 29 refused, then the 31st gets 429.
+  const counted: number[] = [];
+  for (let i = 0; i < 30; i++) counted.push((await call('POST /api/guest/join', { seat: seatKey(), body: { token } })).status);
+  expect(counted.slice(0, 29).every(status => status === 409)).toBe(true);
+  expect(counted[29]).toBe(429);
   api = createApiHandler(options);
   const key = seatKey(), { gameId, token: second } = await link(await account('moves'));
   await call('POST /api/guest/join', { seat: key, body: { token: second } });

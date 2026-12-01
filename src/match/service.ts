@@ -671,13 +671,15 @@ export class GameService {
  /** A guest takes the open seat of an open link (spec, Rules). The first join of a key makes its seat row in the same
   * transaction, after the invitation passes, so a refused join keeps no row and spends no budget. The same key and
   * the same invitation again give the same view. Lock order: the host's account, the key, the game, the invitation. */
- async guestJoin(seatHash: string, token: unknown): Promise<View> {
+ async guestJoin(seatHash: string, token: unknown, admit?: () => boolean): Promise<View> {
   const key = typeof token === 'string' ? token.trim() : '';
   if (!/^[a-f0-9]{64}$/.test(seatHash) || !/^[A-Za-z0-9_-]{43}$/.test(key)) fail('INVALID_INPUT', 400, 'Invalid invitation');
   const value = hash(key);
   const found = (await this.store.pool.query('select * from public.game_invites where token_hash=$1', [value])).rows[0] ?? this.unavailable();
   // A named invitation is for its account only.
   if (found.recipient_id) this.unavailable();
+  // The instance join window (http.ts): only a join that finds an invite row spends it.
+  if (admit && !admit()) fail('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.');
   const before = await this.store.load(found.game_id);
   const prepared = found.state === 'open' ? await this.prepareEntry(before) : undefined;
   let made = false;

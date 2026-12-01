@@ -516,15 +516,18 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   await seated(await account('elder'), elder);
   await admin.query('update public.guest_budget set count=500');
   expect((await call('POST /api/guest/join', { seat: elder, body: { token: fourth.token } })).status).toBe(200);
-  // The instance admission: 30 joins in one minute for all keys; the 31st does not reach the service. Other guest routes still answer.
+  // The instance admission: 30 joins in one minute for all keys that find an invite row; junk tokens spend nothing.
+  // Other guest routes still answer.
   api = createApiHandler(options);
   const statuses: number[] = [];
   for (let i = 0; i < 30; i++) statuses.push((await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'x'.repeat(43) } })).status);
   expect(statuses.every(status => status === 404)).toBe(true);
-  calls.length = 0;
-  const shut = await call('POST /api/guest/join', { seat: elder, body: { token: (await link()).token } });
+  for (let i = 0; i < 30; i++) expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: fourth.token } })).status).toBe(409);
+  const before = await seatRows(), open = await link();
+  const shut = await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } });
   expect([shut.status, shut.body.code, shut.headers.get('Retry-After')]).toEqual([429, 'RATE_LIMITED', '60']);
-  expect(calls.filter(name => name === 'games.guestJoin')).toEqual([]);
+  expect(await seatRows()).toBe(before);
+  expect(await rows('select state from public.game_invites where game_id=$1', [open.gameId])).toEqual([{ state: 'open' }]);
   expect((await call('GET /api/guest', { seat: elder })).status).toBe(200);
  });
 
