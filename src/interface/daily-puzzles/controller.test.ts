@@ -11,7 +11,7 @@ vi.mock('../play/fx', () => fx);
 // The share card needs a real canvas: the browser check draws it.
 vi.mock('./share', () => ({ renderDailyShareCard: async () => ({ canvas: null, blob: null, text: '', filename: '' }), shareDailyResult: async () => 'copied' }));
 
-const { SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, solvedView } = await import('./controller');
+const { CHEER_PAUSE_MS, SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, solvedView } = await import('./controller');
 const { SHARE_FAILED, renderPuzzleChronicle, sealNodes, shareStatus } = await import('./screens');
 
 type Listener = (event: StubEvent) => void;
@@ -94,7 +94,7 @@ function host() {
     boards, calls,
     play: vi.fn(async ({ game }: { game: Game }) => { boards.push(game); }),
     notice: (line: string) => { calls.notice.push(line); },
-    solved: (line: string) => { calls.solved.push(line); },
+    solved: (line: string, more?: string) => { calls.solved.push(more ? `${line} | ${more}` : line); },
     announce: (line: string) => { calls.announce.push(line); },
     home: () => { calls.home++; },
   };
@@ -120,8 +120,10 @@ describe('the run on the game page', () => {
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
   });
 
-  it('a solve calls the host win moment once, stamps the seal at once, and the next board opens after a short pause with the cheer', async () => {
+  it('a solve calls the host win moment once with the cheer for the narrator, stamps the seal at once, and the next board opens with no message', async () => {
     expect(SOLVED_PAUSE_MS).toBeLessThanOrEqual(1000);
+    expect(CHEER_PAUSE_MS).toBeGreaterThanOrEqual(2000);
+    expect(CHEER_PAUSE_MS).toBeLessThanOrEqual(3000);
     const h = host(), run = mountDailyPuzzles(h, () => day);
     buttonNamed('Begin Puzzles')!.click();
     await flush();
@@ -130,18 +132,21 @@ describe('the run on the game page', () => {
     // host.solved plays the win moment and its cue (main.ts puzzleWin): the controller plays none, so it never plays two times.
     expect(fx.sound).not.toHaveBeenCalled();
     expect(fx.pulse).not.toHaveBeenCalled();
-    expect(h.calls.solved).toHaveLength(1);
+    // The narrator of the solved board shows the cheer: the seal line, and the explanation under it.
+    expect(h.calls.solved).toEqual([`Seal I · Warm-up: solved clean. | ${setPuzzles(1)[0].explanation}`]);
+    expect(h.calls.announce).toEqual([`Seal I · Warm-up: solved clean. ${setPuzzles(1)[0].explanation}`]);
     expect(h.calls.notice).toEqual([]);
     const strip = doc.body.children.find(n => n.classList.contains('kd-daily-hud'))!;
     const seals = strip.querySelectorAll('.kd-gauntlet-seal');
     expect(seals.map(s => s.dataset.status)).toEqual(['won-clean', 'locked', 'locked']);
     expect('fresh' in seals[0].dataset).toBe(true);
-    vi.advanceTimersByTime(SOLVED_PAUSE_MS - 1);
+    vi.advanceTimersByTime(CHEER_PAUSE_MS - 1);
     expect(h.boards).toHaveLength(1);
     vi.advanceTimersByTime(1);
     await flush();
     expect(h.boards).toHaveLength(2);
-    expect(h.calls.notice).toEqual([`Seal I · Warm-up: solved clean. ${setPuzzles(1)[0].explanation}`]);
+    // No message goes over the next board (it covered squares and the King's power, and stayed with reduced motion).
+    expect(h.calls.notice).toEqual([]);
   });
 
   it('the last solve puts its cheer on the Chronicle, and no message stays under it', async () => {
@@ -150,7 +155,7 @@ describe('the run on the game page', () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
     buttonNamed('Resume Puzzle 3')!.click();
     await flush();
-    // The cheer of puzzle 2 is still on the board (reduced motion: the message has no timer).
+    // A board message (a wrong-move line) can still be on the board when the last solve comes.
     const toast = new StubNode('div'); toast.className = 'kd-toast play-toast'; doc.body.append(toast);
     solve(h.boards[0], 2);
     expect(run.turnDone(h.boards[0])).toBe(true);

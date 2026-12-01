@@ -174,6 +174,8 @@ let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'wi
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
 let puzzleHint: { squares: number[]; card?: string; power?: boolean } | null = null;
+// A solved Daily Puzzle: the explanation under the solve line in the narrator, for the pause before the next puzzle.
+let puzzleCheer = '';
 let gauntletKeep: { setup: Setup; level: Level } | null = null;
 // Each Gauntlet battle or puzzle that opens, and each Leave, adds 1. A start that waits for the board code checks it,
 // so a Leave (or a newer puzzle) in that wait never opens the old board as a normal game that writes kingdown.save.
@@ -260,7 +262,11 @@ function announce(message: string) {
   announcement++; clearTimeout(liveTimer);
   if (live.element.textContent === message) { live.clear(); liveTimer = setTimeout(() => live.announce(message), 60); } else live.announce(message);
 }
-function showGameMessage(message: string) {
+/**
+ * A message over the board. `puzzle` (Learn and Daily): no cue of its own (the run plays the refusal cue of a wrong
+ * move), and the message closes also with reduced motion, so it never stays over the next puzzle.
+ */
+function showGameMessage(message: string, { puzzle = false } = {}) {
   screen.querySelector('.play-toast')?.remove();
   const notice = el('div', 'kd-toast play-toast');
   let stay: Effect | undefined;
@@ -270,10 +276,14 @@ function showGameMessage(message: string) {
   };
   notice.append(el('p', '', message), closeX('Close notice', close)); screen.append(notice); announce(message);
   notice.addEventListener('click', event => { if (!(event.target as Element).closest('button')) close(); });
-  cue('ting'); pulse('light');
+  if (!puzzle) { cue('ting'); pulse('light'); }
   tween(240, t => { notice.style.transform = `translateY(${14 * (1 - t)}px)`; }, { curve: ease.OVER });
   if (!reducedMotion()) stay = later(1800, close);
+  // The fx clock ends each effect at once with reduced motion, so this timer is a plain timeout.
+  else if (puzzle) { const timer = setTimeout(close, PUZZLE_MESSAGE_MS); stay = { cancel: () => clearTimeout(timer), finish: close }; }
 }
+/** A puzzle message with reduced motion closes after this time (with motion: 1800 ms). */
+const PUZZLE_MESSAGE_MS = 4000;
 
 const lockedLine = () => onlineActive ? timeUpLine(people?.controller?.state() ?? onlineState) : undefined;
 function refuse(message: string, square?: number, reason?: Refusal | null) {
@@ -574,7 +584,7 @@ function leaveHome() {
 function leaveGauntlet() {
   if (!gauntletActive) return;
   gauntletOpen++; // a battle that still waits for the board code does not open (start)
-  gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; liveGame = false;
+  gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; puzzleCheer = ''; liveGame = false;
   if (gauntletKeep) ({ setup, level } = gauntletKeep);
   gauntletKeep = null; gauntletRun?.leave();
 }
@@ -588,7 +598,7 @@ function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill
 }
 /** A Daily Puzzle on the game screen: the Gauntlet seams, no Bot thinking, and the puzzle's prompt in the narrator. */
 function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }) {
-  gauntletPrompt = prompt; puzzleHint = null;
+  gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] });
 }
 function home(newArmy = false) {
@@ -1836,6 +1846,9 @@ function renderReader(actions?: HTMLElement) {
     if (cheered !== trySpotlight && !reducedMotion()) { cheered = trySpotlight; later(200, () => { if (full.isConnected) edgeLight(full, { ms: 420, width: 2.4 }); }); }
     return;
   }
+  // A solved Daily Puzzle: its cheer can take more lines than the narrator box; the turn controls are hidden then,
+  // so the box grows to the cheer (daily-puzzles.css).
+  if (ended && gauntletPrompt && puzzleCheer) screen.dataset.puzzleCheer = 'true'; else delete screen.dataset.puzzleCheer;
   const model = readerModel();
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
@@ -1934,7 +1947,10 @@ function readerModel(): ReaderModel {
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
     m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
-  } else if (ended) m.title = gauntletPrompt ? resultCause : 'Checkmate.'; // the checkmate hold, also when an online game has no draft; a result card has its own words
+  } else if (ended) {
+    m.title = gauntletPrompt ? resultCause : 'Checkmate.'; // the checkmate hold, also when an online game has no draft; a result card has its own words
+    if (gauntletPrompt && puzzleCheer) m.secondary = [line('play-instruction', puzzleCheer)]; // a solved Daily Puzzle: its explanation
+  }
   else if (thinking) {
     // The computer chooses: the state alone. The computer acts: the sentence of the step that plays.
     const [first = '', ...rest] = sentences(acting); Object.assign(m, { title: notice || first, secondary: (notice && first ? [first, ...rest] : rest).map(t => line('play-last', t)), art: playedCard(cpu(), playingAction?.move) });
@@ -2543,9 +2559,9 @@ shell.start();
 if (puzzleLink()) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
   gauntletRun = mountDailyPuzzles({
     play: playPuzzle,
-    notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line); else announce(line); },
+    notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
     // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
-    solved: line => { ended = true; resultCause = line; selected = inspected = null; update(); puzzleWin(); },
+    solved: (line, more) => { ended = true; resultCause = line; puzzleCheer = more ?? ''; selected = inspected = null; update(); puzzleWin(); },
     home: () => { if (shell.route.place === 'play') home(); else shell.go({ place: 'play' }); },
     announce,
   });
@@ -2553,7 +2569,7 @@ if (puzzleLink()) void import('../daily-puzzles/controller').then(({ mountDailyP
 else if (learnLink()) void import('../learn/controller').then(({ mountLearn }) => {
   gauntletRun = mountLearn({
     play: playPuzzle,
-    notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line); else announce(line); },
+    notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
     solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
     home: () => { if (shell.route.place === 'play') home(); else shell.go({ place: 'play' }); },
     announce,

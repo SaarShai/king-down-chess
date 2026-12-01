@@ -45,6 +45,10 @@
   :root .kd-daily-scrim .kd-gauntlet-actions > .kd-button[data-kind='main'] { letter-spacing: .06em; padding-inline: 10px; }
 }
 
+/* The pause after a solve: the narrator shows the cheer (the seal line and the explanation). The turn controls are
+   hidden then, so on a phone the narrator box grows to the cheer, also at 150% text (main.ts sets the flag). */
+.play-game[data-layout][data-puzzle-cheer='true']:not([data-form='wide']) .play-reader:not([data-floating='true']) { max-height: none; }
+
 /* The Start folio: three stops, each with its seal. */
 .kd-daily-start { width: min(560px, calc(100% - 24px)); }
 .kd-daily-trail { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

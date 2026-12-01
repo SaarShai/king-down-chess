@@ -27,8 +27,11 @@ export interface PuzzleHost {
   play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
   /** A short message over the board. */
   notice(line: string): void;
-  /** The puzzle is solved: the board takes no more input, plays its win moment and cue, and the narrator shows `line`. */
-  solved(line: string): void;
+  /**
+   * The puzzle is solved: the board takes no more input, plays its win moment and cue, and the narrator shows `line`
+   * (and `more` under it).
+   */
+  solved(line: string, more?: string): void;
   /** Go to Home. The game page then calls `leave` when a puzzle was open. */
   home(): void;
   announce(line: string): void;
@@ -47,10 +50,15 @@ export const WRONG_MOVE = 'Not the winning move — try again';
 /** The links that open the Daily Puzzles. */
 const LINK_KEYS = ['daily', 'puzzles'];
 /**
- * The pause after a solve: the board shows the winning move, the seal stamps gold, and the win cue plays.
- * Then the next puzzle opens, and its notice gives the cheer of the solved puzzle.
+ * The pause after the last solve: the board shows the winning move, the seal stamps gold, and the win cue plays.
+ * Then the Chronicle opens with the cheer.
  */
 export const SOLVED_PAUSE_MS = 900;
+/**
+ * The pause after the solve of puzzle 1 or 2: the same, and the narrator of the solved board shows the cheer (its
+ * seal line and the puzzle's explanation) long enough to read. Then the next puzzle opens with no message on it.
+ */
+export const CHEER_PAUSE_MS = 2400;
 
 /** A `?daily=1` or `?puzzles=1` link. */
 export const isPuzzleLink = (search: string): boolean => {
@@ -83,7 +91,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     closeSheet(); hud?.dispose(); hud = null;
     delete document.documentElement.dataset.gauntlet;
     const url = new URL(location.href);
-    for (const key of LINK_KEYS) url.searchParams.delete(key);
+    // A link with both values (?learn=1&daily=1) opens the Daily Puzzles: Leave drops the Learn value too.
+    for (const key of [...LINK_KEYS, 'learn']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
   }
   function exit() { cleanup(); host.home(); }
@@ -147,19 +156,18 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       // The strip stamps the solved seal and keeps its title until the next puzzle opens.
       hud?.update(solvedView(state, index));
       playing = null;
-      // host.solved plays the board's win moment and its cue (main.ts puzzleWin), so the controller plays none.
-      host.solved(game.status === 'checkmate' ? 'Checkmate.' : 'Solved.');
-      const cheer = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}. ${puzzle.explanation}`;
+      const head = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}.`, cheer = `${head} ${puzzle.explanation}`;
       const last = isComplete(state);
-      // The last cheer goes on the Chronicle, so no toast stays under the sheet. The other cheers show on the next
-      // board, so the new board does not remove them.
-      if (last) host.announce(cheer);
+      // host.solved plays the board's win moment and its cue (main.ts puzzleWin), so the controller plays none.
+      // The narrator of the solved board shows the cheer: no message goes over the next board.
+      host.solved(head, puzzle.explanation);
+      host.announce(cheer);
       clearTimeout(pause);
       pause = setTimeout(() => {
         if (closed) return;
-        if (last) { chronicle(cheer); return; }
-        void open().then(() => { if (!closed) host.notice(cheer); });
-      }, SOLVED_PAUSE_MS);
+        // The last cheer goes on the Chronicle too.
+        if (last) chronicle(cheer); else void open();
+      }, last ? SOLVED_PAUSE_MS : CHEER_PAUSE_MS);
       return true;
     },
     moved() {},
