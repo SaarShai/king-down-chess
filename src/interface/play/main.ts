@@ -61,7 +61,7 @@ import { homeInvite, personGame, personTurn, personWords, timeUpLine } from '../
 import { timeWords } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { guestText, landingText, passingNote, signInText } from '../people/screens/copy';
-import { claimLine, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, soloCardPlates, type ClaimOutcome } from '../people/guest';
+import { claimLine, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
@@ -1914,9 +1914,7 @@ function renderReader(actions?: HTMLElement) {
     const side = el('span', 'play-result-side'); side.append(el('span', 'play-result-dot', ' · '), sheet.next);
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id);
-    const solo = { rematch: () => [rematch], try: tryAll, 'new-game': () => [resultNewGame()], home: () => [button('Home', { onPress: () => home() })] };
-    // tryAll() decides the nudge itself: it gives no plate after the first 5 games.
-    actions.append(...soloCardPlates(gauntletActive, true).flatMap(plate => solo[plate]()));
+    actions.append(...gauntletActive ? [] : [rematch, ...tryAll(), resultNewGame()], button('Home', { onPress: () => home() }));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.

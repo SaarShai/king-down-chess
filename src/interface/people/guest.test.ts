@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { claimLine, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates, soloCardPlates } from './guest';
+import { claimLine, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
 import { guestText } from './screens/copy';
 import { INVITE_NOTICES } from '../../match/invite-notices';
 import { memoryStorage } from './fake-server';
@@ -57,10 +57,4 @@ it('the person card keeps the plate count of main: Challenge a friend takes the 
   }
   // A guest game: no rematch (rematch_allowed is false), a person opponent.
   expect(personCardPlates('closed', true)).toEqual(['options', 'challenge', 'home']);
-});
-
-it('the Bot card does not change: Rematch, the nudge, New game, Home; a Gauntlet battle shows Home only', () => {
-  expect(soloCardPlates(false, true)).toEqual(['rematch', 'try', 'new-game', 'home']);
-  expect(soloCardPlates(false, false)).toEqual(['rematch', 'new-game', 'home']);
-  expect(soloCardPlates(true, true)).toEqual(['home']);
 });

@@ -51,8 +51,3 @@ export function personCardPlates(rematch: Rematch, human: boolean): PersonPlate[
   const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' ? ['rematch'] : [];
   return [...first, ...(human ? ['options' as const] : []), 'challenge', 'home'];
 }
-/** The plates of the Bot-game result card, in order (unchanged by guest seats). */
-export type SoloPlate = 'rematch' | 'try' | 'new-game' | 'home';
-export function soloCardPlates(gauntlet: boolean, nudge: boolean): SoloPlate[] {
-  return gauntlet ? ['home'] : ['rematch', ...(nudge ? ['try' as const] : []), 'new-game', 'home'];
-}
