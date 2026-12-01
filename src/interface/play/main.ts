@@ -175,6 +175,9 @@ let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
 let puzzleHint: { squares: number[]; card?: string; power?: boolean } | null = null;
 let gauntletKeep: { setup: Setup; level: Level } | null = null;
+// Each Gauntlet battle or puzzle that opens, and each Leave, adds 1. A start that waits for the board code checks it,
+// so a Leave (or a newer puzzle) in that wait never opens the old board as a normal game that writes kingdown.save.
+let gauntletOpen = 0;
 const saveBlocked = () => !onlineActive && !gauntletActive && writer.blocked;
 const writer = new SaveWriter(line => {
   if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line);
@@ -570,6 +573,7 @@ function leaveHome() {
 /** Leave a Gauntlet battle: its screens go and the next game's choices come back. The run stays saved. */
 function leaveGauntlet() {
   if (!gauntletActive) return;
+  gauntletOpen++; // a battle that still waits for the board code does not open (start)
   gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; liveGame = false;
   if (gauntletKeep) ({ setup, level } = gauntletKeep);
   gauntletKeep = null; gauntletRun?.leave();
@@ -577,7 +581,7 @@ function leaveGauntlet() {
 /** A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep). */
 function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }) {
   gauntletKeep ??= { setup, level };
-  gauntletActive = true; gauntletSkill = skill; gauntletBoss = boss;
+  gauntletActive = true; gauntletSkill = skill; gauntletBoss = boss; gauntletOpen++;
   const turn = new DraftTurn(battle);
   for (const lan of staged) { const move = turn.legal.find(m => battle.context.toLan(turn.now, m) === lan); if (!move) break; turn.stage(move); }
   return start({ game: battle, draft: turn, level: 'club', player: 0 });
@@ -750,6 +754,7 @@ function endEntry() { starting = 0; endVersus?.(); endVersus = null; }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft) {
   if (starting) return;
+  const battle = gauntletActive ? gauntletOpen : -1;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
   // Keep the accepted game identity through the code load. Settings alone do not need a new choice.
   const acceptedSave = readSave(), identity = acceptedSave.unreadable ? acceptedSave.raw : gameJSON(acceptedSave.save);
@@ -774,6 +779,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       announce(text.loadFailed); return;
     }
     if (starting || shell.route !== route) return;
+    // A Gauntlet battle or puzzle that the player left (or that a newer one replaced) in the wait does not open.
+    if (battle >= 0 && (!gauntletActive || battle !== gauntletOpen)) return;
   }
   if (!resumed) {
     const current = readSave();

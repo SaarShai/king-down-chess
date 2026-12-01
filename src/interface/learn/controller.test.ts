@@ -88,6 +88,12 @@ describe('the Learn seams of main.ts', () => {
     for (let n = 1; n <= 20; n++) expect(link.test(String(n)), String(n)).toBe(true);
     for (const value of ['', '0', '21', '01', 'x', '1x']) expect(link.test(value), value).toBe(false);
   });
+  it('a puzzle start that waits for the board code stops when the player leaves (no normal game, no kingdown.save)', () => {
+    // tools/verify-learn.mjs holds the board code and presses Leave in the wait; this pins the guard in start().
+    expect(main).toMatch(/const battle = gauntletActive \? gauntletOpen : -1;/);
+    expect(main).toMatch(/if \(battle >= 0 && \(!gauntletActive \|\| battle !== gauntletOpen\)\) return;/);
+    expect(main).toMatch(/function leaveGauntlet\(\) \{\n {2}if \(!gauntletActive\) return;\n {2}gauntletOpen\+\+;/);
+  });
   it('the menu row waits for the switch', () => {
     expect(main).toMatch(/onLearn: learnEntry\(\) \? /);
     expect(main).toMatch(/get\('learnEntry'\) === '1'/);
