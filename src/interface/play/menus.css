@@ -254,11 +254,19 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .online-status .online-actions { margin: 0; }
 .online-status .online-actions p { margin: 0; font-size: 14px; line-height: 18px; }
 .online-status .online-actions .kd-button { min-height: 44px; height: 44px; padding-block: 0; }
-/* The guest keep line: one quiet line above the reading area, never over the board (docs/specs/guest-friend-links).
-   The reader passes taps through (play.css); the line takes them back, as .play-detail does. */
-.guest-keep { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: none; margin: 0 0 4px; font-size: 14px; line-height: 18px; }
-.guest-keep p { margin: 0; flex: 1 1 12rem; }
-.guest-keep .kd-button { min-height: 44px; height: 44px; padding-block: 0; }
+/* The guest keep line: one quiet row at the top of the reading area, never over the board (docs/specs/guest-friend-links).
+   The layout gives the reader this row (main.ts KEEP_ROW: 20 px and 2 px under it); the text gives way first on a narrow
+   screen. The reader passes taps through (play.css); the line takes them back, as .play-detail does. Each control is
+   20 px high, and its tap area reaches 12 px above and below it, over the top of the detail.
+   An offer in the reader (draw, claim win) takes the row: the line hides until the offer ends. */
+.guest-keep { pointer-events: auto; display: flex; align-items: center; gap: 6px; flex: none; height: 20px; margin: 0 0 2px; font-size: 14px; line-height: 18px; }
+:root:root .play-game .play-reader > .guest-keep.guest-keep { position: relative; z-index: 2; }
+.guest-keep p { margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:root .play-game .guest-keep .kd-button.kd-button { position: relative; flex: none; min-height: 0; min-block-size: 0; height: 20px; padding: 0 2px; }
+:root .play-game .guest-keep .kd-button.kd-x { min-inline-size: 28px; width: 28px; }
+.guest-keep .kd-x .kd-icon { inline-size: 16px; block-size: 16px; }
+.guest-keep .kd-button::after { content: ''; position: absolute; inset: -12px -3px; }
+.play-reader:has(> .play-detail .online-actions .kd-button) > .guest-keep { display: none; }
 /* The cheer of a try link (/?try=<piece>) after its signature move. */
 .try-cheer .try-cheer-line { margin: 0; font-weight: 700; font-size: 1rem; line-height: 1.25; }
 .online-menu-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }

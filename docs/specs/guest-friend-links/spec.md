@@ -124,6 +124,9 @@ switches off the page sends nothing. The device keeps its sent list in `kingdown
   `This game is on this device only.` with the action `Keep this game`. It opens the sign-in sheet.
   After sign-in the page claims the seat and shows `Your seat is saved to your account.` The line
   can be closed. It never covers the board, and it does not show in a card or power panel that floats over the board.
+  The line is one row at the top of the reader. The layout gives the reader that row for the whole guest game (and while the
+  saved line shows), so the board does not move at move 1 or at Close; the spare space pays first. An offer in the reader
+  (draw, claim win) hides the line until the offer ends. A refused claim shows its answer in the game notice, and the keep line stays.
   A seat that the device cannot store (kept in memory only) offers only the email code sign-in: a provider redirect
   reloads the page and would lose the key.
 - **Dead link**: the present ended line, with one button that starts a Bot game.

@@ -57,3 +57,15 @@ it('widens only a phone board for the slim-lip papercraft build (BoardFit.ts 2)'
   expect(at(375, 667, 2).board).toBe(371);
   for (const [w, h] of [[1280, 800], [844, 390], [820, 1180]] as const) expect(at(w, h, 2)).toEqual(gameLayout(w, h, 'both'));
 });
+
+it.each([...sizes, [375, 667], [320, 568], [667, 375], [568, 320]] as const)('gives the guest keep row room at %s by %s', (w, h) => {
+  const plain = gameLayout(w, h, 'both'), l = gameLayout(w, h, 'both', 1, 22);
+  expect(l.reader).toBe(plain.reader + 22);
+  expect(l.readerY + l.reader).toBeLessThanOrEqual(l.handY);
+  expect(l.handY + l.own).toBeLessThan(l.actionY);
+  expect(l.actionY + l.fin).toBeLessThanOrEqual(h);
+  expect(l.boardY + l.board).toBeLessThanOrEqual(h);
+  // The spare space pays first: the board shrinks only by the row that the spare space cannot hold.
+  expect(l.board).toBeGreaterThanOrEqual(plain.board - 22);
+  if (l.kind === 'stack') expect(l.readerY).toBeGreaterThan(l.boardY + l.board);
+});
