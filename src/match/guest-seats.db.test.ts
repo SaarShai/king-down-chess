@@ -288,6 +288,22 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(await rows("select source,detail,count::int from public.funnel_counts where event='land'")).toEqual([{ source: 'friend', detail: 'x-1', count: 1 }]);
  });
 
+ it('lists at most 20 games of a guest seat, the active games first', async () => {
+  const key = seatKey(), ended: string[] = [];
+  for (let i = 0; i < 21; i++) {
+   const { gameId } = await join(undefined, key);
+   await admin.query("update public.games set status='aborted',end_reason='abort' where id=$1", [gameId]);
+   ended.push(gameId);
+  }
+  const live = await join(undefined, key);
+  // The ended games are newer than the active one: the order puts the active game first all the same.
+  await admin.query("update public.games set updated_at=statement_timestamp()+interval '1 hour' where id=any($1::uuid[])", [ended]);
+  const listed = (await games.guest(live.seat)).games;
+  expect(listed).toHaveLength(20);
+  expect(listed[0]).toBe(live.gameId);
+  expect(new Set(listed).size).toBe(20);
+ });
+
  it('makes names in the handle format', () => {
   for (let i = 0; i < 200; i++) expect(guestName()).toMatch(/^[a-z]{3,6}-[a-z]{3,6}-[a-z2-9]{4}$/);
  });
