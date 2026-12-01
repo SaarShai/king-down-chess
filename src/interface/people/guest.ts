@@ -45,9 +45,13 @@ export function claimLine(outcome: ClaimOutcome): string {
   }
 }
 
+/** "Challenge a friend" shows on the website, in a person game, when guests can join (or the viewer is a guest). Else main's "New game". */
+export function challengeOffered({ app, kind, guest, join }: { app: boolean; kind: View['kind'] | undefined; guest: boolean; join: boolean }): boolean {
+  return !app && !!kind && kind !== 'solo' && (guest || join);
+}
 /** The plates of the person-game result card, in order. `challenge` sits in the slot of main's `new-game`. */
-export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'options' | 'challenge' | 'home';
-export function personCardPlates(rematch: Rematch, human: boolean): PersonPlate[] {
+export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'options' | 'challenge' | 'new-game' | 'home';
+export function personCardPlates(rematch: Rematch, { human, challenge }: { human: boolean; challenge: boolean }): PersonPlate[] {
   const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' ? ['rematch'] : [];
-  return [...first, ...(human ? ['options' as const] : []), 'challenge', 'home'];
+  return [...first, ...(human ? ['options' as const] : []), challenge ? 'challenge' : 'new-game', 'home'];
 }

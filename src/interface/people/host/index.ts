@@ -177,7 +177,9 @@ export function onlineHost(options: HostOptions) {
   }
   // One status read serves the landing's offer and its beacon; an "off" join switch is read again next time.
   const guestSwitches = () => guestOpen ??= (app ? Promise.resolve({ join: false, counts: false }) : api.status().then(reply => ({ join: reply.guest_join === true, counts: reply.guest_counts === true }), () => ({ join: false, counts: false })))
-    .then(on => { if (!on.join) guestOpen = undefined; return on; });
+    .then(on => { joinOn = on.join; if (!on.join) guestOpen = undefined; return on; });
+  // The last known join switch (false until a read), for the result card. The card reads it at most once on a page.
+  let joinOn = false, cardRead: Promise<boolean> | undefined;
   const guestEnabled = () => guestSwitches().then(on => on.join);
   async function openGuest(id: string, seat: GuestSeat, change: (state: PeopleState) => void) {
     const mark = guestEpoch, gate = accountData(seat.id, guestStorage);
@@ -458,6 +460,10 @@ export function onlineHost(options: HostOptions) {
     signIn, refresh, stopGame, claimSeat,
     /** The claim answer of a provider return, one time. */
     takeClaim() { const value = pendingClaim; pendingClaim = undefined; return value; },
+    /** The last known join switch (false before any read; always false in the iOS app). */
+    get guestJoin() { return !app && joinOn; },
+    /** One switch read on this page for the person-game card; true when it is on. */
+    readGuestJoin() { return cardRead ??= guestEnabled(); },
     /** The open guest game, or undefined. */
     get guestGame() { return guestPlay ? controller?.gameId : undefined; },
     /** This browser holds a guest seat key (website only). */

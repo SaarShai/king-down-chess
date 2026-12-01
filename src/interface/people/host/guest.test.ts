@@ -221,6 +221,21 @@ it('the switch read off gives no offer, and asks again later', async () => {
   expect(await host.host.guest!.enabled()).toBe(true);
 });
 
+it('the person card reads the join switch once on a page; off and the iOS app keep main\'s New game', async () => {
+  const t = await setup(), host = t.onlineHost(t.options);
+  t.control.guestOn = false;
+  expect(host.guestJoin).toBe(false);
+  expect(await host.readGuestJoin()).toBe(false);
+  t.control.guestOn = true;
+  // One read for the card on this page: the answer stays.
+  expect(await host.readGuestJoin()).toBe(false);
+  expect(t.calls.filter(call => call.path === '/api/status').length).toBe(1);
+  const on = t.onlineHost(t.options);
+  expect(await on.readGuestJoin()).toBe(true); expect(on.guestJoin).toBe(true);
+  const app = (await setup({ app: true })).onlineHost({ ...t.options, app: true });
+  expect(await app.readGuestJoin()).toBe(false); expect(app.guestJoin).toBe(false);
+});
+
 it('the landing beacon follows the counts switch: both switches off send nothing, as on main', async () => {
   const t = await setup(), host = t.onlineHost(t.options);
   t.control.guestOn = false;

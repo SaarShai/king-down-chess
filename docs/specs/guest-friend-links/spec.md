@@ -19,7 +19,8 @@ Base: `0467d5b57`. Branch: `feat/guest-friend-links`. Web app only.
 3. **The sender keeps an account.** A guest cannot make a link, find a game or offer a rematch.
 4. **No privacy page change in this branch.** The text change goes to the owner with the switches.
 5. **No new button plate on the result card.** On the person-game card, the `New game` plate
-   becomes `Challenge a friend`. The Bot card does not change. Home (`/`) does not change.
+   becomes `Challenge a friend` only on the website and only while `join_enabled` is on (or the viewer is a guest).
+   With the switch off, in the iOS app and on the Bot card, the card keeps main's `New game`. Home (`/`) does not change.
 6. Seat order does not change. The sender's side decides who moves first.
 
 ## Data: `0027_funnel_counts.sql`
@@ -118,7 +119,9 @@ switches off the page sends nothing. The device keeps its sent list in `kingdown
   After sign-in the page claims the seat and shows `Your seat is saved to your account.` The line
   can be closed. It never covers the board.
 - **Dead link**: the present ended line, with one button that starts a Bot game.
-- **Result card, person game**: `Challenge a friend` takes the place of `New game`. It opens the
+- **Result card, person game**: `Challenge a friend` takes the place of `New game` (decision 5: website, join switch on).
+  The page reads the switch at most once (`GET /api/status?guest=1`) when it shows a person-game card, so with
+  the switch off it makes this one read that main does not make, and the card stays as on main. It opens the
   present send-link flow (copy, or the system share sheet on a touch device). A guest gets the
   sign-in sheet first.
 - **Lost key**: when the server refuses the key (`SEAT_CLAIMED`, `SEAT_INVALID`), the browser drops it and the game

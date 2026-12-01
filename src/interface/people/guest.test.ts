@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { claimLine, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
+import { challengeOffered, claimLine, closedKeepLines, closeKeepLine, guestOffer, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
 import { guestText } from './screens/copy';
 import { INVITE_NOTICES } from '../../match/invite-notices';
 import { memoryStorage } from './fake-server';
@@ -49,12 +49,24 @@ const mainPersonCard = (rematch: Rematch, human: boolean) => [
   ...rematch === 'theirs' ? ['Accept rematch', 'Decline'] : rematch === 'accepted' ? ['Open rematch'] : rematch !== 'mine' && rematch !== 'closed' ? ['Rematch'] : [],
   ...human ? ['Player options'] : [], 'New game', 'Home'];
 it('the person card keeps the plate count of main: Challenge a friend takes the slot of New game', () => {
-  const names = { accept: 'Accept rematch', decline: 'Decline', open: 'Open rematch', rematch: 'Rematch', options: 'Player options', challenge: 'Challenge a friend', home: 'Home' };
+  const names = { accept: 'Accept rematch', decline: 'Decline', open: 'Open rematch', rematch: 'Rematch', options: 'Player options', challenge: 'Challenge a friend', 'new-game': 'New game', home: 'Home' };
   for (const rematch of ['none', 'mine', 'theirs', 'declined', 'closed', 'accepted'] as Rematch[]) for (const human of [true, false]) {
-    const plates = personCardPlates(rematch, human).map(plate => names[plate]);
+    const plates = personCardPlates(rematch, { human, challenge: true }).map(plate => names[plate]);
     expect(plates.length, `${rematch} ${human}`).toBe(mainPersonCard(rematch, human).length);
     expect(plates, `${rematch} ${human}`).toEqual(mainPersonCard(rematch, human).map(name => name === 'New game' ? 'Challenge a friend' : name));
+    // No challenge (switch off, the iOS app, a Bot game): main's card, plate for plate.
+    expect(personCardPlates(rematch, { human, challenge: false }).map(plate => names[plate]), `${rematch} ${human} off`).toEqual(mainPersonCard(rematch, human));
   }
   // A guest game: no rematch (rematch_allowed is false), a person opponent.
-  expect(personCardPlates('closed', true)).toEqual(['options', 'challenge', 'home']);
+  expect(personCardPlates('closed', { human: true, challenge: true })).toEqual(['options', 'challenge', 'home']);
+});
+
+it('offers Challenge a friend only on the website, in a person game, with the join switch on or for a guest', () => {
+  expect(challengeOffered({ app: false, kind: 'friend', guest: false, join: true })).toBe(true);
+  expect(challengeOffered({ app: false, kind: 'random', guest: false, join: true })).toBe(true);
+  expect(challengeOffered({ app: false, kind: 'friend', guest: true, join: false })).toBe(true);
+  expect(challengeOffered({ app: false, kind: 'friend', guest: false, join: false })).toBe(false);
+  expect(challengeOffered({ app: true, kind: 'friend', guest: false, join: true })).toBe(false);
+  expect(challengeOffered({ app: false, kind: 'solo', guest: false, join: true })).toBe(false);
+  expect(challengeOffered({ app: false, kind: undefined, guest: false, join: true })).toBe(false);
 });

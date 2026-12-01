@@ -61,7 +61,7 @@ import { homeInvite, personGame, personTurn, personWords, timeUpLine } from '../
 import { timeWords } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { guestText, landingText, passingNote, signInText } from '../people/screens/copy';
-import { claimLine, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
+import { challengeOffered, claimLine, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
@@ -1884,14 +1884,21 @@ function renderReader(actions?: HTMLElement) {
     body.append(sealOf(block.dataset.outcome as keyof typeof SEAL), heading, el('p', 'play-result-cause', state.view?.result?.reason === 'resignation' ? 'The game ends by resignation.' : state.view?.result?.reason === 'agreement' ? 'Both players agree to a draw.' : state.view?.result?.reason === 'timeout' ? 'The move time ends.' : state.view?.result?.reason === 'checkmate' ? 'Checkmate.' : 'The game ends.'));
     const rematch = state.view ? rematchLine(state.rematch, state.view.seat) : '';
     if (rematch) body.append(el('p', 'play-result-facts', rematch));
-    // The plates in main's order; "Challenge a friend" takes the slot of "New game" (docs/specs/guest-friend-links, decision 5).
-    for (const plate of personCardPlates(state.rematch, !!state.view && humanOpponent(state.view))) switch (plate) {
+    // The plates in main's order; "Challenge a friend" takes the slot of "New game" (docs/specs/guest-friend-links, decision 5)
+    // only on the website, in a person game, with the join switch on. The switch is read once; an "on" draws the card again.
+    const host = people, guestViewer = !!state.view && host?.guestGame === state.view.game_id;
+    const challenge = challengeOffered({ app: inApp, kind: state.view?.kind, guest: guestViewer, join: !!host?.guestJoin });
+    if (host && !challenge && !inApp && state.view && state.view.kind !== 'solo') void host.readGuestJoin().then(on => {
+      if (on && onlineActive && onlineState?.view?.game_id === state.view?.game_id && reading === 'result' && detail.dataset.mode === 'result') { detail.dataset.mode = ''; update(); }
+    });
+    for (const plate of personCardPlates(state.rematch, { human: !!state.view && humanOpponent(state.view), challenge })) switch (plate) {
       case 'accept': actions.append(button('Accept rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('accept'); } })); break;
       case 'decline': actions.append(button('Decline', { onPress: () => { void people!.controller!.rematch('decline'); } })); break;
       case 'open': actions.append(button('Open rematch', { kind: 'main', onPress: () => shell.go({ place: 'online', entry: state.rematchGame! }) })); break;
       case 'rematch': actions.append(button('Rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('offer'); } })); break;
       case 'options': { const options: HTMLButtonElement = button('Player options', { onPress: () => playerOptions(people!.safety, { game_id: state.view!.game_id }, options, () => { void people?.controller?.refresh(); }) }); actions.append(options); break; }
       case 'challenge': actions.append(resultChallenge()); break;
+      case 'new-game': actions.append(resultNewGame()); break;
       case 'home': actions.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) })); break;
     }
     block.append(body, actions); detail.append(block); return;
