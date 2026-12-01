@@ -123,7 +123,9 @@ switches off the page sends nothing. The device keeps its sent list in `kingdown
 - **Keep line**: after the guest's first move, one quiet line near the board status:
   `This game is on this device only.` with the action `Keep this game`. It opens the sign-in sheet.
   After sign-in the page claims the seat and shows `Your seat is saved to your account.` The line
-  can be closed. It never covers the board.
+  can be closed. It never covers the board, and it does not show in a card or power panel that floats over the board.
+  A seat that the device cannot store (kept in memory only) offers only the email code sign-in: a provider redirect
+  reloads the page and would lose the key.
 - **Dead link**: the present ended line, with one button that starts a Bot game.
 - **Result card, person game**: `Challenge a friend` takes the place of `New game` (decision 5: website, join switch on).
   The page reads the switch at most once (`GET /api/status?guest=1`) when it shows a person-game card, so with

@@ -54,6 +54,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
   const auth = async () => ({
     onSession: (listener: (session: unknown) => void) => { listeners.push(listener); return () => {}; },
     readSession: async () => account ? { userId: 'bob', accessToken: 'bob' } : null,
+    providers: async () => ['google', 'email'],
   }) as never;
   const storage = memoryStorage(), tab = memoryStorage(), opened: [string, string | undefined][] = [];
   const options: HostOptions = { auth, storage, tab, fetch, app: false, rules: () => 'pieces', setRules() {}, changed() {}, open: (id, line) => opened.push([id, line]), home() {}, toast() {}, ...extra };
@@ -193,6 +194,18 @@ it.each([['OWN_GAME', 409, true], ['HANDLE_NEEDED', 409, true], ['FRIEND_GAME_LI
   // A seat that still holds the game opens it as the guest, also with an account session.
   if (kept) { await host.open(t.created.game_id, () => {}); expect(host.guestGame).toBe(t.created.game_id); }
   host.stopGame();
+});
+
+it('a seat that lives only in memory offers only the sign-ins that stay on the page: a provider redirect would lose it', async () => {
+  const t = await setup(), host = t.onlineHost(t.options);
+  await host.host.guest!.join({ token: t.link.token });
+  expect(await host.guestSignIn().ways()).toEqual(['google', 'email']);
+  const full = { ...memoryStorage(), setItem() { throw new Error('QuotaExceededError'); } };
+  const kept = t.onlineHost({ ...t.options, storage: full });
+  await kept.host.guest!.join({ token: t.link.token }).catch(() => {});
+  expect(kept.guestSeat).toBe(true);
+  expect(await kept.guestSignIn().ways()).toEqual(['email']);
+  kept.stopGame(); host.stopGame();
 });
 
 it('a provider sign-in of a guest flow marks the tab and returns to the game while it plays, else to Play a person', async () => {

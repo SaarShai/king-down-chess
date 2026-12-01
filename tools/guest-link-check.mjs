@@ -264,9 +264,21 @@ try {
     const across = Math.min(line.x + line.width, boardBox.x + boardBox.width) - Math.max(line.x, boardBox.x);
     const down = Math.min(line.y + line.height, boardBox.y + boardBox.height) - Math.max(line.y, boardBox.y);
     assert(!(across > 1 && down > 1), `The keep line does not cover the board (line ${JSON.stringify(line)}, board ${JSON.stringify(boardBox)})`);
+    // A card or power panel floats over the board: the keep line is not in it.
+    const floating = await page.evaluate(() => {
+      const reader = document.querySelector('.play-reader'), keepLine = reader?.querySelector(':scope > .guest-keep');
+      if (!reader || !keepLine) return 'missing';
+      reader.dataset.floating = 'true'; const shown = getComputedStyle(keepLine).display; delete reader.dataset.floating; return shown;
+    });
+    assert.equal(floating, 'none', 'The keep line hides in the floating panel');
     await shot(page, `guest-keep-line-${viewport.name}`);
-    // Reload: the same game and the same seat.
+    // A poll draws the page again: focus stays on Keep this game.
+    await keep.locator('[data-guest="keep-action"]').focus();
+    await page.locator('.play-game[data-state="thinking"]').waitFor();
     await accountMove(A, game.id);
+    await page.locator('.play-game[data-state="ready"]').waitFor();
+    assert(await keep.locator('[data-guest="keep-action"]').evaluate(node => node === document.activeElement), 'Focus stays on Keep this game after a poll');
+    // Reload: the same game and the same seat.
     await page.reload();
     await page.locator('.play-game .play-board-host').waitFor();
     assert.equal(new URL(page.url()).hash, `#online=${game.id}`, 'The reload opens the same game');
@@ -345,6 +357,12 @@ try {
       assert(!plates.includes('New game'));
       row.result_plates = plates;
       await shot(page, `guest-result-card-${viewport.name}`);
+      // Challenge a friend for an account: the present send-link flow makes a link at once.
+      const made = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
+      made.catch(() => {});
+      await page.locator('.play-result-actions [data-guest="challenge"]').click();
+      assert.equal((await made).status(), 201, 'Challenge a friend makes a link');
+      await page.keyboard.press('Escape');
     }
     // A second device opens the used link: Play now, then the ended line with the Bot button.
     {
@@ -377,6 +395,43 @@ try {
     for (const error of row.offline_errors) assert.match(String(error), network, `Offline: network faults only: ${row.offline_errors.join(' | ')}`);
     assertNoErrors([...errors.slice(0, offlineFrom), ...errors.slice(offlineTo)]);
     console.log(`guest-link ${env('PLAYABLE_BROWSER')} ${viewport.name}: link, Play now, board, move 1, keep line, reload, offline, ${viewport.claim} claim, result card, dead links`);
+  }
+
+  // 2b. An unclaimed guest on a finished game: Challenge a friend asks for sign-in first. A key claimed on another
+  // device shows the lost state on its own game only; another game page keeps main's Sign in again.
+  {
+    const viewport = VIEWPORTS[0], game = await link(0);
+    const context = await guestContext(viewport), page = await context.newPage();
+    const errors = trapErrors(page, [...CANCELLED, { pattern: /Failed to load resource: the server responded with a status of 409/, reason: 'The refused claimed key is the case under test' }]);
+    lastPage = page; page.setDefaultTimeout(15_000 * STEP);
+    await page.goto(game.url);
+    await page.locator('.people-landing[data-guest="on"] [data-guest="play"]').click();
+    await page.waitForURL(url => new URL(url).hash === `#online=${game.id}`);
+    await page.locator('.play-game .play-board-host').waitFor();
+    const seat = await storedSeat(page); seatKeys.add(seat.key);
+    const view = await http(0, `/api/games/${game.id}`);
+    await http(0, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
+    const challenge = page.locator('.play-result-actions [data-guest="challenge"]');
+    await challenge.waitFor();
+    assert.equal(await page.locator('.play-result-actions').getByText('Player options', { exact: true }).count(), 0, 'No Player options for a guest');
+    await challenge.click();
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
+    await shot(page, `guest-challenge-sign-in-${viewport.name}`);
+    await page.keyboard.press('Escape');
+    await http(1, '/api/guest/claim', { seat_key: seat.key });
+    await page.reload();
+    const lost = page.locator('.online-recovery[data-state="seat-lost"]');
+    await lost.waitFor();
+    assert.equal(await words(lost.locator('h2')), 'This seat is on another device');
+    assert(await lost.locator('[data-guest="sign-in"]').isVisible(), 'The lost state offers sign-in');
+    assert.deepEqual(await storedSeat(page), { lost: true, games: [game.id] }, 'The device keeps the lost mark of this game only');
+    await shot(page, `guest-seat-lost-${viewport.name}`);
+    const other = await link(0);
+    await page.goto(`${origin}/next.html#online=${other.id}`);
+    await page.locator('.online-recovery[data-state="auth"]').waitFor();
+    assert.equal(await page.locator('.online-recovery[data-state="seat-lost"]').count(), 0, 'Another game keeps main\'s sign-in state');
+    await context.close(); assertNoErrors(errors);
+    console.log(`guest-link ${env('PLAYABLE_BROWSER')}: guest Challenge a friend signs in first, lost key on its own game only`);
   }
 
   // 3. The counts: each step of the loop at least once with the source friend, and no other data.

@@ -478,6 +478,12 @@ export function onlineHost(options: HostOptions) {
       try { tab.setItem(GUEST_CLAIM_MARK, '1'); } catch { /* The return then needs one more tap on Keep this game. */ }
       await startSignIn(way, guestTarget());
     },
+    /** The sign-in host of a guest flow. A seat that lives only in memory offers only the email code: a provider
+     *  redirect would reload the page and lose the key. */
+    guestSignIn() {
+      const unsaved = seats.unsaved;
+      return { ...host, start: resultHost.startGuestSignIn, ways: unsaved ? async () => (await host.ways()).filter(way => way === 'email') : host.ways };
+    },
     startAccountSignIn: (way: Provider) => startSignIn(way, YOU_SIGN_IN),
     async open(id: string, change: (state: PeopleState) => void) {
       stopGame();

@@ -454,12 +454,15 @@ const keepClosed: string[] = [];
 function closedKeeps(): string[] { try { return [...keepClosed, ...closedKeepLines(localStorage)]; } catch { return keepClosed; } }
 /** One quiet line above the reading area: after the guest's first move, or the answer of a claim. It never covers the board. */
 function placeKeepLine() {
-  reader?.querySelector(':scope > .guest-keep')?.remove();
-  const view = onlineState?.view;
-  if (!onlineActive || !view || !people || reading === 'result' || !reader?.isConnected) return;
-  const id = view.game_id, note = keepNote?.game === id ? keepNote.line : undefined;
-  if (!note && !(people.guestGame === id && keepLineShown(view, onlineState?.game, closedKeeps()))) return;
-  const line = el('div', 'guest-keep'); line.dataset.guest = note ? 'note' : 'keep';
+  const shown = reader?.querySelector<HTMLElement>(':scope > .guest-keep'), view = onlineState?.view;
+  const id = view?.game_id, note = id && keepNote?.game === id ? keepNote.line : undefined;
+  const wanted = onlineActive && view && people && reading !== 'result' && reader?.isConnected && (note || people.guestGame === id && keepLineShown(view, onlineState?.game, closedKeeps()));
+  // Each poll draws the page again: the same line stays, so focus and a tap in progress stay on its controls.
+  const mark = wanted ? `${id}|${note ?? 'keep'}` : '';
+  if (shown && shown.dataset.mark === mark) return;
+  shown?.remove();
+  if (!wanted || !id) return;
+  const line = el('div', 'guest-keep'); line.dataset.guest = note ? 'note' : 'keep'; line.dataset.mark = mark;
   line.append(el('p', '', note ?? guestText.keep));
   if (!note) { const keep: HTMLButtonElement = button(guestText.keepAction, { onPress: () => keepGame(keep) }); keep.dataset.guest = 'keep-action'; line.append(keep); }
   const close = closeX(guestText.close, () => {
@@ -501,7 +504,7 @@ function keepGame(source: HTMLElement) {
       if (onlineActive && shell.route.place === 'online') void openOnline(shell.route.entry!);
     };
     if (host.signedIn) after();
-    else signInSheet(sheet, { ...host.host, start: host.startGuestSignIn }, { kind: 'account' }, after);
+    else signInSheet(sheet, host.guestSignIn(), { kind: 'account' }, after);
   }).catch(() => announce(peopleLoadError));
 }
 /** "Challenge a friend" on the person-game card: the send-link flow. A guest signs in first, and the seat moves to the account. */
@@ -520,7 +523,7 @@ function challengeFriend(source: HTMLElement) {
       });
     };
     if (host.signedIn) signedIn();
-    else signInSheet(sheet, { ...host.host, start: host.guestSeat ? host.startGuestSignIn : host.host.start }, { kind: 'person' }, signedIn);
+    else signInSheet(sheet, host.guestSeat ? host.guestSignIn() : host.host, { kind: 'person' }, signedIn);
   }).catch(() => announce(peopleLoadError));
 }
 async function openOnline(id: string) {

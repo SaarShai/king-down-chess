@@ -239,7 +239,7 @@
 
 /* Panels take their control's anchor. Only modal dialogs use a scrim. */
 .play-game[data-layout][data-reading] .play-reader[data-floating='true'], .play-scroll-panel { position: absolute; left: var(--panel-left); right: auto; top: var(--panel-top); width: var(--panel-width); height: auto; max-height: var(--panel-height); min-height: 0; padding: 12px; z-index: 8; overflow: hidden; pointer-events: auto; }
-.play-game[data-layout][data-reading] .play-reader[data-floating='true'] .play-state-line { display: none; }
+.play-game[data-layout][data-reading] .play-reader[data-floating='true'] :is(.play-state-line, .guest-keep) { display: none; }
 .play-game[data-layout][data-reading] .play-reader[data-floating='true'] .play-detail { overflow: auto; padding: 0; background: transparent; flex: 0 1 auto; }
 .play-game[data-layout][data-reading] .play-reader[data-floating='true'] .play-b { height: auto; display: flex; flex-direction: column; gap: 8px; }
 .play-game[data-layout][data-reading] .play-reader[data-floating='true'] :is(.play-primary, .play-secondary, .play-lines) { overflow: visible; }
