@@ -304,6 +304,9 @@ export const guardMayLand = (p: number, to: number): boolean => {
   if (RULES.guardNoSecondRank && rank(to) === (colorOf(p) === WHITE ? 1 : 6)) return false;
   return !RULES.guardNoCapital || !CAPITAL.includes(to);
 };
+/** A swap does not promote the pawn it moves. */
+const maySwapTo = (p: number, to: number): boolean =>
+  guardMayLand(p, to) && !(typeOf(p) === P && (rank(to) === 0 || rank(to) === 7));
 /** King-move distance: 1 = adjacent. Tells a long swap from the one the 8 neighbours already made. */
 const chebyshev = (a: number, b: number): number => Math.max(Math.abs(file(a) - file(b)), Math.abs(rank(a) - rank(b)));
 /**
@@ -520,10 +523,17 @@ function sheltered(board: Uint8Array, sq: number): number {
 }
 
 /** Drop the moves from `n0` on that would capture a sheltered piece (see `sheltered`). */
+function shelterBars(level: number, attacker: number): boolean {
+  return level === 2 || (level === 1 && attacker === P) ||
+    (level === 3 && attacker !== P) || (level === 4 && attacker !== K);
+}
+
 function dropSheltered(board: Uint8Array, out: Move[], n0: number): void {
   for (let i = out.length - 1; i >= n0; i--) {
-    const caps = out[i].captures, t = typeOf(board[out[i].from]), pawn = t === P;
-    for (let j = 0; j < caps.length; j++) { const l = sheltered(board, caps[j]); if (l === 2 || (l === 1 && pawn) || (l === 3 && !pawn) || (l === 4 && t !== K)) { out.splice(i, 1); break; } }
+    const caps = out[i].captures, t = typeOf(board[out[i].from]);
+    for (let j = 0; j < caps.length; j++) {
+      if (shelterBars(sheltered(board, caps[j]), t)) { out.splice(i, 1); break; }
+    }
   }
 }
 
@@ -536,11 +546,17 @@ function pawnPush(out: Move[], from: number, to: number, captures: number[], las
  * The beast's chain from `at`, as a module function so no closure is made per generated beast.
  * `scratch` is the board with the chain's victims removed so far (made on the first link).
  */
+type BeastPaths = 'paths' | 'successors' | 'single';
+
+function beastTarget(at: number, df: number, ddr: number, dr: number): number {
+  if (RULES.beastCapture === 'adjacent' && df === 0 && ddr === dr && !RULES.beastCaptureForward) return -1;
+  return step(at, df, ddr);
+}
+
 function beastChain(board: Uint8Array, scratch: Uint8Array | null, from: number, at: number, caps: number[], c: Color,
-  capDirs: readonly Delta[], dr: number, mode: GenMode, out: Move[]): void {
+  capDirs: readonly Delta[], dr: number, chain: boolean, out: Move[]): void {
   for (const [df, ddr] of capDirs) {
-    if (RULES.beastCapture === 'adjacent' && df === 0 && ddr === dr && !RULES.beastCaptureForward) continue; // straight ahead is move-only
-    const target = step(at, df, ddr);
+    const target = beastTarget(at, df, ddr, dr);
     if (target < 0) continue;
     const v = (scratch ?? board)[target];
     if (!v || colorOf(v) === c) continue;
@@ -548,12 +564,143 @@ function beastChain(board: Uint8Array, scratch: Uint8Array | null, from: number,
     if (!canCapture(S, vt) || (caps.length > 0 && vt === K)) continue; // a chain may not continue onto a king
     const next = [...caps, target];
     out.push({ from, to: target, captures: next });
-    if (mode === 'attacks' || vt === K || !RULES.beastChains) continue;
+    if (!chain || vt === K) continue;
     const sc = scratch ?? new Uint8Array(board);
     sc[target] = 0;
-    beastChain(board, sc, from, target, next, c, capDirs, dr, mode, out);
+    beastChain(board, sc, from, target, next, c, capDirs, dr, chain, out);
     sc[target] = v;
   }
+}
+
+interface BeastCaptureGraph {
+  readonly moves: readonly Move[];
+  readonly victims: readonly number[];
+}
+
+interface BeastChainCache {
+  entries: { lo: number; hi: number; context: number; graph: BeastCaptureGraph }[];
+  count: number;
+}
+let beastCache: BeastChainCache | undefined;
+/** Share complete capture graphs within one search. Nested searches have their own graphs. */
+export function withBeastChainCache<T>(run: () => T): T {
+  const old = beastCache;
+  beastCache = { entries: [], count: 0 };
+  try { return run(); } finally { beastCache = old; }
+}
+
+const beastCaptureDirs = (c: Color): readonly Delta[] =>
+  RULES.beastCapture === 'diagForward' ? DIAG_FWD[c] : RULES.beastCapture === 'diagonal' ? DIAG : DIRS8;
+
+// Same edge order as beastChain. The two restricted adjacent tables omit only the forward step.
+const beastLinks = [
+  DIRS8, DIAG, DIAG_FWD[WHITE], DIAG_FWD[BLACK],
+  DIRS8.filter((_, i) => i !== 2), DIRS8.filter((_, i) => i !== 3),
+].map(dirs => Array.from({ length: 64 }, (_, at) => dirs.map(([df, dr]) => step(at, df, dr)).filter(to => to >= 0)));
+
+const emptyBeastGraph: BeastCaptureGraph = { moves: [], victims: [] };
+// The component walk and successor solver run synchronously without changing the board.
+const beastQueue = new Int8Array(64);
+const beastSeen = new Uint8Array(64);
+const beastBits = new Int8Array(64);
+
+/** The endpoint and set of captured squares determine the board and every remaining capture. */
+class BeastSuccessors {
+  private readonly low = new Set<number>();
+  private readonly high = new Map<number, Set<number>>();
+  private readonly caps: number[] = [];
+  private readonly steps = new Array<number[] | undefined>(64);
+  readonly moves: Move[] = [];
+
+  constructor(private readonly from: number, private readonly links: readonly (readonly number[])[],
+    private readonly lo: number, private readonly hi: number, private readonly kings: readonly number[]) {}
+
+  private targets(at: number): number[] {
+    const steps: number[] = this.steps[at] = [];
+    for (const to of this.links[at]) {
+      if (to < 32 ? this.lo & (1 << to) : this.hi & (1 << (to - 32))) steps.push(to);
+    }
+    return steps;
+  }
+
+  visit(at: number, lo = 0, hi = 0): void {
+    for (const to of this.steps[at] ?? this.targets(at)) {
+      const i = beastBits[to], bit = 1 << (i & 31);
+      if ((i < 32 ? lo : hi) & bit) continue;
+      const king = this.kings.includes(to);
+      if (king && this.caps.length) continue;
+      const nextLo = i < 32 ? lo | bit : lo, nextHi = i < 32 ? hi : hi | bit;
+      let seen = nextHi ? this.high.get(nextHi) : this.low;
+      if (!seen) { seen = new Set<number>(); this.high.set(nextHi, seen); }
+      const key = (nextLo >>> 0) * 64 + to;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this.caps.push(to);
+      this.moves.push({ from: this.from, to, captures: this.caps.slice() });
+      if (!king) this.visit(to, nextLo, nextHi);
+      this.caps.pop();
+    }
+  }
+}
+
+export function beastCaptureGraph(board: Uint8Array, from: number, filterCaptures = true): BeastCaptureGraph {
+  if (filterCaptures && RULES.capitalNoCapture && CAPITAL.includes(from)) return emptyBeastGraph;
+  const c = colorOf(board[from]);
+  const direction = RULES.beastCapture === 'diagForward' ? 2 + c : RULES.beastCapture === 'diagonal' ? 1 :
+    RULES.beastCapture === 'adjacent' && !RULES.beastCaptureForward ? 4 + c : 0;
+  const links = beastLinks[direction];
+  const protectShelter = filterCaptures && shelters();
+  const protectCapital = filterCaptures && RULES.capitalSanctuary;
+  let lo = 0, hi = 0, king = -1, kings: number[] | undefined, count = 0;
+  beastSeen.fill(0);
+  // A king is an atomic capture. It can only belong to the graph as a direct neighbour.
+  for (let head = -1; head < count; head++) {
+    const targets = links[head < 0 ? from : beastQueue[head]];
+    for (let i = 0; i < targets.length; i++) {
+      const to = targets[i];
+      if (beastSeen[to]) continue;
+      beastSeen[to] = 1;
+      const p = board[to];
+      if (!p || colorOf(p) === c) continue;
+      const t = typeOf(p);
+      if ((t === K && head >= 0) || !canCapture(S, t) ||
+          (protectCapital && CAPITAL.includes(to)) || (protectShelter && shelterBars(sheltered(board, to), S))) continue;
+      if (to < 32) lo |= 1 << to;
+      else hi |= 1 << (to - 32);
+      if (t === K) {
+        if (king < 0) king = to;
+        else (kings ??= [king]).push(to);
+      } else beastQueue[count++] = to;
+    }
+  }
+  if (!(lo | hi)) return emptyBeastGraph;
+
+  const context = ((king + 1) << 9) | (from << 3) | direction;
+  const idx = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b) ^ Math.imul(context, 0xc2b2ae35)) >>> 19;
+  const cache = kings ? undefined : beastCache;
+  const entry = cache?.entries[idx];
+  if (entry && entry.lo === lo && entry.hi === hi && entry.context === context) return entry.graph;
+
+  const victims: number[] = [];
+  for (let sq = 0; sq < 64; sq++) {
+    if (sq < 32 ? lo & (1 << sq) : hi & (1 << (sq - 32))) {
+      beastBits[sq] = victims.length;
+      victims.push(sq);
+    }
+  }
+  const solver = new BeastSuccessors(from, links, lo, hi, kings ?? (king < 0 ? [] : [king]));
+  solver.visit(from);
+  const graph = { moves: solver.moves, victims };
+  if (cache && graph.moves.length <= 8192) {
+    if (cache.count >= 131072) { cache.entries.length = 0; cache.count = 0; }
+    cache.count += graph.moves.length - (cache.entries[idx]?.graph.moves.length ?? 0);
+    cache.entries[idx] = { lo, hi, context, graph };
+  }
+  return graph;
+}
+
+export function compactBeastCaptures(board: Uint8Array, from: number, filterCaptures = true): readonly Move[] {
+  return beastCaptureGraph(board, from, filterCaptures).moves;
 }
 
 function leaper(board: Uint8Array, from: number, c: Color, att: number, deltas: readonly Delta[], mode: GenMode, out: Move[]): void {
@@ -594,7 +741,7 @@ function slider(board: Uint8Array, from: number, c: Color, att: number, dirs: re
  * piece that moves: the one on `from`, or another type of the same colour for a Mimic card (no case
  * reads `board[from]` again).
  */
-function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[], p = board[from]): void {
+function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[], p = board[from], beastPaths: BeastPaths = 'paths', filterBeastCaptures = false): void {
   const c = colorOf(p), t = typeOf(p);
   switch (t) {
     case P: {
@@ -797,15 +944,13 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         const to = step(from, df, dr);
         if (to < 0) continue;
         const v = board[to];
-        // A swap never puts an own pawn on rank 1 or 8, where it would not promote.
-        const pawnEdge = typeOf(v) === P && (rank(from) === 0 || rank(from) === 7);
         if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); }
         else if (colorOf(v) !== c) {
           if (canCapture(M, typeOf(v))) out.push({ from, to, captures: [to] });
           // Trading places is not a capture, so it adds no attack and `isAttacked` is untouched.
-          if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K) out.push({ from, to, captures: [], swap: true });
+          if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });
         }
-        else if (mode === 'all' && guardMayLand(v, from) && !pawnEdge) out.push({ from, to, captures: [], swap: true });
+        else if (mode === 'all' && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });
       }
       // The second square of each ray, move-only and through an empty square, like `guardStep`.
       if (RULES.maesterStep === 2 && mode === 'all') for (const [df, dr] of DIRS8) {
@@ -819,7 +964,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         // `maesterLongSwap` condition below, whatever that condition currently is.
         for (let to = 0; to < 64; to++) {
           const v = board[to];
-          if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from, to) > 1 && guardMayLand(v, from)) out.push({ from, to, captures: [], swap: true });
+          if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from, to) > 1 && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });
         }
       }
       const firstRank = c === WHITE ? 0 : 7;
@@ -841,8 +986,11 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       // `diagForward` (the 2021 concept) and `diagonal` (lab, 2026-09-17) replace the 8-neighbour
       // maul with the two forward diagonals, or all four. Chaining is untouched: a chain just
       // continues on the same directions from each new square.
-      const capDirs = RULES.beastCapture === 'diagForward' ? DIAG_FWD[c] : RULES.beastCapture === 'diagonal' ? DIAG : DIRS8;
-      beastChain(board, null, from, from, [], c, capDirs, dr, mode, out);
+      const capDirs = beastCaptureDirs(c);
+      const chain = RULES.beastChains && mode !== 'attacks' && beastPaths !== 'single';
+      if (chain && beastPaths === 'successors') {
+        for (const move of compactBeastCaptures(board, from, filterBeastCaptures)) out.push(move);
+      } else beastChain(board, null, from, from, [], c, capDirs, dr, chain, out);
       return;
     }
     case V: {
@@ -972,9 +1120,11 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
  * king is excluded upstream under every value. Shoves are not attacks, so `isAttacked` never reads
  * this field.
  */
-export function genPiece(board: Uint8Array, from: number, mode: GenMode, out: Move[]): void {
+export function genPiece(board: Uint8Array, from: number, mode: GenMode, out: Move[], beastPaths: BeastPaths = 'paths'): void {
   const n0 = out.length;
-  genPieceRaw(board, from, mode, out);
+  const compactBeast = beastPaths === 'successors' && RULES.beastChains && mode !== 'attacks' && typeOf(board[from]) === S;
+  genPieceRaw(board, from, mode, out, board[from], beastPaths, compactBeast);
+  if (compactBeast) return; // The capture filters already act on each link.
   // The shelters cover every mode: `isAttacked` mirrors them, so the attack sets stay equal.
   if (shelters()) dropSheltered(board, out, n0);
   if (mode === 'attacks') return; // check/mate detection stays standard: see the C2/C5 notes above
@@ -1206,6 +1356,14 @@ const RAY: Int8Array[] = Array.from({ length: 64 * 8 }, (_, i) => {
   return Int8Array.from(out);
 });
 
+/** The ray bit from each king square to each square on that line. */
+export const KING_RAY = new Uint8Array(64 * 64);
+for (let king = 0; king < 64; king++) {
+  for (let direction = 0; direction < 8; direction++) {
+    for (const square of RAY[king * 8 + direction]) KING_RAY[king * 64 + square] = 1 << direction;
+  }
+}
+
 /**
  * Does a pawn of `by` take `target`? It stands on one of the two squares diagonally behind it — or,
  * under **Darkness**, on the single square straight behind it (the mirror of `case P`).
@@ -1232,7 +1390,6 @@ export function isAttacked(board: Uint8Array, target: number, by: Color): boolea
   // `isAttacked` is the hottest function in the project, so it creates no closure per call (the
   // simulator runs under tsx, whose name-keeping wraps every closure it creates), walks precomputed
   // geometry, and looks for a catapult only when a lob is geometrically possible (-1 = not yet).
-  let lobber = -1;
   const kn = KNIGHT_TO[target];
   for (let i = 0; i < kn.length; i++) if (hits(board, kn[i], N, by, victim) || hits(board, kn[i], V, by, victim)) return true;
   for (let d = 0; d < 8; d++) {
@@ -1268,7 +1425,33 @@ export function isAttacked(board: Uint8Array, target: number, by: Color): boolea
     const df = shots[i][0], dr = shots[i][1], s = step(target, -df, -dr);
     if (s >= 0 && hits(board, s, A, by, victim) && !(block && shotRefused(block, df, dr, board[step(target, -df >> 1, -dr >> 1)]))) return true;
   }
+  return attackedOnRays(board, target, by, 255, victim) || (RULES.design !== null && designHits(board, target, by));
+}
+
+/** A fixed king can gain a ray attack only on a line that already contains an attacker. */
+export function possibleKingAttackRays(board: Uint8Array, target: number, by: Color): number {
+  let directions = 0;
   for (let i = 0; i < 8; i++) {
+    const ray = RAY[target * 8 + i], slider = i < 4 ? R : B;
+    for (let j = 0; j < ray.length; j++) {
+      const sq = ray[j], p = board[sq];
+      if (!p || colorOf(p) !== by) continue;
+      const t = typeOf(p);
+      if ((t === slider || t === Q || t === L || (t === T && CAPITAL.includes(sq)) ||
+           (t === C && i < 4 && j > 0)) && canCapture(p, K)) {
+        directions |= 1 << i;
+        break;
+      }
+    }
+  }
+  return directions;
+}
+
+/** Test the indicated directions using the same ray rules as `isAttacked`. */
+export function attackedOnRays(board: Uint8Array, target: number, by: Color, directions: number, victim: number): boolean {
+  let lobber = -1;
+  for (let i = 0; i < 8; i++) {
+    if (!(directions & (1 << i))) continue;
     const ray = RAY[target * 8 + i];
     const sliderType = i < 4 ? R : B;
     // A `by`-coloured piece in the way blocks sliders; whether it blocks a paladin is a rule, so
@@ -1308,7 +1491,7 @@ export function isAttacked(board: Uint8Array, target: number, by: Color): boolea
       if (!RULES.paladinJumpsFriends) blockedForPaladin = true;
     }
   }
-  return RULES.design !== null && designHits(board, target, by);
+  return false;
 }
 
 /**
@@ -1345,11 +1528,11 @@ export interface CardCtx { drawn: number; last: CardName | undefined; rescue: nu
 export const cardCtx = (pos: Position, c: Color): CardCtx => ({ drawn: pos.drawn?.[c] ?? 0, last: pos.last?.[c ^ 1], rescue: pos.marks?.[c]?.sq ?? -1, move: moveNumber(pos) });
 const NO_CTX: CardCtx = { drawn: 0, last: undefined, rescue: -1, move: Infinity };
 
-export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx = NO_CTX): void {
+export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx = NO_CTX, beastPaths: BeastPaths = 'paths'): void {
   if (!canSpend(c, used, ctx.drawn)) return;
   const start = out.length;
   const hand = handOf(c);
-  if (!hand.length) { const p = powerOf(c); if (p && ready(p, ctx.move)) genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx); }
+  if (!hand.length) { const p = powerOf(c); if (p && ready(p, ctx.move)) genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths); }
   // Card mode: each unplayed card's moves, once per power (a second copy offers the same moves).
   else {
     const n = heldCount(c, ctx.drawn);
@@ -1357,14 +1540,14 @@ export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: A
       const p = cardAt(c, k);
       if (used >> k & 1 || !firstCopy(c, used, k) || !ready(p, ctx.move)) continue;
       // Mirror: the card the opponent played last (never a Mirror: it records what a Mirror played as).
-      if (p === 'Mirror') { if (ctx.last) genCopy(ctx.last, 'mirror', board, c, lost, out, n0, n1, ctx); }
+      if (p === 'Mirror') { if (ctx.last) genCopy(ctx.last, 'mirror', board, c, lost, out, n0, n1, ctx, beastPaths); }
       // MirrorB: another unplayed card of the hand, once per card; that card stays. Not a Mirror.
       else if (p === 'MirrorB') {
         for (let j = 0; j < n; j++) {
           const q = cardAt(c, j);
-          if (!(used >> j & 1) && q !== 'Mirror' && q !== 'MirrorB' && firstCopy(c, used, j)) genCopy(q, 'mirrorb', board, c, lost, out, n0, n1, ctx);
+          if (!(used >> j & 1) && q !== 'Mirror' && q !== 'MirrorB' && firstCopy(c, used, j)) genCopy(q, 'mirrorb', board, c, lost, out, n0, n1, ctx, beastPaths);
         }
-      } else genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx);
+      } else genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths);
     }
   }
   // A power capture (Strike, a counted Leap, a Vault) spares a sheltered piece like any other capture.
@@ -1384,6 +1567,23 @@ export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: A
 /** Scratch for the Mimic and Vault cards: a borrowed type's moves, and the squares a piece reaches by its own moves. */
 const BORROWED: Move[] = [];
 const REACH = new Uint8Array(64);
+/** Ordinary effects Strike could repeat, by source and ray target. */
+const STRIKE_REACH = new Uint8Array(64 * 64);
+const strikeHit = (stationary: boolean, selfRemove: boolean): number =>
+  2 << (Number(stationary) * 2 + Number(selfRemove));
+
+function markOrdinaryStrikeEffects(out: readonly Move[], n0: number, n1: number): void {
+  STRIKE_REACH.fill(0);
+  for (let i = n0; i < n1; i++) {
+    const m = out[i];
+    if (m.power || m.swap || m.shove || m.pushes || m.promo || m.drop || m.castle || m.pass) continue;
+    const stationary = m.from === m.to;
+    if (!m.captures.length && !stationary && !m.selfRemove) STRIKE_REACH[m.from * 64 + m.to] |= 1;
+    if (m.captures.length === 1 && (stationary || m.captures[0] === m.to)) {
+      STRIKE_REACH[m.from * 64 + m.captures[0]] |= strikeHit(stationary, !!m.selfRemove);
+    }
+  }
+}
 /**
  * Mark in `REACH` the squares the piece on `s` reaches by its own plain moves in `out[n0..n1)` (one
  * piece moving from `s` to `to`, taking at most what stands on `to`), so a card does not offer them again.
@@ -1409,10 +1609,10 @@ function firstCopy(c: Color, used: number, k: number): boolean {
   return true;
 }
 /** A Mirror card plays card `p`: `p`'s moves, tagged with its power, spending the Mirror (`via`). Not before `p` may be used (`Rules.fromMove`). */
-function genCopy(p: CardName, via: Move['via'], board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx): void {
+function genCopy(p: CardName, via: Move['via'], board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths): void {
   if (!ready(p, ctx.move)) return;
   const s0 = out.length;
-  genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx);
+  genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths);
   for (let i = s0; i < out.length; i++) out[i].via = via;
 }
 /** Is an own piece of `c` on one of the eight neighbours of `s`? */
@@ -1425,7 +1625,7 @@ const MORPH_TYPES: readonly PieceType[] = [Q, O, L, R, B, N, A, G, M, S];
 /** Burn's zone: the capital. Fire Starter's is the enemy back rank (`backRank`). */
 const backRank = (c: Color): readonly number[] => (c === WHITE ? [56, 57, 58, 59, 60, 61, 62, 63] : [0, 1, 2, 3, 4, 5, 6, 7]);
 
-function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx = NO_CTX): void {
+function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths): void {
   switch (power) {
     case 'Freeze': case 'IceWall': {
       // Freeze names an enemy piece, Ice Wall an own one; never a king.
@@ -1442,20 +1642,29 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // and its own capture rules (`canCapture` with the real byte), and never takes a king.
       // A pawn never lands on the first or last rank: it would not promote, and could not move on.
       const capture = RULES.strikeMode === 'capture';
+      markOrdinaryStrikeEffects(out, n0, n1);
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c || typeOf(p) === K || (typeOf(p) === P && !RULES.strikePawns)) continue;
         for (const [df, dr] of DIRS8) {
           for (let to = step(s, df, dr); to >= 0; to = step(to, df, dr)) {
             const v = board[to], edge = typeOf(p) === P && (rank(to) === 0 || rank(to) === 7);
+            const ordinary = STRIKE_REACH[s * 64 + to];
             if (!v) {
-              if (!capture && !edge) out.push({ from: s, to, captures: [], power: 'strike' });
+              if (!capture && !edge && guardMayLand(p, to) && !(ordinary & 1)) out.push({ from: s, to, captures: [], power: 'strike' });
               continue;
             }
             // The first occupied square stops the walk in both readings; only `move` passes through
             // empty squares. `capture` takes a queen-reach victim and stays where it stood.
-            if (RULES.strikeCaptures && colorOf(v) !== c && typeOf(v) !== K && canCapture(p, typeOf(v)) && !(typeOf(p) === P && inLight(board, to, c ^ 1)) && (capture || !edge)) {
-              out.push(capture ? { from: s, to: s, captures: [to], power: 'strike' } : { from: s, to, captures: [to], power: 'strike' });
+            if (RULES.strikeCaptures && colorOf(v) !== c && typeOf(v) !== K && canCapture(p, typeOf(v)) &&
+                !(typeOf(p) === P && inLight(board, to, c ^ 1)) && (capture || (!edge && guardMayLand(p, to)))) {
+              const captures = [to];
+              const selfRemove = paladinLeaves(board, p, captures);
+              if (!(ordinary & strikeHit(capture, selfRemove))) {
+                const m: Move = { from: s, to: capture ? s : to, captures, power: 'strike' };
+                if (selfRemove) m.selfRemove = true;
+                out.push(m);
+              }
             }
             break;
           }
@@ -1577,7 +1786,8 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         for (let t = 1; t < 16; t++) {
           if (!(borrow >> t & 1)) continue;
           BORROWED.length = 0;
-          genPieceRaw(board, s, 'all', BORROWED, piece(t as PieceType, c));
+          // Mimic borrows quiet landings. A longer Beast capture cannot add a landing here.
+          genPieceRaw(board, s, 'all', BORROWED, piece(t as PieceType, c), 'single');
           for (const m of BORROWED) {
             if (m.captures.length || m.swap || m.shove || m.selfRemove || REACH[m.to] || !guardMayLand(p, m.to)) continue;
             REACH[m.to] = 1;
@@ -1711,7 +1921,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         for (let t = 1; t < 16; t++) {
           if (!(lend >> t & 1)) continue;
           BORROWED.length = 0;
-          genPieceRaw(board, s, 'all', BORROWED, piece(t as PieceType, c));
+          genPieceRaw(board, s, 'all', BORROWED, piece(t as PieceType, c), beastPaths);
           for (const m of BORROWED) {
             if (m.swap || m.shove || (m.to !== s && !guardMayLand(p, m.to))) continue;
             if (m.captures.some(x => typeOf(board[x]) === K || !canCapture(p, typeOf(board[x])))) continue;
@@ -1864,18 +2074,18 @@ export function filterHeld(c: Color, mark: number | undefined, ward: boolean | u
  * own piece but the one on `at` makes a quiet move; no move of it may move that piece again (a swap
  * or a shove of it), and no waiting guard enters.
  */
-export function genHasteFollowUp(board: Uint8Array, at: number, mode: GenMode, out: Move[], rage = 0): void {
+export function genHasteFollowUp(board: Uint8Array, at: number, mode: GenMode, out: Move[], rage = 0, beastPaths: BeastPaths = 'paths'): void {
   const n0 = out.length;
   if (rage === 3) {
     const c = colorOf(board[at]);
-    for (let s = 0; s < 64; s++) if (s !== at && board[s] && colorOf(board[s]) === c) genPiece(board, s, mode, out);
+    for (let s = 0; s < 64; s++) if (s !== at && board[s] && colorOf(board[s]) === c) genPiece(board, s, mode, out, beastPaths);
     let n = n0;
     for (let i = n0; i < out.length; i++) { const m = out[i]; if (!m.captures.length && !(m.swap && m.to === at) && m.shove?.from !== at) out[n++] = m; }
     out.length = n;
     if (mode === 'all') out.push({ from: at, to: at, captures: [], pass: true });
     return;
   }
-  genPiece(board, at, mode, out);
+  genPiece(board, at, mode, out, beastPaths);
   // `hasteSecond: 'quiet'` (balance lab): the second move captures nothing at all.
   const quiet = !rage && (RULES.hasteSecond === 'quiet' || !RULES.hasteCaptures);
   const limits = !rage && (RULES.hasteApart || RULES.hasteNoThreat || RULES.hasteNoForward || RULES.hasteNoCheck);

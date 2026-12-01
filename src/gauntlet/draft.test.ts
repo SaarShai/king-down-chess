@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import type { CardName, KingChoice } from '../rules/engine';
 import { DEAL_CARDS } from './cards';
 import { warbandFault } from './encounters';
@@ -79,3 +79,64 @@ describe('gauntlet spoils draft', () => {
     expect(() => applyOption(start, { id: 'x', kind: 'king', title: '', subtitle: '', king: { king: 'Frost', power: 'Freeze' } })).toThrow(/always on/);
   });
 });
+
+it('replays tier four on the product ladder with registered draft choices', async () => {
+  const { directStart } = await import('../../tools/gauntlet-balance');
+  const { buildBattleGame } = await import('./encounters');
+  const { digest } = await import('../sim/identity');
+  const card = directStart('study-7', 4, 'card-first');
+  const piece = directStart('study-7', 4, 'piece-first');
+  expect(card.startDigest).not.toBe(piece.startDigest);
+  expect(card.policy).toBe('card-first');
+  expect(piece.policy).toBe('piece-first');
+  expect(piece.choices).toHaveLength(3);
+  expect(warbandFault(piece.run.playerBack, piece.run.playerKing, piece.run.playerHand)).toBeNull();
+  const fixed = buildBattleGame({ ...piece.run, playerBack: 'RNBGKANR' });
+  expect(piece.startDigest).not.toBe(digest([fixed.startFen, fixed.game.rules, piece.encounter]));
+  expect(piece.encounter).toEqual(card.encounter);
+});
+
+it('rejects a saved piece spoil below the offer threshold', () => {
+  const before = w('RNBGKBNR');
+  const denied = { id: 'saved', kind: 'piece' as const, title: '', subtitle: '', oldPiece: 'N', newPiece: 'M', replaceIndex: 1 };
+  expect(warbandFault('RMBGKBNR', before.king, before.hand)).toBeNull();
+  expect(spoilFault(before, denied)).toMatch(/not an upgrade/);
+});
+
+it('checks the worst-case game and worker caps before any study job runs', async () => {
+  const { gauntletPreflight } = await import('../../tools/gauntlet-balance');
+  const plan = { machine: 'local', perTier: 2, tiers: [1, 2, 3, 4, 5], seed: 5, survival: 1, workers: 2,
+    maxPlies: 1, nodes: 100, gradeNodes: 100, policy: 'piece-first' as const };
+  expect(gauntletPreflight(plan)).toMatchObject({ count: 16 });
+  expect(() => gauntletPreflight({ ...plan, survival: 2 })).toThrow(/20 games/);
+  expect(() => gauntletPreflight({ ...plan, workers: 3 })).toThrow(/2 workers/);
+  expect(() => gauntletPreflight({ ...plan, machine: 'unregistered' })).toThrow(/host/);
+});
+
+it('records survival cohort identities and censors a capped battle', async () => {
+  const { playSurvival } = await import('../../tools/gauntlet-balance');
+  const report = playSurvival('cohort-1', 'piece-first', { maxPlies: 0, nodes: 100, gradeNodes: 100 });
+  expect(report).toMatchObject({ id: 'practice-cohort-1', status: 'censored', choices: [], policy: 'piece-first',
+    games: [{ tier: 1, result: null, reason: 'plyCap', hearts: 2 }] });
+  expect(report.games).toHaveLength(1);
+});
+
+it('keeps direct tiers and survival runs separate in the Gauntlet CLI', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'kingdown-gauntlet-caps-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const file = `${dir}/out.json`;
+  const run = spawnSync(process.execPath, ['--import', 'tsx', 'tools/gauntlet-balance.ts',
+    '--games-per-tier', '1', '--survival', '1', '--workers', '2', '--max-plies', '1',
+    '--nodes', '100', '--grade-nodes', '1', '--policy', 'piece-first', '--json', file], { encoding: 'utf8', timeout: 8_000 });
+  expect(run.status, run.stderr).toBe(3);
+  const report = JSON.parse(readFileSync(file, 'utf8'));
+  expect(report.controls).toMatchObject({ directStarts: [1, 1, 1, 1, 1], survival: [1, 0, 0, 0, 0],
+    draft: 'product', chooser: 'shipped', grading: 'independent', nodes: 100 });
+  expect(report.direct.map((d: { tier: number }) => d.tier).sort()).toEqual([1, 2, 3, 4, 5]);
+  expect(report.direct.map((d: { decisions: unknown[] }) => d.decisions.length)).toEqual([1, 1, 1, 1, 1]);
+  expect(report.survivalRuns).toMatchObject([{ id: 'practice-s-1-0', status: 'censored' }]);
+}, 20_000);

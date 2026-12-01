@@ -1,5 +1,5 @@
 import { GameRules } from '../game-rules';
-import { RELEASED_CARDS } from '../content/cards';
+import { DEAL_CARDS, DEFAULT_DEAL, dealPool } from '../content/cards';
 /**
  * The plugin game setup (spec "Modules: Game setup"): the initiator's options, the draw, the seat choices and
  * the built match setup. Pure and zod-free, so the app page may import it; the schema is in `setup-schema.ts`.
@@ -10,8 +10,7 @@ import { CLASSIC_CHESS, POOL, shuffle } from '../rules/setup';
 import { KINGS, kingLabel, type CardName, type KingChoice, type PowerName } from '../rules/rules';
 import type { MatchSetup } from './index';
 
-/** The deal list of spec Q20, in its order. */
-export const DEAL_CARDS: readonly CardName[] = RELEASED_CARDS.map(card => card.id);
+export { DEAL_CARDS, DEFAULT_DEAL };
 /** The last four cards of a choice stay on: a hand needs four. */
 export const cardLocked = (picked: readonly CardName[], card: CardName) => picked.length <= 4 && picked.includes(card);
 export const selectCard = (picked: readonly CardName[], card: CardName, on: boolean): readonly CardName[] =>
@@ -24,7 +23,7 @@ export interface Options { fairy: boolean; pool: readonly string[]; single?: str
 /** The five feature switches that a random game must share with a Find (owner, D1 a). The piece and card pools may differ. */
 export const switches = ({ fairy, arrangement, classic, cards, kingPowers }: Options) => JSON.stringify({ fairy, arrangement, classic, cards, kingPowers });
 /** Frozen to the arrays: a caller copies them (`[...o.pool]`) before an edit. */
-export const DEFAULT_OPTIONS: Readonly<Options> = Object.freeze({ fairy: true, pool: Object.freeze([...POOL_KINDS]), arrangement: true, classic: false, cards: false, cardPool: Object.freeze([...DEAL_CARDS]), kingPowers: false });
+export const DEFAULT_OPTIONS: Readonly<Options> = Object.freeze({ fairy: true, pool: Object.freeze([...POOL_KINDS]), arrangement: true, classic: false, cards: false, cardPool: DEFAULT_DEAL, kingPowers: false });
 
 /** The first ranked family is fixed before the army and cards are drawn. */
 export const RANKED_OPTIONS: Readonly<Options> = Object.freeze({ ...DEFAULT_OPTIONS, arrangement: false, cards: true, kingPowers: true });
@@ -55,7 +54,7 @@ export interface Draw { army: string; hand: CardName[] }
 export function draw(o: Options, rng: () => number): Draw {
   const error = validate(o); if (error) throw new Error(error);
   const army = o.classic ? CLASSIC_CHESS : new GameRules().randomBackRank(rng, o.fairy ? countedPool(o) : 'QRRBBNN');
-  return { army, hand: o.cards ? shuffle([...o.cardPool], rng).slice(0, 4) : [] };
+  return { army, hand: o.cards ? shuffle([...dealPool(o.cardPool, o.kingPowers)], rng).slice(0, 4) : [] };
 }
 
 /** The choices each seat makes before the game: a king and power, and its own order of the army. */

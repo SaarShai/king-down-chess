@@ -24,7 +24,7 @@ import { createInterface } from 'node:readline';
 import { Position, inCheck, makeMove } from '../src/rules/engine';
 import { fromFen, toLan } from '../src/rules/setup';
 import { resetSearchState, search } from '../src/ai/search';
-import { parseLan } from '../src/sim/tune';
+import { recordMove } from '../src/sim/replay';
 import { setEvaluator } from '../src/ai/eval';
 import type { GameRecord } from '../src/sim/game';
 
@@ -73,7 +73,7 @@ for await (const line of rl) {
   const open = rec.openingPlies ?? 0;
   for (let i = 0; i < rec.moves.length && kept < WANT; i++) {
     const lan = rec.moves[i].lan;
-    const mv = parseLan(pos.board, lan);
+    const mv = recordMove(pos, lan);
     if (toLan(pos, mv) !== lan) throw new Error(`game ${rec.gameId} ply ${i}: cannot replay ${lan}`);
     if (i >= open + 2 && (i - open) % STRIDE_PLY === 0 && !inCheck(pos)) {
       seen++;

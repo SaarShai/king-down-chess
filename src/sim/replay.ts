@@ -1,12 +1,8 @@
-/**
- * The one replay implementation for stored games. `src/sim/game.ts` counts events as it plays;
- * this module counts them the same way while replaying LANs, and `playGame` calls `countMove` so
- * the two cannot drift. Sampling and the Q6 audit both validate records with it: a move list that
- * replays to different events than the record stored is a record of a different game.
+/** Count the same move events from a live game's history and from its saved notation.
  */
-import { A, C, G, K, Move, Position, S, colorOf, inCheck, legalMoves, makeMove, typeOf } from '../rules/engine';
+import { A, C, G, K, L, LETTERS, Move, P, type PieceType, Position, S, colorOf, inCheck, legalMoves, makeMove, typeOf } from '../rules/engine';
 import { fromFen, toLan } from '../rules/setup';
-import { parseLan } from './tune';
+import { RULES } from '../rules/rules';
 import type { Events, GameRecord } from './game';
 
 const NO_SHOT: ReadonlySet<string> = new Set(['firewall', 'rescue', 'growth', 'growthb', 'quake', 'quakeb', 'morph', 'morphb']);
@@ -47,6 +43,52 @@ export function countMove(events: Events, pos: Position, move: Move, post: Posit
   if (inCheck(post)) { events.checks[c]++; if (mt === C && move.power !== 'curse' && !move.pushes) events.catapultChecks[c]++; }
 }
 
+/** `Sd4xe5xf6`, `Ae4*d5`, `Ma1<>e1`, `Oe4>f5-f6` (shove), `d7xe8=Q` -> the move the recorder made. */
+export function parseLan(board: Uint8Array, lan: string): Move {
+  const sq = (n: string): number => ((n.charCodeAt(1) - 49) << 3) | (n.charCodeAt(0) - 97);
+  let text = lan;
+  let promo: PieceType | undefined;
+  const eq = text.indexOf('=');
+  if (eq >= 0) { promo = LETTERS.indexOf(text.slice(eq + 1)) as PieceType; text = text.slice(0, eq); }
+  if (/^[PNBRQKALGMSOCV]/.test(text)) text = text.slice(1);
+  // Strike (Flame A): a trailing `!` marks the one queen-like action, so replay spends the flag.
+  let strike = false;
+  if (text.endsWith('!')) { strike = true; text = text.slice(0, -1); }
+  const mark = (m: Move): Move => (strike ? { ...m, power: 'strike' } : m);
+  const from = sq(text.slice(0, 2)), rest = text.slice(2);
+  if (rest.startsWith('>')) {
+    // Mirror engine.ts: under `ogreMode: 'push'` the ogre follows onto the square it emptied.
+    const shove = { from: sq(rest.slice(1, 3)), to: sq(rest.slice(4)) };
+    return mark({ from, to: RULES.ogreMode === 'push' ? shove.from : from, captures: [], shove });
+  }
+  if (rest.startsWith('<>')) return mark({ from, to: sq(rest.slice(2)), captures: [], swap: true });
+  if (rest.startsWith('*')) return mark({ from, to: from, captures: [sq(rest.slice(1))] });
+  // Reaver: `xc3-d3` is one capture then a step onto the landing square; `-d3` alone is a quiet move.
+  if (/^x/.test(rest) && rest.includes('-')) {
+    const [caps, land] = rest.split('-');
+    return mark({ from, to: sq(land), captures: caps.split('x').filter(Boolean).map(sq) });
+  }
+  if (rest.startsWith('-')) return mark({ from, to: sq(rest.slice(1)), captures: [], ...(promo ? { promo } : {}) });
+  const captures = rest.split('x').filter(Boolean).map(sq);
+  const m: Move = mark({ from, to: captures[captures.length - 1], captures, ...(promo ? { promo } : {}) });
+  if (typeOf(board[from]) === L) {
+    // Mirror engine.ts: 'always' dies on any capture, 'nonPawn' survives pawn captures, 'never' never dies.
+    const k = RULES.paladinKamikaze as string, victim = typeOf(board[m.to]);
+    if (k === 'always' || (k === 'nonPawn' && victim !== P)) m.selfRemove = true;
+  }
+  return m;
+}
+
+/** Classic moves use the live castling rights and en passant square. Powers and drops also need the full position. */
+export function recordMove(pos: Position, lan: string, gameId?: number, ply?: number): Move {
+  if (RULES.classicChess || /[!~@]|^--$/.test(lan)) {
+    const move = legalMoves(pos).find(m => toLan(pos, m) === lan);
+    if (!move) throw new Error(`game ${gameId ?? '?'} ply ${ply ?? '?'}: parsed nothing from ${lan}`);
+    return move;
+  }
+  return parseLan(pos.board, lan);
+}
+
 export interface Replay { events: Events; plies: number; end: Position }
 
 /**
@@ -54,7 +96,7 @@ export interface Replay { events: Events; plies: number; end: Position }
  * first). Throws on the first move that does not round-trip under them: the parsed move must print
  * as the recorded LAN, because the same LAN can move different pieces under two rule sets
  * (LESSONS.md 2026-09-14: `Ld4xd5` under old and new paladin semantics). That is not a legality
- * check. Only the king powers' notation is matched against the legal moves: an ordinary move is
+ * check. Classic chess, powers and drops use the legal moves. An ordinary variant move is
  * parsed, so one that round-trips but is not legal (`Qd8-d4` through the queen's own pawn) replays
  * without an error. A caller that must refuse it checks `legalMoves` itself
  * (`tools/piece-activity.ts` does).
@@ -70,11 +112,8 @@ export function replayRecord(
   const events = emptyEvents();
   for (let i = 0; i < rec.moves.length; i++) {
     const lan = rec.moves[i].lan;
-    // The king powers' notation (`!F:e5`, `Nb1~e3`, `--`, `d4-d6!M` …) and the drops (`G@b1`,
-    // `N@b1!R`) are matched against the legal moves, which also checks the power state and the
-    // waiting guards; the rest parse without generating moves.
-    const m = /[!~@]|^--$/.test(lan) ? legalMoves(pos).find(x => toLan(pos, x) === lan) : parseLan(pos.board, lan);
-    if (!m || toLan(pos, m) !== lan) throw new Error(`game ${rec.gameId} ply ${i}: parsed ${m ? toLan(pos, m) : 'nothing'} from ${lan}`);
+    const m = recordMove(pos, lan, rec.gameId, i);
+    if (toLan(pos, m) !== lan) throw new Error(`game ${rec.gameId} ply ${i}: parsed ${toLan(pos, m)} from ${lan}`);
     const next = makeMove(pos, m);
     countMove(events, pos, m, next);
     onMove?.(pos, m, next, i);

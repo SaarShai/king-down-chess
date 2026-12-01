@@ -16,7 +16,11 @@ export interface Adjudicate {
 }
 export const ADJUDICATE: Adjudicate = { resignCp: 600, resignPlies: 3, drawCp: 20, drawPlies: 8, drawAfterPly: 68 };
 
+export type EndProfile = 'natural' | 'throughput';
+
 export interface RunSpec {
+  endProfile?: EndProfile;
+  continuationKey?: string | null;
   id: string;
   games: number;
   /** Explicit list, or sample n back ranks from a pool (default: the project pool). */
@@ -73,9 +77,7 @@ export interface RunSpec {
    */
   powerHold?: Partial<Record<string, number>>;
   /**
-   * Per board colour, layered over `powerHold` for that side's searches only (a holding-value
-   * calibration match). The search's tables are swapped between plies, so the transposition table
-   * is cleared with them, as for `evalParams`.
+   * Hold values for each board color. These values override the shared values for that side.
    */
   powerHoldSides?: [Partial<Record<string, number>> | undefined, Partial<Record<string, number>> | undefined];
   openingRandomPlies?: number;
@@ -202,6 +204,12 @@ export function loadSpec(argv: readonly string[]): RunSpec {
   if (f.multiPv) base.multiPv = true;
   if (f.nopairs) base.pairs = false;
   else if (f.pairs) base.pairs = true;
+  const endProfile = f.endProfile ?? base.endProfile;
+  if (endProfile !== undefined) {
+    if (endProfile !== 'throughput' && endProfile !== 'natural') throw new Error('Unknown end profile');
+    base.endProfile = endProfile;
+  }
+  if (typeof f.continuationKey === 'string') base.continuationKey = f.continuationKey;
   if (f.noadjudicate) base.adjudicate = false;
   else {
     const over = { resignCp: num('resignCp'), resignPlies: num('resignPlies'), drawCp: num('drawCp'), drawPlies: num('drawPlies'), drawAfterPly: num('drawAfterPly') };
@@ -220,8 +228,16 @@ export function loadSpec(argv: readonly string[]): RunSpec {
   return base;
 }
 
-/** `evalCp`/`plies` are the older flat names for the resign rule. */
+export function endProfileOf(spec: RunSpec): EndProfile {
+  return spec.endProfile ?? (spec.adjudicate === false ? 'natural' : 'throughput');
+}
+
 export function adjudication(spec: RunSpec): Adjudicate | null {
+  return endProfileOf(spec) === 'natural' ? null : cutoffThresholds(spec);
+}
+
+/** Read the thresholds for a cutoff or its matched continuation. */
+export function cutoffThresholds(spec: RunSpec): Adjudicate | null {
   if (spec.adjudicate === false) return null;
   const a = spec.adjudicate ?? {};
   return {

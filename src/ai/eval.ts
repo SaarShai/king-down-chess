@@ -9,7 +9,7 @@
 import { A, B, C, Color, G, K, L, M, N, O, P, PieceType, Position, Q, R, RULES, S, T, V, WHITE, canCapture, colorOf, typeOf } from '../rules/engine';
 import { worthOf } from '../workshop/judge';
 import type { DesignSpec } from '../rules/design';
-import { NetKind, RESIDUAL_MAX, loadNet, loadedNetB64, netHasOgre, netKind, netLoaded, nnueEval, nnueEvalAcc } from './nnue/net';
+import { NetKind, RESIDUAL_MAX, loadNet, loadedNetB64, netBlob, netHasOgre, netKind, netLoaded, nnueEval, nnueEvalAcc } from './nnue/net';
 
 /*
  * Material values (centipawns). **Every number in this file is fitted, not reasoned** — and every
@@ -382,7 +382,7 @@ const cheb = (a: number, b: number): number => Math.max(Math.abs((a & 7) - (b & 
 export const GP = { E1: 1, E2: 2, E3: 4, E4: 8, E5: 16, E6: 32, E7: 64 } as const;
 /** E1..E6 weights; 0 = off. */
 const GW = new Int32Array(6);
-let GUARD_ON = false;
+let GUARD_ON = false, flatGuard = false;
 
 const isSlider = (t: PieceType): boolean => t === B || t === R || t === Q || t === L;
 /** Whether a slider of type `t` moves along direction index `d` of `DIRS` (0–3 straight, 4–7 diagonal). */
@@ -559,6 +559,7 @@ export const evaluate = (pos: Position): number => evaluateBoard(pos.board, pos.
  * `docs/research/ai-nnue-2026-09-13.md` §5 measured and §7.2 prescribes the cure for.
  */
 export type Evaluator = 'linear' | 'nnue' | 'residual';
+export const PRODUCT_EVALUATORS = { browser: 'residual', match: 'linear' } as const;
 let EVALUATOR: Evaluator = 'linear';
 
 export const evaluatorName = (): Evaluator => EVALUATOR;
@@ -585,12 +586,43 @@ export function setEvaluator(e: Evaluator = 'nnue'): void {
  * through a `?fen=` or a lab spec, and the browser adopted the residual net, so a lab position must
  * not break the AI.
  */
-const hasNetTypes = (board: Uint8Array): boolean => {
+const hasNetTypes = (board: Uint8Array, b64?: string): boolean => {
   // Since 2026-10-02 a net can have Ogre inputs (type 12); one without them falls back as before.
-  const max = netHasOgre() ? 12 : 11;
+  const max = netHasOgre(b64) ? 12 : 11;
   for (let s = 0; s < 64; s++) if ((board[s] & 15) > max) return true; // low nibble = type (bit 4 is colour)
   return false;
 };
+
+/** The loaded net handles a state only if it has an input for each piece on the board. */
+export function effectiveEvaluator(pos: Pick<Position, 'board'>, params?: Pick<EvalParams, 'evaluator' | 'net'>): Evaluator {
+  const requested = params ? params.evaluator ?? 'linear' : EVALUATOR;
+  return requested !== 'linear' && hasNetTypes(pos.board, params?.net?.b64) ? 'linear' : requested;
+}
+
+interface LeafCounts { leafCalls: number; fallbackLeaves: number }
+let leafCounts: LeafCounts | undefined;
+
+/** Count the leaves of one synchronous search. A capture can change which evaluator its children use. */
+export function withEvaluatorTrace<T>(run: () => T): LeafCounts & { value: T } {
+  const prior = leafCounts;
+  const counts = { leafCalls: 0, fallbackLeaves: 0 };
+  leafCounts = counts;
+  try { return { value: run(), ...counts }; }
+  finally {
+    leafCounts = prior;
+    if (prior) {
+      prior.leafCalls += counts.leafCalls;
+      prior.fallbackLeaves += counts.fallbackLeaves;
+    }
+  }
+}
+
+function countLeaf(net: boolean): void {
+  if (leafCounts) {
+    leafCounts.leafCalls++;
+    if (!net && EVALUATOR !== 'linear') leafCounts.fallbackLeaves++;
+  }
+}
 
 /**
  * What `src/ai/search.ts` calls at every leaf. Centipawns, side-to-move's point of view. `pw` / `pb`
@@ -599,6 +631,7 @@ const hasNetTypes = (board: Uint8Array): boolean => {
  */
 export const evalBoard = (board: Uint8Array, turn: Color, pw = -1, pb = -1): number => {
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
+  countLeaf(net);
   if (!net) return evaluateBoard(board, turn);
   if (EVALUATOR === 'nnue') return nnueEval(board, turn, pw, pb);
   const linear = evaluateBoard(board, turn);
@@ -609,6 +642,7 @@ export const evalBoard = (board: Uint8Array, turn: Color, pw = -1, pb = -1): num
 /** `evalBoard` with the net's accumulators kept by the caller (`nnueEvalAcc`); the same number. */
 export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array): number => {
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
+  countLeaf(net);
   if (!net) return evaluateBoard(board, turn);
   if (EVALUATOR === 'nnue') return nnueEvalAcc(acc, turn, pw, pb);
   const linear = evaluateBoard(board, turn);
@@ -674,11 +708,18 @@ export function evalParams(): EvalParams {
     shield: { pawn: SHIELD_PAWN, guard: SHIELD_GUARD, other: SHIELD_OTHER, open: SHIELD_OPEN },
     maesterNearKing: [...MAESTER_NEAR_KING], tempo: TEMPO, phaseMax: PHASE_MAX,
     evaluator: EVALUATOR,
+    ...(GUARD_ON || flatGuard ? { guard: { e1: GW[0], e2: GW[1], e3: GW[2], e4: GW[3], e5: GW[4], e6: GW[5], e7: flatGuard } } : {}),
   };
 }
 
 /** The constants above, read once at module load, so `setEvalParams()` restores the shipped eval. */
-const SHIPPED: EvalParams = evalParams();
+export function captureEvalState(): EvalParams {
+  return { ...evalParams(), net: netBlob() ?? undefined };
+}
+const SHIPPED: EvalParams = captureEvalState();
+
+/** Return a copy of the product tables and weights for a registered experiment. */
+export const shippedEvalParams = (): EvalParams => structuredClone(SHIPPED);
 
 /**
  * Load a whole parameter set. Module-level state for the same reason as `setPieceValues` — the hot
@@ -706,9 +747,10 @@ export function setEvalParams(p: EvalParams = SHIPPED): void {
   const gp = p.guard ?? {};
   [gp.e1, gp.e2, gp.e3, gp.e4, gp.e5, gp.e6].forEach((w, i) => { GW[i] = w ?? 0; });
   GUARD_ON = GW.some(w => w !== 0);
-  if (gp.e7) PST[G].fill(0); // E7: no home-rank pull; the next load restores the table from `p.pst`
+  flatGuard = gp.e7 === true;
+  if (flatGuard) PST[G].fill(0); // E7: no home-rank pull; the next load restores the table from `p.pst`
   // The blob is a string compare away from already loaded: swapping arms between plies must not
   // re-parse it each time.
-  if (p.net && p.net.b64 !== loadedNetB64()) loadNet(p.net.b64, p.net.kind);
+  if (p.net && (p.net.b64 !== loadedNetB64() || p.net.kind !== netKind())) loadNet(p.net.b64, p.net.kind);
   setEvaluator(p.evaluator ?? 'linear');
 }

@@ -42,15 +42,15 @@ export const learningNotes: Record<string, Note> = {
     "Use your king to capture it, or use an Ogre to push it."
   ],
   "Maester": [
-    "The swap captures nothing. Your king must end on a safe square. A normal capture cannot capture a Guard.",
+    "The swap captures nothing. A swap never puts a pawn on rank 1 or 8. Your king must end on a safe square. A normal capture cannot capture a Guard.",
     "Attack the king’s possible landing square to prevent its swap."
   ],
   "Ogre": [
-    "Never push a king. The destination must be empty and on the board. An edge does not remove a piece. You can push a Guard, but cannot capture it.",
+    "Never push a king. A push never puts a pawn on rank 1 or 8. The destination must be empty and on the board. An edge does not remove a piece. You can push a Guard, but cannot capture it.",
     "Block the square behind a piece, or put it at the edge."
   ],
   "Paladin": [
-    "Enemies block the path. It cannot capture a king or Guard and never gives check. After it captures anything except a pawn, remove the Paladin too.",
+    "Enemies block the path. It cannot capture a king or Guard and never gives check. Remove the Paladin after it captures a non-pawn. This includes card captures and captures with a king power.",
     "An enemy piece blocks its path. A non-pawn capture also removes it."
   ],
   "Freeze": [

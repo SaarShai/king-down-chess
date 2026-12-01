@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startHarness } from './plugin-ui-harness';
 import { DEFAULT_OPTIONS } from '../src/match/setup';
+import { DEFAULT_DEAL, DEAL_CARDS } from '../src/content/cards';
 vi.setConfig({ testTimeout: 15000, hookTimeout: 60000 });
 let folder: string;
 let browser: Browser, harness: Awaited<ReturnType<typeof startHarness>>;
@@ -312,7 +313,7 @@ it.each([1280,390,320])('F-117 shows all cards in a bounded box at %s pixels', a
     const box=grid.locator('input').first(); const bounds=(await box.locator('..').boundingBox())!;
     expect(bounds.width).toBeGreaterThanOrEqual(44); expect(bounds.height).toBeGreaterThanOrEqual(44);
     await box.uncheck(); expect(await frame.locator('#menu-sheet').count()).toBe(0);
-    expect(await grid.locator('.out').count()).toBe(1);
+    expect(await grid.locator('.out').count()).toBe(DEAL_CARDS.length - DEFAULT_DEAL.length + 1);
     const tile=grid.locator('[data-card="Haste"] button'); await tile.click();
     expect(await frame.locator('#menu-sheet small').textContent()).not.toBe('');
     expect(await frame.locator('#menu-sheet .cf-cost').textContent()).not.toBe('');
@@ -322,15 +323,16 @@ it.each([1280,390,320])('F-117 shows all cards in a bounded box at %s pixels', a
     expect(await frame.locator('#cards-heading').getAttribute('aria-expanded')).toBe('false');
   } finally {await page.close();}
 });
-it('F-117 selects all cards on enable, refuses the fourth removal and keeps focus', async () => {
+it('F-117 selects the default deal on enable, refuses the fourth removal and keeps focus', async () => {
   const {page, frame} = await sections();
   try {
     const cards = frame.locator('#setup-card-pool input'), live = frame.locator('#setup-start-status');
     const count = frame.locator('#cards-count');
     await frame.locator('#setup-toggle-cards').check();
     expect(await frame.locator('#fairy-body').isHidden()).toBe(true);
-    expect(await frame.locator('#setup-card-pool input:checked').count()).toBe(21);
+    expect(await frame.locator('#setup-card-pool input:checked').evaluateAll(boxes => boxes.map(box => (box as HTMLInputElement).value))).toEqual(DEFAULT_DEAL);
     expect(await count.innerText()).toBe('Randomized 4 cards hand.');
+    for (const box of (await cards.all()).slice(0, 4)) await box.check();
     for (const box of (await cards.all()).slice(4).reverse()) await box.uncheck();
     expect(await count.innerText()).toBe('Your 4 cards: Freeze, Ice Wall, Strike and Haste.');
     const fourth = cards.nth(3);
@@ -355,7 +357,7 @@ it('F-117 selects all cards on enable, refuses the fourth removal and keeps focu
     await frame.locator('#setup-done').click();
     await frame.locator('#setup-toggle-cards').uncheck();
     await frame.locator('#setup-toggle-cards').check();
-    expect(await frame.locator('#setup-card-pool input:checked').count()).toBe(21);
+    expect(await frame.locator('#setup-card-pool input:checked').evaluateAll(boxes => boxes.map(box => (box as HTMLInputElement).value))).toEqual(DEFAULT_DEAL);
   } finally { await page.close(); }
 });
 

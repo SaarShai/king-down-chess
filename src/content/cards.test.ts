@@ -11,7 +11,7 @@ it('preserves the released deal order and admits exactly those cards', () => {
   const released = 'Freeze IceWall Strike Haste Flight Sacrifice March Leap Salvation MirrorB Firewall EarthQuake Burn FireStarter Control Rally MorphP Mimic Vault Curse SkyLift'.split(' ');
   expect(RELEASED_CARDS.map(card => card.id)).toEqual(released);
   expect(DEAL_CARDS).toEqual(released);
-  expect(DEFAULT_OPTIONS.cardPool).toEqual(released);
+  expect(DEFAULT_OPTIONS.cardPool).toEqual('Freeze Strike Flight Sacrifice Salvation Firewall Burn Control Mimic Vault SkyLift'.split(' '));
   for (const card of ALL_CARDS) {
     const pool = [card, ...DEAL_CARDS.filter(other => other !== card).slice(0, 3)];
     expect(validate({ ...DEFAULT_OPTIONS, cards: true, cardPool: pool }) === null, card).toBe(released.includes(card));

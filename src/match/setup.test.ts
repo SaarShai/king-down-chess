@@ -26,7 +26,8 @@ describe('game setup options', () => {
   it('defaults to fairy (all pieces), arrangement on, classic, cards and powers off (spec Q26)', () => {
     expect(DEFAULT_OPTIONS).toMatchObject({ fairy: true, arrangement: true, classic: false, cards: false, kingPowers: false });
     expect([...DEFAULT_OPTIONS.pool].sort().join('')).toBe('ABGLMNOQRS');
-    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(21);
+    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(11);
+    expect(DEAL_CARDS).toHaveLength(21);
     expect(validate(DEFAULT_OPTIONS)).toBeNull();
   });
   it('keeps the default pool and card pool safe from a caller that edits a copy', () => {
@@ -34,7 +35,7 @@ describe('game setup options', () => {
     expect(() => (o.pool as string[]).splice(0, 3)).toThrow(TypeError);
     expect(() => (o.cardPool as string[]).push('Rage')).toThrow(TypeError);
     expect(DEFAULT_OPTIONS.pool).toHaveLength(10);
-    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(21);
+    expect(DEFAULT_OPTIONS.cardPool).toHaveLength(11);
   });
   it('keeps at least 7 pool pieces, counted as in POOL', () => {
     expect(validate(opts({ pool: ['N', 'A', 'M', 'S'] }))).toBeNull(); // NNAAMMS
@@ -226,4 +227,20 @@ describe('the schemas', () => {
     expect(choiceSchema.parse(choice(ARMY, { king: 'Mud', power: 'March' }))).toEqual(choice(ARMY, { king: 'Mud', power: 'March' }));
     expect(choiceSchema.safeParse(choice('QRNAKBB', null)).success).toBe(false);
   });
+});
+
+it.each([
+  [7, 'MBNLRKGA', ['Firewall', 'Control', 'Mimic', 'Burn']],
+  [20261201, 'BMGKQSNL', ['Burn', 'Sacrifice', 'Salvation', 'Vault']],
+] as const)('deals the reviewed default army and hand for seed %i', (seed, army, hand) => {
+  expect(draw(opts({ cards: true }), mulberry32(seed))).toEqual({ army, hand });
+});
+
+it('deals March only when it adds a move or fills the fourth slot', () => {
+  const pool = ['March', 'Freeze', 'Burn', 'Control', 'Strike'] as const;
+  const hand = (kingPowers: boolean, cardPool: Options['cardPool']) =>
+    draw(opts({ cards: true, kingPowers, cardPool }), () => 0.999999).hand;
+  expect(hand(true, pool)).toEqual(pool.slice(1));
+  expect(hand(false, pool)).toEqual(pool.slice(0, 4));
+  expect(hand(true, pool.slice(0, 4))).toEqual(pool.slice(0, 4));
 });

@@ -218,8 +218,9 @@ export function loadNet(b64: string, kind: NetKind = 'full'): void {
 
 let KIND: NetKind = 'full';
 let HAS_OGRE = false;
-/** Whether the loaded net has Ogre inputs; without them a board with an Ogre plays the linear evaluation. */
-export const netHasOgre = (): boolean => HAS_OGRE;
+/** Read the Ogre input from the specified weights, or use the loaded net. */
+export const netHasOgre = (b64?: string): boolean =>
+  b64 === undefined || b64 === CURRENT_B64 ? HAS_OGRE : atob(b64).length === N_WEIGHTS * 2;
 /** What the net now in memory predicts. */
 export const netKind = (): NetKind => KIND;
 

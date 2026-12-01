@@ -5,7 +5,8 @@
  */
 import type { CardName, KingChoice } from '../../rules/rules';
 import type { Lead } from '../../sim/metrics';
-import type { EndReason, PlyRecord } from '../../sim/game';
+import type { EndReason, GameRecord, PlyRecord } from '../../sim/game';
+import type { RunSpec } from '../../sim/spec';
 
 /** The eleven cards inside the strict fair band, in the order the lab deals and lists them. */
 export const FAIR_BAND = [
@@ -27,6 +28,18 @@ export const LAB_MODES = ['hold-cal', 'cards4', 'pairs55', 'powers-x-cards', 'ev
 export type LabMode = (typeof LAB_MODES)[number];
 
 export type EvaluatorName = 'linear' | 'residual';
+export type EndProfile = 'natural' | 'throughput';
+export type Stratum = 'cards-only' | 'powers-only' | 'combined';
+export type ScheduleColor = 'white' | 'black';
+
+export interface ScheduledKey {
+  arm: string;
+  block: number;
+  color: ScheduleColor;
+  startKey: string;
+  specKey: string;
+  sourceId: string;
+}
 
 /** One side of an arm. `deal` draws that many fair-band cards per pair; `hand` is a fixed hand. */
 export interface SideTemplate {
@@ -66,6 +79,9 @@ export interface ModeOptions {
   maxPlies: number;
   openingRandomPlies: number;
   multiPv: boolean;
+  endProfile?: EndProfile;
+  adjudication?: RunSpec['adjudicate'];
+  continuationKey?: string;
   /** Restrict the cards an arm list covers (default: all eleven). */
   cards?: readonly FairCard[];
   /** hold-cal: multipliers of the default hold to sweep (the default itself is the reference). */
@@ -97,11 +113,17 @@ export interface LabJob {
   maxPlies: number;
   openingRandomPlies: number;
   multiPv: boolean;
-  /** Hash of the arm and every run input; the `specKey` of a certification context. */
+  endProfile: EndProfile;
+  adjudication?: RunSpec['adjudicate'];
+  continuationKey?: string;
+  fen?: string;
+  stratum?: Stratum;
+  expected?: ScheduledKey;
+  /** Hash of the semantic arm inputs. */
   specKey: string;
 }
 
-export interface CardPlay { side: 0 | 1; card: CardName; ply: number }
+export interface CardPlay { side: 0 | 1; card: CardName; ply: number; effect?: CardName }
 
 /** What the lab keeps of one game. `result` is White's score, `subjectScore` the subject's. */
 export interface LabRecord {
@@ -130,6 +152,18 @@ export interface LabRecord {
   /** The engine source hash (`sourceId`) and the arm's `specKey`, as `src/balance/dataset.ts` reads them. */
   src: string;
   specKey: string;
+  // Old imports predate these fields. Current shards require them.
+  startFen?: string;
+  endProfile?: EndProfile;
+  rulesStatus?: GameRecord['rulesStatus'];
+  cutoff?: GameRecord['cutoff'];
+  continuationKey?: string | null;
+  stratum?: Stratum;
+  block?: number;
+  color?: ScheduleColor;
+  startKey?: string;
+  sourceId?: string;
+  gradeWhiteCp?: number[];
 }
 
 export const toKing = (k: KingChoice | null): string => (k ? `${k.king}:${k.power}` : 'none');

@@ -21,7 +21,7 @@ import { sourceId, specKey } from './identity';
  * `rulesKey` stays as the cheap comparison. `specKey` covers seed, pool, search/evaluation settings
  * and the eval-parameter files by content; `src` covers the engine code itself.
  */
-export interface Stamp { rules: Rules; rulesKey: string; pool: string; specKey: string; src: string }
+export interface Stamp { stampVersion: 1 | 2; rules: Rules; rulesKey: string; pool: string; specKey: string; src: string }
 
 /**
  * The rules and pool a run plays under. `rulesKey` hashes the *whole* rule set, not the diff.
@@ -40,7 +40,7 @@ export function stampOf(spec: RunSpec): Stamp {
   if (!Object.keys(rules.fromMove).length) delete keyed.fromMove;
   if (!rules.design) delete keyed.design;
   return {
-    rules,
+    stampVersion: 2, rules,
     rulesKey: createHash('sha1').update(JSON.stringify(keyed)).digest('hex').slice(0, 8),
     pool: (Array.isArray(spec.backRanks) ? undefined : spec.backRanks?.pool) ?? POOL,
     specKey: specKey(spec),
@@ -100,11 +100,11 @@ export function readRun(file: string): RunScan {
     if (rec.rulesKey) {
       stamped++;
       const s: Stamp = {
-        rules: (rec.rules ?? {}) as Rules, rulesKey: rec.rulesKey, pool: rec.pool ?? '',
+        stampVersion: rec.stampVersion ?? 1, rules: (rec.rules ?? {}) as Rules, rulesKey: rec.rulesKey, pool: rec.pool ?? '',
         specKey: rec.specKey ?? '', src: rec.src ?? '',
       };
       if (!stamp) stamp = s;
-      keys.add(s.specKey || s.rulesKey);
+      keys.add(JSON.stringify([s.stampVersion, s.src, s.specKey, s.rulesKey, s.pool]));
     }
   });
   return { configs, stamp, games, bad, mixed: (stamped > 0 && stamped < games) || keys.size > 1 };
@@ -137,6 +137,7 @@ export function checkResume(spec: RunSpec, jobs: Job[], file: string): Map<numbe
   if (!stamp) {
     throw new Error(`[${spec.id}] refusing to resume ${file}: its ${games} stored games carry no rule/source stamp (written before stamping existed), so the rules they played are unknown. ${newId}.`);
   }
+  if (stamp.stampVersion !== 2) throw new Error(`[${spec.id}] refusing to resume a legacy stamp. ${newId}.`);
   const now = stampOf(spec);
   if (stamp.rulesKey !== now.rulesKey || stamp.pool !== now.pool) {
     throw new Error(`[${spec.id}] refusing to resume ${file}: its ${games} stored games played rules ${JSON.stringify(ruleDiff(stamp.rules))} (key ${stamp.rulesKey}) on pool ${stamp.pool}, this spec plays ${JSON.stringify(ruleDiff(now.rules))} (key ${now.rulesKey}) on pool ${now.pool}. ${newId}.`);

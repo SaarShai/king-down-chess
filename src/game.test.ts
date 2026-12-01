@@ -364,7 +364,7 @@ describe('Engine.cancel', () => {
     const setEvaluator = vi.fn((e: string) => { calls.push(`setEvaluator:${e}`); });
     const searchOwned = vi.fn(() => { calls.push('searchOwned'); return { move: null, score: 0, depth: 0, nodes: 0 }; });
     vi.doMock('./ai/search', () => ({ searchOwned }));
-    vi.doMock('./ai/eval', () => ({ setEvaluator }));
+    vi.doMock('./ai/eval', async (actual) => ({ ...await actual<typeof import('./ai/eval')>(), setEvaluator }));
     vi.resetModules();
     try {
       const { Engine: FreshEngine, Game: FreshGame } = await import('./game');

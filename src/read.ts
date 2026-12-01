@@ -70,9 +70,9 @@ const ARCHER_READ: Record<ArcherShots, string> = {
   fwdNearOver2: 'Shoots nearby diagonally forward; 2 straight or diagonally forward, only over a piece.',
 };
 
-const paladinLeaves = (mode: Rules['paladinKamikaze']) => mode === 'always' ? 'Leaves the board after each take.'
-  : mode === 'never' ? 'Stays on the board after each take.'
-  : 'Leaves the board after a take, except a pawn.';
+const paladinLeaves = (mode: Rules['paladinKamikaze']) => mode === 'always' ? 'Leaves the board after every capture. This includes card captures and captures with a king power.'
+  : mode === 'never' ? 'Stays on the board after every capture.'
+  : 'Leaves the board after it captures a non-pawn. This includes card captures and captures with a king power.';
 
 /** One guide for both the dialog table and the hover card — reads owned rules and POOL. */
 export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
@@ -139,7 +139,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: 'Moves 1 square in any direction.',
         captures: 'Takes an adjacent enemy.',
-        special: `Move onto your own piece to swap places.${long}${any}`,
+        special: `Move onto your own piece to swap places. A swap never puts a pawn on rank 1 or 8.${long}${any}`,
       };
     }
     case S: {
@@ -165,7 +165,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: 'Moves 1 square in any direction.',
         captures: 'Takes an enemy beside it, except a Guard.',
-        special: `It can shove a neighbour 1 square away. ${shove} It can shove a Guard, but not a king. A shove takes no piece.`,
+        special: `It can shove a neighbour 1 square away. ${shove} It can shove a Guard, but not a king. A push captures nothing and never puts a pawn on rank 1 or 8.`,
       };
     }
     case C:
@@ -224,7 +224,7 @@ export function teachNote(pre: Position, m: Move, r: Pick<Rules, 'archerShots' |
   if (t === A && m.to === m.from && m.captures.length) return ['shot', `Their archer took without moving; it ${lower(ARCHER_READ[r.archerShots])}`];
   if (t === O && m.shove) return ['shove', `Their ogre shoved a piece 1 square and ${r.ogreMode === 'push' ? 'stepped into its place' : 'stayed in place'}.`];
   if (t === S && m.captures.length > 1) return ['chain', `Their beast took ${m.captures.length} pieces; it can bite again after a bite.`];
-  if (t === L && m.selfRemove) return ['leave', `Their paladin is gone; it ${lower(paladinLeaves(r.paladinKamikaze))}`];
+  if (t === L && m.selfRemove) return ['leave', `Their paladin ${lower(paladinLeaves(r.paladinKamikaze))}`];
   if (t === M && m.swap) return ['swap', 'Their maester swapped places with one of their pieces.'];
 }
 

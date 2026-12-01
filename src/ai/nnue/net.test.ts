@@ -11,11 +11,11 @@ import { fromFen, shuffle, toLan } from '../../rules/setup';
 import { mulberry32 } from '../../sim/rng';
 import { Net, REC, REC_P, TrainOpts, VAL_BIT, features, forward, quantise, trainNet } from '../../sim/gen';
 import { MATE, resetSearchState, search } from '../search';
-import { evalBoard, evaluateBoard, setEvaluator } from '../eval';
+import { effectiveEvaluator, evalBoard, evaluateBoard, setEvaluator, withEvaluatorTrace } from '../eval';
 import { BOARD_INPUTS, HIDDEN, INPUTS, NET_POWERS, N_WEIGHTS, N_WEIGHTS_BOARD, RESIDUAL_MAX, SCALE, loadNet, netHasOgre, nnueEval, nnueEvalAcc, nnueRefresh, nnueToggle, packNet } from './net';
 import { leafPowers } from '../search';
 import { POWERS_BALANCED, setRules } from '../../rules/rules';
-import { NET_B64 } from './weights';
+import { NET_B64, NET_KIND } from './weights';
 
 const TYPES: PieceType[] = [P, N, B, R, Q, A, L, G, M, S];
 /** With the Ogre, which the power-aware net (2026-10-02) also sees. */
@@ -353,4 +353,20 @@ describe('training a residual net', () => {
     expect(res.bestVal).toBeLessThan(wdl.bestVal / 2);
   });
 
+});
+
+it('reports an unsupported residual state and the evaluator that ran at the leaf', () => {
+  loadNet(NET_B64, NET_KIND);
+  const unsupported = fromFen('7k/8/8/8/3T4/8/8/K7 w - - 0 1');
+  const ordinary = fromFen('7k/8/8/8/3Q4/8/8/K7 w - - 0 1');
+  setEvaluator('residual');
+  try {
+    expect(effectiveEvaluator(unsupported)).toBe('linear');
+    expect(effectiveEvaluator(ordinary)).toBe('residual');
+    const trace = withEvaluatorTrace(() => {
+      evalBoard(ordinary.board, ordinary.turn);
+      return evalBoard(unsupported.board, unsupported.turn);
+    });
+    expect(trace).toMatchObject({ leafCalls: 2, fallbackLeaves: 1 });
+  } finally { setEvaluator('linear'); }
 });

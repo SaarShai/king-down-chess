@@ -14,13 +14,13 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, CardCtx, Color, G, GenMode, K, Move, P, Position, RULES, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
-  epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
-  moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
+  A, BLACK, CardCtx, Color, G, GenMode, K, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
+  beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, evalBoardAcc, evaluatorName, setDesignValue } from './eval';
-import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
+import { VALUES, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, setDesignValue, setEvalParams, withEvaluatorTrace, type Evaluator } from './eval';
+import { HIDDEN, NET_POWERS, loadedNetB64, nnueRefresh, nnueToggle } from './nnue/net';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
@@ -44,92 +44,110 @@ const DELTA = 120;
 // Scratch state. All of it is module-level and reused between calls: the search allocates nothing
 // per node except the Move objects that genPiece itself creates.
 
-const board = new Uint8Array(64);
-/** The net's accumulators for `board` (`nnueEvalAcc`), kept by `write` and `undo` while a net plays. */
-const nnAcc = new Int32Array(2 * HIDDEN);
+let board = new Uint8Array(64);
+/** Keep one net accumulator per ply. Undo selects the parent sums. */
+let nnFrames = Array.from({ length: MAX_PLY + QMAX + 8 }, () => new Int32Array(2 * HIDDEN));
+let nnAcc = nnFrames[0];
 let nnOn = false;
 let hLo = 0, hHi = 0;
-const hashOut = new Int32Array(2);
+let hashOut = new Int32Array(2);
 
 /** Undo log: one (square, previous byte) pair per write. Beast chains write up to ~17 per ply. */
-const undoSq = new Int32Array(MAX_PLY * 32);
-const undoPc = new Uint8Array(MAX_PLY * 32);
+let undoSq = new Int32Array(MAX_PLY * 32);
+let undoPc = new Uint8Array(MAX_PLY * 32);
 let sp = 0;
 
-const bufs: Move[][] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => []);
-const orderBufs: Int32Array[] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => new Int32Array(96));
+let bufs: Move[][] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => []);
+let orderBufs: Int32Array[] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => new Int32Array(96));
 /**
  * `pick` on a long list: a heap of the list indexes that are not picked (`heaps`), the heap slot of each index
  * (`heapAt`) and the heap size (`heapLen`; 0 before the node builds its heap). One set for each ply, as `orderBufs`.
  */
-const heaps: Int32Array[] = orderBufs.map(() => new Int32Array(0));
-const heapAt: Int32Array[] = orderBufs.map(() => new Int32Array(0));
-const heapLen = new Int32Array(orderBufs.length);
+let heaps: Int32Array[] = orderBufs.map(() => new Int32Array(0));
+let heapAt: Int32Array[] = orderBufs.map(() => new Int32Array(0));
+let heapLen = new Int32Array(orderBufs.length);
 /** A list of `heapMin` moves or more is picked from the heap after `HEAP_FROM` picks. A short list, and a node that cuts off early, keep the scan. */
 let heapMin = 128;
 const HEAP_FROM = 4;
 /** For the order test only: the list length from which `pick` uses the heap (Infinity: never). */
 export function setPickHeap(min = 128): void { heapMin = min; }
 /** Zobrist key of every position on the current search path, for repetition detection. */
-const path = new Float64Array(MAX_PLY + QMAX + 2);
-const killers = new Int32Array((MAX_PLY + 2) * 2);
-const history = new Int32Array(64 * 64);
-
+let path = new Float64Array(MAX_PLY + QMAX + 2);
 const TT_BITS = 17, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
 const EXACT = 0, LOWER = 1, UPPER = 2;
-const ttKey = new Float64Array(TT_SIZE);
-const ttScore = new Int32Array(TT_SIZE);
-const ttMove = new Int32Array(TT_SIZE);
-/** depth << 2 | bound. */
-const ttMeta = new Int32Array(TT_SIZE);
 
-let nodes = 0, stop = false, hardDeadline = 0, rootDepth = 1;
+function newSearchTables() {
+  return {
+    key: new Float64Array(TT_SIZE),
+    score: new Int32Array(TT_SIZE),
+    move: new Int32Array(TT_SIZE),
+    meta: new Int32Array(TT_SIZE), // depth << 2 | bound
+    killers: new Int32Array((MAX_PLY + 2) * 2),
+    history: new Int32Array(64 * 64),
+  };
+}
+let ambientTables = newSearchTables();
+let tables = ambientTables;
+let spareTables = newSearchTables();
+
+function prepareTables(working: typeof tables, seed?: typeof tables): void {
+  for (const k of Object.keys(working) as (keyof typeof tables)[]) {
+    if (seed) working[k].set(seed[k]);
+    else working[k].fill(0);
+  }
+}
+
+let nodes = 0, stop = false, hardDeadline = 0, rootDepth = 1, nodeBudget = Infinity;
 /** Option `workClock`: the moves that `genLegal` listed since the last clock read; over `WORK_READ`, the next node reads the clock. */
 let work = 0, workClock = false;
 const WORK_READ = 4096;
 let gameHistory = new Set<number>();
+
+let rankedChains: WeakMap<readonly Move[], Map<string, RankedCapture[]>> | undefined;
+let broadRoot = false;
+let recentCaptures: (Move | undefined)[] = [];
 
 // ---------------------------------------------------------------------------------------------
 // King powers (docs/RULES.md §4): the position state `Position` carries for them, mirrored here and
 // kept in the incremental hash exactly as `positionKey` folds it in. One frame per `apply`.
 
 /** The side to move at each ply. Not `root ^ (ply & 1)`: after a Haste's first move the same side moves again. */
-const sideAt = new Uint8Array(MAX_PLY + QMAX + 2);
+let sideAt = new Uint8Array(MAX_PLY + QMAX + 2);
 /** Uses spent per side (`Position.used`); a mutable pair, so `materialDraw` reads it with no allocation. */
-const usedPair: [number, number] = [0, 0];
+let usedPair: [number, number] = [0, 0];
 /** A pending free-mark move (`Position.free`), and the pending Haste square (-1 = none). */
 let hasteSq = -1;
 /** Freeze/Ice Wall marks, one slot per marking side (`Position.marks`): square (-1 = none), turns left (0: ended, for a Rescue), card-mode Ice Wall, Firewall. */
-const markSq = new Int32Array([-1, -1]), markLeft = new Int32Array([1, 1]), markWard = new Uint8Array(2), markAll = new Uint8Array(2);
+let markSq = new Int32Array([-1, -1]), markLeft = new Int32Array([1, 1]), markWard = new Uint8Array(2), markAll = new Uint8Array(2);
 let free = false;
 /** The pending second move is a Rage's (1), a RageB's (2) or a Rally's (3), else 0 (`Position.rage`). */
 let rageKind = 0;
 /** Card mode: the card each side played last (`Position.last`, kept while `trackLast`), and the cards each side has drawn (`Position.drawn`). */
-const lastName: (CardName | undefined)[] = [undefined, undefined];
+let lastName: (CardName | undefined)[] = [undefined, undefined];
 let trackLast = false, lapse = false;
-const drawnN = new Int32Array(2);
+let drawnN = new Int32Array(2);
 /** The card state handed to `genPowerMoves`, one object reused. */
-const ctx: CardCtx = { drawn: 0, last: undefined, rescue: -1, move: 1 };
+let ctx: CardCtx = { drawn: 0, last: undefined, rescue: -1, move: 1 };
 /** The full-move number (`Position.move`, for `Rules.fromMove`): one more after each of Black's whole turns. Not hashed, as in `positionKey`. */
 let moveNo = 1;
 /** Sacrifice reserve (`Position.lost`), kept only when `trackLost`. */
-const lost = new Int32Array(32);
+let lost = new Int32Array(32);
 let trackLost = false;
 /** Per side, for this search: is the uses count hashed (a counted power), is the reserve hashed (Sacrifice). */
-const usedHashed = [false, false], lostHashed = [false, false];
+let usedHashed = [false, false], lostHashed = [false, false];
 /** Guards waiting beside the board per side (`Position.waiting`, `Rules.guardReserve`). */
-const waitN = new Int32Array(2);
+let waitN = new Int32Array(2);
 /** Undo log of reserve changes: index and delta. */
-const lostLogIdx = new Int32Array(MAX_PLY * 64), lostLogDelta = new Int8Array(MAX_PLY * 64);
+let lostLogIdx = new Int32Array(MAX_PLY * 64), lostLogDelta = new Int8Array(MAX_PLY * 64);
 let lostTop = 0;
 /** One frame per `apply`: what `undo` restores. */
 const FRAMES = MAX_PLY + QMAX + 8;
-const fBase = new Int32Array(FRAMES), fUsed0 = new Int32Array(FRAMES), fUsed1 = new Int32Array(FRAMES);
-const fMark = new Int32Array(FRAMES), fHaste = new Int32Array(FRAMES), fLostTop = new Int32Array(FRAMES), fFlip = new Uint8Array(FRAMES);
-const fMark1 = new Int32Array(FRAMES), fMarkLeft = new Uint8Array(FRAMES), fMarkLeft1 = new Uint8Array(FRAMES), fFree = new Uint8Array(FRAMES), fWard = new Uint8Array(FRAMES);
-const fWait0 = new Uint8Array(FRAMES), fWait1 = new Uint8Array(FRAMES);
-const fMoveNo = new Int32Array(FRAMES), fRage = new Uint8Array(FRAMES), fDrawn0 = new Uint8Array(FRAMES), fDrawn1 = new Uint8Array(FRAMES), fLast0 = new Int8Array(FRAMES), fLast1 = new Int8Array(FRAMES);
-const fCastle = new Uint8Array(FRAMES), fEp = new Int8Array(FRAMES), fEpKey = new Int8Array(FRAMES);
+let fBase = new Int32Array(FRAMES), fUsed0 = new Int32Array(FRAMES), fUsed1 = new Int32Array(FRAMES);
+let fMark = new Int32Array(FRAMES), fHaste = new Int32Array(FRAMES), fLostTop = new Int32Array(FRAMES), fFlip = new Uint8Array(FRAMES);
+let fMark1 = new Int32Array(FRAMES), fMarkLeft = new Uint8Array(FRAMES), fMarkLeft1 = new Uint8Array(FRAMES), fFree = new Uint8Array(FRAMES), fWard = new Uint8Array(FRAMES);
+let fWait0 = new Uint8Array(FRAMES), fWait1 = new Uint8Array(FRAMES);
+let fMoveNo = new Int32Array(FRAMES), fRage = new Uint8Array(FRAMES), fDrawn0 = new Uint8Array(FRAMES), fDrawn1 = new Uint8Array(FRAMES), fLast0 = new Int8Array(FRAMES), fLast1 = new Int8Array(FRAMES);
+let fCastle = new Uint8Array(FRAMES), fEp = new Int8Array(FRAMES), fEpKey = new Int8Array(FRAMES);
 let fsp = 0;
 /** Classic chess (`Position.castle`, `Position.ep`): the castling rights and the en-passant square (-1 = none). */
 let castleR = 0, epSq = -1, classic = false;
@@ -148,7 +166,7 @@ let powerPlyMax = 2;
  * centipawn better. Sacrifice is priced by its reserve instead (`powerTerm`). Unlimited powers
  * (0 uses) hold nothing. `setPowerHold` overrides these for an experiment.
  */
-const HOLD_DEFAULT: Readonly<Partial<Record<CardName, number>>> = Object.freeze({
+export const HOLD_DEFAULT = Object.freeze({
   Freeze: 40, IceWall: 30, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 20,
   // The card-only cards: starting guesses, not yet measured.
   Mimic: 60, Vault: 30, Curse: 40, SkyLift: 60,
@@ -172,22 +190,72 @@ const HOLD_DEFAULT: Readonly<Partial<Record<CardName, number>>> = Object.freeze(
   MorphP: 110, MorphS: 60,
   // Each card needs a hold, except the four always-on powers (never dealt) and the cards that `powerTerm` prices.
 } satisfies Record<Exclude<CardName, 'HolyLight' | 'Mercy' | 'DeathTouch' | 'Darkness' | 'Sacrifice' | 'Salvation' | 'Mirror' | 'MirrorB'>, number>);
-const hold: Partial<Record<CardName, number>> = { ...HOLD_DEFAULT };
-/** Share of the best returnable piece's gain (piece − pawn) an unspent Sacrifice is worth. */
-let sacrificeHoldShare = 0.5;
-export function setPowerHold(over?: Partial<Record<CardName, number>> & { sacrificeShare?: number }): void {
-  for (const k of Object.keys(hold) as CardName[]) delete hold[k];
-  Object.assign(hold, HOLD_DEFAULT, over);
-  delete (hold as Record<string, unknown>).sacrificeShare;
-  sacrificeHoldShare = over?.sacrificeShare ?? 0.5;
+export type PowerHold = Partial<Record<CardName, number>> & { sacrificeShare?: number; salvationShare?: number };
+
+function sideHold({ sacrificeShare = 0.5, salvationShare = 0.5, ...over }: PowerHold = {}) {
+  return { values: { ...HOLD_DEFAULT, ...over }, sacrificeShare, salvationShare };
 }
+let hold = [sideHold(), sideHold()];
+
+export function setPowerHold(over?: PowerHold, sides?: readonly [PowerHold | undefined, PowerHold | undefined]): void {
+  hold = [sideHold({ ...over, ...sides?.[WHITE] }), sideHold({ ...over, ...sides?.[BLACK] })];
+}
+export function withPowerHold<T>(values: PowerHold, run: () => T): T {
+  const previous = hold;
+  try { setPowerHold(values); return run(); }
+  finally { hold = previous; }
+}
+
 /** Per side for this search: uses allowed (-1 not spendable, 0 unlimited) and the power's name. */
-const usesMax = [-1, -1];
-const powerAt: (PowerName | '')[] = ['', ''];
+let usesMax = [-1, -1];
+let powerAt: (PowerName | '')[] = ['', ''];
 /** Per side: its card hand (`Rules.hands`); empty outside card mode. */
-const handAt: (readonly CardName[])[] = [[], []];
+let handAt: (readonly CardName[])[] = [[], []];
 /** Per side: the power's row in the net (`NET_POWERS`), or -1. */
-const powerRow = [-1, -1];
+let powerRow = [-1, -1];
+
+function saveScratch() {
+  return {
+    board, nnFrames, nnAcc, nnOn, hLo, hHi, hashOut, undoSq, undoPc, sp,
+    bufs, orderBufs, heaps, heapAt, heapLen, path,
+    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, recentCaptures,
+    sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
+    lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
+    fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
+    fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
+    usesMax, powerAt, handAt, powerRow,
+  };
+}
+
+function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
+  ({
+    board, nnFrames, nnAcc, nnOn, hLo, hHi, hashOut, undoSq, undoPc, sp,
+    bufs, orderBufs, heaps, heapAt, heapLen, path,
+    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, recentCaptures,
+    sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
+    lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
+    fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
+    fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
+    usesMax, powerAt, handAt, powerRow,
+  } = saved);
+}
+
+const emptyScratch = saveScratch();
+const scratchPool: ReturnType<typeof saveScratch>[] = [];
+let scratchDepth = 0;
+
+function withScratch<T>(fn: () => T): T {
+  const caller = saveScratch();
+  const depth = scratchDepth++;
+  restoreScratch(scratchPool[depth] ??= structuredClone(emptyScratch));
+  try {
+    return fn();
+  } finally {
+    scratchPool[depth] = saveScratch();
+    restoreScratch(caller);
+    scratchDepth--;
+  }
+}
 
 function setUsed(c: Color, v: number): void {
   if (usedHashed[c]) {
@@ -290,7 +358,7 @@ function powerTerm(c: Color): number {
       else if (card === 'Mirror') t += lastName[c ^ 1] ? cardHold(c, lastName[c ^ 1]!) : 0;
       else if (card === 'Sacrifice') { sacrifice = true; best = Math.max(best, sacrificeTerm(c)); }
       else if (card === 'Salvation') { salvation = true; best = Math.max(best, salvationTerm(c)); }
-      else { const v = hold[card] ?? 0; t += v; best = Math.max(best, v); }
+      else { const v = hold[c].values[card] ?? 0; t += v; best = Math.max(best, v); }
     }
     return t + doubles * best + (sacrifice ? sacrificeTerm(c) : 0) + (salvation ? salvationTerm(c) : 0);
   }
@@ -300,10 +368,10 @@ function powerTerm(c: Color): number {
   if (left <= 0) return 0;
   const p = powerAt[c];
   if (p === 'Sacrifice') return sacrificeTerm(c);
-  return (p ? hold[p] ?? 0 : 0) * left;
+  return (p ? hold[c].values[p] ?? 0 : 0) * left;
 }
 /** What one card holds for side `c` (`hold`; a Sacrifice or Salvation by its reserve). */
-const cardHold = (c: Color, card: CardName): number => (card === 'Sacrifice' ? sacrificeTerm(c) : card === 'Salvation' ? salvationTerm(c) : hold[card] ?? 0);
+const cardHold = (c: Color, card: CardName): number => (card === 'Sacrifice' ? sacrificeTerm(c) : card === 'Salvation' ? salvationTerm(c) : hold[c].values[card] ?? 0);
 /** The value of the best piece side `c` may bring back from the reserve (0 when none). */
 function bestReturnable(c: Color): number {
   let best = 0;
@@ -313,14 +381,10 @@ function bestReturnable(c: Color): number {
 /** An unspent Sacrifice: a share of what the best returnable piece gains over the pawn it replaces. */
 function sacrificeTerm(c: Color): number {
   const best = bestReturnable(c);
-  return best > VALUES[P] ? Math.round(sacrificeHoldShare * (best - VALUES[P])) : 0;
+  return best > VALUES[P] ? Math.round(hold[c].sacrificeShare * (best - VALUES[P])) : 0;
 }
-/**
- * An unplayed Salvation card: the same share of the best returnable piece, whole (no pawn is
- * spent), so the search plays the card when that piece on the board is worth more than the share.
- * ponytail: Sacrifice's share, not measured for Salvation; `setPowerHold({ sacrificeShare })` moves both.
- */
-const salvationTerm = (c: Color): number => Math.round(sacrificeHoldShare * bestReturnable(c));
+/** An unplayed Salvation card: a share of the whole piece it can return. */
+const salvationTerm = (c: Color): number => Math.round(hold[c].salvationShare * bestReturnable(c));
 
 /**
  * The power side `c` shows the net: its row while the power can still act (always-on, unlimited, or
@@ -361,6 +425,11 @@ function write(s: number, v: number): void {
  * undo mark. `c` is the side moving: a Freeze names an *enemy* square, so the board cannot say.
  */
 function apply(m: Move, c: Color): number {
+  if (nnOn) {
+    const next = nnFrames[fsp + 1];
+    next.set(nnAcc);
+    nnAcc = next;
+  }
   const base = sp;
   fBase[fsp] = base; fUsed0[fsp] = usedPair[0]; fUsed1[fsp] = usedPair[1];
   fMark[fsp] = markSq[0]; fMark1[fsp] = markSq[1]; fHaste[fsp] = hasteSq; fLostTop[fsp] = lostTop;
@@ -433,6 +502,7 @@ function apply(m: Move, c: Color): number {
 
 function undo(base: number): void {
   fsp--;
+  if (nnOn) nnAcc = nnFrames[fsp];
   if (fFlip[fsp]) { hLo ^= Z_TURN_LO; hHi ^= Z_TURN_HI; }
   moveNo = fMoveNo[fsp];
   setCastle(fCastle[fsp]);
@@ -456,7 +526,6 @@ function undo(base: number): void {
     const s = undoSq[sp], old = undoPc[sp], cur = board[s];
     if (cur) { const i = zIndex(cur, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
     if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
-    if (nnOn) { if (cur) nnueToggle(nnAcc, cur, s, -1); if (old) nnueToggle(nnAcc, old, s, 1); }
     board[s] = old;
   }
 }
@@ -509,18 +578,6 @@ function undoQuiet(base: number): void {
   }
 }
 
-/**
- * `LINE[k * 64 + s]` is 1 when `s` lies on one of the eight lines through `k`, at any distance. A
- * move can expose its own king only along such a line, so `genLegal` tests the others for nothing.
- */
-const LINE = ((): Uint8Array => {
-  const t = new Uint8Array(64 * 64);
-  const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  for (let k = 0; k < 64; k++) for (const [df, dr] of D8) {
-    for (let f = (k & 7) + df, r = (k >> 3) + dr; f >= 0 && f < 8 && r >= 0 && r < 8; f += df, r += dr) t[k * 64 + r * 8 + f] = 1;
-  }
-  return t;
-})();
 /** Off for the cross-check test only: then every move is made and the king looked at. */
 let fastLegality = true;
 export function setFastLegality(on: boolean): void { fastLegality = on; }
@@ -535,36 +592,40 @@ const attacked = (c: Color): boolean => {
  * power moves come from the engine's own `genPowerMoves`, offered while `ply <= powerPlyMax`; a
  * pending Haste allows only the hasted piece and `pass`; a mark filters what it forbids.
  */
-function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnown?: boolean): Move[] {
-  genCandidates(out, c, mode, ply);
+type BeastPaths = NonNullable<Parameters<typeof genPiece>[4]>;
+
+function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnown?: boolean, beastPaths: BeastPaths = 'successors'): Move[] {
+  genCandidates(out, c, mode, ply, beastPaths);
   const noCheck = doubleFirstMove();
   const k = squareOf(board, piece(K, c));
   const inChk = k < 0 || (inCheckKnown ?? attacked(c));
   const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+  const rayOnly = !inChk && !noCheck && fastLegality && !RULES.design && onlyRayAttacksCanOpen(c);
+  const rayMask = rayOnly && out.length >= 64 ? possibleKingAttackRays(board, k, (c ^ 1) as Color) : 255;
   let n = 0;
   for (let i = 0; i < out.length; i++) {
     const m = out[i];
-    if (legalCandidate(m, c, k, inChk, lob, noCheck)) out[n++] = m;
+    if (legalCandidate(m, c, k, inChk, lob, noCheck, rayOnly, rayMask)) out[n++] = m;
   }
   out.length = n;
   return out;
 }
 
 /** The pseudo-legal moves of `genLegal`, its mark filters applied, before the legality test. */
-function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number): void {
+function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastPaths: BeastPaths, skipBeast = false): void {
   out.length = 0;
-  if (hasteSq >= 0) genHasteFollowUp(board, hasteSq, mode, out, rageKind);
+  if (hasteSq >= 0) genHasteFollowUp(board, hasteSq, mode, out, rageKind, beastPaths);
   else {
     for (let s = 0; s < 64; s++) {
       const p = board[s];
-      if (p && colorOf(p) === c) genPiece(board, s, mode, out);
+      if (p && colorOf(p) === c && !(skipBeast && typeOf(p) === S)) genPiece(board, s, mode, out, beastPaths);
     }
     if (classic) genClassic(board, c, castleR, epSq, mode, out);
     if (mode === 'all' && waitN[c] > 0) genGuardDrops(board, c, out);
     if (free) { filterFree(c, true, out); if (mode === 'all') out.push(freePass(board, c)); }
     else if (mode === 'all' && ply <= powerPlyMax && usesMax[c] >= 0) {
       ctx.drawn = drawnN[c]; ctx.last = lastName[c ^ 1]; ctx.rescue = markSq[c]; ctx.move = moveNo;
-      genPowerMoves(board, c, usedPair[c], trackLost ? lost : undefined, out, 0, out.length, ctx);
+      genPowerMoves(board, c, usedPair[c], trackLost ? lost : undefined, out, 0, out.length, ctx, beastPaths);
     }
   }
   // Only the opponent's mark binds the side to move; its own Freeze only keeps a Curse off its piece.
@@ -595,23 +656,39 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number): void 
   if (workClock) work += out.length;
 }
 
+function onlyRayAttacksCanOpen(c: Color): boolean {
+  const other = (c ^ 1) as Color;
+  return RULES.archerShots !== 'plusDiagFwd2Clear' && !overShots() &&
+    !(RULES.deathTouchReach && powerAt[other] === 'DeathTouch') &&
+    !(RULES.darknessKingStepTakes && RULES.darknessKingStep2 && powerAt[other] === 'Darkness');
+}
+
 /**
  * Is the candidate `m` legal for `c`? `k` is c's king square (-1 for none), `inChk` whether `c` is in
  * check (or has no king), `lob` whether an enemy catapult or `overShots` archer stands on the board.
  */
-function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boolean, noCheck: boolean): boolean {
+function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boolean, noCheck: boolean,
+  rayOnly = onlyRayAttacksCanOpen(c), rayMask = 255): boolean {
   const lines = k * 64;
-  let test: boolean;
-  if (noCheck || !fastLegality || inChk || RULES.design) test = true;
-  else if (isStill(m)) test = false; // no square changes
-  else if (m.drop) test = lob && (LINE[lines + m.to] === 1 || (m.drop2 !== undefined && LINE[lines + m.drop2] === 1));
-  else {
-    test = m.power === 'curse' || m.pushes !== undefined || m.from === k || m.swap === true || m.shove !== undefined || LINE[lines + m.from] === 1 || (lob && LINE[lines + m.to] === 1);
-    for (let j = 0; !test && j < m.captures.length; j++) if (LINE[lines + m.captures[j]] === 1) test = true;
+  let test = true, rays = 0;
+  if (!noCheck && fastLegality && !inChk && !RULES.design) {
+    if (isStill(m)) return true;
+    if (m.drop) {
+      if (!lob) return true;
+      test = !!(KING_RAY[lines + m.to] || (m.drop2 !== undefined && KING_RAY[lines + m.drop2]));
+    } else if (m.power !== 'curse' && m.pushes === undefined && m.from !== k && m.to !== k && !m.castle && !m.swap && !m.shove && typeOf(board[m.from]) !== K) {
+      if (!rayMask) return true;
+      rays = KING_RAY[lines + m.from] | (lob ? KING_RAY[lines + m.to] : 0);
+      for (let j = 0; j < m.captures.length && (rays & rayMask) !== rayMask; j++) rays |= KING_RAY[lines + m.captures[j]];
+      rays &= rayMask;
+      if (!rays) return true;
+      if (!rayOnly) rays = 0;
+    }
   }
   if (!test) return true;
   const base = applyQuiet(m, c);
-  const ok = !attacked(c) && (!noCheck || !attacked((c ^ 1) as Color));
+  const ok = rays ? !attackedOnRays(board, k, (c ^ 1) as Color, rays, K) :
+    !attacked(c) && (!noCheck || !attacked((c ^ 1) as Color));
   undoQuiet(base);
   return ok;
 }
@@ -628,8 +705,18 @@ function genNode(out: Move[], c: Color, ply: number, inCheckKnown?: boolean): Mo
 
 /** Test probe: the search's own legal list for `pos` at the root (power moves included). */
 export function searchLegal(pos: Position): Move[] {
-  initPosition(pos);
-  return [...genLegal([], pos.turn, 'all', 0)];
+  return withScratch(() => {
+    initPosition(pos);
+    return genLegal([], pos.turn, 'all', 0, undefined, 'paths');
+  });
+}
+
+/** Legal representatives used at an unrestricted search root. */
+export function searchSuccessors(pos: Position): Move[] {
+  return withScratch(() => {
+    initPosition(pos);
+    return genLegal([], pos.turn, 'all', 0);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -654,21 +741,22 @@ function gain(m: Move): number {
 const encode = (m: Move): number =>
   (m.from | (m.to << 6) | ((m.promo ?? m.drop ?? 0) << 12) | (Math.min(m.captures.length, 15) << 16) | ((m.drop2 ?? 0) << 20)) + 1;
 
-function score(moves: Move[], ply: number, ttEnc: number): Int32Array {
+function score(moves: Move[], ply: number, ttEnc: number, refutation = 0): Int32Array {
   if (orderBufs[ply].length < moves.length) orderBufs[ply] = new Int32Array(moves.length * 2);
   const s = orderBufs[ply];
   heapLen[ply] = 0;
-  const k0 = killers[ply * 2], k1 = killers[ply * 2 + 1];
+  const k0 = tables.killers[ply * 2], k1 = tables.killers[ply * 2 + 1];
   for (let i = 0; i < moves.length; i++) {
     const m = moves[i], enc = encode(m);
     // A Spawn is ordered as a quiet move (killers, history): its pawns about repay the card's hold, so
     // it wins no material, and the capture tier tried its up to 28 pairs first for more nodes
     // (2026-10-06: depth 4 on 12 positions, 172k nodes as quiet moves, 192k–199k as gains).
     if (enc === ttEnc) s[i] = 1 << 28;
+    else if (enc === refutation && m.captures.length) s[i] = 1 << 27;
     else if (m.captures.length || m.promo || m.power === 'salvation') s[i] = (1 << 24) + gain(m) * 16 - VALUES[m.drop ?? typeOf(board[m.from])];
     else if (enc === k0) s[i] = (1 << 23) + 1;
     else if (enc === k1) s[i] = 1 << 23;
-    else s[i] = Math.min(history[(m.from << 6) | m.to], (1 << 22) - 1);
+    else s[i] = Math.min(tables.history[(m.from << 6) | m.to], (1 << 22) - 1);
   }
   return s;
 }
@@ -726,10 +814,12 @@ function pick(moves: Move[], s: Int32Array, i: number, ply: number): void {
 }
 /** For the order test only: the order in which `pick` gives a list with these scores. */
 export function pickOrder(scores: ArrayLike<number>): number[] {
-  const moves = Array.from(scores, (_, from) => ({ from, to: 0, captures: [] }) as Move), s = Int32Array.from(scores);
-  heapLen[0] = 0;
-  for (let i = 0; i < moves.length; i++) pick(moves, s, i, 0);
-  return moves.map(m => m.from);
+  return withScratch(() => {
+    const moves = Array.from(scores, (_, from) => ({ from, to: 0, captures: [] }) as Move), s = Int32Array.from(scores);
+    heapLen[0] = 0;
+    for (let i = 0; i < moves.length; i++) pick(moves, s, i, 0);
+    return moves.map(m => m.from);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -751,17 +841,18 @@ const fromTT = (s: number, ply: number): number => (s >= MATE_BOUND ? s - ply : 
 
 function ttStore(key: number, idx: number, depth: number, s: number, bound: number, enc: number, ply: number): void {
   const meta = (depth << 2) | bound;
-  if (ttKey[idx] === key && (ttMeta[idx] >> 2) > depth && bound !== EXACT) return;
-  ttKey[idx] = key;
-  ttScore[idx] = toTT(s, ply);
-  ttMeta[idx] = meta;
-  ttMove[idx] = enc || ttMove[idx];
+  if (tables.key[idx] === key && (tables.meta[idx] >> 2) > depth && bound !== EXACT) return;
+  tables.key[idx] = key;
+  tables.score[idx] = toTT(s, ply);
+  tables.meta[idx] = meta;
+  tables.move[idx] = enc || tables.move[idx];
 }
 
 // ---------------------------------------------------------------------------------------------
 // Search.
 
 const timeUp = (): boolean => {
+  if (stop || nodes >= nodeBudget) return stop = true;
   // A node with king powers can cost 125 µs under load, so 1024 nodes overran the deadline by 130 ms; 128 nodes cost 16 ms.
   if ((++nodes & 127) === 0 && performance.now() > hardDeadline) stop = true;
   // A beast's chains can list 54,590 moves in one node (50 ms), so 128 nodes overran an 800 ms budget by 0.8 s (decision 44).
@@ -780,17 +871,59 @@ function terminalScore(c: Color, ply: number, hm: number): number | null {
   return materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName) ? 0 : null;
 }
 
-function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: number): number {
+interface RankedCapture { move: Move; gain: number; order: number }
+const NO_RANKED_CAPTURES: RankedCapture[] = [];
+function rankCaptures(moves: readonly Move[]): RankedCapture[] {
+  if (!moves.length) return NO_RANKED_CAPTURES;
+  return moves.map(move => {
+    const value = gain(move);
+    return { move, gain: value, order: value * 16 - VALUES[move.drop ?? typeOf(board[move.from])] };
+  }).sort((a, b) => b.order - a.order);
+}
+function rankedBeast(from: number): RankedCapture[] {
+  const { moves, victims } = beastCaptureGraph(board, from);
+  if (!moves.length) return NO_RANKED_CAPTURES;
+  if (!rankedChains) return rankCaptures(moves);
+  // Values stay fixed in this search. Only the types on reachable squares affect gain.
+  let types = '';
+  for (const sq of victims) types += String.fromCharCode(typeOf(board[sq]));
+  let byTypes = rankedChains.get(moves);
+  if (!byTypes) { byTypes = new Map(); rankedChains.set(moves, byTypes); }
+  let ranked = byTypes.get(types);
+  if (!ranked) {
+    ranked = rankCaptures(moves);
+    if (byTypes.size < 4) byTypes.set(types, ranked);
+  }
+  return ranked;
+}
+
+/** One legal piece move suffices to rule out stalemate before evaluating the position. */
+function provesLegalMove(moves: Move[], c: Color, k: number, lob: boolean, noCheck: boolean): boolean {
+  for (let from = 0; from < 64; from++) {
+    const p = board[from];
+    if (!p || colorOf(p) !== c) continue;
+    moves.length = 0;
+    genPiece(board, from, 'all', moves, 'single');
+    for (let i = 0; i < moves.length; i++) {
+      if (legalCandidate(moves[i], c, k, k < 0, lob, noCheck)) return true;
+    }
+  }
+  return false;
+}
+
+function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: number, checked?: boolean): number {
+  if (timeUp()) return 0;
   const c = sideAt[ply] as Color;
-  const terminal = terminalScore(c, ply, hm);
+  const terminal = checked === undefined ? terminalScore(c, ply, hm) : null;
   if (terminal != null) return terminal;
-  if (timeUp() || ply >= MAX_PLY + QMAX) return evaluateNode(c);
-  const key = combine(hLo, hHi);
-  path[ply] = key;
-  const inChk = attacked(c);
+  if (ply >= MAX_PLY + QMAX) return evaluateNode(c);
+  path[ply] = combine(hLo, hHi);
+  const inChk = checked ?? attacked(c);
   // Stalemate is terminal even at the capture-search horizon, before stand-pat. A power starts here only when no piece can move.
   let moves: Move[];
   let best: number;
+  let streams: RankedCapture[][] | undefined;
+  let lazy = false, king = -1, lobber = false, skipCheck = false;
   if (inChk) {
     moves = genNode(bufs[ply], c, MAX_PLY, inChk);
     if (!moves.length) return -MATE + ply;
@@ -799,14 +932,19 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     // Out of check only the captures are searched, so test the others' legality only until one
     // legal move proves this is no stalemate: the same answer as `genLegal`, for far fewer probes.
     moves = bufs[ply];
-    genCandidates(moves, c, 'all', MAX_PLY);
+    const short = RULES.beastChains && squareOf(board, piece(S, c)) >= 0;
     const noCheck = doubleFirstMove();
     const k = squareOf(board, piece(K, c));
     const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
     const none = k < 0; // no king: genLegal tests every move, as in check
-    let any = false;
-    for (let i = 0; !any && i < moves.length; i++) any = legalCandidate(moves[i], c, k, none, lob, noCheck);
-    // No piece can move: as in `genNode`, the power gate opens, and the list is the full legal list.
+    const probe = broadRoot && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
+    const proved = probe && provesLegalMove(moves, c, k, lob, noCheck);
+    let any = proved;
+    if (!proved) {
+      genCandidates(moves, c, 'all', MAX_PLY, short ? 'single' : 'successors');
+      for (let i = 0; !any && i < moves.length; i++) any = legalCandidate(moves[i], c, k, none, lob, noCheck);
+    }
+    // A single atomic move proves this is no stalemate. Otherwise check the full list.
     if (!any) {
       moves = genNode(moves, c, MAX_PLY, false);
       if (!moves.length) return 0;
@@ -814,21 +952,54 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     best = evaluateNode(c);
     if (best >= beta || qdepth === 0) return best;
     if (best > alpha) alpha = best;
+    if (short && any) {
+      const merge = broadRoot && powerPlyMax < MAX_PLY && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
+      genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors', merge);
+      if (merge) {
+        streams = [];
+        for (let from = 0; from < 64; from++) if (board[from] === piece(S, c)) {
+          const ranked = rankedBeast(from);
+          if (ranked.length) streams.push(ranked);
+        }
+      }
+    }
+    if (!short && proved) genCandidates(moves, c, 'all', MAX_PLY, 'successors');
+    lazy = broadRoot && any;
+    king = k;
+    lobber = lob;
+    skipCheck = noCheck;
     let n = 0;
     for (let i = 0; i < moves.length; i++) {
       const m = moves[i];
-      if (m.captures.length && (!any || legalCandidate(m, c, k, none, lob, noCheck))) moves[n++] = m;
+      if (m.captures.length && (broadRoot || !any || legalCandidate(m, c, k, none, lob, noCheck))) moves[n++] = m;
     }
     moves.length = n;
   }
-  const s = score(moves, ply, 0);
+  if (streams) streams.push(rankCaptures(moves));
+  const heads = streams?.map(() => 0);
+  const s = streams ? undefined : score(moves, ply, 0);
   const stand = best;
-  for (let i = 0; i < moves.length; i++) {
-    pick(moves, s, i, ply);
-    const m = moves[i];
+  for (let i = 0; streams || i < moves.length; i++) {
+    let m: Move, captured: number;
+    if (streams && heads) {
+      let pickStream = -1, ranked: RankedCapture | undefined;
+      for (let j = 0; j < streams.length; j++) {
+        const next = streams[j][heads[j]];
+        if (next && (!ranked || next.order > ranked.order)) { pickStream = j; ranked = next; }
+      }
+      if (!ranked) break;
+      heads[pickStream]++;
+      m = ranked.move;
+      captured = ranked.gain;
+    } else {
+      pick(moves, s!, i, ply);
+      m = moves[i];
+      captured = inChk ? 0 : gain(m);
+    }
     // Delta pruning: even winning this material would not reach alpha. Rifle shots are safe to
     // prune here too — the gain is the whole story, there is no recapture to discover.
-    if (!inChk && stand + gain(m) + DELTA < alpha) continue;
+    if (!inChk && stand + captured + DELTA < alpha) continue;
+    if (lazy && !legalCandidate(m, c, king, king < 0, lobber, skipCheck)) continue;
     const nhm = nextHalfmove(board, m, hm);
     const holdTurn = holdsSearchTurn(m);
     const base = apply(m, c);
@@ -843,11 +1014,29 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
   return best;
 }
 
+/** Try a previous capture only after the current board confirms the move and its king safety. */
+function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefined {
+  const prior = recentCaptures[ply * 2 + c];
+  if (!prior || prior.power || !board[prior.from] || colorOf(board[prior.from]) !== c ||
+      free || hasteSq >= 0 || markSq[0] >= 0 || markSq[1] >= 0) return;
+  const candidates = bufs[ply];
+  candidates.length = 0;
+  genPiece(board, prior.from, 'captures', candidates, 'successors');
+  const move = candidates.includes(prior) ? prior : candidates.find(m => m.to === prior.to &&
+    m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
+  if (!move || holdsSearchTurn(move)) return;
+  const opponent = (c ^ 1) as Color, king = squareOf(board, piece(K, c));
+  const lobber = squareOf(board, piece(13 /* C */, opponent)) >= 0 ||
+    (overShots() && squareOf(board, piece(A, opponent)) >= 0);
+  return legalCandidate(move, c, king, inCheck, lobber, doubleFirstMove()) ? move : undefined;
+}
+
 function negamax(depth: number, alpha: number, beta: number, ply: number, hm: number): number {
+  if (timeUp()) return 0;
   const c = sideAt[ply] as Color;
   const terminal = terminalScore(c, ply, hm);
   if (terminal != null) return terminal;
-  if (timeUp() || ply >= MAX_PLY) return evaluateNode(c);
+  if (ply >= MAX_PLY) return evaluateNode(c);
 
   const key = combine(hLo, hHi);
   path[ply] = key;
@@ -859,22 +1048,37 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
 
   const idx = hLo & TT_MASK;
   let ttEnc = 0;
-  if (ttKey[idx] === key) {
-    ttEnc = ttMove[idx];
-    const meta = ttMeta[idx];
+  if (tables.key[idx] === key) {
+    ttEnc = tables.move[idx];
+    const meta = tables.meta[idx];
     if ((meta >> 2) >= depth) {
-      const s = fromTT(ttScore[idx], ply), bound = meta & 3;
+      const s = fromTT(tables.score[idx], ply), bound = meta & 3;
       if (bound === EXACT || (bound === LOWER && s >= beta) || (bound === UPPER && s <= alpha)) return s;
     }
   }
 
   const inChk = attacked(c);
   if (inChk && ply < rootDepth * 2) depth++; // check extension, capped at twice the nominal depth
-  if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm);
+  if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm, inChk);
 
+  const probe = broadRoot && beta === alpha + 1;
+  const reply = probe && previousCapture(c, ply, inChk);
+  if (reply) {
+    const nextClock = nextHalfmove(board, reply, hm);
+    const base = apply(reply, c);
+    sideAt[ply + 1] = c ^ 1;
+    const value = -negamax(depth - 1, -beta, -alpha, ply + 1, nextClock);
+    undo(base);
+    if (stop) return alpha;
+    if (value >= beta) {
+      ttStore(key, idx, depth, value, LOWER, encode(reply), ply);
+      return value;
+    }
+  }
   const moves = genNode(bufs[ply], c, ply, inChk);
   if (moves.length === 0) return inChk ? -MATE + ply : 0;
-  const s = score(moves, ply, ttEnc);
+  const prior = probe && recentCaptures[ply * 2 + c];
+  const s = score(moves, ply, ttEnc, prior ? encode(prior) : 0);
 
   let best = -INF, bestEnc = 0, bound = UPPER;
   for (let i = 0; i < moves.length; i++) {
@@ -892,7 +1096,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
     } else {
       sideAt[ply + 1] = c ^ 1;
       v = -negamax(depth - 1, i === 0 ? -beta : -alpha - 1, -alpha, ply + 1, nhm);
-      if (i > 0 && v > alpha && v < beta) v = -negamax(depth - 1, -beta, -alpha, ply + 1, nhm);
+      if (!stop && i > 0 && v > alpha && v < beta) v = -negamax(depth - 1, -beta, -alpha, ply + 1, nhm);
     }
     undo(base);
     if (stop) return best === -INF ? alpha : best;
@@ -900,10 +1104,11 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
     if (v > alpha) { alpha = v; bound = EXACT; }
     if (alpha >= beta) {
       bound = LOWER;
+      if (broadRoot && m.captures.length) recentCaptures[ply * 2 + c] = m;
       if (quiet) {
         const enc = encode(m);
-        if (killers[ply * 2] !== enc) { killers[ply * 2 + 1] = killers[ply * 2]; killers[ply * 2] = enc; }
-        history[(m.from << 6) | m.to] += depth * depth;
+        if (tables.killers[ply * 2] !== enc) { tables.killers[ply * 2 + 1] = tables.killers[ply * 2]; tables.killers[ply * 2] = enc; }
+        tables.history[(m.from << 6) | m.to] += depth * depth;
       }
       break;
     }
@@ -924,6 +1129,8 @@ export interface SearchOptions {
   /** Wall-clock budget. Omit it together with `maxDepth` for a fixed-depth, clock-free search. */
   timeMs?: number;
   maxDepth?: number;
+  /** Maximum charged visits across all depths, including quiescence and root grading. */
+  nodeBudget?: number;
   /** Zobrist keys of earlier game positions (see `positionKey`) so the search can see repetitions. */
   history?: number[] | bigint[];
   /**
@@ -956,6 +1163,25 @@ export interface SearchResult {
   move: Move | null; score: number; depth: number; nodes: number;
   /** Second-best root score, mover's point of view. Only with `multiPv: 2` and 2+ root moves. */
   second?: number;
+  /** The search stopped before it finished its last requested iteration. */
+  incomplete?: boolean;
+  alternatives?: SearchAlternative[];
+}
+
+interface SearchAlternative {
+  move: Move;
+  score: number | null;
+  depth: number;
+  history: readonly number[];
+  position: number;
+  halfmove: number;
+  ply: number;
+  budget: { maxDepth: number; nodeBudget?: number; timeMs?: number; powerPlies: number };
+  requestedEvaluator: Evaluator;
+  /** Effective evaluator of the root position. The leaf counts show when a child uses a different path. */
+  evaluator: Evaluator;
+  leafCalls?: number;
+  fallbackLeaves?: number;
 }
 
 /**
@@ -965,15 +1191,22 @@ export interface SearchResult {
  * same board, same answer.
  */
 export function quiesceScore(pos: Position): number {
-  initPosition(pos);
-  gameHistory.clear();
-  hardDeadline = Infinity;
-  return quiesce(-INF, INF, 0, QMAX, pos.halfmove);
+  return withSearchContext(() => {
+    initPosition(pos);
+    gameHistory.clear();
+    hardDeadline = Infinity;
+    nodeBudget = Infinity;
+    powerPlyMax = 2;
+    work = 0;
+    workClock = false;
+    return quiesce(-INF, INF, 0, QMAX, pos.halfmove);
+  });
 }
 
 function initPosition(pos: Position): void {
   board.set(pos.board);
   nnOn = evaluatorName() !== 'linear';
+  nnAcc = nnFrames[0];
   if (nnOn) nnueRefresh(board, nnAcc);
   sideAt[0] = pos.turn;
   positionKey(pos, hashOut); // fills the search scratch buffer, including the power state
@@ -1021,12 +1254,13 @@ function initPosition(pos: Position): void {
 /**
  * For the net's training data (tools/powers-net.ts): the live power rows `[white, black]` the search
  * shows the net in `pos`, and the unspent-power term it adds to the board evaluation there, from the
- * side to move's point of view. Under the current rules (`RULES.kings`). Not for use inside a search:
- * it resets the search's scratch position.
+ * side to move's point of view, under the current rules.
  */
 export function leafPowers(pos: Position): { rows: [number, number]; term: number } {
-  initPosition(pos);
-  return { rows: [livePower(WHITE), livePower(1)], term: powerTerm(pos.turn) - powerTerm((pos.turn ^ 1) as Color) };
+  return withScratch(() => {
+    initPosition(pos);
+    return { rows: [livePower(WHITE), livePower(BLACK)], term: powerTerm(pos.turn) - powerTerm((pos.turn ^ 1) as Color) };
+  });
 }
 
 /**
@@ -1035,18 +1269,22 @@ export function leafPowers(pos: Position): { rows: [number, number]; term: numbe
  */
 /** Test probe: the search's own legal list after it applies `m` to `pos` (the state `apply` keeps, the move number included). */
 export function probeLegalAfter(pos: Position, m: Move): Move[] {
-  initPosition(pos);
-  const holdTurn = holdsSearchTurn(m);
-  apply(m, pos.turn);
-  return [...genLegal([], (holdTurn ? pos.turn : pos.turn ^ 1) as Color, 'all', 0)];
+  return withScratch(() => {
+    initPosition(pos);
+    const holdTurn = holdsSearchTurn(m);
+    apply(m, pos.turn);
+    return genLegal([], (holdTurn ? pos.turn : pos.turn ^ 1) as Color, 'all', 0, undefined, 'paths');
+  });
 }
 
 export function probeApply(pos: Position, m: Move): { after: number; back: number } {
-  initPosition(pos);
-  const base = apply(m, pos.turn);
-  const after = combine(hLo, hHi);
-  undo(base);
-  return { after, back: combine(hLo, hHi) };
+  return withScratch(() => {
+    initPosition(pos);
+    const base = apply(m, pos.turn);
+    const after = combine(hLo, hHi);
+    undo(base);
+    return { after, back: combine(hLo, hHi) };
+  });
 }
 
 /**
@@ -1058,38 +1296,84 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
  * no `timeMs` is fully deterministic: no clock, no randomness, same answer every time.
  */
 export function resetSearchState(): void {
-  ttKey.fill(0);
-  ttScore.fill(0);
-  ttMove.fill(0);
-  ttMeta.fill(0);
-  killers.fill(0);
-  history.fill(0);
-  path.fill(0);
+  prepareTables(tables);
 }
 
-let searchOwner: object | undefined;
+interface TableContext { signature: string; net: string | null }
+let ambientContext: TableContext | undefined;
+let owned: (TableContext & { owner: object; tables: typeof tables }) | undefined;
 
-/** The page fallback shares one module graph: retain its tables only for the same game lifetime. */
-export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Omit<SearchOptions, 'rng'> = {}): SearchResult {
-  if ('rng' in opts) throw new Error('Game search does not accept an entropy callback');
-  const prior = { ...RULES };
+function tableContext(pos: Position, opts: SearchOptions): TableContext {
+  return {
+    signature: JSON.stringify([RULES, evalParams(), hold, opts.history?.map(Number) ?? [], opts.powerPlies ?? 2,
+      opts.maxDepth, positionKey(pos), pos.halfmove, pos.ply, moveNumber(pos)]),
+    net: loadedNetB64(),
+  };
+}
+
+const sameTableContext = (a: TableContext | undefined, b: TableContext): boolean =>
+  !!a && a.signature === b.signature && a.net === b.net;
+
+function withSearchContext<T>(run: () => T): T {
+  const priorRules = { ...RULES }, priorEval = captureEvalState();
+  const priorHold = hold, priorTables = tables;
+  const priorHeap = heapMin, priorLegality = fastLegality;
   try {
-    Object.assign(RULES, rules);
-    setDesignValue(rules.design);
-    if (owner !== searchOwner) {
-      resetSearchState();
-      searchOwner = owner;
-    }
-    return search(pos, opts);
+    return withScratch(run);
   } finally {
-    setDesignValue(prior.design);
-    Object.assign(RULES, prior);
+    tables = priorTables;
+    hold = priorHold;
+    heapMin = priorHeap;
+    fastLegality = priorLegality;
+    Object.assign(RULES, priorRules);
+    setEvalParams(priorEval);
   }
 }
 
+/** The page fallback retains warm tables only for the same game and grading context. */
+export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Omit<SearchOptions, 'rng'> = {}): SearchResult {
+  if ('rng' in opts) throw new Error('Game search does not accept an entropy callback');
+  const top = scratchDepth === 0;
+  return withSearchContext(() => {
+    Object.assign(RULES, rules);
+    setDesignValue(rules.design);
+    const context = top ? tableContext(pos, opts) : undefined;
+    const seed = context && owned?.owner === owner && sameTableContext(owned, context) ? owned.tables : undefined;
+    tables = top ? spareTables : newSearchTables();
+    prepareTables(tables, seed);
+    const result = withBeastChainCache(() => searchCore(pos, opts));
+    if (context && !result.incomplete) {
+      spareTables = owned?.tables ?? newSearchTables();
+      owned = { owner, ...context, tables };
+    }
+    return result;
+  });
+}
+
 export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
+  const top = scratchDepth === 0;
+  const result = withSearchContext(() => {
+    const context = top ? tableContext(pos, opts) : undefined;
+    tables = top ? spareTables : newSearchTables();
+    if (context) prepareTables(tables, sameTableContext(ambientContext, context) ? ambientTables : undefined);
+    const result = withBeastChainCache(() => searchCore(pos, opts));
+    if (context && !result.incomplete) {
+      spareTables = ambientTables;
+      ambientTables = tables;
+      ambientContext = context;
+    }
+    return result;
+  });
+  if (top) tables = ambientTables;
+  return result;
+}
+
+function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   // A fixed-depth search must not depend on how fast the machine is: no budget, no clock.
-  const timeMs = opts.timeMs ?? (opts.maxDepth ? Infinity : 1000);
+  const limit = opts.nodeBudget;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError('Invalid search node budget');
+  nodeBudget = limit ?? Infinity;
+  const timeMs = opts.timeMs ?? (opts.maxDepth !== undefined || limit !== undefined ? Infinity : 1000);
   const start = performance.now();
   const maxDepth = Math.min(opts.maxDepth ?? MAX_PLY, MAX_PLY - QMAX);
   hardDeadline = start + timeMs;
@@ -1098,68 +1382,82 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
   initPosition(pos);
   powerPlyMax = opts.powerPlies ?? 2;
   rootDepth = 1;
-  gameHistory = new Set(opts.history?.map(Number));
-  killers.fill(0);
-  for (let i = 0; i < history.length; i++) history[i] >>= 3; // fade, do not forget
+  const historyKeys = opts.history?.map(Number) ?? [];
+  gameHistory = new Set(historyKeys);
+  rankedChains = new WeakMap();
+  tables.killers.fill(0);
+  recentCaptures = [];
+  for (let i = 0; i < tables.history.length; i++) tables.history[i] >>= 3; // fade, do not forget
   path[0] = combine(hLo, hHi);
 
   const terminal = terminalScore(pos.turn, 0, pos.halfmove);
-  if (terminal != null) return { move: null, score: terminal, depth: 0, nodes: 0 };
+  if (terminal != null) return { move: null, score: terminal, depth: 0, nodes: 0, incomplete: false };
 
   const temperature = opts.temperature ?? 0;
-  const multi = opts.multiPv === 2 || temperature > 0;
+  const multi = opts.multiPv === 2 || temperature > 0 || limit !== undefined;
   const rootMoves = opts.rootMoves ? [...opts.rootMoves] : genLegal(bufs[0], pos.turn, 'all', 0);
-  const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0 };
+  // A broad Beast root needs a strong first bound before the bulk of its chains.
+  const broad = !opts.rootMoves && rootMoves.length > 128 && rootMoves.some(m => m.captures.length > 1);
+  broadRoot = broad && !multi && timeMs === Infinity && !workClock;
+  if (broad) {
+    const ranked = rootMoves.map(move => ({ move, gain: gain(move) }));
+    ranked.sort((a, b) => b.gain - a.gain);
+    for (let i = 0; i < ranked.length; i++) rootMoves[i] = ranked[i].move;
+  }
+  const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0, incomplete: false };
   if (rootMoves.length === 0) { result.score = attacked(pos.turn) ? -MATE : 0; return result; }
 
   const cash = new Set(rootMoves.filter(cashesIn));
   let prevElapsed = 0;
-  let lastScores: { move: Move; score: number }[] = [];
+  type Grade = { move: Move; score: number; leafCalls?: number; fallbackLeaves?: number };
+  let lastScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
   for (let depth = 1; depth <= maxDepth; depth++) {
     rootDepth = depth;
     let bestScore = -INF, secondScore = -INF, bestIdx = -1, alpha = -INF;
-    const scores: { move: Move; score: number }[] = [];
+    const scores: Grade[] = [];
+    attemptedScores = scores;
+    attemptedDepth = depth;
     for (let i = 0; i < rootMoves.length; i++) {
+      if (nodes >= nodeBudget) { stop = true; break; }
       const m = rootMoves[i];
-      const nhm = nextHalfmove(board, m, pos.halfmove);
-      const holdTurn = holdsSearchTurn(m);
-      const base = apply(m, pos.turn);
-      let v: number;
-      if (holdTurn) {
-        // This move keeps the turn: keep the depth and score sign.
-        sideAt[1] = pos.turn;
-        v = negamax(depth, multi || alpha === -INF ? -INF : cash.has(m) ? alpha - CASH_IN : alpha, INF, 1, nhm);
-      } else {
-        sideAt[1] = pos.turn ^ 1;
-        // MultiPV needs every root move's true score, so it cannot use the null window. A cash-in
-        // (`cashesIn`) gets a true score down to CASH_IN below alpha, for the choice after the loop
-        // (also when it keeps the turn, above).
-        if (!multi && i > 0 && cash.has(m)) v = -negamax(depth - 1, -INF, -(alpha - CASH_IN), 1, nhm);
-        else {
-          v = -negamax(depth - 1, multi || i === 0 ? -INF : -alpha - 1, multi ? INF : -alpha, 1, nhm);
-          if (!multi && i > 0 && v > alpha) v = -negamax(depth - 1, -INF, -alpha, 1, nhm);
-        }
-      }
-      undo(base);
+      const traced = multi ? withEvaluatorTrace(() => scoreRoot(pos, m, depth, -INF, true, true, false)) : undefined;
+      const v = traced?.value ?? scoreRoot(pos, m, depth, alpha, false, i === 0, cash.has(m));
       if (stop) break;
-      scores.push({ move: m, score: v });
+      scores.push(traced ? { move: m, score: v, leafCalls: traced.leafCalls, fallbackLeaves: traced.fallbackLeaves } : { move: m, score: v });
       if (v > bestScore) { secondScore = bestScore; bestScore = v; bestIdx = i; }
       else if (v > secondScore) secondScore = v;
       if (v > alpha) alpha = v;
     }
-    if (bestIdx >= 0) {
+    if (!stop && bestIdx >= 0) {
       result.move = rootMoves[bestIdx];
       result.score = bestScore;
       result.depth = depth;
       if (opts.multiPv === 2 && secondScore > -INF) result.second = secondScore;
       lastScores = scores;
-      rootMoves.unshift(...rootMoves.splice(bestIdx, 1)); // search the best move first next time
+      if (broadRoot) {
+        // Preserve the current principal first, then try stronger previous grades sooner.
+        const oldBest = rootMoves[bestIdx];
+        const ranked = scores.filter(g => g.move !== oldBest).sort((a, b) => b.score - a.score);
+        rootMoves[0] = oldBest;
+        for (let j = 0; j < ranked.length; j++) rootMoves[j + 1] = ranked[j].move;
+        // Two completed plies include an answer to a capture. Try the leading exchange on the next pass.
+        if (depth >= 2 && !oldBest.captures.length) {
+          const exchange = ranked.find(grade => grade.move.captures.length > 1);
+          if (exchange && exchange.score >= bestScore - VALUES[P]) {
+            rootMoves.splice(rootMoves.indexOf(exchange.move), 1);
+            rootMoves.unshift(exchange.move);
+          }
+        }
+      } else rootMoves.unshift(...rootMoves.splice(bestIdx, 1));
     }
     if (stop || Math.abs(bestScore) >= MATE_BOUND) break;
     const elapsed = performance.now() - start;
     // Stop between iterations when the next one cannot finish. With this ordering an iteration
     // costs roughly 1.4x the one before it; the flat cap catches a bad estimate from a fast start.
-    if (elapsed + (elapsed - prevElapsed) * 1.4 > timeMs || elapsed > timeMs * 0.75) break;
+    if (depth < maxDepth && (elapsed + (elapsed - prevElapsed) * 1.4 > timeMs || elapsed > timeMs * 0.75)) {
+      result.incomplete = true;
+      break;
+    }
     prevElapsed = elapsed;
   }
   // A cash-in that scores less than CASH_IN below the best move is played now, also under a band.
@@ -1186,5 +1484,38 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
     result.score = pick.score;
   }
   result.nodes = nodes;
+  if (stop) result.incomplete = true;
+  if (multi) {
+    const grades = new Map(attemptedScores.map(grade => [grade.move, grade]));
+    const evidence = {
+      history: historyKeys, position: path[0], halfmove: pos.halfmove, ply: pos.ply,
+      budget: { maxDepth, nodeBudget: limit, timeMs: Number.isFinite(timeMs) ? timeMs : undefined, powerPlies: powerPlyMax },
+      evaluator: effectiveEvaluator(pos), requestedEvaluator: evaluatorName(),
+    };
+    result.alternatives = rootMoves.map(move => {
+      const grade = grades.get(move);
+      return grade ? { ...grade, depth: attemptedDepth, ...evidence } : { move, score: null, depth: 0, ...evidence };
+    });
+  }
   return result;
+}
+
+function scoreRoot(pos: Position, m: Move, depth: number, alpha: number, multi: boolean, first: boolean, cash: boolean): number {
+  const hm = nextHalfmove(board, m, pos.halfmove);
+  const sameTurn = holdsSearchTurn(m);
+  const base = apply(m, pos.turn);
+  let value: number;
+  if (sameTurn) {
+    sideAt[1] = pos.turn;
+    value = negamax(depth, cash && alpha !== -INF ? alpha - CASH_IN : alpha, INF, 1, hm);
+  } else {
+    sideAt[1] = pos.turn ^ 1;
+    if (!first && cash) value = -negamax(depth - 1, -INF, CASH_IN - alpha, 1, hm);
+    else {
+      value = -negamax(depth - 1, first ? -INF : -alpha - 1, multi ? INF : -alpha, 1, hm);
+      if (!stop && !first && value > alpha) value = -negamax(depth - 1, -INF, -alpha, 1, hm);
+    }
+  }
+  undo(base);
+  return value;
 }

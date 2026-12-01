@@ -1,6 +1,6 @@
 /** Start positions, FEN-style serialisation and move notation. */
 import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
-import { ALL_CARDS, RULES, type Rules } from './rules';
+import { ALL_CARDS, DEFAULT_RULES, RULES, type Rules } from './rules';
 
 /** King Down Classic pool: 7 of these join the king on the back rank. */
 /** Draw pool for a random back rank: 7 of these 15 plus the king. One guard per army (designer, 2026-09-13). */
@@ -40,6 +40,16 @@ export function randomBackRank(rng: () => number = Math.random, pool: string = P
     if (rules.bishopsOppositeColours && bishops.length === 2 && (bishops[0] + bishops[1]) % 2 === 0) continue;
     return row.join('');
   }
+}
+
+const newTypeCount = (letters: string): number => new Set([...letters].filter(p => 'ALGMSO'.includes(p))).size;
+
+/** The web game requires two different new piece types when the selected pool permits them. */
+export function drawProductBackRank(rng: () => number, pool = POOL, rules = DEFAULT_RULES): string {
+  const requireTwo = newTypeCount(pool) >= 2;
+  let army: string;
+  do { army = randomBackRank(rng, pool, rules); } while (requireTwo && newTypeCount(army) < 2);
+  return army;
 }
 
 /**

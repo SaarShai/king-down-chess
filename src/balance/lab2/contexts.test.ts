@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // ./runners reaches src/sim/spec, which reads the results folder at import: point it at a temporary one.
-vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab2-test-${process.pid}`; });
+vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
 import { ALL_CARDS, POWERS_BALANCED, parseKing, setRules } from '../../rules/rules';
 import { POOL } from '../../rules/setup';
 import { ALWAYS_ON, FAIR_BAND, LAB_MODES, SHIPPED_POOL } from './types';
 import type { LabMode, ModeOptions } from './types';
-import { BASE_RULES, HOLD_DEFAULT, armsFor, cardPairs, checkArm, gameSpec, pairDraw, schedule, shardJobs } from './contexts';
+import { BASE_RULES, HOLD_DEFAULT, armKey, armsFor, cardPairs, checkArm, gameSpec, pairDraw, schedule, shardJobs } from './contexts';
 
 const opts = (mode: LabMode, pairs = 2, extra: Partial<ModeOptions> = {}): ModeOptions => ({
   mode, pairs, seed: 7, search: { depth: 1 }, maxPlies: 20, openingRandomPlies: 4, multiPv: true, ...extra,
@@ -29,14 +29,14 @@ describe('the shipped context', () => {
     expect(BASE_RULES.marchUses).toBe(0); // the reason March may stand beside a hand
   });
 
-  it('prices every numeric card hold and leaves the two share cards to sacrificeShare', () => {
-    expect(Object.keys(HOLD_DEFAULT).sort()).toEqual(FAIR_BAND.filter(c => c !== 'Sacrifice' && c !== 'Salvation').sort());
+  it('prices the fair-band cards with separate share terms', () => {
+    expect(FAIR_BAND.filter(c => Object.hasOwn(HOLD_DEFAULT, c))).toEqual(FAIR_BAND.filter(c => c !== 'Sacrifice' && c !== 'Salvation'));
   });
 });
 
 describe('arms', () => {
-  it('has 44 hold arms, 2 cards4 arms, 55 pairs, 60 power arms and 1 evaluator arm', () => {
-    expect(LAB_MODES.map(mode => armsFor({ mode }).length)).toEqual([44, 2, 55, 60, 1]);
+  it('has 44 hold arms, 3 cards4 arms, 55 pairs, 60 power arms and 3 evaluator arms', () => {
+    expect(LAB_MODES.map(mode => armsFor({ mode }).length)).toEqual([44, 3, 55, 60, 3]);
     expect(cardPairs()).toHaveLength(55);
     expect(new Set(cardPairs().map(p => p.join('+'))).size).toBe(55);
   });
@@ -97,7 +97,7 @@ describe('schedule', () => {
   });
 
   it('plays a mirror arm as two independent games, both scored for White', () => {
-    const m = schedule(opts('cards4', 1)).filter(j => j.arm === 'cards4-mirror');
+    const m = schedule(opts('cards4', 1)).filter(j => j.arm === 'four-mirror');
     expect(m.map(j => j.subjectWhite)).toEqual([true, true]);
     expect(m[0].seed).not.toBe(m[1].seed);
     expect(m[0].hands[0]).toEqual(m[0].hands[1]);
@@ -135,8 +135,27 @@ describe('schedule', () => {
 
   it('gives each arm one specKey that moves with any run input', () => {
     const a = schedule(opts('cards4', 2)), b = schedule(opts('cards4', 2, { seed: 8 }));
-    expect(new Set(a.filter(j => j.arm === 'cards4-vs-none').map(j => j.specKey)).size).toBe(1);
+    expect(new Set(a.filter(j => j.arm === 'four-vs-empty').map(j => j.specKey)).size).toBe(1);
     expect(a[0].specKey).not.toBe(b[0].specKey);
-    expect(a[0].specKey).toMatch(/^[0-9a-f]{12}$/);
+    expect(a[0].specKey).toMatch(/^[0-9a-f]{64}$/);
   });
+});
+
+it('sweeps Salvation independently of Sacrifice', () => {
+  const [arm] = armsFor({ mode: 'hold-cal', cards: ['Salvation'], shares: [0.95] });
+  expect(arm.subject.hold).toEqual({ salvationShare: 0.95 });
+});
+
+it('keys effective holds by side, hand order, evaluator bytes and end profile', () => {
+  const o = opts('hold-cal');
+  const [arm] = armsFor({ mode: o.mode, cards: ['Burn'], holdScale: [0] });
+  const key = (a: typeof arm, options = o) => armKey(a, options);
+  const altered = { ...arm.subject, hold: { Burn: 2 } };
+  expect(key(arm)).not.toBe(key({ ...arm, subject: altered }));
+  expect(key({ ...arm, subject: altered })).not.toBe(key({ ...arm, reference: altered }));
+  expect(key(arm)).not.toBe(key(arm, { ...o, endProfile: 'natural' }));
+  expect(key({ ...arm, subject: { ...arm.subject, hand: ['Freeze', 'Burn'] } }))
+    .not.toBe(key({ ...arm, subject: { ...arm.subject, hand: ['Burn', 'Freeze'] } }));
+  const ev = { linear: 'a', residual: 'b' };
+  expect(armKey(arm, o, 'source', ev)).not.toBe(armKey(arm, o, 'source', { ...ev, linear: 'c' }));
 });

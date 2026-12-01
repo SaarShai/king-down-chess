@@ -1,72 +1,67 @@
-/**
- * Immutable identity for a simulation run (docs/TAKEOVER-PLAN.md §2).
- *
- * `sourceId` hashes the code that actually plays a game, so a resume cannot mix two engines.
- * `specKey` hashes everything else that decides which games a spec plays: resolved rules, pool and
- * arrangements, seed, search and evaluation settings, and the *contents* of any `evalParams` files.
- * The run id is deliberately not in it, and neither is `games`: `buildJobs` is a prefix, so
- * extending a run to more games replays the same first N jobs and stays resumable. Everything else
- * must match or `checkResume` refuses the file.
- */
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_RULES } from '../rules/rules';
-import { RunSpec, adjudication, usePairs } from './spec';
+import { adjudication, cutoffThresholds, endProfileOf, usePairs, type RunSpec } from './spec';
 
-/** The code that decides how a stored game plays back. A `weights.ts` retrain changes this on purpose. */
-const SRC_ROOTS = ['src/rules', 'src/ai', 'src/sim', 'src/workshop']; // src/rules reads the Workshop's design model (ticket 16)
+const ENTRY_POINTS = [
+  'tools/balance-lab-2.ts', 'tools/bot-feel-lab.ts', 'tools/gauntlet-balance.ts',
+  'tools/kaggle-tournament.mjs', 'tools/verify-daily-puzzles.mjs',
+];
+const EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.json']);
+const PRIVATE_NAME = /^(?:\.|.*(?:credential|secret|cookie|password|token|api[-_]?key|private[-_]?key|access[-_]?key)s?(?:[._-]|$))/i;
 
-function filesUnder(dir: string): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(dir).sort()) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...filesUnder(p));
-    else if (p.endsWith('.ts')) out.push(p);
-  }
-  return out;
-}
-
-export function sourceId(root = '.'): string {
-  const h = createHash('sha1');
-  for (const dir of SRC_ROOTS) {
-    for (const f of filesUnder(join(root, dir))) {
-      h.update(f.slice(root.length)); // relative path, so the hash does not depend on where the repo sits
-      h.update('\0');
-      h.update(readFileSync(f));
-      h.update('\0');
+/** Frame the relative name and bytes of each input in the registered source domain. */
+export function sourceId(root = fileURLToPath(new URL('../../', import.meta.url))): string {
+  const checkout = realpathSync(root);
+  const files = ENTRY_POINTS.filter(name => lstatSync(join(checkout, name), { throwIfNoEntry: false }));
+  function walk(dir: string): void {
+    if (!lstatSync(join(checkout, dir)).isDirectory()) throw new Error('Invalid source directory ' + dir);
+    for (const entry of readdirSync(join(checkout, dir), { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || PRIVATE_NAME.test(entry.name)) continue;
+      const name = dir + '/' + entry.name;
+      if (entry.isDirectory()) walk(name);
+      else if (EXTENSIONS.has(extname(name))) files.push(name);
     }
   }
-  return h.digest('hex').slice(0, 12);
+  walk('src');
+  const hash = createHash('sha256').update('kd-source-v1\0');
+  for (const name of files.map(name => Buffer.from(name)).sort(Buffer.compare)) {
+    const path = join(checkout, name.toString());
+    if (!lstatSync(path).isFile()) throw new Error('Invalid source file ' + path);
+    const bytes = readFileSync(path);
+    hash.update(name.length + ':').update(name).update(bytes.length + ':').update(bytes);
+  }
+  return 'kd-source-v1:' + hash.digest('hex');
 }
 
-/** `evalParams` by content, not by path: a file rewritten in place must block a resume. */
-function pinnedEval(spec: RunSpec): { white: unknown; black: unknown } | null {
-  if (!spec.evalParams) return null;
-  const one = (p?: string): { path: string; sha256: string } | null => (p
-    ? { path: p, sha256: createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 16) }
-    : null);
-  return { white: one(spec.evalParams.white), black: one(spec.evalParams.black) };
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v);
 }
 
-/** Everything but the id and the game count, with defaults resolved. */
-export function specKey(spec: RunSpec): string {
-  const parts = {
-    seed: spec.seed,
-    ai: spec.ai,
-    backRanks: spec.backRanks ?? null,
-    asymmetric: spec.asymmetric ?? null,
-    commonSeeds: !!spec.commonSeeds,
-    rules: { ...DEFAULT_RULES, ...spec.rules },
-    baseRules: spec.baseRules ?? null,
-    values: spec.values ?? null,
-    baseValues: spec.baseValues ?? null,
-    evalParams: pinnedEval(spec),
-    multiPv: !!spec.multiPv,
-    openingRandomPlies: spec.openingRandomPlies ?? 0,
-    maxPlies: spec.maxPlies ?? 300,
-    pairs: usePairs(spec),
-    adjudicate: adjudication(spec),
-  };
-  return createHash('sha1').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
+export const digest = (value: unknown): string => createHash('sha256').update(canonical(value)).digest('hex');
+
+function pinnedEval(path?: string): string | null {
+  return path ? createHash('sha256').update(readFileSync(path)).digest('hex') : null;
+}
+
+/** A longer run or a retry reuses the same experiment. Context pins the registered arm and analysis. */
+export function specKey(spec: RunSpec, context: object = {}): string {
+  const adj = adjudication(spec);
+  const profile = endProfileOf(spec);
+  // The original v2 tuple encodes natural as a null adjudication. Add the exceptional profile explicitly.
+  const end = profile === 'throughput' && !adj ? { endProfile: profile } : {};
+  const continuation = spec.continuationKey ? { continuationKey: spec.continuationKey, observe: cutoffThresholds(spec) } : {};
+  return digest({
+    version: 2, context: { ...context, ...end, ...continuation }, seed: spec.seed, ai: spec.ai,
+    backRanks: spec.backRanks ?? null, asymmetric: spec.asymmetric ?? null, commonSeeds: !!spec.commonSeeds,
+    rules: { ...DEFAULT_RULES, ...spec.rules }, baseRules: spec.baseRules ?? null,
+    values: spec.values ?? null, baseValues: spec.baseValues ?? null,
+    evalParams: [pinnedEval(spec.evalParams?.white), pinnedEval(spec.evalParams?.black)],
+    holds: [0, 1].map(side => ({ ...spec.powerHold, ...spec.powerHoldSides?.[side] })),
+    multiPv: !!spec.multiPv, openingRandomPlies: spec.openingRandomPlies ?? 0,
+    maxPlies: spec.maxPlies ?? 300, pairs: usePairs(spec), adjudicate: adj,
+  });
 }

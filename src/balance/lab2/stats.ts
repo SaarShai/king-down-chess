@@ -1,16 +1,11 @@
-/**
- * Balance Lab 2.0 statistics: Wilson and pair-bootstrap intervals, Bradley–Terry ratings, game
- * length, draws, card use, the Browne lead metrics, evaluator agreement, and a certification
- * artifact in the shape of `docs/balance/target-contexts.json`.
- *
- * A verdict follows docs/balance/FRAMEWORK.md: pass needs the whole interval inside the band, fail
- * needs it wholly outside, and a crossing interval (or too few pairs) is no-data.
- */
-import { CP_CLAMP, DEAD_BAND } from '../../sim/weights';
+/** Descriptive study reports. Registered campaign intervals use the full matched family. */
+import { DEAD_BAND } from '../../sim/weights';
+import { MATE } from '../../ai/search';
 import { mulberry32 } from '../../sim/rng';
 import type { TargetContext } from '../context';
-import { ELO_PER_PAWN, armsFor } from './contexts';
+import { armsFor } from './contexts';
 import type { Arm, LabMode, LabRecord } from './types';
+import { eligiblePair, type PositionPair } from './positions';
 
 export interface Interval { lo: number; hi: number }
 
@@ -51,7 +46,6 @@ export function scoreElo(s: number): { elo: number; clamped: boolean } {
   const c = Math.min(0.999, Math.max(0.001, s));
   return { elo: -400 * Math.log10(1 / c - 1), clamped: c !== s };
 }
-export const eloPawns = (elo: number): number => elo / ELO_PER_PAWN;
 
 export interface Rating { entrant: string; elo: number; se: number; games: number }
 
@@ -60,7 +54,7 @@ export interface Rating { entrant: string; elo: number; se: number; games: numbe
  * P(White scores) = sigma(r_white - r_black + w). A weak Gaussian prior (`ridge`, on the logit scale,
  * on the ratings and on w) keeps a perfect score finite and a disconnected schedule solvable; each component then centres on 0.
  */
-export function bradleyTerry(games: readonly { white: string; black: string; result: number }[], ridge = 0.05): { ratings: Rating[]; white: number; whiteSe: number } {
+export function bradleyTerry(games: readonly { white: string; black: string; result: number }[], ridge = 0.05): { ratings: Rating[]; white: number; whiteSe: number; connected: boolean } {
   const names = [...new Set(games.flatMap(g => [g.white, g.black]))].sort();
   const idx = new Map(names.map((n, i) => [n, i]));
   const k = names.length + 1, wAt = names.length;
@@ -97,7 +91,7 @@ export function bradleyTerry(games: readonly { white: string; black: string; res
     entrant: n, elo: (th[i] - centre.get(compOf.get(i)!)!) * E, se: Math.sqrt(Math.max(0, cov[i * k + i])) * E,
     games: games.filter(gm => gm.white === n || gm.black === n).length,
   }));
-  return { ratings, white: th[wAt] * E, whiteSe: Math.sqrt(Math.max(0, cov[wAt * k + wAt])) * E };
+  return { ratings, white: th[wAt] * E, whiteSe: Math.sqrt(Math.max(0, cov[wAt * k + wAt])) * E, connected: comp.size === 1 };
 }
 
 function components(names: readonly string[], games: readonly { white: string; black: string }[], idx: Map<string, number>): Map<number, number[]> {
@@ -173,33 +167,42 @@ export function cardUse(recs: readonly LabRecord[]): CardUse[] {
     .sort((a, b) => a.card.localeCompare(b.card));
 }
 
-export interface Agreement { n: number; pearson: number; meanAbsCp: number; signAgree: number }
-/**
- * Evaluator agreement in games where the two sides search with different evaluators: each pair of
- * adjacent plies by the two sides gives two scores of nearly the same position, both from White's
- * view. Pearson r and mean |difference| on clamped scores; sign agreement where both leave the dead band.
- */
-export function agreement(recs: readonly LabRecord[]): Agreement {
-  const xs: number[] = [], ys: number[] = [];
-  let same = 0, signed = 0;
-  const clamp = (c: number): number => Math.max(-CP_CLAMP, Math.min(CP_CLAMP, c));
-  for (const r of recs) {
-    if (r.evaluators[0] === r.evaluators[1]) continue;
-    for (let i = 1; i < r.moves.length; i++) {
-      const a = r.moves[i - 1], b = r.moves[i];
-      if (a.cp === undefined || b.cp === undefined || a.by === b.by) continue;
-      // Orient as (residual, linear).
-      const [res, lin] = r.evaluators[a.by ?? 0] === 'residual' ? [a.cp, b.cp] : [b.cp, a.cp];
-      xs.push(clamp(res)); ys.push(clamp(lin));
-      if (Math.abs(res) > DEAD_BAND && Math.abs(lin) > DEAD_BAND) { signed++; if (Math.sign(res) === Math.sign(lin)) same++; }
+export interface Agreement {
+  n: number; pearson: number; meanAbsCp: number; medianAbsCp: number; whiteBiasCp: number;
+  signAgree: number; moveDisagreements: number; fallbacks: number; incomplete: number; mateChanges: number;
+}
+
+export function pearson(n: number, x: number, y: number, xx: number, yy: number, xy: number): number {
+  const vx = n * xx - x * x, vy = n * yy - y * y;
+  return vx > 0 && vy > 0 ? Math.max(-1, Math.min(1, (n * xy - x * y) / Math.sqrt(vx * vy))) : NaN;
+}
+
+/** Compare joined searches. Forced mates, incomplete grades and fallbacks stay outside finite cp. */
+export function agreement(pairs: readonly PositionPair[]): Agreement {
+  const deltas: number[] = [];
+  let n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0, signed = 0, signs = 0;
+  let fallbacks = 0, incomplete = 0, mateChanges = 0, moveDisagreements = 0;
+  const mate = (cp: number): number => Math.abs(cp) >= MATE - 1000 ? Math.sign(cp) : 0;
+  for (const pair of pairs) {
+    const [a, b] = pair, l = a.whiteCp, r = b.whiteCp;
+    if (pair.some(v => v.effective !== v.requested || v.fallbackLeaves > 0)) fallbacks++;
+    if (pair.some(v => v.incomplete)) { incomplete++; continue; }
+    if (mate(l) !== mate(r)) mateChanges++;
+    if (a.move !== b.move) moveDisagreements++;
+    if (!eligiblePair(pair)) continue;
+    n++; x += l; y += r; xx += l * l; yy += r * r; xy += l * r;
+    deltas.push(Math.abs(r - l));
+    if (Math.abs(l) > DEAD_BAND && Math.abs(r) > DEAD_BAND) {
+      signed++;
+      if (Math.sign(l) === Math.sign(r)) signs++;
     }
   }
-  const mx = mean(xs), my = mean(ys);
-  let sxy = 0, sxx = 0, syy = 0;
-  for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+  deltas.sort((a, b) => a - b);
   return {
-    n: xs.length, pearson: sxx && syy ? sxy / Math.sqrt(sxx * syy) : NaN,
-    meanAbsCp: mean(xs.map((x, i) => Math.abs(x - ys[i]))), signAgree: signed ? same / signed : NaN,
+    n, pearson: pearson(n, x, y, xx, yy, xy), meanAbsCp: mean(deltas),
+    medianAbsCp: n ? (deltas[Math.floor((n - 1) / 2)] + deltas[Math.floor(n / 2)]) / 2 : NaN,
+    whiteBiasCp: n ? (y - x) / n : NaN, signAgree: signed ? signs / signed : NaN,
+    moveDisagreements, fallbacks, incomplete, mateChanges,
   };
 }
 
@@ -222,6 +225,9 @@ export interface ArmSummary {
 /** One arm's summary. The worth interval is the wider of the Wilson and pair-bootstrap intervals. */
 export function summarizeArm(recs: readonly LabRecord[], band?: Arm['band']): ArmSummary {
   const r0 = recs[0];
+  if (recs.some(r => r.src !== r0.src || r.specKey !== r0.specKey || r.endProfile !== r0.endProfile)) {
+    throw new Error('Mixed source, experiment or end profile in arm ' + r0.arm);
+  }
   const subject = r0.subjectWhite ? r0.white : r0.black, reference = r0.subjectWhite ? r0.black : r0.white;
   const mirror = recs.every(r => r.subjectWhite) && subject === reference;
   const s = recs.map(r => r.subjectScore);
@@ -240,19 +246,22 @@ export function summarizeArm(recs: readonly LabRecord[], band?: Arm['band']): Ar
   const subjectPlayed = recs.reduce((n, r) => n + r.cardPlays.filter(p => p.side === subjectSide(r)).length, 0);
   const held = recs.reduce((n, r) => n + r.hands[0].length + r.hands[1].length, 0);
   const played = recs.reduce((n, r) => n + r.cardPlays.length, 0);
-  const pawnsInterval = { lo: eloPawns(eLo.elo), hi: eloPawns(eHi.elo) };
+  const pawnsInterval = { lo: NaN, hi: NaN };
   let verdict: Verdict = 'report-only', verdictReason = mirror ? 'a mirror arm: first-move edge and draws only' : 'no band applies to this comparison';
   if (band && !mirror) {
     if (byPair.size < MIN_PAIRS) { verdict = 'no-data'; verdictReason = `${byPair.size} pairs; a verdict needs at least ${MIN_PAIRS}`; }
-    else if (pawnsInterval.lo >= band.min && pawnsInterval.hi <= band.max) { verdict = 'pass'; verdictReason = `worth interval inside ${band.min}-${band.max} pawns (${band.basis})`; }
-    else if (pawnsInterval.hi < band.min || pawnsInterval.lo > band.max) { verdict = 'fail'; verdictReason = `worth interval outside ${band.min}-${band.max} pawns (${band.basis})`; }
-    else { verdict = 'no-data'; verdictReason = `worth interval crosses the band ${band.min}-${band.max} pawns`; }
+    else {
+      verdict = 'no-data';
+      verdictReason = r0.mode === 'pairs55'
+        ? 'Missing a registered matched empty, singleton and eight-file pawn-odds design'
+        : 'Missing a registered matched pawn-odds calibration';
+    }
   }
   return {
     mode: r0.mode, arm: r0.arm, subject, reference, mirror,
     games: s.length, pairs: byPair.size, wins, draws, losses,
     score, scoreWilson: { lo: w.lo, hi: w.hi }, scoreBoot: { lo: boot.lo, hi: boot.hi },
-    elo: e.elo, eloInterval: { lo: eLo.elo, hi: eHi.elo }, pawns: eloPawns(e.elo), pawnsInterval, clamped: e.clamped || eLo.clamped || eHi.clamped,
+    elo: e.elo, eloInterval: { lo: eLo.elo, hi: eHi.elo }, pawns: NaN, pawnsInterval, clamped: e.clamped || eLo.clamped || eHi.clamped,
     drawRate: draws / s.length, drawWilson: wilson(draws, s.length), whiteScore: mean(recs.map(r => r.result)),
     plies: mean(recs.map(r => r.plies)), turns: mean(recs.map(r => r.turns)), reasons,
     browne: browne(recs), subjectPlayRate: subjectHeld ? subjectPlayed / subjectHeld : NaN, deadRate: held ? 1 - played / held : NaN,
@@ -262,7 +271,7 @@ export function summarizeArm(recs: readonly LabRecord[], band?: Arm['band']): Ar
 
 export interface ModeSummary {
   mode: LabMode; games: number; arms: ArmSummary[];
-  bt: ReturnType<typeof bradleyTerry>; cards: CardUse[]; agreement?: Agreement;
+  bt: ReturnType<typeof bradleyTerry>; cards: CardUse[];
   drawRate: number; plies: number; turns: number; browne: Browne;
 }
 
@@ -278,7 +287,6 @@ export function summarize(recs: readonly LabRecord[]): ModeSummary[] {
       arms: order.map(a => summarizeArm(mine.filter(r => r.arm === a), bands.get(a))),
       bt: bradleyTerry(mine),
       cards: cardUse(mine),
-      ...(mode === 'eval-parity' ? { agreement: agreement(mine) } : {}),
       drawRate: mine.filter(r => r.result === 0.5).length / mine.length,
       plies: mean(mine.map(r => r.plies)), turns: mean(mine.map(r => r.turns)), browne: browne(mine),
     };
@@ -286,21 +294,14 @@ export function summarize(recs: readonly LabRecord[]): ModeSummary[] {
 }
 
 /**
- * A file in the shape of `docs/balance/target-contexts.json` (`{ reason, contexts }`, each context
- * `{ sourceHash, specKey, reason }`). Only a passing arm becomes a context. The file is a candidate
- * for source review; the lab never writes `docs/balance/target-contexts.json` itself.
+ * Keep the historical report shape for study callers. Promotion uses the registered collection.
  */
 export function certification(summaries: readonly ModeSummary[], generated: string): { reason: string; contexts: TargetContext[]; lab2: unknown } {
   const arms = summaries.flatMap(s => s.arms);
-  const contexts: TargetContext[] = arms.filter(a => a.verdict === 'pass').map(a => ({
-    sourceHash: a.src, specKey: a.specKey,
-    reason: `Balance Lab 2.0 ${a.mode} ${a.arm}: ${a.verdictReason}; ${a.pairs} pairs, ${a.pawnsInterval.lo.toFixed(2)} to ${a.pawnsInterval.hi.toFixed(2)} pawns. Candidate: review the source and full flags before you copy it.`,
-  }));
   return {
-    reason: contexts.length
-      ? `${contexts.length} arm(s) pass their worth band. Each context is a candidate until a source review checks the run against the declared target.`
-      : 'No arm passes its worth band at this sample. A verdict needs the whole interval inside the band and at least 30 pairs.',
-    contexts,
+    reason: summaries.some(s => !s.bt.connected) ? 'Comparison graph is disconnected. Study results remain unresolved.' :
+      'Study reports require independent registration and matched evidence for promotion.',
+    contexts: [],
     lab2: {
       generated,
       verdicts: arms.map(a => ({ mode: a.mode, arm: a.arm, verdict: a.verdict, reason: a.verdictReason, pairs: a.pairs, games: a.games, score: a.score, pawns: a.pawnsInterval, specKey: a.specKey, sourceHash: a.src })),
@@ -324,14 +325,14 @@ export function renderReport(summaries: readonly ModeSummary[]): string {
       const lo = Math.min(a.scoreWilson.lo, a.scoreBoot.lo), hi = Math.max(a.scoreWilson.hi, a.scoreBoot.hi);
       out.push(`| ${cell(a.arm)} | ${a.games} | ${a.wins}-${a.draws}-${a.losses} | ${f(a.score)} | ${f(lo)} to ${f(hi)} | ${f(a.pawns, 2)} (${iv(a.pawnsInterval, 2)})${a.clamped ? ' clamped' : ''} | ${f(a.drawRate * 100, 0)}% | ${f(a.plies, 0)} | ${f(a.browne.drama)} | ${f(a.browne.uncertaintyLate)} | ${f(a.browne.leadChange)} | ${f(a.subjectPlayRate, 2)} | ${a.verdict}: ${cell(a.verdictReason)} |`);
     }
-    out.push('', `Bradley-Terry (weak prior, each schedule component centred on 0; first-move term ${f(s.bt.white, 0)} ± ${f(s.bt.whiteSe, 0)} Elo):`, '',
+    out.push('', `Bradley-Terry (weak prior, first-move term ${f(s.bt.white, 0)} ± ${f(s.bt.whiteSe, 0)} Elo).`,
+      ...(s.bt.connected ? [] : ['The comparison graph is disconnected. Each component has its own zero.']), '',
       '| Entrant | Elo | SE | Games |', '|---|---:|---:|---:|',
       ...s.bt.ratings.map(r => `| ${cell(r.entrant)} | ${f(r.elo, 0)} | ${f(r.se, 0)} | ${r.games} |`), '');
     if (s.cards.length) {
       out.push('| Card | Hands held | Played | Play rate | Dead rate | Mean ply of play |', '|---|---:|---:|---:|---:|---:|',
         ...s.cards.map(c => `| ${c.card} | ${c.held} | ${c.played} | ${f(c.playRate, 2)} | ${f(c.deadRate, 2)} | ${f(c.firstPly, 1)} |`), '');
     }
-    if (s.agreement) out.push(`Evaluator agreement (adjacent plies, residual vs linear): ${s.agreement.n} score pairs, Pearson r ${f(s.agreement.pearson)}, mean |difference| ${f(s.agreement.meanAbsCp, 0)} cp, sign agreement ${f(s.agreement.signAgree)} outside the ±${DEAD_BAND} cp dead band.`, '');
   }
   return out.join('\n');
 }
