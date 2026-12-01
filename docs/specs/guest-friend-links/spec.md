@@ -42,6 +42,8 @@ Base: `0467d5b57`. Branch: `feat/guest-friend-links`. Web app only.
   - `name text not null`: a server-made name in the handle format, for example `bold-ogre-k7m2`.
   - `created_at`, `last_used_at`, `expires_at timestamptz not null` (30 days after the last use).
   - `claimed_by uuid references auth.users (id) on delete set null`, `claimed_at timestamptz`.
+  - `claimed_games uuid[] not null default '{}'`: the games of the claim. A repeat claim by the same account
+    gives this list, also after the daily cleanup or an account deletion removes the used invitations.
 - `guest_budget`: one row, at most 500 new seats in one UTC hour.
 - `game_players.guest_id uuid references public.guest_seats (id) on delete set null`.
   - `unique (game_id, guest_id)`; a seat never has `user_id` and `guest_id` together; a Bot seat has no `guest_id`.
@@ -63,7 +65,7 @@ Base: `0467d5b57`. Branch: `feat/guest-friend-links`. Web app only.
 
 | Route | Credential | Behaviour |
 |---|---|---|
-| `GET /api/status?guest=1` | none | Adds `guest_join: boolean` only with `?guest=1`: the shipped parsers refuse an unknown field. |
+| `GET /api/status?guest=1` | none | Adds `guest_join: boolean` and `guest_counts: boolean` only with `?guest=1`: the shipped parsers refuse an unknown field. |
 | `POST /api/guest/join` body `{ token }` (the 43-character invite key) | `X-Kingdown-Seat` | Makes the seat row on first use. Seats the guest on the open link. Returns the game view. The same key and the same invite again return the same view. |
 | `GET /api/guest` | `X-Kingdown-Seat` | `{ id, name, games: [game_id] }`: at most 20 games, active first. |
 | `GET /api/games/:id`, `POST …/seen`, `POST …/commands`, `POST …/preview` | `X-Kingdown-Seat` | As for an account, for the guest's own seat. `rematch` gives `403 ACCOUNT_NEEDED`. |
@@ -103,7 +105,8 @@ Rules:
 | Guest move 1 | `first_move` | `friend` | The guest's first turn in a game |
 | Seat claimed | `guest_upgraded` | `friend` | Claim |
 
-No beacon in the iOS app. The device keeps its sent list in `kingdown.funnel.v1`; the list does not leave the device.
+No beacon in the iOS app. The landing sends the beacon only when the status reply says `guest_counts: true`, so with both
+switches off the page sends nothing. The device keeps its sent list in `kingdown.funnel.v1`; the list does not leave the device.
 
 ## Screens (web)
 
@@ -118,7 +121,15 @@ No beacon in the iOS app. The device keeps its sent list in `kingdown.funnel.v1`
 - **Result card, person game**: `Challenge a friend` takes the place of `New game`. It opens the
   present send-link flow (copy, or the system share sheet on a touch device). A guest gets the
   sign-in sheet first.
-- **Lost key** (storage cleared, private window): the game page says the seat is on another device and offers sign-in.
+- **Lost key**: when the server refuses the key (`SEAT_CLAIMED`, `SEAT_INVALID`), the browser drops it and the game
+  page says `This seat is on another device` and offers sign-in. A browser whose storage was cleared has no mark of
+  the seat, so its game page shows the present sign-in state of main (`Sign in again`).
+- **Claim trigger**: only a guest flow claims (Keep this game, Challenge a friend, the guest sign-in state, and the
+  provider return that one of them started, marked in the tab as `kingdown.guest-claim`). Any other sign-in keeps the key.
+- **Browser storage**: `kingdown.guest-seat.v1` holds JSON `{ key, id, games }` (the key, the local ID, the guest's
+  game IDs) or `{ lost: true }`. `kingdown.guest-keep-closed` lists the games whose keep line is closed.
+- **Local records**: the browser names the guest's receipt, seat king and draft records with a local ID
+  (`guest-<uuid>`, stored with the key), not the server's seat ID, so a reload works offline.
 
 ## Checks to add
 

@@ -1,0 +1,58 @@
+/**
+ * The rules of the guest screens (docs/specs/guest-friend-links, "Screens (web)"). No DOM: the landing, the game page
+ * and the result cards call these, and the unit tests check them.
+ */
+import type { ErrorCode, View } from '../../match/protocol';
+import type { Rematch } from './controller';
+import type { Game } from '../../game';
+import { limitCount } from './screens/problems';
+import { guestText } from './screens/copy';
+
+/** The landing offers "Play now" only on the website, with no account, when the server says that guests can join. */
+export const guestOffer = ({ app, signedIn, enabled }: { app: boolean; signedIn: boolean; enabled: boolean }) => !app && !signedIn && enabled;
+
+/** The device keeps the closed keep lines for this many games. */
+export const KEEP_CLOSED_KEPT = 20;
+export const KEEP_CLOSED_STORE = 'kingdown.guest-keep-closed';
+/** The keep line shows in a playing guest game after the guest's first move, until the guest closes it for this game. */
+export function keepLineShown(view: Pick<View, 'game_id' | 'status' | 'seat'> | undefined, game: Pick<Game, 'history'> | undefined, closed: readonly string[]): boolean {
+  return !!view && !!game && view.status === 'playing' && !closed.includes(view.game_id) && game.history.some(entry => entry.pos.turn === view.seat);
+}
+export function closedKeepLines(storage: Pick<Storage, 'getItem'>): string[] {
+  try { const value = JSON.parse(storage.getItem(KEEP_CLOSED_STORE) ?? '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []; }
+  catch { return []; }
+}
+/** Remember a close on this device. A refused write keeps the close for this page only (the caller keeps its own list). */
+export function closeKeepLine(storage: Pick<Storage, 'getItem' | 'setItem'>, gameId: string): void {
+  const list = [gameId, ...closedKeepLines(storage).filter(id => id !== gameId)].slice(0, KEEP_CLOSED_KEPT);
+  try { storage.setItem(KEEP_CLOSED_STORE, JSON.stringify(list)); } catch { /* The page list keeps it for this visit. */ }
+}
+
+/** The answer of a claim. `game` is the open game when the claim moved it (then the page opens it as an account game). */
+export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: false; code: ErrorCode | 'NO_SEAT'; message: string };
+/** The line after a claim. HANDLE_NEEDED has no line: the page opens the name sheet and claims again. */
+export function claimLine(outcome: ClaimOutcome): string {
+  if (outcome.ok) return guestText.saved;
+  switch (outcome.code) {
+    case 'OWN_GAME': return guestText.ownGame;
+    case 'SEAT_CLAIMED': case 'SEAT_INVALID': return guestText.claimed;
+    case 'FORBIDDEN': return guestText.blocked;
+    case 'FRIEND_GAME_LIMIT': {
+      const handle = /^You have \d+ games with (.+?)\. /.exec(outcome.message)?.[1] ?? 'this player';
+      return guestText.pairLimit(limitCount({ kind: 'refused', message: outcome.message }), handle);
+    }
+    default: return guestText.failed;
+  }
+}
+
+/** The plates of the person-game result card, in order. `challenge` sits in the slot of main's `new-game`. */
+export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'options' | 'challenge' | 'home';
+export function personCardPlates(rematch: Rematch, human: boolean): PersonPlate[] {
+  const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' ? ['rematch'] : [];
+  return [...first, ...(human ? ['options' as const] : []), 'challenge', 'home'];
+}
+/** The plates of the Bot-game result card, in order (unchanged by guest seats). */
+export type SoloPlate = 'rematch' | 'try' | 'new-game' | 'home';
+export function soloCardPlates(gauntlet: boolean, nudge: boolean): SoloPlate[] {
+  return gauntlet ? ['home'] : ['rematch', ...(nudge ? ['try' as const] : []), 'new-game', 'home'];
+}

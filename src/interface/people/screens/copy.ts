@@ -92,3 +92,20 @@ export const landingText = {
   inviteBack: (inviter: string) => `Invite ${inviter} to a new game`, inviteSent: (inviter: string) => `Invite sent to ${inviter}.`,
   computer: 'Play the bot',
 } as const;
+
+/** The guest seat (docs/specs/guest-friend-links, "Screens (web)"). */
+export const guestText = {
+  play: 'Play now', noAccount: 'No account needed.', signIn: 'Have an account? Sign in',
+  unsaved: 'Your seat stays for this visit. It cannot save on this device.',
+  gameLimit: 'You have 3 games with no account. Finish one, or sign in to play more.',
+  keep: 'This game is on this device only.', keepAction: 'Keep this game', close: 'Close',
+  saving: 'Saving your seat…', saved: 'Your seat is saved to your account.',
+  ownGame: 'This account plays the other side of this game. Sign in with another account to keep it.',
+  claimed: 'This seat is saved to another account.',
+  pairLimit: (count: number, handle: string) => `You have ${count} games with ${handle}. Finish one, then keep this game.`,
+  blocked: 'This seat cannot move to this account.',
+  failed: 'Your seat cannot save now. Try again.',
+  lostTitle: 'This seat is on another device', lostLine: 'Sign in to play this game.',
+  keepTitle: 'Sign in to keep this game', keepLine: 'Your game stays saved.', signInAction: 'Sign in',
+  challenge: 'Challenge a friend',
+} as const;

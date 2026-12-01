@@ -13,10 +13,14 @@ import { appleSignInEnabled } from '../../../account/apple';
 import { availableProviders, type Provider } from '../../../account/providers';
 import { publicAccountConfig } from '../../../account/public-config';
 import { apiOrigin, inApp } from '../../../platform';
-import { clearDeletedAccount } from '../../../account/local';
-import { peopleController, type PeopleState } from '../controller';
-import { ObsoleteAction, peopleServer } from '../server';
-import { bindSeatKing, preferredKing } from '../seat-king';
+import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
+import { peopleController, type PeopleController, type PeopleState } from '../controller';
+import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
+import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
+import { receiptKey } from '../receipt';
+import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
+import type { ClaimOutcome } from '../guest';
+import { guestText } from '../screens/copy';
 import { accountData, AccountDataClosed, type AccountData } from '../../../account/data';
 import { toFen } from '../../../rules/setup';
 import { DraftTurn } from '../../play/turn';
@@ -56,9 +60,22 @@ export interface HostOptions {
   auth?: () => Promise<Client>;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & Partial<Pick<Storage, 'length' | 'key'>>;
   fetch?: typeof fetch;
+  /** Start a Bot game (the guest landing's dead link). */
+  playBot?(): void;
+  /** The iOS app: no guest seat there. Tests set it. */
+  app?: boolean;
+  /** The tab's storage for the guest sign-in mark (`sessionStorage`). */
+  tab?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
+/** The tab's mark that a guest flow started a provider sign-in: the return claims the seat. */
+export const GUEST_CLAIM_MARK = 'kingdown.guest-claim';
 export function onlineHost(options: HostOptions) {
   const storage = options.storage ?? localStorage;
+  const app = options.app ?? inApp, tab = options.tab ?? sessionStorage;
+  // The guest seat (docs/specs/guest-friend-links). It never sets `session`, `profile` or `views`, so Home stays as for a signed-out player.
+  const seats = guestSeats({ storage }), guestStorage = visitStorage(storage);
+  let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0, claiming = false, seatLost = false;
+  let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
   let profile: { handle: string | null; icon: Icon | null } | null = null, views: View[] = [], loading: Promise<void> | undefined;
   let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], cachedKnown: Player[] = [];
@@ -81,7 +98,8 @@ export function onlineHost(options: HostOptions) {
       user = userOf(current?.user);
       if (current?.user.id !== session?.userId || session && current && typeof current.access_token === 'string' && sessionKey({ userId: current.user.id, accessToken: current.access_token }) !== sessionKey(session)) {
         const changing = !!session;
-        epoch++; closeSafety(current?.user.id); stopGame(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = [];
+        // A guest game goes on through a sign-in: the claim settles its commands first, then moves the seat.
+        epoch++; closeSafety(current?.user.id); if (!guestPlay) stopGame(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = [];
         if (changing) options.home(); options.changed();
       }
       options.changed();
@@ -121,10 +139,114 @@ export function onlineHost(options: HostOptions) {
     if (way === 'apple' && inApp) { await (await auth()).signInWithApple(); await signIn(); void refresh(); }
     else await beginAccountSignIn(way, target, returnHost);
   }
-  function stopGame() { controller?.stop(); stop(); unsubscribe(); stop = unsubscribe = () => {}; controller = undefined; }
+  function stopGame() { controller?.stop(); stop(); unsubscribe(); stop = unsubscribe = () => {}; controller = undefined; guestPlay = undefined; guestEpoch++; }
+  /** A client with this seat key only: it never sends an account token. */
+  const guestClient = (key: string) => onlineClient({ origin: apiOrigin, fetch: options.fetch, token: async () => null, seat: () => key });
+  /** A refused key (claimed elsewhere, expired) is dropped; the game page then shows the sign-in state. */
+  function guestServer(base: PeopleServer, key: string): PeopleServer {
+    const watch = <A extends unknown[], T>(run: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
+      try { return await run(...args); } catch (error) {
+        if (!(error instanceof OnlineError)) throw error;
+        const refused = error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID';
+        if (refused && !claiming) { seatLost = true; await seats.drop(key); }
+        if (refused || error.code === 'GUEST_OFF') throw new OnlineError('UNAUTHENTICATED', 401, error.message);
+        throw error;
+      }
+    };
+    return { game: watch(base.game), command: watch(base.command), draft: watch(base.draft), preview: watch(base.preview), join: watch(base.join), seen: watch(base.seen) };
+  }
+  /** "Play now" on the landing: make or read the key (stored before the call), join, then open the board. */
+  async function guestJoin(key: InviteKey) {
+    if (app) throw new OnlineError('UNAUTHENTICATED', 401, 'Sign in to play.');
+    for (let attempt = 0; ; attempt++) {
+      const { seat, saved } = await seats.ensure();
+      let view: View;
+      try { view = await guestClient(seat.key).guestJoin(key.token); }
+      catch (error) {
+        // A key that the server refuses (claimed by an account, expired) goes; one new key tries again.
+        if (attempt === 0 && error instanceof OnlineError && (error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID')) { await seats.drop(seat.key); continue; }
+        throw error;
+      }
+      seatLost = false;
+      await seats.addGame(view.game_id);
+      let kingFailed = false;
+      await bindSeatKing(guestStorage, seat.id, view, preferredKing(storage), () => { kingFailed = true; }, accountData(seat.id, guestStorage)).catch(() => { kingFailed = true; });
+      options.open(view.game_id, !saved ? guestText.unsaved : kingFailed ? 'Your king stays for this visit. It cannot save on this device.' : undefined);
+      return;
+    }
+  }
+  // One status read serves the landing's offer and its beacon; an "off" join switch is read again next time.
+  const guestSwitches = () => guestOpen ??= (app ? Promise.resolve({ join: false, counts: false }) : api.status().then(reply => ({ join: reply.guest_join === true, counts: reply.guest_counts === true }), () => ({ join: false, counts: false })))
+    .then(on => { if (!on.join) guestOpen = undefined; return on; });
+  const guestEnabled = () => guestSwitches().then(on => on.join);
+  async function openGuest(id: string, seat: GuestSeat, change: (state: PeopleState) => void) {
+    const mark = guestEpoch, gate = accountData(seat.id, guestStorage);
+    const live = async () => { current.signal.throwIfAborted(); if (mark !== guestEpoch) { current.stop(); throw new ObsoleteAction(); } };
+    const current = peopleController({ server: guestServer(peopleServer(guestClient(seat.key)), seat.key), storage: guestStorage, userId: seat.id, locks: navigator.locks, current: live });
+    controller = current; guestPlay = { id: seat.id, key: seat.key, gate };
+    let restored = false;
+    // No remember(): Home reads `views`, and a guest game must not change Home.
+    unsubscribe = current.subscribe(state => {
+      if (controller !== current) return;
+      if (state.view && !restored && state.game) { restored = true; restoreDraft(guestStorage, seat.id, state); }
+      change(current.state());
+    });
+    stop = current.start(); await current.open(id);
+  }
+  /** Wait until the guest controller has no command in flight: a saved command settles first. At most about 10 s. */
+  async function idle(running: PeopleController) {
+    if (running.state().check) await running.check().catch(() => false);
+    for (let i = 0; i < 40 && running.state().phase === 'sending'; i++) await new Promise(done => setTimeout(done, 250));
+  }
+  /** Move the guest's local records of the claimed games to the account: the receipt, the drafts and the seat kings. */
+  async function moveRecords(seat: GuestSeat, account: string, games: string[]) {
+    const pairs: [string, string][] = [[receiptKey(seat.id), receiptKey(account)]];
+    for (const game of games) {
+      pairs.push([draftKey(seat.id, game), draftKey(account, game)]);
+      for (const side of [0, 1] as const) pairs.push([seatKingKey(seat.id, { game_id: game, seat: side }), seatKingKey(account, { game_id: game, seat: side })]);
+    }
+    try {
+      await (writer ?? accountData(account, storage)).write(() => {
+        for (const [from, to] of pairs) {
+          const value = guestStorage.getItem(from);
+          if (value === null) continue;
+          if (storage.getItem(to) === null) storage.setItem(to, value);
+          guestStorage.removeItem(from);
+        }
+      });
+    } catch { /* A record that cannot move stays under the guest ID; the server game is the truth. */ }
+    guestStorage.removeItem(deletedAccountKey(seat.id));
+  }
+  /** Move this browser's guest seat to the signed-in account (docs/specs/guest-friend-links, "Keep line"). */
+  async function claimSeat(): Promise<ClaimOutcome> {
+    const seat = app ? null : seats.read(), account = session;
+    if (!seat || !account) return { ok: false, code: 'NO_SEAT', message: '' };
+    const running = guestPlay?.key === seat.key ? controller : undefined, gameId = running?.gameId;
+    claiming = true;
+    try {
+      if (running) await idle(running);
+      let games: string[];
+      try { games = (await api.guestClaim(seat.key)).games; }
+      catch (error) {
+        const code = error instanceof OnlineError ? error.code : 'UNAVAILABLE', message = error instanceof Error ? error.message : '';
+        if (code === 'SEAT_CLAIMED' || code === 'SEAT_INVALID') { if (running && controller === running) stopGame(); seatLost = true; await seats.drop(seat.key); }
+        return { ok: false, code, message };
+      }
+      if (running && controller === running) stopGame();
+      await moveRecords(seat, account.userId, games);
+      await seats.clear(seat.key);
+      seatLost = false;
+      return { ok: true, games, ...(gameId && games.includes(gameId) ? { game: gameId } : {}) };
+    } finally { claiming = false; }
+  }
+  /** Where a provider sign-in of a guest flow returns: the open game while it plays, else "Play a person". */
+  const guestTarget = () => {
+    const view = controller?.state().view;
+    return controller?.gameId && view?.status !== 'finished' && view?.status !== 'aborted' ? '/g/' + controller.gameId : '/play/friend';
+  };
   async function signIn() {
     const current = await (await auth()).readSession();
-    if (session?.userId !== current?.userId || session && current && sessionKey(session) !== sessionKey(current)) { epoch++; closeSafety(current?.userId); stopGame(); views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = []; }
+    if (session?.userId !== current?.userId || session && current && sessionKey(session) !== sessionKey(current)) { epoch++; closeSafety(current?.userId); if (!guestPlay) stopGame(); views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = []; }
     const mark = epoch;
     session = current; writer = undefined;
     if (current) {
@@ -290,6 +412,7 @@ export function onlineHost(options: HostOptions) {
     preview: key => api.preview(key),
     get safety() { return { ...accountSafety(), changed: () => { void refresh(); } }; },
     join: async key => { const accept = seatReply(true), king = preferredKing(storage); const view = await api.redeem(key).catch(accept.failed); const notice = await accept(view, king); options.open(view.game_id, notice); },
+    guest: app ? undefined : { enabled: guestEnabled, counts: () => guestSwitches().then(on => on.counts), join: guestJoin, playBot: options.playBot },
     toPlay: options.home, toast: options.toast,
     share: navigator.share ? data => navigator.share(data) : undefined,
     coarse: matchMedia('(pointer: coarse)').matches,
@@ -327,12 +450,31 @@ export function onlineHost(options: HostOptions) {
       let stored = false; try { stored = !!storage.getItem(AUTH_KEY); } catch { /* Local play works with blocked storage. */ }
       if (returned.status !== 'retry' && (stored || returned.status === 'signed-in')) await signIn();
       if (session) void refresh();
+      // A provider sign-in that a guest flow started: claim the seat before any account game opens.
+      let marked = false; try { marked = tab.getItem(GUEST_CLAIM_MARK) !== null; if (marked) tab.removeItem(GUEST_CLAIM_MARK); } catch { /* No mark: no claim. */ }
+      if (marked && returned.status === 'signed-in' && session && seats.read()) pendingClaim = await claimSeat();
       return returned;
     },
-    signIn, refresh, stopGame,
+    signIn, refresh, stopGame, claimSeat,
+    /** The claim answer of a provider return, one time. */
+    takeClaim() { const value = pendingClaim; pendingClaim = undefined; return value; },
+    /** The open guest game, or undefined. */
+    get guestGame() { return guestPlay ? controller?.gameId : undefined; },
+    /** This browser holds a guest seat key (website only). */
+    get guestSeat() { return !app && !!seats.read(); },
+    /** The server refused this browser's key (claimed by an account or expired). */
+    get seatLost() { return !app && (seatLost || seats.lost()); },
+    /** A provider sign-in of a guest flow: the return claims the seat. */
+    startGuestSignIn: async (way: Provider) => {
+      try { tab.setItem(GUEST_CLAIM_MARK, '1'); } catch { /* The return then needs one more tap on Keep this game. */ }
+      await startSignIn(way, guestTarget());
+    },
     startAccountSignIn: (way: Provider) => startSignIn(way, YOU_SIGN_IN),
     async open(id: string, change: (state: PeopleState) => void) {
       stopGame();
+      // A game of this browser's guest seat (also with an account, after a claim that did not finish). Each join adds its game.
+      const seat = app ? null : seats.read();
+      if (seat?.games.includes(id)) return openGuest(id, seat, change);
       if (!session) { change({ phase: 'loading', connection: 'auth' } as PeopleState); return; }
       const opening = session, mark = epoch, account = opening.userId, gate = writer;
       const live = async () => {
@@ -361,6 +503,10 @@ export function onlineHost(options: HostOptions) {
       stop = current.start(); await current.open(id);
     },
     async saveDraft() {
+      if (guestPlay && controller) {
+        try { await keepDraft(guestStorage, guestPlay.id, controller.state(), guestPlay.gate); return true; }
+        catch { options.toast('This device cannot save your unsent turn. Send it before you close the page.'); return false; }
+      }
       if (!session || !controller) return true;
       try { if (!writer) throw new AccountDataClosed(); await keepDraft(storage, session.userId, controller.state(), writer); return true; }
       catch { options.toast('This device cannot save your unsent turn. Send it before you close the page.'); return false; }

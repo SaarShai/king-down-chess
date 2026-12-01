@@ -60,10 +60,13 @@ import { seatKingUnsaved } from '../people/seat-king';
 import { homeInvite, personGame, personTurn, personWords, timeUpLine } from '../people/host/games';
 import { timeWords } from '../people/words';
 import { runPoll } from '../../plugin/poll';
-import { landingText, passingNote, signInText } from '../people/screens/copy';
+import { guestText, landingText, passingNote, signInText } from '../people/screens/copy';
+import { claimLine, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, soloCardPlates, type ClaimOutcome } from '../people/guest';
+import { sendPersonLink } from '../people/screens/person';
+import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
 import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
-import { signInSheet } from '../people/screens/sign-in';
+import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import { humanOpponent } from '../../plugin/screens/board-model';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
@@ -341,6 +344,7 @@ async function loadPeople() {
       },
       home: () => { onlineActive = false; shell.go({ place: 'play' }); if (document.body.dataset.page === 'game') home(); },
       open: (id, line) => { onlineGameNotice = line ? { id, line } : undefined; shell.go({ place: 'online', entry: id }); },
+      playBot,
       toast: message => {
         announce(message);
         if (passingNote(message)) {
@@ -357,6 +361,8 @@ async function loadPeople() {
       },
     });
     const returned = await people.init();
+    // A provider return of a guest flow claimed the seat in init; its line shows on the game page (keep line).
+    const claimed = people.takeClaim();
     peopleStatus = 'ready';
     if (returned.status !== 'none' && returned.route?.screen === 'you') {
       accountNote = returned.status === 'retry' ? signInRetry : '';
@@ -367,7 +373,12 @@ async function loadPeople() {
       const route = returned.route;
       if (route.screen === 'new-friend') personFlow(null, true);
       else if (route.screen === 'join') shell.go({ place: 'join', entry: route.key ?? '' });
-      else if (route.screen === 'game') shell.go({ place: 'online', entry: route.gameId });
+      else if (route.screen === 'game') {
+        if (claimed && (claimed.ok || claimed.code !== 'HANDLE_NEEDED' && claimed.code !== 'NO_SEAT')) keepNote = { game: route.gameId, line: claimLine(claimed) };
+        shell.go({ place: 'online', entry: route.gameId });
+      }
+      if (claimed && !claimed.ok && claimed.code === 'HANDLE_NEEDED') { const host = people, sheet = peopleSheet(root); nameSheet(sheet, host.host, () => claimSeat(host, sheet, outcome => { sheet.close(); claimShown(outcome); })); }
+      else if (claimed && route.screen !== 'game' && (claimed.ok || claimed.code !== 'NO_SEAT')) people.host.toast(claimLine(claimed));
     } else if (returned.status === 'retry') {
       onlineNote = signInRetry;
       if (shell.route.place === 'play') home();
@@ -430,6 +441,82 @@ function personFlow(source: HTMLElement | null = null, resumeInviteAction = fals
   const legacy = shell.route.place === 'person' || location.hash === '#person';
   if (shell.route.place !== 'play' || legacy) shell.go({ place: 'play' }, true, legacy);
   openNewGame(source ?? root.querySelector<HTMLElement>('.home-summary, .home-side-new') ?? root, { opponent: 'person', resumeInviteAction });
+}
+/** "Play the bot" on the guest landing's dead link: a Bot game, with the guard of Home's Play button. */
+function playBot() {
+  onlineActive = false;
+  shell.go({ place: 'play' });
+  if (replacement()) openNewGame(root.querySelector<HTMLElement>('.home-hero-new, .home-side-new') ?? root, { opponent: 'computer' });
+  else void start(undefined, undefined, next);
+}
+// The guest keep line (docs/specs/guest-friend-links, "Keep line"): closes on this page, and a line after a claim.
+let keepNote: { game: string; line: string } | undefined;
+const keepClosed: string[] = [];
+function closedKeeps(): string[] { try { return [...keepClosed, ...closedKeepLines(localStorage)]; } catch { return keepClosed; } }
+/** One quiet line above the reading area: after the guest's first move, or the answer of a claim. It never covers the board. */
+function placeKeepLine() {
+  reader?.querySelector(':scope > .guest-keep')?.remove();
+  const view = onlineState?.view;
+  if (!onlineActive || !view || !people || reading === 'result' || !reader?.isConnected) return;
+  const id = view.game_id, note = keepNote?.game === id ? keepNote.line : undefined;
+  if (!note && !(people.guestGame === id && keepLineShown(view, onlineState?.game, closedKeeps()))) return;
+  const line = el('div', 'guest-keep'); line.dataset.guest = note ? 'note' : 'keep';
+  line.append(el('p', '', note ?? guestText.keep));
+  if (!note) { const keep: HTMLButtonElement = button(guestText.keepAction, { onPress: () => keepGame(keep) }); keep.dataset.guest = 'keep-action'; line.append(keep); }
+  const close = closeX(guestText.close, () => {
+    if (note) keepNote = undefined;
+    else { keepClosed.push(id); try { closeKeepLine(localStorage, id); } catch { /* The page list keeps the close. */ } }
+    line.remove();
+  });
+  close.dataset.guest = 'keep-close'; line.append(close);
+  reader.insertBefore(line, detail);
+}
+/** Claim with the sheet open (it covers the board while the seat moves); a missing name opens the name sheet, then claims again. */
+function claimSeat(host: OnlineHost, sheet: PeopleSheet, after: (outcome: ClaimOutcome) => void) {
+  sheet.show({ title: guestText.keepAction, body: [el('p', '', guestText.saving)] });
+  void host.claimSeat().then(outcome => {
+    if (!outcome.ok && outcome.code === 'HANDLE_NEEDED' && sheet.isOpen) nameSheet(sheet, host.host, () => claimSeat(host, sheet, after));
+    else after(outcome);
+  }, () => after({ ok: false, code: 'UNAVAILABLE', message: '' }));
+}
+/** The answer of a claim on the page: the game opens again as an account game when the claim moved it. */
+function claimShown(outcome: ClaimOutcome) {
+  const id = onlineActive && shell.route.place === 'online' ? shell.route.entry : undefined;
+  if (!outcome.ok && outcome.code === 'NO_SEAT') { if (id) void openOnline(id); return; }
+  const line = claimLine(outcome);
+  if (!id) { people?.host.toast(line); return; }
+  announce(line);
+  const card = reading === 'result' && screen?.isConnected;
+  if (card) showGameMessage(line); else keepNote = { game: id, line };
+  // A finished game stays a guest game (the claim moves only active games): its card stays.
+  if (outcome.ok ? outcome.game === id : !card && (outcome.code === 'SEAT_CLAIMED' || outcome.code === 'SEAT_INVALID')) void openOnline(id);
+  else if (board) update();
+}
+/** "Keep this game" and the guest sign-in state: sign in, then claim the seat (or open the game again with no seat). */
+function keepGame(source: HTMLElement) {
+  void loadPeople().then(host => {
+    const sheet = peopleSheet(source);
+    const after = () => {
+      if (host.guestSeat) { claimSeat(host, sheet, outcome => { sheet.close(); claimShown(outcome); }); return; }
+      sheet.close();
+      if (onlineActive && shell.route.place === 'online') void openOnline(shell.route.entry!);
+    };
+    if (host.signedIn) after();
+    else signInSheet(sheet, { ...host.host, start: host.startGuestSignIn }, { kind: 'account' }, after);
+  }).catch(() => announce(peopleLoadError));
+}
+/** "Challenge a friend" on the person-game card: the send-link flow. A guest signs in first, and the seat moves to the account. */
+function challengeFriend(source: HTMLElement) {
+  void loadPeople().then(host => {
+    const sheet = peopleSheet(source);
+    const send = () => { const go = () => void sendPersonLink(sheet, host.host, host.host.rules, () => sheet.close()); if (host.host.me()?.handle) go(); else nameSheet(sheet, host.host, go); };
+    const signedIn = () => {
+      if (!host.guestSeat) { send(); return; }
+      claimSeat(host, sheet, outcome => { const line = claimLine(outcome); announce(line); if (outcome.ok || outcome.code === 'NO_SEAT') send(); else { sheet.close(); claimShown(outcome); } });
+    };
+    if (host.signedIn) signedIn();
+    else signInSheet(sheet, { ...host.host, start: host.guestSeat ? host.startGuestSignIn : host.host.start }, { kind: 'person' }, signedIn);
+  }).catch(() => announce(peopleLoadError));
 }
 async function openOnline(id: string) {
   if (onlineGameNotice?.id !== id) onlineGameNotice = undefined;
@@ -543,6 +630,16 @@ async function onlineRecovery(state: PeopleState) {
   const { recoveryPanel, signInAgain } = await import('../people/screens/recovery');
   if (!onlineActive || onlineState !== state) return;
   root.querySelector('.online-recovery')?.remove();
+  if (state.connection === 'auth' && (host.guestGame === shell.route.entry || host.seatLost) && !host.signedIn) {
+    // A guest seat that the server refused (lost key, claimed elsewhere) or a switch that went off: sign in, then claim.
+    const lost = host.seatLost, panel = el('section', 'online-recovery'); panel.dataset.state = lost ? 'seat-lost' : 'guest-auth';
+    const title = el('h2', '', lost ? guestText.lostTitle : guestText.keepTitle); title.tabIndex = -1;
+    const signIn: HTMLButtonElement = button(guestText.signInAction, { kind: 'main', onPress: () => keepGame(signIn) }); signIn.dataset.guest = 'sign-in';
+    panel.append(title, el('p', '', lost ? guestText.lostLine : guestText.keepLine), signIn, button(text.home, { onPress: () => shell.go({ place: 'play' }) }));
+    if (screen?.isConnected) { screen.inert = true; screen.setAttribute('aria-hidden', 'true'); }
+    root.append(panel); title.focus({ preventScroll: true });
+    return;
+  }
   if (state.connection === 'auth') {
     if (!state.view) {
       const recovery = el('section', 'online-recovery'); recovery.dataset.state = 'auth';
@@ -1697,7 +1794,7 @@ function update() {
   // While a notice waits with a control, the hand keeps the place that the notice needs, also under an open reader (reading-b.css).
   screen.dataset.onlineAction = String(!!actions?.querySelector('.kd-button'));
   screen.dataset.readerActive = String(!!(selected != null || !draft.length && inspected != null || draft.armed || choice.length || notice || actions?.childElementCount));
-  renderReader(actions); renderHistory(); placeFloating(); fitResult();
+  renderReader(actions); placeKeepLine(); renderHistory(); placeFloating(); fitResult();
   drawMarks();
 }
 /** End the commit seal: its marks and the brass plate go, and the plate shows its true state on the next frame. */
@@ -1787,13 +1884,17 @@ function renderReader(actions?: HTMLElement) {
     body.append(sealOf(block.dataset.outcome as keyof typeof SEAL), heading, el('p', 'play-result-cause', state.view?.result?.reason === 'resignation' ? 'The game ends by resignation.' : state.view?.result?.reason === 'agreement' ? 'Both players agree to a draw.' : state.view?.result?.reason === 'timeout' ? 'The move time ends.' : state.view?.result?.reason === 'checkmate' ? 'Checkmate.' : 'The game ends.'));
     const rematch = state.view ? rematchLine(state.rematch, state.view.seat) : '';
     if (rematch) body.append(el('p', 'play-result-facts', rematch));
-    if (state.rematch === 'theirs') actions.append(button('Accept rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('accept'); } }), button('Decline', { onPress: () => { void people!.controller!.rematch('decline'); } }));
-    else if (state.rematch === 'accepted' && state.rematchGame) actions.append(button('Open rematch', { kind: 'main', onPress: () => shell.go({ place: 'online', entry: state.rematchGame! }) }));
-    else if (state.rematch !== 'mine' && state.rematch !== 'closed') actions.append(button('Rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('offer'); } }));
-    if (state.view && humanOpponent(state.view)) {
-      const options: HTMLButtonElement = button('Player options', { onPress: () => playerOptions(people!.safety, { game_id: state.view!.game_id }, options, () => { void people?.controller?.refresh(); }) }); actions.append(options);
+    // The plates in main's order; "Challenge a friend" takes the slot of "New game" (docs/specs/guest-friend-links, decision 5).
+    for (const plate of personCardPlates(state.rematch, !!state.view && humanOpponent(state.view))) switch (plate) {
+      case 'accept': actions.append(button('Accept rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('accept'); } })); break;
+      case 'decline': actions.append(button('Decline', { onPress: () => { void people!.controller!.rematch('decline'); } })); break;
+      case 'open': actions.append(button('Open rematch', { kind: 'main', onPress: () => shell.go({ place: 'online', entry: state.rematchGame! }) })); break;
+      case 'rematch': actions.append(button('Rematch', { kind: 'main', onPress: () => { void people!.controller!.rematch('offer'); } })); break;
+      case 'options': { const options: HTMLButtonElement = button('Player options', { onPress: () => playerOptions(people!.safety, { game_id: state.view!.game_id }, options, () => { void people?.controller?.refresh(); }) }); actions.append(options); break; }
+      case 'challenge': actions.append(resultChallenge()); break;
+      case 'home': actions.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) })); break;
     }
-    actions.append(resultNewGame(), button(text.home, { onPress: () => shell.go({ place: 'play' }) })); block.append(body, actions); detail.append(block); return;
+    block.append(body, actions); detail.append(block); return;
   }
   if (reading === 'result') {
     const back = gauntletActive || markResult(snapshot(draft, resigned, player));
@@ -1813,7 +1914,9 @@ function renderReader(actions?: HTMLElement) {
     const side = el('span', 'play-result-side'); side.append(el('span', 'play-result-dot', ' · '), sheet.next);
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id);
-    actions.append(...gauntletActive ? [] : [rematch, ...tryAll(), resultNewGame()], button('Home', { onPress: () => home() }));
+    const solo = { rematch: () => [rematch], try: tryAll, 'new-game': () => [resultNewGame()], home: () => [button('Home', { onPress: () => home() })] };
+    // tryAll() decides the nudge itself: it gives no plate after the first 5 games.
+    actions.append(...soloCardPlates(gauntletActive, true).flatMap(plate => solo[plate]()));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
@@ -1879,6 +1982,13 @@ function tryAll(): HTMLButtonElement[] {
   offer.classList.add('play-result-try');
   offer.setAttribute('aria-haspopup', 'dialog');
   return [offer];
+}
+/** "Challenge a friend": the plate of the person-game card in the slot of "New game" (same class, so focus comes back to it). */
+function resultChallenge() {
+  const control: HTMLButtonElement = button(guestText.challenge, { onPress: () => challengeFriend(control) });
+  control.classList.add('play-result-new'); control.dataset.guest = 'challenge';
+  control.setAttribute('aria-haspopup', 'dialog');
+  return control;
 }
 function resultNewGame() {
   const newGameBtn = button(text.newGame, { onPress: () => openNewGame(newGameBtn, { fromResult: true }) });
@@ -2527,7 +2637,7 @@ function renderPlace(route: Route) {
   if (route.place === 'join') {
     onlineActive = false; people?.stopGame();
     document.body.dataset.page = 'join'; root.replaceChildren(el('p', 'people-loading', landingText.loading));
-    void loadPeople().then(async host => { const { landingPage } = await import('../people/screens/landing'); if (shell.route.place === 'join') { document.body.dataset.page = 'join'; root.replaceChildren(landingPage(host.host, route.entry ?? '')); } }).catch(() => shell.go({ place: 'play' })); return;
+    void loadPeople().then(async host => { const { landingPage } = await import('../people/screens/landing'); if (shell.route.place === 'join') { document.body.dataset.page = 'join'; root.replaceChildren(landingPage(host.host, route.entry ?? '')); void host.host.guest?.counts?.().then(on => { if (on) pageBeacon('friend', inApp); }); } }).catch(() => shell.go({ place: 'play' })); return;
   }
   if (route.place === 'person') { personFlow(); return; }
   if (onlineActive) { onlineActive = false; onlineState = undefined; people?.stopGame(); liveGame = false; }

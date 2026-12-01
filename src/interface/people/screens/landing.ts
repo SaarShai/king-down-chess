@@ -10,7 +10,8 @@ import { INVITE_NOTICES } from '../../../match/invite-notices';
 import { profilePortrait } from '../host/portrait';
 import { copyText } from '../../../clipboard';
 import { button, setButtonState } from '../../ui/kit.js';
-import { landingText, personText } from './copy';
+import { guestText, landingText, personText } from './copy';
+import { guestOffer } from '../guest';
 import { limitCount, serviceLine } from './problems';
 import { ObsoleteAction, faultOf, inviteKey, type Fault, type InviteKey } from '../server';
 import { node, peopleSheet, picture, say, statusLine } from './sheet';
@@ -66,6 +67,12 @@ export interface LandingHost extends SignInHost {
   coarse?: boolean;
   /** The page address, for "Send the link again". */
   href?: string;
+  /**
+   * The guest seat (website only; none in the iOS app). `enabled` reads the join switch, `counts` the counts switch
+   * (the landing sends its beacon only with it on), `join` seats a guest with no account and opens the board, `playBot`
+   * starts a Bot game.
+   */
+  guest?: { enabled(): Promise<boolean>; counts?(): Promise<boolean>; join(key: InviteKey): Promise<void>; playBot?(): void };
 }
 
 /** The page. It reads the invite at once. */
@@ -73,13 +80,17 @@ export function landingPage(host: LandingHost, fragment: string) {
   const key = inviteKey(fragment);
   const element = node('section', 'people-landing'), status = statusLine();
   element.setAttribute('aria-labelledby', 'people-landing-title');
-  let known: JoinPreview | undefined, joining = false;
+  let known: JoinPreview | undefined, joining = false, offer = false;
 
   const read = async () => {
     say(status);
     if (!key) return render(landingState(key, null, undefined));
-    try { known = await host.preview(key); render(landingState(key, host.me()?.handle ?? null, known)); }
+    // The switch read runs beside the preview; a failed read is "off" (the page as on main).
+    const enabled = host.guest && !host.me() ? host.guest.enabled().catch(() => false) : Promise.resolve(false);
+    const offered = async () => { offer = guestOffer({ app: !host.guest, signedIn: !!host.me(), enabled: await enabled }); };
+    try { known = await host.preview(key); await offered(); render(landingState(key, host.me()?.handle ?? null, known)); }
     catch (error) {
+      await offered();
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
       if (line && fault.kind !== 'auth') { render(landingState(key, null, undefined, known), true); say(status, line); return; }
       render(landingState(key, host.me()?.handle ?? null, fault, known));
@@ -103,6 +114,20 @@ export function landingPage(host: LandingHost, fragment: string) {
       else render(landingState(key, host.me()?.handle ?? null, fault, known));
     } finally { joining = false; if (control.isConnected) setButtonState(control, {}); }
   };
+  // "Play now": a guest seat with no account. A dead link shows the ended line; the switch going off shows the page as on main.
+  const playNow = async (control: HTMLButtonElement): Promise<void> => {
+    if (joining || !key || !host.guest) return;
+    joining = true; setButtonState(control, { busy: true }); say(status);
+    try { await host.guest.join(key); }
+    catch (error) {
+      if (error instanceof ObsoleteAction) return;
+      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
+      if (fault.code === 'GUEST_OFF') { offer = false; render(landingState(key, null, undefined, known)); }
+      else if (fault.code === 'GUEST_GAME_LIMIT') say(status, guestText.gameLimit);
+      else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
+      else render(landingState(key, host.me()?.handle ?? null, fault, known));
+    } finally { joining = false; if (control.isConnected) setButtonState(control, {}); }
+  };
   const sendAgain = async (control: HTMLButtonElement) => {
     const url = host.href ?? location.href;
     setButtonState(control, { busy: true });
@@ -121,10 +146,16 @@ export function landingPage(host: LandingHost, fragment: string) {
     const restore = element.isConnected;
     const title = node('h2', '', titleOf(state)); title.id = 'people-landing-title'; title.tabIndex = -1;
     const facts = node('p', 'people-facts'); facts.append(...state.facts.map(fact => node('span', 'people-fact', fact)));
-    const computer = () => button(landingText.computer, { kind: 'main', onPress: () => host.playComputer() });
+    const guest = offer && !host.me() ? host.guest : undefined;
+    const computer = () => button(landingText.computer, { kind: 'main', onPress: () => guest?.playBot ? guest.playBot() : host.playComputer() });
     const actions: HTMLElement[] = [];
     switch (state.kind) {
-      case 'valid': case 'plain': {
+      case 'valid': case 'plain': if (guest) {
+        const main: HTMLButtonElement = button(guestText.play, { kind: 'main', onPress: () => void playNow(main) });
+        main.dataset.guest = 'play';
+        const other = plain(guestText.signIn, () => signIn(main)); other.dataset.guest = 'sign-in';
+        actions.push(retry ? button('Try again', { kind: 'main', onPress: () => void read() }) : main, node('p', 'people-small people-guest-line', guestText.noAccount), other); break;
+      } else {
         const main: HTMLButtonElement = button(landingText.join, { kind: 'main', onPress: () => void join(main) });
         actions.push(retry ? button('Try again', { kind: 'main', onPress: () => void read() }) : main, plain(landingText.notNow, () => host.toPlay())); break;
       }
@@ -146,6 +177,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     element.replaceChildren(node('h1', 'people-brand', landingText.brand), (host.photo ?? host.named === false) ? profilePortrait(state.inviter ?? 'A player', state.avatar ?? null) : picture(state.icon, 'large'), title,
       ...(lineText ? [node('p', '', lineText)] : []), ...(state.facts.length ? [facts] : []), status, ...actions);
     element.dataset.state = state.kind;
+    if (guest) element.dataset.guest = 'on'; else delete element.dataset.guest;
     if (restore) title.focus();
   }
   element.append(node('p', 'people-loading', landingText.loading));

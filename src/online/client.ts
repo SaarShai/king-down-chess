@@ -7,10 +7,17 @@ import type { AccountNotices, MyProfile, NotifyKind, ReportCategory, Settings } 
 import type { Action, CreateOptions, DraftInput, DraftPreview, ErrorCode, FriendsPage, InboxEntry, InvitationPage, InvitationRow, Lobby, Preset, RatingPolicy, Reply, View, JoinPreview, HistoryEntry, PlayerRecord } from '../match/protocol';
 import type { PlayerSettings } from '../plugin/settings';
 import type { Icon } from '../account/profile';
-import type { InviteLink } from '../api/http';
+import type { ClaimReply, GuestReply } from '../match/protocol';
+import type { InviteLink, StatusReply } from '../api/http';
 import { CachePolicyUnavailable, withPrivateCachePolicy } from './cache-policy';
 
 export type { InviteLink };
+/** The guest seat header (`SEAT_HEADER` in src/api/http.ts; a test checks that both are the same). */
+export const SEAT_HEADER = 'X-Kingdown-Seat';
+const GAME_PATH = '/api/games/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** The routes that take a seat key (`GUEST_ROUTES` in src/api/http.ts). Each other call needs an account. */
+const SEAT_ROUTES = [/^POST \/api\/guest\/join$/, /^GET \/api\/guest$/, new RegExp(`^GET ${GAME_PATH}$`, 'i'), new RegExp(`^POST ${GAME_PATH}/(seen|commands|preview)$`, 'i')];
+export const seatRoute = (method: string, path: string) => SEAT_ROUTES.some(route => route.test(`${method} ${path.split('?', 1)[0]}`));
 /** One other player: a handle, a game you share with them, or a user ID. */
 export type Target = { handle: string } | { game_id: string } | { user_id: string };
 export type Report = Target & { target: 'player' | 'handle' | 'message'; category: ReportCategory; intimate_image?: boolean; note?: string; preset?: Preset };
@@ -20,6 +27,8 @@ export class OnlineError extends Error {
 export interface ClientOptions {
   /** The session's access token (Supabase `getSession()`); null when signed out. */
   token: () => Promise<string | null>;
+  /** The guest seat key: it goes only on a seat route and only with no account token, so a request never has both. */
+  seat?: () => string | null;
   /** '' on kingdown.dev itself. */
   origin?: string;
   fetch?: typeof fetch;
@@ -52,19 +61,21 @@ function requestSignal(signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): { 
   };
 }
 
-export function onlineClient({ token, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
+export function onlineClient({ token, seat, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
   async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     signal?.throwIfAborted();
     const bearer = await token();
     signal?.throwIfAborted();
-    if (!bearer) throw new OnlineError('UNAUTHENTICATED', 401, 'Sign in to play online');
+    const key = !bearer && seat && seatRoute(method, path) ? seat() : null;
+    if (!bearer && !key) throw new OnlineError('UNAUTHENTICATED', 401, 'Sign in to play online');
+    const credential: Record<string, string> = bearer ? { Authorization: `Bearer ${bearer}` } : { [SEAT_HEADER]: key! };
     let cleanup = () => {};
     try {
       const response = await withPrivateCachePolicy(() => {
         signal?.throwIfAborted();
         const bound = requestSignal(signal);
         cleanup = bound.cleanup;
-        return send(origin + path, { method, signal: bound.signal, cache: 'no-store', headers: { Authorization: `Bearer ${bearer}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+        return send(origin + path, { method, signal: bound.signal, cache: 'no-store', headers: { ...credential, ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
       }).catch(error => {
         signal?.throwIfAborted();
         if (error instanceof CachePolicyUnavailable) throw new OnlineError('UNAVAILABLE', 503, error.message);
@@ -81,6 +92,21 @@ export function onlineClient({ token, origin = '', fetch: send = (input, init) =
     }
   }
   return {
+    /** The service state with `guest_join` and `guest_counts` (no credential). A failed read gives both false. */
+    async status(signal?: AbortSignal): Promise<StatusReply> {
+      const bound = requestSignal(signal);
+      try {
+        const response = await send(origin + '/api/status?guest=1', { method: 'GET', signal: bound.signal, cache: 'no-store', credentials: 'omit' });
+        const value = response.ok ? await response.json().catch(() => null) : null;
+        return value && typeof value === 'object' ? value as StatusReply : { account_access: 'closed', valid_for_ms: 0, guest_join: false, guest_counts: false } as StatusReply;
+      } finally { bound.cleanup(); }
+    },
+    /** Seat the guest on an open link (seat key only). The same key and link again give the same view. */
+    guestJoin: (token: string, signal?: AbortSignal) => call<View>('POST', '/api/guest/join', { token }, signal),
+    /** The guest's seat and games (seat key only). */
+    guestStatus: (signal?: AbortSignal) => call<GuestReply>('GET', '/api/guest', undefined, signal),
+    /** Move the guest's active seats to the signed-in account (account token only; the key goes in the body). */
+    guestClaim: (seat_key: string, signal?: AbortSignal) => call<ClaimReply>('POST', '/api/guest/claim', { seat_key }, signal),
     /** A friend game comes with its invitation. */
     create: (options: CreateOptions, command_id: string = crypto.randomUUID(), signal?: AbortSignal) => call<{ view: View; invite?: InviteLink }>('POST', '/api/games', { ...options, ...(command_id && { command_id }) }, signal),
     preview: (key: { token: string } | { code: string } | { invite_id: string }, signal?: AbortSignal) => call<JoinPreview>('POST', '/api/invites/preview', key, signal),

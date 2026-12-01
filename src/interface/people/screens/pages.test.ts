@@ -525,6 +525,47 @@ it('The link landing states: your own link, a game limit, a refused invite, a br
   } finally { await service.close(); }
 });
 
+it('The guest landing: Play now with the switch on and no account; as on main with the switch off, signed in or with no guest path', async () => {
+  const page = await open('landing-guest');
+  try {
+    await expect.poll(() => page.locator('.people-landing').getAttribute('data-guest')).toBe('on');
+    expect(await page.locator('.people-landing .kd-button[data-kind="main"]').allTextContents()).toEqual(['Play now']);
+    expect(await page.locator('.people-landing .people-guest-line').textContent()).toBe('No account needed.');
+    expect(await page.locator('.people-landing [data-guest="sign-in"]').textContent()).toBe('Have an account? Sign in');
+    expect(await page.getByRole('button', { name: 'Join the game' }).count()).toBe(0);
+    await page.locator('[data-guest="play"]').click();
+    await expect.poll(() => page.locator('h1').textContent()).toBe('Joined as a guest');
+    expect((await calls(page)).filter(name => name === 'guestJoin' || name === 'join')).toEqual(['guestJoin']);
+    expect(page.errors).toEqual([]);
+  } finally { await page.close(); }
+  const signIn = await open('landing-guest');
+  try {
+    await signIn.locator('[data-guest="sign-in"]').click();
+    await expect.poll(() => title(signIn).textContent()).toBe("Sign in to join your friend's game");
+  } finally { await signIn.close(); }
+  // Switch off, signed in, or no guest path (the iOS app): the main page, with no switch read for an account.
+  for (const [state, heading] of [['landing-guest-off', 'A friend invites you to a game'], ['landing-guest-signed-in', 'jo-m invites you to a game'], ['landing-plain', 'A friend invites you to a game']] as const) {
+    const plain = await open(state);
+    try {
+      await expect.poll(() => plain.locator('.people-landing h2').textContent(), { message: state }).toBe(heading);
+      expect(await plain.locator('.people-landing .kd-button[data-kind="main"]').allTextContents(), state).toEqual(['Join the game']);
+      expect(await plain.locator('.people-landing').getAttribute('data-guest'), state).toBeNull();
+      expect(await plain.locator('.people-guest-line').count(), state).toBe(0);
+      if (state !== 'landing-guest-off') expect((await calls(plain)).includes('guestEnabled'), state).toBe(false);
+    } finally { await plain.close(); }
+  }
+  // A dead link: the present ended line, with one button that starts a Bot game.
+  const ended = await open('landing-guest-ended');
+  try {
+    await ended.locator('[data-guest="play"]').click();
+    await expect.poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
+    expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. Your friend can send you a new one.');
+    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play the bot']);
+    await ended.getByRole('button', { name: 'Play the bot' }).click();
+    expect(await calls(ended)).toContain('playBot');
+  } finally { await ended.close(); }
+});
+
 it('Recovery: another account asks one check before the sign-out; a gone game goes back to Play', async () => {
   const page = await open('account');
   try {

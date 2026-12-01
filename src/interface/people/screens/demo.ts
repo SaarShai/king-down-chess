@@ -28,6 +28,8 @@ const DAY = 86_400_000, now = Date.parse('2026-11-14T12:00:00Z');
 const TOKEN = 'k'.repeat(43), LINK = `${location.origin}/j#${TOKEN}`;
 let me: { handle: string | null; icon: Icon | null } | null = { handle: 'alex', icon: 'frost' };
 let rules: Rules = 'pieces';
+/** The guest seat of the landing: null is a page with no guest path (the iOS app, or main). */
+let guestOn: boolean | null = null;
 const taken = new Set(['quiet-flame-36']);
 const players = ['dana-r', 'danny-k', 'noor-k', 'eli-stone', 'ezra-m'].map((handle, i) => ({ handle, icon: (['frost', 'flame', 'shadow', 'ogre', 'knight'] as Icon[])[i] }));
 let recent: Recent[] = [
@@ -75,6 +77,13 @@ const host: PersonHost & LandingHost = {
   inviteBack: handle => call(`inviteBack:${handle}`, () => undefined),
   toPlay: () => { calls.push('toPlay'); location.hash = ''; },
   href: LINK,
+  get guest() {
+    return guestOn === null ? undefined : {
+      enabled: () => call('guestEnabled', () => guestOn === true, 100),
+      join: () => call('guestJoin', () => { root.replaceChildren(node('h1', '', 'Joined as a guest'), node('p', '', 'The board opens here.')); }),
+      playBot: () => { calls.push('playBot'); toast('A Bot game starts here.'); },
+    };
+  },
 };
 Object.assign(window, { peopleDemo: { calls, faults, copied, shared, toasts, fail: (name: string, ...list: Fault[]) => faults.set(name, [...(faults.get(name) ?? []), ...list]), host } });
 
@@ -102,6 +111,10 @@ const STATES: Record<string, () => void> = {
   'landing-blocked': () => { faults.set('preview', [{ code: 'INVITE_UNAVAILABLE', status: 404, message: INVITE_NOTICES.unavailable }]); landing(TOKEN); },
   'landing-bad': () => landing('ABCDEF'),
   'landing-service': () => { faults.set('preview', ['network']); landing(TOKEN); },
+  'landing-guest': () => { me = null; guestOn = true; landing(TOKEN); },
+  'landing-guest-off': () => { me = null; guestOn = false; landing(TOKEN); },
+  'landing-guest-signed-in': () => { guestOn = true; landing(TOKEN); },
+  'landing-guest-ended': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'INVITE_UNAVAILABLE', status: 409, message: INVITE_NOTICES.expired }]); landing(TOKEN); },
   'account': () => panel(recoveryPanel('account', { toPlay: host.toPlay, switchAccount: () => toast('Signed out. The sign-in sheet opens here.'), retry: () => {} }, 'alex')),
   'gone': () => panel(recoveryPanel('gone', { toPlay: host.toPlay, switchAccount: () => {}, retry: () => {} })),
   'down': () => panel(recoveryPanel('down', { toPlay: host.toPlay, switchAccount: () => {}, retry: () => toast('The game reads again.') })),
