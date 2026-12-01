@@ -592,17 +592,17 @@ function leaveGauntlet() {
   gauntletRun = null;
 }
 /** A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep). */
-function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }) {
+function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }, replaceRoute = false) {
   gauntletKeep ??= { setup, level };
   gauntletActive = true; gauntletSkill = skill; gauntletBoss = boss; gauntletOpen++;
   const turn = new DraftTurn(battle);
   for (const lan of staged) { const move = turn.legal.find(m => battle.context.toLan(turn.now, m) === lan); if (!move) break; turn.stage(move); }
-  return start({ game: battle, draft: turn, level: 'club', player: 0 });
+  return start({ game: battle, draft: turn, level: 'club', player: 0 }, undefined, undefined, replaceRoute);
 }
 /** A Daily Puzzle on the game screen: the Gauntlet seams, no Bot thinking, and the puzzle's prompt in the narrator. */
-function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }) {
+function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
-  return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] });
+  return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute);
 }
 function home(newArmy = false) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
@@ -765,7 +765,7 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, replaceRoute = false) {
   if (starting) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
@@ -852,7 +852,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     replySteps = lastReplySteps(game, cpu());
     if (draft.steps.length) lastActions = [...draft.steps];
   }
-  shell.go(onlineActive ? { place: 'online', entry: onlineState!.view!.game_id } : { place: 'game' }, false);
+  shell.go(onlineActive ? { place: 'online', entry: onlineState!.view!.game_id } : { place: 'game' }, false, replaceRoute);
   leaveHome();
   document.body.dataset.page = 'game';
   screen = el('section', 'play-game');
@@ -2448,7 +2448,11 @@ function openMenuDialog() {
       onlineActions: actions,
       // Learn the pieces: the menu of a normal local game has the row (owner, 2026-12-01). An online game, a Learn
       // puzzle, a Daily Puzzle and a Gauntlet battle (gauntletActive) have none.
-      onLearn: !onlineActive && !gauntletActive ? () => closeMenu(() => location.assign('?learn=1')) : undefined,
+      onLearn: !onlineActive && !gauntletActive ? () => closeMenu(() => {
+        if (enteredAt !== undefined && liveGame) save(false);
+        if (inMemory()) { showGameMessage(writer.warning || text.cannotSave); return; }
+        location.assign('?learn=1');
+      }) : undefined,
     }));
     showGameDialog(dialog);
   });
@@ -2532,10 +2536,10 @@ function renderPlace(route: Route) {
   if (route.place === 'game') {
     if (mountLinkedPuzzle(route)) return;
     if (liveGame && !ended) { void start({ game, draft, level: gameLevel, player }); return; }
-    if (gauntletActive || gauntletLink()) { shell.go({ place: 'play' }); return; }
+    if (gauntletActive || gauntletLink()) { shell.go({ place: 'play' }, false, true); home(); return; }
     const now = readStored();
     if (now.resume) { writer.load(now.save); void start({ ...now.resume, level: levelOf(now.save!.skill), playedMs: savedPlayTime(now.save) }); return; }
-    shell.go({ place: 'play' }); return;
+    shell.go({ place: 'play' }, false, true); home(); return;
   }
   if (route.place === 'play') { home(); return; }
   if (route.place === 'you') {
@@ -2560,6 +2564,7 @@ let reload = location.hash === '#game' && !puzzleLink() && !learnLink() && (perf
 
 function endGauntletAtHome() {
   leaveGauntlet();
+  if (shell.route.place !== 'play') shell.go({ place: 'play' }, false, true);
   home();
 }
 

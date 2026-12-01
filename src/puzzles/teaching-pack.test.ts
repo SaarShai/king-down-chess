@@ -130,6 +130,15 @@ const play = (ctx: GameRules, pos: Position, lan: string): Position => {
 };
 
 describe('teaching pack: the full proof (exhaustive search, no Bot score)', () => {
+  it('finds a quiet first move that forces mate in two turns', () => {
+    const ctx = new GameRules();
+    const pos = ctx.fromFen('k7/8/2KQ4/8/8/8/8/8 w - - 0 1');
+    const prover = new Prover(ctx, pos.turn);
+    expect(ctx.inCheck(play(ctx, pos, 'Kc6-c7'))).toBe(false);
+    expect(prover.winners(pos, 1)).toEqual([]);
+    expect(prover.winners(pos, 2)).toContain('Kc6-c7');
+  });
+
   it.each(TEACHING_PACK.map(p => [p.id, p] as const))('%s: White moves, a legal board, each solver action is the only one, each Bot reply has one answer, the trap fails', (_, p) => {
     const ctx = new GameRules(puzzleRules(p));
     const start = ctx.fromFen(p.fen);

@@ -73,7 +73,9 @@ See the [forms list](../../FORMS.md).
 
 ### Review
 
-The pre-rebase audit called for engine verification, a full mate proof, history restoration, a slow-tap check, the Daily prompt repair and fresh renders. The checks below record the local pass. Fresh independent review, PR CI and owner visual sign-off are open. This is a Class C change. A two-account staging pass is due before release.
+The pre-rebase audit called for engine verification, a full mate proof, history restoration, a slow-tap check, the Daily prompt repair and fresh renders. The checks below record the local pass. The independent repair check, PR CI and owner visual sign-off are open. This is a Class C change. A two-account staging pass is due before release.
+
+The independent review of `efa1405559564c6f04015d197ccace443531c01d` found three blockers in save and browser history. The repair keeps unsaved moves on the local board, replaces the history entry on direct Learn links and on Leave, and replaces an unusable game entry with Home. The batch adds a quiet mate-in-two test and updates the Daily Forward note. Findings 4 and 5 remain open.
 
 ### Rebase verification
 

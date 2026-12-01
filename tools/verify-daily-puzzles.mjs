@@ -146,6 +146,14 @@ async function puzzleOn(page, index) {
   await gameReady(page);
   await page.locator('.play-instruction', { hasText: SET_ONE[index].prompt }).first().waitFor({ timeout: 10_000 });
 }
+async function leaveAndBack(page, homeEntry) {
+  await page.locator('.kd-daily-hud .kd-gauntlet-leave').click();
+  await page.locator('.play-home').waitFor();
+  await page.goBack();
+  assert.equal(await page.evaluate(() => history.state.key), homeEntry, 'Back reaches the earlier Home entry');
+  assert.equal(await page.evaluate(() => document.body.dataset.page), 'home');
+  assert.equal(await page.locator('[class*="kd-daily"]').count(), 0);
+}
 async function move(page, from, to) {
   await square(page, from).click();
   await square(page, to).click();
@@ -289,11 +297,15 @@ try {
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Back removes Daily');
+    const homeEntry = await page.evaluate(() => history.state.key);
     await page.goForward();
     assert.equal(new URL(page.url()).searchParams.get('daily'), '1');
     await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
     await puzzleOn(page, 1);
     note('375x667: Back opens Home and Forward restores the run at ?daily=1 with puzzle 2 ready to resume');
+    await leaveAndBack(page, homeEntry);
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), null);
+    note('375x667: Leave and Back return to the earlier Home entry with no local save');
     assert.deepEqual(await saveWrites(page), [], 'the phone run writes no saved game');
     await context.close();
   }
@@ -440,6 +452,7 @@ try {
     await page.goBack();
     await page.locator('.play-home').waitFor();
     await page.waitForFunction(() => !document.querySelector('[class*="kd-daily"]') && !document.documentElement.dataset.gauntlet, null, { timeout: 10_000 });
+    const homeEntry = await page.evaluate(() => history.state.key);
     await page.goForward();
     assert.equal(new URL(page.url()).searchParams.get('puzzles'), '1');
     await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
@@ -447,6 +460,9 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), localSave, 'Back and Forward preserve the local save');
     assert.deepEqual(await saveWrites(page), [], 'the Daily document does not write the local game');
     note('390x844: Back opens Home and removes the Daily screens. Forward restores ?puzzles=1 at puzzle 2 and preserves the local save');
+    await leaveAndBack(page, homeEntry);
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), localSave);
+    note('390x844: Leave and Back return to the earlier Home entry and keep the saved local match closed');
     await context.close();
   }
 

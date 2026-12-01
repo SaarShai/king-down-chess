@@ -26,7 +26,7 @@ export interface BoardHint { squares: string[]; card?: string; power?: boolean }
 /** The game page side (main.ts). */
 export interface LearnHost {
   /** Open a puzzle on the game screen. The narrator shows `prompt` while the player chooses. */
-  play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
+  play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute?: boolean): Promise<void>;
   /** A short message over the board. */
   notice(line: string): void;
   /** The puzzle is solved: the board takes no more input, plays its win moment, and the narrator shows `line`. */
@@ -167,7 +167,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
    * `direct`: open the puzzle also when it is locked: a `?learn=<n>` link (for proof pictures), and a retry or the
    * reply of the puzzle in play. The progress stays.
    */
-  async function open(index: number, { game, line, direct = false }: { game?: Game; line?: string; direct?: boolean } = {}) {
+  async function open(index: number, { game, line, direct = false, replaceRoute = false }: { game?: Game; line?: string; direct?: boolean; replaceRoute?: boolean } = {}) {
     if (closed || !direct && !isOpen(state, index)) return;
     clearTimeout(pause); closeSheet(); clearHint();
     if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
@@ -176,7 +176,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     stripOn(index);
     // After the Bot's reply, a two-turn goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? goalLine(puzzle).replace(/^Mate in 2\./, 'Now mate in 1.') : goalLine(puzzle);
-    await host.play({ game: board, prompt, boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } });
+    await host.play({ game: board, prompt, boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } }, replaceRoute);
     if (closed) return;
     if (line === WRONG_MOVE) host.notice(line);
     else host.announce(line ?? goalLine(puzzle));
@@ -209,7 +209,8 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     }, host.reduced?.() ? REDUCED_PAUSE_MS : SOLVED_PAUSE_MS);
   }
 
-  if (asked !== null && asked > 0) void open(asked, { direct: true });
+  // A direct link opens before the player acts, so it uses the entry of the link.
+  if (asked !== null && asked > 0) void open(asked, { direct: true, replaceRoute: true });
   else map();
 
   return {

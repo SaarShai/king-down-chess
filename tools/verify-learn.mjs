@@ -13,7 +13,8 @@
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
 //   6. The menu row opens the map after a local move. Back goes Home and Forward opens Learn again without a save
-//      write. A direct puzzle link restores its board. The online menu gate is checked in controller.test.ts.
+//      write. Leave and Back return to Home with or without a local save. Back from a direct link needs no board input.
+//      The online menu gate is checked in controller.test.ts.
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
 //   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
 //      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign and no
@@ -21,7 +22,7 @@
 //   9. A normal game message with reduced motion (the "cannot save" line: a Coordinates change in the game menu, with a
 //      storage that refuses kingdown.save once the game shows):
 //      it is still in view after 3 s and closes by itself between 3.5 s and 6.5 s (4 s for each game message; owner,
-//      2026-12-01; a software-WebGL run measured 4.3 s).
+//      2026-12-01; a software-WebGL run measured 4.3 s). Learn keeps an unsaved move and shows the same warning.
 //   10. A slow pointer-up and its queued click select the Archer once per tap, including sequential taps.
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
 // Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
@@ -378,13 +379,19 @@ try {
     await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
     await hit44(page, '.kd-learn-map .kd-learn-seal[data-status="current"]', '375x667 map after a solve');
     note('375x667: a reload shows the map with the same progress (1/20, puzzle 2 next, Continue); the next seal has a 44 px tap area');
+    const homeUrl = page.url();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 1);
     await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Leave removes the Learn screens');
     assert.ok(!/[?&]learn=/.test(page.url()), `the link loses its Learn value: ${page.url()}`);
-    note('375x667: Leave goes Home, removes the Learn screens and the ?learn value');
+    await page.goBack();
+    assert.equal(page.url(), homeUrl, 'Back returns to the entry before the puzzle');
+    await page.locator('.play-home').waitFor();
+    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), null);
+    note('375x667: Leave clears the Learn link and screens. Back returns to the previous Home entry with no local save');
     assert.deepEqual(await saveWrites(page), [], 'the phone run writes no saved game');
     await context.close();
   }
@@ -469,23 +476,28 @@ try {
     await page.locator('.home-hero-new').click();
     await gameReady(page);
     for (const action of ['e2', 'e4', 'end']) await step(page, action);
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.[0] === 'e2-e4');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length >= 2);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'History', exact: true }).waitFor();
     await shot(page, '10-menu-after-move-390.png');
     await assertSilent(page, 'step 6, the game menu');
     await settle(page);
-    const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
+    const beforeLearn = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
     await page.getByRole('button', { name: 'Learn the pieces' }).click();
     await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
     assert.match(page.url(), /[?&]learn=1/);
-    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'the Learn row does not change the saved game');
+    const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
+    const afterLearn = JSON.parse(saved);
+    assert.equal(afterLearn.moves[0], 'e2-e4');
+    assert.deepEqual(afterLearn.moves, beforeLearn.moves, 'opening Learn preserves the local moves');
+    assert.ok(afterLearn.summary.playedMs > beforeLearn.summary.playedMs, 'opening Learn flushes the game clock');
     await shot(page, '11-map-390.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes Learn');
+    const homeEntry = await page.evaluate(() => history.state.key);
     await page.goForward();
     assert.equal(new URL(page.url()).searchParams.get('learn'), '1');
     await page.locator('.kd-learn-map').waitFor();
@@ -495,11 +507,20 @@ try {
     assert.deepEqual(await saveWrites(page), [], 'the Learn document does not write the local game');
     note('390x844: Learn and History show after a local move. Back opens Home. Forward opens the Learn map and Start works. The local save is intact');
 
+    await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
+    await page.locator('.play-home').waitFor();
+    await page.goBack();
+    assert.equal(await page.evaluate(() => history.state.key), homeEntry, 'Back reaches the earlier Home entry');
+    assert.equal(await page.evaluate(() => document.body.dataset.page), 'home');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
+    note('390x844: Leave and Back return to the earlier Home entry and keep the saved local match closed');
+
     await settle(page);
+    const homeUrl = page.url();
     await page.goto(`${origin}/?learn=19`);
     await puzzleOn(page, 18);
-    await page.getByRole('button', { name: 'Show a hint' }).click();
     await page.goBack();
+    assert.equal(page.url(), homeUrl, 'Back from an untouched direct board reaches the previous page');
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes the direct puzzle');
     await page.goForward();
@@ -507,7 +528,7 @@ try {
     await puzzleOn(page, 18);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'the direct link preserves the local save');
     assert.deepEqual(await saveWrites(page), []);
-    note('Back and Forward from ?learn=19 open Home then the Strike board. The local save is intact');
+    note('Before any board input, Back from ?learn=19 opens the previous page. Forward restores the Strike board and keeps the local save');
     await context.close();
   }
 
@@ -584,6 +605,18 @@ try {
     const gone = (Date.now() - shown) / 1000;
     assert.ok(gone >= 3.5 && gone <= 6.5, `with reduced motion the game message closes between 3.5 s and 6.5 s, not after ${gone.toFixed(1)} s`);
     note(`375x667, reduced motion: the normal game message "This device cannot save the game." closes by itself after ${gone.toFixed(1)} s`);
+    const gameUrl = page.url();
+    const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
+    for (const action of ['e2', 'e4']) await step(page, action);
+    assert.match(await labelOf(page, 'e4'), /Pawn/i, 'the unsaved pawn move is on the board');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'Learn the pieces' }).click();
+    await page.locator('.game-menu').waitFor({ state: 'detached' });
+    await toast.waitFor({ timeout: 10_000 });
+    assert.equal(page.url(), gameUrl, 'Learn keeps the local match open');
+    assert.match(await labelOf(page, 'e4'), /Pawn/i, 'the unsaved pawn move stays on the board');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
+    note('375x667: with storage blocked, Learn shows the save warning and keeps the unsaved move on the local board');
     await context.close();
   }
 
