@@ -531,6 +531,49 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call('GET /api/guest', { seat: elder })).status).toBe(200);
  });
 
+ it('checks a guest join cheaply first: the body, its token and the join window come before any write slot or database read', async () => {
+  const shared = options.admit!, taken: string[] = [];
+  options.admit = actor => { taken.push(actor); return shared(actor); };
+  try {
+   api = createApiHandler(options);
+   // Four joins with no account send their bodies slowly: they hold no write slot, so an account write still runs.
+   const slow = (seat: string) => {
+    const body = JSON.stringify({ token: 'x'.repeat(43) });
+    let finish = () => {};
+    const status = new Promise<number>((done, failed) => {
+     const req = request(address + '/api/guest/join', { method: 'POST', headers: { 'X-Kingdown-Seat': seat, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, res => { res.resume(); res.on('end', () => done(res.statusCode!)); });
+     req.on('error', failed); req.write(body.slice(0, 5));
+     finish = () => { req.end(body.slice(5)); };
+    });
+    return { status, finish: () => finish() };
+   };
+   const held = [seatKey(), seatKey(), seatKey(), seatKey()].map(slow);
+   try {
+    await new Promise(done => setTimeout(done, 300));
+    expect(taken.filter(actor => actor.startsWith('guest:'))).toEqual([]);
+    const made = await call('POST /api/games', { user: host, body: { kind: 'friend', options: CLASSIC, command_id: randomUUID() } });
+    expect(made.status).toBe(201);
+   } finally { for (const one of held) one.finish(); }
+   expect(await Promise.all(held.map(one => one.status))).toEqual([404, 404, 404, 404]);
+   // A well-formed token with no invite row takes no write slot either; a join that finds its row takes one.
+   taken.length = 0;
+   expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'y'.repeat(43) } })).status).toBe(404);
+   expect(taken).toEqual([]);
+   const open = await link();
+   expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).status).toBe(200);
+   expect(taken.filter(actor => actor.startsWith('guest:'))).toHaveLength(1);
+   // A badly formed token stops before the switch read.
+   calls.length = 0;
+   const bad = await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'short' } });
+   expect([bad.status, bad.body.code, calls]).toEqual([400, 'INVALID_INPUT', []]);
+   // A spent join window refuses the next join before the switch read and before a write slot.
+   for (let i = 0; i < 29; i++) expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).status).toBe(409);
+   calls.length = 0; taken.length = 0;
+   const shut = await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } });
+   expect([shut.status, shut.body.code, shut.headers.get('Retry-After'), calls, taken]).toEqual([429, 'RATE_LIMITED', '60', [], []]);
+  } finally { options.admit = shared; api = createApiHandler(options); }
+ });
+
  it('counts commands and previews together for each guest; another guest and reads are not limited', async () => {
   const a = await seated(), b = await seated(await account('host-b'));
   const replies: number[] = [];

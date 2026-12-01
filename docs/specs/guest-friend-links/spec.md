@@ -102,6 +102,10 @@ Rules:
   the links of one host (`guest_seats.made_by`; counted under the host's account lock in the join transaction, before the
   global budget, so a refused join keeps no seat and spends no budget; a seat that exists joins past it),
   120 commands in one minute for each guest, the present in-flight limits.
+- A join with no account runs the cheap checks first: the key format, the body and its token format (`INVALID_INPUT`
+  400, also with the switch off), then a look at the instance join window (`RATE_LIMITED` 429). Only then come the switch
+  read and the invite read. A join takes a shared write slot and an engine slot only after its invite row is found, so a
+  slow body or a junk token holds no slot that account writes need.
 - The claim locks the seat row. It checks: the key is live or already claimed by this account (same
   reply), the claimer has a handle, the claimer is not the opponent, no block between the two, the
   pair limit of 5. It moves only games in `setup` or `playing`. Then it marks the row claimed; the

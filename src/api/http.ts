@@ -34,20 +34,23 @@ const AUTH_DOWN = new Set(['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT', 'ERR_JWKS_INV
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
 /** The guest seat key header (docs/specs/guest-friend-links). The server keeps and logs only its SHA-256. */
 export const SEAT_HEADER = 'x-kingdown-seat';
+/** The 43-character invite key of an open link (service.ts guestJoin checks it again). */
+const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** The only routes that take a guest seat key. Every other route answers a key with 401: the default is to refuse. */
 export const GUEST_ROUTES: ReadonlySet<string> = new Set(['POST /api/guest/join', 'GET /api/guest', 'GET /api/games/:id', 'POST /api/games/:id/seen', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview']);
 /** Limits with no account (spec, Rules): joins for each server instance, and commands for each guest, in one minute. */
 export const GUEST_JOINS_PER_MINUTE = 30, GUEST_COMMANDS_PER_MINUTE = 120;
-/** A fixed one-minute window for each key, in memory. The map drops old windows when it grows. */
-function minuteLimit(limit: number): (key: string) => boolean {
+/** A fixed one-minute window for each key, in memory. The map drops old windows when it grows. `full` only looks: it spends nothing. */
+function minuteLimit(limit: number): ((key: string) => boolean) & { full: (key: string) => boolean } {
  const windows = new Map<string, { start: number; count: number }>();
- return key => {
+ const take = (key: string) => {
   const now = Date.now();
   if (windows.size > 10_000) for (const [k, w] of windows) if (now - w.start >= 60_000) windows.delete(k);
   const w = windows.get(key);
   if (!w || now - w.start >= 60_000) { windows.set(key, { start: now, count: 1 }); return true; }
   return ++w.count <= limit;
  };
+ return Object.assign(take, { full: (key: string) => { const w = windows.get(key); return !!w && Date.now() - w.start < 60_000 && w.count >= limit; } });
 }
 
 /** A website session token (Supabase Auth, 1 hour) gives its user ID. Refused: another audience, an OAuth access
@@ -307,7 +310,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   if (app && req.method === 'OPTIONS') { preflight(allowed.map(r => r.method).join(', ')); return; }
   if (!route) { req.resume(); res.setHeader('Allow', allowed.map(r => r.method).join(', ')); respond(res, 405, { code: 'NOT_ALLOWED', message: 'Method not allowed' }); return; }
   const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview', 'POST /api/guest/join'].includes(route.key);
-  let body: unknown, release: (() => void) | undefined;
+  let body: unknown, read = false, held = false, release: (() => void) | undefined;
+  const joinShut = () => { res.setHeader('Retry-After', '60'); return failure('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.'); };
   try {
    if (route.key === 'GET /api/status') {
     req.resume(); res.setHeader('Referrer-Policy', 'no-referrer');
@@ -322,13 +326,30 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     if (!GUEST_ROUTES.has(route.key)) throw failure('UNAUTHENTICATED', 401, 'Sign in again');
     // The key format first: a badly formed key costs no database read.
     if (typeof seatKey !== 'string' || !SEAT_KEY.test(seatKey)) throw failure('SEAT_INVALID', 401, 'This guest seat is not valid. Open the invitation again, or sign in.');
+    if (route.key === 'POST /api/guest/join') {
+     // The other cheap checks of a join with no account, before any write slot or database read: the body and its token
+     // format, then a look at the instance window (only a join that finds its invite row spends it).
+     body = await readJson(req); read = true;
+     if (!INVITE_TOKEN.test(parse(guestJoinSchema, body).token.trim())) throw failure('INVALID_INPUT', 400, 'Invalid invitation');
+     if (admitJoin.full('instance')) throw joinShut();
+    }
     if (!(await games.guestAccess()).join) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
     const seatHash = createHash('sha256').update(seatKey).digest('hex');
     if (route.key === 'POST /api/guest/join') {
-     // The instance window counts a join only once its invite row exists (the service calls admit): junk spends nothing.
-     guest = { guest: '', hash: seatHash, name: '', admit: () => { if (admitJoin('instance')) return true; res.setHeader('Retry-After', '60'); return false; } }; actor = `seat:${seatHash}`;
+     // The service calls admit once the invite row exists: only then does the join spend the instance window, take a
+     // write slot and an engine slot. A join with a junk token holds none of them.
+     const seatActor = `seat:${seatHash}`;
+     guest = { guest: '', hash: seatHash, name: '', admit: () => {
+      if (admitJoin.full('instance')) { joinShut(); return false; }
+      if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
+      if (active >= MAX_ACTIVE_ENGINE) { res.setHeader('Retry-After', '1'); throw failure('UNAVAILABLE', 503, 'This server instance is busy. Retry.'); }
+      release = admit(`guest:${seatActor}`);
+      // The window is spent last, so a busy instance costs the guest no join of the window.
+      if (!admitJoin('instance')) { joinShut(); return false; }
+      active++; held = true; return true;
+     } }; actor = seatActor;
     } else { const seat = await games.guestSeat(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
-    if (route.method !== 'GET') {
+    if (route.method !== 'GET' && route.key !== 'POST /api/guest/join') {
      if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
      release = admit(`guest:${actor}`);
      if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/preview') && !guestCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
@@ -350,15 +371,17 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
      await accountAccess();
     }
    }
-   body = await readJson(req);
+   if (!read) body = await readJson(req);
    await accountAccess();
-   if (engine && active >= MAX_ACTIVE_ENGINE) { res.setHeader('Retry-After', '1'); throw failure('UNAVAILABLE', 503, 'This server instance is busy. Retry.'); }
-   if (engine) active++;
+   if (engine && !guest?.admit) {
+    if (active >= MAX_ACTIVE_ENGINE) { res.setHeader('Retry-After', '1'); throw failure('UNAVAILABLE', 503, 'This server instance is busy. Retry.'); }
+    active++; held = true;
+   }
    try {
     // The service checks the ID (a UUID), so the path segment goes as it is.
     const value = await route.run(actor, route.id, body, new URL(req.url!, origin).searchParams, app, guest);
     respond(res, value === undefined ? 204 : created.has(route.key) ? 201 : 200, value);
-   } finally { if (engine) active--; }
+   } finally { if (held) { active--; held = false; } }
   } catch (error) {
    const known = error instanceof MatchServiceError ? error : error instanceof AuthenticationUnavailable ? failure('UNAVAILABLE', 503, error.message) : error instanceof AuthenticationError ? failure('UNAUTHENTICATED', 401, 'Sign in again') : failure('UNAVAILABLE', 500, 'Request failed. Retry.');
    if (known.status === 503 && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '5');
