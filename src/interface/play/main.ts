@@ -1944,6 +1944,9 @@ function readerModel(): ReaderModel {
     const puzzlePrompt = gauntletPrompt && selected == null && inspected == null && !draft.armed && !notice ? gauntletPrompt : '';
     Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
       primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', puzzlePrompt || (idle && last) || 'Choose a piece.')] });
+    // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
+    // check line above it: so the goal fits also at 150% text. The board still marks a check.
+    if (puzzlePrompt && form !== 'wide') Object.assign(m, { state: '', title: '', primary: [] });
   }
   if (onlineActive) { m.title = gameWords(m.title); m.state = gameWords(m.state); for (const node of [...m.primary, ...m.secondary]) { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.textContent = gameWords(walk.currentNode.textContent ?? ''); } }
   if (writer.warning && !onlineActive && !gauntletActive) {
