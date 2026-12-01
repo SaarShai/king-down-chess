@@ -363,7 +363,8 @@ export function onlineHost(options: HostOptions) {
     recent: async () => {
       const seen = new Set<string>(), list = [];
       for (const row of (await api.record()).history) {
-        if (row.opponent.computer || row.opponent.deleted || !row.opponent.handle || seen.has(row.opponent.handle)) continue;
+        // A guest's name is not an account handle: an invite to it would fail, so a guest gets no Play again row.
+        if (row.opponent.computer || row.opponent.deleted || row.opponent.guest || !row.opponent.handle || seen.has(row.opponent.handle)) continue;
         seen.add(row.opponent.handle);
         list.push({ handle: row.opponent.handle, icon: null, avatar: knownAvatar(row.opponent.handle), result: row.result, at: row.finished_at });
         if (list.length >= 3) break;

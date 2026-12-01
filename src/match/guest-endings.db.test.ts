@@ -96,7 +96,9 @@ suite('games with a guest seat end safely on PostgreSQL (runtime role)', () => {
   await noGuestRows(withGuest.guestId!);
   const guestView = await games.view(withGuest.black, withGuest.gameId);
   expect(guestView.outcome).toEqual({ rating_before: null, rating: null, provisional: true, badges: [] });
-  expect((await games.history(withGuest.host)).games[0]).toMatchObject({ game_id: withGuest.gameId, result: 'lost', reason: 'checkmate', opponent: { deleted: false, computer: false } });
+  expect((await games.history(withGuest.host)).games[0]).toMatchObject({ game_id: withGuest.gameId, result: 'lost', reason: 'checkmate', opponent: { deleted: false, computer: false, guest: true } });
+  // An account opponent's history row has no guest field, as on main.
+  expect((await games.history(withAccount.host)).games[0].opponent).not.toHaveProperty('guest');
  });
 
  it('ends by the host\'s resignation and by the guest\'s, with the same account rows as an account game', async () => {

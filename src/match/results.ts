@@ -70,7 +70,7 @@ export async function gameHistory(pool: Pool, actor: string, before: [string, st
   order by g.finished_at desc,g.id desc limit $4`, [actor, before?.[0] ?? null, before?.[1] ?? null, limit + 1])).rows;
  const games = rows.slice(0, limit).map((r): HistoryEntry => ({ rating_policy: r.rating_policy, game_id: r.game_id, finished_at: r.finished_at.toISOString(), kind: r.kind,
   colour: r.seat === 0 ? 'white' : 'black', result: r.result === 'draw' ? 'drawn' : r.result === (r.seat === 0 ? 'white' : 'black') ? 'won' : 'lost', reason: r.reason,
-  opponent: { handle: r.handle, icon: r.icon, computer: r.op_computer, deleted: !r.op_user && !r.op_computer && !r.op_guest, level: r.op_computer ? r.level : null }, features: features(r, r.seat) }));
+  opponent: { handle: r.handle, icon: r.icon, computer: r.op_computer, deleted: !r.op_user && !r.op_computer && !r.op_guest, level: r.op_computer ? r.level : null, ...r.op_guest && { guest: true as const } }, features: features(r, r.seat) }));
  const last = rows[limit - 1];
  return { games, next_before: rows.length > limit ? `${last.cursor_at}|${last.game_id}` : null };
 }

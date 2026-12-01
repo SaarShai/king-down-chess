@@ -161,7 +161,8 @@ export interface Lobby { games: LobbyEntry[]; active_count?: number }
 export interface GameFeatures { fairy: boolean; arrangement: boolean; classic: boolean; cards: boolean; powers: boolean; king: KingName; power: PowerName | null }
 export interface HistoryEntry {
  rating_policy: RatingPolicy; game_id: string; finished_at: string; kind: 'solo' | 'friend' | 'random'; colour: 'white' | 'black'; result: 'won' | 'drawn' | 'lost'; reason: EndReason;
- opponent: { handle: string | null; icon: string | null; computer: boolean; deleted: boolean; level: SkillName | null }; features: GameFeatures;
+ opponent: { handle: string | null; icon: string | null; computer: boolean; deleted: boolean; level: SkillName | null;
+  /** A guest seat (only when true): `handle` is its server-made name, not an account handle. */ guest?: true }; features: GameFeatures;
 }
 /** GET /api/guest: the guest seat of the X-Kingdown-Seat key and its games, active first. */
 export interface GuestReply { id: string; name: string; games: string[] }

@@ -87,6 +87,8 @@ Rules:
 - A guest joins only an open link (no named invitation, no 6-character code). A host whose challenge setting is
   `nobody` or `follows` takes no guest (`INVITE_UNAVAILABLE`), as for an account with no follow.
 - The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
+  The account's history row (`GET /api/me/record`) carries the same `guest: true`, only on a guest row. A guest's name is
+  not an account handle, so the `Play again` rows leave a guest opponent out.
 - Block and report need an account on both sides: a block or a report of a guest gets `404 NOT_FOUND`, and a guest has
   no session for them. So no page shows `Player options` in a game with a guest seat (card, menu, waiting and ended
   pages). An account's quiet mode hides a guest's preset messages, as an account's.
