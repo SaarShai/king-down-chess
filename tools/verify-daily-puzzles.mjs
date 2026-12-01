@@ -13,9 +13,14 @@
 //   5. The phone's text at 150%: at 390x844 the strip title stays in its row and the Start folio fits; at 375x667 the
 //      Chronicle fits with both actions in view.
 //   6. WebKit at 390x844: the strip, the Chronicle, and a 1200x630 share PNG (download and copy) with the status line.
+//   7. Leave while the board code loads (held by the check): Home, and no normal game opens or saves.
+//   8. 375x667 with the phone's text at 150% by text-size-adjust only (mobile Chromium): each prompt is whole in the
+//      narrator box; the cheer of a solve shows in the narrator of the solved board, and no message goes over the next
+//      board. The puzzle menu has no Resign (step 3).
 //      WebKit is optional: when it is not installed, the check says so and the other steps still count.
 //   No write of kingdown.save or the game settings at any step. No console or page error.
 // Usage: npm run check:browser daily-puzzles, or npm run build && node tools/verify-daily-puzzles.mjs [--out <folder>]
+// (default: $TMPDIR/kingdown-daily-puzzles-shots)
 // DAILY_PUZZLES_PORT=<port> sets the preview port (default: a free loopback port).
 // PLAYABLE_BROWSER=webkit runs steps 1 to 5 in WebKit; the clipboard text is then read in Chromium only.
 // Every browser is silent (lib/silent.mjs).
@@ -23,6 +28,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
@@ -30,7 +36,7 @@ import { assertSilent, muteArgs, silence } from './lib/silent.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outAt = process.argv.indexOf('--out');
-const out = resolve(outAt > 0 ? process.argv[outAt + 1] : process.env.PLAYABLE_OUT || join(repo, 'dist-daily-puzzles-shots'));
+const out = resolve(outAt > 0 ? process.argv[outAt + 1] : process.env.PLAYABLE_OUT || join(tmpdir(), 'kingdown-daily-puzzles-shots'));
 mkdirSync(out, { recursive: true });
 if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html is missing: run npm run build first');
 
@@ -71,24 +77,24 @@ const engine = use => use.browserType().name();
 const MAIN = process.env.PLAYABLE_BROWSER === 'webkit' ? webkit : chromium;
 
 /** A context with a fixed clock that records each storage write (key only) and keeps every console and page error. */
-async function open(viewport, time, { noShare = false, use = browser, phone = false, text = 1, seed = null } = {}) {
+async function open(viewport, time, { noShare = false, use = browser, phone = false, text = 1, seed = null, adjustOnly = false } = {}) {
   const chromeOnly = engine(use) === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'], isMobile: phone } : {};
   const context = await use.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce', acceptDownloads: true, hasTouch: phone, ...chromeOnly });
   await silence(context);
-  await context.addInitScript(({ noShare, text, seed, key }) => {
+  await context.addInitScript(({ noShare, text, seed, key, adjustOnly }) => {
     localStorage.setItem('kingdown.solo-launch-seen', '1');
     if (seed && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); sessionStorage.setItem('seeded', '1'); }
     // A phone that shows its text at 150%: the root size and the text size adjust (Chromium with isMobile).
     if (text !== 1) document.addEventListener('DOMContentLoaded', () => {
       for (const name of ['-webkit-text-size-adjust', 'text-size-adjust']) document.documentElement.style.setProperty(name, `${text * 100}%`);
-      document.documentElement.style.fontSize = `${text * 100}%`;
+      if (!adjustOnly) document.documentElement.style.fontSize = `${text * 100}%`;
     });
     window.__writes = [];
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) { window.__writes.push({ key, local: this === localStorage, size: String(value).length }); return set.call(this, key, value); };
     Storage.prototype.removeItem = function (key) { window.__writes.push({ key, local: this === localStorage, removed: true }); return remove.call(this, key); };
     if (noShare) { Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true }); Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined, configurable: true }); }
-  }, { noShare, text, seed, key: KEY });
+  }, { noShare, text, seed, key: KEY, adjustOnly });
   const page = await context.newPage();
   await page.clock.setFixedTime(time);
   const name = `${engine(use)} ${viewport.width}`;
@@ -209,6 +215,13 @@ async function layoutFaults(page, { fit = false } = {}) {
   }, fit);
 }
 const noFaults = async (page, step, options) => assert.deepEqual(await layoutFaults(page, options), [], `layout at ${step}`);
+/** The narrator line (the prompt, or the cheer of a solve): its bottom, and the bottom of the narrator box that clips it. */
+const narratorFit = page => page.evaluate(() => {
+  const line = document.querySelector('.play-reader .play-instruction'), clip = line?.closest('.play-detail');
+  if (!line || !clip) return null;
+  return { text: line.textContent, bottom: line.getBoundingClientRect().bottom, clip: clip.getBoundingClientRect().bottom };
+});
+const narratorText = page => page.evaluate(() => document.querySelector('.play-reader')?.innerText.replace(/\s+/g, ' ') ?? '');
 
 /** The width and height in a PNG header. */
 function pngSize(path) {
@@ -281,6 +294,12 @@ try {
     await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
     await puzzleOn(page, 0);
     await noHudOverlap(page);
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.locator('.game-menu').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 0, 'the puzzle menu has no Resign');
+    await page.keyboard.press('Escape');
+    await page.locator('.game-menu').waitFor({ state: 'detached' });
+    note('1280x800: the game menu of a Daily Puzzle has no Resign');
     // Rule C: a wrong move gives the message and the start position again, and costs one heart.
     const before = await labelOf(page, 'g2');
     await move(page, 'g2', 'g3');
@@ -292,7 +311,12 @@ try {
     note(`Rule C in the page: a wrong move (g2 to g3) shows "${WRONG}", the start position comes back, 1 of 2 hearts left`);
     await assertSilent(page, 'step 3, 1280x800');
     await move(page, SET_ONE[0].from, SET_ONE[0].to);
+    // The cheer shows in the narrator of the solved board, not as a message over the next board.
+    await page.waitForFunction(() => /Seal I · Warm-up: solved\./.test(document.querySelector('.play-reader')?.textContent ?? ''), null, { timeout: 10_000 });
+    assert.match(await narratorText(page), /An Archer shoots/i, 'the narrator shows the explanation of puzzle 1');
     await puzzleOn(page, 1);
+    assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2');
+    note('1280x800: the cheer of puzzle 1 shows in the narrator of the solved board; puzzle 2 opens with no message on it');
     assert.deepEqual(await seals(page), ['won-retry', 'current', 'locked']);
     note('1280x800: puzzle 1 solved after the retry: a crimson retry seal');
     await shot(page, '03-puzzle2-desktop-1280.png');
@@ -377,14 +401,18 @@ try {
     await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
     await page.locator('[aria-live]', { hasText: WRONG }).first().waitFor({ state: 'attached', timeout: 5_000 }); // the message is announced
     await noFaults(page, 'the wrong-move message at 390');
+    // With reduced motion the message still closes by itself (4 s), so it never stays over the board.
+    await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
     await puzzleOn(page, 0);
     await move(page, SET_ONE[0].from, SET_ONE[0].to);
     await page.waitForFunction(() => document.querySelector('.kd-daily-hud .kd-gauntlet-seal')?.dataset.status === 'won-retry', null, { timeout: 10_000 });
     await noFaults(page, 'the pause after a solve at 390');
+    await page.waitForFunction(() => /Seal I · Warm-up: solved\./.test(document.querySelector('.play-reader')?.textContent ?? ''), null, { timeout: 10_000 });
+    await noFaults(page, 'the cheer in the narrator at 390');
     await puzzleOn(page, 1);
-    await page.locator('.play-toast', { hasText: 'Seal I · Warm-up: solved.' }).waitFor({ timeout: 10_000 });
-    await noFaults(page, 'the cheer on puzzle 2 at 390');
-    note('390x844: the Start folio, the strip, the wrong-move message (in a live region), the solve and the cheer: no overlap, every hit area 44 px or more, no sideways scroll');
+    assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2 at 390');
+    await noFaults(page, 'puzzle 2 at 390');
+    note('390x844: the Start folio, the strip, the wrong-move message (in a live region), the solve and the cheer in the narrator: no overlap, every hit area 44 px or more, no sideways scroll');
     await assertSilent(page, 'step 4, 390x844');
     // The browser Back button on a puzzle board goes to Home and removes the puzzle screens.
     await page.goBack();
@@ -452,6 +480,58 @@ try {
       await context.close();
     } finally { await safari.close(); }
   }
+
+  // 7. Leave while the board code loads: the check holds the board chunks until Leave is pressed.
+  {
+    const { context, page } = await open({ width: 375, height: 667 }, at(0));
+    let release, held = 0;
+    const gate = new Promise(done => { release = done; });
+    // The board code is the board-api chunk (loadBoardCode in main.ts); the Learn and Daily code does not need it.
+    await page.route(/\/assets\/board-api-[^/]*\.js$/, async route => { held++; await gate; await route.continue(); });
+    await page.goto(`${origin}/?daily=1`);
+    await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
+    await page.locator('.kd-daily-hud').waitFor();
+    assert.ok(held > 0, 'the check holds at least one board chunk');
+    assert.notEqual(await page.evaluate(() => document.body.dataset.page), 'game', 'the board waits for its code');
+    await page.locator('.kd-daily-hud .kd-gauntlet-leave').click();
+    const loaded = page.waitForResponse(/\/assets\/board-api-[^/]*\.js$/, { timeout: 15_000 });
+    release();
+    await page.locator('.play-home').waitFor();
+    await loaded;
+    await page.waitForTimeout(2500);
+    const after = await page.evaluate(() => ({ page: document.body.dataset.page, hud: !!document.querySelector('.kd-gauntlet-hud'), search: location.search }));
+    assert.deepEqual(after, { page: 'home', hud: false, search: '' }, `Leave in the board load: ${JSON.stringify(after)}`);
+    const stray = (await writes(page)).filter(w => ['kingdown.save', 'kingdown.sync'].includes(w.key));
+    assert.deepEqual(stray, [], 'Leave in the board load writes no kingdown.save and no kingdown.sync');
+    note(`375x667: Leave while the board code loads (the board code held) goes Home; no normal game opens, no kingdown.save or kingdown.sync write`);
+    await context.close();
+  }
+
+  // 8. 375x667 with text-size-adjust 150% only (mobile Chromium): the prompts and the cheers fit the narrator box.
+  if (engine(browser) === 'chromium') {
+    const { context, page } = await open({ width: 375, height: 667 }, at(0), { phone: true, text: 1.5, adjustOnly: true });
+    await page.goto(`${origin}/?daily=1`);
+    await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
+    for (const index of [0, 1, 2]) {
+      await puzzleOn(page, index);
+      assert.equal(await page.locator('.play-toast').count(), 0, `no message over puzzle ${index + 1}`);
+      const fit = await narratorFit(page);
+      assert.ok(fit && fit.bottom <= fit.clip + .5, `375x667 text 150%: the prompt of puzzle ${index + 1} ${JSON.stringify(fit)} is whole in the narrator`);
+      if (index === 2) break;
+      await move(page, SET_ONE[index].from, SET_ONE[index].to);
+      await page.waitForFunction(i => new RegExp(`Seal ${['I', 'II'][i]} · [^:]+: solved`).test(document.querySelector('.play-reader')?.textContent ?? ''), index, { timeout: 10_000 });
+      await noFaults(page, `the cheer of puzzle ${index + 1} at 375, text 150%`);
+      const cheer = await narratorFit(page);
+      assert.ok(cheer && cheer.bottom <= cheer.clip + .5, `375x667 text 150%: the cheer of puzzle ${index + 1} ${JSON.stringify(cheer)} is whole in the narrator`);
+      const own = await page.evaluate(() => { const r = document.querySelector('.play-reader').getBoundingClientRect(), o = document.querySelector('.play-own'); return { reader: r.bottom, own: o && getComputedStyle(o).visibility !== 'hidden' ? o.getBoundingClientRect().top : null }; });
+      assert.ok(own.own === null || own.reader <= own.own + .5, `the grown narrator (bottom ${own.reader}) stays above the own seat (${own.own})`);
+    }
+    await shot(page, '12-puzzle3-phone-375-adjust150.png');
+    await assertSilent(page, 'step 8, 375x667 at text-size-adjust 150%');
+    assert.deepEqual(await saveWrites(page), []);
+    note('375x667 with text-size-adjust 150%: each prompt is whole in the narrator; each cheer shows in the narrator, and no message goes over the next board');
+    await context.close();
+  } else console.log(`--  ${engine(browser)}: the text-size-adjust cell runs in Chromium only (no mobile context)`);
 
   assert.deepEqual(errors, [], 'no console or page error');
   note('silent: in each step with a click, sound went only through the gain of 0, and no connection reached the speakers');

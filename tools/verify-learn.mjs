@@ -11,12 +11,16 @@
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
 //   6. The menu row: ?learnEntry=1 shows "Learn the pieces" in the game menu, and it opens the map.
+//   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
+//   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
+//      Chromium context) at 375x667 and 390x844 the whole goal is in the narrator box. Step 5: no Resign in the menu.
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
-// Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>]
+// Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
 // PLAYABLE_BROWSER=webkit runs it in WebKit; the default is Playwright's Chromium. The browser is silent (lib/silent.mjs).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +29,7 @@ import { assertSilent, muteArgs, silence } from './lib/silent.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outAt = process.argv.indexOf('--out');
-const out = resolve(outAt > 0 ? process.argv[outAt + 1] : process.env.PLAYABLE_OUT || join(repo, 'dist-learn-shots'));
+const out = resolve(outAt > 0 ? process.argv[outAt + 1] : process.env.PLAYABLE_OUT || join(tmpdir(), 'kingdown-learn-shots'));
 mkdirSync(out, { recursive: true });
 if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html is missing: run npm run build first');
 
@@ -44,7 +48,7 @@ const PUZZLES = [
   P('Block it and mate in 1', 'e7', 'f6', 'end'),
   P('The Maester trades squares', 'a1', 'b1', 'end'),
   P('Your King protects the piece', 'a4', 'e8', 'end'),
-  P('Death Touch reaches 2 squares', 'e5', 'e6', 'end'),
+  P('Death Touch hits 2 squares ahead', 'e5', 'e6', 'end'),
   P('Haste lets one piece move twice', { use: 'Haste' }, 'e4', 'g5', 'f7', 'end'),
   P('Ice Wall first, then move', { use: 'Ice Wall' }, 'h5', 'h5', 'f7', 'end'),
   P('With March, each pawn can go 2 squares', 'e6', 'e8', { pick: 'Queen' }, 'end'),
@@ -52,11 +56,11 @@ const PUZZLES = [
   P('Burn captures in the 4 centre squares', { use: 'Burn' }, 'd1', 'd5', 'end'),
   P('Sky Lift trades the squares', { use: 'Sky Lift' }, 'e1', 'h5', 'end'),
   P('Hop lets a line piece pass', { use: 'Hop' }, 'h1', 'h8', 'end'),
-  P('With Control, a piece moves', { use: 'Control' }, 'd3', 'h7', 'end'),
-  P('With Mimic, a piece moves', { use: 'Mimic' }, 'c1', 'h6', 'end'),
+  P('Control: move as a neighbour', { use: 'Control' }, 'd3', 'h7', 'end'),
+  P('Mimic: copy another piece', { use: 'Mimic' }, 'c1', 'h6', 'end'),
   P('Two captured pieces can come back', { use: 'Salvation' }, 'g1', { pick: 'Rook' }, 'end', { bot: 'h8' }, { use: 'Sacrifice' }, 'f6', 'end'),
-  P('Strike gives check', { use: 'Strike' }, 'b4', 'e7', 'end', { bot: 'h8' }, { use: 'Freeze' }, 'b7', 'a1', 'h1', 'end'),
-  P('Flight gives check', { use: 'Flight' }, 'b1', 'h4', 'end', { bot: 'e8' }, { use: 'Firewall' }, 'g1', 'f1', 'f8', 'end'),
+  P('Strike, then Freeze', { use: 'Strike' }, 'b4', 'e7', 'end', { bot: 'h8' }, { use: 'Freeze' }, 'b7', 'a1', 'h1', 'end'),
+  P('Flight, then Firewall', { use: 'Flight' }, 'b1', 'h4', 'end', { bot: 'e8' }, { use: 'Firewall' }, 'g1', 'f1', 'f8', 'end'),
 ];
 
 const freePort = () => new Promise((done, fail) => {
@@ -76,14 +80,20 @@ const results = [];
 let resizeNotes = 0, cancelNotes = 0;
 const note = line => { results.push(line); console.log(`ok  ${line}`); };
 let browser;
+const engineName = process.env.PLAYABLE_BROWSER || 'chromium';
 /** The open network loads of each page. */
 const loads = new WeakMap();
 
 /** A context that records each storage write (key only) and keeps every console and page error. */
-async function open(viewport, { textScale = 100, seed = null, motion = 'reduce' } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: motion });
+async function open(viewport, { textScale = 100, seed = null, motion = 'reduce', adjust = 100 } = {}) {
+  // adjust: the phone's text size by text-size-adjust only, in a mobile Chromium context (WebKit has no isMobile).
+  const mobile = adjust !== 100 ? { isMobile: true, hasTouch: true } : {};
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: motion, ...mobile });
   await silence(context);
-  await context.addInitScript(({ textScale, seed, key }) => {
+  await context.addInitScript(({ textScale, seed, key, adjust }) => {
+    if (adjust !== 100) document.addEventListener('DOMContentLoaded', () => {
+      for (const name of ['-webkit-text-size-adjust', 'text-size-adjust']) document.documentElement.style.setProperty(name, `${adjust}%`);
+    });
     localStorage.setItem('kingdown.solo-launch-seen', '1');
     if (seed && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); sessionStorage.setItem('seeded', '1'); }
     window.__writes = [];
@@ -93,9 +103,9 @@ async function open(viewport, { textScale = 100, seed = null, motion = 'reduce' 
     if (textScale !== 100) new MutationObserver((_, watch) => {
       if (document.documentElement) { document.documentElement.style.fontSize = `${textScale}%`; watch.disconnect(); }
     }).observe(document, { childList: true });
-  }, { textScale, seed, key: KEY });
+  }, { textScale, seed, key: KEY, adjust });
   const page = await context.newPage();
-  const tag = `${viewport.width}x${viewport.height}${textScale !== 100 ? `@${textScale}%` : ''}${motion === 'reduce' ? '' : ' full motion'}`;
+  const tag = `${viewport.width}x${viewport.height}${textScale !== 100 ? `@${textScale}%` : ''}${adjust !== 100 ? ` adjust ${adjust}%` : ''}${motion === 'reduce' ? '' : ' full motion'}`;
   let pending = 0;
   page.on('request', () => pending++);
   for (const end of ['requestfinished', 'requestfailed']) page.on(end, () => pending--);
@@ -136,6 +146,37 @@ const square = (page, name) => page.locator(`.play-square[aria-label^="${name} "
 const labelOf = (page, name) => square(page, name).getAttribute('aria-label');
 const box = (page, selector) => page.locator(selector).first().boundingBox();
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+/** The hit area of each shown button of `selector` in px (an absolute ::before counts; its part above the screen does not). */
+const hitAreas = (page, selector) => page.$$eval(selector, nodes => nodes.filter(n => n.getBoundingClientRect().width > 0).map(n => {
+  const r = n.getBoundingClientRect(), before = getComputedStyle(n, '::before');
+  let w = r.width, h = r.height;
+  if (before.content !== 'none' && before.position === 'absolute') {
+    const [t, ri, bo, l] = ['top', 'right', 'bottom', 'left'].map(side => parseFloat(before[side]) || 0);
+    w = Math.max(w, r.width - l - ri); h = Math.max(h, r.height - t - bo) + Math.min(0, r.top + t);
+  }
+  return { name: n.getAttribute('aria-label') || n.textContent.trim(), w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
+}));
+const hit44 = async (page, selector, at) => {
+  const areas = await hitAreas(page, selector);
+  assert.ok(areas.length > 0, `${at}: ${selector} shows`);
+  for (const a of areas) assert.ok(a.w >= 43.5 && a.h >= 43.5, `${at}: ${a.name} has a ${a.w}x${a.h} px hit area (44 px or more)`);
+  return areas.length;
+};
+/** The goal in the narrator: its bottom, the bottom of the narrator box that clips it, and its number of lines. */
+const goalFit = page => page.evaluate(() => {
+  const goal = document.querySelector('.play-reader .play-instruction'), clip = goal?.closest('.play-detail');
+  if (!goal || !clip) return null;
+  const g = goal.getBoundingClientRect(), c = clip.getBoundingClientRect();
+  return { text: goal.textContent, bottom: g.bottom, clip: c.bottom, lines: Math.round(g.height / parseFloat(getComputedStyle(goal).lineHeight)) };
+});
+/** The game menu of a puzzle has no Resign (a resign ended in a normal result card with no retry). */
+async function noResign(page, at) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.locator('.game-menu').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 0, `${at}: the puzzle menu has no Resign`);
+  await page.keyboard.press('Escape');
+  await page.locator('.game-menu').waitFor({ state: 'detached' });
+}
 
 /** Wait until puzzle `index` (0-based) is on the board, with its step in the strip and its goal in the narrator. */
 async function puzzleOn(page, index) {
@@ -227,7 +268,7 @@ async function cheerClear(page) {
 }
 
 try {
-  const channel = process.env.PLAYABLE_BROWSER || 'chromium';
+  const channel = engineName;
   browser = await launch({ channel, args: muteArgs(channel) });
   for (let i = 0; ; i++) {
     try { if ((await fetch(`${origin}/`)).ok) break; } catch { /* not yet */ }
@@ -257,7 +298,8 @@ try {
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       await page.locator('.game-menu').waitFor();
       assert.equal(await page.getByRole('button', { name: 'Learn the pieces' }).count(), 0, 'the default game menu has no Learn row');
-      note('the default game menu has no "Learn the pieces" row');
+      assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 1, 'the default game menu has Resign');
+      note('the default game menu has Resign and no "Learn the pieces" row');
     }
     await context.close();
   }
@@ -276,11 +318,15 @@ try {
     assert.deepEqual([map.page <= 0, map.scrim <= 0, map.seals, map.locked], [true, true, 20, 19], `the map: ${JSON.stringify(map)}`);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Start', 'the focus is on Start');
     note('375x667: the map shows 3 acts and 20 seals (1 open, 19 locked) with no scroll; the focus is on Start');
+    await hit44(page, '.kd-learn-map .kd-learn-seal', '375x667 map');
+    note('375x667: each of the 20 map seals has a hit area of 44 px or more');
     await shot(page, '01-map-375.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
     await stripFits(page, '1/20');
     note('375x667: the strip shows LEARN, 1/20, HINT and LEAVE in 32 px, with no overlap on the opponent strip or the board');
+    await hit44(page, '.kd-learn-hud .kd-button', '375x667 strip');
+    note('375x667: Hint and Leave in the strip have a hit area of 44 px or more in the screen');
     // The hint: first the piece, then also the target.
     await page.getByRole('button', { name: 'Show a hint' }).click();
     await page.locator('.play-square[data-hint="piece"]').waitFor();
@@ -392,6 +438,8 @@ try {
     await page.goto(`${origin}/?learn=1`);
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
+    await noResign(page, '1280x800 puzzle 1');
+    note('1280x800: the game menu of a Learn puzzle has no Resign');
     await solve(page, 0);
     await page.waitForTimeout(1500);
     assert.deepEqual(await saveWrites(page), []);
@@ -413,6 +461,52 @@ try {
     await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
     assert.match(page.url(), /[?&]learn=1/);
     note('?learnEntry=1: the game menu shows "Learn the pieces", and it opens the map');
+    await context.close();
+  }
+
+  // 7. Leave while the board code loads: the check holds the board chunks until Leave is pressed.
+  {
+    const { context, page } = await open({ width: 375, height: 667 });
+    let release, held = 0;
+    const gate = new Promise(done => { release = done; });
+    // The board code is the board-api chunk (loadBoardCode in main.ts); the Learn and Daily code does not need it.
+    await page.route(/\/assets\/board-api-[^/]*\.js$/, async route => { held++; await gate; await route.continue(); });
+    await page.goto(`${origin}/?learn=1`);
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.locator('.kd-learn-hud').waitFor();
+    await page.waitForFunction(() => performance.getEntriesByType('resource').length > 0);
+    assert.ok(held > 0, 'the check holds at least one board chunk');
+    assert.notEqual(await page.evaluate(() => document.body.dataset.page), 'game', 'the board waits for its code');
+    await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
+    const loaded = page.waitForResponse(/\/assets\/board-api-[^/]*\.js$/, { timeout: 15_000 });
+    release();
+    await page.locator('.play-home').waitFor();
+    // The board code comes in now; the old start must not open the puzzle as a normal game.
+    await loaded;
+    await page.waitForTimeout(2500);
+    const after = await page.evaluate(() => ({ page: document.body.dataset.page, hud: !!document.querySelector('.kd-gauntlet-hud'), search: location.search }));
+    assert.deepEqual(after, { page: 'home', hud: false, search: '' }, `Leave in the board load: ${JSON.stringify(after)}`);
+    const stray = (await writes(page)).filter(w => ['kingdown.save', 'kingdown.sync'].includes(w.key));
+    assert.deepEqual(stray, [], 'Leave in the board load writes no kingdown.save and no kingdown.sync');
+    note(`375x667: Leave while the board code loads (the board code held) goes Home; no normal game opens, no kingdown.save or kingdown.sync write`);
+    await context.close();
+  }
+
+  // 8. Each goal: one line at 375x667, and the whole goal in the narrator with the phone's text at 150%.
+  for (const [viewport, adjust] of [[{ width: 375, height: 667 }, 100], [{ width: 375, height: 667 }, 150], [{ width: 390, height: 844 }, 150]]) {
+    if (adjust !== 100 && engineName !== 'chromium') { console.log(`--  ${engineName}: the text-size-adjust cells run in Chromium only (no mobile context)`); continue; }
+    const { context, page } = await open(viewport, { adjust });
+    const size = `${viewport.width}x${viewport.height}`;
+    for (let index = 0; index < PUZZLES.length; index++) {
+      if (index === 0) { await page.goto(`${origin}/?learn=1`); await page.getByRole('button', { name: 'Start', exact: true }).click(); }
+      else { await settle(page); await page.goto(`${origin}/?learn=${index + 1}`); }
+      await puzzleOn(page, index);
+      const fit = await goalFit(page);
+      assert.ok(fit, `puzzle ${index + 1}: the goal shows`);
+      assert.ok(fit.bottom <= fit.clip + .5, `${size} text ${adjust}%: puzzle ${index + 1} goal "${fit.text}" ends at ${fit.bottom}, under the narrator edge ${fit.clip}`);
+      if (adjust === 100) assert.equal(fit.lines, 1, `${size}: puzzle ${index + 1} goal "${fit.text}" takes ${fit.lines} lines`);
+    }
+    note(adjust === 100 ? `${size}: each of the 20 goals takes one line in the narrator` : `${size} with text-size-adjust 150% (mobile Chromium): each of the 20 goals is whole in the narrator box`);
     await context.close();
   }
 
