@@ -62,7 +62,7 @@ const results = [];
 /** The stored run of the desktop pass when it completes: steps 5 and 6 open the Chronicle from it. */
 let completed = null;
 const note = line => { results.push(line); console.log(`ok  ${line}`); };
-let browser, resizeNotes = 0;
+let browser, resizeNotes = 0, cancelNotes = 0;
 /** The open network loads of each page. */
 const loads = new WeakMap();
 /** The engine of a browser: 'chromium' or 'webkit'. */
@@ -101,6 +101,9 @@ async function open(viewport, time, { noShare = false, use = browser, phone = fa
     // PLAYABLE_BROWSER=webkit: WebKit reports a ResizeObserver callback that resizes again in the same frame (the
     // shared game layout; ?gauntlet=1 shows it too). The next frame delivers the size, so it is counted, not failed.
     if (process.env.PLAYABLE_BROWSER === 'webkit' && /^ResizeObserver loop completed with undelivered notifications\.?$/.test(error.message)) { resizeNotes++; return; }
+    // PLAYABLE_BROWSER=webkit: WebKit also reports a sound file load that a navigation cancels, although the game
+    // catches the failed load (src/render/sfx.ts). Only a game sound file under /audio/ counts as a note.
+    if (process.env.PLAYABLE_BROWSER === 'webkit' && /\/audio\/[\w/.-]+\.(?:mp3|wav) due to access control checks\.$/.test(error.message)) { cancelNotes++; return; }
     errors.push(`${name}: page: ${error.message}`);
   });
   return { context, page };
@@ -452,7 +455,7 @@ try {
 
   assert.deepEqual(errors, [], 'no console or page error');
   note('silent: in each step with a click, sound went only through the gain of 0, and no connection reached the speakers');
-  note(`0 console errors, 0 page errors${resizeNotes ? ` (WebKit: ${resizeNotes} ResizeObserver loop notes, not errors)` : ''}`);
+  note(`0 console errors, 0 page errors${resizeNotes || cancelNotes ? ` (WebKit: ${resizeNotes} ResizeObserver loop notes and ${cancelNotes} cancelled sound loads, not errors)` : ''}`);
   console.log(`\nverify-daily-puzzles: ${results.length} checks passed. Pictures in ${out}`);
 } catch (error) {
   console.error(error);

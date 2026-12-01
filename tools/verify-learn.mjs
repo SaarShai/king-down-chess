@@ -73,9 +73,11 @@ server.stderr.on('data', chunk => { serverLog += chunk; });
 
 const errors = [];
 const results = [];
-let resizeNotes = 0;
+let resizeNotes = 0, cancelNotes = 0;
 const note = line => { results.push(line); console.log(`ok  ${line}`); };
 let browser;
+/** The open network loads of each page. */
+const loads = new WeakMap();
 
 /** A context that records each storage write (key only) and keeps every console and page error. */
 async function open(viewport, { textScale = 100, seed = null, motion = 'reduce' } = {}) {
@@ -94,14 +96,31 @@ async function open(viewport, { textScale = 100, seed = null, motion = 'reduce' 
   }, { textScale, seed, key: KEY });
   const page = await context.newPage();
   const tag = `${viewport.width}x${viewport.height}${textScale !== 100 ? `@${textScale}%` : ''}${motion === 'reduce' ? '' : ' full motion'}`;
+  let pending = 0;
+  page.on('request', () => pending++);
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, () => pending--);
+  loads.set(page, () => pending);
   page.on('console', message => { if (message.type() === 'error') errors.push(`${tag}: console: ${message.text()}`); });
   page.on('pageerror', error => {
     // WebKit reports a ResizeObserver callback that resizes again in the same frame. The Gauntlet page (?gauntlet=1)
     // shows the same note in WebKit; the next frame delivers the size, so it is counted, not failed.
     if (process.env.PLAYABLE_BROWSER === 'webkit' && /^ResizeObserver loop completed with undelivered notifications\.?$/.test(error.message)) { resizeNotes++; return; }
+    // PLAYABLE_BROWSER=webkit: WebKit also reports a sound file load that a navigation cancels, although the game
+    // catches the failed load (src/render/sfx.ts). Only a game sound file under /audio/ counts as a note.
+    if (process.env.PLAYABLE_BROWSER === 'webkit' && /\/audio\/[\w/.-]+\.(?:mp3|wav) due to access control checks\.$/.test(error.message)) { cancelNotes++; return; }
     errors.push(`${tag}: page: ${error.message}`);
   });
   return { context, page };
+}
+/**
+ * WebKit reports each sound file load that a navigation cancels as a page error ("due to access control checks"),
+ * although the game catches it (src/render/sfx.ts). So in WebKit the page loads all its files before it navigates.
+ */
+async function settle(page) {
+  if (process.env.PLAYABLE_BROWSER !== 'webkit') return;
+  const pending = loads.get(page);
+  // Quiet for 500 ms, or 15 s at most.
+  for (let quiet = 0, tries = 0; quiet < 5 && tries < 150; tries++) { await page.waitForTimeout(100); quiet = pending() > 0 ? 0 : quiet + 1; }
 }
 const writes = page => page.evaluate(() => window.__writes);
 const saveWrites = async page => (await writes(page)).filter(w => SAVE_KEYS.includes(w.key));
@@ -292,6 +311,7 @@ try {
     assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 1 });
     note(`375x667: a wrong move (the Beast stops on f6) shows "${WRONG}", the start position comes back, 1 miss recorded`);
     await shot(page, '04-wrong-move-375.png');
+    await settle(page);
     await page.reload();
     await page.locator('.kd-learn-map').waitFor();
     assert.match(await page.locator('.kd-learn-map .kd-gauntlet-tag').innerText(), /1\/20/);
@@ -388,6 +408,7 @@ try {
     await page.waitForSelector('.play-grid:not([inert])');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await assertSilent(page, 'step 6, the game menu');
+    await settle(page);
     await page.getByRole('button', { name: 'Learn the pieces' }).click();
     await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
     assert.match(page.url(), /[?&]learn=1/);
@@ -397,7 +418,7 @@ try {
 
   assert.deepEqual(errors, [], 'no console or page error');
   note('silent: in each step with a click, sound went only through the gain of 0, and no connection reached the speakers');
-  note(`0 console errors, 0 page errors${resizeNotes ? ` (WebKit: ${resizeNotes} ResizeObserver loop notes, not errors)` : ''}`);
+  note(`0 console errors, 0 page errors${resizeNotes || cancelNotes ? ` (WebKit: ${resizeNotes} ResizeObserver loop notes and ${cancelNotes} cancelled sound loads, not errors)` : ''}`);
   console.log(`\nverify-learn: ${results.length} checks passed. Pictures in ${out}`);
 } catch (error) {
   console.error(error);
