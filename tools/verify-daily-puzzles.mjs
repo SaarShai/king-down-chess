@@ -7,15 +7,26 @@
 //   3. 1280x800: the Start folio, a wrong move (Rule C: the message, the start position again, one heart less), the
 //      three puzzles solved by real clicks, the Chronicle, the 1200x630 share PNG, the Chronicle again on the same day,
 //      and Rule B: the next UTC day opens set 2. ?puzzles=1 opens the same run.
-//   No write of kingdown.save or the game settings at any step.
+//   4. 390x844 (a phone): the Start folio, a wrong move and a solve. No part of the strip, the sheets or the message
+//      overlaps another, every action is 44 px or more to a finger, the page does not scroll sideways. The browser
+//      Back button on a puzzle board goes to Home.
+//   5. The phone's text at 150%: at 390x844 the strip title stays in its row and the Start folio fits; at 375x667 the
+//      Chronicle fits with both actions in view.
+//   6. WebKit at 390x844: the strip, the Chronicle, and a 1200x630 share PNG (download and copy) with the status line.
+//      WebKit is optional: when it is not installed, the check says so and the other steps still count.
+//   No write of kingdown.save or the game settings at any step. No console or page error.
 // Usage: npm run check:browser daily-puzzles, or npm run build && node tools/verify-daily-puzzles.mjs [--out <folder>]
+// DAILY_PUZZLES_PORT=<port> sets the preview port (default: a free loopback port).
+// PLAYABLE_BROWSER=webkit runs steps 1 to 5 in WebKit; the clipboard text is then read in Chromium only.
+// Every browser is silent (lib/silent.mjs).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
+import { assertSilent, muteArgs, silence } from './lib/silent.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outAt = process.argv.indexOf('--out');
@@ -39,7 +50,7 @@ const freePort = () => new Promise((done, fail) => {
   const probe = createServer().once('error', fail);
   probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => done(port)); });
 });
-const port = await freePort();
+const port = Number(process.env.DAILY_PUZZLES_PORT) || await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(join(repo, 'node_modules/.bin/vite'), ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
@@ -48,25 +59,61 @@ server.stderr.on('data', chunk => { serverLog += chunk; });
 
 const errors = [];
 const results = [];
+/** The stored run of the desktop pass when it completes: steps 5 and 6 open the Chronicle from it. */
+let completed = null;
 const note = line => { results.push(line); console.log(`ok  ${line}`); };
-let browser;
+let browser, resizeNotes = 0;
+/** The open network loads of each page. */
+const loads = new WeakMap();
+/** The engine of a browser: 'chromium' or 'webkit'. */
+const engine = use => use.browserType().name();
+// PLAYABLE_BROWSER=webkit runs steps 1 to 5 in WebKit too; the default is Chromium.
+const MAIN = process.env.PLAYABLE_BROWSER === 'webkit' ? webkit : chromium;
 
 /** A context with a fixed clock that records each storage write (key only) and keeps every console and page error. */
-async function open(viewport, time, { noShare = false } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
-  await context.addInitScript(({ noShare }) => {
+async function open(viewport, time, { noShare = false, use = browser, phone = false, text = 1, seed = null } = {}) {
+  const chromeOnly = engine(use) === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'], isMobile: phone } : {};
+  const context = await use.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce', acceptDownloads: true, hasTouch: phone, ...chromeOnly });
+  await silence(context);
+  await context.addInitScript(({ noShare, text, seed, key }) => {
     localStorage.setItem('kingdown.solo-launch-seen', '1');
+    if (seed && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); sessionStorage.setItem('seeded', '1'); }
+    // A phone that shows its text at 150%: the root size and the text size adjust (Chromium with isMobile).
+    if (text !== 1) document.addEventListener('DOMContentLoaded', () => {
+      for (const name of ['-webkit-text-size-adjust', 'text-size-adjust']) document.documentElement.style.setProperty(name, `${text * 100}%`);
+      document.documentElement.style.fontSize = `${text * 100}%`;
+    });
     window.__writes = [];
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) { window.__writes.push({ key, local: this === localStorage, size: String(value).length }); return set.call(this, key, value); };
     Storage.prototype.removeItem = function (key) { window.__writes.push({ key, local: this === localStorage, removed: true }); return remove.call(this, key); };
     if (noShare) { Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true }); Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined, configurable: true }); }
-  }, { noShare });
+  }, { noShare, text, seed, key: KEY });
   const page = await context.newPage();
   await page.clock.setFixedTime(time);
-  page.on('console', message => { if (message.type() === 'error') errors.push(`${viewport.width}: console: ${message.text()}`); });
-  page.on('pageerror', error => errors.push(`${viewport.width}: page: ${error.message}`));
+  const name = `${engine(use)} ${viewport.width}`;
+  let pending = 0;
+  page.on('request', () => pending++);
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, () => pending--);
+  loads.set(page, () => pending);
+  page.on('console', message => { if (message.type() === 'error') errors.push(`${name}: console: ${message.text()}`); });
+  page.on('pageerror', error => {
+    // PLAYABLE_BROWSER=webkit: WebKit reports a ResizeObserver callback that resizes again in the same frame (the
+    // shared game layout; ?gauntlet=1 shows it too). The next frame delivers the size, so it is counted, not failed.
+    if (process.env.PLAYABLE_BROWSER === 'webkit' && /^ResizeObserver loop completed with undelivered notifications\.?$/.test(error.message)) { resizeNotes++; return; }
+    errors.push(`${name}: page: ${error.message}`);
+  });
   return { context, page };
+}
+/**
+ * WebKit reports each sound file load that a reload cancels as a page error ("due to access control checks"),
+ * although the game catches it (src/render/sfx.ts). So in WebKit the page loads all its files before a reload.
+ */
+async function settle(page) {
+  if (engine(page.context().browser()) !== 'webkit') return;
+  const pending = loads.get(page);
+  // Quiet for 500 ms, or 15 s at most.
+  for (let quiet = 0, tries = 0; quiet < 5 && tries < 150; tries++) { await page.waitForTimeout(100); quiet = pending() > 0 ? 0 : quiet + 1; }
 }
 const writes = page => page.evaluate(() => window.__writes);
 const saveWrites = async page => (await writes(page)).filter(w => SAVE_KEYS.includes(w.key));
@@ -108,6 +155,58 @@ async function noHudOverlap(page) {
   assert.ok(scroll <= 0, `the strip fits its width (${scroll} px over)`);
 }
 
+/**
+ * The layout faults on the screen now: parts of the strip that overlap, a strip title word cut at its edge, a
+ * sheet under the strip or above the screen, sheet parts that overlap, a message under the strip, a button off
+ * the screen, a hit area under 44 x 44 px on a phone (the ::before of Leave counts; the part above the screen does
+ * not), and a page that scrolls sideways. `fit`: both sheet actions are in the screen with no scroll.
+ */
+async function layoutFaults(page, { fit = false } = {}) {
+  return page.evaluate(fit => {
+    const faults = [], W = innerWidth, H = innerHeight;
+    const shown = n => { const r = n.getBoundingClientRect(), cs = getComputedStyle(n); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+    const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const name = n => `${n.className || n.tagName} "${n.textContent.trim().slice(0, 24)}"`;
+    if (document.documentElement.scrollWidth > W + 1) faults.push(`the page scrolls sideways (${document.documentElement.scrollWidth} px)`);
+    const hud = document.querySelector('.kd-daily-hud');
+    if (hud && shown(hud)) {
+      const parts = [...hud.children].filter(shown);
+      parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(a.getBoundingClientRect(), b.getBoundingClientRect()) > 0) faults.push(`strip parts overlap: ${name(a)} / ${name(b)}`); }));
+      const title = hud.querySelector('.kd-daily-hud-title'), box = title.getBoundingClientRect();
+      for (const word of title.children) {
+        const r = word.getBoundingClientRect();
+        if (r.top < box.bottom && r.right > box.right + .5) faults.push(`strip title word cut: ${word.textContent}`);
+        if (r.top < box.bottom && Math.abs((r.top + r.bottom) / 2 - (box.top + box.bottom) / 2) > 1) faults.push(`strip title word off centre: ${word.textContent}`);
+      }
+      const toast = document.querySelector('.play-toast');
+      if (toast && shown(toast) && overlap(toast.getBoundingClientRect(), hud.getBoundingClientRect()) > 0) faults.push('the message is under the strip');
+    }
+    const sheet = document.querySelector('.kd-daily-scrim .kd-gauntlet-folio');
+    if (sheet) {
+      const r = sheet.getBoundingClientRect();
+      if (r.top < -.5) faults.push(`the sheet starts above the screen (${Math.round(r.top)} px)`);
+      if (hud && shown(hud) && r.top < hud.getBoundingClientRect().bottom - .5) faults.push('the sheet is under the strip');
+      const parts = [...sheet.querySelectorAll('.kd-gauntlet-actions > *, .kd-gauntlet-stat, .kd-daily-big-seal, .kd-gauntlet-trail-stop, .kd-gauntlet-title, .kd-daily-cheer')].filter(shown);
+      parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(a.getBoundingClientRect(), b.getBoundingClientRect()) > 1) faults.push(`sheet parts overlap: ${name(a)} / ${name(b)}`); }));
+      if (fit) for (const action of sheet.querySelectorAll('.kd-gauntlet-actions > .kd-button')) { const b = action.getBoundingClientRect(); if (b.bottom > H + .5 || b.top < 0) faults.push(`${name(action)} is not in the screen`); }
+      if (document.querySelector('.play-toast')) faults.push('a message stays under the sheet');
+    }
+    for (const button of document.querySelectorAll('.kd-daily-hud button, .kd-daily-scrim button')) {
+      if (!shown(button)) continue;
+      const r = button.getBoundingClientRect(), before = getComputedStyle(button, '::before');
+      let w = r.width, h = r.height;
+      if (before.content !== 'none' && before.position === 'absolute') {
+        const [t, ri, bo, l] = ['top', 'right', 'bottom', 'left'].map(side => parseFloat(before[side]) || 0);
+        w = Math.max(w, r.width - l - ri); h = Math.max(h, r.height - t - bo) + Math.min(0, r.top + t);
+      }
+      if (W < 700 && (w < 43.5 || h < 43.5)) faults.push(`${name(button)}: a ${Math.round(w)}x${Math.round(h)} px hit area`);
+      if (r.left < -.5 || r.right > W + .5) faults.push(`${name(button)} is off the screen`);
+    }
+    return faults;
+  }, fit);
+}
+const noFaults = async (page, step, options) => assert.deepEqual(await layoutFaults(page, options), [], `layout at ${step}`);
+
 /** The width and height in a PNG header. */
 function pngSize(path) {
   const b = readFileSync(path);
@@ -116,7 +215,7 @@ function pngSize(path) {
 }
 
 try {
-  browser = await chromium.launch();
+  browser = await MAIN.launch({ args: muteArgs(MAIN.name()) });
   for (let i = 0; ; i++) {
     try { if ((await fetch(`${origin}/`)).ok) break; } catch { /* not yet */ }
     if (i > 100) throw new Error(`vite preview does not answer:\n${serverLog}`);
@@ -157,6 +256,7 @@ try {
     await puzzleOn(page, 1);
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results]), [1, 1, ['clean']]);
     note('375x667: puzzle 1 solved by real clicks (Archer shot d5 to d7, End turn): a clean gold seal, puzzle 2 opens');
+    await assertSilent(page, 'step 2, 375x667');
     await page.clock.setFixedTime(at(3));
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();
@@ -174,6 +274,7 @@ try {
     await page.goto(`${origin}/?daily=1`);
     await page.locator('.kd-daily-start').waitFor();
     await shot(page, '01-start-folio-1280.png');
+    await noFaults(page, 'the Start folio at 1280');
     await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
     await puzzleOn(page, 0);
     await noHudOverlap(page);
@@ -186,6 +287,7 @@ try {
     assert.match(await labelOf(page, 'd5'), /Archer/i, 'the Archer is on d5');
     assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.missed, s.heartsLeft]), [0, true, 1]);
     note(`Rule C in the page: a wrong move (g2 to g3) shows "${WRONG}", the start position comes back, 1 of 2 hearts left`);
+    await assertSilent(page, 'step 3, 1280x800');
     await move(page, SET_ONE[0].from, SET_ONE[0].to);
     await puzzleOn(page, 1);
     assert.deepEqual(await seals(page), ['won-retry', 'current', 'locked']);
@@ -201,6 +303,12 @@ try {
     assert.deepEqual([done.results, done.completedSetNumber, done.completedOnDate, done.streak], [['retry', 'clean', 'clean'], 1, '2026-11-30', 1]);
     assert.match(await page.locator('.kd-daily-chronicle').innerText(), /Next 3-puzzle run opens tomorrow/);
     note('1280x800: puzzle 3 solved (Paladin a8 to e8): the Chronicle shows 3/3 and "Next 3-puzzle run opens tomorrow"');
+    assert.match(await page.locator('.kd-daily-chronicle .kd-daily-cheer').innerText(), /^Seal III · Crown: solved clean\. /);
+    assert.equal(await page.locator('.play-toast').count(), 0, 'no message stays under the Chronicle');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Share Result', 'the focus is on Share Result');
+    await noFaults(page, 'the Chronicle at 1280');
+    note('1280x800: the Chronicle shows the cheer of the last puzzle, no message stays under it, the focus is on Share Result');
+    completed = JSON.stringify(done);
     await shot(page, '05-chronicle-complete-1280.png');
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Share Result' }).click();
@@ -208,23 +316,34 @@ try {
     const png = join(out, '06-share-card-1200x630.png');
     await file.saveAs(png);
     assert.deepEqual(pngSize(png), { width: 1200, height: 630 });
-    const text = await page.evaluate(() => navigator.clipboard.readText());
-    assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1 · 3/3 · 🥈🥇🥇');
-    assert.ok(!/today/i.test(text), 'the share text has no parked word');
-    note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
+    if (engine(browser) === 'chromium') {
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1 · 3/3 · 🥈🥇🥇');
+      assert.ok(!/today/i.test(text), 'the share text has no parked word');
+      note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
+      assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Picture saved. Result copied.');
+      note('share with no share sheet: the status line says "Picture saved. Result copied."');
+    } else {
+      // WebKit gives a test page no clipboard permission: the copy and its words are checked in Chromium only.
+      assert.match(await page.locator('.kd-daily-share-status').innerText(), /^Picture saved\./);
+      console.log(`--  ${engine(browser)}: the clipboard text is not read (no clipboard permission); the PNG and "Picture saved." are checked`);
+    }
     // Rule B: the same day shows the Chronicle again; the next UTC day opens set 2.
     await page.clock.setFixedTime(at(0.5));
+    await settle(page);
     await page.reload();
     await page.locator('.kd-daily-chronicle').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Begin Puzzles' }).count(), 0);
     note('Rule B in the page: a reload later on the same UTC day shows the Chronicle again, with no new set');
     await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 1, 0, 5)));
+    await settle(page);
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();
     assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Daily #2/i);
     await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results, s.completedSetNumber]), [2, 0, [], 1]);
     note('Rule B in the page: at 00:05 UTC on the next day, Daily #2 opens with Begin Puzzles');
+    await settle(page);
     await page.goto(`${origin}/?puzzles=1`);
     await page.locator('.kd-daily-start').waitFor();
     assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Daily #2/i);
@@ -239,8 +358,101 @@ try {
     await context.close();
   }
 
+  // 4. A 390x844 phone: the Start folio, a wrong move and a solve, with the layout checks at each step.
+  {
+    const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
+    await page.goto(`${origin}/?daily=1`);
+    await page.locator('.kd-daily-start').waitFor();
+    await noFaults(page, 'the Start folio at 390');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Begin Puzzles', 'the focus is on Begin Puzzles');
+    await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
+    await puzzleOn(page, 0);
+    await noHudOverlap(page);
+    await noFaults(page, 'puzzle 1 at 390');
+    await shot(page, '07-puzzle1-phone-390.png');
+    await move(page, 'g2', 'g3');
+    await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
+    await page.locator('[aria-live]', { hasText: WRONG }).first().waitFor({ state: 'attached', timeout: 5_000 }); // the message is announced
+    await noFaults(page, 'the wrong-move message at 390');
+    await puzzleOn(page, 0);
+    await move(page, SET_ONE[0].from, SET_ONE[0].to);
+    await page.waitForFunction(() => document.querySelector('.kd-daily-hud .kd-gauntlet-seal')?.dataset.status === 'won-retry', null, { timeout: 10_000 });
+    await noFaults(page, 'the pause after a solve at 390');
+    await puzzleOn(page, 1);
+    await page.locator('.play-toast', { hasText: 'Seal I · Warm-up: solved.' }).waitFor({ timeout: 10_000 });
+    await noFaults(page, 'the cheer on puzzle 2 at 390');
+    note('390x844: the Start folio, the strip, the wrong-move message (in a live region), the solve and the cheer: no overlap, every hit area 44 px or more, no sideways scroll');
+    await assertSilent(page, 'step 4, 390x844');
+    // The browser Back button on a puzzle board goes to Home and removes the puzzle screens.
+    await page.goBack();
+    await page.locator('.play-home').waitFor();
+    await page.waitForFunction(() => !document.querySelector('[class*="kd-daily"]') && !document.documentElement.dataset.gauntlet, null, { timeout: 10_000 });
+    note('390x844: the browser Back button on a puzzle board goes to Home, with no puzzle node and no data-gauntlet left');
+    await context.close();
+  }
+
+  // 5. A 390x844 phone with its text at 150%.
+  {
+    const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true, text: 1.5 });
+    await page.goto(`${origin}/?daily=1`);
+    await page.locator('.kd-daily-start').waitFor();
+    await noFaults(page, 'the Start folio at 390, text 150%', { fit: true });
+    await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
+    await puzzleOn(page, 0);
+    await noFaults(page, 'puzzle 1 at 390, text 150%');
+    await assertSilent(page, 'step 5, 390x844 at 150%');
+    await shot(page, '08-puzzle1-phone-390-text150.png');
+    await context.close();
+    // The smallest phone: 375x667 with the text at 150% (Back to Home went off this screen before the fix).
+    const seeded = await open({ width: 375, height: 667 }, at(0), { phone: true, text: 1.5, seed: completed });
+    await seeded.page.goto(`${origin}/?daily=1`);
+    await seeded.page.locator('.kd-daily-chronicle').waitFor();
+    await noFaults(seeded.page, 'the Chronicle at 375x667, text 150%', { fit: true });
+    await shot(seeded.page, '09-chronicle-phone-375-text150.png');
+    note('text at 150%: the strip title stays centred in its row at 390x844; the Start folio (390x844) and the Chronicle (375x667) fit with both actions in view');
+    await seeded.context.close();
+  }
+
+  // 6. WebKit at 390x844: the strip, the Chronicle and the share PNG.
+  let safari = null;
+  try { safari = await webkit.launch(); } catch (error) { console.log(`--  WebKit is not installed here (${error.message.split('\n')[0]}): step 6 does not run`); }
+  if (safari) {
+    try {
+      const fresh = await open({ width: 390, height: 844 }, at(0), { use: safari, noShare: true });
+      await fresh.page.goto(`${origin}/?daily=1`);
+      await fresh.page.locator('.kd-daily-start').waitFor();
+      await noFaults(fresh.page, 'the Start folio in WebKit');
+      await fresh.page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
+      await puzzleOn(fresh.page, 0);
+      await noHudOverlap(fresh.page);
+      await noFaults(fresh.page, 'puzzle 1 in WebKit');
+      await assertSilent(fresh.page, 'step 6, WebKit puzzle 1');
+      await fresh.context.close();
+      const { context, page } = await open({ width: 390, height: 844 }, at(0), { use: safari, noShare: true, seed: completed });
+      await page.goto(`${origin}/?daily=1`);
+      await page.locator('.kd-daily-chronicle').waitFor();
+      await noFaults(page, 'the Chronicle in WebKit', { fit: true });
+      await shot(page, '10-chronicle-webkit-390.png');
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Share Result' }).click();
+      const png = join(out, '11-share-card-webkit-1200x630.png');
+      await (await download).saveAs(png);
+      assert.deepEqual(pngSize(png), { width: 1200, height: 630 });
+      assert.ok(readFileSync(png).length > 50_000, 'the WebKit share PNG has the drawn card');
+      assert.match(await page.locator('.kd-daily-share-status').innerText(), /^Picture saved\./);
+      assert.equal(await page.evaluate(() => document.activeElement?.closest('.kd-daily-chronicle') != null), true, 'the focus stays on the Chronicle after the share');
+      await assertSilent(page, 'step 6, WebKit share');
+      await page.keyboard.press('Escape');
+      await page.locator('.play-home').waitFor();
+      assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Escape closes the Chronicle');
+      note('WebKit 390x844: the strip and the sheets with no overlap, a 1200x630 share PNG, the status line, the focus back on the Chronicle, Escape to Home');
+      await context.close();
+    } finally { await safari.close(); }
+  }
+
   assert.deepEqual(errors, [], 'no console or page error');
-  note('0 console errors, 0 page errors');
+  note('silent: in each step with a click, sound went only through the gain of 0, and no connection reached the speakers');
+  note(`0 console errors, 0 page errors${resizeNotes ? ` (WebKit: ${resizeNotes} ResizeObserver loop notes, not errors)` : ''}`);
   console.log(`\nverify-daily-puzzles: ${results.length} checks passed. Pictures in ${out}`);
 } catch (error) {
   console.error(error);
