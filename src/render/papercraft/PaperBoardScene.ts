@@ -140,10 +140,10 @@ export interface PaperBoardSceneOptions {
 const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(CAMERA_PITCH_DEG), target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 /**
  * The sun: low and raking from the upper left, so each standee throws its cut-out silhouette across the tiles beside it.
- * Less fill and sky than a flat studio light (the shadows read as warm umber), and a stronger key so the lit cream paper
- * stays as bright as before. Crisp edges: a small PCF radius on phones, a tight PCSS penumbra on desktop.
+ * Warm fill and sky keep the shadow airy and light on sunlit paper while keeping lit tiles just as bright. Soft edges:
+ * a wider PCF radius on phones and a gentler PCSS penumbra on desktop.
  */
-const KEY = { dir: [-1.15, 0.78, 0.3] as [number, number, number], intensity: 4.1, fill: 0.75, sky: 0.38, pcfRadius: 1.3, softness: 0.03, maxPenumbra: 0.5 * S };
+const KEY = { dir: [-1.15, 0.78, 0.3] as [number, number, number], intensity: 3.0, fill: 1.3, sky: 0.54, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const LENS = {
   focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
   falloff: 0.015, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,
@@ -255,8 +255,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.paper = paperTextures(this.renderer, { color: '#f8f4ea', seed: 4, unitsPerTile: 5 * S, fibres: 1.1, mottle: 0.05, normalStrength: 2.5 });
 
     const lights = paperLights(this.scene, {
-      key: '#fff3e2', keyIntensity: KEY.intensity, keyDir: KEY.dir, fill: '#f4efe8', fillIntensity: KEY.fill, fillDir: [0.4, 0.55, 1.0],
-      sky: '#fdfaf4', ground: '#e2dccf', skyIntensity: KEY.sky, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: 80 * S,
+      key: '#fff3e2', keyIntensity: KEY.intensity, keyDir: KEY.dir, fill: '#f6f0e4', fillIntensity: KEY.fill, fillDir: [0.4, 0.55, 1.0],
+      sky: '#fdfaf4', ground: '#e7dfd0', skyIntensity: KEY.sky, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: 80 * S,
     });
     this.lights = lights;
     PAPER_LIGHT.leak.value.set('#6e5540');
