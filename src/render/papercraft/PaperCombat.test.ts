@@ -338,6 +338,13 @@ describe('planCheckmateBow', () => {
     expect(b.crownFlutter).toBeNull();
     expect(b.fallMs).toBeGreaterThan(KING_FALL_MS);
   });
+  it('lays the king flat from whatever lean the card stands at', () => {
+    for (const deg of [22, 28, 56]) {
+      const lean = (deg * Math.PI) / 180, b = planCheckmateBow('spirit', lean);
+      expect(b.fallAngle).toBeCloseTo(Math.PI / 2 - lean - 0.02, 12);
+      expect(-lean - b.fallAngle).toBeGreaterThanOrEqual(-Math.PI / 2);   // flat on his back, not through the board
+    }
+  });
   it('bows an unknown design as a plain crowned king', () => {
     expect(planCheckmateBow('designed').crownFlutter).not.toBeNull();
   });

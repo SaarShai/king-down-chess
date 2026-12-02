@@ -46,6 +46,7 @@ import { PIECE_CHOREOGRAPHY, TIMING, beastComboChoreography, checkmateVfxId, pie
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
+import { cardLeanOf, yScaleOf } from './CardPose';
 import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 
@@ -297,7 +298,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
-    frameless: framelessOf(), pieceScale: pieceScaleOf(),
+    frameless: framelessOf(), pieceScale: pieceScaleOf(), cardLean: cardLeanOf(), yScale: yScaleOf(),
     onContextLost: () => { contextLost = true; finish(); reportLost(); },
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
@@ -1052,7 +1053,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const card = cards.get(square);
     if (!card || !live()) return;
     const side = colorOf(card.piece.pieceCode) as Color, design = kingDesignOf(rules, side);
-    const bow = planCheckmateBow(design), plan = kingFallPlan(design), key = bowKey(design, card.army);
+    const bow = planCheckmateBow(design, scene.cardLean), plan = kingFallPlan(design), key = bowKey(design, card.army);
     const down = fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false, key, bow: null as MomentBank | null };
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
@@ -1067,8 +1068,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
-    const crownPos = card.piece.root.getWorldPosition(new Vector3());
-    crownPos.y += card.piece.height * 0.82;
+    const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
     // The timeline runs on the scene clock, as the card: a pace other than normal plays a copy with its beats scaled.
     let id = checkmateVfxId(design);
@@ -1107,8 +1107,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   async function bowKing(card: Card, square: number, design: string, painted: MomentBank, animated: boolean, live: () => boolean): Promise<void> {
     if (!animated) { layFallen(); options.sceneHooks?.onKingImpact?.(square, false); return; }
     const playMs = painted.durationMs * factor(), kneelMs = painted.durationMs * BOW_KNEEL, plan = kingFallPlan(design);
-    const crownPos = card.piece.root.getWorldPosition(new Vector3());
-    crownPos.y += card.piece.height * 0.82;
+    const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
     const pace = factor() * (kneelMs / plan.impactMs), base = checkmateVfxId(design), id = `${base}@bow${pace.toFixed(3)}`;
     if (!vfx.timelineIds.includes(id)) {

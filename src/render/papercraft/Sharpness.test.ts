@@ -5,7 +5,7 @@ import { frontMap, SpriteTextureCache } from './AnimatedPaperPiece';
 describe('resolveSharpness', () => {
   it('ships Option E by default and for any ?sharp= but a', () => {
     for (const q of ['', '?sharp=', '?sharp=e', '?sharp=b', '?sharp=zz']) {
-      expect(resolveSharpness(q)).toEqual({ mode: 'e', phoneMaxDpr: 2, maxAniso: true, cas: 0.35, lodBias: 0, figureTooth: 0.12, normalScale: 0.32,
+      expect(resolveSharpness(q)).toEqual({ mode: 'e', phoneMaxDpr: 3, maxAniso: true, cas: 0.35, lodBias: 0, figureTooth: 0.12, normalScale: 0.32,
         fine: 0.35, wide: 0.22, wideBias: 2.2, lift: 1.1, liftTop: 0.85 });
     }
   });
@@ -32,6 +32,10 @@ describe('the front shader', () => {
     expect(e).toContain('mix( uTooth, 0.120, inside )');
     expect(e).toContain('vec4 spr = texture2D( map, vMapUv );');            // no LOD bias at the tuned constants
     expect(e.indexOf('casCol')).toBeLessThan(e.indexOf('kdLum'));           // CAS on the painted colour, then the contrast
+  });
+  it('gives frameless cards (the phone and desktop default) the same Option E pass', () => {
+    const e = frontMap(resolveSharpness(), true);
+    for (const part of ['casCol', 'kdLum', 'texture2D( map, vMapUv, 2.200 )', 'mix( uTooth, 0.120, inside )']) expect(e).toContain(part);
   });
 });
 

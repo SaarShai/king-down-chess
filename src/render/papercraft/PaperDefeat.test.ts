@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FALL, IMPACT, SWAP } from '../painted/fx-fallen.mjs';
+import { flatBack, flatForward } from './CardPose';
 import { PIECE_NAMES } from './PaperCombat';
 import {
   DEFEAT_LIFE_MS, DEFEAT_MODES, DEFEAT_OF, DEFEAT_UNITS, FALLEN_DESIGNS, FLAT_BACK, FLAT_FORWARD, KING_FLOURISH, SELF_REMOVAL_MS,
@@ -87,6 +88,21 @@ describe('capture defeats from the painted board', () => {
     expect(down.lean).toBeGreaterThan(0.95 * FLAT_BACK);
     expect(down.opacity).toBeGreaterThan(0.9);
     expect(selfRemovalFrame(SELF_REMOVAL_MS).opacity).toBeLessThan(0.02);
+  });
+
+  it('lays a card flat at any upright lean (?lean=0..56): back and forward, never past the board', () => {
+    for (const deg of [0, 22, 28, 32, 56]) {
+      const lean = (deg * Math.PI) / 180;
+      const T = DEFEAT_LIFE_MS.impale, away = defeatFrame('impale', T * 0.62, T, 0, -1, lean), toCamera = defeatFrame('impale', T * 0.62, T, 0, 1, lean);
+      // the hinge ends at -lean - frame.lean: within [-90°, 90°] is on or above the board
+      expect(away.lean).toBeGreaterThan(0.8 * flatBack(lean));
+      expect(-lean - away.lean).toBeGreaterThanOrEqual(-Math.PI / 2);
+      expect(toCamera.lean).toBeLessThan(-0.8 * flatForward(lean));
+      expect(-lean - toCamera.lean).toBeLessThanOrEqual(Math.PI / 2);
+      const down = selfRemovalFrame(FALL, SELF_REMOVAL_MS, lean).lean;
+      expect(down).toBeGreaterThan(0.95 * flatBack(lean));
+      expect(-lean - down).toBeGreaterThanOrEqual(-Math.PI / 2);
+    }
   });
 });
 

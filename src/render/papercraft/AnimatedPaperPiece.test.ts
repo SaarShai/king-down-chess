@@ -17,6 +17,8 @@ const {
   DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, framelessOf, pieceScaleOf, frontMap, CARD_THICKNESS,
 } = await import('./AnimatedPaperPiece');
 const { resolveSharpness } = await import('./Sharpness');
+const { DEFAULT_Y_SCALE } = await import('./CardPose');
+const { DEFEAT_LIFE_MS, SELF_REMOVAL_MS } = await import('./PaperDefeat');
 const { planCheckmateBow } = await import('./PaperCombat');
 
 const MiB = 1024 * 1024;
@@ -209,17 +211,34 @@ describe('AnimatedPaperPiece', () => {
     const cores = meshes.filter((m) => Math.abs(Math.abs(m.position.z) - 0.35 * (0.12 * 2.6 / 4)) < 1e-9);
     expect(cores).toHaveLength(4);
     expect(cores.every((m) => !m.castShadow)).toBe(true);
+    // the back face casts, double-sided: three draws a FrontSide material's far side, so a front caster lit from the camera side writes nothing
     expect(meshes.filter((m) => m.castShadow)).toHaveLength(2);
-    expect(meshes.filter((m) => m.userData.back).every((m) => !m.castShadow)).toBe(true);
+    expect(meshes.filter((m) => m.castShadow).every((m) => m.userData.back && (m.material as THREE.Material).shadowSide === THREE.DoubleSide)).toBe(true);
     expect(meshes.every((m) => m.customDepthMaterial instanceof THREE.MeshDepthMaterial)).toBe(true);
     const keys = new Set(meshes.map((m) => (m.material as THREE.Material).customProgramCacheKey()));
     expect([...keys].sort()).toEqual([`${SPRITE_PROGRAM_KEY}-back`, `${SPRITE_PROGRAM_KEY}-core`, `${SPRITE_PROGRAM_KEY}-front`]);
     expect(p.cardMesh.userData.pick).toBe(true);
-    expect(p.height).toBeCloseTo(300 * bankUnits(IDLE), 9);
+    expect(p.height).toBeCloseTo(300 * bankUnits(IDLE) * DEFAULT_Y_SCALE, 9);
     p.dispose();
   });
 
-  it('shares paper normalMap without cloning or disposing it, and simplifies mobile cards', () => {
+  it('stands at the lean and stretch it is given: the stretch is about the foot and the height follows it', async () => {
+    const { p } = piece({ cardLean: (56 * Math.PI) / 180, yScale: 1 });
+    await run(p, 0.1);
+    expect(p.hingeGroup.rotation.x).toBeCloseTo((-56 * Math.PI) / 180, 9);
+    expect(p.height).toBeCloseTo(300 * bankUnits(IDLE), 9);
+    p.dispose();
+    const { p: q } = piece({ cardLean: (28 * Math.PI) / 180, yScale: 1.12 });
+    await run(q, 0.1);
+    expect(q.hingeGroup.rotation.x).toBeCloseTo((-28 * Math.PI) / 180, 9);
+    expect(q.height).toBeCloseTo(300 * bankUnits(IDLE) * 1.12, 9);
+    const card = q.cardMesh.parent!;
+    expect(card.scale.y).toBeCloseTo(1.12, 9);
+    expect(card.position.y).toBe(0);                                  // the foot stays on the fold line
+    q.dispose();
+  });
+
+  it('shares paper normalMap without cloning or disposing it, and gives mobile cards the full sharpness', () => {
     const sharedPaper = fakePaper();
     const disposeSpy = vi.spyOn(sharedPaper.normalMap, 'dispose');
     const { p } = piece({ paper: sharedPaper, mobile: true });
@@ -229,8 +248,8 @@ describe('AnimatedPaperPiece', () => {
     const front = meshes.find((m) => !m.userData.back)!;
     const mat = front.material as THREE.MeshLambertMaterial;
     expect(mat.normalMap).toBe(sharedPaper.normalMap);
-    expect(mat.alphaToCoverage).toBe(false);
-    expect(mat.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-mob-frameless`);
+    expect(mat.alphaToCoverage).toBe(true);
+    expect(mat.customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-frameless`);
     p.dispose();
     const { p: framedMob } = piece({ paper: sharedPaper, mobile: true, frameless: false });
     const framedFront = (() => {
@@ -238,7 +257,7 @@ describe('AnimatedPaperPiece', () => {
       framedMob.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.pick && !o.userData.back && !found) found = o as THREE.Mesh; });
       return found!;
     })();
-    expect((framedFront.material as THREE.MeshLambertMaterial).customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front-mob`);
+    expect((framedFront.material as THREE.MeshLambertMaterial).customProgramCacheKey()).toBe(`${SPRITE_PROGRAM_KEY}-front`);
     framedMob.dispose();
     expect(disposeSpy).not.toHaveBeenCalled();
   });
@@ -261,7 +280,7 @@ describe('AnimatedPaperPiece', () => {
     const entries = await Promise.all(urls.map((u) => cache.load(u, { background: true })));
     expect(peak).toBeLessThanOrEqual(3);
     expect(initTexture).not.toHaveBeenCalled();
-    expect(entries[0].texture.anisotropy).toBe(4);
+    expect(entries[0].texture.anisotropy).toBe(16);   // phones get the GPU's full anisotropy too
     await cache.load('/foreground.webp');
     expect(initTexture).toHaveBeenCalledOnce();
   });
@@ -487,6 +506,73 @@ describe('AnimatedPaperPiece', () => {
     expect(flash).not.toHaveBeenCalled();
     expect([p.leanAngle, p.rockAngle]).toEqual([0, 0]);
     expect(p.visible).toBe(false);
+    p.dispose();
+  });
+
+  it.each([0, 22, 28, 56])('keeps every fall corner above the tile and rests flat from a %i° lean', (deg) => {
+    const falls = [null, [0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, 1], [1, 2], [-2, -1]] as const;
+    for (const dir of falls) {
+      const { p } = piece({ bank: stillOf(IDLE), cardLean: THREE.MathUtils.degToRad(deg), yScale: 1.35, frameless: false });
+      const life = dir ? DEFEAT_LIFE_MS.impale : SELF_REMOVAL_MS;
+      if (dir) void p.triggerDefeat('impale', dir[0], dir[1]);
+      else void p.triggerSelfRemoval();
+
+      const faces = (p.root.getObjectsByProperty('isMesh', true) as THREE.Mesh[]).filter(m => !m.userData.pick);
+      let lowest = Infinity;
+      for (let ms = 0; ms <= life; ms += 5) {
+        p.update(ms === 0 ? 0 : 0.005);
+        p.root.updateMatrixWorld(true);
+        for (const face of faces) {
+          const points = face.geometry.getAttribute('position');
+          for (let i = 0; i < points.count; i++) {
+            const corner = new THREE.Vector3().fromBufferAttribute(points, i).applyMatrix4(face.matrixWorld);
+            lowest = Math.min(lowest, corner.y);
+          }
+        }
+      }
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(faces[0].matrixWorld);
+      const fall = dir?.join(', ') ?? 'Paladin';
+      expect(lowest, fall).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(normal.y), fall).toBeCloseTo(1, 9);
+      const face = faces[0];
+      const corner = new THREE.Vector3().fromBufferAttribute(face.geometry.getAttribute('position'), 0);
+      expect(corner.applyMatrix4(face.matrixWorld).y, fall).toBeLessThan(CARD_THICKNESS + 0.01);
+      p.dispose();
+    }
+  });
+
+  it('drops the Paladin cast shadow during the fade, before the card hides', () => {
+    const { p } = piece({ bank: stillOf(IDLE), castShadow: true });
+    const casters = (p.root.getObjectsByProperty('isMesh', true) as THREE.Mesh[]).filter(m => m.castShadow);
+    expect(casters).toHaveLength(2);
+    void p.triggerSelfRemoval();
+
+    p.update(0.7);
+    expect(casters.every(m => m.castShadow)).toBe(true);
+    p.update(0.25);
+    expect((casters[0].material as THREE.Material).opacity).toBeGreaterThan(0);
+    expect(casters.every(m => !m.castShadow)).toBe(true);
+    p.update(0.1);
+    expect(p.visible).toBe(true);
+    expect((casters[0].material as THREE.Material).opacity).toBe(0);
+    expect(casters.every(m => !m.castShadow)).toBe(true);
+    p.dispose();
+  });
+
+  it('puts the checkmate burst on the crown of the 56° card', () => {
+    const lean = THREE.MathUtils.degToRad(56);
+    const { p } = piece({ bank: stillOf(IDLE), cardLean: lean, yScale: 1.35 });
+    const parent = new THREE.Group();
+    parent.rotation.y = Math.PI;
+    parent.position.set(2, 1, 3);
+    parent.add(p.root);
+    p.setWorldPos(5, 0.3, -4);
+
+    const front = p.cardMesh.localToWorld(new THREE.Vector3());
+    const anchor = p.crownWorldPosition();
+    expect(anchor.y - front.y).toBeCloseTo(p.height * 0.82 * Math.cos(lean), 9);
+    expect(Math.hypot(anchor.x - front.x, anchor.z - front.z)).toBeCloseTo(p.height * 0.82 * Math.sin(lean), 9);
+    expect(anchor.z).toBeGreaterThan(front.z);
     p.dispose();
   });
 
@@ -908,12 +994,12 @@ describe('frameless and piecescale defaults (Option B: frameless + 1.25x)', () =
     expect(pieceScaleOf('?piecescale=abc')).toBe(1.25);
   });
 
-  it('combines mobile and frameless cleanly in frontMap', () => {
+  it('gives framed and frameless cards the full Option E front shader', () => {
     const sh = resolveSharpness('');
-    const desktopFramed = frontMap(sh, false, false);
-    const desktopFrameless = frontMap(sh, false, true);
-    const mobileFramed = frontMap(sh, true, false);
-    const mobileFrameless = frontMap(sh, true, true);
+    const desktopFramed = frontMap(sh, false);
+    const desktopFrameless = frontMap(sh, true);
+    expect(desktopFrameless).toContain('casCol');
+    expect(desktopFrameless).toContain('wide');
 
     expect(desktopFramed).toContain('kdCardAlpha');
     expect(desktopFramed).toContain('uCream');
@@ -926,18 +1012,8 @@ describe('frameless and piecescale defaults (Option B: frameless + 1.25x)', () =
     expect(desktopFrameless).toContain('uLit');
     expect(desktopFrameless).toContain('casCol');
 
-    expect(mobileFramed).toContain('kdCardAlpha');
-    expect(mobileFramed).not.toContain('casCol');
-    expect(mobileFramed).not.toContain('kdLum');
-
-    expect(mobileFrameless).not.toContain('kdCardAlpha');
-    expect(mobileFrameless).not.toContain('uCream');
-    expect(mobileFrameless).not.toContain('casCol');
-    expect(mobileFrameless).not.toContain('kdLum');
-    expect(mobileFrameless).toContain('float card = spr.a;');
-    expect(mobileFrameless).toContain('outN');
-    expect(mobileFrameless).toContain('uLit');
-    expect(mobileFrameless).toContain('mix( uTooth, 0.120, inside )');
+    expect(desktopFrameless).toContain('kdLum');
+    expect(desktopFrameless).toContain('mix( uTooth, 0.120, inside )');
   });
 
   it('defaults AnimatedPaperPiece to frameless (no kraft core slabs, thin zHalf) and separates shader cache keys', () => {

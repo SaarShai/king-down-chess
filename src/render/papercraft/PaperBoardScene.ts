@@ -1,11 +1,14 @@
 // The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
 // light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
 import * as THREE from 'three';
+import { bankScale } from '../painted/character-runtime.mjs';
+import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
-import { DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
+import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { BoardFit } from './BoardFit';
+import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 const settled = (s: Spring): boolean => {
@@ -29,6 +32,7 @@ const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math
 
 /** Spike D's 4-unit square scaled to TILE_SIZE. */
 const S = TILE_SIZE / 4;
+const DEG = Math.PI / 180;
 export const TILE_FACE = TILE_SIZE * 0.96;          // the grout gap between tiles
 export const TILE_THICKNESS = 0.16 * S;
 export const MAX_TILE_LIFT = 0.35;                  // ~3.5 mm at 1 unit = 1 cm
@@ -48,6 +52,9 @@ export const COORD_OFFSET = (GROUT_HALF + FRAME_HALF) / 2;
 export const COORD_INK = '#5c4632';
 /** The square the camera fits: the board and the coordinate labels (the frame's outer lip may fade into the edge mask). */
 const FIT_HALF = BOARD_HALF + 1.3 * S;
+const STILL_HALF_WIDTH_PX = Math.max(...Object.entries(PIECE_STILLS).flatMap(([character, armies]) =>
+  Object.values(armies).map(meta => bankScale({ ...meta, character }) * Math.max(meta.pivot[0], meta.size[0] - meta.pivot[0])),
+));
 const FRAME_CREAM = '#eee2c6', COORD_GLYPH = 0.96 * (FRAME_HALF - GROUT_HALF);
 const LIGHT_TILES = ['#d2c9ad', '#cfc6a9', '#d5ccb1'], DARK_TILES = ['#8a8980', '#86857b', '#8e8d84'];
 /** One board build (BoardFit.ts): the half sizes of the stack round the tiles and the camera fit. */
@@ -128,10 +135,20 @@ export interface PaperBoardSceneOptions {
   frameless?: boolean;
   /** Piece height/width multiplier (?piecescale=<num>, default DEFAULT_PIECE_SCALE = 1.25). */
   pieceScale?: number;
+  /** The upright card lean back from vertical, rad (?lean=<deg>, CardPose.DEFAULT_CARD_LEAN). */
+  cardLean?: number;
+  /** The card height stretch about the foot (?yscale=<num>, CardPose.DEFAULT_Y_SCALE). */
+  yScale?: number;
 }
 
 /** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
-const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(56), target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
+const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(CAMERA_PITCH_DEG), target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
+/**
+ * The sun: low and raking from the upper left, so each standee throws its cut-out silhouette across the tiles beside it.
+ * Warm fill and sky keep the shadow airy and light on sunlit paper while keeping lit tiles just as bright. Soft edges:
+ * a wider PCF radius on phones and a gentler PCSS penumbra on desktop.
+ */
+const KEY = { dir: [-1.2, 0.76, 0.65] as [number, number, number], intensity: 3.0, fill: 1.3, sky: 0.54, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const LENS = {
   focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
   falloff: 0.015, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,
@@ -155,6 +172,9 @@ export class PaperBoardScene implements PaperSceneHost {
   readonly frameless: boolean;
   /** Piece scale multiplier (?piecescale=<num>, default 1.25). */
   readonly pieceScale: number;
+  /** The upright card lean (rad) and height stretch (CardPose.ts). */
+  readonly cardLean: number;
+  readonly yScale: number;
   private readonly dims: FitDims;
   onContextLost?: () => void;
   onContextRestored?: () => void;
@@ -217,6 +237,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.fit = o.fit && o.fit !== 1 && (globalThis.innerWidth ?? Infinity) <= PHONE_MAX_WIDTH ? o.fit : 1;
     this.frameless = o.frameless ?? DEFAULT_FRAMELESS;
     this.pieceScale = o.pieceScale && Number.isFinite(o.pieceScale) && o.pieceScale > 0 ? clampTo(o.pieceScale, 0.5, 2) : DEFAULT_PIECE_SCALE;
+    this.cardLean = o.cardLean !== undefined && Number.isFinite(o.cardLean) ? clampTo(o.cardLean, 0, CAMERA_PITCH_DEG * DEG) : DEFAULT_CARD_LEAN;
+    this.yScale = o.yScale !== undefined && Number.isFinite(o.yScale) ? clampTo(o.yScale, Y_SCALE_RANGE[0], Y_SCALE_RANGE[1]) : DEFAULT_Y_SCALE;
     this.dims = FIT_DIMS[this.fit];
     this.ownsCanvas = !o.canvas;
     this.canvas = o.canvas ?? document.createElement('canvas');
@@ -238,16 +260,16 @@ export class PaperBoardScene implements PaperSceneHost {
     this.paper = paperTextures(this.renderer, { color: '#f8f4ea', seed: 4, unitsPerTile: 5 * S, fibres: 1.1, mottle: 0.05, normalStrength: 2.5 });
 
     const lights = paperLights(this.scene, {
-      key: '#fff3e2', keyIntensity: 3.0, keyDir: [-0.8, 1.1, 0.6], fill: '#f4efe8', fillIntensity: 1.0, fillDir: [0.4, 0.55, 1.0],
-      sky: '#fdfaf4', ground: '#e2dccf', skyIntensity: 0.45, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: 80 * S,
+      key: '#fff3e2', keyIntensity: KEY.intensity, keyDir: KEY.dir, fill: '#f6f0e4', fillIntensity: KEY.fill, fillDir: [0.4, 0.55, 1.0],
+      sky: '#fdfaf4', ground: '#e7dfd0', skyIntensity: KEY.sky, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: 80 * S,
     });
     this.lights = lights;
     PAPER_LIGHT.leak.value.set('#6e5540');
     this.lights.key.castShadow = this.renderer.shadowMap.enabled;
     if (p.shadows === 'pcss' && this.renderer.shadowMap.enabled) {
-      enableSoftShadows(this.lights.key, { softness: 0.05, maxPenumbra: 0.8 * S, blockerSamples: p.pcssBlockerSamples, filterSamples: p.pcssFilterSamples });
+      enableSoftShadows(this.lights.key, { softness: KEY.softness, maxPenumbra: KEY.maxPenumbra, blockerSamples: p.pcssBlockerSamples, filterSamples: p.pcssFilterSamples });
     } else if (p.shadows === 'pcf') {
-      this.lights.key.shadow.radius = 2.5;
+      this.lights.key.shadow.radius = KEY.pcfRadius;
     }
     this.post = p.lensPost ? new PaperPost(this.renderer, this.scene, this.camera, LENS) : null;
 
@@ -283,10 +305,7 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   private get isMobileTier(): boolean { return this.profile.tier !== 'desktop'; }
-  private maxAniso(): number {
-    const raw = this.renderer.capabilities.getMaxAnisotropy();
-    return this.isMobileTier ? Math.min(4, raw) : raw;
-  }
+  private maxAniso(): number { return this.renderer.capabilities.getMaxAnisotropy(); }
   private markShadowsDirty(): void { this.shadowsDirty = true; }
 
   /** Lift one tile (null drops it) on a spring, up to MAX_TILE_LIFT. A new square drops the one lifted before. */
@@ -405,7 +424,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   // ----- pieces and ticks ------------------------------------------------------------------------------------------
   /** The options an AnimatedPaperPiece on this board needs: new AnimatedPaperPiece({ ...scene.pieceOptions(), square, pieceCode, bank }). */
-  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean; frameless: boolean; unitsPerBoardPx: number } {
+  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean; frameless: boolean; unitsPerBoardPx: number; cardLean: number; yScale: number } {
     // the scene draws every foot's contact shade itself (footAo), so the pieces need no blot of their own
     return {
       paper: this.paper,
@@ -416,6 +435,8 @@ export class PaperBoardScene implements PaperSceneHost {
       mobile: this.isMobileTier,
       frameless: this.frameless,
       unitsPerBoardPx: UNITS_PER_BOARD_PX * this.pieceScale,
+      cardLean: this.cardLean,
+      yScale: this.yScale,
     };
   }
 
@@ -864,14 +885,15 @@ export class PaperBoardScene implements PaperSceneHost {
 
   private buildFootAo(): THREE.InstancedMesh {
     const contact = !this.renderer.shadowMap.enabled;
-    const mat = new THREE.MeshBasicMaterial({ map: footShade(), transparent: true, depthWrite: false, opacity: contact ? 0.62 : 0.4,
+    // with a shadow map the cast silhouette does the work: the foot gets only a faint crease; without one, a real blot
+    const mat = new THREE.MeshBasicMaterial({ map: footShade(), transparent: true, depthWrite: false, opacity: contact ? 0.62 : FOOT_AO.opacity,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, 64);
     m.name = 'kd-foot-ao'; m.count = 0; m.frustumCulled = false; m.renderOrder = 1; m.raycast = noRaycast;
     this.boardGroup.add(m);
     return m;
   }
-  /** Each standing, visible piece gets a soft umber ellipse under its feet; it thins as the card hops or lies down. */
+  /** Each standing, visible piece gets a soft umber crease under its fold line (a wide blot on the contact tier); it thins as the card hops or lies down. */
   private syncFootAo(): void {
     const ao = this.footAo, o = FOOT_TMP;
     let n = 0;
@@ -882,7 +904,8 @@ export class PaperBoardScene implements PaperSceneHost {
       const ground = BOARD_Y + this.getTileLift(p.square), hop = Math.min(1, Math.max(0, (p.root.position.y - ground) / (0.8 * S)));
       const k = stand * (1 - 0.6 * hop), h = Math.max(p.height, 1.5 * S) * (1 + 0.25 * hop);
       o.position.set(p.root.position.x, ground + 0.006, p.root.position.z - 0.1 * S);
-      o.scale.set(0.55 * h * k, 1, 0.22 * h * k);
+      const [w, d] = this.renderer.shadowMap.enabled ? FOOT_AO.size : FOOT_AO.contactSize;
+      o.scale.set(w * h * k, 1, d * h * k);
       o.updateMatrix(); ao.setMatrixAt(n++, o.matrix);
     }
     ao.count = n;
@@ -902,15 +925,31 @@ export class PaperBoardScene implements PaperSceneHost {
 
   /** Back the camera off until the board corners and the far rank's figures fit with a margin. */
   private fitCamera(): void {
-    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit, top = 4.6 * S * Math.max(1, this.pieceScale);
+    const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit;
+    // the far rank's tops: a card of length L stands 4.6 S (x the piece scale) tall at the 22° lean; a larger lean puts
+    // the top lower and further back, and the stretch makes it longer (at 22° and 1x this is the old fit exactly)
+    const L22 = 22 * DEG, L = (4.6 * S * Math.max(1, this.pieceScale) * this.yScale) / Math.cos(L22);
+    const top = L * Math.cos(this.cardLean), back = -BOARD_HALF - L * (Math.sin(this.cardLean) - Math.sin(L22));
     const pts = [
       [-F, 0, -F], [F, 0, -F], [-F, 0, F], [F, 0, F],
-      [-BOARD_HALF, top, -BOARD_HALF], [BOARD_HALF, top, -BOARD_HALF],
+      [-BOARD_HALF, top, back], [BOARD_HALF, top, back],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    // A wide cutout can project past the end file even when its top fits.
+    const foot = -BOARD_HALF + TILE_SIZE / 2 + FOOT_OFFSET_Z;
+    const depth = L * Math.sin(this.cardLean);
+    const side = BOARD_HALF - TILE_SIZE / 2 + STILL_HALF_WIDTH_PX * UNITS_PER_BOARD_PX * this.pieceScale;
+    const art = [
+      [-side, 0, foot], [side, 0, foot],
+      [-side, top, foot - depth], [side, top, foot - depth],
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z + CARD_THICKNESS));
     const v = new THREE.Vector3();
+    const inside = (p: THREE.Vector3, edge: number): boolean => {
+      v.copy(p).project(c);
+      return Math.abs(v.x) <= edge && Math.abs(v.y) <= edge;
+    };
     const fits = (dist: number): boolean => {
       this.placeCamera(dist);
-      return pts.every((p) => { v.copy(p).project(c); return Math.abs(v.x) <= margin && Math.abs(v.y) <= margin; });
+      return pts.every(p => inside(p, margin)) && art.every(p => inside(p, 1));
     };
     let lo = 20 * S, hi = 600 * S;
     for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
@@ -946,6 +985,8 @@ export class PaperBoardScene implements PaperSceneHost {
 }
 
 const FOOT_TMP = new THREE.Object3D();
+/** The foot crease, in figure heights (width, depth): tight under a cast shadow, the old wide oval on the contact tier. */
+const FOOT_AO = { opacity: 0.18, size: [0.35, 0.08] as const, contactSize: [0.55, 0.22] as const };
 /** Decorations never take a tap (the picker aims at the board plane and the cards). */
 const noRaycast = (): void => {};
 

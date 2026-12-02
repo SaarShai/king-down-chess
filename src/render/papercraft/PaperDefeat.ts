@@ -9,6 +9,7 @@
 // Times are ms since the contact (a capture) or since the fall starts (a King); the view scales them for the pace.
 import { bitePose, crushPose, impalePose, thrownPose, type MeleePose } from '../painted/fx-melee.mjs';
 import { DEMISE, FALL, FALLEN_FILES, IMPACT, SWAP, fallFraction, selfRemovalAt, veilAt } from '../painted/fx-fallen.mjs';
+import { DEFAULT_CARD_LEAN, flatBack, flatForward } from './CardPose';
 import type { PieceName } from './PaperCombat';
 import { TILE_SIZE } from './types';
 
@@ -50,25 +51,24 @@ const easeOut = (t: number) => { t = clamp(t, 0, 1); return 1 - (1 - t) * (1 - t
 const unitPose = (): MeleePose => ({ foot: { x: 0, y: 0 }, rotation: 0, facing: 1 });
 /** The painted fall's largest turn (impalePose: 1.42 rad from upright is a figure on the floor). */
 const FLOOR_TURN = 1.42;
-/** From upright to flat, back (away from the camera) and forward, for a card that stands at CARD_LEAN (22°). */
-const CARD_LEAN = (22 * Math.PI) / 180;
-export const FLAT_BACK = Math.PI / 2 - CARD_LEAN - 0.02, FLAT_FORWARD = Math.PI / 2 + CARD_LEAN - 0.02;
+/** From upright to flat, back (away from the camera) and forward, for a card at the default lean (CardPose.ts). */
+export const FLAT_BACK = flatBack(), FLAT_FORWARD = flatForward();
 
 /**
- * A fall of `turn` rad (0 upright, FLOOR_TURN on the floor) away from the captor along world (dx, dz): the hinge takes
- * the part along z (a card falls back or forward on its fold), the rock takes the part along x.
+ * The hinge brings the face parallel to the tile. The roll turns the head along the thrust in that plane.
  */
-function fallAway(turn: number, dx: number, dz: number): { lean: number; rock: number } {
-  const f = clamp(Math.abs(turn) / FLOOR_TURN, 0, 1.1), len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-  return { lean: uz > 0 ? -f * FLAT_FORWARD * uz : -f * FLAT_BACK * uz, rock: -Math.sign(ux) * f * FLOOR_TURN * Math.abs(ux) };
+function fallAway(turn: number, dx: number, dz: number, lean: number): { lean: number; rock: number } {
+  const f = clamp(Math.abs(turn) / FLOOR_TURN, 0, 1);
+  const floor = dz > 0 ? -Math.PI / 2 : Math.PI / 2;
+  return { lean: f * (floor - lean), rock: -f * Math.asin(clamp(dx, -1, 1)) };
 }
 
 /**
  * One frame of a capture death. since: ms from the contact; life: ms until the card must be gone; (dx, dz): the world
- * direction from the captor to the victim. The painted curves run on a unit pose in board px (x right, y down the
+ * direction from the captor to the victim; lean: the card's upright lean (rad). The painted curves run on a unit pose in board px (x right, y down the
  * screen, which is +z on the board) and come back in world units.
  */
-export function defeatFrame(mode: DefeatMode, since: number, life: number, dx: number, dz: number): DefeatFrame {
+export function defeatFrame(mode: DefeatMode, since: number, life: number, dx: number, dz: number, lean = DEFAULT_CARD_LEAN): DefeatFrame {
   const len = Math.hypot(dx, dz), ux = len > 1e-6 ? dx / len : 0, uz = len > 1e-6 ? dz / len : 1, dir = { x: ux, y: uz };
   const U = DEFEAT_UNITS, base: DefeatFrame = { lean: 0, rock: 0, x: 0, y: 0, z: 0, sx: 1, sy: 1, split: null, opacity: 1 };
   const t = Math.max(0, since);
@@ -87,7 +87,7 @@ export function defeatFrame(mode: DefeatMode, since: number, life: number, dx: n
   else d = bitePose(unitPose(), t, life, { x: -ux * 40, y: -uz * 40 }, { x: 0, y: 0 });   // the jaws: 40 px back toward the Beast
   const p = d.pose, ground = p.ground ?? p.foot;
   const out: DefeatFrame = { ...base, x: ground.x * U, z: ground.y * U, y: Math.max(0, ground.y - p.foot.y) * U, sx: p.sx ?? 1, sy: p.sy ?? 1, opacity: clamp(d.opacity, 0, 1) };
-  if (mode === 'impale') Object.assign(out, fallAway(p.rotation, ux, uz));
+  if (mode === 'impale') Object.assign(out, fallAway(p.rotation, ux, uz, lean));
   else if (mode === 'bite') { out.x = p.foot.x * U; out.z = p.foot.y * U; out.y = 0; out.rock = -p.rotation; }   // the wag stays upright
   else out.rock = -p.rotation;                                                       // the crush's lurch, the throw's tumble
   return out;
@@ -95,9 +95,9 @@ export function defeatFrame(mode: DefeatMode, since: number, life: number, dx: n
 
 /** The Paladin's exit over life ms: it falls back on the King's curve, then fades as the dust clears. */
 export const SELF_REMOVAL_MS = DEMISE;
-export function selfRemovalFrame(since: number, life = SELF_REMOVAL_MS): { lean: number; opacity: number } {
+export function selfRemovalFrame(since: number, life = SELF_REMOVAL_MS, lean = DEFAULT_CARD_LEAN): { lean: number; opacity: number } {
   const s = selfRemovalAt(Math.max(0, since), 0, life);
-  return { lean: FLAT_BACK * fallFraction(s.fall), opacity: clamp(s.opacity, 0, 1) };
+  return { lean: (Math.PI / 2 - lean) * fallFraction(s.fall), opacity: clamp(s.opacity, 0, 1) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
