@@ -111,7 +111,7 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
     tag: `Daily #${state.activeSetNumber}`,
     lead: begun
       ? 'Your run waits where you left it. It stays until you complete it.'
-      : 'Three puzzles, one turn each. A wrong move costs a heart, then you try again.',
+      : 'Three puzzles: Warm-up, Tactic, Crown. A wrong move costs a heart, then you try again.',
     action: begun ? `Resume Puzzle ${state.puzzleIndex + 1}` : 'Begin Puzzles',
     stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), status: nodes[i].status })),
   };

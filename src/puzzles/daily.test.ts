@@ -4,10 +4,9 @@ import {
   openState, recordMiss, recordSolve, saveDailyPuzzles, sealGrid, setPuzzles, type DailyPuzzleState,
 } from './daily';
 import { DAILY_SETS } from './daily-sets';
-import { ALL_PUZZLES, puzzleById } from './index';
+import { ALL_PUZZLES } from './index';
 import { judgeTurn, puzzleGame, solutionTurns } from './play';
-
-const PIECES = new Set(['archer', 'beast', 'ogre', 'paladin', 'guard', 'maester']);
+import { SEASON_1, SEASON_1_RESERVE, SEASON_1_SETS, seasonPuzzle } from './season-1';
 const DAY = Date.UTC(2026, 10, 30, 9, 0);
 /** A time on day `n` after the first day: `hour` UTC. */
 const on = (n: number, hour = 9) => new Date(DAY + n * 86_400_000 + (hour - 9) * 3_600_000);
@@ -25,37 +24,36 @@ function finishSet(s: DailyPuzzleState, now: Date, misses: readonly number[] = [
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, m }; };
 
 describe('daily sets: the table', () => {
-  it('has 23 sets of three puzzles, and each puzzle is in one set only', () => {
-    expect(DAILY_SETS).toHaveLength(23);
+  it('has the 83 sets of Season 1, and each puzzle is in one set only', () => {
+    expect(DAILY_SETS).toBe(SEASON_1_SETS);
+    expect(DAILY_SETS).toHaveLength(83);
     const ids = DAILY_SETS.flat();
-    expect(ids).toHaveLength(69);
-    expect(new Set(ids).size).toBe(69);
-    for (const id of ids) expect(puzzleById(id), id).toBeDefined();
-    // The one puzzle out of the table is a spare.
-    expect(ALL_PUZZLES.filter(p => !ids.includes(p.id))).toHaveLength(1);
+    expect(ids).toHaveLength(249);
+    expect(new Set(ids).size).toBe(249);
+    for (const id of ids) expect(seasonPuzzle(id), id).toBeDefined();
+    // The one Season 1 puzzle out of the table is the reserve.
+    expect(SEASON_1.filter(p => !ids.includes(p.id)).map(p => p.id)).toEqual([SEASON_1_RESERVE.id]);
   });
 
-  it('Seal I is a new piece, Seal II a card or a king power, Seal III a checkmate in one with a new piece', () => {
-    for (const [warm, tactic, crown] of DAILY_SETS.map(set => set.map(id => puzzleById(id)!))) {
-      expect(PIECES.has(warm.category), warm.id).toBe(true);
-      expect(['card', 'king'], tactic.id).toContain(tactic.category);
-      expect(PIECES.has(crown.category), crown.id).toBe(true);
-      expect(crown.goal, crown.id).toBe('mate-in-1');
-      expect(crown.turns ?? 1, crown.id).toBe(1);
-      expect(warm.category, `${warm.id} and ${crown.id}`).not.toBe(crown.category);
-      expect(warm.difficulty, `${warm.id} before ${crown.id}`).toBeLessThanOrEqual(crown.difficulty);
+  it('holds no Learn puzzle and no puzzle of the old table', () => {
+    const ids = new Set(DAILY_SETS.flat());
+    expect(ALL_PUZZLES.filter(p => ids.has(p.id)).map(p => p.id)).toEqual([]);
+  });
+
+  it('Seal I is the hook, Seal II the twist, Seal III the Crown: a mate in two or three turns', () => {
+    for (const set of DAILY_SETS.map(set => set.map(id => seasonPuzzle(id)!))) {
+      const [hook, twist, crown] = set;
+      expect(['mate-in-2', 'mate-in-3'], crown.id).toContain(crown.goal);
+      expect(crown.turns ?? 1, crown.id).toBeGreaterThanOrEqual(2);
+      expect(hook.difficulty, hook.id).toBeLessThanOrEqual(twist.difficulty);
+      expect(twist.difficulty, twist.id).toBeLessThan(crown.difficulty);
     }
-  });
-
-  it('gets harder through the list: the Crown difficulty never falls', () => {
-    const crowns = DAILY_SETS.map(set => puzzleById(set[2])!.difficulty);
-    expect([...crowns].sort((a, b) => a - b)).toEqual(crowns);
   });
 
   it('starts again after the last set', () => {
     expect(setPuzzles(1).map(p => p.id)).toEqual(DAILY_SETS[0]);
-    expect(setPuzzles(24).map(p => p.id)).toEqual(DAILY_SETS[0]);
-    expect(setPuzzles(23).map(p => p.id)).toEqual(DAILY_SETS[22]);
+    expect(setPuzzles(84).map(p => p.id)).toEqual(DAILY_SETS[0]);
+    expect(setPuzzles(83).map(p => p.id)).toEqual(DAILY_SETS[82]);
   });
 });
 

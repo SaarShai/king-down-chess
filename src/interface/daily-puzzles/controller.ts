@@ -4,14 +4,17 @@
  *
  * The controller owns the run (`kingdown.dailyPuzzles.v1`, src/puzzles/daily.ts) and its screens. The game page
  * owns the board: `host.play` opens a puzzle on it, and `turnDone` judges each turn that the player ends. The
- * Bot never thinks in a puzzle: a two-turn puzzle plays the Bot's written reply. A puzzle never writes
- * `kingdown.save`.
+ * Bot never thinks in a puzzle: a puzzle of two or three turns plays the Bot's reply from the puzzle's tree. A puzzle
+ * never writes `kingdown.save`.
+ *
+ * A `?daily=1&set=<n>` link (n from 1 to 83) opens set n in memory, for a preview: it reads and writes no stored run.
  */
 import type { Game } from '../../game';
 import {
-  isComplete, loadDailyPuzzles, openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
+  firstState, isComplete, loadDailyPuzzles, openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
 } from '../../puzzles/daily';
-import { judgeTurn, puzzleGame } from '../../puzzles/play';
+import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
 import { downloadBlob } from '../gauntlet/share';
@@ -47,8 +50,8 @@ export interface PuzzleRun {
 }
 
 export const WRONG_MOVE = 'Not the winning move — try again';
-/** The links that open the Daily Puzzles. */
-const LINK_KEYS = ['daily', 'puzzles'];
+/** The links that open the Daily Puzzles, and the preview value of a set. */
+const LINK_KEYS = ['daily', 'puzzles', 'set'];
 /**
  * The pause after the last solve: the board shows the winning move, the seal stamps gold, and the win cue plays.
  * Then the Chronicle opens with the cheer.
@@ -66,17 +69,27 @@ export const isPuzzleLink = (search: string): boolean => {
   return q.get('daily') === '1' || q.get('puzzles') === '1';
 };
 
+/** The set of a `?daily=1&set=<n>` link: 1 to the number of sets, with no lead zero. Null: no preview. */
+export function previewSet(search: string): number | null {
+  const value = new URLSearchParams(search).get('set') ?? '';
+  if (!/^[1-9]\d*$/.test(value)) return null;
+  const n = Number(value);
+  return n <= DAILY_SETS.length ? n : null;
+}
+
 /** The narrator line of a puzzle: its element and goal, in the owner's words. */
 export const puzzlePrompt = (p: TacticPuzzle): string => ownerWords(p.prompt);
 
 export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new Date()): PuzzleRun {
-  const search = new URL(location.href).search;
-  let state: DailyPuzzleState = openState(loadDailyPuzzles(), now());
-  saveDailyPuzzles(state);
+  const search = new URL(location.href).search, preview = previewSet(search);
+  // A preview keeps its run in memory: the stored run and the streak stay as they are.
+  const persist = (s: DailyPuzzleState) => { if (!preview) saveDailyPuzzles(s); };
+  let state: DailyPuzzleState = preview ? { ...firstState(), activeSetNumber: preview } : openState(loadDailyPuzzles(), now());
+  persist(state);
   let closed = false, playing: { puzzle: TacticPuzzle; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
-  const keep = (next: DailyPuzzleState) => { state = next; saveDailyPuzzles(next); hud?.update(next); };
+  const keep = (next: DailyPuzzleState) => { state = next; persist(next); hud?.update(next); };
   const show = (view: GauntletView<never>) => { sheet?.dispose(); sheet = view as GauntletView<unknown>; document.body.append(view.element); view.focus(); };
   const closeSheet = () => { sheet?.dispose(); sheet = null; };
   const on = () => {
@@ -106,14 +119,18 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     }) as GauntletView<never>);
   }
 
-  /** Open the puzzle in play on a new board: its start position (also after a wrong move). */
-  async function open(game?: Game) {
+  /**
+   * Open the puzzle in play on a new board: its start position (also after a wrong move), or `game` after the Bot's
+   * reply, with `remainingTurns` for the solver.
+   */
+  async function open(game?: Game, remainingTurns = 0) {
     if (closed || isComplete(state)) return;
     const index = state.puzzleIndex, puzzle = setPuzzles(state.activeSetNumber)[index];
     const board = game ?? puzzleGame(puzzle);
     playing = { puzzle, game: board };
     on();
-    const prompt = game ? puzzlePrompt(puzzle).replace(/^Mate in 2\./, 'Now mate in 1.') : puzzlePrompt(puzzle);
+    // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
+    const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
     await host.play({ game: board, prompt, boss: { title: 'Bot', tier: sealName(index), portrait: bossPortrait(index * 2) } });
   }
 
@@ -145,17 +162,19 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
         keep(recordMiss(state));
-        void open().then(() => { if (!closed) host.notice(WRONG_MOVE); });
+        // The planted trap tells why it fails; any other wrong move gives the general line.
+        const line = verdict.trapWhy ? ownerWords(verdict.trapWhy) : WRONG_MOVE;
+        void open().then(() => { if (!closed) host.notice(line); });
         return true;
       }
       if (verdict.kind === 'reply') {
         game.playLan(verdict.lans);
-        void open(game).then(() => { if (!closed) host.announce('The Bot replies. Your turn.'); });
+        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce('The Bot replies. Your turn.'); });
         return true;
       }
       const index = state.puzzleIndex;
       state = recordSolve(state, now());
-      saveDailyPuzzles(state);
+      persist(state);
       // The strip stamps the solved seal and keeps its title until the next puzzle opens.
       hud?.update(solvedView(state, index));
       playing = null;

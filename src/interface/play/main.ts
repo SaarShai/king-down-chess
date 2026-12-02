@@ -715,18 +715,25 @@ function leaveGauntlet() {
   gauntletRun?.leave();
   gauntletRun = null;
 }
-/** A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep). */
-function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }, replaceRoute = false) {
+/**
+ * A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep).
+ * `seat`: the player's side (White in a Gauntlet battle; the side to move in a puzzle).
+ */
+function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }, replaceRoute = false, seat: Color = 0) {
   gauntletKeep ??= { setup, level };
   gauntletActive = true; gauntletSkill = skill; gauntletBoss = boss; gauntletOpen++;
   const turn = new DraftTurn(battle);
   for (const lan of staged) { const move = turn.legal.find(m => battle.context.toLan(turn.now, m) === lan); if (!move) break; turn.stage(move); }
-  return start({ game: battle, draft: turn, level: 'club', player: 0 }, undefined, undefined, replaceRoute);
+  return start({ game: battle, draft: turn, level: 'club', player: seat }, undefined, undefined, replaceRoute);
 }
-/** A Daily Puzzle on the game screen: the Gauntlet seams, no Bot thinking, and the puzzle's prompt in the narrator. */
+/**
+ * A Daily Puzzle or a Learn puzzle on the game screen: the Gauntlet seams, no Bot thinking, and the puzzle's prompt in
+ * the narrator. The player sits on the solver's side (the side to move at the start), also after the Bot's reply: a
+ * Black puzzle turns the board.
+ */
 function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
-  return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute);
+  return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
 }
 function home(newArmy = false) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
