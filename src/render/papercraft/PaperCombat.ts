@@ -9,6 +9,7 @@
 // Times are ms at normal pace; the view scales them (fast pace) and drops them (pace off, reduced motion).
 import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, typeOf, type Move, type PieceType, type Position } from '../../rules/engine';
 import { facingOf } from '../painted/character-runtime.mjs';
+import { DEFAULT_CARD_LEAN, flatBack } from './CardPose';
 import { squareToWorld } from './types';
 
 export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn' | 'archer' | 'beast' | 'paladin' | 'ogre' | 'maester' | 'guard';
@@ -387,8 +388,8 @@ function promoteStep(t: number, square: number, from: PieceName, to: PieceName):
 // ---------------------------------------------------------------------------------------------------------------
 // the checkmate bow
 // ---------------------------------------------------------------------------------------------------------------
-/** The view's lie-flat lean (PapercraftView FLAT_LEAN): the card down on the board, past the camera pitch. */
-export const FLAT_LEAN = Math.PI / 2 - (22 * Math.PI) / 180 - 0.02;
+/** The view's lie-flat lean at the default upright lean (CardPose.flatBack): the card down on the board, past the camera pitch. */
+export const FLAT_LEAN = flatBack();
 /** PapercraftView.layKing's fall time (ms). */
 export const KING_FALL_MS = 900;
 
@@ -425,12 +426,12 @@ export function checkmateVfxId(kingDesign: string): string {
   return (CHECKMATE_DESIGNS as readonly string[]).includes(d) ? `checkmate-${d}` : 'checkmate-default';
 }
 
-/** The defeated king's bow and fall, by its design (spirit, shadow, frost, flame, mud, stratus). */
-export function planCheckmateBow(kingDesign: string): CheckmateBow {
-  const design = kingDesign.toLowerCase();
+/** The defeated king's bow and fall, by its design (spirit, shadow, frost, flame, mud, stratus), for a card at `lean` (rad). */
+export function planCheckmateBow(kingDesign: string, lean = DEFAULT_CARD_LEAN): CheckmateBow {
+  const design = kingDesign.toLowerCase(), fallAngle = flatBack(lean);
   // The mud king is heavy clay: no crown to flutter, a slower slump that does not bounce.
-  if (design === 'mud') return { design, bowAngle: 0.22, bowMs: 360, fallAngle: FLAT_LEAN, fallMs: KING_FALL_MS * 1.15, spring: { stiffness: 38, damping: 11 }, roll: 0.02, crownFlutter: null, dust: true };
+  if (design === 'mud') return { design, bowAngle: 0.22, bowMs: 360, fallAngle, fallMs: KING_FALL_MS * 1.15, spring: { stiffness: 38, damping: 11 }, roll: 0.02, crownFlutter: null, dust: true };
   const colors = CROWN[design] ?? CROWN.spirit;
-  return { design, bowAngle: 0.36, bowMs: 280, fallAngle: FLAT_LEAN, fallMs: KING_FALL_MS, spring: { stiffness: 62, damping: 7.5 }, roll: 0.04,
+  return { design, bowAngle: 0.36, bowMs: 280, fallAngle, fallMs: KING_FALL_MS, spring: { stiffness: 62, damping: 7.5 }, roll: 0.04,
     crownFlutter: { pieces: design in CROWN ? 6 : 4, colors, driftMs: 1100 }, dust: true };
 }

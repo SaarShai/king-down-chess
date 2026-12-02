@@ -11,6 +11,7 @@ import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
 import { springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
+import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
 import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
@@ -61,7 +62,6 @@ export function pieceScaleOf(search = globalThis.location?.search ?? ''): number
   return Number.isFinite(n) && n > 0 ? clampTo(n, 0.5, 2) : DEFAULT_PIECE_SCALE;
 }
 export const CARD_THICKNESS = 0.12 * S;
-export const CARD_LEAN = THREE.MathUtils.degToRad(22);
 /** The fold line sits in the near part of the square (toward the camera, +z). */
 export const FOOT_OFFSET_Z = 1.15 * S;
 export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v2';
@@ -94,7 +94,7 @@ export interface SpriteCacheOptions {
   anisotropy?: number;
   /** The character-art sharpness (Sharpness.ts; default 'e'). */
   sharp?: Sharpness;
-  /** Mobile tier: cap anisotropy to 4 and skip eager GPU uploads on background preloads. */
+  /** Mobile tier: skip eager GPU uploads on background preloads. */
   mobile?: boolean;
   /** Most concurrent image loads in flight at once (default 3). */
   maxConcurrent?: number;
@@ -154,8 +154,7 @@ export class SpriteTextureCache {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.premultiplyAlpha = true;         // filtered edges blend colour with alpha: no dark fringe (the shader un-premultiplies)
     const maxAniso = this.sharp.maxAniso ? this.renderer?.capabilities?.getMaxAnisotropy() : undefined;
-    const targetAniso = maxAniso ?? this.anisotropy;
-    texture.anisotropy = this.mobile ? Math.min(4, targetAniso) : targetAniso;
+    texture.anisotropy = maxAniso ?? this.anisotropy;
     texture.needsUpdate = true;
     const t1 = performance.now();
     if (!opts?.deferUpload) this.renderer?.initTexture(texture);
@@ -374,12 +373,9 @@ const FRONT_MAP_FRAMELESS = FRONT_MAP
 // form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
 // as it is, byte for byte.
 const f = (x: number): string => x.toFixed(3);
-export function frontMap(sh: Sharpness, mobile = false, frameless = false): string {
+export function frontMap(sh: Sharpness, frameless = false): string {
   const base = frameless ? FRONT_MAP_FRAMELESS : FRONT_MAP;
   if (sh.mode === 'a') return base;
-  if (mobile) {
-    return base.replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
-  }
   const bias = sh.lodBias ? `, ${f(sh.lodBias)}` : '';
   // the taps are one screen pixel apart in uv: the filters sharpen the image as the screen shows it, at any mip
   const pass = /* glsl */ `
@@ -426,7 +422,7 @@ const KRAFT_MAP_FRAMELESS = /* glsl */ `
 type SpriteUniforms = Record<string, THREE.IUniform>;
 type SpriteKind = 'front' | 'back' | 'core';
 
-function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness(), mobile = false, frameless = false): THREE.MeshLambertMaterial {
+function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms, nrm: THREE.Texture, side: THREE.Side = THREE.FrontSide, sh: Sharpness = resolveSharpness(), frameless = false): THREE.MeshLambertMaterial {
   const m = paperMaterial({ color: kind === 'front' ? '#ffffff' : KRAFT_HEX, map: tex, normalMap: nrm, normalScale: kind === 'front' ? sh.normalScale : kind === 'back' ? 0.45 : 0.25, side, alphaTest: ALPHA_TEST });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
@@ -435,12 +431,12 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
     shader.vertexShader = SPRITE_VERT(shader.vertexShader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SPRITE_FRAG_PARS)
-      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, mobile, frameless) : (frameless ? KRAFT_MAP_FRAMELESS : KRAFT_MAP))
+      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, frameless) : (frameless ? KRAFT_MAP_FRAMELESS : KRAFT_MAP))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
   // paperMaterial's key is shared by every cutout: without a key of its own three reuses the plain program
-  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${mobile && kind === 'front' ? '-mob' : ''}${frameless ? '-frameless' : ''}`;
-  m.alphaToCoverage = !mobile;
+  m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${frameless ? '-frameless' : ''}`;
+  m.alphaToCoverage = true;   // phones too: the canvas has MSAA, so the cut edge stays smooth
   return m;
 }
 
@@ -484,11 +480,15 @@ export interface AnimatedPaperPieceOptions {
   /** Draw a contact blot under the foot (the 'contact' shadow tier). */
   contactShadow?: boolean;
   castShadow?: boolean;
-  /** Mobile tier: lighter front shader, no alphaToCoverage, skip inner kraft core slabs. */
+  /** Mobile tier: skip the inner kraft core slabs (the front shader and its sharpness are the same as on desktop). */
   mobile?: boolean;
   /** Frameless cutout (default DEFAULT_FRAMELESS = true): no cream die-cut cardstock margin or kraft core slabs. */
   frameless?: boolean;
   unitsPerBoardPx?: number;
+  /** The upright lean back from vertical (rad; default CardPose.DEFAULT_CARD_LEAN). */
+  cardLean?: number;
+  /** The height stretch about the foot (default CardPose.DEFAULT_Y_SCALE). */
+  yScale?: number;
   seed?: number;
 }
 
@@ -515,6 +515,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly cache: SpriteTextureCache;
   private readonly frameBase: string;
   private readonly upb: number;
+  /** The upright lean back from vertical (rad) and the height stretch about the foot (CardPose.ts). */
+  readonly cardLean: number;
+  readonly yScale: number;
   private readonly yawGroup = new THREE.Group();
   private readonly roll = new THREE.Group();
   private readonly card = new THREE.Group();
@@ -580,6 +583,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.stepFps = o.stepFps ?? 0;
     this.frameBase = o.frameBase ?? '/character-runtime/';
     this.upb = o.unitsPerBoardPx ?? UNITS_PER_BOARD_PX;
+    this.cardLean = o.cardLean ?? DEFAULT_CARD_LEAN; this.yScale = o.yScale ?? DEFAULT_Y_SCALE;
     const r = mulberry(o.seed ?? (o.square * 7919 + o.pieceCode * 104729));
 
     this.yaw0 = (r() - 0.5) * 0.04;
@@ -602,9 +606,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
     const frameless = o.frameless ?? DEFAULT_FRAMELESS;
-    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile, frameless);
-    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh, mobile, frameless);
-    this.mCore = frameless || mobile ? null : spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh, mobile, false);
+    this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh, frameless);
+    this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh, frameless);
+    this.mCore = frameless || mobile ? null : spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh, false);
+    this.mBack.shadowSide = THREE.DoubleSide;
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
     // the cast shadow samples the same cell as the face
@@ -621,7 +626,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         m.position.z = z; m.castShadow = casts; m.receiveShadow = true; m.customDepthMaterial = this.depth;
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
       };
-      add(this.mFront, zHalf, false, cast); add(this.mBack, -zHalf, true, false);
+      // the back face casts the silhouette: three draws a FrontSide material's far side into the shadow map, so the front
+      // (lit from the camera side) would write nothing. Double-sided, the back casts from any light, and it sits behind the
+      // front face, so the figure never shadows itself.
+      add(this.mFront, zHalf, false, false); add(this.mBack, -zHalf, true, cast);
       if (this.mCore) { add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false); }   // the kraft core: no self-shadow
     }
     this.cardMesh = new THREE.Mesh(EMPTY_GEO, this.pickMat);
@@ -637,7 +645,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   // ----- PaperPieceHandle ------------------------------------------------------------------------------------------
   /** Figure height in world units (body registration height). */
-  get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) : 0; }
+  get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
 
@@ -765,7 +773,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       // the curve keeps its painted shape; lifeMs only stretches it (the pace)
       const life = DEFEAT_LIFE_MS[mode];
-      this.tween(t, Math.max(1, lifeMs) / 1000, (u) => this.pose(defeatFrame(mode, u * life, life, dirX, dirZ)), () => { this.hide(); done(); }, 'defeat');
+      this.tween(t, Math.max(1, lifeMs) / 1000, (u) => this.pose(defeatFrame(mode, u * life, life, dirX, dirZ, this.cardLean)), () => { this.hide(); done(); }, 'defeat');
     });
   }
 
@@ -781,7 +789,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
       const ms = Math.max(1, lifeMs);
       this.tween(t, ms / 1000, (u) => {
-        const f = selfRemovalFrame(u * SELF_REMOVAL_MS, SELF_REMOVAL_MS);
+        const f = selfRemovalFrame(u * SELF_REMOVAL_MS, SELF_REMOVAL_MS, this.cardLean);
         this.holdSpring(this.lean, f.lean); this.setOpacity(f.opacity);
       }, () => { this.hide(); done(); }, 'defeat');
     });
@@ -1083,7 +1091,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private place(): void {
     const p = this.flap.p, pc = Math.min(1, Math.max(0, p));
     const flat = this.faceDown ? FLAT_DOWN : FLAT;
-    this.hingeGroup.rotation.x = flat + (-CARD_LEAN - flat) * p - this.lean.x * pc;
+    this.hingeGroup.rotation.x = flat + (-this.cardLean - flat) * p - this.lean.x * pc;
     const a = this.rock.x, cx = a > 0 ? -this.footW : this.footW;       // rock about the foot on the side it leans to
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
@@ -1091,7 +1099,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
     this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;
-    this.card.scale.set(this.squash.x, this.squash.y, 1);
+    this.card.scale.set(this.squash.x, this.squash.y * this.yScale, 1);   // the stretch is about the foot (y 0)
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
     this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);

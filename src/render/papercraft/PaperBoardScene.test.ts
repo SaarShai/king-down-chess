@@ -82,9 +82,9 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
 type Scene = InstanceType<typeof PaperBoardScene>;
 
-function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2; frameless?: boolean; pieceScale?: number } = {}): Scene {
+function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2; frameless?: boolean; pieceScale?: number; cardLean?: number; yScale?: number } = {}): Scene {
   if (o.fit === 2) vi.stubGlobal('innerWidth', 390);
-  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, reducedMotion: o.reducedMotion, fit: o.fit, frameless: o.frameless, pieceScale: o.pieceScale });
+  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, reducedMotion: o.reducedMotion, fit: o.fit, frameless: o.frameless, pieceScale: o.pieceScale, cardLean: o.cardLean, yScale: o.yScale });
   advance(100);   // the first draw
   return s;
 }
@@ -389,5 +389,27 @@ describe('PaperBoardScene.pulseTileDip', () => {
     expect(def.camera.position.length()).toBeGreaterThanOrEqual(base.camera.position.length());
     def.dispose();
     base.dispose();
+  });
+
+  it('hands its lean and height stretch to the pieces (28° and 1.12 by default, clamped) and fits the far rank for them', () => {
+    const rad = (d: number) => (d * Math.PI) / 180;
+    const def = makeScene();
+    expect(def.cardLean).toBeCloseTo(rad(28), 12);
+    expect(def.yScale).toBe(1.12);
+    expect(def.pieceOptions()).toMatchObject({ cardLean: def.cardLean, yScale: 1.12 });
+    const wild = makeScene({ cardLean: rad(80), yScale: 9 });
+    expect(wild.cardLean).toBeCloseTo(rad(56), 12);
+    expect(wild.yScale).toBe(1.35);
+    wild.dispose();
+    // the far rank's tops stay inside the frame: a taller card (yscale) or one square on to the camera (56°) pulls it back
+    const flat = makeScene({ cardLean: rad(22), yScale: 1 }), tall = makeScene({ cardLean: rad(22), yScale: 1.18 }), square = makeScene({ cardLean: rad(56), yScale: 1 });
+    for (const sc of [flat, tall, square]) sc.resize(1280, 720);
+    expect(tall.camera.position.length()).toBeGreaterThan(flat.camera.position.length());
+    expect(square.camera.position.length()).toBeGreaterThan(flat.camera.position.length());
+    // on a phone the board's width sets the distance: the taller cards still fit, and never pull the camera in
+    for (const sc of [flat, tall, square]) sc.resize(390, 844);
+    expect(tall.camera.position.length()).toBeGreaterThanOrEqual(flat.camera.position.length());
+    expect(square.camera.position.length()).toBeGreaterThanOrEqual(flat.camera.position.length());
+    for (const sc of [flat, tall, square, def]) sc.dispose();
   });
 });

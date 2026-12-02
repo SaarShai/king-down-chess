@@ -46,6 +46,7 @@ import { PIECE_CHOREOGRAPHY, TIMING, beastComboChoreography, checkmateVfxId, pie
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
+import { cardLeanOf, yScaleOf } from './CardPose';
 import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 
@@ -297,7 +298,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let lostTimer: ReturnType<typeof setTimeout> | undefined, contextLost = false;
   const scene = new PaperBoardScene({
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
-    frameless: framelessOf(), pieceScale: pieceScaleOf(),
+    frameless: framelessOf(), pieceScale: pieceScaleOf(), cardLean: cardLeanOf(), yScale: yScaleOf(),
     onContextLost: () => { contextLost = true; finish(); reportLost(); },
     onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
   });
@@ -1052,7 +1053,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const card = cards.get(square);
     if (!card || !live()) return;
     const side = colorOf(card.piece.pieceCode) as Color, design = kingDesignOf(rules, side);
-    const bow = planCheckmateBow(design), plan = kingFallPlan(design), key = bowKey(design, card.army);
+    const bow = planCheckmateBow(design, scene.cardLean), plan = kingFallPlan(design), key = bowKey(design, card.army);
     const down = fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false, key, bow: null as MomentBank | null };
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
