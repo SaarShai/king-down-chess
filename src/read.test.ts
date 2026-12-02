@@ -94,7 +94,7 @@ it('keeps the state words on a second short line', () => {
 it.each(['haste', 'strike'] as const)('names the quiet %s power', tag => {
   setRules({ kings: [{ king: 'Shadow', power: tag === 'haste' ? 'Haste' : 'Strike' }, null], hasteCaptures: false, strikeCaptures: false });
   const pos = fromFen('7k/8/8/3p4/3R4/8/8/K7 w - - 0 1');
-  expect(whyNot(new GameRules(RULES), pos, at('d4'), at('d5'), tag)).toBe(`${tag === 'haste' ? 'Haste' : 'Strike'} cannot take this turn.`);
+  expect(whyNot(new GameRules(RULES), pos, at('d4'), at('d5'), tag)).toBe(`${tag === 'haste' ? 'Haste' : 'Strike'} cannot capture this turn.`);
 });
 
 it('names a move that leaves the king in check', () => {
