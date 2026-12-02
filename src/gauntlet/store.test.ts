@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { gameBotOptions } from '../ai/bot-policy';
 import { applyDraft, createDailyRun, createPracticeRun, pickStarter, recordProgress, resolveBattle, restoreBattleGame } from './run';
 import { RUN_KEY, STATS_KEY, clearRun, dailyStreakOn, emptyStats, finishRun, isRunState, loadDailyRun, loadRun, loadStats, openDaily, readStats, recordFinish, saveRun, saveStats, type GauntletStorage } from './store';
 import type { GauntletRunState } from './types';
@@ -85,7 +86,11 @@ describe('gauntlet store', () => {
       JSON.stringify({ version: 1, practice: { ...good, playerKing: { king: 'Frost', power: 'Freeze' } } }),
       JSON.stringify({ version: 1, practice: { ...good, status: 'drafting', pendingDraft: null } }),
       JSON.stringify({ version: 1, daily: good }), // a Practice run in the Daily slot
-      JSON.stringify({ version: 1, practice: { ...good, battles: good.battles.map((b, i) => (i ? b : { ...b, bossBack: 'RNBQKBNR' })) } }),
+      ...[{ bossBack: 'RNBQNNBR' }, { bossKing: { king: 'Flame', power: 'Freeze' } }, { bossHand: ['bad'] },
+        { bossKing: { king: 'Frost', power: 'Freeze' }, bossHand: ['Strike'] },
+        { skill: null }, { archetype: 'constructor' }].map(fields => JSON.stringify({ version: 1, practice: {
+        ...good, battles: good.battles.map((b, i) => i ? b : { ...b, ...fields }),
+      } })),
     ];
     for (const text of bad) {
       const st = stub({ [RUN_KEY]: text as string });
@@ -101,6 +106,20 @@ describe('gauntlet store', () => {
     expect(readStats(stub({ [STATS_KEY]: '{"version":2}' }))).toBeNull();
     expect(readStats(stub({ [STATS_KEY]: '{oops' }))).toBeNull();
     expect(loadStats(stub({ [STATS_KEY]: '{oops' }))).toEqual(emptyStats());
+  });
+
+  it('restores saved boss fields and falls back for an unknown skill', () => {
+    const run = createPracticeRun('old-roster');
+    run.battles[0] = { ...run.battles[0], archetype: 'iron-vanguard', bossBack: 'RNBQKBNR',
+      bossKing: { king: 'Spirit', power: 'Mercy' }, bossHand: ['Strike'], title: 'Old Vanguard' };
+    const ready = recordProgress(pickStarter(run, 0), ['e2-e4']);
+    const saved = { ...ready, battles: ready.battles.map((b, i) => i ? b : { ...b, skill: 'retired-level' }) };
+    const storage = stub({ [RUN_KEY]: JSON.stringify({ version: 1, practice: saved }) });
+    const resumed = loadRun('practice', storage)!;
+    expect(resumed).toEqual({ ...ready, battles: [{ ...ready.battles[0], skill: 'casual' }, ...ready.battles.slice(1)] });
+    const restored = restoreBattleGame(resumed)!;
+    expect(restored).toMatchObject({ complete: true, replayed: 1, game: { pos: { turn: 1 } } });
+    expect(gameBotOptions(restored.game, resumed.battles[0].skill).candidates?.skill).toBe('casual');
   });
 
   it('counts the Daily streak on consecutive cleared days, once per day', () => {

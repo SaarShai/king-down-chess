@@ -513,6 +513,26 @@ describe('bounded exact roots', () => {
     } finally { clock.mockRestore(); setRules(); resetSearchState(); }
   });
 
+  it('skips deep cold probes when primary throughput leaves too little search work', () => {
+    setRules(balanced);
+    const pos = fromFen('7k/4p3/8/8/8/8/5P2/4K3 b - - 0 20');
+    const options = { maxDepth: 4, candidates };
+    resetSearchState();
+    const untimed = search(pos, options).shortlist!;
+    expect(untimed.attempted).toBeGreaterThan(1);
+    let first = true;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+      if (first) { first = false; return 0; }
+      return 300;
+    });
+    try {
+      resetSearchState();
+      const timed = search(pos, { ...options, timeMs: 800 }).shortlist!;
+      expect(timed).toMatchObject({ depth: 4, attempted: 0, rescoreNodes: 0, coreNodes: untimed.coreNodes,
+        principalMove: untimed.principalMove, principalScore: untimed.principalScore });
+    } finally { clock.mockRestore(); setRules(); resetSearchState(); }
+  });
+
   it('validates the request ahead of a terminal return', () => {
     const pos = fromFen('4k3/8/8/8/8/8/8/4K3 w - - 0 20');
     for (const patch of [{ k: 0 }, { k: 9 }, { k: 2.5 }, { margin: Infinity }, { margin: -1 },

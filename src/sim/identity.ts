@@ -6,7 +6,7 @@ import { DEFAULT_RULES } from '../rules/rules';
 import { adjudication, cutoffThresholds, endProfileOf, usePairs, type RunSpec } from './spec';
 
 const ENTRY_POINTS = [
-  'tools/balance-lab-2.ts', 'tools/bot-feel-lab.ts', 'tools/bot-feel-timing.ts', 'tools/gauntlet-balance.ts',
+  'tools/balance-lab-2.ts', 'tools/bot-feel-lab.ts', 'tools/gauntlet-balance.ts',
   'tools/kaggle-tournament.mjs', 'tools/verify-daily-puzzles.mjs',
 ];
 const EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.json']);

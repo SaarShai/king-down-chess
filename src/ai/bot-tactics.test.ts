@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { legalMoves, makeMove, status, type Position, type Move } from '../rules/engine';
 import { POWERS_BALANCED, setRules, type CardName, type PowerName, type Rules, KINGS, type KingName } from '../rules/rules';
-import { fromFen, toLan } from '../rules/setup';
+import { fromFen, startPosition, toLan } from '../rules/setup';
 import { MATE, probeImmediateMate, resetSearchState, search } from './search';
 import { BOSS_STYLES, botSearchOptions } from './bot-policy';
 import type { BossArchetypeId } from '../gauntlet/types';
@@ -226,6 +226,22 @@ it('vetoes quiet mates across a held Haste turn and preserves a safe alternative
     expect(found.shortlist).toMatchObject({ proposedMove: rook, reason: 'safetyFallback', safety: nodeBudget ? 'unknown' : 'mate' });
     if (nodeBudget) expect(found.nodes).toBe(nodeBudget);
   }
+});
+
+it('keeps the principal on White’s double first turn after a free mark', () => {
+  setRules({ ...powers('Freeze'), secondPlayerDoubleFirstTurn: true });
+  setEvaluator('residual');
+  const start = startPosition('RNBQKBNR');
+  const moveAt = (pos: Position, lan: string) => legalMoves(pos).find(m => toLan(pos, m) === lan)!;
+  const marked = makeMove(start, moveAt(start, '!F:b8'));
+  const held = makeMove(marked, moveAt(marked, 'Ng1-f3'));
+  expect(held).toMatchObject({ turn: 0, ply: 2 });
+  const pawn = moveAt(held, 'a2-a3');
+  expect(probeImmediateMate(held, pawn)).toBe('unknown');
+  const plan = botSearchOptions('beginner', 572156925, { ply: held.ply });
+  const result = search(held, { ...plan, timeMs: undefined });
+  expect(toLan(held, result.move!)).toBe('Nb1-c3');
+  expect(result.shortlist).toMatchObject({ proposedMove: pawn, reason: 'safetyFallback', safety: 'unknown' });
 });
 
 it('keeps the primary mate and only defense under each shipped skill and boss style', () => {

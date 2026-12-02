@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { jobs, playBotGame, report, type BotOptions } from '../../tools/bot-feel-lab';
-import { addRates, comeback, strictOrder } from './feel-study-report';
+import { addRates, comeback, coverage, passesChoiceCoverage, strictOrder } from './feel-study-report';
 import { GRADER, rareEvents, type DecisionGrade } from './study-decision';
 
 const grade = (best: number | null, lossCp = 0): DecisionGrade => ({
@@ -84,4 +84,30 @@ it('uses strict monotonic comparisons for both curves and ACPL', () => {
   expect(strictOrder([90, 70, 35, 35, 30], -1)).toBe(false);
   expect(strictOrder([36, 34, 25, 16, 16], -1)).toBe(false);
   expect(strictOrder([36, 34, 25, 16, 12], -1)).toBe(true);
+});
+
+it('counts only exact eligible groups and enforces the cold-oracle floors', () => {
+  const rows = [
+    { lan: 'Ng1-f3', score: 0, bound: 'exact' },
+    { lan: '!F:b8', score: -40, bound: 'exact', spends: true, group: 'card/0/0' },
+    { lan: 'Nb1~b5', score: -112, bound: 'exact', spends: true, group: 'card/0/1' },
+  ] as const;
+  type Chooser = Parameters<typeof coverage>[0][number]['chooser'];
+  const chooser: Chooser = { depth: 2, attempted: 3, incomplete: false, ply: 0, proposed: null, rows, reason: 'principalOnly' };
+  const count = (patch: Partial<Chooser>) =>
+    coverage([{ tier: 'beginner', chooser: { ...chooser, ...patch } }]).withChoice;
+  const close = { ...rows[1], score: -10 };
+  expect(count({})).toBe(0);
+  expect(count({ reason: 'best' })).toBe(0);
+  expect(count({ rows: [rows[0], close] })).toBe(0);
+  expect(count({ reason: 'best', rows: [{ ...rows[0], group: close.group }, close] })).toBe(0);
+  expect(count({ reason: 'safetyFallback', proposed: close.lan, rows: [rows[0], close] })).toBe(0);
+  expect(count({ reason: 'best', rows: [rows[0], close] })).toBe(1);
+  for (const tier of ['beginner', 'casual'] as const) {
+    expect(passesChoiceCoverage(tier, { hits: 80, total: 100 })).toBe(true);
+    expect(passesChoiceCoverage(tier, { hits: 79, total: 100 })).toBe(false);
+  }
+  expect(passesChoiceCoverage('club', { hits: 50, total: 100 })).toBe(true);
+  expect(passesChoiceCoverage('club', { hits: 49, total: 100 })).toBe(false);
+  expect(passesChoiceCoverage('club', { hits: 0, total: 0 })).toBe(false);
 });

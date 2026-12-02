@@ -50,22 +50,7 @@ it.each(fixtures)('recognizes %s / %s cues on both sides and changes the draw', 
       styled += Number(feelSelect(rows, profile, mulberry32(seed), pos.ply, STYLE_BANDS[skill]).candidate.move === a);
       neutral += Number(feelSelect(rows.map(row => ({ ...row, style: 0 })), profile, mulberry32(seed), pos.ply).candidate.move === a);
     }
-    expect(styled).toBeGreaterThan(neutral);
-    if (boss === 'iron-vanguard' || boss === 'mud-juggernaut') {
-      // Both listed comparisons earn a centre point. Use the legal quiet king move as the zero-style control.
-      const quiet = legal.find(m => toLan(pos, m) === (side ? mirror('Kg1-h1') : 'Kg1-h1'))!;
-      const quietStyle = stylePoints(features(quiet), skill, boss);
-      expect(quietStyle).toBe(0);
-      expect(candidates[0].style).toBe(2);
-      const profile = { ...FEEL_PROFILES[skill], slip: 0 };
-      let lifted = 0;
-      for (let seed = 0; seed < 1000; seed++) {
-        const pair = [candidates[0], { ...candidates[1], style: quietStyle }];
-        if (seed % 2) pair.reverse();
-        lifted += Number(feelSelect(pair, profile, mulberry32(seed), pos.ply, STYLE_BANDS[skill]).candidate.move === a);
-      }
-      expect(lifted - neutral).toBeGreaterThanOrEqual(100);
-    } else expect(styled - neutral).toBeGreaterThanOrEqual(100);
+    expect(styled - neutral).toBeGreaterThanOrEqual(100);
   }
 });
 
@@ -80,6 +65,7 @@ it('uses exact opened temperatures, four clocks and a frozen per-action request'
     timeMs: 125, maxDepth: 1, candidates: { margin: 0 },
   });
   expect(botSearchOptions('casual', 12, { maxDepth: 4 }).maxDepth).toBe(2);
+  expect(botSearchOptions('constructor', 12)).toEqual(botSearchOptions('casual', 12));
   const pos = fromFen('7k/7p/8/8/8/8/P7/1N4K1 w - - 0 20');
   const rules = { kings: [null, null], hands: [[], []] } as const;
   const seed = (history: number[], ply = pos.ply, turn: Color = 0) => botSeed('club', { ...pos, ply, turn }, rules, history, 0x100000000);

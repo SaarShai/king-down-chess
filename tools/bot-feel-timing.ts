@@ -1,23 +1,69 @@
 /** Run the registered live depth and deadline gate on the M1. */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { botSearchOptions } from '../src/ai/bot-policy';
-import { MATE_BOUND, resetSearchState, search, setEvaluator, type SearchOptions, type SearchResult } from '../src/ai/search';
+import { rootResource } from '../src/ai/bot-features';
+import { FEEL_PROFILES } from '../src/ai/feel';
+import { MATE_BOUND, probeImmediateMate, probeRootScore, resetSearchState, search, setEvaluator, type SearchOptions, type SearchResult } from '../src/ai/search';
+import { legalMoves } from '../src/rules/engine';
 import { RULES, setRules } from '../src/rules/rules';
 import { fromFen, startPosition, toFen, toLan } from '../src/rules/setup';
 import { digest, sourceId } from '../src/sim/identity';
+import { CHOICE_THRESHOLDS, choiceGroupCount, eligibleChoiceRows, passesChoiceCoverage } from '../src/sim/feel-study-report';
 import { studyHost } from '../src/sim/study-host';
 import { TIMING_ROOTS } from '../src/sim/feel-timing-roots';
 
 const BASE = 'ed8276347395156e5ab150956417bc513230a5e3';
 const ARMS = ['feel', 'pvs', 'liveBase'] as const;
 const TIME_MS = 800;
+const EVALUATORS = ['linear', 'residual'] as const;
+const COVERAGE_SKILLS = ['beginner', 'casual', 'club'] as const;
+const source = () => ({ source: sourceId(), timingTool: digest(readFileSync(new URL(import.meta.url), 'utf8')) });
+
+function choiceCoverage(out: string) {
+  const cells = EVALUATORS.flatMap(evaluator => {
+    setEvaluator(evaluator);
+    return COVERAGE_SKILLS.map(skill => {
+      const depth = FEEL_PROFILES[skill].labDepth;
+      const roots = TIMING_ROOTS.map((root, seed) => {
+        setRules(root.rules);
+        const pos = 'army' in root ? startPosition(root.army) : fromFen(root.fen);
+        const fen = toFen(pos), key = digest([fen, RULES, [], evaluator]);
+        const oracle = legalMoves(pos).flatMap(move => {
+          const resource = rootResource(pos, move);
+          return resource ? [{ move, lan: toLan(pos, move), ...resource, pass: move.pass,
+            bound: 'exact' as const, score: probeRootScore(pos, move, depth) }] : [];
+        }).sort((a, b) => b.score - a.score);
+        const safe = eligibleChoiceRows(oracle, skill, pos.ply).filter(row => probeImmediateMate(pos, row.move) === 'safe');
+        const oracleGroups = choiceGroupCount(safe);
+        if (oracleGroups < 2) return { fen, key, oracleGroups, publishedGroups: 0 };
+        resetSearchState();
+        const plan = botSearchOptions(skill, seed, { maxDepth: depth, ply: pos.ply });
+        const { shortlist } = search(pos, { ...plan, timeMs: undefined });
+        const receipt = shortlist!;
+        const safeLans = new Set(safe.map(row => row.lan));
+        const rows = receipt.rows.map(row => ({ ...row, lan: toLan(pos, row.move) }));
+        const publishedGroups = ['principalOnly', 'forcedMate', 'scoreConflict'].includes(receipt.reason) ? 0
+          : choiceGroupCount(eligibleChoiceRows(rows, skill, pos.ply).filter(row => safeLans.has(row.lan)));
+        return { fen, key, oracleGroups, publishedGroups, reason: receipt.reason };
+      });
+      const total = roots.filter(root => root.oracleGroups >= 2).length;
+      const hits = roots.filter(root => root.publishedGroups >= 2).length;
+      return { evaluator, skill, depth, hits, total, threshold: CHOICE_THRESHOLDS[skill], pass: passesChoiceCoverage(skill, { hits, total }), roots };
+    });
+  });
+  const pass = cells.every(cell => cell.pass);
+  writeFileSync(out, JSON.stringify({ ...source(), pass, cells }, null, 2) + '\n', { flag: 'wx' });
+  console.log(JSON.stringify({ pass, cells: cells.map(({ roots: _roots, ...cell }) => cell), out }));
+  process.exitCode = pass ? 0 : 1;
+}
 
 async function main() {
   const [base, out] = process.argv.slice(2);
-  if (!base || !out || process.argv.length !== 4) throw new Error('Usage: bot-feel-timing.ts <base checkout> <new evidence.json>');
+  if (!base || !out || process.argv.length !== 4) throw new Error('Usage: bot-feel-timing.ts <base checkout or --coverage> <new evidence.json>');
+  if (base === '--coverage') { choiceCoverage(out); return; }
   const host = studyHost('m1', 1, 1);
   const git = (args: string[]) => execFileSync('git', ['-C', base, ...args], { encoding: 'utf8' }).trim();
   if (git(['rev-parse', 'HEAD']) !== BASE || git(['status', '--porcelain'])) throw new Error('A clean registered base checkout is required');
@@ -47,7 +93,7 @@ async function main() {
   const roots: { index: number; fen: string; rules: typeof RULES; history: number[]; evaluator: 'linear' | 'residual';
     digest: string; repeats: Record<typeof ARMS[number], ReturnType<typeof sample>>[] }[] = [];
   const losses: string[] = [], added: number[] = [], overrun: number[] = [], pvsOverrun: number[] = [];
-  for (const evaluator of ['linear', 'residual'] as const) {
+  for (const evaluator of EVALUATORS) {
     setEvaluator(evaluator); baseSearch.setEvaluator(evaluator);
     for (const [index, root] of TIMING_ROOTS.entries()) {
       setRules(root.rules); baseRules.setRules(root.rules);
@@ -73,7 +119,7 @@ async function main() {
   }
   const latency = { addedP95: percentile(added, 0.95), overrunP99: percentile(overrun, 0.99), pvsOverrunP99: percentile(pvsOverrun, 0.99) };
   const pass = !losses.length && latency.addedP95 <= 40 && latency.overrunP99 <= Math.max(20, latency.pvsOverrunP99 + 5);
-  const result = { base: BASE, source: sourceId(), host, timeMs: TIME_MS, samples: roots.length * 5, pass, latency, losses, roots };
+  const result = { base: BASE, ...source(), host, timeMs: TIME_MS, samples: roots.length * 5, pass, latency, losses, roots };
   writeFileSync(out, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
   console.log(JSON.stringify({ pass, latency, losses, out }));
   process.exitCode = pass ? 0 : 1;

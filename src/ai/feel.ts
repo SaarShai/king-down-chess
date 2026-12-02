@@ -89,6 +89,17 @@ export interface FeelChoice<M = unknown> {
 
 export const isMateScore = (cp: number): boolean => Math.abs(cp) >= MATE_BOUND;
 
+/** Whether an exact challenger can enter the draw or cash in a resource. */
+export function eligibleChallenger(row: Pick<ScoredCandidate, 'score' | 'bound' | 'spends' | 'pass'> & { cashIn?: boolean },
+  best: number, profile: FeelProfile, ply: number): boolean {
+  if (row.bound !== 'exact' || row.score <= -MATE_BOUND || row.pass) return false;
+  const loss = best - row.score;
+  if ((row.spends || row.cashIn) && loss > profile.cardMargin) return false;
+  const temperature = ply < profile.openingPlies ? profile.openingTemperature : profile.temperature;
+  return !!row.cashIn || (temperature ? loss <= profile.maxLoss : loss === 0) ||
+    (!row.spends && profile.slip > 0 && loss > profile.slipMin && loss < profile.slipMax);
+}
+
 /**
  * Choose one candidate. `ply` is the game ply (the opening temperature applies below
  * `profile.openingPlies`). Each call reads `rng` exactly twice, so a seeded stream stays in step.

@@ -166,7 +166,8 @@ export function summarize(direct: Direct[], survivalRuns: ReturnType<typeof play
     const wins = resolved.filter(g => g.result === 'win').length, draws = resolved.filter(g => g.result === 'draw').length;
     const losses = resolved.length - wins - draws, capped = games.length - resolved.length;
     const sides = ([0, 1] as const).map(by => {
-      const moves = games.map(g => ({ block: g.seed, moves: g.decisions.filter(d => d.by === by) }));
+      const moves = games.map(g => ({ block: g.seed, moves: g.decisions.filter(d => d.by === by)
+        .map(d => ({ ...d, tier: by === 0 ? 'club' as const : g.encounter.skill })) }));
       const decisions = moves.flatMap(g => g.moves);
       const possible = games.map(g => resourceOpportunities(g.rules, by));
       const opportunities = { spend: possible.some(row => row.spend), pass: possible.some(row => row.pass) };
@@ -187,7 +188,7 @@ export function summarize(direct: Direct[], survivalRuns: ReturnType<typeof play
       const rows = games.filter(g => name(g) === title);
       const wins = rows.filter(g => natural(g) && g.result === 'win').length, total = rows.filter(natural).length;
       return { title, starts: rows.length, wins, total, interval: wilson(wins, total),
-        coverage: coverage(rows.flatMap(g => g.decisions.filter(d => d.by === 1))),
+        coverage: coverage(rows.flatMap(g => g.decisions.filter(d => d.by === 1).map(d => ({ ...d, tier: g.encounter.skill })))),
         opportunities: safetyStats(rows.map(g => ({ block: g.seed, moves: g.decisions.filter(d => d.by === 1) }))) };
     });
     return { tier, starts: games.length, wins, draws, losses, capped, winRate: rate({ hits: wins, total: resolved.length }),

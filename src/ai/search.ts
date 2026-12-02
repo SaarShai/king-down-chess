@@ -32,7 +32,7 @@ import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { rootFeatures, rootResource } from './bot-features';
 import { BOSS_STYLES, STYLE_BANDS, stylePoints } from './bot-policy';
-import { FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
+import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
 import type { SkillName } from './skill';
 
 export { VALUES, evaluate, evaluatorName, setEvaluator } from './eval';
@@ -413,7 +413,7 @@ const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHIT
 // ---------------------------------------------------------------------------------------------
 // Make / unmake on the scratch board, with an incremental hash.
 
-const doubleFirstMove = (): boolean => RULES.secondPlayerDoubleFirstTurn && rootPly + fsp === 1;
+const doubleFirstMove = (ply = rootPly + fsp): boolean => RULES.secondPlayerDoubleFirstTurn && ply === 1;
 const holdsSearchTurn = (m: Move): boolean => doubleFirstMove() || holdsTurn(m);
 
 function write(s: number, v: number): void {
@@ -1499,21 +1499,23 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
 
   const cash = new Set(rootMoves.filter(cashesIn));
   let prevElapsed = 0;
+  let principalNodes = 0;
   let lastScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
   for (let depth = 1; depth <= maxDepth; depth++) {
     rootDepth = depth;
-    let bestScore = -INF, secondScore = -INF, bestIdx = -1, alpha = -INF;
+    let bestScore = -INF, secondScore = -INF, bestIdx = -1, bestNodes = 0, alpha = -INF;
     const scores: Grade[] = [];
     attemptedScores = scores;
     attemptedDepth = depth;
     for (let i = 0; i < rootMoves.length; i++) {
       if (nodes >= nodeBudget) { stop = true; break; }
       const m = rootMoves[i];
+      const before = nodes;
       const traced = multi ? withEvaluatorTrace(() => scoreRoot(pos, m, depth, -INF, true, true, false)) : undefined;
       const v = traced?.value ?? scoreRoot(pos, m, depth, alpha, false, i === 0, cash.has(m));
       if (stop) break;
       scores.push(traced ? { move: m, score: v, leafCalls: traced.leafCalls, fallbackLeaves: traced.fallbackLeaves } : { move: m, score: v });
-      if (v > bestScore) { secondScore = bestScore; bestScore = v; bestIdx = i; }
+      if (v > bestScore) { secondScore = bestScore; bestScore = v; bestIdx = i; bestNodes = nodes - before; }
       else if (v > secondScore) secondScore = v;
       if (v > alpha) alpha = v;
     }
@@ -1521,6 +1523,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       result.move = rootMoves[bestIdx];
       result.score = bestScore;
       result.depth = depth;
+      principalNodes = bestNodes;
       if (opts.multiPv === 2 && secondScore > -INF) result.second = secondScore;
       lastScores = scores;
       if (broadRoot) {
@@ -1552,7 +1555,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   if (request) {
     result.nodes = nodes;
     if (stop) result.incomplete = true;
-    finishCandidates(pos, result, request, lastScores, cash, historyKeys, timeMs);
+    finishCandidates(pos, result, request, lastScores, cash, historyKeys, timeMs, start, principalNodes);
     return result;
   }
   // A cash-in that scores less than CASH_IN below the best move is played now, also under a band.
@@ -1691,16 +1694,25 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
 let verifierTables: typeof tables | undefined;
 
 function finishCandidates(pos: Position, result: SearchResult, request: CandidateRequest, grades: Grade[],
-  cash: Set<Move>, history: number[], timeMs: number): void {
+  cash: Set<Move>, history: number[], timeMs: number, start: number, principalNodes: number): void {
   const receipt = result.shortlist = newShortlist(result);
   const principal = result.move;
   if (!principal || !result.depth) return;
   if (Math.abs(result.score) >= MATE_BOUND) { receipt.reason = 'forcedMate'; return; }
   const allowance = Math.min(8192, nodeBudget - nodes);
   if (request.k === 1 || grades.length < 2 || stop || allowance <= 0) return;
-  const deadline = Number.isFinite(timeMs)
-    ? Math.min(hardDeadline, performance.now() + Math.min(40, 0.08 * timeMs))
-    : Infinity;
+  const rescoreBudget = allowance - Math.floor(allowance / 4);
+  let deadline = Infinity;
+  if (Number.isFinite(timeMs)) {
+    const now = performance.now();
+    // Deep cold probes are less likely to finish. Leave time for the last move generation to unwind.
+    const cap = result.depth > 2 ? 12 : 32;
+    deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
+    if (deadline - now < 2) return;
+    // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
+    const projected = (deadline - now) * nodes / (now - start);
+    if (result.depth > 2 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
+  }
   const expired = () => Number.isFinite(deadline) && performance.now() >= deadline;
   if (expired()) return;
   const nominations = nominate(pos, principal, result.score, request, grades, cash, expired);
@@ -1719,7 +1731,7 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       rootDepth = result.depth;
       powerPlyMax = powerPlies;
       broadRoot = false;
-      nodeBudget = allowance - Math.floor(allowance / 4);
+      nodeBudget = rescoreBudget;
       clockMask = 7;
       hardDeadline = deadline;
       workClock = Number.isFinite(deadline);
@@ -1748,15 +1760,7 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       }
 
       const profile = FEEL_PROFILES[request.skill];
-      const temperature = pos.ply < profile.openingPlies ? profile.openingTemperature : profile.temperature;
-      const available = rows.filter((row, i) => {
-        if (i === 0) return true;
-        if (row.score <= -MATE_BOUND || row.pass) return false;
-        const loss = result.score - row.score;
-        if ((row.spends || row.cashIn) && loss > profile.cardMargin) return false;
-        return row.cashIn || (temperature ? loss <= profile.maxLoss : loss === 0) ||
-          (!row.spends && profile.slip > 0 && loss > profile.slipMin && loss < profile.slipMax);
-      });
+      const available = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply));
       const cashIn = available.reduce<ExactRoot | undefined>((best, row) => row.cashIn && row.move !== principal &&
         result.score - row.score <= profile.cardMargin && (!best || row.score > best.score) &&
         (!rows[0].cashIn || row.score > rows[0].score) ? row : best, undefined);
@@ -1794,7 +1798,7 @@ type MateProof = 'safe' | 'mate' | 'unknown';
 /** Look for an opponent mate before their turn passes. The proof opens the full rule move list. */
 function immediateMateProof(pos: Position, move: Move, history: readonly number[], expired: () => boolean): MateProof {
   const mover = pos.turn, enemy = (mover ^ 1) as Color;
-  const priorAction = RULES.secondPlayerDoubleFirstTurn && pos.ply === 2 && mover === 1;
+  const priorAction = doubleFirstMove(pos.ply - 1);
   if (pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
   powerPlyMax = Infinity;
   const seen = new Map<number, number>();

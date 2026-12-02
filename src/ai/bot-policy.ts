@@ -22,14 +22,14 @@ const styles: Record<SkillName, Style> = {
 };
 export const BOSS_STYLES = {
   'border-patrol': { develop: 2, exchange: 1, centre: 1 },
-  'iron-vanguard': { wall: 2, shelter: 1, centre: 1 },
+  'iron-vanguard': { wall: 2, shelter: 1 },
   'archer-volley': { shot: 2, threat: 2, pin: 1 },
   'ogre-phalanx': { shove: 2, exchange: 1, threat: 1 },
   'frost-warden': { pin: 2, centre: 2, threat: 1 },
   'flame-champion': { check: 2, threat: 2, advance: 1 },
   'sky-raider': { raid: 2, develop: 2, ring: 1 },
   'spirit-bastion': { shelter: 2, wall: 1, exchange: 1 },
-  'mud-juggernaut': { pawnMarch: 2, centre: 1, shelter: 1 },
+  'mud-juggernaut': { pawnMarch: 2, shelter: 1 },
   'shadow-sovereign': { royalAttack: 2, ring: 2, pin: 1 },
 } satisfies Record<BossArchetypeId, Style>;
 
@@ -47,13 +47,18 @@ export type BotSalt = string | readonly (string | number)[];
 export interface BossPolicy { archetype: BossArchetypeId; salt: BotSalt }
 export const battleSalt = (mode: GauntletMode, seed: string, index: number): BotSalt => [mode, seed, index];
 
+export const isBotSkill = (skill: unknown): skill is SkillName =>
+  typeof skill === 'string' && Object.hasOwn(FEEL_PROFILES, skill);
+export const botSkill = (skill: string): SkillName => isBotSkill(skill) ? skill : 'casual';
+
 export function botSeed(skill: SkillName, pos: Position, rules: Pick<Rules, 'kings' | 'hands'>,
   history: readonly number[], key: number, salt: BotSalt = ORDINARY_BOT_SALT, archetype?: BossArchetypeId): number {
   return fnv1a(JSON.stringify(['feel/v1', salt, skill, archetype ?? null, rules.kings, rules.hands, history, key, pos.ply, pos.turn]));
 }
 
-export function botSearchOptions(skill: SkillName, seed: number,
+export function botSearchOptions(savedSkill: string, seed: number,
   limits: { timeMs?: number; maxDepth?: number; ply?: number } = {}, archetype?: BossArchetypeId): SearchOptions & { timeMs: number } {
+  const skill = botSkill(savedSkill);
   const profile = FEEL_PROFILES[skill];
   const margin = skill === 'strong' && (limits.ply ?? Infinity) >= profile.openingPlies
     ? 0 : Math.max(profile.maxLoss, profile.slip > 0 ? profile.slipMax : 0);
