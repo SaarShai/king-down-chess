@@ -1,10 +1,13 @@
-/** The tactics pack: 50 one-turn King Down puzzles. src/puzzles/tactics-pack.test.ts proves each one with the engine. */
+/**
+ * The tactics pack: 50 one-turn King Down puzzles. Each puzzle loads the balanced powers of a new game (`base:
+ * 'balanced'`). src/puzzles/tactics-pack.test.ts proves each one with the engine.
+ */
 import type { TacticPuzzle } from './types';
 
 const NO_RULES = {};
 
 
-export const TACTICS_PACK: readonly TacticPuzzle[] = [
+const PACK: readonly TacticPuzzle[] = [
   { id: 'ar-smother', title: 'Smothered by an Arrow', category: 'archer', difficulty: 2, prompt: 'Mate with one Archer step. The king has no room.', fen: '2bkq3/2npr3/8/3A4/8/8/8/7K w - - 0 1', rules: NO_RULES, solutionLans: ['Ad5-d6'], goal: 'mate-in-1', explanation: 'The Archer shoots over the pawn. The king\'s own pieces box it in.' },
   { id: 'ar-discover-shot', title: 'Open the File', category: 'archer', difficulty: 2, prompt: 'Shoot without moving and open the file.', fen: '3rkr2/3p1p2/3p4/2A1n3/8/8/8/4R2K w - - 0 1', rules: NO_RULES, solutionLans: ['Ac5*e5'], goal: 'mate-in-1', explanation: 'The shot removes the knight. The rook then gives mate on the file.' },
   { id: 'ar-queen-snipe', title: 'Queen Behind Glass', category: 'archer', difficulty: 1, prompt: 'Win the queen. Your Archer does not move.', fen: '6k1/3q1ppp/3p4/3A4/8/8/5PPP/6K1 w - - 0 1', rules: NO_RULES, solutionLans: ['Ad5*d7'], goal: 'material-win', explanation: 'An Archer shoots two squares ahead, over the pawn, and stays home.' },
@@ -56,3 +59,5 @@ export const TACTICS_PACK: readonly TacticPuzzle[] = [
   { id: 'kg-sky-sacrifice', title: 'The Archer Returns', category: 'king', difficulty: 3, prompt: 'Sky King: Sacrifice. Bring back your lost Archer.', fen: '6rk/6rp/7P/8/8/8/8/K7 w - - 0 1 lA', rules: { kings: [{ king: 'Stratus', power: 'Sacrifice' }, null] }, solutionLans: ['!S:h6=A'], goal: 'card-mate', explanation: 'The pawn becomes an Archer. It shoots h8 over the pawn.' },
   { id: 'kg-shadow-touch', title: 'Death Touch', category: 'king', difficulty: 2, prompt: 'Shadow King: Death Touch. Mate without moving your king.', fen: 'R2g2k1/2K2ppp/8/8/8/8/8/8 w - - 0 1', rules: { kings: [{ king: 'Shadow', power: 'DeathTouch' }, null] }, solutionLans: ['Kc7*d8'], goal: 'card-mate', explanation: 'The king captures the Guard and stays home. The rank opens for mate.' },
 ];
+
+export const TACTICS_PACK: readonly TacticPuzzle[] = PACK.map(p => ({ ...p, base: 'balanced' }));

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../../game';
 import { CAMPAIGN } from '../../puzzles/campaign';
 import { LEARN_KEY, firstState, recordSolve, type LearnState } from '../../puzzles/campaign-store';
-import { puzzleGame, solutionTurns } from '../../puzzles/play';
+import { judgeTurn, puzzleGame, solutionTurns } from '../../puzzles/play';
+import { ownerWords } from '../gauntlet/view-types';
 import {
   BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, learnLink, mountLearn,
   type BoardHint, type LearnEnv, type LearnHost, type LearnScreens,
@@ -221,6 +222,30 @@ describe('the run', () => {
     expect(h.state!.solved).toEqual([]);
     // The old board is not the run's board any more.
     expect(h.run.turnDone(first)).toBe(false);
+  });
+
+  it('the natural wrong try (the campaign trap) shows why it fails, not the general line', async () => {
+    const h = harness();
+    h.map.onPlay(0);
+    await flush();
+    const first = h.board(), trap = CAMPAIGN[0].trap;
+    expect(first.playLan([trap.lan])).toBe(1);
+    expect(h.run.turnDone(first)).toBe(true);
+    await flush();
+    expect(h.board().history).toEqual([]);
+    expect(h.notices).toEqual([ownerWords(trap.why)]);
+    expect(h.notices[0]).not.toBe(WRONG_MOVE);
+    expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
+  });
+
+  it('each campaign trap is a legal first action that the judge refuses with its reason', () => {
+    for (const step of CAMPAIGN) {
+      const game = puzzleGame(step.puzzle);
+      expect(game.playLan([step.trap.lan]), step.puzzle.id).toBe(1);
+      // A free first action (a Freeze): the turn ends with the first legal action that ends it.
+      while (game.pos.turn === game.history[0].pos.turn && game.status === 'playing') game.play(game.legal.find(m => game.context.makeMove(game.pos, m).turn !== game.pos.turn) ?? game.legal[0]);
+      expect(judgeTurn(step.puzzle, game, step.trap), step.puzzle.id).toEqual({ kind: 'wrong', trapWhy: step.trap.why });
+    }
   });
 
   it('a solve records the puzzle, shows the board win first, then the cheer card with Next puzzle', async () => {

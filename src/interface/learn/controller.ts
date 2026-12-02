@@ -5,7 +5,7 @@
  * The controller owns the progress (`kingdown.learn.v1`, src/puzzles/campaign-store.ts) and its screens. The
  * game page owns the board: `host.play` opens a puzzle on it, and `turnDone` judges each turn that the player
  * ends. The Bot never thinks here: a two-turn puzzle plays the Bot's written reply. Learn never writes
- * `kingdown.save`.
+ * `kingdown.save`. The natural wrong first action of a puzzle (its campaign trap) shows why it fails.
  */
 import type { Game } from '../../game';
 import { findKing, sqName } from '../../rules/engine';
@@ -13,7 +13,7 @@ import { CAMPAIGN, hintFor, type PuzzleHint, type StagedTurn } from '../../puzzl
 import {
   isComplete, loadLearn, openState, recordHint, recordMiss, recordSolve, saveLearn, type LearnState,
 } from '../../puzzles/campaign-store';
-import { judgeTurn, puzzleGame } from '../../puzzles/play';
+import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import { bossPortrait, ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import type { TacticPuzzle } from '../../puzzles';
@@ -167,18 +167,18 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
    * `direct`: open the puzzle also when it is locked: a `?learn=<n>` link (for proof pictures), and a retry or the
    * reply of the puzzle in play. The progress stays.
    */
-  async function open(index: number, { game, line, direct = false, replaceRoute = false }: { game?: Game; line?: string; direct?: boolean; replaceRoute?: boolean } = {}) {
+  async function open(index: number, { game, line, notice, remainingTurns = 0, direct = false, replaceRoute = false }: { game?: Game; line?: string; notice?: boolean; remainingTurns?: number; direct?: boolean; replaceRoute?: boolean } = {}) {
     if (closed || !direct && !isOpen(state, index)) return;
     clearTimeout(pause); closeSheet(); clearHint();
     if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
     const puzzle = CAMPAIGN[index].puzzle, board = game ?? puzzleGame(puzzle);
     playing = { index, game: board };
     stripOn(index);
-    // After the Bot's reply, a two-turn goal counts down: "Mate in 2." becomes "Now mate in 1.".
-    const prompt = game ? goalLine(puzzle).replace(/^Mate in 2\./, 'Now mate in 1.') : goalLine(puzzle);
+    // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
+    const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
     await host.play({ game: board, prompt, boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } }, replaceRoute);
     if (closed) return;
-    if (line === WRONG_MOVE) host.notice(line);
+    if (notice && line) host.notice(line);
     else host.announce(line ?? goalLine(puzzle));
   }
 
@@ -216,18 +216,19 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   return {
     turnDone(game) {
       if (closed || !playing || playing.game !== game) return false;
-      const { index } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game);
+      // The campaign's trap of the puzzle: its reason shows after the natural wrong first action.
+      const { index } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game, CAMPAIGN[index].trap);
       clearHint();
       if (verdict.kind === 'wrong') {
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
         keep(recordMiss(state, CAMPAIGN[index].puzzle.id));
-        void open(index, { line: WRONG_MOVE, direct: true });
+        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : WRONG_MOVE, notice: true, direct: true });
         return true;
       }
       if (verdict.kind === 'reply') {
         game.playLan(verdict.lans);
-        void open(index, { game, line: BOT_REPLIES, direct: true });
+        void open(index, { game, line: BOT_REPLIES, remainingTurns: verdict.remainingTurns, direct: true });
         return true;
       }
       solved(index, game);

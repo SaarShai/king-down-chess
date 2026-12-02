@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GameRules } from '../game-rules';
 import { A, G, K, L, M, O, S, colorOf, findKing, typeOf, type Color, type Move, type Position } from '../rules/engine';
 import { toFen } from '../rules/setup';
-import { dailyPuzzle, puzzleById, puzzlesOf, TACTICS_PACK, type TacticPuzzle } from './index';
+import { dailyPuzzle, puzzleById, puzzleRules, puzzlesOf, TACTICS_PACK, type TacticPuzzle } from './index';
 
 /** Material points for the proofs (a pawn is 1). The king counts 0: its loss is a checkmate. */
 const POINTS: Readonly<Record<number, number>> = { 1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0, 7: 3, 8: 4, 9: 1, 10: 3, 11: 4, 12: 3, 13: 4, 14: 4, 15: 4 };
@@ -42,7 +42,7 @@ const boardOf = (pos: Position): string => toFen(pos).split(' ')[0];
 interface Played { ctx: GameRules; start: Position; move: Move; after: Position }
 
 function play(p: TacticPuzzle): Played {
-  const ctx = new GameRules(p.rules);
+  const ctx = new GameRules(puzzleRules(p));
   const start = ctx.fromFen(p.fen);
   const lan = p.solutionLans[0];
   const move = ctx.legalMoves(start).find(m => ctx.toLan(start, m) === lan);
@@ -113,7 +113,7 @@ describe('tactics pack: catalogue', () => {
 
 describe('tactics pack: engine proof', () => {
   it.each(TACTICS_PACK.map(p => [p.id, p] as const))('%s starts legal and not over', (_, p) => {
-    const ctx = new GameRules(p.rules);
+    const ctx = new GameRules(puzzleRules(p));
     const pos = ctx.fromFen(p.fen);
     expect(findKing(pos.board, 0)).toBeGreaterThanOrEqual(0);
     expect(findKing(pos.board, 1)).toBeGreaterThanOrEqual(0);
@@ -136,7 +136,7 @@ describe('tactics pack: engine proof', () => {
     if (p.goal === 'card-mate') {
       expect(move.power ?? (typeOf(start.board[move.from]) === K ? 'king' : ''), 'a card or a king power').not.toBe('');
       // The same board with no card and no king power has no mate in one: the power is the point.
-      const plain = new GameRules({}), bare = plain.fromFen(p.fen);
+      const plain = new GameRules({ ...puzzleRules(p), kings: [null, null], hands: [[], []] }), bare = plain.fromFen(p.fen);
       expect(mates(plain, bare).map(m => plain.toLan(bare, m))).toEqual([]);
     }
   });

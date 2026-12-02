@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { solutionTurns } from '../../puzzles/play';
+import type { TacticPuzzle } from '../../puzzles';
 import type { Game } from '../../game';
 
 const fx = vi.hoisted(() => ({ sound: vi.fn(), pulse: vi.fn() }));
@@ -11,7 +12,8 @@ vi.mock('../play/fx', () => fx);
 // The share card needs a real canvas: the browser check draws it.
 vi.mock('./share', () => ({ renderDailyShareCard: async () => ({ canvas: null, blob: null, text: '', filename: '' }), shareDailyResult: async () => 'copied' }));
 
-const { CHEER_PAUSE_MS, SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, solvedView } = await import('./controller');
+const { CHEER_PAUSE_MS, SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
+const { ownerWords } = await import('../gauntlet/view-types');
 const { SHARE_FAILED, renderPuzzleChronicle, sealNodes, shareStatus } = await import('./screens');
 
 type Listener = (event: StubEvent) => void;
@@ -101,27 +103,42 @@ function host() {
 }
 const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 const solve = (game: Game, index: number) => { game.playLan(solutionTurns(setPuzzles(1)[index])[0].lans); };
+/** The solver's next turn from the puzzle's tree: the first winning action at each node, until the turn ends. */
+function treeTurn(game: Game, p: TacticPuzzle) {
+  let node = p.tree!;
+  for (const h of game.history) node = node.moves[h.lan];
+  const mover = game.pos.turn;
+  while (game.pos.turn === mover) { const lan = Object.keys(node.moves)[0]; expect(game.playLan([lan])).toBe(1); node = node.moves[lan]; }
+}
+/** A legal first move that ends the turn, is not in the tree and is not the trap. */
+function plainWrong(game: Game, p: TacticPuzzle): string {
+  const m = game.legal.find(m => { const lan = game.context.toLan(game.pos, m); return !p.tree!.moves[lan] && lan !== p.trap!.lan && game.context.makeMove(game.pos, m).turn !== game.pos.turn; });
+  return game.context.toLan(game.pos, m!);
+}
 
 describe('the run on the game page', () => {
-  it.each([22, 23])('set %i counts down to mate in one after the Bot reply', async activeSetNumber => {
-    const state = { ...firstState(), activeSetNumber, puzzleIndex: 1, results: ['clean'] };
+  it.each([[1, ['Now mate in 1.']], [7, ['Now mate in 2.', 'Now mate in 1.']]] as const)('set %i: the Crown counts down after each Bot reply, then solves', async (activeSetNumber, countdown) => {
+    const state = { ...firstState(), activeSetNumber, puzzleIndex: 2, results: ['clean', 'clean'] };
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(state));
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Resume Puzzle 2')!.click();
-    const board = h.boards[0], puzzle = setPuzzles(activeSetNumber)[1];
-    expect(h.play.mock.calls[0][0].prompt).toMatch(/^Mate in 2\./);
-    const [first, reply, last] = solutionTurns(puzzle);
-    board.playLan(first.lans);
+    buttonNamed('Resume Puzzle 3')!.click();
+    const board = h.boards[0], puzzle = setPuzzles(activeSetNumber)[2];
+    expect(puzzle.turns).toBe(countdown.length + 1);
+    expect(h.play.mock.calls[0][0].prompt).toBe(puzzle.prompt);
+    for (const [i, line] of countdown.entries()) {
+      treeTurn(board, puzzle);
+      const played = board.history.length;
+      expect(run.turnDone(board)).toBe(true);
+      await flush();
+      // The Bot's reply is on the same board, and the narrator counts down.
+      expect(board.history.length).toBeGreaterThan(played);
+      expect(board.pos.turn).toBe(board.history[0].pos.turn);
+      expect(h.play.mock.calls[i + 1][0]).toMatchObject({ game: board, prompt: line });
+      expect(h.calls.announce.at(-1)).toBe('The Bot replies. Your turn.');
+    }
+    treeTurn(board, puzzle);
     expect(run.turnDone(board)).toBe(true);
-    await flush();
-    expect(h.play.mock.calls[1][0]).toMatchObject({
-      game: board,
-      prompt: h.play.mock.calls[0][0].prompt.replace(/^Mate in 2\./, 'Now mate in 1.'),
-    });
-    expect(board.history.map(turn => turn.lan)).toEqual([...first.lans, ...reply.lans]);
-    expect(h.calls.announce).toEqual(['The Bot replies. Your turn.']);
-    board.playLan(last.lans);
-    expect(run.turnDone(board)).toBe(true);
+    expect(board.status).toBe('checkmate');
     expect(h.calls.solved).toHaveLength(1);
   });
 
@@ -132,7 +149,7 @@ describe('the run on the game page', () => {
     await flush();
     const board = h.boards[0];
     expect(fx.sound).not.toHaveBeenCalled();
-    board.playLan(['g2-g3']);
+    board.playLan([plainWrong(board, setPuzzles(1)[0])]);
     expect(run.turnDone(board)).toBe(true);
     expect(fx.sound.mock.calls).toEqual([['no']]);
     expect(fx.pulse.mock.calls).toEqual([['refuse']]);
@@ -179,8 +196,13 @@ describe('the run on the game page', () => {
     await flush();
     // A board message (a wrong-move line) can still be on the board when the last solve comes.
     const toast = new StubNode('div'); toast.className = 'kd-toast play-toast'; doc.body.append(toast);
-    solve(h.boards[0], 2);
-    expect(run.turnDone(h.boards[0])).toBe(true);
+    const board = h.boards[0];
+    treeTurn(board, setPuzzles(1)[2]);
+    expect(run.turnDone(board)).toBe(true);
+    await flush();
+    h.calls.announce.length = 0;
+    treeTurn(board, setPuzzles(1)[2]);
+    expect(run.turnDone(board)).toBe(true);
     const cheer = `Seal III · Crown: solved clean. ${setPuzzles(1)[2].explanation}`;
     expect(h.calls.notice).toEqual([]);
     expect(h.calls.announce).toEqual([cheer]);
@@ -197,6 +219,99 @@ describe('the run on the game page', () => {
     mountDailyPuzzles(host(), () => day);
     expect(doc.body.querySelector('.kd-daily-chronicle')!.querySelector('.kd-daily-cheer')).toBeNull();
     expect(s.results).toEqual(['clean', 'clean', 'clean']);
+  });
+
+  it('the planted trap shows its own reason, not the general line', async () => {
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    buttonNamed('Begin Puzzles')!.click();
+    await flush();
+    const puzzle = setPuzzles(1)[0], board = h.boards[0];
+    expect(board.playLan([puzzle.trap!.lan])).toBe(1);
+    expect(run.turnDone(board)).toBe(true);
+    await flush();
+    expect(h.calls.notice).toEqual([ownerWords(puzzle.trap!.why)]);
+    expect(h.calls.notice[0]).not.toBe(WRONG_MOVE);
+    expect(fx.sound.mock.calls).toEqual([['no']]);
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true });
+  });
+
+  it('a Black puzzle opens with Black to move and solves', async () => {
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    buttonNamed('Begin Puzzles')!.click();
+    await flush();
+    const board = h.boards[0];
+    expect(board.pos.turn).toBe(1);
+    solve(board, 0);
+    expect(run.turnDone(board)).toBe(true);
+    expect(board.status).toBe('checkmate');
+    expect(h.calls.solved).toHaveLength(1);
+  });
+
+  it('the only save: the draw solves the puzzle', async () => {
+    store.set('kingdown.dailyPuzzles.v1', JSON.stringify(recordSolve(firstState(), day)));
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    buttonNamed('Resume Puzzle 2')!.click();
+    const board = h.boards[0];
+    expect(setPuzzles(1)[1].goal).toBe('only-save');
+    solve(board, 1);
+    expect(run.turnDone(board)).toBe(true);
+    expect(board.status).toBe('draw50');
+    expect(h.calls.solved).toHaveLength(1);
+  });
+
+  it('a ?set= link previews that set in memory: the stored run stays as it is', async () => {
+    const saved = JSON.stringify(recordMiss(firstState()));
+    store.set('kingdown.dailyPuzzles.v1', saved);
+    location.href = 'https://kingdown.dev/?daily=1&set=7';
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Daily #7');
+    buttonNamed('Begin Puzzles')!.click();
+    const board = h.boards[0];
+    expect(board.history).toEqual([]);
+    expect(h.play.mock.calls[0][0].prompt).toBe(setPuzzles(7)[0].prompt);
+    board.playLan([plainWrong(board, setPuzzles(7)[0])]);
+    expect(run.turnDone(board)).toBe(true);
+    await flush();
+    expect(store.get('kingdown.dailyPuzzles.v1')).toBe(saved);
+    expect([...store.keys()]).toEqual(['kingdown.dailyPuzzles.v1']);
+    // Leave drops the preview value with the Daily value.
+    run.leave();
+    expect(location.href).toBe('https://kingdown.dev/');
+  });
+
+  it('reads a set from 1 to 83 with no lead zero', () => {
+    expect([1, 7, 83].map(n => previewSet(`?daily=1&set=${n}`))).toEqual([1, 7, 83]);
+    for (const value of ['0', '84', '07', '-1', '2.5', 'x', '']) expect(previewSet(`?daily=1&set=${value}`), value).toBeNull();
+    expect(previewSet('?daily=1')).toBeNull();
+  });
+
+  it('a ?id= link opens that single puzzle at once (including the reserve) without touching storage', async () => {
+    const saved = JSON.stringify(recordMiss(firstState()));
+    store.set('kingdown.dailyPuzzles.v1', saved);
+    location.href = 'https://kingdown.dev/?daily=1&id=table-for-two';
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    await flush();
+    expect(doc.body.querySelector('.kd-daily-start')).toBeNull();
+    expect(h.boards).toHaveLength(1);
+    expect(store.get('kingdown.dailyPuzzles.v1')).toBe(saved);
+    run.leave();
+    expect(location.href).toBe('https://kingdown.dev/');
+  });
+
+  it('a ?set=N&puzzle=K link opens seal K at once and ?set=N lets the folio pick any seal', async () => {
+    location.href = 'https://kingdown.dev/?daily=1&set=24&puzzle=3';
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    await flush();
+    expect(h.play.mock.calls[0][0].prompt).toBe(setPuzzles(24)[2].prompt);
+    run.leave();
+    expect(location.href).toBe('https://kingdown.dev/');
+
+    location.href = 'https://kingdown.dev/?daily=1&set=12';
+    const h2 = host(), run2 = mountDailyPuzzles(h2, () => day);
+    doc.body.querySelectorAll('.kd-daily-trail-pick')[1].click();
+    await flush();
+    expect(h2.play.mock.calls[0][0].prompt).toBe(setPuzzles(12)[1].prompt);
+    run2.leave();
   });
 
   it('Escape closes a sheet also when the focus is on the page body, and the listener goes with the sheet', () => {

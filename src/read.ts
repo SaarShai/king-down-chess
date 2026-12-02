@@ -249,9 +249,9 @@ export function whyNot(context: ReadRules, pos: Position, from: number, to: numb
   if (pieceStates(context, pos, from).includes('Frozen')) return 'Frozen: it cannot move this turn.';
   if (pieceStates(context, pos, to).includes('Ice Wall')) return 'Ice Wall: nothing can take it now.';
   if (target && colorOf(target) !== colorOf(mover)) {
-    if (tag === 'strike' && !context.rules.strikeCaptures) return 'Strike cannot take this turn.';
+    if (tag === 'strike' && !context.rules.strikeCaptures) return 'Strike cannot capture this turn.';
     const quietHaste = !context.rules.hasteCaptures || context.rules.hasteSecond === 'quiet';
-    if ((tag === 'haste' && !context.rules.hasteCaptures) || (pos.haste !== undefined && pos.rage === undefined && quietHaste)) return 'Haste cannot take this turn.';
+    if ((tag === 'haste' && !context.rules.hasteCaptures) || (pos.haste !== undefined && pos.rage === undefined && quietHaste)) return 'Haste cannot capture this turn.';
   }
   if (target && colorOf(target) !== colorOf(mover) && typeOf(target) !== K) {
     const side = colorOf(target), power = context.rules.kings[side]?.power, king = findKing(pos.board, side);

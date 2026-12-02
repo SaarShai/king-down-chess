@@ -10,9 +10,31 @@ export type PuzzleCategory = 'archer' | 'beast' | 'ogre' | 'paladin' | 'guard' |
  * - `card-mate`: as `mate-in-1`, and a card or a king power is the key move.
  * - `chain-win`: a Beast captures two or more pieces in one move and wins material.
  * - `material-win`: the solution wins 3 or more points of material against every defence.
- * - `mate-in-2`: two turns of the solver; the Bot's reply is in the solution (the teaching pack only).
+ * - `mate-in-2`: two turns of the solver; the Bot's reply is in the solution.
+ * - `mate-in-3`: three turns of the solver; the Bot plays its longest defence of the tree (Season 1 only).
+ * - `only-save`: the solver's turn is the only one that holds the draw: a stalemate, a draw of material or the
+ *   50-move draw (Season 1 only).
  */
-export type PuzzleGoal = 'mate-in-1' | 'chain-win' | 'material-win' | 'card-mate' | 'mate-in-2';
+export type PuzzleGoal = 'mate-in-1' | 'chain-win' | 'material-win' | 'card-mate' | 'mate-in-2' | 'mate-in-3' | 'only-save';
+
+/**
+ * One node of a puzzle's proof tree: one child for each action (engine notation), and the position key
+ * (`positionKey` of src/rules/position-key.ts: the full state with the marks, the spent cards and the reserves) where
+ * the judge reads it: each node where the Bot is to move, and each end. A turn of two actions (a free mark, then a
+ * move) is two edges. On the solver's nodes the tree holds only the actions that win; on the Bot's nodes it holds
+ * every legal defence. A node with no child is the end: a checkmate, a draw or the won material.
+ */
+export interface PuzzleTreeNode {
+  readonly key?: number;
+  readonly moves: Readonly<Record<string, PuzzleTreeNode>>;
+}
+
+/** The natural wrong first action (engine notation), the Bot's answer to it, and why it fails. */
+export interface PuzzleTrap {
+  readonly lan: string;
+  readonly reply?: string;
+  readonly why: string;
+}
 
 export interface TacticPuzzle {
   /** Stable and unique: a share link and a daily index use it. */
@@ -29,14 +51,20 @@ export interface TacticPuzzle {
   rules: Partial<Rules>;
   /** The base rules: the defaults (no value), or the balanced powers of a new game (`puzzleRules` in index.ts). */
   base?: 'balanced';
-  /** The solver's turns: 1 (no value) or 2. */
-  turns?: 1 | 2;
+  /** The solver's turns: 1 (no value), 2 or 3. */
+  turns?: 1 | 2 | 3;
   /**
    * The solution in long algebraic notation (src/rules/setup.ts `toLan`): each action of the solver and,
    * between two turns, the Bot's reply. A turn can hold two actions (a Haste move, a free mark).
    */
   solutionLans: readonly string[];
   goal: PuzzleGoal;
-  /** Why the solution works: 14 words at most. */
+  /** Why the solution works: 14 words at most (Season 1: 20 words at most). */
   explanation: string;
+  /** The planted wrong first action: the board tells its `why` after it. */
+  trap?: PuzzleTrap;
+  /** The key of the end position (the last position of `solutionLans`). */
+  endKey?: number;
+  /** The proof tree from the start position. With a tree, the judge reads the tree, not `solutionLans`. */
+  tree?: PuzzleTreeNode;
 }

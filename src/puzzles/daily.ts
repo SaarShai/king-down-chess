@@ -7,7 +7,7 @@
  * The state is one value in `kingdown.dailyPuzzles.v1`. The run never writes the saved game.
  */
 import { DAILY_SETS } from './daily-sets';
-import { puzzleById } from './index';
+import { seasonPuzzle } from './season-1';
 import type { TacticPuzzle } from './types';
 
 export const DAILY_PUZZLES_KEY = 'kingdown.dailyPuzzles.v1';
@@ -101,7 +101,7 @@ export function recordSolve(s: DailyPuzzleState, now: Date): DailyPuzzleState {
 export function setPuzzles(n: number): [TacticPuzzle, TacticPuzzle, TacticPuzzle] {
   const ids = DAILY_SETS[(Math.max(1, n) - 1) % DAILY_SETS.length];
   return ids.map(id => {
-    const p = puzzleById(id);
+    const p = seasonPuzzle(id);
     if (!p) throw new Error(`no puzzle ${id}`);
     return p;
   }) as [TacticPuzzle, TacticPuzzle, TacticPuzzle];
