@@ -10,7 +10,8 @@ import { boardFoot } from './board-foot';
  * replaces the game (New game, a lesson, Return to game, a saved game, Undo, Resign, the start-up restore).
  * main.ts connects it; other modules ask it for the current game at call time and keep no copy.
  */
-import { skillPlan, type SkillName } from '../ai/skill';
+import type { SkillName } from '../ai/skill';
+import { gameBotOptions, legalBotMove } from '../ai/bot-policy';
 import { Game, resigningSide, type Engine, type Side } from '../game';
 import { GameRules } from '../game-rules';
 import type { BoardView } from '../render/PaintedView';
@@ -421,19 +422,16 @@ export function connectPlay(view: BoardView, c: {
     if (saveBlocked || home?.visible || busy || finished() || currentTurn().staged > 0 || sides[game.pos.turn] !== 'ai') return;
     busy = thinking = true;
     refresh();
-    const g = gen;
-    const plan = skillPlan(skill, game.history.length, thinkMs);
-    const res = await engine.think(game, { timeMs: plan.timeMs, temperature: plan.temperature, history: game.history.map(h => game.context.positionKey(h.pos)) });
-    if (g !== gen) return;
+    const g = gen, current = game, before = game.pos;
+    const res = await engine.think(current, gameBotOptions(current, skill, thinkMs));
+    if (g !== gen || game !== current || game.pos !== before) return;
     thinking = false;
-    const choices = game.legal;
-    const blunder = plan.blunder > 0 && choices.length > 0 && Math.random() < plan.blunder
-      ? choices[Math.floor(Math.random() * choices.length)]
-      : null;
-    const move = blunder ?? res.move;
+    const move = legalBotMove(current, res.move);
     if (move && !await moveMoments.tell(move)) return;
+    if (g !== gen || game !== current || game.pos !== before) return;
     busy = false;
     if (move) await commit(move);
+    else refresh();
   }
 
   /** A modal beside the board, so a phone player sees it. Resolves with the choice, or null on Cancel/Escape or reset(). */

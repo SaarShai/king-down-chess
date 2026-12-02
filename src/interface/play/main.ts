@@ -15,7 +15,8 @@ import type { Board, Move, Pace, Position } from '../board-api';
 import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
-import { skillPlan, type SkillName } from '../../ai/skill';
+import type { SkillName } from '../../ai/skill';
+import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
@@ -170,6 +171,7 @@ let beforeTry: Choices | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 // The Solo Gauntlet (a ?daily= or ?gauntlet= link): its code loads only for such a link. A battle in play writes its run, never the saved game.
+let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
@@ -712,6 +714,7 @@ function leaveGauntlet() {
     if (gauntletKeep) ({ setup, level } = gauntletKeep);
     gauntletKeep = null;
   }
+  gauntletPolicy = undefined;
   gauntletRun?.leave();
   gauntletRun = null;
 }
@@ -719,7 +722,8 @@ function leaveGauntlet() {
  * A Gauntlet battle on the game screen: the computer plays the boss's skill, and the board starts new (no rematch keep).
  * `seat`: the player's side (White in a Gauntlet battle; the side to move in a puzzle).
  */
-function playGauntlet({ game: battle, skill, boss, staged }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[] }, replaceRoute = false, seat: Color = 0) {
+function playGauntlet({ game: battle, skill, boss, staged, policy }: { game: Game; skill: SkillName; boss: { title: string; tier: string; portrait: string }; staged: readonly string[]; policy?: BossPolicy }, replaceRoute = false, seat: Color = 0) {
+  gauntletPolicy = policy;
   gauntletKeep ??= { setup, level };
   gauntletActive = true; gauntletSkill = skill; gauntletBoss = boss; gauntletOpen++;
   const turn = new DraftTurn(battle);
@@ -899,6 +903,7 @@ function endEntry() { starting = 0; endVersus?.(); endVersus = null; }
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, replaceRoute = false) {
   if (starting) return;
   const battle = gauntletActive ? gauntletOpen : -1;
+  if (battle < 0) gauntletPolicy = undefined;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
   // Keep the accepted game identity through the code load. Settings alone do not need a new choice.
   const acceptedSave = readSave(), identity = acceptedSave.unreadable ? acceptedSave.raw : gameJSON(acceptedSave.save);
@@ -1537,16 +1542,16 @@ async function reply() {
   let played: Promise<unknown> = Promise.resolve();
   try {
     while (game.pos.turn === cpu() && game.status === 'playing' && own === generation) {
-      const { blunder, ...plan } = skillPlan(gauntletSkill ?? SKILLS[gameLevel], game.pos.ply);
-      const result = await engine.think(game, { ...plan, history: game.history.map(h => game.context.positionKey(h.pos)) });
-      if (own !== generation) return;
-      const m = Math.random() < blunder ? game.legal[Math.floor(Math.random() * game.legal.length)] : result.move;
+      const current = game, before = game.pos;
+      const result = await engine.think(current, gameBotOptions(current, gauntletSkill ?? SKILLS[gameLevel], undefined, gauntletPolicy));
+      if (own !== generation || game !== current || game.pos !== before) return;
+      const m = legalBotMove(current, result.move);
       if (!m) throw new Error(text.computerFailed);
       // A second move of the reply waits until the board has shown the first.
       await played; if (own !== generation) return;
       if (game.history.length > start && !calm() && pieceView !== 'symbols') await new Promise<void>(resolve => { later(260, resolve); });
-      if (own !== generation) return;
-      const before = game.pos; game.play(m); last = turnText(start, true); lastActions = turnActions(start);
+      if (own !== generation || game !== current || game.pos !== before) return;
+      game.play(m); last = turnText(start, true); lastActions = turnActions(start);
       // The whole reply is saved before its playback ends: a reload then shows it as done.
       if (game.pos.turn !== cpu() || game.status !== 'playing') save(false);
       // A pass changes no square: show its end of marks at once.

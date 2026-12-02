@@ -1,20 +1,3 @@
-/**
- * Bot feel: how a weaker level picks its move from scored root candidates.
- *
- * Today each caller picks uniformly inside a flat score band, then on a `blunder` roll plays any
- * legal move (src/ai/skill.ts). A uniform band and a uniform legal pick burn cards, play a Haste
- * `pass`, and walk into mate. This module replaces both with one pure, seeded choice:
- *
- * - a Boltzmann (softmax) draw over the candidates with an exact score, weight `exp(-loss / T)`;
- * - a rare human slip: one candidate inside a bounded loss band, never a card and never a mate;
- * - guards that no roll can pass: a found mate is always played, a candidate that allows mate is
- *   never chosen, a card or a spendable power is chosen only within `cardMargin` of the best, and
- *   a `pass` only when it is the best.
- *
- * A fail-low root score (`multiPv` off) is only an upper bound: the true score can be much lower,
- * so such a candidate is never drawn. The function reads no clock and no `Math.random`; the same
- * candidates, profile and random source give the same choice.
- */
 import type { SkillName } from './skill';
 
 /**
@@ -38,6 +21,7 @@ export interface ScoredCandidate<M = unknown> {
    * card with 200 target squares does not get 200 draws.
    */
   group?: string;
+  style?: number;
 }
 
 export interface FeelProfile {
@@ -67,8 +51,7 @@ export interface FeelProfile {
 
 /**
  * The four levels. Each step down widens the softmax, raises the slip chance and the slip band, and
- * lowers the depth. Club and Strong differ in depth (live cap 3 against the time only) and in
- * inaccuracy, so they stay apart when both have 800 ms.
+ * lowers the depth for Friendly and Focused. Fierce and Strong use the live clock.
  */
 export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> = Object.freeze({
   beginner: Object.freeze({
@@ -82,7 +65,7 @@ export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> =
     slip: 0.08, slipMin: 40, slipMax: 150, cardMargin: 10,
   }),
   club: Object.freeze({
-    label: 'Fierce', labDepth: 2, depthCap: 3, timeCapMs: 800,
+    label: 'Fierce', labDepth: 2, timeCapMs: 800,
     temperature: 10, openingTemperature: 15, openingPlies: 6, maxLoss: 40,
     slip: 0.03, slipMin: 25, slipMax: 75, cardMargin: 10,
   }),
@@ -93,7 +76,7 @@ export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> =
   }),
 });
 
-export type FeelReason = 'best' | 'forcedMate' | 'softmax' | 'slip';
+export type FeelReason = 'best' | 'forcedMate' | 'softmax' | 'slip' | 'styleTie';
 
 export interface FeelChoice<M = unknown> {
   /** Index into the candidates given. */
@@ -110,7 +93,7 @@ export const isMateScore = (cp: number): boolean => Math.abs(cp) >= MATE_BOUND;
  * Choose one candidate. `ply` is the game ply (the opening temperature applies below
  * `profile.openingPlies`). Each call reads `rng` exactly twice, so a seeded stream stays in step.
  */
-export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile: FeelProfile, rng: () => number, ply = Infinity): FeelChoice<M> {
+export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile: FeelProfile, rng: () => number, ply = Infinity, styleBand = Infinity): FeelChoice<M> {
   if (!candidates.length) throw new Error('feelSelect needs at least one candidate');
   const slipRoll = rng(), drawRoll = rng();
 
@@ -149,9 +132,20 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
   }
 
   const t = ply < profile.openingPlies ? profile.openingTemperature : profile.temperature;
-  if (t <= 0) return pick(bestIdx, 'best');
+  const ordinary = (i: number) => !candidates[i].spends && !candidates[i].pass;
+  if (t <= 0) {
+    let styled = bestIdx;
+    if (ordinary(bestIdx)) for (const i of allowed) {
+      if (ordinary(i) && candidates[i].score === best && (candidates[i].style ?? 0) > (candidates[styled].style ?? 0)) styled = i;
+    }
+    return pick(styled, styled === bestIdx ? 'best' : 'styleTie');
+  }
   const pool = allowed.filter(i => best - candidates[i].score <= profile.maxLoss);
-  const weight = pool.map(i => Math.exp(-(best - candidates[i].score) / t));
+  const weight = pool.map(i => {
+    const loss = best - candidates[i].score;
+    const points = ordinary(i) && loss <= styleBand ? candidates[i].style ?? 0 : 0;
+    return Math.exp(-loss / t) * 2 ** (points / 2);
+  });
   // One group shares one weight: its largest, spread over its members in proportion.
   const groupSum = new Map<string, number>(), groupMax = new Map<string, number>();
   pool.forEach((i, k) => {

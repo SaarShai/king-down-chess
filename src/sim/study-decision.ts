@@ -1,12 +1,14 @@
-import { digest } from './identity';
-import type { Game } from '../game';
+import { BOSS_STYLES, botSearchOptions, botSeed, legalBotMove, type BotSalt } from '../ai/bot-policy';
+import type { BossArchetypeId } from '../gauntlet/types';
+import { digest, sourceId } from './identity';
+import { Game } from '../game';
 import { captureEvalState, effectiveEvaluator as evaluatorFor, evalBoard, evalParams, PRODUCT_EVALUATORS, setDesignValue, setEvalParams, setEvaluator, shippedEvalParams, VALUES } from '../ai/eval';
 import { NET_POWERS } from '../ai/nnue/net';
 import { HOLD_DEFAULT, MATE, resetSearchState, search, withPowerHold, type SearchOptions } from '../ai/search';
-import { skillPlan, type SkillName } from '../ai/skill';
-import { MATE_BOUND } from '../ai/feel';
+import type { SkillName } from '../ai/skill';
+import { FEEL_PROFILES, MATE_BOUND } from '../ai/feel';
 import { G, P, TAG_POWER, cardAt, heldCount, powerOf, powerUses, returnable, tracksLast, type Color, type Move, type Position } from '../rules/engine';
-import { RULES, type CardName, type Rules } from '../rules/rules';
+import { RULES, USES_RULE, type CardName, type Rules } from '../rules/rules';
 import { toFen } from '../rules/setup';
 
 export function spentResource(pos: Position, next: Position, move: Move, rules: Pick<Rules, 'hands' | 'piles'>) {
@@ -24,13 +26,13 @@ export function spentResource(pos: Position, next: Position, move: Move, rules: 
   return { kind: 'card' as const, item, bit, effect };
 }
 
-function withStudyRules<T>(game: Game, run: () => T): T {
+function withStudyRules<T>(game: Game, run: () => T, surface: StudySurface = 'browser'): T {
   const prior = { ...RULES }, evaluation = captureEvalState();
   try {
     Object.assign(RULES, game.rules);
     setEvalParams();
     setDesignValue(game.rules.design);
-    setEvaluator(PRODUCT_EVALUATORS.browser);
+    setEvaluator(PRODUCT_EVALUATORS[surface]);
     return withPowerHold(HOLD_DEFAULT, run);
   } finally {
     Object.assign(RULES, prior);
@@ -39,33 +41,46 @@ function withStudyRules<T>(game: Game, run: () => T): T {
 }
 
 let owner: object | undefined;
-export const CHOOSER = 'shipped';
+export const CHOOSER = 'feel/v1';
+export type StudySurface = keyof typeof PRODUCT_EVALUATORS;
+export interface StudyBudget { nodes?: number; thinkMs?: number }
 function historyOf(game: Game) {
   return game.history.map(h => game.context.positionKey(h.pos));
 }
 
-/** The web Bot's search, then its legal-move roll. Replace its time cap with registered nodes. */
-export function chooseBot(game: Game, skill: SkillName, nodes: number, rng: () => number) {
-  const { blunder, timeMs, ...plan } = skillPlan(skill, game.pos.ply);
-  const budget = Math.max(1, Math.floor(nodes * timeMs / 2500));
+/** Use the product policy and the specified surface's evaluator and table lifetime. */
+export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
+  salt: BotSalt, surface: StudySurface = 'browser', archetype?: BossArchetypeId) {
   const history = historyOf(game);
+  const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), salt, archetype);
+  const plan = botSearchOptions(skill, seed, { timeMs: limits.thinkMs, ply: game.pos.ply }, archetype);
+  const budget = limits.nodes === undefined ? undefined : Math.max(1, Math.floor(limits.nodes * plan.timeMs / 2500));
   const { found, effectiveEvaluator } = withStudyRules(game, () => {
-    if (owner !== game.identity) {
+    if (surface === 'match' || owner !== game.identity) {
       resetSearchState();
-      owner = game.identity;
+      owner = surface === 'match' ? undefined : game.identity;
     }
-    const options: SearchOptions = { ...plan, history, nodeBudget: budget, rng };
+    const options: SearchOptions = {
+      ...plan, history, timeMs: budget === undefined ? plan.timeMs : undefined,
+      nodeBudget: budget, workClock: surface === 'browser',
+    };
     return { found: search(game.pos, options), effectiveEvaluator: evaluatorFor(game.pos) };
-  });
-  if (found.nodes > budget) throw new Error('The search exceeded its node budget');
-  const random = rng() < blunder;
-  const lan = found.move && game.context.toLan(game.pos, found.move);
-  const move = random ? game.legal[Math.floor(rng() * game.legal.length)]
-    : game.legal.find(m => game.context.toLan(game.pos, m) === lan);
+  }, surface);
+  if (budget !== undefined && found.nodes > budget) throw new Error('The search exceeded its node budget');
+  const move = legalBotMove(game, found.move);
   if (!move) throw new Error('The Bot did not return a legal move');
-  return { move, random, score: found.depth > 0 && !random ? found.score : null,
-    depth: found.depth, nodes: found.nodes, budget, incomplete: found.incomplete ?? false,
-    effectiveEvaluator };
+  const lan = (m: Move | null | undefined) => m ? game.context.toLan(game.pos, m) : null;
+  const receipt = found.shortlist!;
+  return {
+    move, random: false, score: found.depth > 0 ? found.score : null, seed, salt, archetype, ply: game.pos.ply,
+    depth: found.depth, nodes: found.nodes, budget, timeMs: budget === undefined ? plan.timeMs : undefined,
+    maxDepth: plan.maxDepth, incomplete: found.incomplete ?? false,
+    requestedEvaluator: PRODUCT_EVALUATORS[surface], effectiveEvaluator,
+    principal: lan(receipt.principalMove), proposed: lan(receipt.proposedMove), principalScore: receipt.principalScore,
+    coreNodes: receipt.coreNodes, rescoreNodes: receipt.rescoreNodes, safetyNodes: receipt.safetyNodes,
+    attempted: receipt.attempted, safety: receipt.safety, reason: receipt.reason,
+    rows: receipt.rows.map(({ move: m, ...row }) => ({ lan: lan(m), ...row })),
+  };
 }
 
 const HOLD: Readonly<Partial<Record<CardName, number>>> = HOLD_DEFAULT;
@@ -105,7 +120,14 @@ const weightsDigest = digest(shippedEvalParams().net ?? null);
 
 export const GRADER = { formulaVersion: 'turn-minimax-v1', horizonTurns: 2, maxActions: 6, resourceModel: 'side-owned-search-holds' } as const;
 type Unknown = 'budget' | 'action-limit' | 'evaluator-change';
-export const rareEvents = ['burns', 'passWastes', 'mateHangs'] as const;
+export const rareEvents = ['burns', 'avoidableBurns', 'passWastes', 'mateHangs', 'missedMates'] as const;
+export function studyRegistration() {
+  return {
+    base: 'ed8276347395156e5ab150956417bc513230a5e3', source: sourceId(), chooser: CHOOSER, grader: GRADER,
+    profiles: FEEL_PROFILES, styles: BOSS_STYLES, evaluators: PRODUCT_EVALUATORS, weightsDigest,
+    holds: HOLD, shares: [0.5, 0.5], candidateCap: 6, extraNodes: 8192, extraMs: 40,
+  };
+}
 
 export function gradeDecision(game: Game, played: Move, budget: number, cardMargin = 10) {
   return withStudyRules(game, () => {
@@ -148,9 +170,31 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
         return score;
       }
       const next = context.makeMove(pos, move);
+      let witnessNodes = 0;
+      function witness(p: Position, turns: number, actions: number, ancestors: readonly number[]): 'win' | 'loss' | 'safe' | 'unknown' {
+        if (witnessNodes++ >= budget) return 'unknown';
+        const key = context.positionKey(p);
+        let legal: Move[] = [];
+        const end = context.status(p, () => (legal = context.legalMoves(p)));
+        if (end === 'checkmate') return p.turn === mover ? 'loss' : 'win';
+        if (end !== 'playing' || (game.rules.threefold && (seen.get(key) ?? 0) + ancestors.filter(k => k === key).length >= 2)) return 'safe';
+        if (!turns) return 'safe';
+        if (!actions) return 'unknown';
+        const acting = p.turn === mover, target = acting ? 'win' : 'loss', opposite = acting ? 'loss' : 'win';
+        let unknown = false, allLose = true;
+        for (const reply of legal) {
+          const child = context.makeMove(p, reply);
+          const answer = witness(child, turns - Number(child.turn !== p.turn), actions - 1, [...ancestors, key]);
+          if (answer === target) return target;
+          unknown ||= answer === 'unknown';
+          allLose &&= answer === opposite;
+        }
+        return allLose ? opposite : unknown ? 'unknown' : 'safe';
+      }
+      const immediate = witness(next, 2 - Number(next.turn !== mover), GRADER.maxActions - 1, []);
       const score = walk(next, GRADER.horizonTurns - Number(next.turn !== mover), GRADER.maxActions - 1, []);
       return {
-        lan: context.toLan(pos, move), spend: spentResource(pos, next, move, game.rules), pass: !!move.pass, nodes, reason,
+        lan: context.toLan(pos, move), spend: spentResource(pos, next, move, game.rules), pass: !!move.pass, nodes, reason, immediate, witnessNodes: Math.min(witnessNodes, budget),
         cp: score !== null && Math.abs(score) < MATE_BOUND ? score : null,
         mate: score === MATE ? 'win' as const : score === -MATE ? 'loss' as const : null,
         score,
@@ -159,24 +203,59 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
     const picked = receipts.find(r => r.lan === playedLan);
     if (!picked || new Set(receipts.map(r => r.lan)).size !== receipts.length) throw new Error('Ambiguous or illegal decision');
     const complete = receipts.every(r => r.score !== null);
+    const witnessComplete = receipts.every(r => r.immediate !== 'unknown');
     const best = complete ? Math.max(...receipts.map(r => r.score!)) : null;
+    const nonspend = Math.max(-Infinity, ...receipts.filter(r => !r.spend).map(r => r.score ?? -Infinity));
+    const escape = receipts.some(r => r.immediate === 'safe' || r.immediate === 'win');
+    const winningMate = receipts.some(r => r.immediate === 'win');
     const lossCp = best !== null && Math.abs(best) < MATE_BOUND && picked.cp !== null ? best - picked.cp : null;
     const event = (r: typeof picked, key: typeof rareEvents[number]) => {
+      if (key === 'mateHangs') return escape && r.immediate === 'loss';
+      if (key === 'missedMates') return winningMate && (r.immediate === 'safe' || r.immediate === 'loss');
       if (best === null || r.score === null) return false;
-      if (key === 'mateHangs') return (best === MATE && r.score !== MATE) || (r.score === -MATE && best !== -MATE);
+      if (key === 'avoidableBurns') return !!r.spend && nonspend - r.score > cardMargin;
       if (key === 'passWastes') return r.pass && r.score < best;
       return !!r.spend && best - r.score > cardMargin;
     };
     return {
       ...GRADER, stateDigest: digest([pos, game.rules]), historyDigest: digest({ history, lans: game.history.map(h => h.lan) }),
       fen: toFen(pos), requestedEvaluator: 'residual' as const, effectiveEvaluator, evaluatorDigest,
-      budget, complete, played: playedLan, lossCp,
+      budget, complete: complete && witnessComplete, best, played: playedLan, spend: picked.spend, lossCp,
+      forcedMateLoss: witnessComplete && receipts.every(r => r.immediate === 'loss'),
       alternatives: receipts.map(({ score: _score, ...row }) => row),
       rare: Object.fromEntries(rareEvents.map(key => [key, {
-        opportunities: complete ? Number(receipts.some(r => event(r, key))) : 0,
+        opportunities: Number(key === 'missedMates' ? winningMate : receipts.some(r => event(r, key))),
         events: Number(event(picked, key)),
       }])) as Record<typeof rareEvents[number], { opportunities: number; events: number }>,
     };
   });
 }
 export type DecisionGrade = ReturnType<typeof gradeDecision>;
+
+/** Replay the recorded LANs after the timed game. Give every root action the same grade budget. */
+export function gradeReplay(game: Game, budget: number, escalate: boolean): DecisionGrade[] {
+  if (!game.history.length) return [];
+  const replay = new Game('RNBQKBNR', game.rules);
+  replay.load(game.history[0].pos);
+  return game.history.map(({ lan }) => {
+    const legal = replay.legal.filter(m => replay.context.toLan(replay.pos, m) === lan);
+    if (legal.length !== 1) throw new Error('The recorded decision cannot replay');
+    let grade = gradeDecision(replay, legal[0], budget);
+    if (escalate) for (const higher of [16384, 65536]) {
+      if (!grade.complete && higher > grade.budget) grade = gradeDecision(replay, legal[0], higher);
+    }
+    replay.play(legal[0]);
+    return grade;
+  });
+}
+
+/** Decide which resource events the initial rules can expose for a side. */
+export function resourceOpportunities(rules: Rules, side: Color) {
+  const hand = [...rules.hands[side], ...rules.piles[side]], power = rules.kings[side]?.power;
+  const uses = power ? USES_RULE[power] : undefined;
+  const finite = uses !== undefined && (rules[uses] as number) > 0;
+  const tags = hand.length ? hand : finite && power ? [power] : [];
+  const pass = tags.some(tag => ['Haste', 'Rage', 'RageB', 'Rally', 'GrowthB', 'Mirror', 'MirrorB'].includes(tag) ||
+    (rules.markFree && ['Freeze', 'IceWall', 'Firewall', 'Rescue'].includes(tag)));
+  return { spend: hand.length > 0 || finite, pass };
+}

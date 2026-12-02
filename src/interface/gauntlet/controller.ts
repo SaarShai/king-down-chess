@@ -6,6 +6,7 @@
  * board: `host.play` opens a battle on it, `moved` reports each move, `ended` reports the end of a battle,
  * and `leave` reports that the person left the game screen. A battle never writes `kingdown.save`.
  */
+import { battleSalt, type BossPolicy } from '../../ai/bot-policy';
 import type { Game } from '../../game';
 import type { DraftTurn } from '../play/turn';
 import { LETTERS, colorOf } from '../../rules/engine';
@@ -30,7 +31,7 @@ export interface GauntletBoss { title: string; tier: string; portrait: string }
 /** The game page side (main.ts). */
 export interface GauntletHost {
   /** Open a battle on the game screen. `staged` are the saved staged steps (long algebraic). */
-  play(battle: { game: Game; skill: SkillName; boss: GauntletBoss; staged: readonly string[] }): Promise<void>;
+  play(battle: { game: Game; skill: SkillName; boss: GauntletBoss; staged: readonly string[]; policy: BossPolicy }): Promise<void>;
   /** Stop the battle in play: no more computer moves and no more input (the QA hook). */
   stop(): void;
   /** Go to Home. The game page then calls `leave` when a battle was open. */
@@ -178,7 +179,8 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     const spec = run.battles[run.battleIndex];
     battle++; latest = game;
     closeSheet(); on();
-    await host.play({ game, skill: spec.skill, staged, boss: { title: ownerWords(spec.title), tier: spec.tierLabel, portrait: bossPortrait(spec.index) } });
+    const policy = { archetype: spec.archetype, salt: battleSalt(run.mode, run.seed, run.battleIndex) };
+    await host.play({ game, skill: spec.skill, staged, policy, boss: { title: ownerWords(spec.title), tier: spec.tierLabel, portrait: bossPortrait(spec.index) } });
   }
 
   /** The battle ends: the run takes the result, then the draft, the next try or the Chronicle opens. */

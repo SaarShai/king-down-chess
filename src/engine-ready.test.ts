@@ -158,3 +158,32 @@ describe('search option workClock (decision 44)', () => {
     expect(result.nodes).toBe(128);
   });
 });
+
+it('uses the same frozen choice in the worker and after worker startup fails', async () => {
+  const { gameBotOptions } = await import('./ai/bot-policy');
+  await withWorkers(async () => {
+    vi.resetModules();
+    const game = new Game(CLASSIC_CHESS);
+    game.load(game.context.fromFen('7k/8/8/8/4p3/8/3P4/6K1 w - - 0 20'));
+    const options = { ...gameBotOptions(game, 'beginner'), timeMs: undefined, maxDepth: 2 };
+    const engine = new Engine({ waitReady: true, workClock: true });
+    const workerResult = engine.think(game, options);
+    const worker = ReadyWorker.made.at(-1)!;
+    const self = {
+      onmessage: (_message: MessageEvent) => {},
+      postMessage: (data: object) => worker.dispatchEvent(new MessageEvent('message', { data })),
+    };
+    vi.stubGlobal('self', self);
+    try {
+      await import('./ai/worker');
+      self.onmessage(new MessageEvent('message', { data: structuredClone(worker.posted[0]) }));
+      const fromWorker = await workerResult;
+      const inline = new Engine({ waitReady: true, workClock: true }).think(game, options);
+      ReadyWorker.made.at(-1)!.fail();
+      const fallback = await inline;
+      const receipt = (r: typeof fallback) => [game.context.toLan(game.pos, r.move!), r.score, r.shortlist?.reason];
+      expect(receipt(fallback)).toEqual(receipt(fromWorker));
+      expect(fallback.shortlist?.depth).toBe(2);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

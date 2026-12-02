@@ -135,7 +135,7 @@ it('keeps direct tiers and survival runs separate in the Gauntlet CLI', async ()
   expect(run.status, run.stderr).toBe(3);
   const report = JSON.parse(readFileSync(file, 'utf8'));
   expect(report.controls).toMatchObject({ directStarts: [1, 1, 1, 1, 1], survival: [1, 0, 0, 0, 0],
-    draft: 'product', chooser: 'shipped', grading: 'independent', nodes: 100 });
+    draft: 'product', chooser: 'feel/v1', grading: 'independent', nodes: 100 });
   expect(report.direct.map((d: { tier: number }) => d.tier).sort()).toEqual([1, 2, 3, 4, 5]);
   expect(report.direct.map((d: { decisions: unknown[] }) => d.decisions.length)).toEqual([1, 1, 1, 1, 1]);
   expect(report.survivalRuns).toMatchObject([{ id: 'practice-s-1-0', status: 'censored' }]);

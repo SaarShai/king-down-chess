@@ -41,7 +41,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true } 
     setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (timer: number) => clearTimeout(timer),
     update: noop, focusResult: noop, announce: noop, replyText: () => '', endResult: undefined, mateHold: undefined, drawMarks: noop,
     // The computer's mating reply: its playback waits for frames (a hidden page gives none).
-    generation: 1, engine: { think: async () => ({ move: { from: 0, to: 8 } }) }, skillPlan: () => ({ blunder: 0 }), SKILLS: [{}], gameLevel: 0, resigned: null,
+    generation: 1, engine: { think: async () => ({ move: { from: 0, to: 8 } }) }, gameBotOptions: () => ({}), gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0, resigned: null,
     calm: () => true, pieceView: 'figures', save: noop, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [],
     animate: () => new Promise<void>(() => {}), endReply: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop,
     // Motion settings: the system setting follows the same switch as the app setting here.

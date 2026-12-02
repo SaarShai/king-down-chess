@@ -12,7 +12,7 @@ export function studyHost(machine: string, games: number, workers: number) {
   const read = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8' }).trim();
   const localName = read('/usr/sbin/scutil', ['--get', 'LocalHostName']).toLowerCase();
   const model = read('/usr/sbin/sysctl', ['-n', 'hw.model']);
-  if (localName !== 'm1' || model !== 'MacBookPro18,2' || userInfo().username !== 'new') {
+  if (!['m1', 'macbook-pro-2'].includes(localName) || model !== 'MacBookPro18,2' || userInfo().username !== 'new') {
     throw new Error('Execution host does not match the registered M1');
   }
   if (workers > 4) throw new Error('The M1 allows at most 4 study workers');
