@@ -5,7 +5,8 @@
 //      2026-12-01).
 //   2. 375x667: the map fits with no scroll; Start; the strip with no overlap on the opponent strip; a hint in two
 //      steps (the piece, then the target); puzzle 1 solved by real clicks; the solved card covers no square of rank 1
-//      or rank 8; Enter opens puzzle 2; a wrong move (the message, the start position again, one miss); a reload
+//      or rank 8; Enter opens puzzle 2; the trap (its reason, the start position again, one miss) and another wrong
+//      move (the general line); a reload
 //      shows the map with the same progress; Leave goes Home and removes the link value.
 //   3. 390x844, and 375x667 at 150% text size: the strip fits and does not overlap the opponent strip.
 //   4. 1280x800: all 20 puzzles by real clicks (the King's powers, the cards, a new piece and the three two-turn
@@ -45,6 +46,8 @@ if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html
 
 const KEY = 'kingdown.learn.v1';
 const WRONG = 'Not the winning move — try again';
+// The campaign trap of puzzle 2 (src/puzzles/campaign.ts): the Beast stops one capture early.
+const TRAP_WHY = 'The Beast stops one capture too early. The bishop on g7 still blocks the diagonal.';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
 // The written line of each puzzle (src/puzzles/teaching-pack.ts) as the clicks of a player. `use`: a card or the
 // King's power to press first; `pick`: a button of the choice box; `end`: End turn; `bot`: the square where the
@@ -362,15 +365,22 @@ try {
     await page.keyboard.press('Enter');
     await puzzleOn(page, 1);
     note('375x667: Enter on Next puzzle opens puzzle 2');
-    // A wrong move: the Beast stops one capture early.
+    // The natural wrong try (the campaign trap): the Beast stops one capture early, and the board tells why.
     for (const s of ['d4', 'e5', 'f6', 'end']) await step(page, s);
-    await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
+    await page.locator('.play-toast', { hasText: TRAP_WHY }).waitFor({ timeout: 10_000 });
     await puzzleOn(page, 1);
     assert.match(await labelOf(page, 'd4'), /Beast/i, 'the Beast is on d4 again');
     assert.match(await labelOf(page, 'e5'), /Pawn/i, 'the pawn is on e5 again');
     assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 1 });
-    note(`375x667: a wrong move (the Beast stops on f6) shows "${WRONG}", the start position comes back, 1 miss recorded`);
+    note(`375x667: the trap (the Beast stops on f6) shows its reason "${TRAP_WHY}", the start position comes back, 1 miss recorded`);
     await shot(page, '04-wrong-move-375.png');
+    // Any other wrong move gives the general line.
+    await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
+    for (const s of ['g1', 'f1', 'end']) await step(page, s);
+    await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
+    await puzzleOn(page, 1);
+    assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 2 });
+    note(`375x667: a wrong move that is not the trap (King g1 to f1) shows "${WRONG}", 2 misses recorded`);
     await settle(page);
     await page.reload();
     await page.locator('.kd-learn-map').waitFor();
