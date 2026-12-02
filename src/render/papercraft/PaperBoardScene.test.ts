@@ -391,12 +391,12 @@ describe('PaperBoardScene.pulseTileDip', () => {
     base.dispose();
   });
 
-  it('hands its lean and height stretch to the pieces (28° and 1.12 by default, clamped) and fits the far rank for them', () => {
+  it('hands its lean and height stretch to the pieces (56° and 1 by default, clamped) and fits the far rank for them', () => {
     const rad = (d: number) => (d * Math.PI) / 180;
     const def = makeScene();
-    expect(def.cardLean).toBeCloseTo(rad(28), 12);
-    expect(def.yScale).toBe(1.12);
-    expect(def.pieceOptions()).toMatchObject({ cardLean: def.cardLean, yScale: 1.12 });
+    expect(def.cardLean).toBeCloseTo(rad(56), 12);
+    expect(def.yScale).toBe(1);
+    expect(def.pieceOptions()).toMatchObject({ cardLean: def.cardLean, yScale: 1 });
     const wild = makeScene({ cardLean: rad(80), yScale: 9 });
     expect(wild.cardLean).toBeCloseTo(rad(56), 12);
     expect(wild.yScale).toBe(1.35);

@@ -143,7 +143,7 @@ const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(CAMERA_PITCH_DEG), targe
  * Warm fill and sky keep the shadow airy and light on sunlit paper while keeping lit tiles just as bright. Soft edges:
  * a wider PCF radius on phones and a gentler PCSS penumbra on desktop.
  */
-const KEY = { dir: [-1.15, 0.78, 0.3] as [number, number, number], intensity: 3.0, fill: 1.3, sky: 0.54, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
+const KEY = { dir: [-1.2, 0.76, 0.65] as [number, number, number], intensity: 3.0, fill: 1.3, sky: 0.54, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const LENS = {
   focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
   falloff: 0.015, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,

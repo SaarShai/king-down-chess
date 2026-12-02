@@ -7,10 +7,10 @@ const DEG = Math.PI / 180;
 
 /** The camera pitch (PaperBoardScene VIEW.pitch): a card at this lean faces the camera square on. */
 export const CAMERA_PITCH_DEG = 56;
-/** The default lean back from vertical (degrees). */
-export const DEFAULT_LEAN_DEG = 28;
-/** The default height stretch about the foot (1: the painted proportions). */
-export const DEFAULT_Y_SCALE = 1.12;
+/** The default lean back from vertical (degrees): 56° faces the 56° camera square on (0° to screen). */
+export const DEFAULT_LEAN_DEG = 56;
+/** The default height stretch about the foot (1: exact painted proportions, no stretch). */
+export const DEFAULT_Y_SCALE = 1;
 export const LEAN_RANGE_DEG = [0, CAMERA_PITCH_DEG] as const;
 export const Y_SCALE_RANGE = [0.8, 1.35] as const;
 
