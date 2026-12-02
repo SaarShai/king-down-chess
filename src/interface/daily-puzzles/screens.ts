@@ -117,7 +117,7 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
   };
 }
 
-export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin(): void; onBack(): void }): GauntletView<PuzzleStartModel> {
+export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin(): void; onBack(): void; onPick?: (index: 0 | 1 | 2) => void }): GauntletView<PuzzleStartModel> {
   const scrim = el('div', 'kd-gauntlet-scrim kd-gauntlet-start-scrim kd-daily-scrim');
   const root = el('section', 'kd-gauntlet-start kd-gauntlet-folio kd-daily-start');
   const titleId = viewId('kd-daily-start-title');
@@ -135,6 +135,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
     head.append(title, el('span', 'kd-gauntlet-tag', view.tag));
     const trail = el('ol', 'kd-gauntlet-trail kd-daily-trail');
     trail.setAttribute('aria-label', 'The three puzzles');
+    const picks: HTMLButtonElement[] = [];
     view.stops.forEach((stop, i) => {
       const item = el('li', 'kd-gauntlet-trail-stop');
       item.dataset.status = stop.status;
@@ -142,7 +143,18 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
       seal.dataset.status = stop.status;
       seal.setAttribute('aria-hidden', 'true');
       seal.append(el('span', 'kd-gauntlet-seal-mark', SEAL_NUMERALS[i]));
-      item.append(seal, el('b', 'kd-gauntlet-trail-tier', stop.seal), el('span', 'kd-gauntlet-trail-title', stop.element));
+      if (actions.onPick) {
+        const pick = el('button', 'kd-daily-trail-pick');
+        pick.type = 'button';
+        pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.element}`);
+        pick.style.cssText = 'all:unset;display:contents;cursor:pointer';
+        pick.addEventListener('click', () => actions.onPick!(i as 0 | 1 | 2));
+        pick.append(seal, el('b', 'kd-gauntlet-trail-tier', stop.seal), el('span', 'kd-gauntlet-trail-title', stop.element));
+        item.append(pick);
+        picks.push(pick);
+      } else {
+        item.append(seal, el('b', 'kd-gauntlet-trail-tier', stop.seal), el('span', 'kd-gauntlet-trail-title', stop.element));
+      }
       trail.append(item);
     });
     const hearts = el('p', 'kd-daily-hearts-line');
@@ -150,8 +162,8 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
     const foot = el('footer', 'kd-gauntlet-actions');
     first = button(view.action, { kind: 'main', onPress: () => actions.onBegin() });
     first.classList.add('kd-gauntlet-primary');
-    controls = [first, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() })];
-    foot.append(...controls);
+    controls = [...picks, first, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() })];
+    foot.append(first, controls[controls.length - 1]);
     root.replaceChildren(head, el('p', 'kd-gauntlet-lead', view.lead), trail, hearts, foot);
   };
   // Escape goes back to Home, as Back to Home does; Tab stays on the two actions.

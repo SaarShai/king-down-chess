@@ -14,6 +14,7 @@ import {
   firstState, isComplete, loadDailyPuzzles, openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
 } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { SEASON_1_RESERVE, seasonPuzzle } from '../../puzzles/season-1';
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
@@ -50,8 +51,8 @@ export interface PuzzleRun {
 }
 
 export const WRONG_MOVE = 'Not the winning move — try again';
-/** The links that open the Daily Puzzles, and the preview value of a set. */
-const LINK_KEYS = ['daily', 'puzzles', 'set'];
+/** The links that open the Daily Puzzles, and the preview values of a set or one puzzle. */
+const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
 /**
  * The pause after the last solve: the board shows the winning move, the seal stamps gold, and the win cue plays.
  * Then the Chronicle opens with the cheer.
@@ -77,14 +78,47 @@ export function previewSet(search: string): number | null {
   return n <= DAILY_SETS.length ? n : null;
 }
 
+export interface PreviewTarget {
+  set: number;
+  index: 0 | 1 | 2;
+  /** True when the link names one puzzle (`id=` or `puzzle=`): opens its board at once. */
+  direct: boolean;
+  /** Set for `?id=<slug>`: plays that single puzzle (including the reserve) and stays on its solved board. */
+  single?: TacticPuzzle;
+}
+
+/** A preview target for testing: `?daily=1&id=<slug>`, `?daily=1&set=<n>&puzzle=<1..3>`, or `?daily=1&set=<n>`. */
+export function previewTarget(search: string): PreviewTarget | null {
+  const q = new URLSearchParams(search), id = q.get('id') ?? '';
+  if (id) {
+    const found = seasonPuzzle(id);
+    if (found) {
+      for (let s = 0; s < DAILY_SETS.length; s++) {
+        const at = DAILY_SETS[s].indexOf(id);
+        if (at >= 0) return { set: s + 1, index: at as 0 | 1 | 2, direct: true, single: found };
+      }
+      return { set: SEASON_1_RESERVE.day, index: (SEASON_1_RESERVE.seal - 1) as 0 | 1 | 2, direct: true, single: found };
+    }
+  }
+  const set = previewSet(search);
+  if (!set) return null;
+  const p = q.get('puzzle') ?? '';
+  if (/^[1-3]$/.test(p)) return { set, index: (Number(p) - 1) as 0 | 1 | 2, direct: true };
+  return { set, index: 0, direct: false };
+}
+
+const previewState = (set: number, index: 0 | 1 | 2): DailyPuzzleState => ({
+  ...firstState(), activeSetNumber: set, puzzleIndex: index, results: Array(index).fill('clean'),
+});
+
 /** The narrator line of a puzzle: its element and goal, in the owner's words. */
 export const puzzlePrompt = (p: TacticPuzzle): string => ownerWords(p.prompt);
 
 export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new Date()): PuzzleRun {
-  const search = new URL(location.href).search, preview = previewSet(search);
+  const search = new URL(location.href).search, preview = previewTarget(search);
   // A preview keeps its run in memory: the stored run and the streak stay as they are.
   const persist = (s: DailyPuzzleState) => { if (!preview) saveDailyPuzzles(s); };
-  let state: DailyPuzzleState = preview ? { ...firstState(), activeSetNumber: preview } : openState(loadDailyPuzzles(), now());
+  let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : openState(loadDailyPuzzles(), now());
   persist(state);
   let closed = false, playing: { puzzle: TacticPuzzle; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
@@ -116,6 +150,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     show(renderPuzzleStart({ state, puzzles: setPuzzles(state.activeSetNumber) }, {
       onBegin: () => { closeSheet(); on(); void open(); },
       onBack: exit,
+      onPick: preview ? index => { state = previewState(preview.set, index); closeSheet(); on(); void open(); } : undefined,
     }) as GauntletView<never>);
   }
 
@@ -125,7 +160,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
    */
   async function open(game?: Game, remainingTurns = 0) {
     if (closed || isComplete(state)) return;
-    const index = state.puzzleIndex, puzzle = setPuzzles(state.activeSetNumber)[index];
+    const index = state.puzzleIndex;
+    const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state.activeSetNumber)[index];
     const board = game ?? puzzleGame(puzzle);
     playing = { puzzle, game: board };
     on();
@@ -152,7 +188,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     }, cheer) as GauntletView<never>);
   }
 
-  if (isComplete(state)) chronicle(); else startFolio();
+  if (isComplete(state)) chronicle(); else if (preview?.direct) void open(); else startFolio();
 
   return {
     turnDone(game) {
@@ -185,11 +221,14 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       host.solved(head, puzzle.explanation);
       host.announce(cheer);
       clearTimeout(pause);
-      pause = setTimeout(() => {
-        if (closed) return;
-        // The last cheer goes on the Chronicle too.
-        if (last) chronicle(cheer); else void open();
-      }, last ? SOLVED_PAUSE_MS : CHEER_PAUSE_MS);
+      // A single-puzzle ?id= link stays on its solved board so the tester can read the solution line.
+      if (!preview?.single) {
+        pause = setTimeout(() => {
+          if (closed) return;
+          // The last cheer goes on the Chronicle too.
+          if (last) chronicle(cheer); else void open();
+        }, last ? SOLVED_PAUSE_MS : CHEER_PAUSE_MS);
+      }
       return true;
     },
     moved() {},

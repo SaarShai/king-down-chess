@@ -285,6 +285,35 @@ describe('the run on the game page', () => {
     expect(previewSet('?daily=1')).toBeNull();
   });
 
+  it('a ?id= link opens that single puzzle at once (including the reserve) without touching storage', async () => {
+    const saved = JSON.stringify(recordMiss(firstState()));
+    store.set('kingdown.dailyPuzzles.v1', saved);
+    location.href = 'https://kingdown.dev/?daily=1&id=table-for-two';
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    await flush();
+    expect(doc.body.querySelector('.kd-daily-start')).toBeNull();
+    expect(h.boards).toHaveLength(1);
+    expect(store.get('kingdown.dailyPuzzles.v1')).toBe(saved);
+    run.leave();
+    expect(location.href).toBe('https://kingdown.dev/');
+  });
+
+  it('a ?set=N&puzzle=K link opens seal K at once and ?set=N lets the folio pick any seal', async () => {
+    location.href = 'https://kingdown.dev/?daily=1&set=24&puzzle=3';
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    await flush();
+    expect(h.play.mock.calls[0][0].prompt).toBe(setPuzzles(24)[2].prompt);
+    run.leave();
+    expect(location.href).toBe('https://kingdown.dev/');
+
+    location.href = 'https://kingdown.dev/?daily=1&set=12';
+    const h2 = host(), run2 = mountDailyPuzzles(h2, () => day);
+    doc.body.querySelectorAll('.kd-daily-trail-pick')[1].click();
+    await flush();
+    expect(h2.play.mock.calls[0][0].prompt).toBe(setPuzzles(12)[1].prompt);
+    run2.leave();
+  });
+
   it('Escape closes a sheet also when the focus is on the page body, and the listener goes with the sheet', () => {
     const h = host();
     mountDailyPuzzles(h, () => day);

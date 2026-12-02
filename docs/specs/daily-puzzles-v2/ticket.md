@@ -79,7 +79,10 @@ See the [forms list](../../FORMS.md).
 
 ## Review
 
-Class C. The storage format of `kingdown.dailyPuzzles.v1` does not change, but a saved run now reads Season 1 sets. Leave also removes the `set` value with `history.replaceState`. An independent review is next.
+Class C. The storage format of `kingdown.dailyPuzzles.v1` does not change, but a saved run now reads Season 1 sets. Leave also removes the preview link keys (`set`, `puzzle`, `id`) with `history.replaceState`.
+
+- **Independent review (`7af34606084d0c8873495062463ccb8ed2a945c3`, read-only reviewer that did not build the branch):** **APPROVED (0 Blockers, 0 High)**. Verified all 250 trees, 1,070 solver nodes (0 transpositions refused), 288 branch games, 12 only-save unique draws, byte-identical `season-1.json`, lazy bundle isolation, 0 banned names, and Chromium `daily-puzzles` (51), `learn` (76), and `gauntlet` journeys. Open non-blocking notes: M1 (owner decisions 1–2 below), L1–L8 (low-severity follow-ups).
+- **Post-review owner testing addition:** Added `?daily=1&id=<slug>`, `?daily=1&set=<n>&puzzle=<1..3>`, and clickable Seal I/II/III picks on the `?set=` preview folio so the owner can jump directly to any of the 250 Season 1 puzzles (including the reserve) in memory without touching `kingdown.dailyPuzzles.v1`.
 
 ## Open decisions
 
