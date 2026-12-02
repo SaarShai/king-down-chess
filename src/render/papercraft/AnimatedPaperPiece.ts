@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
-import { springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
+import { BOARD_Y, springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
@@ -499,6 +499,7 @@ export interface TurnStep { bank: RuntimeBank; reverse: boolean }
 export interface TurnOptions { pace?: number }
 
 const EMPTY_GEO = new THREE.BufferGeometry();
+const FALL_CORNER = new THREE.Vector3();
 
 export class AnimatedPaperPiece implements PaperPieceHandle {
   square: number;
@@ -524,6 +525,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly lo = new THREE.Group();
   private readonly hi = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
+  private readonly shadowCasters: THREE.Mesh[] = [];
   private readonly U: SpriteUniforms;
   private readonly nrm: THREE.Texture;
   private readonly mFront: THREE.MeshLambertMaterial;
@@ -564,6 +566,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   /** A death's squash about the foot, and the cut's two-half split (PaperDefeat). */
   private readonly squash = new THREE.Vector2(1, 1);
   private split: DefeatFrame['split'] = null;
+  private floorClearance = false;
   private twist = 0;
   private fold = 0;
   private tremble = false;
@@ -625,6 +628,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         const m = new THREE.Mesh(EMPTY_GEO, mat);
         m.position.z = z; m.castShadow = casts; m.receiveShadow = true; m.customDepthMaterial = this.depth;
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
+        if (casts) this.shadowCasters.push(m);
       };
       // the back face casts the silhouette: three draws a FrontSide material's far side into the shadow map, so the front
       // (lit from the camera side) would write nothing. Double-sided, the back casts from any light, and it sits behind the
@@ -648,6 +652,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
+  /** The checkmate burst starts on the upper part of the card face. */
+  crownWorldPosition(): THREE.Vector3 {
+    return this.cardMesh.localToWorld(new THREE.Vector3(0, (this.height / this.yScale) * 0.82, 0));
+  }
 
   setFlash(amount: number, color: string = FLASH_HEX): void {
     this.U.uFlash.value = Math.max(0, amount);
@@ -770,6 +778,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const t = this.time;
       this.transparent();
       if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      this.floorClearance = mode === 'impale';
       this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       // the curve keeps its painted shape; lifeMs only stretches it (the pace)
       const life = DEFEAT_LIFE_MS[mode];
@@ -787,10 +796,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const t = this.time;
       this.transparent();
       if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      this.floorClearance = true;
       const ms = Math.max(1, lifeMs);
       this.tween(t, ms / 1000, (u) => {
         const f = selfRemovalFrame(u * SELF_REMOVAL_MS, SELF_REMOVAL_MS, this.cardLean);
-        this.holdSpring(this.lean, f.lean); this.setOpacity(f.opacity);
+        this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, 0);
+        this.setOpacity(f.opacity);
       }, () => { this.hide(); done(); }, 'defeat');
     });
   }
@@ -1103,6 +1114,21 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
     this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);
+    if (this.floorClearance) this.clearFloor();
+  }
+
+  private clearFloor(): void {
+    this.root.updateWorldMatrix(true, true);
+    let lowest = Infinity;
+    for (const mesh of this.meshes) {
+      const corners = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < corners.count; i++) {
+        lowest = Math.min(lowest, FALL_CORNER.fromBufferAttribute(corners, i).applyMatrix4(mesh.matrixWorld).y);
+      }
+    }
+    // The board can turn about its vertical axis or move with the impact.
+    const floor = this.root.matrixWorld.elements[13] - this.root.position.y + BOARD_Y;
+    this.root.position.y += Math.max(0, floor + 0.002 - lowest);
   }
 
   /** A driven fall in progress ends at its last frame (still motion, a skip): it lies where the curve ends. */
@@ -1118,13 +1144,14 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private pose(f: DefeatFrame): void {
     this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, f.rock);
     this.off.set(f.x, f.y, f.z); this.squash.set(f.sx, f.sy); this.split = f.split;
-    this.setOpacity(f.opacity); this.place();
+    this.setOpacity(f.opacity);
   }
   /** The materials blend (a fade). */
   private transparent(): void { for (const m of this.cardMats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } } }
 
   private setOpacity(a: number): void {
     for (const m of this.cardMats) m.opacity = a;
+    for (const m of this.shadowCasters) m.castShadow = a > 0.15;
     if (this.blot) (this.blot.material as THREE.MeshBasicMaterial).opacity = a;
     this.requestRender();
   }

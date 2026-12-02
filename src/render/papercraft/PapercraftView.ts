@@ -1068,8 +1068,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
-    const crownPos = card.piece.root.getWorldPosition(new Vector3());
-    crownPos.y += card.piece.height * 0.82;
+    const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
     // The timeline runs on the scene clock, as the card: a pace other than normal plays a copy with its beats scaled.
     let id = checkmateVfxId(design);
@@ -1108,8 +1107,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   async function bowKing(card: Card, square: number, design: string, painted: MomentBank, animated: boolean, live: () => boolean): Promise<void> {
     if (!animated) { layFallen(); options.sceneHooks?.onKingImpact?.(square, false); return; }
     const playMs = painted.durationMs * factor(), kneelMs = painted.durationMs * BOW_KNEEL, plan = kingFallPlan(design);
-    const crownPos = card.piece.root.getWorldPosition(new Vector3());
-    crownPos.y += card.piece.height * 0.82;
+    const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
     const pace = factor() * (kneelMs / plan.impactMs), base = checkmateVfxId(design), id = `${base}@bow${pace.toFixed(3)}`;
     if (!vfx.timelineIds.includes(id)) {

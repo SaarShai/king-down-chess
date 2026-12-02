@@ -31,3 +31,10 @@ The owner's review of the play board on an iPhone (390 × 844 at 3x), 2026-12-02
 
 - The phone downgrades of PR #496 were for speed. This ticket puts them back because the board draws nothing at rest. A test on a real iPhone during long animations is still open.
 - At 56° the cards do not touch the cards behind them (parallel planes 1 tile apart), but on the right edge some shadows fall past the frame onto the page.
+
+## PR #502 review repairs
+
+- Impale and Paladin falls end flat. The lowest transformed card corner sets the lift above the tile during the fall. Tests check the front, back and core at 0°, 22°, 28° and 56°.
+- The Paladin stops casting a shadow when opacity reaches 15 %. A test checks the shadow during the fade and before removal.
+- The camera fits the far rank's projected art width and height. A test checks both white rooks on a flipped 390 × 844 board at default scale and at 2× piece scale with 1.35× height.
+- Both checkmate paths place the burst on the card face. A test checks the crown position at 56° with a height stretch and a turned board.

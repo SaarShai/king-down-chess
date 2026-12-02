@@ -55,12 +55,12 @@ const FLOOR_TURN = 1.42;
 export const FLAT_BACK = flatBack(), FLAT_FORWARD = flatForward();
 
 /**
- * A fall of `turn` rad (0 upright, FLOOR_TURN on the floor) away from the captor along world (dx, dz): the hinge takes
- * the part along z (a card falls back or forward on its fold), the rock takes the part along x.
+ * The hinge brings the face parallel to the tile. The roll turns the head along the thrust in that plane.
  */
 function fallAway(turn: number, dx: number, dz: number, lean: number): { lean: number; rock: number } {
-  const f = clamp(Math.abs(turn) / FLOOR_TURN, 0, 1.1), len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-  return { lean: uz > 0 ? -f * flatForward(lean) * uz : -f * flatBack(lean) * uz, rock: -Math.sign(ux) * f * FLOOR_TURN * Math.abs(ux) };
+  const f = clamp(Math.abs(turn) / FLOOR_TURN, 0, 1);
+  const floor = dz > 0 ? -Math.PI / 2 : Math.PI / 2;
+  return { lean: f * (floor - lean), rock: -f * Math.asin(clamp(dx, -1, 1)) };
 }
 
 /**
@@ -97,7 +97,7 @@ export function defeatFrame(mode: DefeatMode, since: number, life: number, dx: n
 export const SELF_REMOVAL_MS = DEMISE;
 export function selfRemovalFrame(since: number, life = SELF_REMOVAL_MS, lean = DEFAULT_CARD_LEAN): { lean: number; opacity: number } {
   const s = selfRemovalAt(Math.max(0, since), 0, life);
-  return { lean: flatBack(lean) * fallFraction(s.fall), opacity: clamp(s.opacity, 0, 1) };
+  return { lean: (Math.PI / 2 - lean) * fallFraction(s.fall), opacity: clamp(s.opacity, 0, 1) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

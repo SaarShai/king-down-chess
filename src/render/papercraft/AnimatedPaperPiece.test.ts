@@ -17,7 +17,8 @@ const {
   DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, framelessOf, pieceScaleOf, frontMap, CARD_THICKNESS,
 } = await import('./AnimatedPaperPiece');
 const { resolveSharpness } = await import('./Sharpness');
-const { DEFAULT_Y_SCALE, flatBack } = await import('./CardPose');
+const { DEFAULT_Y_SCALE } = await import('./CardPose');
+const { DEFEAT_LIFE_MS, SELF_REMOVAL_MS } = await import('./PaperDefeat');
 const { planCheckmateBow } = await import('./PaperCombat');
 
 const MiB = 1024 * 1024;
@@ -508,16 +509,71 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
-  it('a card at any lean falls exactly flat, never through the board', async () => {
-    for (const deg of [0, 22, 28, 32, 56]) {
-      const lean = (deg * Math.PI) / 180, { p } = piece({ bank: stillOf(IDLE), cardLean: lean });
-      p.triggerSelfRemoval(1100);
-      await run(p, 0.66);
-      expect(p.leanAngle).toBeGreaterThan(0.95 * flatBack(lean));
-      expect(p.leanAngle).toBeLessThanOrEqual(flatBack(lean) + 1e-9);
-      expect(p.hingeGroup.rotation.x).toBeGreaterThanOrEqual(-Math.PI / 2);   // at most flat on its back
+  it.each([0, 22, 28, 56])('keeps every fall corner above the tile and rests flat from a %i° lean', (deg) => {
+    const falls = [null, [0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, 1], [1, 2], [-2, -1]] as const;
+    for (const dir of falls) {
+      const { p } = piece({ bank: stillOf(IDLE), cardLean: THREE.MathUtils.degToRad(deg), yScale: 1.35, frameless: false });
+      const life = dir ? DEFEAT_LIFE_MS.impale : SELF_REMOVAL_MS;
+      if (dir) void p.triggerDefeat('impale', dir[0], dir[1]);
+      else void p.triggerSelfRemoval();
+
+      const faces = (p.root.getObjectsByProperty('isMesh', true) as THREE.Mesh[]).filter(m => !m.userData.pick);
+      let lowest = Infinity;
+      for (let ms = 0; ms <= life; ms += 5) {
+        p.update(ms === 0 ? 0 : 0.005);
+        p.root.updateMatrixWorld(true);
+        for (const face of faces) {
+          const points = face.geometry.getAttribute('position');
+          for (let i = 0; i < points.count; i++) {
+            const corner = new THREE.Vector3().fromBufferAttribute(points, i).applyMatrix4(face.matrixWorld);
+            lowest = Math.min(lowest, corner.y);
+          }
+        }
+      }
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(faces[0].matrixWorld);
+      const fall = dir?.join(', ') ?? 'Paladin';
+      expect(lowest, fall).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(normal.y), fall).toBeCloseTo(1, 9);
+      const face = faces[0];
+      const corner = new THREE.Vector3().fromBufferAttribute(face.geometry.getAttribute('position'), 0);
+      expect(corner.applyMatrix4(face.matrixWorld).y, fall).toBeLessThan(CARD_THICKNESS + 0.01);
       p.dispose();
     }
+  });
+
+  it('drops the Paladin cast shadow during the fade, before the card hides', () => {
+    const { p } = piece({ bank: stillOf(IDLE), castShadow: true });
+    const casters = (p.root.getObjectsByProperty('isMesh', true) as THREE.Mesh[]).filter(m => m.castShadow);
+    expect(casters).toHaveLength(2);
+    void p.triggerSelfRemoval();
+
+    p.update(0.7);
+    expect(casters.every(m => m.castShadow)).toBe(true);
+    p.update(0.25);
+    expect((casters[0].material as THREE.Material).opacity).toBeGreaterThan(0);
+    expect(casters.every(m => !m.castShadow)).toBe(true);
+    p.update(0.1);
+    expect(p.visible).toBe(true);
+    expect((casters[0].material as THREE.Material).opacity).toBe(0);
+    expect(casters.every(m => !m.castShadow)).toBe(true);
+    p.dispose();
+  });
+
+  it('puts the checkmate burst on the crown of the 56° card', () => {
+    const lean = THREE.MathUtils.degToRad(56);
+    const { p } = piece({ bank: stillOf(IDLE), cardLean: lean, yScale: 1.35 });
+    const parent = new THREE.Group();
+    parent.rotation.y = Math.PI;
+    parent.position.set(2, 1, 3);
+    parent.add(p.root);
+    p.setWorldPos(5, 0.3, -4);
+
+    const front = p.cardMesh.localToWorld(new THREE.Vector3());
+    const anchor = p.crownWorldPosition();
+    expect(anchor.y - front.y).toBeCloseTo(p.height * 0.82 * Math.cos(lean), 9);
+    expect(Math.hypot(anchor.x - front.x, anchor.z - front.z)).toBeCloseTo(p.height * 0.82 * Math.sin(lean), 9);
+    expect(anchor.z).toBeGreaterThan(front.z);
+    p.dispose();
   });
 
   it('the Paladin falls back and fades; a driven fall pins the lean on its curve and holds the end', async () => {

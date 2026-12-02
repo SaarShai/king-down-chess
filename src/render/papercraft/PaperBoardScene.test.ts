@@ -3,7 +3,8 @@
 // manual requestAnimationFrame clock drives the loop, so each test counts the draws exactly.
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TILE_SIZE, type DeviceProfile } from './types';
+import { R } from '../../rules/engine';
+import { BOARD_HALF, TILE_SIZE, type DeviceProfile } from './types';
 
 vi.mock('three', async (importOriginal) => {
   const real = await importOriginal<typeof import('three')>();
@@ -80,6 +81,9 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
+const { AnimatedPaperPiece, pieceScaleOf } = await import('./AnimatedPaperPiece');
+const { yScaleOf } = await import('./CardPose');
+const { stillBankOf } = await import('./PapercraftView');
 type Scene = InstanceType<typeof PaperBoardScene>;
 
 function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2; frameless?: boolean; pieceScale?: number; cardLean?: number; yScale?: number } = {}): Scene {
@@ -411,5 +415,28 @@ describe('PaperBoardScene.pulseTileDip', () => {
     expect(tall.camera.position.length()).toBeGreaterThanOrEqual(flat.camera.position.length());
     expect(square.camera.position.length()).toBeGreaterThanOrEqual(flat.camera.position.length());
     for (const sc of [flat, tall, square, def]) sc.dispose();
+  });
+
+  it.each(['', '?piecescale=2&yscale=1.35'])('fits both far-rank white rooks on a flipped 390 × 844 board (%s)', (search) => {
+    const s = makeScene({ fit: 2, pieceScale: pieceScaleOf(search), yScale: yScaleOf(search) });
+    s.resize(390, 844);
+    s.flip(true, false);
+
+    for (const square of [0, 7]) {
+      const p = new AnimatedPaperPiece({ ...s.pieceOptions(), square, pieceCode: R, bank: stillBankOf('rook', 'white') });
+      s.addPiece(p);
+      const corners = p.cardMesh.geometry.getAttribute('position');
+      for (let i = 0; i < corners.count; i++) {
+        const ndc = p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(corners, i)).project(s.camera);
+        expect(Math.abs(ndc.x)).toBeLessThan(1);
+        expect(Math.abs(ndc.y)).toBeLessThan(1);
+      }
+    }
+    if (!search) {
+      const edge = BOARD_HALF + 0.25 * (TILE_SIZE / 4);
+      const screenEdge = new THREE.Vector3(edge, 0, edge).project(s.camera).x;
+      expect(screenEdge).toBeCloseTo(0.985, 2);
+    }
+    s.dispose();
   });
 });

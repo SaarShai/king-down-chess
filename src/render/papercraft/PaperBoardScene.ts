@@ -1,10 +1,12 @@
 // The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
 // light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
 import * as THREE from 'three';
+import { bankScale } from '../painted/character-runtime.mjs';
+import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
-import { DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
+import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { BoardFit } from './BoardFit';
 import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
@@ -50,6 +52,9 @@ export const COORD_OFFSET = (GROUT_HALF + FRAME_HALF) / 2;
 export const COORD_INK = '#5c4632';
 /** The square the camera fits: the board and the coordinate labels (the frame's outer lip may fade into the edge mask). */
 const FIT_HALF = BOARD_HALF + 1.3 * S;
+const STILL_HALF_WIDTH_PX = Math.max(...Object.entries(PIECE_STILLS).flatMap(([character, armies]) =>
+  Object.values(armies).map(meta => bankScale({ ...meta, character }) * Math.max(meta.pivot[0], meta.size[0] - meta.pivot[0])),
+));
 const FRAME_CREAM = '#eee2c6', COORD_GLYPH = 0.96 * (FRAME_HALF - GROUT_HALF);
 const LIGHT_TILES = ['#d2c9ad', '#cfc6a9', '#d5ccb1'], DARK_TILES = ['#8a8980', '#86857b', '#8e8d84'];
 /** One board build (BoardFit.ts): the half sizes of the stack round the tiles and the camera fit. */
@@ -929,10 +934,22 @@ export class PaperBoardScene implements PaperSceneHost {
       [-F, 0, -F], [F, 0, -F], [-F, 0, F], [F, 0, F],
       [-BOARD_HALF, top, back], [BOARD_HALF, top, back],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    // A wide cutout can project past the end file even when its top fits.
+    const foot = -BOARD_HALF + TILE_SIZE / 2 + FOOT_OFFSET_Z;
+    const depth = L * Math.sin(this.cardLean);
+    const side = BOARD_HALF - TILE_SIZE / 2 + STILL_HALF_WIDTH_PX * UNITS_PER_BOARD_PX * this.pieceScale;
+    const art = [
+      [-side, 0, foot], [side, 0, foot],
+      [-side, top, foot - depth], [side, top, foot - depth],
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z + CARD_THICKNESS));
     const v = new THREE.Vector3();
+    const inside = (p: THREE.Vector3, edge: number): boolean => {
+      v.copy(p).project(c);
+      return Math.abs(v.x) <= edge && Math.abs(v.y) <= edge;
+    };
     const fits = (dist: number): boolean => {
       this.placeCamera(dist);
-      return pts.every((p) => { v.copy(p).project(c); return Math.abs(v.x) <= margin && Math.abs(v.y) <= margin; });
+      return pts.every(p => inside(p, margin)) && art.every(p => inside(p, 1));
     };
     let lo = 20 * S, hi = 600 * S;
     for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
