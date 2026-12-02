@@ -1,12 +1,15 @@
 /**
  * One puzzle on a game: the start game, and the judge of each turn that the solver ends.
- * No DOM, no storage. The Daily Puzzles controller (src/interface/daily-puzzles/controller.ts) uses it.
+ * No DOM, no storage. The Daily Puzzles and Learn controllers use it.
+ *
+ * The judge compares the full state (`positionKey`: the board, the marks, the spent cards and the reserves), not
+ * the board alone, so a turn that skips a free mark or plays another card slot is wrong.
  */
 import { Game } from '../game';
-import { toFen } from '../rules/setup';
-import type { Position } from '../rules/engine';
+import type { Color, Position, Status } from '../rules/engine';
+import type { GameRules } from '../game-rules';
 import { puzzleRules } from './index';
-import type { TacticPuzzle } from './types';
+import type { PuzzleTrap, PuzzleTreeNode, TacticPuzzle } from './types';
 
 /** A new game on the puzzle's start position, under the puzzle's rules. */
 export function puzzleGame(p: TacticPuzzle): Game {
@@ -15,44 +18,139 @@ export function puzzleGame(p: TacticPuzzle): Game {
   return game;
 }
 
-const boardOf = (pos: Position): string => toFen(pos).split(' ')[0];
-
-/** The written line, cut into turns: each turn's actions and the board after it. */
-export function solutionTurns(p: TacticPuzzle): { solver: boolean; lans: string[]; board: string }[] {
-  const game = puzzleGame(p), solver = game.pos.turn, turns: { solver: boolean; lans: string[]; board: string }[] = [];
+/** The written line, cut into turns: each turn's actions and the position key after it. */
+export function solutionTurns(p: TacticPuzzle): { solver: boolean; lans: string[]; key: number }[] {
+  const game = puzzleGame(p), solver = game.pos.turn, turns: { solver: boolean; lans: string[]; key: number }[] = [];
+  let open = false;
   for (const lan of p.solutionLans) {
     const mover = game.pos.turn;
     if (game.playLan([lan]) !== 1) throw new Error(`${p.id}: ${lan} is not legal`);
-    const last = turns.at(-1);
-    if (last && last.solver === (mover === solver) && last.board === '') last.lans.push(lan);
-    else turns.push({ solver: mover === solver, lans: [lan], board: '' });
-    if (game.pos.turn !== mover) turns.at(-1)!.board = boardOf(game.pos);
+    if (open && turns.at(-1)!.solver === (mover === solver)) turns.at(-1)!.lans.push(lan);
+    else turns.push({ solver: mover === solver, lans: [lan], key: 0 });
+    open = game.pos.turn === mover;
+    if (!open) turns.at(-1)!.key = game.context.positionKey(game.pos);
   }
   return turns;
 }
 
 /**
- * The judge of a turn that the solver ended on `game` (a game from `puzzleGame`, with the moves played).
- * - `solved`: the turn gives the checkmate, or it is the solution's turn and the puzzle has no more turns.
- * - `reply`: the turn is the solution's first turn of two; the Bot plays `lans`, then the solver plays again.
- * - `wrong`: any other turn.
- * Each puzzle has one winning first action (the pack tests prove it), so a checkmate is always the solution.
+ * The verdict on a turn that the solver ended on `game` (a game from `puzzleGame`, with the moves played).
+ * - `solved`: the turn gives the checkmate, or it reaches the puzzle's end (a draw for `only-save`, the won material).
+ * - `reply`: the turn is right and the puzzle goes on: the Bot plays `lans`, then the solver has `remainingTurns`.
+ * - `wrong`: any other turn. `trapWhy`: the turn starts with the puzzle's planted trap, and this is why it fails.
  */
-export type TurnVerdict = { kind: 'solved' } | { kind: 'wrong' } | { kind: 'reply'; lans: readonly string[] };
+export type TurnVerdict =
+  | { kind: 'solved' }
+  | { kind: 'wrong'; trapWhy?: string }
+  | { kind: 'reply'; lans: readonly string[]; remainingTurns: number };
 
-export function judgeTurn(p: TacticPuzzle, game: Game): TurnVerdict {
+const MATE_GOALS = new Set<TacticPuzzle['goal']>(['mate-in-1', 'card-mate', 'mate-in-2', 'mate-in-3']);
+const DRAWS = new Set<Status>(['stalemate', 'drawMaterial', 'draw50']);
+
+/**
+ * Judge the turn that the solver ended on `game`. `trap`: the planted wrong first action (the puzzle's own by
+ * default; Learn gives the trap of its campaign step).
+ */
+export function judgeTurn(p: TacticPuzzle, game: Game, trap: PuzzleTrap | undefined = p.trap): TurnVerdict {
   const solver = game.history[0]?.pos.turn ?? game.pos.turn;
-  if (game.pos.turn === solver) return { kind: 'wrong' };
+  // The start index of each solver turn: a solver action after a Bot action (or the first action).
+  const starts = game.history.flatMap((h, i) => h.pos.turn === solver && (i === 0 || game.history[i - 1].pos.turn !== solver) ? [i] : []);
+  const wrong = (): TurnVerdict => {
+    const first = game.history[starts.at(-1) ?? 0]?.lan;
+    return trap && starts.length === 1 && first === trap.lan ? { kind: 'wrong', trapWhy: trap.why } : { kind: 'wrong' };
+  };
+  if (game.pos.turn === solver || !starts.length) return wrong();
+  const key = game.context.positionKey(game.pos);
+  return p.tree ? judgeByTree(p, game, p.tree, solver, key, wrong) : judgeByLine(p, game, starts.length, key, wrong);
+}
+
+/**
+ * The judge of a puzzle with no tree: a checkmate, or the solver's turns of `solutionLans` by their end keys. Each
+ * of these puzzles has one winning first action (the pack tests prove it), so a checkmate is always the solution.
+ */
+function judgeByLine(p: TacticPuzzle, game: Game, done: number, key: number, wrong: () => TurnVerdict): TurnVerdict {
   if (game.status === 'checkmate') return { kind: 'solved' };
-  // The solver turns played so far: a new turn starts at each solver action after a Bot action.
-  let done = 0;
-  game.history.forEach((h, i) => { if (h.pos.turn === solver && (i === 0 || game.history[i - 1].pos.turn !== solver)) done++; });
   const turns = solutionTurns(p), mine = turns.filter(t => t.solver);
   const expected = mine[done - 1];
-  if (!expected || expected.board !== boardOf(game.pos)) return { kind: 'wrong' };
-  const at = turns.indexOf(expected), reply = turns[at + 1];
-  if (p.goal === 'mate-in-1' || p.goal === 'card-mate' || p.goal === 'mate-in-2') {
-    return reply && !reply.solver ? { kind: 'reply', lans: reply.lans } : { kind: 'wrong' };
+  if (!expected || expected.key !== key) return wrong();
+  const reply = turns[turns.indexOf(expected) + 1];
+  if (MATE_GOALS.has(p.goal) || p.goal === 'only-save') {
+    if (reply && !reply.solver) return { kind: 'reply', lans: reply.lans, remainingTurns: mine.length - done };
+    return p.goal === 'only-save' ? { kind: 'solved' } : wrong();
   }
-  return reply ? { kind: 'reply', lans: reply.lans } : { kind: 'solved' };
+  return reply ? { kind: 'reply', lans: reply.lans, remainingTurns: mine.length - done } : { kind: 'solved' };
+}
+
+/**
+ * The judge of a puzzle with a tree: each action of the game is an edge from the root, and the last node's key is
+ * the game's key. The tree holds each winning action (src/puzzles/season-1.test.ts), so an action out of the tree is
+ * wrong: also a checkmate that skips a free mark of the tree. At a node of the Bot, the Bot plays its longest defence.
+ */
+function judgeByTree(p: TacticPuzzle, game: Game, root: PuzzleTreeNode, solver: Color, key: number, wrong: () => TurnVerdict): TurnVerdict {
+  let node: PuzzleTreeNode | undefined = root;
+  for (const h of game.history) if (!(node = node.moves[h.lan])) return wrong();
+  if (node.key !== key) return wrong();
+  if (isEnd(node)) {
+    if (MATE_GOALS.has(p.goal)) return game.status === 'checkmate' ? { kind: 'solved' } : wrong();
+    if (p.goal === 'only-save' && !DRAWS.has(game.status)) return wrong();
+    return p.endKey === undefined || p.endKey === key ? { kind: 'solved' } : wrong();
+  }
+  // The Bot's turn: one action or more (a free mark, then a move), until the solver is to move.
+  const ctx = game.context, lans: string[] = [];
+  let pos = game.pos;
+  while (pos.turn !== solver && !isEnd(node)) {
+    const principal = p.solutionLans[game.history.length + lans.length];
+    const lan = longestDefence(ctx, pos, node, solver, principal);
+    const next = after(ctx, pos, lan);
+    if (!next) return wrong();
+    pos = next; node = node.moves[lan]; lans.push(lan);
+  }
+  return { kind: 'reply', lans, remainingTurns: turnsLeft(ctx, pos, node, solver) };
+}
+
+const isEnd = (node: PuzzleTreeNode): boolean => Object.keys(node.moves).length === 0;
+
+/** The position after the action `lan`, or null when it is not legal. */
+function after(ctx: GameRules, pos: Position, lan: string): Position | null {
+  const legal = ctx.legalMoves(pos);
+  const move = legal.find(m => ctx.toLan(pos, m) === lan) ?? ctx.legacyStrikeForLan(pos, lan, legal);
+  return move ? ctx.makeMove(pos, move) : null;
+}
+
+/**
+ * The solver turns that the tree needs from `node` to its end: the solver takes the shortest win, the Bot the
+ * longest defence. A turn counts when the solver's action ends it.
+ */
+export function turnsLeft(ctx: GameRules, pos: Position, node: PuzzleTreeNode, solver: Color): number {
+  const lans = Object.keys(node.moves);
+  if (!lans.length) return 0;
+  const counts = lans.map(lan => {
+    const next = after(ctx, pos, lan);
+    if (!next) return pos.turn === solver ? Infinity : -Infinity;
+    return turnsLeft(ctx, next, node.moves[lan], solver) + (pos.turn === solver && next.turn !== solver ? 1 : 0);
+  });
+  return pos.turn === solver ? Math.min(...counts) : Math.max(...counts);
+}
+
+/** The Bot's action at `node`: the defence that lasts longest; on a tie the written line, then the tree order. */
+function longestDefence(ctx: GameRules, pos: Position, node: PuzzleTreeNode, solver: Color, principal?: string): string {
+  let best = '', most = -Infinity;
+  for (const lan of Object.keys(node.moves)) {
+    const next = after(ctx, pos, lan);
+    if (!next) continue;
+    const n = turnsLeft(ctx, next, node.moves[lan], solver);
+    if (n > most || n === most && lan === principal) { best = lan; most = n; }
+  }
+  return best;
+}
+
+/**
+ * The narrator line after the Bot's reply: a mate goal counts down ("Mate in 2." or "Force mate within three
+ * turns." becomes "Now mate in 2." or "Now mate in 1."), and the rest of the prompt stays. Other goals keep the
+ * prompt.
+ */
+export function countdownPrompt(prompt: string, goal: TacticPuzzle['goal'], remainingTurns: number): string {
+  if (!MATE_GOALS.has(goal) || remainingTurns < 1) return prompt;
+  const rest = prompt.replace(/^(?:Force mate (?:with)?in \w+ turns?|Mate in \d+)\.\s*/i, '');
+  return `Now mate in ${remainingTurns}.${rest === prompt || !rest ? '' : ` ${rest}`}`;
 }
