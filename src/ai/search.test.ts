@@ -45,6 +45,24 @@ it('finds rook attacks after a promotion or a drop on a board with only kings an
   } finally { setRules(); }
 });
 
+it('keeps Reaver capture-and-step replies at the capture horizon', () => {
+  setRules();
+  try {
+    const fen = '7k/6b1/4pN2/3r4/8/2V5/8/K7 b - - 0 20';
+    const pos = fromFen(fen);
+    const bishop = legalMoves(pos).find(m => toLan(pos, m) === 'Bg7xf6')!;
+    expect(bishop).toBeDefined();
+    const after = makeMove(pos, bishop);
+    const replies = legalMoves(after).map(m => toLan(after, m));
+    expect(replies).toEqual(expect.arrayContaining(['Vc3xd5-e5', 'Vc3xd5-d4']));
+    // Without the two replies the capture search stands pat at -502 here.
+    expect(quiesceScore(after)).toBe(-419);
+    resetSearchState();
+    const result = search(pos, { maxDepth: 1 });
+    expect({ move: toLan(pos, result.move!), score: result.score }).toEqual({ move: 'Rd5-a5', score: 478 });
+  } finally { setRules(); resetSearchState(); }
+});
+
 describe('double first turn', () => {
   it('finds mate across both moves at the root', () => {
     setRules({ secondPlayerDoubleFirstTurn: true });

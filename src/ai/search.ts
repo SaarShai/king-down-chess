@@ -14,7 +14,7 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, C, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  A, BLACK, C, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, TAG_POWER, V, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
@@ -633,6 +633,16 @@ function hasLobber(by: Color): boolean {
 }
 
 /**
+ * The generator mode for a capture-only list. The engine adds a Reaver's capture-and-step moves
+ * only in 'all' mode, and a power can capture only there, so either one needs the full list.
+ * The caller keeps the moves that capture.
+ */
+function captureMode(c: Color): GenMode {
+  if (powerPlyMax >= MAX_PLY) return 'all';
+  return (typesAt[fsp] & (1 << V)) && squareOf(board, piece(V, c)) >= 0 ? 'all' : 'captures';
+}
+
+/**
  * Legal moves into a reused buffer: pseudo-legal, then make/unmake and look at our own king. The
  * power moves come from the engine's own `genPowerMoves`, offered while `ply <= powerPlyMax`; a
  * pending Haste allows only the hasted piece and `pass`; a mark filters what it forbids.
@@ -1035,9 +1045,9 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
           maxOtherOrder = 16 * maxVictim - minAttacker;
         }
         moves.length = 0;
-      } else genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors');
+      } else genCandidates(moves, c, captureMode(c), MAX_PLY, 'successors');
     }
-    if (!short && proved) genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors');
+    if (!short && proved) genCandidates(moves, c, captureMode(c), MAX_PLY, 'successors');
     lazy = broadRoot && any;
     king = k;
     lobber = lob;
@@ -1064,7 +1074,7 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
       // A rising alpha can put every other capture below the same delta test used below.
       if (otherCapturesPending && stand + maxOtherGain + DELTA < alpha) otherCapturesPending = false;
       if (otherCapturesPending && (!ranked || ranked.order < maxOtherOrder)) {
-        genCandidates(moves, c, 'captures', MAX_PLY, 'successors', true);
+        genCandidates(moves, c, captureMode(c), MAX_PLY, 'successors', true);
         let n = 0;
         for (const move of moves) if (move.captures.length) moves[n++] = move;
         moves.length = n;
