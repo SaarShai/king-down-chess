@@ -3,7 +3,7 @@ import {
   BLACK, Color, Move, POWERS_BALANCED, Position, Q, R, WHITE, colorOf, isAttacked, legalMoves, makeMove, parseKings, parseSq, piece, setRules, status, typeOf,
 } from '../rules/engine';
 import { fromFen, randomBackRank, startPosition, toLan } from '../rules/setup';
-import { MATE, VALUES, evaluate, leafPowers, probeApply, probeRootScore, quiesceScore, resetSearchState, search, setEvaluator, setPowerHold } from './search';
+import { MATE, VALUES, evaluate, leafPowers, probeApply, probeLegalAfter, probeRootScore, quiesceScore, resetSearchState, search, setEvaluator, setPowerHold } from './search';
 import { positionKey } from '../rules/position-key';
 import { setDesignValue, setPieceValues, withEvaluatorTrace } from './eval';
 import { PRESETS, specOf } from '../workshop/model';
@@ -26,6 +26,23 @@ it('keeps fixed moves and scores under default rules', () => {
     expect(result.move).not.toBeNull();
     expect({ move: toLan(pos, result.move!), score: result.score }, fen).toEqual({ move, score });
   }
+});
+
+it('finds rook attacks after a promotion or a drop on a board with only kings and pawns', () => {
+  try {
+    setRules({ ...POWERS_BALANCED, hands: [['Salvation'], []], kings: [null, null] });
+    for (const [fen, square] of [
+      ['7k/P7/8/8/8/8/8/K7 w - - 0 20', 'a8'],
+      ['7k/8/8/8/8/8/P7/K7 w - - 0 20 lR', 'h1'],
+    ]) {
+      const pos = fromFen(fen);
+      const move = legalMoves(pos).find(m => (m.promo === R || m.drop === R) && m.to === parseSq(square))!;
+      expect(move, fen).toBeDefined();
+      const next = makeMove(pos, move);
+      expect(isAttacked(next.board, parseSq('h8'), WHITE)).toBe(true);
+      expect(probeLegalAfter(pos, move)).toEqual(legalMoves(next));
+    }
+  } finally { setRules(); }
 });
 
 describe('double first turn', () => {

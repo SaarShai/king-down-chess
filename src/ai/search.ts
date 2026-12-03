@@ -14,7 +14,7 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  A, BLACK, C, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
@@ -82,10 +82,11 @@ export function setPickHeap(min = 128): void { heapMin = min; }
 let path = new Float64Array(MAX_PLY + QMAX + 2);
 const TT_BITS = 17, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
 const EXACT = 0, LOWER = 1, UPPER = 2;
+const EMPTY_KEY = -1; // Position keys are unsigned.
 
 function newSearchTables() {
   return {
-    key: new Float64Array(TT_SIZE),
+    key: new Float64Array(TT_SIZE).fill(EMPTY_KEY),
     score: new Int32Array(TT_SIZE),
     move: new Int32Array(TT_SIZE),
     meta: new Int32Array(TT_SIZE), // depth << 2 | bound
@@ -98,9 +99,13 @@ let tables = ambientTables;
 let spareTables = newSearchTables();
 
 function prepareTables(working: typeof tables, seed?: typeof tables): void {
-  for (const k of Object.keys(working) as (keyof typeof tables)[]) {
-    if (seed) working[k].set(seed[k]);
-    else working[k].fill(0);
+  if (seed) {
+    for (const k of Object.keys(working) as (keyof typeof tables)[]) working[k].set(seed[k]);
+  } else {
+    // A key miss hides the old score, depth and move. Keep the ordering tables cold too.
+    working.key.fill(EMPTY_KEY);
+    working.history.fill(0);
+    working.killers.fill(0);
   }
 }
 
@@ -156,6 +161,9 @@ let fWait0 = new Uint8Array(FRAMES), fWait1 = new Uint8Array(FRAMES);
 let fMoveNo = new Int32Array(FRAMES), fRage = new Uint8Array(FRAMES), fDrawn0 = new Uint8Array(FRAMES), fDrawn1 = new Uint8Array(FRAMES), fLast0 = new Int8Array(FRAMES), fLast1 = new Int8Array(FRAMES);
 let fCastle = new Uint8Array(FRAMES), fEp = new Int8Array(FRAMES), fEpKey = new Int8Array(FRAMES);
 let fsp = 0;
+/** A superset is sufficient. Captures can leave a bit set. Drops and promotions must add their type. */
+let typesAt = new Uint16Array(FRAMES + 1);
+const typesAfter = (m: Move): number => typesAt[fsp] | (1 << (m.promo ?? 0)) | (1 << (m.drop ?? 0));
 /** Classic chess (`Position.castle`, `Position.ep`): the castling rights and the en-passant square (-1 = none). */
 let castleR = 0, epSq = -1, classic = false;
 /** The en-passant square in the key may differ from the stored move right. */
@@ -230,7 +238,7 @@ function saveScratch() {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, powerAt, handAt, powerRow,
+    usesMax, powerAt, handAt, powerRow, typesAt,
   };
 }
 
@@ -243,7 +251,7 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, powerAt, handAt, powerRow,
+    usesMax, powerAt, handAt, powerRow, typesAt,
   } = saved);
 }
 
@@ -413,7 +421,7 @@ const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHIT
 // ---------------------------------------------------------------------------------------------
 // Make / unmake on the scratch board, with an incremental hash.
 
-const doubleFirstMove = (ply = rootPly + fsp): boolean => RULES.secondPlayerDoubleFirstTurn && ply === 1;
+const doubleFirstMove = (): boolean => RULES.secondPlayerDoubleFirstTurn && rootPly + fsp === 1;
 const holdsSearchTurn = (m: Move): boolean => doubleFirstMove() || holdsTurn(m);
 
 function write(s: number, v: number): void {
@@ -503,6 +511,7 @@ function apply(m: Move, c: Color): number {
     });
     setEp(ep, key);
   }
+  typesAt[fsp + 1] = typesAfter(m);
   fsp++;
   return base;
 }
@@ -589,10 +598,39 @@ function undoQuiet(base: number): void {
 let fastLegality = true;
 export function setFastLegality(on: boolean): void { fastLegality = on; }
 
-const attacked = (c: Color): boolean => {
+const KING_PAWN_TYPES = 1 | (1 << K) | (1 << P);
+// A king or pawn attacks from an adjacent square. Two king powers also reach the next square on a ray.
+const kingPawnSources = Array.from({ length: 64 }, (_, target) => {
+  const squares: number[] = [];
+  for (let sq = 0; sq < 64; sq++) {
+    if (KING_RAY[target * 64 + sq] &&
+        Math.max(Math.abs((sq & 7) - (target & 7)), Math.abs((sq >> 3) - (target >> 3))) <= 2) squares.push(sq);
+  }
+  return squares;
+});
+
+function kingUnderAttack(k: number, by: Color, types: number): boolean {
+  if (fastLegality && !(types & ~KING_PAWN_TYPES) && !RULES.design) {
+    const squares = kingPawnSources[k];
+    for (let i = 0; i < squares.length; i++) {
+      const p = board[squares[i]];
+      if (p && colorOf(p) === by) return isAttacked(board, k, by);
+    }
+    return false;
+  }
+  return isAttacked(board, k, by);
+}
+
+const attacked = (c: Color, types = typesAt[fsp]): boolean => {
   const k = squareOf(board, piece(K, c));
-  return k >= 0 && isAttacked(board, k, (c ^ 1) as Color);
+  return k >= 0 && kingUnderAttack(k, (c ^ 1) as Color, types);
 };
+
+function hasLobber(by: Color): boolean {
+  const types = typesAt[fsp];
+  return !!((types & (1 << C)) && squareOf(board, piece(C, by)) >= 0) ||
+    !!((types & (1 << A)) && overShots() && squareOf(board, piece(A, by)) >= 0);
+}
 
 /**
  * Legal moves into a reused buffer: pseudo-legal, then make/unmake and look at our own king. The
@@ -605,17 +643,18 @@ function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnow
   genCandidates(out, c, mode, ply, beastPaths);
   const noCheck = doubleFirstMove();
   const k = squareOf(board, piece(K, c));
-  const inChk = k < 0 || (inCheckKnown ?? attacked(c));
-  const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+  const inChk = k < 0 || (inCheckKnown ?? kingUnderAttack(k, (c ^ 1) as Color, typesAt[fsp]));
+  const lob = hasLobber((c ^ 1) as Color);
   const rayOnly = !inChk && !noCheck && fastLegality && !RULES.design && onlyRayAttacksCanOpen(c);
   const rayMask = rayOnly && out.length >= 64 ? possibleKingAttackRays(board, k, (c ^ 1) as Color) : 255;
+  const listed = out.length;
   let n = 0;
-  for (let i = 0; i < out.length; i++) {
+  for (let i = 0; i < listed; i++) {
     const m = out[i];
     if (legalCandidate(m, c, k, inChk, lob, noCheck, rayOnly, rayMask)) out[n++] = m;
   }
   out.length = n;
-  if (clockMask === 7 && workClock && performance.now() >= hardDeadline) stop = true;
+  if (listed >= 64 && clockMask === 7 && workClock && performance.now() >= hardDeadline) stop = true;
   return out;
 }
 
@@ -661,12 +700,9 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastP
   // Firewall, a Rescue and a Growth change no square. `setFastLegality(false)` turns this off for
   // the cross-check test. A design (`RULES.design`) is always tested: its Whens read the squares next to it, so any
   // arriving or leaving piece may wake a rule that attacks the king.
-  if (workClock) {
-    work += out.length;
-    if (clockMask === 7 && work > WORK_READ && performance.now() >= hardDeadline) {
-      stop = true;
-      out.length = 0;
-    }
+  if (workClock && (work += out.length) > WORK_READ && clockMask === 7 && performance.now() >= hardDeadline) {
+    stop = true;
+    out.length = 0;
   }
 }
 
@@ -697,12 +733,14 @@ function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boole
       rays &= rayMask;
       if (!rays) return true;
       if (!rayOnly) rays = 0;
+      else if (!(typesAt[fsp] & ~KING_PAWN_TYPES)) return true;
     }
   }
   if (!test) return true;
   const base = applyQuiet(m, c);
+  const types = typesAfter(m);
   const ok = rays ? !attackedOnRays(board, k, (c ^ 1) as Color, rays, K) :
-    !attacked(c) && (!noCheck || !attacked((c ^ 1) as Color));
+    !attacked(c, types) && (!noCheck || !attacked((c ^ 1) as Color, types));
   undoQuiet(base);
   return ok;
 }
@@ -856,10 +894,11 @@ const fromTT = (s: number, ply: number): number => (s >= MATE_BOUND ? s - ply : 
 function ttStore(key: number, idx: number, depth: number, s: number, bound: number, enc: number, ply: number): void {
   const meta = (depth << 2) | bound;
   if (tables.key[idx] === key && (tables.meta[idx] >> 2) > depth && bound !== EXACT) return;
+  // Keep the prior ordering hint on a collision, but never after a cold clear.
+  tables.move[idx] = enc || (tables.key[idx] === EMPTY_KEY ? 0 : tables.move[idx]);
   tables.key[idx] = key;
   tables.score[idx] = toTT(s, ply);
   tables.meta[idx] = meta;
-  tables.move[idx] = enc || tables.move[idx];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -947,12 +986,12 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     // Out of check only the captures are searched, so test the others' legality only until one
     // legal move proves this is no stalemate: the same answer as `genLegal`, for far fewer probes.
     moves = bufs[ply];
-    const short = RULES.beastChains && squareOf(board, piece(S, c)) >= 0;
+    const short = RULES.beastChains && !!(typesAt[fsp] & (1 << S)) && squareOf(board, piece(S, c)) >= 0;
     const noCheck = doubleFirstMove();
     const k = squareOf(board, piece(K, c));
-    const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+    const lob = hasLobber((c ^ 1) as Color);
     const none = k < 0; // no king: genLegal tests every move, as in check
-    const probe = broadRoot && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
+    const probe = hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
     const proved = probe && provesLegalMove(moves, c, k, lob, noCheck);
     let any = proved;
     if (!proved) {
@@ -998,7 +1037,7 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
         moves.length = 0;
       } else genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors');
     }
-    if (!short && proved) genCandidates(moves, c, 'all', MAX_PLY, 'successors');
+    if (!short && proved) genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors');
     lazy = broadRoot && any;
     king = k;
     lobber = lob;
@@ -1073,8 +1112,7 @@ function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefi
     m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
   if (!move || holdsSearchTurn(move)) return;
   const opponent = (c ^ 1) as Color, king = squareOf(board, piece(K, c));
-  const lobber = squareOf(board, piece(13 /* C */, opponent)) >= 0 ||
-    (overShots() && squareOf(board, piece(A, opponent)) >= 0);
+  const lobber = hasLobber(opponent);
   return legalCandidate(move, c, king, inCheck, lobber, doubleFirstMove()) ? move : undefined;
 }
 
@@ -1199,6 +1237,8 @@ interface Shortlist {
 
 export interface SearchOptions {
   candidates?: CandidateRequest;
+  /** Measure the optional work after the primary decision in the timing harness. */
+  measureCandidateTime?: boolean;
   /** Wall-clock budget. Omit it together with `maxDepth` for a fixed-depth, clock-free search. */
   timeMs?: number;
   maxDepth?: number;
@@ -1240,6 +1280,7 @@ export interface SearchResult {
   incomplete?: boolean;
   alternatives?: SearchAlternative[];
   shortlist?: Shortlist;
+  verifyMs?: number;
 }
 
 interface SearchAlternative {
@@ -1279,6 +1320,9 @@ export function quiesceScore(pos: Position): number {
 
 function initPosition(pos: Position): void {
   board.set(pos.board);
+  let types = 0;
+  for (const occupant of board) types |= 1 << typeOf(occupant);
+  typesAt[0] = types;
   nnOn = evaluatorName() !== 'linear';
   nnAcc = nnFrames[0];
   if (nnOn) nnueRefresh(board, nnAcc);
@@ -1371,6 +1415,7 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
  */
 export function resetSearchState(): void {
   prepareTables(tables);
+  if (tables === ambientTables) ambientContext = undefined;
 }
 
 interface TableContext { signature: string; net: string | null }
@@ -1500,11 +1545,13 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   const cash = new Set(rootMoves.filter(cashesIn));
   let prevElapsed = 0;
   let principalNodes = 0;
-  let lastScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
+  let lastScores: Grade[] = [], nextScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
   for (let depth = 1; depth <= maxDepth; depth++) {
     rootDepth = depth;
     let bestScore = -INF, secondScore = -INF, bestIdx = -1, bestNodes = 0, alpha = -INF;
-    const scores: Grade[] = [];
+    // Keep the last complete iteration intact if this one stops during a root move.
+    const scores = nextScores;
+    let count = 0;
     attemptedScores = scores;
     attemptedDepth = depth;
     for (let i = 0; i < rootMoves.length; i++) {
@@ -1514,17 +1561,22 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       const traced = multi ? withEvaluatorTrace(() => scoreRoot(pos, m, depth, -INF, true, true, false)) : undefined;
       const v = traced?.value ?? scoreRoot(pos, m, depth, alpha, false, i === 0, cash.has(m));
       if (stop) break;
-      scores.push(traced ? { move: m, score: v, leafCalls: traced.leafCalls, fallbackLeaves: traced.fallbackLeaves } : { move: m, score: v });
+      const grade = scores[count++] ??= { move: m, score: v };
+      grade.move = m;
+      grade.score = v;
+      if (traced) { grade.leafCalls = traced.leafCalls; grade.fallbackLeaves = traced.fallbackLeaves; }
       if (v > bestScore) { secondScore = bestScore; bestScore = v; bestIdx = i; bestNodes = nodes - before; }
       else if (v > secondScore) secondScore = v;
       if (v > alpha) alpha = v;
     }
+    scores.length = count;
     if (!stop && bestIdx >= 0) {
       result.move = rootMoves[bestIdx];
       result.score = bestScore;
       result.depth = depth;
       principalNodes = bestNodes;
       if (opts.multiPv === 2 && secondScore > -INF) result.second = secondScore;
+      nextScores = lastScores;
       lastScores = scores;
       if (broadRoot) {
         // Preserve the current principal first, then try stronger previous grades sooner.
@@ -1540,7 +1592,10 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
             rootMoves.unshift(exchange.move);
           }
         }
-      } else rootMoves.unshift(...rootMoves.splice(bestIdx, 1));
+      } else if (bestIdx > 0) {
+        rootMoves.copyWithin(1, 0, bestIdx);
+        rootMoves[0] = result.move;
+      }
     }
     if (stop || Math.abs(bestScore) >= MATE_BOUND) break;
     const elapsed = performance.now() - start;
@@ -1555,7 +1610,9 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   if (request) {
     result.nodes = nodes;
     if (stop) result.incomplete = true;
+    const phaseStart = opts.measureCandidateTime ? performance.now() : undefined;
     finishCandidates(pos, result, request, lastScores, cash, historyKeys, timeMs, start, principalNodes);
+    if (phaseStart !== undefined) result.verifyMs = performance.now() - phaseStart;
     return result;
   }
   // A cash-in that scores less than CASH_IN below the best move is played now, also under a band.
@@ -1706,7 +1763,7 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
   if (Number.isFinite(timeMs)) {
     const now = performance.now();
     // Deep cold probes are less likely to finish. Leave time for the last move generation to unwind.
-    const cap = result.depth > 2 ? 12 : 32;
+    const cap = result.depth > 2 ? 8 : 24;
     deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
     if (deadline - now < 2) return;
     // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
@@ -1798,7 +1855,7 @@ type MateProof = 'safe' | 'mate' | 'unknown';
 /** Look for an opponent mate before their turn passes. The proof opens the full rule move list. */
 function immediateMateProof(pos: Position, move: Move, history: readonly number[], expired: () => boolean): MateProof {
   const mover = pos.turn, enemy = (mover ^ 1) as Color;
-  const priorAction = doubleFirstMove(pos.ply - 1);
+  const priorAction = RULES.secondPlayerDoubleFirstTurn && pos.ply === 2;
   if (pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
   powerPlyMax = Infinity;
   const seen = new Map<number, number>();
