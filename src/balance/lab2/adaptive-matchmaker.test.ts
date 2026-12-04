@@ -397,3 +397,62 @@ describe('Monte Carlo benchmark (55 arms, 4 planted outliers)', () => {
     console.log('edge null grid K 10 alpha 0.5 budget', budget, 'runs', runs, 'FWER', JSON.stringify(rates));
   }, 120_000);
 });
+
+describe('an off-centre band (a pairs55 grid against an empty hand)', () => {
+  // A two-card hand scores far above 0.5 against an empty hand. The band 0.63-0.90 is the two-card worth band
+  // 1.4-6 pawns at 64 Elo a pawn (a lab assumption, as in stats.test.ts). Planted: two dead pairs (0.52, 0.56),
+  // two broken pairs (0.95, 0.97) and 16 healthy pairs from 0.70 to 0.83.
+  const BAND = { lo: 0.63, hi: 0.9 };
+  const OFF = [0.52, 0.56, 0.95, 0.97];
+  const GRID = [...OFF, ...Array.from({ length: 16 }, (_, i) => 0.7 + (0.13 * i) / 15)];
+  const ids = GRID.map((_, i) => `pair${String(i).padStart(2, '0')}`);
+  const inside = (m: number): boolean => m >= BAND.lo && m <= BAND.hi;
+  /** One pair score with mean m: the draw rate shrinks near 0 and 1 so that P(win) and P(loss) stay >= 0. */
+  const offScore = (rng: () => number, m: number): number => {
+    const d = Math.min(DRAW, 2 * Math.min(m, 1 - m)), w = m - d / 2;
+    const g = (): number => { const r = rng(); return r < w ? 1 : r < w + d ? 0.5 : 0; };
+    return (g() + g()) / 2;
+  };
+  /**
+   * Pairs until every planted off-band arm is flagged in its direction (cap 200,000). `detected`: that
+   * happened (a wrongly cleared off-band arm ends the run without it). `badFlags`: flags on in-band arms or
+   * in the wrong direction.
+   */
+  function offRun(policy: Policy, seed: number, band = BAND, budget?: number): { pairs: number; detected: boolean; badFlags: number; states: ArmState[]; means: number[] } {
+    const means = shuffled(GRID, 3000 + seed), mm = new AdaptiveMatchmaker({ ids, seed, policy, band });
+    const rng = mulberry32(104729 * seed + 7), want = (m: number): ArmState => (m > band.hi ? 'flagged-high' : 'flagged-low');
+    const off = means.map(m => !(m >= band.lo && m <= band.hi));
+    let pairs = 0;
+    const found = (): boolean => means.every((m, k) => !off[k] || mm.stateOf(ids[k]) === want(m));
+    while (pairs < (budget ?? 200_000) && (budget !== undefined || !found())) {
+      const id = mm.next();
+      if (id === null) break;
+      mm.observe(id, offScore(rng, means[ids.indexOf(id)]));
+      pairs++;
+    }
+    const states = ids.map(id => mm.stateOf(id));
+    const badFlags = states.filter((s, k) => (s === 'flagged-high' || s === 'flagged-low') && (!off[k] || s !== want(means[k]))).length;
+    return { pairs, detected: found(), badFlags, states, means };
+  }
+
+  it('the default band flags every healthy pair high: the CLI needs --band in this mode', () => {
+    const r = offRun('adaptive', 1, DEFAULT_BAND, 2000);
+    const healthy = r.means.map((m, k) => [m, r.states[k]] as const).filter(([m]) => inside(m));
+    console.log('default band on the pairs55 grid after 2000 pairs:', r.states.filter(s => s === 'flagged-high').length, 'of', GRID.length, 'flagged high');
+    expect(healthy.every(([, s]) => s === 'flagged-high')).toBe(true);
+  });
+
+  it('with --band 0.63,0.90 adaptive finds the off-band pairs faster than uniform and flags no healthy pair (10 seeds)', () => {
+    const u = SEEDS.map(s => offRun('uniform', s)), a = SEEDS.map(s => offRun('adaptive', s));
+    const up = u.map(d => d.pairs), ap = a.map(d => d.pairs), r = up.map((x, i) => x / ap[i]);
+    console.log('off-centre detection pairs uniform', up.join(' '), 'mean', mean(up));
+    console.log('off-centre detection pairs adaptive', ap.join(' '), 'mean', mean(ap));
+    console.log('off-centre ratio per seed', r.map(x => x.toFixed(2)).join(' '), 'ratio of means', (mean(up) / mean(ap)).toFixed(2), 'min', Math.min(...r).toFixed(2));
+    console.log('off-centre bad flags uniform', u.map(d => d.badFlags).join(' '), 'adaptive', a.map(d => d.badFlags).join(' '));
+    expect([...u, ...a].every(d => d.detected && d.pairs < 200_000)).toBe(true);
+    expect([...u, ...a].every(d => d.badFlags === 0)).toBe(true);
+    // Measured: 6.67x on the mean, 4.40x on the worst seed.
+    expect(mean(up) / mean(ap)).toBeGreaterThanOrEqual(2);
+    for (const x of r) expect(x).toBeGreaterThanOrEqual(1.5);
+  }, 60_000);
+});

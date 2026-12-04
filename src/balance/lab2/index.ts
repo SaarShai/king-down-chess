@@ -10,7 +10,7 @@ import { readLegacyRecords, readRun, runFiles, runJobs } from './runners';
 import { agreement, certification, renderReport, summarize, type SprtOptions } from './stats';
 import { FAIR_BAND, LAB_MODES } from './types';
 import type { FairCard, LabJob, LabMode, LabRecord, ModeOptions } from './types';
-import { checkHost, LabError, loadCampaign, parseSprt, positive, readJson, requireLab, whole } from './campaign';
+import { checkHost, LabError, loadCampaign, parseBand, parseSprt, positive, readJson, requireLab, whole } from './campaign';
 import { campaignHeader, collectCampaign } from './collection';
 import { pairPositionReadings, producePositionReadings, validateBank } from './positions';
 import { exclusiveJson } from './storage';
@@ -163,16 +163,26 @@ export type Sequential =
 export interface SequentialArm { id: string; pairs: number; total: number; state: SprtState['verdict'] | ArmState; sprt?: SprtState }
 export interface RoundPlan { round: number; jobs: LabJob[]; done: boolean; reason: string; arms: SequentialArm[]; counts: Record<string, number> }
 
-/** The sequential block for a mode and its played arms. */
-export function sequentialFor(o: ModeOptions, kind: 'sprt' | 'adaptive', batch: number, sprt?: SprtConfig): Sequential {
+/**
+ * The modes whose played arms are not centred: the subject holds more than its reference (cards against an
+ * empty hand, a king power against none), so a healthy arm scores far from 0.5. The default band
+ * (DEFAULT_BAND, 46-54%) flags every such arm high, so an adaptive run in these modes needs `--band`.
+ */
+export const OFF_CENTRE_MODES: readonly LabMode[] = ['cards4', 'pairs55', 'powers-x-cards'];
+
+/** The sequential block for a mode and its played arms. `band` (adaptive only) replaces DEFAULT_BAND. */
+export function sequentialFor(o: ModeOptions, kind: 'sprt' | 'adaptive', batch: number, sprt?: SprtConfig, band?: Band): Sequential {
   const playedArms = armsFor(o).filter(a => !a.mirror).map(a => a.id);
   requireLab(playedArms.length, 'A sequential run needs an arm that is not a mirror');
   requireLab(positive(batch) && positive(o.pairs), 'Invalid sequential batch or pairs');
   if (kind === 'sprt') {
     requireLab(sprt, 'Missing SPRT config');
+    requireLab(!band, 'Use --band with --adaptive: the SPRT tests normalized Elo against 0 and has no band');
     return { kind, config: sprt, batch, rounds: Math.ceil(o.pairs / batch), playedArms };
   }
-  return { kind, config: { seed: o.seed, band: { ...DEFAULT_BAND }, floor: 10, alpha: 0.05, policy: 'adaptive', posterior: 'normal' },
+  const b = band ?? DEFAULT_BAND;
+  requireLab(b.lo >= 0 && b.lo < b.hi && b.hi <= 1, `Invalid band [${b.lo}, ${b.hi}]`);
+  return { kind, config: { seed: o.seed, band: { lo: b.lo, hi: b.hi }, floor: 10, alpha: 0.05, policy: 'adaptive', posterior: 'normal' },
     batch, rounds: playedArms.length * o.pairs, playedArms };
 }
 
@@ -358,13 +368,16 @@ async function runSequential(o: ModeOptions, f: Flags, log: (s: string) => void)
   requireLab(!f.sprt || !f.adaptive, 'Use either --sprt or --adaptive: the matchmaker allocation breaks the per-arm SPRT batch bookkeeping');
   requireLab(f.shard === undefined && f.limit === undefined, 'A sequential run (--sprt or --adaptive) plays whole rounds: it refuses --shard and --limit');
   const sprt = typeof f.sprt === 'string' ? parseSprt(f.sprt, str(f, 'sprt-alpha'), str(f, 'sprt-beta')) : undefined;
-  const seq = sequentialFor(o, sprt ? 'sprt' : 'adaptive', num(f, 'batch', 4), sprt);
+  const band = typeof f.band === 'string' ? parseBand(f.band) : undefined;
+  requireLab(!f.adaptive || band || !OFF_CENTRE_MODES.includes(o.mode),
+    `An adaptive ${o.mode} run needs --band lo,hi: its arms are not centred, and the default band (${DEFAULT_BAND.lo}-${DEFAULT_BAND.hi} mean pair score) flags every arm high`);
+  const seq = sequentialFor(o, sprt ? 'sprt' : 'adaptive', num(f, 'batch', 4), sprt, band);
   const workers = num(f, 'workers', 2), arms = armsFor(o);
   requireLab(positive(workers), 'Invalid study allocation');
   const machine = str(f, 'machine');
   verifyStudyHost(machine);
   checkCap(2 * seq.playedArms.length * o.pairs, workers, machine);
-  const id = str(f, 'id') ?? `${runId(o)}-${seq.kind}`, out = str(f, 'out') ?? OUT_DIR;
+  const id = str(f, 'id') ?? `${runId(o)}-${seq.kind}${band ? `-b${band.lo}-${band.hi}` : ''}`, out = str(f, 'out') ?? OUT_DIR;
   const all = schedule(o);
   const header = { schema: 'king-down/lab2-study/2', id, options: o, arms: arms.length, scheduled: all.length,
     shardCount: seq.rounds, limit: null, src: sourceId(LAB_ROOT), scheduleDigest: digest(all), sequential: seq };
@@ -382,15 +395,15 @@ async function runSequential(o: ModeOptions, f: Flags, log: (s: string) => void)
   return { id, out, seq };
 }
 
-/** The report options of a run: the kind of a sequential header, and the SPRT config of an SPRT run. */
-export function reportOptions(out: string, id: string): SprtOptions & { sequential?: Sequential['kind'] } {
+/** The report options of a run: the kind of a sequential header, the SPRT config of an SPRT run, the band of an adaptive run. */
+export function reportOptions(out: string, id: string): SprtOptions & { sequential?: Sequential['kind']; band?: Band } {
   const path = runFiles(out, id).header;
   if (!existsSync(path)) return {};
   const h = readJson(path) as { options?: ModeOptions; sequential?: Sequential };
   if (!h.sequential) return {};
   return h.sequential.kind === 'sprt'
     ? { sequential: 'sprt', sprt: h.sequential.config, batch: h.sequential.batch }
-    : { sequential: 'adaptive' };
+    : { sequential: 'adaptive', band: h.sequential.config.band };
 }
 
 /** The smoke plan: few arms per mode, chosen to touch the share holds, Salvation, Firewall and Control. */
@@ -416,10 +429,10 @@ function writeOut(path: string | undefined, text: string): void {
   writeFileSync(path, text);
 }
 
-function reportFiles(recs: readonly LabRecord[], f: Flags, log: (s: string) => void, title: string, opts?: SprtOptions & { sequential?: Sequential['kind'] }): void {
+function reportFiles(recs: readonly LabRecord[], f: Flags, log: (s: string) => void, title: string, opts?: SprtOptions & { sequential?: Sequential['kind']; band?: Band }): void {
   if (!recs.length) throw new Error('no records to report');
   const sums = opts?.sprt ? summarize(recs, { sprt: opts.sprt, batch: opts.batch }) : summarize(recs);
-  const caveat = opts?.sequential ? `\nThis run stopped by a sequential rule (${opts.sequential}). The score intervals, the Bradley-Terry ratings and the card table use fixed-N formulas. On an arm that stopped early they are biased toward the side that stopped it. Use the ${opts.sequential === 'sprt' ? 'SPRT verdicts' : 'matchmaker states in the run log'} for decisions, and a fixed-N run for estimates.` : '';
+  const caveat = opts?.sequential ? `\nThis run stopped by a sequential rule (${opts.sequential}). The score intervals, the Bradley-Terry ratings and the card table use fixed-N formulas. On an arm that stopped early they are biased toward the side that stopped it. Use the ${opts.sequential === 'sprt' ? 'SPRT verdicts' : `matchmaker states in the run log (band ${opts.band?.lo}-${opts.band?.hi} of the mean pair score)`} for decisions, and a fixed-N run for estimates.` : '';
   const md = `## ${title}\n\n${renderReport(sums)}${caveat}`;
   log(md);
   writeOut(str(f, 'md') ?? str(f, 'report'), md + '\n');
@@ -543,12 +556,13 @@ async function dispatch(argv: readonly string[], log: (s: string) => void): Prom
     return 0;
   }
   if (cmd === 'run') {
-    const f = parseStrictRunOptions(args, 'mode pairs limit depth think-ms workers seed shard id out cards hold-scale shares max-plies opening-plies end-profile no-multipv machine md artifact sprt sprt-alpha sprt-beta batch adaptive', [], true);
+    const f = parseStrictRunOptions(args, 'mode pairs limit depth think-ms workers seed shard id out cards hold-scale shares max-plies opening-plies end-profile no-multipv machine md artifact sprt sprt-alpha sprt-beta batch adaptive band', [], true);
     const mode = str(f, 'mode') as LabMode | undefined;
     requireLab(mode && LAB_MODES.includes(mode), 'Choose one mode: ' + LAB_MODES.join(', '));
     const sequential = !!(f.sprt || f.adaptive);
     requireLab(f.sprt || (f['sprt-alpha'] === undefined && f['sprt-beta'] === undefined), 'Use --sprt-alpha and --sprt-beta with --sprt');
     requireLab(sequential || f.batch === undefined, 'Use --batch with --sprt or --adaptive');
+    requireLab(f.adaptive || f.band === undefined, 'Use --band with --adaptive: the SPRT and fixed-N runs have no band');
     const o = modeOptions(mode, f);
     const { id, out } = sequential ? await runSequential(o, f, log) : await runMode(o, f, log);
     const report = f.md || f.artifact;
@@ -628,7 +642,7 @@ export const USAGE = [
   '       balance-lab-2 positions --bank FILE --out FILE [--depth N] [--nodes N]',
   '       balance-lab-2 positions --manifest FILE --machine m1 [--out DIR]',
   '       balance-lab-2 run --mode MODE [--pairs N] [--limit G] [--end-profile natural|throughput]',
-  '       balance-lab-2 run --mode MODE [--pairs CAP] (--sprt elo0,elo1 [--sprt-alpha 0.05] [--sprt-beta 0.05] | --adaptive) [--batch 4]',
+  '       balance-lab-2 run --mode MODE [--pairs CAP] (--sprt elo0,elo1 [--sprt-alpha 0.05] [--sprt-beta 0.05] | --adaptive [--band lo,hi]) [--batch 4]',
   '       balance-lab-2 smoke [--games-per-mode 4] [--workers 2] [--think-ms 80] [--report FILE]',
   '       balance-lab-2 report --id ID [--out DIR] [--md FILE]',
   '       balance-lab-2 import --in FILE [--in FILE] [--md FILE]',

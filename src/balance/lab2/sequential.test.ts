@@ -8,10 +8,10 @@ vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? 
 
 import { digest, sourceId } from '../../sim/identity';
 import { mulberry32 } from '../../sim/rng';
-import { LabError, parseSprt, REGISTERED_STOPPING } from './campaign';
+import { LabError, parseBand, parseSprt, REGISTERED_STOPPING } from './campaign';
 import { LAB_ROOT, schedule } from './contexts';
-import { main, planSequentialRound, SequentialPlanner, sequentialFor, type RoundPlan, type Sequential } from './index';
-import { AdaptiveMatchmaker, nextRoundJobs } from './adaptive-matchmaker';
+import { main, OFF_CENTRE_MODES, planSequentialRound, SequentialPlanner, sequentialFor, type RoundPlan, type Sequential } from './index';
+import { AdaptiveMatchmaker, DEFAULT_BAND, nextRoundJobs } from './adaptive-matchmaker';
 import { pentanomialOf, sprtBounds, SprtTracker, type SprtConfig } from './pentanomial-sprt';
 import { readRun, runFiles } from './runners';
 import { certification, renderReport, summarize } from './stats';
@@ -93,7 +93,7 @@ describe('fixed-N behaviour stays byte-identical', () => {
 
   it('refuses the sequential flags in registered commands', async () => {
     const manifest = join(dir, 'none.json');
-    for (const extra of [['--sprt', '0,5'], ['--adaptive'], ['--batch', '4'], ['--sprt-alpha', '0.1']]) {
+    for (const extra of [['--sprt', '0,5'], ['--adaptive'], ['--batch', '4'], ['--sprt-alpha', '0.1'], ['--band', '0.63,0.9']]) {
       const log: string[] = [];
       expect(await main(['run', '--manifest', manifest, '--machine', 'm1', ...extra], s => log.push(s))).toBe(2);
       expect(log.join('\n')).toMatch(/Invalid or repeated option/);
@@ -430,4 +430,103 @@ describe('the synergy command', () => {
       expect(await main(['synergy', '--in', file, ...bad], () => {}), bad.join(' ')).toBe(2);
     }
   });
+});
+
+describe('the --band flag (adaptive runs on off-centre grids)', () => {
+  it('parses a band of the mean pair score and refuses bad input', () => {
+    expect(parseBand('0.63,0.90')).toEqual({ lo: 0.63, hi: 0.9 });
+    expect(parseBand(' 0.46 , 0.54 ')).toEqual({ lo: 0.46, hi: 0.54 });
+    expect(parseBand('0,0.54')).toEqual({ lo: 0, hi: 0.54 });
+    expect(parseBand('0.5,1')).toEqual({ lo: 0.5, hi: 1 });
+    expect(Object.is(parseBand('-0,0.5').lo, 0)).toBe(true);
+    for (const spec of ['0.9,0.63', '0.5,0.5', '-0.1,0.5', '0.5,1.1', '0,1', 'x,0.5', '0.5', '0.1,0.2,0.3', 'NaN,1', '0.2,Infinity', ',0.5', '0.5,', '63,90']) {
+      expect(() => parseBand(spec), spec).toThrow(LabError);
+    }
+  });
+
+  it('names the off-centre modes and records the band in the adaptive block only', () => {
+    expect([...OFF_CENTRE_MODES].sort()).toEqual(['cards4', 'pairs55', 'powers-x-cards']);
+    expect(LAB_MODES.filter(m => !OFF_CENTRE_MODES.includes(m)).sort()).toEqual(['eval-parity', 'hold-cal']);
+    const o: ModeOptions = { mode: 'pairs55', pairs: 4, seed: 3, search: { depth: 1 }, maxPlies: 40, openingRandomPlies: 0, multiPv: true, cards: ['Freeze', 'Strike', 'Burn'] };
+    const plain = sequentialFor(o, 'adaptive', 4), banded = sequentialFor(o, 'adaptive', 4, undefined, { lo: 0.63, hi: 0.9 });
+    expect(plain.kind === 'adaptive' && plain.config.band).toEqual({ lo: DEFAULT_BAND.lo, hi: DEFAULT_BAND.hi });
+    expect(banded).toEqual({ ...plain, config: { ...plain.config, band: { lo: 0.63, hi: 0.9 } } });
+    expect(() => sequentialFor(o, 'sprt', 4, parseSprt('0,5'), { lo: 0.4, hi: 0.6 })).toThrow(/--band with --adaptive/);
+    expect(() => sequentialFor(o, 'adaptive', 4, undefined, { lo: 0.6, hi: 0.4 })).toThrow(LabError);
+  });
+
+  it('moves the planner decisions to the given band', () => {
+    // pairs55 on synthetic rows: Freeze+Strike wins every pair (pair score 1), the other two arms score 0.75.
+    // The cap of 200 pairs leaves room to decide: at alpha 0.05 / 3 a constant 1.0 passes 0.9 after about 98 pairs.
+    const o: ModeOptions = { mode: 'pairs55', pairs: 200, seed: 5, search: { depth: 1 }, maxPlies: 40, openingRandomPlies: 0, multiPv: true, cards: ['Freeze', 'Strike', 'Burn'] };
+    const jobs = schedule(o), rows = rowsFor(jobs, arm => arm === 'card:Freeze+Strike' ? 2 : 1.5);
+    const end = (band?: { lo: number; hi: number }): Record<string, [string, number]> =>
+      Object.fromEntries(drive(sequentialFor(o, 'adaptive', 4, undefined, band), jobs, rows).at(-1)!.arms.map(a => [a.id, [a.state, a.pairs]]));
+    const plain = end(), banded = end({ lo: 0.63, hi: 0.9 });
+    expect(Object.values(plain).map(([s]) => s)).toEqual(['flagged-high', 'flagged-high', 'flagged-high']);
+    expect(Object.fromEntries(Object.entries(banded).map(([id, [s]]) => [id, s]))).toEqual({
+      'card:Freeze+Strike': 'flagged-high', 'card:Freeze+Burn': 'cleared', 'card:Strike+Burn': 'cleared' });
+    // Decided before the cap: the band, not the end of the pairs, stopped each arm.
+    for (const [id, [, pairs]] of Object.entries(banded)) expect(pairs, id).toBeLessThan(200);
+  });
+
+  it('refuses --band outside an adaptive run, a bad band, and an off-centre adaptive run without one, before it writes output', async () => {
+    const out = join(dir, 'band-refused');
+    const base = (mode: LabMode): string[] => ['run', '--mode', mode, '--pairs', '2', '--depth', '1', '--out', out];
+    const cases: [LabMode, string[], RegExp][] = [
+      ['pairs55', ['--band', '0.63,0.9'], /--band with --adaptive/],
+      ['hold-cal', ['--band', '0.4,0.6'], /--band with --adaptive/],
+      ['pairs55', ['--sprt', '0,5', '--band', '0.63,0.9'], /--band with --adaptive/],
+      ['pairs55', ['--adaptive', '--band', '0.9,0.63'], /0 <= lo < hi <= 1/],
+      ['pairs55', ['--adaptive', '--band', '0,1'], /clears every arm/],
+      ['pairs55', ['--adaptive', '--band', '0.63'], /Use --band lo,hi/],
+      ['pairs55', ['--adaptive', '--band', '0.6,0.9', '--band', '0.6,0.9'], /Invalid or repeated option/],
+      ...OFF_CENTRE_MODES.map((m): [LabMode, string[], RegExp] => [m, ['--adaptive'], new RegExp(`adaptive ${m} run needs --band`)]),
+    ];
+    for (const [mode, extra, msg] of cases) {
+      const log: string[] = [];
+      expect(await main([...base(mode), ...extra], s => log.push(s)), `${mode} ${extra.join(' ')}`).toBe(2);
+      expect(log.join('\n'), `${mode} ${extra.join(' ')}`).toMatch(msg);
+    }
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('keeps a centred adaptive run without --band: the default band and the plain run id', async () => {
+    const out = join(dir, 'centred-run');
+    const args = ['run', '--mode', 'hold-cal', '--cards', 'Sacrifice', '--shares', '1', '--pairs', '2', '--batch', '1', '--adaptive',
+      '--workers', '1', '--depth', '1', '--opening-plies', '0', '--max-plies', '1', '--end-profile', 'natural', '--out', out];
+    expect(await main(args, () => {})).toBe(0);
+    const id = 'lab2-hold-cal-s2026-d1-adaptive';
+    const header = JSON.parse(readFileSync(runFiles(out, id).header, 'utf8'));
+    expect(header.sequential).toEqual({ kind: 'adaptive', batch: 1, rounds: 2, playedArms: ['Sacrifice~s1'],
+      config: { seed: 2026, band: { lo: 0.46, hi: 0.54 }, floor: 10, alpha: 0.05, policy: 'adaptive', posterior: 'normal' } });
+    expect(readRun(out, id)).toHaveLength(4);
+  }, 30000);
+
+  it('plays an adaptive pairs55 run with --band, records the band, names the run after it and reports it', async () => {
+    const out = join(dir, 'band-run');
+    const args = ['run', '--mode', 'pairs55', '--cards', 'Freeze,Strike', '--pairs', '2', '--batch', '1', '--adaptive', '--band', '0.63,0.9',
+      '--workers', '1', '--depth', '1', '--opening-plies', '0', '--max-plies', '1', '--end-profile', 'natural', '--out', out];
+    const log: string[] = [];
+    expect(await main(args, s => log.push(s))).toBe(0);
+    const id = 'lab2-pairs55-s2026-d1-adaptive-b0.63-0.9';
+    const header = JSON.parse(readFileSync(runFiles(out, id).header, 'utf8'));
+    expect(header.sequential).toEqual({ kind: 'adaptive', batch: 1, rounds: 2, playedArms: ['card:Freeze+Strike'],
+      config: { seed: 2026, band: { lo: 0.63, hi: 0.9 }, floor: 10, alpha: 0.05, policy: 'adaptive', posterior: 'normal' } });
+    expect(readRun(out, id)).toHaveLength(4);
+    expect(log.join('\n')).toMatch(/adaptive stops before round 2/);
+
+    const again: string[] = [];
+    expect(await main(args, s => again.push(s))).toBe(0);
+    expect(again.some(s => /\] \d+\/\d+ /.test(s))).toBe(false);
+    // The header records the band, so the same run id with another band is refused.
+    const other: string[] = [];
+    expect(await main([...args.map(x => (x === '0.63,0.9' ? '0.6,0.9' : x)), '--id', id], s => other.push(s))).toBe(2);
+    expect(other.join('\n')).toMatch(/Header holds another run/);
+
+    const report: string[] = [];
+    expect(await main(['report', '--id', id, '--out', out], s => report.push(s))).toBe(0);
+    expect(report.join('\n')).toContain('This run stopped by a sequential rule (adaptive)');
+    expect(report.join('\n')).toContain('band 0.63-0.9 of the mean pair score');
+  }, 30000);
 });
