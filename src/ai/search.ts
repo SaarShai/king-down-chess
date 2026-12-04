@@ -187,16 +187,14 @@ let powerPlyMax = 2;
  * (0 uses) hold nothing. `setPowerHold` overrides these for an experiment.
  */
 export const HOLD_DEFAULT = Object.freeze({
-  Freeze: 40, IceWall: 30, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 20,
-  // The card-only cards: starting guesses, not yet measured.
-  Mimic: 60, Vault: 30, Curse: 40, SkyLift: 60,
-  // The 2014 cards (2026-10-04), guesses beside the measured cards' places: Rage above Haste (it
-  // takes), RageB at Haste; a Mirror about a cheap card; Firewall twice Ice Wall; FirewallB and the
-  // quakes about Curse; Burn about Vault (often nothing to burn); Fire Starter and Control about
-  // Mimic; Rescue about Leap; Growth about a card less its turn, GrowthB about a card. A Mirror
-  // holds what the card it would play holds (`powerTerm`), not a number of its own.
-  Rage: 180, RageB: 150, Firewall: 60, FirewallB: 40, EarthQuake: 40, EarthQuakeB: 30,
-  Burn: 30, FireStarter: 60, Control: 60, Rescue: 20, Growth: 30, GrowthB: 50,
+  Freeze: 60, IceWall: 45, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 30,
+  // Card-only holds: SkyLift calibrated; Mimic, Vault and Curse keep their defaults.
+  Mimic: 60, Vault: 30, Curse: 40, SkyLift: 100,
+  // The 2014 cards (2026-10-04); Firewall and Control calibrated, others keep guesses beside the
+  // measured cards' places. A Mirror holds what the card it would play holds (`powerTerm`), not a
+  // number of its own.
+  Rage: 180, RageB: 150, Firewall: 90, FirewallB: 40, EarthQuake: 40, EarthQuakeB: 30,
+  Burn: 30, FireStarter: 60, Control: 100, Rescue: 20, Growth: 30, GrowthB: 50,
   // Rally (2026-10-05): Haste's value, unmeasured.
   Rally: 150,
   // Morph and MorphB (2026-10-06): starting guesses, unmeasured; MorphB lower (no queen).

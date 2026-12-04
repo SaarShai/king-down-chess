@@ -8,7 +8,7 @@ import { fromFen, startPosition, toLan } from '../rules/setup';
 import { positionKey } from '../rules/position-key';
 import { evaluate, setEvaluator } from './eval';
 import { NET_POWERS } from './nnue/net';
-import { MATE, leafPowers, quiesceScore, resetSearchState, search, setFastLegality } from './search';
+import { HOLD_DEFAULT, MATE, leafPowers, quiesceScore, resetSearchState, search, setFastLegality } from './search';
 
 const MID = '1sakg1l1/1p1pppq1/3b4/r1p3p1/p1PPB1Pp/4P2P/PP1GQP2/RSAKL3 w - - 0 13';
 
@@ -413,8 +413,8 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
     // Powers, cards, and combined fixtures at depth 4 keep exact moves and legal results with selective search active.
     const fixtures = [
       [{ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') }, '!F:c5', -4],
-      [{ ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, '!F:c5', 35],
-      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 89],
+      [{ ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'd4-d5', 50],
+      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 109],
     ] as const;
     for (const [rules, move, score] of fixtures) {
       setRules(rules as Parameters<typeof setRules>[0]);
@@ -423,5 +423,11 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
       expect([toLan(pos, res.move!), res.score]).toEqual([move, score]);
       expect(res.depth).toBe(4);
     }
+
+    // Calibrated hold values stay locked to verified winners.
+    expect(HOLD_DEFAULT).toMatchObject({
+      SkyLift: 100, Control: 100, Firewall: 90, IceWall: 45, Freeze: 60, Leap: 30,
+      Haste: 150, Strike: 120, Flight: 60, March: 15, Vault: 30, Burn: 30, Mimic: 60, Curse: 40,
+    });
   }, 30_000);
 });
