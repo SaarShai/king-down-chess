@@ -19,7 +19,7 @@ import {
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, setDesignValue, setEvalParams, withEvaluatorTrace, type Evaluator } from './eval';
+import { VALUES, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
 import { HIDDEN, NET_POWERS, loadedNetB64, nnueRefresh, nnueToggle } from './nnue/net';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
@@ -1320,6 +1320,7 @@ interface SearchAlternative {
  */
 export function quiesceScore(pos: Position): number {
   return withSearchContext(() => {
+    syncAutoTables(); // the leaf reads the tables without a sync
     initPosition(pos);
     gameHistory.clear();
     hardDeadline = Infinity;
@@ -1531,6 +1532,7 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
 }
 
 function searchCore(pos: Position, opts: SearchOptions): SearchResult {
+  syncAutoTables(); // the rules are in force now; the leaf (`evalBoardAcc`) reads the tables without a sync
   // A fixed-depth search must not depend on how fast the machine is: no budget, no clock.
   const limit = opts.nodeBudget;
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError('Invalid search node budget');

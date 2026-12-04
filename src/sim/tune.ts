@@ -30,7 +30,7 @@ import {
 } from '../rules/engine';
 import { setRules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
-import { EvalParams, PST_LETTERS, TEMPLAR_ON_CAPITAL, VALUES, evalParams, evaluate } from '../ai/eval';
+import { EvalParams, PST_LETTERS, TEMPLAR_ON_CAPITAL, VALUES, autoTableNow, evalParams, evaluate, syncAutoTables } from '../ai/eval';
 import { quiesceScore, resetSearchState } from '../ai/search';
 import type { GameRecord } from './game';
 import { DEFAULTS, OUT_DIR, RunSpec, parseFlags, paths } from './spec';
@@ -184,7 +184,7 @@ function shieldCount(board: Uint8Array, k: number, c: Color): void {
  * `w * d(score)/d(parameter)` to every entry — the only thing the fit needs from the evaluation.
  */
 export function evalVector(board: Uint8Array, turn: Color, v: Float64Array, g?: Float64Array, w = 1, exact = false): number {
-  let score = 0, npm = 0;
+  let score = 0, npm = 0, synced = false;
   kingSq[0] = kingSq[1] = -1;
   maesters.length = 0;
   nonPawn.fill(0);
@@ -201,9 +201,11 @@ export function evalVector(board: Uint8Array, turn: Color, v: Float64Array, g?: 
       if (g) { g[mi] += w * sign; g[pi] += w * sign; }
       if (t !== P) { npm += v[mi]; nonPawn[t]++; }
     } else {
-      // Untuned pieces (Ogre, Catapult, Reaver, Templar): fixed value, zero PST, still count in phase.
+      // Untuned pieces (Ogre, Catapult, Reaver, Templar): fixed value and the table `evaluateBoard`
+      // reads (Day-0 or zero), not fitted; the value still counts in phase, the table does not.
       const fixed = VALUES[t] ?? 0;
-      score += sign * fixed;
+      if (!synced) { syncAutoTables(); synced = true; } // once per call: the compare of the rule keys is not free
+      score += sign * (fixed + autoTableNow(t)[rel]);
       if (t !== P) npm += fixed;
       if (t === T && !RULES.design && CAPITAL_SQ.has(s)) score += sign * TEMPLAR_ON_CAPITAL;
     }

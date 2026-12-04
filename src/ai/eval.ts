@@ -10,6 +10,11 @@ import { A, B, C, Color, G, K, L, M, N, O, P, PieceType, Position, Q, R, RULES, 
 import { worthOf } from '../workshop/judge';
 import type { DesignSpec } from '../rules/design';
 import { NetKind, RESIDUAL_MAX, loadNet, loadedNetB64, netBlob, netHasOgre, netKind, netLoaded, nnueEval, nnueEvalAcc } from './nnue/net';
+import type { Rules } from '../rules/rules';
+import { PIECES } from '../rules/registry';
+import { SURFACES } from '../rules/game-config';
+import { registerContextScope } from '../rules/rule-context';
+import { autoPst } from './auto-priors';
 
 /*
  * Material values (centipawns). **Every number in this file is fitted, not reasoned** — and every
@@ -284,14 +289,86 @@ PST[S] = table([
 ]);
 
 /**
- * Ogre and catapult: no table at all. Untuned lab pieces (see `OGRE_V`), and a zero table is an
- * honest "the fit has never seen one" — they are also left out of `PST_LETTERS`, so the tuner does
- * not fit them and an `EvalParams` file written before they existed still loads.
+ * Ogre, catapult, reaver and templar: no fitted table. They are left out of `PST_LETTERS`, so the
+ * tuner does not fit them and an `EvalParams` file written before they existed still loads. These
+ * zero tables stay for the templar (its capital term is its table) and for the Ogre in the linear
+ * part of a net leaf; else each such piece reads its Day-0 table (`syncAutoTables`).
  */
 PST[O] = new Int16Array(64);
 PST[C] = new Int16Array(64);
 PST[V] = new Int16Array(64);
 PST[T] = new Int16Array(64);
+
+/*
+ * Day-0 tables (src/ai/auto-priors.ts) for the types whose registry row says `table: 'auto'`, and
+ * for slot T while a design plays there. A table is a pure function of the piece's own rule keys,
+ * so each type keeps the key values it last saw and looks the table up again only when one moved.
+ * No counter: `RULES` is also written by a raw `Object.assign` (search owners, `GameRules`).
+ *
+ * The compare costs too much for a search node, so it does not run there. `syncAutoTables` points
+ * `PST[O]`, `PST[C]`, `PST[V]` and `PST[T]` at the table each type reads now, and the node reads
+ * `PST[t]` as it always did. The sync runs at every entry where the rules can have changed: each
+ * search (`searchCore`, `quiesceScore`), `setEvaluator`, `setEvalParams`, the entry of a
+ * RuleContext, and `evaluate`, `evaluateBoard` and `evalBoard` for a board that holds such a piece.
+ * Only `evalBoardAcc`, the leaf of a running search, reads without a sync: the rules do not change
+ * inside a search.
+ *
+ * The linear evaluation always reads the Day-0 Ogre table. A net leaf does not: the net learnt its
+ * correction against a zero Ogre table, so the linear part of a net leaf reads `netOgre` (zero, or
+ * an installed table). A board that falls back to the linear evaluation is thus scored exactly as
+ * the linear evaluator scores it.
+ */
+const AUTO_KEYS: (readonly (keyof Rules)[] | undefined)[] = [];
+const AUTO_TYPES: PieceType[] = [];
+for (const p of PIECES) if (p.type !== null && (p.eval.table === 'auto' || p.type === T)) { AUTO_KEYS[p.type] = p.ruleKeys; AUTO_TYPES.push(p.type); }
+/** The zero tables above, kept by type: `PST[t]` itself moves between them and a Day-0 table. */
+const ZERO_PST: Int16Array[] = [];
+for (const t of AUTO_TYPES) ZERO_PST[t] = PST[t];
+const autoSeen: unknown[][] = [];
+const autoTab: (Int16Array | undefined)[] = [];
+/** Installed by `setEvalParams` (`EvalParams.auto`); wins over the Day-0 table. */
+const autoOver: (Int16Array | undefined)[] = [];
+
+/** The Day-0 table of a type under the live values of its rule keys; a probe only when one changed. */
+function dayZeroTable(t: PieceType): Int16Array {
+  const keys = AUTO_KEYS[t]!, seen = (autoSeen[t] ??= []);
+  let tab = autoTab[t], stale = !tab;
+  for (let i = 0; i < keys.length; i++) {
+    const v = RULES[keys[i]];
+    if (seen[i] !== v) { seen[i] = v; stale = true; }
+  }
+  // A changed design object with the same content hits the memo of `autoPst`: no new probe.
+  if (stale) autoTab[t] = tab = autoPst(t);
+  return tab!;
+}
+
+/** The Ogre table of the linear part of a net leaf: an installed table, else zero. */
+let netOgre: Int16Array = ZERO_PST[O];
+
+/**
+ * Points `PST[t]` of each auto type at the table it reads under the live rules. Order: an installed
+ * table; the zero table for the templar (no design in the slot); else the Day-0 table.
+ */
+export function syncAutoTables(): void {
+  for (let i = 0; i < AUTO_TYPES.length; i++) {
+    const t = AUTO_TYPES[i];
+    PST[t] = autoOver[t] ?? (t === T && !RULES.design ? ZERO_PST[t] : dayZeroTable(t));
+  }
+  netOgre = autoOver[O] ?? ZERO_PST[O];
+}
+/** A board with a piece that reads an auto table (type O or above; the low nibble is the type). */
+const hasAutoPiece = (board: Uint8Array): boolean => {
+  for (let s = 0; s < 64; s++) if ((board[s] & 15) >= O) return true;
+  return false;
+};
+
+/** The table that the evaluation reads now for a type of O or above, under the live rules. */
+export function autoTableOf(t: PieceType): Int16Array {
+  syncAutoTables();
+  return PST[t];
+}
+/** The same table as the last `syncAutoTables` left it: for a loop that syncs once itself (`evalVector`, src/sim/tune.ts). */
+export const autoTableNow = (t: PieceType): Int16Array => PST[t];
 
 /** King: hide behind the army while the board is full, walk to the centre once it empties. */
 const KING_MG = table([
@@ -508,8 +585,8 @@ function guardTerms(board: Uint8Array): number {
 const kingSq = [-1, -1];
 const maesters: number[] = [];
 
-/** Score of `board` in centipawns from `turn`'s point of view. */
-export function evaluateBoard(board: Uint8Array, turn: Color): number {
+/** The linear score, with the tables as the last `syncAutoTables` left them: the leaf of a running search. */
+function boardScore(board: Uint8Array, turn: Color): number {
   let score = 0, npm = 0;
   kingSq[0] = kingSq[1] = -1;
   maesters.length = 0;
@@ -553,6 +630,21 @@ export function evaluateBoard(board: Uint8Array, turn: Color): number {
  */
 export const evaluate = (pos: Position): number => evaluateBoard(pos.board, pos.turn);
 
+/** Score of `board` in centipawns from `turn`'s point of view, under the live rules. */
+export function evaluateBoard(board: Uint8Array, turn: Color): number {
+  if (hasAutoPiece(board)) syncAutoTables();
+  return boardScore(board, turn);
+}
+/** The linear part of a net leaf: `boardScore` with the Ogre on the table the net learnt against. */
+function netLinear(board: Uint8Array, turn: Color): number {
+  const live = PST[O];
+  if (live === netOgre) return boardScore(board, turn);
+  PST[O] = netOgre;
+  const v = boardScore(board, turn);
+  PST[O] = live;
+  return v;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Which evaluation the search runs.
 
@@ -563,7 +655,8 @@ export const evaluate = (pos: Position): number => evaluateBoard(pos.board, pos.
  * `docs/research/ai-nnue-2026-09-13.md` §5 measured and §7.2 prescribes the cure for.
  */
 export type Evaluator = 'linear' | 'nnue' | 'residual';
-export const PRODUCT_EVALUATORS = { browser: 'residual', match: 'linear' } as const;
+/** The evaluator of each product Bot; the one source is `SURFACES` (src/rules/game-config.ts). */
+export const PRODUCT_EVALUATORS = { browser: SURFACES.play.evaluator, match: SURFACES.match.evaluator } as const;
 let EVALUATOR: Evaluator = 'linear';
 
 export const evaluatorName = (): Evaluator => EVALUATOR;
@@ -581,6 +674,7 @@ export function setEvaluator(e: Evaluator = 'nnue'): void {
     if (netKind() !== want) throw new Error(`setEvaluator("${e}") wants a ${want} net; the loaded one is ${netKind()}`);
   }
   EVALUATOR = e;
+  syncAutoTables();
 }
 
 /**
@@ -634,22 +728,26 @@ function countLeaf(net: boolean): void {
  * the linear evaluation does not read them.
  */
 export const evalBoard = (board: Uint8Array, turn: Color, pw = -1, pb = -1): number => {
+  if (hasAutoPiece(board)) syncAutoTables();
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
   countLeaf(net);
-  if (!net) return evaluateBoard(board, turn);
+  if (!net) return boardScore(board, turn);
   if (EVALUATOR === 'nnue') return nnueEval(board, turn, pw, pb);
-  const linear = evaluateBoard(board, turn);
+  const linear = netLinear(board, turn);
   const r = nnueEval(board, turn, pw, pb);
   return linear + (r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r);
 };
 
-/** `evalBoard` with the net's accumulators kept by the caller (`nnueEvalAcc`); the same number. */
+/**
+ * `evalBoard` with the net's accumulators kept by the caller (`nnueEvalAcc`); the same number. The
+ * leaf of a running search: it does not sync the auto tables, the search did so at its entry.
+ */
 export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array): number => {
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
   countLeaf(net);
-  if (!net) return evaluateBoard(board, turn);
+  if (!net) return boardScore(board, turn);
   if (EVALUATOR === 'nnue') return nnueEvalAcc(acc, turn, pw, pb);
-  const linear = evaluateBoard(board, turn);
+  const linear = netLinear(board, turn);
   const r = nnueEvalAcc(acc, turn, pw, pb);
   return linear + (r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r);
 };
@@ -695,6 +793,11 @@ export interface EvalParams {
    * all zero = the shipped eval. See `guardPatterns` and docs/research/guard-strategies-2026-10-06.md.
    */
   guard?: { e1?: number; e2?: number; e3?: number; e4?: number; e5?: number; e6?: number; e7?: boolean };
+  /**
+   * Installed tables for letters outside `PST_LETTERS` (O, C, V, T), 64 entries each. Absent: each
+   * such piece reads its Day-0 table, a pure function of `RULES` (src/ai/auto-priors.ts).
+   */
+  auto?: { pst: Record<string, number[]> };
 }
 
 /** The letters with a table of their own; the king has two, blended by phase. */
@@ -713,8 +816,12 @@ export function evalParams(): EvalParams {
     maesterNearKing: [...MAESTER_NEAR_KING], tempo: TEMPO, phaseMax: PHASE_MAX,
     evaluator: EVALUATOR,
     ...(GUARD_ON || flatGuard ? { guard: { e1: GW[0], e2: GW[1], e3: GW[2], e4: GW[3], e5: GW[4], e6: GW[5], e7: flatGuard } } : {}),
+    ...(autoOver.some(Boolean) ? { auto: { pst: Object.fromEntries(AUTO_LETTERS.filter(l => autoOver[TYPE_BY_LETTER[l]]).map(l => [l, [...autoOver[TYPE_BY_LETTER[l]]!]])) } } : {}),
   };
 }
+
+/** The letters that `EvalParams.auto` may name. */
+const AUTO_LETTERS = ['O', 'C', 'V', 'T'];
 
 /** The constants above, read once at module load, so `setEvalParams()` restores the shipped eval. */
 export function captureEvalState(): EvalParams {
@@ -753,8 +860,33 @@ export function setEvalParams(p: EvalParams = SHIPPED): void {
   GUARD_ON = GW.some(w => w !== 0);
   flatGuard = gp.e7 === true;
   if (flatGuard) PST[G].fill(0); // E7: no home-rank pull; the next load restores the table from `p.pst`
+  autoOver.length = 0;
+  for (const [l, tab] of Object.entries(p.auto?.pst ?? {})) {
+    if (!AUTO_LETTERS.includes(l) || tab.length !== 64) throw new Error(`EvalParams.auto: "${l}" needs 64 entries and one of ${AUTO_LETTERS.join(' ')}`);
+    autoOver[TYPE_BY_LETTER[l]] = Int16Array.from(tab);
+  }
   // The blob is a string compare away from already loaded: swapping arms between plies must not
   // re-parse it each time.
   if (p.net && (p.net.b64 !== loadedNetB64() || p.net.kind !== netKind())) loadNet(p.net.b64, p.net.kind);
   setEvaluator(p.evaluator ?? 'linear');
 }
+
+/*
+ * The evaluation joins each RuleContext (src/rules/rule-context.ts): its options set the parameters,
+ * the evaluator and the values, and a design in the context's rules gets its judged worth. The
+ * values go last, through `setDesignValue`, because that call resets every value first: so the base
+ * is the parameter set's values (or the live ones), less T, which the design or the defaults set,
+ * unless `options.values` names T.
+ */
+registerContextScope('eval', context => {
+  const o = context.options, prior = captureEvalState();
+  // An entry that fails half-way (a bad parameter set, an evaluator with no net) must not leak.
+  try {
+    if (o.evalParams) setEvalParams(o.evalParams as EvalParams);
+    if (o.evaluator) setEvaluator(o.evaluator);
+    const { T: _t, ...base } = o.evalParams ? (o.evalParams as EvalParams).values : prior.values;
+    setDesignValue(context.rules.design, { ...base, ...o.values });
+    syncAutoTables();
+  } catch (error) { setEvalParams(prior); throw error; }
+  return () => setEvalParams(prior);
+});
