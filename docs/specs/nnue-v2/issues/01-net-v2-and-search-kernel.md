@@ -219,7 +219,9 @@ Evidence, in `runs/tools/nnue-v2/`: `datarun/` (the scripts, plans, logs and rep
 holds the games `14k` to `14k + 13` (`--game-base`). Six Colab CPU sessions with 8 processes each
 ran an archive of the commit under Node v26.0.0 (`datarun/bundle-6cb5a6ad6.tar.gz`).
 
-- 322,310 records from 3,354 games (6 of the 3,360 games gave no record), with 4 rule views.
+- 322,310 records from 3,354 games, with 4 rule views. All 3,360 games ended with a result. Six
+  of them (1 powers, 3 cards, 2 powers-cards) gave no record: the exporter's filters left no
+  position of them. No shard log holds an error.
 - Records by preset: pieces 53,402; powers 49,707; cards 82,622; powers-cards 84,284; lab 52,295.
 - 25.1% of the records are full-search records. The mean search depth is 2.51, so the labels are
   shallow. The search score is more than 150 cp from `linear + hold` on 8.1% of the records, and
