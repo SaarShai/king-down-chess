@@ -14,7 +14,7 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  A, BLACK, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
@@ -75,6 +75,13 @@ export function setPickHeap(min = 128): void { heapMin = min; }
 let path = new Float64Array(MAX_PLY + QMAX + 2);
 const TT_BITS = 17, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
 const EXACT = 0, LOWER = 1, UPPER = 2;
+/** Keys for the power plies left below a node (`gateKeyed`); slot 0 (gate closed) leaves the key as it is. 20-bit high words, as in `combine`. */
+const GATE_KEYS = 64;
+const GATE_LO = new Int32Array(GATE_KEYS), GATE_HI = new Int32Array(GATE_KEYS);
+for (let i = 1, x = 0x9e3779b9; i < GATE_KEYS; i++) {
+  x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) ^ i; GATE_LO[i] = x;
+  x = Math.imul(x ^ (x >>> 12), 0x297a2d39) ^ i; GATE_HI[i] = x & 0xfffff;
+}
 
 function newSearchTables() {
   return {
@@ -105,6 +112,12 @@ let gameHistory = new Set<number>();
 
 let rankedChains: WeakMap<readonly Move[], Map<string, RankedCapture[]>> | undefined;
 let broadRoot = false;
+/**
+ * The table key holds the power plies left below a node (`gateKey`): the same board with power moves
+ * still offered and with the gate closed has two move sets, so the two must not share an entry.
+ * Off when no side has a power or a hand, or the gate never closes: then the key is the position key.
+ */
+let gateKeyed = false;
 let recentCaptures: (Move | undefined)[] = [];
 
 // ---------------------------------------------------------------------------------------------
@@ -208,6 +221,8 @@ export function withPowerHold<T>(values: PowerHold, run: () => T): T {
 
 /** Per side for this search: uses allowed (-1 not spendable, 0 unlimited) and the power's name. */
 let usesMax = [-1, -1];
+/** Per side: uses allowed for the King power itself (separate from `usesMax`, which holds hand length in card mode). */
+let kingUsesMax = [-1, -1];
 let powerAt: (PowerName | '')[] = ['', ''];
 /** Per side: its card hand (`Rules.hands`); empty outside card mode. */
 let handAt: (readonly CardName[])[] = [[], []];
@@ -218,12 +233,12 @@ function saveScratch() {
   return {
     board, nnFrames, nnAcc, nnOn, hLo, hHi, hashOut, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, path,
-    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, recentCaptures,
+    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, powerAt, handAt, powerRow,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow,
   };
 }
 
@@ -231,12 +246,12 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
   ({
     board, nnFrames, nnAcc, nnOn, hLo, hHi, hashOut, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, path,
-    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, recentCaptures,
+    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, powerAt, handAt, powerRow,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow,
   } = saved);
 }
 
@@ -392,8 +407,10 @@ const salvationTerm = (c: Color): number => Math.round(hold[c].salvationShare * 
  */
 function livePower(c: Color): number {
   const r = powerRow[c];
-  // ponytail: the net has no card inputs, so card mode shows it none (tournaments use the linear evaluation).
-  if (r < 0 || handAt[c].length) return -1;
+  if (r < 0) return -1;
+  // Card mode: a hand can accompany only an always-on or unlimited King power (`setRules`),
+  // while `usesMax` and `usedPair` track played card bits rather than King uses.
+  if (handAt[c].length) return kingUsesMax[c] <= 0 ? r : -1;
   const n = usesMax[c];
   return n <= 0 || usedPair[c] < n ? r : -1;
 }
@@ -882,6 +899,7 @@ function rankCaptures(moves: readonly Move[]): RankedCapture[] {
 }
 function rankedBeast(from: number): RankedCapture[] {
   const { moves, victims } = beastCaptureGraph(board, from);
+  if (workClock) work += moves.length;
   if (!moves.length) return NO_RANKED_CAPTURES;
   if (!rankedChains) return rankCaptures(moves);
   // Values stay fixed in this search. Only the types on reachable squares affect gain.
@@ -911,6 +929,35 @@ function provesLegalMove(moves: Move[], c: Color, k: number, lob: boolean, noChe
   return false;
 }
 
+/** A promotion that captures nothing. Quiescence searches it with the captures: it wins material too. */
+const quietPromotion = (m: Move): boolean => !m.captures.length && m.promo !== undefined && !m.power;
+const promoBuf: Move[] = [];
+/**
+ * Append side `c`'s quiet promotions to a captures-only list. A pawn can reach the last rank from two
+ * ranks away (an always-on March), and the Darkness pawn steps diagonally, so each pawn that near asks
+ * the generator. For a node with no mark, Haste or free move: the caller filters legality.
+ */
+function addQuietPromotions(out: Move[], c: Color): void {
+  const lo = c === WHITE ? 40 : 8, hi = c === WHITE ? 56 : 24;
+  for (let s = lo; s < hi; s++) {
+    const p = board[s];
+    if (!p || typeOf(p) !== P || colorOf(p) !== c) continue;
+    promoBuf.length = 0;
+    genPiece(board, s, 'all', promoBuf, 'single');
+    for (let i = 0; i < promoBuf.length; i++) if (quietPromotion(promoBuf[i])) out.push(promoBuf[i]);
+  }
+  if (RULES.design) {
+    for (let s = 0; s < 64; s++) {
+      const p = board[s];
+      if (!p || typeOf(p) !== T || colorOf(p) !== c) continue;
+      promoBuf.length = 0;
+      genPiece(board, s, 'all', promoBuf, 'single');
+      for (let i = 0; i < promoBuf.length; i++) if (quietPromotion(promoBuf[i])) out.push(promoBuf[i]);
+    }
+  }
+  promoBuf.length = 0;
+}
+
 function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: number, checked?: boolean): number {
   if (timeUp()) return 0;
   const c = sideAt[ply] as Color;
@@ -938,8 +985,10 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     const k = squareOf(board, piece(K, c));
     const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
     const none = k < 0; // no king: genLegal tests every move, as in check
-    const probe = broadRoot && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
-    const proved = probe && provesLegalMove(moves, c, k, lob, noCheck);
+    // A node with no mark, Haste or free move proves "not stalemate" with its first legal piece move,
+    // stands pat, and only then lists its captures: the same tree as the full list, for less work.
+    const clean = hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
+    const proved = clean && provesLegalMove(moves, c, k, lob, noCheck);
     let any = proved;
     if (!proved) {
       genCandidates(moves, c, 'all', MAX_PLY, short ? 'single' : 'successors');
@@ -951,10 +1000,13 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
       if (!moves.length) return 0;
     }
     best = evaluateNode(c);
-    if (best >= beta || qdepth === 0) return best;
+    // `<= 0`: an evasion in check at depth 0 hands depth -1 on, and that node must stop too.
+    if (best >= beta || qdepth <= 0) return best;
     if (best > alpha) alpha = best;
+    // The captures-only generator; the power gate is closed here unless it never closes.
+    const capturesOnly = powerPlyMax < MAX_PLY;
     if (short && any) {
-      const merge = broadRoot && powerPlyMax < MAX_PLY && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
+      const merge = broadRoot && capturesOnly && clean;
       if (merge) {
         streams = [];
         // Other pieces capture one victim. A promotion, design or negative removal value can exceed that bound.
@@ -969,7 +1021,8 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
           }
           if (type !== S) {
             minAttacker = Math.min(minAttacker, VALUES[type]);
-            if (type === P && (from >> 3) === (c === WHITE ? 6 : 1)) promotionPossible = true;
+            // Two ranks away: an always-on March double step can promote too.
+            if (type === P && (c === WHITE ? from >= 40 : from < 24)) promotionPossible = true;
             continue;
           }
           const ranked = rankedBeast(from);
@@ -982,9 +1035,15 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
           maxOtherOrder = 16 * maxVictim - minAttacker;
         }
         moves.length = 0;
-      } else genCandidates(moves, c, powerPlyMax >= MAX_PLY ? 'all' : 'captures', MAX_PLY, 'successors');
+      } else if (capturesOnly && clean) {
+        genCandidates(moves, c, 'captures', MAX_PLY, 'successors');
+        addQuietPromotions(moves, c);
+      } else genCandidates(moves, c, 'all', MAX_PLY, 'successors');
     }
-    if (!short && proved) genCandidates(moves, c, 'all', MAX_PLY, 'successors');
+    if (!short && proved) {
+      genCandidates(moves, c, capturesOnly ? 'captures' : 'all', MAX_PLY, 'successors');
+      if (capturesOnly) addQuietPromotions(moves, c);
+    }
     lazy = broadRoot && any;
     king = k;
     lobber = lob;
@@ -992,7 +1051,7 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     let n = 0;
     for (let i = 0; i < moves.length; i++) {
       const m = moves[i];
-      if (m.captures.length && (broadRoot || !any || legalCandidate(m, c, k, none, lob, noCheck))) moves[n++] = m;
+      if ((m.captures.length || quietPromotion(m)) && (broadRoot || !any || legalCandidate(m, c, k, none, lob, noCheck))) moves[n++] = m;
     }
     moves.length = n;
   }
@@ -1012,8 +1071,9 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
       if (otherCapturesPending && stand + maxOtherGain + DELTA < alpha) otherCapturesPending = false;
       if (otherCapturesPending && (!ranked || ranked.order < maxOtherOrder)) {
         genCandidates(moves, c, 'captures', MAX_PLY, 'successors', true);
+        addQuietPromotions(moves, c);
         let n = 0;
-        for (const move of moves) if (move.captures.length) moves[n++] = move;
+        for (const move of moves) if (move.captures.length || quietPromotion(move)) moves[n++] = move;
         moves.length = n;
         streams.push(rankCaptures(moves));
         heads.push(0);
@@ -1055,6 +1115,7 @@ function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefi
   const candidates = bufs[ply];
   candidates.length = 0;
   genPiece(board, prior.from, 'captures', candidates, 'successors');
+  if (workClock) work += candidates.length;
   const move = candidates.includes(prior) ? prior : candidates.find(m => m.to === prior.to &&
     m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
   if (!move || holdsSearchTurn(move)) return;
@@ -1079,9 +1140,13 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   if (beta > MATE - ply - 1) beta = MATE - ply - 1;
   if (alpha >= beta) return alpha;
 
-  const idx = hLo & TT_MASK;
+  // The table key: the position key and, while powers play, the power plies left below this node.
+  const gate = gateKeyed && ply <= powerPlyMax ? Math.min(powerPlyMax + 1 - ply, GATE_KEYS - 1) : 0;
+  const tLo = hLo ^ GATE_LO[gate];
+  const tkey = gate ? combine(tLo, hHi ^ GATE_HI[gate]) : key;
+  const idx = tLo & TT_MASK;
   let ttEnc = 0;
-  if (tables.key[idx] === key) {
+  if (tables.key[idx] === tkey) {
     ttEnc = tables.move[idx];
     const meta = tables.meta[idx];
     if ((meta >> 2) >= depth) {
@@ -1104,7 +1169,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
     undo(base);
     if (stop) return alpha;
     if (value >= beta) {
-      ttStore(key, idx, depth, value, LOWER, encode(reply), ply);
+      ttStore(tkey, idx, depth, value, LOWER, encode(reply), ply);
       return value;
     }
   }
@@ -1146,7 +1211,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
       break;
     }
   }
-  ttStore(key, idx, depth, best, bound, bestEnc, ply);
+  ttStore(tkey, idx, depth, best, bound, bestEnc, ply);
   return best;
 }
 
@@ -1276,7 +1341,9 @@ function initPosition(pos: Position): void {
   for (let c = 0; c < 2; c++) {
     handAt[c] = handOf(c as Color);
     if (handAt[c].length > 8) throw new Error('a hand holds at most 8 cards (one hash key per card)');
-    usesMax[c] = handAt[c].length || powerUses(c as Color);
+    const kUses = powerUses(c as Color);
+    kingUsesMax[c] = kUses;
+    usesMax[c] = handAt[c].length || kUses;
     powerAt[c] = powerOf(c as Color);
     powerRow[c] = powerAt[c] ? NET_POWERS.indexOf(powerAt[c] as PowerName) : -1;
     usedHashed[c] = usesMax[c] > 0;
@@ -1330,22 +1397,54 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
  */
 export function resetSearchState(): void {
   prepareTables(tables);
+  if (tables === ambientTables) ambientContext = undefined;
 }
 
-interface TableContext { signature: string; net: string | null }
+interface TableContext {
+  base: string;
+  net: string | null;
+  history: readonly number[];
+  rootKey: number;
+  ply: number;
+  moveNo: number;
+  hasFromMove: boolean;
+}
 let ambientContext: TableContext | undefined;
 let owned: (TableContext & { owner: object; tables: typeof tables }) | undefined;
 
 function tableContext(pos: Position, opts: SearchOptions): TableContext {
   return {
-    signature: JSON.stringify([RULES, evalParams(), hold, opts.history?.map(Number) ?? [], opts.powerPlies ?? 2,
-      opts.maxDepth, positionKey(pos), pos.halfmove, pos.ply, moveNumber(pos)]),
+    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2]),
     net: loadedNetB64(),
+    history: opts.history?.map(Number) ?? [],
+    rootKey: positionKey(pos),
+    ply: pos.ply,
+    moveNo: moveNumber(pos),
+    hasFromMove: Object.keys(RULES.fromMove).length > 0,
   };
 }
 
-const sameTableContext = (a: TableContext | undefined, b: TableContext): boolean =>
-  !!a && a.signature === b.signature && a.net === b.net;
+function sameHistory(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function historyExtends(prev: TableContext, curr: TableContext): boolean {
+  if (prev.history.length > 0) {
+    if (curr.history.length < prev.history.length) return false;
+    for (let i = 0; i < prev.history.length; i++) if (curr.history[i] !== prev.history[i]) return false;
+    return true;
+  }
+  return curr.history.length === 0 || curr.history[0] === prev.rootKey;
+}
+
+const sameTableContext = (a: TableContext | undefined, b: TableContext): boolean => {
+  if (!a || a.base !== b.base || a.net !== b.net) return false;
+  if (b.hasFromMove && a.moveNo !== b.moveNo) return false;
+  if (b.ply === a.ply) return b.rootKey === a.rootKey && sameHistory(a.history, b.history);
+  return b.ply > a.ply && historyExtends(a, b);
+};
 
 function withSearchContext<T>(run: () => T): T {
   const priorRules = { ...RULES }, priorEval = captureEvalState();
@@ -1375,7 +1474,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
     tables = top ? spareTables : newSearchTables();
     prepareTables(tables, seed);
     const result = withBeastChainCache(() => searchCore(pos, opts));
-    if (context && !result.incomplete) {
+    if (context && (!result.incomplete || opts.nodeBudget === undefined)) {
       spareTables = owned?.tables ?? newSearchTables();
       owned = { owner, ...context, tables };
     }
@@ -1390,7 +1489,7 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
     tables = top ? spareTables : newSearchTables();
     if (context) prepareTables(tables, sameTableContext(ambientContext, context) ? ambientTables : undefined);
     const result = withBeastChainCache(() => searchCore(pos, opts));
-    if (context && !result.incomplete) {
+    if (context && (!result.incomplete || opts.nodeBudget === undefined)) {
       spareTables = ambientTables;
       ambientTables = tables;
       ambientContext = context;
@@ -1414,6 +1513,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
 
   initPosition(pos);
   powerPlyMax = opts.powerPlies ?? 2;
+  gateKeyed = powerPlyMax < MAX_PLY && (usesMax[0] >= 0 || usesMax[1] >= 0);
   rootDepth = 1;
   const historyKeys = opts.history?.map(Number) ?? [];
   gameHistory = new Set(historyKeys);
@@ -1431,7 +1531,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   const rootMoves = opts.rootMoves ? [...opts.rootMoves] : genLegal(bufs[0], pos.turn, 'all', 0);
   // A broad Beast root needs a strong first bound before the bulk of its chains.
   const broad = !opts.rootMoves && rootMoves.length > 128 && rootMoves.some(m => m.captures.length > 1);
-  broadRoot = broad && !multi && timeMs === Infinity && !workClock;
+  broadRoot = broad && !multi;
   if (broad) {
     const ranked = rootMoves.map(move => ({ move, gain: gain(move) }));
     ranked.sort((a, b) => b.gain - a.gain);
@@ -1439,6 +1539,8 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   }
   const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0, incomplete: false };
   if (rootMoves.length === 0) { result.score = attacked(pos.turn) ? -MATE : 0; return result; }
+  // One legal move under a clock: score depth 1 and return at once instead of burning the budget.
+  const forced = rootMoves.length === 1 && Number.isFinite(timeMs) && !opts.rootMoves && opts.multiPv !== 2 && limit === undefined;
 
   const cash = new Set(rootMoves.filter(cashesIn));
   let prevElapsed = 0;
@@ -1482,12 +1584,22 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
           }
         }
       } else rootMoves.unshift(...rootMoves.splice(bestIdx, 1));
+    } else if (stop && bestIdx >= 0 && (!multi || (result.depth === 0 && limit === undefined))) {
+      // Every move up to `scores.length` finished cleanly at `depth`; keep the best finished move
+      // rather than throwing away the stopped iteration (rootMoves[0] was the previous best).
+      result.move = rootMoves[bestIdx];
+      result.score = bestScore;
+      if (!multi) lastScores = scores;
     }
-    if (stop || Math.abs(bestScore) >= MATE_BOUND) break;
+    if (stop || forced || Math.abs(bestScore) >= MATE_BOUND) break;
     const elapsed = performance.now() - start;
-    // Stop between iterations when the next one cannot finish. With this ordering an iteration
-    // costs roughly 1.4x the one before it; the flat cap catches a bad estimate from a fast start.
-    if (depth < maxDepth && (elapsed + (elapsed - prevElapsed) * 1.4 > timeMs || elapsed > timeMs * 0.75)) {
+    // Measured iteration growth is ~3.5x. Multi-line roots need a whole next pass to keep complete
+    // grades; single-line roots keep a stopped pass once the first move finishes, and a broad Beast
+    // root caches its chains on depth 1 so deeper passes grow far slower than 3.5x.
+    const nextIter = (elapsed - prevElapsed) * 3.5;
+    const need = multi ? nextIter : broadRoot ? 0 : nextIter * 0.4;
+    const softCap = broadRoot ? 0.92 : 0.75;
+    if (depth < maxDepth && (elapsed + need > timeMs || elapsed > timeMs * softCap)) {
       result.incomplete = true;
       break;
     }

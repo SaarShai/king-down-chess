@@ -998,10 +998,10 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       // direction onto an empty square as part of the same move after a capture — it keeps the
       // winnings and slips out of the recapture. The step never captures and creates no attack
       // (isAttacked sees only the knight's eight), so the attack mirror needs no new branch here.
-      // The step variants are mode-'all' only: for attack generation the plain knight captures are
-      // the whole story.
+      // The step variants are omitted in attack mode only: for attack generation the plain knight
+      // captures are the whole story, while capture search needs every legal capture-and-step shape.
       leaper(board, from, c, p, KNIGHT, mode, out);
-      if (mode === 'all') {
+      if (mode !== 'attacks') {
         const stepDirs = RULES.reaverStep === 'ortho' ? ORTHO : DIRS8;
         for (const [df, dr] of KNIGHT) {
           const victim = step(from, df, dr);
