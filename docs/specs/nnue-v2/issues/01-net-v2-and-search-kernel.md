@@ -111,7 +111,8 @@ the record writer; the validation rule.
 Smoke train (12 self-play games, 1,443 records, validation = 3 games): the path runs from the
 exporter to an exported weights file. The new rows alone did not beat the v1 net on the 3
 validation games. All groups were 3.3% better at epoch 2 and worse after it. 12 games show nothing
-about strength. A real data run needs the owner's go-ahead (the local limit is 20 games).
+about strength. These smoke runs used the default side losses (0.05), which harm training; the
+real data run and that finding are in the comment of 2026-12-04 on the first real training.
 
 `npm test`: see the last comment.
 
@@ -176,7 +177,8 @@ Not changed, with the reason:
 
 - No v2 weights ship. No product path loads a v2 blob.
 - No change under `src/rules`, so the engine fingerprint of the worker bundle is the same.
-- No real training run. The Week-4 equal-clock gate of the training program decides on v2.
+- No v2 net has played a game. The comment of 2026-12-04 on the first real training run gives
+  loss numbers only. The Week-4 equal-clock gate of the training program decides on v2.
 - The teacher of the data exporter is the shipped v1 residual net. On a board with a Catapult,
   Reaver or Templar it plays the linear evaluation.
 
@@ -204,3 +206,136 @@ review, with each verdict).
   155,719 at depth 2) and the same CPU time, about 1.1 s for the two depths
   (`scratch/lead/clockprobe2-1.txt`). So the test fails when the workers of the suite share the
   cores. It is not changed here.
+
+### 2026-12-04 · first real data run and first real training
+
+Nothing ships from this run. The v1 net stays the default, and the trained weights stay outside Git.
+Evidence, in `runs/tools/nnue-v2/`: `datarun/` (the scripts, plans, logs and reports), `data/real/`
+(the set), `out/real-round1/`, `out/real-diag/` and `out/real-final/` (the training outputs).
+
+**The set.** `tools/nnue-v2-export.ts data` at commit `6cb5a6ad6`, seed 20261205, presets
+`pieces,powers,cards,powers-cards,cards,powers-cards,lab`, and `--full-nodes 50000 --fast-nodes 8000
+--full-share 0.25 --max-plies 200 --opening-plies 4`. The run has 240 shards of 14 games; shard `k`
+holds the games `14k` to `14k + 13` (`--game-base`). Six Colab CPU sessions with 8 processes each
+ran an archive of the commit under Node v26.0.0 (`datarun/bundle-6cb5a6ad6.tar.gz`).
+
+- 322,310 records from 3,354 games (6 of the 3,360 games gave no record), with 4 rule views.
+- Records by preset: pieces 53,402; powers 49,707; cards 82,622; powers-cards 84,284; lab 52,295.
+- 25.1% of the records are full-search records. The mean search depth is 2.51, so the labels are
+  shallow. The search score is more than 150 cp from `linear + hold` on 8.1% of the records, and
+  65.8 cp from it on average.
+- 0.26% of the records repeat a position of the set.
+- Shards 216 to 239 are the held-out set: 31,300 records from 335 games. No training run read them.
+  12 of these records (0.04%) hold a position that is also in shards 0 to 215.
+- Each shard equals the sha256 that its VM wrote (240 of 240). Shard 3 from Colab is byte-equal to
+  shard 3 made on the Mac. A run split in two gives the records of one run, but for byte 72 (the
+  index into the file's own view table).
+
+**Round 1: the default objective of the trainer made the net worse.** Seven runs of 30 epochs on a
+quarter, a half and all of shards 0 to 215. In each run the validation loss rose from epoch 1, and
+the best epoch was epoch 0. So each export is the embedded v1 net (one blob sha256 for all seven).
+The cause is the two side losses (`--aux-material`, `--aux-control`, 0.05 each). At epoch 0 their
+untrained heads add about 0.041 to a main loss of about 0.0005 as the optimiser weighs it (0.001
+without the weights), so the optimiser lowers them at the cost of the main loss. A diagnostic round
+shows this (12 runs of 10 epochs on shards 0 to 215; validation loss × 10⁻⁴, 10.547 at the start):
+
+| Groups | Side losses | Type dropout | Rate | Best validation loss | Epoch | Change |
+|---|---|---|---|---|---|---|
+| all | 0.05 (default) | 0 | 0.001 | 10.547 | 0 | 0.00% |
+| all | 0 | 0 | 0.001 | 9.917 | 2 | −5.98% |
+| all | 0 | 0.15 | 0.001 | 9.863 | 2 | −6.49% |
+| all | 0 | 0 | 0.0003 | 9.909 | 4 | −6.05% |
+| all | 0 | 0 | 0.0001 | 9.956 | 10 | −5.61% |
+| all | 0 | 0 | 0.00003 | 10.142 | 10 | −3.84% |
+| all | 0 | 0.15 | 0.0001 | 9.933 | 10 | −5.82% |
+| all | 0.001 | 0.15 | 0.0001 | 10.144 | 2 | −3.83% |
+| new rows | 0 | 0 | 0.001 | 10.165 | 4 | −3.63% |
+| new rows | 0 | 0 | 0.0003 | 10.164 | 10 | −3.63% |
+| new rows | 0 | 0 | 0.0001 | 10.224 | 10 | −3.07% |
+| new rows | 0 | 0.15 | 0.0001 | 10.205 | 10 | −3.25% |
+
+Rows 1 and 2 differ in the side losses only. The type dropout is not the cause: a run with it and
+without side losses gains 6.49%. In one pair (rate 0.0001, dropout 0.15), side losses of 0.001 ended
+2 points worse than none; the gap was 0.3 points at epoch 2 and grew after it. The trainer file did
+not change (its sha256 is in the parity receipt); the runs pass `--aux-material 0 --aux-control 0`.
+
+**Final round and the held-out set.** The settings were fixed on the validation records of shards
+0 to 215 only, before any trained net was scored on the held-out set: all groups with type dropout
+0.15 and rate 0.001, and new rows only with rate 0.0003. Two control runs train the v1 groups only
+(`v1rows,bias,out`). The held-out set was then scored: the eight final nets and two all-groups nets
+of the diagnostic round for the control comparison, and later the clamp and lab-board lines below.
+These later lines chose no setting. Loss × 10⁻⁴ as in `format.md`; the interval is 95% from 4,000
+resamples of whole games.
+
+| Net | Groups that learn | Shards | Held-out loss | Change against v1 | Interval |
+|---|---|---|---|---|---|
+| linear evaluation alone | | | 12.562 | +28.09% | +23.57 to +32.90 |
+| shipped v1 net | | | 9.808 | | |
+| `fin-q-all` | all | 0–53 | 9.574 | −2.39% | −3.85 to −0.94 |
+| `fin-h-all` | all | 0–107 | 9.381 | −4.35% | −5.84 to −2.91 |
+| `fin-f-all` | all | 0–215 | 9.313 | −5.05% | −6.79 to −3.31 |
+| `fin-q-new` | new rows | 0–53 | 9.585 | −2.27% | −3.08 to −1.43 |
+| `fin-h-new` | new rows | 0–107 | 9.502 | −3.11% | −4.10 to −2.19 |
+| `fin-f-new` | new rows | 0–215 | 9.470 | −3.44% | −4.75 to −2.24 |
+| `fin-f-old-lr1e3` | v1 groups (control) | 0–215 | 9.583 | −2.29% | −3.62 to −0.97 |
+| `fin-f-old-lr3e4` | v1 groups (control) | 0–215 | 9.585 | −2.27% | −3.33 to −1.21 |
+| `diag-all-a0-d0-lr1e3` | all, no dropout | 0–215 | 9.374 | −4.42% | −6.22 to −2.58 |
+| `diag-all-a0-d0-lr3e4` | all, no dropout | 0–215 | 9.340 | −4.76% | −6.25 to −3.27 |
+
+What the numbers say:
+
+- More data helped up to half of the set: from a quarter to a half, all groups −2.01% (−2.88 to
+  −1.16) and new rows −0.86% (−1.43 to −0.31). From a half to all of it the step is within the
+  noise: all groups −0.73% (−1.64 to +0.22), new rows −0.34% (−0.99 to +0.31). No run changed the
+  size of the net, so these runs do not tell a small set from a net that is too big
+  (`datarun/heldout-extra.json`).
+- `fin-f-all` by preset: pieces +1.65% (−2.38 to +5.63), powers −4.37% (−7.47 to −1.37), cards
+  −6.96% (−9.76 to −4.31), powers-cards −6.91% (−10.81 to −3.23), lab −7.46% (−12.55 to −2.82).
+  There is no gain on the pieces preset.
+- About half of the gain is a new fit of the v1 rows to this data, as the control runs show. All
+  groups against the v1 groups only, with the same settings (no dropout): −2.55% (−3.52 to −1.64)
+  at rate 0.0003 and −2.18% (−3.48 to −0.96) at rate 0.001.
+- By preset, that comparison at rate 0.0003: pieces +0.04%, powers −2.39% (−4.13 to −0.76), cards
+  −3.33% (−4.96 to −1.64), powers-cards −2.63% (−4.89 to −0.47), lab −4.27% (−7.47 to −1.44). At
+  rate 0.001: pieces +0.72%, powers −1.39% (−3.72 to +1.01), cards −2.93% (−5.06 to −0.74),
+  powers-cards −2.66% (−5.42 to +0.12), lab −4.27% (−8.43 to −0.48). So the new inputs carry
+  signal on the cards and lab presets in both pairs, and on powers and powers-cards in one pair
+  only. The intervals are not corrected for five presets.
+- The v1 row scores the v1 net on each record. On the 11.4% of the held-out records with a
+  Catapult, Reaver or Templar, the engine plays the linear evaluation in place of the v1 net.
+  Against that choice of the engine, `fin-f-all` is −6.08% (−7.92 to −4.20). On the boards without
+  these pieces it is −4.42% (−6.16 to −2.68).
+- In centipawns the gain is small. Mean absolute error of the residual on the held-out set, with
+  the engine's ±150 cp clamp on the net output: 49.85 with no net, 30.97 with v1, 30.78 with
+  `fin-f-all`, 31.00 with `fin-f-new` (without the clamp: 31.39, 31.18 and 31.38). The loss weighs
+  balanced positions more. With the clamp, the loss of `fin-f-all` is −5.09% against v1.
+- The all-groups runs overfit after epoch 2 to 4 (training loss 8.7, validation loss 9.9 at the
+  best epoch of `fin-f-all`). The export is the best validation epoch.
+
+**Round trip in TypeScript.** For `fin-f-all` and `fin-f-new`: the weights file is the text of
+`net2Source` (141,635 and 141,637 bytes), `loadNet2` accepts the blob, and the trainer's integer
+forward equals `referenceOutput` on all 4,954 outputs of shards 216 and 239 (0 mismatches;
+`datarun/roundtrip/`). The repeat of the `fin-f-all` settings gave the same blob as the diagnostic
+run, so a run with one seed repeats on a T4.
+
+Limits:
+
+- A lower loss is not more strength. No game was played with these nets, and the search speed with
+  a trained v2 net was not measured.
+- The teacher is the shipped v1 net at 50,000 and 8,000 nodes, and it plays the linear evaluation
+  on a board with a Catapult, Reaver or Templar.
+- Each run used one seed (20261204). The spread between seeds is not measured, and the held-out
+  intervals cover resampled games only. So a gap below about 1% between two settings is not shown:
+  the best three all-groups runs of the diagnostic round, and the step from a half to all of the set.
+- Each run has 10 epochs under a cosine rate. The slower rates and the new-rows runs were best at
+  the last epoch, so their rank depends on this budget. The changes in the diagnostic table take the
+  best epoch on the validation records that also chose the settings, so they are optimistic. The
+  held-out numbers do not have this fault.
+
+Next:
+
+1. Set the trainer's side-loss defaults to 0 and renew the parity receipt (the trainer's sha256
+   changes).
+2. Repeat `fin-h-all`, `fin-f-all` and `fin-f-new` with 3 seeds, to see if more data still
+   helps, before a larger set is made. A deeper teacher is a separate question.
+3. The Week-4 equal-clock gate on the pieces preset first, because that preset shows no gain.
