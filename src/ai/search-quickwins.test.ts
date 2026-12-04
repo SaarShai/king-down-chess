@@ -319,3 +319,109 @@ describe('E05 / Beast forward target — evaluation fixes', () => {
     expect(diagTarget - orthoTarget).toBe(10);
   });
 });
+
+describe('S3 / S4 — late-move reductions and reverse futility pruning', () => {
+  it('preserves forced mates, checking moves and discovered checks at deep plies', () => {
+    setRules();
+    // Mate in two at depth 5: exact shortest mate score must survive LMR and RFP.
+    const mate2 = fromFen('7k/8/6K1/8/8/8/8/6Q1 w - - 0 1');
+    resetSearchState();
+    const rMate = search(mate2, { maxDepth: 5 });
+    expect(rMate.score).toBe(MATE - 3);
+
+    // Discovered check + fork by quiet Ogre repel shove: checking moves are never reduced by LMR.
+    setRules({ ogreMode: 'repel' });
+    const fork = fromFen('4k3/8/8/6r1/3OP3/8/8/4R2K w - - 0 1');
+    resetSearchState();
+    const rFork = search(fork, { maxDepth: 5 });
+    expect(toLan(fork, rFork.move!)).toBe('Od4>e4-f4');
+    expect(rFork.score).toBeGreaterThan(300);
+  });
+
+  it('preserves held turns, double first turns, pending Haste, free marks and active marks', () => {
+    // Double first turn below the root at depth 4.
+    setRules({ secondPlayerDoubleFirstTurn: true });
+    const dft = fromFen('8/8/8/8/8/2k5/7r/K7 w - - 0 1');
+    resetSearchState();
+    const rDft = search(dft, { maxDepth: 4 });
+    expect(toLan(dft, rDft.move!)).toBe('Ka1-b1');
+    expect(rDft.score).toBe(-MATE + 3);
+
+    // Pending Haste two-action mate at depth 4 (never reduced or pruned).
+    setRules({ ...POWERS_BALANCED, kings: parseKings('flame:haste,none') });
+    const haste = fromFen('7k/6pp/8/1P6/8/8/8/1R4K1 w - - 0 1');
+    resetSearchState();
+    const rHaste = search(haste, { maxDepth: 4 });
+    expect(rHaste.score).toBe(MATE - 2);
+    expect(rHaste.move?.power).toBe('haste');
+
+    // Free-mark Freeze mate (!F:b7 then Ra1-a8#) and active Freeze mark on b7.
+    setRules({ ...POWERS_BALANCED, kings: parseKings('frost:freeze,none') });
+    const baseFreeze = fromFen('7k/1r4pp/8/8/8/8/8/R5K1 w - - 0 1');
+    resetSearchState();
+    const rFree = search(baseFreeze, { maxDepth: 4 });
+    expect(toLan(baseFreeze, rFree.move!)).toBe('!F:b7');
+    expect(rFree.score).toBe(MATE - 2);
+
+    const frozen = { ...baseFreeze, marks: [{ sq: parseSq('b7'), left: 1 }, undefined] as [{ sq: number; left: number }, undefined] };
+    resetSearchState();
+    const rFrozen = search(frozen, { maxDepth: 4 });
+    expect(toLan(frozen, rFrozen.move!)).toBe('Ra1-a8');
+    expect(rFrozen.score).toBe(MATE - 1);
+  });
+
+  it('preserves power and card tactics at depth 4 and 5', () => {
+    // Strike mate-in-1 at depth 5.
+    setRules({ ...POWERS_BALANCED, kings: parseKings('flame:strike,none') });
+    const strikeMate = fromFen('2b4k/2P3pp/2R5/8/8/8/8/K7 w - - 0 1');
+    resetSearchState();
+    const rStrike = search(strikeMate, { maxDepth: 5 });
+    expect(toLan(strikeMate, rStrike.move!)).toBe('Rc6-e8!');
+    expect(rStrike.score).toBe(MATE - 1);
+
+    // Enemy Strike refutes smothered-mate sacrifice at depth 4 and 5 (default rules, matching terminal.test.ts).
+    setRules({ kings: parseKings('none,flame:strike') });
+    const refute = fromFen('5r1k/6pp/7N/8/8/1Q6/8/4K3 w - - 0 1');
+    for (const depth of [4, 5]) {
+      resetSearchState();
+      const rRefute = search(refute, { maxDepth: depth });
+      expect(toLan(refute, rRefute.move!), `depth ${depth}`).not.toBe('Qb3-g8');
+      expect(Math.abs(rRefute.score)).toBeLessThan(MATE - 1000);
+    }
+
+    // Card Vault checkmate at depth 4 (card moves are never reduced by LMR).
+    setRules({ ...POWERS_BALANCED, kings: [null, null], hands: [['Vault'], []] });
+    const vault = fromFen('7k/6pp/8/8/8/8/P7/R5K1 w - - 0 1');
+    resetSearchState();
+    const rVault = search(vault, { maxDepth: 4 });
+    expect(toLan(vault, rVault.move!)).toBe('Ra1-a8!V');
+    expect(rVault.score).toBe(MATE - 1);
+  });
+
+  it('cuts tree size across all four rule fixtures while keeping exact best moves', () => {
+    setEvaluator('residual');
+    const pos = fromFen(MID);
+
+    // Pieces depth 5: full-width Week-1 visits 100,688 nodes; LMR+RFP keeps exact move/score under 60k nodes.
+    setRules();
+    resetSearchState();
+    const pieces = search(pos, { maxDepth: 5 });
+    expect(toLan(pos, pieces.move!)).toBe('d4xc5');
+    expect(pieces.score).toBe(41);
+    expect(pieces.nodes).toBeLessThan(60_000);
+
+    // Powers, cards, and combined fixtures at depth 4 keep exact moves and legal results with selective search active.
+    const fixtures = [
+      [{ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') }, '!F:c5', -4],
+      [{ ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, '!F:c5', 35],
+      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 89],
+    ] as const;
+    for (const [rules, move, score] of fixtures) {
+      setRules(rules as Parameters<typeof setRules>[0]);
+      resetSearchState();
+      const res = search(pos, { maxDepth: 4 });
+      expect([toLan(pos, res.move!), res.score]).toEqual([move, score]);
+      expect(res.depth).toBe(4);
+    }
+  }, 30_000);
+});

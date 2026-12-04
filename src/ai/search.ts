@@ -75,6 +75,13 @@ export function setPickHeap(min = 128): void { heapMin = min; }
 let path = new Float64Array(MAX_PLY + QMAX + 2);
 const TT_BITS = 17, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
 const EXACT = 0, LOWER = 1, UPPER = 2;
+/** Reverse futility pruning: margin per ply for safe non-PV nodes at depth 1..RFP_MAX_DEPTH. */
+const RFP_MAX_DEPTH = 3;
+const RFP_MARGIN = 150;
+/** Late-move reduction table: `floor(0.75 + ln(depth) * ln(moveIndex) / 2.25)` for depth >= 3, index >= 3. */
+const LMR_R: Int8Array[] = Array.from({ length: MAX_PLY }, (_, d) =>
+  Int8Array.from({ length: 64 }, (_, i) => (d >= 3 && i >= 3 ? Math.floor(0.75 + Math.log(d) * Math.log(i) / 2.25) : 0)),
+);
 /** Keys for the power plies left below a node (`gateKeyed`); slot 0 (gate closed) leaves the key as it is. 20-bit high words, as in `combine`. */
 const GATE_KEYS = 64;
 const GATE_LO = new Int32Array(GATE_KEYS), GATE_HI = new Int32Array(GATE_KEYS);
@@ -1159,7 +1166,18 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   if (inChk && ply < rootDepth * 2) depth++; // check extension, capped at twice the nominal depth
   if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm, inChk);
 
-  const probe = broadRoot && beta === alpha + 1;
+  const pvNode = beta - alpha > 1;
+  // Safe selective-search context captured before any child `apply` mutates Haste, free-mark or mark state.
+  const cleanNode = !inChk && hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0 && !doubleFirstMove();
+
+  // Reverse futility pruning (S4/S5): at shallow non-PV nodes far above beta, stand pat and cut off.
+  // Return the conservative lower bound `se - margin` so parent fail-low TT bounds stay sound.
+  if (!pvNode && cleanNode && depth <= RFP_MAX_DEPTH && Math.abs(beta) < MATE_BOUND) {
+    const bound = evaluateNode(c) - RFP_MARGIN * depth;
+    if (bound >= beta) return bound;
+  }
+
+  const probe = broadRoot && !pvNode;
   const reply = probe && previousCapture(c, ply, inChk);
   if (reply) {
     const nextClock = nextHalfmove(board, reply, hm);
@@ -1178,6 +1196,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   const prior = probe && recentCaptures[ply * 2 + c];
   const s = score(moves, ply, ttEnc, prior ? encode(prior) : 0);
 
+  const canReduce = !pvNode && cleanNode && depth >= 3 && Math.abs(alpha) < MATE_BOUND && Math.abs(beta) < MATE_BOUND;
   let best = -INF, bestEnc = 0, bound = UPPER;
   for (let i = 0; i < moves.length; i++) {
     pick(moves, s, i, ply);
@@ -1193,7 +1212,20 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
       v = negamax(depth, alpha, beta, ply + 1, nhm);
     } else {
       sideAt[ply + 1] = c ^ 1;
-      v = -negamax(depth - 1, i === 0 ? -beta : -alpha - 1, -alpha, ply + 1, nhm);
+      // Late-move reductions (S3): reduce late quiet non-killer, non-power, non-checking moves at
+      // safe non-PV nodes, and re-search at full depth whenever a reduced move raises alpha.
+      let r = 0;
+      if (canReduce && i >= 3 && quiet && !m.power && !m.drop && s[i] < (1 << 23)) {
+        r = LMR_R[depth < MAX_PLY ? depth : MAX_PLY - 1][i < 64 ? i : 63];
+        if (r > depth - 2) r = depth - 2;
+        if (r > 0 && attacked((c ^ 1) as Color)) r = 0; // never reduce a move that gives check
+      }
+      if (r > 0) {
+        v = -negamax(depth - 1 - r, -alpha - 1, -alpha, ply + 1, nhm);
+        if (!stop && v > alpha) v = -negamax(depth - 1, -alpha - 1, -alpha, ply + 1, nhm);
+      } else {
+        v = -negamax(depth - 1, i === 0 ? -beta : -alpha - 1, -alpha, ply + 1, nhm);
+      }
       if (!stop && i > 0 && v > alpha && v < beta) v = -negamax(depth - 1, -beta, -alpha, ply + 1, nhm);
     }
     undo(base);
