@@ -6,6 +6,8 @@ import type { TargetContext } from '../context';
 import { armsFor } from './contexts';
 import type { Arm, LabMode, LabRecord } from './types';
 import { eligiblePair, type PositionPair } from './positions';
+import { armPentanomials, pentanomialOf, SprtTracker, sprtVerdict, type SprtConfig, type SprtState } from './pentanomial-sprt';
+import { LabError } from './campaign';
 
 export interface Interval { lo: number; hi: number }
 
@@ -220,10 +222,36 @@ export interface ArmSummary {
   browne: Browne; subjectPlayRate: number; deadRate: number;
   band?: Arm['band']; verdict: Verdict; verdictReason: string;
   specKey: string; src: string;
+  /** Present only when the caller gives an SPRT config and the arm is not a mirror. */
+  sprt?: SprtState;
+}
+
+/**
+ * SPRT options of a report. `batch` replays the sequential run's tracker; without it the verdict uses plain
+ * Wald bounds. The pair budget is the run's (its planner stops an arm at its cap), not a report option.
+ */
+export interface SprtOptions { sprt?: SprtConfig; batch?: number }
+
+/**
+ * The SPRT state of one arm's complete colour-swapped pairs (pair order). With `batch`, a tracker with
+ * that batch size replays the cumulative counts after batch, 2 x batch, ... pairs and after the last
+ * pair, as a sequential run of that batch size saw them, so the overshoot-corrected verdict is the run's.
+ * A tracker MLE failure on the final counts gives an INCONCLUSIVE state with `error`. Merged or duplicate rows
+ * (`armPentanomials`) and a stateless MLE failure throw a LabError that names the arm.
+ */
+export function armSprt(recs: readonly LabRecord[], cfg: SprtConfig, o: { batch?: number } = {}): SprtState {
+  const fail = (e: unknown): never => { throw new LabError(`SPRT of arm ${recs[0]?.arm}: ${e instanceof Error ? e.message : String(e)}`); };
+  let points: number[] = [];
+  try { points = recs.length ? armPentanomials(recs).get(recs[0].arm)?.points ?? [] : []; } catch (e) { fail(e); }
+  if (o.batch === undefined) { try { return sprtVerdict(pentanomialOf(points), cfg); } catch (e) { return fail(e); } }
+  const t = new SprtTracker(cfg, o.batch);
+  let state = t.update([0, 0, 0, 0, 0]);
+  for (let n = o.batch; n < points.length + o.batch; n += o.batch) state = t.update(pentanomialOf(points.slice(0, Math.min(n, points.length))));
+  return state;
 }
 
 /** One arm's summary. The worth interval is the wider of the Wilson and pair-bootstrap intervals. */
-export function summarizeArm(recs: readonly LabRecord[], band?: Arm['band']): ArmSummary {
+export function summarizeArm(recs: readonly LabRecord[], band?: Arm['band'], sprt?: SprtConfig, o: { batch?: number } = {}): ArmSummary {
   const r0 = recs[0];
   if (recs.some(r => r.src !== r0.src || r.specKey !== r0.specKey || r.endProfile !== r0.endProfile)) {
     throw new Error('Mixed source, experiment or end profile in arm ' + r0.arm);
@@ -266,6 +294,7 @@ export function summarizeArm(recs: readonly LabRecord[], band?: Arm['band']): Ar
     plies: mean(recs.map(r => r.plies)), turns: mean(recs.map(r => r.turns)), reasons,
     browne: browne(recs), subjectPlayRate: subjectHeld ? subjectPlayed / subjectHeld : NaN, deadRate: held ? 1 - played / held : NaN,
     ...(band ? { band } : {}), verdict, verdictReason, specKey: r0.specKey, src: r0.src,
+    ...(sprt && !mirror ? { sprt: armSprt(recs, sprt, o) } : {}),
   };
 }
 
@@ -273,10 +302,13 @@ export interface ModeSummary {
   mode: LabMode; games: number; arms: ArmSummary[];
   bt: ReturnType<typeof bradleyTerry>; cards: CardUse[];
   drawRate: number; plies: number; turns: number; browne: Browne;
+  /** The SPRT config, only when the caller gives one. */
+  sprt?: SprtConfig;
 }
 
 /** Every mode's summary, arms in schedule order. */
-export function summarize(recs: readonly LabRecord[]): ModeSummary[] {
+export function summarize(recs: readonly LabRecord[], opts: SprtOptions = {}): ModeSummary[] {
+  const { sprt, ...rest } = opts;
   const modes = [...new Set(recs.map(r => r.mode))];
   return modes.map(mode => {
     const mine = recs.filter(r => r.mode === mode);
@@ -284,11 +316,12 @@ export function summarize(recs: readonly LabRecord[]): ModeSummary[] {
     const order = [...new Set(mine.map(r => r.arm))];
     return {
       mode, games: mine.length,
-      arms: order.map(a => summarizeArm(mine.filter(r => r.arm === a), bands.get(a))),
+      arms: order.map(a => summarizeArm(mine.filter(r => r.arm === a), bands.get(a), sprt, rest)),
       bt: bradleyTerry(mine),
       cards: cardUse(mine),
       drawRate: mine.filter(r => r.result === 0.5).length / mine.length,
       plies: mean(mine.map(r => r.plies)), turns: mean(mine.map(r => r.turns)), browne: browne(mine),
+      ...(sprt ? { sprt } : {}),
     };
   });
 }
@@ -324,6 +357,13 @@ export function renderReport(summaries: readonly ModeSummary[]): string {
     for (const a of s.arms) {
       const lo = Math.min(a.scoreWilson.lo, a.scoreBoot.lo), hi = Math.max(a.scoreWilson.hi, a.scoreBoot.hi);
       out.push(`| ${cell(a.arm)} | ${a.games} | ${a.wins}-${a.draws}-${a.losses} | ${f(a.score)} | ${f(lo)} to ${f(hi)} | ${f(a.pawns, 2)} (${iv(a.pawnsInterval, 2)})${a.clamped ? ' clamped' : ''} | ${f(a.drawRate * 100, 0)}% | ${f(a.plies, 0)} | ${f(a.browne.drama)} | ${f(a.browne.uncertaintyLate)} | ${f(a.browne.leadChange)} | ${f(a.subjectPlayRate, 2)} | ${a.verdict}: ${cell(a.verdictReason)} |`);
+    }
+    const tested = s.arms.filter(a => a.sprt);
+    if (tested.length) {
+      const c = s.sprt;
+      out.push('', `Pentanomial SPRT on normalized Elo (nElo, not logistic Elo or pawns)${c ? `: H0 at most ${c.elo0}, H1 at least ${c.elo1}, alpha ${c.alpha}, beta ${c.beta}` : ''}. Ptnml counts pairs with subject points 0, 0.5, 1, 1.5, 2. Bounds are the Wald LLR bounds; a sequential run moves them inward by its overshoot correction. An MLE error on the latest counts shows no LLR; a sequential run tries again at the next batch.`, '',
+        '| Arm | Pairs | Ptnml | LLR | Bounds | nElo (95%) | Verdict |', '|---|---:|---|---:|---|---|---|',
+        ...tested.map(a => { const p = a.sprt!; return `| ${cell(a.arm)} | ${p.pairs} | ${p.counts.join(', ')} | ${f(p.llr, 2)} | ${f(p.lower + p.o0, 2)} to ${f(p.upper - p.o1, 2)} | ${f(p.nElo, 1)} (${f(p.nEloLo, 1)} to ${f(p.nEloHi, 1)}) | ${p.verdict}${p.error ? ` (MLE error: ${cell(p.error)})` : ''} |`; }));
     }
     out.push('', `Bradley-Terry (weak prior, first-move term ${f(s.bt.white, 0)} ± ${f(s.bt.whiteSe, 0)} Elo).`,
       ...(s.bt.connected ? [] : ['The comparison graph is disconnected. Each component has its own zero.']), '',

@@ -8,6 +8,7 @@ import { mulberry32 } from '../../sim/rng';
 import { BASE_RULES, drawProductArmy, evaluatorDigests, fileHash, LAB_ROOT, REGISTERED_HOLD } from './contexts';
 import { ALWAYS_ON, FAIR_BAND, SHIPPED_POOL } from './types';
 import type { EvaluatorName, LabJob, ScheduleColor, ScheduledKey, Stratum } from './types';
+import { validateSprt, type SprtConfig } from './pentanomial-sprt';
 
 export type ExitCode = 0 | 1 | 2 | 3;
 export class LabError extends Error {
@@ -345,4 +346,29 @@ export function loadCampaign(path: string, machine: string): CampaignRun {
     bank = readJson(bankFile);
   }
   return { manifest: m, registration: r, jobs, ...split, bank, baselineSha256: ref.baselineSha256 };
+}
+
+/**
+ * The stopping rule of every registered campaign. A registered campaign is a fixed holdout: it plays
+ * every scheduled game and never stops early. The study options `--sprt` and `--adaptive` do not apply to it.
+ */
+export const REGISTERED_STOPPING = 'registered-fixed-holdout';
+
+const DECIMAL = /^-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
+const decimal = (text: string, label: string): number => {
+  const t = text.trim();
+  requireLab(DECIMAL.test(t) && Number.isFinite(Number(t)), `Invalid number for ${label}: ${text}`);
+  return Number(t);
+};
+
+/**
+ * An SPRT config from `--sprt elo0,elo1` (normalized Elo) and the optional alpha and beta (default 0.05).
+ * Refuses non-finite numbers, elo0 >= elo1, and alpha or beta outside (0, 0.5).
+ */
+export function parseSprt(spec: string, alpha = '0.05', beta = '0.05'): SprtConfig {
+  const parts = spec.split(',');
+  requireLab(parts.length === 2, 'Use --sprt elo0,elo1 (normalized Elo)');
+  const cfg = { elo0: decimal(parts[0], '--sprt'), elo1: decimal(parts[1], '--sprt'), alpha: decimal(alpha, '--sprt-alpha'), beta: decimal(beta, '--sprt-beta') };
+  try { return validateSprt(cfg); }
+  catch (e) { throw new LabError(e instanceof Error ? e.message : String(e)); }
 }
