@@ -1,5 +1,5 @@
 import {
-  A, B, G, K, P, Q, R, colorOf, file, findKing, handOf, inCheck, isAttacked, makeMove,
+  A, B, G, K, P, Q, R, colorOf, file, findKing, handOf, inCheck, isAttacked, legalMoves, makeMove,
   moverOf, powerOf, powerUses, rank, spend, typeOf, type Color, type Move, type Position,
 } from '../rules/engine';
 import { Cue } from './bot-policy';
@@ -49,11 +49,45 @@ function boardCues(board: Uint8Array, side: Color) {
   return { ownKing, centre, shelter, ring, pins, attackedTargets };
 }
 
+/** The late game for `kingStep`: at most this many pieces that are not a king or a pawn. */
+export const LATE_GAME_PIECES = 6;
+/** `restrict`: a quiet action that takes at least this many legal actions from the enemy. */
+export const RESTRICT_MIN = 3;
+/** `flank`: a piece lands at least this many files from the enemy king. */
+export const FLANK_FILES = 4;
+
+function officers(board: Uint8Array): number {
+  let n = 0;
+  for (let s = 0; s < 64; s++) if (board[s] && typeOf(board[s]) !== P && typeOf(board[s]) !== K) n++;
+  return n;
+}
+
+/** Chebyshev distance from `sq` to the nearest piece of `side`, or Infinity. */
+function nearest(board: Uint8Array, sq: number, side: Color): number {
+  let best = Infinity;
+  for (let s = 0; s < 64; s++) if (owns(board[s], side)) best = Math.min(best, Math.max(Math.abs(file(s) - file(sq)), Math.abs(rank(s) - rank(sq))));
+  return best;
+}
+
+/** Legal actions of `enemy` on `pos` (enemy to move), or undefined when the generator cannot tell. */
+function enemyMobility(pos: Position, enemy: Color): number | undefined {
+  if (pos.turn !== enemy) return;
+  try { return legalMoves(pos).length; } catch { return; }
+}
+
 /** Cache the root geometry once. Inspect one resulting board for each scored action. */
 export function rootFeatures(pos: Position): (move: Move, spends?: boolean) => number {
   const side = pos.turn, enemy = (side ^ 1) as Color;
   const before = boardCues(pos.board, side);
   const forward = (s: number) => side ? 7 - rank(s) : rank(s);
+  const late = officers(pos.board) <= LATE_GAME_PIECES;
+  const enemyKing = findKing(pos.board, enemy);
+  // The enemy's mobility if this side passes: computed once, on first need.
+  let baseline: number | undefined | null = null;
+  const baseMobility = () => {
+    if (baseline === null) baseline = enemyMobility({ ...pos, turn: enemy, haste: undefined, rage: undefined, free: undefined, ep: undefined }, enemy);
+    return baseline;
+  };
   return (move, spends) => {
     const after = makeMove(pos, move), board = after.board;
     const cues = boardCues(board, side);
@@ -77,6 +111,15 @@ export function rootFeatures(pos: Position): (move: Move, spends?: boolean) => n
     if (ordinary && kind === A && move.from === move.to && !quiet) mask |= Cue.shot;
     if (move.shove) mask |= Cue.shove;
     if (quiet && moved && kind !== P && forward(move.from) < 4 && forward(move.to) >= 4) mask |= Cue.raid;
+    if (late && ordinary && moved && kind === K &&
+      nearest(board, move.to, enemy) < nearest(pos.board, move.from, enemy)) mask |= Cue.kingStep;
+    if (quiet && moved && kind !== P && kind !== K && enemyKing >= 0 && forward(move.to) >= forward(move.from) &&
+      Math.abs(file(move.to) - file(enemyKing)) >= FLANK_FILES &&
+      Math.abs(file(move.to) - file(enemyKing)) > Math.abs(file(move.from) - file(enemyKing))) mask |= Cue.flank;
+    if (quiet && !move.pass) {
+      const base = baseMobility(), now = base === undefined ? undefined : enemyMobility(after, enemy);
+      if (base !== undefined && now !== undefined && now <= base - RESTRICT_MIN) mask |= Cue.restrict;
+    }
     const check = inCheck(after, enemy);
     if (check) mask |= Cue.check;
     for (const [sq, target] of cues.attackedTargets) {

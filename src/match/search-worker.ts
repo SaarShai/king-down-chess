@@ -4,7 +4,7 @@ import { RULES, setRules } from '../rules/rules';
 import { toLan } from '../rules/setup';
 import { resetSearchState, search } from '../ai/search';
 import { PRODUCT_EVALUATORS, setDesignValue, setEvaluator } from '../ai/eval';
-import { botSearchOptions, botSeed } from '../ai/bot-policy';
+import { botPersona, botSearchOptions, botSeed } from '../ai/bot-policy';
 import { positionKey } from '../rules/position-key';
 import type { RuntimeSearch } from './index';
 
@@ -15,8 +15,9 @@ function choose(context: RuntimeSearch & { askedAt?: number }): string {
   setDesignValue(RULES.design);
   const { level, maxTimeMs, maxDepth } = context.options;
   const { pos, rules, history, legal } = context;
+  const king = level ? botPersona(rules, pos.turn) : null;
   const plan = level
-    ? botSearchOptions(level, botSeed(level, pos, rules, history, positionKey(pos)), { timeMs: maxTimeMs, maxDepth, ply: pos.ply })
+    ? botSearchOptions(level, botSeed(level, pos, rules, history, positionKey(pos), undefined, undefined, king), { timeMs: maxTimeMs, maxDepth, ply: pos.ply }, undefined, king)
     : { timeMs: maxTimeMs ?? 250, maxDepth: maxDepth ?? 4 };
   let timeMs = plan.timeMs;
   // A slow worker start cannot take more than half the search budget.

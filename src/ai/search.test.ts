@@ -571,7 +571,7 @@ describe('bounded exact roots', () => {
   it('validates the request ahead of a terminal return', () => {
     const pos = fromFen('4k3/8/8/8/8/8/8/4K3 w - - 0 20');
     for (const patch of [{ k: 0 }, { k: 9 }, { k: 2.5 }, { margin: Infinity }, { margin: -1 },
-      { seed: -1 }, { seed: 2 ** 32 }, { skill: 'other' }, { archetype: 'other' }]) {
+      { seed: -1 }, { seed: 2 ** 32 }, { skill: 'other' }, { archetype: 'other' }, { king: 'other' }]) {
       expect(() => search(pos, { candidates: { ...candidates, ...patch } as typeof candidates })).toThrow('Invalid search candidate request');
     }
     for (const options of [{ temperature: 1 }, { multiPv: 2 as const }, { rng: () => 0 }]) {

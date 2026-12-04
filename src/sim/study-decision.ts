@@ -1,4 +1,7 @@
-import { BOSS_STYLES, botSearchOptions, botSeed, legalBotMove, type BotSalt } from '../ai/bot-policy';
+import {
+  BOSS_STYLES, KING_STYLES, STYLE_BUDGET_CP, STYLE_CP, botPersona, botSearchOptions, botSeed, legalBotMove, type BotSalt,
+} from '../ai/bot-policy';
+import type { KingName } from '../rules/rules';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { digest, sourceId } from './identity';
 import { Game } from '../game';
@@ -41,7 +44,7 @@ function withStudyRules<T>(game: Game, run: () => T, surface: StudySurface = 'br
 }
 
 let owner: object | undefined;
-export const CHOOSER = 'feel/v1';
+export const CHOOSER = 'feel/v2';
 export type StudySurface = keyof typeof PRODUCT_EVALUATORS;
 export interface StudyBudget { nodes?: number; thinkMs?: number }
 function historyOf(game: Game) {
@@ -50,10 +53,11 @@ function historyOf(game: Game) {
 
 /** Use the product policy and the specified surface's evaluator and table lifetime. */
 export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
-  salt: BotSalt, surface: StudySurface = 'browser', archetype?: BossArchetypeId) {
+  salt: BotSalt, surface: StudySurface = 'browser', archetype?: BossArchetypeId,
+  king: KingName | null = archetype ? (game.rules.kings?.[game.pos.turn]?.king ?? null) : botPersona(game.rules, game.pos.turn)) {
   const history = historyOf(game);
-  const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), salt, archetype);
-  const plan = botSearchOptions(skill, seed, { timeMs: limits.thinkMs, ply: game.pos.ply }, archetype);
+  const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), salt, archetype, king);
+  const plan = botSearchOptions(skill, seed, { timeMs: limits.thinkMs, ply: game.pos.ply }, archetype, king);
   const budget = limits.nodes === undefined ? undefined : Math.max(1, Math.floor(limits.nodes * plan.timeMs / 2500));
   const { found, effectiveEvaluator } = withStudyRules(game, () => {
     if (surface === 'match' || owner !== game.identity) {
@@ -72,7 +76,7 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
   const lan = (m: Move | null | undefined) => m ? game.context.toLan(game.pos, m) : null;
   const receipt = found.shortlist!;
   return {
-    move, random: false, score: found.depth > 0 ? found.score : null, seed, salt, archetype, ply: game.pos.ply,
+    move, random: false, score: found.depth > 0 ? found.score : null, seed, salt, archetype, king, ply: game.pos.ply,
     depth: found.depth, nodes: found.nodes, budget, timeMs: budget === undefined ? plan.timeMs : undefined,
     maxDepth: plan.maxDepth, incomplete: found.incomplete ?? false,
     requestedEvaluator: PRODUCT_EVALUATORS[surface], effectiveEvaluator,
@@ -111,7 +115,7 @@ function resourceCp(pos: Position, side: Color) {
     const cp = value(card);
     if (!shared.has(card)) total += cp;
     if (card === 'Sacrifice' || card === 'Salvation') shared.add(card);
-    if (card !== 'Salvation') best = Math.max(best, cp);
+    best = Math.max(best, cp);
   }
   return total + doubles * best;
 }
@@ -124,7 +128,7 @@ export const rareEvents = ['burns', 'avoidableBurns', 'passWastes', 'mateHangs',
 export function studyRegistration() {
   return {
     base: 'ed8276347395156e5ab150956417bc513230a5e3', source: sourceId(), chooser: CHOOSER, grader: GRADER,
-    profiles: FEEL_PROFILES, styles: BOSS_STYLES, evaluators: PRODUCT_EVALUATORS, weightsDigest,
+    profiles: FEEL_PROFILES, styles: BOSS_STYLES, kingStyles: KING_STYLES, styleCp: STYLE_CP, styleBudgetCp: STYLE_BUDGET_CP, evaluators: PRODUCT_EVALUATORS, weightsDigest,
     holds: HOLD, shares: [0.5, 0.5], candidateCap: 6, extraNodes: 8192, extraMs: 40,
   };
 }

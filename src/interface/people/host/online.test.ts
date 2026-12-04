@@ -217,7 +217,7 @@ it.each(['pieces','powers','cards','both'] as const)('both players ready and pla
   } finally { await service.close(); }
 });
 
-it('person rules name the opponent and Send, while the shared bot copy stays intact', () => { const line="Bot: Mercy protects 4 pieces. Select End turn. The bot's turn ends. Your robot waits."; expect(personWords(line)).toBe("Opponent: Mercy protects 4 pieces. Select Send. The opponent's turn ends. Your robot waits."); expect(line).toContain('Bot:'); });
+it('person rules name the opponent and Send, while the shared bot copy stays intact', () => { const line="Bot Brain: Mercy protects 4 pieces. Select End turn. The Bot Brain's turn ends. Your robot waits."; expect(personWords(line)).toBe("Opponent: Mercy protects 4 pieces. Select Send. The opponent's turn ends. Your robot waits."); expect(line).toContain('Bot Brain:'); });
 
 it('a canceled game without a board has no result, rather than a draw', async () => {
   const service = fixtureService();

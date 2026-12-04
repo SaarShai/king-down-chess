@@ -45,7 +45,7 @@ export function shareResultText(r: {
   const n = r.moves, people = r.sides.filter(s => s === 'human').length;
   const me = r.sides.indexOf('human') as Color, winner = r.resigned != null ? 1 - r.resigned : r.status === 'checkmate' ? 1 - r.turn : -1;
   const outcome = people !== 1 ? r.result.slice(0, -1).toLowerCase() : winner < 0 ? 'drew' : winner === me ? 'won' : 'lost';
-  const vs = people === 1 ? ` against the ${r.skill} bot` : '';
+  const vs = people === 1 ? ` against the ${r.skill} Bot Brain` : '';
   return `King Down daily ${r.daily} (${r.army}): ${outcome} in ${n} move${n === 1 ? '' : 's'}${vs}. ${r.page}`;
 }
 

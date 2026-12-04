@@ -33,7 +33,7 @@ export function homeState({ game, sides, level, linkSide, staged, result }: Home
   else if (!game.history.length) detail = `A new game. You play ${you === 0 ? 'White' : 'Black'}.`;
   else detail = oneDevice ? `${side} to move.` : mine ? 'Your move.' : 'Their move.';
   return {
-    opponent: linkSide != null ? 'vs your friend' : sides.every(s => s === 'human') ? 'White vs Black' : `vs Bot · ${LEVEL_NAMES[level]}`,
+    opponent: linkSide != null ? 'vs your friend' : sides.every(s => s === 'human') ? 'White vs Black' : `vs Bot Brain · ${LEVEL_NAMES[level]}`,
     progress: finished ? 'Finished' : `Move ${nextMoveNumber(game.history.map(h => h.pos.turn), game.pos.turn)}`,
     action: finished ? 'Rematch' : 'Continue',
     detail,

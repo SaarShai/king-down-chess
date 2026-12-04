@@ -179,7 +179,7 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     const spec = run.battles[run.battleIndex];
     battle++; latest = game;
     closeSheet(); on();
-    const policy = { archetype: spec.archetype, salt: battleSalt(run.mode, run.seed, run.battleIndex) };
+    const policy = { archetype: spec.archetype, salt: battleSalt(run.mode, run.seed, run.battleIndex), king: spec.bossKing?.king };
     await host.play({ game, skill: spec.skill, staged, policy, boss: { title: ownerWords(spec.title), tier: spec.tierLabel, portrait: bossPortrait(spec.index) } });
   }
 

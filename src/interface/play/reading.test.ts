@@ -18,7 +18,7 @@ describe('effect groups (decision 18)', () => {
     const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Spirit', power: 'HolyLight' }] });
     game.load(game.context.fromFen('3pkp2/4p3/8/8/8/4P3/3PKP2/8 w - - 0 1'));
     const groups = effectGroups(game.context, game.pos);
-    expect(groups.map(group => group.summary)).toEqual(['You: Holy Light protects 3 pieces.', 'Bot: Holy Light protects 3 pieces.']);
+    expect(groups.map(group => group.summary)).toEqual(['You: Holy Light protects 3 pieces.', 'Bot Brain: Holy Light protects 3 pieces.']);
     const lines = stateDescriptions(game.context, game.pos);
     expect(groups.flatMap(group => group.details)).toEqual(lines);
     expect(groups[0].details.flatMap(detail => detail.squares).sort()).toEqual(['d2', 'f2', 'e3'].map(parseSq).sort());
@@ -53,7 +53,7 @@ describe('the selected piece (decisions 18 and 22)', () => {
     const draft = new DraftTurn(game); draft.arm('freeze'); draft.stage(draft.at(parseSq('a6'), parseSq('a6'))[0]);
     draft.stage(draft.legal.find(m => m.from === parseSq('h2') && m.to === parseSq('h3'))!);
     // The staged move passes the turn in the draft, but the turn is not final: the line keeps "the computer's next turn".
-    expect(selectionLines(game.context, draft.position, parseSq('a6'), draft.base.turn)).toEqual(['Frozen: the bot’s Knight on a6 cannot move on the bot’s next turn.']);
+    expect(selectionLines(game.context, draft.position, parseSq('a6'), draft.base.turn)).toEqual(['Frozen: Bot Brain’s Knight on a6 cannot move on Bot Brain’s next turn.']);
     expect(stateDescriptions(game.context, draft.position)[0].line).toContain('on this turn');
   });
 
@@ -67,7 +67,7 @@ describe('the selected piece (decisions 18 and 22)', () => {
     const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Shadow', power: 'Darkness' }] });
     game.load(game.context.fromFen('7k/6p1/8/8/8/8/8/3K4 w - - 0 1'));
     expect(selectionLines(game.context, game.pos, parseSq('d1'))).toContain('Your Mercy: this King steps up to two squares.');
-    expect(selectionLines(game.context, game.pos, parseSq('g7'))).toEqual(['The bot’s Darkness: this Pawn steps diagonally too, but captures only straight ahead.']);
+    expect(selectionLines(game.context, game.pos, parseSq('g7'))).toEqual(['Bot Brain’s Darkness: this Pawn steps diagonally too, but captures only straight ahead.']);
     expect(selectionLines(game.context, game.pos, parseSq('h8'))).toEqual([]);
   });
 });
@@ -78,8 +78,8 @@ describe('check (decision 22)', () => {
     game.load(game.context.fromFen('4k3/7p/8/8/8/8/8/R3K3 w - - 0 1'));
     expect(checkLines(game.context, game.pos)).toEqual({ mine: false, lines: [] });
     const after = game.context.makeMove(game.pos, game.legal.find(m => m.from === parseSq('a1') && m.to === parseSq('a8'))!);
-    expect(checkLines(game.context, after, 0)).toEqual({ mine: false, lines: ['Check: your Rook on a8 attacks the bot’s King on e8.'] });
-    expect(checkLines(game.context, after, 1)).toEqual({ mine: true, lines: ['Check: the bot’s Rook on a8 attacks your King on e8.'] });
+    expect(checkLines(game.context, after, 0)).toEqual({ mine: false, lines: ['Check: your Rook on a8 attacks Bot Brain’s King on e8.'] });
+    expect(checkLines(game.context, after, 1)).toEqual({ mine: true, lines: ['Check: Bot Brain’s Rook on a8 attacks your King on e8.'] });
   });
 
   it('names each attacker of a double check', () => {
@@ -87,7 +87,7 @@ describe('check (decision 22)', () => {
     game.load(game.context.fromFen('4k3/8/8/8/8/1n6/r7/K7 w - - 0 1'));
     const check = checkLines(game.context, game.pos);
     expect(check.mine).toBe(true);
-    expect([...check.lines].sort()).toEqual(['Check: the bot’s Knight on b3 attacks your King on a1.', 'Check: the bot’s Rook on a2 attacks your King on a1.']);
+    expect([...check.lines].sort()).toEqual(['Check: Bot Brain’s Knight on b3 attacks your King on a1.', 'Check: Bot Brain’s Rook on a2 attacks your King on a1.']);
   });
 });
 
@@ -110,7 +110,7 @@ describe('armed powers and cards (decision 19)', () => {
 
   it('the bot’s power reads in the third person', () => {
     for (const power of Object.values(KINGS).flat() as PowerName[]) {
-      expect(opponentLines[power]).toMatch(/\bbot\b/);
+      expect(opponentLines[power]).toMatch(/\bBot Brain\b/);
       expect(opponentLines[power]).not.toMatch(/^(Protect|Your|Move|Stop)/);
     }
   });

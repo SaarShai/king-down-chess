@@ -18,7 +18,7 @@ import {
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
-import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
+import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, setDesignValue, setEvalParams, withEvaluatorTrace, type Evaluator } from './eval';
 import { HIDDEN, NET_POWERS, loadedNetB64, nnueRefresh, nnueToggle } from './nnue/net';
 import {
@@ -31,7 +31,7 @@ import {
 import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { rootFeatures, rootResource } from './bot-features';
-import { BOSS_STYLES, STYLE_BANDS, stylePoints } from './bot-policy';
+import { BOSS_STYLES, KING_HOLD_MULTIPLIERS, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
 import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
 import type { SkillName } from './skill';
 
@@ -1225,7 +1225,10 @@ export type CandidateRequest = Readonly<{
   margin: number;
   skill: SkillName;
   seed: number;
+  /** Piece-theme overlay of a Gauntlet boss. */
   archetype?: BossArchetypeId;
+  /** The King persona: the style of near-equal choices. It never changes strength. */
+  king?: KingName;
 }>;
 
 export type ExactRoot = ScoredCandidate<Move> & { bound: 'exact'; depth: number; features: number; cashIn: boolean };
@@ -1459,6 +1462,22 @@ function withSearchContext<T>(run: () => T): T {
   }
 }
 
+function applyPersonaHold(turn: Color, king: KingName | undefined): void {
+  if (!king || !isKingName(king)) return;
+  const entries = Object.entries(KING_HOLD_MULTIPLIERS[king]) as [keyof typeof HOLD_DEFAULT, number][];
+  if (!entries.length) return;
+  const side = hold[turn];
+  const values = { ...side.values };
+  let changed = false;
+  for (const [power, mult] of entries) {
+    if (mult === 1) continue;
+    values[power] = Math.round(values[power] * mult);
+    changed = true;
+  }
+  if (!changed) return;
+  hold = turn === WHITE ? [{ ...side, values }, hold[BLACK]] : [hold[WHITE], { ...side, values }];
+}
+
 /** The page fallback retains warm tables only for the same game and grading context. */
 export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Omit<SearchOptions, 'rng'> = {}): SearchResult {
   if ('rng' in opts) throw new Error('Game search does not accept an entropy callback');
@@ -1466,6 +1485,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
   return withSearchContext(() => {
     Object.assign(RULES, rules);
     setDesignValue(rules.design);
+    applyPersonaHold(pos.turn, opts.candidates?.king);
     const context = top ? tableContext(pos, opts) : undefined;
     const seed = context && owned?.owner === owner && sameTableContext(owned, context) ? owned.tables : undefined;
     tables = top ? spareTables : newSearchTables();
@@ -1482,6 +1502,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
 export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
   const top = scratchDepth === 0;
   const result = withSearchContext(() => {
+    applyPersonaHold(pos.turn, opts.candidates?.king);
     const context = top ? tableContext(pos, opts) : undefined;
     tables = top ? spareTables : newSearchTables();
     if (context) prepareTables(tables, sameTableContext(ambientContext, context) ? ambientTables : undefined);
@@ -1509,6 +1530,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     typeof request.skill !== 'string' || !Object.hasOwn(FEEL_PROFILES, request.skill) ||
     !Number.isInteger(request.seed) || request.seed < 0 || request.seed > 0xffffffff ||
     (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
+    (request.king !== undefined && !isKingName(request.king)) ||
     opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');
   nodeBudget = limit ?? Infinity;
   const timeMs = opts.timeMs ?? (opts.maxDepth !== undefined || limit !== undefined ? Infinity : 1000);
@@ -1725,7 +1747,7 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     const { move, score } = grades[i], cashIn = cash.has(move);
     const bound = i === 0 || score > alpha - (cashIn ? CASH_IN : 0) ? 'exact' : 'upperBound';
     alpha = Math.max(alpha, score);
-    if (move === principal || move.pass || (zeroTemp && !request.archetype && !cashIn)) continue;
+    if (move === principal || move.pass || (zeroTemp && !request.king && !request.archetype && !cashIn)) continue;
     const loss = best - score;
     if (loss > (cashIn ? profile.cardMargin : zeroTemp ? 0 : request.margin)) continue;
     const resource = rootResource(pos, move);
@@ -1837,10 +1859,10 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       for (const row of rows) {
         if (expired()) return;
         row.features = features(row.move, row.spends);
-        row.style = stylePoints(row.features, request.skill, request.archetype);
+        row.style = stylePoints(row.features, request.king, request.archetype);
       }
       if (expired()) return;
-      const choice = feelSelect(available, profile, mulberry32(request.seed), pos.ply, STYLE_BANDS[request.skill]);
+      const choice = feelSelect(available, profile, mulberry32(request.seed), pos.ply, STYLE_BUDGET_CP, STYLE_CP);
       const selected = cashIn ?? choice.candidate;
       if (selected.move !== principal) {
         receipt.proposedMove = selected.move;

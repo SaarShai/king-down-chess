@@ -59,7 +59,7 @@ async function run(name, size, task) {
 try {
   for (const size of sizes) await run('panel-options', size, async page => {
     await open(page);
-    assert.equal(await page.getByRole('radio', { name: 'Bot', exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole('radio', { name: 'Bot Brain', exact: true }).isChecked(), true);
     assert.equal(await toggle(page, 'With powers').isChecked(), false); assert.equal(await toggle(page, 'With cards').isChecked(), false);
     assert.equal(await section(page, 'powers').isDisabled(), true);
     assert.equal(await page.locator('.play-home .home-person').count(), 0);

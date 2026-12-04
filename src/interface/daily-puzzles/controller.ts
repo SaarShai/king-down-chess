@@ -167,7 +167,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
-    await host.play({ game: board, prompt, boss: { title: 'Bot', tier: sealName(index), portrait: bossPortrait(index * 2) } });
+    await host.play({ game: board, prompt, boss: { title: 'Bot Brain', tier: sealName(index), portrait: bossPortrait(index * 2) } });
   }
 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */
@@ -205,7 +205,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       }
       if (verdict.kind === 'reply') {
         game.playLan(verdict.lans);
-        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce('The Bot replies. Your turn.'); });
+        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce('Bot Brain replies. Your turn.'); });
         return true;
       }
       const index = state.puzzleIndex;

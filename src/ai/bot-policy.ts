@@ -1,50 +1,108 @@
 import { fnv1a } from '../gauntlet/rng';
 import type { BossArchetypeId, GauntletMode } from '../gauntlet/types';
-import type { Move, Position, Rules } from '../rules/engine';
+import type { Color, Move, Position, Rules } from '../rules/engine';
+import { KINGS, PLAIN_KINGS, type KingName, type PowerName } from '../rules/rules';
 import type { Game } from '../game';
 import { FEEL_PROFILES } from './feel';
 import type { SearchOptions } from './search';
 import type { SkillName } from './skill';
+
+export { STYLE_BUDGET_CP, STYLE_CP } from './feel';
 
 export const Cue = {
   exchange: 1 << 0, threat: 1 << 1, develop: 1 << 2, centre: 1 << 3,
   advance: 1 << 4, pawnMarch: 1 << 5, wall: 1 << 6, shelter: 1 << 7,
   check: 1 << 8, ring: 1 << 9, pin: 1 << 10, shot: 1 << 11,
   shove: 1 << 12, raid: 1 << 13, royalAttack: 1 << 14,
+  kingStep: 1 << 15, restrict: 1 << 16, flank: 1 << 17,
 } as const;
 
-type Style = Partial<Record<keyof typeof Cue, number>>;
-const styles: Record<SkillName, Style> = {
-  beginner: { exchange: 2, threat: 2, wall: -2 },
-  casual: { develop: 2, centre: 2, threat: 1 },
-  club: { check: 2, royalAttack: 2, pin: 1 },
-  strong: {},
-};
-export const BOSS_STYLES = {
-  'border-patrol': { develop: 2, exchange: 1, centre: 1 },
-  'iron-vanguard': { wall: 2, shelter: 1 },
-  'archer-volley': { shot: 2, threat: 2, pin: 1 },
-  'ogre-phalanx': { shove: 2, exchange: 1, threat: 1 },
-  'frost-warden': { pin: 2, centre: 2, threat: 1 },
-  'flame-champion': { check: 2, threat: 2, advance: 1 },
-  'sky-raider': { raid: 2, develop: 2, ring: 1 },
-  'spirit-bastion': { shelter: 2, wall: 1, exchange: 1 },
-  'mud-juggernaut': { pawnMarch: 2, shelter: 1 },
-  'shadow-sovereign': { royalAttack: 2, ring: 2, pin: 1 },
-} satisfies Record<BossArchetypeId, Style>;
+export type CueName = keyof typeof Cue;
+export type Style = Readonly<Partial<Record<CueName, number>>>;
 
-export const STYLE_BANDS: Record<SkillName, number> = { beginner: 40, casual: 24, club: 12, strong: 8 };
+/**
+ * The playstyle of each King: which near-equal actions its Bot Brain prefers. The Level (Friendly,
+ * Focused, Fierce) never reads this table; it sets strength only. Engine names: Earth is `Mud`, Sky is
+ * `Stratus`.
+ */
+export const KING_STYLES: Readonly<Record<KingName, Style>> = Object.freeze({
+  // The Guardian: keeps pieces near the king, trades cleanly, rarely overextends.
+  Spirit: Object.freeze({ shelter: 2, wall: 1, exchange: 1, raid: -1 }),
+  // The Assassin: circles the enemy king, pins, uses its own king as a weapon late.
+  Shadow: Object.freeze({ ring: 2, royalAttack: 2, pin: 1, kingStep: 1 }),
+  // The Raider: checks, threats, fast attack.
+  Flame: Object.freeze({ check: 2, threat: 2, advance: 1, shelter: -1 }),
+  // The Controller: centre, pins, slow squeeze.
+  Frost: Object.freeze({ centre: 2, pin: 2, threat: 1, restrict: 1, raid: -1 }),
+  // The Juggernaut (Earth): pawn storms, steady space gain, solid chain.
+  Mud: Object.freeze({ pawnMarch: 2, advance: 1, shelter: 1, raid: -1 }),
+  // The Skirmisher (Sky): develops fast, raids deep, flanks.
+  Stratus: Object.freeze({ raid: 2, develop: 2, ring: 1, flank: 1, wall: -1 }),
+});
 
-export function stylePoints(features: number, skill: SkillName, archetype?: BossArchetypeId): number {
-  const style: Style = archetype ? BOSS_STYLES[archetype] : styles[skill];
+/** The cue that names each King's style first (the signature a player should see). */
+export const KING_SIGNATURE: Readonly<Record<KingName, CueName>> = Object.freeze({
+  Spirit: 'shelter', Shadow: 'ring', Flame: 'check', Frost: 'centre', Mud: 'pawnMarch', Stratus: 'raid',
+});
+
+/**
+ * Power-timing hold multipliers of each King persona: Flame spends early (0.6x), Frost saves for a
+ * sharper moment (Freeze 1.4x, IceWall 1.3x), Stratus (Sky) nudges Flight earlier (0.8x). Always-on
+ * powers and default-1.0 powers have no override.
+ */
+export const KING_HOLD_MULTIPLIERS: Readonly<Record<KingName, Readonly<Partial<Record<PowerName, number>>>>> = Object.freeze({
+  Spirit: Object.freeze({}),
+  Shadow: Object.freeze({}),
+  Flame: Object.freeze({ Strike: 0.6, Haste: 0.6 }),
+  Frost: Object.freeze({ Freeze: 1.4, IceWall: 1.3 }),
+  Mud: Object.freeze({ Leap: 1.0 }),
+  Stratus: Object.freeze({ Flight: 0.8 }),
+});
+
+/**
+ * Piece-theme overlays of the Gauntlet bosses. A King boss takes its base style from its King
+ * (`KING_STYLES`); its overlay is empty. The other bosses add the cue of their signature piece.
+ */
+export const BOSS_STYLES = Object.freeze({
+  'border-patrol': Object.freeze({ develop: 2, exchange: 1, centre: 1 }),
+  'iron-vanguard': Object.freeze({ wall: 2, shelter: 1 }),
+  'archer-volley': Object.freeze({ shot: 2, threat: 2, pin: 1 }),
+  'ogre-phalanx': Object.freeze({ shove: 2, exchange: 1, threat: 1 }),
+  'frost-warden': Object.freeze({}),
+  'flame-champion': Object.freeze({}),
+  'sky-raider': Object.freeze({}),
+  'spirit-bastion': Object.freeze({}),
+  'mud-juggernaut': Object.freeze({}),
+  'shadow-sovereign': Object.freeze({}),
+}) satisfies Readonly<Record<BossArchetypeId, Style>>;
+
+export const isKingName = (king: unknown): king is KingName =>
+  typeof king === 'string' && Object.hasOwn(KINGS, king);
+
+/**
+ * Style points of one action, from its cue mask: the King's style, then the boss overlay, clamped to
+ * -2...+2. No King and no overlay: 0 (the no-style Bot Brain).
+ */
+export function stylePoints(features: number, king: KingName | null | undefined, overlay?: BossArchetypeId): number {
   let points = 0;
-  for (const cue of Object.keys(style) as (keyof Style)[]) if (features & Cue[cue]) points += style[cue]!;
+  for (const style of [king ? KING_STYLES[king] : undefined, overlay ? BOSS_STYLES[overlay] : undefined] as (Style | undefined)[]) {
+    if (!style) continue;
+    for (const cue of Object.keys(style) as CueName[]) if (features & Cue[cue]) points += style[cue]!;
+  }
   return Math.max(-2, Math.min(2, points));
+}
+
+/**
+ * The Bot Brain's King persona on `turn`: its own King when kings are on, else the King it shows with
+ * no power (`PLAIN_KINGS`: Spirit for White, Shadow for Black).
+ */
+export function botPersona(rules: Pick<Rules, 'kings'>, turn: Color): KingName {
+  return rules.kings?.[turn]?.king ?? PLAIN_KINGS[turn];
 }
 
 export const ORDINARY_BOT_SALT = 'ordinary';
 export type BotSalt = string | readonly (string | number)[];
-export interface BossPolicy { archetype: BossArchetypeId; salt: BotSalt }
+export interface BossPolicy { archetype: BossArchetypeId; salt: BotSalt; king?: KingName }
 export const battleSalt = (mode: GauntletMode, seed: string, index: number): BotSalt => [mode, seed, index];
 
 export const isBotSkill = (skill: unknown): skill is SkillName =>
@@ -52,28 +110,40 @@ export const isBotSkill = (skill: unknown): skill is SkillName =>
 export const botSkill = (skill: string): SkillName => isBotSkill(skill) ? skill : 'casual';
 
 export function botSeed(skill: SkillName, pos: Position, rules: Pick<Rules, 'kings' | 'hands'>,
-  history: readonly number[], key: number, salt: BotSalt = ORDINARY_BOT_SALT, archetype?: BossArchetypeId): number {
-  return fnv1a(JSON.stringify(['feel/v1', salt, skill, archetype ?? null, rules.kings, rules.hands, history, key, pos.ply, pos.turn]));
+  history: readonly number[], key: number, salt: BotSalt = ORDINARY_BOT_SALT, archetype?: BossArchetypeId,
+  king?: KingName | null): number {
+  return fnv1a(JSON.stringify(['feel/v2', salt, skill, king ?? null, archetype ?? null, rules.kings, rules.hands, history, key, pos.ply, pos.turn]));
 }
 
+/**
+ * The search plan of one Bot Brain action. The Level (`savedSkill`) sets time, depth and the choice
+ * margin; the King (`king`) and boss overlay (`archetype`) set only the style of near-equal choices.
+ */
 export function botSearchOptions(savedSkill: string, seed: number,
-  limits: { timeMs?: number; maxDepth?: number; ply?: number } = {}, archetype?: BossArchetypeId): SearchOptions & { timeMs: number } {
+  limits: { timeMs?: number; maxDepth?: number; ply?: number } = {}, archetype?: BossArchetypeId,
+  king?: KingName | null): SearchOptions & { timeMs: number } {
   const skill = botSkill(savedSkill);
   const profile = FEEL_PROFILES[skill];
   const margin = skill === 'strong' && (limits.ply ?? Infinity) >= profile.openingPlies
     ? 0 : Math.max(profile.maxLoss, profile.slip > 0 ? profile.slipMax : 0);
   const depth = Math.min(limits.maxDepth ?? Infinity, profile.depthCap ?? Infinity);
+  const candidates = { k: 6, margin, skill, seed, ...(archetype ? { archetype } : {}), ...(king ? { king } : {}) };
   return {
     timeMs: Math.min(limits.timeMs ?? Infinity, profile.timeCapMs),
     maxDepth: depth === Infinity ? undefined : depth,
-    candidates: Object.freeze({ k: 6, margin, skill, seed, archetype }),
+    candidates: Object.freeze(candidates),
   };
 }
 
-export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy): SearchOptions {
+/**
+ * The Bot Brain's options for its next action on `game`. `persona` overrides the King persona
+ * (default: `botPersona`, the side's own King).
+ */
+export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy, persona?: KingName): SearchOptions {
   const history = game.history.map(h => game.context.positionKey(h.pos));
-  const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), boss?.salt, boss?.archetype);
-  return { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype), history };
+  const king = persona ?? (boss ? (boss.king ?? game.rules.kings?.[game.pos.turn]?.king ?? null) : botPersona(game.rules, game.pos.turn));
+  const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), boss?.salt, boss?.archetype, king);
+  return { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype, king), history };
 }
 
 export function legalBotMove(game: Game, move: Move | null): Move | undefined {

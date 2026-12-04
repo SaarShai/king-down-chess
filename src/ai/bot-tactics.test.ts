@@ -244,9 +244,12 @@ it('keeps the principal on White’s double first turn after a free mark', () =>
   expect(result.shortlist).toMatchObject({ proposedMove: pawn, reason: 'safetyFallback', safety: 'unknown' });
 });
 
-it('keeps the primary mate and only defense under each shipped skill and boss style', () => {
-  const profiles: [SkillName, BossArchetypeId?][] = ['beginner', 'casual', 'club', 'strong'].map(skill => [skill as SkillName]);
+it('keeps the primary mate and only defense under each Level, each King and each boss overlay', () => {
+  const profiles: [SkillName, BossArchetypeId?, KingName?][] = ['beginner', 'casual', 'club', 'strong'].map(skill => [skill as SkillName]);
   profiles.push(...(Object.keys(BOSS_STYLES) as BossArchetypeId[]).map((id): [SkillName, BossArchetypeId] => ['club', id]));
+  for (const skill of ['beginner', 'casual', 'club'] as const) {
+    profiles.push(...(Object.keys(KINGS) as KingName[]).map((k): [SkillName, undefined, KingName] => [skill, undefined, k]));
+  }
   const cases: readonly [string, Partial<Rules>, number][] = [
     ['7k/8/6K1/8/8/8/8/1Q6 w - - 0 20', PIECES, 1],
     ['7k/8/6K1/8/8/8/8/6Q1 w - - 0 20', PIECES, 3],
@@ -259,9 +262,9 @@ it('keeps the primary mate and only defense under each shipped skill and boss st
     const pos = fromFen(fen);
     for (const evaluator of ['linear', 'residual'] as const) {
       setEvaluator(evaluator);
-      for (const [skill, id] of profiles) {
+      for (const [skill, id, persona] of profiles) {
         resetSearchState();
-        const options = { ...botSearchOptions(skill, 91, { ply: pos.ply }, id), maxDepth, timeMs: undefined };
+        const options = { ...botSearchOptions(skill, 91, { ply: pos.ply }, id, persona), maxDepth, timeMs: undefined };
         const baseline = search(pos, { ...options, candidates: { ...options.candidates!, k: 1 } });
         resetSearchState();
         const result = search(pos, options);

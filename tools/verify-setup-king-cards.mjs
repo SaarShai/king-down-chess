@@ -66,7 +66,7 @@ await run('random-bot-king', 1440, 900, async page => {
   await open(page); await powersOn(page);
   const seat = panel(page).locator('[data-focus="opponent"]');
   assert.equal(await seat.getAttribute('aria-haspopup'), 'dialog');
-  assert.match(await seat.innerText(), /Bot’s king/);
+  assert.match(await seat.innerText(), /Bot Brain’s king/);
   await shot(page, '01-new-game-random-opponent-1440.png');
   // Cards on: a random Bot king that cards rule out gives way to Earth, Spirit or Shadow; cards off again keeps it.
   await panel(page).locator('[data-focus="cards-switch"]').click(); await settled(page);
@@ -74,7 +74,7 @@ await run('random-bot-king', 1440, 900, async page => {
   await panel(page).locator('[data-focus="cards-switch"]').click(); await settled(page);
   // The seat opens the Bot's king picker with the one-line intro; a pick changes the seat and the started game.
   await seat.click(); await sheet(page).waitFor(); await settled(page);
-  assert.equal(await sheet(page).locator('h2').textContent(), 'Bot’s king');
+  assert.equal(await sheet(page).locator('h2').textContent(), 'Bot Brain’s king');
   assert.match(await sheet(page).locator('.setup-intro').innerText(), /Each king plays with one power/);
   assert.equal(await sheet(page).locator('[data-focus="random-king"]').getAttribute('aria-pressed'), 'true');
   // Random king deals a new random king.

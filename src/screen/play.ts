@@ -277,7 +277,7 @@ export function connectPlay(view: BoardView, c: {
     $('recover-save').hidden = $('recovery-new-game').hidden = recoverySource === undefined;
     const retry = computerFailed && !saveBlocked && !finished() && viewing == null;
     $('retry-computer').hidden = !retry;
-    const turnNotice = saveBlocked ? '' : retry ? 'The bot cannot play. Your game stays saved.' : notice;
+    const turnNotice = saveBlocked ? '' : retry ? 'Bot Brain cannot play. Your game stays saved.' : notice;
     refreshTable({ game, sides, skill, rules: game.rules, flipped, thinking, viewing, lesson, lessonDone, notice: turnNotice, saveNotice: saveWarning(), armed, selected, pending, linkSide, reviewNote: moments.reviewNote(), turn: currentTurn(), mode: turnMode(), power: coins.context, previously: previously.state() });
     home?.refresh();
     const current = document.querySelector<HTMLElement>('.player-strip.is-turn .portrait');
@@ -582,13 +582,13 @@ export function connectPlay(view: BoardView, c: {
     if (saveBlocked) return refuse(recoveryNotice, sq);
     if (home?.visible) home.resume();
     clearCoinRead();
-    if (busy) { if (thinking) refuse('The bot is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
+    if (busy) { if (thinking) refuse('Bot Brain is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
     if (viewing != null) { refuse('', sq); return; }
     if (ended()) return refuse(lesson != null ? '' : 'The game is over. Start a new game.', sq);
     if (lesson == null && currentTurn().waits) return readWaiting(sq);
     if (!myTurn()) {
       return refuse(lessonDone ? 'Lesson done. Select Return to game.'
-        : sides[game.pos.turn] === 'ai' ? "It is the bot's move." : '', sq);
+        : sides[game.pos.turn] === 'ai' ? "It is Bot Brain's move." : '', sq);
     }
     hintSquares = [];
     notice = '';

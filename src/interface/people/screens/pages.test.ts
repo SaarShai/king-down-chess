@@ -242,7 +242,7 @@ it('Sign-in does not work now: the bot, another try and Cancel; a suspended acco
     await page.getByRole('button', { name: 'Play a person' }).click();
     await expect.poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(3);
-    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play the bot', 'Try again', 'Cancel']);
+    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot Brain', 'Try again', 'Cancel']);
     await press(page, 'Try again');
     await expect.poll(() => title(page).textContent()).toBe('Sign in to play a person');
     await fail(page, 'start:google', 'banned');
@@ -502,9 +502,9 @@ it.each([['HANDLE_NEEDED', 409, 'You play as'], ['UNAUTHENTICATED', 401, "Sign i
 it('The link landing states: your own link, a game limit, a refused invite, a broken link and no service', async () => {
   const cases: [string, string, string][] = [
     ['landing-own', 'This is your invite', 'Send the link again'],
-    ['landing-blocked', 'This link does not open a game', 'Play the bot'],
-    ['landing-bad', 'This link does not open a game', 'Play the bot'],
-    ['landing-ended', 'This invite has ended', 'Play the bot'],
+    ['landing-blocked', 'This link does not open a game', 'Play Bot Brain'],
+    ['landing-bad', 'This link does not open a game', 'Play Bot Brain'],
+    ['landing-ended', 'This invite has ended', 'Play Bot Brain'],
   ];
   for (const [state, heading, main] of cases) {
     const page = await open(state);
@@ -560,8 +560,8 @@ it('The guest landing: Play now with the switch on and no account; as on main wi
     await ended.locator('[data-guest="play"]').click();
     await expect.poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
     expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. Your friend can send you a new one.');
-    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play the bot']);
-    await ended.getByRole('button', { name: 'Play the bot' }).click();
+    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot Brain']);
+    await ended.getByRole('button', { name: 'Play Bot Brain' }).click();
     expect(await calls(ended)).toContain('playBot');
   } finally { await ended.close(); }
 });

@@ -38,7 +38,7 @@ export const homeText = {
 } as const;
 export { typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
-export const levelName = (level: Level) => `${text[level]} ${text.computer.toLowerCase()}`;
+export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
 /** The setup line on Play: level, game type and side choice. */
 /** The Home line of the next game. New Game has no side choice, so the line names no side. */
 export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${typeName[c.setup]}`;

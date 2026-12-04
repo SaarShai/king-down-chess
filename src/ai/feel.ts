@@ -6,6 +6,15 @@ import type { SkillName } from './skill';
  */
 export const MATE_BOUND = 99_000;
 
+/**
+ * Style is a bounded centipawn bonus, the same at every Level: an action's effective loss is its loss
+ * minus `STYLE_CP` per style point (points in -2...+2). Only an ordinary action that loses at most
+ * `STYLE_BUDGET_CP` (and at most the Level's `maxLoss`) gets the bonus, so style never costs more than
+ * `STYLE_BUDGET_CP` per action, at any Level.
+ */
+export const STYLE_CP = 10;
+export const STYLE_BUDGET_CP = 25;
+
 export interface ScoredCandidate<M = unknown> {
   move: M;
   /** Root score from the mover's point of view, in centipawns. */
@@ -103,8 +112,11 @@ export function eligibleChallenger(row: Pick<ScoredCandidate, 'score' | 'bound' 
 /**
  * Choose one candidate. `ply` is the game ply (the opening temperature applies below
  * `profile.openingPlies`). Each call reads `rng` exactly twice, so a seeded stream stays in step.
+ * Style: `effectiveLoss = loss - styleCp * style`, for ordinary candidates with
+ * `loss <= min(styleBudgetCp, profile.maxLoss)`; the softmax weight is `exp(-effectiveLoss / t)`.
  */
-export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile: FeelProfile, rng: () => number, ply = Infinity, styleBand = Infinity): FeelChoice<M> {
+export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile: FeelProfile, rng: () => number, ply = Infinity,
+  styleBudgetCp = STYLE_BUDGET_CP, styleCp = STYLE_CP): FeelChoice<M> {
   if (!candidates.length) throw new Error('feelSelect needs at least one candidate');
   const slipRoll = rng(), drawRoll = rng();
 
@@ -152,10 +164,11 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
     return pick(styled, styled === bestIdx ? 'best' : 'styleTie');
   }
   const pool = allowed.filter(i => best - candidates[i].score <= profile.maxLoss);
+  const styleBudget = Math.min(styleBudgetCp, profile.maxLoss);
   const weight = pool.map(i => {
     const loss = best - candidates[i].score;
-    const points = ordinary(i) && loss <= styleBand ? candidates[i].style ?? 0 : 0;
-    return Math.exp(-loss / t) * 2 ** (points / 2);
+    const points = ordinary(i) && loss <= styleBudget ? candidates[i].style ?? 0 : 0;
+    return Math.exp(-(loss - styleCp * points) / t);
   });
   // One group shares one weight: its largest, spread over its members in proportion.
   const groupSum = new Map<string, number>(), groupMax = new Map<string, number>();

@@ -522,7 +522,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function confirmation() {
     const box = el('div', 'panel-section setup-confirm');
-    box.append(el('p', '', 'Your saved game against the bot ends.'), button('Start a new game', { kind: 'main', onPress: () => {
+    box.append(el('p', '', 'Your saved game against Bot Brain ends.'), button('Start a new game', { kind: 'main', onPress: () => {
       const current = d.replacement();
       if (!current || current === replacement) void begin(current);
       else { replacement = current; panelTitle.focus(); }
