@@ -31,6 +31,7 @@ const fixtures = [
   ['Shadow', '4k3/8/q7/1N6/8/8/8/4K3', 'Nb5-c7', 'Nb5-a3', 'royalAttack'],
   ['Shadow', '4k3/8/8/R7/8/8/8/4K3', 'Ke1-e2', 'Ke1-f1', 'kingStep'],
   ['Flame', '7k/7p/8/8/8/8/1P6/R5K1', 'Ra1-a8', 'Kg1-h1', 'check'],
+  ['Flame', 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', 'Nf3-d4', 'Bc4-d3', 'threat'],
   ['Frost', '4k3/4n2p/8/8/8/8/P7/R5K1', 'Ra1-e1', 'Kg1-h1', 'pin'],
   ['Frost', '4k3/8/8/R7/8/8/8/4K3', 'Ra5-a7', 'Ra5-b5', 'restrict'],
   ['Mud', '7k/7p/8/8/8/8/P7/6K1', 'a2-a3', 'Kg1-h1', 'pawnMarch'],
@@ -103,14 +104,14 @@ it('sets strength by Level only: each King gets the same clock, depth, margin an
 });
 
 it('bounds the style cost by STYLE_BUDGET_CP at every Level', () => {
-  expect([STYLE_CP, STYLE_BUDGET_CP]).toEqual([10, 25]);
+  expect([STYLE_CP, STYLE_BUDGET_CP]).toEqual([35, 65]);
   for (const skill of [...LEVELS, 'strong'] as const) {
     const profile = { ...FEEL_PROFILES[skill], slip: 0 };
     const rows: ScoredCandidate<string>[] = [
       { move: 'best', score: 0, bound: 'exact', style: 0 },
       { move: 'near', score: -10, bound: 'exact', style: 0 },
       { move: 'over', score: -(STYLE_BUDGET_CP + 1), bound: 'exact', style: 2 },
-      { move: 'far', score: -40, bound: 'exact', style: 2 },
+      { move: 'far', score: -(STYLE_BUDGET_CP + 20), bound: 'exact', style: 2 },
     ];
     for (let seed = 0; seed < 500; seed++) {
       // Style on an action that loses more than the budget changes nothing.
@@ -118,8 +119,8 @@ it('bounds the style cost by STYLE_BUDGET_CP at every Level', () => {
         .toBe(feelSelect(rows.map(row => ({ ...row, style: 0 })), profile, mulberry32(seed), 40).index);
     }
   }
-  // Inside the budget, +2 against -2 is a 40 cp swing: exp(40 / 30) at Focused.
-  const weighted = [{ move: 'a', score: 0, bound: 'exact', style: 2 }, { move: 'b', score: 0, bound: 'exact', style: -2 }] as const;
+  // Inside the budget at Focused (t = 30), +1 against -1 is a 2*STYLE_CP (70 cp) swing: exp(70 / 30).
+  const weighted = [{ move: 'a', score: 0, bound: 'exact', style: 1 }, { move: 'b', score: 0, bound: 'exact', style: -1 }] as const;
   const profile = { ...FEEL_PROFILES.casual, slip: 0 };
   let a = 0;
   for (let seed = 0; seed < 10000; seed++) {
@@ -127,8 +128,19 @@ it('bounds the style cost by STYLE_BUDGET_CP at every Level', () => {
     a += Number(choice.index === 0);
     expect(choice.loss).toBe(0);
   }
-  expect(a / (10000 - a)).toBeGreaterThan(Math.exp(40 / 30) * 0.9);
-  expect(a / (10000 - a)).toBeLessThan(Math.exp(40 / 30) * 1.1);
+  const expectedRatio = Math.exp((2 * STYLE_CP) / profile.temperature);
+  expect(a / (10000 - a)).toBeGreaterThan(expectedRatio * 0.85);
+  expect(a / (10000 - a)).toBeLessThan(expectedRatio * 1.15);
+  // Fierce (t = 10) keeps a tighter 30 cp style budget so style picks near-equal moves without bleeding 35+ cp.
+  const fierceRows: ScoredCandidate<string>[] = [
+    { move: 'best', score: 0, bound: 'exact', style: 0 },
+    { move: 'beyondFierceBudget', score: -35, bound: 'exact', style: 2 },
+  ];
+  const fierce = { ...FEEL_PROFILES.club, slip: 0 };
+  for (let seed = 0; seed < 300; seed++) {
+    expect(feelSelect(fierceRows, fierce, mulberry32(seed), 40).index)
+      .toBe(feelSelect(fierceRows.map(r => ({ ...r, style: 0 })), fierce, mulberry32(seed), 40).index);
+  }
   // Temperature 0: style only breaks exact ties.
   const oneWorse = [{ ...weighted[1] }, { ...weighted[0], score: -1 }];
   expect(feelSelect(oneWorse, FEEL_PROFILES.strong, mulberry32(2)).candidate.move).toBe('b');

@@ -12,8 +12,8 @@ export const MATE_BOUND = 99_000;
  * `STYLE_BUDGET_CP` (and at most the Level's `maxLoss`) gets the bonus, so style never costs more than
  * `STYLE_BUDGET_CP` per action, at any Level.
  */
-export const STYLE_CP = 10;
-export const STYLE_BUDGET_CP = 25;
+export const STYLE_CP = 35;
+export const STYLE_BUDGET_CP = 65;
 
 export interface ScoredCandidate<M = unknown> {
   move: M;
@@ -164,11 +164,15 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
     return pick(styled, styled === bestIdx ? 'best' : 'styleTie');
   }
   const pool = allowed.filter(i => best - candidates[i].score <= profile.maxLoss);
-  const styleBudget = Math.min(styleBudgetCp, profile.maxLoss);
+  // At low temperatures (Fierce, t = 10), tighten the style budget to 30 cp, bound the slope, and
+  // reward positive cues only (no -1 deadweight penalty pushing away from the best move into a plain move).
+  const styleBudget = t <= 15 ? Math.min(styleBudgetCp, 30) : Math.min(styleBudgetCp, profile.maxLoss);
+  const effectiveStyleCp = t <= 15 ? Math.min(styleCp, 18) : styleCp;
   const weight = pool.map(i => {
     const loss = best - candidates[i].score;
-    const points = ordinary(i) && loss <= styleBudget ? candidates[i].style ?? 0 : 0;
-    return Math.exp(-(loss - styleCp * points) / t);
+    const raw = ordinary(i) && loss <= styleBudget ? candidates[i].style ?? 0 : 0;
+    const points = t <= 15 ? Math.max(0, raw) : raw;
+    return Math.exp(-(loss - effectiveStyleCp * points) / t);
   });
   // One group shares one weight: its largest, spread over its members in proportion.
   const groupSum = new Map<string, number>(), groupMax = new Map<string, number>();

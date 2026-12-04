@@ -30,19 +30,19 @@ export const KING_STYLES: Readonly<Record<KingName, Style>> = Object.freeze({
   Spirit: Object.freeze({ shelter: 2, wall: 1, exchange: 1, raid: -1 }),
   // The Assassin: circles the enemy king, pins, uses its own king as a weapon late.
   Shadow: Object.freeze({ ring: 2, royalAttack: 2, pin: 1, kingStep: 1 }),
-  // The Raider: checks, threats, fast attack.
-  Flame: Object.freeze({ check: 2, threat: 2, advance: 1, shelter: -1 }),
+  // The Raider: aggressive piece threats, checks and fast attack; avoids passive shelter.
+  Flame: Object.freeze({ threat: 2, check: 2, shelter: -1, wall: -1 }),
   // The Controller: centre, pins, slow squeeze.
-  Frost: Object.freeze({ centre: 2, pin: 2, threat: 1, restrict: 1, raid: -1 }),
+  Frost: Object.freeze({ centre: 2, pin: 1, restrict: 1, raid: -1 }),
   // The Juggernaut (Earth): pawn storms, steady space gain, solid chain.
-  Mud: Object.freeze({ pawnMarch: 2, advance: 1, shelter: 1, raid: -1 }),
+  Mud: Object.freeze({ pawnMarch: 2, shelter: 1, wall: 1, raid: -1 }),
   // The Skirmisher (Sky): develops fast, raids deep, flanks.
-  Stratus: Object.freeze({ raid: 2, develop: 2, ring: 1, flank: 1, wall: -1 }),
+  Stratus: Object.freeze({ raid: 2, develop: 1, ring: 1, flank: 1, wall: -1 }),
 });
 
 /** The cue that names each King's style first (the signature a player should see). */
 export const KING_SIGNATURE: Readonly<Record<KingName, CueName>> = Object.freeze({
-  Spirit: 'shelter', Shadow: 'ring', Flame: 'check', Frost: 'centre', Mud: 'pawnMarch', Stratus: 'raid',
+  Spirit: 'shelter', Shadow: 'ring', Flame: 'threat', Frost: 'centre', Mud: 'pawnMarch', Stratus: 'raid',
 });
 
 /**

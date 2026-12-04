@@ -1729,7 +1729,9 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     cashIn: cash.has(principal), ...principalResource,
   };
   const ordinary: Nomination[] = [], paidRows: Nomination[] = [], groups = new Map<string, Nomination>();
-  let bestCash: Nomination | undefined, bestSlip: Nomination | undefined;
+  let bestCash: Nomination | undefined, bestSlip: Nomination | undefined, bestStyled: Nomination | undefined;
+  const styled = !zeroTemp && (request.king !== undefined || request.archetype !== undefined);
+  let featureFn: ((move: Move, spends?: boolean) => number) | undefined;
   function rank(row: Nomination) {
     const list = row.spends ? paidRows : ordinary;
     const i = list.findIndex(other => rankNomination(row, other) < 0);
@@ -1740,6 +1742,15 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     const loss = best - row.score;
     if (!row.spends && loss > profile.slipMin && loss < profile.slipMax &&
         (!bestSlip || rankNomination(row, bestSlip) < 0)) bestSlip = row;
+    // Guarantee at least one near-equal (+2 or +1) styled move enters the shortlist without pulling
+    // in deep-losing moves (strictly <= 20 cp fail-soft loss).
+    if (styled && !row.spends && loss <= 20) {
+      featureFn ??= rootFeatures(pos);
+      const pts = stylePoints(featureFn(row.move, false), request.king, request.archetype);
+      if (pts > 0 && (!bestStyled || pts > (bestStyled.style ?? 0) || (pts === bestStyled.style && rankNomination(row, bestStyled) < 0))) {
+        bestStyled = { ...row, style: pts };
+      }
+    }
   }
   let alpha = -INF;
   for (let i = 0; i < grades.length; i++) {
@@ -1765,12 +1776,13 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   const selected = [pinned];
   let paid = Number(!!pinned.spends);
   function add(row?: Nomination) {
-    if (!row || selected.length >= request.k || selected.includes(row) || (row.spends && paid >= 2)) return;
+    if (!row || selected.length >= request.k || selected.some(s => s.move === row.move) || (row.spends && paid >= 2)) return;
     selected.push(row);
     if (row.spends) paid++;
   }
   add(ordinary[0]);
   add(ordinary[1]);
+  add(bestStyled);
   add(bestCash);
   if (profile.slip > 0) add(bestSlip);
   for (const row of [...ordinary, ...paidRows].sort(rankNomination)) {
@@ -1791,18 +1803,21 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
   const allowance = Math.min(8192, nodeBudget - nodes);
   if (request.k === 1 || grades.length < 2 || stop || allowance <= 0) return;
   const rescoreBudget = allowance - Math.floor(allowance / 4);
-  let deadline = Infinity;
+  let deadline = Infinity, rescoreDeadline = Infinity;
   if (Number.isFinite(timeMs)) {
     const now = performance.now();
-    // Deep cold probes are less likely to finish. Leave time for the last move generation to unwind.
-    const cap = result.depth > 2 ? 8 : 24;
+    // Deep cold probes (depth >= 4) are less likely to finish. Keep 4 ms slack after rescoring so
+    // already-scored exact candidates still reach feelSelect and the immediate-mate guard.
+    const cap = result.depth > 3 ? 8 : 24;
     deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
     if (deadline - now < 2) return;
+    rescoreDeadline = Math.max(now + 2, deadline - 4);
     // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
     const projected = (deadline - now) * nodes / (now - start);
-    if (result.depth > 2 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
+    if (result.depth > 3 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
   }
   const expired = () => Number.isFinite(deadline) && performance.now() >= deadline;
+  const rescoreExpired = () => Number.isFinite(rescoreDeadline) && performance.now() >= rescoreDeadline;
   if (expired()) return;
   const nominations = nominate(pos, principal, result.score, request, grades, cash, expired);
   if (nominations.length < 2 || expired()) return;
@@ -1822,13 +1837,13 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       broadRoot = false;
       nodeBudget = rescoreBudget;
       clockMask = 7;
-      hardDeadline = deadline;
-      workClock = Number.isFinite(deadline);
+      hardDeadline = rescoreDeadline;
+      workClock = Number.isFinite(rescoreDeadline);
       work = 0;
       for (const { move, spends, group, pass, cashIn } of nominations) {
-        if (nodes >= nodeBudget || expired()) break;
+        if (nodes >= nodeBudget || rescoreExpired()) break;
         prepareTables(tables);
-        if (expired()) break;
+        if (rescoreExpired()) break;
         receipt.attempted++;
         const score = scoreRoot(pos, move, result.depth, -INF, true, true, false);
         if (stop || expired()) break;
