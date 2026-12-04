@@ -49,7 +49,7 @@ const ARCHER_SHOT_TEXT: Record<ArcherShots, string> = {
   plusDiagFwd2Clear: 'Shoots without moving: classic shots (diagonal-adjacent or orthogonal-2, through blockers) plus either forward diagonal at distance 2, over an empty square.',
   fwd2NoBack: 'Shoots without moving: an enemy diagonally adjacent, exactly 2 squares ahead or to the side, or either forward diagonal at distance 2, through blockers.',
   fwd2NoSide: 'Shoots without moving: an enemy diagonally adjacent, exactly 2 squares ahead or behind, or either forward diagonal at distance 2, through blockers.',
-  far2: 'Shoots without moving. It takes an enemy 2 squares away in a straight line, or 2 squares away on a forward diagonal. The shot goes over pieces.',
+  far2: 'Shoots without moving. It captures an enemy 2 squares away in a straight line, or 2 squares away on a forward diagonal. The shot goes over pieces.',
   over2: 'Shoots without moving: an enemy exactly 2 squares away orthogonally, or on either forward diagonal at distance 2, only over a piece on the square between.',
   nearOver2: 'Shoots without moving: an enemy diagonally adjacent, or exactly 2 squares away orthogonally or on either forward diagonal, only over a piece on the square between.',
   fwdNearOver2: 'Shoots without moving: an enemy on either forward diagonal next to it, or exactly 2 squares away orthogonally or on either forward diagonal, only over a piece on the square between.',
@@ -81,22 +81,22 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
     case P:
       return {
         moves: 'Moves 1 square forward. Moves 2 from its start rank.',
-        captures: 'Takes 1 square diagonally forward.',
+        captures: 'Captures 1 square diagonally forward.',
         special: 'Promotes on the last rank.',
       };
     case N:
-      return { moves: 'Moves in an L, over any piece. Moves 2 squares, then 1 across.', captures: 'Takes by moving onto the enemy.', special: '' };
+      return { moves: 'Moves in an L, over any piece. Moves 2 squares, then 1 across.', captures: 'Captures by moving onto the enemy.', special: '' };
     case B:
-      return { moves: 'Moves any distance diagonally.', captures: 'Takes by moving onto the enemy.', special: '' };
+      return { moves: 'Moves any distance diagonally.', captures: 'Captures by moving onto the enemy.', special: '' };
     case R:
-      return { moves: 'Moves any distance orthogonally.', captures: 'Takes by moving onto the enemy.', special: '' };
+      return { moves: 'Moves any distance orthogonally.', captures: 'Captures by moving onto the enemy.', special: '' };
     case Q:
-      return { moves: 'Moves any distance in a straight line.', captures: 'Takes by moving onto the enemy.', special: '' };
+      return { moves: 'Moves any distance in a straight line.', captures: 'Captures by moving onto the enemy.', special: '' };
     case K:
       return {
         moves: 'Moves 1 square in any direction.',
-        captures: 'Takes by moving onto the enemy.',
-        special: 'Only a king can take a guard.',
+        captures: 'Captures by moving onto the enemy.',
+        special: 'Only a king can capture a guard.',
       };
     case A: {
       const step = r.archerMove === 'ortho' ? 'Moves 1 square orthogonally.'
@@ -105,14 +105,14 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: step,
         captures: ARCHER_SHOT_TEXT[r.archerShots],
-        special: 'Never takes by moving onto a piece. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot take a king or give check.'),
+        special: 'Never captures by moving onto a piece. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot capture a king or give check.'),
       };
     }
     case L: {
       const die = paladinLeaves(r.paladinKamikaze);
       const check = r.paladinChecks
-        ? 'Can take a king (gives check).'
-        : 'Cannot take a king (never gives check).';
+        ? 'Can capture a king (gives check).'
+        : 'Cannot capture a king (never gives check).';
       const promo = r.promotionSet === 'anyNonKing' || r.promotionSet === 'anyNonKingNoGuard';
       const draw = POOL.includes('L')
         ? 'It is in the random draw.'
@@ -121,15 +121,15 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
           : 'Not in the random draw. Custom setup and FEN can still place it. A pawn does not promote to it.';
       return {
         moves: 'Moves like a queen. Jumps over its own pieces.',
-        captures: 'Takes by moving onto the enemy.',
+        captures: 'Captures by moving onto the enemy.',
         special: `${check} ${die} ${draw}`,
       };
     }
     case G:
       return {
         moves: 'Steps to empty squares beside it.',
-        captures: 'Cannot take.',
-        special: 'Only a king can take it.',
+        captures: 'Cannot capture.',
+        special: 'Only a king can capture it.',
       };
     case M: {
       const long = r.maesterLongSwap
@@ -138,7 +138,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       const any = r.maesterSwapAny ? ' Swaps with any friendly piece anywhere.' : '';
       return {
         moves: 'Moves 1 square in any direction.',
-        captures: 'Takes an adjacent enemy.',
+        captures: 'Captures an adjacent enemy.',
         special: `Move onto your own piece to swap places. A swap never puts a pawn on rank 1 or 8.${long}${any}`,
       };
     }
@@ -147,11 +147,11 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
         : r.beastMove === 'diagFwdBack' ? 'Steps on four diagonals, empty squares only.'
         : 'Steps to empty squares beside it.';
       let take: string;
-      if (r.beastCapture === 'diagForward') take = 'Takes on either forward diagonal.';
-      else if (r.beastCapture === 'diagonal') take = 'Takes on any of the four diagonals.';
+      if (r.beastCapture === 'diagForward') take = 'Captures on either forward diagonal.';
+      else if (r.beastCapture === 'diagonal') take = 'Captures on any of the four diagonals.';
       else take = r.beastCaptureForward
-        ? 'Takes on any adjacent square.'
-        : 'Takes on any adjacent square but straight ahead.';
+        ? 'Captures on any adjacent square.'
+        : 'Captures on any adjacent square but straight ahead.';
       return {
         moves: step,
         captures: take,
@@ -164,29 +164,29 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
         : 'The Ogre stays in place.';
       return {
         moves: 'Moves 1 square in any direction.',
-        captures: 'Takes an enemy beside it, except a Guard.',
-        special: `It can shove a neighbour 1 square away. ${shove} It can shove a Guard, but not a king. A push captures nothing and never puts a pawn on rank 1 or 8.`,
+        captures: 'Captures an enemy beside it, except a Guard.',
+        special: `It can push a neighbour 1 square away. ${shove} It can push a Guard, but not a king. A push captures nothing and never puts a pawn on rank 1 or 8.`,
       };
     }
     case C:
       return {
-        moves: 'Moves like a rook. Never takes by moving.',
-        captures: 'Lobs along a rank or file over one enemy screen and takes the first piece beyond it.',
+        moves: 'Moves like a rook. Never captures by moving.',
+        captures: 'Lobs along a rank or file over one enemy screen and captures the first piece beyond it.',
         special: '',
       };
     case V:
       return {
-        moves: 'Moves like a knight. After a take it can step one square onto an empty square as part of the same move.',
-        captures: 'Takes like a knight; the step after never takes.',
+        moves: 'Moves like a knight. After a capture it can step one square onto an empty square as part of the same move.',
+        captures: 'Captures like a knight; the step after never captures.',
         special: 'Select the enemy piece, then the landing square.',
       };
     case T: {
       // A design in the slot (ticket 17): the Workshop's own sentences for it.
       const d = context.playedDesign(), t = d && describe(d);
-      if (t) return { moves: `Moves ${t.moves}`, captures: t.takes.startsWith('Shoots') ? t.takes : `Takes ${t.takes}`, special: t.special.join(' ') };
+      if (t) return { moves: `Moves ${t.moves}`, captures: t.takes.startsWith('Shoots') ? t.takes : `Captures ${t.takes}`, special: t.special.join(' ') };
       return {
-        moves: 'Moves 1 square in any direction. On a capital square (d4 e4 d5 e5) it moves and takes like a queen.',
-        captures: 'Takes by moving onto the enemy.',
+        moves: 'Moves 1 square in any direction. On a capital square (d4 e4 d5 e5) it moves and captures like a queen.',
+        captures: 'Captures by moving onto the enemy.',
         special: '',
       };
     }
@@ -204,12 +204,12 @@ export function readText(context: ReadRules, pos: Position, sq: number): string 
   const special: Partial<Record<PieceType, string>> = {
     [A]: ARCHER_READ[r.archerShots],
     [L]: r.paladinJumpsFriends ? 'Jumps over its own pieces.' : 'Moves like a queen.',
-    [G]: r.guardImmune ? 'Only a king can take it.' : pieceGuide(context, G).captures,
+    [G]: r.guardImmune ? 'Only a king can capture it.' : pieceGuide(context, G).captures,
     [M]: 'Swaps places with a friendly piece.',
     [S]: r.beastChains ? 'Can bite again after a bite.' : 'One bite per turn.',
-    [O]: 'Can shove a neighbour.',
-    [C]: 'Takes beyond an enemy piece.',
-    [V]: 'Can step after a take.',
+    [O]: 'Can push a neighbour.',
+    [C]: 'Captures beyond an enemy piece.',
+    [V]: 'Can step after a capture.',
     ...(!context.playedDesign() && { [T]: 'Moves like a queen on capital squares.' }),
     [P]: pieceGuide(context, P).moves,
   };
@@ -222,7 +222,7 @@ export function readText(context: ReadRules, pos: Position, sq: number): string 
 export function teachNote(pre: Position, m: Move, r: Pick<Rules, 'archerShots' | 'ogreMode' | 'paladinKamikaze'>): [string, string] | undefined {
   const t = typeOf(pre.board[m.from]), lower = (s: string) => s[0].toLowerCase() + s.slice(1);
   if (t === A && m.to === m.from && m.captures.length) return ['shot', `Their archer took without moving; it ${lower(ARCHER_READ[r.archerShots])}`];
-  if (t === O && m.shove) return ['shove', `Their ogre shoved a piece 1 square and ${r.ogreMode === 'push' ? 'stepped into its place' : 'stayed in place'}.`];
+  if (t === O && m.shove) return ['shove', `Their ogre pushed a piece 1 square and ${r.ogreMode === 'push' ? 'stepped into its place' : 'stayed in place'}.`];
   if (t === S && m.captures.length > 1) return ['chain', `Their beast took ${m.captures.length} pieces; it can bite again after a bite.`];
   if (t === L && m.selfRemove) return ['leave', `Their paladin ${lower(paladinLeaves(r.paladinKamikaze))}`];
   if (t === M && m.swap) return ['swap', 'Their maester swapped places with one of their pieces.'];
@@ -245,9 +245,9 @@ export function pieceStates(context: ReadRules, pos: Position, sq: number): stri
 /** Why a tap on `to` did not play a move for the piece on `from` (only exported engine functions). */
 export function whyNot(context: ReadRules, pos: Position, from: number, to: number, tag: string | null = null, bites: readonly number[] = []): string {
   const mover = pos.board[from], target = pos.board[to];
-  if (bites.length && typeOf(mover) === S && target && typeOf(target) === K) return 'A bite chain cannot take a king.';
+  if (bites.length && typeOf(mover) === S && target && typeOf(target) === K) return 'A bite chain cannot capture a king.';
   if (pieceStates(context, pos, from).includes('Frozen')) return 'Frozen: it cannot move this turn.';
-  if (pieceStates(context, pos, to).includes('Ice Wall')) return 'Ice Wall: nothing can take it now.';
+  if (pieceStates(context, pos, to).includes('Ice Wall')) return 'Ice Wall: nothing can capture it now.';
   if (target && colorOf(target) !== colorOf(mover)) {
     if (tag === 'strike' && !context.rules.strikeCaptures) return 'Strike cannot capture this turn.';
     const quietHaste = !context.rules.hasteCaptures || context.rules.hasteSecond === 'quiet';
@@ -258,21 +258,21 @@ export function whyNot(context: ReadRules, pos: Position, from: number, to: numb
     const df = Math.abs(file(to) - file(king)), dr = Math.abs(rank(to) - rank(king));
     const beside = king >= 0 && Math.max(df, dr) === 1;
     if (power === 'HolyLight' && beside && context.rules.holyLightShelter && (!context.rules.holyLightShelterOrtho || df === 0 || dr === 0)) {
-      return 'Holy Light: this piece cannot be taken.';
+      return 'Holy Light: this piece cannot be captured.';
     }
     if (power === 'Mercy' && beside && context.rules.mercyAura && (!context.rules.mercyAuraOrtho || df === 0 || dr === 0)) {
       const pawn = typeOf(mover) === P;
-      if (context.rules.mercyAuraPawns && pawn) return 'Mercy: pawns cannot take beside this king.';
-      if (!context.rules.mercyAuraPawns && context.rules.mercyAuraPawnsTake && !pawn) return 'Only a pawn can take beside Mercy.';
-      if (!context.rules.mercyAuraPawns && !context.rules.mercyAuraPawnsTake) return 'Mercy: nothing can take beside this king.';
+      if (context.rules.mercyAuraPawns && pawn) return 'Mercy: pawns cannot capture beside this king.';
+      if (!context.rules.mercyAuraPawns && context.rules.mercyAuraPawnsTake && !pawn) return 'Only a pawn can capture beside Mercy.';
+      if (!context.rules.mercyAuraPawns && !context.rules.mercyAuraPawnsTake) return 'Mercy: nothing can capture beside this king.';
     }
   }
   // Only the moves a click can reach (candidates()): an unarmed power move is not "a move into check".
   if (context.pseudoMoves(pos).some(m => m.from === from && offered(m, tag) && (m.shove?.from ?? m.captures[0] ?? m.to) === to)) {
     return 'That leaves your king in check.';
   }
-  if (context.rules.guardImmune && target && typeOf(target) === G && colorOf(target) !== pos.turn && typeOf(mover) !== K) return 'Only a king can take a guard.';
-  return `${context.theName(typeOf(mover), 'The')} cannot ${target ? `take ${context.theName(typeOf(target))} on` : 'reach'} ${sqName(to)}.`;
+  if (context.rules.guardImmune && target && typeOf(target) === G && colorOf(target) !== pos.turn && typeOf(mover) !== K) return 'Only a king can capture a guard.';
+  return `${context.theName(typeOf(mover), 'The')} cannot ${target ? `capture ${context.theName(typeOf(target))} on` : 'reach'} ${sqName(to)}.`;
 }
 
 /** A read keeps the move role; a movable friend takes that role. */

@@ -20,3 +20,19 @@ it('the home preview shows Symbols, not painted figures', () => {
   expect(source).not.toMatch(/art\.figure|mini-painted/);
   expect(css).not.toMatch(/mini-painted/);
 });
+
+it('owner polish: Daily and Gauntlet sit at top-left, Learn moves to Settings, guest has no second button, signed-in gets strip + New Game, Field Guide has no Start tab', () => {
+  expect(source).toContain('home-topbar-modes');
+  expect(source).toContain('home-daily-btn');
+  expect(source).toContain('home-gauntlet-btn');
+  expect(source).not.toContain('home-guide-btn');
+  expect(source).toContain('home-strip');
+  expect(source).toContain('+ ${text.newGame}');
+  expect(source).not.toContain('home-summary');
+  const menus = readFileSync(new URL('./menus.ts', import.meta.url), 'utf8');
+  expect(menus).toContain('settings-learn');
+  expect(menus).toContain("button('Field Guide'");
+  const fg = readFileSync(new URL('./field-guide/page.ts', import.meta.url), 'utf8');
+  expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards'];");
+  expect(fg).not.toContain("'Start'");
+});

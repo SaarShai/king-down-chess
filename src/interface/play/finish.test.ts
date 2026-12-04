@@ -22,7 +22,7 @@ const resourceLimit: Record<string, RegExp> = {
   Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
   Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
   Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
-  HolyLight: /next to (your|the bot’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
+  HolyLight: /next to (your|Bot Brain’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
   DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /capture only straight ahead/,
   Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
   Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
@@ -100,15 +100,15 @@ it.each([0, 1] as const)('King help and its legal example use the power on side 
 
 it('reads the winning side and the result cause from the final game state', () => {
   expect(resultText('checkmate', false, 1)).toEqual({ title: 'You win', cause: 'Checkmate.' });
-  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'The bot wins', cause: 'Checkmate.' });
-  expect(resultText('playing', true, 0)).toEqual({ title: 'The bot wins', cause: 'You resign.' });
+  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'Checkmate.' });
+  expect(resultText('playing', true, 0)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
   expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Insufficient material.' });
 });
 
 it('the result sheet names both players, the next side and three numbers from the saved facts', () => {
   expect(resultSheet({ moves: 7, captures: 1, playedMs: 179_999 }, 0, 'Friendly')).toEqual({
-    players: 'You · Light / Bot · Friendly', next: 'Play Dark',
+    players: 'You · Light / Bot Brain · Friendly', next: 'Play Dark',
     facts: [['7', 'Moves'], ['1', 'Captures'], ['2', 'Minutes']],
   });
-  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Dark / Bot · Fierce', next: 'Play Light' });
+  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Dark / Bot Brain · Fierce', next: 'Play Light' });
 });

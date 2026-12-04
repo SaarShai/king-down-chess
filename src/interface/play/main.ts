@@ -8,7 +8,7 @@ import './reading-b.css';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
 import { historyGroups, newLine } from './history';
 import { mountShell, type Route } from './shell';
-import { guidePage, closeGuidePanel } from './guide';
+import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
 import type { Board, Move, Pace, Position } from '../board-api';
@@ -780,12 +780,10 @@ function home(newArmy = false) {
     onDismissInvite: id => { const invite = people?.inviteUpdates.find(row => row.invite_id === id); if (invite) people!.dismissInvite(invite); },
     offer: fallback => { const offer = keptOffer(saved); return offer ? keptRow(offer, fallback) : null; },
     onContinue: source => resumeGame(source, memory),
-    onPlay: source => {
-      if (replacement()) openNewGame(source, { opponent: 'computer' });
-      else void start(undefined, source, next);
-    },
     onChange: source => openNewGame(source, { opponent: 'computer' }),
-    onGuide: () => shell.go({ place: 'guide' }),
+    // Daily and Gauntlet open their links (owner, 2026-12-04): ?daily=1 is the Daily Puzzles, ?gauntlet=1 the Gauntlet.
+    onDaily: () => location.assign('?daily=1'),
+    onGauntlet: () => location.assign('?gauntlet=1'),
     onSettings: openSettings,
     onSignIn: accountSignIn,
     showSignIn: showHomeSignIn(),
@@ -1085,11 +1083,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   historyButton = button(text.history, { onPress: () => toggleScroll('history', historyButton) });
   historyButton.append(icon('down')); historyButton.classList.add('play-history-toggle');
   historyCompact = el('div', 'play-history-compact'); historyStrip.append(historyButton, historyCompact);
-  scrollPanel = el('section', 'play-scroll-panel kd-paper'); scrollPanel.id = 'play-scroll';
+  reader.append(historyStrip);
+  scrollPanel = el('section', 'play-scroll-panel'); scrollPanel.id = 'play-scroll';
   historyButton.setAttribute('aria-controls', scrollPanel.id);
   scrollPanel.hidden = true; scrollOpen = null;
   controls.undo.replaceChildren(icon('undo'), el('span', 'kd-sr', text.undo)); controls.undo.classList.add('kd-icon-button');
-  screen.append(opponent, boardBox, historyStrip, reader, mine, controls.element, scrollPanel, resignDialog.element);
+  screen.append(opponent, boardBox, reader, mine, controls.element, scrollPanel, resignDialog.element);
   screen.prepend(el('span', 'play-wordmark', text.title));
   if (fromHome) { root.querySelectorAll('.play-game').forEach(node => node.remove()); screen.style.visibility = 'hidden'; root.append(screen); }
   else root.replaceChildren(screen);
@@ -1667,7 +1666,7 @@ function showResult(deadline = armResult()) {
   const cancel = () => finish(false);
   endResult = cancel;
   const fall = () => {
-    cue('impact'); pulse('heavy'); hold(90);
+    cue('mateImpact'); pulse('heavy'); hold(90);
     shake(boardBox, { amplitude: 2.5, ms: 240 });
     // A taken king has no figure to fall: the light and the sparks play on the square where it was taken.
     const playback = standing >= 0 ? view?.play({ kind: 'fall', square }) : new Promise<void>(done => cues.push(later(won ? 900 : 1100, done)));
@@ -1997,6 +1996,9 @@ function renderReader(actions?: HTMLElement) {
   // so the box grows to the cheer (daily-puzzles.css).
   if (ended && gauntletPrompt && puzzleCheer) screen.dataset.puzzleCheer = 'true'; else delete screen.dataset.puzzleCheer;
   const model = readerModel();
+  const hasCheck = checkLines(game.context, draft.position, player).mine;
+  const liveInfo = !!(arrangement || choice.length || shown || draft.armed || draft.length || selected != null || inspected != null || ended || thinking || notice || gauntletPrompt || spotlightIdle() || saveBlocked() || hasCheck);
+  reader.dataset.hasLiveInfo = String(liveInfo || !game.history.length);
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
   if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
@@ -2112,8 +2114,11 @@ function readerModel(): ReaderModel {
     const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && (gauntletActive || !writer.warning);
     // A puzzle keeps its goal in view also when the player is in check (Learn puzzle 5 starts in check).
     const puzzlePrompt = gauntletPrompt && selected == null && inspected == null && !draft.armed && !notice ? gauntletPrompt : '';
+    // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
+    const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
     Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
-      primary: checks.slice(check.mine && !notice ? 1 : 0), secondary: [line('play-instruction', puzzlePrompt || (idle && last) || 'Choose a piece.')] });
+      primary: checks.slice(check.mine && !notice ? 1 : 0),
+      secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || 'Choose a piece.')] });
     // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
     // check line above it: so the goal fits also at 150% text. The board still marks a check.
     if (puzzlePrompt && form !== 'wide') Object.assign(m, { state: '', title: '', primary: [] });
@@ -2165,10 +2170,16 @@ function renderHistory() {
   if (openHistory) openHistory.replaceChildren(...historyRows(groups, inkIn(openHistory)));
   if (!historyStrip) return;
   historyStrip.hidden = !game.history.length;
-  // The closed History is one row: its name and the newest record.
-  const preview = groups.flatMap(group => group.lines).slice(0, 1);
-  const records = preview.map(item => { const record = el('span', 'play-history-record', item.line); record.dataset.historyKey = item.key; ink(record, item.key); return record; });
-  historyButton.querySelector('[data-button-label]')!.replaceChildren(el('span', 'play-history-name', text.history), ...(records.length ? records : [el('span', 'play-history-record', text.noHistory)]));
+  // Frameless turns log (owner, 2026-12-04): newest move on top, previous below, third half-faded out, plus a down arrow.
+  const preview = groups.flatMap(group => group.lines).slice(0, 3);
+  const records = preview.map((item, depth) => {
+    const record = el('span', 'play-history-record', item.line);
+    record.dataset.historyKey = item.key;
+    record.dataset.depth = String(depth);
+    ink(record, item.key);
+    return record;
+  });
+  historyButton.querySelector('[data-button-label]')!.replaceChildren(...(records.length ? records : [el('span', 'play-history-record', text.noHistory)]));
   historyCompact.replaceChildren(...records.map(record => record.cloneNode(true)));
   historyButton.setAttribute('aria-label', `${text.history}: ${preview.map(item => item.line).join(' ') || text.noHistory}`);
   historyButton.setAttribute('aria-expanded', String(scrollOpen === 'history'));
@@ -2178,7 +2189,10 @@ function renderHistory() {
   const focused = scrollPanel.contains(document.activeElement);
   const head = el('div', 'play-panel-head'), title = text.history;
   const heading = el('h3', '', title); heading.id = 'play-scroll-title'; scrollPanel.setAttribute('aria-labelledby', heading.id);
-  head.append(heading, closeX(`Close ${title.toLowerCase()}`, () => closeFloating()));
+  const collapse = closeX('Collapse turns', () => closeFloating());
+  collapse.classList?.add('play-scroll-collapse');
+  collapse.replaceChildren(icon('down'), el('span', '', 'Collapse'));
+  head.append(heading, collapse);
   const body = el('div', 'play-panel-body');
   body.append(...historyRows(groups, inkIn(scrollPanel)));
   scrollPanel.replaceChildren(head, body);
@@ -2196,14 +2210,28 @@ function placeFloating() {
   floatingSource = source ?? null;
   if (source) { source.setAttribute('aria-controls', reader.id); source.setAttribute('aria-expanded', 'true'); }
   reader.setAttribute('aria-label', shown?.name ?? text.last);
+  screen.dataset.historyOpen = String(scrollOpen === 'history');
   const place = (panel: HTMLElement, anchor: HTMLElement) => {
     const box = screen.getBoundingClientRect(), at = anchor.getBoundingClientRect();
-    const rail = screen.dataset.layout === 'wide', left = rail ? parseFloat(screen.style.getPropertyValue('--board-x')) + parseFloat(screen.style.getPropertyValue('--board')) + parseFloat(screen.style.getPropertyValue('--gap')) : Math.max(4, at.left - box.left);
+    const rail = screen.dataset.layout === 'wide';
+    const railLeft = parseFloat(screen.style.getPropertyValue('--board-x')) + parseFloat(screen.style.getPropertyValue('--board')) + parseFloat(screen.style.getPropertyValue('--gap'));
+    if (panel === scrollPanel) {
+      // Owner, 2026-12-04: the expanded turns list opens below Undo and End turn, scrollable, with a collapse button.
+      const turn = controls.element.getBoundingClientRect();
+      const left = rail ? railLeft : Math.max(4, Math.round(turn.left - box.left));
+      const width = Math.min(rail ? parseFloat(screen.style.getPropertyValue('--rail')) : Math.round(turn.width) || box.width - 16, box.width - 8);
+      const top = Math.round(turn.bottom - box.top + 8);
+      const height = Math.max(132, Math.round(box.height - top - 10));
+      panel.style.setProperty('--panel-left', `${Math.min(left, box.width - width - 4)}px`);
+      panel.style.setProperty('--panel-top', `${top}px`); panel.style.setProperty('--panel-width', `${width}px`);
+      panel.style.setProperty('--panel-height', `${height}px`);
+      return;
+    }
+    const left = rail ? railLeft : Math.max(4, at.left - box.left);
     const width = Math.min(rail ? parseFloat(screen.style.getPropertyValue('--rail')) : 380, box.width - 8);
-    // The wide rail keeps its command tray in view; History opens over the turn text, below the opponent bar.
-    const wide = screen.dataset.form === 'wide', readerY = parseFloat(screen.style.getPropertyValue('--reader-y'));
-    const history = wide && panel === scrollPanel, { top, height } = panelBox(wide ? parseFloat(screen.style.getPropertyValue('--action-y')) : box.height,
-      history ? readerY : at.top - box.top, history ? readerY : at.bottom - box.top);
+    const wide = screen.dataset.form === 'wide';
+    const { top, height } = panelBox(wide ? parseFloat(screen.style.getPropertyValue('--action-y')) : box.height,
+      at.top - box.top, at.bottom - box.top);
     panel.style.setProperty('--panel-left', `${Math.min(left, box.width - width - 4)}px`);
     panel.style.setProperty('--panel-top', `${top}px`); panel.style.setProperty('--panel-width', `${width}px`);
     panel.style.setProperty('--panel-height', `${height}px`);
@@ -2481,7 +2509,12 @@ function openSettings(source: HTMLElement) {
   shell.settled(() => {
     if (shell.route.place !== 'play' || settingsDialog || document.querySelector('dialog[open]')) return;
     settingsOpener = source;
-    const dialog = settingsSheet(settings(), { account: buildAccountSection(), onClose: closeSettings });
+    const dialog = settingsSheet(settings(), {
+      account: buildAccountSection(), onClose: closeSettings,
+      // Learn lives in Account & settings (owner, 2026-12-04): Learn the pieces and the Field Guide.
+      onLearn: () => { closeSettings(); location.assign('?learn=1'); },
+      onGuide: () => { closeSettings(); shell.settled(() => shell.go({ place: 'guide' })); },
+    });
     settingsDialog = dialog;
     document.body.append(dialog);
     dialog.showModal();

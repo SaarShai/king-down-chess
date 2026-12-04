@@ -130,8 +130,8 @@ it('names End turn in the Beast rule for both Guide and Full rule', () => {
 });
 it.each([
   ['checkmate', false, 1, 'You win', 'Checkmate.'],
-  ['checkmate', false, 0, 'The bot wins', 'Checkmate.'],
-  ['playing', true, 0, 'The bot wins', 'You resign.'],
+  ['checkmate', false, 0, 'Bot Brain wins', 'Checkmate.'],
+  ['playing', true, 0, 'Bot Brain wins', 'You resign.'],
   ['stalemate', false, 1, 'Draw', 'No legal action and no check.'],
   ['draw50', false, 1, 'Draw', 'No progress for 100 actions.'],
   ['drawRepetition', false, 1, 'Draw', 'The same position occurs three times.'],

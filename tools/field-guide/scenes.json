@@ -1,0 +1,3166 @@
+[
+  {
+    "id": "piece/A",
+    "headline": "Captures 2 squares away in a straight line, or 2 diagonally ahead. It does not move.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "1 square in any direction, to an empty square."
+      },
+      {
+        "label": "Captures",
+        "text": "2 squares straight, or 2 diagonally ahead. It does not move."
+      },
+      {
+        "label": "Special",
+        "text": "Pieces between do not block its shot. Its shot squares give check."
+      }
+    ],
+    "watchOut": "An Archer never captures a piece next to it, and it cannot capture a Guard.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "c3",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/5n2/4P3/3A4/8/8/K7 w - - 0 1",
+            "legalDigest": "49d7b6818fda6761b2078e180556a5cf0fa4c79c3bbda876589f40f5a185509e",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "play": "Ad4*f6",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "stateKey": "939430b8e7dd2ee64980c96beeaca41d9da519b2e305983a00e00f95f88470cd"
+          },
+          {
+            "fen": "7k/6p1/8/4P3/3A4/8/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Archer shoots over the pawn. It stays on d4.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "stateKey": "d729c4b8744bff0eadcd34f1acc99259f41d73b48d87653bf059bae3c71f32c0"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "c3",
+        "tap": "f6",
+        "frames": [
+          {
+            "fen": "7k/6p1/5g2/4G3/3A4/8/8/K7 w - - 0 1",
+            "legalDigest": "d25e5dcc10a809dd23ef462df69d1159a6c941fa9e9eb735970e38bdd9461d2a",
+            "caption": "The Archer cannot shoot a Guard.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "blocked": "Ad4*f6",
+            "marker": {
+              "type": "cross",
+              "square": "f6"
+            },
+            "stateKey": "ff12b0e83e44d73b4b687cdbc0edc071c9d1c5718e7b155c94cff8703cbe4e18",
+            "attempt": {
+              "from": "d4",
+              "aim": "f6",
+              "source": "ordinary",
+              "role": "shoot"
+            }
+          },
+          {
+            "fen": "7k/6p1/5n2/4G3/3A4/8/8/K7 w - - 0 1",
+            "legalDigest": "878a6614a463d1d95ec0009ca38cbb9428f0d47fa47fc6e2a8e6396236f24cdd",
+            "caption": "Replace the target with a Knight. The Archer can shoot over the Guard on e5.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "play": "Ad4*f6",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "stateKey": "ef0fa235b1d5e63e17c55f943f2ca5f64d80646c6effe88529e2bf2211d02bf7"
+          },
+          {
+            "fen": "7k/6p1/8/4G3/3A4/8/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "stateKey": "fd0301c97fe8a9d802a34ff95d95f36cbe5a7cdd8248a29162edf4334f834282"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "0fabaeb41aaf148aae8f3703abd085e0249bafa53cb6dd9d7d295aa0e41b498d",
+    "copyDigest": "33b0f3c38540c7bd3bf93801a7fb31e85d878c709ff09408b5918623b4e7c699"
+  },
+  {
+    "id": "piece/S",
+    "headline": "Captures next to it, then can capture again from its new square.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "1 square in any direction, to an empty square."
+      },
+      {
+        "label": "Captures",
+        "text": "A piece next to it. Then it can capture again, in the same turn."
+      },
+      {
+        "label": "Special",
+        "text": "You choose where the chain stops. It cannot capture a Guard."
+      }
+    ],
+    "watchOut": "A chain cannot continue onto a King. The Beast stops next to it and gives check.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "c3",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/5n2/4p3/3S4/8/8/K7 w - - 0 1",
+            "legalDigest": "9245c3cd3c3a129cef038c9dbd11670f2e256dcdbff67483011bfe97a6282f77",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d4",
+              "e5",
+              "f6"
+            ],
+            "play": "Sd4xe5xf6",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "stateKey": "787691698e528a7e75d20dd2d5bce3d3403b0983af9e56e7c76742ccc130e57c"
+          },
+          {
+            "fen": "7k/6p1/5S2/8/8/8/8/K7 b - - 0 1",
+            "legalDigest": "af7e77e60ebe1c95f28fb70b0bc613ed2252042c382fcef09e0f8de59131d1fd",
+            "caption": "The Beast captures the pawn, then the Knight, in one move.",
+            "trace": [
+              "d4",
+              "e5",
+              "f6"
+            ],
+            "stateKey": "46556291619e826df34e02278eccfba2bde43f5a4d5b0afdf6b84c2c9ccdf8f0"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b2",
+        "tap": "e5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/4g3/3p4/2S5/8/K7 w - - 0 1",
+            "legalDigest": "52e376f686b64f535bf7a243a08b89b171c406ea40d456fa91c92b83a375f0b7",
+            "caption": "A Beast cannot finish its chain on a Guard.",
+            "trace": [
+              "c3",
+              "d4",
+              "e5"
+            ],
+            "blocked": "Sc3xd4xe5",
+            "marker": {
+              "type": "cross",
+              "square": "e5"
+            },
+            "stateKey": "80d8e13a9a0a046101791446fbaf36fcee0ee9950b86aa9497aa5a72b666ebb5",
+            "attempt": {
+              "from": "c3",
+              "aim": "e5",
+              "source": "ordinary",
+              "role": "chain",
+              "captures": [
+                "d4",
+                "e5"
+              ]
+            }
+          },
+          {
+            "fen": "7k/6p1/8/4n3/3p4/2S5/8/K7 w - - 0 1",
+            "legalDigest": "2eee2d2004d5a83ae1e0f2ce837e8af8d5cad2a7d3aba15fe45eb2e66bca964d",
+            "caption": "Replace the Guard with a Knight. The Beast can capture both pieces.",
+            "trace": [
+              "c3",
+              "d4",
+              "e5"
+            ],
+            "play": "Sc3xd4xe5",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "12ad6b3a018e6620eccfeb02f3dc9d450a2c7a8d01f04644927a44bf3bbaa576"
+          },
+          {
+            "fen": "7k/6p1/8/4S3/8/8/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "d4",
+              "e5"
+            ],
+            "stateKey": "81295fee8233bd695e9f655c058d71c3df04a8004cf0f1a37f16470e0d74f47f"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "46781038dbadd6ac9ff001225ed075db2b9b383d0c66d1c0ac9f37a68763c71e",
+    "copyDigest": "c30b08c2aae70c6467d223ee331e7fcdba36f5a9b2d6c360e3d02f0d28e8e647"
+  },
+  {
+    "id": "piece/G",
+    "headline": "A wall: it never captures, and only a King can capture it.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "1 square in any direction, to an empty square."
+      },
+      {
+        "label": "Captures",
+        "text": "Never."
+      },
+      {
+        "label": "Special",
+        "text": "It blocks lines. An Archer still shoots over it."
+      }
+    ],
+    "watchOut": "Only a King can capture a Guard. An Ogre cannot capture it, but it can push it.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/2G5/8/K7 w - - 0 1",
+            "legalDigest": "5dbff8a8164d299a2cd8a98a8e85760c1dee16fa9c2983f37be35493e1e134b5",
+            "caption": "Select the marked square.",
+            "trace": [
+              "c3",
+              "c4"
+            ],
+            "play": "Gc3-c4",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "3680d7ec6a3c87549d38f4931ca2653414539ebe7e0d87f82f0e23e1b88a8e39"
+          },
+          {
+            "fen": "7k/6p1/8/8/2G5/8/8/K7 b - - 1 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Guard steps onto an empty square.",
+            "trace": [
+              "c3",
+              "c4"
+            ],
+            "stateKey": "8ffc1886c2334158a0ed4c497295417476b382cf772468f3e4bf7413c1fd2c2e"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b1",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3p4/3G4/8/K7 w - - 0 1",
+            "legalDigest": "7c51275c1fc5731c83a8e1eeb7f53c1c09584a1aaa9e530bc2faf290a2148c2f",
+            "caption": "The Guard cannot enter an occupied square.",
+            "trace": [
+              "d3",
+              "d4"
+            ],
+            "blocked": "Gd3-d4",
+            "marker": {
+              "type": "cross",
+              "square": "d4"
+            },
+            "stateKey": "3ceac3bf4eefdc6c189ada1ca7d0aeca49953dbf864216ae4814a8a7897bb81f",
+            "attempt": {
+              "from": "d3",
+              "aim": "d4",
+              "source": "ordinary"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/3G4/8/K7 w - - 0 1",
+            "legalDigest": "40442455e5c1b453607d29419acea2c12499978cd068519c5f070ec60146e194",
+            "caption": "Clear d4. The Guard can step there.",
+            "trace": [
+              "d3",
+              "d4"
+            ],
+            "play": "Gd3-d4",
+            "marker": {
+              "type": "tap",
+              "square": "d3"
+            },
+            "stateKey": "4dedd69b37be7cb3970f32d9d65c3b0c3177bec6b03a429df258004920b62361"
+          },
+          {
+            "fen": "7k/6p1/8/8/3G4/8/8/K7 b - - 1 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "d3",
+              "d4"
+            ],
+            "stateKey": "038cd4714623720d5f8163d19659d80dda1c955c9ecb8e6fc1d4291b74f5bcb9"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "06d495f3f387f315b6491174623354edb8c1140ee708854963620e2193d54069",
+    "copyDigest": "68d50412609550e12f9c5b1e200c2541181e30eaf597b624e303f5c3189075b8"
+  },
+  {
+    "id": "piece/M",
+    "headline": "Swaps places with one of your pieces next to it.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "1 square in any direction. It captures next to it (not a Guard)."
+      },
+      {
+        "label": "Swaps",
+        "text": "With any of your pieces next to it, your King too."
+      },
+      {
+        "label": "Special",
+        "text": "Both on your home rank: it swaps with your King at any distance."
+      }
+    ],
+    "watchOut": "A Maester never swaps your pawn onto rank 1 or 8.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "d1",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/8/K2M4 w - - 0 1",
+            "legalDigest": "5d5b14ad30867dff6775fff7e773ba56b4d1850a105d3316202634c8b6002329",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d1",
+              "a1"
+            ],
+            "play": "Md1<>a1",
+            "marker": {
+              "type": "tap",
+              "square": "d1"
+            },
+            "stateKey": "2c0e4d257ea501b0ff531f61adbf48c8dbafb12959634239005f607b29477ded"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/8/M2K4 b - - 1 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Maester swaps with its King on the home rank.",
+            "trace": [
+              "d1",
+              "a1"
+            ],
+            "stateKey": "29d61fa62494c78269145ac23a22f0e2fdf9395097e659251237c0835a1d30f1"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "c2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/2P5/K1M5 w - - 0 1",
+            "legalDigest": "27d3ae2b66cb79260fa85f7ec5086b3f5482fd90124ce56bd4c99ae768f48ebc",
+            "caption": "The Maester cannot move its pawn to the first rank in a swap.",
+            "trace": [
+              "c1",
+              "c2"
+            ],
+            "blocked": "Mc1<>c2",
+            "marker": {
+              "type": "cross",
+              "square": "c2"
+            },
+            "stateKey": "47936089fc4d54e8d446a44bcb23929a4f823d538434da9a354a8e66a91dd11c",
+            "attempt": {
+              "from": "c1",
+              "aim": "c2",
+              "source": "ordinary",
+              "role": "swap"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/2N5/K1M5 w - - 0 1",
+            "legalDigest": "2e02d4213168f721d31fead130248673fc0b937701ee3d3bcb39117c522615f7",
+            "caption": "Replace the pawn with a Knight. The two pieces can swap.",
+            "trace": [
+              "c1",
+              "c2"
+            ],
+            "play": "Mc1<>c2",
+            "marker": {
+              "type": "tap",
+              "square": "c1"
+            },
+            "stateKey": "35cef889de35e36719a16a3f6f49dd4871df1c52105bcd828037fcb2cde6e328"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/2M5/K1N5 b - - 1 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c1",
+              "c2"
+            ],
+            "stateKey": "b97d7d8736583d7343e8272ffca55b2848941e8eeaed62e88f71a3a47b1b0262"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "fe81befd131cb3df33699b79c0e4c727b0c0b1ecaf26855caa1f7fd32848863c",
+    "copyDigest": "53ce533a214d98f99a64dafe308acc8e7b9d4178c00452e1a46ae9ecd2bc6541"
+  },
+  {
+    "id": "piece/L",
+    "headline": "Moves like a Queen and jumps your pieces. It leaves the board after a non-pawn capture.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "Like a Queen. It jumps your pieces; enemy pieces block it."
+      },
+      {
+        "label": "Captures",
+        "text": "Like a Queen. It leaves the board after it captures any non-pawn."
+      },
+      {
+        "label": "Special",
+        "text": "It stays on the board after it captures a pawn."
+      }
+    ],
+    "watchOut": "A Paladin never captures a King, so it never gives check. It cannot capture a Guard.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/4r3/8/2P5/1L6/K7 w - - 0 1",
+            "legalDigest": "2e1abadc20099788e0c333d0fa8c93e9d6f96f1b3c8a158565d5c4ffdf2542f3",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "e5"
+            ],
+            "play": "Lb2xe5",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "0b6514e0f93b9d94944afb8988f43a3fcce6b06e01417d3e3ecae1367ba676bf"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Paladin jumps its pawn and captures the Rook. Both leave the board.",
+            "trace": [
+              "b2",
+              "e5"
+            ],
+            "stateKey": "0caf4009cae75275600ffcfe82f219fa2c3290b7ae4ad264bfd5fd871f807678"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b2",
+        "tap": "e5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3p4/2L5/8/K7 w - - 0 1",
+            "legalDigest": "9e103a7218aba3c2e1528c0906c86288f3ce0d0dce1898bb2b39544b228fc4b5",
+            "caption": "The Paladin cannot pass an enemy pawn.",
+            "trace": [
+              "c3",
+              "e5"
+            ],
+            "blocked": "Lc3-e5",
+            "marker": {
+              "type": "cross",
+              "square": "e5"
+            },
+            "stateKey": "44bf4543c2cc2f03a5c3dbbc81851377d1efab76661b12d77e8af5e78b677406",
+            "attempt": {
+              "from": "c3",
+              "aim": "e5",
+              "source": "ordinary"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/3P4/2L5/8/K7 w - - 0 1",
+            "legalDigest": "efe7282c316e2375631062fd4bc04e63502686e04e8ee85e812c2353605fdf80",
+            "caption": "Change the pawn to a friendly pawn. The Paladin can jump it.",
+            "trace": [
+              "c3",
+              "e5"
+            ],
+            "play": "Lc3-e5",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "c33c0f1bce0425e1960b5c84e9b82baebf9f522bd3abfd8021bc31bf918ba5f7"
+          },
+          {
+            "fen": "7k/6p1/8/4L3/3P4/8/8/K7 b - - 1 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "e5"
+            ],
+            "stateKey": "f17152f6ccaf97046847291ed38b99f77d666587d900775cdf4614be34ce6021"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "0a00d3e3c8c2526199daea668f6bab7b2adf80bc4c95cf9aa2c8bab0fc0b664a",
+    "copyDigest": "72e8897b42198bf06e1f85b2ade80cd4c9f943bff39e29a783cad22600ee5e10"
+  },
+  {
+    "id": "piece/O",
+    "headline": "Pushes a piece next to it 1 square away, then steps into its place.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "1 square in any direction. It captures next to it (not a Guard)."
+      },
+      {
+        "label": "Pushes",
+        "text": "Not a King. Directly away, diagonals too. An enemy: capture or push."
+      },
+      {
+        "label": "Special",
+        "text": "The square behind the pushed piece must be empty."
+      }
+    ],
+    "watchOut": "An Ogre never pushes a King, and never pushes a pawn onto rank 1 or 8.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "c2",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3Og3/8/8/K7 w - - 0 1",
+            "legalDigest": "8e806481de6ae885b47610151dcbb3fa174e8ebe078c074828467973f98ff283",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d4",
+              "e4",
+              "f4"
+            ],
+            "play": "Od4>e4-f4",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "stateKey": "d0ef7fefe71a76c6ca0f3f597a6760ec3b4469f97f429cd713cf5da70043c586"
+          },
+          {
+            "fen": "7k/6p1/8/8/4Og2/8/8/K7 b - - 1 1",
+            "legalDigest": "81ec2e0b276de895cbf95b8717c747ee915a898ff9ee7c19dc16daa1552c9018",
+            "caption": "The Ogre pushes the Guard and enters its square.",
+            "trace": [
+              "d4",
+              "e4",
+              "f4"
+            ],
+            "stateKey": "cda66d36114a2debb555fc958a7d5c3fd64fd5c4c666ed3fec28bf721e905c5c"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b2",
+        "tap": "e4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3Ogp2/8/8/K7 w - - 0 1",
+            "legalDigest": "bba7b73899e13658efeab098d26af3d3440b2097ca68d33a69612318d00df08e",
+            "caption": "The Ogre cannot push the Guard onto an occupied square.",
+            "trace": [
+              "d4",
+              "e4"
+            ],
+            "blocked": "Od4>e4-f4",
+            "marker": {
+              "type": "cross",
+              "square": "e4"
+            },
+            "stateKey": "20ea093559dc7eba54b5067534dc48bcf4560a3f80b500e6e8355cdd69a304c5",
+            "attempt": {
+              "from": "d4",
+              "aim": "e4",
+              "source": "ordinary",
+              "role": "shove"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/3Og3/8/8/K7 w - - 0 1",
+            "legalDigest": "8e806481de6ae885b47610151dcbb3fa174e8ebe078c074828467973f98ff283",
+            "caption": "Clear f4. The Ogre can push the Guard there.",
+            "trace": [
+              "d4",
+              "e4"
+            ],
+            "play": "Od4>e4-f4",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "origin": "c2",
+            "stateKey": "d0ef7fefe71a76c6ca0f3f597a6760ec3b4469f97f429cd713cf5da70043c586"
+          },
+          {
+            "fen": "7k/6p1/8/8/4Og2/8/8/K7 b - - 1 1",
+            "legalDigest": "81ec2e0b276de895cbf95b8717c747ee915a898ff9ee7c19dc16daa1552c9018",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "d4",
+              "e4",
+              "f4"
+            ],
+            "origin": "c2",
+            "stateKey": "cda66d36114a2debb555fc958a7d5c3fd64fd5c4c666ed3fec28bf721e905c5c"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "11de440b52bf332c9b25cb933a5668db1d7b7d02b0191508ba64cfd52dd178ce",
+    "copyDigest": "c49fed62b21e986e8881e2b6171b722992fd2e8db72adbc5cb611152cbeba6de"
+  },
+  {
+    "id": "power/HolyLight",
+    "headline": "Your pieces beside, in front of or behind your King cannot be captured.",
+    "facts": [
+      {
+        "label": "Shelter",
+        "text": "The 4 squares beside, in front of and behind your King. Not diagonals."
+      },
+      {
+        "label": "King",
+        "text": "Enemy pawns cannot capture your King, so a pawn never gives check."
+      },
+      {
+        "label": "Captures",
+        "text": "Your King captures as usual, pawns too."
+      }
+    ],
+    "watchOut": "A piece diagonal to your King gets no shelter. It can still be captured.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b1",
+        "tap": "d2",
+        "frames": [
+          {
+            "fen": "7k/4r1p1/8/8/8/4N3/3K4/8 w - - 0 1",
+            "legalDigest": "f31ea384512d664a90030ce08c684e41276000e76058489af91fcfbe13bf4742",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d2",
+              "e2"
+            ],
+            "play": "Kd2-e2",
+            "marker": {
+              "type": "tap",
+              "square": "d2"
+            },
+            "stateKey": "22cfbee6a3e3405ea86887b2ca0bc149f589a55492a18b89f7c464b6e908c05e"
+          },
+          {
+            "fen": "7k/4r1p1/8/8/8/4N3/4K3/8 b - - 1 1",
+            "legalDigest": "106d2cebcaefda1c67adf15a14e9fd1be6e5285f15091a77f5cd6fb9cee76469",
+            "caption": "The King steps beside the Knight and protects it from the Rook.",
+            "trace": [
+              "d2",
+              "e2"
+            ],
+            "stateKey": "95ed3eda04636fbb0967044082ad333f4891070f81d85e424dd9daf574b9a506"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "c2",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3N1r2/3K4/8/8 b - - 0 1",
+            "legalDigest": "4f8959815d149c210e4c02f67f41e5f78b010bf92a43ca42cf65dce942e2e98f",
+            "caption": "The Rook cannot capture the Knight directly in front of the Spirit King.",
+            "trace": [
+              "f4",
+              "d4"
+            ],
+            "blocked": "Rf4xd4",
+            "marker": {
+              "type": "cross",
+              "square": "d4"
+            },
+            "stateKey": "535951a7da17f1372197e1f9fb171297947a0c4b0ec703e9ebcf98fe92bbe2b6",
+            "attempt": {
+              "from": "f4",
+              "aim": "d4",
+              "source": "ordinary",
+              "role": "capture"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/3N1r2/2K5/8/8 b - - 0 1",
+            "legalDigest": "6b936e307e2d8e0baa48e8a8292883e2222c0adc9a992d1dc309f2ab9242b989",
+            "caption": "Move the Spirit King to c3. The Knight is diagonal to its King and the Rook can capture it.",
+            "trace": [
+              "f4",
+              "d4"
+            ],
+            "play": "Rf4xd4",
+            "marker": {
+              "type": "tap",
+              "square": "f4"
+            },
+            "stateKey": "f27d5a2cbcdf5afd51df3386eb7353b132f2e7d5a85f0bc30f1e6338220e0c04"
+          },
+          {
+            "fen": "7k/6p1/8/8/3r4/2K5/8/8 w - - 0 2",
+            "legalDigest": "966186d6f15b697f1bd6b999d214c96d05cd3c79c6cad028fe8ebd11a3cbc368",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "f4",
+              "d4"
+            ],
+            "stateKey": "4ae022727d2d302e78fc9ad805134ae0c9e0ecc45c3e83757a789f93010b1285"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "412cfc395b8a0c1a6fee55fe9c08006a1da21e440a754daed9d4fda443700d4d",
+    "copyDigest": "acad859d96d237d7d58aa3852c73aeb892419b40a90221101d3d5aef0923a182"
+  },
+  {
+    "id": "power/Mercy",
+    "headline": "Your King steps 1 or 2 squares and jumps over your own pieces.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "1 or 2 squares in any direction. An enemy piece blocks the path."
+      },
+      {
+        "label": "Captures",
+        "text": "Your King captures only a pawn or a Guard next to it."
+      },
+      {
+        "label": "Shelter",
+        "text": "Your pieces on the 8 squares next to your King: only pawns capture them."
+      }
+    ],
+    "watchOut": "Enemy pawns can still capture the pieces next to your King.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b2",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3P4/2K5/8/8 w - - 0 1",
+            "legalDigest": "c7481b8e2763fce1708e6145f981c2aaa9a538982af314c7db87570355c17275",
+            "caption": "Select the marked square.",
+            "trace": [
+              "c3",
+              "e5"
+            ],
+            "play": "Kc3-e5",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "d7d18ba33db34a0b0bcbfd2bfb28cab6ff17781afb31678221fb21c823eed095"
+          },
+          {
+            "fen": "7k/6p1/8/4K3/3P4/8/8/8 b - - 1 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The King jumps a friendly pawn and lands two squares away.",
+            "trace": [
+              "c3",
+              "e5"
+            ],
+            "stateKey": "ea8c1ea800aff9afbfa42dc29329444fdccd2c736e5e518dedec69bedeec0232"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3r4/2K5/8/8 w - - 0 1",
+            "legalDigest": "8fc0cde03e7865f41f372dd51ffa181bde29300a15d0aa3ad0e48b4ec64be763",
+            "caption": "The Mercy King cannot capture an adjacent Rook.",
+            "trace": [
+              "c3",
+              "d4"
+            ],
+            "blocked": "Kc3xd4",
+            "marker": {
+              "type": "cross",
+              "square": "d4"
+            },
+            "stateKey": "f4016b2dd0d1142d149284254383e1e758cdee57fba4ef93beb87db489da348a",
+            "attempt": {
+              "from": "c3",
+              "aim": "d4",
+              "source": "ordinary",
+              "role": "capture"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/3p4/2K5/8/8 w - - 0 1",
+            "legalDigest": "88aeb139b9381d7ea5ba16834fa94646c296676bc4fce02d80215bdd50ecade4",
+            "caption": "Replace the Rook with a pawn. The King can capture it.",
+            "trace": [
+              "c3",
+              "d4"
+            ],
+            "play": "Kc3xd4",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "a7afd1750dd51cb6af01ca3a2a8ea7e40cd6582dad9fdb2d006f0649840a2d45"
+          },
+          {
+            "fen": "7k/6p1/8/8/3K4/8/8/8 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "d4"
+            ],
+            "stateKey": "11da5746319045ac755d9cc18d29d4906a941afb0bfc520854f5762228c2fa58"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "7f9a33892e5ec0475d55a75b05dc3308cd6de5a85641d015372b365211a75857",
+    "copyDigest": "a5b06ad6b4ed3730c5b40ef82dd9ddd58fbe0ccbc52cc4bf9cf7c298f6029b3e"
+  },
+  {
+    "id": "power/DeathTouch",
+    "headline": "Your King captures an enemy piece next to it without moving.",
+    "facts": [
+      {
+        "label": "Captures",
+        "text": "An enemy piece next to it, or 2 squares straight ahead or behind."
+      },
+      {
+        "label": "Reach",
+        "text": "For 2 squares, the square between must be empty. These squares give check."
+      },
+      {
+        "label": "Moves",
+        "text": "Your King steps 1 square to an empty square. It never moves onto a piece."
+      }
+    ],
+    "watchOut": "The 2-square touch reaches only straight ahead or behind, never sideways.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b2",
+        "tap": "d3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/3b4/8/3K4/8/8 w - - 0 1",
+            "legalDigest": "f3bd566c4a4cdafdf9f2e50b032df42b0503e26520c7b9416eabec2e236b41c0",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "play": "Kd3*d5",
+            "marker": {
+              "type": "tap",
+              "square": "d3"
+            },
+            "stateKey": "610db7b8266fcda153549db26e0dfa8e886112422d79bc538c7e16d561faf0ba"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/3K4/8/8 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The King captures the Bishop two squares ahead and stays on its square.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "stateKey": "154dec6a2b19f513332cf35661584aa19494e581f691169cbce38928b51c8ed0"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b2",
+        "tap": "d5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/3n4/3P4/3K4/8/8 w - - 0 1",
+            "legalDigest": "9e3a0f63c9cad854b27843dfe2111f8f85545b5be09673c529d41af965adc299",
+            "caption": "Death Touch cannot reach through a piece two squares ahead.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "blocked": "Kd3*d5",
+            "marker": {
+              "type": "cross",
+              "square": "d5"
+            },
+            "stateKey": "fd0cd813ed8d0903ee4908e76f6b8339e626f62907583be4f768384e00dda9bd",
+            "attempt": {
+              "from": "d3",
+              "aim": "d5",
+              "source": "ordinary",
+              "role": "shoot"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/3n4/8/3K4/8/8 w - - 0 1",
+            "legalDigest": "bc85ea2f616a4600d5fca07dd6b5c57274a691eba1b7e8b8a89e89df7b602ff8",
+            "caption": "Clear d4. The King can capture the Knight and stay on d3.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "play": "Kd3*d5",
+            "marker": {
+              "type": "tap",
+              "square": "d3"
+            },
+            "stateKey": "f946e50e410dcf69d930242aca30eee73abb3ef1abdccc0697bff769cd7dbec7"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/3K4/8/8 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "stateKey": "154dec6a2b19f513332cf35661584aa19494e581f691169cbce38928b51c8ed0"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "a06e853371e8eb6699d9d2e4f50cd2414e3a95a5652a067efbba0124978b584b",
+    "copyDigest": "d85f8d7b20e94788e5ad4deef4ed072d39a0fecb05cb340b7254d92edde205b6"
+  },
+  {
+    "id": "power/Darkness",
+    "headline": "Your pawns also step diagonally forward, but capture only straight ahead.",
+    "facts": [
+      {
+        "label": "Pawns",
+        "text": "Step 1 straight or 1 diagonally forward. 2 straight from the start rank."
+      },
+      {
+        "label": "Captures",
+        "text": "A pawn captures only the enemy piece straight in front of it."
+      },
+      {
+        "label": "King",
+        "text": "Your King can also step 2 squares in a line, over an empty square."
+      }
+    ],
+    "watchOut": "Your pawns cannot capture diagonally. They capture only straight ahead.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b1",
+        "tap": "d3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3n4/3P4/8/K7 w - - 0 1",
+            "legalDigest": "35f0f672e6d537500db1c5d1fa22d924d74fd47d2d087da073ef9d8f16e7d01c",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d3",
+              "d4"
+            ],
+            "play": "d3xd4",
+            "marker": {
+              "type": "tap",
+              "square": "d3"
+            },
+            "stateKey": "1374de45e5736698a7f1ff4e1b61ee18e8615f947daeaae436136cce32ceb5c1"
+          },
+          {
+            "fen": "7k/6p1/8/8/3P4/8/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The pawn captures straight ahead.",
+            "trace": [
+              "d3",
+              "d4"
+            ],
+            "stateKey": "dcbdafd664caea9999a4c0a62cffc8ebc2522d1c805705afef2d4298410f3b46"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "c3",
+        "tap": "f6",
+        "frames": [
+          {
+            "fen": "7k/7p/8/4P3/3K4/8/8/8 w - - 0 1",
+            "legalDigest": "61b5dd5c09b0b144bf1dcfd483b42ceb986b1938e2260820bc7d73f0fb884bd5",
+            "caption": "The Darkness King cannot jump a piece.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "blocked": "Kd4-f6",
+            "marker": {
+              "type": "cross",
+              "square": "f6"
+            },
+            "stateKey": "d66796cd006a09fed3c7453e17ed428ffdef6755909c1e3bc7964f6f59c4a1af",
+            "attempt": {
+              "from": "d4",
+              "aim": "f6",
+              "source": "ordinary"
+            }
+          },
+          {
+            "fen": "7k/7p/8/8/3K4/8/8/8 w - - 0 1",
+            "legalDigest": "3b34295fa71f211019965d9701f5843acb077247224922f5a6985b36b282b9ed",
+            "caption": "Clear e5. The King can step two squares diagonally.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "play": "Kd4-f6",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "stateKey": "e0e462b69522a14a598cbad9d28337a61aec8c08cc1b18cd8342472abae48810"
+          },
+          {
+            "fen": "7k/7p/5K2/8/8/8/8/8 b - - 1 1",
+            "legalDigest": "816f8ff64af8164113b6d553d03f1a2d3dd20a3522293d3a063e3c5664b75e4a",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "d4",
+              "f6"
+            ],
+            "stateKey": "4daf91edb05b6438e32515868787799b7ebe9f82a7dfd2b10febf4860f8fb7b6"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "68e05ae2e26986fbd8ceaeda2286aea18745e6fd8f1b801977730b72209dc9c7",
+    "copyDigest": "0922a82e48a6cb04c3cd9e3f2c0ea03637e84f2b9c64ada217bb611a6f99c112"
+  },
+  {
+    "id": "power/Strike",
+    "headline": "One of your pieces moves like a Queen, to an empty square.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Any piece except a pawn, the King, a Queen or a Paladin."
+      },
+      {
+        "label": "Where",
+        "text": "An empty square on a Queen line that the piece cannot reach on its own."
+      },
+      {
+        "label": "Turn",
+        "text": "Strike is your whole move for the turn."
+      }
+    ],
+    "watchOut": "Strike cannot capture. The piece must land on an empty square.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/1N6/K7 w - - 0 1",
+            "legalDigest": "75f727afc921d7da21a02a773f5f1a9136e027d515575fb36ea90d4ddf33d438",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "play": "Nb2-b5!",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "424588800e8ea5fa427e7a6d2c69b2380ec3fd9dadeb9d36a02a6d472cf94940"
+          },
+          {
+            "fen": "7k/6p1/8/1N6/8/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Knight moves along a file with Strike.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "stateKey": "4573606b6edb34edb567eb6ba3549275b34af6dd4f88728cf5d78f8fd53faadb"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "c5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/2P5/2N5/8/K7 w - - 0 1",
+            "legalDigest": "8047395007669e17bdf019b00b07347bd2965d54c003d51974c91511ba6f4a3a",
+            "caption": "Strike cannot pass a piece on its line.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "blocked": "Nc3-c5!",
+            "marker": {
+              "type": "cross",
+              "square": "c5"
+            },
+            "stateKey": "f4362d2f64a5c5c6aa908fffc1a2680dce827ffd1e68f971dc8fe3d6b9cfb612",
+            "attempt": {
+              "from": "c3",
+              "aim": "c5",
+              "source": "Strike"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 w - - 0 1",
+            "legalDigest": "84d85f281698bbd60933a159b6537de27721ee63ce5fb43c688c2ee8bf8d3acb",
+            "caption": "Clear c4. The Knight can use Strike along the file.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "play": "Nc3-c5!",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "afc182856ca1f3792b6683f7e96fd3cd091193782a53a98b103211d5660346bb"
+          },
+          {
+            "fen": "7k/6p1/8/2N5/8/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "stateKey": "48ac8ba134f5c183adf11a2a93069cefdc57f611edb5041b5ca2f0a2d8d9f3cf"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "d21d3277686ac6586d0509266020c63b5b6133947921aa54972d9a897903a9be",
+    "copyDigest": "0c5ab74f73685cb9384d780c37ac4ca944316d9f8e74d13c29e62cedd469b146"
+  },
+  {
+    "id": "power/Haste",
+    "headline": "One piece moves twice in one turn. Neither move captures.",
+    "facts": [
+      {
+        "label": "First",
+        "text": "Any quiet move of one of your pieces."
+      },
+      {
+        "label": "Second",
+        "text": "The same piece moves again, or you stop."
+      }
+    ],
+    "watchOut": "If you stop after the first move, Haste is still used up.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a2",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/1N6/K7 w - - 0 1",
+            "legalDigest": "54a56aac119eb7c26afb49e75ff4c1864a85cfa7a470cf7d7e0c39cd40fdb145",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "c4"
+            ],
+            "play": "Nb2-c4!H",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "6ccf527305f71ecf2ae46437d46bd2e2e35122ae1b8381aa12cbbcd71f6e2255"
+          },
+          {
+            "fen": "7k/6p1/8/8/2N5/8/8/K7 w - - 1 1 u1.0/hc4",
+            "legalDigest": "0d0b40fec24a2d61fa3f116f37c3e0778dfcf8010d9fee4c023a7505f079ee70",
+            "caption": "The Knight makes its first quiet move.",
+            "trace": [
+              "b2",
+              "c4"
+            ],
+            "play": "Nc4-d6",
+            "marker": {
+              "type": "tap",
+              "square": "c4"
+            },
+            "stateKey": "af453423a45b5315057210fb2bbf2ce8f35b88938a891a03690def6294d5c07a"
+          },
+          {
+            "fen": "7k/6p1/3N4/8/8/8/8/K7 b - - 2 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The same Knight makes a second quiet move.",
+            "trace": [
+              "c4",
+              "d6"
+            ],
+            "stateKey": "3760dd6a9fd14113f247f4dd9f54033189d5fd690ee4e440bb5571e0435aa261"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "d5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/3p4/8/2N5/8/K7 w - - 0 1",
+            "legalDigest": "b3943bd5520f97313d54b69c75a81ad6c741032ab544051d1400638113837b03",
+            "caption": "The Knight cannot capture with Haste.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "blocked": "Nc3-d5!H",
+            "marker": {
+              "type": "cross",
+              "square": "d5"
+            },
+            "stateKey": "0f10d81dbecfe08776c41d9129fae679ee14ee29a73a1be9cb48f37c878233ae",
+            "attempt": {
+              "from": "c3",
+              "aim": "d5",
+              "source": "Haste"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 w - - 0 1",
+            "legalDigest": "c9650ba72bdc6e524f233c2289c5ebbdb37c0be8c7fb11af350a8ef3921d7bd9",
+            "caption": "Clear d5. The Knight can start its two quiet moves.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "play": "Nc3-d5!H",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "a135cfc16c5730c5db432be365a48761f6d161dbd8141a816bc7287c40dd5ef1"
+          },
+          {
+            "fen": "7k/6p1/8/3N4/8/8/8/K7 w - - 1 1 u1.0/hd5",
+            "legalDigest": "873181559d539b275dde060e67a37da82455f1b6606de08f84ca8b8f9904aa9a",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "stateKey": "9c2e7a6fcc29f224b3470b02e1597a938b9929d673d3e2a463bbc3870bb86997"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "007ac68b9cb6ea413597015c4febf6b76a5a54083264d4c06aa2552ed9346ec3",
+    "copyDigest": "a9ca2942052ce0073e19506461f1a566052c1646e2b5fb3012467d837adaa063"
+  },
+  {
+    "id": "power/Freeze",
+    "headline": "Freeze an enemy piece, then make your move. It cannot move on its next turn.",
+    "facts": [
+      {
+        "label": "Free",
+        "text": "Freeze does not use your move. You may still move after it."
+      },
+      {
+        "label": "Target",
+        "text": "Any enemy piece except the King."
+      },
+      {
+        "label": "Check",
+        "text": "You cannot use Freeze while your King is in check."
+      }
+    ],
+    "watchOut": "A frozen piece still attacks. Your King cannot step onto a square it attacks.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "e5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/4n3/8/8/8/K7 w - - 0 1",
+            "legalDigest": "fa82309dbceaac3a4af2df25e484131aabb2ba98dd5aaf6f1de1e1f031087b6c",
+            "caption": "Select the marked square.",
+            "trace": [
+              "e5"
+            ],
+            "play": "!F:e5",
+            "marker": {
+              "type": "tap",
+              "square": "e5"
+            },
+            "stateKey": "9aa1db5dafbf2a2454e93aa1bef8c4fed41461cdba6ac6872c0bd13fb16c4125"
+          },
+          {
+            "fen": "7k/6p1/8/4n3/8/8/8/K7 w - - 0 1 u1.0/me5w/f",
+            "legalDigest": "2096a4d3f564e41daf76406bf763777313f848ea1ae3876d54d369f17191b464",
+            "caption": "Freeze stops the enemy Knight from moving on its next turn.",
+            "trace": [
+              "e5"
+            ],
+            "play": "--",
+            "marker": {
+              "type": "tap",
+              "square": "a1"
+            },
+            "stateKey": "80aff012fdf377f5d86b696be010dc077c99b041859e63e4fe60db1302457b40"
+          },
+          {
+            "fen": "7k/6p1/8/4n3/8/8/8/K7 b - - 1 1 u1.0/me5w",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "End turn. The mark stays on the Knight.",
+            "trace": [
+              "a1"
+            ],
+            "stateKey": "42ff52984deb303b4d2a5bdd6b49c5d8906ac78ee67acf54d3e1bffb91866631"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "c4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/r7/2n5/8/8/K7 w - - 0 1",
+            "legalDigest": "8d3ea17f4138d5ce7f11750bc564b045ffb589bb85d56d29402d3ac812d1182f",
+            "caption": "Your King is in check. You cannot use Freeze.",
+            "trace": [
+              "c4"
+            ],
+            "blocked": "!F:c4",
+            "marker": {
+              "type": "cross",
+              "square": "c4"
+            },
+            "stateKey": "6afde87620abc673a3d34199181c8c7a94e925a940895a94977b3c90319047de",
+            "attempt": {
+              "from": "c4",
+              "aim": "c4",
+              "source": "Freeze",
+              "role": "mark"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/2n5/8/8/K7 w - - 0 1",
+            "legalDigest": "df5fe947852efed886472edb4a3ee2aa2a053fe77bdd13f5df95be74231fb119",
+            "caption": "Remove the checking Rook. You can use the free action.",
+            "trace": [
+              "c4"
+            ],
+            "play": "!F:c4",
+            "marker": {
+              "type": "tap",
+              "square": "c4"
+            },
+            "stateKey": "fb79bc3a58d9addadf04dc1b3a2febbea4f4bbdb2964433617c1b4be6acb4f66"
+          },
+          {
+            "fen": "7k/6p1/8/8/2n5/8/8/K7 w - - 0 1 u1.0/mc4w/f",
+            "legalDigest": "e15ee6427c7d4b13a51d9fff27156dcfee63bd123d36c7051fd61262e21491e0",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c4"
+            ],
+            "stateKey": "9c9ddcd84cfbf33de1beb61aedd8e39139607a64c7f1bae7a652110252ee9c7d"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "b17c196b3727300c1afba7174885a1433a6db922a0c08e8cf37e77f5e59cb068",
+    "copyDigest": "2169c70050457f33a3b98f652a056831d3d577a74d2adc0ee5c3e9ae5a67c8db"
+  },
+  {
+    "id": "power/IceWall",
+    "headline": "Shield one of your pieces, then make your move. It cannot be captured next turn.",
+    "facts": [
+      {
+        "label": "Free",
+        "text": "Ice Wall does not use your move. You may still move after it."
+      },
+      {
+        "label": "Target",
+        "text": "Any of your pieces except the King."
+      },
+      {
+        "label": "Check",
+        "text": "You cannot use Ice Wall while your King is in check."
+      }
+    ],
+    "watchOut": "An Ogre can still push a piece with an Ice Wall.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3N4/8/8/K7 w - - 0 1",
+            "legalDigest": "7dcbb48ab1cc9134f9e41ddb67470b9e8b2a9a7a9550e296a8847867fde02874",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d4"
+            ],
+            "play": "!W:d4",
+            "marker": {
+              "type": "tap",
+              "square": "d4"
+            },
+            "stateKey": "23dbbac021526787c50f55d0225faa45a9694581486f8359503f6dc3081e8e9b"
+          },
+          {
+            "fen": "7k/6p1/8/8/3N4/8/8/K7 w - - 0 1 u1.0/md4w/f",
+            "legalDigest": "a6e0a3144cb527471f6dfa2d87750961d31da46c141fdb133b46630c1a9cff99",
+            "caption": "Ice Wall protects the Knight.",
+            "trace": [
+              "d4"
+            ],
+            "play": "--",
+            "marker": {
+              "type": "tap",
+              "square": "a1"
+            },
+            "stateKey": "ba6625e5d85e166a8c7b8c9a9e4c5f411cd7358b9d9c83c5d124cc618f4f52ad"
+          },
+          {
+            "fen": "7k/6p1/8/8/3N4/8/8/K7 b - - 1 1 u1.0/md4w",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "End turn. The Knight keeps its shield for the opponent’s turn.",
+            "trace": [
+              "a1"
+            ],
+            "stateKey": "e2a3e716103033b22c1ac9672d38b2705b312e4a5c3310be870fa6f386c3b93e"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/r7/8/2N5/8/K7 w - - 0 1",
+            "legalDigest": "82aa1aa2558410973ef2ce90b38d7b5806e249e3e0448095a18a735b809fce47",
+            "caption": "Your King is in check. You cannot use Ice Wall.",
+            "trace": [
+              "c3"
+            ],
+            "blocked": "!W:c3",
+            "marker": {
+              "type": "cross",
+              "square": "c3"
+            },
+            "stateKey": "f375e95f4b57b8aa672cce5de7d62a1adae5ecf4f445d22fa4ee0c18711ac230",
+            "attempt": {
+              "from": "c3",
+              "aim": "c3",
+              "source": "IceWall",
+              "role": "mark"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 w - - 0 1",
+            "legalDigest": "4dee609bc635268722d852eb0066bb3f3dd0e2b09dc5eae5576edbfaf9ebcdcb",
+            "caption": "Remove the checking Rook. You can use the free action.",
+            "trace": [
+              "c3"
+            ],
+            "play": "!W:c3",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "e38c5b46ecf701edc01bce0aeb8e6ff64b91bdea57b0874cdbadc40abcbd9256"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 w - - 0 1 u1.0/mc3w/f",
+            "legalDigest": "e26eaf27a8218adf0dfae146ff9932485484f1df8bf97a87668ea2c5224a2271",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3"
+            ],
+            "stateKey": "6a086e7557ed5214895b97bf6d5e2b4d48c9a31425db349e567c38618c479335"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "5f3b5d46139c4119fe950a07e756d5d61a1b6253c3892f8581218a17e94e742b",
+    "copyDigest": "ff68dc13034d7e9d928a1f5163c80853cf7d86454f0c450d75c097e67c87eecc"
+  },
+  {
+    "id": "power/March",
+    "headline": "Any of your pawns can step 2 squares straight ahead, from any rank.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "Both squares ahead must be empty."
+      },
+      {
+        "label": "Captures",
+        "text": "Pawns capture as usual: 1 square diagonally forward."
+      },
+      {
+        "label": "Promote",
+        "text": "A pawn that reaches the last rank becomes a Queen, Rook, Bishop or Knight."
+      }
+    ],
+    "watchOut": "Both squares must be empty. A pawn never jumps a piece.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b2",
+        "tap": "d3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/3P4/8/K7 w - - 0 1",
+            "legalDigest": "d3c0512230f3f43371497f60f90bfb2446d92d925eb6905c89975f77f93f6235",
+            "caption": "Select the marked square.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "play": "d3-d5",
+            "marker": {
+              "type": "tap",
+              "square": "d3"
+            },
+            "stateKey": "c62076cb9f18d89fb9a3a2614fcd3b8a419e3aaec78092d387c93e6ddfffe9fc"
+          },
+          {
+            "fen": "7k/6p1/8/3P4/8/8/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The pawn advances two squares from the third rank.",
+            "trace": [
+              "d3",
+              "d5"
+            ],
+            "stateKey": "b4fa68ea5ccb8fab4b6c6de51d1bcc888ebef876ff524bc76f2cf635f79b6edd"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "c5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/2N5/2P5/8/K7 w - - 0 1",
+            "legalDigest": "b89f90039abbff81171fee66c13c710f3aa263ad969b9a64f3cd47ca654fcdee",
+            "caption": "The March pawn cannot cross an occupied square.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "blocked": "c3-c5",
+            "marker": {
+              "type": "cross",
+              "square": "c5"
+            },
+            "stateKey": "3f17298e8c50c00a6da3713e3163f15fccbfc75855a0a0fe4886b901b9f69289",
+            "attempt": {
+              "from": "c3",
+              "aim": "c5",
+              "source": "ordinary"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1",
+            "legalDigest": "a5f75168488b7a75ecdbc07650dc854a4d3482e947afd9c110e6ddc12fe62c94",
+            "caption": "Clear c4. The pawn can move two squares.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "play": "c3-c5",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "3f4049e256a54c7035af74f8733b743e88e0142175a1e4d3e101fc913730e2cf"
+          },
+          {
+            "fen": "7k/6p1/8/2P5/8/8/8/K7 b - - 0 1",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "stateKey": "748797777ccb331fb1b66645e3ec10055bed35bcbffc8f3bb5aae4407e3794bc"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "53334f392e13e3a90a1d62f7d237852683e25560c15ef21ab07e0b24ce8bf847",
+    "copyDigest": "c6991f38411e8c0bd8ffe25d399caba2215a7f5104081c3676ad385035c4d32b"
+  },
+  {
+    "id": "power/Leap",
+    "headline": "Your Rook, Bishop or Queen jumps over your own pawns along its line.",
+    "facts": [
+      {
+        "label": "Moves",
+        "text": "It moves or captures past 1 or more of your pawns. Other pieces block it."
+      },
+      {
+        "label": "Uses",
+        "text": "3 Leaps a game. A Leap is your move for the turn."
+      },
+      {
+        "label": "King",
+        "text": "A Leap never captures a King. It can land on a square that gives check."
+      }
+    ],
+    "watchOut": "Leap has 3 uses a game. Each Leap is your whole move.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/1P6/1P6/1R6/K7 w - - 0 1",
+            "legalDigest": "50503abf6ca871d1e0324bb563f50d5a43de24acef2d73d4c52dc4f7c66def7a",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "play": "Rb2-b5!L",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "ff98ff543214cdcde1901c0932d8d044b946b1a42dfbac84ff567f89b3045ecb"
+          },
+          {
+            "fen": "7k/6p1/8/1R6/1P6/1P6/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Rook jumps two friendly pawns in one move.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "stateKey": "01f198babfe9afdbff914de4539b5ba22f302e1dc2476354c196c2311aabf1c2"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "c5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/2N5/2R5/8/K7 w - - 0 1",
+            "legalDigest": "68c95d048e2b2f8930472317287f13450d97f332da8fb412e026094ca0a4ea00",
+            "caption": "Leap cannot cross a friendly Knight.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "blocked": "Rc3-c5!L",
+            "marker": {
+              "type": "cross",
+              "square": "c5"
+            },
+            "stateKey": "42446ee65200754e46b3a0a98fcf5e7a9a2f373e58209b6ef917e2f2fcd1134e",
+            "attempt": {
+              "from": "c3",
+              "aim": "c5",
+              "source": "Leap"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/2P5/2R5/8/K7 w - - 0 1",
+            "legalDigest": "c27bf69edb4d3e4766171dc84f0a28fe6b427fd2f03c4f48a65b8311b4906c1b",
+            "caption": "Replace the Knight with a friendly pawn. The Rook can leap to c5.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "play": "Rc3-c5!L",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "65fd71a82c5e48f658c4046e61fd693962326aef85ff72ee71c253b92517dc7c"
+          },
+          {
+            "fen": "7k/6p1/8/2R5/2P5/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "stateKey": "857ab1549b852310a0b65248d4ed618a6358a606bb942826f80d09218915b8e9"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "16f44ecf5e3128b39604d9108dfea73a751b9b86b21eb4cd54df6b7040545caf",
+    "copyDigest": "5a857a2a38b6d1cdb2e2b0c502e522ec332e34d56e6d9e2e7936861467e1939c"
+  },
+  {
+    "id": "power/Flight",
+    "headline": "Any piece but your King jumps to any empty square in your half of the board.",
+    "facts": [
+      {
+        "label": "Where",
+        "text": "Any empty square in your half (ranks 1 to 4 for Light). Nothing blocks it."
+      },
+      {
+        "label": "Pawns",
+        "text": "A pawn cannot land on your back rank."
+      },
+      {
+        "label": "Turn",
+        "text": "Flight is your whole move for the turn."
+      }
+    ],
+    "watchOut": "Flight never crosses into the enemy half. A pawn cannot land on your back rank.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b1",
+        "tap": "f2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/5B2/K7 w - - 0 1",
+            "legalDigest": "2e3e33ff7608c305e8b9118fa745288061a0ecce3dfc97904315dc04d6dbb585",
+            "caption": "Select the marked square.",
+            "trace": [
+              "f2",
+              "b3"
+            ],
+            "play": "Bf2~b3",
+            "marker": {
+              "type": "tap",
+              "square": "f2"
+            },
+            "stateKey": "86325a8738ba56996ce837341d730949a5f7aba6c24ab640c0669e020157987a"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/1B6/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "719057a3ab73d3ec46a692dbcf1ebe100feb7ef162ca9cd40022a9105b469750",
+            "caption": "The Bishop flies to an empty square in its own half.",
+            "trace": [
+              "f2",
+              "b3"
+            ],
+            "stateKey": "02879afa4041f3c946309b9cd570a81a0d3f5ceffc8bf04b74553464f3d9a728"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b1",
+        "tap": "e3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/4P3/2B5/K7 w - - 0 1",
+            "legalDigest": "bf4a5b43db752a3c655eb493806051dbbfe29af9a4d32f28bb9e91d12c58ba48",
+            "caption": "Flight cannot land on an occupied square.",
+            "trace": [
+              "c2",
+              "e3"
+            ],
+            "blocked": "Bc2~e3",
+            "marker": {
+              "type": "cross",
+              "square": "e3"
+            },
+            "stateKey": "4c1f225ccc6f26c422abb115616ed982cfdaa4b09729c3bf607aafd46e79da59",
+            "attempt": {
+              "from": "c2",
+              "aim": "e3",
+              "source": "Flight"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/2B5/K7 w - - 0 1",
+            "legalDigest": "607214af987eb38180c0010c5a34ed370c3f24208d9f1e8a7213a2637baab68f",
+            "caption": "Clear e3. The Bishop can fly there.",
+            "trace": [
+              "c2",
+              "e3"
+            ],
+            "play": "Bc2~e3",
+            "marker": {
+              "type": "tap",
+              "square": "c2"
+            },
+            "stateKey": "aeaf127446939c2f4343fee48e682f63a957501f3ac9d72b793febdbd4edb8e8"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/4B3/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c2",
+              "e3"
+            ],
+            "stateKey": "6ffc77a5abb585655a577ed9d90d03dec060333eaec57050d42d1f2f8cf6ec29"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "4f5ad9bc3fcc4b683414d8a323311cd4acb97e73034fffb3c28b807409ccea63",
+    "copyDigest": "fb5a41d58a8ceee046e4df07c6acd39bdc132ada559603eb45c14db6ee0d0b11"
+  },
+  {
+    "id": "power/Sacrifice",
+    "headline": "One of your pawns becomes a piece you lost earlier, on the same square.",
+    "facts": [
+      {
+        "label": "Brings back",
+        "text": "A lost piece: not a pawn, not a Guard, not the King."
+      },
+      {
+        "label": "Turn",
+        "text": "Sacrifice is your whole move for the turn."
+      }
+    ],
+    "watchOut": "A pawn cannot become a Guard. With no lost piece to bring back, you cannot use Sacrifice.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1 lN",
+            "legalDigest": "f8a6cafc2ee00ec6ff990990c21963bb25cd97a4d9d5ec8e3efe0fa0b26d78ed",
+            "caption": "Select the marked square.",
+            "trace": [
+              "c3"
+            ],
+            "play": "!S:c3=N",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "fc459116062a4ea9dfbe9f8164ee73a317cb477aa1f96cd9a8bf516fb2031ebe"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 b - - 0 1 u1.0/l",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "A lost Knight returns on the pawn’s square.",
+            "trace": [
+              "c3"
+            ],
+            "stateKey": "acd3e9408a6ee1cf25623a4bb7cfd57ac9be9c996dfa574be858158fc699e07c"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1",
+            "legalDigest": "8a0635017fa38ca4212a9eb05ed4ded23791189f8ad26b5b6b6d00d5ecbf9055",
+            "caption": "Sacrifice cannot return a Knight that your side has never lost.",
+            "trace": [
+              "c3"
+            ],
+            "blocked": "!S:c3=N",
+            "marker": {
+              "type": "cross",
+              "square": "c3"
+            },
+            "stateKey": "1475af3c8e5bf1de1f5c1a69f7c952cf462badada824f33716aa5295c4c89a91",
+            "attempt": {
+              "from": "c3",
+              "aim": "c3",
+              "source": "Sacrifice",
+              "role": "restore",
+              "form": "N"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1 lN",
+            "legalDigest": "f8a6cafc2ee00ec6ff990990c21963bb25cd97a4d9d5ec8e3efe0fa0b26d78ed",
+            "caption": "Add one lost Knight to the reserve. It can replace the pawn.",
+            "trace": [
+              "c3"
+            ],
+            "play": "!S:c3=N",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "fc459116062a4ea9dfbe9f8164ee73a317cb477aa1f96cd9a8bf516fb2031ebe"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 b - - 0 1 u1.0/l",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3"
+            ],
+            "stateKey": "acd3e9408a6ee1cf25623a4bb7cfd57ac9be9c996dfa574be858158fc699e07c"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "6444e478cbc82c3c9113a143a4c54138eb14852e32057f4d87710f34c6d1a89b",
+    "copyDigest": "e8f7632fe18b955c94d65fe9215ab5191b23dfa298905914b8fe3b89cad0c6cc"
+  },
+  {
+    "id": "card/Freeze",
+    "headline": "Freeze 1 enemy piece. Then make your move. That piece cannot move next turn.",
+    "facts": [
+      {
+        "label": "Target",
+        "text": "Any enemy piece except the King."
+      },
+      {
+        "label": "Cost",
+        "text": "Free: you may still make your ordinary move."
+      },
+      {
+        "label": "Lasts",
+        "text": "Your opponent’s next turn only."
+      }
+    ],
+    "watchOut": "A frozen piece still attacks. You cannot play Freeze while your King is in check.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "e5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/4n3/8/8/8/K7 w - - 0 1",
+            "legalDigest": "fa82309dbceaac3a4af2df25e484131aabb2ba98dd5aaf6f1de1e1f031087b6c",
+            "caption": "Select the marked square.",
+            "trace": [
+              "e5"
+            ],
+            "play": "!F:e5",
+            "marker": {
+              "type": "tap",
+              "square": "e5"
+            },
+            "stateKey": "be44cdc32669cd47e3132eb889acbcf115b6b1c7e9c15999295370acba27df05"
+          },
+          {
+            "fen": "7k/6p1/8/4n3/8/8/8/K7 w - - 0 1 u1.0/me5w/f",
+            "legalDigest": "2096a4d3f564e41daf76406bf763777313f848ea1ae3876d54d369f17191b464",
+            "caption": "Freeze stops the enemy Knight from moving on its next turn.",
+            "trace": [
+              "e5"
+            ],
+            "play": "--",
+            "marker": {
+              "type": "tap",
+              "square": "a1"
+            },
+            "stateKey": "dbfa0d98fd63577c63607b55b3790b3f30ddf665c35e15c7fe759154b58ed2b6"
+          },
+          {
+            "fen": "7k/6p1/8/4n3/8/8/8/K7 b - - 1 1 u1.0/me5w",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "End turn. The mark stays on the Knight.",
+            "trace": [
+              "a1"
+            ],
+            "stateKey": "07d2480943e11b967d98d8fd4b31aa7d125c8076c5d5b81cd0c3c5c36bca37b6"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "c4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/r7/2n5/8/8/K7 w - - 0 1",
+            "legalDigest": "8d3ea17f4138d5ce7f11750bc564b045ffb589bb85d56d29402d3ac812d1182f",
+            "caption": "Your King is in check. You cannot use Freeze.",
+            "trace": [
+              "c4"
+            ],
+            "blocked": "!F:c4",
+            "marker": {
+              "type": "cross",
+              "square": "c4"
+            },
+            "stateKey": "02ebac733bbfb2798614feab52fb3994b3fcbb8a97bed5c7ff4b1718ef33f137",
+            "attempt": {
+              "from": "c4",
+              "aim": "c4",
+              "source": "Freeze",
+              "role": "mark"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/2n5/8/8/K7 w - - 0 1",
+            "legalDigest": "df5fe947852efed886472edb4a3ee2aa2a053fe77bdd13f5df95be74231fb119",
+            "caption": "Remove the checking Rook. You can use the free action.",
+            "trace": [
+              "c4"
+            ],
+            "play": "!F:c4",
+            "marker": {
+              "type": "tap",
+              "square": "c4"
+            },
+            "stateKey": "cf3932cfa0522f69d71dfbf19023c8ce03994f70fc1d91f42e996745ef2d70cb"
+          },
+          {
+            "fen": "7k/6p1/8/8/2n5/8/8/K7 w - - 0 1 u1.0/mc4w/f",
+            "legalDigest": "e15ee6427c7d4b13a51d9fff27156dcfee63bd123d36c7051fd61262e21491e0",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c4"
+            ],
+            "stateKey": "4c07ca9738911d59c62f4204ee5b5e3ba2ac7fa17860e471329af289ecfc2668"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "efee566c679e79ae74e1e7f798e723728e8a631ef7000be1e25edb5bd19b8fd1",
+    "copyDigest": "18ab5c6bd83b0e80cab3c0fc583dcb7a9cbf54caa926ff119d90d754fc528787"
+  },
+  {
+    "id": "card/Strike",
+    "headline": "One of your pieces moves like a Queen, to an empty square.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Any piece except a pawn, the King, a Queen or a Paladin."
+      },
+      {
+        "label": "Where",
+        "text": "An empty square a Queen could reach. Pieces block."
+      },
+      {
+        "label": "Cost",
+        "text": "It is your whole move."
+      }
+    ],
+    "watchOut": "Strike never captures. The piece stops before the first piece on its line.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/1N6/K7 w - - 0 1",
+            "legalDigest": "75f727afc921d7da21a02a773f5f1a9136e027d515575fb36ea90d4ddf33d438",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "play": "Nb2-b5!",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "f0eef5fdc1c5f6edab6028a74ba2e84a62ca79e83871f83ebe0b248950f67ab2"
+          },
+          {
+            "fen": "7k/6p1/8/1N6/8/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Knight moves along a file with Strike.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "stateKey": "6cf632d782ed7b291ba85bb22d933657929c7e840f7282e58c1c905849019c66"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "c5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/2P5/2N5/8/K7 w - - 0 1",
+            "legalDigest": "8047395007669e17bdf019b00b07347bd2965d54c003d51974c91511ba6f4a3a",
+            "caption": "Strike cannot pass a piece on its line.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "blocked": "Nc3-c5!",
+            "marker": {
+              "type": "cross",
+              "square": "c5"
+            },
+            "stateKey": "898edb9090c5347ae3de858425a106a051e519941d7ef4c0c352abdf08094801",
+            "attempt": {
+              "from": "c3",
+              "aim": "c5",
+              "source": "Strike"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 w - - 0 1",
+            "legalDigest": "84d85f281698bbd60933a159b6537de27721ee63ce5fb43c688c2ee8bf8d3acb",
+            "caption": "Clear c4. The Knight can use Strike along the file.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "play": "Nc3-c5!",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "56fa12d0621f2316f2c6e250ec4b6e4df88541203ac0595817170fb042c9d6a7"
+          },
+          {
+            "fen": "7k/6p1/8/2N5/8/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "c5"
+            ],
+            "stateKey": "1b24d4036456bc676617c7a99216da8dedbae6babbfa29ec9479dc6d7cc12e6a"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "590be6076699ccdda2e038a23fb275484b68097b4fa9297d28b2f002690eca42",
+    "copyDigest": "7df64efbcff935878fc923b4f0b790d95f3a778ff2cef1923a9603d77744418c"
+  },
+  {
+    "id": "card/Flight",
+    "headline": "One of your pieces flies to any empty square in your half of the board.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Any of your pieces except the King."
+      },
+      {
+        "label": "Where",
+        "text": "Any empty square in your half (ranks 1 to 4 for Light)."
+      },
+      {
+        "label": "Pawns",
+        "text": "A pawn cannot land on your back rank."
+      }
+    ],
+    "watchOut": "Back on its start rank, a pawn can step 2 squares again.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b1",
+        "tap": "f2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/5B2/K7 w - - 0 1",
+            "legalDigest": "2e3e33ff7608c305e8b9118fa745288061a0ecce3dfc97904315dc04d6dbb585",
+            "caption": "Select the marked square.",
+            "trace": [
+              "f2",
+              "b3"
+            ],
+            "play": "Bf2~b3",
+            "marker": {
+              "type": "tap",
+              "square": "f2"
+            },
+            "stateKey": "1b288c7e6e37ad130dbba49de1033dfc8e07384f61a02e80dd9b6ca30e6ecde3"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/1B6/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "719057a3ab73d3ec46a692dbcf1ebe100feb7ef162ca9cd40022a9105b469750",
+            "caption": "The Bishop flies to an empty square in its own half.",
+            "trace": [
+              "f2",
+              "b3"
+            ],
+            "stateKey": "93b041a59ea9e17beed91f57311ff5217ca20de38694571f7c3f91b677b456d6"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "b1",
+        "tap": "e3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/4P3/2B5/K7 w - - 0 1",
+            "legalDigest": "bf4a5b43db752a3c655eb493806051dbbfe29af9a4d32f28bb9e91d12c58ba48",
+            "caption": "Flight cannot land on an occupied square.",
+            "trace": [
+              "c2",
+              "e3"
+            ],
+            "blocked": "Bc2~e3",
+            "marker": {
+              "type": "cross",
+              "square": "e3"
+            },
+            "stateKey": "5969bbb93b5038d682d4c918fe31d8f1d82f076cf246281f9fa1f4bad33b9699",
+            "attempt": {
+              "from": "c2",
+              "aim": "e3",
+              "source": "Flight"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/2B5/K7 w - - 0 1",
+            "legalDigest": "607214af987eb38180c0010c5a34ed370c3f24208d9f1e8a7213a2637baab68f",
+            "caption": "Clear e3. The Bishop can fly there.",
+            "trace": [
+              "c2",
+              "e3"
+            ],
+            "play": "Bc2~e3",
+            "marker": {
+              "type": "tap",
+              "square": "c2"
+            },
+            "stateKey": "f4678a20498b2c56132de6b1c2e9c34de25838d827aa8d5f32ade2028c11eaa9"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/4B3/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c2",
+              "e3"
+            ],
+            "stateKey": "cf73159551ee74abff4ebeb404c4ee48335509df1b09f961f803592f3c5e16e6"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "878d39db9e63d4c27da85af4091201a2aba1d76a996238cb68a491d01faa9039",
+    "copyDigest": "53e95a414bc290135d8e3b6917ff964d5811acd7b3d9e31996833bfba3ee3e22"
+  },
+  {
+    "id": "card/Sacrifice",
+    "headline": "One of your pawns becomes a piece you lost earlier, on the same square.",
+    "facts": [
+      {
+        "label": "Needs",
+        "text": "A piece of yours that left the board earlier."
+      },
+      {
+        "label": "Becomes",
+        "text": "Any lost piece except a pawn, a Guard or the King."
+      },
+      {
+        "label": "Where",
+        "text": "Any of your pawns, on any rank."
+      }
+    ],
+    "watchOut": "A pawn never becomes a Guard, even if you lost one.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1 lN",
+            "legalDigest": "f8a6cafc2ee00ec6ff990990c21963bb25cd97a4d9d5ec8e3efe0fa0b26d78ed",
+            "caption": "Select the marked square.",
+            "trace": [
+              "c3"
+            ],
+            "play": "!S:c3=N",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "c8b51fc5ed98fc323f4bb8df6b293673c28c3f2095099bcf24566524e3f96a7f"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 b - - 0 1 u1.0/l",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "A lost Knight returns on the pawn’s square.",
+            "trace": [
+              "c3"
+            ],
+            "stateKey": "3a9ebbf1ecd22296b66a40efc2d55e6143752268e2b1194c1b3f21feb48b50ec"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "c3",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1",
+            "legalDigest": "8a0635017fa38ca4212a9eb05ed4ded23791189f8ad26b5b6b6d00d5ecbf9055",
+            "caption": "Sacrifice cannot return a Knight that your side has never lost.",
+            "trace": [
+              "c3"
+            ],
+            "blocked": "!S:c3=N",
+            "marker": {
+              "type": "cross",
+              "square": "c3"
+            },
+            "stateKey": "6c56a7f48b9b830e31db7f9a9b42b6de8e042fc77da936db9cb506bfc14e0296",
+            "attempt": {
+              "from": "c3",
+              "aim": "c3",
+              "source": "Sacrifice",
+              "role": "restore",
+              "form": "N"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1 lN",
+            "legalDigest": "f8a6cafc2ee00ec6ff990990c21963bb25cd97a4d9d5ec8e3efe0fa0b26d78ed",
+            "caption": "Add one lost Knight to the reserve. It can replace the pawn.",
+            "trace": [
+              "c3"
+            ],
+            "play": "!S:c3=N",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "c8b51fc5ed98fc323f4bb8df6b293673c28c3f2095099bcf24566524e3f96a7f"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2N5/8/K7 b - - 0 1 u1.0/l",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3"
+            ],
+            "stateKey": "3a9ebbf1ecd22296b66a40efc2d55e6143752268e2b1194c1b3f21feb48b50ec"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "c79af13ba5a750e52bde2a30d90cbe6f7750e48088ce1af7f646e74b7e3b6e15",
+    "copyDigest": "28b58f0dd16219dbfe8623cddb08bc4d868ddf71b4ef61abec5b1a3f01f331c3"
+  },
+  {
+    "id": "card/Salvation",
+    "headline": "A piece you lost earlier returns to an empty square of your back rank.",
+    "facts": [
+      {
+        "label": "Returns",
+        "text": "Any lost piece except a pawn, a Guard or the King."
+      },
+      {
+        "label": "Where",
+        "text": "Any empty square of your back rank."
+      },
+      {
+        "label": "Check",
+        "text": "The returned piece can give check at once."
+      }
+    ],
+    "watchOut": "A lost pawn or Guard never returns. Only your back rank is open to it.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "c1",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/8/K7 w - - 0 1 lB",
+            "legalDigest": "3e2b41cd38de8bcd6e1b3bf6cbdaabe6d1b23200438b047b96631e16c1bd5b00",
+            "caption": "Select the marked square.",
+            "trace": [
+              "c1"
+            ],
+            "play": "B@c1!R",
+            "marker": {
+              "type": "tap",
+              "square": "c1"
+            },
+            "stateKey": "7312636dcf143260379a9a525d3f766cfe7b81556dd0e89fbc2d959899f17eae"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/8/K1B5 b - - 1 1 u1.0/l",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "A lost Bishop returns to an empty square on the home rank.",
+            "trace": [
+              "c1"
+            ],
+            "stateKey": "0da456f68ed759c16b25b0f1d17c00c8b84bcb5ee451cd2c7d515edf815ead04"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "c1",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/8/K1N5 w - - 0 1 lB",
+            "legalDigest": "d4ccd00b74ae8f324c5257590d43e56eaffa719a3149f999b06ee74d17b1a9c0",
+            "caption": "Salvation cannot return a Bishop to an occupied square.",
+            "trace": [
+              "c1"
+            ],
+            "blocked": "B@c1!R",
+            "marker": {
+              "type": "cross",
+              "square": "c1"
+            },
+            "stateKey": "c806eb66bfb4debf022116e37f188efec077516bfd096660372d82623ed027a9",
+            "attempt": {
+              "from": "c1",
+              "aim": "c1",
+              "source": "Salvation",
+              "role": "drop"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/8/K7 w - - 0 1 lB",
+            "legalDigest": "3e2b41cd38de8bcd6e1b3bf6cbdaabe6d1b23200438b047b96631e16c1bd5b00",
+            "caption": "Clear c1. The Bishop can return to the back rank.",
+            "trace": [
+              "c1"
+            ],
+            "play": "B@c1!R",
+            "marker": {
+              "type": "tap",
+              "square": "c1"
+            },
+            "stateKey": "7312636dcf143260379a9a525d3f766cfe7b81556dd0e89fbc2d959899f17eae"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/8/K1B5 b - - 1 1 u1.0/l",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c1"
+            ],
+            "stateKey": "0da456f68ed759c16b25b0f1d17c00c8b84bcb5ee451cd2c7d515edf815ead04"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "b81e6cc27c6606f616d1aaf26e0a4c149ccebd8c46ad49b3af8e51e2beb0bc59",
+    "copyDigest": "0172f76aa5d695632727d929d999301cc2eb2e9c02eb644a41cb26da80fa24cf"
+  },
+  {
+    "id": "card/Firewall",
+    "headline": "None of your pieces can be captured on your opponent’s next turn. Then you move.",
+    "facts": [
+      {
+        "label": "Covers",
+        "text": "Every one of your pieces, for 1 enemy turn."
+      },
+      {
+        "label": "Cost",
+        "text": "Free: you may still make your ordinary move."
+      },
+      {
+        "label": "Check",
+        "text": "You cannot play it while your King is in check."
+      }
+    ],
+    "watchOut": "An enemy Ogre cannot capture your pieces, but it can still push them.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "a1",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/2R5/8/K7 w - - 0 1",
+            "legalDigest": "4903c6cc9d54078e3710abf46fae717ba7a2b430653bbd5031a7c8ff56948a30",
+            "caption": "Select the marked square.",
+            "trace": [
+              "a1"
+            ],
+            "play": "!P",
+            "marker": {
+              "type": "tap",
+              "square": "a1"
+            },
+            "stateKey": "f5fff3f678c7be45e964d10aa79d13aae738fb574ee698db2a0e22418decb3f3"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2R5/8/K7 w - - 0 1 u1.0/ma1wa/f",
+            "legalDigest": "c96909aeaecc1d19648082d87388106e96804ef52c77ce57f3b6be6d8cee30ab",
+            "caption": "Firewall protects the friendly army.",
+            "trace": [
+              "a1"
+            ],
+            "play": "--",
+            "marker": {
+              "type": "tap",
+              "square": "a1"
+            },
+            "stateKey": "3068b53a61955a3023cb5846d5c136f6438749846fc518c482ab353c4f20f22f"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2R5/8/K7 b - - 1 1 u1.0/ma1wa",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "End turn. The shield covers the opponent’s turn.",
+            "trace": [
+              "a1"
+            ],
+            "stateKey": "880c6b7af87844fccf4d14d216ff1aa11d9804ee9a0b18db6f91405f6f119d05"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "a1",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/r7/8/2P5/8/K7 w - - 0 1",
+            "legalDigest": "d6f90a8ef41975350581c53da477df9822f76e9c158e89ba4d089849103df088",
+            "caption": "Your King is in check. You cannot use Firewall.",
+            "trace": [
+              "a1"
+            ],
+            "blocked": "!P",
+            "marker": {
+              "type": "cross",
+              "square": "a1"
+            },
+            "stateKey": "c6d4491dfa2dc7f6b22b1b8d0b950f930487f8875479c808d409abd669c7f271",
+            "attempt": {
+              "from": "a1",
+              "aim": "a1",
+              "source": "Firewall",
+              "role": "mark"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1",
+            "legalDigest": "cf2a7836ffd8e9d9cb9c876bbfdf9ccfd78bc8dd1bc310645e11449b59285eed",
+            "caption": "Remove the checking Rook. You can use the free action.",
+            "trace": [
+              "a1"
+            ],
+            "play": "!P",
+            "marker": {
+              "type": "tap",
+              "square": "a1"
+            },
+            "stateKey": "6cad8adcbe773ea0c942ecbb9b91f5e7c814c73acffe2ed213993216310c2989"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2P5/8/K7 w - - 0 1 u1.0/ma1wa/f",
+            "legalDigest": "d86592a32ddf85b8f8fff114390cd9621979c6c4c3fb2cb49c4334e15a62d9b0",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "a1"
+            ],
+            "stateKey": "51cb37fbb64d7c0c6f221fa938bc167dfb6c2664853636df72667a7114a8a99c"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "c3cc3193d34875d109e7f58c4ac63844691a62cde71d621da35baedab0148d0d",
+    "copyDigest": "98b176239e4720867a6892a3c8e883f1a445c4fdf0063f276099ed04e393818f"
+  },
+  {
+    "id": "card/Burn",
+    "headline": "One of your pieces captures an enemy piece on a centre square, along a Queen line.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Any of your pieces except a pawn, a Guard or the King."
+      },
+      {
+        "label": "Captures",
+        "text": "The first piece on a Queen line, if it stands on d4, e4, d5 or e5."
+      },
+      {
+        "label": "Never",
+        "text": "A Guard or the King. The piece lands on that square."
+      }
+    ],
+    "watchOut": "Burn cannot capture a Guard, and a piece in between blocks the line.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3n4/8/1N6/K7 w - - 0 1",
+            "legalDigest": "5395650d8144a833eec4f53a5f55b1aabb631f949448d07c3372f10bfefe8039",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "play": "Nb2xd4!N",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "dc7830e4024c9be5ce0bf540e546e570f997de7237f7f2092892c9e25926fb3b"
+          },
+          {
+            "fen": "7k/6p1/8/8/3N4/8/8/K7 b - - 0 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "Burn lets the Knight capture a piece on a central square.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "stateKey": "346ec1c52495f78586bd080418ea9a0828d0fe1187bd5cdb93885bdca6298147"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3r4/2P5/1N6/K7 w - - 0 1",
+            "legalDigest": "27f89a58ec2b5efcff3889d4089ecdfa4c272706addbb5ae540f6254cb8037a0",
+            "caption": "Burn cannot reach a target behind another piece.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "blocked": "Nb2xd4!N",
+            "marker": {
+              "type": "cross",
+              "square": "d4"
+            },
+            "stateKey": "512e8ab78d082e9b27f2a59afff976893974033d80b383bd67d3e98693e224c1",
+            "attempt": {
+              "from": "b2",
+              "aim": "d4",
+              "source": "Burn",
+              "role": "capture"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/3r4/8/1N6/K7 w - - 0 1",
+            "legalDigest": "5395650d8144a833eec4f53a5f55b1aabb631f949448d07c3372f10bfefe8039",
+            "caption": "Clear c3. Burn can capture the Rook in the centre.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "play": "Nb2xd4!N",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "be50389c91a2895be92323261b41f6bd356c476e13ee756acad91a88204d8d63"
+          },
+          {
+            "fen": "7k/6p1/8/8/3N4/8/8/K7 b - - 0 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "stateKey": "346ec1c52495f78586bd080418ea9a0828d0fe1187bd5cdb93885bdca6298147"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "2aa327eafe7c4a042c422126c1fb93a3b92b189cd8c8d8c15cf28bc8ce38eb0b",
+    "copyDigest": "17284682b38d8f5cef6c2afb4517fd3a2a08c683faead718704055d0eac14e98"
+  },
+  {
+    "id": "card/Control",
+    "headline": "One of your pieces moves and captures like a friend right next to it.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Any piece but a pawn or the King. A Guard can borrow moves but never captures."
+      },
+      {
+        "label": "Borrows",
+        "text": "Moves and captures of a friend on the 8 squares around it. No swap or push."
+      },
+      {
+        "label": "Lenders",
+        "text": "Not a pawn, not the King, not a piece of the same type."
+      }
+    ],
+    "watchOut": "A Paladin leaves after it captures a piece that is not a pawn.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/2r5/8/NL6/K7 w - - 0 1",
+            "legalDigest": "9680d2116eb9cb302db9321e3888c74aa0acc97b2896dcc2ca9ee8cdf818be78",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "c4"
+            ],
+            "play": "Lb2xc4!O",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "5a5f9580f691dd0fa104a773f897ae4ccb77290b278aa50e99eb94d433d01540"
+          },
+          {
+            "fen": "7k/6p1/8/8/8/8/N7/K7 b - - 0 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Paladin copies the adjacent Knight and captures the Rook. The Paladin also leaves.",
+            "trace": [
+              "b2",
+              "c4"
+            ],
+            "stateKey": "5ac95f5d039b2683df9f2cc0a4781c2ae7377a9c5f8dd5e229dea1f6ae242c78"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "d5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/3b4/8/2R5/N7/K7 w - - 0 1",
+            "legalDigest": "8014c0c1c8e0c805dea30b43ffcbabe6643fd2b0b83bc50f78499b24e5174a62",
+            "caption": "The Rook cannot use Control to copy a distant Knight.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "blocked": "Rc3xd5!O",
+            "marker": {
+              "type": "cross",
+              "square": "d5"
+            },
+            "stateKey": "31358387147aafeecdb14c30acff23ae4621826ae5f325d73a27f410bae71525",
+            "attempt": {
+              "from": "c3",
+              "aim": "d5",
+              "source": "Control",
+              "role": "capture"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/3b4/8/1NR5/8/K7 w - - 0 1",
+            "legalDigest": "3396becf83c5cae6cf42873456d54662d0cd3b400e16780c053e54592776e084",
+            "caption": "Move the Knight beside the Rook. The Rook can copy its capture.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "play": "Rc3xd5!O",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "2c1471d9968e8a43defd6d25fd4df61a0aeacceb76925622bf01070eb11d044b"
+          },
+          {
+            "fen": "7k/6p1/8/3R4/8/1N6/8/K7 b - - 0 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "stateKey": "9390e82f11827627e1ace3eb05deb960137b81aee600c0b0ba36259578aa87fc"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "f9fc4389e28bbaff09b707dc3d2a8e961ee059e2ffd21d4ebed0c0c65b2281b4",
+    "copyDigest": "21a1969a1e91e929b53402f558858474530b9057a7f4578a10900e858b6f60b8"
+  },
+  {
+    "id": "card/Mimic",
+    "headline": "One of your pieces moves like another type of piece you own, to an empty square.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Any of your pieces except a pawn or the King."
+      },
+      {
+        "label": "Copies",
+        "text": "Any other type you have on the board, not a pawn or the King."
+      },
+      {
+        "label": "Keeps",
+        "text": "Its own type. It does not capture."
+      }
+    ],
+    "watchOut": "Mimic moves to an empty square only. It cannot capture.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/8/8/1R3N2/K7 w - - 0 1",
+            "legalDigest": "bda51e2b44d61e98c9c44d96ebfc1217880eed230654e5eb9477f5912b1c34f3",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "c4"
+            ],
+            "play": "Rb2-c4!X",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "49031439b0174a0bbc4b2981a8ab79449d90dccb6dd636884d861cdb690cc80c"
+          },
+          {
+            "fen": "7k/6p1/8/8/2R5/8/5N2/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The Rook copies a friendly Knight and moves to an empty square.",
+            "trace": [
+              "b2",
+              "c4"
+            ],
+            "stateKey": "428678b2f7ba418732da155bfd43e7f3933e7a5877e86a96d53764febcadccfb"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a2",
+        "tap": "d5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/5n2/2R5/8/K7 w - - 0 1",
+            "legalDigest": "3fa071fae85d0d8d1b3c04abfc3340ba07a3bbbb3bb413ca097a2ec72574b94a",
+            "caption": "Mimic cannot copy an enemy Knight.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "blocked": "Rc3-d5!X",
+            "marker": {
+              "type": "cross",
+              "square": "d5"
+            },
+            "stateKey": "f5557adce1e03b6f95ad35ef40fee17803a4015edcd2dd3abd6c3391089226d3",
+            "attempt": {
+              "from": "c3",
+              "aim": "d5",
+              "source": "Mimic"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/5N2/2R5/8/K7 w - - 0 1",
+            "legalDigest": "cfe1e4999c58ab8db523300585cb83585048a75f581c496b9b39fdb92066c3f0",
+            "caption": "Change the Knight to a friendly piece. The Rook can copy its move.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "play": "Rc3-d5!X",
+            "marker": {
+              "type": "tap",
+              "square": "c3"
+            },
+            "stateKey": "803c56d60ba61c62de928a70cffe327f33612645f663b678ae74445ef3a95c5d"
+          },
+          {
+            "fen": "7k/6p1/8/3R4/5N2/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c3",
+              "d5"
+            ],
+            "stateKey": "cabb3100e7eac222d5d26ba052bc5e073f9e12eceec08fe0c10565ca42d3b1c9"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "2939f128213059366ea693bc87a586fa508c261a431ec12fa31eae746ff22c2f",
+    "copyDigest": "f3f314ad961b331c0150b66c092b745f519612985dceab953b431ea8a3bbfb4c"
+  },
+  {
+    "id": "card/Vault",
+    "headline": "Your Rook, Bishop or Queen passes over one piece on its line.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "A Rook, Bishop or Queen."
+      },
+      {
+        "label": "Passes",
+        "text": "Exactly one piece, yours or an enemy piece."
+      },
+      {
+        "label": "Lands",
+        "text": "An empty square beyond, or the first enemy piece. Never a Guard or the King."
+      }
+    ],
+    "watchOut": "Hop passes over one piece, never two.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "a1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/1p6/8/1R6/K7 w - - 0 1",
+            "legalDigest": "bf75cf63e0e2fc463aefc21cf642360a8bbbda9269c6fb1271558f2319e9f38f",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "play": "Rb2-b5!V",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "dc6ea1f9d9da3283ae0975a810c7f1453a3f13cc2569c153bcf6221234b22655"
+          },
+          {
+            "fen": "7k/6p1/8/1R6/1p6/8/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "213187d6ce379d495d1522135fdbc5e9e372cd666bf16c032d981dc532e3d77c",
+            "caption": "The Rook hops over one piece.",
+            "trace": [
+              "b2",
+              "b5"
+            ],
+            "stateKey": "d61656eaf29d570f10017a7eecb890d75a63601b7877c783ec9b42d7ca807a03"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "c5",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/2P5/2p5/2R5/K7 w - - 0 1",
+            "legalDigest": "018d9b9d0350181b6742be651c0f591ca0a93f353f4f5d207cee30fc9d4b92bf",
+            "caption": "Hop cannot cross two pieces.",
+            "trace": [
+              "c2",
+              "c5"
+            ],
+            "blocked": "Rc2-c5!V",
+            "marker": {
+              "type": "cross",
+              "square": "c5"
+            },
+            "stateKey": "21354fd93126f5c5be3de9c1d4ec1ca4c02a2932eb71a044f3a16c8832ac764f",
+            "attempt": {
+              "from": "c2",
+              "aim": "c5",
+              "source": "Vault"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/8/2p5/2R5/K7 w - - 0 1",
+            "legalDigest": "25723f3a4c488281c4147bea68f7cb28d82ced69b59dbc481c864272f07f090f",
+            "caption": "Remove the second pawn. The Rook can hop over the first.",
+            "trace": [
+              "c2",
+              "c5"
+            ],
+            "play": "Rc2-c5!V",
+            "marker": {
+              "type": "tap",
+              "square": "c2"
+            },
+            "stateKey": "bf61aa64f6c49ef36372a16b9bca2bd0f33b0b2b965e0cb0cba3bd41e2216365"
+          },
+          {
+            "fen": "7k/6p1/8/2R5/8/2p5/8/K7 b - - 1 1 u1.0",
+            "legalDigest": "da0dc0381ffda68ab6b93119e44c23e6258877ba6d4218f8f84504897de0451b",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "c2",
+              "c5"
+            ],
+            "stateKey": "35e6a68c13096aefeffd77dae0b7e2b3454350ff2062f0270206b39e3cece96a"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "3991fbe93c759bf444eff710148a625f4bb25ea8f272932976364fc036102db8",
+    "copyDigest": "7c3467bdfaad489f4c976891230ee9a9f5b9b8b22df3ca96f56057bbac055782"
+  },
+  {
+    "id": "card/SkyLift",
+    "headline": "Two of your pieces trade squares, near or far.",
+    "facts": [
+      {
+        "label": "Who",
+        "text": "Two of your pieces of different types."
+      },
+      {
+        "label": "Never",
+        "text": "A pawn or the King."
+      },
+      {
+        "label": "Distance",
+        "text": "Any. Nothing captures."
+      }
+    ],
+    "watchOut": "Two pieces of the same type cannot trade squares, and a pawn cannot use Sky Lift.",
+    "demos": [
+      {
+        "kind": "signature",
+        "origin": "b1",
+        "tap": "b2",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/5N2/8/1R6/K7 w - - 0 1",
+            "legalDigest": "587b521701945fbb028020e3ceb1aa38b3d93392dd80b24aba46913ad244295a",
+            "caption": "Select the marked square.",
+            "trace": [
+              "b2",
+              "f4"
+            ],
+            "play": "!K:b2<>f4",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "440b224a191fb67d7cc7d4f821e5604136c986ae5fa3965f53a5ae99c49460ad"
+          },
+          {
+            "fen": "7k/6p1/8/8/5R2/8/1N6/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "Sky Lift swaps a friendly Rook and Knight.",
+            "trace": [
+              "b2",
+              "f4"
+            ],
+            "stateKey": "5fae490ea14ba983b60b3e228b6421cf71041c8079d0ac65111f3b444de4e943"
+          }
+        ]
+      },
+      {
+        "kind": "edge",
+        "origin": "a1",
+        "tap": "d4",
+        "frames": [
+          {
+            "fen": "7k/6p1/8/8/3R4/8/1R6/K7 w - - 0 1",
+            "legalDigest": "214453728abc0e1713f72a9f94004ed11aefdfdecf4c4ccc1a98597f1e98deef",
+            "caption": "Sky Lift cannot swap two Rooks.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "blocked": "!K:b2<>d4",
+            "marker": {
+              "type": "cross",
+              "square": "d4"
+            },
+            "stateKey": "f1bc09788fc394de3074a1a56c822fcb9fd83459a83390052cddab62e185bc99",
+            "attempt": {
+              "from": "b2",
+              "aim": "d4",
+              "source": "SkyLift",
+              "role": "swap"
+            }
+          },
+          {
+            "fen": "7k/6p1/8/8/3N4/8/1R6/K7 w - - 0 1",
+            "legalDigest": "bd7d098280060ba54fbcf0aad77ce82ebc1c010559e281886588032baf36f336",
+            "caption": "Replace one Rook with a Knight. The two pieces can swap.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "play": "!K:b2<>d4",
+            "marker": {
+              "type": "tap",
+              "square": "b2"
+            },
+            "stateKey": "1f076157d95b2e9055aff1e5a1fa2a1cbb184811a5e62a13098ee0f158a99444"
+          },
+          {
+            "fen": "7k/6p1/8/8/3R4/8/1N6/K7 b - - 1 1 u1.0",
+            "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
+            "caption": "The marked action is legal.",
+            "trace": [
+              "b2",
+              "d4"
+            ],
+            "stateKey": "f9dc3595c63cf86cce48464d54a03e241c99d36c58784e9fee0ecd3ada30bbbd"
+          }
+        ]
+      }
+    ],
+    "contractDigest": "b7c28bf27e844b273da8be45d1270f38aa971a4c19aab55ecdb031371d3d262e",
+    "copyDigest": "adbe010b20aa5f3b82265db42d3135522ccb944608cfaf92bba9085880ccb75d"
+  }
+]

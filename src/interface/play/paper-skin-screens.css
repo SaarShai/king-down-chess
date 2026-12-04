@@ -499,6 +499,13 @@
     background: none;
     box-shadow: none;
   }
+  :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-strip-card {
+    padding: 8px;
+    border: 1px solid rgb(163 125 53 / .45);
+    border-radius: var(--radius-chip);
+    background: var(--kds-bg-page2);
+    box-shadow: var(--kds-lvl1);
+  }
   :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-card::before,
   :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-card::after {
     content: none;

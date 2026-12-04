@@ -10,6 +10,7 @@ import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
 import { BOARD_Y, springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
+import { FEEL_PORT } from './feel-mix';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
@@ -33,9 +34,9 @@ export function leanSpringOf(spring: { stiffness: number; damping: number }): { 
   return { hz: w / (2 * Math.PI), zeta: Math.max(0, spring.damping) / (2 * w) };
 }
 /** The landing settle: the forward lean (rad) at strength 1, and the most strength it takes. */
-export const LANDING_SETTLE = { lean: 0.055, maxStrength: 2 } as const;
+export const LANDING_SETTLE = { lean: FEEL_PORT.landingSettle, maxStrength: 2 } as const;
 /** The skid: the default tilt against the shove (rad), its most, and how long the card holds it (the shove slide, ms). */
-export const SKID_LEAN = { amount: 0.14, max: 0.3, durationMs: 300 } as const;
+export const SKID_LEAN = { amount: FEEL_PORT.ogre.skidLean, max: 0.3, durationMs: FEEL_PORT.ogre.slideMs } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // constants: spike D / sprite bench values, scaled from its 4-unit square to TILE_SIZE

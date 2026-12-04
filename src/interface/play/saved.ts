@@ -169,7 +169,7 @@ export function keepCopy(raw: string | undefined): 'copied' | 'already' | 'full'
 export function continueLine(draft: DraftTurn, level: Level, player: Color = 0): string {
   const type = typeName[gameType(draft.game.rules)];
   const turn = draft.game.pos.turn !== player ? text.thinking : draft.length ? text.draft : text.ready;
-  return `${text[level]} ${text.computer.toLowerCase()} · ${type} · ${turn}`;
+  return `${text[level]} ${text.computer} · ${type} · ${turn}`;
 }
 
 export function gameFacts(game: Game, playedMs: number): NonNullable<Save['summary']> {

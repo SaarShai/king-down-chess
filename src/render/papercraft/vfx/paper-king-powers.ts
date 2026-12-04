@@ -10,6 +10,9 @@
 // `contactMs - 550` early), and change the slash, dust, ring and board kick per piece.
 import type { KingName, PowerName } from '../../../rules/rules';
 import type { PaperTimelineSpec } from './PaperVfx';
+import { FEEL_PORT } from '../feel-mix';
+
+const PW = FEEL_PORT.powers;
 
 /** The King designs, as the painted board names them (src/render/painted/king-effects.mjs PERIOD). */
 export type KingDesign = Lowercase<KingName>;
@@ -19,56 +22,56 @@ export type KingDesign = Lowercase<KingName>;
 /** Flame: layered flame-tongue petals, rising ember discs, a burnt-umber scorch ring, a warm board kick. */
 export const kingFlame: PaperTimelineSpec = {
   id: 'king-flame',
-  beats: { cast: 0, impact: 260 },
+  beats: { cast: 0, impact: PW.flame.impactMs },
   tracks: [
-    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -260, toMs: 20, size: [0.15, 0.85], points: 5, spin: -6, colours: { face: '#e8501c', core: '#ffd27a', deep: '#8c2a10' } },
-    { id: 'tongues', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: 380, points: 7, scale: 1.5, colours: ['#ffe2a8', '#f0803a', '#c8441a'] },
-    { id: 'petals', type: 'bits', beat: 'impact', anchor: 'target', cut: 'petal', count: 12, speed: [0.45, 0.95], upBoost: 1.6, life: [0.45, 0.8], size: [0.12, 0.2], gravity: 1.4, colours: ['#ffcf6a', '#e8501c', '#f0803a'] },
+    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -PW.flame.impactMs, toMs: 20, size: [0.15, 0.85], points: 5, spin: -6, colours: { face: '#e8501c', core: '#ffd27a', deep: '#8c2a10' } },
+    { id: 'tongues', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: PW.flame.burstMs, points: 7, scale: PW.flame.tonguesScale, colours: ['#ffe2a8', '#f0803a', '#c8441a'] },
+    { id: 'petals', type: 'bits', beat: 'impact', anchor: 'target', cut: 'petal', count: PW.flame.petals, speed: [0.45, 0.95], upBoost: 1.6, life: [0.45, 0.8], size: [0.12, 0.2], gravity: 1.4, colours: ['#ffcf6a', '#e8501c', '#f0803a'] },
     { id: 'embers', type: 'bits', beat: 'impact', anchor: 'target', fromMs: 40, cut: 'disc', count: 12, speed: [0.12, 0.3], upBoost: 2.4, life: [0.9, 1.4], size: [0.05, 0.09], gravity: -0.12, drag: 1.2, glow: 1.3, colours: ['#ffcf6a', '#ff7a2a', '#e8501c'] },
-    { id: 'scorch', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: 420, radius: [0.4, 2.1], colours: { face: '#7a4a2a' } },
-    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 150, flash: 0.95, colour: '#ffe2b8' },
-    { id: 'recoil', type: 'recoil', beat: 'impact', kick: 0.22, axis: 'y' },
+    { id: 'scorch', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: PW.flame.scorchMs, radius: [0.4, 2.1], colours: { face: '#7a4a2a' } },
+    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 150, flash: PW.flame.flash, colour: '#ffe2b8' },
+    { id: 'recoil', type: 'recoil', beat: 'impact', kick: PW.flame.kick, axis: 'y' },
   ],
 };
 
 /** Frost: a hexagonal star, crystalline ice-paper shards and flakes, a frosted ring, a cool vellum flash. */
 export const kingFrost: PaperTimelineSpec = {
   id: 'king-frost',
-  beats: { cast: 0, impact: 260 },
+  beats: { cast: 0, impact: PW.frost.impactMs },
   tracks: [
-    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -260, toMs: 30, size: [0.15, 0.8], points: 6, spin: -3, colours: { face: '#9fc7d9', core: '#f2f8fa', deep: '#4f7f98' } },
-    { id: 'crystal', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: 420, points: 6, scale: 1.4, colours: ['#eef6f8', '#9fc7d9', '#f7fbfc'] },
-    { id: 'shards', type: 'bits', beat: 'impact', anchor: 'target', cut: 'shard', count: 12, speed: [0.5, 1.0], upBoost: 1.1, life: [0.55, 0.95], size: [0.14, 0.24], gravity: 1.3, drag: 2.0, colours: ['#f2f8fa', '#bfdce8', '#8fb8cc'] },
+    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -PW.frost.impactMs, toMs: 30, size: [0.15, 0.8], points: 6, spin: -3, colours: { face: '#9fc7d9', core: '#f2f8fa', deep: '#4f7f98' } },
+    { id: 'crystal', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: PW.frost.burstMs, points: 6, scale: PW.frost.crystalScale, colours: ['#eef6f8', '#9fc7d9', '#f7fbfc'] },
+    { id: 'shards', type: 'bits', beat: 'impact', anchor: 'target', cut: 'shard', count: PW.frost.shards, speed: [0.5, 1.0], upBoost: 1.1, life: [0.55, 0.95], size: [0.14, 0.24], gravity: 1.3, drag: 2.0, colours: ['#f2f8fa', '#bfdce8', '#8fb8cc'] },
     { id: 'flakes', type: 'bits', beat: 'impact', anchor: 'target', fromMs: 60, cut: 'flake', count: 14, speed: [0.2, 0.55], upBoost: 0.9, life: [0.9, 1.4], size: [0.08, 0.14], gravity: 0.35, drag: 2.6, colours: ['#f7fbfc', '#d7e8ee', '#bfdce8'] },
     { id: 'ring', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: 460, radius: [0.4, 1.9], colours: { face: '#d7e8ee' } },
-    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 180, flash: 0.75, colour: '#eaf6fa' },
+    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 180, flash: PW.frost.flash, colour: '#eaf6fa' },
   ],
 };
 
 /** Mud: torn kraft earth wedges, stone-dust puffs, a cracked ochre double ring, a heavy vertical board slam. */
 export const kingMud: PaperTimelineSpec = {
   id: 'king-mud',
-  beats: { cast: 0, impact: 260 },
+  beats: { cast: 0, impact: PW.earth.impactMs },
   tracks: [
-    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -220, toMs: 10, size: [0.2, 0.7], points: 5, spin: 2, colours: { face: '#a8865a', core: '#e0caa0', deep: '#6e5236' } },
-    { id: 'clod', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: 320, points: 5, scale: 1.3, colours: ['#e0caa0', '#a8865a', '#c9a878'] },
-    { id: 'wedges', type: 'bits', beat: 'impact', anchor: 'victimFoot', cut: 'wedge', count: 12, speed: [0.5, 1.0], upBoost: 1.4, life: [0.5, 0.9], size: [0.14, 0.24], gravity: 2.6, drag: 1.4, colours: ['#8a6a44', '#a8865a', '#6e5236'] },
+    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -Math.min(220, PW.earth.impactMs), toMs: 10, size: [0.2, 0.7], points: 5, spin: 2, colours: { face: '#a8865a', core: '#e0caa0', deep: '#6e5236' } },
+    { id: 'clod', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: PW.earth.burstMs, points: 5, scale: PW.earth.clodScale, colours: ['#e0caa0', '#a8865a', '#c9a878'] },
+    { id: 'wedges', type: 'bits', beat: 'impact', anchor: 'victimFoot', cut: 'wedge', count: PW.earth.wedges, speed: [0.5, 1.0], upBoost: 1.4, life: [0.5, 0.9], size: [0.14, 0.24], gravity: 2.6, drag: 1.4, colours: ['#8a6a44', '#a8865a', '#6e5236'] },
     { id: 'dust', type: 'puffs', beat: 'impact', anchor: 'victimFoot', fromMs: 40, count: 12, speed: [0.35, 0.7], upBoost: 0.35, life: [0.6, 1.0], size: [0.24, 0.4], gravity: 0.5, drag: 3.0, colours: ['#d6c8aa', '#bfa98a', '#a9977a'] },
     { id: 'ring', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: 440, radius: [0.5, 2.4], colours: { face: '#c8963c' } },
-    { id: 'crack', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 90, toMs: 520, radius: [0.3, 1.4], colours: { face: '#8a6430' } },
-    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 140, flash: 0.6, colour: '#f0e0c0' },
-    { id: 'recoil', type: 'recoil', beat: 'impact', kick: 0.5, axis: 'y' },
+    { id: 'crack', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 90, toMs: PW.earth.crackMs, radius: [0.3, 1.4], colours: { face: '#8a6430' } },
+    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 140, flash: PW.earth.flash, colour: '#f0e0c0' },
+    { id: 'recoil', type: 'recoil', beat: 'impact', kick: PW.earth.kick, axis: 'y' },
   ],
 };
 
 /** Shadow: a violet-charcoal folded paper rift, dark discs that drift up, smoke curls, a sharp eclipse ring. */
 export const kingShadow: PaperTimelineSpec = {
   id: 'king-shadow',
-  beats: { cast: 0, impact: 260 },
+  beats: { cast: 0, impact: PW.shadow.impactMs },
   tracks: [
-    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -260, toMs: 20, size: [0.15, 0.8], points: 5, spin: 5, colours: { face: '#5a4a6e', core: '#b9a8cc', deep: '#2e2440' } },
-    { id: 'rift', type: 'slash', beat: 'impact', anchor: 'target', fromMs: -40, toMs: 360, radius: 1.7, sweep: 3.0, width: 0.55, lift: 0.2, colours: { face: '#5a4a6e', edge: '#2e2440', core: '#8a6aa8' } },
-    { id: 'motes', type: 'bits', beat: 'impact', anchor: 'target', cut: 'disc', count: 14, speed: [0.3, 0.7], upBoost: 0.8, life: [0.8, 1.3], size: [0.06, 0.12], gravity: -0.2, drag: 2.2, colours: ['#4a3c5e', '#6e5e84', '#2e2440'] },
+    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -PW.shadow.impactMs, toMs: 20, size: [0.15, 0.8], points: 5, spin: 5, colours: { face: '#5a4a6e', core: '#b9a8cc', deep: '#2e2440' } },
+    { id: 'rift', type: 'slash', beat: 'impact', anchor: 'target', fromMs: -40, toMs: PW.shadow.burstMs, radius: PW.shadow.riftRadius, sweep: 3.0, width: 0.55, lift: 0.2, colours: { face: '#5a4a6e', edge: '#2e2440', core: '#8a6aa8' } },
+    { id: 'motes', type: 'bits', beat: 'impact', anchor: 'target', cut: 'disc', count: PW.shadow.motes, speed: [0.3, 0.7], upBoost: 0.8, life: [0.8, 1.3], size: [0.06, 0.12], gravity: -0.2, drag: 2.2, colours: ['#4a3c5e', '#6e5e84', '#2e2440'] },
     { id: 'curls', type: 'bits', beat: 'impact', anchor: 'victimFoot', fromMs: 60, cut: 'curl', count: 6, speed: [0.15, 0.35], upBoost: 1.2, life: [0.8, 1.2], size: [0.16, 0.26], gravity: -0.15, drag: 2.4, colours: ['#3a3048', '#5a4a6e'] },
     { id: 'eclipse', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: 300, radius: [0.3, 1.7], colours: { face: '#4a3c5e' } },
     { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 140, flash: 0.7, colour: '#d6cce0' },
@@ -78,30 +81,30 @@ export const kingShadow: PaperTimelineSpec = {
 /** Spirit: sunlit ivory-gold 8-point starbursts, rising golden streaks, a warm sanctuary halo. */
 export const kingSpirit: PaperTimelineSpec = {
   id: 'king-spirit',
-  beats: { cast: 0, impact: 260 },
+  beats: { cast: 0, impact: PW.spirit.impactMs },
   tracks: [
-    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -260, toMs: 40, size: [0.15, 0.9], points: 8, spin: -2, colours: { face: '#f0cf6a', core: '#fffaf0', deep: '#b8923a' } },
-    { id: 'burst', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: 400, points: 12, scale: 1.6, colours: ['#fffaf0', '#f0cf6a', '#fff3d8'] },
-    { id: 'streaks', type: 'bits', beat: 'impact', anchor: 'victimFoot', cut: 'streak', count: 12, speed: [0.15, 0.45], upBoost: 2.2, life: [0.6, 1.0], size: [0.24, 0.38], gravity: 0.25, drag: 1.6, colours: ['#fffaf0', '#f0cf6a', '#f7e7b4'] },
+    { id: 'gather', type: 'star', beat: 'impact', anchor: 'target', fromMs: -PW.spirit.impactMs, toMs: 40, size: [0.15, 0.9], points: 8, spin: -2, colours: { face: '#f0cf6a', core: '#fffaf0', deep: '#b8923a' } },
+    { id: 'burst', type: 'stack', beat: 'impact', anchor: 'target', fromMs: 0, toMs: PW.spirit.burstMs, points: 12, scale: PW.spirit.burstScale, colours: ['#fffaf0', '#f0cf6a', '#fff3d8'] },
+    { id: 'streaks', type: 'bits', beat: 'impact', anchor: 'victimFoot', cut: 'streak', count: PW.spirit.streaks, speed: [0.15, 0.45], upBoost: 2.2, life: [0.6, 1.0], size: [0.24, 0.38], gravity: 0.25, drag: 1.6, colours: ['#fffaf0', '#f0cf6a', '#f7e7b4'] },
     { id: 'motes', type: 'bits', beat: 'impact', anchor: 'target', fromMs: 50, cut: 'disc', count: 10, speed: [0.2, 0.5], upBoost: 1.4, life: [0.8, 1.2], size: [0.05, 0.08], gravity: -0.1, drag: 1.8, glow: 1.2, colours: ['#fff3d8', '#f0cf6a'] },
     { id: 'halo', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: 520, radius: [0.6, 2.2], colours: { face: '#f5e6c2' } },
-    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 180, flash: 0.8, colour: '#fff8e6' },
+    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 180, flash: PW.spirit.flash, colour: '#fff8e6' },
   ],
 };
 
 /** Stratus: a folded wind dart swoops down from above with a ribbon trail, cream cloud puffs, a wind slash, feathers. */
 export const kingStratus: PaperTimelineSpec = {
   id: 'king-stratus',
-  beats: { cast: 0, impact: 260 },
+  beats: { cast: 0, impact: PW.sky.impactMs },
   arc: 0.35,
   tracks: [
-    { id: 'gust', type: 'bolt', beat: 'cast', anchor: 'above', to: 'impact', fromMs: 0, toMs: 260, scale: 0.9, colours: { face: '#eef2f0', deep: '#9fb3bf', core: '#fbfaf5' } },
-    { id: 'ribbon', type: 'ribbon', beat: 'cast', fromMs: 0, toMs: 260, fadeMs: 240, maxLength: 4, width: 0.4, colours: { face: '#e4ece8', edge: '#9fb3bf' } },
-    { id: 'wind', type: 'slash', beat: 'impact', anchor: 'target', fromMs: -30, toMs: 340, radius: 2.0, sweep: 3.2, width: 0.35, lift: 0.6, colours: { face: '#eef2f0', edge: '#9fb3bf', core: '#cfdde4' } },
-    { id: 'clouds', type: 'puffs', beat: 'impact', anchor: 'victimFoot', count: 14, speed: [0.3, 0.6], upBoost: 0.8, life: [0.8, 1.3], size: [0.26, 0.44], gravity: -0.1, drag: 3.2, colours: ['#f6f1e6', '#ece4d2', '#e2d8c4'] },
+    { id: 'gust', type: 'bolt', beat: 'cast', anchor: 'above', to: 'impact', fromMs: 0, toMs: PW.sky.impactMs, scale: 0.9, colours: { face: '#eef2f0', deep: '#9fb3bf', core: '#fbfaf5' } },
+    { id: 'ribbon', type: 'ribbon', beat: 'cast', fromMs: 0, toMs: PW.sky.impactMs, fadeMs: 240, maxLength: 4, width: 0.4, colours: { face: '#e4ece8', edge: '#9fb3bf' } },
+    { id: 'wind', type: 'slash', beat: 'impact', anchor: 'target', fromMs: -30, toMs: PW.sky.burstMs, radius: PW.sky.windRadius, sweep: 3.2, width: 0.35, lift: 0.6, colours: { face: '#eef2f0', edge: '#9fb3bf', core: '#cfdde4' } },
+    { id: 'clouds', type: 'puffs', beat: 'impact', anchor: 'victimFoot', count: PW.sky.clouds, speed: [0.3, 0.6], upBoost: 0.8, life: [0.8, 1.3], size: [0.26, 0.44], gravity: -0.1, drag: 3.2, colours: ['#f6f1e6', '#ece4d2', '#e2d8c4'] },
     { id: 'feathers', type: 'bits', beat: 'impact', anchor: 'target', fromMs: 40, cut: 'feather', count: 8, speed: [0.25, 0.55], upBoost: 1.0, life: [0.9, 1.4], size: [0.16, 0.26], gravity: 0.25, drag: 2.8, colours: ['#fbfaf5', '#e4ece8', '#cfdde4'] },
-    { id: 'ring', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: 460, radius: [0.5, 2.2], colours: { face: '#e4ece8' } },
-    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 140, flash: 0.5, colour: '#f4f8f6' },
+    { id: 'ring', type: 'shock', beat: 'impact', anchor: 'victimFoot', fromMs: 0, toMs: PW.sky.ringMs, radius: [0.5, 2.2], colours: { face: '#e4ece8' } },
+    { id: 'hitflash', type: 'victim', beat: 'impact', fromMs: 0, toMs: 140, flash: PW.sky.flash, colour: '#f4f8f6' },
   ],
 };
 
@@ -142,7 +145,7 @@ export const deathTouch: PaperTimelineSpec = {
     { id: 'gather', points: 4, spin: 9, colours: { face: '#8a7a9e', core: '#e8e0ee', deep: '#2e2440' } },
     { id: 'rift', colours: { face: '#8a7a9e', edge: '#2e2440', core: '#e8e0ee' } },
     { id: 'eclipse', toMs: 220, radius: [2.0, 0.4] },
-    { id: 'hitflash', flash: 1.05, colour: '#e8e0ee' },
+    { id: 'hitflash', flash: PW.shadow.flash, colour: '#e8e0ee' },
   ],
 };
 
@@ -166,8 +169,8 @@ export const holyLight: PaperTimelineSpec = {
   extends: 'king-spirit',
   arc: 0,
   tracks: [
-    { id: 'beam', type: 'bolt', beat: 'cast', anchor: 'above', to: 'impact', fromMs: 0, toMs: 260, scale: 1.1, colours: { face: '#f0cf6a', deep: '#b8923a', core: '#fffaf0' } },
-    { id: 'trail', type: 'ribbon', beat: 'cast', fromMs: 0, toMs: 260, fadeMs: 200, maxLength: 4, width: 0.5, colours: { face: '#f7e7b4', edge: '#b8923a' } },
+    { id: 'beam', type: 'bolt', beat: 'cast', anchor: 'above', to: 'impact', fromMs: 0, toMs: PW.spirit.impactMs, scale: 1.1, colours: { face: '#f0cf6a', deep: '#b8923a', core: '#fffaf0' } },
+    { id: 'trail', type: 'ribbon', beat: 'cast', fromMs: 0, toMs: PW.spirit.impactMs, fadeMs: 200, maxLength: 4, width: 0.5, colours: { face: '#f7e7b4', edge: '#b8923a' } },
   ],
 };
 
@@ -200,13 +203,15 @@ export const POWER_MOMENT_TIMELINE: Readonly<Record<string, string>> = {
 export const ogreSlam: PaperTimelineSpec = {
   id: 'ogre-slam',
   extends: 'paper-lunge',
+  beats: { contact: FEEL_PORT.ogre.contactMs, land: FEEL_PORT.ogre.landMs },
   tracks: [
-    { id: 'hop', height: 4.0 },
+    { id: 'windup', fromMs: -FEEL_PORT.ogre.windupMs },
+    { id: 'hop', toMs: FEEL_PORT.ogre.landMs, height: 4.0 },
     { id: 'slash', radius: 2.6, sweep: 2.2, width: 0.85, colours: { face: '#e0caa0', edge: '#4e3815', core: '#a8322a' } },
-    { id: 'dust', count: 20, size: [0.28, 0.48] },
+    { id: 'dust', count: FEEL_PORT.ogre.dust, size: [0.28, 0.48] },
     { id: 'shock', radius: [0.6, 3.0] },
     { id: 'chunks', type: 'bits', beat: 'land', anchor: 'victimFoot', cut: 'wedge', count: 10, speed: [0.5, 0.95], upBoost: 1.2, life: [0.5, 0.85], size: [0.14, 0.22], gravity: 2.6, drag: 1.4, colours: ['#8a6a44', '#a8865a', '#6e5236'] },
-    { id: 'recoil', kick: 0.65 },
+    { id: 'recoil', kick: FEEL_PORT.ogre.recoil },
   ],
 };
 
@@ -215,8 +220,10 @@ export const paladinLance: PaperTimelineSpec = {
   id: 'paladin-lance',
   extends: 'paper-lunge',
   tracks: [
+    { id: 'windup', fromMs: -FEEL_PORT.paladin.windupMs },
     { id: 'slash', radius: 2.8, sweep: 1.5, width: 0.4, colours: { face: '#f3deb0', edge: '#6a5420', core: '#e2ae45' } },
     { id: 'glint', type: 'star', beat: 'contact', anchor: 'impact', fromMs: 0, toMs: 260, size: [0.2, 0.9], points: 4, spin: 4, colours: { face: '#e2ae45', core: '#fff3d8', deep: '#a8741f' } },
+    { id: 'hitflash', flash: FEEL_PORT.paladin.flash },
     { id: 'recoil', kick: 0.4, axis: 'shot' },
   ],
 };

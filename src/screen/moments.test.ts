@@ -104,8 +104,8 @@ describe("today's result to share", () => {
   };
 
   it('says won, lost or drew against the bot', () => {
-    expect(shareResultText(base)).toBe('King Down daily 2026-10-08 (RNBQKBNR): won in 23 moves against the club bot. https://kingdown.dev/');
-    expect(shareResultText({ ...base, sides: ['ai', 'human'] })).toMatch(/: lost in 23 moves against the club bot\. /);
+    expect(shareResultText(base)).toBe('King Down daily 2026-10-08 (RNBQKBNR): won in 23 moves against Bot Brain (club). https://kingdown.dev/');
+    expect(shareResultText({ ...base, sides: ['ai', 'human'] })).toMatch(/: lost in 23 moves against Bot Brain \(club\)\. /);
     expect(shareResultText({ ...base, resigned: 0, status: 'playing' })).toMatch(/: lost in /);
     expect(shareResultText({ ...base, status: 'stalemate', result: 'Draw by stalemate.', moves: 1 })).toMatch(/: drew in 1 move against /);
   });

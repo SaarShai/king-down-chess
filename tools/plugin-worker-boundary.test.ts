@@ -67,7 +67,7 @@ await writeFile(process.argv[2] + '.json', JSON.stringify({ engine }));
 
     for (const [path, before, after] of [
       ['src/cursor-text.ts', ', can go here', ', may go here'],
-      ['src/read.ts', "return 'Only a king can take a guard.';", "return 'A guard can only be taken by a king.';"],
+      ['src/read.ts', "return 'Only a king can capture a guard.';", "return 'A guard can only be captured by a king.';"],
       ['src/move-text.ts', 'uses Firewall to protect all its pieces until its next turn.', 'uses Firewall to protect each of its pieces until its next turn.'],
     ] as const) {
       const file = join(copy, path), source = await readFile(file, 'utf8');

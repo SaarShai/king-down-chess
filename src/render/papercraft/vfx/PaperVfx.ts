@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { makeCard, extrudedLayerStack, paperMaterial } from '../lib/paperkit-3d.js';
 import { createLife } from '../lib/paper-life.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from '../types';
+import { FEEL_PORT, feelEase, type FeelEasingName } from '../feel-mix';
 import { CHECKMATE_DESIGNS, planCheckmateBow } from '../PaperCombat';
 import { kingFallPlan } from '../PaperDefeat';
 import paperShot from './paper-shot';
@@ -54,6 +55,7 @@ export interface PaperTrack {
   spin?: number;
   // bolt / stack
   scale?: number;
+  ease?: FeelEasingName;
   // ribbon
   fadeMs?: number;
   maxLength?: number;
@@ -172,8 +174,9 @@ export const beastMaul: PaperTimelineSpec = {
   id: 'beast-maul',
   extends: 'paper-lunge',
   tracks: [
+    { id: 'windup', fromMs: -FEEL_PORT.beast.windupMs },
     { id: 'slash', radius: 2.4, sweep: 2.2, width: 0.7, colours: CLAW_INK },
-    { id: 'claws', type: 'bits', beat: 'contact', anchor: 'impact', cut: 'claw', count: 3, speed: [0.25, 0.5], upBoost: 0.8, life: [0.45, 0.65], size: [0.3, 0.4], gravity: 1.8, drag: 2.4, colours: ['#8e1f24', '#2b2420', '#a8322a'] },
+    { id: 'claws', type: 'bits', beat: 'contact', anchor: 'impact', cut: 'claw', count: FEEL_PORT.beast.claws[0], speed: [0.25, 0.5], upBoost: 0.8, life: [0.45, 0.65], size: [0.3, 0.4], gravity: 1.8, drag: 2.4, colours: ['#8e1f24', '#2b2420', '#a8322a'] },
     { id: 'shreds', type: 'bits', beat: 'contact', fromMs: 50, anchor: 'impact', cut: 'shred', count: 14, speed: [0.55, 1.05], upBoost: 1.1, life: [0.5, 0.85], size: [0.14, 0.22], gravity: 2.2, drag: 1.6, colours: KRAFT },
     { id: 'recoil', kick: 0.5 },
   ],
@@ -185,7 +188,7 @@ export const beastMaul2: PaperTimelineSpec = {
   tracks: [
     { id: 'slash', radius: 2.6, sweep: 2.9, width: 0.8 },
     { id: 'slash2', type: 'slash', beat: 'contact', anchor: 'impact', fromMs: -30, toMs: 300, radius: 2.0, sweep: 2.4, width: 0.5, lift: 0.8, colours: { face: '#efe2c8', edge: '#8e1f24', core: '#2b2420' } },
-    { id: 'claws', count: 5 },
+    { id: 'claws', count: FEEL_PORT.beast.claws[1] },
     { id: 'shreds', count: 22, speed: [0.6, 1.2], colours: CRIMSON_KRAFT },
     { id: 'recoil', kick: 0.6 },
   ],
@@ -198,7 +201,7 @@ export const beastMaul3: PaperTimelineSpec = {
     { id: 'slash', radius: 2.9, sweep: 3.5, width: 0.95 },
     { id: 'slash2', radius: 2.3, sweep: 3.0 },
     { id: 'burst', type: 'star', beat: 'contact', anchor: 'impact', fromMs: 0, toMs: 260, points: 7, size: [0.25, 1.1], spin: -5, colours: { face: '#8e1f24', core: '#efe2c8', deep: '#2b2420' } },
-    { id: 'claws', count: 7, speed: [0.4, 0.8] },
+    { id: 'claws', count: FEEL_PORT.beast.claws[2], speed: [0.4, 0.8] },
     { id: 'shreds', count: 30, speed: [0.75, 1.45], upBoost: 1.3, life: [0.55, 0.95] },
     { id: 'ring', type: 'shock', beat: 'contact', anchor: 'victimFoot', fromMs: 0, toMs: 380, radius: [0.5, 2.6], colours: { face: '#c8b08a' } },
     { id: 'recoil', kick: 0.75 },
@@ -213,24 +216,24 @@ export const ogreShove: PaperTimelineSpec = {
   id: 'ogre-shove',
   beats: { contact: 0, slide: 120 },
   tracks: [
-    { id: 'wedge', type: 'stack', beat: 'contact', anchor: 'impact', fromMs: 0, toMs: 300, points: 5, scale: 1.3, colours: ['#c9a878', '#8a6a44', '#e0caa0'] },
+    { id: 'wedge', type: 'stack', beat: 'contact', anchor: 'impact', fromMs: 0, toMs: 300, points: 5, scale: FEEL_PORT.ogre.burst, colours: ['#c9a878', '#8a6a44', '#e0caa0'] },
     { id: 'chunks', type: 'bits', beat: 'contact', anchor: 'victimFoot', cut: 'wedge', count: 12, speed: [0.5, 1.0], upBoost: 1.2, life: [0.5, 0.85], size: [0.14, 0.24], gravity: 2.6, drag: 1.4, colours: ['#8a6a44', '#a8865a', '#6e5236'] },
-    { id: 'dust', type: 'puffs', beat: 'contact', fromMs: 30, anchor: 'victimFoot', count: 18, speed: [0.6, 1.2], upBoost: 0.25, life: [0.6, 1.0], size: [0.26, 0.44], gravity: 0.5, drag: 3.0, colours: DUST },
+    { id: 'dust', type: 'puffs', beat: 'contact', fromMs: 30, anchor: 'victimFoot', count: FEEL_PORT.ogre.dust, speed: [0.6, 1.2], upBoost: 0.25, life: [0.6, 1.0], size: [0.26, 0.44], gravity: 0.5, drag: 3.0, colours: DUST },
     { id: 'shock', type: 'shock', beat: 'contact', anchor: 'victimFoot', fromMs: 0, toMs: 460, radius: [0.6, 3.2], colours: { face: '#e6d4b0' } },
     { id: 'shock2', type: 'shock', beat: 'contact', anchor: 'victimFoot', fromMs: 80, toMs: 520, radius: [0.4, 2.0], colours: { face: '#c2b190' } },
     { id: 'skid', type: 'puffs', beat: 'slide', anchor: 'victimFoot', count: 10, speed: [0.3, 0.6], upBoost: 0.15, life: [0.5, 0.8], size: [0.2, 0.32], gravity: 0.5, drag: 3.2, colours: DUST },
     { id: 'hitflash', type: 'victim', beat: 'contact', fromMs: 0, toMs: 120, flash: 0.7, colour: '#f0e0c0' },
-    { id: 'recoil', type: 'recoil', beat: 'contact', kick: 0.7, axis: 'shot' },
+    { id: 'recoil', type: 'recoil', beat: 'contact', kick: FEEL_PORT.ogre.recoil, axis: 'shot' },
   ],
 };
 /**
- * The Paladin's sacrifice on its own square (beats flash 0, fold 260, the view's sacrifice flash and fold): a matte
+ * The Paladin's sacrifice on its own square (beats flash 0, fold sacFlashMs, the view's sacrifice flash and fold): a matte
  * parchment-gold sunburst halo, a shield ring, a soft shield flash, then ivory and gold cardstock petals that rise as
  * the card folds away. Target-side anchors only (a toSquare is enough).
  */
 export const paladinSacrifice: PaperTimelineSpec = {
   id: 'paladin-sacrifice',
-  beats: { flash: 0, fold: 260 },
+  beats: { flash: 0, fold: FEEL_PORT.paladin.sacFlashMs },
   tracks: [
     { id: 'halo', type: 'star', beat: 'flash', anchor: 'impact', fromMs: 0, toMs: 520, points: 12, size: [0.3, 1.25], spin: 0.8, colours: { face: '#d9b45a', core: '#f6ecd2', deep: '#9c7a32' } },
     { id: 'sun', type: 'stack', beat: 'flash', anchor: 'impact', fromMs: 0, toMs: 480, points: 12, scale: 1.5, colours: ['#f6ecd2', '#d9b45a', '#fbf6e8'] },
@@ -245,7 +248,7 @@ export const landingDust: PaperTimelineSpec = {
   id: 'landing-dust',
   beats: { land: 0 },
   tracks: [
-    { id: 'puffs', type: 'puffs', beat: 'land', anchor: 'victimFoot', count: 10, speed: [0.25, 0.5], upBoost: 0.12, life: [0.4, 0.7], size: [0.16, 0.26], gravity: 0.4, drag: 3.4, colours: ['#e8dcc2', '#d6c8aa', '#b89a72'] },
+    { id: 'puffs', type: 'puffs', beat: 'land', anchor: 'victimFoot', count: FEEL_PORT.landingDust, speed: [0.25, 0.5], upBoost: 0.12, life: [0.4, 0.7], size: [0.16, 0.26], gravity: 0.4, drag: 3.4, colours: ['#e8dcc2', '#d6c8aa', '#b89a72'] },
     { id: 'ring', type: 'shock', beat: 'land', anchor: 'victimFoot', fromMs: 0, toMs: 300, radius: [0.3, 1.4], colours: { face: '#e6d4b0' } },
     { id: 'grit', type: 'bits', beat: 'land', anchor: 'victimFoot', cut: 'shred', count: 6, speed: [0.3, 0.6], upBoost: 0.6, life: [0.3, 0.5], size: [0.05, 0.08], gravity: 2.4, drag: 2.0, colours: KRAFT },
   ],
@@ -488,12 +491,13 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
     m.scale.setScalar((t.scale ?? 1.5) * UNIT);
     const g = new THREE.Group(), roll = new THREE.Group(); roll.add(m); g.add(roll); roll.rotation.x = -0.75;
     const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
+    const curve = t.ease ? feelEase(t.ease) : (x: number) => x;
     return visual(env, g, ({ inst, u, done, first }) => {
       g.visible = !done; if (done) { inst.shared.boltPos = undefined; return; }
       if (first) { a.copy(anchorOf(inst, t.anchor ?? 'bow', t.id)); b.copy(anchorOf(inst, t.to ?? 'impact', t.id)); }
-      const h = inst.timeline.arc * arc;
-      p.copy(a).lerp(b, u); p.y += h * u * (1 - u);
-      const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y + h * (1 - 2 * u);
+      const h = inst.timeline.arc * arc, k = curve(u);
+      p.copy(a).lerp(b, k); p.y += h * k * (1 - k);
+      const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y + h * (1 - 2 * k);
       g.position.copy(p); g.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(dy, Math.hypot(dx, dz)), 'YZX');
       inst.shared.boltPos = p;
     });

@@ -2,6 +2,10 @@
 import { P, N, B, R, A, L, G, M, S, O, K, type KingName } from '../rules/engine';
 import type { SoundName, SoundOptions } from '../interface/play/fx';
 import { getSharedAudioContext, traceAudio, unlockSharedAudioContext } from './audio-context';
+import { FEEL_PORT } from './papercraft/feel-mix';
+import { ENDING_CUES, ENDING_DEFAULTS, ENDING_TRIM, renderWarmEnding, type EndingCue, type EndingOptions } from './sfx-endings';
+
+export { ENDING_CUES, ENDING_TRIM, type EndingCue, type EndingOptions };
 
 declare const __KINGDOWN_ARMOUR_MODULE__: string;
 let enabled = true;
@@ -186,14 +190,15 @@ export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 }
     source = c.createBufferSource(); source.buffer = buffer; source.loop = loop && !finishing;
     const exact = name === 'rookMove' || name === 'guardSelect' || name === 'guardMove' || name === 'maesterMove' || name === 'ogreMove' || name.includes('King');
     source.playbackRate.value = pitch * (exact ? 1 : 1 + (Math.random() - .5) * .06);
-    if (loop || name === 'bishopMove' || volume !== 1) {
-      gain = c.createGain(); gain.gain.value = volume; gain.connect(bus(c).master);
+    const level = volume * (name === 'knightLandA' || name === 'knightLandB' ? FEEL_PORT.knight.landVolume : 1);
+    if ((loop || name === 'bishopMove' || level !== 1) && typeof c.createGain === 'function') {
+      gain = c.createGain(); gain.gain.value = level; gain.connect(bus(c).master);
     }
     source.connect(gain ?? bus(c).master);
-    traceAudio('armour', name, samples[name], source.playbackRate.value, volume);
-    const active = source; source.onended = () => { playingSamples.delete(active); gain?.disconnect(); resolveDone(); };
+    traceAudio('armour', name, samples[name], source.playbackRate.value, level);
+    const active = source; source.onended = () => { playingSamples.delete(active); gain?.disconnect?.(); resolveDone(); };
     source.start(); playingSamples.add(source);
-  }).catch(() => { source?.disconnect(); gain?.disconnect(); source = undefined; resolveDone(); }).finally(() => clearTimeout(timer));
+  }).catch(() => { source?.disconnect?.(); gain?.disconnect?.(); source = undefined; resolveDone(); }).finally(() => clearTimeout(timer));
   return playback;
 }
 
@@ -414,8 +419,8 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
 
 const boardFoley: Record<keyof typeof SOUNDS, Foley> = {
   move: { cue: takes('move-card-a', 'move-card-b'), fallback: SOUNDS.move },
-  capture: { cue: takes('capture-heavy-a', 'capture-heavy-b'), fallback: SOUNDS.capture },
-  check: { cue: 'check-horn', fallback: SOUNDS.check, exact: true },
+  capture: { cue: takes('capture-heavy-a', 'capture-heavy-b'), fallback: SOUNDS.capture, gain: FEEL_PORT.captureVolume, pitch: FEEL_PORT.capturePitch },
+  check: { cue: 'check-horn', fallback: SOUNDS.check, exact: true, gain: FEEL_PORT.check.volume, pitch: FEEL_PORT.check.pitch },
   shove: { cue: 'shove-stone', fallback: SOUNDS.shove },
   shot: { cue: 'archer-release', fallback: SOUNDS.shot },
   chain: { cue: 'chain-slash', fallback: SOUNDS.chain },
@@ -510,7 +515,7 @@ const FALLBACK = {
   snarl: warm((c, o, t, p = 1) => { noise(c, o, t, .35, .2, 'bandpass', 300 * p, 220 * p, 3, .03); tone(c, o, t, .35, .08, 82 * p, 65 * p, 'sawtooth', .03); }, 1800),
 } satisfies Record<string, Sound>;
 
-type DaylightSource = Foley | { sample(options: SoundOptions): Sample | undefined; foley?: Foley };
+type DaylightSource = Foley | { sample(options: SoundOptions): Sample | undefined; foley?: Foley } | { ending: EndingCue };
 const ui = (cue: FoleyCue, fallback: Sound, more: Partial<Foley> = {}): Foley => ({ cue, fallback, synthGain: .5, ...more });
 
 let landB = false;
@@ -520,10 +525,10 @@ function landingSample({ piece }: SoundOptions): Sample | undefined {
   return landB ? 'knightLandA' : 'knightLandB';
 }
 
-/** Each Daylight sound: an approved armour recording or a foley file, with a warm synth until the file decodes. */
+/** Each Daylight sound: an approved armour recording, warm ending voice or foley file, with a warm synth until decoded. */
 const daylightSounds: Record<SoundName, DaylightSource> = {
   mark: { sample: ({ piece, king }) => piece === undefined ? undefined : selectionSample(piece, king) },
-  knock: { sample: landingSample, foley: { cue: 'land-thump', fallback: FALLBACK.land } },
+  knock: { sample: landingSample, foley: { cue: 'land-thump', fallback: FALLBACK.land, gain: FEEL_PORT.landThumpVolume } },
   impact: boardFoley.capture,
   check: boardFoley.check,
   tick: ui('ui-tick', FALLBACK.tick),
@@ -537,53 +542,75 @@ const daylightSounds: Record<SoundName, DaylightSource> = {
   no: ui('ui-press', FALLBACK.no, { pitch: .75 }),
   lift: ui('move-card-b', FALLBACK.lift, { pitch: 1.12, gain: .55 }),
   whoosh: { cue: 'swap-whoosh', fallback: FALLBACK.whoosh },
-  fire: { cue: 'elem-flame', fallback: FALLBACK.flame, synthGain: .5 },
-  ice: { cue: 'elem-frost', fallback: FALLBACK.frost },
-  wind: { cue: 'elem-stratus', fallback: FALLBACK.stratus },
-  mud: { cue: 'elem-mud', fallback: FALLBACK.mud },
-  spirit: { cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true },
-  shadow: { cue: 'elem-shadow', fallback: FALLBACK.shadow },
+  fire: { cue: 'elem-flame', fallback: FALLBACK.flame, synthGain: .5, gain: FEEL_PORT.powers.flame.hitVol, pitch: FEEL_PORT.powers.flame.pitch },
+  ice: { cue: 'elem-frost', fallback: FALLBACK.frost, gain: FEEL_PORT.powers.frost.hitVol, pitch: FEEL_PORT.powers.frost.pitch },
+  wind: { cue: 'elem-stratus', fallback: FALLBACK.stratus, gain: FEEL_PORT.powers.sky.hitVol, pitch: FEEL_PORT.powers.sky.pitch },
+  mud: { cue: 'elem-mud', fallback: FALLBACK.mud, gain: FEEL_PORT.powers.earth.hitVol, pitch: FEEL_PORT.powers.earth.pitch },
+  spirit: { cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true, gain: FEEL_PORT.powers.spirit.hitVol, pitch: FEEL_PORT.powers.spirit.pitch },
+  shadow: { cue: 'elem-shadow', fallback: FALLBACK.shadow, gain: FEEL_PORT.powers.shadow.hitVol, pitch: FEEL_PORT.powers.shadow.pitch },
   swordDraw: { cue: 'sword-draw', fallback: FALLBACK.swordDraw },
   swordWhoosh: { cue: 'sword-whoosh', fallback: FALLBACK.swordWhoosh },
   swordCleave: { cue: 'sword-cleave', fallback: FALLBACK.swordCleave },
-  kingTopple: { cue: 'king-topple', fallback: FALLBACK.kingTopple },
-  victory: { cue: 'victory-fanfare', fallback: FALLBACK.victory, exact: true },
+  kingTopple: { cue: 'king-topple', fallback: FALLBACK.kingTopple, gain: FEEL_PORT.endings.toppleVolume },
+  victory: { ending: 'kingDown' },
   defeat: { cue: 'defeat-toll', fallback: FALLBACK.defeat, exact: true },
-  sacrifice: { cue: 'paladin-sacrifice', fallback: FALLBACK.sacrifice, exact: true },
+  sacrifice: { cue: 'paladin-sacrifice', fallback: FALLBACK.sacrifice, exact: true, gain: FEEL_PORT.paladin.sacrificeVolume },
   shove: boardFoley.shove,
-  shotDraw: { cue: 'archer-draw', fallback: FALLBACK.shotDraw },
-  shotHit: { cue: 'archer-hit', fallback: FALLBACK.shotHit },
+  shotDraw: { cue: 'archer-draw', fallback: FALLBACK.shotDraw, gain: FEEL_PORT.archer.bowVolume },
+  shotHit: { cue: 'archer-hit', fallback: FALLBACK.shotHit, gain: FEEL_PORT.archer.hitVolume },
   chain: boardFoley.chain,
   swap: boardFoley.swap,
+  mateImpact: { ending: 'mateImpact' },
+  kingDown: { ending: 'kingDown' },
+  streakClear: { ending: 'streakClear' },
+  bossIntro: { ending: 'bossIntro' },
+  bossDefeat: { ending: 'bossDefeat' },
 };
+
+/** Play one of the warm non-MIDI ending cues (moments 10 to 13) through the shared sound bus. */
+export function playEndingCue(cue: EndingCue, options: EndingOptions & { volume?: number } = {}): void {
+  const def = ENDING_DEFAULTS[cue];
+  const volume = (options.volume ?? 1) * def.volume;
+  const pitch = options.pitch ?? def.pitch;
+  if (!enabled || volume <= 0 || hidden()) return;
+  play((c, out, t, p) => renderWarmEnding(c, out, t, cue, { ...options, pitch: p }), pitch, volume);
+  traceAudio('ending', cue, undefined, pitch, volume);
+}
 
 /** Signature cues for the board (sounds.ts) and for Wave 2A. Each plays its file, or its synth while it loads. */
 export const signature = {
   archerDraw: () => playFoley(daylightSounds.shotDraw as Foley),
-  archerRelease: () => playFoley(boardFoley.shot),
+  archerRelease: () => playFoley(boardFoley.shot, { volume: FEEL_PORT.archer.bowVolume }),
   archerHit: () => playFoley(daylightSounds.shotHit as Foley),
-  ogreShove: () => playFoley({ cue: 'ogre-slam', fallback: FALLBACK.ogre }),
-  beastSnarl: () => playFoley({ cue: 'beast-snarl', fallback: FALLBACK.snarl }, { volume: .8 }),
+  ogreShove: () => playFoley({ cue: 'ogre-slam', fallback: FALLBACK.ogre, gain: FEEL_PORT.ogre.crunchVolume }),
+  beastSnarl: () => playFoley({ cue: 'beast-snarl', fallback: FALLBACK.snarl }, { volume: FEEL_PORT.beast.snarlVolume }),
   paladinSacrifice: () => playFoley(daylightSounds.sacrifice as Foley),
-  landThump: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }),
+  landThump: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }, { volume: FEEL_PORT.landThumpVolume }),
   swapWhoosh: () => playFoley(boardFoley.swap),
   kingTopple: () => playFoley(daylightSounds.kingTopple as Foley),
 };
 
-/** One hit of a Beast chain: the slash rises +0 / +2 / +4 semitones and 1.0 / 1.12 / 1.24 in gain. */
+/** One hit of a Beast chain: the slash rises by bitePitchStep semitones and biteGainStep in gain per combo step. */
 export function playChainHit(comboIndex: number): void {
   const step = Math.min(2, Math.max(0, Math.floor(Number.isFinite(comboIndex) ? comboIndex : 0)));
-  playFoley({ ...boardFoley.chain, exact: true }, { pitch: 2 ** (step * 2 / 12) * cents(20), volume: 1 + step * .12 });
+  playFoley(
+    { ...boardFoley.chain, exact: true },
+    { pitch: 2 ** (step * FEEL_PORT.beast.bitePitchStep / 12) * cents(20), volume: FEEL_PORT.beast.biteVolume + step * FEEL_PORT.beast.biteGainStep },
+  );
 }
 
 export function playDaylightSound(name: SoundName, options: SoundOptions = {}): void {
   const source = daylightSounds[name];
-  const { volume = 1, pitch = 1 } = options;
+  const { volume = 1, pitch } = options;
   if (!enabled || !source || volume <= 0 || hidden()) return;
+  if ('ending' in source) {
+    playEndingCue(source.ending, { volume, ...(pitch !== undefined && { pitch }) });
+    return;
+  }
   if ('sample' in source) {
     const sample = source.sample(options);
     if (sample && name === 'mark') playSelection(sample, options);
     else if (sample) playArmour(sample, false, options);
-    else if (source.foley) playFoley(source.foley, { pitch, volume });
-  } else playFoley(source, { pitch, volume });
+    else if (source.foley) playFoley(source.foley, { pitch: pitch ?? 1, volume });
+  } else playFoley(source, { pitch: pitch ?? 1, volume });
 }

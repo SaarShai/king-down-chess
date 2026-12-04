@@ -7,6 +7,7 @@
 //   and drops the turn and state flutters.
 import { PaperSound } from './lib/paper-sound.js';
 import { traceAudio, unlockSharedAudioContext } from '../audio-context';
+import { FEEL_PORT } from './feel-mix';
 
 export interface PaperFoleyOptions {
   /** Sound on (default true). The host passes false for Sound off or a quiet board. */
@@ -45,7 +46,7 @@ export interface PaperFoley {
   dispose(): void;
 }
 
-export const PAPER_FOLEY_GAIN = 0.85;
+export const PAPER_FOLEY_GAIN = FEEL_PORT.paperFoleyGain;
 const GESTURES = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
 
 type AudioCtor = new (o?: AudioContextOptions) => AudioContext;
@@ -89,9 +90,13 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   startListening();
 
   const live = () => !disposed && enabled && !!sfx?.ctx;
-  const flap = (size: number, up: boolean, pan = 0) => {
+  const flap = (size: number, up: boolean, pan = 0, scale = 1) => {
     if (!live()) return false;
-    try { const played = sfx!.flap({ size, up, ...(pan && { pan }) }); if (played) traceAudio('paper', up ? 'flap-up' : 'flap-down', undefined, size, gain); return played; } catch { return false; }
+    try {
+      const played = sfx!.flap({ size, up, ...(pan && { pan }), ...(scale !== 1 && { gain: scale }) });
+      if (played) traceAudio('paper', up ? 'flap-up' : 'flap-down', undefined, size, gain * scale);
+      return played;
+    } catch { return false; }
   };
 
   const foley: PaperFoley = {
@@ -99,7 +104,7 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
     place: () => flap(0.45, false),
     flip: () => (reduced ? false : flap(0.85, true)),
     rise: (size = 0.25, pan = 0) => (reduced ? false : flap(Math.min(1, Math.max(0, size)), true, Math.min(1, Math.max(-1, pan)))),
-    capture: () => flap(0.65, false),
+    capture: () => flap(0.65, false, 0, FEEL_PORT.captureFlapScale),
     state: (kind = 'freeze') => (reduced ? false : flap(0.2, kind !== 'clear')),
     unlock() {
       if (disposed || !enabled || !sfx) return false;

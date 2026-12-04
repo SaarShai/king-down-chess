@@ -12,7 +12,7 @@ vi.mock('./lib/paperkit-3d.js', () => ({
 
 const { actionVfxList, actionVfxOf, actorOf, armyOf, attackBankOf, captureContact, characterOf, contactLeadMs, landingOf, nextBeastChain, PROMOTE_STAR, facingFor, mergeMarks, mountPapercraftBoard, playsElementCue, sceneHitSound, sceneOwnsLaunch, SELECTION_PRELOAD_CAP, selectionBanks, stillBankOf, travelBankOf, webgl2Available } = await import('./PapercraftView');
 const { DEFAULT_PAPER_TIMELINES, resolvePaperTimeline } = await import('./vfx/PaperVfx');
-const { PIECE_CHOREOGRAPHY, beastComboChoreography } = await import('./PaperCombat');
+const { beastComboChoreography } = await import('./PaperCombat');
 const { fixtures } = await import('../../../docs/specs/effects-animation/preview/signals/fixtures');
 const { FACINGS, restBankOf, reverseRoute, thinTurn, turnRoute } = await import('../painted/character-runtime.mjs');
 const { A, B, K, N, P, colorOf } = await import('../../rules/engine');
@@ -114,15 +114,17 @@ describe('papercraft juice helpers', () => {
   const registry = new Map(DEFAULT_PAPER_TIMELINES.map(spec => [spec.id, spec]));
   const lead = (id: string) => contactLeadMs(id, resolvePaperTimeline(id, registry));
 
-  it('takes the contact lead from the timeline clock: every Beast tier gets the full 550 ms lunge lead', () => {
-    expect([0, 1, 2, 5].map(i => lead(beastComboChoreography(i).vfx))).toEqual([550, 550, 550, 550]);
-    expect(lead('paper-lunge')).toBe(550);
-    // every piece strike keeps the lead of the old table (the shot 650, a skin 550)
-    for (const c of Object.values(PIECE_CHOREOGRAPHY)) expect([c.strikeVfx, lead(c.strikeVfx)]).toEqual([c.strikeVfx, contactLeadMs(c.strikeVfx)]);
-    // a burst has an impact beat, not a contact: 260
+  it('takes the contact lead from the timeline clock for each strike, Beast tier and burst', () => {
+    expect([0, 1, 2, 5].map(i => lead(beastComboChoreography(i).vfx))).toEqual([320, 320, 320, 320]);
+    expect(lead('paper-lunge')).toBe(340);
+    expect(lead('paper-shot')).toBe(460);
+    expect(lead('ogre-slam')).toBe(150);
+    expect(lead('paladin-lance')).toBe(360);
+    // a burst has an impact beat, not a contact: 260 (King powers: 320)
     expect(lead('paper-burst')).toBe(260);
-    // no timeline: the old table
-    expect([contactLeadMs('paper-shot'), contactLeadMs('beast-maul-2'), contactLeadMs('rook-ram')]).toEqual([650, 260, 550]);
+    expect(lead('king-spirit')).toBe(320);
+    // no timeline: the fallback table
+    expect([contactLeadMs('paper-shot'), contactLeadMs('beast-maul-2'), contactLeadMs('rook-ram')]).toEqual([460, 320, 340]);
   });
 
   it('climbs the Beast tiers over a bot chain (one move) and over a human chain (one move for each bite)', () => {

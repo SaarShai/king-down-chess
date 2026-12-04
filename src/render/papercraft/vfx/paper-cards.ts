@@ -8,6 +8,7 @@ import { RELEASED_CARDS, type ReleasedCardId } from '../../../content/cards';
 import { TAG_POWER } from '../../../rules/engine';
 import type { PaperTimelineSpec, PaperTrack } from './PaperVfx';
 import { KING_DESIGN_TIMELINE, KING_POWER_TIMELINE, PIECE_CAPTURE_TIMELINE, POWER_MOMENT_TIMELINE } from './paper-king-powers';
+import { FEEL_PORT } from '../feel-mix';
 
 /** The dealt card tears into a few cardstock bits in the card's accent ink. */
 const deal = (accent: string): PaperTrack => ({
@@ -26,7 +27,16 @@ export const CARD_PAPER_TIMELINE = {
 
 const SPECS: Record<ReleasedCardId, PaperTimelineSpec> = {
   // ---- Frost
-  Freeze: { id: CARD_PAPER_TIMELINE.Freeze, extends: 'king-frost', tracks: [deal('#9fc7d9'), { id: 'shards', count: 14 }] },
+  Freeze: {
+    id: CARD_PAPER_TIMELINE.Freeze, extends: 'king-frost',
+    beats: { impact: FEEL_PORT.cardPlay.sealToHitMs },
+    tracks: [
+      deal('#9fc7d9'),
+      { id: 'gather', fromMs: -FEEL_PORT.cardPlay.sealToHitMs },
+      { id: 'shards', count: FEEL_PORT.cardPlay.shards },
+      { id: 'hitflash', flash: FEEL_PORT.cardPlay.flash },
+    ],
+  },
   IceWall: {
     id: CARD_PAPER_TIMELINE.IceWall, extends: 'king-frost',
     tracks: [
@@ -94,7 +104,7 @@ const SPECS: Record<ReleasedCardId, PaperTimelineSpec> = {
   March: { id: CARD_PAPER_TIMELINE.March, extends: 'king-mud', tracks: [deal('#a8865a'), { id: 'recoil', kick: 0.3 }] },
   Leap: {
     id: CARD_PAPER_TIMELINE.Leap, extends: 'king-mud',
-    tracks: [deal('#a8865a'), { id: 'dust', count: 16, upBoost: 0.6 }, { id: 'crack', radius: [0.3, 1.0] }, { id: 'recoil', kick: 0.38 }],
+    tracks: [deal('#a8865a'), { id: 'dust', count: 16, upBoost: 0.6 }, { id: 'crack', radius: [0.3, 1.0] }, { id: 'recoil', kick: FEEL_PORT.powers.earth.kick }],
   },
   EarthQuake: {
     id: CARD_PAPER_TIMELINE.EarthQuake, extends: 'king-mud',

@@ -134,7 +134,7 @@ describe('the run on the game page', () => {
       expect(board.history.length).toBeGreaterThan(played);
       expect(board.pos.turn).toBe(board.history[0].pos.turn);
       expect(h.play.mock.calls[i + 1][0]).toMatchObject({ game: board, prompt: line });
-      expect(h.calls.announce.at(-1)).toBe('The Bot replies. Your turn.');
+      expect(h.calls.announce.at(-1)).toBe('Bot Brain replies. Your turn.');
     }
     treeTurn(board, puzzle);
     expect(run.turnDone(board)).toBe(true);
