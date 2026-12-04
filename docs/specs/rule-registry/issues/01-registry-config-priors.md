@@ -50,7 +50,7 @@ Review: one independent review with five lenses (registry, rule context, evaluat
 
 Found by the lead in review: the first wiring compared the rule keys at each search node, which made one evaluation of an Ogre board about three times slower. The compare now runs once at each search entry (`syncAutoTables`). With zero tables installed, a depth-6 search gives the node counts of the base commit (24,414, 59,525 and 65,337 on three back ranks) at the same speed.
 
-One existing test changed: `src/ai/search-quickwins.test.ts`, the table carry-over test. Its seed search was 40 ms long, and its margin on the base commit was 11 nodes in 2,576, so any change of the evaluation turned it over. The seed search now stops at depth 4, and the test asks for less than half the nodes of a cold search.
+One existing test changed: `src/ai/search-quickwins.test.ts`, the table carry-over test. Its seed search was 40 ms long, and its margin on the base commit was 11 nodes in 2,576, so any change of the evaluation turned it over. The seed search now stops at depth 4, and the test asks for less than half the nodes of a cold search. The new seed search ends complete. Thus the test no longer covers one case: the entries of a timed search that ended incomplete survive for the next move. That test belongs to the search work; its owner decides whether to add a stable test for that case.
 
 Day-0 values under the default rules (`node_modules/.bin/tsx tools/auto-priors.ts`), in centipawns:
 
@@ -79,3 +79,4 @@ Checks on 2026-12-04, on the final tree:
 - `npm run test:docs`: exit 0.
 - `npm test` (full): exit 0. 516 test files pass and 24 are skipped; 11,386 tests pass and 483 are skipped; the 121 node tests pass. The base commit had 511 files and 11,309 tests.
 - The first full run failed 5 build tests, all with one cause: the new engine had no archive pair. `npm run plugin:archive:runtime` wrote the pair, and the second full run passed.
+- After the commit, on a quiet machine: under the residual evaluator the wide Beast board gives the node counts and scores of the base commit (64,854 nodes and score 9 at depth 1; 155,719 and 101 at depth 2). With zero tables installed, the depth-6 search runs at 798, 638 and 662 thousand nodes a second against 817, 648 and 665 on the base commit.
