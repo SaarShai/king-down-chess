@@ -1,0 +1,19 @@
+{
+  "format": "kdn2/1",
+  "fixture": "tools/nnue-v2-export.ts fixture --count 10000 --seed 20261204",
+  "seed": 20261204,
+  "count": 10000,
+  "mismatches": 0,
+  "outputsSha256": "b3404be08172c1cfb2d8f80a45935d8adf959b222555837832ba5fa43afea0b8",
+  "fixtureSha256": "f6bd1f2b0f6f3fa30b1d0d066a61b8227173b44a14bf5733a1136d1bd5e9b46f",
+  "blobTextSha256": "b17c17a9aaae0a4f07678ee710249071b2b9e81e7dcad71eb4eb28d529e370db",
+  "backend": "torch",
+  "devices": ["cpu", "cuda"],
+  "torch": "2.14.1+cu130",
+  "gpu": "Tesla T4",
+  "numpy": "2.4.6",
+  "python": "3.13.16",
+  "date": "2026-12-04",
+  "trainerSha256": "9f347864329e65400ab2dcecdac994ead4bc088eaef2dec6317b0cbb0a6bfb21",
+  "note": "The PyTorch integer forward of the trainer (runs/tools/nnue-v2/train_nnue_v2.py, outside this repository) gave the stored TypeScript output on each of the 10,000 records, on the CPU and on the GPU. blobTextSha256 is the digest of the base64 text of the blob, as in the trainer's receipt. The format is docs/specs/nnue-v2/format.md. When the test that reads this file fails on a digest, the net code or the fixture changed: build the fixture again, run the parity check, and copy the digests and the backend of its receipt here."
+}
