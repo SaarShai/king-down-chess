@@ -657,7 +657,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   // ----- input ---------------------------------------------------------------------------------------------------
-  const pickContext = () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, pins: marks.pins });
+  const pickContext = () => ({ selected: selection[0], marked: marks.markedSquares, anchors: marks.anchors, dotRadius: marks.dotRadius, pins: marks.pins });
   const cellCenterSquare = (up?: PointerEvent, down?: PointerEvent): number | null => {
     const gridEl = element.parentElement?.querySelector('.play-grid');
     const upTarget = up?.target as { closest?: (s: string) => Element | null } | null;
@@ -1320,7 +1320,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   };
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {
-    engine: 'papercraft', moments, stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board, cache, picker,
+    engine: 'papercraft', moments, stats: scene.stats, pieces: () => cards.size, profile: scene.profile, busy: () => busy, scene, states, vfx, board, cache, picker, marks,
     /** The start-of-game pop-up: its option, whether it runs, and a restart from flat (the capture tools). */
     intro: {
       get option() { return introOption; },
