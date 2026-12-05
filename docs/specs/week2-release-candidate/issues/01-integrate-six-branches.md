@@ -77,6 +77,12 @@ Interface (owner polish against bot feel):
   the change.
 - Two tests in `src/ai/apply-parity.test.ts` for net v2 with the rule registry, on boards where
   the Ogre terms do not cancel.
+- The net switch of the browser: `src/ai/browser-net.ts` and `src/ai/nnue/weights-v2.ts` (see
+  "Net v2 in the browser").
+- The What If line of the result card: `src/interface/play/what-if.ts`, the calls in
+  `src/interface/play/main.ts`, two options of `Engine` in `src/game.ts` (`inline: false` and
+  `dispose()`), three repairs in `src/ai/what-if-coach.ts`, and the browser check `what-if` (see
+  "The What If coach in the live game").
 
 ## The engine archive pair `engines/2ced0777…`
 
@@ -110,6 +116,151 @@ A corrected run decides the default. This rule is written before the run starts.
   stronger unless an interval lies wholly above 50%.
 - The run exceeds the limit of 20 games for this computer. The reason: the default net of the
   browser depends on it, the recorded run of the same size ran here, and it takes about 20 minutes.
+
+## Result of the run
+
+The run played at `c104d953e`: 600 games, 100 ms for each move, 4 lanes, 1,172 s. Each arm reported
+its net before each of the 600 games (net 2 for the v2 arm, net 1 for the v1 arm), and no report
+was wrong.
+
+| Mode | Games | Score of net v2 | 95% interval | Average depth, v2 / v1 |
+|---|---|---|---|---|
+| All | 600 | 53.00% | 49.64% to 56.36% | |
+| Cards | 150 | 54.33% | 46.81% to 61.85% | 4.95 / 4.95 |
+| Combined | 150 | 52.00% | 45.99% to 58.01% | 4.23 / 4.22 |
+| Powers | 150 | 52.33% | 45.68% to 58.98% | 5.38 / 5.37 |
+| Pieces | 150 | 53.33% | 46.60% to 60.06% | 5.59 / 5.60 |
+
+- Decision by the rule: no interval lies wholly below 50%, so net v2 is the browser default.
+- Wording: net v2 is not shown weaker. Each interval holds 50%, so the run does not show that
+  net v2 is stronger. The score of all games is +20.9 Elo with an interval of about -2.5 to +44.
+- The depths are equal, so net v2 costs no depth at 100 ms for each move.
+- The control before the run, at depth 4 from the start position: with four cards in hand, net v1
+  plays `g2-g3` (452,320 nodes) and net v2 plays `b2-b3` (393,244 nodes). Without cards, net v1
+  plays `Ng1-f3` and net v2 plays `Nb1-c3`. The two arms are different evaluators.
+- The blob that played is the blob that ships: the sha256 of its base64 text is
+  `4f6e85ff5cc4e688087fb4b2d358d1f3734cc9edbf4d86c858533e23e95db5b6`, and
+  `src/ai/browser-net.test.ts` holds that value.
+- Raw results: `../evidence/net-v2-gate-600g.json` and `../evidence/net-v2-control.json`.
+- The corrected script is not in this repository. The lane of net v2 must put the one-line
+  correction into `runs/tools/nnue-v2/gate_v2_vs_v1.ts`, or the next run there plays net v1 again.
+
+## Net v2 in the browser
+
+- `src/ai/nnue/weights-v2.ts` is a byte copy of `v2-noaux-newonly.weights.ts`: 141,472 bytes (the
+  limit `NET2_SOURCE_MAX` is 142,000), file sha256 `7805836c…88a8`.
+- `src/ai/browser-net.ts` holds one switch, `BROWSER_NET = 2`. The value 1 returns the browser to
+  net v1. Only this module imports the v2 weights.
+- `useBrowserNet()` selects net v2 with `setEvalParams`. A blob that is not a v2 blob, or a throw
+  while it loads, gives net v1 and one console warning. It does not throw to the page.
+- Three callers: the Bot worker (`src/ai/worker.ts`), the page-thread fallback of `Engine`
+  (`src/game.ts`) and the page-thread search of the coach (`src/ai/what-if-coach.ts`).
+- Not changed: the match server, the plugin runtime and the Node tools play net v1. `SHIPPED`,
+  `shippedEvalParams()` and a bare `setEvalParams()` give net v1.
+- `tools/nnue-v2-export.test.ts`, `src/ai/nnue/net-v2.test.ts` and `src/ai/browser-net.test.ts`
+  pass. The last one checks the v1 fallback from the shipped state and from an active net v2.
+- The build holds the v2 blob two times: in the worker chunk and in the `browser-net` chunk. The
+  service worker puts the two chunks in its cache list. No chunk of the page entry or of the home
+  preload holds a net or the search.
+
+## The What If coach in the live game
+
+Where it runs: a solo game against Bot Brain on the new page (`next.html`) of the website. It does
+not run online, in the Gauntlet, in a Daily Puzzle, in Learn, in a try scene, for a finished game
+after a reload, in the iOS app or in the plugin.
+
+How it runs (`src/interface/play/what-if.ts`, called from `src/interface/play/main.ts`):
+
+- The coach module loads with a dynamic import after the board can draw. It has its own `Engine`
+  and worker, with `inline: false`: a coach search never runs on the page thread in the background.
+- The coach is held while Bot Brain thinks. Each place that cancels Bot Brain releases or stops it.
+- Each committed turn of the player goes to the coach. A tap or a staged step makes it yield.
+- The result card asks for the report one time, when it is first drawn. The reveal may grade for
+  60 ms (`maxRevealMs`) on the page thread. The line stays the same when the card is drawn again.
+- The line is `p.play-result-whatif`, after the cause. `fitResult` drops it first when the card is
+  short, so the card without the line is the card of the owner polish.
+
+The lines:
+
+| Verdict | Line |
+|---|---|
+| The move allowed a forced checkmate (proven) | "What if? Round N: (the step). Bot Brain then had a forced checkmate. Better: (step)." |
+| The player missed a forced checkmate (proven) | "What if? Round N: you had a forced checkmate. Better: (step)." |
+| The move gave a stalemate in a winning game | "What if? Round N: (the step). That gave a stalemate in a winning game. Better: (step)." |
+| One turning point, lost game | "What if? Round N turned the game: (the step). Better: (step)." ("probably turned" when not confirmed) |
+| A stretch of rounds, lost game | "What if? Rounds N to M slowly turned the game." ("probably turned" when not confirmed) |
+| No turning point, all turns graded | "What if? No single move turned the game." |
+
+- The steps use `sentence()` and the round numbers of the turns log. The line has no percentage,
+  no move code and the name "Bot Brain".
+- A won or drawn game shows no turning point and no stretch.
+- When part of the turns is not graded, only a proven checkmate line or the stalemate line shows.
+- "Better: …" is left out when the two steps together pass 84 characters.
+
+Repairs in `src/ai/what-if-coach.ts`, each with a test that failed first:
+
+- `Engine.cancel()` did not settle a pending think, so the lock of the coach stayed. The seam now
+  has `hold(on)`, which is idempotent.
+- A confirm search that ran out of time changed a turning point to a clean verdict. It now keeps
+  the first grade, and a turn is not queued for a confirm a second time.
+- `Engine.dispose()` removes the three page listeners of a coach `Engine` when its game ends.
+
+Measured by the browser check `what-if` (real clock, `9be5a494c`):
+
+| Case | Reveal, full speed | Reveal, a quarter of the speed | Turns graded |
+|---|---|---|---|
+| Allowed checkmate, 1440x900 | 0.3 ms | 1.0 ms | 1 of 1 |
+| Clean win, 1440x900 | 0.4 ms | | 1 of 1 |
+| Resign at once on a game of 22 turns (worst case) | 55.6 ms | 64.2 ms | 9 and 14 of 22 |
+
+- The line comes in the same frame as the card. The page has at most two workers, and no worker
+  error occurred.
+- Load at the start of a game, from long tasks of the page in the first 3 s (median of 3 runs):
+  the longest task is 72 ms with the coach and 71 ms without it at full speed, and 233 ms against
+  204 ms at a quarter of the speed. One run without the coach also gave 233 ms, so the difference
+  is inside the spread.
+- Size: the new chunk `what-if-coach` is 17,359 bytes and loads only by dynamic import. The main
+  chunk of the new page grows by 2,854 bytes and its style sheet by 275 bytes.
+
+READY FOR OWNER REVIEW, with one open decision. On a phone (390x844) the result card has no free
+height, so `fitResult` drops the line in each case: phones do not show it. The screenshots are in
+`dist-review/what-if/` (not in git). To show the line on phones, the card must leave out another
+part there (the three numbers or the players line). The owner decides.
+
+## Browser checks
+
+- `what-if` (new, local only) and `layout-result` pass at `9be5a494c`.
+- `next-save` and `next-menus` fail on this branch. Runs on copies of main `ed8276347`, of the
+  owner polish tip `b52453fa3` and of this branch `49caf93a5` show where each failure starts. No
+  case passes at the polish tip and fails here, so the merges and the coach add no failure.
+
+| Cases | First commit that fails | Cause |
+|---|---|---|
+| `next-save`; `next-menus`: `panel`, the seven `panel_*` races, `first_tab`, `guide`, `guide_reload` | owner polish `b52453fa3` | The checks wait for `.home-summary`, `.home-guide-btn` and `.guide-page`. The owner polish removed them (new home, new Field Guide) and did not change the checks. |
+| `next-menus`: `you` | main (`54ff36db6`) | Sound is on by default now; the check expects that one click turns it on. |
+| `next-menus`: `result_reload` | main | The check counts a silent audio unlock on load as a sound moment. |
+| `next-menus`: `join_loading` | main | The check does not allow the new guest status read (`/api/status?guest=1`). |
+| `next-menus`: `home_art`, `friend_side`, `seat_tint`, `home_piece_close` | main | They wait for controls of the New Game panel that main moved. Not proved line by line. |
+| `next-menus`: `rematch_art` | main, not stable | It passed 17 of 17 sizes in one run on main and failed 15 of 17 in the next. Cause not found. |
+
+`tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
+driver uses it, so a release from this branch needs these checks repaired first.
+
+## Open points
+
+- Phones do not show the What If line (owner decision, above).
+- The stale browser checks of main and of the owner polish (above). They are not repaired here.
+- The search of this branch against the search of main has no strength run. The week 2 search, the
+  bot feel branch (no depth limit for Fierce) and the Day-0 Ogre table change Bot play. No rule
+  default changes.
+- The `browser` surface of `src/sim/study-decision.ts` plays net v1, and the browser plays net v2.
+- `setEvalParams` leaves the Day-0 override replaced when `setEvaluator` throws (rule registry
+  branch; not changed).
+- `tools/plugin-lobby.test.ts` fails when a `dist/` folder is in the worktree. Run `npm test`
+  before `npm run build`, or remove `dist/` first.
+- `tools/plugin-join-review.test.ts` timed out one time in a run of 32 files and passed alone.
+- One run of the fingerprint script printed `7f53013d…` before commit `89be322a5`. Each later run
+  printed `2ced0777…`. The cause is not known.
 
 ## Checks
 
