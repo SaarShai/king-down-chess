@@ -246,10 +246,68 @@ part there (the three numbers or the players line). The owner decides.
 `tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
 driver uses it, so a release from this branch needs these checks repaired first.
 
+## Browser checks repair (`fix/rc-stale-browser-checks`)
+
+Branch `fix/rc-stale-browser-checks`, made from this branch at `fe14bdb64`. It is local and not
+pushed. It changes check code only: `tools/verify-next-menus.mjs`, `tools/lib/release-browser.mjs`,
+`tools/release-browser.test.ts` and two labels of `tools/verify-release-site.mjs`. No file under
+`src/` changes. Each removed assertion has a `Removed-check:` line in the commit message.
+
+Runs of the repaired checks:
+
+- `next-save`: passes (10.8 s).
+- `next-menus`, all cases at the 17 sizes: 736 s of the 900 s limit. 353 case runs pass, 119 skip
+  by design and 4 fail. Two of the four were `rematch_art`, repaired after that run. The other two
+  are product states (below).
+- `rematch_art` after its repair: 34 of 34 runs pass (the 17 sizes, two times).
+- `release-site` with the repaired driver: passes in Chromium and WebKit.
+- `release-history`: each driver step passes in both engines. The WebKit run fails "no page
+  errors" with 14 errors of the form `Fetch API cannot load …/audio/foley/*.mp3 due to access
+  control checks`. The foley fetches are in flight when the page leaves. This is one run. It is
+  not repaired, and the first commit that fails is not proved.
+
+`rematch_art` was a check fault with two causes. The product is correct.
+
+- The launch service worker answers the king stills, and a route of the test browser does not see
+  a request that a service worker answers. So the case saw no request in some runs. The case
+  blocks the service worker now.
+- A rematch keeps both kings and changes sides (`main.ts`), so it needs the other still of each
+  king. When the random Bot king is the player's king (1 run in 6), the first game has both
+  stills. The case now gives the Bot a king that is not the player's king.
+
+Two case runs still fail. Each shows a product state, so the assertion stays.
+
+| Case run | Kind | What the run shows |
+|---|---|---|
+| `home_wide` at 1920x1080, "saved, signed in: the actions stay below the kings" | Product fault | Signed in, with a saved game and four invites, the action card starts at 204 px. The kings line is at 367 px, and Home does not split, so the card covers the Shadow King from the chest down. `fitHome` (`src/interface/play/home.ts`) tests the top of the utility bar. Since `181ffb181` (on main) the bar is below the card, so that test is never true, and the top of the card is not tested. `fitHome` and the CSS are equal on main. The first commit that fails is not proved by a run. |
+| `seat_tint` at 667x375, "both kings share one ground line" | Design decision | With Powers on, the label "Bot Brain's king" takes two lines. The Bot figure is 117 px high and the own figure is 133 px, so the Bot king stands 15 px higher. The short landscape layout has no shared rows on purpose (`menus.css`). Options: keep the label on one line (product), or add a short-window exemption to the check. |
+
+Findings in the Field Guide. The repaired `guide` cases do not assert them, because the old Guide
+rules have no rule in the Field Guide.
+
+- `All cards` moves the focus to the title and starts the list at the top. The old Guide restored
+  the row and its focus.
+- A reload keeps the entry and not the scroll position.
+- Entry text has lines of 76 to 84 characters. The old Guide had a limit of 75.
+- The first open leaves the focus on the page body.
+- The piece rail buttons are 43x46 px at 320x568.
+- `closeHomeGuide()` in `main.ts` gives the focus to `.home-guide-btn`, which Home does not have.
+
+Other checks with the same stale selectors are not repaired here:
+
+- `tools/lib/daylight-home-check.mjs` (`.home-summary`; the radio group `Bot level`; the "Start a
+  new game?" guard needs a signed-in state). `web-game`, `web-online`, `daylight-tabs` and
+  `signin-speed` use it.
+- `tools/verify-daylight-tabs.mjs`, `tools/verify-king-labels.mjs`,
+  `tools/verify-setup-king-cards.mjs` and `tools/verify-next-rule-text.mjs`.
+- `src/interface/play/scenes.ts` (the Home and old Guide scenes of `play-scenes`).
+
 ## Open points
 
 - Phones do not show the What If line (owner decision, above).
-- The stale browser checks of main and of the owner polish (above). They are not repaired here.
+- The stale browser checks of main and of the owner polish (above). `fix/rc-stale-browser-checks`
+  repairs `next-save`, `next-menus` and the release driver. Two `next-menus` case runs stay open as
+  product states, and other checks have the same stale selectors (section above).
 - The search of this branch against the search of main has no strength run. The week 2 search, the
   bot feel branch (no depth limit for Fierce) and the Day-0 Ogre table change Bot play. No rule
   default changes.
