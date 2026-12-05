@@ -23,6 +23,9 @@ Measured on this branch before the change (depth 3; the numbers are in the ticke
    (`EvalParams.net`) selects it. A parameter set with a v1 blob, or with no net, selects v1, so
    `setEvalParams()` always returns to v1. No product path loads a v2 blob, and the v2 tables are
    allocated only when one loads.
+   Note 2026-12-05: the week 2 release candidate selects net v2 in the browser through
+   `src/ai/browser-net.ts`. Net v1 is the fallback. The match server and the tools stay on net v1.
+   The numbers are in the ticket `docs/specs/week2-release-candidate/issues/01-integrate-six-branches.md`.
 2. **v2 is a superset of v1.** `embedV1` copies a v1 blob into the v2 layout and sets each new row
    to zero. That net gives the v1 number, bit for bit, on each state that v1 can read. A trainer
    starts from it, so a v2 net can only move away from v1 where the data says so.

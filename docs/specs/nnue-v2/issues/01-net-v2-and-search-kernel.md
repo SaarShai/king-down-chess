@@ -13,6 +13,7 @@ Branch `lab/ultra-nnue-v2`, from `lab/bot-brain-week2-search`. Lab work: nothing
   roles of each piece and 8 rule flags. `embedV1` gives the v1 number bit for bit.
 - `src/ai/eval.ts`, `src/ai/search.ts`: a v2 blob in `EvalParams.net` selects the v2 net. v1 stays
   the default. The search keeps the v2 sums through `apply` and `undo`.
+  Note 2026-12-05: the browser now plays net v2 (see the note under "Does not do").
 - `src/ai/search.ts`: one board routine (`moveSquares`) for `apply` and `applyQuiet`; the fixes of
   the audit against `makeMove` (spec, "Search fixes").
 - `tools/nnue-v2-export.ts`: the positions for training and the parity fixture.
@@ -177,6 +178,9 @@ Not changed, with the reason:
 ## Does not do
 
 - No v2 weights ship. No product path loads a v2 blob.
+  Note 2026-12-05: the week 2 release candidate selects net v2 in the browser through
+  `src/ai/browser-net.ts`. Net v1 is the fallback. The match server and the tools stay on net v1.
+  The numbers are in the ticket `docs/specs/week2-release-candidate/issues/01-integrate-six-branches.md`.
 - No change under `src/rules`, so the engine fingerprint of the worker bundle is the same.
 - No v2 net has played a game. The comments of 2026-12-04 (first real training) and 2026-12-05
   (seed round) give loss numbers only. The Week-4 equal-clock gate of the training program

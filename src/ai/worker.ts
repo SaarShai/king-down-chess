@@ -1,11 +1,13 @@
 import { Position } from '../rules/engine';
 import { Rules, setRules } from '../rules/rules';
-import { PRODUCT_EVALUATORS, setDesignValue, setEvaluator } from './eval';
+import { useBrowserNet } from './browser-net';
+import { setDesignValue } from './eval';
 import { SearchOptions, search } from './search';
 
-// The adopted Q6 residual net (src/ai/nnue/weights.ts). The worker builds its own module graph,
-// so it must set this itself; Engine.think (src/game.ts) does the same for the inline fallback.
-setEvaluator(PRODUCT_EVALUATORS.browser);
+// The browser residual net: net v2 (src/ai/nnue/weights-v2.ts), with net v1 as the fallback
+// (src/ai/browser-net.ts). The worker builds its own module graph, so it must set this itself;
+// Engine.think (src/game.ts) and the coach (src/ai/what-if-coach.ts) do the same.
+useBrowserNet();
 
 /**
  * Engine keeps this module graph for one game lifetime, including each action of a held turn.

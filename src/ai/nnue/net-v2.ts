@@ -54,8 +54,10 @@ if (SCALE * 4194304 !== 25 * QA * QB) throw new Error('net v2: SCALE / (QA * QB)
 
 /**
  * All feature rows, feature-major: `W[f * HIDDEN + i]`. Rows 0 .. INPUTS-1 are the v1 rows. `W` and
- * `EFF` are empty until the first `loadNet2` (or the first rebuild of `EFF`): the product imports this
- * module through `../eval` but never loads a v2 blob, so it does not pay for the big tables.
+ * `EFF` are empty until the first `loadNet2` (or the first rebuild of `EFF`). Since 2026-12-05 the
+ * browser loads a v2 blob through `../browser-net` (the only importer of `./weights-v2`). The match
+ * server, the plugin runtime and the Node tools import this module through `../eval` and never load
+ * one, so they do not pay for the big tables.
  */
 let W = new Int16Array(0);
 const BIAS = new Int16Array(HIDDEN);

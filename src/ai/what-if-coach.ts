@@ -24,7 +24,8 @@ import {
 import { positionKey } from '../rules/position-key';
 import { RULES, type Rules } from '../rules/rules';
 import { toLan } from '../rules/setup';
-import { PRODUCT_EVALUATORS, captureEvalState, setDesignValue, setEvalParams, setEvaluator } from './eval';
+import { useBrowserNet } from './browser-net';
+import { captureEvalState, setDesignValue, setEvalParams } from './eval';
 import { MATE_BOUND } from './feel';
 import { MATE, type SearchOptions, type SearchResult, searchOwned } from './search';
 
@@ -356,7 +357,7 @@ export function makePlyInput(
 function defaultSearch(owner: object, req: CoachSearchRequest): SearchResult {
   const priorEval = captureEvalState();
   try {
-    setEvaluator(PRODUCT_EVALUATORS.browser);
+    useBrowserNet(); // the same net as the browser Bot
     return searchOwned(owner, req.rules, req.pos, req.opts);
   } finally {
     setEvalParams(priorEval);
