@@ -246,6 +246,22 @@ part there (the three numbers or the players line). The owner decides.
 `tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
 driver uses it, so a release from this branch needs these checks repaired first.
 
+## Playtest smoke-01 fixes
+
+A blind browser playtest found that a click on the move dot in front of a selected tall piece
+(King `e1`, Guard `g1`) hit the piece's card and cleared the selection. In check, the player could
+not move and resigned.
+
+- `PaperPicker.ts`: with a selection, the target pin and the ground mark come before the body of
+  the selected piece. A ground point on the selected piece's own square never counts as a mark,
+  so a click on the body still clears the selection. A click on the head of the selected piece
+  now plays the move when its ground point is near the mark of the square behind.
+- `read.ts`: in check, a click on a piece with no legal move names the check. A King with no safe
+  square gets its own line.
+- Not changed: a tall head over the square behind still selects the tall piece (picker tests
+  "a tall head over the rear square" and "picks every standee"). To give that click to the pawn,
+  the picker needs the movable pieces, which it does not have.
+
 ## Open points
 
 - Phones do not show the What If line (owner decision, above).

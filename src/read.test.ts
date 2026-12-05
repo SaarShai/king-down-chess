@@ -190,6 +190,13 @@ it('names no legal move and an unmarked empty destination', () => {
   expect(unmarkedTap(new GameRules(RULES), pos, at('d3'), at('e2'), null, []).notice).toBe('That leaves your king in check.');
 });
 
+it('names the check when a piece that cannot stop it is tapped', () => {
+  const pos = fromFen('4k3/4r3/8/8/8/8/8/N3K3 w - - 0 1');
+  expect(unmarkedTap(new GameRules(RULES), pos, at('a1'), null, null, []).notice).toBe('Your king is in check. This knight cannot stop the check.');
+  const boxed = fromFen('4k3/4r3/8/8/8/8/3P1P2/R2QKB2 w - - 0 1');
+  expect(unmarkedTap(new GameRules(RULES), boxed, at('e1'), null, null, []).notice).toBe('Your king is in check and has no safe square. Block or capture the attacker.');
+});
+
 // Playtest F-103: an armed power names why it cannot move the selected piece.
 it('names the armed power that cannot move the selected piece', () => {
   const rules: Rules = { ...RULES, ...POWERS_BALANCED, kings: [{ king: 'Flame', power: 'Strike' }, null] };

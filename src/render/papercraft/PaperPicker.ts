@@ -67,17 +67,17 @@ export class PaperPicker {
     for (const h of cardHits) { const p = byMesh.get(h.object); if (p && !cards.includes(p)) cards.push(p); }
 
     const sel = ctx.selected, marked = ctx.marked ?? new Set<number>();
-    // 1. the selected piece's body: its own square (the caller deselects)
-    if (sel != null && cards.some(p => p.square === sel)) return { square: sel, via: 'selected' };
     if (sel != null) {
-      // 2. a target pin, then a ground mark near where it sits, then a marked target's card body
+      // 1. a target pin, then a ground mark near where it sits: a selected tall card can stand over its own move dot
       const pins = (ctx.pins ?? []).filter(visible);
       const pin = pins.length ? this.ray.intersectObjects([...pins], true)[0] : undefined;
       if (pin) { const sq = squareOf(pin.object); if (sq != null) return { square: sq, via: 'pin' }; }
-      if (groundSq != null && marked.has(groundSq) && local) {
+      if (groundSq != null && groundSq !== sel && marked.has(groundSq) && local) {
         const a = ctx.anchors?.get(groundSq);
         if (!a || Math.hypot(local.x - a[0], local.z - a[1]) <= NEAR_MARK) return { square: groundSq, via: 'mark' };
       }
+      // 2. the selected piece's body: its own square (the caller deselects), then a marked target's card body
+      if (cards.some(p => p.square === sel)) return { square: sel, via: 'selected' };
       const target = cards.find(p => marked.has(p.square));
       if (target) return { square: target.square, via: 'target' };
     }

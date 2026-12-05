@@ -94,6 +94,46 @@ describe('PaperPicker', () => {
     expect(picker.pickNdc(nx, ny, { selected: sq('e2'), marked: new Set([sq('e3')]) })).toEqual({ square: sq('e2'), via: 'selected' });
   });
 
+  describe('a selected tall piece standing over its own move dot (King e1, Guard g1)', () => {
+    const covers = (camera: THREE.Camera, card: THREE.Object3D, w: THREE.Vector3) =>
+      new THREE.Raycaster(camera.position, w.clone().sub(camera.position).normalize()).intersectObject(card).length > 0;
+
+    for (const [from, to] of [['e1', 'e2'], ['g1', 'g2']] as const) {
+      it(`tapping the ${to} dot under the selected ${from} card moves, it does not deselect`, () => {
+        const { camera, pieces, host: h } = host(false, [[from, TILE_SIZE * 1.7]]), picker = new PaperPicker(h);
+        // the near half of the dot: the selected card stands over it in this camera
+        const { x, z } = squareToWorld(sq(to), false), dot = new THREE.Vector3(x, BOARD_Y, z + 0.9);
+        const ctx: PickContext = { selected: sq(from), marked: new Set([sq(to)]), anchors: new Map([[sq(to), [x, z]]]) };
+        expect(covers(camera, pieces.get(sq(from))!.cardMesh, dot)).toBe(true);
+        const [nx, ny] = toNdc(camera, dot.x, dot.y, dot.z);
+        expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq(to), via: 'mark' });
+        // with no selection, the same tap selects the tall piece
+        expect(picker.pickNdc(nx, ny, { selected: null })).toEqual({ square: sq(from), via: 'piece' });
+      });
+    }
+
+    it('tapping the selected body over its own square still deselects', () => {
+      const { camera, pieces, host: h } = host(false, [['e1', TILE_SIZE * 1.7]]), picker = new PaperPicker(h);
+      const { x, z } = squareToWorld(sq('e2'), false);
+      const ctx: PickContext = { selected: sq('e1'), marked: new Set([sq('e2')]), anchors: new Map([[sq('e2'), [x, z]]]) };
+      const [nx, ny] = cardNdc(camera, pieces.get(sq('e1'))!, 0.15);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e1'), via: 'selected' });
+    });
+
+    it('tapping a target pin behind the selected card captures', () => {
+      const { camera, pieces, host: h } = host(false, [['e7', TILE_SIZE * 1.7], ['e8', TILE_SIZE * 0.4]]), picker = new PaperPicker(h);
+      const e8 = pieces.get(sq('e8'))!, pin = new THREE.Mesh(new THREE.CircleGeometry(0.4, 12), new THREE.MeshBasicMaterial());
+      pin.position.set(0, e8.height + 0.45, 0.08); pin.userData.square = sq('e8'); e8.hingeGroup.add(pin);
+      h.scene.updateMatrixWorld(true);
+      const w = pin.getWorldPosition(new THREE.Vector3());
+      expect(covers(camera, pieces.get(sq('e7'))!.cardMesh, w)).toBe(true);
+      const { x, z } = squareToWorld(sq('e8'), false);
+      const ctx: PickContext = { selected: sq('e7'), marked: new Set([sq('e8')]), anchors: new Map([[sq('e8'), [x, z]]]), pins: [pin] };
+      const [nx, ny] = toNdc(camera, w.x, w.y, w.z);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e8'), via: 'pin' });
+    });
+  });
+
   describe('capture behind a tall piece (Pawn f7 behind Knight f6)', () => {
     const setup = () => {
       const s = host(false, [['d5', TILE_SIZE], ['f6', TILE_SIZE * 1.7], ['f7', TILE_SIZE]]);
