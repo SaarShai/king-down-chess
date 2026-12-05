@@ -7,7 +7,7 @@ import { OUT_DIR } from '../../sim/spec';
 import { digest, sourceId } from '../../sim/identity';
 import { LAB_ROOT, MODE_DEFAULTS, armsFor, cardPairs, schedule, shardJobs } from './contexts';
 import { readLegacyRecords, readRun, runFiles, runJobs } from './runners';
-import { agreement, certification, renderReport, summarize, type SprtOptions } from './stats';
+import { agreement, certification, renderAdaptiveStates, renderReport, summarize, type SprtOptions } from './stats';
 import { FAIR_BAND, LAB_MODES } from './types';
 import type { FairCard, LabJob, LabMode, LabRecord, ModeOptions } from './types';
 import { checkHost, LabError, loadCampaign, parseBand, parseSprt, positive, readJson, requireLab, whole } from './campaign';
@@ -15,7 +15,7 @@ import { campaignHeader, collectCampaign } from './collection';
 import { pairPositionReadings, producePositionReadings, validateBank } from './positions';
 import { exclusiveJson } from './storage';
 import { pentanomialOf, SprtTracker, type SprtConfig, type SprtState } from './pentanomial-sprt';
-import { AdaptiveMatchmaker, DEFAULT_BAND, nextRoundJobs, type ArmState, type Band } from './adaptive-matchmaker';
+import { AdaptiveMatchmaker, DEFAULT_BAND, nextRoundJobs, replayStates, type ArmState, type Band, type ReplayedArm } from './adaptive-matchmaker';
 import { fitSynergy, gamesFromRecords, renderSynergyMarkdown, synergyReport, type SynergyOptions } from './synergy-matrix';
 
 export * from './types';
@@ -354,6 +354,31 @@ export function planSequentialRound(seq: Sequential, jobs: readonly LabJob[], ro
   return p.next();
 }
 
+/**
+ * The matchmaker states for the report of an adaptive run. The report replays the run's planner over the
+ * records, round by round, as a resume does: the jobs of a round depend only on the rows of the earlier
+ * rounds. The replay stops at the first round whose games are not all in `recs`. `replayStates` then makes
+ * the table from the rows of the finished rounds only, and each state and pair count must equal the
+ * planner's. `finished`: the planner stopped. Otherwise `round` is the first round that is not complete.
+ */
+export function adaptiveReportStates(seq: Sequential, jobs: readonly LabJob[], recs: readonly LabRecord[]): { arms: ReplayedArm[]; finished: boolean; round: number } {
+  if (seq.kind !== 'adaptive') throw new LabError('A matchmaker state table needs an adaptive run');
+  const planner = new SequentialPlanner(seq, jobs), have = new Set(recs.map(r => r.gameId)), used = new Set<number>();
+  let plan = planner.next();
+  while (!plan.done && plan.jobs.every(j => have.has(j.gameId))) {
+    planner.complete(recs);
+    for (const j of plan.jobs) used.add(j.gameId);
+    plan = planner.next();
+  }
+  const arms = replayStates(recs.filter(r => used.has(r.gameId)), { ids: seq.playedArms, ...seq.config });
+  const ran = new Map(plan.arms.map(a => [a.id, a]));
+  for (const a of arms) {
+    const b = ran.get(a.id);
+    requireLab(b && b.state === a.state && b.pairs === a.pairs, `The replayed state of arm ${a.id} differs from the planner's`);
+  }
+  return { arms, finished: plan.done, round: plan.round };
+}
+
 const roundLine = (id: string, seq: Sequential, p: RoundPlan): string => {
   const played = p.arms.reduce((n, a) => n + a.pairs, 0);
   const counts = Object.entries(p.counts).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -395,15 +420,25 @@ async function runSequential(o: ModeOptions, f: Flags, log: (s: string) => void)
   return { id, out, seq };
 }
 
-/** The report options of a run: the kind of a sequential header, the SPRT config of an SPRT run, the band of an adaptive run. */
-export function reportOptions(out: string, id: string): SprtOptions & { sequential?: Sequential['kind']; band?: Band } {
+/** What a report needs to replay the planner of an adaptive run: its block, its full schedule, and `cap`, the most pairs an arm may play. */
+export interface AdaptiveReport { seq: Extract<Sequential, { kind: 'adaptive' }>; jobs: LabJob[]; cap: number }
+export type ReportOptions = SprtOptions & { sequential?: Sequential['kind']; band?: Band; adaptive?: AdaptiveReport };
+
+/**
+ * The report options of a run: the kind of a sequential header, the SPRT config of an SPRT run, and the
+ * band and matchmaker settings of an adaptive run.
+ */
+export function reportOptions(out: string, id: string): ReportOptions {
   const path = runFiles(out, id).header;
   if (!existsSync(path)) return {};
-  const h = readJson(path) as { options?: ModeOptions; sequential?: Sequential };
+  const h = readJson(path) as { options?: ModeOptions; sequential?: Sequential; scheduleDigest?: string };
   if (!h.sequential) return {};
-  return h.sequential.kind === 'sprt'
-    ? { sequential: 'sprt', sprt: h.sequential.config, batch: h.sequential.batch }
-    : { sequential: 'adaptive', band: h.sequential.config.band };
+  if (h.sequential.kind === 'sprt') return { sequential: 'sprt', sprt: h.sequential.config, batch: h.sequential.batch };
+  const o = h.options;
+  requireLab(o && positive(o.pairs), 'The header of an adaptive run has no options: ' + path);
+  const jobs = schedule(o);
+  requireLab(digest(jobs) === h.scheduleDigest, 'The schedule of this code differs from the header of the run: ' + path);
+  return { sequential: 'adaptive', band: h.sequential.config.band, adaptive: { seq: h.sequential, jobs, cap: o.pairs } };
 }
 
 /** The smoke plan: few arms per mode, chosen to touch the share holds, Salvation, Firewall and Control. */
@@ -429,11 +464,17 @@ function writeOut(path: string | undefined, text: string): void {
   writeFileSync(path, text);
 }
 
-function reportFiles(recs: readonly LabRecord[], f: Flags, log: (s: string) => void, title: string, opts?: SprtOptions & { sequential?: Sequential['kind']; band?: Band }): void {
+function reportFiles(recs: readonly LabRecord[], f: Flags, log: (s: string) => void, title: string, opts?: ReportOptions): void {
   if (!recs.length) throw new Error('no records to report');
   const sums = opts?.sprt ? summarize(recs, { sprt: opts.sprt, batch: opts.batch }) : summarize(recs);
-  const caveat = opts?.sequential ? `\nThis run stopped by a sequential rule (${opts.sequential}). The score intervals, the Bradley-Terry ratings and the card table use fixed-N formulas. On an arm that stopped early they are biased toward the side that stopped it. Use the ${opts.sequential === 'sprt' ? 'SPRT verdicts' : `matchmaker states in the run log (band ${opts.band?.lo}-${opts.band?.hi} of the mean pair score)`} for decisions, and a fixed-N run for estimates.` : '';
-  const md = `## ${title}\n\n${renderReport(sums)}${caveat}`;
+  const a = opts?.adaptive;
+  const caveat = opts?.sequential ? `\nThis run stopped by a sequential rule (${opts.sequential}). The score intervals, the Bradley-Terry ratings and the card table use fixed-N formulas. On an arm that stopped early they are biased toward the side that stopped it. Use the ${opts.sequential === 'sprt' ? 'SPRT verdicts' : `matchmaker states below (band ${opts.band?.lo}-${opts.band?.hi} of the mean pair score)`} for decisions, and a fixed-N run for estimates.${a ? ' The score intervals are fixed-N 95% intervals for each arm. The confidence sequences of the matchmaker hold at every pair count and use alpha/K over all K arms, so they are wider. An undecided arm can show a score interval inside the band.' : ''}` : '';
+  let states = '';
+  if (a) {
+    const r = adaptiveReportStates(a.seq, a.jobs, recs), c = a.seq.config;
+    states = `\n\n${renderAdaptiveStates(r.arms, { band: c.band, alpha: c.alpha, cap: a.cap, ...(r.finished ? {} : { unfinished: r.round }) })}`;
+  }
+  const md = `## ${title}\n\n${renderReport(sums)}${caveat}${states}`;
   log(md);
   writeOut(str(f, 'md') ?? str(f, 'report'), md + '\n');
   writeOut(str(f, 'artifact'), JSON.stringify(certification(sums, new Date().toISOString()), null, 2) + '\n');
