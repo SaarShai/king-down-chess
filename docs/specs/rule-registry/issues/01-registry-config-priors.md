@@ -101,3 +101,11 @@ node_modules/.bin/tsx tools/ogre-table-match.ts prepare --id ogre-table-d3 --pai
 KING_DOWN_RESULTS_DIR="$PWD/sim/out" node_modules/.bin/tsx src/sim/run.ts --spec sim/out/ogre-table-d3.spec.json --workers 2
 node_modules/.bin/tsx tools/ogre-table-match.ts report --id ogre-table-d3 --margin 15
 ```
+
+**Amendment of 2026-12-05, 06:40, before any leg ended.** Two reviewers read the harness and the statistics while the depth-3 leg ran. They confirmed the colour and sign logic, the arm files and the table swap between plies. Three points changed the design, and none of them helps the test arm.
+
+- **Order of the rule.** An interval inside -15 to 0 Elo was both "not worse" and "worse". The order is now: worse, then better, then not worse, then undecided.
+- **Adjudication.** Each side's own search score feeds the adjudication, and the test arm reads its own side about 10 cp higher. Thus a third leg plays with no adjudication: `ogre-table-d3n`, depth 3, 500 pairs, seed 20261207, `--ends natural`. A "worse" result of this leg also overrides a pass.
+- **Complete legs only.** A verdict counts only when a leg has all its registered pairs; the report now prints no verdict for a partial file. One reviewer read a partial score of the depth-3 leg for its check: 92 pairs, about +64 Elo.
+
+The tool now refuses to prepare an id that has games, because the run reads the arm files again for each game.
