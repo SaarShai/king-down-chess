@@ -40,8 +40,14 @@ const clean = (confidence: 'Clear' | 'Likely'): CoachVerdict => ({ kind: 'clean'
 
 describe('the What If line (one case for each row of the copy table)', () => {
   const game = played(), h = game.history;
-  const lines: string[] = [];
-  const say = (r: WhatIfReport) => { const line = whatIfLine(r, h); if (line) lines.push(line); return line; };
+  // House words, checked on each line where it is made: no take or computer, no percentages, no move codes.
+  const houseWords = (line: string) => {
+    expect(line).not.toMatch(/\b(take|takes|taken|took|computer)\b/i);
+    expect(line).not.toMatch(/%|blunder/i);
+    expect(line).not.toMatch(/[a-h][1-8]-[a-h][1-8]/);
+    expect(line).toMatch(/^What if\? /);
+  };
+  const say = (r: WhatIfReport) => { const line = whatIfLine(r, h); if (line) houseWords(line); return line; };
 
   it('counts rounds as the turns log does', () => {
     expect([0, 1, 2, 3].map(ply => roundOf(h, ply))).toEqual([1, 1, 2, 2]);
@@ -76,16 +82,39 @@ describe('the What If line (one case for each row of the copy table)', () => {
       .toBe('What if? Round 2 probably turned the game: Your Pawn moves from h2 to h3. Better: Your Pawn moves from g2 to g3.');
   });
   it('turning stretch', () => {
-    const stretch = (plies: number[]): CoachVerdict => ({ kind: 'turningStretch', confidence: 'Clear', startMove: 1, endMove: 2, plies, grades: [], worstGrade: grade(game, 0),
+    const stretch = (plies: number[], confidence: 'Clear' | 'Likely' = 'Clear'): CoachVerdict => ({ kind: 'turningStretch', confidence, startMove: 1, endMove: 2, plies, grades: [], worstGrade: grade(game, 0),
       stretchWinDrop: 0.3, netWinDrop: 0.3, totalCpLoss: 300, headline: 'x', detail: 'x', timeline: [] });
     expect(say(report(stretch([0, 2])))).toBe('What if? Rounds 1 to 2 slowly turned the game.');
     // Several steps of one turn are one round.
     expect(say(report(stretch([2, 2])))).toBe('What if? Round 2 slowly turned the game.');
+    // A stretch that no grade confirms reads as a Likely turning point does.
+    expect(say(report(stretch([0, 2], 'Likely')))).toBe('What if? Rounds 1 to 2 probably turned the game.');
+    expect(say(report(stretch([2, 2], 'Likely')))).toBe('What if? Round 2 probably turned the game.');
+    // A won or drawn game did not turn against the player.
+    expect(whatIfLine(report(stretch([0, 2])), h, false, 'win')).toBeNull();
+    expect(whatIfLine(report(stretch([0, 2])), h, false, 'draw')).toBeNull();    // An incomplete report shows no stretch: its rounds change with the turns graded.
+    expect(whatIfLine(report(stretch([0, 2]), true), h)).toBe('What if? Rounds 1 to 2 slowly turned the game.');
+    expect(whatIfLine(report(stretch([0, 2]), false), h)).toBeNull();
+  });
+  it('an incomplete report keeps only the facts about one move', () => {
+    const blunder = point(grade(game, 0), 'blunder', 'Clear');
+    expect(whatIfLine(report(blunder, true), h)).toBe('What if? Round 1 turned the game: Your Knight moves from h5 to f4. Better: Your Pawn moves from g2 to g3.');
+    expect(whatIfLine(report(blunder, false), h)).toBeNull();
+    expect(whatIfLine(report(point(grade(game, 2, { mateKind: 'allowedMate' }), 'allowedMate', 'Proven'), false), h))
+      .toBe('What if? Round 2: Your Pawn moves from h2 to h3. Bot Brain then had a forced checkmate. Better: Your Pawn moves from g2 to g3.');
   });
   it('clean and complete', () => {
     expect(say(report(clean('Clear')))).toBe('What if? No single move turned the game.');
   });
+  it('a turning point on a won or drawn game gives no line', () => {
+    const blunder = report(point(grade(game, 0), 'blunder', 'Clear'));
+    expect(whatIfLine(blunder, h, false, 'win')).toBeNull();
+    expect(whatIfLine(blunder, h, false, 'draw')).toBeNull();
+    expect(whatIfLine(blunder, h, false, 'loss')).toBe('What if? Round 1 turned the game: Your Knight moves from h5 to f4. Better: Your Pawn moves from g2 to g3.');
+  });
   it('clean but incomplete: no line', () => {
+    // The complete flag alone decides: a Clear clean verdict on a partly graded report says nothing.
+    expect(whatIfLine(report(clean('Clear'), false), h)).toBeNull();
     expect(whatIfLine(report(clean('Likely'), false), h)).toBeNull();
     // Every turn graded, but a search ran out of time: the coach says Likely, and the page says nothing.
     expect(whatIfLine(report(clean('Likely'), true), h)).toBeNull();
@@ -96,21 +125,22 @@ describe('the What If line (one case for each row of the copy table)', () => {
     promo.play(first);
     const long = { ...grade(promo, 0), lan: promo.history[0].lan, bestMove: second };
     const line = whatIfLine(report(point(long, 'blunder', 'Clear')), promo.history)!;
-    lines.push(line);
+    houseWords(line);
     expect(line).toMatch(/^What if\? Round 1 turned the game: Your Pawn captures the Knight on b8 and ends on b8 and becomes an? \w+\.$/);
     expect(line.length - 'What if? Round 1 turned the game: '.length).toBeLessThanOrEqual(WHAT_IF_PAIR_CHARS);
     const pass = { ...h[0], move: { ...h[0].move, pass: true } };
     expect(whatIfLine(report(point(grade(game, 0), 'blunder', 'Clear')), [pass, ...h.slice(1)])).toBe('What if? Round 1 turned the game. Better: Your Pawn moves from g2 to g3.');
     expect(say(report(point({ ...grade(game, 0), bestMove: null }, 'blunder', 'Clear')))).toBe('What if? Round 1 turned the game: Your Knight moves from h5 to f4.');
   });
-  it('keeps house words: no take or computer, no percentages, no move codes', () => {
-    expect(lines.length).toBeGreaterThanOrEqual(9);
-    for (const line of lines) {
-      expect(line).not.toMatch(/\b(take|takes|taken|took|computer)\b/i);
-      expect(line).not.toMatch(/%|blunder/i);
-      expect(line).not.toMatch(/[a-h][1-8]-[a-h][1-8]/);
-      expect(line).toMatch(/^What if\? /);
-    }
+  it('a missed mate keeps a short better step after a long played step it does not show', () => {
+    const promo = new Game('RNBQKBNR', PLAIN); promo.load(promo.context.fromFen('rn4k1/P7/8/8/8/8/8/6K1 w - - 0 1'));
+    const first = promo.legal.find(m => m.to === parseSq('b8') && m.promo != null)!;
+    const short = promo.legal.find(m => promo.context.toLan(promo.pos, m) === 'Kg1-f2')!;
+    promo.play(first);
+    const missed = { ...grade(promo, 0, { mateKind: 'missedMate' }), lan: promo.history[0].lan, bestMove: short };
+    const line = whatIfLine(report(point(missed, 'missedMate', 'Proven')), promo.history)!;
+    houseWords(line);
+    expect(line).toBe('What if? Round 1: you had a forced checkmate. Better: Your King moves from g1 to f2.');
   });
 });
 
@@ -129,12 +159,15 @@ describe('the coach host', () => {
     expect(seam.hold).toHaveBeenCalledWith(true);
     expect(seam.onMoveCommitted).toHaveBeenCalledWith(game, 0);
     host.hold(false); host.interact();
+    expect(seam.hold).toHaveBeenLastCalledWith(false);
+    host.committed();
+    expect(seam.onMoveCommitted).toHaveBeenCalledTimes(2);
     expect(seam.onPlayerInteract).toHaveBeenCalledTimes(1);
     expect(host.reveal()?.verdict.kind).toBe('clean');
     expect(seam.dispose).toHaveBeenCalledTimes(1);
     expect(host.reveal()).toBeNull(); // stopped: a second reveal finds nothing
     host.committed(); host.interact(); host.stop();
-    expect(seam.onMoveCommitted).toHaveBeenCalledTimes(1);
+    expect(seam.onMoveCommitted).toHaveBeenCalledTimes(2);
     expect(seam.dispose).toHaveBeenCalledTimes(1);
   });
 

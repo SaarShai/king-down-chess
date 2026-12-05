@@ -32,14 +32,18 @@ export function roundOf(history: readonly Entry[], ply: number): number {
 
 /**
  * The line for a report, in page words: `sentence()` for each step and the round numbers of the turns log; no
- * percentages and no move codes. Null when the report gives no honest line (a clean verdict on an incomplete report).
+ * percentages and no move codes. Null when the report gives no honest line: on an incomplete report only a Proven mate
+ * line and a stalemate line, facts about one move, show; a clean verdict, a stretch and a turning point do not.
  */
-export function whatIfLine(report: WhatIfReport, history: readonly Entry[], card = false): string | null {
+export function whatIfLine(report: WhatIfReport, history: readonly Entry[], card = false, outcome: 'win' | 'loss' | 'draw' = 'loss'): string | null {
   const verdict = report.verdict;
   if (verdict.kind === 'clean') return report.complete && verdict.confidence === 'Clear' ? 'What if? No single move turned the game.' : null;
   if (verdict.kind === 'turningStretch') {
+    if (!report.complete) return null; // with part of the turns graded, the stretch and its rounds change from run to run
+    if (outcome !== 'loss') return null; // a won or drawn game did not turn against the player
     const from = roundOf(history, verdict.plies[0]), to = roundOf(history, verdict.plies.at(-1)!);
-    return from === to ? `What if? Round ${from} slowly turned the game.` : `What if? Rounds ${from} to ${to} slowly turned the game.`;
+    const turned = verdict.confidence === 'Likely' ? 'probably turned' : 'slowly turned';
+    return from === to ? `What if? Round ${from} ${turned} the game.` : `What if? Rounds ${from} to ${to} ${turned} the game.`;
   }
   const grade = verdict.grade, entry = history[grade.ply];
   if (!entry) return null;
@@ -49,8 +53,10 @@ export function whatIfLine(report: WhatIfReport, history: readonly Entry[], card
   const better = best && played.length + best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : '';
   const step = played ? ` ${played}` : '';
   if (verdict.confidence === 'Proven' && verdict.tag === 'allowedMate') return `What if? Round ${round}:${step} Bot Brain then had a forced checkmate.${better}`;
-  if (verdict.confidence === 'Proven' && verdict.tag === 'missedMate') return `What if? Round ${round}: you had a forced checkmate.${better}`;
+  // The missed-mate line shows no played step, so only the better step counts against the budget.
+  if (verdict.confidence === 'Proven' && verdict.tag === 'missedMate') return `What if? Round ${round}: you had a forced checkmate.${best && best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : ''}`;
   if (verdict.tag === 'stalemateBlunder') return `What if? Round ${round}:${step} That gave a stalemate in a winning game.${better}`;
+  if (outcome !== 'loss' || !report.complete) return null; // a won or drawn game did not turn against the player; ungraded turns may hold a worse one
   const turned = verdict.confidence === 'Likely' ? 'probably turned' : 'turned';
   return played ? `What if? Round ${round} ${turned} the game:${step}${better}` : `What if? Round ${round} ${turned} the game.${better}`;
 }
@@ -105,7 +111,7 @@ export function createCoachHost(
       if (stopped) return;
       stopped = true; held = false;
       seam?.hold(false); seam?.dispose(); seam = null;
-      worker.cancel(); // dispose cancels the runner only for a slice in flight, and the runner keeps its worker
+      worker.dispose(); // dispose cancels the runner only for a slice in flight, and the runner keeps its worker
     },
   };
   return host;

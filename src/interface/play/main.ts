@@ -1929,7 +1929,7 @@ function updateSeats() {
 
 const armedResource = () => resources.find(r => r.side === player && draft.armed && r.key === draft.armed);
 /** The What If report of this game, once: the coach reveals it when the result card is first drawn, then stops. */
-function whatIfResult() {
+function whatIfResult(outcome: 'win' | 'loss' | 'draw') {
   if (whatIf?.identity === game.identity) return whatIf;
   const host = coach;
   if (!host) return null;
@@ -1937,7 +1937,7 @@ function whatIfResult() {
   // A host of another game (a stale identity) gets no line; reveal() stops the host.
   const report = host.game === game ? host.reveal() : (host.stop(), null);
   if (!report) return null;
-  whatIf = { identity: game.identity, line: whatIfLine(report, game.history, cards(player)), ms: report.revealedInMs, graded: report.gradedPlayerPlies, plies: report.totalPlayerPlies };
+  whatIf = { identity: game.identity, line: whatIfLine(report, game.history, cards(player), outcome), ms: report.revealedInMs, graded: report.gradedPlayerPlies, plies: report.totalPlayerPlies };
   return whatIf;
 }
 function renderReader(actions?: HTMLElement) {
@@ -1984,7 +1984,7 @@ function renderReader(actions?: HTMLElement) {
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel]);
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
-    const what = whatIfResult();
+    const what = whatIfResult(outcome);
     if (what) Object.assign(card.dataset, { whatifGraded: String(what.graded), whatifPlies: String(what.plies), whatifRevealMs: what.ms.toFixed(1) });
     if (what?.line) { const line = el('p', 'play-result-whatif', what.line); line.dataset.revealMs = what.ms.toFixed(1); body.append(line); }
     body.append(el('p', 'play-result-players', sheet.players), numbers);

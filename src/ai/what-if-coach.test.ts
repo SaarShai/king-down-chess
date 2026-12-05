@@ -21,6 +21,7 @@ import {
   makePlyInput,
   mateDistance,
   terminalEval,
+  warmCoachSearch,
   winChance,
   type CoachSearchRequest,
   type CoachSearchRunner,
@@ -587,7 +588,10 @@ describe('the browser seam with a real Engine (week 2 release candidate)', () =>
     seam.hold(false); // idempotent: a second release changes nothing
     expect(seam.coach.stats().priorityLocks).toBe(0);
     await seam.coach.waitUntilIdle();
-    expect(seam.reveal(game, 0).complete).toBe(true);
+    expect(seam.coach.stats().cacheSize).toBe(1); // the background slice graded the ply before the reveal
+    const report = seam.reveal(game, 0);
+    expect(report.complete).toBe(true);
+    expect(report.cacheHits).toBe(1);
     seam.hold(true); seam.hold(true);
     expect(seam.coach.stats().priorityLocks).toBe(1);
     seam.dispose();
@@ -658,6 +662,16 @@ describe('the browser seam with a real Engine (week 2 release candidate)', () =>
         expect([evaluatorName(), netVersion()]).toEqual(state);
       }
       expect(netVersion()).toBe(2); // the second pass ran with net v2 active
+    } finally { setEvalParams(); }
+  });
+
+  it('warmCoachSearch loads the browser net and leaves the evaluator and net of the page as they were', () => {
+    try {
+      setEvalParams();
+      const state = [evaluatorName(), netVersion()];
+      expect(state).not.toEqual([PRODUCT_EVALUATORS.browser, 2]); // the browser net would change the pair, so the test can fail
+      warmCoachSearch();
+      expect([evaluatorName(), netVersion()]).toEqual(state);
     } finally { setEvalParams(); }
   });
 });

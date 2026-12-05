@@ -132,6 +132,8 @@ export interface EngineOptions {
   inline?: boolean;
 }
 
+const PAGE_EVENTS = ['beforeunload', 'pagehide', 'pageshow'] as const;
+
 export class Engine {
   private worker: Worker | null = null;
   private owner: object | null = null;
@@ -140,14 +142,22 @@ export class Engine {
   private readonly options: EngineOptions;
   /** Option `waitReady`: the page unloads. WebKit fails a worker that still loads then; that is no fault to report. */
   private leaving = false;
+  /** Option `waitReady`: the one page listener of this Engine, which `dispose()` removes. */
+  private onPage: ((event: Event) => void) | undefined;
 
   constructor(options: EngineOptions = {}) {
     this.options = options;
     if (options.waitReady) {
-      globalThis.addEventListener?.('beforeunload', () => { this.leaving = true; });
-      globalThis.addEventListener?.('pagehide', () => { this.leaving = true; });
-      globalThis.addEventListener?.('pageshow', () => { this.leaving = false; });
+      this.onPage = event => { this.leaving = event.type !== 'pageshow'; };
+      for (const type of PAGE_EVENTS) globalThis.addEventListener?.(type, this.onPage);
     }
+  }
+
+  /** Cancel and remove the page listeners: for an Engine made for one game (the coach), not for a module one. */
+  dispose(): void {
+    this.cancel();
+    if (this.onPage) for (const type of PAGE_EVENTS) globalThis.removeEventListener?.(type, this.onPage);
+    this.onPage = undefined;
   }
 
   /** Start the worker of `game` now, so its code loads before the first search (decision 44: when the game opens). */

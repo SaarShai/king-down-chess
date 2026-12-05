@@ -100,11 +100,18 @@ describe('Engine for the new page (decision 44)', () => {
       const failed = engine.think(game, { timeMs: 1 });
       ReadyWorker.made[0].fail();
       await expect(failed).rejects.toThrow(/inline/);
-      // The worker misses its deadline (move time plus 8,000 ms).
-      const late = engine.think(game, { timeMs: 1 });
-      const settled = late.then(() => 'resolved', () => 'rejected');
-      vi.advanceTimersByTime(1 + 8000);
-      expect(await settled).toBe('rejected');
+      // The worker misses its deadline (move time plus 8,000 ms). A new game spawns a second worker and arms that deadline.
+      const late = engine.think(new Game(CLASSIC_CHESS), { timeMs: 1 });
+      let state = 'pending';
+      const settled = late.then(() => (state = 'resolved'), () => (state = 'rejected'));
+      vi.advanceTimersByTime(1 + 7999);
+      await Promise.resolve();
+      expect(state).toBe('pending');
+      expect(ReadyWorker.made[1].terminated).toBe(false);
+      vi.advanceTimersByTime(1);
+      await settled;
+      expect(state).toBe('rejected');
+      expect(ReadyWorker.made[1].terminated).toBe(true);
       // No worker starts at all (a sandbox).
       (globalThis as Record<string, unknown>).Worker = class { constructor() { throw new Error('no workers here'); } };
       const none = engine.think(new Game(CLASSIC_CHESS), { timeMs: 1 });
@@ -112,6 +119,22 @@ describe('Engine for the new page (decision 44)', () => {
       vi.advanceTimersByTime(30);
       expect(await noneSettled).toBe('rejected');
     }
+  }));
+
+  it('dispose removes the page listeners of a waitReady Engine and stops its worker', () => withWorkers(() => {
+    const listeners = new Map<string, Set<unknown>>();
+    vi.stubGlobal('addEventListener', (type: string, fn: unknown) => { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type)!.add(fn); });
+    vi.stubGlobal('removeEventListener', (type: string, fn: unknown) => { listeners.get(type)?.delete(fn); });
+    const count = () => [...listeners.values()].reduce((n, set) => n + set.size, 0);
+    const engine = new Engine({ waitReady: true, workClock: true, inline: false });
+    expect([...listeners.keys()].sort()).toEqual(['beforeunload', 'pagehide', 'pageshow']);
+    expect(count()).toBe(3);
+    engine.prepare(new Game(CLASSIC_CHESS));
+    engine.dispose();
+    expect(ReadyWorker.made[0].terminated).toBe(true);
+    expect(count()).toBe(0);
+    engine.dispose(); // a second dispose changes nothing
+    expect(count()).toBe(0);
   }));
 
   it('cancelling one Engine leaves the request of a second Engine alive (the coach beside Bot Brain)', () => withWorkers(async () => {
