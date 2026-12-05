@@ -56,7 +56,7 @@ export function deadlineLine(deadline: string | null, now = Date.now()) {
 }
 
 /** System copy on a person game keeps the same rules, with the correct opponent words. */
-export const personWords = (line: string) => line.replace(/\bBot\b/g, 'Opponent').replace(/\bbot\b/g, 'opponent').replaceAll('End turn', 'Send');
+export const personWords = (line: string) => line.replace(/\bBot Brain\b/g, 'Opponent').replace(/\bbot brain\b/g, 'opponent').replace(/\bBot\b/g, 'Opponent').replace(/\bbot\b/g, 'opponent').replaceAll('End turn', 'Send');
 
 const TIME_UP = 'Your time to move is up.';
 /** A tap on a locked board after the own move time ran out gives the turn line. */

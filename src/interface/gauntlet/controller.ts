@@ -21,6 +21,7 @@ import { renderHud } from './hud';
 import { renderGauntletShareCard, shareGauntletResult, type GauntletShareCard } from './share';
 import { renderStartSheet } from './start-sheet';
 import { bossPortrait, el, ownerWords, type GauntletView } from './view-types';
+import { sound } from '../play/fx';
 
 export type BattleOutcome = 'win' | 'loss' | 'draw';
 
@@ -168,6 +169,7 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
   function intro(retry: boolean) {
     if (!run || run.status !== 'playing') return;
     const spec = run.battles[run.battleIndex];
+    sound('bossIntro');
     show(renderBossIntro({ battle: spec, hearts: run.hearts, maxHearts: run.maxHearts, retry }, {
       onFight: () => { closeSheet(); void fight(buildBattleGame(run!).game, []); },
     }));
@@ -187,6 +189,7 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     const own = ++battle, { turns, captures } = latest ? battleCounts(latest) : { turns: 0, captures: 0 };
     const after = resolveBattle(run, outcome, turns, captures);
     keep(after);
+    if (outcome === 'win') sound('bossDefeat');
     host.announce(outcome === 'win' ? 'Battle won.' : after.status === 'lost' ? 'The run ends.' : 'One heart lost. Try again.');
     const next = () => {
       if (own !== battle || closed || !run) return;

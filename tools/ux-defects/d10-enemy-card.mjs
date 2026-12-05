@@ -82,7 +82,7 @@ export default async function ({ open }) {
     await tap(B8);
     assert.match(await contextText(page), /Black knight/, `${size}: a tap while the computer thinks shows the card`);
     assert.ok(await contextWordsInView(page, 'Moves in an L'), 'the read keeps knight rules during search');
-    assert.match(await contextText(page), /^The bot is thinking\. Wait for its move\.$/m);
+    assert.match(await contextText(page), /^Bot Brain is thinking\. Wait for its move\.$/m);
     await close();
 
     // The game is over: Ra1-a8 mates.

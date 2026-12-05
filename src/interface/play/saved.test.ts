@@ -139,7 +139,7 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.pos.turn).toBe(1); expect(resume!.draft.length).toBe(0);
-    expect(continueLine(resume!.draft, 'clever')).toBe('Focused bot · Pieces · Bot is thinking…');
+    expect(continueLine(resume!.draft, 'clever')).toBe('Focused Bot Brain · Pieces · Bot Brain is thinking…');
   });
   it('a save that ends on a handed-over Haste step resumes with the linked pass played', () => {
     const draft = draftOf('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', HASTE); draft.arm('haste'); step(draft, 'b1', 'c3');
@@ -154,8 +154,8 @@ describe('decisions 2 and 3: staged steps and resume', () => {
   });
   it('Continue names the level, the game type and whose turn', () => {
     const draft = draftOf(null, powers([{ king: 'Frost', power: 'Freeze' }, null]));
-    expect(continueLine(draft, 'club')).toBe(`Fierce bot · ${text.withPowers} · ${text.ready}`);
-    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly bot · ${text.withPowers} · ${text.draft}`);
+    expect(continueLine(draft, 'club')).toBe(`Fierce Bot Brain · ${text.withPowers} · ${text.ready}`);
+    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly Bot Brain · ${text.withPowers} · ${text.draft}`);
   });
   it('a FEN save resumes, and the rules this page builds read as the same rules after a merge', () => {
     const s = handedOver(powers([{ king: 'Frost', power: 'Freeze' }, null]));
@@ -376,11 +376,11 @@ describe('launch decision 10: a Dark game resumes', () => {
   it('opens it now: the player is Dark, on the player turn and on the bot turn', () => {
     store.set(SAVE_KEY, JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }));
     const mine = readStored(); expect(mine.kind).toBe('resume'); expect(mine.resume!.player).toBe(1);
-    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce bot · Pieces · ${text.ready}`);
+    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.ready}`);
     const draft = darkGame(); step(draft, 'e7', 'e5'); draft.commit();
     store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game), null, 1), ...prefs }));
     const theirs = readStored(); expect(theirs.kind).toBe('resume'); expect(theirs.resume!.game.pos.turn).toBe(0);
-    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce bot · Pieces · ${text.thinking}`);
+    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.thinking}`);
     expect(keepCopy(JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }))).toBe('copied'); // the copy rule itself is unchanged
   });
   it('restores staged Dark steps: a move, a Haste turn and a card', () => {

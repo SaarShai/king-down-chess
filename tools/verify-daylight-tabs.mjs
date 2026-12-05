@@ -158,7 +158,7 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await setup.getByRole('radio', { name: 'Bot Brain' }).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await noDialog(page);
       await home(page).locator('.home-guide-btn').click();
@@ -329,7 +329,7 @@ for (const channel of ['webkit', 'chromium']) {
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('The bot wins').waitFor();
+      await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
     });
 

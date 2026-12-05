@@ -10,6 +10,7 @@ import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, 
 import type { BoardFit } from './BoardFit';
 import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
+import { FEEL_PORT } from './feel-mix';
 
 const settled = (s: Spring): boolean => {
   if (Math.abs(s.x - s.target) < 2e-4 && Math.abs(s.v) < 2e-3) { s.x = s.target; s.v = 0; return true; }
@@ -35,7 +36,7 @@ const S = TILE_SIZE / 4;
 const DEG = Math.PI / 180;
 export const TILE_FACE = TILE_SIZE * 0.96;          // the grout gap between tiles
 export const TILE_THICKNESS = 0.16 * S;
-export const MAX_TILE_LIFT = 0.35;                  // ~3.5 mm at 1 unit = 1 cm
+export const MAX_TILE_LIFT = FEEL_PORT.tileLift;    // ~3.1 mm at 1 unit = 1 cm
 /** The longest hit-stop (ms): a held impact frame longer than this reads as a stall, not a hit. */
 export const HIT_STOP_MAX_MS = 100;
 /** The tabletop thump: a damped spring that dips the camera and nudges it along the blow, then snaps to the base pose. */
@@ -44,7 +45,7 @@ export const CAMERA_THUMP = { hz: 11, zeta: 0.42, drop: 0.24 * S, nudge: 0.08 * 
  * The landing dip of one tile (world units). The tile is TILE_THICKNESS (~0.104) thick and sits on the grout sheet, so
  * the deepest dip (0.04) is under 39 % of it: the tile never sinks into the grout.
  */
-export const TILE_DIP = { min: 0.01, max: 0.04, depth: 0.032, hz: 9, zeta: 0.5 } as const;
+export const TILE_DIP = { min: 0.01, max: 0.04, depth: FEEL_PORT.tileDip, hz: 9, zeta: 0.5 } as const;
 // the stack round the tiles: a thin grout lip, a cream cardstock frame that carries the coordinates, a dark mat lip
 const GROUT_HALF = BOARD_HALF + 0.2 * S, FRAME_HALF = BOARD_HALF + 1.55 * S, MAT_HALF = BOARD_HALF + 1.75 * S;
 /** Where the a-h / 1-8 labels sit: the middle of the cream frame, from the board's centre. */

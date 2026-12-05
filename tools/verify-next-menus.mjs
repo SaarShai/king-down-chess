@@ -828,10 +828,10 @@ const cases = {
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'The bot wins', 'Checkmate.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Bot Brain wins', 'Checkmate.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Insufficient material.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'The bot wins', 'You resign.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'The bot wins', 'You resign.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {

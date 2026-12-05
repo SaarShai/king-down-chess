@@ -70,5 +70,5 @@ it('marks an old computer game as Legacy without calling it rated', async () => 
 
 it.each([['beginner','Casual'],['casual','Clever'],['club','Club'],['strong','Strong']] as const)('names an old computer game at level %s', async (level, label) => {
   const { gameTitle } = await import('./games-list');
-  expect(gameTitle(entry('computer', true, { level }))).toBe(`Bot · ${label}`);
+  expect(gameTitle(entry('computer', true, { level }))).toBe(`Bot Brain · ${label}`);
 });

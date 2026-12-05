@@ -71,7 +71,7 @@ describe('createPaperFoley', () => {
     expect(t.count).toBe(4);                        // pointerdown + touchend + click + keydown
     t.fire('pointerdown');
     expect([log.made, f.unlocked, t.count]).toEqual([1, true, 0]);
-    expect(PAPER_FOLEY_GAIN).toBe(0.85);
+    expect(PAPER_FOLEY_GAIN).toBe(1);
     expect(f.select()).toBe(true);
     later(log, 0.3);
     expect(f.place()).toBe(true);

@@ -363,18 +363,22 @@ it('preloads the 34 foley files after unlock and then plays the decoded files wi
     await vi.waitFor(() => expect(isFoleyReady('ui-rewind')).toBe(true));
     const foley = fetcher.mock.calls.map(([url]) => url).filter(url => url.startsWith('/audio/foley/'));
     expect(foley.sort()).toEqual([...files].sort());
-    buffers.length = 0; log.length = 0;
+    buffers.length = 0; rates.length = 0; log.length = 0;
     snd.move(); snd.move(); snd.capture(); snd.capture(); playDaylightSound('tick');
     expect(buffers).toHaveLength(5);
     expect(buffers.every(buffer => (buffer as { decoded?: boolean }).decoded)).toBe(true);
     expect(log.map(entry => entry.cue)).toEqual(['move-card-a', 'move-card-b', 'capture-heavy-a', 'capture-heavy-b', 'ui-tick']);
     expect(log.every(entry => entry.kind === 'foley' && entry.file === FOLEY_SAMPLES[entry.cue as keyof typeof FOLEY_SAMPLES])).toBe(true);
-    for (const rate of rates) { expect(rate).toBeGreaterThanOrEqual(2 ** (-35 / 1200)); expect(rate).toBeLessThanOrEqual(2 ** (35 / 1200)); }
+    for (const [i, rate] of rates.entries()) {
+      const base = i === 2 || i === 3 ? 1.1 : 1;
+      expect(rate).toBeGreaterThanOrEqual(base * 2 ** (-35 / 1200));
+      expect(rate).toBeLessThanOrEqual(base * 2 ** (35 / 1200));
+    }
     setSound(false);
   } finally { vi.unstubAllGlobals(); }
 });
 
-it('raises each Beast chain hit by two semitones and a little gain, clamped at the third hit', async () => {
+it('raises each Beast chain hit by five semitones and a little gain, clamped at the third hit', async () => {
   vi.resetModules();
   foleyAudio(true);
   const log: { cue: string; pitch: number; volume: number }[] = [];
@@ -388,7 +392,7 @@ it('raises each Beast chain hit by two semitones and a little gain, clamped at t
     for (const combo of [0, 1, 2, 7, -3, Number.NaN]) playChainHit(combo);
     expect(log.map(entry => entry.cue)).toEqual(Array(6).fill('chain-slash'));
     const semitone = 2 ** (1 / 12);
-    expect(log.map(entry => entry.pitch)).toEqual([1, semitone ** 2, semitone ** 4, semitone ** 4, 1, 1].map(value => expect.closeTo(value, 6)));
+    expect(log.map(entry => entry.pitch)).toEqual([1, semitone ** 5, semitone ** 10, semitone ** 10, 1, 1].map(value => expect.closeTo(value, 6)));
     expect(log.map(entry => entry.volume)).toEqual([1, 1.12, 1.24, 1.24, 1, 1].map(value => expect.closeTo(value, 6)));
     setSound(false);
   } finally { random.mockRestore(); vi.unstubAllGlobals(); }
