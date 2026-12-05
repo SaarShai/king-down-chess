@@ -178,8 +178,9 @@ Not changed, with the reason:
 
 - No v2 weights ship. No product path loads a v2 blob.
 - No change under `src/rules`, so the engine fingerprint of the worker bundle is the same.
-- No v2 net has played a game. The comment of 2026-12-04 on the first real training run gives
-  loss numbers only. The Week-4 equal-clock gate of the training program decides on v2.
+- No v2 net has played a game. The comments of 2026-12-04 (first real training) and 2026-12-05
+  (seed round) give loss numbers only. The Week-4 equal-clock gate of the training program
+  decides on v2.
 - The teacher of the data exporter is the shipped v1 residual net. On a board with a Catapult,
   Reaver or Templar it plays the linear evaluation.
 
@@ -378,3 +379,139 @@ Files, under `runs/tools/nnue-v2/`:
 `npm test` on this change: `tools/nnue-v2-export.test.ts`, 8 of 8 tests pass; the docs tests, 16
 files, 181 tests pass and 1 is skipped. The full suite did not run again, because the commit
 changes one JSON file and this ticket.
+
+### 2026-12-05 · seed round: the full set is 1.08% below the two halves, a narrow call
+
+Item 2 of the list of 2026-12-04: does more data still help, before a larger set is made? The
+answer is a narrow call. Over the held-out games the full set is 1.08% below the two halves, and
+the interval excludes 0. But the effect is the size of the largest gap between two runs of one
+setting. The verdict of the rule turns on which runs count for that gap. No game was played. All
+files are under `runs/tools/nnue-v2/`, outside this repository.
+
+**The rule came first.** `datarun/seeds-prereg.md` holds the runs, the three comparisons and the
+decision rule. Its sha256 (`81f20186…`) was stamped at 06:38:58. The session log of the Colab
+wrapper gives the creation of the session at 06:39:10. The first net was written at 06:42:58. The
+scoring script `datarun/seed_summary.py` was written at 06:40, before the first net. It first
+scored three nets of the final round. Their losses equal `datarun/heldout-compare.json` to the
+last digit.
+
+**Runs.** 13 runs in one T4 session with the trainer `991d3960…`. Each has 10 epochs and batch
+1024 and starts from the shipped v1 net, as in the final round. The training seeds are 20261301,
+20261401 and 20261501. Half B (shards 108 to 215) is new: it shows the spread between two halves
+of the set. Each run report holds its seed, side losses of 0, its shards, its train count and the
+trainer sha256. Its validation loss at epoch 0 equals the earlier run on the same shards. Half B
+has no earlier run, so its start was derived from the full set and half A.
+
+Held-out set as before: shards 216 to 239, 31,300 records, 335 games, v1 loss 9.808 × 10⁻⁴. The
+table gives the change of the loss against v1. The interval is over 4,000 resamples of whole games.
+
+| Setting | Shards | Seed 20261301 | Seed 20261401 | Seed 20261501 | Mean of the three (95% interval) | Largest gap of two seeds | Seed 20261204 (final round) |
+|---|---|---|---|---|---|---|---|
+| all groups, full set | 0–215 | −4.72% | −4.80% | −4.57% | −4.70% (−6.35 to −3.05) | 0.24% | −5.05% |
+| all groups, half A | 0–107 | −3.82% | −4.04% | −4.11% | −3.99% (−5.71 to −2.30) | 0.31% | −4.35% |
+| all groups, half B | 108–215 | −3.25% | −3.31% | −3.42% | −3.33% (−4.58 to −2.00) | 0.18% | no run |
+| new rows, full set | 0–215 | −3.53% | −3.50% | −3.51% | −3.51% (−4.71 to −2.31) | 0.04% | −3.44% |
+
+The mean of a setting is the mean over its seeds of the loss of each record. The outputs of the
+nets are never averaged. `G` is the largest relative gap of the loss between two runs of one
+setting, among the settings of a comparison. An effect is shown when its interval excludes 0 and
+its size is above `G`. The last column is the line that the rule asked for: the effect with seed
+20261204 added to the means.
+
+| Comparison | Effect | 95% interval | `G` | Per seed | Verdict | With seed 20261204 added |
+|---|---|---|---|---|---|---|
+| C1: half A to the full set | −0.73% | −1.55 to +0.09 | 0.31% | −0.93%, −0.79%, −0.48% | not shown | −0.73% (−1.49 to +0.04) |
+| C2: both halves, pooled, to the full set | −1.08% | −1.59 to −0.55 | 0.90% | −1.23%, −1.17%, −0.84% | shown | −1.12% (−1.65 to −0.60) |
+| C3: new rows to all groups, full set | −1.23% | −2.31 to −0.08 | 0.24% | −1.23%, −1.35%, −1.10% | shown | −1.34% (−2.43 to −0.20) |
+
+**The verdict of C2 depends on a point that the rule left open.** The rule says "two runs of one
+setting" and does not say which runs. The script took the three new seeds: `G` is 0.90%, and C2 is
+shown. But `fin-h-all` and `fin-f-all` of the final round are also runs of these settings, with
+seed 20261204. With them inside `G`, `G` of C2 is 1.15%, and C2 is not shown. C1 stays not shown
+(`G` 0.55%), and C3 stays shown (`G` 0.50%). One of the three seeds alone gives −0.84% for C2,
+which is below 0.90%. So "more data still helps" is not shown firmly. Read it as about 1%, at the
+edge of the noise between runs.
+
+By the rule:
+
+- **C1, the item as it was written, is not shown.** Half A alone to the full set is −0.73%, and
+  the interval includes 0.
+- **C2 is a narrow call**, as the paragraph above says.
+- **C3 is shown under both readings.** All groups are 1.23% below new rows alone. The new-rows
+  runs still improved at epoch 10, so this gap holds for the 10-epoch budget only.
+
+Not part of the rule (description):
+
+- **The two halves differ.** Half B to the full set is −1.42% (−2.24% to −0.63%). Half A is 0.69%
+  better than half B (−0.53% to +1.97%), which the measure of the rule does not show. Each half
+  run picks its best epoch on its own validation records. So the step from a half to the full set
+  changes the stopping set too.
+- **The size.** The step from about 131,000 to 262,000 training records gave about 1% of the
+  loss. The step before it, from a quarter to a half, gave 2.01% on 2026-12-04. The whole gain on
+  v1 is 4.7%.
+- **Seed 20261204 is one of four.** It gave the lowest loss of four seeds in both all-groups
+  settings (`fin-f-all` −5.05%, `fin-h-all` −4.35%). It gave the highest of four in new rows
+  (`fin-f-new` −3.44%). Its gap to the nearest new seed is 0.26% and 0.25% of the loss, the size
+  of the gaps between the new seeds. The mean of the three new seeds is −4.70% (−6.35% to
+  −3.05%), and the mean of the four changes is −4.78%.
+- **The seed moves little.** Two new seeds of one setting differ by 0.04% to 0.31% of the loss.
+  With seed 20261204 counted, they differ by 0.09% to 0.55%. For the trained weights the seed
+  changes the batch order and the dropout draws only. The new-rows runs have no dropout.
+- **The pieces preset stays the weak place.** The mean of the three full-set nets is 3.13% above
+  v1 there (−0.71% to +7.10%; each seed +2.96% to +3.39%; `fin-f-all` +1.65%). The interval
+  includes 0, so neither a gain nor a loss is shown.
+- **Each trained net on the pieces preset.** Of the 20 trained nets of both rounds, 19 have a
+  loss above v1 there (+0.26% to +3.78%). One is level (`fin-h-new`, −0.01%). One interval of the
+  20 excludes 0 (`sd-hB-all-s1`, +2.75%, +0.01% to +5.52%).
+- **The other presets**, for the mean of the three full-set nets: powers −3.58% (−6.51% to
+  −0.55%), cards −7.45% (−10.11% to −4.92%), powers-cards −7.08% (−10.27% to −4.16%), lab −6.84%
+  (−11.84% to −2.10%).
+- **The all-groups runs are best at epoch 1 to 3 of 10** and overfit after it. The new-rows runs
+  are best at epoch 9 or 10.
+
+**The rerun of the first seed.** Run 13 repeats `fin-f-all` with seed 20261204 in a new Colab
+session on a T4, with the new trainer file and without the side-loss flags. It gives the same net
+bit for bit: 0 of 52,985 weights differ (sha256 `05ed938c…`), and each loss of each epoch is equal.
+So the new defaults train as the two flags did. This is the second bit-identical repeat on a T4
+with PyTorch 2.14.1; the first is in the comment of 2026-12-04. Two samples do not prove it for
+another GPU or version.
+
+What this changes in the comment of 2026-12-04:
+
+- Its limit "each run used one seed" is answered for three settings: the seed gaps are 0.04% to
+  0.55% of the loss.
+- It read the step from a half to the full set as within the noise. C1 agrees. C2 gives −1.08%
+  with an interval that excludes 0.
+- Its −5.05% for `fin-f-all` is one of four seeds. That comment keeps its numbers.
+
+Limits:
+
+- The loss is not strength. No trained net has played a game.
+- Three seeds give a range, not a distribution.
+- A mean of a setting is the mean loss of three nets. No single net has that loss.
+- The set was cut into halves in one way only. `G` of C2 rests on that one gap between A and B.
+- The held-out set was used a second time. It chose no setting, then or now.
+- The lines under "Not part of the rule" were not fixed in advance. The comparisons of the halves
+  and the presets of the full-set mean were in the script before the nets existed. The reading of
+  seed 20261204, `G` with the old runs and the pieces count of each net came after the scoring.
+- The teacher and the 10-epoch budget are as on 2026-12-04.
+- No net of this round replaces `fin-f-all` as the cited net. The best seed is not promoted.
+
+Files:
+
+- the rule: `datarun/seeds-prereg.md` and `datarun/seeds-prereg.sha256`;
+- the runs: `datarun/train-plan-seeds.json`, `datarun/train-driver-seeds.log`, `out/real-seeds/`
+  (13 runs) and `datarun/curves-seeds.json`;
+- the scores: `datarun/seed_summary.py` and `datarun/seed-summary.json`. The first output is kept
+  as `scratch/lead/seed-summary.first.json`, and each field of it is unchanged in the final one;
+- the checkers' own scripts: `scratch/wf4/`.
+
+Next (this list replaces items 2 and 3 of 2026-12-04):
+
+1. The Week-4 equal-clock gate on the pieces preset first. No net is shown better than v1 there,
+   and 19 of 20 have a higher loss. So a loss of strength there is the first risk.
+2. A larger set is worth its cost only after the gate. The last doubling gave about 1% and the
+   one before it 2%, so the next one may give less. A deeper teacher is a separate question.
+
+`npm test` on this change: the docs tests, 16 files, 181 tests pass and 1 is skipped. The commit
+changes this ticket only.
