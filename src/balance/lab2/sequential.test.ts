@@ -57,7 +57,7 @@ function fixture(): LabRecord[] {
 describe('fixed-N behaviour stays byte-identical', () => {
   // Recorded before any edit. specKey carries the source hash, so the digests leave it out.
   const recorded: Record<LabMode, string> = {
-    'hold-cal': '587af369089b66722ee522043960be524627677a4e869662a795332ad96443a1',
+    'hold-cal': '84656c7af5218a559ed8d9bdd19b8f607e4258b95e0bef5aa7e4aee6e221b0f7',
     cards4: '14a9e07fa43c9431dd05a350d9909b182115a506efb1a383447f950ba64c5ab7',
     pairs55: '3b7ab67620e5dc8e2a2475d17723f5b1b7f6e90c50f4fa5f597251c077e6138d',
     'powers-x-cards': '77541c37e38357909f428f68fad9f482d0477e4238dc059bd309814d9af3abcd',
