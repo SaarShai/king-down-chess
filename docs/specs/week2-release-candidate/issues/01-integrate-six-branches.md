@@ -48,7 +48,10 @@ not in this branch.
 - The adoption of a stopped partial pass (week 2 search) also runs under a candidate request.
 - `gateKeyed` is set where `powerPlyMax` is set before a table search: `searchCore`, the verifier
   in `finishCandidates` and `probeRootScore`. `probeRootScore` also syncs the Day-0 tables.
-- `HOLD_DEFAULT` keeps the calibrated values of the week 2 search.
+- `HOLD_DEFAULT` kept the calibrated values of the week 2 search at the merge. Commit `34c903c20`
+  of another lane later set Freeze, Ice Wall and Leap back to the values of main (40, 30, 20).
+  Sky Lift, Control and Firewall keep the values of the week 2 search (100, 100, 90). Main has 60
+  for each of the three.
 
 Interface (owner polish against bot feel):
 
@@ -60,14 +63,19 @@ Interface (owner polish against bot feel):
 
 ## Numbers that moved in tests
 
-`src/ai/search.test.ts`, four values. In each case the chosen move and the reason are the same.
+`src/ai/search.test.ts`, four values at the merge and one value at the tip. In each case the
+chosen move and the reason are the same.
 
 - Reaver capture horizon: score 478 to 479. The Day-0 table of the Reaver adds 1. With a zero
   table the score is 478 again.
-- Card fail-low test: 8071 nodes to 8049; the Freeze row -40 to -60; the Freeze row moves from
-  second to third. The calibrated Freeze hold (40 to 60) is the cause. With a hold of 40 each old
-  value returns. The first merge commit message names pruning as a cause; that is wrong, and the
-  comments in the test are corrected.
+- Card fail-low test, at the merge only: 8071 nodes to 8049; the Freeze row -40 to -60; the
+  Freeze row moved from second to third. The calibrated Freeze hold (40 to 60) was the cause. The
+  first merge commit message names pruning as a cause; that is wrong.
+- Commit `34c903c20` set the Freeze hold back to 40, and the three values of main returned. So at
+  the tip only the Reaver score differs from main.
+- The same commit changed two fixtures of `src/ai/search-quickwins.test.ts`, a file of the week 2
+  search. In the cards fixture the chosen move changes from `d4-d5` (score 50) to `!F:c5` (35).
+  In the combined fixture the score changes from 109 to 89 and the move stays.
 
 ## Changes that are not in any of the six branches
 
@@ -312,9 +320,10 @@ drops the line in each case: phones do not show it. The screenshots are in `dist
 (not in git).
 
 Owner decision, 2026-12-05: the What If line stays on desktop only for this release candidate.
-The card for phones does not change. A phone still loads the coach and grades the turns, and its
-reveal can use up to 60 ms for a line that the card then drops. This branch does not stop that
-work on phones.
+The card for phones does not change. Up to `3c78912ba` a phone still loaded the coach and graded
+the turns. Commit `34c903c20` of another lane stopped that: a page in the portrait layout starts
+no coach (`coachable()` in `src/interface/play/main.ts`). The section "Later commits of other
+lanes" gives the limits of that rule.
 
 ## Browser checks
 
@@ -444,6 +453,50 @@ landed: four reviewers, and a second reader checked each finding.
 - Review finding, resolved by merged `0626fd3de`: `PaperPicker.ts` now gives only the drawn move
   dot priority under the selected card (`02-move-dot-under-selected-card.md`).
 
+## Later commits of other lanes
+
+Six more commits of other lanes landed after `3c78912ba`.
+
+| Commit | Change |
+|---|---|
+| `9dbeca1c4` | Merge of `0626fd3de`: under a selected tall piece, only the drawn move dot takes the tap |
+| `e57b0d83a` | Merge of `aedf4b023`: repairs of stale browser checks |
+| `b9026048d` | Merge of `cccefe8f8`: the state table of the Balance Lab 2.0 matchmaker |
+| `34c903c20` | Freeze, Ice Wall and Leap holds back to main; no coach in the portrait layout; a new in-check line in the help of the new page |
+| `1e7c13a72` | Merge of `d1240f6c9`: the wide Home split for `home_wide` at 1920x1080 |
+| `0c22820f9` | The `hold-cal` pin of `src/balance/lab2/sequential.test.ts` after the hold change |
+
+A read-only review of the first five ran after they landed. A second reader checked each finding: nine
+findings stood and two did not. No merge dropped a hunk of this work, and `src/rules` has no
+change in the range.
+
+Two checks failed after `34c903c20`. Each repair changes check code only.
+
+- `src/balance/lab2/sequential.test.ts` pinned the `hold-cal` schedule that the old holds gave.
+  `34c903c20` changed the holds and not the pin, so `npm test` failed at `1e7c13a72` (1 test of
+  11,641). Commit `0c22820f9` of that lane then updated the pin to the digest of the new
+  schedule. The other four mode digests did not move, so the schedule code is the same.
+- `tools/verify-what-if.mjs` waited for the coach chunk in its two 390x844 cases. No coach starts
+  there now. At `0c22820f9` the check passed its two 1440x900 `allowed-mate` cases (reveal 0.4 ms
+  and 2.3 ms, the line on the card) and then stopped at the first 390x844 case: the wait of 30 s
+  for the coach chunk ran out. The other cases did not run. This work repaired the check: the
+  390x844 cases now check that no coach chunk loads, that the card has no line and no reveal
+  time, and that the page has one worker at most.
+
+Open, for the owner and the lanes of those commits (found by reading, not run in a browser):
+
+- The coach rule is the shape of the window, not the kind of device. `gameLayout` gives the
+  portrait layout when the width is less than 1.25 times the height, at each size. So a tablet in
+  portrait (1024x1366) and a tall desktop window (1200x1000) get no coach and no What If line. A
+  phone in landscape (844x390) starts the coach. A game that starts in portrait gets no coach when
+  the window later becomes wide.
+- Picker: under the card of the selected piece, only a move dot takes the tap. The target of an
+  armed power has a diamond mark, not a dot. So with Haste armed and the King on `e1` selected, a
+  tap on the diamond of `e2` under the King's card clears the selection. At `6837bbc6f` that tap
+  made the move (`PaperPicker.ts`, `PaperMarks.ts`).
+- The new test of the coach rule in `what-if.test.ts` reads the source text only; it does not run
+  the rule. `help.test.ts` does not hold the `legalMoves` guard of the new in-check line.
+
 ## Strength against main
 
 A separate run measured the Bot of this branch against the Bot of main. Its files are outside this
@@ -460,8 +513,12 @@ games).
 - Those runs played the blob `v2-noaux-newonly`. A later run played `6837bbc6f`, with the blob
   `v21-700k-full`, against main: 74.92% in 600 games at 100 ms (72.02% to 77.81%, about +190 Elo),
   and 76.56% without the cards row (73.32% to 79.79%). Pair by pair against the first run, the
-  new blob is not shown better or worse against main. The later commits change no module of the
-  Bot.
+  new blob is not shown better or worse against main. The commits from there to `3c78912ba`
+  change no module of the Bot.
+- No run played the hold values of the tip. Each run above played Freeze 60, Ice Wall 45 and Leap
+  30. Commit `34c903c20` set them to 40, 30 and 20, the values of main. So the strength of the tip
+  against main is not measured. The file `tip/expected.json` of the run folder pins Freeze 60; a
+  new run needs a new pin.
 - The run does not say how much the search, the net, the holds and the tables each give. No rule
   default changes.
 
@@ -489,6 +546,11 @@ games).
 - No run measures the Friendly, Focused or Sovereign level.
 - The feel choice and the King styles do not act at Fierce (active refit in `lab/six-kings-v3`).
 - Phones do not show the What If line; portrait layout skips coach startup (`coachable()`).
+  That rule also stops the coach on a tablet in portrait and in a tall desktop window ("Later
+  commits of other lanes").
+- No strength run played the hold values of the tip ("Strength against main").
+- With an armed power, a tap on a power target under the selected piece's card clears the
+  selection ("Later commits of other lanes").
 - `home_wide` at 1920x1080 is repaired and merged (`ff6df5aac`, visual change READY FOR OWNER REVIEW);
   `fix/rc-stale-daylight-checks` is still in flight in its own worktree.
 - The line "This knight has no legal move." is not exact when only an armed power can move the
