@@ -249,9 +249,11 @@ driver uses it, so a release from this branch needs these checks repaired first.
 ## Browser checks repair (`fix/rc-stale-browser-checks`)
 
 Branch `fix/rc-stale-browser-checks`, made from this branch at `fe14bdb64`. It is local and not
-pushed. It changes check code only: `tools/verify-next-menus.mjs`, `tools/lib/release-browser.mjs`,
-`tools/release-browser.test.ts` and two labels of `tools/verify-release-site.mjs`. No file under
-`src/` changes. Each removed assertion has a `Removed-check:` line in the commit message.
+pushed. Its first two commits change check code only: `tools/verify-next-menus.mjs`,
+`tools/lib/release-browser.mjs`, `tools/release-browser.test.ts` and two labels of
+`tools/verify-release-site.mjs`. Its third commit changes one line of product code, `fitHome` in
+`src/interface/play/home.ts` (below). Each removed assertion has a `Removed-check:` line in the
+commit message.
 
 Runs of the repaired checks:
 
@@ -276,11 +278,20 @@ Runs of the repaired checks:
   king. When the random Bot king is the player's king (1 run in 6), the first game has both
   stills. The case now gives the Bot a king that is not the player's king.
 
-One case run still fails. It shows a product fault, so the assertion stays.
+`home_wide` at 1920x1080 failed "saved, signed in: the actions stay below the kings". It was a
+product fault. Signed in, with a saved game and four invites, the action card started at 204 px.
+The kings line is at 367 px, and Home did not split, so the card covered the Shadow King from the
+chest down. `fitHome` tested the top of the utility bar only. Since `181ffb181` (on main) the bar
+is below the card, so that test was never true.
 
-| Case run | Kind | What the run shows |
-|---|---|---|
-| `home_wide` at 1920x1080, "saved, signed in: the actions stay below the kings" | Product fault | Signed in, with a saved game and four invites, the action card starts at 204 px. The kings line is at 367 px, and Home does not split, so the card covers the Shadow King from the chest down. `fitHome` (`src/interface/play/home.ts`) tests the top of the utility bar. Since `181ffb181` (on main) the bar is below the card, so that test is never true, and the top of the card is not tested. `fitHome` and the CSS are equal on main. The first commit that fails is not proved by a run. |
+Repair (decision of 2026-12-05): `fitHome` tests the upper top and the lower bottom of the card and
+the bar. A probe of 40 signed-in states (1920x1080, 2560x1440, 1440x900 and 1280x720; with and
+without a saved game; 0 to 4 invites) gives these numbers:
+
+- Before: the card covered the kings in 9 states of the wide layout.
+- After: those 9 states have the split layout, and the other 31 states are equal to before.
+
+The split layout in these 9 states is a visual change of Home: READY FOR OWNER REVIEW.
 
 `seat_tint` at 667x375 failed "both kings share one ground line". With Powers on, the label "Bot
 Brain's king" takes two lines there, so the Bot king stands 15 px higher than the own king. The
@@ -312,9 +323,9 @@ Other checks with the same stale selectors are not repaired here:
 
 - Phones do not show the What If line (owner decision, above).
 - The stale browser checks of main and of the owner polish (above). `fix/rc-stale-browser-checks`
-  repairs `next-save`, `next-menus` and the release driver. One `next-menus` case run stays open as
-  a product fault (`home_wide` at 1920x1080), and other checks have the same stale selectors
-  (section above).
+  repairs `next-save`, `next-menus` and the release driver. Its `fitHome` repair changes the look
+  of Home for a signed-in player with many rows, and waits for the owner's review. Other checks
+  have the same stale selectors (section above).
 - The search of this branch against the search of main has no strength run. The week 2 search, the
   bot feel branch (no depth limit for Fierce) and the Day-0 Ogre table change Bot play. No rule
   default changes.
