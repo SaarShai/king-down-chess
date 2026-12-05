@@ -422,6 +422,8 @@ export class PaperMarks {
   get anchors(): ReadonlyMap<number, Pt> { return this.plan?.anchors ?? new Map(); }
   /** Squares with a mark of any kind (move, capture, special, plain ring). */
   get markedSquares(): ReadonlySet<number> { return new Set(this.plan?.anchors.keys() ?? []); }
+  /** The drawn radius of each move dot (board units), by square. */
+  get dotRadius(): ReadonlyMap<number, number> { return new Map((this.plan?.dots ?? []).map(d => [d.square, d.r])); }
   /** The target-pin meshes now on cards; each has userData.square. */
   get pins(): readonly THREE.Object3D[] { return this.pinMeshes; }
   get currentPlan(): MarkPlan | undefined { return this.plan; }
