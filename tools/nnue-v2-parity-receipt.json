@@ -13,7 +13,7 @@
   "gpu": "Tesla T4",
   "numpy": "2.4.6",
   "python": "3.13.16",
-  "date": "2026-12-04",
-  "trainerSha256": "9f347864329e65400ab2dcecdac994ead4bc088eaef2dec6317b0cbb0a6bfb21",
+  "date": "2026-12-05",
+  "trainerSha256": "991d39601c468b4ee1632e21cfb9683cee7049c7cd8d9c9c5217e768d6d7bfe1",
   "note": "The PyTorch integer forward of the trainer (runs/tools/nnue-v2/train_nnue_v2.py, outside this repository) gave the stored TypeScript output on each of the 10,000 records, on the CPU and on the GPU. blobTextSha256 is the digest of the base64 text of the blob, as in the trainer's receipt. The format is docs/specs/nnue-v2/format.md. When the test that reads this file fails on a digest, the net code or the fixture changed: build the fixture again, run the parity check, and copy the digests and the backend of its receipt here."
 }

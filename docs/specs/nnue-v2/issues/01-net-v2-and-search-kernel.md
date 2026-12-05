@@ -111,8 +111,9 @@ the record writer; the validation rule.
 Smoke train (12 self-play games, 1,443 records, validation = 3 games): the path runs from the
 exporter to an exported weights file. The new rows alone did not beat the v1 net on the 3
 validation games. All groups were 3.3% better at epoch 2 and worse after it. 12 games show nothing
-about strength. These smoke runs used the default side losses (0.05), which harm training; the
-real data run and that finding are in the comment of 2026-12-04 on the first real training.
+about strength. These smoke runs used side losses of 0.05, the default of that day, which harm
+training. The real data run and that finding are in the comment of 2026-12-04 on the first real
+training. The defaults are 0 since 2026-12-05 (see the comment of that day).
 
 `npm test`: see the last comment.
 
@@ -259,7 +260,8 @@ shows this (12 runs of 10 epochs on shards 0 to 215; validation loss × 10⁻⁴
 Rows 1 and 2 differ in the side losses only. The type dropout is not the cause: a run with it and
 without side losses gains 6.49%. In one pair (rate 0.0001, dropout 0.15), side losses of 0.001 ended
 2 points worse than none; the gap was 0.3 points at epoch 2 and grew after it. The trainer file did
-not change (its sha256 is in the parity receipt); the runs pass `--aux-material 0 --aux-control 0`.
+not change (sha256 `9f347864…`, in the parity receipt until 2026-12-05); the runs pass
+`--aux-material 0 --aux-control 0`.
 
 **Final round and the held-out set.** The settings were fixed on the validation records of shards
 0 to 215 only, before any trained net was scored on the held-out set: all groups with type dropout
@@ -341,3 +343,38 @@ Next:
 2. Repeat `fin-h-all`, `fin-f-all` and `fin-f-new` with 3 seeds, to see if more data still
    helps, before a larger set is made. A deeper teacher is a separate question.
 3. The Week-4 equal-clock gate on the pieces preset first, because that preset shows no gain.
+
+### 2026-12-05 · side-loss defaults of the trainer set to 0; parity receipt renewed
+
+Item 1 of the list above is done. Items 2 and 3 are open. The trainer is
+`runs/tools/nnue-v2/train_nnue_v2.py`, outside this repository.
+
+- **The change.** The defaults of `--aux-material` and `--aux-control` are 0 (they were 0.05), and
+  each flag has a help text. A `diff` shows two changed lines. The sha256 of the file went from
+  `9f347864329e65400ab2dcecdac994ead4bc088eaef2dec6317b0cbb0a6bfb21` to
+  `991d39601c468b4ee1632e21cfb9683cee7049c7cd8d9c9c5217e768d6d7bfe1`.
+- **No training was repeated.** The loss skips the side losses when both weights are 0. So a
+  `train` command without the two flags now takes the path of the 2026-12-04 runs that passed both
+  flags as 0. The numbers of that comment come from the earlier file. A copy of it is
+  `out/old/train_nnue_v2.9f347864.py`.
+- **Parity with the new file**, on the same fixture of 10,000 records. With numpy on this machine:
+  0 mismatches. With PyTorch 2.14.1 in a Colab session: 0 on the CPU and 0 on the GPU (Tesla T4).
+  The three digests did not change.
+- **Mutations with the new file.** One changed output weight gives 8,704 mismatches on each
+  device. One changed board byte gives 1 on each.
+- **The trainer's selftest.** One run on the Colab VM (CPU and T4) passed 10 of 10 checks.
+- **The receipt.** In `tools/nnue-v2-parity-receipt.json` the fields `trainerSha256` and `date`
+  changed, and no other field. A script copied them from the trainer's own receipt. It refuses a
+  receipt with a changed digest, and a receipt of another trainer file. The test of the receipt
+  does not read these two fields, so the test did not prove them.
+
+Files, under `runs/tools/nnue-v2/`:
+
+- the session log: `out/colab-parity2-session.log`;
+- the receipts: `out/parity-10k-numpy.json`, `out/parity-10k-torch.json`,
+  `out/parity-mut-weight.json` and `out/parity-mut-board.json`;
+- the torch receipts of the earlier file: `out/old/*.9f347864.json`.
+
+`npm test` on this change: `tools/nnue-v2-export.test.ts`, 8 of 8 tests pass; the docs tests, 16
+files, 181 tests pass and 1 is skipped. The full suite did not run again, because the commit
+changes one JSON file and this ticket.
