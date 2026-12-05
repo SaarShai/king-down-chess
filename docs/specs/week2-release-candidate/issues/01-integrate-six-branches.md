@@ -335,14 +335,16 @@ work on phones.
 `tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
 driver uses it, so a release from this branch needs these checks repaired first.
 
-A repair is on the branch `fix/rc-stale-browser-checks`, commit `720e17978`, in its own worktree.
-It is not merged here and not pushed. Its report, which this work did not check: `next-save`
-passes; a full `next-menus` run gives 353 passes, 119 skips and 4 failures; `npm test` exits 0.
-Two of the 4 failures were `rematch_art`, a fault of the check that the branch repairs (then 34
-of 34 pass). The other two stay open as states of the product: `home_wide` at 1920x1080 (Home
-does not split with a saved game and four invites) and `seat_tint` at 667x375 (the label of the
-Bot King takes two lines). The branch removes 18 old assertions and names each in its commit. It
-also changes this ticket, so a merge touches this file.
+A repair is on the branch `fix/rc-stale-browser-checks`, in its own worktree: commits
+`720e17978` and `aedf4b023` at 17:00 on 2026-12-05. It is not merged here and not pushed. Its
+report, which this work did not check: `next-save` passes; a full `next-menus` run gives 353
+passes, 119 skips and 4 failures; `npm test` exits 0. Two of the 4 failures were `rematch_art`, a
+fault of the check that the branch repairs (then 34 of 34 pass). One was `seat_tint` at 667x375
+(the label of the Bot King takes two lines); the second commit exempts short windows from that
+check, and the case then passes at the 17 sizes. One stays open as a fault of the product:
+`home_wide` at 1920x1080 (Home does not split with a saved game and four invites). The branch
+removes 19 old assertions and names each in its commits. It also changes this ticket, so a merge
+touches this file.
 
 ## Playtest smoke-01 fixes
 
@@ -404,8 +406,11 @@ games).
   to 81.33%). The branch searches about 1.6 plies deeper than main there.
 - 100 games played to the real end agree with the adjudication in 90 of 92 games. No result is
   reversed.
-- The branch played with the blob `v2-noaux-newonly`. The tip, with `v21-700k-full`, has not
-  played main.
+- Those runs played the blob `v2-noaux-newonly`. A later run played `6837bbc6f`, with the blob
+  `v21-700k-full`, against main: 74.92% in 600 games at 100 ms (72.02% to 77.81%, about +190 Elo),
+  and 76.56% without the cards row (73.32% to 79.79%). Pair by pair against the first run, the
+  new blob is not shown better or worse against main. The later commits change no module of the
+  Bot.
 - The run does not say how much the search, the net, the holds and the tables each give. No rule
   default changes.
 
@@ -429,12 +434,14 @@ games).
 
 - Which net v2 blob ships: `v21-700k-full` (the tip) or `v2-noaux-newonly` (the request). See
   "Net v2 in the browser".
-- The tip has not played main, and no run measures the Friendly, Focused or Sovereign level.
+- No run measures the Friendly, Focused or Sovereign level.
 - The feel choice and the King styles do not act at Fierce (above).
 - Phones do not show the What If line. The owner decided this for this release candidate.
 - The stale browser checks of main and of the owner polish (above). They are not repaired here.
-- The commits of other lanes on this branch are not reviewed by this work (see "Commits of other
-  lanes").
+- The picker change of another lane waits for the decision of the owner, and two of its tests
+  are weak (see "Commits of other lanes").
+- The line "This knight has no legal move." is not exact when only an armed power can move the
+  piece. Main shows the same line. A line that names the power is a copy decision.
 - The `browser` surface of `src/sim/study-decision.ts` plays net v1, and the browser plays net v2.
 - `setEvalParams` leaves the Day-0 override replaced when `setEvaluator` throws (rule registry
   branch; not changed).
@@ -481,5 +488,28 @@ Checks at `5533f5ffa`, before the commits of other lanes.
   equal to main, value for value.
 - The engine fingerprint is `2ced0777…0504`, two runs.
 - `git status --short` prints nothing.
+
+Final checks at `72db085f5`. The commit after it changes this file only.
+
+- `npm test`: exit 0. 532 test files pass and 24 are skipped. 11,629 tests pass and 483 are
+  skipped. No test fails and the two type checks pass. Main has 11,288 tests that pass, so the
+  branch adds 341.
+- That is the second full run at this commit. The first one failed in 2 tests of 11,629 (exit 1).
+  In `src/ai/search-quickwins.test.ts` a search of 2,500 ms reached depth 1, and the test asks for
+  depth 2. In `tools/plugin-menus.test.ts` the page in the frame had no `navigate` at the first
+  step. The first run took 833 s at a load of 16 to 22; the second took 509 s at a load of about
+  11. The two files also pass alone (29 tests). So the load of the computer is the probable
+  cause; it is not proved.
+- A full run at `b21591c21`, before the repair of the check message, passed too (11,628 tests).
+- `npm run build`: passes. The code of `dist` (js, css, mjs, html) is 4,580,438 bytes in 118
+  files. On main it is 3,847,919 bytes in 104 files. The growth is 732,519 bytes (19.0%). Against
+  the checks at `5533f5ffa` the code grows by 229 bytes: the `read` chunk gains 231 bytes and the
+  `PapercraftView` chunk loses 2.
+- Rules fuzzer, 10,000 steps, seed 20261201: PASS, 10,000 transitions, 0 violations. The
+  transition digest equals that of main (`108f7006…`).
+- `DEFAULT_RULES`, `POWERS_BALANCED`, `KINGS`, the deal pools and the default match options are
+  equal to main, value for value.
+- The engine fingerprint is `2ced0777…0504`, two runs from the checkout.
+- `git status --short` prints nothing after each check.
 
 ## Comments
