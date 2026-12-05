@@ -337,7 +337,7 @@ driver uses it, so a release from this branch needs these checks repaired first.
 
 ## Browser checks repair (`fix/rc-stale-browser-checks`)
 
-Merged from `fix/rc-stale-browser-checks` (`720e17978`, `aedf4b023`). It changes check code only: `tools/verify-next-menus.mjs`, `tools/lib/release-browser.mjs`, `tools/release-browser.test.ts` and two labels of `tools/verify-release-site.mjs`. No file under `src/` changes. Each removed assertion has a `Removed-check:` line in the commit message.
+Merged from `fix/rc-stale-browser-checks` (`720e17978`, `aedf4b023`, `ff6df5aac`, `d1240f6c9`). Its first two commits change check code only: `tools/verify-next-menus.mjs`, `tools/lib/release-browser.mjs`, `tools/release-browser.test.ts` and two labels of `tools/verify-release-site.mjs`. Its third commit changes one line of product code, `fitHome` in `src/interface/play/home.ts` (below). Each removed assertion has a `Removed-check:` line in the commit message.
 
 Runs of the repaired checks:
 
@@ -347,6 +347,9 @@ Runs of the repaired checks:
   were `home_wide` and `seat_tint` (below).
 - `rematch_art` after its repair: 34 of 34 runs pass (the 17 sizes, two times).
 - `seat_tint` after its short-window exemption (below): passes at the 17 sizes.
+- Final run at `ff6df5aac`, after the three repairs: `next-save` passes (10.0 s). `next-menus` passes in
+  609 s of the 900 s limit: 357 case runs pass, 119 skip by design and none fails. `npm test`: exit
+  0, 532 test files and 11,623 tests pass. The commit after it changes this file only.
 - `release-site` with the repaired driver: passes in Chromium and WebKit.
 - `release-history`: each driver step passes in both engines. The WebKit run fails "no page
   errors" with 14 errors of the form `Fetch API cannot load …/audio/foley/*.mp3 due to access
@@ -362,11 +365,20 @@ Runs of the repaired checks:
   king. When the random Bot king is the player's king (1 run in 6), the first game has both
   stills. The case now gives the Bot a king that is not the player's king.
 
-One case run still fails (`home_wide` at 1920x1080, active fix in flight on `fix/rc-stale-browser-checks`).
+`home_wide` at 1920x1080 failed "saved, signed in: the actions stay below the kings". It was a
+product fault. Signed in, with a saved game and four invites, the action card started at 204 px.
+The kings line is at 367 px, and Home did not split, so the card covered the Shadow King from the
+chest down. `fitHome` tested the top of the utility bar only. Since `181ffb181` (on main) the bar
+is below the card, so that test was never true.
 
-| Case run | Kind | What the run shows |
-|---|---|---|
-| `home_wide` at 1920x1080, "saved, signed in: the actions stay below the kings" | Product fault | Signed in, with a saved game and four invites, the action card starts at 204 px. The kings line is at 367 px, and Home does not split, so the card covers the Shadow King from the chest down. `fitHome` (`src/interface/play/home.ts`) tests the top of the utility bar. Since `181ffb181` (on main) the bar is below the card, so that test is never true, and the top of the card is not tested. `fitHome` and the CSS are equal on main. |
+Repair (decision of 2026-12-05, merged via `ff6df5aac`): `fitHome` tests the upper top and the lower
+bottom of the card and the bar. A probe of 40 signed-in states (1920x1080, 2560x1440, 1440x900 and
+1280x720; with and without a saved game; 0 to 4 invites) gives these numbers:
+
+- Before: the card covered the kings in 9 states of the wide layout.
+- After: those 9 states have the split layout, and the other 31 states are equal to before.
+
+The split layout in these 9 states is a visual change of Home: READY FOR OWNER REVIEW.
 
 `seat_tint` at 667x375 failed "both kings share one ground line". With Powers on, the label "Bot
 Brain's king" takes two lines there, so the Bot king stands 15 px higher than the own king. The
@@ -477,7 +489,8 @@ games).
 - No run measures the Friendly, Focused or Sovereign level.
 - The feel choice and the King styles do not act at Fierce (active refit in `lab/six-kings-v3`).
 - Phones do not show the What If line; portrait layout skips coach startup (`coachable()`).
-- `home_wide` at 1920x1080 and `fix/rc-stale-daylight-checks` are in flight in their own worktrees.
+- `home_wide` at 1920x1080 is repaired and merged (`ff6df5aac`, visual change READY FOR OWNER REVIEW);
+  `fix/rc-stale-daylight-checks` is still in flight in its own worktree.
 - The line "This knight has no legal move." is not exact when only an armed power can move the
   piece. Main shows the same line. A line that names the power is a copy decision.
 - The `browser` surface of `src/sim/study-decision.ts` plays net v1, and the browser plays net v2.

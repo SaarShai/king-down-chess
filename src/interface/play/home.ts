@@ -98,7 +98,9 @@ function fitHome(home: HTMLElement) {
   // The 16:9 painting covers the window; the kings end at 30% of its height.
   const kings = .34 * Math.max(innerHeight, innerWidth * 9 / 16);
   const bar = home.querySelector('.home-topbar')?.getBoundingClientRect(), start = home.querySelector('.home-start')?.getBoundingClientRect();
-  if (bar && start && (bar.top < kings || start.bottom > innerHeight)) home.classList.add('home-split');
+  // The card sits above the utility buttons (menus.css): the card is the first of the actions and the buttons are the last.
+  // The order is a CSS decision, so each of the two is tested.
+  if (bar && start && (Math.min(bar.top, start.top) < kings || Math.max(bar.bottom, start.bottom) > innerHeight)) home.classList.add('home-split');
 }
 
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
