@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BLACK, Color, Move, POWERS_BALANCED, Position, Q, R, WHITE, colorOf, isAttacked, legalMoves, makeMove, parseKings, parseSq, piece, setRules, status, typeOf,
 } from '../rules/engine';
 import { fromFen, randomBackRank, startPosition, toLan } from '../rules/setup';
-import { MATE, VALUES, evaluate, leafPowers, probeApply, quiesceScore, resetSearchState, search, setEvaluator, setPowerHold } from './search';
+import { MATE, VALUES, evaluate, leafPowers, probeApply, probeLegalAfter, probeRootScore, quiesceScore, resetSearchState, search, setEvaluator, setPowerHold } from './search';
 import { positionKey } from '../rules/position-key';
 import { setDesignValue, setPieceValues, withEvaluatorTrace } from './eval';
 import { PRESETS, specOf } from '../workshop/model';
@@ -26,6 +26,42 @@ it('keeps fixed moves and scores under default rules', () => {
     expect(result.move).not.toBeNull();
     expect({ move: toLan(pos, result.move!), score: result.score }, fen).toEqual({ move, score });
   }
+});
+
+it('finds rook attacks after a promotion or a drop on a board with only kings and pawns', () => {
+  try {
+    setRules({ ...POWERS_BALANCED, hands: [['Salvation'], []], kings: [null, null] });
+    for (const [fen, square] of [
+      ['7k/P7/8/8/8/8/8/K7 w - - 0 20', 'a8'],
+      ['7k/8/8/8/8/8/P7/K7 w - - 0 20 lR', 'h1'],
+    ]) {
+      const pos = fromFen(fen);
+      const move = legalMoves(pos).find(m => (m.promo === R || m.drop === R) && m.to === parseSq(square))!;
+      expect(move, fen).toBeDefined();
+      const next = makeMove(pos, move);
+      expect(isAttacked(next.board, parseSq('h8'), WHITE)).toBe(true);
+      expect(probeLegalAfter(pos, move)).toEqual(legalMoves(next));
+    }
+  } finally { setRules(); }
+});
+
+it('keeps Reaver capture-and-step replies at the capture horizon', () => {
+  setRules();
+  try {
+    const fen = '7k/6b1/4pN2/3r4/8/2V5/8/K7 b - - 0 20';
+    const pos = fromFen(fen);
+    const bishop = legalMoves(pos).find(m => toLan(pos, m) === 'Bg7xf6')!;
+    expect(bishop).toBeDefined();
+    const after = makeMove(pos, bishop);
+    const replies = legalMoves(after).map(m => toLan(after, m));
+    expect(replies).toEqual(expect.arrayContaining(['Vc3xd5-e5', 'Vc3xd5-d4']));
+    // Without the two replies the capture search stands pat at -502 here.
+    expect(quiesceScore(after)).toBe(-419);
+    resetSearchState();
+    const result = search(pos, { maxDepth: 1 });
+    // 478 before the merge; the Reaver's Day-0 table (syncAutoTables) adds 1 (with a zero table it is 478 again).
+    expect({ move: toLan(pos, result.move!), score: result.score }).toEqual({ move: 'Rd5-a5', score: 479 });
+  } finally { setRules(); resetSearchState(); }
 });
 
 describe('double first turn', () => {
@@ -415,4 +451,136 @@ it.each([
     expect(next.turn).toBe(side);
     expect(probeApply(pos, move)).toEqual({ after: positionKey(next), back: positionKey(pos) });
   } finally { setRules(); }
+});
+
+describe('bounded exact roots', () => {
+  const candidates = { skill: 'beginner', seed: 16, k: 6, margin: 300 } as const;
+  const balanced = { ...POWERS_BALANCED, kings: [null, null], hands: [[], []] } satisfies Partial<import('../rules/rules').Rules>;
+
+  it('does not turn card fail-low bounds into selectable scores', () => {
+    const hand = ['Flight', 'Freeze', 'Strike', 'Vault'] as const;
+    setRules({ ...balanced, hands: [hand, hand] });
+    setEvaluator('linear');
+    const pos = startPosition('RNBQKBNR'), legal = legalMoves(pos);
+    const lans = ['Nb1-c3', '!F:b8', 'Bf1~h3'];
+    const rootMoves = lans.map(lan => legal.find(m => toLan(pos, m) === lan)!);
+    expect(legal).toHaveLength(305);
+    expect(rootMoves.every(Boolean)).toBe(true);
+    resetSearchState();
+    const control = search(pos, { maxDepth: 2, candidates: { ...candidates, k: 1 } });
+    // 8071 nodes before the merge; the merged search (its pruning and the calibrated holds) moved it.
+    expect([control.nodes, control.score, toLan(pos, control.move!)]).toEqual([8049, 0, lans[0]]);
+    // The Freeze card was -40 before the merge: the calibrated Freeze hold (40 -> 60) moved it by 20.
+    expect(rootMoves.map(m => probeRootScore(pos, m, 2))).toEqual([0, -60, -112]);
+    for (const seed of [0, 1, 10, 99]) {
+      resetSearchState();
+      const selected = search(pos, { maxDepth: 2, rootMoves, candidates: { ...candidates, seed } });
+      // Before the merge the Freeze row came second: the merged search (its pruning and the calibrated holds) changes the primary grades that order the card rows.
+      expect(selected.shortlist?.rows.map(row => [toLan(pos, row.move), row.score, row.depth])).toEqual(
+        [['Nb1-c3', 0, 2], ['Bf1~h3', -112, 2], ['!F:b8', -60, 2]]);
+      expect(toLan(pos, selected.move!)).toBe(lans[0]);
+    }
+    setRules();
+    resetSearchState();
+  });
+
+  it('rescoring a quiet fail-low at depth two preserves the raw loss', () => {
+    setRules(balanced);
+    setEvaluator('linear');
+    resetSearchState();
+    const pos = fromFen('7k/8/8/8/4p3/8/3P4/6K1 w - - 0 1');
+    const rootMoves = ['Kg1-f2', 'Kg1-f1'].map(lan => legalMoves(pos).find(m => toLan(pos, m) === lan)!);
+    const result = search(pos, { maxDepth: 2, candidates, rootMoves });
+    expect(result.shortlist?.rows.map(r => r.score)).toEqual([-12, -30]);
+    expect(result.shortlist?.rows[1].score).toBe(probeRootScore(pos, rootMoves[1], 2));
+    setRules();
+    resetSearchState();
+  });
+
+  it.each([0, 1, 45, 100, 300])('uses PVS and charges every phase under a %d-node cap', nodeBudget => {
+    setRules(balanced);
+    const pos = fromFen('7k/7p/8/8/8/8/P7/1N4K1 w - - 0 20');
+    function run(k: number) {
+      resetSearchState();
+      return search(pos, { maxDepth: 3, nodeBudget, candidates: { ...candidates, k } });
+    }
+    const control = run(1), result = run(6), receipt = result.shortlist!;
+    expect([receipt.principalMove, receipt.principalScore, receipt.depth, receipt.coreNodes, result.incomplete])
+      .toEqual([control.move, control.shortlist!.principalScore, control.depth, control.nodes, control.incomplete]);
+    expect(result.alternatives).toBeUndefined();
+    expect(result.nodes).toBeLessThanOrEqual(nodeBudget);
+    expect(result.nodes).toBe(receipt.coreNodes + receipt.rescoreNodes + receipt.safetyNodes);
+    expect(receipt.rows.every(r => r.depth === result.depth && r.bound === 'exact')).toBe(true);
+    expect(receipt.attempted).toBeLessThanOrEqual(6);
+    if (nodeBudget <= 1) expect(receipt).toMatchObject({ principalScore: null, reason: 'noDepth', rows: [], attempted: 0 });
+    setRules();
+    resetSearchState();
+  });
+
+  it('keeps the principal when a cold verifier gives it a different score', () => {
+    setRules(balanced);
+    setEvaluator('residual');
+    resetSearchState();
+    const pos = fromFen('4k3/4n2p/8/8/8/8/P7/R5K1 b - - 0 20');
+    const result = search(pos, { maxDepth: 3, candidates });
+    const receipt = result.shortlist!;
+    expect(receipt.reason).toBe('scoreConflict');
+    expect(toLan(pos, result.move!)).toBe('Ke8-d7');
+    expect(result.score).toBe(-127);
+    expect(receipt.rows[0].score).toBe(-130);
+    for (const row of receipt.rows) expect(row.score).toBe(probeRootScore(pos, row.move, 3));
+    setRules(); setEvaluator('linear'); resetSearchState();
+  });
+
+  it('uses a forecast stop with slack, and drops a probe that expires on its return', () => {
+    setRules(balanced);
+    const pos = fromFen('7k/7p/8/8/8/8/P7/1N4K1 w - - 0 20');
+    let polls = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => polls++ ? 600 : 0);
+    try {
+      resetSearchState();
+      const forecast = search(pos, { maxDepth: 3, timeMs: 1000, candidates });
+      expect(forecast).toMatchObject({ depth: 1, incomplete: true, shortlist: { attempted: 6 } });
+      expect(forecast.shortlist!.rows).toHaveLength(6);
+      // Let nomination and the first clear finish; expire when the first grade returns.
+      polls = 0;
+      clock.mockImplementation(() => ++polls === 1 ? 0 : polls <= 9 ? 600 : 1000);
+      resetSearchState();
+      const expired = search(pos, { maxDepth: 3, timeMs: 1000, candidates });
+      expect(expired).toMatchObject({ depth: 1, incomplete: true, shortlist: { attempted: 1, rows: [], reason: 'principalOnly' } });
+      expect(expired.shortlist!.rescoreNodes).toBeGreaterThan(0);
+    } finally { clock.mockRestore(); setRules(); resetSearchState(); }
+  });
+
+  it('skips deep cold probes when primary throughput leaves too little search work', () => {
+    setRules(balanced);
+    const pos = fromFen('7k/4p3/8/8/8/8/5P2/4K3 b - - 0 20');
+    const options = { maxDepth: 4, candidates };
+    resetSearchState();
+    const untimed = search(pos, options).shortlist!;
+    expect(untimed.attempted).toBeGreaterThan(1);
+    let first = true;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+      if (first) { first = false; return 0; }
+      return 300;
+    });
+    try {
+      resetSearchState();
+      const timed = search(pos, { ...options, timeMs: 800 }).shortlist!;
+      expect(timed).toMatchObject({ depth: 4, attempted: 0, rescoreNodes: 0, coreNodes: untimed.coreNodes,
+        principalMove: untimed.principalMove, principalScore: untimed.principalScore });
+    } finally { clock.mockRestore(); setRules(); resetSearchState(); }
+  });
+
+  it('validates the request ahead of a terminal return', () => {
+    const pos = fromFen('4k3/8/8/8/8/8/8/4K3 w - - 0 20');
+    for (const patch of [{ k: 0 }, { k: 9 }, { k: 2.5 }, { margin: Infinity }, { margin: -1 },
+      { seed: -1 }, { seed: 2 ** 32 }, { skill: 'other' }, { archetype: 'other' }, { king: 'other' }]) {
+      expect(() => search(pos, { candidates: { ...candidates, ...patch } as typeof candidates })).toThrow('Invalid search candidate request');
+    }
+    for (const options of [{ temperature: 1 }, { multiPv: 2 as const }, { rng: () => 0 }]) {
+      expect(() => search(pos, { ...options, candidates })).toThrow('Invalid search candidate request');
+    }
+    expect(search(pos, { candidates }).shortlist).toMatchObject({ reason: 'terminal', principalMove: null, principalScore: null });
+  });
 });

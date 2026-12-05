@@ -17,7 +17,7 @@ describe('the Gauntlet seams of main.ts', () => {
     expect(main).toMatch(/gauntletActive \? void gauntletRun\?\.moved\(game, draft\) : writer\.game\(/);
     expect(main).toMatch(/if \(gauntletActive\) return; \/\/ a Gauntlet battle keeps the settings/);
     expect(main).toMatch(/const back = gauntletActive \|\| markResult\(/);
-    expect(main).toMatch(/skillPlan\(gauntletSkill \?\? SKILLS\[gameLevel\]/);
+    expect(main).toMatch(/gameBotOptions\(current, gauntletSkill \?\? SKILLS\[gameLevel\]/);
     expect(main).toMatch(/const keep = fromHome \|\| freshDraft \|\| gauntletActive \? undefined : board;/);
   });
   it('the link test matches the run parser', () => {

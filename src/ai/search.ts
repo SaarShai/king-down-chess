@@ -20,7 +20,7 @@ import {
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
-import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
+import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
 import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
@@ -30,6 +30,13 @@ import {
   Z_TURN_HI, Z_TURN_LO, Z_USED_HI, Z_USED_LO, Z_WAIT_HI, Z_WAIT_LO, Z_WARD_HI, Z_WARD_LO,
   combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
 } from '../rules/position-key';
+
+import { mulberry32 } from '../gauntlet/rng';
+import type { BossArchetypeId } from '../gauntlet/types';
+import { rootFeatures, rootResource } from './bot-features';
+import { BOSS_STYLES, KING_HOLD_MULTIPLIERS, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
+import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
+import type { SkillName } from './skill';
 
 export { VALUES, evaluate, evaluatorName, setEvaluator } from './eval';
 
@@ -105,10 +112,11 @@ for (let i = 1, x = 0x9e3779b9; i < GATE_KEYS; i++) {
   x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) ^ i; GATE_LO[i] = x;
   x = Math.imul(x ^ (x >>> 12), 0x297a2d39) ^ i; GATE_HI[i] = x & 0xfffff;
 }
+const EMPTY_KEY = -1; // Position keys are unsigned.
 
 function newSearchTables() {
   return {
-    key: new Float64Array(TT_SIZE),
+    key: new Float64Array(TT_SIZE).fill(EMPTY_KEY),
     score: new Int32Array(TT_SIZE),
     move: new Int32Array(TT_SIZE),
     meta: new Int32Array(TT_SIZE), // depth << 2 | bound
@@ -121,15 +129,19 @@ let tables = ambientTables;
 let spareTables = newSearchTables();
 
 function prepareTables(working: typeof tables, seed?: typeof tables): void {
-  for (const k of Object.keys(working) as (keyof typeof tables)[]) {
-    if (seed) working[k].set(seed[k]);
-    else working[k].fill(0);
+  if (seed) {
+    for (const k of Object.keys(working) as (keyof typeof tables)[]) working[k].set(seed[k]);
+  } else {
+    // A key miss hides the old score, depth and move. Keep the ordering tables cold too.
+    working.key.fill(EMPTY_KEY);
+    working.history.fill(0);
+    working.killers.fill(0);
   }
 }
 
 let nodes = 0, stop = false, hardDeadline = 0, rootDepth = 1, nodeBudget = Infinity;
 /** Option `workClock`: the moves that `genLegal` listed since the last clock read; over `WORK_READ`, the next node reads the clock. */
-let work = 0, workClock = false;
+let work = 0, workClock = false, clockMask = 127;
 const WORK_READ = 4096;
 let gameHistory = new Set<number>();
 
@@ -186,6 +198,9 @@ let fWait0 = new Uint8Array(FRAMES), fWait1 = new Uint8Array(FRAMES);
 let fMoveNo = new Int32Array(FRAMES), fRage = new Uint8Array(FRAMES), fDrawn0 = new Uint8Array(FRAMES), fDrawn1 = new Uint8Array(FRAMES), fLast0 = new Int8Array(FRAMES), fLast1 = new Int8Array(FRAMES);
 let fCastle = new Uint8Array(FRAMES), fEp = new Int8Array(FRAMES), fEpKey = new Int8Array(FRAMES);
 let fsp = 0;
+/** A superset is sufficient. Captures can leave a bit set. Drops and promotions must add their type. */
+let typesAt = new Uint16Array(FRAMES + 1);
+const typesAfter = (m: Move): number => typesAt[fsp] | (1 << (m.promo ?? 0)) | (1 << (m.drop ?? 0));
 /** Classic chess (`Position.castle`, `Position.ep`): the castling rights and the en-passant square (-1 = none). */
 let castleR = 0, epSq = -1, classic = false;
 /** The en-passant square in the key may differ from the stored move right. */
@@ -259,12 +274,12 @@ function saveScratch() {
   return {
     board, nnFrames, nnAcc, nnOn, nn2, hLo, hHi, hashOut, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, path,
-    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
+    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt,
   };
 }
 
@@ -272,12 +287,12 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
   ({
     board, nnFrames, nnAcc, nnOn, nn2, hLo, hHi, hashOut, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, path,
-    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
+    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt,
   } = saved);
 }
 
@@ -615,6 +630,7 @@ function apply(m: Move, c: Color): number {
     if (usedPair[0] !== fUsed0[fsp] || drawnN[0] !== fDrawn0[fsp]) ctxDelta(WHITE, fUsed0[fsp], fDrawn0[fsp]);
     if (usedPair[1] !== fUsed1[fsp] || drawnN[1] !== fDrawn1[fsp]) ctxDelta(BLACK, fUsed1[fsp], fDrawn1[fsp]);
   }
+  typesAt[fsp + 1] = typesAfter(m);
   fsp++;
   return base;
 }
@@ -673,10 +689,39 @@ function undoQuiet(base: number): void {
 let fastLegality = true;
 export function setFastLegality(on: boolean): void { fastLegality = on; }
 
-const attacked = (c: Color): boolean => {
+const KING_PAWN_TYPES = 1 | (1 << K) | (1 << P);
+// A king or pawn attacks from an adjacent square. Two king powers also reach the next square on a ray.
+const kingPawnSources = Array.from({ length: 64 }, (_, target) => {
+  const squares: number[] = [];
+  for (let sq = 0; sq < 64; sq++) {
+    if (KING_RAY[target * 64 + sq] &&
+        Math.max(Math.abs((sq & 7) - (target & 7)), Math.abs((sq >> 3) - (target >> 3))) <= 2) squares.push(sq);
+  }
+  return squares;
+});
+
+function kingUnderAttack(k: number, by: Color, types: number): boolean {
+  if (fastLegality && !(types & ~KING_PAWN_TYPES) && !RULES.design) {
+    const squares = kingPawnSources[k];
+    for (let i = 0; i < squares.length; i++) {
+      const p = board[squares[i]];
+      if (p && colorOf(p) === by) return isAttacked(board, k, by);
+    }
+    return false;
+  }
+  return isAttacked(board, k, by);
+}
+
+const attacked = (c: Color, types = typesAt[fsp]): boolean => {
   const k = squareOf(board, piece(K, c));
-  return k >= 0 && isAttacked(board, k, (c ^ 1) as Color);
+  return k >= 0 && kingUnderAttack(k, (c ^ 1) as Color, types);
 };
+
+function hasLobber(by: Color): boolean {
+  const types = typesAt[fsp];
+  return !!((types & (1 << C)) && squareOf(board, piece(C, by)) >= 0) ||
+    !!((types & (1 << A)) && overShots() && squareOf(board, piece(A, by)) >= 0);
+}
 
 /**
  * Legal moves into a reused buffer: pseudo-legal, then make/unmake and look at our own king. The
@@ -689,16 +734,18 @@ function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnow
   genCandidates(out, c, mode, ply, beastPaths);
   const noCheck = doubleFirstMove();
   const k = squareOf(board, piece(K, c));
-  const inChk = k < 0 || (inCheckKnown ?? attacked(c));
-  const lob = squareOf(board, piece(C, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+  const inChk = k < 0 || (inCheckKnown ?? kingUnderAttack(k, (c ^ 1) as Color, typesAt[fsp]));
+  const lob = hasLobber((c ^ 1) as Color);
   const rayOnly = !inChk && !noCheck && fastLegality && !RULES.design && onlyRayAttacksCanOpen(c);
   const rayMask = rayOnly && out.length >= 64 ? possibleKingAttackRays(board, k, (c ^ 1) as Color) : 255;
+  const listed = out.length;
   let n = 0;
-  for (let i = 0; i < out.length; i++) {
+  for (let i = 0; i < listed; i++) {
     const m = out[i];
     if (legalCandidate(m, c, k, inChk, lob, noCheck, rayOnly, rayMask)) out[n++] = m;
   }
   out.length = n;
+  if (listed >= 64 && clockMask === 7 && workClock && performance.now() >= hardDeadline) stop = true;
   return out;
 }
 
@@ -748,7 +795,10 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastP
   // Firewall, a Rescue and a Growth change no square. `setFastLegality(false)` turns this off for
   // the cross-check test. A design (`RULES.design`) is always tested: its Whens read the squares next to it, so any
   // arriving or leaving piece may wake a rule that attacks the king.
-  if (workClock) work += out.length;
+  if (workClock && (work += out.length) > WORK_READ && clockMask === 7 && performance.now() >= hardDeadline) {
+    stop = true;
+    out.length = 0;
+  }
 }
 
 function onlyRayAttacksCanOpen(c: Color): boolean {
@@ -783,12 +833,14 @@ function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boole
       rays &= rayMask;
       if (!rays) return true;
       if (!rayOnly) rays = 0;
+      else if (!(typesAt[fsp] & ~KING_PAWN_TYPES)) return true;
     }
   }
   if (!test) return true;
   const base = applyQuiet(m, c);
+  const types = typesAfter(m);
   const ok = rays ? !attackedOnRays(board, k, (c ^ 1) as Color, rays, K) :
-    !attacked(c) && (!noCheck || !attacked((c ^ 1) as Color));
+    !attacked(c, types) && (!noCheck || !attacked((c ^ 1) as Color, types));
   undoQuiet(base);
   return ok;
 }
@@ -942,10 +994,11 @@ const fromTT = (s: number, ply: number): number => (s >= MATE_BOUND ? s - ply : 
 function ttStore(key: number, idx: number, depth: number, s: number, bound: number, enc: number, ply: number): void {
   const meta = (depth << 2) | bound;
   if (tables.key[idx] === key && (tables.meta[idx] >> 2) > depth && bound !== EXACT) return;
+  // Keep the prior ordering hint on a collision, but never after a cold clear.
+  tables.move[idx] = enc || (tables.key[idx] === EMPTY_KEY ? 0 : tables.move[idx]);
   tables.key[idx] = key;
   tables.score[idx] = toTT(s, ply);
   tables.meta[idx] = meta;
-  tables.move[idx] = enc || tables.move[idx];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -954,7 +1007,7 @@ function ttStore(key: number, idx: number, depth: number, s: number, bound: numb
 const timeUp = (): boolean => {
   if (stop || nodes >= nodeBudget) return stop = true;
   // A node with king powers can cost 125 µs under load, so 1024 nodes overran the deadline by 130 ms; 128 nodes cost 16 ms.
-  if ((++nodes & 127) === 0 && performance.now() > hardDeadline) stop = true;
+  if ((++nodes & clockMask) === 0 && performance.now() > hardDeadline) stop = true;
   // A beast's chains can list 54,590 moves in one node (50 ms), so 128 nodes overran an 800 ms budget by 0.8 s (decision 44).
   if (work > WORK_READ) { work = 0; if (performance.now() > hardDeadline) stop = true; }
   return stop;
@@ -1063,10 +1116,10 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     // Out of check only the captures are searched, so test the others' legality only until one
     // legal move proves this is no stalemate: the same answer as `genLegal`, for far fewer probes.
     moves = bufs[ply];
-    const short = RULES.beastChains && squareOf(board, piece(S, c)) >= 0;
+    const short = RULES.beastChains && !!(typesAt[fsp] & (1 << S)) && squareOf(board, piece(S, c)) >= 0;
     const noCheck = doubleFirstMove();
     const k = squareOf(board, piece(K, c));
-    const lob = squareOf(board, piece(C, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+    const lob = hasLobber((c ^ 1) as Color);
     const none = k < 0; // no king: genLegal tests every move, as in check
     // A node with no mark, Haste or free move proves "not stalemate" with its first legal piece move,
     // stands pat, and only then lists its captures: the same tree as the full list, for less work.
@@ -1203,8 +1256,7 @@ function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefi
     m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
   if (!move || holdsSearchTurn(move)) return;
   const opponent = (c ^ 1) as Color, king = squareOf(board, piece(K, c));
-  const lobber = squareOf(board, piece(C, opponent)) >= 0 ||
-    (overShots() && squareOf(board, piece(A, opponent)) >= 0);
+  const lobber = hasLobber(opponent);
   return legalCandidate(move, c, king, inCheck, lobber, doubleFirstMove()) ? move : undefined;
 }
 
@@ -1331,7 +1383,38 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
 const cashesIn = (m: Move): boolean => !!m.power && gain(m) > 0;
 const CASH_IN = 30;
 
+export type CandidateRequest = Readonly<{
+  k: number;
+  margin: number;
+  skill: SkillName;
+  seed: number;
+  /** Piece-theme overlay of a Gauntlet boss. */
+  archetype?: BossArchetypeId;
+  /** The King persona: the style of near-equal choices. It never changes strength. */
+  king?: KingName;
+}>;
+
+export type ExactRoot = ScoredCandidate<Move> & { bound: 'exact'; depth: number; features: number; cashIn: boolean };
+export type BotChoiceReason = FeelReason | 'terminal' | 'noDepth' | 'principalOnly' | 'scoreConflict' | 'cashIn' | 'safetyFallback';
+
+interface Shortlist {
+  principalMove: Move | null;
+  principalScore: number | null;
+  depth: number;
+  coreNodes: number;
+  rescoreNodes: number;
+  safetyNodes: number;
+  attempted: number;
+  rows: ExactRoot[];
+  reason: BotChoiceReason;
+  proposedMove?: Move;
+  safety?: 'safe' | 'mate' | 'unknown';
+}
+
 export interface SearchOptions {
+  candidates?: CandidateRequest;
+  /** Measure the optional work after the primary decision in the timing harness. */
+  measureCandidateTime?: boolean;
   /** Wall-clock budget. Omit it together with `maxDepth` for a fixed-depth, clock-free search. */
   timeMs?: number;
   maxDepth?: number;
@@ -1372,6 +1455,8 @@ export interface SearchResult {
   /** The search stopped before it finished its last requested iteration. */
   incomplete?: boolean;
   alternatives?: SearchAlternative[];
+  shortlist?: Shortlist;
+  verifyMs?: number;
 }
 
 interface SearchAlternative {
@@ -1412,6 +1497,9 @@ export function quiesceScore(pos: Position): number {
 
 function initPosition(pos: Position): void {
   board.set(pos.board);
+  let types = 0;
+  for (const occupant of board) types |= 1 << typeOf(occupant);
+  typesAt[0] = types;
   nnOn = evaluatorName() !== 'linear';
   nn2 = nnOn && netVersion() === 2;
   nnAcc = nnFrames[0];
@@ -1639,6 +1727,22 @@ function withSearchContext<T>(run: () => T): T {
   }
 }
 
+function applyPersonaHold(turn: Color, king: KingName | undefined): void {
+  if (!king || !isKingName(king)) return;
+  const entries = Object.entries(KING_HOLD_MULTIPLIERS[king]) as [keyof typeof HOLD_DEFAULT, number][];
+  if (!entries.length) return;
+  const side = hold[turn];
+  const values = { ...side.values };
+  let changed = false;
+  for (const [power, mult] of entries) {
+    if (mult === 1) continue;
+    values[power] = Math.round(values[power] * mult);
+    changed = true;
+  }
+  if (!changed) return;
+  hold = turn === WHITE ? [{ ...side, values }, hold[BLACK]] : [hold[WHITE], { ...side, values }];
+}
+
 /** The page fallback retains warm tables only for the same game and grading context. */
 export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Omit<SearchOptions, 'rng'> = {}): SearchResult {
   if ('rng' in opts) throw new Error('Game search does not accept an entropy callback');
@@ -1646,6 +1750,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
   return withSearchContext(() => {
     Object.assign(RULES, rules);
     setDesignValue(rules.design);
+    applyPersonaHold(pos.turn, opts.candidates?.king);
     const context = top ? tableContext(pos, opts) : undefined;
     const seed = context && owned?.owner === owner && sameTableContext(owned, context) ? owned.tables : undefined;
     tables = top ? spareTables : newSearchTables();
@@ -1662,6 +1767,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
 export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
   const top = scratchDepth === 0;
   const result = withSearchContext(() => {
+    applyPersonaHold(pos.turn, opts.candidates?.king);
     const context = top ? tableContext(pos, opts) : undefined;
     tables = top ? spareTables : newSearchTables();
     if (context) prepareTables(tables, sameTableContext(ambientContext, context) ? ambientTables : undefined);
@@ -1677,17 +1783,27 @@ export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
   return result;
 }
 
+type Grade = { move: Move; score: number; leafCalls?: number; fallbackLeaves?: number };
+
 function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   syncAutoTables(); // the rules are in force now; the leaf (`evalBoardAcc`) reads the tables without a sync
   // A fixed-depth search must not depend on how fast the machine is: no budget, no clock.
   const limit = opts.nodeBudget;
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError('Invalid search node budget');
+  const request = opts.candidates;
+  if (request !== undefined && (!request || !Number.isInteger(request.k) || request.k < 1 || request.k > 8 ||
+    !Number.isFinite(request.margin) || request.margin < 0 ||
+    typeof request.skill !== 'string' || !Object.hasOwn(FEEL_PROFILES, request.skill) ||
+    !Number.isInteger(request.seed) || request.seed < 0 || request.seed > 0xffffffff ||
+    (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
+    (request.king !== undefined && !isKingName(request.king)) ||
+    opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');
   nodeBudget = limit ?? Infinity;
   const timeMs = opts.timeMs ?? (opts.maxDepth !== undefined || limit !== undefined ? Infinity : 1000);
   const start = performance.now();
   const maxDepth = Math.min(opts.maxDepth ?? MAX_PLY, MAX_PLY - QMAX);
   hardDeadline = start + timeMs;
-  workClock = !!opts.workClock; work = 0;
+  workClock = !!opts.workClock; work = 0; clockMask = 127;
 
   initPosition(pos);
   powerPlyMax = opts.powerPlies ?? 2;
@@ -1702,10 +1818,13 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   path[0] = combine(hLo, hHi);
 
   const terminal = terminalScore(pos.turn, 0, pos.halfmove);
-  if (terminal != null) return { move: null, score: terminal, depth: 0, nodes: 0, incomplete: false };
+  if (terminal != null) {
+    const result = { move: null, score: terminal, depth: 0, nodes: 0, incomplete: false };
+    return request ? { ...result, shortlist: newShortlist(result) } : result;
+  }
 
   const temperature = opts.temperature ?? 0;
-  const multi = opts.multiPv === 2 || temperature > 0 || limit !== undefined;
+  const multi = opts.multiPv === 2 || temperature > 0 || (limit !== undefined && request === undefined);
   const rootMoves = opts.rootMoves ? [...opts.rootMoves] : genLegal(bufs[0], pos.turn, 'all', 0);
   // A broad Beast root needs a strong first bound before the bulk of its chains.
   const broad = !opts.rootMoves && rootMoves.length > 128 && rootMoves.some(m => m.captures.length > 1);
@@ -1716,36 +1835,49 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     for (let i = 0; i < ranked.length; i++) rootMoves[i] = ranked[i].move;
   }
   const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0, incomplete: false };
-  if (rootMoves.length === 0) { result.score = attacked(pos.turn) ? -MATE : 0; return result; }
+  if (rootMoves.length === 0) {
+    result.score = attacked(pos.turn) ? -MATE : 0;
+    if (request) result.shortlist = newShortlist(result);
+    return result;
+  }
   // One legal move under a clock: score depth 1 and return at once instead of burning the budget.
   const forced = rootMoves.length === 1 && Number.isFinite(timeMs) && !opts.rootMoves && opts.multiPv !== 2 && limit === undefined;
 
   const cash = new Set(rootMoves.filter(cashesIn));
   let prevElapsed = 0;
-  type Grade = { move: Move; score: number; leafCalls?: number; fallbackLeaves?: number };
-  let lastScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
+  let principalNodes = 0;
+  let lastScores: Grade[] = [], nextScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
   for (let depth = 1; depth <= maxDepth; depth++) {
     rootDepth = depth;
-    let bestScore = -INF, secondScore = -INF, bestIdx = -1, alpha = -INF;
-    const scores: Grade[] = [];
+    let bestScore = -INF, secondScore = -INF, bestIdx = -1, bestNodes = 0, alpha = -INF;
+    // Keep the last complete iteration intact if this one stops during a root move.
+    const scores = nextScores;
+    let count = 0;
     attemptedScores = scores;
     attemptedDepth = depth;
     for (let i = 0; i < rootMoves.length; i++) {
       if (nodes >= nodeBudget) { stop = true; break; }
       const m = rootMoves[i];
+      const before = nodes;
       const traced = multi ? withEvaluatorTrace(() => scoreRoot(pos, m, depth, -INF, true, true, false)) : undefined;
       const v = traced?.value ?? scoreRoot(pos, m, depth, alpha, false, i === 0, cash.has(m));
       if (stop) break;
-      scores.push(traced ? { move: m, score: v, leafCalls: traced.leafCalls, fallbackLeaves: traced.fallbackLeaves } : { move: m, score: v });
-      if (v > bestScore) { secondScore = bestScore; bestScore = v; bestIdx = i; }
+      const grade = scores[count++] ??= { move: m, score: v };
+      grade.move = m;
+      grade.score = v;
+      if (traced) { grade.leafCalls = traced.leafCalls; grade.fallbackLeaves = traced.fallbackLeaves; }
+      if (v > bestScore) { secondScore = bestScore; bestScore = v; bestIdx = i; bestNodes = nodes - before; }
       else if (v > secondScore) secondScore = v;
       if (v > alpha) alpha = v;
     }
+    scores.length = count;
     if (!stop && bestIdx >= 0) {
       result.move = rootMoves[bestIdx];
       result.score = bestScore;
       result.depth = depth;
+      principalNodes = bestNodes;
       if (opts.multiPv === 2 && secondScore > -INF) result.second = secondScore;
+      nextScores = lastScores;
       lastScores = scores;
       if (broadRoot) {
         // Preserve the current principal first, then try stronger previous grades sooner.
@@ -1761,7 +1893,10 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
             rootMoves.unshift(exchange.move);
           }
         }
-      } else rootMoves.unshift(...rootMoves.splice(bestIdx, 1));
+      } else if (bestIdx > 0) {
+        rootMoves.copyWithin(1, 0, bestIdx);
+        rootMoves[0] = result.move;
+      }
     } else if (stop && bestIdx >= 0 && (!multi || (result.depth === 0 && limit === undefined))) {
       // Every move up to `scores.length` finished cleanly at `depth`; keep the best finished move
       // rather than throwing away the stopped iteration (rootMoves[0] was the previous best).
@@ -1782,6 +1917,14 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       break;
     }
     prevElapsed = elapsed;
+  }
+  if (request) {
+    result.nodes = nodes;
+    if (stop) result.incomplete = true;
+    const phaseStart = opts.measureCandidateTime ? performance.now() : undefined;
+    finishCandidates(pos, result, request, lastScores, cash, historyKeys, timeMs, start, principalNodes);
+    if (phaseStart !== undefined) result.verifyMs = performance.now() - phaseStart;
+    return result;
   }
   // A cash-in that scores less than CASH_IN below the best move is played now, also under a band.
   // Strict: a score of exactly that can be a fail-low bound, not a true score. Without
@@ -1826,19 +1969,304 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
 function scoreRoot(pos: Position, m: Move, depth: number, alpha: number, multi: boolean, first: boolean, cash: boolean): number {
   const hm = nextHalfmove(board, m, pos.halfmove);
   const sameTurn = holdsSearchTurn(m);
-  const base = apply(m, pos.turn);
-  let value: number;
-  if (sameTurn) {
-    sideAt[1] = pos.turn;
-    value = negamax(depth, cash && alpha !== -INF ? alpha - CASH_IN : alpha, INF, 1, hm);
-  } else {
+  const rootFrame = fsp;
+  apply(m, pos.turn);
+  try {
+    if (sameTurn) {
+      sideAt[1] = pos.turn;
+      return negamax(depth, cash && alpha !== -INF ? alpha - CASH_IN : alpha, INF, 1, hm);
+    }
     sideAt[1] = pos.turn ^ 1;
-    if (!first && cash) value = -negamax(depth - 1, -INF, CASH_IN - alpha, 1, hm);
-    else {
-      value = -negamax(depth - 1, first ? -INF : -alpha - 1, multi ? INF : -alpha, 1, hm);
-      if (!stop && !first && value > alpha) value = -negamax(depth - 1, -INF, -alpha, 1, hm);
+    if (!first && cash) return -negamax(depth - 1, -INF, CASH_IN - alpha, 1, hm);
+    const value = -negamax(depth - 1, first ? -INF : -alpha - 1, multi ? INF : -alpha, 1, hm);
+    return !stop && !first && value > alpha ? -negamax(depth - 1, -INF, -alpha, 1, hm) : value;
+  } finally {
+    while (fsp > rootFrame) undo(fBase[fsp - 1]);
+  }
+}
+
+function newShortlist(result: SearchResult): Shortlist {
+  return {
+    principalMove: result.move, principalScore: result.depth ? result.score : null,
+    depth: result.depth, coreNodes: result.nodes, rescoreNodes: 0, safetyNodes: 0,
+    attempted: 0, rows: [], reason: !result.move ? 'terminal' : result.depth ? 'principalOnly' : 'noDepth',
+  };
+}
+
+type Nomination = ScoredCandidate<Move> & { cashIn: boolean; order: number };
+const rankNomination = (a: Nomination, b: Nomination): number =>
+  b.score - a.score || Number(b.bound === 'exact') - Number(a.bound === 'exact') || a.order - b.order;
+
+function nominate(pos: Position, principal: Move, best: number, request: CandidateRequest, grades: Grade[],
+  cash: Set<Move>, expired: () => boolean): Nomination[] {
+  const profile = FEEL_PROFILES[request.skill];
+  const zeroTemp = pos.ply >= profile.openingPlies && profile.temperature === 0;
+  const principalResource = rootResource(pos, principal);
+  if (!principalResource) return [];
+  const pinned: Nomination = {
+    move: principal, score: best, order: -1, bound: 'exact', pass: principal.pass,
+    cashIn: cash.has(principal), ...principalResource,
+  };
+  const ordinary: Nomination[] = [], paidRows: Nomination[] = [], groups = new Map<string, Nomination>();
+  let bestCash: Nomination | undefined, bestSlip: Nomination | undefined, bestStyled: Nomination | undefined;
+  const styled = !zeroTemp && (request.king !== undefined || request.archetype !== undefined);
+  let featureFn: ((move: Move, spends?: boolean) => number) | undefined;
+  function rank(row: Nomination) {
+    const list = row.spends ? paidRows : ordinary;
+    const i = list.findIndex(other => rankNomination(row, other) < 0);
+    if (i < 0) list.push(row);
+    else list.splice(i, 0, row);
+    if (list.length > request.k) list.pop();
+    if (row.cashIn && (!bestCash || rankNomination(row, bestCash) < 0)) bestCash = row;
+    const loss = best - row.score;
+    if (!row.spends && loss > profile.slipMin && loss < profile.slipMax &&
+        (!bestSlip || rankNomination(row, bestSlip) < 0)) bestSlip = row;
+    // Guarantee at least one near-equal (+2 or +1) styled move enters the shortlist without pulling
+    // in deep-losing moves (strictly <= 20 cp fail-soft loss).
+    if (styled && !row.spends && loss <= 20) {
+      featureFn ??= rootFeatures(pos);
+      const pts = stylePoints(featureFn(row.move, false), request.king, request.archetype);
+      if (pts > 0 && (!bestStyled || pts > (bestStyled.style ?? 0) || (pts === bestStyled.style && rankNomination(row, bestStyled) < 0))) {
+        bestStyled = { ...row, style: pts };
+      }
     }
   }
-  undo(base);
-  return value;
+  let alpha = -INF;
+  for (let i = 0; i < grades.length; i++) {
+    if ((i & 63) === 0 && expired()) return [];
+    const { move, score } = grades[i], cashIn = cash.has(move);
+    const bound = i === 0 || score > alpha - (cashIn ? CASH_IN : 0) ? 'exact' : 'upperBound';
+    alpha = Math.max(alpha, score);
+    if (move === principal || move.pass || (zeroTemp && !request.king && !request.archetype && !cashIn)) continue;
+    const loss = best - score;
+    if (loss > (cashIn ? profile.cardMargin : zeroTemp ? 0 : request.margin)) continue;
+    const resource = rootResource(pos, move);
+    if (!resource || (resource.spends && loss > profile.cardMargin)) continue;
+    const row: Nomination = { move, score, bound, cashIn, order: i, ...resource };
+    if (row.group === undefined) {
+      rank(row);
+      continue;
+    }
+    if (row.group === pinned.group) continue;
+    const old = groups.get(row.group);
+    if (!old || (old.score === score && cashIn !== old.cashIn ? cashIn : rankNomination(row, old) < 0)) groups.set(row.group, row);
+  }
+  for (const row of groups.values()) rank(row);
+  const selected = [pinned];
+  let paid = Number(!!pinned.spends);
+  function add(row?: Nomination) {
+    if (!row || selected.length >= request.k || selected.some(s => s.move === row.move) || (row.spends && paid >= 2)) return;
+    selected.push(row);
+    if (row.spends) paid++;
+  }
+  add(ordinary[0]);
+  add(ordinary[1]);
+  add(bestStyled);
+  add(bestCash);
+  if (profile.slip > 0) add(bestSlip);
+  for (const row of [...ordinary, ...paidRows].sort(rankNomination)) {
+    if (selected.length >= request.k) break;
+    add(row);
+  }
+  return expired() ? [] : selected;
+}
+
+let verifierTables: typeof tables | undefined;
+
+function finishCandidates(pos: Position, result: SearchResult, request: CandidateRequest, grades: Grade[],
+  cash: Set<Move>, history: number[], timeMs: number, start: number, principalNodes: number): void {
+  const receipt = result.shortlist = newShortlist(result);
+  const principal = result.move;
+  if (!principal || !result.depth) return;
+  if (Math.abs(result.score) >= MATE_BOUND) { receipt.reason = 'forcedMate'; return; }
+  const allowance = Math.min(8192, nodeBudget - nodes);
+  if (request.k === 1 || grades.length < 2 || stop || allowance <= 0) return;
+  const rescoreBudget = allowance - Math.floor(allowance / 4);
+  let deadline = Infinity, rescoreDeadline = Infinity;
+  if (Number.isFinite(timeMs)) {
+    const now = performance.now();
+    // Deep cold probes (depth >= 4) are less likely to finish. Keep 4 ms slack after rescoring so
+    // already-scored exact candidates still reach feelSelect and the immediate-mate guard.
+    const cap = result.depth > 3 ? 8 : 24;
+    deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
+    if (deadline - now < 2) return;
+    rescoreDeadline = Math.max(now + 2, deadline - 4);
+    // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
+    const projected = (deadline - now) * nodes / (now - start);
+    if (result.depth > 3 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
+  }
+  const expired = () => Number.isFinite(deadline) && performance.now() >= deadline;
+  const rescoreExpired = () => Number.isFinite(rescoreDeadline) && performance.now() >= rescoreDeadline;
+  if (expired()) return;
+  const nominations = nominate(pos, principal, result.score, request, grades, cash, expired);
+  if (nominations.length < 2 || expired()) return;
+
+  const primaryTables = tables, powerPlies = powerPlyMax;
+  const verifier = scratchDepth === 1 ? verifierTables ??= newSearchTables() : newSearchTables();
+  try {
+    withScratch(() => withBeastChainCache(() => {
+      tables = verifier;
+      initPosition(pos);
+      gameHistory = new Set(history);
+      path[0] = combine(hLo, hHi);
+      rankedChains = new WeakMap();
+      recentCaptures = [];
+      rootDepth = result.depth;
+      powerPlyMax = powerPlies;
+      gateKeyed = powerPlyMax < MAX_PLY && (usesMax[0] >= 0 || usesMax[1] >= 0); // as in searchCore, so rows key the tables as the primary search
+      broadRoot = false;
+      nodeBudget = rescoreBudget;
+      clockMask = 7;
+      hardDeadline = rescoreDeadline;
+      workClock = Number.isFinite(rescoreDeadline);
+      work = 0;
+      for (const { move, spends, group, pass, cashIn } of nominations) {
+        if (nodes >= nodeBudget || rescoreExpired()) break;
+        prepareTables(tables);
+        if (rescoreExpired()) break;
+        receipt.attempted++;
+        const score = scoreRoot(pos, move, result.depth, -INF, true, true, false);
+        if (stop || expired()) break;
+        receipt.rows.push({ move, score, spends, group, pass, cashIn, bound: 'exact', depth: result.depth, features: 0 });
+      }
+      receipt.rescoreNodes = nodes;
+      const rows = receipt.rows;
+      const mate = rows.reduce<ExactRoot | undefined>((best, row) =>
+        row.score >= MATE_BOUND && (!best || row.score > best.score) ? row : best, undefined);
+      if (mate && !expired()) {
+        result.move = mate.move; result.score = mate.score; receipt.reason = 'forcedMate';
+        return;
+      }
+      if (rows.length < 2) return;
+      if (rows[0].score !== result.score || rows.some(row => row.score > result.score)) {
+        receipt.reason = 'scoreConflict';
+        return;
+      }
+
+      const profile = FEEL_PROFILES[request.skill];
+      const available = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply));
+      const cashIn = available.reduce<ExactRoot | undefined>((best, row) => row.cashIn && row.move !== principal &&
+        result.score - row.score <= profile.cardMargin && (!best || row.score > best.score) &&
+        (!rows[0].cashIn || row.score > rows[0].score) ? row : best, undefined);
+
+      if ((available.length < 2 && !cashIn) || expired()) return;
+      const features = rootFeatures(pos);
+      for (const row of rows) {
+        if (expired()) return;
+        row.features = features(row.move, row.spends);
+        row.style = stylePoints(row.features, request.king, request.archetype);
+      }
+      if (expired()) return;
+      const choice = feelSelect(available, profile, mulberry32(request.seed), pos.ply, STYLE_BUDGET_CP, STYLE_CP);
+      const selected = cashIn ?? choice.candidate;
+      if (selected.move !== principal) {
+        receipt.proposedMove = selected.move;
+        stop = false;
+        nodeBudget = allowance;
+        receipt.safety = immediateMateProof(pos, selected.move, history, expired);
+        receipt.safetyNodes = nodes - receipt.rescoreNodes;
+        if (receipt.safety !== 'safe' || expired()) { receipt.reason = 'safetyFallback'; return; }
+      }
+      result.move = selected.move;
+      result.score = selected.score;
+      receipt.reason = cashIn ? 'cashIn' : choice.reason;
+    }));
+  } finally {
+    tables = primaryTables;
+    result.nodes = receipt.coreNodes + receipt.rescoreNodes + receipt.safetyNodes;
+  }
+}
+
+type MateProof = 'safe' | 'mate' | 'unknown';
+
+/** Look for an opponent mate before their turn passes. The proof opens the full rule move list. */
+function immediateMateProof(pos: Position, move: Move, history: readonly number[], expired: () => boolean): MateProof {
+  const mover = pos.turn, enemy = (mover ^ 1) as Color;
+  const priorAction = RULES.secondPlayerDoubleFirstTurn && pos.ply === 2;
+  if (pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
+  powerPlyMax = Infinity;
+  const seen = new Map<number, number>();
+  for (const key of history) seen.set(key, (seen.get(key) ?? 0) + 1);
+  const root = combine(hLo, hHi);
+  seen.set(root, (seen.get(root) ?? 0) + 1);
+  const visit = () => {
+    if (nodes >= nodeBudget || expired()) return false;
+    nodes++;
+    return true;
+  };
+  function walk(side: Color, hm: number, ply: number): MateProof {
+    if (expired()) return 'unknown';
+    if (squareOf(board, piece(K, mover)) < 0) return 'mate';
+    if (squareOf(board, piece(K, enemy)) < 0) return 'safe';
+    const check = attacked(side);
+    if (side === mover) {
+      if (!check) return 'safe';
+      const escapes = genLegal(bufs[ply], side, 'all', ply, check);
+      if (expired()) return 'unknown';
+      return escapes.length ? visit() ? 'safe' : 'unknown' : 'mate';
+    }
+    const key = combine(hLo, hHi);
+    const old = seen.get(key) ?? 0;
+    if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && old >= 2) ||
+      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) return 'safe';
+    const replies = genLegal(bufs[ply], side, 'all', ply, check);
+    if (expired()) return 'unknown';
+    if (!replies.length) return 'safe';
+    if (ply > 6) return 'unknown';
+    seen.set(key, old + 1);
+    let unknown = false;
+    try {
+      for (const reply of replies) {
+        if (!visit()) return 'unknown';
+        const next = holdsSearchTurn(reply) ? side : mover;
+        const nextHm = nextHalfmove(board, reply, hm);
+        const base = apply(reply, side);
+        let proof: MateProof;
+        try { proof = walk(next, nextHm, ply + 1); }
+        finally { undo(base); }
+        if (proof === 'mate') return proof;
+        unknown ||= proof === 'unknown';
+      }
+      return unknown ? 'unknown' : 'safe';
+    } finally {
+      if (old) seen.set(key, old);
+      else seen.delete(key);
+    }
+  }
+  if (!visit()) return 'unknown';
+  const hm = nextHalfmove(board, move, pos.halfmove);
+  const base = apply(move, mover);
+  try { return walk(enemy, hm, 1); }
+  finally { undo(base); }
+}
+
+/** Cold fixed-depth oracle for search regression fixtures. */
+export function probeRootScore(pos: Position, move: Move, depth: number, opts: Pick<SearchOptions, 'history' | 'powerPlies'> = {}): number {
+  return withSearchContext(() => {
+    syncAutoTables(); // the leaf reads the tables without a sync, and this probe skips `searchCore`
+    tables = newSearchTables();
+    initPosition(pos);
+    gameHistory = new Set(opts.history?.map(Number));
+    path[0] = combine(hLo, hHi);
+    rootDepth = depth;
+    powerPlyMax = opts.powerPlies ?? 2;
+    gateKeyed = powerPlyMax < MAX_PLY && (usesMax[0] >= 0 || usesMax[1] >= 0); // as in searchCore
+    nodeBudget = hardDeadline = Infinity;
+    clockMask = 127;
+    broadRoot = workClock = false;
+    rankedChains = new WeakMap();
+    recentCaptures = [];
+    return withBeastChainCache(() => scoreRoot(pos, move, depth, -INF, true, true, false));
+  });
+}
+
+/** Test the tactical gate with the same successor budget as the chooser. */
+export function probeImmediateMate(pos: Position, move: Move, history: number[] = [], budget = 8192): MateProof {
+  return withScratch(() => {
+    initPosition(pos);
+    nodeBudget = budget;
+    clockMask = 127;
+    workClock = false;
+    return withBeastChainCache(() => immediateMateProof(pos, move, history, () => false));
+  });
 }
