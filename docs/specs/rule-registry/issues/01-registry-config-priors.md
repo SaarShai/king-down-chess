@@ -80,3 +80,24 @@ Checks on 2026-12-04, on the final tree:
 - `npm test` (full): exit 0. 516 test files pass and 24 are skipped; 11,386 tests pass and 483 are skipped; the 121 node tests pass. The base commit had 511 files and 11,309 tests.
 - The first full run failed 5 build tests, all with one cause: the new engine had no archive pair. `npm run plugin:archive:runtime` wrote the pair, and the second full run passed.
 - After the commit, on a quiet machine: under the residual evaluator the wide Beast board gives the node counts and scores of the base commit (64,854 nodes and score 9 at depth 1; 155,719 and 101 at depth 2). With zero tables installed, the depth-6 search runs at 798, 638 and 662 thousand nodes a second against 817, 648 and 665 on the base commit.
+
+### 2026-12-05: the Ogre table match, registered before the run
+
+The question: does the Day-0 Ogre table make the linear Bot weaker on boards with an Ogre?
+
+- **Arms.** The test arm is the shipped linear evaluation of this branch. The control arm has the same parameters with zero tables for O, C, V and T, which is the evaluation of the base commit. The two parameter files differ only in `auto`.
+- **Games.** Colour-swapped pairs, each with its own army and opening seed. Each army comes from the shipped pool and holds an Ogre; a draw with no Ogre is dropped. The rules are the defaults, with 4 random opening plies and the default adjudication.
+- **Legs.** `ogre-table-d3` decides: depth 3, 2,000 pairs, seed 20261205. `ogre-table-d4` is a check at more depth: depth 4, 1,000 pairs, seed 20261206.
+- **Analysis.** The score of the test arm in each pair, then the mean, the standard error over pairs and a 95% interval, as Elo.
+- **Rule.** Better: the lower limit is above 0 Elo. Not worse: the lower limit is above -15 Elo. Worse: the upper limit is below 0 Elo. All else is undecided. The depth-3 leg decides, but a "worse" depth-4 leg overrides a pass.
+- **Harness checks,** each of at most 20 games. Control against control gave two equal games in 4 of 4 pairs and a score of exactly 0.5. An arm with every piece worth 100 lost all 10 pairs to the shipped arm. In the two 10-pair smokes each searched ply ran the linear evaluation, and no pair had two equal games.
+- **Machine.** This Mac, 2 workers, about 80 minutes. That is above the 20-game line of `AGENTS.md`. The M1 runs another job, and the M1 and Kaggle recipes start with a push, which has no owner's word.
+- **Limits.** A fixed depth is not the 2,500 ms club Bot. About 7 of 15 random armies hold an Ogre, so the effect over all deals is about half of the measured one. Both sides of a game play the same army.
+
+The commands, for each leg with its id, depth, pairs and seed. The results stay in the worktree's `sim/out`, because this work writes only inside the worktree.
+
+```
+node_modules/.bin/tsx tools/ogre-table-match.ts prepare --id ogre-table-d3 --pairs 2000 --depth 3 --seed 20261205
+KING_DOWN_RESULTS_DIR="$PWD/sim/out" node_modules/.bin/tsx src/sim/run.ts --spec sim/out/ogre-table-d3.spec.json --workers 2
+node_modules/.bin/tsx tools/ogre-table-match.ts report --id ogre-table-d3 --margin 15
+```
