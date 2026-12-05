@@ -1,4 +1,5 @@
 {
+ "withdrawn": "These numbers are withdrawn (2026-12-05). The run used 4 lanes in one referee process. The lanes shared the one rules object, so a game could play with the rules of another mode. The corrected runs are in net-gate-corrected/.",
  "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
  "source": "game/.claude/worktrees/week2-release-candidate",
  "head": "c104d953e",

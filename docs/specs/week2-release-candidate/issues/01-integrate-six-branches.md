@@ -117,38 +117,118 @@ A corrected run decides the default. This rule is written before the run starts.
 - The run exceeds the limit of 20 games for this computer. The reason: the default net of the
   browser depends on it, the recorded run of the same size ran here, and it takes about 20 minutes.
 
-## Result of the run
+## Result of the first run (withdrawn)
 
-The run played at `c104d953e`: 600 games, 100 ms for each move, 4 lanes, 1,172 s. Each arm reported
-its net before each of the 600 games (net 2 for the v2 arm, net 1 for the v1 arm), and no report
-was wrong.
+The first run played at `c104d953e`: 600 games, 100 ms for each move, 4 lanes in one referee
+process. It gave net v2 53.00% (95% interval 49.64% to 56.36%). **These numbers are withdrawn.**
 
-| Mode | Games | Score of net v2 | 95% interval | Average depth, v2 / v1 |
-|---|---|---|---|---|
-| All | 600 | 53.00% | 49.64% to 56.36% | |
-| Cards | 150 | 54.33% | 46.81% to 61.85% | 4.95 / 4.95 |
-| Combined | 150 | 52.00% | 45.99% to 58.01% | 4.23 / 4.22 |
-| Powers | 150 | 52.33% | 45.68% to 58.98% | 5.38 / 5.37 |
-| Pieces | 150 | 53.33% | 46.60% to 60.06% | 5.59 / 5.60 |
+- Cause: `setRules` writes the one rules object of a process (`src/rules/rules.ts`). The four lanes
+  took turns in one process, so the referee could play a game with the rules of the game of
+  another lane. The strength run against main found the fault.
+- Withdrawn with the score: each row of the table of that run, the Elo value and the statement
+  that the depths are equal. The raw file `../evidence/net-v2-gate-600g.json` stays, with a note.
+- Not withdrawn: the control before the run. It ran one search at a time in one process. At depth
+  4 from the start position, with four cards in hand, net v1 plays `g2-g3` (452,320 nodes) and net
+  v2 plays `b2-b3` (393,244 nodes). Without cards, net v1 plays `Ng1-f3` and net v2 plays
+  `Nb1-c3`. The two arms are different evaluators (`../evidence/net-v2-control.json`).
 
-- Decision by the rule: no interval lies wholly below 50%, so net v2 is the browser default.
-- Wording: net v2 is not shown weaker. Each interval holds 50%, so the run does not show that
-  net v2 is stronger. The score of all games is +20.9 Elo with an interval of about -2.5 to +44.
-- The depths are equal, so net v2 costs no depth at 100 ms for each move.
-- The control before the run, at depth 4 from the start position: with four cards in hand, net v1
-  plays `g2-g3` (452,320 nodes) and net v2 plays `b2-b3` (393,244 nodes). Without cards, net v1
-  plays `Ng1-f3` and net v2 plays `Nb1-c3`. The two arms are different evaluators.
-- The blob that played is the blob that ships: the sha256 of its base64 text is
-  `4f6e85ff5cc4e688087fb4b2d358d1f3734cc9edbf4d86c858533e23e95db5b6`, and
-  `src/ai/browser-net.test.ts` holds that value.
-- Raw results: `../evidence/net-v2-gate-600g.json` and `../evidence/net-v2-control.json`.
-- The corrected script is not in this repository. The lane of net v2 must put the one-line
-  correction into `runs/tools/nnue-v2/gate_v2_vs_v1.ts`, or the next run there plays net v1 again.
+## Corrected runs
+
+Three runs of 600 games each, on a clean archive copy of `fe14bdb64`.
+
+- One referee process for each of 4 shards, and one lane for each referee. So one process holds
+  one game and one rule set at a time.
+- The rule of the first run stays: 75 pairs for each mode, each pair with the colours swapped,
+  100 ms for each move, a best-move search.
+- Each arm is a child process. Before each game it reports its net version and the first 12 hex
+  digits of the sha256 of its blob. All 600 reports of each run were correct.
+- The 95% interval comes from the variance of the pair scores.
+- The computer was not idle (load 11 to 23). The two arms take turns, so the load reaches both.
+- The runs exceed the limit of 20 games for this computer, for the reason of the first run.
+
+`v2-noaux-newonly` against net v1 (the weights that the request names):
+
+| Games | n | Score of net v2 | 95% interval | Pairs won / lost | Average depth, v2 / v1 |
+|---|---|---|---|---|---|
+| All | 600 | 58.08% | 55.02% to 61.15% | 107 / 54 | 5.19 / 5.17 |
+| Cards | 150 | 60.33% | 54.82% to 65.84% | 26 / 9 | 5.19 / 5.20 |
+| Combined | 150 | 60.67% | 54.08% to 67.26% | 30 / 12 | 4.88 / 4.87 |
+| Powers | 150 | 57.00% | 51.53% to 62.47% | 23 / 13 | 5.27 / 5.25 |
+| Pieces | 150 | 54.33% | 47.47% to 61.19% | 28 / 20 | 5.33 / 5.29 |
+| All without cards | 450 | 57.33% | 53.68% to 60.99% | 81 / 45 | 5.18 / 5.16 |
+
+`v21-700k-full` against net v1 (the weights of the tip, see "Net v2 in the browser"):
+
+| Games | n | Score of net v2 | 95% interval | Pairs won / lost | Average depth, v2 / v1 |
+|---|---|---|---|---|---|
+| All | 600 | 55.33% | 52.20% to 58.46% | 91 / 58 | 5.26 / 5.24 |
+| Cards | 150 | 51.33% | 44.90% to 57.77% | 19 / 17 | 5.22 / 5.21 |
+| Combined | 150 | 55.67% | 49.53% to 61.81% | 22 / 12 | 4.67 / 4.69 |
+| Powers | 150 | 60.67% | 54.77% to 66.56% | 28 / 9 | 5.46 / 5.41 |
+| Pieces | 150 | 53.67% | 47.18% to 60.16% | 22 / 20 | 5.53 / 5.52 |
+| All without cards | 450 | 56.67% | 53.09% to 60.24% | 72 / 41 | 5.27 / 5.25 |
+
+`v21-700k-full` against `v2-noaux-newonly` (blob tags `a06080553a23` and `4f6e85ff5cc4`):
+
+| Games | n | Score of `v21-700k-full` | 95% interval | Pairs won / lost | Average depth |
+|---|---|---|---|---|---|
+| All | 600 | 50.00% | 46.74% to 53.26% | 79 / 80 | 5.28 / 5.30 |
+| Cards | 150 | 56.00% | 48.86% to 63.14% | 30 / 17 | 5.19 / 5.21 |
+| Combined | 150 | 48.67% | 42.30% to 55.04% | 18 / 22 | 4.79 / 4.79 |
+| Powers | 150 | 46.33% | 40.05% to 52.62% | 12 / 21 | 5.39 / 5.43 |
+| Pieces | 150 | 49.00% | 42.87% to 55.13% | 19 / 20 | 5.62 / 5.62 |
+| All without cards | 450 | 48.00% | 44.40% to 51.60% | 49 / 63 | 5.31 / 5.32 |
+
+What the runs show:
+
+- Decision by the rule: no interval of a run against net v1 lies wholly below 50%. So net v2 is
+  the browser default, for each of the two blobs.
+- Each blob is stronger than net v1 over all games at 100 ms: about +57 Elo (interval +35 to +79)
+  for `v2-noaux-newonly` and about +37 Elo (+15 to +59) for `v21-700k-full`.
+- The two blobs: no difference is found. The interval of the run between them is about -23 to
+  +23 Elo, so a difference of that size is not excluded. The runs cannot put the blobs in order.
+- The depths are equal within 0.05 ply, so net v2 costs no depth at 100 ms.
+
+What the runs do not show. A review of the script and the numbers found no fault of state,
+transport or arithmetic (8,800 positions checked, no difference). It found these limits:
+
+- **The cards rows do not use the rules of the product.** The cards mode deals a hand on
+  `DEFAULT_RULES`. The product deals a hand on `{ ...POWERS_BALANCED, kings: [null, null] }`
+  (`src/rules/game-config.ts:147`). The two differ in `markFree`, `freezeUses`, `strikePawns`,
+  `strikeCaptures` and `hasteCaptures`. The deal comes from the script of the net lane. So the
+  rows "All without cards" are the scores on product rules.
+- The runs measure the evaluator at a best-move search of 100 ms (depth about 5). The browser
+  sends a candidate request, Fierce and Sovereign search longer, and Friendly and Focused search
+  to depth 2 with a sampled choice. The runs do not measure those levels.
+- By mode, with a correction for four tests: `v2-noaux-newonly` is ahead in cards, combined and
+  powers, and `v21-700k-full` in powers only. For pieces no loss is found for either blob, but a
+  loss of about 20 Elo is not excluded.
+- The script ends a game when the score passes 650 for one side on 3 plies, or at 200 plies. A
+  replay of a sample to the real end agreed in 27 of 28 adjudicated games (one real draw counted
+  as a win of net v2) and found 1 wrong result in 36 games that reached 200 plies.
+- The raw files hold the pair scores, not the seeds or the reason of each game end.
+
+Files and faults:
+
+- Raw results: `../evidence/net-gate-corrected/`, one file for each run, with the pair scores of
+  each shard. The field names of the first script stay; each file says what its fields mean.
+- The scripts are not in this repository. The script of the net lane
+  (`runs/tools/nnue-v2/gate_v2_vs_v1.ts`) has three faults: it does not select net v2
+  (`setEvalParams`), its lanes share the rules object, and its cards mode omits `POWERS_BALANCED`.
+  A new run there repeats them until the lane repairs the script.
 
 ## Net v2 in the browser
 
-- `src/ai/nnue/weights-v2.ts` is a byte copy of `v2-noaux-newonly.weights.ts`: 141,472 bytes (the
-  limit `NET2_SOURCE_MAX` is 142,000), file sha256 `7805836c…88a8`.
+- `src/ai/nnue/weights-v2.ts` at the tip holds the weights `v21-700k-full`: 141,518 bytes (the
+  limit `NET2_SOURCE_MAX` is 142,000), file sha256 `aceb8c11…32c2`. The sha256 of its base64 text
+  is `a0608055…a943`, and `src/ai/browser-net.test.ts` holds that value.
+- Commit `6d7e61440` of another lane put these weights in. Up to `fe14bdb64` the file was a byte
+  copy of `v2-noaux-newonly.weights.ts`, the weights that the request names (141,472 bytes, base64
+  sha256 `4f6e85ff…b5b6`). The message of that commit gives 52.3% against net v1. That number
+  comes from the script of the net lane, which has the faults above. The corrected runs are the
+  measure of the two blobs.
+- Which blob ships is an owner decision. The runs do not put the two in order. To return to the
+  named weights, restore the two files of that commit from `fe14bdb64`.
 - `src/ai/browser-net.ts` holds one switch, `BROWSER_NET = 2`. The value 1 returns the browser to
   net v1. Only this module imports the v2 weights.
 - `useBrowserNet()` selects net v2 with `setEvalParams`. A blob that is not a v2 blob, or a throw
@@ -222,10 +302,14 @@ Measured by the browser check `what-if` (real clock, `9be5a494c`):
 - Size: the new chunk `what-if-coach` is 17,359 bytes and loads only by dynamic import. The main
   chunk of the new page grows by 3,021 bytes and its style sheet by 275 bytes.
 
-READY FOR OWNER REVIEW, with one open decision. On a phone (390x844) the result card has no free
-height, so `fitResult` drops the line in each case: phones do not show it. The screenshots are in
-`dist-review/what-if/` (not in git). To show the line on phones, the card must leave out another
-part there (the three numbers or the players line). The owner decides.
+READY FOR OWNER REVIEW. On a phone (390x844) the result card has no free height, so `fitResult`
+drops the line in each case: phones do not show it. The screenshots are in `dist-review/what-if/`
+(not in git).
+
+Owner decision, 2026-12-05: the What If line stays on desktop only for this release candidate.
+The card for phones does not change. A phone still loads the coach and grades the turns, and its
+reveal can use up to 60 ms for a line that the card then drops. This branch does not stop that
+work on phones.
 
 ## Browser checks
 
@@ -246,6 +330,13 @@ part there (the three numbers or the players line). The owner decides.
 `tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
 driver uses it, so a release from this branch needs these checks repaired first.
 
+A repair is in work on the branch `fix/rc-stale-browser-checks`, in its own worktree. It is not
+merged here, and it had no commit at 15:00 on 2026-12-05. Its report, which this work did not
+check: `next-save` passes, and a full `next-menus` run gives 353 passes, 119 skips and 4 failures.
+The report names two faults of the product (`home_wide` at 1920x1080: Home does not split with
+four invites; `seat_tint` at 667x375: the label of the Bot King wraps) and one fault of a check
+(`rematch_art`: the service worker answered the stills).
+
 ## Playtest smoke-01 fixes
 
 A blind browser playtest found that a click on the move dot in front of a selected tall piece
@@ -262,21 +353,77 @@ not move and resigned.
   "a tall head over the rear square" and "picks every standee"). To give that click to the pawn,
   the picker needs the movable pieces, which it does not have.
 
+## Commits of other lanes
+
+Two commits on this branch are not made by this work, and this work did not review them.
+
+| Commit | Change | Files |
+|---|---|---|
+| `6d7e61440` | The net v2 blob changes to `v21-700k-full` | `src/ai/nnue/weights-v2.ts`, `src/ai/browser-net.test.ts` |
+| `6837bbc6f` | The picker and check message of "Playtest smoke-01 fixes" | `src/render/papercraft/PaperPicker.ts`, `src/read.ts`, their tests, this ticket |
+
+- Neither commit changes a file under `src/rules` or `src/balance`, or the code of the search
+  or of the evaluation. The first commit changes the weights that the evaluation reads.
+- The final checks below run on a tip that holds both. A pass of those checks does not approve
+  the picker change: it changes what a click does on the board, so the owner decides on it.
+- A second, larger picker change is in work on the branch `fix/picker-move-dot-under-selected`. It
+  is not merged here. It changes `PaperPicker.ts` too, so a merge needs care.
+
+## Strength against main
+
+A separate run measured the Bot of this branch against the Bot of main. Its files are outside this
+repository, in `runs/week2-rc-vs-main/` (`REPORT.md`, the rule written before the run, the raw
+games).
+
+- At 100 ms for each move, `fe14bdb64` scores 75.33% against main `ed8276347` in 600 games (95%
+  interval 72.41% to 78.25%, about +194 Elo). Without the cards row the score is 75.56% in 450
+  games (72.24% to 78.88%). The cards mode of that run has the deal fault of the net runs.
+- At the Fierce settings of the browser (800 ms, a candidate request), 200 games: 76.75% (72.17%
+  to 81.33%). The branch searches about 1.6 plies deeper than main there.
+- 100 games played to the real end agree with the adjudication in 90 of 92 games. No result is
+  reversed.
+- The branch played with the blob `v2-noaux-newonly`. The tip, with `v21-700k-full`, has not
+  played main.
+- The run does not say how much the search, the net, the holds and the tables each give. No rule
+  default changes.
+
+## The feel choice and the King styles at Fierce
+
+- At Fierce the Bot plays the first choice of its search at each move. In the strength run the
+  candidate path gave the reason `principalOnly` for 9,638 of 9,669 searches and `forcedMate` for
+  the other 31. No search gave `softmax`, `slip` or `styleTie`.
+- This is the behaviour of the bot feel branch, not a fault of the merges. On 60 equal positions
+  the tip of the bot feel branch (`8b7381b3c`) and this branch each gave 59 `principalOnly` and 1
+  `forcedMate` at Fierce.
+- The probable cause: the bot feel branch removed the depth limit of Fierce (3 on main).
+  `finishCandidates` returns the principal move when the clock stops the search, and it screens
+  the other candidates when the depth is above 3. Which of the two exits acts is not measured.
+- At Focused and Friendly the feel choice acts, and equally on the two trees. It changed the move
+  in 21 and 22 of 60 positions at Focused, and in 30 and 30 of 60 at Friendly.
+- So a King style changes the play of Friendly and Focused, and not of Fierce. Sovereign is not
+  measured. The owner decides if this is the wanted behaviour.
+
 ## Open points
 
-- Phones do not show the What If line (owner decision, above).
+- Which net v2 blob ships: `v21-700k-full` (the tip) or `v2-noaux-newonly` (the request). See
+  "Net v2 in the browser".
+- The tip has not played main, and no run measures the Friendly, Focused or Sovereign level.
+- The feel choice and the King styles do not act at Fierce (above).
+- Phones do not show the What If line. The owner decided this for this release candidate.
 - The stale browser checks of main and of the owner polish (above). They are not repaired here.
-- The search of this branch against the search of main has no strength run. The week 2 search, the
-  bot feel branch (no depth limit for Fierce) and the Day-0 Ogre table change Bot play. No rule
-  default changes.
+- The commits of other lanes on this branch are not reviewed by this work (see "Commits of other
+  lanes").
 - The `browser` surface of `src/sim/study-decision.ts` plays net v1, and the browser plays net v2.
 - `setEvalParams` leaves the Day-0 override replaced when `setEvaluator` throws (rule registry
   branch; not changed).
 - `tools/plugin-lobby.test.ts` fails when a `dist/` folder is in the worktree. Run `npm test`
   before `npm run build`, or remove `dist/` first.
 - `tools/plugin-join-review.test.ts` timed out one time in a run of 32 files and passed alone.
-- One run of the fingerprint script printed `7f53013d…` before commit `89be322a5`. Each later run
-  printed `2ced0777…`. The cause is not known.
+- The engine fingerprint depends on the folder from which the build runs. The compiled worker
+  holds region comments with the path of each source file from the current folder. A run from the
+  checkout gives `2ced0777…`; a run from the folder two levels above gives `7f53013d…`. This is
+  the cause of the one `7f53013d…` that an earlier version of this ticket named. Run the build
+  from the checkout.
 
 ## Checks
 
@@ -291,7 +438,7 @@ not move and resigned.
   `3adf28a75` are equal to main, value for value.
 - Audits of each merge commit found no dropped change of a branch.
 
-Final checks at `5533f5ffa`. The commit after it changes this file only.
+Checks at `5533f5ffa`, before the commits of other lanes.
 
 - `npm test`: exit 0. 532 test files pass and 24 are skipped. 11,623 tests pass and 483 are
   skipped. No test fails and the two type checks pass. Main has 11,288 tests that pass, so the

@@ -186,9 +186,12 @@ Not changed, with the reason:
 - No v2 net has played a game. The comments of 2026-12-04 (first real training) and 2026-12-05
   (seed round) give loss numbers only. The Week-4 equal-clock gate of the training program
   decides on v2.
-  Note 2026-12-05: this is no longer true. The weights `v2-noaux-newonly` played 600 games against
-  net v1 on the week 2 release candidate (53.0%, 95% interval 49.6% to 56.4%: not shown weaker). The
-  ticket of the release candidate holds the run.
+  Note 2026-12-05: this is no longer true. On the week 2 release candidate, two v2 blobs each
+  played 600 games against net v1 at 100 ms for each move. `v2-noaux-newonly` scores 58.08% (95%
+  interval 55.02% to 61.15%) and `v21-700k-full` scores 55.33% (52.20% to 58.46%). Between the two
+  blobs no difference is found (50.00%, 46.74% to 53.26%). A first number of 53.0% is withdrawn:
+  its referee shared one rules object between four lanes. The ticket of the release candidate
+  holds the runs, their limits and the three faults of `runs/tools/nnue-v2/gate_v2_vs_v1.ts`.
 - The teacher of the data exporter is the shipped v1 residual net. On a board with a Catapult,
   Reaver or Templar it plays the linear evaluation.
 
