@@ -602,7 +602,7 @@ Checks at `5533f5ffa`, before the commits of other lanes.
 - The engine fingerprint is `2ced0777…0504`, two runs.
 - `git status --short` prints nothing.
 
-Final checks at `72db085f5`. The commit after it changes this file only.
+Checks at `72db085f5`. The commit after it changes this file only.
 
 - `npm test`: exit 0. 532 test files pass and 24 are skipped. 11,629 tests pass and 483 are
   skipped. No test fails and the two type checks pass. Main has 11,288 tests that pass, so the
@@ -624,5 +624,39 @@ Final checks at `72db085f5`. The commit after it changes this file only.
   equal to main, value for value.
 - The engine fingerprint is `2ced0777…0504`, two runs from the checkout.
 - `git status --short` prints nothing after each check.
+
+Checks at `1e7c13a72`, the tip after the commits of other lanes and before the repairs:
+
+- `npm test`: exit 1. One test of 11,641 failed: the `hold-cal` pin of
+  `src/balance/lab2/sequential.test.ts`. Commit `0c22820f9` of another lane repaired it.
+- Browser check `what-if`, run at `0c22820f9`: failed at the first 390x844 case. Commit
+  `c55792dd0` of this work repaired the check.
+- The build, the fuzzer, the rule defaults, the fingerprint and `layout-result` gave the results
+  of the final checks below.
+
+Final checks at `c55792dd0`. The commit after it changes this file only.
+
+- `npm test`: exit 0. 532 test files pass and 24 are skipped. 11,641 tests pass and 483 are
+  skipped. The 121 node tests pass. No test fails and the two type checks pass. Main has 11,288
+  tests that pass, so the branch adds 353.
+- `npm run build`: passes. The code of `dist` (js, css, mjs, html) is 4,581,057 bytes in 118
+  files. On main it is 3,847,919 bytes in 104 files. The growth is 733,138 bytes (19.1%). Against
+  the checks at `72db085f5` the code grows by 619 bytes: the `main` chunk gains 339 bytes,
+  `PapercraftView` 167 and `browser` 113. The commits of other lanes are the cause.
+- Rules fuzzer, 10,000 steps, seed 20261201: PASS, 10,000 transitions, 0 violations. The
+  transition digest equals that of main (`108f7006…`).
+- `DEFAULT_RULES`, `POWERS_BALANCED`, `KINGS`, the deal pools and the default match options are
+  equal to main, value for value.
+- The engine fingerprint is `2ced0777…0504`, two runs from the checkout.
+- Net v2 tests (`tools/nnue-v2-export.test.ts`, `src/ai/nnue/net-v2.test.ts`,
+  `src/ai/browser-net.test.ts`, `src/ai/nnue/pool-net.test.ts`): 4 files, 38 tests pass.
+- Browser check `what-if`: passes, 7 cases. The reveal at 1440x900 took 0.3 ms and 1.4 ms
+  (allowed checkmate, full speed and a quarter of the speed), 0.3 ms (clean win), and 60.7 ms and
+  65.2 ms (resign at once; 11 and 18 of 22 turns graded). The limit is 100 ms. The two 390x844
+  cases load no coach chunk, show no line and have one worker.
+- Browser check `layout-result`: passes.
+- After each check the HEAD was `c55792dd0` and `git status --short` printed nothing.
+- Not run at this commit: `next-save` and `next-menus`. The lane of the browser checks repair ran
+  them at `ff6df5aac`.
 
 ## Comments
