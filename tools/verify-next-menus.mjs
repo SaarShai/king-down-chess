@@ -575,7 +575,9 @@ const cases = {
     const houseOf = words => ['Frost', 'Flame', 'Stratus', 'Mud', 'Spirit', 'Shadow'].find(king => new RegExp(`^${kingDisplayName(king)} King$`, 'i').test(words.trim()))?.toLowerCase();
     const own = await setup.locator('#setup-own-king').innerText(), rival = await setup.locator('#setup-opponent-king').innerText();
     check(!!houseOf(own) && !!houseOf(rival) && await seatTints(setup) === `${houseOf(own)},${houseOf(rival)}`, `Powers on tints each known king: ${await seatTints(setup)} for ${own} and ${rival}`);
-    check(await feetLevel(setup), 'both kings share one ground line');
+    // A short landscape seat row has no shared rows (menus.css, max-height 500px): a king label of two lines moves its
+    // king there, as "Random side" does in friend_side at 150% text.
+    check(page.viewportSize().height <= 500 || await feetLevel(setup), 'both kings share one ground line');
     check(/^0\.18s/.test(await tintTime(setup)), `the tint changes in 180 ms: ${await tintTime(setup)}`);
     await powers.click();
     check(await seatTints(setup) === ',', 'Powers off removes the tint');

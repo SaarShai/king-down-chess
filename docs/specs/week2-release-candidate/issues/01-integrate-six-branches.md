@@ -258,8 +258,9 @@ Runs of the repaired checks:
 - `next-save`: passes (10.8 s).
 - `next-menus`, all cases at the 17 sizes: 736 s of the 900 s limit. 353 case runs pass, 119 skip
   by design and 4 fail. Two of the four were `rematch_art`, repaired after that run. The other two
-  are product states (below).
+  were `home_wide` and `seat_tint` (below).
 - `rematch_art` after its repair: 34 of 34 runs pass (the 17 sizes, two times).
+- `seat_tint` after its short-window exemption (below): passes at the 17 sizes.
 - `release-site` with the repaired driver: passes in Chromium and WebKit.
 - `release-history`: each driver step passes in both engines. The WebKit run fails "no page
   errors" with 14 errors of the form `Fetch API cannot load …/audio/foley/*.mp3 due to access
@@ -275,12 +276,17 @@ Runs of the repaired checks:
   king. When the random Bot king is the player's king (1 run in 6), the first game has both
   stills. The case now gives the Bot a king that is not the player's king.
 
-Two case runs still fail. Each shows a product state, so the assertion stays.
+One case run still fails. It shows a product fault, so the assertion stays.
 
 | Case run | Kind | What the run shows |
 |---|---|---|
 | `home_wide` at 1920x1080, "saved, signed in: the actions stay below the kings" | Product fault | Signed in, with a saved game and four invites, the action card starts at 204 px. The kings line is at 367 px, and Home does not split, so the card covers the Shadow King from the chest down. `fitHome` (`src/interface/play/home.ts`) tests the top of the utility bar. Since `181ffb181` (on main) the bar is below the card, so that test is never true, and the top of the card is not tested. `fitHome` and the CSS are equal on main. The first commit that fails is not proved by a run. |
-| `seat_tint` at 667x375, "both kings share one ground line" | Design decision | With Powers on, the label "Bot Brain's king" takes two lines. The Bot figure is 117 px high and the own figure is 133 px, so the Bot king stands 15 px higher. The short landscape layout has no shared rows on purpose (`menus.css`). Options: keep the label on one line (product), or add a short-window exemption to the check. |
+
+`seat_tint` at 667x375 failed "both kings share one ground line". With Powers on, the label "Bot
+Brain's king" takes two lines there, so the Bot king stands 15 px higher than the own king. The
+short landscape layout has no shared rows on purpose (`menus.css`, `max-height: 500px`). Decision
+of 2026-12-05: the case does not test the ground line in a window of 500 px height or less, as
+`friend_side` does at 150% text. The product does not change.
 
 Findings in the Field Guide. The repaired `guide` cases do not assert them, because the old Guide
 rules have no rule in the Field Guide.
@@ -306,8 +312,9 @@ Other checks with the same stale selectors are not repaired here:
 
 - Phones do not show the What If line (owner decision, above).
 - The stale browser checks of main and of the owner polish (above). `fix/rc-stale-browser-checks`
-  repairs `next-save`, `next-menus` and the release driver. Two `next-menus` case runs stay open as
-  product states, and other checks have the same stale selectors (section above).
+  repairs `next-save`, `next-menus` and the release driver. One `next-menus` case run stays open as
+  a product fault (`home_wide` at 1920x1080), and other checks have the same stale selectors
+  (section above).
 - The search of this branch against the search of main has no strength run. The week 2 search, the
   bot feel branch (no depth limit for Fierce) and the Day-0 Ogre table change Bot play. No rule
   default changes.
