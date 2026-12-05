@@ -198,13 +198,14 @@ const save = (step: boolean) => onlineActive ? void people?.saveDraft() : gauntl
 let selected: number | null = null, inspected: number | null = null, cursor = 12;
 let thinking = false, ended = false, generation = 0, reading: 'normal' | 'result' = 'normal';
 /**
- * The What If coach (what-if.ts) of the solo game on the website: none online, in a Gauntlet battle, a puzzle, a try
- * scene, a reloaded result or the iOS app. `botThinks`: Bot Brain's think loop runs (not its last playback).
+ * The What If coach (what-if.ts) of the solo game on desktop (`wide` layout): none on portrait phones
+ * (where `fitResult()` hides the line), online, in a Gauntlet battle, a puzzle, a try scene, a reloaded
+ * result or the iOS app. `botThinks`: Bot Brain's think loop runs (not its last playback).
  * `whatIf`: the line of one game identity, so a card drawn again shows the same line and a newer game never shows it.
  */
 let coach: CoachHost | null = null, botThinks = false;
 let whatIf: { identity: object; line: string | null; ms: number; graded: number; plies: number } | null = null;
-const coachable = () => !inApp && !onlineActive && !gauntletActive && !trySpotlight && !ended;
+const coachable = () => !inApp && !onlineActive && !gauntletActive && !trySpotlight && !ended && screen?.dataset.layout === 'wide';
 function holdCoach(on: boolean) { botThinks = on; coach?.hold(on); }
 function stopCoach() { botThinks = false; coach?.stop(); coach = null; }
 // End active sequences when the player leaves the game.

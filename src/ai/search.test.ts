@@ -468,16 +468,13 @@ describe('bounded exact roots', () => {
     expect(rootMoves.every(Boolean)).toBe(true);
     resetSearchState();
     const control = search(pos, { maxDepth: 2, candidates: { ...candidates, k: 1 } });
-    // 8071 nodes before the merge: the calibrated Freeze hold (40 -> 60) moved it (with a hold of 40 it is 8071 again).
-    expect([control.nodes, control.score, toLan(pos, control.move!)]).toEqual([8049, 0, lans[0]]);
-    // The Freeze card was -40 before the merge: the calibrated Freeze hold (40 -> 60) moved it by 20.
-    expect(rootMoves.map(m => probeRootScore(pos, m, 2))).toEqual([0, -60, -112]);
+    expect([control.nodes, control.score, toLan(pos, control.move!)]).toEqual([8071, 0, lans[0]]);
+    expect(rootMoves.map(m => probeRootScore(pos, m, 2))).toEqual([0, -40, -112]);
     for (const seed of [0, 1, 10, 99]) {
       resetSearchState();
       const selected = search(pos, { maxDepth: 2, rootMoves, candidates: { ...candidates, seed } });
-      // Before the merge the Freeze row came second: the calibrated Freeze hold (40 -> 60) lowers its primary grade (with a hold of 40 the old order returns).
       expect(selected.shortlist?.rows.map(row => [toLan(pos, row.move), row.score, row.depth])).toEqual(
-        [['Nb1-c3', 0, 2], ['Bf1~h3', -112, 2], ['!F:b8', -60, 2]]);
+        [['Nb1-c3', 0, 2], ['!F:b8', -40, 2], ['Bf1~h3', -112, 2]]);
       expect(toLan(pos, selected.move!)).toBe(lans[0]);
     }
     setRules();

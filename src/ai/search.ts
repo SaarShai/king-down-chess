@@ -219,10 +219,10 @@ let powerPlyMax = 2;
  * (0 uses) hold nothing. `setPowerHold` overrides these for an experiment.
  */
 export const HOLD_DEFAULT = Object.freeze({
-  Freeze: 60, IceWall: 45, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 30,
-  // Card-only holds: SkyLift calibrated; Mimic, Vault and Curse keep their defaults.
+  Freeze: 40, IceWall: 30, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 20,
+  // Card-only holds: SkyLift unverified; Mimic, Vault and Curse keep their defaults.
   Mimic: 60, Vault: 30, Curse: 40, SkyLift: 100,
-  // The 2014 cards (2026-10-04); Firewall and Control calibrated, others keep guesses beside the
+  // The 2014 cards (2026-10-04); Firewall and Control unverified, others keep guesses beside the
   // measured cards' places. A Mirror holds what the card it would play holds (`powerTerm`), not a
   // number of its own.
   Rage: 180, RageB: 150, Firewall: 90, FirewallB: 40, EarthQuake: 40, EarthQuakeB: 30,

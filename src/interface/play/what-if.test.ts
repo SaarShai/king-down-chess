@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./motion', () => ({ calm: () => true, ms: () => 0, token: () => '' }));
 import { Game } from '../../game';
@@ -178,5 +179,10 @@ describe('the coach host', () => {
     await Promise.resolve(); await Promise.resolve();
     expect(make).not.toHaveBeenCalled();
     expect(host.reveal()).toBeNull();
+  });
+
+  it('skips coach startup outside the desktop wide layout', () => {
+    const mainSrc = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+    expect(mainSrc).toMatch(/const coachable = \(\) => .*screen\?\.dataset\.layout === 'wide'/);
   });
 });

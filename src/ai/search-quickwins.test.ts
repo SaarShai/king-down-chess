@@ -417,8 +417,8 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
     // Powers, cards, and combined fixtures at depth 4 keep exact moves and legal results with selective search active.
     const fixtures = [
       [{ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') }, '!F:c5', -4],
-      [{ ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'd4-d5', 50],
-      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 109],
+      [{ ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, '!F:c5', 35],
+      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 89],
     ] as const;
     for (const [rules, move, score] of fixtures) {
       setRules(rules as Parameters<typeof setRules>[0]);
@@ -428,9 +428,9 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
       expect(res.depth).toBe(4);
     }
 
-    // Calibrated hold values stay locked to verified winners.
+    // Hold values stay locked to measured power defaults plus unverified card holds.
     expect(HOLD_DEFAULT).toMatchObject({
-      SkyLift: 100, Control: 100, Firewall: 90, IceWall: 45, Freeze: 60, Leap: 30,
+      SkyLift: 100, Control: 100, Firewall: 90, IceWall: 30, Freeze: 40, Leap: 20,
       Haste: 150, Strike: 120, Flight: 60, March: 15, Vault: 30, Burn: 30, Mimic: 60, Curse: 40,
     });
   }, 30_000);
