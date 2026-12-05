@@ -399,6 +399,32 @@ export function pairScores(recs: readonly LabRecord[]): Map<string, number[]> {
   return out;
 }
 
+/** One arm of a replay: its matchmaker state, and the pair count at which it left `undecided` (null if it did not). */
+export interface ReplayedArm { id: string; state: ArmState; pairs: number; mean: number; lo: number; hi: number; decidedAt: number | null }
+
+/**
+ * The matchmaker states of an adaptive run, replayed from its records. One matchmaker with the run's
+ * options observes each arm's complete colour-swapped pairs (`pairScores`) in ascending `pair` order. The
+ * planner observes them in the same order, because it plays each arm's pairs in schedule order, one whole
+ * round after another. A state depends only on the arm's own pairs, not on the picks, so the replay makes
+ * no picks. An arm with no complete pair has 0 pairs and a NaN mean.
+ * Rule: every record's arm is one of `o.ids`, and all records come from one mode (else an error).
+ */
+export function replayStates(recs: readonly LabRecord[], o: MatchmakerOptions): ReplayedArm[] {
+  const mm = new AdaptiveMatchmaker(o), decidedAt = new Map<string, number>();
+  for (const [id, xs] of pairScores(recs)) {
+    if (!mm.ids.includes(id)) throw new Error(`replayStates: arm ${id} is not one of the run's played arms`);
+    xs.forEach((x, i) => {
+      mm.observe(id, x);
+      if (!decidedAt.has(id) && mm.stateOf(id) !== 'undecided') decidedAt.set(id, i + 1);
+    });
+  }
+  return mm.ids.map(id => {
+    const { state, pairs, mean, lo, hi } = mm.state(id);
+    return { id, state, pairs, mean, lo, hi, decidedAt: decidedAt.get(id) ?? null };
+  });
+}
+
 /**
  * The jobs for one round of picks. Each pick (an arm id; repeats allowed) takes that arm's next pair
  * in the full schedule `jobs` (ascending `pair`) that is not yet complete and not taken by an earlier

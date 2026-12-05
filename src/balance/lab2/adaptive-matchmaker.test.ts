@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../sim/rng';
-import { AdaptiveMatchmaker, ConfidenceSequence, DEFAULT_BAND, nextRoundJobs, pairScores, type ArmState, type MatchmakerOptions } from './adaptive-matchmaker';
+import { AdaptiveMatchmaker, ConfidenceSequence, DEFAULT_BAND, nextRoundJobs, pairScores, replayStates, type ArmState, type MatchmakerOptions } from './adaptive-matchmaker';
 import type { LabJob, LabRecord } from './types';
 
 type Policy = NonNullable<MatchmakerOptions['policy']>;
@@ -325,6 +325,43 @@ describe('lab records', () => {
     const m2 = [rec(other[0], 1), rec(other[1], 0.5)];
     expect([...pairScores(m2).entries()]).toEqual([['a', [0.75]]]);
     expect(nextRoundJobs(other, m2, ['a']).map(j => `${j.mode}${j.arm}${j.pair}`)).toEqual(['m2a1', 'm2a1']);
+  });
+
+  /** Two records a pair for each score: White and Black games whose subject points add to twice the score. */
+  const pairsOf = (arm: string, scores: readonly number[], first = 0): LabRecord[] => scores.flatMap((s, p) => {
+    const [w, b] = s >= 0.5 ? [1, 2 * s - 1] : [2 * s, 0];
+    const pairId = 1000 * (first + 1) + p, gameId = 2 * pairId;
+    return [rec(job(arm, p, pairId, gameId, true), w), rec(job(arm, p, pairId, gameId + 1, false), b)];
+  });
+
+  it('replayStates gives the states of a matchmaker that saw the same pairs in pair order', () => {
+    const rng = mulberry32(17);
+    const scores: Record<string, number[]> = {
+      hi: Array.from({ length: 160 }, () => (rng() < 0.9 ? 1 : 0.75)),
+      mid: Array.from({ length: 160 }, (_, i) => [0.5, 0.25, 0.75, 0.5][i % 4]),
+      lo: Array.from({ length: 160 }, () => (rng() < 0.85 ? 0 : 0.5)),
+      short: [1, 0.5, 0.75],
+    };
+    // A wide band, so that each long arm decides within its 160 pairs at alpha 0.05 / 5.
+    const ids = ['hi', 'mid', 'lo', 'short', 'none'], o: MatchmakerOptions = { ids, seed: 3, band: { lo: 0.3, hi: 0.7 } };
+    const recs = Object.entries(scores).flatMap(([arm, xs], k) => pairsOf(arm, xs, k));
+    const got = replayStates(recs, o);
+
+    const mm = new AdaptiveMatchmaker(o), firstAt = new Map<string, number>();
+    for (const [arm, xs] of Object.entries(scores)) xs.forEach((x, i) => { mm.observe(arm, x); if (!firstAt.has(arm) && mm.stateOf(arm) !== 'undecided') firstAt.set(arm, i + 1); });
+    expect(got.map(a => a.id)).toEqual(ids);
+    for (const a of got) {
+      const v = mm.state(a.id);
+      expect(a, a.id).toEqual({ id: a.id, state: v.state, pairs: v.pairs, mean: v.mean, lo: v.lo, hi: v.hi, decidedAt: firstAt.get(a.id) ?? null });
+    }
+    expect(Object.fromEntries(got.map(a => [a.id, a.state]))).toEqual({ hi: 'flagged-high', mid: 'cleared', lo: 'flagged-low', short: 'undecided', none: 'undecided' });
+    for (const id of ['hi', 'mid', 'lo']) expect(got.find(a => a.id === id)!.decidedAt, id).toBeLessThan(160);
+    const none = got.find(a => a.id === 'none')!;
+    expect([none.pairs, none.decidedAt, Number.isNaN(none.mean)]).toEqual([0, null, true]);
+
+    // The order of the records does not matter: pairs are taken in pair order.
+    expect(replayStates(shuffled(recs.map((_, i) => i), 5).map(i => recs[i]), o)).toEqual(got);
+    expect(() => replayStates(pairsOf('stranger', [1]), o)).toThrow(/stranger is not one of the run's played arms/);
   });
 });
 

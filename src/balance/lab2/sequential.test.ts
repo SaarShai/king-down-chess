@@ -10,11 +10,11 @@ import { digest, sourceId } from '../../sim/identity';
 import { mulberry32 } from '../../sim/rng';
 import { LabError, parseBand, parseSprt, REGISTERED_STOPPING } from './campaign';
 import { LAB_ROOT, schedule } from './contexts';
-import { main, OFF_CENTRE_MODES, planSequentialRound, SequentialPlanner, sequentialFor, type RoundPlan, type Sequential } from './index';
-import { AdaptiveMatchmaker, DEFAULT_BAND, nextRoundJobs } from './adaptive-matchmaker';
+import { adaptiveReportStates, main, OFF_CENTRE_MODES, planSequentialRound, SequentialPlanner, sequentialFor, type RoundPlan, type Sequential } from './index';
+import { AdaptiveMatchmaker, DEFAULT_BAND, nextRoundJobs, replayStates, type ReplayedArm } from './adaptive-matchmaker';
 import { pentanomialOf, sprtBounds, SprtTracker, type SprtConfig } from './pentanomial-sprt';
 import { readRun, runFiles } from './runners';
-import { certification, renderReport, summarize } from './stats';
+import { certification, renderAdaptiveStates, renderReport, summarize } from './stats';
 import { LAB_MODES, type LabJob, type LabMode, type LabRecord, type ModeOptions } from './types';
 
 const dir = mkdtempSync(join(tmpdir(), 'lab-seq-'));
@@ -470,6 +470,79 @@ describe('the --band flag (adaptive runs on off-centre grids)', () => {
     for (const [id, [, pairs]] of Object.entries(banded)) expect(pairs, id).toBeLessThan(200);
   });
 
+  it('replays the planner states for the report from the played rows', () => {
+    // Six arms: pair scores 1 and 0.75 throughout, 0.667 and 0.625 near the 0.63 edge (cycles by pair, the
+    // same for both games of a pair). The run is fed only the rows it plays; the replay sees those rows only.
+    const o: ModeOptions = { mode: 'pairs55', pairs: 120, seed: 9, search: { depth: 1 }, maxPlies: 40, openingRandomPlies: 0, multiPv: true, cards: ['Freeze', 'Strike', 'Burn', 'Vault'] };
+    const jobs = schedule(o);
+    const points = (arm: string, pair: number): number =>
+      arm === 'card:Freeze+Strike' ? 2 : arm === 'card:Freeze+Burn' ? 1.5 : arm === 'card:Burn+Vault' ? (pair % 3 ? 1.5 : 1) : (pair % 2 ? 1.5 : 1);
+    const rows = rowsFor(jobs, points);
+    for (const band of [undefined, { lo: 0.63, hi: 0.9 }]) {
+      const seq = sequentialFor(o, 'adaptive', 4, undefined, band), plans = drive(seq, jobs, rows);
+      if (seq.kind !== 'adaptive') throw new Error('adaptive block expected');
+      const played = new Set(plans.flatMap(p => p.jobs.map(j => j.gameId)));
+      const replay = replayStates(rows.filter(r => played.has(r.gameId)), { ids: seq.playedArms, ...seq.config });
+      const end = plans.at(-1)!;
+      expect(end.done).toBe(true);
+      // With the band, the arms end in more than one state, so the comparison is not trivial.
+      if (band) expect(new Set(replay.map(a => a.state)).size).toBeGreaterThan(1);
+      expect(replay.map(a => [a.id, a.state, a.pairs]), JSON.stringify(band)).toEqual(end.arms.map(a => [a.id, a.state, a.pairs]));
+      for (const a of replay) {
+        if (a.state === 'undecided') expect(a.decidedAt, a.id).toBeNull();
+        else expect(a.decidedAt! >= 1 && a.decidedAt! <= a.pairs, a.id).toBe(true);
+      }
+    }
+  });
+
+  it('renders the state table: flagged, then undecided, then cleared; the cap and empty arms are marked', () => {
+    const arm = (id: string, state: ReplayedArm['state'], pairs: number, mean: number, decidedAt: number | null): ReplayedArm =>
+      ({ id, state, pairs, mean, lo: pairs ? mean - 0.1 : 0, hi: pairs ? mean + 0.1 : 1, decidedAt });
+    const md = renderAdaptiveStates([
+      arm('c2', 'cleared', 150, 0.8, 140), arm('u1', 'undecided', 300, 0.65, null), arm('c1', 'cleared', 160, 0.7, 155),
+      arm('h1', 'flagged-high', 90, 0.97, 80), arm('u2', 'undecided', 40, 0.85, null), arm('e|x', 'undecided', 0, NaN, null),
+    ], { band: { lo: 0.63, hi: 0.9 }, alpha: 0.05, cap: 300 });
+    const rows = md.split('\n').filter(l => l.startsWith('| ') && !l.startsWith('| Arm |'));
+    expect(rows.map(l => l.split(' | ')[0].slice(2))).toEqual(['h1', 'e\\|x', 'u1', 'u2', 'c1', 'c2']);
+    expect(md).toContain('| u1 | undecided (cap reached) | 300 | n/a | 0.650 | 0.550 to 0.750 |');
+    expect(md).toContain('| u2 | undecided | 40 | n/a | 0.850 | 0.750 to 0.950 |');
+    expect(md).toContain('| e\\|x | undecided | 0 | n/a | n/a | n/a |');
+    expect(md).toContain('| h1 | flagged-high | 90 | 80 | 0.970 | 0.870 to 1.070 |');
+    expect(md).toContain("alpha 0.05/6. By the Bonferroni bound, the chance that any arm's sequence ever misses its true mean is at most 0.05.");
+    expect(md).toContain('States: 2 cleared, 3 undecided, 1 flagged high, 0 flagged low.');
+    expect(md).toContain('| Arm | State | Pairs | Pairs at decision | Mean pair score | Confidence sequence |');
+    expect(md).not.toContain('has not finished');
+    expect(renderAdaptiveStates([], { band: { lo: 0.63, hi: 0.9 }, alpha: 0.05, cap: 300, unfinished: 7 }))
+      .toContain('The run has not finished: round 7 is not complete on disk, so the table shows the states after the complete rounds only.');
+  });
+
+  it('replays the planner for the report and stops at the first round that is not complete', () => {
+    const o: ModeOptions = { mode: 'pairs55', pairs: 120, seed: 9, search: { depth: 1 }, maxPlies: 40, openingRandomPlies: 0, multiPv: true, cards: ['Freeze', 'Strike', 'Burn', 'Vault'] };
+    const jobs = schedule(o), rows = rowsFor(jobs, (arm, pair) => (arm === 'card:Freeze+Strike' ? 2 : arm === 'card:Freeze+Burn' ? 1.5 : pair % 2 ? 1.5 : 1));
+    const seq = sequentialFor(o, 'adaptive', 4, undefined, { lo: 0.63, hi: 0.9 }), plans = drive(seq, jobs, rows);
+    const view = (p: RoundPlan): [string, string, number][] => p.arms.map(a => [a.id, a.state, a.pairs]);
+    const playedBy = (k: number): Set<number> => new Set(plans.slice(0, k).flatMap(p => p.jobs.map(j => j.gameId)));
+
+    // Finished: every played row is on disk; extra rows of unplayed games change nothing.
+    const done = adaptiveReportStates(seq, jobs, rows);
+    expect([done.finished, done.round]).toEqual([true, plans.at(-1)!.round]);
+    expect(done.arms.map(a => [a.id, a.state, a.pairs])).toEqual(view(plans.at(-1)!));
+    const played = playedBy(plans.length);
+    expect(adaptiveReportStates(seq, jobs, rows.filter(r => played.has(r.gameId)))).toEqual(done);
+
+    // Not finished: the rows of rounds 0 to k - 1, and one whole pair of round k. That pair is complete on
+    // disk, but the planner never observed it, so the table leaves it out.
+    const k = 3, before = playedBy(k), extra = plans[k].jobs.slice(0, 2);
+    expect(plans[k].done).toBe(false);
+    expect(extra[0].pairId).toBe(extra[1].pairId);
+    const part = adaptiveReportStates(seq, jobs, rows.filter(r => before.has(r.gameId) || extra.some(j => j.gameId === r.gameId)));
+    expect([part.finished, part.round]).toEqual([false, k]);
+    expect(part.arms.map(a => [a.id, a.state, a.pairs])).toEqual(view(plans[k]));
+    expect(part.arms.reduce((n, a) => n + a.pairs, 0)).toBe(before.size / 2);
+
+    expect(() => adaptiveReportStates(sequentialFor(o, 'sprt', 4, parseSprt('0,5')), jobs, rows)).toThrow(LabError);
+  });
+
   it('refuses --band outside an adaptive run, a bad band, and an off-centre adaptive run without one, before it writes output', async () => {
     const out = join(dir, 'band-refused');
     const base = (mode: LabMode): string[] => ['run', '--mode', mode, '--pairs', '2', '--depth', '1', '--out', out];
@@ -526,7 +599,14 @@ describe('the --band flag (adaptive runs on off-centre grids)', () => {
 
     const report: string[] = [];
     expect(await main(['report', '--id', id, '--out', out], s => report.push(s))).toBe(0);
-    expect(report.join('\n')).toContain('This run stopped by a sequential rule (adaptive)');
-    expect(report.join('\n')).toContain('band 0.63-0.9 of the mean pair score');
+    const md = report.join('\n');
+    expect(md).toContain('This run stopped by a sequential rule (adaptive)');
+    expect(md).toContain('Use the matchmaker states below (band 0.63-0.9 of the mean pair score) for decisions');
+    expect(md).toContain('An undecided arm can show a score interval inside the band.');
+    // The state table names each played arm; two pairs cannot decide, so the arm is undecided at its cap.
+    expect(md).toContain('### Adaptive matchmaker states');
+    expect(md).toContain('States: 0 cleared, 1 undecided, 0 flagged high, 0 flagged low.');
+    expect(md).toMatch(/\| card:Freeze\+Strike \| undecided \(cap reached\) \| 2 \| n\/a \| \d\.\d{3} \| \d\.\d{3} to \d\.\d{3} \|/);
+    expect(md.indexOf('### Adaptive matchmaker states')).toBeGreaterThan(md.indexOf('This run stopped by a sequential rule'));
   }, 30000);
 });

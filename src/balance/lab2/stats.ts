@@ -8,6 +8,7 @@ import type { Arm, LabMode, LabRecord } from './types';
 import { eligiblePair, type PositionPair } from './positions';
 import { armPentanomials, pentanomialOf, SprtTracker, sprtVerdict, type SprtConfig, type SprtState } from './pentanomial-sprt';
 import { LabError } from './campaign';
+import type { ArmState, Band, ReplayedArm } from './adaptive-matchmaker';
 
 export interface Interval { lo: number; hi: number }
 
@@ -346,6 +347,27 @@ const f = (x: number, d = 3): string => (Number.isFinite(x) ? x.toFixed(d) : 'n/
 const iv = (i: Interval, d = 3): string => `${f(i.lo, d)} to ${f(i.hi, d)}`;
 /** A table cell: a `|` in a name (`Spirit:HolyLight|Firewall`) must not end the cell. */
 const cell = (t: string): string => t.replace(/\|/g, '\\|');
+
+const STATE_ORDER: Record<ArmState, number> = { 'flagged-high': 0, 'flagged-low': 1, undecided: 2, cleared: 3 };
+
+/**
+ * The matchmaker state table of an adaptive run (from `adaptiveReportStates`). Flagged arms come first, then
+ * undecided arms, then cleared arms; in each group, by mean pair score, then by id. `alpha` is the
+ * family-wise bound: each arm uses alpha / (number of arms). `cap` is the most pairs an arm may play.
+ * `unfinished`: the first round that is not complete, when the run has not finished.
+ */
+export function renderAdaptiveStates(arms: readonly ReplayedArm[], o: { band: Band; alpha: number; cap: number; unfinished?: number }): string {
+  const n = (s: ArmState): number => arms.filter(a => a.state === s).length;
+  const mean = (a: ReplayedArm): number => (Number.isFinite(a.mean) ? a.mean : -1);
+  const rows = [...arms].sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || mean(a) - mean(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const state = (a: ReplayedArm): string => (a.state === 'undecided' && a.pairs >= o.cap ? 'undecided (cap reached)' : a.state);
+  return [
+    '### Adaptive matchmaker states', '',
+    `These are the states of the run's matchmaker. The report replays the run's planner over the games on disk, round by round, and checks each state against it.${o.unfinished === undefined ? '' : ` The run has not finished: round ${o.unfinished} is not complete on disk, so the table shows the states after the complete rounds only.`} The band is ${o.band.lo} to ${o.band.hi} of the mean pair score. Each arm has an empirical-Bernstein confidence sequence at alpha ${o.alpha}/${arms.length}. By the Bonferroni bound, the chance that any arm's sequence ever misses its true mean is at most ${o.alpha}. A sequence is valid at any stopping time. An arm is cleared when its sequence is inside the band. It is flagged when its sequence is fully above or below the band. Otherwise it is undecided. An arm plays at most ${o.cap} pairs. States: ${n('cleared')} cleared, ${n('undecided')} undecided, ${n('flagged-high')} flagged high, ${n('flagged-low')} flagged low.`, '',
+    '| Arm | State | Pairs | Pairs at decision | Mean pair score | Confidence sequence |', '|---|---|---:|---:|---:|---|',
+    ...rows.map(a => `| ${cell(a.id)} | ${state(a)} | ${a.pairs} | ${a.decidedAt ?? 'n/a'} | ${f(a.mean)} | ${a.pairs ? `${f(a.lo)} to ${f(a.hi)}` : 'n/a'} |`),
+  ].join('\n');
+}
 
 /** A Markdown report of the summaries. */
 export function renderReport(summaries: readonly ModeSummary[]): string {
