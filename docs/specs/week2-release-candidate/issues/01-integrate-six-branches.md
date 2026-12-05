@@ -263,6 +263,9 @@ Runs of the repaired checks:
   were `home_wide` and `seat_tint` (below).
 - `rematch_art` after its repair: 34 of 34 runs pass (the 17 sizes, two times).
 - `seat_tint` after its short-window exemption (below): passes at the 17 sizes.
+- Final run at `ff6df5aac`, after the three repairs: `next-save` passes (10.0 s). `next-menus` passes in
+  609 s of the 900 s limit: 357 case runs pass, 119 skip by design and none fails. `npm test`: exit
+  0, 532 test files and 11,623 tests pass. The commit after it changes this file only.
 - `release-site` with the repaired driver: passes in Chromium and WebKit.
 - `release-history`: each driver step passes in both engines. The WebKit run fails "no page
   errors" with 14 errors of the form `Fetch API cannot load …/audio/foley/*.mp3 due to access
