@@ -57,6 +57,7 @@ const localOnly: Record<string, string> = Object.fromEntries([
     .map(name => [name, 'needs a local or staging stack, a staging build or a production site']),
   ['production-comparison', 'compares two built artifacts whose paths you set (KINGDOWN_COMPARISON_*_DIST)'],
   ['cache-registration', 'serves its own worker fixture on loopback; a lane runs it by hand'],
+  ['what-if', 'asserts reveal times under 100 ms, also at a 4x processor throttle; the shared CI runners have no stable timing'],
   ...['painted-leaps', 'movement-runtime', 'king-capture-facing', 'stratus-idle-exit', 'stratus-registration',
     'character-runtime', 'layout-title', 'layout-zoom', 'w6-parts', 'search-worker', 'king-labels', 'gauntlet', 'setup-king-cards']
     .map(name => [name, 'a focused check that a lane runs by hand']),

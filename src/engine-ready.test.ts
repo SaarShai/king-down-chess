@@ -92,6 +92,42 @@ describe('Engine for the new page (decision 44)', () => {
     expect(ReadyWorker.made[0].terminated).toBe(true);
   }));
 
+  it('option inline false: a search with no worker rejects and never runs on the page thread', () => withWorkers(async () => {
+    // Each case below gives the search to the page thread in the default engine (the tests above): that search answers with a move.
+    {
+      const engine = new Engine({ waitReady: true, workClock: true, inline: false }), game = new Game(CLASSIC_CHESS);
+      // The worker fails before it is ready: the old engine would search on the page thread at once.
+      const failed = engine.think(game, { timeMs: 1 });
+      ReadyWorker.made[0].fail();
+      await expect(failed).rejects.toThrow(/inline/);
+      // The worker misses its deadline (move time plus 8,000 ms).
+      const late = engine.think(game, { timeMs: 1 });
+      const settled = late.then(() => 'resolved', () => 'rejected');
+      vi.advanceTimersByTime(1 + 8000);
+      expect(await settled).toBe('rejected');
+      // No worker starts at all (a sandbox).
+      (globalThis as Record<string, unknown>).Worker = class { constructor() { throw new Error('no workers here'); } };
+      const none = engine.think(new Game(CLASSIC_CHESS), { timeMs: 1 });
+      const noneSettled = none.then(() => 'resolved', () => 'rejected');
+      vi.advanceTimersByTime(30);
+      expect(await noneSettled).toBe('rejected');
+    }
+  }));
+
+  it('cancelling one Engine leaves the request of a second Engine alive (the coach beside Bot Brain)', () => withWorkers(async () => {
+    const bot = new Engine({ waitReady: true, workClock: true }), coach = new Engine({ waitReady: true, workClock: true, inline: false });
+    const game = new Game(CLASSIC_CHESS);
+    void bot.think(game, { timeMs: 50 });
+    const graded = coach.think(game, { timeMs: 60 }, game.pos);
+    const [botWorker, coachWorker] = ReadyWorker.made;
+    bot.cancel();
+    expect(botWorker.terminated).toBe(true);
+    expect(coachWorker.terminated).toBe(false);
+    const { id } = coachWorker.posted[0] as { id: number };
+    coachWorker.dispatchEvent(new MessageEvent('message', { data: { id, move: null, score: 7, depth: 1, nodes: 1 } }));
+    expect((await graded).score).toBe(7);
+  }));
+
   it('sends workClock with each search when the option is on', () => withWorkers(() => {
     const engine = new Engine({ workClock: true }), game = new Game(CLASSIC_CHESS);
     void engine.think(game, { timeMs: 800 });

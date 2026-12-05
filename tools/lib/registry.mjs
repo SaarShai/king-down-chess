@@ -44,6 +44,8 @@ export const checks = [
   { name: 'layout-title', script: 'tools/verify-layout.mjs', args: ['title'], limit: 120, channel: 'chromium', byName: true },
   { name: 'layout-zoom', script: 'tools/verify-layout.mjs', args: ['zoom'], limit: 120, channel: 'chromium', byName: true },
   { name: 'layout-result', ci: 'journey', ciSeconds: 4, script: 'tools/verify-layout.mjs', args: ['result'], limit: 120, channel: 'chromium', byName: true },
+  // The What If line on the result card (week 2 release candidate); it asserts reveal times, so it runs alone.
+  { name: 'what-if', script: 'tools/verify-what-if.mjs', limit: 300, channel: 'chromium', byName: true, exclusive: true },
   { name: 'effects-animation', script: 'docs/specs/effects-animation/verify.mjs', limit: 180, channel: 'chromium', byName: true },
   { name: 'effects-concepts', script: 'docs/specs/effects-animation/verify-concepts.mjs', limit: 120, channel: 'chromium', byName: true },
   { name: 'effects-comparisons', script: 'docs/specs/effects-animation/verify-comparisons.mjs', limit: 120, channel: 'chromium', byName: true },

@@ -50,6 +50,7 @@ import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { dismissSheet, gameMenu, settingsSheet, switchSetting, type Settings } from './menus';
 import { createTryPieceDraft, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
+import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
 import { AUTH_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
@@ -196,6 +197,16 @@ const prefs = () => ({ skill: SKILLS[gameLevel], coords, sound, vibration, pace:
 const save = (step: boolean) => onlineActive ? void people?.saveDraft() : gauntletActive ? void gauntletRun?.moved(game, draft) : writer.game(snapshot(draft, resigned, player, elapsedGame(), arrangement), prefs(), step);
 let selected: number | null = null, inspected: number | null = null, cursor = 12;
 let thinking = false, ended = false, generation = 0, reading: 'normal' | 'result' = 'normal';
+/**
+ * The What If coach (what-if.ts) of the solo game on the website: none online, in a Gauntlet battle, a puzzle, a try
+ * scene, a reloaded result or the iOS app. `botThinks`: Bot Brain's think loop runs (not its last playback).
+ * `whatIf`: the line of one game identity, so a card drawn again shows the same line and a newer game never shows it.
+ */
+let coach: CoachHost | null = null, botThinks = false;
+let whatIf: { identity: object; line: string | null; ms: number; graded: number; plies: number } | null = null;
+const coachable = () => !inApp && !onlineActive && !gauntletActive && !trySpotlight && !ended;
+function holdCoach(on: boolean) { botThinks = on; coach?.hold(on); }
+function stopCoach() { botThinks = false; coach?.stop(); coach = null; }
 // End active sequences when the player leaves the game.
 let endResult: (() => void) | undefined, endReply: (() => void) | null = null, starting = 0, endVersus: (() => void) | null = null;
 let endCardFlight = () => {}, checkFrame: Effect | undefined, checkPulse: { square: number; threats: PlainMarks['threats']; progress: number } | null = null, mateHold: Effect | undefined;
@@ -546,7 +557,7 @@ function challengeFriend(source: HTMLElement) {
 async function openOnline(id: string) {
   if (onlineGameNotice?.id !== id) onlineGameNotice = undefined;
   onlineActive = true; onlineState = undefined; shownRevision = -1; onlineReconnecting = false; arrangement = undefined; arrangementGame = '';
-  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); endEntry(); board?.dispose(); board = undefined;
+  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); stopCoach(); endEntry(); board?.dispose(); board = undefined;
   document.body.dataset.page = 'game'; root.replaceChildren(el('p', 'people-loading', 'Loading your game…'));
   try { const host = await loadPeople(); if (!onlineActive || shell.route.entry !== id) return; await host.open(id, receiveOnline); }
   catch { root.replaceChildren(el('p', 'people-loading', onlineNote), button(text.home, { onPress: () => shell.go({ place: 'play' }) })); }
@@ -752,7 +763,7 @@ function home(newArmy = false) {
   }
   onlineActive = false; onlineState = undefined; people?.stopGame();
   gameHelp?.close(); closeGuidePanel();
-  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); endEntry(); endCardFlight(); cancelCheckPulse(); casting?.cancel(); endReply = null;
+  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); casting?.cancel(); endReply = null;
   // The game screen slides away over the home screen; its board goes when it has left.
   board?.skip();
   const old = root.querySelector<HTMLElement>('.play-game'), oldBoard = board; board = undefined;
@@ -944,7 +955,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (!finished) clearResult();
   const fromHome = document.body.dataset.page !== 'game', homeScreen = root.querySelector<HTMLElement>('.play-home');
   gameHelp?.close(); closeGuidePanel();
-  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
+  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
   const keep = fromHome || freshDraft || gauntletActive ? undefined : board;
   if (!keep) { board?.dispose(); board = undefined; }
@@ -1078,7 +1089,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   reader.append(controls.line, detail);
   resignDialog = confirmDialog({ title: text.resignTitle, consequence: onlineActive ? 'Your opponent wins. Your unsent turn does not count.' : text.resignCause, action: text.resign, fallback: controls.finish, onConfirm: () => {
     if (onlineActive) { void people?.controller?.resign(); return; }
-    gameHelp?.close(); generation++; engine.cancel(); board?.skip(); thinking = false;
+    gameHelp?.close(); generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
     while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
     arrangement = undefined;
     ended = true; resigned = player; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
@@ -1141,7 +1152,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (own === generation) { host.style.visibility = ''; if (progressiveArt) grid.inert = false; }
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
-  void loaded.catch(() => {}).then(() => { if (own === generation && !onlineActive) engine.prepare(game); });
+  void loaded.catch(() => {}).then(() => {
+    if (own !== generation || onlineActive) return;
+    engine.prepare(game);
+    // The coach loads after the board can draw too, with its own worker; a reply that already thinks holds it at once.
+    if (coachable() && !coach) { coach = createCoachHost(game, player, engine); if (botThinks) coach.hold(true); }
+  });
   const versus = !resumed && !arrangement && !trySpotlight && !gauntletActive ? versusCard(loaded) : null;
   const entryAnnouncement = announcement;
   if (fromHome) {
@@ -1174,7 +1190,7 @@ function artFailed(own: number) {
 const focusFault = () => boardBox.querySelector<HTMLButtonElement>('.play-fault button')?.focus({ preventScroll: true });
 /** Try again: a new search on the same turn, or a new board with the same game (no deal, no opening, no new save). */
 function retryFault() {
-  if (fault === 'computer') { engine.cancel(); engine.prepare(game); fault = null; void reply(); return; }
+  if (fault === 'computer') { engine.cancel(); holdCoach(false); engine.prepare(game); fault = null; void reply(); return; }
   skinUrl = `${SKIN}?retry=${generation}`; // WebKit keeps a failed image in its memory cache.
   fault = null; endEntry(); board?.dispose(); board = undefined; void start({ game, draft, level: gameLevel, player });
 }
@@ -1297,7 +1313,8 @@ function fitResult() {
   card.dataset.fit = '';
   // The card can have a fixed height (the paper skin): its controls must also stay above its bottom padding and frame.
   const edge = () => Math.min(detail.getBoundingClientRect().bottom, card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom));
-  for (const part of ['numbers', 'players', 'seal']) {
+  // The What If line goes first, so the card without it is the card as it was (whatIfResult).
+  for (const part of [...card.querySelector('.play-result-whatif') ? ['whatif'] : [], 'numbers', 'players', 'seal']) {
     if (row.getBoundingClientRect().bottom <= edge() + 1) break;
     card.dataset.fit += ` ${part}`;
   }
@@ -1313,6 +1330,7 @@ function fitResult() {
 }
 function tap(square: number) {
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
+  coach?.interact();
   const wasEnded = ended; skipBoard(); endSeal();
   cells.forEach(cell => cell.classList.remove('square-error')); // a new tap ends the red edge of an earlier refusal
   if (ended && !wasEnded) return; // the last reply can end the game inside skipBoard: the result and its announcement keep their place (decision 129)
@@ -1374,7 +1392,7 @@ function tap(square: number) {
 }
 function stage(move: Move) {
   // A choice button stages as a board tap does: it ends a Replay or an animation first (review finding, decision 127).
-  skipBoard();
+  coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
   if (card?.card != null) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
@@ -1525,7 +1543,7 @@ async function finish() {
   if (!draft.canFinish || choice.length || thinking || ended || saveBlocked()) return;
   const checkWasInFlight = playingAction && game.context.inCheck(draft.position);
   skipBoard(); const mine = game.history.length; if (draft.commit().at(-1)!.pass) board?.setPosition(game.pos, game.context); last = turnText(mine, false); lastActions = turnActions(mine); selected = inspected = null; notice = ''; shown = null;
-  clearChoice(); save(true);
+  clearChoice(); save(true); coach?.committed();
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && gauntletRun?.turnDone?.(game)) { draft = new DraftTurn(game); update(); return; }
   if (game.status !== 'playing') { showResult(); return; }
@@ -1534,7 +1552,7 @@ async function finish() {
 }
 /** The computer's turn: after End turn, or after Continue when the computer is to move. */
 async function reply() {
-  thinking = true; acting = ''; fault = null; update();
+  thinking = true; acting = ''; fault = null; holdCoach(true); update();
   // A Try again continues the same computer turn: its start is the end of the player's last turn.
   const own = generation; let start = game.history.length;
   while (start > 0 && game.history[start - 1].pos.turn === cpu()) start--;
@@ -1559,6 +1577,8 @@ async function reply() {
       if (!m.pass) { acting = [...effectEndLines(game.context, before, m, game.pos, player), sentence(before, m, true, cards(cpu()))].join(' '); update(); }
     }
     if (own !== generation) return;
+    // The think loop ends here: the coach grades the player's last turn while the board plays the reply.
+    holdCoach(false);
     const deadline = game.status !== 'playing' ? armResult(() => { if (own === generation) endReply?.(); }) : undefined;
     // The status changes when the board has shown the reply, not before (fault C2). A board tap ends both at once.
     endReply = () => {
@@ -1571,7 +1591,7 @@ async function reply() {
   } catch {
     // The computer keeps its turn: the player cannot move for it. The last save stays (launch decision 12).
     if (own !== generation) return;
-    acting = ''; fault = 'computer'; update(); announce(`${sideText.computerFailed} ${sideText.staysSaved}`); focusFault();
+    holdCoach(false); acting = ''; fault = 'computer'; update(); announce(`${sideText.computerFailed} ${sideText.staysSaved}`); focusFault();
   }
 }
 function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; checkPulse = null; }
@@ -1908,6 +1928,18 @@ function updateSeats() {
 }
 
 const armedResource = () => resources.find(r => r.side === player && draft.armed && r.key === draft.armed);
+/** The What If report of this game, once: the coach reveals it when the result card is first drawn, then stops. */
+function whatIfResult() {
+  if (whatIf?.identity === game.identity) return whatIf;
+  const host = coach;
+  if (!host) return null;
+  coach = null; botThinks = false;
+  // A host of another game (a stale identity) gets no line; reveal() stops the host.
+  const report = host.game === game ? host.reveal() : (host.stop(), null);
+  if (!report) return null;
+  whatIf = { identity: game.identity, line: whatIfLine(report, game.history, cards(player)), ms: report.revealedInMs, graded: report.gradedPlayerPlies, plies: report.totalPlayerPlies };
+  return whatIf;
+}
 function renderReader(actions?: HTMLElement) {
   if (!detail) return;
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
@@ -1951,7 +1983,11 @@ function renderReader(actions?: HTMLElement) {
     card.dataset.outcome = outcome;
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel]);
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
-    body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause), el('p', 'play-result-players', sheet.players), numbers);
+    body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
+    const what = whatIfResult();
+    if (what) Object.assign(card.dataset, { whatifGraded: String(what.graded), whatifPlies: String(what.plies), whatifRevealMs: what.ms.toFixed(1) });
+    if (what?.line) { const line = el('p', 'play-result-whatif', what.line); line.dataset.revealMs = what.ms.toFixed(1); body.append(line); }
+    body.append(el('p', 'play-result-players', sheet.players), numbers);
     // Rematch (and "Try Powers + Cards" beside it), then New game and Home.
     const actions = el('div', 'play-result-actions play-result-solo');
     const rematch = button(text.rematch, { kind: 'main', onPress: () => { void start(); } });
@@ -2750,7 +2786,7 @@ function renderPlace(route: Route) {
     openSettings(homeSettingsButton() ?? root);
     return;
   }
-  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); endEntry(); endCardFlight(); cancelCheckPulse(); casting?.cancel(); board?.dispose(); board = undefined; endReply = null;
+  endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); casting?.cancel(); board?.dispose(); board = undefined; endReply = null;
   document.body.dataset.page = route.place;
   if (route.place === 'guide') root.replaceChildren(guidePage(route.section, route.entry,
     (section, entry) => shell.go({ place: 'guide', ...(section && { section }), ...(entry && { entry }) }),
@@ -2809,7 +2845,7 @@ shell.start();
 if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
   gauntletRun = mountGauntlet({
     play: playGauntlet,
-    stop: () => { generation++; engine.cancel(); endResult?.(); endReply = null; board?.skip(); thinking = false; ended = true; liveGame = false; stopGameTime(); if (screen) screen.inert = true; },
+    stop: () => { generation++; engine.cancel(); stopCoach(); endResult?.(); endReply = null; board?.skip(); thinking = false; ended = true; liveGame = false; stopGameTime(); if (screen) screen.inert = true; },
     home: endGauntletAtHome,
     announce,
   });

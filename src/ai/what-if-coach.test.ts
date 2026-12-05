@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Game } from '../game';
+import { Engine, Game } from '../game';
 import { type Move, type Position, legalMoves, makeMove, status } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
 import { DEFAULT_RULES, POWERS_BALANCED, setRules, type Rules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
-import { PRODUCT_EVALUATORS, setEvaluator } from './eval';
+import { PRODUCT_EVALUATORS, evaluatorName, netVersion, setEvalParams, setEvaluator } from './eval';
+import { useBrowserNet } from './browser-net';
 import { botSearchOptions } from './bot-policy';
 import { MATE, type SearchResult, resetSearchState, search } from './search';
 import {
@@ -532,5 +533,131 @@ describe('zero-wait <100 ms cached reveal, cache keys, and preemption safety', (
     expect(report.revealedInMs).toBeLessThan(100);
     expect(workerCancels.length).toBeGreaterThanOrEqual(0);
     seam.dispose();
+  });
+});
+
+/** Stands in for a real Worker under a real `Engine`: it records requests and answers each one on the next microtask. */
+class AnsweringWorker extends EventTarget {
+  static made: AnsweringWorker[] = [];
+  static answer = true;
+  posted: { id: number }[] = [];
+  terminated = false;
+  onerror: ((event: Event) => void) | null = null;
+  constructor() { super(); AnsweringWorker.made.push(this); }
+  postMessage(message: { id: number }): void {
+    this.posted.push(message);
+    if (AnsweringWorker.answer) queueMicrotask(() => {
+      if (!this.terminated) this.dispatchEvent(new MessageEvent('message', { data: { id: message.id, move: null, score: 0, depth: 1, nodes: 1 } }));
+    });
+  }
+  terminate(): void { this.terminated = true; }
+}
+
+describe('the browser seam with a real Engine (week 2 release candidate)', () => {
+  const realWorker = (globalThis as Record<string, unknown>).Worker;
+  afterEach(() => {
+    (globalThis as Record<string, unknown>).Worker = realWorker;
+    AnsweringWorker.made = []; AnsweringWorker.answer = true;
+  });
+  const withWorkers = (answer: boolean) => {
+    (globalThis as Record<string, unknown>).Worker = AnsweringWorker;
+    AnsweringWorker.made = []; AnsweringWorker.answer = answer;
+  };
+  const flush = () => new Promise(resolve => setTimeout(resolve, 20));
+  const quickRunner: CoachSearchRunner = {
+    search: req => ({ move: legalMoves(req.pos)[0] ?? null, score: 10, depth: req.opts.maxDepth ?? 2, nodes: 5 }),
+  };
+
+  it('a cancelled Bot Brain think never settles; the cancel site releases the hold and the coach drains again', async () => {
+    withWorkers(false); // Bot Brain's worker never answers: the think is still running when the page cancels it
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    const bot = new Engine({ waitReady: true, workClock: true });
+    const seam = createBrowserCoachSeam(bot, { baseDepth: 2, confirmDepth: 2, runner: quickRunner });
+    game.play(findMove(game.pos, 'e2-e4'));
+    let settled = false;
+    void seam.thinkWithPreemption(game, { timeMs: 50 }).finally(() => { settled = true; });
+    seam.onMoveCommitted(game, 0);
+    expect(seam.coach.stats().priorityLocks).toBe(1);
+    bot.cancel(); // what every cancel site of the page does (new game, Home, resign, ...)
+    await flush();
+    expect(settled).toBe(false); // Engine.cancel() never settles the pending think ...
+    expect(seam.coach.stats().priorityLocks).toBe(1); // ... so the lock of thinkWithPreemption stays held
+    seam.hold(false); // the release at the cancel site
+    seam.hold(false); // idempotent: a second release changes nothing
+    expect(seam.coach.stats().priorityLocks).toBe(0);
+    await seam.coach.waitUntilIdle();
+    expect(seam.reveal(game, 0).complete).toBe(true);
+    seam.hold(true); seam.hold(true);
+    expect(seam.coach.stats().priorityLocks).toBe(1);
+    seam.dispose();
+  });
+
+  it('keeps the base grade when the deeper confirm grade is incomplete, so a clear blunder stays in the verdict', async () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    const better = findMove(game.pos, 'd2-d4');
+    game.play(findMove(game.pos, 'e2-e4'));
+    const depths: number[] = [];
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const depth = req.opts.maxDepth ?? 0, deep = depth > 2;
+        depths.push(depth);
+        // The player's position: d2-d4 keeps +40. After e2-e4 the Bot stands at +400. The deeper slices run out of time.
+        return req.pos.turn === 0
+          ? { move: better, score: 40, depth, nodes: 9, ...(deep && { incomplete: true }) }
+          : { move: legalMoves(req.pos)[0] ?? null, score: 400, depth, nodes: 9, ...(deep && { incomplete: true }) };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 2, confirmDepth: 4, runner });
+    coach.syncGame(game, 0);
+    await coach.waitUntilIdle();
+    expect(depths.some(d => d === 4)).toBe(true); // the confirmation ran
+    const report = coach.reveal(game, 0);
+    expect(report.verdict.kind).toBe('turningPoint');
+    expect(report.grades[0].incomplete).toBe(false);
+    expect(report.grades[0].confirmedDepth).toBeNull();
+    // A confirmation that came back incomplete is not tried again on the next sync.
+    coach.syncGame(game, 0);
+    expect(coach.stats().queued).toBe(0);
+    coach.dispose();
+  });
+
+  it('a preempt with keepWorker leaves the coach worker alive: one worker grades the whole game', async () => {
+    withWorkers(true);
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const coachEngine = new Engine({ waitReady: true, workClock: true, inline: false });
+    const coach = new WhatIfCoach({ baseDepth: 2, confirmDepth: 2, sliceTimeMs: 60, workClock: true, runner: createEngineCoachRunner(coachEngine, game, { keepWorker: true }) });
+    coach.syncGame(game, 0);
+    void coach.stepOnce(); // a slice is in flight in the worker
+    expect(coach.stats().inFlight).toBe(true);
+    coach.preempt(); // a tap on the board
+    expect(coach.stats().inFlight).toBe(false);
+    expect(coach.stats().queued).toBe(1); // the job waits at the head of the queue
+    expect(AnsweringWorker.made).toHaveLength(1);
+    expect(AnsweringWorker.made[0].terminated).toBe(false);
+    await coach.waitUntilIdle();
+    expect(coach.reveal(game, 0).complete).toBe(true);
+    expect(AnsweringWorker.made).toHaveLength(1);
+    expect(AnsweringWorker.made[0].terminated).toBe(false);
+    expect(AnsweringWorker.made[0].posted.length).toBeGreaterThanOrEqual(2);
+    coach.dispose();
+  });
+
+  it('a grade leaves the evaluator and the net of the page as they were, also with net v2 active', () => {
+    setRules(PIECES_ONLY);
+    const pos = fromFen('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 20');
+    const step = makePlyInput(pos, findMove(pos, 'Ra1-a2'), PIECES_ONLY, [], 38, 20);
+    try {
+      for (const before of [() => setEvalParams(), () => useBrowserNet()]) {
+        before();
+        const state = [evaluatorName(), netVersion()];
+        gradePly(step, { depth: 2 });
+        expect([evaluatorName(), netVersion()]).toEqual(state);
+      }
+      expect(netVersion()).toBe(2); // the second pass ran with net v2 active
+    } finally { setEvalParams(); }
   });
 });

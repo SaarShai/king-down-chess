@@ -125,6 +125,11 @@ export interface EngineOptions {
   waitReady?: boolean;
   /** Each search also reads the clock after long move lists (`SearchOptions.workClock`). */
   workClock?: boolean;
+  /**
+   * Default true. False: a search that has no worker (none starts, it fails, or it misses its deadline) rejects
+   * and never runs on the page thread. The background coach of the new page uses it (src/interface/play/what-if.ts).
+   */
+  inline?: boolean;
 }
 
 export class Engine {
@@ -186,6 +191,7 @@ export class Engine {
     const worker = this.worker;
     const live = (): boolean => id === this.id && game.identity === owner;
     const inline = (resolve: (result: SearchResult) => void, reject: (error: unknown) => void): void => {
+      if (this.options.inline === false) { if (live()) reject(new Error('Engine: no worker, and option inline is off')); return; }
       // The browser residual net (net v2, net v1 as the fallback; src/ai/browser-net.ts), as in the
       // worker (src/ai/worker.ts). It loads with the search, not the page.
       import('./ai/search').then(({ searchOwned }) => import('./ai/browser-net').then(({ useBrowserNet }) => {

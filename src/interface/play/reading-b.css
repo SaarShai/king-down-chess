@@ -514,6 +514,8 @@
 .play-result-winner { white-space: nowrap; font-size: min(1em, 100cqi / var(--name, 1)); }
 .play-game .play-result-body :is(.play-result-cause, .play-result-facts) { font: 400 15px/1.1 var(--sans, var(--font-reading)); margin: 0; }
 .play-game .play-result-facts { color: var(--soft, var(--text-muted)); }
+/* The What If line (what-if.ts): an optional line after the cause, at most about three lines; fitResult takes it first. */
+.play-game .play-result-body .play-result-whatif { font: 400 14px/1.25 var(--sans, var(--font-reading)); margin: 0; color: var(--soft, var(--text-muted)); text-wrap: pretty; }
 .play-game .play-result .play-result-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
 .play-game .play-result .play-result-actions:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .play-game .play-result-actions .kd-button { min-width: 44px; min-height: 44px; padding: 0 4px; text-align: center; }
@@ -548,12 +550,14 @@
 .play-game[data-form='wide'] .play-result-body { gap: 10px; }
 .play-game[data-form='wide'] .play-result-seal { width: 68px; height: 68px; margin-bottom: 12px; }
 .play-game[data-form='wide'] .play-result-cause { font-size: 18px; }
+.play-game[data-form='wide'] .play-result-whatif { font-size: 15px; }
 .play-game[data-form='wide'] .play-result-players { font-size: 14px; margin-top: 8px; }
 .play-game[data-form='wide'] .play-result-numbers { padding-block: 14px; margin-top: 8px; }
 .play-game[data-form='wide'] .play-result-numbers strong { font-size: 26px; }
 .play-game[data-form='wide'] .play-result-numbers small { font-size: 14px; }
 /* A short reader leaves out the numbers, then the players line, then takes a small seal (fitResult in main.ts). */
 .play-result[data-fit~='numbers'] .play-result-numbers, .play-result[data-fit~='players'] .play-result-players { display: none; }
+.play-result[data-fit~='whatif'] .play-result-whatif { display: none; }
 .play-game .play-result[data-fit~='seal'] .play-result-seal { width: 28px; height: 28px; margin-bottom: 0; }
 .play-game[data-moment='win'] .play-board::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--brass-1, var(--brass)); mix-blend-mode: screen; opacity: var(--result-light, 0); }
 .play-game[data-moment='loss'] .play-board { filter: saturate(var(--result-saturation, 1)) brightness(calc(1 - var(--result-light, 0))); }

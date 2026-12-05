@@ -364,6 +364,19 @@ function defaultSearch(owner: object, req: CoachSearchRequest): SearchResult {
   }
 }
 
+/**
+ * Load the browser net on this thread now (net v2 parses its blob once), then restore the evaluation state, so the
+ * first page-thread grade of a reveal does not pay that load inside its time budget.
+ */
+export function warmCoachSearch(): void {
+  const priorEval = captureEvalState();
+  try {
+    useBrowserNet();
+  } finally {
+    setEvalParams(priorEval);
+  }
+}
+
 function buildPlyGrade(
   step: CoachPlyInput,
   depth: number,
@@ -731,7 +744,7 @@ export function analyzeVerdict(grades: readonly PlyGrade[], allMovesGraded = tru
     kind: 'clean',
     confidence: allMovesGraded && sorted.every(g => !g.incomplete) ? 'Clear' : 'Likely',
     headline: 'No decisive mistake',
-    detail: 'Every move stayed within sound play.',
+    detail: allMovesGraded ? 'Every move stayed within sound play.' : 'Not every move was graded.',
     timeline,
   };
 }
@@ -783,6 +796,8 @@ export class WhatIfCoach {
 
   private readonly cache = new Map<string, PlyGrade>();
   private readonly queue: PendingJob[] = [];
+  /** Cache keys whose confirmation came back incomplete: the base grade stays, and the confirmation is not queued again. */
+  private readonly confirmTried = new Set<string>();
   private activeGameId: object | null = null;
   private cancelScheduled: (() => void) | null = null;
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1095,6 +1110,9 @@ export class WhatIfCoach {
   ): void {
     if (job.kind === 'confirm' && job.baseGrade) {
       const deeper = buildPlyGrade(job.step, job.depth, bestRes, playedScore, terminal, afterIncomplete, job.depth);
+      // A deeper slice that ran out of time proves less than the complete base grade: keep the base grade, which
+      // can still be a clear turning point (an incomplete grade never is, isDecisiveSingleBlunder).
+      if (deeper.incomplete) { this.confirmTried.add(job.cacheKey); return; }
       const bothMate =
         (job.baseGrade.mateKind === 'allowedMate' || job.baseGrade.mateKind === 'missedMate') &&
         (deeper.mateKind === 'allowedMate' || deeper.mateKind === 'missedMate');
@@ -1108,7 +1126,7 @@ export class WhatIfCoach {
     }
     const grade = buildPlyGrade(job.step, job.depth, bestRes, playedScore, terminal, afterIncomplete);
     this.putCache(grade);
-    if (this.confirmDepth > this.baseDepth && isDecisiveSingleBlunder(grade)) {
+    if (this.confirmDepth > this.baseDepth && isDecisiveSingleBlunder(grade) && !this.confirmTried.has(grade.cacheKey)) {
       const alreadyQueued =
         (this.inFlight?.job.cacheKey === grade.cacheKey && this.inFlight.job.kind === 'confirm') ||
         this.queue.some(j => j.cacheKey === grade.cacheKey && j.kind === 'confirm');
@@ -1133,7 +1151,7 @@ export class WhatIfCoach {
     for (const step of plies) {
       const key = coachCacheKey(step.rules, step.pos, step.history, step.lan, this.baseDepth);
       const g = this.cache.get(key);
-      if (!g || g.confirmedDepth !== null) continue;
+      if (!g || g.confirmedDepth !== null || this.confirmTried.has(key)) continue;
       if (isDecisiveSingleBlunder(g) && (!worstGrade || compareSeverity(g, worstGrade) < 0)) {
         worstGrade = g;
         worstStep = step;
@@ -1200,7 +1218,13 @@ export class WhatIfCoach {
 
 export interface BrowserCoachSeam {
   readonly coach: WhatIfCoach;
-  /** Wrap `Engine.think` so every Bot Brain search preempts background grading and resumes on finish. */
+  /**
+   * Hold background grading while Bot Brain thinks: `hold(true)` preempts, `hold(false)` resumes. Idempotent: the
+   * seam holds at most one priority lock, so a page can release it at every place that cancels Bot Brain's Engine.
+   * `Engine.cancel()` never settles the cancelled think, so the `finally` of `thinkWithPreemption` never runs then.
+   */
+  hold(on: boolean): void;
+  /** Wrap `Engine.think` so every Bot Brain search preempts background grading and resumes on finish (through `hold`). */
   thinkWithPreemption(
     game: Game,
     opts: Omit<SearchOptions, 'rng'>,
@@ -1218,10 +1242,13 @@ export interface BrowserCoachSeam {
 /**
  * Wrap a dedicated low-priority `Engine` worker as a preemptable `CoachSearchRunner`.
  * Calling `cancel()` immediately terminates/silences any in-flight background worker search.
+ * `keepWorker`: `cancel()` does nothing. A preempt then drops the late answer (the coach's token goes stale) and the
+ * worker finishes its slice, so the next slice pays no new worker and no new search tables.
  */
 export function createEngineCoachRunner(
   engine: Pick<Engine, 'think' | 'cancel'>,
   gameHandle: Pick<Game, 'identity' | 'context'>,
+  options: { keepWorker?: boolean } = {},
 ): CoachSearchRunner {
   return {
     search(req) {
@@ -1229,7 +1256,7 @@ export function createEngineCoachRunner(
       return engine.think(handle, req.opts, req.pos);
     },
     cancel() {
-      engine.cancel();
+      if (!options.keepWorker) engine.cancel();
     },
   };
 }
@@ -1249,14 +1276,23 @@ export function createBrowserCoachSeam(
     ...coachOptions,
   });
 
+  let held = false;
+  const hold = (on: boolean): void => {
+    if (on === held) return;
+    held = on;
+    if (on) coach.beginPriorityWork();
+    else coach.endPriorityWork();
+  };
+
   return {
     coach,
+    hold,
     async thinkWithPreemption(game, opts, position) {
-      coach.beginPriorityWork();
+      hold(true);
       try {
         return await engine.think(game, opts, position);
       } finally {
-        coach.endPriorityWork();
+        hold(false);
       }
     },
     onPlayerInteract() {

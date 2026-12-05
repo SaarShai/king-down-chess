@@ -1657,6 +1657,11 @@
   color: var(--kd-ink-2);
 }
 
+/* The What If line: the ink of the players line, under the cause. */
+:root[data-skin='paper'] .play-game .play-result-whatif {
+  color: var(--kd-ink-3);
+}
+
 :root[data-skin='paper'] .play-game .play-result-players,
 :root[data-skin='paper'] .play-game .play-result-facts {
   color: var(--kd-ink-3);
