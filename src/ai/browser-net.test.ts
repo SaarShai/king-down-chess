@@ -16,7 +16,7 @@ afterEach(() => setEvalParams());
 
 describe('the net v2 weights file', () => {
   it('holds the trained blob of the release candidate', () => {
-    expect(createHash('sha256').update(NET2_B64).digest('hex')).toBe('4f6e85ff5cc4e688087fb4b2d358d1f3734cc9edbf4d86c858533e23e95db5b6');
+    expect(createHash('sha256').update(NET2_B64).digest('hex')).toBe('a06080553a23f8bd480c0c595df7ece99cda6b78d3e52861fd8deb4806a1a943');
     expect(isNet2(NET2_B64)).toBe(true);
     expect(NET2_KIND).toBe('residual');
     expect(() => loadNet2(NET2_B64, NET2_KIND)).not.toThrow();
