@@ -295,7 +295,8 @@ export function unmarkedTap(context: ReadRules, pos: Position, sq: number, selec
     notice = pieceStates(context, pos, sq).includes('Frozen') ? 'Frozen: it cannot move this turn.'
       : power ? `${POWER_NAME[power]} cannot move ${context.theName(typeOf(pos.board[sq]), 'this')}.`
       // In check, name the check so the player looks for a piece that can stop it (playtest smoke-01).
-      : context.inCheck(pos) ? (typeOf(pos.board[sq]) === K ? 'Your king is in check and has no safe square. Block or capture the attacker.'
+      // A piece with a move that needs an armed power can still stop the check: it keeps the plain line.
+      : context.inCheck(pos) && !context.legalMoves(pos).some(m => m.from === sq) ? (typeOf(pos.board[sq]) === K ? 'Your king is in check and has no safe square. Block or capture the attacker.'
         : `Your king is in check. ${context.theName(typeOf(pos.board[sq]), 'This')} cannot stop the check.`)
       : `${context.theName(typeOf(pos.board[sq]), 'This')} has no legal move.`;
   }

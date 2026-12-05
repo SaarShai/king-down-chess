@@ -197,6 +197,15 @@ it('names the check when a piece that cannot stop it is tapped', () => {
   expect(unmarkedTap(new GameRules(RULES), boxed, at('e1'), null, null, []).notice).toBe('Your king is in check and has no safe square. Block or capture the attacker.');
 });
 
+// A move that needs an armed power can still stop the check, so the check line must not deny it.
+it('keeps the plain line in check for a piece that an armed power can move', () => {
+  const rules: Rules = { ...RULES, ...POWERS_BALANCED, kings: [{ king: 'Flame', power: 'Strike' }, null] };
+  const pos = fromFen('4k3/4r3/8/8/8/8/8/N3K3 w - - 0 1'), context = new GameRules(rules);
+  expect(context.legalMoves(pos).some(m => m.from === at('a1') && m.power === 'strike')).toBe(true);
+  expect(unmarkedTap(context, pos, at('a1'), null, null, []).notice).toBe('This knight has no legal move.');
+  expect(unmarkedTap(new GameRules(RULES), pos, at('a1'), null, null, []).notice).toBe('Your king is in check. This knight cannot stop the check.');
+});
+
 // Playtest F-103: an armed power names why it cannot move the selected piece.
 it('names the armed power that cannot move the selected piece', () => {
   const rules: Rules = { ...RULES, ...POWERS_BALANCED, kings: [{ king: 'Flame', power: 'Strike' }, null] };

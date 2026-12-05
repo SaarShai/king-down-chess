@@ -79,6 +79,8 @@ Interface (owner polish against bot feel):
   the Ogre terms do not cancel.
 - The net switch of the browser: `src/ai/browser-net.ts` and `src/ai/nnue/weights-v2.ts` (see
   "Net v2 in the browser").
+- A repair of the check message that commit `6837bbc6f` of another lane added to `src/read.ts`
+  (see "Commits of other lanes").
 - The What If line of the result card: `src/interface/play/what-if.ts`, the calls in
   `src/interface/play/main.ts`, two options of `Engine` in `src/game.ts` (`inline: false` and
   `dispose()`), three repairs in `src/ai/what-if-coach.ts`, and the browser check `what-if` (see
@@ -99,7 +101,7 @@ The request says that the weights `v2-noaux-newonly` passed a 600-game gate. Tha
 play net v2. Its script (`runs/tools/nnue-v2/gate_v2_vs_v1.ts`, outside this repository) calls
 `loadNet2` and then `setEvaluator`. Only `setEvalParams` selects net v2 (`NET_VERSION` in
 `src/ai/eval.ts`). So both arms played net v1, and the recorded 51.75% is net v1 against net v1.
-The ticket of net v2 says the same from its side: no v2 net has played a game.
+At that time the ticket of net v2 said the same from its side: no v2 net had played a game.
 
 A corrected run decides the default. This rule is written before the run starts.
 
@@ -194,9 +196,12 @@ transport or arithmetic (8,800 positions checked, no difference). It found these
 
 - **The cards rows do not use the rules of the product.** The cards mode deals a hand on
   `DEFAULT_RULES`. The product deals a hand on `{ ...POWERS_BALANCED, kings: [null, null] }`
-  (`src/rules/game-config.ts:147`). The two differ in `markFree`, `freezeUses`, `strikePawns`,
-  `strikeCaptures` and `hasteCaptures`. The deal comes from the script of the net lane. So the
-  rows "All without cards" are the scores on product rules.
+  (`src/rules/game-config.ts:147`). `POWERS_BALANCED` gives 17 flags another value than
+  `DEFAULT_RULES`. The review named five that change how cards play: `markFree`, `freezeUses`,
+  `strikePawns`, `strikeCaptures` and `hasteCaptures`. The other 12 are `marchUses` and 11
+  readings of King powers; their effect on a hand without a King power is not checked. The deal
+  comes from the script of the net lane. So the rows "All without cards" are the scores on
+  product rules.
 - The runs measure the evaluator at a best-move search of 100 ms (depth about 5). The browser
   sends a candidate request, Fierce and Sovereign search longer, and Friendly and Focused search
   to depth 2 with a sampled choice. The runs do not measure those levels.
@@ -330,12 +335,14 @@ work on phones.
 `tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
 driver uses it, so a release from this branch needs these checks repaired first.
 
-A repair is in work on the branch `fix/rc-stale-browser-checks`, in its own worktree. It is not
-merged here, and it had no commit at 15:00 on 2026-12-05. Its report, which this work did not
-check: `next-save` passes, and a full `next-menus` run gives 353 passes, 119 skips and 4 failures.
-The report names two faults of the product (`home_wide` at 1920x1080: Home does not split with
-four invites; `seat_tint` at 667x375: the label of the Bot King wraps) and one fault of a check
-(`rematch_art`: the service worker answered the stills).
+A repair is on the branch `fix/rc-stale-browser-checks`, commit `720e17978`, in its own worktree.
+It is not merged here and not pushed. Its report, which this work did not check: `next-save`
+passes; a full `next-menus` run gives 353 passes, 119 skips and 4 failures; `npm test` exits 0.
+Two of the 4 failures were `rematch_art`, a fault of the check that the branch repairs (then 34
+of 34 pass). The other two stay open as states of the product: `home_wide` at 1920x1080 (Home
+does not split with a saved game and four invites) and `seat_tint` at 667x375 (the label of the
+Bot King takes two lines). The branch removes 18 old assertions and names each in its commit. It
+also changes this ticket, so a merge touches this file.
 
 ## Playtest smoke-01 fixes
 
@@ -355,7 +362,8 @@ not move and resigned.
 
 ## Commits of other lanes
 
-Two commits on this branch are not made by this work, and this work did not review them.
+Two commits on this branch are not made by this work. A read-only review of both ran after they
+landed: four reviewers, and a second reader checked each finding.
 
 | Commit | Change | Files |
 |---|---|---|
@@ -364,8 +372,22 @@ Two commits on this branch are not made by this work, and this work did not revi
 
 - Neither commit changes a file under `src/rules` or `src/balance`, or the code of the search
   or of the evaluation. The first commit changes the weights that the evaluation reads.
-- The final checks below run on a tip that holds both. A pass of those checks does not approve
-  the picker change: it changes what a click does on the board, so the owner decides on it.
+- The section "Checks" names the commit of each run. A pass of those checks does not approve the
+  picker change: it changes what a click does on the board, so the owner decides on it.
+- Review finding, repaired here: in check, the new message said "This knight cannot stop the
+  check" for a piece that a Strike or Flight move can still move. Such a move can block the check,
+  but a click does not offer it before the power is armed. Now the check line shows only when the
+  piece has no legal move at all. The other case keeps the line of main, "This knight has no legal
+  move." A test in `src/read.test.ts` failed first. A line that names the power is a copy decision
+  for later.
+- Review finding, not changed: the new test "tapping the e2 dot under the selected e1 card" taps
+  the ground about 0.5 units outside the drawn dot. In its camera no part of the dot is under the
+  card, so the test does not repeat the case of the playtest. It shows that a tap inside the mark
+  radius, under the head of the card, plays the move.
+- Review finding, not changed: the test "tapping the selected body over its own square still
+  deselects" taps a ground point that is not a mark, so it does not reach the new clause
+  `groundSq !== sel`. In the test camera a tap on the selected card plays the move behind from
+  about 77% of the card height.
 - A second, larger picker change is in work on the branch `fix/picker-move-dot-under-selected`. It
   is not merged here. It changes `PaperPicker.ts` too, so a merge needs care.
 

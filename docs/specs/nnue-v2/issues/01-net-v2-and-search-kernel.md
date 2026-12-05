@@ -178,10 +178,11 @@ Not changed, with the reason:
 ## Does not do
 
 - No v2 weights ship. No product path loads a v2 blob.
-  Note 2026-12-05: the week 2 release candidate selects net v2 in the browser through
-  `src/ai/browser-net.ts`. Net v1 is the fallback. The match server and the tools stay on net v1.
-  The rule that decides the default (a corrected 600-game run of net v2 against net v1) and the result
-  of that run are in the ticket `docs/specs/week2-release-candidate/issues/01-integrate-six-branches.md`.
+  Note 2026-12-05: for the browser this is no longer true. The week 2 release candidate ships v2
+  weights and selects net v2 in the browser through `src/ai/browser-net.ts`. Net v1 is the
+  fallback. The match server and the tools stay on net v1. The rule that decides the default and
+  the corrected 600-game runs against net v1 are in the ticket
+  `docs/specs/week2-release-candidate/issues/01-integrate-six-branches.md`.
 - No change under `src/rules`, so the engine fingerprint of the worker bundle is the same.
 - No v2 net has played a game. The comments of 2026-12-04 (first real training) and 2026-12-05
   (seed round) give loss numbers only. The Week-4 equal-clock gate of the training program
