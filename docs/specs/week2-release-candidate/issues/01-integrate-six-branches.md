@@ -335,16 +335,64 @@ work on phones.
 `tools/lib/release-browser.mjs` (`waitHome`) waits for the removed home classes too. The release
 driver uses it, so a release from this branch needs these checks repaired first.
 
-A repair is on the branch `fix/rc-stale-browser-checks`, in its own worktree: commits
-`720e17978` and `aedf4b023` at 17:00 on 2026-12-05. It is not merged here and not pushed. Its
-report, which this work did not check: `next-save` passes; a full `next-menus` run gives 353
-passes, 119 skips and 4 failures; `npm test` exits 0. Two of the 4 failures were `rematch_art`, a
-fault of the check that the branch repairs (then 34 of 34 pass). One was `seat_tint` at 667x375
-(the label of the Bot King takes two lines); the second commit exempts short windows from that
-check, and the case then passes at the 17 sizes. One stays open as a fault of the product:
-`home_wide` at 1920x1080 (Home does not split with a saved game and four invites). The branch
-removes 19 old assertions and names each in its commits. It also changes this ticket, so a merge
-touches this file.
+## Browser checks repair (`fix/rc-stale-browser-checks`)
+
+Merged from `fix/rc-stale-browser-checks` (`720e17978`, `aedf4b023`). It changes check code only: `tools/verify-next-menus.mjs`, `tools/lib/release-browser.mjs`, `tools/release-browser.test.ts` and two labels of `tools/verify-release-site.mjs`. No file under `src/` changes. Each removed assertion has a `Removed-check:` line in the commit message.
+
+Runs of the repaired checks:
+
+- `next-save`: passes (10.8 s).
+- `next-menus`, all cases at the 17 sizes: 736 s of the 900 s limit. 353 case runs pass, 119 skip
+  by design and 4 fail. Two of the four were `rematch_art`, repaired after that run. The other two
+  were `home_wide` and `seat_tint` (below).
+- `rematch_art` after its repair: 34 of 34 runs pass (the 17 sizes, two times).
+- `seat_tint` after its short-window exemption (below): passes at the 17 sizes.
+- `release-site` with the repaired driver: passes in Chromium and WebKit.
+- `release-history`: each driver step passes in both engines. The WebKit run fails "no page
+  errors" with 14 errors of the form `Fetch API cannot load …/audio/foley/*.mp3 due to access
+  control checks`. The foley fetches are in flight when the page leaves. This is one run. It is
+  not repaired, and the first commit that fails is not proved.
+
+`rematch_art` was a check fault with two causes. The product is correct.
+
+- The launch service worker answers the king stills, and a route of the test browser does not see
+  a request that a service worker answers. So the case saw no request in some runs. The case
+  blocks the service worker now.
+- A rematch keeps both kings and changes sides (`main.ts`), so it needs the other still of each
+  king. When the random Bot king is the player's king (1 run in 6), the first game has both
+  stills. The case now gives the Bot a king that is not the player's king.
+
+One case run still fails (`home_wide` at 1920x1080, active fix in flight on `fix/rc-stale-browser-checks`).
+
+| Case run | Kind | What the run shows |
+|---|---|---|
+| `home_wide` at 1920x1080, "saved, signed in: the actions stay below the kings" | Product fault | Signed in, with a saved game and four invites, the action card starts at 204 px. The kings line is at 367 px, and Home does not split, so the card covers the Shadow King from the chest down. `fitHome` (`src/interface/play/home.ts`) tests the top of the utility bar. Since `181ffb181` (on main) the bar is below the card, so that test is never true, and the top of the card is not tested. `fitHome` and the CSS are equal on main. |
+
+`seat_tint` at 667x375 failed "both kings share one ground line". With Powers on, the label "Bot
+Brain's king" takes two lines there, so the Bot king stands 15 px higher than the own king. The
+short landscape layout has no shared rows on purpose (`menus.css`, `max-height: 500px`). Decision
+of 2026-12-05: the case does not test the ground line in a window of 500 px height or less, as
+`friend_side` does at 150% text. The product does not change.
+
+Findings in the Field Guide. The repaired `guide` cases do not assert them, because the old Guide
+rules have no rule in the Field Guide.
+
+- `All cards` moves the focus to the title and starts the list at the top. The old Guide restored
+  the row and its focus.
+- A reload keeps the entry and not the scroll position.
+- Entry text has lines of 76 to 84 characters. The old Guide had a limit of 75.
+- The first open leaves the focus on the page body.
+- The piece rail buttons are 43x46 px at 320x568.
+- `closeHomeGuide()` in `main.ts` gives the focus to `.home-guide-btn`, which Home does not have.
+
+Other checks with the same stale selectors are being repaired on `fix/rc-stale-daylight-checks`:
+
+- `tools/lib/daylight-home-check.mjs` (`.home-summary`; the radio group `Bot level`; the "Start a
+  new game?" guard needs a signed-in state). `web-game`, `web-online`, `daylight-tabs` and
+  `signin-speed` use it.
+- `tools/verify-daylight-tabs.mjs`, `tools/verify-king-labels.mjs`,
+  `tools/verify-setup-king-cards.mjs` and `tools/verify-next-rule-text.mjs`.
+- `src/interface/play/scenes.ts` (the Home and old Guide scenes of `play-scenes`).
 
 ## Playtest smoke-01 fixes
 
@@ -353,9 +401,8 @@ A blind browser playtest found that a click on the move dot in front of a select
 not move and resigned.
 
 - `PaperPicker.ts`: with a selection, the target pin and the ground mark come before the body of
-  the selected piece. A ground point on the selected piece's own square never counts as a mark,
-  so a click on the body still clears the selection. A click on the head of the selected piece
-  now plays the move when its ground point is near the mark of the square behind.
+  the selected piece (superseded by merged picker fix `0626fd3de` so only the drawn move dot takes
+  the tap under the selected card).
 - `read.ts`: in check, a click on a piece with no legal move names the check. A King with no safe
   square gets its own line.
 - Not changed: a tall head over the square behind still selects the tall piece (picker tests
@@ -382,16 +429,8 @@ landed: four reviewers, and a second reader checked each finding.
   piece has no legal move at all. The other case keeps the line of main, "This knight has no legal
   move." A test in `src/read.test.ts` failed first. A line that names the power is a copy decision
   for later.
-- Review finding, not changed: the new test "tapping the e2 dot under the selected e1 card" taps
-  the ground about 0.5 units outside the drawn dot. In its camera no part of the dot is under the
-  card, so the test does not repeat the case of the playtest. It shows that a tap inside the mark
-  radius, under the head of the card, plays the move.
-- Review finding, not changed: the test "tapping the selected body over its own square still
-  deselects" taps a ground point that is not a mark, so it does not reach the new clause
-  `groundSq !== sel`. In the test camera a tap on the selected card plays the move behind from
-  about 77% of the card height.
-- A second, larger picker change is in work on the branch `fix/picker-move-dot-under-selected`. It
-  is not merged here. It changes `PaperPicker.ts` too, so a merge needs care.
+- Review finding, resolved by merged `0626fd3de`: `PaperPicker.ts` now gives only the drawn move
+  dot priority under the selected card (`02-move-dot-under-selected-card.md`).
 
 ## Strength against main
 
@@ -432,14 +471,13 @@ games).
 
 ## Open points
 
-- Which net v2 blob ships: `v21-700k-full` (the tip) or `v2-noaux-newonly` (the request). See
-  "Net v2 in the browser".
+- Net v2 blob: `v21-700k-full` stays on this branch; stronger than net v1 (`55.33% ± 3.13%` in 600g,
+  `56.67% ± 3.58%` in 450g without Cards; range clears zero: yes) and not separable from
+  `v2-noaux-newonly` (`50.00% ± 3.26%` in 600g; range clears zero: no).
 - No run measures the Friendly, Focused or Sovereign level.
-- The feel choice and the King styles do not act at Fierce (above).
-- Phones do not show the What If line. The owner decided this for this release candidate.
-- The stale browser checks of main and of the owner polish (above). They are not repaired here.
-- The picker change of another lane waits for the decision of the owner, and two of its tests
-  are weak (see "Commits of other lanes").
+- The feel choice and the King styles do not act at Fierce (active refit in `lab/six-kings-v3`).
+- Phones do not show the What If line; portrait layout skips coach startup (`coachable()`).
+- `home_wide` at 1920x1080 and `fix/rc-stale-daylight-checks` are in flight in their own worktrees.
 - The line "This knight has no legal move." is not exact when only an armed power can move the
   piece. Main shows the same line. A line that names the power is a copy decision.
 - The `browser` surface of `src/sim/study-decision.ts` plays net v1, and the browser plays net v2.

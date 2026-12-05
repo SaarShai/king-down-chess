@@ -15,8 +15,8 @@ const { outputFiles: [copy] } = await build({
   stdin: {
     resolveDir: repo,
     contents: `
-      export { text, panelText, guideTabLabels, squareLabel } from './src/interface/play/texts.ts';
-      export { summaryLine, homeText } from './src/interface/play/home.ts';
+      export { text, panelText, squareLabel } from './src/interface/play/texts.ts';
+      export { homeText } from './src/interface/play/home.ts';
       export { stateText } from './src/interface/play/mini-board.ts';
       export { kingDisplayName } from './src/king-label.ts';
       export { signInText, WAYS } from './src/interface/people/screens/copy.ts';
@@ -24,7 +24,7 @@ const { outputFiles: [copy] } = await build({
   },
   bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text' },
 });
-const { text, panelText, guideTabLabels, squareLabel, summaryLine, homeText, stateText, kingDisplayName, signInText, WAYS, P, R, parseSq } =
+const { text, panelText, squareLabel, homeText, stateText, kingDisplayName, signInText, WAYS, P, R, parseSq } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
 
 export { previewOrigin };
@@ -98,11 +98,12 @@ export function releaseRequestFailures(page) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
+// The sections of the Field Guide, in the order of its section bar (src/interface/play/field-guide/page.ts, `tabs`).
+const guideSections = ['New pieces', 'The six Kings', 'Live cards'];
 
 export function releaseDriver(page, url, touch = false) {
   const action = locator => touch ? locator.tap() : locator.click();
   const play = button(page, new RegExp(`^${text.play}$`, 'i'));
-  const summary = button(page, summaryLine({ level: 'casual', setup: 'pieces' }));
   const setup = dialog(page, text.newGame);
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });
@@ -111,10 +112,14 @@ export function releaseDriver(page, url, touch = false) {
   const menu = dialog(page, text.menu);
   const grid = page.getByRole('grid', { name: text.title, exact: true });
   const square = name => grid.getByRole('gridcell', { name });
-  const tab = (name, selected) => page.getByRole('tab', { name, exact: true, selected });
   const settingsSheet = dialog(page, text.settings);
-  // Home has one New game control: Play with the summary on a fresh Home, New game with a saved game.
-  const waitHome = () => page.locator('.play-home:not(.shell-departing) :is(.home-summary, .home-side-new)').waitFor();
+  // Home has one main action (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in
+  // player, and only the Continue card for a guest with a saved game. Play and "+ New game" open New Game.
+  const home = page.locator('.play-home:not(.shell-departing)');
+  const newGame = home.locator(':is(.home-hero-new, .home-side-new)');
+  const waitHome = () => home.locator(':is(.home-hero-new, .home-side-new, .home-resume)').first().waitFor();
+  const guide = page.locator('.field-guide:not(.shell-departing)');
+  const guideSection = name => guide.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name, exact: true });
 
   return {
     async openHome() {
@@ -128,8 +133,9 @@ export function releaseDriver(page, url, touch = false) {
     },
     async redesignedHome() {
       await play.waitFor();
-      return !await page.locator('.shell-nav').count() &&
-        await button(page, text.guide).isVisible() && await button(page, text.settingsLabel).isVisible();
+      // Daily and Gauntlet are at the top left; Learn and the Field Guide are in Account & settings.
+      return !await page.locator('.shell-nav').count() && !await button(home, text.guide).count() &&
+        await button(home, 'Daily').isVisible() && await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
     },
     async openSignIn() {
       await action(button(page, text.signIn));
@@ -154,17 +160,24 @@ export function releaseDriver(page, url, touch = false) {
       await settingsSheet.waitFor({ state: 'hidden' });
       await waitHome();
     },
+    // The Field Guide opens from Account & settings. It opens on its first section.
     async openGuide() {
-      await action(button(page, text.guide));
-      const tabs = page.getByRole('tab');
-      await tabs.first().waitFor();
-      return (await tabs.allInnerTexts()).map(label => label.trim().toUpperCase()).join() === guideTabLabels.map(label => label.toUpperCase()).join();
+      await action(button(page, text.settingsLabel));
+      await action(button(settingsSheet, 'Field Guide'));
+      await guideSection(guideSections[0]).waitFor();
+      const sections = guide.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button');
+      return (await sections.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).join() === guideSections.join() &&
+        await guideSection(guideSections[0]).getAttribute('aria-current') === 'page';
     },
-    guideTabs: guideTabLabels.slice(1),
-    async selectGuideTab(name) { await action(tab(name)); await tab(name, true).waitFor(); return true; },
-    async backToHome() { await action(button(page, text.backTo(text.homeLabel))); await waitHome(); },
+    guideTabs: guideSections.slice(1),
+    async selectGuideTab(name) {
+      await action(guideSection(name));
+      await guide.locator(`nav.fg-tabs button[aria-current="page"][aria-label="${name}"]`).waitFor();
+      return true;
+    },
+    async backToHome() { await action(button(guide, text.homeLabel)); await waitHome(); },
     async openFriendSetup() {
-      await action(summary);
+      await action(newGame);
       await setup.waitFor();
       await action(setup.getByRole('radio', { name: 'Friend', exact: true }));
       return await button(setup, panelText.inviteLink).isVisible() && await button(setup, panelText.byName).isVisible() &&
@@ -178,14 +191,16 @@ export function releaseDriver(page, url, touch = false) {
       await setup.or(moreOptions).waitFor();
       return await page.getByRole('dialog').count() === 1;
     },
+    // Play opens New Game; Start game opens the board.
     async startGame() {
       await action(play);
+      await action(button(setup, homeText.startGame));
       const squares = grid.getByRole('gridcell');
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
     },
     async openSoloSetup() {
-      await action(summary); await setup.waitFor();
+      await action(newGame); await setup.waitFor();
       // A new player finds Powers and Cards inside More (progress.ts): one press shows both.
       const more = setup.locator('[data-focus="fold"]');
       if (await more.count()) await action(more);
@@ -211,8 +226,7 @@ export function releaseDriver(page, url, touch = false) {
     async openHistorySetup() {
       await page.goto(new URL('/privacy.html', url).href);
       await page.goto(new URL('/?custom=1', url).href);
-      await summary.waitFor();
-      await action(summary);
+      await action(newGame);
       await setup.waitFor();
     },
     async openPiecePool() {
@@ -228,12 +242,12 @@ export function releaseDriver(page, url, touch = false) {
       if (depth === -1) await setup.waitFor({ state: 'hidden' });
       return true;
     },
-    homeVisible: () => summary.isVisible(),
+    homeVisible: () => newGame.isVisible(),
     async backToPrivacy() {
       await page.evaluate(() => history.back());
       await page.waitForURL('**/privacy.html');
       return true;
     },
-    async forwardToHome() { await page.goForward(); await summary.waitFor(); return true; },
+    async forwardToHome() { await page.goForward(); await newGame.waitFor(); return true; },
   };
 }
