@@ -677,3 +677,122 @@ describe('the browser seam with a real Engine (week 2 release candidate)', () =>
     } finally { setEvalParams(); }
   });
 });
+
+describe('confirm cut by the slice budget', () => {
+  // Scripted runner: side 0 plays e2-e4 (and later Ng1-f3); the best move is d2-d4. Base slices run
+  // at depth 3/2, confirm slices at depth 5/4. Scores are from the side to move in the searched position.
+  type Slice = { best: number; after: number; cut?: 'best' | 'after' | 'both' };
+  function scripted(base: Slice, confirm: Slice) {
+    const calls = { base: 0, confirm: 0 };
+    const runner: CoachSearchRunner = {
+      search(req: CoachSearchRequest) {
+        const isConfirm = (req.opts.maxDepth ?? 0) >= 4;
+        const s = isConfirm ? confirm : base;
+        if (isConfirm) calls.confirm++; else calls.base++;
+        const isBest = req.pos.turn === 0;
+        return {
+          move: isBest ? findMove(req.pos, 'd2-d4') : legalMoves(req.pos)[0] ?? null,
+          score: isBest ? s.best : s.after,
+          depth: req.opts.maxDepth ?? 0,
+          nodes: 10,
+          incomplete: s.cut === 'both' || s.cut === (isBest ? 'best' : 'after'),
+        };
+      },
+      cancel() {},
+    };
+    return { runner, calls };
+  }
+
+  async function drain(coach: WhatIfCoach) {
+    while (coach.stats().queued > 0) await coach.stepOnce();
+  }
+
+  async function gradeE4(base: Slice, confirm: Slice) {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const { runner, calls } = scripted(base, confirm);
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, runner, scheduler: () => () => {} });
+    coach.syncGame(game, 0);
+    await drain(coach);
+    return { game, coach, calls };
+  }
+
+  const blunder: Slice = { best: 300, after: 300 };
+  const missedMate: Slice = { best: MATE - 13, after: 300 };
+  const keptBase = { lan: 'e2-e4', depth: 3, confirmedDepth: null, incomplete: false, confidence: 'Likely' };
+
+  it('keeps the complete base grade when the confirm is cut, skips the useless after slice, and never retries', async () => {
+    const { game, coach, calls } = await gradeE4(blunder, { best: 20, after: -20, cut: 'both' });
+    expect(calls.confirm).toBe(1);
+    const report = coach.reveal(game, 0);
+    expect(report.grades[0]).toMatchObject(keptBase);
+    expect(report.verdict.kind).toBe('turningPoint');
+    expect(coach.stats().confirmsCut).toBe(1);
+
+    coach.syncGame(game, 0);
+    expect(coach.stats().queued).toBe(0);
+    await drain(coach);
+    expect(calls.confirm).toBe(1);
+    coach.dispose();
+  });
+
+  it('a confirm cut only in its after slice also keeps the base grade', async () => {
+    const { game, coach, calls } = await gradeE4(blunder, { best: 20, after: -20, cut: 'after' });
+    expect(calls.confirm).toBe(2);
+    const report = coach.reveal(game, 0);
+    expect(report.grades[0]).toMatchObject(keptBase);
+    expect(report.verdict.kind).toBe('turningPoint');
+    expect(coach.stats().confirmsCut).toBe(1);
+    coach.dispose();
+  });
+
+  it('a complete confirm still upgrades the grade (control)', async () => {
+    const { game, coach } = await gradeE4(blunder, blunder);
+    const report = coach.reveal(game, 0);
+    expect(report.grades[0]).toMatchObject({ confirmedDepth: 5, confidence: 'Clear' });
+    expect(report.verdict.kind).toBe('turningPoint');
+    expect(coach.stats().confirmsCut).toBe(0);
+    coach.dispose();
+  });
+
+  it('never labels a mate Proven from a cut confirm', async () => {
+    for (const cut of ['after', 'both'] as const) {
+      const run = await gradeE4(missedMate, { ...missedMate, cut });
+      expect(run.coach.reveal(run.game, 0).grades[0]).toMatchObject({ ...keptBase, mateKind: 'missedMate' });
+      run.coach.dispose();
+    }
+    const full = await gradeE4(missedMate, missedMate);
+    expect(full.coach.reveal(full.game, 0).grades[0]).toMatchObject({ confirmedDepth: 5, confidence: 'Proven' });
+    full.coach.dispose();
+  });
+
+  it('does not re-queue a cut confirm when an evicted base grade is graded again', async () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    for (const lan of ['e2-e4', 'e7-e5', 'Ng1-f3']) game.play(findMove(game.pos, lan));
+    const { runner, calls } = scripted(blunder, { ...blunder, cut: 'both' });
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, maxCacheEntries: 1, runner, scheduler: () => () => {} });
+    coach.syncGame(game, 0);
+    await drain(coach);
+    expect(calls.confirm).toBe(2);
+    expect(coach.stats()).toMatchObject({ cacheSize: 1, confirmsCut: 2 });
+
+    // The evicted base grade is graded again; its confirm stays cut and is not queued.
+    const baseBefore = calls.base;
+    coach.syncGame(game, 0);
+    await drain(coach);
+    expect(calls.base).toBeGreaterThan(baseBefore);
+    expect(calls.confirm).toBe(2);
+    coach.dispose();
+  });
+
+  it('confirmPlyGrade returns the base grade when the deeper search is cut', () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    const step = makePlyInput(game.pos, findMove(game.pos, 'e2-e4'), PIECES_ONLY);
+    const base = gradePly(step, { depth: 1 });
+    expect(gradePly(step, { depth: 5, nodeBudget: 200 }).incomplete).toBe(true);
+    expect(confirmPlyGrade(step, base, 5, { nodeBudget: 200 })).toBe(base);
+  });
+});

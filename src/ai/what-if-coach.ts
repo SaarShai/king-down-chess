@@ -207,6 +207,8 @@ export interface CoachStats {
   slicesRun: number;
   cacheSize: number;
   cacheHits: number;
+  /** Confirms cut by the slice budget since the last `clearCache()`; their base grades stand. */
+  confirmsCut: number;
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -404,13 +406,14 @@ function buildPlyGrade(
   const incomplete = !!bestRes.incomplete || afterIncomplete;
 
   // Proven: exact forced-mate / immediate terminal proof, or confirmed mate at deeper depth.
+  // A cut confirm never counts (commitJob discards it first; this guard keeps the rule local).
   const provenMate =
     (mateKind === 'allowedMate' || mateKind === 'missedMate') &&
     (terminal === 'checkmate' ||
       terminal === 'stalemate' ||
       (bestMateIn !== null && bestMateIn <= depth) ||
       (playedMateIn !== null && playedMateIn <= depth) ||
-      confirmedDepth !== null);
+      (confirmedDepth !== null && !incomplete));
   const confidence: CoachConfidence =
     provenMate ? 'Proven'
       : confirmedDepth !== null || stalemateBlunder ? 'Clear'
@@ -488,6 +491,7 @@ export function gradePly(step: CoachPlyInput, opts: GradePlyOptions = {}): PlyGr
 /**
  * Re-grade one candidate ply at a deeper confirmation depth (`confirmDepth = baseDepth + 2`).
  * Upgrades confidence to `Proven` (confirmed forced mate) or `Clear` (confirmed significant loss).
+ * A deeper search cut by its budget is no evidence: the base grade is returned unchanged.
  */
 export function confirmPlyGrade(
   step: CoachPlyInput,
@@ -496,6 +500,7 @@ export function confirmPlyGrade(
   opts: Omit<GradePlyOptions, 'depth'> = {},
 ): PlyGrade {
   const deeper = gradePly(step, { ...opts, depth: confirmDepth });
+  if (deeper.incomplete) return base;
   const bothMate =
     (base.mateKind === 'allowedMate' || base.mateKind === 'missedMate') &&
     (deeper.mateKind === 'allowedMate' || deeper.mateKind === 'missedMate');
@@ -795,9 +800,9 @@ export class WhatIfCoach {
   private readonly owner = {};
 
   private readonly cache = new Map<string, PlyGrade>();
+  /** Base grades whose confirm was cut by the slice budget: keep the base grade and do not retry. */
+  private readonly confirmCut = new Set<string>();
   private readonly queue: PendingJob[] = [];
-  /** Cache keys whose confirmation came back incomplete: the base grade stays, and the confirmation is not queued again. */
-  private readonly confirmTried = new Set<string>();
   private activeGameId: object | null = null;
   private cancelScheduled: (() => void) | null = null;
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -832,6 +837,7 @@ export class WhatIfCoach {
       slicesRun: this.slicesRun,
       cacheSize: this.cache.size,
       cacheHits: this.cacheHits,
+      confirmsCut: this.confirmCut.size,
     };
   }
 
@@ -985,6 +991,11 @@ export class WhatIfCoach {
         if (this.isStale(myToken, abort)) return false;
 
         job.bestRes = bestRes;
+        if (job.kind === 'confirm' && bestRes.incomplete) {
+          // The confirm is already cut: its 'after' slice could not change the outcome (see commitJob).
+          this.confirmCut.add(job.cacheKey);
+          return true;
+        }
         const bestLan = bestRes.move ? withCoachRules(step.rules, () => toLan(step.pos, bestRes.move!)) : null;
         const term = terminalEval(step.after, step.pos.turn, step.rules, job.seenAfter);
         if (term || bestLan === step.lan) {
@@ -1091,6 +1102,7 @@ export class WhatIfCoach {
 
   clearCache(): void {
     this.cache.clear();
+    this.confirmCut.clear();
   }
 
   dispose(): void {
@@ -1110,9 +1122,13 @@ export class WhatIfCoach {
   ): void {
     if (job.kind === 'confirm' && job.baseGrade) {
       const deeper = buildPlyGrade(job.step, job.depth, bestRes, playedScore, terminal, afterIncomplete, job.depth);
-      // A deeper slice that ran out of time proves less than the complete base grade: keep the base grade, which
-      // can still be a clear turning point (an incomplete grade never is, isDecisiveSingleBlunder).
-      if (deeper.incomplete) { this.confirmTried.add(job.cacheKey); return; }
+      // A confirm cut by the slice budget is no evidence. Keep the complete base grade (do not
+      // silence it, never upgrade it to Proven) and do not retry it: a hard position would most
+      // likely be cut again. A cut from a passing stall is not retried either; the base grade stands.
+      if (deeper.incomplete) {
+        this.confirmCut.add(job.cacheKey);
+        return;
+      }
       const bothMate =
         (job.baseGrade.mateKind === 'allowedMate' || job.baseGrade.mateKind === 'missedMate') &&
         (deeper.mateKind === 'allowedMate' || deeper.mateKind === 'missedMate');
@@ -1126,7 +1142,7 @@ export class WhatIfCoach {
     }
     const grade = buildPlyGrade(job.step, job.depth, bestRes, playedScore, terminal, afterIncomplete);
     this.putCache(grade);
-    if (this.confirmDepth > this.baseDepth && isDecisiveSingleBlunder(grade) && !this.confirmTried.has(grade.cacheKey)) {
+    if (this.confirmDepth > this.baseDepth && isDecisiveSingleBlunder(grade) && !this.confirmCut.has(grade.cacheKey)) {
       const alreadyQueued =
         (this.inFlight?.job.cacheKey === grade.cacheKey && this.inFlight.job.kind === 'confirm') ||
         this.queue.some(j => j.cacheKey === grade.cacheKey && j.kind === 'confirm');
@@ -1151,7 +1167,7 @@ export class WhatIfCoach {
     for (const step of plies) {
       const key = coachCacheKey(step.rules, step.pos, step.history, step.lan, this.baseDepth);
       const g = this.cache.get(key);
-      if (!g || g.confirmedDepth !== null || this.confirmTried.has(key)) continue;
+      if (!g || g.confirmedDepth !== null || this.confirmCut.has(g.cacheKey)) continue;
       if (isDecisiveSingleBlunder(g) && (!worstGrade || compareSeverity(g, worstGrade) < 0)) {
         worstGrade = g;
         worstStep = step;
