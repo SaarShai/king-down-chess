@@ -1,6 +1,6 @@
 # Integrate six branches into the week 2 release candidate
 
-Status: in-progress
+Status: ready-for-review
 
 Branch `feat/week2-release-candidate`, made from main `ed8276347`. The branch is local. It has no
 push, no pull request and no deploy.
@@ -220,7 +220,7 @@ Measured by the browser check `what-if` (real clock, `9be5a494c`):
   204 ms at a quarter of the speed. One run without the coach also gave 233 ms, so the difference
   is inside the spread.
 - Size: the new chunk `what-if-coach` is 17,359 bytes and loads only by dynamic import. The main
-  chunk of the new page grows by 2,854 bytes and its style sheet by 275 bytes.
+  chunk of the new page grows by 3,021 bytes and its style sheet by 275 bytes.
 
 READY FOR OWNER REVIEW, with one open decision. On a phone (390x844) the result card has no free
 height, so `fitResult` drops the line in each case: phones do not show it. The screenshots are in
@@ -274,5 +274,27 @@ driver uses it, so a release from this branch needs these checks repaired first.
 - `DEFAULT_RULES`, `POWERS_BALANCED`, `KINGS`, the deal pools and the default match options at
   `3adf28a75` are equal to main, value for value.
 - Audits of each merge commit found no dropped change of a branch.
+
+Final checks at `5533f5ffa`. The commit after it changes this file only.
+
+- `npm test`: exit 0. 532 test files pass and 24 are skipped. 11,623 tests pass and 483 are
+  skipped. No test fails and the two type checks pass. Main has 11,288 tests that pass, so the
+  branch adds 335.
+- `npm run build`: passes. The code of `dist` (js, css, mjs, html) is 4,580,209 bytes in 118
+  files. On main it is 3,847,919 bytes in 104 files. The growth is 732,290 bytes (19.0%), and it
+  is all of the growth of `dist`.
+  - Field Guide page of the owner polish, a new chunk: +303,742 bytes, and +9,719 bytes of styles.
+  - Bot worker: +182,881 bytes (230,694 to 413,575). It holds the net v2 blob, the rule registry
+    and the larger search.
+  - `browser-net`, a new chunk: +141,834 bytes. It is the second copy of the net v2 blob.
+  - Main chunks of the two pages together: -26,375 bytes.
+- The build prints one new notice. The owner polish imports `tools/field-guide/compile` in
+  `vite.config.ts`, and Vite says that its future config loader needs file extensions there.
+- Rules fuzzer, 10,000 steps, seed 20261201: PASS, 10,000 transitions, 0 violations. The
+  transition digest equals that of main (`108f7006…`).
+- `DEFAULT_RULES`, `POWERS_BALANCED`, `KINGS`, the deal pools and the default match options are
+  equal to main, value for value.
+- The engine fingerprint is `2ced0777…0504`, two runs.
+- `git status --short` prints nothing.
 
 ## Comments
