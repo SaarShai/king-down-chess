@@ -2163,6 +2163,8 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         receipt.proposedMove = selected.move;
         stop = false;
         nodeBudget = allowance;
+        hardDeadline = deadline; // the proof runs to `deadline`: a list cut at `rescoreDeadline` would read as no reply
+        work = 0;
         receipt.safety = immediateMateProof(pos, selected.move, history, expired);
         receipt.safetyNodes = nodes - receipt.rescoreNodes;
         if (receipt.safety !== 'safe' || expired()) { receipt.reason = 'safetyFallback'; return; }

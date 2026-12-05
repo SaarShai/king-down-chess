@@ -13,7 +13,7 @@ import { KINGS, POWERS_BALANCED, RULES, setRules, type CardName, type KingChoice
 import { CLASSIC_CHESS, fromFen, startPosition, toFen, toLan } from '../rules/setup';
 import { mulberry32 } from '../sim/rng';
 import { PRESETS, specOf } from '../workshop/model';
-import { activeNetB64, captureEvalState, effectiveEvaluator, evalBoard, netLinearBoard, netVersion, setEvalParams, shippedEvalParams, withEvaluatorTrace, type EvalParams } from './eval';
+import { activeNetB64, captureEvalState, effectiveEvaluator, evalBoard, evaluateBoard, netLinearBoard, netVersion, setEvalParams, shippedEvalParams, withEvaluatorTrace, type EvalParams } from './eval';
 import { HIDDEN, INPUTS, RESIDUAL_MAX, netBlob, nnueRefresh } from './nnue/net';
 import {
   CHARGE_BUCKETS, N2_HEADER, N2_WEIGHTS, NET2_CARDS, NET2_MAGIC, NET2_VERSION, ROLES, ROLE_BASIS, RULE_FLAGS, embedV1, net2CtxOf, nnue2Eval, nnue2EvalPos, nnue2Refresh, packNet2, type Net2Ctx,
@@ -502,9 +502,19 @@ it('net v2: saveScratch and restoreScratch name the same state, the v2 flag and 
   for (const v of ['nnOn', 'nn2', 'nnAcc', 'nnFrames', 'slotRow', 'powerRow', 'usedPair', 'drawnN']) expect(saved, v).toContain(v);
 });
 
+/** A start board with White's first Ogre two ranks up: on the mirrored start the Ogre table terms cancel. */
+function liftOgre(start: Uint8Array): Uint8Array {
+  const board = new Uint8Array(start);
+  const s = board.findIndex((p, i) => i < 8 && p !== 0 && typeOf(p) === O);
+  expect(board[s + 16]).toBe(0);
+  board[s + 16] = board[s];
+  board[s] = 0;
+  return board;
+}
+
 it('net v2: entering and leaving a RuleContext keeps the v2 net and the leaf of an Ogre board', () => {
   setEvalParams(V2_DENSE());
-  const board = startPosition('QOLRKGBN').board;
+  const board = liftOgre(startPosition('QOLRKGBN').board);
   expect(board.some(p => p !== 0 && typeOf(p) === O)).toBe(true);
   const before = evalBoard(board, 0);
   new RuleContext().run(() => { expect(netVersion()).toBe(2); });
@@ -517,9 +527,10 @@ it('net v2: netLinearBoard is the linear part of the v2 residual leaf on an Ogre
   setEvalParams(V2_DENSE());
   const ctx: Net2Ctx = { cards: [new Uint8Array(NET2_CARDS.length), new Uint8Array(NET2_CARDS.length)], charges: [0, 0], power: [-1, -1] };
   for (const army of OGRE_ARMIES) {
-    const board = startPosition(army).board;
+    const board = liftOgre(startPosition(army).board);
     for (const turn of [0, 1] as const) {
       const r = nnue2Eval(board, turn, ctx), clamped = r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r;
+      expect(netLinearBoard(board, turn), `${army} ${turn} Ogre table live`).not.toBe(evaluateBoard(board, turn));
       expect(netLinearBoard(board, turn), `${army} ${turn}`).toBe(evalBoard(board, turn) - clamped);
     }
   }

@@ -1,6 +1,8 @@
 // The bot's tactics and levels: the puzzle suite of the bot bench, the cash-in rule, mates under a
 // score band, the level order and the think-time bound.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Game } from '../game';
+import { positionKey } from '../rules/position-key';
 import { legalMoves, makeMove, status, type Position, type Move } from '../rules/engine';
 import { POWERS_BALANCED, setRules, type CardName, type PowerName, type Rules, KINGS, type KingName } from '../rules/rules';
 import { fromFen, startPosition, toLan } from '../rules/setup';
@@ -275,3 +277,36 @@ it('keeps the primary mate and only defense under each Level, each King and each
     }
   }
 });
+
+it('the mate guard reads every reply when it starts after the rescore deadline', () => {
+  // Beasts give the opponent hundreds of replies, and the rescore leaves the work count over its
+  // read mark. The clock reads 22 ms inside the proof: past the rescore deadline (20), before the
+  // proof's own deadline (24). A list cut there would read as "no reply" and pass the move as safe.
+  const game = new Game('SOABBRNK', {
+    ...POWERS_BALANCED, bishopsOppositeColours: true,
+    kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Spirit', power: 'Mercy' }],
+    hands: [['Salvation', 'SkyLift', 'Burn', 'Mimic'], ['Salvation', 'SkyLift', 'Burn', 'Mimic']],
+  });
+  const prefix = ['b2-b3', 'Ng8-f6', 'Ng1-f3', 'b7-b6', 'Sa1-b2', 'Sa8-b7', 'Sb2-c3', 'Sb7-c6', 'Sc3-c4', 'Ac8-b7', 'Sc4-a6!X', 'Sc6-b4!X'];
+  expect(game.playLan(prefix)).toBe(prefix.length);
+  setRules(game.rules);
+  const history = [...game.history.map(e => positionKey(e.pos)), positionKey(game.pos)];
+  const t0 = performance.now(), limit = Error.stackTraceLimit;
+  let inProof = 0;
+  Error.stackTraceLimit = 100;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() =>
+    new Error().stack!.includes('immediateMateProof') ? (inProof++, t0 + 22) : t0);
+  let result;
+  try {
+    result = search(game.pos, { maxDepth: 1, timeMs: 1000, workClock: true, history, candidates: { k: 6, skill: 'beginner', seed: 5, margin: 300 } });
+  } finally {
+    clock.mockRestore();
+    Error.stackTraceLimit = limit;
+  }
+  const s = result.shortlist!;
+  expect(inProof).toBeGreaterThan(0);
+  expect(s.proposedMove).toBeDefined();
+  expect(s.proposedMove).not.toBe(s.principalMove);
+  if (s.safety === 'safe') expect(s.safetyNodes).toBeGreaterThan(100);
+  else expect(s.reason).toBe('safetyFallback');
+}, 30_000);
