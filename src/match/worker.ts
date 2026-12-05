@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../game';
-import { ALL_CARDS, RULES_2017, RULES_2021, POWERS_BALANCED, RULES, parseKings, setRules } from '../rules/rules';
+import { ALL_CARDS, RULES, parseKings, setRules } from '../rules/rules';
+import { gameConfig } from '../rules/game-config';
 import { fromFen, toFen, toLan } from '../rules/setup';
 import { HAND_MAX, moveNumber, type Position } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
@@ -31,7 +32,9 @@ if (typeof __KINGDOWN_ENGINE__ === 'undefined') {
 const engine = typeof __KINGDOWN_ENGINE__ !== 'undefined' ? __KINGDOWN_ENGINE__ : `sha256:${hash.digest('hex')}`;
 // Bounds keep every accepted match export within the JSON load limit.
 const MAX_COMMANDS = 1000, MAX_SAVE_LENGTH = 8_000_000;
-const LEVELS: readonly SkillName[] = ['beginner', 'casual', 'club', 'strong'];
+/** The rule composition and the levels of a match come from one source (src/rules/game-config.ts). */
+const MATCH = gameConfig('match');
+const LEVELS: readonly SkillName[] = MATCH.profile.levels;
 let game: Game | undefined, saved: MatchSave;
 let initializationFailed = false, initialized = false;
 function object(value: unknown, keys: string[]): Record<string, any> {
@@ -55,11 +58,9 @@ function create(input: unknown): void {
   if (s.hand !== undefined && (!Array.isArray(s.hand) || s.hand.length > HAND_MAX || new Set(s.hand).size !== s.hand.length || [...s.hand].some(c => !ALL_CARDS.includes(c)))) throw new Error('Malformed hand');
   if (s.kings !== undefined && (typeof s.kings !== 'string' || s.kings.length > 100 || s.kings.split(',').length !== 2 || s.kings.split(',').some(x => x !== 'none' && !parseKings(`${x},none`)[0]))) throw new Error('Malformed kings');
   const kings = s.kings !== undefined ? parseKings(s.kings) : undefined;
-  const preset = s.preset === '2017' ? RULES_2017 : s.preset === '2021' ? RULES_2021 : undefined;
   // Precedence: the balanced readings for a hand or a powered king (decision 188), older preset, explicit king choices.
-  const hands = [s.hand ?? [], s.hand ?? []] as const;
   // A hand with a spendable king power is a refused rule mix (`setRules`), so it is a setup error.
-  try { setRules(structuredClone({ ...(kings?.some(Boolean) || s.hand?.length ? POWERS_BALANCED : {}), ...preset, ...(kings ? { kings } : {}), ...(s.classic ? { classicChess: true } : {}), hands })); } catch (e) { throw new Error(`Malformed setup: ${(e as Error).message}`); }
+  try { setRules(structuredClone(MATCH.baseRules(kings, s.hand, s.preset, { classic: s.classic }))); } catch (e) { throw new Error(`Malformed setup: ${(e as Error).message}`); }
   if (RULES.piles.some(h => h.length)) throw new Error('Private card data unsupported');
   game = new Game(s.backRank ?? 'RNBQKBNR', RULES);
   if (s.fen !== undefined) game.load(position(s.fen));

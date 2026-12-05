@@ -220,9 +220,13 @@ describe('S6 / F11 — transposition table carry-over and power-gate TT key', ()
     const pos0 = startPosition('RALSKMOG');
     const k0 = positionKey(pos0);
 
-    // Timed search ends incomplete, yet valid completed entries survive for the next move of the game.
+    // A timed search; its completed entries survive for the next move of the game. The depth cap makes the
+    // seed the same on a slow and on a fast machine: a depth-4 seed cuts the depth-3 reply to a fraction,
+    // while a depth-3 seed (what 40 ms gave) left a margin of 11 nodes in 2576, which any change of the
+    // evaluation turns over (the Ogre of this back rank now reads a Day-0 table).
     resetSearchState();
-    const r0 = search(pos0, { timeMs: 40, history: [k0] });
+    const r0 = search(pos0, { timeMs: 5000, maxDepth: 4, history: [k0] });
+    expect(r0.depth).toBe(4);
     expect(r0.move).not.toBeNull();
     const pos1 = makeMove(pos0, r0.move!);
     const k1 = positionKey(pos1);
@@ -230,7 +234,7 @@ describe('S6 / F11 — transposition table carry-over and power-gate TT key', ()
 
     resetSearchState();
     const cold = search(pos1, { maxDepth: 3, history: [k0, k1] });
-    expect(warm.nodes).toBeLessThan(cold.nodes);
+    expect(warm.nodes).toBeLessThan(cold.nodes / 2);
 
     // Starting a fresh game (ply 0) must not inherit the previous game's warm tables.
     const fresh = search(pos0, { maxDepth: 3, history: [k0] });

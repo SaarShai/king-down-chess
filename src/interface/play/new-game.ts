@@ -3,12 +3,11 @@
  * the side that the next game uses, so the army on the screen is the army of the new game. No DOM and no storage.
  */
 import { Game } from '../../game';
-import { A, G, K, KINGS, L, M, O, P, S, colorOf, typeOf, type Color, type KingName, type PieceType, type PowerName, type Rules } from '../../rules/engine';
-import { FAIR_BAND_CARDS, dealPool } from '../../content/cards';
-import { drawProductBackRank, shuffle } from '../../rules/setup';
-import { ALWAYS_ON, DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
+import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, type Rules } from '../../rules/engine';
+import { FAIR_BAND_CARDS } from '../../content/cards';
+import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import type { CardName, KingChoice } from '../../rules/rules';
-import { hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
+import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
 
 /** Power-user New Game customizers stay dev-gated behind ?custom=1 for MVP focus. */
@@ -38,8 +37,7 @@ export const OPTIONS_KEY = 'kingdown.game-options';
 export { DOUBLE_KINDS };
 export const poolLetters = (kinds: readonly string[], seconds: readonly string[] = DOUBLE_KINDS) => kinds.map(kind => kind + (seconds.includes(kind) ? kind : '')).join('');
 /** The kings and powers that a game of this type can deal: with cards, only the always-on powers (APP/src/match/setup.ts:58). */
-export const kingChoices = (setup: GameType): KingChoice[] => !hasPowers(setup) ? [] :
-  (Object.entries(KINGS) as [KingName, readonly PowerName[]][]).flatMap(([king, powers]) => powers.filter(power => !hasCards(setup) || ALWAYS_ON.includes(power)).map(power => ({ king, power })));
+export const kingChoices = (setup: GameType): KingChoice[] => PLAY_CONFIG.kingChoices(setup);
 /** A random king for the Bot: each king that the game type allows has the same chance, then each of its legal powers. With cards, only Mud, Spirit and Shadow can play. */
 export function randomKing(setup: GameType, random: () => number = Math.random): KingChoice {
   const legal = kingChoices(hasCards(setup) ? 'both' : 'powers'), kings = [...new Set(legal.map(c => c.king))];
@@ -61,12 +59,12 @@ export interface GameOptions {
   opponentKing?: KingChoice;
 }
 export { FAIR_BAND_CARDS };
-export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: FAIR_BAND_CARDS, king: { king: 'Spirit', power: 'Mercy' } as const });
+export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: FAIR_BAND_CARDS, king: PLAY_CONFIG.seatKing(0) });
 /** Keep the preferred power; cards use a legal power until cards go off again. */
 export function shownKing(setup: GameType, preferred: KingChoice | null): KingChoice {
   const choices = kingChoices(hasCards(setup) ? 'both' : 'powers');
   return choices.find(c => c.king === preferred?.king && c.power === preferred.power)
-    ?? choices.find(c => c.king === preferred?.king) ?? { king: 'Spirit', power: 'Mercy' };
+    ?? choices.find(c => c.king === preferred?.king) ?? PLAY_CONFIG.seatKing(0);
 }
 /** The first copy owns the second: add 2nd adds x1; remove x1 removes 2nd. */
 export function selectPiece(options: GameOptions, kind: string, copy: 1 | 2, on: boolean): GameOptions {
@@ -178,12 +176,12 @@ export function rulesFor(setup: GameType, random: () => number = Math.random, op
   const dealt: [KingChoice | null, KingChoice | null] = hasPowers(setup) ? [pick(), pick()] : [null, null];
   if (mine) dealt[player] = mine;
   if (mine && options.opponentKing) dealt[player ^ 1] = shownKing(setup, options.opponentKing);
-  const hand = hasCards(setup) ? shuffle([...dealPool(options.cardPool, dealt.some(k => k?.power === 'March'))], random).slice(0, 4) : [];
+  const hand = hasCards(setup) ? PLAY_CONFIG.dealHand(options.cardPool, { kings: dealt }, random) : [];
   return rulesOf(setup, dealt, [hand, hand]);
 }
 /** A dealt back rank from the pool, with two different special types at least when the pool has them: two Archers or two Maesters alone are not enough. */
 export function dealArmy(pool: readonly string[] = POOL_KINDS, random: () => number = Math.random, seconds: readonly string[] = DOUBLE_KINDS): string {
-  return drawProductBackRank(random, poolLetters(pool, seconds));
+  return PLAY_CONFIG.drawArmy(random, poolLetters(pool, seconds));
 }
 
 /** The accepted choices: the stored setup, the level of the save, the stored side choice. */

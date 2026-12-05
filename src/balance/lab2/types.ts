@@ -7,22 +7,22 @@ import type { CardName, KingChoice } from '../../rules/rules';
 import type { Lead } from '../../sim/metrics';
 import type { EndReason, GameRecord, PlyRecord } from '../../sim/game';
 import type { RunSpec } from '../../sim/spec';
+import { CANON } from '../../rules/game-config';
 
 /** The eleven cards inside the strict fair band, in the order the lab deals and lists them. */
-export const FAIR_BAND = [
-  'Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift',
-] as const satisfies readonly CardName[];
+export const FAIR_BAND = CANON.fairBand satisfies readonly CardName[];
 export type FairCard = (typeof FAIR_BAND)[number];
 
 /**
  * The five king powers a hand may play beside (`setRules` refuses a hand with a spendable power).
  * March is always on only because `POWERS_BALANCED` sets `marchUses: 0`; Leap stays spendable.
+ * A literal list keeps the `AlwaysOn` type; `game-config.test.ts` holds it equal to `CANON.alwaysOn` with each king.
  */
 export const ALWAYS_ON = ['Spirit:HolyLight', 'Spirit:Mercy', 'Shadow:DeathTouch', 'Shadow:Darkness', 'Mud:March'] as const;
 export type AlwaysOn = (typeof ALWAYS_ON)[number];
 
 /** The shipped army pool (the Paladin beside the Ogre). */
-export const SHIPPED_POOL = 'QOLRRBBNNAAGMMS';
+export const SHIPPED_POOL = CANON.pool;
 
 export const LAB_MODES = ['hold-cal', 'cards4', 'pairs55', 'powers-x-cards', 'eval-parity'] as const;
 export type LabMode = (typeof LAB_MODES)[number];

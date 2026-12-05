@@ -1621,7 +1621,7 @@ function besideOwn(board: Uint8Array, s: number, c: Color): boolean {
   return false;
 }
 /** The types a Morph card may make: those the draw pool fields (`POOL` in ./setup.ts; morph.test.ts holds the two together). */
-const MORPH_TYPES: readonly PieceType[] = [Q, O, L, R, B, N, A, G, M, S];
+export const MORPH_TYPES: readonly PieceType[] = [Q, O, L, R, B, N, A, G, M, S];
 /** Burn's zone: the capital. Fire Starter's is the enemy back rank (`backRank`). */
 const backRank = (c: Color): readonly number[] => (c === WHITE ? [56, 57, 58, 59, 60, 61, 62, 63] : [0, 1, 2, 3, 4, 5, 6, 7]);
 

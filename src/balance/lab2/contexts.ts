@@ -11,9 +11,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shippedEvalParams, type EvalParams } from '../../ai/eval';
 import { HOLD_DEFAULT } from '../../ai/search';
-import { DEFAULT_RULES, POWERS_BALANCED, parseKing } from '../../rules/rules';
+import { parseKing } from '../../rules/rules';
 import type { CardName, Rules } from '../../rules/rules';
-import { POOL, drawProductBackRank } from '../../rules/setup';
+import { POOL } from '../../rules/setup';
+import { CANON, gameConfig } from '../../rules/game-config';
 import { mulberry32 } from '../../sim/rng';
 import type { RunSpec, Job } from '../../sim/spec';
 import { digest, sourceId, specKey } from '../../sim/identity';
@@ -21,16 +22,17 @@ import { GameRules } from '../../game-rules';
 import { ALWAYS_ON, FAIR_BAND, SHIPPED_POOL } from './types';
 import type { AlwaysOn, Arm, FairCard, LabJob, LabMode, ModeOptions, SideTemplate } from './types';
 
+/** The pool the lab's contexts were reviewed for; a changed pool stops the lab until someone reviews the contexts and this line. */
+const REVIEWED_POOL = 'QOLRRBBNNAAGMMS';
+
 /**
  * The shipped game the lab measures: the balanced power readings, the far2 Archer and the Guard
  * next to its king (both are also the defaults; they are named so a default change cannot move
  * the lab's context unnoticed).
  */
-export const BASE_RULES: Readonly<Partial<Rules>> = Object.freeze({
-  ...POWERS_BALANCED,
-  archerShots: 'far2',
-  guardNextToKing: true,
-});
+export const BASE_RULES: Readonly<Partial<Rules>> = CANON.labRules;
+/** The lab's army draw, deal order and evaluator default come from one source (src/rules/game-config.ts). */
+const LAB = gameConfig('lab');
 
 export const LAB_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const fileHash = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -147,7 +149,7 @@ export function checkArm(a: Arm): void {
 }
 
 export function drawProductArmy(rng: () => number): string {
-  return drawProductBackRank(rng, SHIPPED_POOL, { ...DEFAULT_RULES, ...BASE_RULES });
+  return LAB.drawArmy(rng, SHIPPED_POOL);
 }
 
 /** Pair p of a mode: army, opening seed, deal order and drawn king, from the mode seed only. */
@@ -156,8 +158,7 @@ export function pairDraw(seed: number, p: number): { backRank: string; seed: num
   for (const ch of `lab2|${seed}|${p}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
   const rng = mulberry32(h >>> 0);
   const backRank = drawProductArmy(rng);
-  const deal: CardName[] = [...FAIR_BAND];
-  for (let i = deal.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [deal[i], deal[j]] = [deal[j], deal[i]]; }
+  const deal: CardName[] = LAB.dealOrder(FAIR_BAND, {}, rng);
   const king = ALWAYS_ON[Math.floor(rng() * ALWAYS_ON.length)];
   return { backRank, seed: Math.floor(rng() * 2 ** 32), deal, king };
 }
@@ -167,7 +168,7 @@ function sides(a: Arm, d: ReturnType<typeof pairDraw>) {
     king: t.king === 'draw' ? d.king : t.king ?? 'none',
     hand: [...(t.hand ?? d.deal.slice(0, t.deal ?? 0))] as CardName[],
     hold: t.hold ? { ...t.hold } : null,
-    evaluator: t.evaluator ?? 'linear' as const,
+    evaluator: t.evaluator ?? LAB.profile.evaluator,
   }));
 }
 
@@ -195,7 +196,7 @@ export function armKey(a: Arm, o: ModeOptions, src = sourceId(LAB_ROOT), ev = ev
  * games (the second with its own opening seed) instead, since a swapped mirror replays the first.
  */
 export function schedule(o: ModeOptions): LabJob[] {
-  if (POOL !== SHIPPED_POOL) throw new Error(`the game's pool is ${POOL}, the lab's ${SHIPPED_POOL}: review the lab context`);
+  if (SHIPPED_POOL !== REVIEWED_POOL) throw new Error(`the game's pool is ${POOL}, the lab's ${SHIPPED_POOL}: review the lab context`);
   const arms = armsFor(o);
   arms.forEach(checkArm);
   const src = sourceId(LAB_ROOT), ev = evaluatorDigests();

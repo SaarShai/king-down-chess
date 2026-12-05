@@ -1,16 +1,18 @@
-import { GameRules } from '../game-rules';
-import { DEAL_CARDS, DEFAULT_DEAL, dealPool } from '../content/cards';
+import { DEAL_CARDS, DEFAULT_DEAL } from '../content/cards';
 /**
  * The plugin game setup (spec "Modules: Game setup"): the initiator's options, the draw, the seat choices and
  * the built match setup. Pure and zod-free, so the app page may import it; the schema is in `setup-schema.ts`.
  * It lives outside `src/rules/`, so it leaves the engine hash (saved matches) alone.
  * The draw owns the default setup rules, matching the bishops and guard checks in `validateChoice`.
  */
-import { CLASSIC_CHESS, POOL, shuffle } from '../rules/setup';
-import { KINGS, kingLabel, type CardName, type KingChoice, type PowerName } from '../rules/rules';
+import { POOL, shuffle } from '../rules/setup';
+import { kingLabel, type CardName, type KingChoice, type PowerName } from '../rules/rules';
+import { CANON, gameConfig } from '../rules/game-config';
 import type { MatchSetup } from './index';
 
 export { DEAL_CARDS, DEFAULT_DEAL };
+/** The deals, the kings and the army draw of a match come from one source (src/rules/game-config.ts). */
+const MATCH = gameConfig('match');
 /** The last four cards of a choice stay on: a hand needs four. */
 export const cardLocked = (picked: readonly CardName[], card: CardName) => picked.length <= 4 && picked.includes(card);
 export const selectCard = (picked: readonly CardName[], card: CardName, on: boolean): readonly CardName[] =>
@@ -53,8 +55,8 @@ export interface Draw { army: string; hand: CardName[] }
 /** Draws the army through `randomBackRank` (or the chess start with Classic) and deals 4 cards, the same for both sides. */
 export function draw(o: Options, rng: () => number): Draw {
   const error = validate(o); if (error) throw new Error(error);
-  const army = o.classic ? CLASSIC_CHESS : new GameRules().randomBackRank(rng, o.fairy ? countedPool(o) : 'QRRBBNN');
-  return { army, hand: o.cards ? shuffle([...dealPool(o.cardPool, o.kingPowers)], rng).slice(0, 4) : [] };
+  const army = o.classic ? CANON.classicArmy : MATCH.drawArmy(rng, o.fairy ? countedPool(o) : CANON.chessPool);
+  return { army, hand: o.cards ? MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) : [] };
 }
 
 /** The choices each seat makes before the game: a king and power, and its own order of the army. */
@@ -63,12 +65,12 @@ export const seatChoicesNeeded = (o: Options): { king: boolean; order: boolean }
 /** One seat's choice: its king and power (null with powers off) and its order of the army. */
 export interface Choice { king: KingChoice | null; order: string }
 /** The powers with no uses under `POWERS_BALANCED`: the only ones a hand allows (`setRules`; spec Q19). A test holds it to the engine. */
-export const ALWAYS_ON: readonly PowerName[] = ['HolyLight', 'Mercy', 'DeathTouch', 'Darkness', 'March'];
+export const ALWAYS_ON: readonly PowerName[] = CANON.alwaysOn;
 
 /** The finite admission rules fixed when an account game draws. No hidden seat choice is stored here. */
 export interface SetupAdmission { kings: readonly KingChoice[]; arrangement: boolean; bishopsOpposite: boolean; guardAdjacent: boolean }
 export function setupAdmission(o: Options): SetupAdmission {
-  return { kings: o.kingPowers ? Object.entries(KINGS).flatMap(([king, powers]) => powers.filter(power => !o.cards || ALWAYS_ON.includes(power)).map(power => ({ king: king as KingChoice['king'], power }))) : [], arrangement: o.arrangement, bishopsOpposite: true, guardAdjacent: true };
+  return { kings: o.kingPowers ? MATCH.kingChoices(MATCH.modeOf(true, o.cards)) : [], arrangement: o.arrangement, bishopsOpposite: true, guardAdjacent: true };
 }
 
 /** Why `row` is not a legal order of `army`: the same letters, bishops on opposite colours, the guard next to the king (spec Q8). */
@@ -91,7 +93,7 @@ export function validateChoice(o: Options, d: Draw, c: Choice, admission = setup
 
 /** The seat's choice when it makes none: Spirit/Mercy for White, Shadow/Darkness for Black; a computer arranges at random. */
 export function defaultChoice(o: Options, d: Draw, seat: 0 | 1, rng: () => number, computer: boolean, admission = setupAdmission(o)): Choice {
-  const king: KingChoice | null = !o.kingPowers ? null : seat === 0 ? { king: 'Spirit', power: 'Mercy' } : { king: 'Shadow', power: 'Darkness' };
+  const king: KingChoice | null = !o.kingPowers ? null : MATCH.seatKing(seat);
   let order = d.army;
   if (admission.arrangement && computer) do order = shuffle([...d.army], rng).join(''); while (arrangementError(order, d.army, admission));
   return { king, order };
