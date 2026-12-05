@@ -339,13 +339,17 @@ function mobility(board: Uint8Array, from: number, t: PieceType, c: Color): numb
   return n * MOB[t];
 }
 
-/** A beast is only as good as what stands next to it. */
+/** A beast is only as good as what stands next to it (on its active capture directions). */
 function beastTargets(board: Uint8Array, from: number, c: Color): number {
   const ahead = c === WHITE ? 1 : -1;
+  const cap = RULES.beastCapture;
+  const skipAhead = cap === 'adjacent' && !RULES.beastCaptureForward;
+  const lo = cap === 'adjacent' ? 0 : 4;
   let n = 0;
-  for (let d = 0; d < 8; d++) {
+  for (let d = lo; d < 8; d++) {
     const [df, dr] = DIRS[d];
-    if (df === 0 && dr === ahead) continue; // straight ahead is move-only
+    if (skipAhead && df === 0 && dr === ahead) continue;
+    if (cap === 'diagForward' && dr !== ahead) continue;
     const to = step(from, df, dr);
     if (to < 0) continue;
     const v = board[to];

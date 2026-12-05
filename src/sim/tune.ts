@@ -25,12 +25,12 @@ import { tsWorker } from './ts-worker';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve as resolvePath } from 'node:path';
 import {
-  A, B, Color, G, K, L, M, N, P, PieceType, Position, Q, R, S, WHITE,
+  A, B, Color, G, K, L, M, N, P, PieceType, Position, Q, R, RULES, S, T, WHITE,
   canCapture, colorOf, inCheck, makeMove, typeOf,
 } from '../rules/engine';
 import { setRules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
-import { EvalParams, PST_LETTERS, evalParams, evaluate } from '../ai/eval';
+import { EvalParams, PST_LETTERS, TEMPLAR_ON_CAPITAL, VALUES, evalParams, evaluate } from '../ai/eval';
 import { quiesceScore, resetSearchState } from '../ai/search';
 import type { GameRecord } from './game';
 import { DEFAULTS, OUT_DIR, RunSpec, parseFlags, paths } from './spec';
@@ -59,7 +59,8 @@ export const NPARAM = PHASE_I + 1;
 
 const KING_MG_SLOT = PST_LETTERS.length, KING_EG_SLOT = KING_MG_SLOT + 1;
 /** type -> material index, type -> table slot, type -> mobility index (-1 where there is none). */
-const MATI = new Int32Array(12).fill(-1), SLOT = new Int32Array(12).fill(-1), MOBI = new Int32Array(12).fill(-1);
+const MATI = new Int32Array(16).fill(-1), SLOT = new Int32Array(16).fill(-1), MOBI = new Int32Array(16).fill(-1);
+const CAPITAL_SQ = new Set([27, 28, 35, 36]);
 for (let i = 0; i < PST_LETTERS.length; i++) { const t = TYPE[PST_LETTERS[i]]; MATI[t] = i; SLOT[t] = i; }
 MOBI[B] = MOB0; MOBI[R] = MOB0 + 1; MOBI[Q] = MOB0 + 2; MOBI[L] = MOB0 + 3;
 /** Left-right mirrored square index: 8 ranks x 4 files. */
@@ -143,10 +144,14 @@ function mobilityCount(board: Uint8Array, from: number, t: PieceType, c: Color):
 
 function beastTargetCount(board: Uint8Array, from: number, c: Color): number {
   const ahead = c === WHITE ? 1 : -1;
+  const cap = RULES.beastCapture;
+  const skipAhead = cap === 'adjacent' && !RULES.beastCaptureForward;
+  const lo = cap === 'adjacent' ? 0 : 4;
   let n = 0;
-  for (let d = 0; d < 8; d++) {
+  for (let d = lo; d < 8; d++) {
     const [df, dr] = DIRS[d];
-    if (df === 0 && dr === ahead) continue;
+    if (skipAhead && df === 0 && dr === ahead) continue;
+    if (cap === 'diagForward' && dr !== ahead) continue;
     const to = step(from, df, dr);
     if (to < 0) continue;
     const v = board[to];
@@ -157,7 +162,7 @@ function beastTargetCount(board: Uint8Array, from: number, c: Color): number {
 
 const kingSq = [-1, -1];
 const maesters: number[] = [];
-const nonPawn = new Int32Array(12);
+const nonPawn = new Int32Array(16);
 /** Squares in front of a king holding a guard / pawn / other friend, and the open ones. */
 const shieldN = new Int32Array(4);
 
@@ -189,10 +194,19 @@ export function evalVector(board: Uint8Array, turn: Color, v: Float64Array, g?: 
     const t = typeOf(p), c = colorOf(p);
     if (t === K) { kingSq[c] = s; continue; }
     const sign = c === WHITE ? 1 : -1, rel = c === WHITE ? s : s ^ 56;
-    const mi = MATI[t], pi = pstI(SLOT[t], rel);
-    score += sign * (v[mi] + v[pi]);
-    if (g) { g[mi] += w * sign; g[pi] += w * sign; }
-    if (t !== P) { npm += v[mi]; nonPawn[t]++; }
+    const mi = MATI[t];
+    if (mi >= 0) {
+      const pi = pstI(SLOT[t], rel);
+      score += sign * (v[mi] + v[pi]);
+      if (g) { g[mi] += w * sign; g[pi] += w * sign; }
+      if (t !== P) { npm += v[mi]; nonPawn[t]++; }
+    } else {
+      // Untuned pieces (Ogre, Catapult, Reaver, Templar): fixed value, zero PST, still count in phase.
+      const fixed = VALUES[t] ?? 0;
+      score += sign * fixed;
+      if (t !== P) npm += fixed;
+      if (t === T && !RULES.design && CAPITAL_SQ.has(s)) score += sign * TEMPLAR_ON_CAPITAL;
+    }
     if (t === B || t === R || t === Q || t === L) {
       const n = mobilityCount(board, s, t, c), wi = MOBI[t];
       score += sign * n * v[wi];
@@ -234,7 +248,7 @@ export function evalVector(board: Uint8Array, turn: Color, v: Float64Array, g?: 
   // The phase is non-pawn material over phaseMax, so every material value pulls on the king tables.
   if (g && !full) {
     const inv = 1 / phaseMax;
-    for (let t = 1; t < 12; t++) if (nonPawn[t]) g[MATI[t]] += w * dPhase * nonPawn[t] * inv;
+    for (let t = 1; t < 16; t++) if (nonPawn[t]) g[MATI[t]] += w * dPhase * nonPawn[t] * inv;
     g[PHASE_I] -= w * dPhase * npm * inv * inv;
   }
   const tempo = turn === WHITE ? 1 : -1;

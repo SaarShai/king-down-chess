@@ -43,7 +43,7 @@ describe('arms', () => {
 
   it('sweeps holds around the default and shares around 0.5', () => {
     const ids = armsFor({ mode: 'hold-cal', cards: ['Freeze', 'Salvation'] }).map(a => a.id);
-    expect(ids).toEqual(['Freeze~h0', 'Freeze~h20', 'Freeze~h80', 'Freeze~h160', 'Salvation~s0', 'Salvation~s0.25', 'Salvation~s0.75', 'Salvation~s1']);
+    expect(ids).toEqual(['Freeze~h0', 'Freeze~h30', 'Freeze~h120', 'Freeze~h240', 'Salvation~s0', 'Salvation~s0.25', 'Salvation~s0.75', 'Salvation~s1']);
     const share = armsFor({ mode: 'hold-cal', cards: ['Sacrifice'] })[0];
     expect(share.subject.hold).toEqual({ sacrificeShare: 0 });
     expect(share.reference.hold).toBeUndefined();
