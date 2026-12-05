@@ -33,7 +33,8 @@ async function fits(page) {
 }
 async function shot(page, name) { await settled(page); await fits(page); await page.screenshot({ path: join(out, name) }); }
 async function open(page) {
-  await page.goto(next); await page.locator('.home-summary').first().click(); await panel(page).waitFor(); await settled(page);
+  // Play on a fresh Home, "+ New game" below the games of a signed-in player (owner, 2026-12-04).
+  await page.goto(next); await page.locator('.home-hero-new, .home-side-new').first().click(); await panel(page).waitFor(); await settled(page);
   // A new player finds Powers and Cards inside "More" (progress.ts): one press shows both boxes.
   const more = panel(page).locator('[data-focus="fold"]');
   if (await more.count()) { await more.click(); await settled(page); }

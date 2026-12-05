@@ -322,6 +322,53 @@ Other checks with the same stale selectors are not repaired here:
   `tools/verify-setup-king-cards.mjs` and `tools/verify-next-rule-text.mjs`.
 - `src/interface/play/scenes.ts` (the Home and old Guide scenes of `play-scenes`).
 
+## Daylight, Guide and scene checks repair (`fix/rc-stale-daylight-checks`)
+
+Branch `fix/rc-stale-daylight-checks`, made from `fix/rc-stale-browser-checks` at `d1240f6c9`. It is local and not
+pushed. It changes check code and the scene definitions of `src/interface/play/scenes.ts`. No product behaviour
+changes. Each removed assertion has a `Removed-check:` line in the commit message.
+
+Repaired: `tools/lib/daylight-home-check.mjs`, `tools/verify-daylight-tabs.mjs`, `tools/verify-king-labels.mjs`,
+`tools/verify-setup-king-cards.mjs`, `tools/verify-next-rule-text.mjs` and the scenes `new-game`, `setup-powers`,
+`setup-cards`, `setup-more`, `setup-piece-pool`, `setup-friend`, `home-games`, `home-results`, `guide-pieces`,
+`guide-cards`, `guide-kings` and `guide-card-detail`.
+
+Runs at `d1240f6c9` with the repairs:
+
+- `daylight-tabs`: passes, 24 cases in WebKit and Chromium.
+- `web-game`, `signin-speed`, `next-rule-text`, `setup-king-cards`, `king-labels`: pass.
+- `npm test`: exit 0. 532 test files pass and 24 are skipped. 11,623 tests pass and 483 are skipped.
+- `web-online`: fails after 15 s, before it opens a browser. `recoveryOutput` asserts "Recovery precaches every
+  public asset before the first offline visit". The allowlist of `sw.js` has 433 files and the precache list has
+  431: the Field Guide chunk and its styles (`assets/page-*.js`, `assets/page-*.css`) are not in it.
+  `vite.config.ts` leaves them out on purpose since the owner polish `b52453fa3` ("Cache the Field Guide on the
+  first visit"). This is a decision: precache the book, or let the check exempt it. No browser step of
+  `web-online` ran in the runner on this branch. The repaired save guard case (`checkDaylightSave`) passes in
+  Chromium and WebKit against a preview of the build, in a probe outside the runner.
+- `play-scenes`: a run of all sizes does not end in the 420 s limit. Run it as CI does, with
+  `KINGDOWN_CHECK_PART=1` and then `2`. No scene waits for its state now (part 1: 264 s, part 2: 250 s). 69 cases
+  fail in part 1 and 47 in part 2, each on a layout state of the product (below). No known mark is added.
+
+Layout states that `play-scenes` shows:
+
+| Scenes | Sizes | What the run shows |
+|---|---|---|
+| `home-results`, `home-claim` | 320 to 390 px wide | Signed in, with game cards and a row below them (a finished game or an invite): the cards grow tall, and the text column of a card is one letter wide. `home-games` (cards, no row) keeps its text column. |
+| `home-games`, `home-results`, `home-claim` | all | `div.home-strip` scrolls sideways by design, and the check counts it as horizontal overflow. Long names break inside a word in the cards. |
+| `guide-cards`, `guide-card-detail` | all | The 11 card buttons of Live cards are shorter than their content: each card covers the cost badge and the preview line of the card before it. |
+| `guide-pieces`, `guide-cards`, `guide-card-detail` | 1280x800 at 150% | `nav.fg-rail` has 2 to 6 px of horizontal overflow. At 320x568 with 150% text, "Archer" breaks in the entry title. |
+| `solo-*`, `online-captured`, `menu` | 568x320, 900x600, 1280x800, phones | "Bot Brain" is cut in the opponent bar. At 568x320 the reader hides its title, its `i` control and "Your turn." below the fold. |
+| `new-game`, `setup-friend` | 568x320 at 150% | "FRIEND" overlaps "Friendly" and "More"; "More" overlaps "Shadow King". The known mark `word "Shadow" breaks over two lines in strong` matches no fault now; the cause is not proved (the scene also lost its saved game). |
+| `home-signed-out`, `home-saved` | 320x568 at 150% | "Gauntlet" overlaps "Sign in" in the top bar. |
+
+Findings in the Field Guide that the repaired cases do not assert, because the Field Guide has no such line:
+
+- The Freeze card page does not name the finish buttons ("End turn or Send").
+- The Freeze power page has no line for a mark that moves with its piece.
+- No Rules section ("How a turn works") is in the Field Guide. The old Guide page has no path in the interface.
+
+Not repaired here: `tools/verify-next-panel.mjs` asks for a slider with the name `Bot level`.
+
 ## Open points
 
 - Phones do not show the What If line (owner decision, above).
