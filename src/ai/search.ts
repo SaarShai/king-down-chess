@@ -8,19 +8,22 @@
  *
  * Rules never move: every move comes from the engine's own `genPiece`, and legality is still
  * "make it, then look at your king". The only local trick is that make/unmake happens in place on
- * one `Uint8Array`, instead of `makeMove` allocating a fresh Position per node. See `apply`/`undo`
- * — they mirror `makeMove` exactly, including its write order.
+ * one `Uint8Array`, instead of `makeMove` allocating a fresh Position per node. One routine,
+ * `moveSquares`, writes the squares of a move in `makeMove`'s order; `apply` calls it with the key
+ * and the net sums, `applyQuiet` (the legality probe) without them. `apply` also mirrors the state
+ * `makeMove` keeps beside the board. `apply-parity.test.ts` holds both to `makeMove`.
  *
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, CardCtx, Color, G, GenMode, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
-import { HIDDEN, NET_POWERS, loadedNetB64, nnueRefresh, nnueToggle } from './nnue/net';
+import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
+import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
+import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
@@ -49,12 +52,25 @@ let board = new Uint8Array(64);
 let nnFrames = Array.from({ length: MAX_PLY + QMAX + 8 }, () => new Int32Array(2 * HIDDEN));
 let nnAcc = nnFrames[0];
 let nnOn = false;
+/** The sums are a v2 net's (`./nnue/net-v2`): they also hold the card, charge and power rows, which only `apply` changes. */
+let nn2 = false;
 let hLo = 0, hHi = 0;
 let hashOut = new Int32Array(2);
 
-/** Undo log: one (square, previous byte) pair per write. Beast chains write up to ~17 per ply. */
-let undoSq = new Int32Array(MAX_PLY * 32);
-let undoPc = new Uint8Array(MAX_PLY * 32);
+/** Undo log: one (square, previous byte) pair per write. */
+const UNDO_CAP = MAX_PLY * 32;
+let undoSq = new Int32Array(UNDO_CAP);
+let undoPc = new Uint8Array(UNDO_CAP);
+/**
+ * The most squares one move writes (`moveSquares`), and the most reserve changes it logs. A move
+ * clears each captured square once: at most 62, since the mover and its own king stand on two other
+ * squares. Then a shove (2), from, to, drop2 and a castle (2) make 69 at most; the pushes of an Earth
+ * Quake make 16 (8 neighbours). The reserve log needs one entry per capture plus 3 (a self-removed
+ * mover, a Sacrifice, a Salvation): 65. `apply` and `applyQuiet` check for this much room before each
+ * move, so a full log throws instead of dropping writes (typed arrays ignore a write past the end).
+ */
+const MOVE_WRITES_MAX = 72;
+const STACK_FULL = 'search stack full: the undo log, the reserve log or the frames have no room for one more move';
 let sp = 0;
 
 let bufs: Move[][] = Array.from({ length: MAX_PLY + QMAX + 2 }, () => []);
@@ -158,7 +174,8 @@ let usedHashed = [false, false], lostHashed = [false, false];
 /** Guards waiting beside the board per side (`Position.waiting`, `Rules.guardReserve`). */
 let waitN = new Int32Array(2);
 /** Undo log of reserve changes: index and delta. */
-let lostLogIdx = new Int32Array(MAX_PLY * 64), lostLogDelta = new Int8Array(MAX_PLY * 64);
+const LOST_CAP = MAX_PLY * 64;
+let lostLogIdx = new Int32Array(LOST_CAP), lostLogDelta = new Int8Array(LOST_CAP);
 let lostTop = 0;
 /** One frame per `apply`: what `undo` restores. */
 const FRAMES = MAX_PLY + QMAX + 8;
@@ -233,30 +250,34 @@ let powerAt: (PowerName | '')[] = ['', ''];
 let handAt: (readonly CardName[])[] = [[], []];
 /** Per side: the power's row in the net (`NET_POWERS`), or -1. */
 let powerRow = [-1, -1];
+/** v2 net: the `NET2_CARDS` row of each held-card slot, `c * HAND_MAX + k` (-1: the card has no row). */
+let slotRow = new Int8Array(2 * HAND_MAX);
+/** v2 net: card counts of one side before and after a move, for `apply`. Not state: filled and read inside one call. */
+const cardsBefore = new Uint8Array(NET2_CARDS.length), cardsAfter = new Uint8Array(NET2_CARDS.length);
 
 function saveScratch() {
   return {
-    board, nnFrames, nnAcc, nnOn, hLo, hHi, hashOut, undoSq, undoPc, sp,
+    board, nnFrames, nnAcc, nnOn, nn2, hLo, hHi, hashOut, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, path,
     nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow,
   };
 }
 
 function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
   ({
-    board, nnFrames, nnAcc, nnOn, hLo, hHi, hashOut, undoSq, undoPc, sp,
+    board, nnFrames, nnAcc, nnOn, nn2, hLo, hHi, hashOut, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, path,
     nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, gameHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow,
   } = saved);
 }
 
@@ -281,8 +302,9 @@ function setUsed(c: Color, v: number): void {
   if (usedHashed[c]) {
     const old = usedPair[c];
     if (handAt[c].length) {
-      // Card mode: one key per played card (bit k of `used`).
-      for (let d = old ^ v, k = 0; d; d >>= 1, k++) if (d & 1) { hLo ^= Z_USED_LO[c * 8 + k]; hHi ^= Z_USED_HI[c * 8 + k]; }
+      // Card mode: one key per played card (bit k of `used`). `positionKey` indexes them `c * 8 + k`;
+      // while `HAND_MAX` is 8 the two give the same indexes. A larger `HAND_MAX` needs new keys there first.
+      for (let d = old ^ v, k = 0; d; d >>= 1, k++) if (d & 1) { hLo ^= Z_USED_LO[c * HAND_MAX + k]; hHi ^= Z_USED_HI[c * HAND_MAX + k]; }
     } else {
       if (old > 0) { const i = usedIndex(c, old); hLo ^= Z_USED_LO[i]; hHi ^= Z_USED_HI[i]; }
       if (v > 0) { const i = usedIndex(c, v); hLo ^= Z_USED_LO[i]; hHi ^= Z_USED_HI[i]; }
@@ -410,14 +432,59 @@ const salvationTerm = (c: Color): number => Math.round(hold[c].salvationShare * 
  * The power side `c` shows the net: its row while the power can still act (always-on, unlimited, or
  * uses left), else -1. A spent one-use power is no longer part of the position.
  */
-function livePower(c: Color): number {
+const livePower = (c: Color): number => livePowerAt(c, usedPair[c]);
+/** `livePower` with `used` uses spent. */
+function livePowerAt(c: Color, used: number): number {
   const r = powerRow[c];
   if (r < 0) return -1;
   // Card mode: a hand can accompany only an always-on or unlimited King power (`setRules`),
   // while `usesMax` and `usedPair` track played card bits rather than King uses.
   if (handAt[c].length) return kingUsesMax[c] <= 0 ? r : -1;
   const n = usesMax[c];
-  return n <= 0 || usedPair[c] < n ? r : -1;
+  return n <= 0 || used < n ? r : -1;
+}
+
+/**
+ * v2 net: the counts of the cards side `c` holds unplayed (`cards`, by `NET2_CARDS` index) with `used`
+ * and `drawn`, and its charges (returned), as `net2CtxOf` reads them. Card mode: each unplayed held
+ * card is a charge, also one with no row. Power mode: the uses left of a counted power, else 0.
+ */
+function heldRows(c: Color, used: number, drawn: number, cards: Uint8Array): number {
+  cards.fill(0);
+  if (!handAt[c].length) return usesMax[c] > 0 ? Math.max(0, usesMax[c] - used) : 0;
+  let n = 0;
+  for (let k = 0, held = heldCount(c, drawn); k < held; k++) {
+    if (used >> k & 1) continue;
+    const r = slotRow[c * HAND_MAX + k];
+    if (r >= 0) cards[r]++;
+    n++;
+  }
+  return n;
+}
+
+/** v2 net: the `NET2_CARDS` row of each slot of the dealt hand and the pile (`slotRow`), after `initPosition` read the hands. */
+function fillSlotRows(): void {
+  for (let c = 0; c < 2; c++) for (let k = 0; k < HAND_MAX; k++) slotRow[c * HAND_MAX + k] = k < handAt[c].length + RULES.piles[c].length ? NET2_CARDS.indexOf(cardAt(c as Color, k)) : -1;
+}
+
+/** v2 net: the card, charge and power context of the search's state (`net2CtxOf` of the same position). */
+function searchCtx(): Net2Ctx {
+  const ctx: Net2Ctx = { cards: [new Uint8Array(NET2_CARDS.length), new Uint8Array(NET2_CARDS.length)], charges: [0, 0], power: [-1, -1] };
+  for (let c = 0; c < 2; c++) { ctx.charges[c] = heldRows(c as Color, usedPair[c], drawnN[c], ctx.cards[c]); ctx.power[c] = livePower(c as Color); }
+  return ctx;
+}
+
+/**
+ * v2 net: move side `c`'s card, charge and power rows in the sums from the state with `used` and
+ * `drawn` to the state now. Only `apply` calls it, after the setters: `undo` selects the parent sums,
+ * and the setters it re-runs must not touch them.
+ */
+function ctxDelta(c: Color, used: number, drawn: number): void {
+  const before = heldRows(c, used, drawn, cardsBefore), after = heldRows(c, usedPair[c], drawnN[c], cardsAfter);
+  for (let k = 0; k < cardsAfter.length; k++) if (cardsAfter[k] !== cardsBefore[k]) nnue2Card(nnAcc, c, k, cardsAfter[k] - cardsBefore[k]);
+  if (after !== before) { nnue2Charges(nnAcc, c, before, -1); nnue2Charges(nnAcc, c, after, 1); }
+  const was = livePowerAt(c, used), now = livePower(c);
+  if (now !== was) { nnue2Power(nnAcc, c, was, -1); nnue2Power(nnAcc, c, now, 1); }
 }
 
 /** The leaf score: the board's evaluation plus both sides' unspent powers, from `c`'s point of view. */
@@ -431,22 +498,49 @@ const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHIT
 const doubleFirstMove = (): boolean => RULES.secondPlayerDoubleFirstTurn && rootPly + fsp === 1;
 const holdsSearchTurn = (m: Move): boolean => doubleFirstMove() || holdsTurn(m);
 
-function write(s: number, v: number): void {
+/** Write `v` on square `s` and log the old byte for the undo. With `keyed`, the key and the net sums follow the write. */
+function put(s: number, v: number, keyed: boolean): void {
   const old = board[s];
   undoSq[sp] = s;
   undoPc[sp] = old;
   sp++;
-  if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
-  if (v) { const i = zIndex(v, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
-  if (nnOn) { if (old) nnueToggle(nnAcc, old, s, -1); if (v) nnueToggle(nnAcc, v, s, 1); }
   board[s] = v;
+  if (keyed) {
+    if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
+    if (v) { const i = zIndex(v, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
+    if (nnOn) {
+      if (nn2) { if (old) nnue2Toggle(nnAcc, old, s, -1); if (v) nnue2Toggle(nnAcc, v, s, 1); }
+      else { if (old) nnueToggle(nnAcc, old, s, -1); if (v) nnueToggle(nnAcc, v, s, 1); }
+    }
+  }
 }
 
 /**
- * Same writes, in the same order, as engine.makeMove, plus the power state it updates. Returns the
- * undo mark. `c` is the side moving: a Freeze names an *enemy* square, so the board cannot say.
+ * The board writes of a move that changes squares, in `makeMove`'s order: it reads the mover and the
+ * piece on `to` before any write, then clears the captures, moves the shoved piece (victim first),
+ * then makes the pushes, or the from, to, drop2 and castle writes. `apply` calls it with `keyed` on,
+ * `applyQuiet` with it off. A still move (`isStill`) changes no square; the caller skips it.
+ */
+function moveSquares(m: Move, c: Color, keyed: boolean): void {
+  const mover = moverOf(board, m, c), other = board[m.to];
+  for (let i = 0; i < m.captures.length; i++) put(m.captures[i], 0, keyed);
+  if (m.shove) { put(m.shove.to, board[m.shove.from], keyed); put(m.shove.from, 0, keyed); }
+  if (m.pushes) for (const p of m.pushes) { put(p.to, board[p.from], keyed); put(p.from, 0, keyed); }
+  else {
+    put(m.from, m.swap ? other : 0, keyed); // not `mover`: a drop's square starts empty
+    put(m.to, m.selfRemove ? 0 : landed(mover, m), keyed);
+    if (m.drop2 !== undefined) put(m.drop2, mover, keyed);
+    if (m.castle) { put(m.castle.to, board[m.castle.from], keyed); put(m.castle.from, 0, keyed); }
+  }
+}
+
+/**
+ * Make `m` with the key and the net sums: the board writes of `moveSquares`, then the power, mark,
+ * turn and chess state that engine.makeMove updates, in its order. Returns the undo mark. `c` is the
+ * side moving: a Freeze names an *enemy* square, so the board cannot say.
  */
 function apply(m: Move, c: Color): number {
+  if (sp > UNDO_CAP - MOVE_WRITES_MAX || lostTop > LOST_CAP - MOVE_WRITES_MAX || fsp + 1 >= FRAMES) throw new Error(STACK_FULL);
   if (nnOn) {
     const next = nnFrames[fsp + 1];
     next.set(nnAcc);
@@ -463,23 +557,16 @@ function apply(m: Move, c: Color): number {
   fCastle[fsp] = castleR; fEp[fsp] = epSq; fEpKey[fsp] = epKeySq;
   const still = isStill(m);
   if (!still) {
-    const mover = moverOf(board, m, c), other = board[m.to];
     if (trackLost) {
+      // As the engine's `loseInto`: the mover's own pieces go to its owner's reserve, which may not be `c` (a Curse moves an enemy piece).
+      const mover = moverOf(board, m, c), own = colorOf(mover) * 16;
       for (let i = 0; i < m.captures.length; i++) { const v = board[m.captures[i]]; lostAdd(colorOf(v) * 16 + typeOf(v), 1); }
-      if (m.selfRemove) lostAdd(c * 16 + typeOf(mover), 1);
-      if (m.power === 'sacrifice' && m.promo) lostAdd(c * 16 + m.promo, -1);
-      if (m.power === 'salvation' && m.drop) lostAdd(c * 16 + m.drop, -1);
+      if (m.selfRemove) lostAdd(own + typeOf(mover), 1);
+      if (m.power === 'sacrifice' && m.promo) lostAdd(own + m.promo, -1);
+      if (m.power === 'salvation' && m.drop) lostAdd(own + m.drop, -1);
     }
-    if (m.drop && !m.power) setWait(c, waitN[c] - 1);
-    for (let i = 0; i < m.captures.length; i++) write(m.captures[i], 0);
-    if (m.shove) { write(m.shove.to, board[m.shove.from]); write(m.shove.from, 0); }
-    if (m.pushes) for (const p of m.pushes) { write(p.to, board[p.from]); write(p.from, 0); }
-    else {
-      write(m.from, m.swap ? other : 0);
-      write(m.to, m.selfRemove ? 0 : landed(mover, m));
-      if (m.drop2 !== undefined) write(m.drop2, mover);
-      if (m.castle) { write(m.castle.to, board[m.castle.from]); write(m.castle.from, 0); }
-    }
+    if (m.drop && !m.power && waitN[c] > 0) setWait(c, waitN[c] - 1);
+    moveSquares(m, c, true);
   }
   if (castleR) setCastle(rightsAfter(castleR, m));
   if (m.power) setUsed(c, spend(c, usedPair[c], m.power, drawnN[c], m.via));
@@ -496,7 +583,10 @@ function apply(m: Move, c: Color): number {
   }
   const o = c ^ 1;
   const mineSq = markSq[c], mineLeft = markLeft[c], mineWard = markWard[c] === 1, mineAll = markAll[c] === 1;
-  if (markSq[o] >= 0 && !holdTurn) { const left = markLeft[o] - 1; setMark(o, left > 0 || (left === 0 && lapse) ? markSq[o] : -1, left, markWard[o] === 1, markAll[o] === 1); }
+  if (markSq[o] >= 0 && !holdTurn) {
+    const left = markLeft[o] - 1, stays = left > 0 || (left === 0 && lapse);
+    setMark(o, stays ? markSq[o] : -1, stays ? left : 1, markWard[o] === 1, markAll[o] === 1); // a cleared mark stores 1: the frames are unsigned
+  }
   if (mineSq >= 0 && mineLeft === 0 && !holdTurn) setMark(c, -1, 1);
   if (m.power === 'rescue') setMark(c, mineSq, mineLeft === 0 ? 1 : mineLeft + 1, mineWard, mineAll);
   else if (isMark) setMark(c, m.to, RULES.markTurns, (m.power === 'ward' || m.power === 'firewall') && handAt[c].length > 0, m.power === 'firewall');
@@ -507,7 +597,9 @@ function apply(m: Move, c: Color): number {
   fFlip[fsp] = holdTurn ? 0 : 1;
   if (!holdTurn) { hLo ^= Z_TURN_LO; hHi ^= Z_TURN_HI; if (c === BLACK) moveNo++; }
   if (classic) {
-    const ep = !still ? epAfter(board, m, c) : holdTurn ? epSq : -1;
+    // As in makeMove: a still move keeps the right only when the move itself holds the turn (a free
+    // mark), not on the doubled first ply. The key below still uses the side that moves next.
+    const ep = !still ? epAfter(board, m, c) : holdsTurn(m) ? epSq : -1;
     const key = ep < 0 ? -1 : epForKey({
       board, turn: (holdTurn ? c : c ^ 1) as Color, halfmove: 0, ply: rootPly + fsp + 1,
       ep, free, haste: hasteSq < 0 ? undefined : hasteSq,
@@ -517,6 +609,11 @@ function apply(m: Move, c: Color): number {
       ],
     });
     setEp(ep, key);
+  }
+  // A v2 net keeps the hand and the power in its sums: move those rows for each side whose spent or drawn count changed.
+  if (nn2) {
+    if (usedPair[0] !== fUsed0[fsp] || drawnN[0] !== fDrawn0[fsp]) ctxDelta(WHITE, fUsed0[fsp], fDrawn0[fsp]);
+    if (usedPair[1] !== fUsed1[fsp] || drawnN[1] !== fDrawn1[fsp]) ctxDelta(BLACK, fUsed1[fsp], fDrawn1[fsp]);
   }
   fsp++;
   return base;
@@ -553,43 +650,15 @@ function undo(base: number): void {
 }
 
 /**
- * The same writes without the hash, for the legality probe. That probe runs for every pseudo-legal
- * move at every node — ~40x more often than a real make — and it throws the position away again,
- * so maintaining the key there is pure cost. Measured: it is what made the first in-place version
- * slower than the engine's allocating `makeMove`.
+ * The board writes of `moveSquares` only, without the key, the net sums or the other state, for the
+ * legality probe. That probe runs for every pseudo-legal move at every node — ~40x more often than a
+ * real make — and it throws the position away again, so maintaining the key there is pure cost.
+ * Measured: it is what made the first in-place version slower than the engine's allocating `makeMove`.
  */
 function applyQuiet(m: Move, c: Color): number {
+  if (sp > UNDO_CAP - MOVE_WRITES_MAX) throw new Error(STACK_FULL);
   const base = sp;
-  if (isStill(m)) return base; // they change no square
-  if (m.pushes) {
-    for (const p of m.pushes) {
-      undoSq[sp] = p.to; undoPc[sp] = board[p.to]; sp++; board[p.to] = board[p.from];
-      undoSq[sp] = p.from; undoPc[sp] = board[p.from]; sp++; board[p.from] = 0;
-    }
-    return base;
-  }
-  const mover = moverOf(board, m, c), other = board[m.to];
-  for (let i = 0; i < m.captures.length; i++) {
-    undoSq[sp] = m.captures[i];
-    undoPc[sp] = board[m.captures[i]];
-    sp++;
-    board[m.captures[i]] = 0;
-  }
-  if (m.shove) {
-    undoSq[sp] = m.shove.to; undoPc[sp] = board[m.shove.to]; sp++;
-    board[m.shove.to] = board[m.shove.from];
-    undoSq[sp] = m.shove.from; undoPc[sp] = board[m.shove.from]; sp++;
-    board[m.shove.from] = 0;
-  }
-  undoSq[sp] = m.from; undoPc[sp] = board[m.from]; sp++; // not `mover`: a drop's square starts empty
-  board[m.from] = m.swap ? other : 0;
-  undoSq[sp] = m.to; undoPc[sp] = board[m.to]; sp++;
-  board[m.to] = m.selfRemove ? 0 : landed(mover, m);
-  if (m.drop2 !== undefined) { undoSq[sp] = m.drop2; undoPc[sp] = board[m.drop2]; sp++; board[m.drop2] = mover; }
-  if (m.castle) {
-    undoSq[sp] = m.castle.to; undoPc[sp] = board[m.castle.to]; sp++; board[m.castle.to] = board[m.castle.from];
-    undoSq[sp] = m.castle.from; undoPc[sp] = board[m.castle.from]; sp++; board[m.castle.from] = 0;
-  }
+  if (!isStill(m)) moveSquares(m, c, false); // a still move changes no square
   return base;
 }
 
@@ -621,7 +690,7 @@ function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnow
   const noCheck = doubleFirstMove();
   const k = squareOf(board, piece(K, c));
   const inChk = k < 0 || (inCheckKnown ?? attacked(c));
-  const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+  const lob = squareOf(board, piece(C, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
   const rayOnly = !inChk && !noCheck && fastLegality && !RULES.design && onlyRayAttacksCanOpen(c);
   const rayMask = rayOnly && out.length >= 64 ? possibleKingAttackRays(board, k, (c ^ 1) as Color) : 255;
   let n = 0;
@@ -668,10 +737,14 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastP
   // is next to our king: a move that fills it can open the shot, so, like a catapult's screen, a move
   // arriving on a line through the king is tested while an enemy archer stands on the board. The other archer shots ignore blockers and the leapers are never blocked,
   // and a Morph or a MorphP changes only the type of an own piece that stays on its square (it still
-  // blocks, and still screens a catapult), so nothing else can change an attack on the king — except a Curse,
-  // which moves an *enemy* piece that may arrive attacking it, a FirewallB (a swap) that moves an enemy piece, and an Earth Quake,
-  // which moves several pieces: those are always tested. A drop (a waiting guard, a Salvation, a
-  // Spawn's pawn, or a Spawn2's two) fills squares and empties none, so only a catapult's or an `overShots` archer's screen can make it expose the king. A
+  // blocks, and still screens a catapult), so nothing else can change an attack on the king — except a move
+  // of a piece that is not the mover's own, which may arrive attacking it (a Curse), a FirewallB (a swap)
+  // that moves an enemy piece, and an Earth Quake, which moves several pieces: those are always tested.
+  // The fast branch reads the board for the first: the piece on `from` must be the mover's own (the
+  // Curse tag test stays as a second guard). A drop (a waiting guard, a Salvation, a Spawn's pawn, or a
+  // Spawn2's two) fills squares and empties none, so only a catapult's or an `overShots` archer's screen
+  // can make it expose the king; that holds only for the shape the generators emit (`from === to`, no
+  // capture, shove, push, swap, castle or self-removal), and any other drop is tested. A
   // Firewall, a Rescue and a Growth change no square. `setFastLegality(false)` turns this off for
   // the cross-check test. A design (`RULES.design`) is always tested: its Whens read the squares next to it, so any
   // arriving or leaving piece may wake a rule that attacks the king.
@@ -695,10 +768,15 @@ function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boole
   let test = true, rays = 0;
   if (!noCheck && fastLegality && !inChk && !RULES.design) {
     if (isStill(m)) return true;
+    const own = board[m.from];
     if (m.drop) {
-      if (!lob) return true;
-      test = !!(KING_RAY[lines + m.to] || (m.drop2 !== undefined && KING_RAY[lines + m.drop2]));
-    } else if (m.power !== 'curse' && m.pushes === undefined && m.from !== k && m.to !== k && !m.castle && !m.swap && !m.shove && typeOf(board[m.from]) !== K) {
+      // Only the drop shape the generators emit fills squares and empties none; any other drop is tested.
+      if (m.from === m.to && m.captures.length === 0 && !m.shove && !m.pushes && !m.swap && !m.castle && !m.selfRemove) {
+        if (!lob) return true;
+        test = !!(KING_RAY[lines + m.to] || (m.drop2 !== undefined && KING_RAY[lines + m.drop2]));
+      }
+    } else if (m.power !== 'curse' && m.pushes === undefined && m.from !== k && m.to !== k && !m.castle && !m.swap && !m.shove &&
+      own !== 0 && colorOf(own) === c && typeOf(own) !== K) {
       if (!rayMask) return true;
       rays = KING_RAY[lines + m.from] | (lob ? KING_RAY[lines + m.to] : 0);
       for (let j = 0; j < m.captures.length && (rays & rayMask) !== rayMask; j++) rays |= KING_RAY[lines + m.captures[j]];
@@ -988,7 +1066,7 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     const short = RULES.beastChains && squareOf(board, piece(S, c)) >= 0;
     const noCheck = doubleFirstMove();
     const k = squareOf(board, piece(K, c));
-    const lob = squareOf(board, piece(13 /* C */, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
+    const lob = squareOf(board, piece(C, (c ^ 1) as Color)) >= 0 || (overShots() && squareOf(board, piece(A, (c ^ 1) as Color)) >= 0);
     const none = k < 0; // no king: genLegal tests every move, as in check
     // A node with no mark, Haste or free move proves "not stalemate" with its first legal piece move,
     // stands pat, and only then lists its captures: the same tree as the full list, for less work.
@@ -1125,7 +1203,7 @@ function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefi
     m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
   if (!move || holdsSearchTurn(move)) return;
   const opponent = (c ^ 1) as Color, king = squareOf(board, piece(K, c));
-  const lobber = squareOf(board, piece(13 /* C */, opponent)) >= 0 ||
+  const lobber = squareOf(board, piece(C, opponent)) >= 0 ||
     (overShots() && squareOf(board, piece(A, opponent)) >= 0);
   return legalCandidate(move, c, king, inCheck, lobber, doubleFirstMove()) ? move : undefined;
 }
@@ -1335,8 +1413,9 @@ export function quiesceScore(pos: Position): number {
 function initPosition(pos: Position): void {
   board.set(pos.board);
   nnOn = evaluatorName() !== 'linear';
+  nn2 = nnOn && netVersion() === 2;
   nnAcc = nnFrames[0];
-  if (nnOn) nnueRefresh(board, nnAcc);
+  if (nnOn && !nn2) nnueRefresh(board, nnAcc); // a v2 net's sums are built at the end, from the hand and power state
   sideAt[0] = pos.turn;
   positionKey(pos, hashOut); // fills the search scratch buffer, including the power state
   hLo = hashOut[0];
@@ -1371,7 +1450,7 @@ function initPosition(pos: Position): void {
   waitN[0] = pos.waiting?.[0] ?? 0; waitN[1] = pos.waiting?.[1] ?? 0;
   for (let c = 0; c < 2; c++) {
     handAt[c] = handOf(c as Color);
-    if (handAt[c].length > 8) throw new Error('a hand holds at most 8 cards (one hash key per card)');
+    if (handAt[c].length > HAND_MAX) throw new Error(`a hand holds at most ${HAND_MAX} cards (one hash key per card)`);
     const kUses = powerUses(c as Color);
     kingUsesMax[c] = kUses;
     usesMax[c] = handAt[c].length || kUses;
@@ -1380,6 +1459,7 @@ function initPosition(pos: Position): void {
     usedHashed[c] = usesMax[c] > 0;
     lostHashed[c] = drawsOnLost(c as Color);
   }
+  if (nn2) { fillSlotRows(); nnue2Refresh(board, nnAcc, searchCtx()); }
 }
 
 /**
@@ -1419,6 +1499,72 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
 }
 
 /**
+ * One level of `probeLine`: the key, a copy of the board, a copy of the net sums (null under the linear
+ * evaluator), the leaf value and the side to move. Then the state the search keeps beside the key: the
+ * move number, the raw en-passant square (-1 none), the waiting guards, the spent and drawn counts of
+ * each side, and the reserve counts (null when the search does not track them).
+ */
+export interface ProbeSnapshot {
+  key: number; board: Uint8Array; acc: Int32Array | null; eval: number; turn: Color;
+  moveNo: number; ep: number; wait: [number, number]; used: [number, number]; drawn: [number, number]; lost: number[] | null;
+}
+
+/** The most moves `probeLine` plays in one call. It stays well inside the frame arrays. */
+const PROBE_LINE_MAX = 48;
+
+/**
+ * Test probe: play `moves` from `pos` through `apply`, then undo them in reverse. `down[i]` is the
+ * state after move `i`; `up[i]` is the state after the undo of move `i`, so it must equal `down[i - 1]`
+ * (`root` for `i` = 0). The side to move follows the search's own rule (`holdsSearchTurn`).
+ */
+export function probeLine(pos: Position, moves: readonly Move[]): { root: ProbeSnapshot; down: ProbeSnapshot[]; up: ProbeSnapshot[] } {
+  if (moves.length > PROBE_LINE_MAX) throw new Error(`probeLine plays at most ${PROBE_LINE_MAX} moves`);
+  return withScratch(() => {
+    syncAutoTables(); // the leaf (`evaluateNode`) reads the tables without a sync, and this probe skips `searchCore`
+    initPosition(pos);
+    const snap = (turn: Color): ProbeSnapshot =>
+      ({
+        key: combine(hLo, hHi), board: board.slice(), acc: nnOn ? nnAcc.slice() : null, eval: evaluateNode(turn), turn,
+        moveNo, ep: epSq, wait: [waitN[0], waitN[1]], used: [usedPair[0], usedPair[1]], drawn: [drawnN[0], drawnN[1]], lost: trackLost ? Array.from(lost) : null,
+      });
+    const turns: Color[] = [pos.turn], bases: number[] = [];
+    const root = snap(pos.turn), down: ProbeSnapshot[] = [], up: ProbeSnapshot[] = [];
+    for (const m of moves) {
+      const c = turns[turns.length - 1];
+      const next = (holdsSearchTurn(m) ? c : c ^ 1) as Color;
+      bases.push(apply(m, c));
+      turns.push(next);
+      down.push(snap(next));
+    }
+    for (let i = moves.length - 1; i >= 0; i--) {
+      undo(bases[i]);
+      up[i] = snap(turns[i]);
+    }
+    return { root, down, up };
+  });
+}
+
+/** Test probe: the v2 card, charge and power context the search builds for `pos` (compare with `net2CtxOf(pos)`). */
+export function searchNet2Ctx(pos: Position): Net2Ctx {
+  return withScratch(() => {
+    initPosition(pos);
+    fillSlotRows();
+    return searchCtx();
+  });
+}
+
+/** Test probe: copies of the board after `applyQuiet(m)` and after its `undoQuiet`, to compare with `makeMove(pos, m).board` and `pos.board`. */
+export function probeQuiet(pos: Position, m: Move): { after: Uint8Array; back: Uint8Array } {
+  return withScratch(() => {
+    initPosition(pos);
+    const base = applyQuiet(m, pos.turn);
+    const after = board.slice();
+    undoQuiet(base);
+    return { after, back: board.slice() };
+  });
+}
+
+/**
  * Forget the transposition table, killers and history heuristic.
  *
  * The tables are module-level and survive between calls on purpose — inside one game that is free
@@ -1446,7 +1592,7 @@ let owned: (TableContext & { owner: object; tables: typeof tables }) | undefined
 function tableContext(pos: Position, opts: SearchOptions): TableContext {
   return {
     base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2]),
-    net: loadedNetB64(),
+    net: activeNetB64(),
     history: opts.history?.map(Number) ?? [],
     rootKey: positionKey(pos),
     ply: pos.ply,
