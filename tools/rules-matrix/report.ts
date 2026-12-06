@@ -5,11 +5,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { EXCLUSIONS, INVARIANTS, type InvariantTally } from './invariants';
+import { outDir } from './out-dir';
 import type { EngineIdentity, Verdict } from './types';
 
 export const SCHEMA_VERSION = 1;
 /** The default folder of reports. */
-export const OUT = '/Users/za/Documents/king down (fresh)/runs/tools/rules-matrix-and-fuzzer';
+export const OUT = outDir();
 
 export interface InvariantRow {
   id: string; class: string; layer: string; cost: string; text: string;

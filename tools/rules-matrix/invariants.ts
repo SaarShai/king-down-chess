@@ -9,7 +9,7 @@ import {
   markKindOracle, moveSetDiff, diffText, other, pieceTransfer, predictedStatus, pseudoOracle, stillMove, tagHolds, transferAgrees, usesOf,
 } from './oracles';
 import { probeAfterDiff, probeKeys, searchLegalDiff } from './zobrist';
-import { NOT_APPLICABLE, canon, type Api, type CheckContext, type CheckResult, type Color, type Invariant, type InvariantClass, type LayerId, type Move, type Ply, type Position } from './types';
+import { NOT_APPLICABLE, canon, findLegal, type Api, type CheckContext, type CheckResult, type Color, type Invariant, type InvariantClass, type LayerId, type Move, type Ply, type Position } from './types';
 
 const WHITE = 0 as Color, BLACK = 1 as Color;
 
@@ -50,6 +50,87 @@ export const SEARCH_NODES = 1_500_000;
 /** Run `fn` with an evaluator, then restore the neutral linear one. */
 function withEvaluator<X>(api: Api, e: 'linear' | 'residual', fn: () => X): X {
   try { api.setEvaluator(e); return fn(); } finally { api.setEvaluator('linear'); }
+}
+
+/** The transcript round trip runs on the plies whose index is a multiple of this (it replays the game twice). */
+export const TRANSCRIPT_EVERY = 32;
+
+/** The repetition counts of a Game (a private field: the formal fuzzer compared it the same way). */
+const seenOf = (g: object): Map<number, number> => (g as { seen: Map<number, number> }).seen;
+
+/** The top-level keys where two canonical texts of an object differ. */
+function diffKeys(a: string, b: string): string {
+  const x = JSON.parse(a) as Record<string, unknown>, y = JSON.parse(b) as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(k => JSON.stringify(x[k]) !== JSON.stringify(y[k])).join(', ') || 'nothing named';
+}
+
+const square = (n: number): boolean => Number.isInteger(n) && n >= 0 && n < 64;
+const delta = (a: number, b: number): [number, number] => [Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3))];
+const ray = ([x, y]: [number, number]): boolean => !x || !y || x === y;
+const adjacent = (a: number, b: number): boolean => Math.max(...delta(a, b)) === 1;
+
+/** The shape of a legal move from the rule text of its piece (the formal fuzzer's board geometry). */
+function moveShape(api: Api, pos: Position, m: Move): boolean {
+  const all = [m.from, m.to, ...m.captures];
+  for (const v of [m.shove, m.castle, ...(m.pushes ?? [])]) if (v) all.push(v.from, v.to);
+  if (m.drop2 !== undefined) all.push(m.drop2);
+  if (!all.every(square)) return false;
+  for (const v of [m.shove, ...(m.pushes ?? [])]) if (v && !adjacent(v.from, v.to)) return false;
+  if (m.shove && !adjacent(m.from, m.shove.from)) return false;
+  if (m.power || m.pass || m.drop || m.swap || m.castle) return true;
+  const t = api.typeOf(pos.board[m.from]), d = delta(m.from, m.to), [x, y] = d;
+  if (t === api.C || t === api.V || t === api.T) return true;
+  if (t === api.N) return x * y === 2;
+  if (t === api.P) return x <= 1 && y >= 1 && y <= 2 && (!x || y === 1);
+  if (t === api.A) return Math.max(x, y) <= 1 && m.captures.every(s => Math.max(...delta(m.from, s)) <= 2);
+  if (t === api.S && m.captures.length) return m.captures.every((s, i) => adjacent(i ? m.captures[i - 1] : m.from, s));
+  if (t === api.B) return x === y;
+  if (t === api.R) return !x || !y;
+  if (t === api.L || t === api.Q) return ray(d);
+  return ray(d) && Math.max(x, y) <= 2;
+}
+
+/** The position with files a and h exchanged (the formal fuzzer's reflectFiles). */
+function reflectFiles(pos: Position): Position {
+  const board = new Uint8Array(64);
+  for (let s = 0; s < 64; s++) board[s ^ 7] = pos.board[s];
+  const v: Position = { ...pos, board };
+  if (pos.haste !== undefined) v.haste = pos.haste ^ 7;
+  if (pos.ep !== undefined) v.ep = pos.ep ^ 7;
+  if (pos.marks) v.marks = pos.marks.map(k => k && { ...k, sq: k.sq ^ 7 }) as unknown as Position['marks'];
+  return v;
+}
+
+const swapPair = <X>(x: readonly [X, X]): [X, X] => [x[1], x[0]];
+
+/** The colour mirror: ranks reflected, colours swapped, each two-side field swapped (the formal fuzzer's mirrored). */
+function mirrored(pos: Position): Position {
+  const board = new Uint8Array(64);
+  for (let i = 0; i < 64; i++) if (pos.board[i]) board[i ^ 56] = pos.board[i] ^ 16;
+  const flip: Position = { ...pos, board, turn: other(pos.turn) };
+  if (pos.used) flip.used = swapPair(pos.used);
+  if (pos.drawn) flip.drawn = swapPair(pos.drawn);
+  if (pos.last) flip.last = swapPair(pos.last);
+  if (pos.waiting) flip.waiting = swapPair(pos.waiting);
+  if (pos.marks) flip.marks = swapPair(pos.marks).map(k => k && { ...k, sq: k.sq ^ 56 }) as unknown as Position['marks'];
+  if (pos.lost) flip.lost = [...pos.lost.slice(16), ...pos.lost.slice(0, 16)];
+  if (pos.haste !== undefined) flip.haste = pos.haste ^ 56;
+  if (pos.ep !== undefined) flip.ep = pos.ep ^ 56;
+  if (pos.castle) flip.castle = ((pos.castle & 3) << 2) | (pos.castle >> 2);
+  return flip;
+}
+
+/** The live rules with the two sides' kings, hands and piles swapped, as a GameRules (one per rules text). */
+const FLIPPED = new Map<string, InstanceType<Api['GameRules']>>();
+function flippedRules(api: Api): InstanceType<Api['GameRules']> {
+  const r = api.RULES, key = canon(r);
+  let g = FLIPPED.get(key);
+  if (!g) {
+    if (FLIPPED.size > 256) FLIPPED.clear();
+    g = new api.GameRules({ ...structuredClone(r), kings: swapPair(r.kings), hands: swapPair(r.hands), piles: swapPair(r.piles) } as never);
+    FLIPPED.set(key, g);
+  }
+  return g;
 }
 
 export const INVARIANTS: readonly Invariant[] = [
@@ -139,6 +220,23 @@ export const INVARIANTS: readonly Invariant[] = [
     if (!lost) return null;
     if (!lost.every(n => Number.isInteger(n) && n >= 0)) return `reserve ${lost}`;
     return reserveKept(api) ? null : 'a reserve while no side draws on it';
+  }),
+  inv('cons.reserve', 'conservation', 'L4', 'fast', "While a side draws on the reserve, each count after a move equals the count before, plus each piece the move captures (its owner and type, read from the old board) and a paladin that removes itself (the side of the piece on from), minus the piece a Sacrifice or a Salvation returns to the mover's side; a still move changes nothing. The sacrificed pawn leaves play and does not join the reserve (engine.ts Sacrifice text). Rule text of docs/RULES.md Sacrifice and Salvation; it reads no engine helper", (api, p) => {
+    if (!reserveKept(api)) return NOT_APPLICABLE;
+    const m = p.move, b = p.before.board, c = p.before.turn;
+    const want = p.before.lost ? [...p.before.lost] : new Array<number>(32).fill(0);
+    if (!stillMove(m)) {
+      for (const s of m.captures) if (b[s]) want[api.colorOf(b[s]) * 16 + api.typeOf(b[s])]++;
+      if (m.selfRemove && b[m.from]) want[api.colorOf(b[m.from]) * 16 + api.typeOf(b[m.from])]++;
+      if (m.power === 'sacrifice' && m.promo) want[c * 16 + m.promo]--;
+      if (m.power === 'salvation' && m.drop) want[c * 16 + m.drop]--;
+    }
+    const got = p.after.lost ? [...p.after.lost] : new Array<number>(32).fill(0);
+    const bad: string[] = [];
+    for (let i = 0; i < Math.max(32, want.length, got.length); i++) {
+      if ((want[i] ?? 0) !== (got[i] ?? 0)) bad.push(`side ${i >> 4} ${api.LETTERS[i & 15] ?? i & 15} ${got[i] ?? 0}, want ${want[i] ?? 0}`);
+    }
+    return bad.length ? `reserve: ${bad.slice(0, 4).join('; ')}` : null;
   }),
 
   // --- key integrity -------------------------------------------------------------------------------
@@ -402,10 +500,78 @@ export const INVARIANTS: readonly Invariant[] = [
     return Number.isFinite(residual) ? null : `residual evaluation ${residual}`;
   }),
 
-  inv('state.lan-unique', 'state', 'L4', 'fast', 'No two legal moves of one position share a LAN', (api, p, ctx) => {
-    const seen = new Set<string>();
-    for (const x of ctx.legalAfter) { const l = api.toLan(p.after, x); if (seen.has(l)) return `LAN ${l} twice`; seen.add(l); }
+  inv('state.lan-unique', 'state', 'L4', 'fast', 'No two legal moves of one position share a LAN (the message names the power tag of each of the two moves, or none)', (api, p, ctx) => {
+    const seen = new Map<string, Move>();
+    for (const x of ctx.legalAfter) {
+      const l = api.toLan(p.after, x), first = seen.get(l);
+      if (first) return `LAN ${l} twice (tags ${first.power ?? 'none'}, ${x.power ?? 'none'})`;
+      seen.set(l, x);
+    }
     return null;
+  }),
+
+  // --- the Game class, the transcript and symmetry (the formal fuzzer's families 3, 4, 6, 10 and 12) ---
+  inv('term.threefold', 'termination', 'L4', 'fast', 'Game.status of a Game that played the whole line is drawRepetition exactly when status is playing, threefold is on and the position after occurs three times in the line (the rule battery\'s terminal.game-status with history; it needs the line, so a 1-move case does not apply)', (api, p, ctx) => {
+    if (!ctx.history || ctx.visits === undefined || ctx.visits < 2) return NOT_APPLICABLE;
+    const g = new api.Game(api.CLASSIC_CHESS, ctx.patch);
+    g.load(ctx.history.start);
+    for (const m of [...ctx.history.moves, p.move]) {
+      const x = findLegal(g.legal, m);
+      if (!x) return `the line move ${api.toLan(g.pos, m)} is not in Game.legal`;
+      g.play(x);
+    }
+    const st = api.status(p.after, () => ctx.legalAfter);
+    const want = st === 'playing' && api.RULES.threefold && ctx.visits >= 3 ? 'drawRepetition' : st;
+    return g.status === want ? null : `Game.status ${g.status} at visit ${ctx.visits}, want ${want}`;
+  }),
+  inv('game.undo-redo', 'determinism', 'L4', 'full', 'A Game loaded at the position before plays the move to the position after; undo restores the position, status, history and repetition counts before; a replay of the move restores those after', (api, p, ctx) => {
+    const g = new api.Game(api.CLASSIC_CHESS, ctx.patch);
+    g.load(p.before);
+    const x = findLegal(g.legal, p.move);
+    if (!x) return 'the move is not in Game.legal';
+    const snap = () => canon({ pos: g.pos, status: g.status, history: g.history, seen: [...seenOf(g)] });
+    const pre = snap();
+    g.play(x);
+    if (canon(g.pos) !== canon(p.after)) return 'Game.play gives another position than makeMove';
+    const post = snap();
+    if (!g.undo()) return 'undo refuses the ply';
+    if (snap() !== pre) return `undo does not restore ${diffKeys(pre, snap())}`;
+    g.play(findLegal(g.legal, p.move) ?? x);
+    return snap() === post ? null : `redo does not restore ${diffKeys(post, snap())}`;
+  }),
+  inv('game.transcript', 'determinism', 'L4', 'full', `On every ${TRANSCRIPT_EVERY}th ply by index: a Game loaded at the position before that plays the move survives the replay code round trip and the text transcript round trip (position, status, history, repetition counts and rules), and each code or text is the same again (not applicable when FEN drops the ply: see EXCLUSIONS; and when the game loaded at the position before has already ended, since a transcript holds no move after the end of its game)`, (api, p, ctx) => {
+    if (p.index % TRANSCRIPT_EVERY !== 0) return NOT_APPLICABLE;
+    if (api.fromFen(api.toFen(p.before)).ply !== p.before.ply) return NOT_APPLICABLE;
+    const g = new api.Game(api.CLASSIC_CHESS, ctx.patch);
+    g.load(p.before);
+    if (g.status !== 'playing') return NOT_APPLICABLE;
+    const x = findLegal(g.legal, p.move);
+    if (!x) return 'the move is not in Game.legal';
+    g.play(x);
+    const state = (h: InstanceType<Api['Game']>) => canon({ pos: h.pos, status: h.status, history: h.history, seen: [...seenOf(h)], rules: h.rules });
+    const want = state(g);
+    const code = api.encodeReplayCode(g), fromCode = api.replayTranscript(api.decodeReplayCode(code));
+    if (state(fromCode) !== want) return `the replay code round trip changes ${diffKeys(want, state(fromCode))}`;
+    if (api.encodeReplayCode(fromCode) !== code) return 'the replay code of the replayed game differs';
+    const text = api.formatTranscript(g), fromText = api.replayTranscript(api.parseTranscript(text));
+    if (state(fromText) !== want) return `the text transcript round trip changes ${diffKeys(want, state(fromText))}`;
+    return api.formatTranscript(fromText) === text ? null : 'the text of the replayed game differs';
+  }),
+  inv('geometry.move-shape', 'state', 'L3', 'fast', 'Every legal ordinary move has the shape of its piece type from the rule text (a knight jumps (1,2), a bishop moves on a diagonal, a rook on a line, a pawn one or two squares forward or one diagonal, a shove and a push go one square); power, drop, swap and castle moves and the lab pieces C V T are not judged (see EXCLUSIONS)', (api, p) => {
+    for (const m of p.legalBefore) if (!moveShape(api, p.before, m)) return `${api.toLan(p.before, m)} has no shape of its piece`;
+    return null;
+  }),
+  inv('geometry.file-reflection', 'state', 'L2', 'full', 'Outside classic chess the rules are symmetric under the file reflection a<->h: the reflected position offers the reflected move, and it gives the reflected result (a two-square drop such as Spawn2 names its squares in either order, so only its result counts; skipped under classicChess: see EXCLUSIONS)', (api, p) => {
+    if (api.RULES.classicChess) return NOT_APPLICABLE;
+    const m = p.move, left = reflectFiles(p.before), wanted = canon(reflectFiles(p.after)), from = m.from ^ 7, to = m.to ^ 7;
+    const found = api.legalMoves(left).some(x => x.power === m.power && x.via === m.via && x.captures.length === m.captures.length
+      && ((x.from === from && x.to === to) || (!!m.swap && x.from === to && x.to === from) || m.drop2 !== undefined) && canon(api.makeMove(left, x)) === wanted);
+    return found ? null : `the reflection of ${api.toLan(p.before, m)} is not legal or gives another result`;
+  }),
+  inv('symmetry.colour-count', 'state', 'L2', 'full', 'The colour mirror of the position after (ranks reflected, colours swapped, the two sides\' kings, hands, piles and state swapped) offers as many legal moves under the swapped rules (skipped under secondPlayerDoubleFirstTurn: see EXCLUSIONS)', (api, p, ctx) => {
+    if (api.RULES.secondPlayerDoubleFirstTurn) return NOT_APPLICABLE;
+    const n = flippedRules(api).legalMoves(mirrored(p.after)).length;
+    return n === ctx.legalAfter.length ? null : `the colour mirror offers ${n} legal moves, the position ${ctx.legalAfter.length}`;
   }),
 ];
 
@@ -424,6 +590,13 @@ export const EXCLUSIONS: Readonly<Record<string, string>> = Object.freeze({
   'check.pseudo-oracle.power-moves': 'No power move captures a king (engine.ts Move.power), so the pseudo-move oracle reads ordinary moves only.',
   'turn.double-first-history': 'term.hold reads the engine rule text: Black at ply 1 under secondPlayerDoubleFirstTurn. A Black first turn that opens with a held move then gets no extra move; the check does not judge that design.',
   'board-pair-alias': 'The formal fuzzer compared one fixture against a fixed peer FEN. That check names one fixture, not a law, so it is not ported.',
+  'geometry.lab-pieces': 'geometry.move-shape does not judge the lab pieces C, V and T: a design piece moves by its own design rules, which have no fixed shape.',
+  'geometry.file-reflection.classic': 'Under classicChess castling and the castle rights are not symmetric under a file reflection (the king starts on e, not d), so geometry.file-reflection does not apply.',
+  'symmetry.colour-count.double-first-turn': 'secondPlayerDoubleFirstTurn gives Black, not White, the extra move, so the colour mirror is not a symmetry under it.',
+  'game.transcript.fen-ply': 'A Game loaded at a position starts its transcript from the FEN, and FEN has no ply field (fen.ply). Where the FEN gives another ply, game.transcript does not apply.',
+  'game.transcript.ended': 'A transcript holds no move after the end of its game (transcript.ts refuses it). Where the Game loaded at the position before has already ended (a composed witness with too little material, for example), game.transcript does not apply.',
+  'term.threefold.one-move': 'Threefold repetition needs the game line. term.threefold runs in the walk and in a line replay of the shrinker; a 1-move case gives not applicable, and term.game-status judges one visit.',
+  'guard-shove-zone': 'The formal fuzzer checked that a shoved guard lands where guardMayLand allows. cons.rule-gate judges the landing of a moving guard only; the shoved-guard zone is not ported.',
 });
 
 export interface InvariantTally { checks: number; violations: number; notApplicable: number }

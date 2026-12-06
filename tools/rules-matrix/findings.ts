@@ -10,8 +10,8 @@
  */
 import type { Rules } from '../../src/rules/rules';
 import { heldCards } from './oracles';
-import { writeRegressionTest } from './emit-test';
-import { shrinkToOneMove, type ShrunkCase } from './shrink';
+import { replayOutcome, writeRegressionTest } from './emit-test';
+import { lineOutcome, resolveCheck, shrinkToOneMove, type Outcome, type ShrunkCase } from './shrink';
 import { NOT_APPLICABLE, canon, type Api, type Finding, type Invariant, type MoveJson, type Position, type Scenario, type ScopeTerm, type Violation } from './types';
 
 // --- Pending checks -------------------------------------------------------------------------------
@@ -72,14 +72,15 @@ const SHRUNK: Record<string, ShrunkCase> = {
   "B2-rage": {"kind":"one-move","invariant":"cons.guards","message":"side 0: guards and waiting 1 -> 2","rules":{"guardReserve":"rank1","hands":[["Rage"],[]]},"fen":"4k3/8/8/8/8/8/8/4K3 w - - 0 1 g1.0","move":{"captures":[],"from":1,"to":1,"drop":9,"power":"rage"},"lan":"G@b1","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
   "B2-rageb": {"kind":"one-move","invariant":"cons.guards","message":"side 0: guards and waiting 1 -> 2","rules":{"guardReserve":"rank1","hands":[["RageB"],[]]},"fen":"4k3/8/8/8/8/8/8/4K3 w - - 0 1 g1.0","move":{"captures":[],"from":1,"to":1,"drop":9,"power":"rageb"},"lan":"G@b1","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
   "B2-rally": {"kind":"one-move","invariant":"cons.guards","message":"side 0: guards and waiting 1 -> 2","rules":{"guardReserve":"rank1","hands":[["Rally"],[]]},"fen":"4k3/8/8/8/8/8/8/4K3 w - - 0 1 g1.0","move":{"captures":[],"from":1,"to":1,"drop":9,"power":"rally"},"lan":"G@b1","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
-  "G2-drop": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN G@a1 twice","rules":{"guardReserve":"rank1","kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K3 b - - 0 1 g1.0","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
-  "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
+  "G2-drop": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN G@a1 twice (tags none, haste)","rules":{"guardReserve":"rank1","kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K3 b - - 0 1 g1.0","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
+  "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice (tags none, haste)","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-3": {"kind":"one-move","invariant":"pending.key-card-bits","message":"side 0: card bit 8 of 9 held cards is not in the key","rules":{"hands":[["Freeze","Freeze","Freeze","Freeze","Freeze","Freeze","Freeze","Freeze","Haste"],[]]},"fen":"4k3/8/8/8/8/8/8/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":24,"power":"haste"},"lan":"Ra1-a4!H","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":1},"size":{"before":12,"after":11},"evaluations":23},
   "cards-a-4-march": {"kind":"one-move","invariant":"pending.no-twin-move","message":"a3-a5!M gives the position of the plain move a3-a5; only the spent bits differ","rules":{"hands":[["March"],[]],"kings":[{"king":"Mud","power":"March"},null],"marchUses":0},"fen":"4k3/8/8/8/8/P7/8/4K3 w - - 0 1","move":{"captures":[],"from":16,"to":32,"power":"march"},"lan":"a3-a5!M","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
   "cards-a-5-sacrifice": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Sacrifice"],[]]},"fen":"4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS","move":{"captures":[],"from":8,"to":8,"power":"sacrifice","promo":11},"lan":"!S:a2=S","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "cards-a-5-salvation": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Salvation"],[]]},"fen":"4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS","move":{"captures":[],"from":0,"to":0,"drop":11,"power":"salvation"},"lan":"S@a1!R","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
   "burn-guard-capital": {"kind":"one-move","invariant":"cons.rule-gate","message":"a guard lands on the capital square d4 while guardNoCapital is on","rules":{"hands":[["Burn"],[]],"guardCaptures":"any","guardNoCapital":true},"fen":"4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1","move":{"captures":[27],"from":9,"to":27,"power":"burn"},"lan":"Gb2xd4!N","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":7},
+  "transcript-leap-hand": {"kind":"one-move","invariant":"game.transcript","message":"throws: side 0 has a hand and the king power Leap: card mode plays kings without spendable powers","rules":{"hands":[["Haste"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/8/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"haste"},"lan":"Ra1-a3!H","plies":1,"removed":{"pieces":1,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":5},"evaluations":8},
 };
 
 // --- The findings ---------------------------------------------------------------------------------
@@ -91,7 +92,14 @@ const line = (id: string, rules: Partial<Rules>, fen: string, moves: MoveJson[],
   ({ scenario: { id, rules, fen, ...(state ? { state } : {}), moves }, plyIndex: moves.length - 1 });
 
 const GUARD_RESERVE: ScopeTerm = { key: 'guardReserve', off: 'off' };
-const SPDFT: ScopeTerm = { key: 'secondPlayerDoubleFirstTurn', off: false };
+/**
+ * The cause of cards-a-3 in a message: a played bit at index HAND_MAX (8) or above that the key
+ * misses, or the search's refusal of a hand above HAND_MAX (search.ts, "a hand holds at most").
+ */
+const CARD_BIT_CAUSE = 'card bit (?:[89]|[1-9]\\d+) of \\d+ held cards|a hand holds at most';
+/** The cause of transcript-leap-hand in a message: setRules refuses the transcript's base rules with the hand and the Leap king. */
+const LEAP_HAND_CAUSE = 'has a hand and the king power Leap: card mode plays kings without spendable powers';
+const SPDFT: ScopeTerm ={ key: 'secondPlayerDoubleFirstTurn', off: false };
 
 export const FINDINGS: readonly Finding[] = [
   /*
@@ -162,14 +170,14 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'G2-drop', title: 'a power-tagged guard drop prints the same LAN as the plain drop', class: 'notation gap',
     where: ['src/rules/setup.ts:245', 'src/rules/setup.ts:256'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
-    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'G@' }, shape: {},
+    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'G@' }, shape: { twin: true },
     source: line('G2-drop', { guardReserve: 'rank1', kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K3 b - - 0 1 g1.0', [mv(48, 40)]),
     shrunk: SHRUNK['G2-drop'], status: 'open',
   },
   {
     id: 'G2-castle', title: 'a power-tagged castle prints the same LAN as the plain castle', class: 'notation gap',
     where: ['src/rules/setup.ts:255'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
-    scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' }, shape: {},
+    scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' }, shape: { twin: true },
     source: line('G2-castle', { classicChess: true, kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K2R b K - 0 1', [mv(48, 40)]),
     shrunk: SHRUNK['G2-castle'], status: 'open',
   },
@@ -182,7 +190,8 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'cards-a-3', title: 'setRules admits a hand of 9 cards; the 9th played bit is not in positionKey', class: 'invariant violation',
     where: ['src/rules/rules.ts:846', 'src/rules/position-key.ts:168', 'src/rules/engine.ts:337'], scout: 'scout/cards-a.md defect 3',
-    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after', 'search.result'], shape: {},
+    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after', 'search.result'],
+    shape: { cause: CARD_BIT_CAUSE },
     source: line('cards-a-3', { hands: [['Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Haste'], []] }, '4k3/8/8/8/8/8/8/R3K3 w - - 0 1 u255.0', [mv(0, 24, { power: 'haste' })]),
     shrunk: SHRUNK['cards-a-3'], status: 'open',
   },
@@ -241,6 +250,23 @@ export const FINDINGS: readonly Finding[] = [
     source: line('burn-guard-capital', { hands: [['Burn'], []], guardCaptures: 'any', guardNoCapital: true }, '4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1', [mv(9, 27, { captures: [27], power: 'burn' })]),
     shrunk: SHRUNK['burn-guard-capital'], status: 'open',
   },
+  /*
+   * transcript-leap-hand. Found by the game.transcript check of the repair round (the transcript family of
+   * the formal fuzzer), on the stored pair witnesses card:*|power:Leap. setRules admits a hand beside an
+   * always-on Leap (leapUses 0, rules.ts:852), but the transcript's setOf builds its base rules from the
+   * mode, the kings and the hands only (transcript.ts:156), so the base keeps leapUses 3 and setRules
+   * throws: encodeReplayCode and formatTranscript cannot write the game. Smallest repair (read from the
+   * cause, not run): build the base GameRules of setOf with the use counts of the rules (leapUses,
+   * marchUses) beside the kings and the hands. Lab only: the product keeps leapUses 3.
+   */
+  {
+    id: 'transcript-leap-hand', title: 'the transcript cannot write a game with a hand beside an always-on Leap king (leapUses 0)', class: 'invariant violation',
+    where: ['src/rules/transcript.ts:156', 'src/rules/rules.ts:852'], scout: 'repair round, game.transcript',
+    scope: { lab: true, anyOf: [{ key: 'leapUses', off: 3 }] }, invariant: 'game.transcript', alsoInvariants: [],
+    shape: { cause: LEAP_HAND_CAUSE },
+    source: line('transcript-leap-hand', { hands: [['Haste'], []], kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0 }, '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1', [mv(0, 16, { power: 'haste' })]),
+    shrunk: SHRUNK['transcript-leap-hand'], status: 'open',
+  },
 ];
 
 // --- Matching -------------------------------------------------------------------------------------
@@ -254,13 +280,28 @@ function termOn(t: ScopeTerm, rules: Partial<Rules>): boolean {
 /** The finding's rule scope is on in this patch. */
 export const inScope = (f: Pick<Finding, 'scope'>, rules: Partial<Rules>): boolean => f.scope.anyOf.some(t => termOn(t, rules));
 
-/** The failing ply has the finding's move shape: its tag, its move fields and its ply bound. A finding with no shape matches nothing. */
-export function shapeHolds(f: Pick<Finding, 'shape'>, oneMove: Violation['oneMove']): boolean {
+/** The two power tags of a state.lan-unique message ("LAN x twice (tags a, b)"), or null. */
+function twinTags(message: string): [string, string] | null {
+  const m = / \(tags (\S+), (\S+)\)$/.exec(message);
+  return m ? [m[1], m[2]] : null;
+}
+
+/**
+ * The failing ply has the finding's shape: its move tag, its move fields and its ply bound, and for a
+ * law of the position after the move, the twin tags and the cause in the message. A shape with no
+ * term matches nothing.
+ */
+export function shapeHolds(f: Pick<Finding, 'shape'>, oneMove: Violation['oneMove'], message = ''): boolean {
   const s = f.shape;
-  if (!s) return false;
+  if (!s || (s.tag === undefined && !s.fields?.length && s.plyAtMost === undefined && !s.twin && s.cause === undefined)) return false;
   const m = oneMove.move as Record<string, unknown>;
   if (s.tag !== undefined && (m.power ?? null) !== s.tag) return false;
   if (s.fields && !s.fields.every(k => m[k] !== undefined && m[k] !== false)) return false;
+  if (s.twin) {
+    const t = twinTags(message);
+    if (!t || (t[0] === 'none') === (t[1] === 'none')) return false;
+  }
+  if (s.cause !== undefined && !new RegExp(s.cause).test(message)) return false;
   return s.plyAtMost === undefined || plyOf(oneMove) <= s.plyAtMost;
 }
 
@@ -272,18 +313,53 @@ function plyOf(oneMove: Violation['oneMove']): number {
   return Number.isInteger(n) && n >= 1 ? (n - 1) * 2 + (side === 'b' ? 1 : 0) : Infinity;
 }
 
+// --- The clean engine of the known test -----------------------------------------------------------
+
+let cleanEngine: Api | null = null;
+
 /**
- * The id of the known finding that a walk violation matches, narrowly (SPEC 12 note 7): the same
- * check id, the finding's rule key on in the patch, the move shape of the failing ply, and the tag or
- * message when the finding has one. Else null: the violation is FAIL.
+ * Register the clean engine of this thread (a bundle of the repository without a mutation), or
+ * null to clear it. With one registered, `isKnown` calls a violation KNOWN only when the clean engine
+ * gives the same violation on the same case. cli.ts, faults.ts and the tests register it. A thread
+ * with none (a pair search worker) matches by the finding shape alone.
  */
-export function isKnown(v: Pick<Violation, 'invariant' | 'message' | 'scenario' | 'oneMove'>): string | null {
+export function useCleanEngine(api: Api | null): void { cleanEngine = api; }
+
+/** The registered clean engine, or null. */
+export const registeredCleanEngine = (): Api | null => cleanEngine;
+
+/** The class of a message: its digits replaced, so two squares or two counts of one defect agree. */
+export const messageClass = (message: string): string => message.replace(/\d+/g, '#');
+
+/**
+ * Does the clean engine give the same violation (same check, same message class) on the case of `v`?
+ * First the 1-move case; when the check needs the line (a chain bound, a repetition), the scenario
+ * line with its run context.
+ */
+export function cleanGivesSame(clean: Api, v: Pick<Violation, 'invariant' | 'message' | 'scenario' | 'plyIndex' | 'oneMove'>): boolean {
+  const check = resolveCheck(v.invariant, PENDING_CHECKS);
+  const want = messageClass(v.message);
+  const same = (o: Outcome) => o.kind === 'fails' && messageClass(o.message) === want;
+  const one = replayOutcome(clean, { invariant: v.invariant, rules: v.scenario.rules, fen: v.oneMove.fen, state: v.oneMove.state, move: v.oneMove.move }, PENDING_CHECKS);
+  if (same(one)) return true;
+  if (one.kind === 'fails' || v.plyIndex < 0 || v.plyIndex >= v.scenario.moves.length) return false;
+  return same(lineOutcome(clean, check, v.scenario, v.plyIndex));
+}
+
+/**
+ * The id of the known finding that a violation matches (SPEC 10 decision 7, 12 note 7): the same check
+ * id, the finding's rule key on in the patch, the shape of the failing ply, and the tag or message when
+ * the finding has one. With a clean engine (the argument, else the registered one), the clean engine
+ * must also give the same violation on the same case. Else null: the violation is FAIL.
+ */
+export function isKnown(v: Pick<Violation, 'invariant' | 'message' | 'scenario' | 'oneMove'> & { plyIndex?: number }, clean: Api | null = cleanEngine): string | null {
   for (const f of FINDINGS) {
     if (f.invariant !== v.invariant && !f.alsoInvariants.includes(v.invariant)) continue;
     if (!inScope(f, v.scenario.rules)) continue;
-    if (!shapeHolds(f, v.oneMove)) continue;
+    if (!shapeHolds(f, v.oneMove, v.message)) continue;
     if (f.match?.tag !== undefined && v.oneMove.move.power !== f.match.tag) continue;
     if (f.match?.message !== undefined && !v.message.includes(f.match.message)) continue;
+    if (clean && !cleanGivesSame(clean, { ...v, plyIndex: v.plyIndex ?? v.scenario.moves.length - 1 })) return null;
     return f.id;
   }
   return null;

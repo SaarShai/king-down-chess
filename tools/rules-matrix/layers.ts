@@ -1,8 +1,12 @@
 /**
  * The four layers (SPEC 4) and the ordered steps of one ply (scout/statuses.md part 2), as data.
  * This file is the only source of stated layers (SPEC 12 note 5). Each step names an anchor: an exact
- * text that occurs exactly once in its source file. A test runs `verifyAnchors`, so the matrix cannot
- * drift from the engine without a red test.
+ * text that occurs exactly once in its source file. A test runs `verifyAnchors`, so a step whose anchor
+ * text goes or doubles turns the test red. An anchor checks where a step sits in the code; it checks no
+ * gate. Anchors that carry no gate: K.step2 (the Mercy line; the Darkness gate on the next line is not
+ * part of it), the MirrorB branch (no step anchors it), and MIRROR.isAttacked (the function head that six
+ * hooks and the spent status list). Engine behaviour is guarded by the witness replay and the invariants
+ * on the stored plies, not by the anchors.
  *
  * The layer of a step follows its meaning, not its place in the code:
  * - L1 Static Aura: a standing effect. It holds while its source stands and changes what other pieces

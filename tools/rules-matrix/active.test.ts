@@ -101,6 +101,52 @@ describe('active and covered (SPEC 3.3, 3.4)', () => {
     api.setRules();
   });
 
+  it('tags each meet with its clause (SPEC 13 note 2): same-move, intercept-changes, same-piece, position-level', () => {
+    // same-move: the Haste-tagged swap; intercept-changes: the Freeze bind of the archer's shot.
+    const h = play(line('haste.swap', { mode: 'powers', kings: [kingChoice('Haste'), null], fen: 'k7/8/8/8/8/8/3N4/K2M4 w - - 0 1', lan: ['Md1<>d2!H'] }));
+    expect(pairMeets(api, h.plies[0], HOOK_DETECTORS.swap, POWER_DETECTORS.Haste, { patch: h.patch }).clause).toBe('same-move');
+    const f = play(line('freeze.archer', { mode: 'powers', kings: [null, kingChoice('Freeze')], fen: 'k7/8/3p4/8/3A4/8/8/K7 b - - 0 1', lan: ['!F:d4', '--', 'Ka1-b1'] }));
+    expect(pairMeets(api, f.plies[2], HOOK_DETECTORS.shot, POWER_DETECTORS.Freeze, { patch: f.patch }).clause).toBe('intercept-changes');
+    // same-piece (coverage-honesty F1): the shot takes d2, and the only Freeze change is its own unplayed mark on d2.
+    const ply = (fen: string, hands: Rules['hands'], pick: (m: Move) => boolean): { ply: Ply; patch: Partial<Rules> } => {
+      const patch = rulesOf('cards', [null, null], hands);
+      api.setRules(JSON.parse(JSON.stringify(patch)));
+      const before = api.fromFen(fen), legalBefore = api.legalMoves(before), move = legalBefore.find(pick)!;
+      expect(move, fen).toBeDefined();
+      return { ply: { index: 0, before, move, after: api.makeMove(before, move), legalBefore }, patch };
+    };
+    const shot = ply('4k3/8/8/8/3a4/8/3N4/4K3 b - - 0 1', [[], ['Freeze']], m => m.from === 27 && m.captures.includes(11));
+    const m1 = pairMeets(api, shot.ply, HOOK_DETECTORS.shot, cardOf('Freeze'), { patch: shot.patch });
+    expect([m1.met, m1.clause]).toEqual([true, 'same-piece']);
+    // position-level (coverage-honesty F2): a Spawn drop beside a guard that the immunity shields, and beside a pinned rook.
+    const drop = (m: Move) => m.drop !== undefined && m.to === 48 && m.power === 'spawn';
+    const immune = ply('4k3/8/8/8/8/7r/8/4K2G b - - 0 1', [[], ['Spawn']], drop);
+    const m2 = pairMeets(api, immune.ply, HOOK_DETECTORS.immune, cardOf('Spawn'), { patch: immune.patch });
+    expect([m2.met, m2.clause]).toEqual([true, 'position-level']);
+    const royal = ply('8/8/7k/7r/8/7R/8/4K3 b - - 0 1', [[], ['Spawn']], drop);
+    const m3 = pairMeets(api, royal.ply, HOOK_DETECTORS.royal, cardOf('Spawn'), { patch: royal.patch });
+    expect([m3.met, m3.clause]).toEqual([true, 'position-level']);
+    // A meet that fails carries no clause.
+    expect(pairMeets(api, shot.ply, HOOK_DETECTORS.chain, cardOf('Freeze'), { patch: shot.patch }).clause).toBeUndefined();
+    api.setRules();
+  });
+
+  it('tags a meet through a card outside the pair as third-card (coverage-honesty F3)', () => {
+    // Growth draws a Haste; the Haste copy of the maester swap is a move of a card outside the pair.
+    const patch = { ...rulesOf('cards', [null, null], [['Growth'], []]), piles: [['Haste'], []] as Rules['piles'] };
+    api.setRules(JSON.parse(JSON.stringify(patch)));
+    let pos = api.fromFen('k7/8/8/8/8/8/3N4/K2M4 w - - 0 1');
+    pos = api.makeMove(pos, api.legalMoves(pos).find(m => m.power === 'growth')!);
+    if (pos.turn === 0) pos = api.makeMove(pos, api.legalMoves(pos).find(m => m.pass) ?? api.legalMoves(pos)[0]);
+    pos = api.makeMove(pos, api.legalMoves(pos).find(m => api.typeOf(pos.board[m.from]) === api.K)!);
+    const legalBefore = api.legalMoves(pos), move = legalBefore.find(m => m.swap && m.power === 'haste');
+    expect(move, 'a Haste-tagged swap from the drawn card').toBeDefined();
+    const ply: Ply = { index: 0, before: pos, move: move!, after: api.makeMove(pos, move!), legalBefore };
+    const meet = pairMeets(api, ply, HOOK_DETECTORS.swap, cardOf('Growth'), { patch });
+    expect([meet.met, meet.clause]).toEqual([true, 'third-card']);
+    api.setRules();
+  });
+
   it('the Sacrifice power beside a quiet Flight card does not meet after the normal form', () => {
     const patch0 = api.gameConfig('play').rules('both', [null, kingChoice('Sacrifice')], [['Flight'], []]);
     api.setRules(JSON.parse(JSON.stringify(patch0)) as Partial<Rules>);
@@ -407,11 +453,52 @@ describe('off switches remove only their item (SPEC 12 note 2)', () => {
     const old: Detector = { ...drawn, off: (_a, rules, p) => ({ rules, pos: { ...p, drawn: undefined, used: [0, (p.used?.[1] ?? 0) & 1] } }) };
     expect(foreignChanges(old, patch, pos)).toEqual(['uses0: 1 -> 0']);
     expect(foreignChanges(drawn, patch, pos)).toEqual([]);
-    const strike = cardOf('Strike'), off = strike.off!(api, patch, pos)!;
-    expect(off.rules.piles).toEqual([[], ['Flight']]);
-    expect(off.pos.used).toEqual([1, 0b11]);
-    expect(off.pos.drawn).toEqual([0, 1]);
-    expect(foreignChanges(strike, patch, pos)).toEqual([]);
+    // Hand means hand (SPEC 13 note 4): Strike sits only in Black's undrawn pile, so it has no off switch.
+    expect(cardOf('Strike').off!(api, patch, pos)).toBeNull();
+    // The drawn Flight is in the hand: its removal keeps the undrawn Strike and White's power use.
+    const held: Position = { ...pos, used: [1, 0b01] };
+    const flight = cardOf('Flight'), off = flight.off!(api, patch, held)!;
+    expect(off.rules.piles).toEqual([[], ['Strike']]);
+    expect(off.pos.used).toEqual([1, 0b01]);
+    expect(off.pos.drawn).toEqual([0, 0]);
+    expect(foreignChanges(flight, patch, held)).toEqual([]);
+    api.setRules();
+  });
+
+  it('hand means hand: a card only in the undrawn pile has no off switch, and a pile-only card is never active (SPEC 13 note 4)', () => {
+    // The stored witness of coverage-honesty F6: Leap only in White's pile, Growth in the hand.
+    const patch = { ...rulesOf('cards', [null, null], [['Growth'], ['Haste']]), piles: [['Leap'], []] as Rules['piles'] };
+    api.setRules(JSON.parse(JSON.stringify(patch)));
+    const before = api.fromFen('k7/8/8/2n5/8/8/P7/KMR5 w - - 0 1');
+    const legalBefore = api.legalMoves(before);
+    expect(legalBefore.some(m => m.power === 'growth'), 'the Growth draw gate is open').toBe(true);
+    const leap = cardOf('Leap');
+    expect(leap.off!(api, patch, before)).toBeNull();
+    const move = legalBefore.find(m => m.swap)!;
+    const ply: Ply = { index: 0, before, move, after: api.makeMove(before, move), legalBefore };
+    expect(intercept(api, ply, leap, patch)).toBeNull();
+    expect(pairMeets(api, ply, HOOK_DETECTORS.kingSwap, leap, { patch }).met).toBe(false);
+    // After a draw the copy is held, and the off switch removes it from the drawn part only.
+    const drawn: Position = { ...before, drawn: [1, 0] };
+    const off = leap.off!(api, patch, drawn)!;
+    expect(off.rules.piles).toEqual([[], []]);
+    expect(off.pos.drawn).toEqual([0, 0]);
+    api.setRules();
+  });
+
+  it('hand means hand commutes with a draw: a copy that the ply draws stays on both sides of the test', () => {
+    // Salvation in the hand and in the pile; the Growth move draws the pile copy.
+    const patch = { ...rulesOf('cards', [null, null], [['Salvation', 'Growth'], []]), piles: [['Salvation'], []] as Rules['piles'] };
+    api.setRules(JSON.parse(JSON.stringify(patch)));
+    const before = api.fromFen('k7/8/8/8/8/8/8/3MK3 w - - 0 1');
+    const legalBefore = api.legalMoves(before);
+    const move = legalBefore.find(m => m.power === 'growth')!;
+    expect(move).toBeDefined();
+    const ply: Ply = { index: 0, before, move, after: api.makeMove(before, move), legalBefore };
+    expect(ply.after.drawn).toEqual([1, 0]);
+    const i = intercept(api, ply, cardOf('Salvation'), patch)!;
+    expect(i.stillLegal).toBe(true);
+    expect(i.resultDiffers).toBe(false);
     api.setRules();
   });
 
@@ -455,7 +542,7 @@ describe('off switches remove only their item (SPEC 12 note 2)', () => {
  *   (`used[c] >= uses`), and the position holds none of its state: no mark in the holder's slot, no
  *   `free` and no `haste` on the holder's turn. A reserve may stand: under Sacrifice it is the power's
  *   own field, and it must commute.
- * - A card with no unplayed copy on either side (hand or pile) and no standing effect it claims
+ * - A card with no unplayed held copy on either side (dealt or drawn) and no standing effect it claims
  *   (`clearStanding` gives null). Its off switch then has nothing to remove.
  * A plain move: no power tag, no drop, no pass (a capture counts: the reserve is the cross-check).
  * An always-on power never qualifies: it acts on every ply.

@@ -2,6 +2,7 @@
  * One entry for the rules matrix and fuzzer.
  *
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts <command> [--seed n] [--plies n] [--out file] [--engine path] [--lab]
+ *   node_modules/.bin/tsx tools/rules-matrix/cli.ts walk [--lab] [--seed n] [--plies n] [--mutant <planted fault id>] [--emit-dir dir]
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts pairwise [--seed n] [--out file] [--engine path] [--store]
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts replay [--witnesses <coverage.json | witnesses.json>] [--engine path] [--out file]
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts faults [--suite planted|holdout] [--list] [--out file] [--only id] [--witnesses <file>]
@@ -11,19 +12,26 @@
  *
  * Exit codes: 0 PASS, 1 FAIL, 2 INVALID_INPUT, 3 INCOMPLETE. Each command writes one JSON report
  * (default folder: runs/tools/rules-matrix-and-fuzzer/) and prints a short summary.
+ * On a FAIL violation, walk, pairwise and all shrink the first violation of each check to a 1-move
+ * case and write a regression test into --emit-dir (default OUT/emitted); a walk below its coverage
+ * floors is INCOMPLETE (walk.ts WALK_FLOORS).
  */
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { W, loadEngine } from './bundle';
-import { FINDINGS, isKnown } from './findings';
-import { OUT, classifiedVerdict, makeReport, summary, writeReport } from './report';
-import { EXIT, type Verdict, type Violation } from './types';
-import { walk } from './walk';
-import { coverageMarkdown, replayWitnesses, runPairwiseParallel, type PairWitness } from './pairwise';
+import { FINDINGS, isKnown, useCleanEngine } from './findings';
+import { emitFailures, emittedLines, type EmittedFailure } from './emit-test';
+import { OUT, makeReport, summary, writeReport } from './report';
+import { EXIT, type Api, type Verdict, type Violation } from './types';
+import { walk, walkVerdict } from './walk';
+import { FIRST_RUN_VALID, coverageMarkdown, firstRunHeld, replayWitnesses, runPairwiseParallel, type PairWitness } from './pairwise';
 import { compactWitnesses, expandWitnesses, readWitnesses, storeText, WITNESS_FILE, writeStore, type StoredFile } from './witness-store';
-import { buildMatrix, coverageInput, digestRecord, emitMatrix, matrixMarkdown, storedMatrixInput, type InteractionMatrix, type MatrixDigestFile, type MatrixInput } from './matrix';
-import { FAULTS, faultsCommand, runFaultSuite, type FaultSet } from './faults';
-import { CONTRACT_MODES, DEFAULT_CONTRACT_FILE, contractText, differingKeys, modeContract, type ModeContract } from './mode-contract';
+import { buildMatrix, coverageInput, digestRecord, emitMatrix, layerVerdict, layerVerdictText, matrixMarkdown, storedMatrixInput, type InteractionMatrix, type MatrixDigestFile, type MatrixInput } from './matrix';
+import { FAULTS, FAULT_CASES_FILE, faultsCommand, readPairWitnesses, runFaultSuite, storedCases, type FaultSet } from './faults';
+import { STATUS_WITNESSES_FILE, composeStatusWitnesses, statusWitnessesText } from './status-witness';
+import { CONTRACT_MODES, DEFAULT_CONTRACT_FILE, TREE_CONTRACT_FILE, contractText, differingKeys, modeContract, type ModeContract } from './mode-contract';
+import { pairUniverse } from './factors';
+import { validPairs } from './exclusions';
 
 export interface CliArgs {
   command: string;
@@ -37,7 +45,7 @@ export interface CliArgs {
 }
 
 /** Flags beyond the common ones, each with a value. A command that reads a new flag adds it here; any other flag is INVALID_INPUT. */
-export const EXTRA_FLAGS = new Set(['full-every', 'search-every', 'witnesses', 'only', 'suite']);
+export const EXTRA_FLAGS = new Set(['full-every', 'search-every', 'witnesses', 'only', 'suite', 'mutant', 'emit-dir']);
 /** Flags with no value (`--name`), read by one command; parseArgs stores them as 'true' in `extra`. */
 export const BOOL_FLAGS = new Set(['check', 'update-digest', 'fresh', 'store', 'list']);
 
@@ -86,22 +94,48 @@ export function walkClassifier(lab: boolean): (v: Violation, labKeys: readonly s
   };
 }
 
+/** The folder of emitted regression tests: --emit-dir, else OUT/emitted. */
+const emitDir = (args: CliArgs): string => resolve(args.extra['emit-dir'] ?? `${OUT}/emitted`);
+
+/** The clean engine of the repository (a bundle of its own): it confirms KNOWN and each emitted case. */
+let cleanBundle: Api | null = null;
+async function cleanEngine(): Promise<Api> {
+  if (!cleanBundle) { cleanBundle = (await loadEngine(W)).api; useCleanEngine(cleanBundle); }
+  return cleanBundle;
+}
+
+/** Shrink, confirm and emit the FAIL violations of one run; print each emitted path and its command. */
+async function emitOnFail(api: Api, violations: readonly Violation[], dir: string, source: string): Promise<EmittedFailure[]> {
+  if (!violations.length) return [];
+  const list = emitFailures(api, await cleanEngine(), violations, { dir, source });
+  console.log(emittedLines(list).join('\n'));
+  return list;
+}
+
 async function walkCommand(args: CliArgs): Promise<Verdict> {
   const plies = args.plies ?? 20_000;
   const fullEvery = args.extra['full-every'] !== undefined ? int('--full-every', args.extra['full-every'], 1_000_000) : 4;
   const searchEvery = args.extra['search-every'] !== undefined ? int('--search-every', args.extra['search-every'], 1_000_000) : undefined;
   if (searchEvery === 0) throw new InputError('--search-every wants an integer from 1');
-  const { api, identity } = await loadEngine(args.engine);
+  // --mutant <fault id>: the engine with that planted fault's mutation, in memory (faults.ts FAULTS).
+  const mutantId = args.extra.mutant;
+  const fault = mutantId === undefined ? undefined : FAULTS.find(f => f.id === mutantId);
+  if (mutantId !== undefined && !fault) throw new InputError(`--mutant: no planted fault ${mutantId}; the ids: ${FAULTS.map(f => f.id).join(', ')}`);
+  await cleanEngine();
+  const { api, identity } = await loadEngine(args.engine, fault ? { mutations: [fault.mutation] } : {});
   const r = walk(api, { seed: args.seed, plies, lab: args.lab, fullEvery, ...(searchEvery ? { searchEvery } : {}), classify: walkClassifier(args.lab) });
-  const verdict = classifiedVerdict(r.unknown, !r.error && r.plies >= plies);
-  const report = makeReport('walk', identity, { seed: args.seed, plies, lab: args.lab, fullEvery, searchEvery: searchEvery ?? 'default', rules: args.lab ? 'product patch of each mode plus lab variations' : 'product patch of each mode' },
+  const { verdict, floors } = walkVerdict(r, args.lab);
+  const source = `cli.ts walk${args.lab ? ' --lab' : ''} --seed ${args.seed} --plies ${plies}${fault ? ` --mutant ${fault.id}` : ''}`;
+  const emitted = await emitOnFail(api, r.violations, emitDir(args), source);
+  const report = makeReport('walk', identity, { seed: args.seed, plies, lab: args.lab, fullEvery, searchEvery: searchEvery ?? 'default', mutant: fault?.id ?? null, rules: args.lab ? 'product patch of each mode plus lab variations' : 'product patch of each mode' },
     r.tally, {
-      plies: r.plies, games: r.games, fullPlies: r.fullPlies, seconds: Number(r.seconds.toFixed(2)), pliesPerSecond: r.pliesPerSecond, counters: r.counters,
-      known: r.known, knownSamples: r.knownSamples, fail: r.unknown, violations: r.violations, ...(r.error ? { error: r.error } : {}),
+      plies: r.plies, games: r.games, fullPlies: r.fullPlies, seconds: Number(r.seconds.toFixed(2)), pliesPerSecond: r.pliesPerSecond, counters: r.counters, floors,
+      known: r.known, knownSamples: r.knownSamples, fail: r.unknown, violations: r.violations, emitted, ...(r.error ? { error: r.error } : {}),
     }, verdict, r.knownByInvariant);
-  const file = args.out ?? `${OUT}/walk-${args.seed}${args.lab ? '-lab' : ''}.json`;
+  const file = args.out ?? `${OUT}/walk-${args.seed}${args.lab ? '-lab' : ''}${fault ? `-${fault.id}` : ''}.json`;
   writeReport(file, report);
-  console.log(summary(report, [`plies ${r.plies} in ${r.games} games, ${r.seconds.toFixed(1)} s, ${r.pliesPerSecond} plies/s, full checks on ${r.fullPlies} plies`, ...(r.error ? [`error: ${r.error}`] : []), `report ${file}`], r.known));
+  const floorText = !floors.applied ? 'floors: not applied (a short run: INCOMPLETE unless a FAIL)' : floors.missing.length ? `floors missed: ${floors.missing.map(m => `${m.counter} ${m.observed} < ${m.floor}`).join(', ')}` : 'floors: all met';
+  console.log(summary(report, [`plies ${r.plies} in ${r.games} games, ${r.seconds.toFixed(1)} s, ${r.pliesPerSecond} plies/s, full checks on ${r.fullPlies} plies`, floorText, ...(r.error ? [`error: ${r.error}`] : []), `report ${file}`], r.known));
   return verdict;
 }
 
@@ -116,6 +150,7 @@ export const PAIRWISE_SECONDS = 60;
  * the compact witness store (witness-store.ts, `WITNESS_FILE`).
  */
 async function pairwiseCommand(args: CliArgs): Promise<Verdict> {
+  await cleanEngine();
   const t0 = performance.now();
   const { api, identity } = await loadEngine(args.engine);
   const r = await runPairwiseParallel(api, { seed: args.seed, checkout: args.engine });
@@ -129,7 +164,7 @@ async function pairwiseCommand(args: CliArgs): Promise<Verdict> {
       coverage: Number(r.coverage.toFixed(4)), productCoverage: Number(r.productCoverage.toFixed(4)),
       amended: { counts: r.amended.counts, coverage: Number(r.amended.coverage.toFixed(4)), productCoverage: Number(r.amended.productCoverage.toFixed(4)) },
       refuted: r.refuted,
-      byClass: r.byClass, byKinds: r.byKinds, plies: r.plies, setups: r.setups,
+      byClass: r.byClass, byKinds: r.byKinds, byClause: r.byClause, deal: r.deal, plies: r.plies, setups: r.setups,
       fail: r.fail, known: r.known, violations: r.violations, uncovered: r.uncovered, witnesses: r.witnesses,
     }, verdict, r.knownByInvariant);
   const file = args.out ?? `${OUT}/coverage.json`;
@@ -140,9 +175,11 @@ async function pairwiseCommand(args: CliArgs): Promise<Verdict> {
   console.log('CPU seconds per pair, top 40 (pair, cpu s, plies, setups, tier):');
   for (const t of top) console.log(`  ${t.pair} ${t.cpu.toFixed(3)} ${t.plies} ${t.setups} ${t.tier ?? 'uncovered'}`);
   const stored = args.extra.store ? writeStore(compactWitnesses(r.witnesses, { seed: args.seed, valid: c.valid })) : 0;
+  await emitOnFail(api, r.violations.filter(v => !v.finding), emitDir(args), `cli.ts pairwise --seed ${args.seed}`);
   console.log(summary(report, [
-    `frozen valid set: covered ${c.covered} of ${c.valid} (${(100 * r.coverage).toFixed(1)}%), product only ${c.productOnly} (${(100 * r.productCoverage).toFixed(1)}%)`,
-    `amended valid set: covered ${a.covered} of ${a.valid} (${(100 * r.amended.coverage).toFixed(1)}%), product only ${a.productOnly} (${(100 * r.amended.productCoverage).toFixed(1)}%); witnesses that refute an amended rule: ${r.refuted.length}`,
+    `frozen valid set: covered ${c.covered} of ${c.valid} (${(100 * r.coverage).toFixed(1)}%), no lab rule key ${c.productOnly} (${(100 * r.productCoverage).toFixed(1)}%)`,
+    `amended valid set: covered ${a.covered} of ${a.valid} (${(100 * r.amended.coverage).toFixed(1)}%), no lab rule key ${a.productOnly} (${(100 * r.amended.productCoverage).toFixed(1)}%); witnesses that refute an amended rule: ${r.refuted.length}`,
+    `clause split (all witnesses): ${Object.entries(r.byClause.all).map(([k, n]) => `${k} ${n}`).join(', ')}`,
     `search CPU ${(r.time.cpu ?? 0).toFixed(1)} s`,
     ...(stored ? [`store ${WITNESS_FILE} (${stored} bytes)`] : []),
     `wall ${wall.toFixed(1)} s on ${r.time.threads} threads, ${r.plies} plies in ${r.setups} scenarios, FAIL ${failN}, KNOWN ${knownN}, uncovered ${r.uncovered.length}`,
@@ -159,17 +196,19 @@ async function pairwiseCommand(args: CliArgs): Promise<Verdict> {
 async function replayCommand(args: CliArgs): Promise<Verdict> {
   const from = args.extra.witnesses ?? WITNESS_FILE;
   let witnesses: PairWitness[];
+  let count: number | undefined;
   try {
     const raw = JSON.parse(readFileSync(resolve(from), 'utf8')) as { result?: { witnesses?: PairWitness[] } } & Partial<StoredFile>;
     if (Array.isArray(raw.result?.witnesses)) witnesses = raw.result.witnesses;
-    else if (Array.isArray(raw.witnesses) && Array.isArray(raw.rules)) witnesses = expandWitnesses(raw as StoredFile);
+    else if (Array.isArray(raw.witnesses) && Array.isArray(raw.rules)) { witnesses = expandWitnesses(raw as StoredFile); count = typeof raw.count === 'number' ? raw.count : undefined; }
     else throw new Error('no result.witnesses and not a witness store');
   } catch (e) {
     throw new InputError(`--witnesses ${from}: ${e instanceof Error ? e.message : String(e)}`);
   }
+  await cleanEngine();
   const { api, identity } = await loadEngine(args.engine);
   const t0 = performance.now();
-  const r = replayWitnesses(api, witnesses);
+  const r = replayWitnesses(api, witnesses, { count });
   const failing = r.violations.filter(v => !v.finding);
   const verdict: Verdict = r.mismatches.length || failing.length ? 'FAIL' : 'PASS';
   const report = makeReport('replay', identity, { witnesses: resolve(from) }, r.tally, {
@@ -190,7 +229,8 @@ export const MATRIX_DIGEST_FILE = resolve(W, 'tools/rules-matrix/interaction-mat
  * from a fresh pairwise run at --seed. It writes
  * interaction-matrix.json and .md to the folder --out (default OUT) and prints the counts.
  * --check writes nothing and exits 1 when the content digest differs from the stored digest file.
- * --update-digest also writes that file. PASS when no item's executed layers contradict layers.ts.
+ * --update-digest also writes that file. One layer rule for both (and the `all` bar): an item contradiction or an
+ * executed code digit outside the stated layers that is not on matrix.ts ACCEPTED_LAYER_EXCEPTIONS fails.
  */
 async function matrixCommand(args: CliArgs): Promise<Verdict> {
   const t0 = performance.now();
@@ -208,27 +248,30 @@ async function matrixCommand(args: CliArgs): Promise<Verdict> {
   } else if (args.extra.fresh) m = (await emitMatrix(api, identity, { seed: args.seed, checkout: args.engine })).matrix;
   else m = buildMatrix(api, identity, storedMatrixInput(), args.engine);
   const wall = ((performance.now() - t0) / 1000).toFixed(1);
-  const p = m.counts.pairs.all, s = m.counts.statusCells, t = m.counts.triples;
+  const p = m.counts.pairs.all, s = m.counts.statusCells, t = m.counts.triples, layers = layerVerdict(m);
   const lines = [
     `pairs: covered ${p.covered}, excluded ${p.excluded} (amended ${p.amended}), uncovered ${p.uncovered} (valid ${p.valid}, raw ${p.raw}); product only ${p.productOnly}`,
     `status cells: sets ${s.sets}, reads ${s.reads}, blocked ${s.blocked}, none ${s.none}`,
     `triples: ${t.universe}, valid ${t.valid}, pairwise-covered ${t.pairwiseCovered}, witnessed directly ${t.direct}`,
-    `layer contradictions: ${m.counts.items.contradictions}; sha256 ${m.sha256}; wall ${wall} s`,
+    `layer contradictions: ${m.counts.items.contradictions}; code digits outside the stated layers ${m.pairContradictions.length}; sha256 ${m.sha256}; wall ${wall} s`,
+    layerVerdictText(layers),
     `evidence (executed/anchored): pair cells ${m.counts.evidence.pairCells.executed}/${m.counts.evidence.pairCells.anchored}, status cells ${m.counts.evidence.statusCells.executed}/${m.counts.evidence.statusCells.anchored}, layer digits ${m.counts.evidence.layerDigits.all.executed}/${m.counts.evidence.layerDigits.all.anchored}`,
   ];
   if (args.extra.check) {
     let stored: MatrixDigestFile;
     try { stored = JSON.parse(readFileSync(MATRIX_DIGEST_FILE, 'utf8')) as MatrixDigestFile; } catch (e) { throw new InputError(`${MATRIX_DIGEST_FILE}: ${e instanceof Error ? e.message : String(e)}`); }
     const same = stored.sha256 === m.sha256;
-    console.log([`matrix --check: ${same ? 'PASS' : 'FAIL'} (stored ${stored.sha256.slice(0, 16)}, fresh ${m.sha256.slice(0, 16)})`, ...lines].join('\n'));
-    return same ? 'PASS' : 'FAIL';
+    const pass = same && layers.pass;
+    console.log([`matrix --check: ${pass ? 'PASS' : 'FAIL'} (digest ${same ? 'equal' : 'differs'}: stored ${stored.sha256.slice(0, 16)}, fresh ${m.sha256.slice(0, 16)})`, ...lines,
+      ...(same ? [] : ['stale digest? run: node_modules/.bin/tsx tools/rules-matrix/cli.ts matrix --update-digest'])].join('\n'));
+    return pass ? 'PASS' : 'FAIL';
   }
   const dir = args.out ?? OUT;
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/interaction-matrix.json`, `${JSON.stringify(m, null, 1)}\n`);
   writeFileSync(`${dir}/interaction-matrix.md`, matrixMarkdown(m));
   if (args.extra['update-digest']) writeFileSync(MATRIX_DIGEST_FILE, `${JSON.stringify(digestRecord(m), null, 1)}\n`);
-  const verdict: Verdict = m.counts.items.contradictions === 0 ? 'PASS' : 'FAIL';
+  const verdict: Verdict = layers.pass ? 'PASS' : 'FAIL';
   console.log([`matrix: ${verdict}`, ...lines, `wrote ${dir}/interaction-matrix.json and .md${args.extra['update-digest'] ? ` and ${MATRIX_DIGEST_FILE}` : ''}`].join('\n'));
   return verdict;
 }
@@ -251,49 +294,106 @@ export function contractDrift(file = DEFAULT_CONTRACT_FILE): { keys: string[]; s
   return { keys, same: text === contractText(fresh), digest: fresh.digest };
 }
 
-/** contract: the drift keys of the stored mode contract against a fresh one; --check writes nothing. Without --check it writes the file. */
+/** The two copies of the emitted contract: the one in OUT that the outside harnesses read, and the one in this tree that the test reads. */
+export const CONTRACT_FILES: readonly string[] = [DEFAULT_CONTRACT_FILE, TREE_CONTRACT_FILE];
+
+/** The drift of both copies: each key is prefixed with the copy (`out` or `tree`). */
+export function contractDriftBoth(): { keys: string[]; same: boolean; digest: string } {
+  const [out, tree] = CONTRACT_FILES.map(f => contractDrift(f));
+  return { keys: [...out.keys.map(k => `out:${k}`), ...tree.keys.map(k => `tree:${k}`)], same: out.same && tree.same, digest: out.digest };
+}
+
+/** contract: the drift keys of both stored copies against a fresh contract; --check writes nothing. Without --check it writes both copies. */
 async function contractCommand(args: CliArgs): Promise<Verdict> {
-  const d = contractDrift();
+  const d = contractDriftBoth();
   if (!args.extra.check) {
-    writeFileSync(DEFAULT_CONTRACT_FILE, contractText());
-    console.log(`contract: wrote ${DEFAULT_CONTRACT_FILE} (digest ${d.digest}); drift before the write: ${d.keys.length ? d.keys.join(', ') : 'none'}`);
+    for (const f of CONTRACT_FILES) writeFileSync(f, contractText());
+    console.log(`contract: wrote ${CONTRACT_FILES.join(' and ')} (digest ${d.digest}); drift before the write: ${d.keys.length ? d.keys.join(', ') : 'none'}`);
     return 'PASS';
   }
-  console.log(`contract --check: ${d.keys.length || !d.same ? 'FAIL' : 'PASS'}; drift keys ${d.keys.length ? d.keys.join(', ') : 'none'}; file ${d.same ? 'equals' : 'differs from'} a fresh emission`);
+  console.log(`contract --check: ${d.keys.length || !d.same ? 'FAIL' : 'PASS'}; drift keys ${d.keys.length ? d.keys.join(', ') : 'none'}; both copies ${d.same ? 'equal' : 'do not both equal'} a fresh emission`);
   return d.keys.length || !d.same ? 'FAIL' : 'PASS';
 }
 
-/** One bar of the `all` table: what it measures, the value, the bar, and whether it holds. */
-export interface Bar { name: string; value: string; bar: string; holds: boolean }
+/**
+ * One row of the `all` table: what it measures, the value, the bar, and whether it holds. A row with
+ * `gate: false` is information: it does not count in the verdict, and its `holds` is true.
+ */
+export interface Bar { name: string; value: string; bar: string; holds: boolean; gate: boolean }
+
+/** A stored JSON file and a fresh build of it, compared as text with the `engine` stamp left out of both. */
+function sameButStamp(storedText: string, freshText: string): boolean {
+  const strip = (text: string): string => { const o = JSON.parse(text) as Record<string, unknown>; delete o.engine; return JSON.stringify(o); };
+  return strip(storedText) === strip(freshText);
+}
+
+/** The `all` table as Markdown (OUT/all.md). */
+export function allMarkdown(r: { verdict: Verdict; seconds: number; seed: number; engine: { commit: string; dirty: boolean; sourceDigest: string }; createdAt: string; bars: readonly Bar[] }): string {
+  const cell = (s: string) => s.replace(/\|/g, '\\|');
+  return [
+    '# `cli.ts all`',
+    '',
+    `Verdict: ${r.verdict}. Seed ${r.seed}. ${r.seconds} s. Engine ${r.engine.commit.slice(0, 9)}${r.engine.dirty ? ' (dirty)' : ''}, source digest ${r.engine.sourceDigest.slice(0, 12)}. Written ${r.createdAt}.`,
+    '',
+    'A row marked "info" is information only and does not count in the verdict.',
+    '',
+    '| Row | Value | Bar | Result |',
+    '|---|---|---|---|',
+    ...r.bars.map(b => `| ${cell(b.name)} | ${cell(b.value)} | ${cell(b.bar)} | ${b.gate ? (b.holds ? 'HOLDS' : 'FAILS') : 'info'} |`),
+    '',
+    'Scope notes:',
+    '',
+    '- The frozen valid set is the bar of record (SPEC 3.5). The amended set and the first-run denominator stand beside it (SPEC 12 note 4, SPEC 13 note 3). `all` fails while the frozen bar fails, by design.',
+    '- The clause row counts pairs whose strongest witness is `same-move` or `intercept-changes` (SPEC 13 note 2), over the frozen valid set. The clause tag makes no pair covered or uncovered.',
+    "- The contract file row compares the two emitted copies with a fresh emission from gameConfig('play'). It proves no site agreement by itself. The contract rows run the product paths of contract-rows.ts in place; the play rows are the reference, equal by construction, and count apart. saved.ts rulesOf (a second reference row), the text pins and the match builds run in mode-contract.test.ts only.",
+    '- Harness drift outside this tree (runs/week2-rc-vs-main) is a manual run of OUT/harness-drift.ts. `all` does not run it.',
+    '- The holdout fault set is outside `all`: SPEC 12 note 8 allows one run, and it is done.',
+    '- The stored status witnesses and fault cases are rebuilt here and compared with the stored files as text, with the engine stamp left out.',
+    '',
+  ].join('\n');
+}
 
 /**
- * all: the contract check, the product walk, the lab walk, a fresh pair search (compared with the
- * store), the replay of the store, `matrix --check` and the planted fault suite, on the clean engine
- * of this checkout. It prints one table with each bar and writes OUT/all.json (or --out). PASS only
- * when every bar holds. It writes no stored file: the store, the matrix digest and the fault cases
- * stay as they are.
+ * all: the contract check and contract rows, the product walk, the lab walk, a fresh pair search
+ * (compared with the store), the replay of the store, `matrix --check`, the planted fault suite and a
+ * fresh build of the stored fault cases and status witnesses, on the clean engine of this checkout. It
+ * prints one table and writes OUT/all.json and OUT/all.md (or --out and its .md). PASS only when every
+ * gated row holds. It writes no stored file: the store, the matrix digest, the status witnesses and
+ * the fault cases stay as they are. The holdout set is not part of it (SPEC 12 note 8).
  */
 async function allCommand(args: CliArgs): Promise<Verdict> {
   const t0 = performance.now();
   const bars: Bar[] = [];
   const steps: Record<string, unknown> = {};
-  const bar = (name: string, value: string, want: string, holds: boolean) => bars.push({ name, value, bar: want, holds });
+  const bar = (name: string, value: string, want: string, holds: boolean) => bars.push({ name, value, bar: want, holds, gate: true });
+  const info = (name: string, value: string, note: string) => bars.push({ name, value, bar: note, holds: true, gate: false });
   const sec = (t: number) => Number(((performance.now() - t) / 1000).toFixed(1));
+  const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 
   let t = performance.now();
-  const drift = contractDrift();
-  steps.contract = { ...drift, seconds: sec(t) };
-  bar('mode contract drift keys', drift.keys.length ? drift.keys.join(', ') : '0', '0, file equals a fresh emission', !drift.keys.length && drift.same);
+  const drift = contractDriftBoth();
+  steps.contract = { ...drift, files: CONTRACT_FILES, seconds: sec(t) };
+  bar("mode contract file vs gameConfig('play') drift keys", `${drift.keys.length ? drift.keys.join(', ') : '0'}; both copies ${drift.same ? 'equal' : 'do not both equal'} a fresh emission`, '0, both copies equal a fresh emission', !drift.keys.length && drift.same);
+  t = performance.now();
+  const { contractRows } = await import('./contract-rows');
+  const rows = contractRows();
+  const measuredKeys = Object.values(rows.measured.bySurface).reduce((a, s) => a + s.keys.length, 0);
+  steps.contractRows = { ...rows, seconds: sec(t) };
+  bar('mode contract rows, measured', `${rows.measured.rows} rows, differing keys ${measuredKeys} (${Object.entries(rows.measured.bySurface).map(([s, v]) => `${s} ${v.rows}/${v.keys.length}`).join(', ')})`, 'differing keys 0', measuredKeys === 0);
+  info('mode contract rows, reference', `${rows.reference.rows} rows, differing keys ${rows.reference.keys.length}`, "gameConfig('play').rules: the contract source, equal by construction (not a measurement)");
 
+  await cleanEngine();
   const { api, identity } = await loadEngine(args.engine);
   for (const lab of [false, true]) {
     t = performance.now();
     const plies = args.plies ?? 20_000;
     const r = walk(api, { seed: args.seed, plies, lab, fullEvery: 4, classify: walkClassifier(lab) });
     const failN = Object.values(r.unknown).reduce((a, b) => a + b, 0), knownN = Object.values(r.known).reduce((a, b) => a + b, 0);
-    const v = classifiedVerdict(r.unknown, !r.error && r.plies >= plies);
-    steps[lab ? 'labWalk' : 'productWalk'] = { verdict: v, plies: r.plies, games: r.games, fail: r.unknown, known: r.known, seconds: sec(t), ...(r.error ? { error: r.error } : {}) };
-    bar(`${lab ? 'lab' : 'product'} walk`, `${r.plies} plies, FAIL ${failN}, KNOWN ${knownN}`, `${plies} plies, FAIL 0${lab ? '' : ', KNOWN 0'}`, v === 'PASS' && (lab || knownN === 0));
+    const { verdict: v, floors } = walkVerdict(r, lab);
+    const emitted = await emitOnFail(api, r.violations, emitDir(args), `cli.ts all, ${lab ? 'lab' : 'product'} walk, seed ${args.seed}`);
+    steps[lab ? 'labWalk' : 'productWalk'] = { verdict: v, plies: r.plies, games: r.games, pliesPerSecond: r.pliesPerSecond, fail: r.unknown, known: r.known, floors, emitted, seconds: sec(t), ...(r.error ? { error: r.error } : {}) };
+    const knownText = knownN ? ` (${Object.entries(r.known).map(([k, n]) => `${k} ${n}`).join(', ')})` : '';
+    bar(`${lab ? 'lab' : 'product'} walk`, `${v}: ${r.plies} plies, FAIL ${failN}, KNOWN ${knownN}${knownText}, floors ${floors.missing.length ? `missed ${floors.missing.map(m => m.counter).join(', ')}` : floors.applied ? 'met' : 'not applied'}, ${r.pliesPerSecond} plies/s`, `${plies} plies, FAIL 0${lab ? '' : ', KNOWN 0'}, floors met`, v === 'PASS' && (lab || knownN === 0));
   }
 
   t = performance.now();
@@ -302,46 +402,66 @@ async function allCommand(args: CliArgs): Promise<Verdict> {
   const storedText = readFileSync(WITNESS_FILE, 'utf8');
   const freshText = storeText(compactWitnesses(p.witnesses, { seed: args.seed, valid: p.counts.all.valid }));
   const failN = Object.values(p.fail).reduce((a, b) => a + b, 0);
-  const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
+  await emitOnFail(api, p.violations.filter(v => !v.finding), emitDir(args), `cli.ts all, pair search, seed ${args.seed}`);
+  const frozenValid = new Set(validPairs(pairUniverse(api), 'frozen').map(x => x.id));
+  const strong = p.witnesses.filter(w => frozenValid.has(w.pair) && (w.clause === 'same-move' || w.clause === 'intercept-changes'));
+  const byClause: Record<string, number> = {};
+  for (const w of p.witnesses) if (frozenValid.has(w.pair)) byClause[w.clause ?? 'untagged'] = (byClause[w.clause ?? 'untagged'] ?? 0) + 1;
+  const first = firstRunHeld(p.witnesses);
   steps.pairwise = {
-    wall, threads: p.time.threads, cpu: p.time.cpu, plies: p.plies, setups: p.setups, fail: p.fail, refuted: p.refuted,
+    wall, threads: p.time.threads, cpu: p.time.cpu, plies: p.plies, setups: p.setups, fail: p.fail, known: p.known, refuted: p.refuted,
     frozen: { ...p.counts.all, coverage: p.coverage, productCoverage: p.productCoverage }, amended: { ...p.amended.counts.all, coverage: p.amended.coverage, productCoverage: p.amended.productCoverage },
+    firstRun: { valid: FIRST_RUN_VALID, held: first.held, returnedPairs: first.returned.size }, clauseFrozen: { strong: strong.length, valid: frozenValid.size, byClause },
     storeEqual: freshText === storedText, uncovered: p.uncovered.map(u => u.pair),
   };
-  bar('pair coverage, frozen valid set', `${p.counts.all.covered} of ${p.counts.all.valid} (${pct(p.coverage)}); product only ${pct(p.productCoverage)}`, `>= ${PAIRWISE_BAR * 100}%`, p.coverage >= PAIRWISE_BAR);
-  bar('pair coverage, amended valid set', `${p.amended.counts.all.covered} of ${p.amended.counts.all.valid} (${pct(p.amended.coverage)}); product only ${pct(p.amended.productCoverage)}`, `>= ${PAIRWISE_BAR * 100}%`, p.amended.coverage >= PAIRWISE_BAR);
-  bar('pair search wall time', `${wall} s on ${p.time.threads} threads (CPU ${p.time.cpu} s)`, `< ${PAIRWISE_SECONDS} s`, wall < PAIRWISE_SECONDS);
-  bar('pair search: FAIL, refuted amended rules, store bytes', `FAIL ${failN}, refuted ${p.refuted.length}, store ${freshText === storedText ? 'equal' : 'differs'}`, 'FAIL 0, refuted 0, equal', !failN && !p.refuted.length && freshText === storedText);
+  bar('pair coverage, frozen valid set (bar of record, SPEC 3.5)', `${p.counts.all.covered} of ${p.counts.all.valid} (${pct(p.coverage)}); no lab rule key ${p.counts.all.productOnly} (${pct(p.productCoverage)})`, `>= ${PAIRWISE_BAR * 100}%`, p.coverage >= PAIRWISE_BAR);
+  bar('pair coverage, amended valid set (beside the bar of record, SPEC 12 note 4)', `${p.amended.counts.all.covered} of ${p.amended.counts.all.valid} (${pct(p.amended.coverage)}); no lab rule key ${p.amended.counts.all.productOnly} (${pct(p.amended.productCoverage)})`, `>= ${PAIRWISE_BAR * 100}%`, p.amended.coverage >= PAIRWISE_BAR);
+  info('pair coverage, first-run denominator', `${first.held} of ${FIRST_RUN_VALID} (${pct(first.held / FIRST_RUN_VALID)}), pairs the first run held; the ${first.returned.size} pairs the sweep gave back add ${p.witnesses.length - first.held}`, 'SPEC 13 note 3: the first-run denominator beside the current one');
+  info('pairs whose strongest witness is same-move or intercept-changes', `${strong.length} of ${frozenValid.size} frozen valid (${pct(strong.length / frozenValid.size)}); by clause ${Object.entries(byClause).map(([k, n]) => `${k} ${n}`).join(', ')}`, 'SPEC 13 note 2: the clause split beside the coverage');
+  bar('pair search wall time', `${wall} s on ${p.time.threads} threads (search CPU ${p.time.cpu} s)`, `< ${PAIRWISE_SECONDS} s`, wall < PAIRWISE_SECONDS);
+  bar('pair search: FAIL, refuted amended rules, store bytes', `FAIL ${failN}, KNOWN ${Object.values(p.known).reduce((a, b) => a + b, 0)}, refuted ${p.refuted.length}, store ${freshText === storedText ? 'equal' : 'differs'}`, 'FAIL 0, refuted 0, equal', !failN && !p.refuted.length && freshText === storedText);
 
   t = performance.now();
   const stored = readWitnesses();
   const rp = replayWitnesses(api, stored);
   const rpFail = rp.violations.filter(v => !v.finding).length;
-  steps.replay = { witnesses: rp.witnesses, mismatches: rp.mismatches, fail: rpFail, seconds: sec(t) };
-  bar('replay of the store', `${rp.witnesses} witnesses, mismatches ${rp.mismatches.length}, FAIL ${rpFail}`, 'mismatches 0, FAIL 0', !rp.mismatches.length && !rpFail);
+  steps.replay = { witnesses: rp.witnesses, mismatches: rp.mismatches, fail: rpFail, known: rp.violations.length - rpFail, seconds: sec(t) };
+  bar('replay of the store', `${rp.witnesses} witnesses, mismatches ${rp.mismatches.length}, FAIL ${rpFail}, KNOWN ${rp.violations.length - rpFail}`, 'mismatches 0, FAIL 0', !rp.mismatches.length && !rpFail);
 
   t = performance.now();
   const m = buildMatrix(api, identity, storedMatrixInput(), args.engine);
   const storedDigest = (JSON.parse(readFileSync(MATRIX_DIGEST_FILE, 'utf8')) as MatrixDigestFile).sha256;
-  steps.matrix = { sha256: m.sha256, stored: storedDigest, contradictions: m.counts.items.contradictions, seconds: sec(t) };
-  bar('matrix --check', `digest ${m.sha256 === storedDigest ? 'equal' : 'differs'}; layer contradictions ${m.counts.items.contradictions}`, 'digest equal', m.sha256 === storedDigest);
+  const layers = layerVerdict(m);
+  steps.matrix = { sha256: m.sha256, stored: storedDigest, contradictions: m.counts.items.contradictions, codeDigitsOutside: m.pairContradictions.length, layerExceptions: { open: layers.open, accepted: layers.accepted.length }, seconds: sec(t) };
+  bar('matrix --check', `digest ${m.sha256 === storedDigest ? 'equal' : 'differs'}; ${layerVerdictText(layers)}`, 'digest equal, open layer exceptions 0', m.sha256 === storedDigest && layers.pass);
 
   t = performance.now();
   const f = await runFaultSuite({ stopEarly: false, emitDir: null });
   const byOracle: Record<string, number> = {};
   for (const r of f.faults) if (r.caught) byOracle[r.oracle.kind] = (byOracle[r.oracle.kind] ?? 0) + 1;
   steps.faults = { ok: f.ok, totals: f.totals, clean: f.clean.verdict, escaped: f.faults.filter(r => !r.caught).map(r => r.id), byOracle, seconds: sec(t) };
-  bar('planted fault catch rate', `${f.totals.caught} of ${f.totals.faults} (1-move ${f.totals.shrunkToOneMove}, confirmed ${f.totals.confirmed}); clean run ${f.clean.verdict}; by oracle ${Object.entries(byOracle).map(([k, n]) => `${k} ${n}`).join(', ')}`, 'all caught, shrunk and confirmed; clean PASS', f.ok);
+  const list = (o: Record<string, number>) => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(', ');
+  bar('planted fault catch rate', `${f.totals.caught} of ${f.totals.faults} (1-move ${f.totals.shrunkToOneMove}, confirmed ${f.totals.confirmed}); clean run ${f.clean.verdict}; by oracle ${list(byOracle)}; by oracle class ${list(f.totals.byClass)}; ${f.totals.seconds} s on ${f.totals.threads} threads`, 'all caught, shrunk and confirmed; clean PASS', f.ok);
 
-  const verdict: Verdict = bars.every(b => b.holds) ? 'PASS' : 'FAIL';
+  // A fresh build of the stored fault cases and status witnesses, compared with the stored files without the engine stamp (unification F6 b).
+  t = performance.now();
+  const casesSame = sameButStamp(readFileSync(FAULT_CASES_FILE, 'utf8'), `${JSON.stringify(storedCases(f), null, 1)}\n`);
+  const composed = composeStatusWitnesses(api, (await readPairWitnesses(api)).witnesses);
+  const statusSame = sameButStamp(readFileSync(STATUS_WITNESSES_FILE, 'utf8'), statusWitnessesText(composed, { sourceDigest: identity.sourceDigest }));
+  steps.storedFiles = { faultCasesSame: casesSame, statusWitnessesSame: statusSame, statusCells: { covered: composed.covered, cells: composed.cells, rows: composed.witnesses.length }, seconds: sec(t) };
+  bar('stored fault cases and status witnesses vs a fresh build (no stamp)', `fault-cases.json ${casesSame ? 'equal' : 'differs'}, status-witnesses.json ${statusSame ? 'equal' : 'differs'} (fresh: ${composed.covered} of ${composed.cells} cells, ${composed.witnesses.length} rows)`, 'both equal (stale: cli.ts faults; status-witness.ts)', casesSame && statusSame);
+
+  const verdict: Verdict = bars.every(b => !b.gate || b.holds) ? 'PASS' : 'FAIL';
   const file = args.out ?? `${OUT}/all.json`;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, command: 'all', createdAt: new Date().toISOString(), engine: identity, seed: args.seed, seconds: sec(t0), verdict, bars, steps }, null, 1)}\n`);
+  const createdAt = new Date().toISOString(), seconds = sec(t0);
+  writeFileSync(file, `${JSON.stringify({ schemaVersion: 2, command: 'all', createdAt, engine: identity, seed: args.seed, seconds, verdict, bars, steps }, null, 1)}\n`);
+  writeFileSync(file.replace(/\.json$/, '') + '.md', allMarkdown({ verdict, seconds, seed: args.seed, engine: identity, createdAt, bars }));
   const w = [Math.max(...bars.map(b => b.name.length)), Math.max(...bars.map(b => b.value.length))];
   console.log([
-    `all: ${verdict} (${sec(t0)} s)`,
-    ...bars.map(b => `${b.holds ? 'HOLDS' : 'FAILS'}  ${b.name.padEnd(w[0])}  ${b.value.padEnd(w[1])}  bar: ${b.bar}`),
-    `report ${file}`,
+    `all: ${verdict} (${seconds} s)`,
+    ...bars.map(b => `${!b.gate ? 'INFO ' : b.holds ? 'HOLDS' : 'FAILS'}  ${b.name.padEnd(w[0])}  ${b.value.padEnd(w[1])}  bar: ${b.bar}`),
+    `report ${file} and .md`,
   ].join('\n'));
   return verdict;
 }

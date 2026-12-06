@@ -11,18 +11,21 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { W, countOf, loadEngine } from './bundle';
 import {
   FAULTS, KNOWN_CHECKS, anchorLine, confirmDigests, readStoredCases, runFaultSuite, spansTwoMechanics,
   type StoredFaultCase, type StoredFaultCases, type SuiteResult,
 } from './faults';
 import { replayOutcome } from './emit-test';
-import { PENDING_CHECKS } from './findings';
+import { PENDING_CHECKS, useCleanEngine } from './findings';
 import { classify } from './pairwise';
 import type { Api, Violation } from './types';
 
 const FULL = process.env.KINGDOWN_RULES_MATRIX_FULL === '1';
+
+/** The command that rebuilds fault-cases.json (and fault-suite.json) after an engine change. */
+const REGENERATE = 'stale fault-cases.json: run node_modules/.bin/tsx tools/rules-matrix/cli.ts faults';
 
 /** The catch rate the last full run measured (`cli.ts faults`): caught of all, and each escape by id. */
 const MEASURED = { caught: 16, faults: 16, escaped: [] as string[] };
@@ -51,13 +54,24 @@ describe('planted interaction faults: the list', () => {
 describe('planted interaction faults: the stored cases', () => {
   let stored: StoredFaultCases;
   let clean: Api;
+  let cleanDigest: string;
   const mutants = new Map<string, Api>();
   beforeAll(async () => {
     stored = readStoredCases();
-    clean = (await loadEngine()).api;
+    const c = await loadEngine();
+    clean = c.api;
+    cleanDigest = c.identity.sourceDigest;
+    // isKnown confirms a case on a separate clean bundle, never on the engine under test.
+    useCleanEngine((await loadEngine()).api);
     // Each mutant bundle is built once.
     for (const f of FAULTS) mutants.set(f.id, (await loadEngine(W, { mutations: [f.mutation] })).api);
   }, 60_000);
+  afterAll(() => useCleanEngine(null));
+
+  it('was built from the live engine source, and stores the source digest only', () => {
+    expect(Object.keys(stored.engine)).toEqual(['sourceDigest']);
+    expect(stored.engine.sourceDigest, REGENERATE).toBe(cleanDigest);
+  });
 
   /** An invariant case fails on the engine; a digest case gives other digests than the clean ones. */
   const fails = (api: Api, c: StoredFaultCase): string | null => {
@@ -70,7 +84,7 @@ describe('planted interaction faults: the stored cases', () => {
   };
 
   it('holds one confirmed case for each fault the measured run caught', () => {
-    expect(stored.rate).toEqual(MEASURED);
+    expect(stored.rate, REGENERATE).toEqual(MEASURED);
     const caught = FAULTS.map(f => f.id).filter(id => !MEASURED.escaped.includes(id));
     expect(stored.cases.map(c => c.fault).sort()).toEqual([...caught].sort());
   });
@@ -78,12 +92,13 @@ describe('planted interaction faults: the stored cases', () => {
   it.each(FAULTS.map(f => [f.id]))('%s: the stored case fails on the mutant and passes on the clean engine', id => {
     const c = stored.cases.find(x => x.fault === id);
     if (!c) { expect(MEASURED.escaped, `${id} has no stored case`).toContain(id); return; }
-    expect(fails(mutants.get(id)!, c), `${id} on its mutant (${c.lan})`).not.toBeNull();
+    expect(fails(mutants.get(id)!, c), `${id} on its mutant (${c.lan}); ${REGENERATE}`).not.toBeNull();
     if (c.oracle === 'invariant') {
       const o = replayOutcome(clean, { invariant: c.check!, rules: c.rules, fen: c.fen, state: c.state, move: c.move }, PENDING_CHECKS);
-      expect(o.kind === 'holds' || o.kind === 'not-applicable' || (o.kind === 'unplayable' && o.reason === 'the move is not legal'), `${id} on the clean engine: ${o.kind}`).toBe(true);
+      // Strict: the move is legal on the clean engine and the check holds there (or does not apply).
+      expect(o.kind === 'holds' || o.kind === 'not-applicable', `${id} on the clean engine: ${o.kind}${o.kind === 'unplayable' ? ` (${o.reason})` : ''}; ${REGENERATE}`).toBe(true);
     } else {
-      expect(confirmDigests(clean, clean, c, c.clean!).mutant, `${id} on the clean engine`).toBe('holds');
+      expect(confirmDigests(clean, clean, c, c.clean!).mutant, `${id} on the clean engine; ${REGENERATE}`).toBe('holds');
     }
   });
 

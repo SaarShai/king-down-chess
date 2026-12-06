@@ -3,16 +3,16 @@
  *
  * Default mode replays the stored witnesses (witnesses.json): a clean replay, valid pairs only, the
  * measured count, the refusal of a witness for an excluded pair, mismatches on a bundle with one
- * planted fault, the built cases and the store format. Full mode (KINGDOWN_RULES_MATRIX_FULL=1) runs
+ * planted fault and the store format. pairwise-built.test.ts runs the built cases. Full mode (KINGDOWN_RULES_MATRIX_FULL=1) runs
  * the fresh search: the default seed writes the same bytes as the store, and seed 2 covers within 1%.
  */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
 import { excluded, validPairs } from './exclusions';
+import { FINDINGS } from './findings';
 import { pairUniverse, type Pair } from './factors';
-import { BUILT, FOUND, RESIDUAL } from './fixtures-powers';
-import { replayWitnesses, runPairwise, runPairwiseParallel, type PairWitness } from './pairwise';
+import { replayWitnesses, runPairwiseParallel, type PairWitness } from './pairwise';
 import { canon } from './types';
 import { compactWitnesses, expandWitnesses, readStore, storeText, WITNESS_FILE } from './witness-store';
 
@@ -21,12 +21,12 @@ const SEED = 20261206;
 const T = 15_000;
 const LONG = 300_000;
 
-/** The frozen valid set (SPEC 12): 1,022 valid pairs. */
-const VALID = { HxC: 516, HxP: 192, CxP: 314, all: 1022 };
-/** The amended valid set (exclusions.ts AMENDED): 931 valid pairs. */
-const AMENDED_VALID = { HxC: 483, HxP: 175, CxP: 273, all: 931 };
-/** The measured store of seed 20261206: below the 95% bar on the frozen set (971 of 1,022), above it on the amended set (885 of 931). */
-const STORED = { HxC: 481, HxP: 175, CxP: 273, all: 929 };
+/** The frozen valid set (SPEC 12, with the 37 pairs the membership sweep gave back): 1,059 valid pairs. */
+const VALID = { HxC: 539, HxP: 197, CxP: 323, all: 1059 };
+/** The amended valid set (exclusions.ts AMENDED): 968 valid pairs. */
+const AMENDED_VALID = { HxC: 506, HxP: 180, CxP: 282, all: 968 };
+/** The measured store of seed 20261206: below the 95% bar on the frozen set (1,007 of 1,059), above it on the amended set (920 of 968). */
+const STORED = { HxC: 476, HxP: 175, CxP: 270, all: 921 };
 
 /** The planted fault: the frozen mark no longer holds a knight (filterMarks, engine.ts). */
 const FROZEN_KNIGHT = {
@@ -49,8 +49,10 @@ describe('pairwise witness store', () => {
   it('replays every stored witness on a clean bundle with no mismatch and no violation', () => {
     const r = replayWitnesses(api, stored);
     expect(r.witnesses).toBe(stored.length);
-    expect(r.mismatches).toEqual([]);
-    expect(r.violations).toEqual([]);
+    expect(r.mismatches, 'stale store? run: node_modules/.bin/tsx tools/rules-matrix/cli.ts pairwise --store').toEqual([]);
+    // A violation of a known lab finding (a witness with lab keys) is KNOWN, not FAIL; each one names its finding.
+    expect(r.violations.filter(v => !v.finding)).toEqual([]);
+    for (const v of r.violations) expect(FINDINGS.find(f => f.id === v.finding)?.scope.lab, `${v.pair} ${v.finding}`).toBe(true);
   }, T);
 
   it('stores one witness per valid, non-excluded pair, each with a meet of its own kinds', () => {
@@ -72,7 +74,7 @@ describe('pairwise witness store', () => {
     expect(r.mismatches.every(m => /the kinds differ/.test(m.what))).toBe(true);
   }, T);
 
-  it('stores 929 of 1,022 frozen valid pairs: below the 95% bar (971); 929 of 931 amended valid pairs', () => {
+  it('stores 921 of 1,059 frozen valid pairs: below the 95% bar (1,007); 921 of 968 amended valid pairs', () => {
     const valid = universe.filter(p => !excluded(p));
     const count = (k?: Pair['kind']): number => valid.filter(p => !k || p.kind === k).length;
     expect({ HxC: count('HxC'), HxP: count('HxP'), CxP: count('CxP'), all: count() }).toEqual(VALID);
@@ -97,18 +99,32 @@ describe('pairwise witness store', () => {
     expect(r.mismatches[0].what).toMatch(/excluded pair/);
   }, T);
 
+  it('reports tampered lab keys, a changed clause, a second witness of a pair and a count off the store header (coverage-honesty F5)', () => {
+    const withLab = stored.find(w => w.labKeys.length)!;
+    const [plain, other] = stored.filter(w => !w.labKeys.length);
+    const tampered: PairWitness[] = [
+      { ...withLab, labKeys: [] },
+      { ...plain, labKeys: ['strikePawns'] },
+      { ...other, clause: other.clause === 'same-move' ? 'same-piece' : 'same-move' },
+    ];
+    const r = replayWitnesses(api, tampered);
+    expect(r.mismatches.map(m => m.what)).toEqual([
+      expect.stringMatching(/the lab keys differ/), expect.stringMatching(/the lab keys differ/), expect.stringMatching(/the clause differs/),
+    ]);
+    const dup = replayWitnesses(api, [stored[0], stored[0]], { count: 2 });
+    expect(dup.mismatches.map(m => m.what)).toEqual(['a second witness of the pair']);
+    const short = replayWitnesses(api, stored.slice(0, 3), { count: readStore().count });
+    expect(short.mismatches.map(m => m.pair)).toEqual(['(store)']);
+    expect(readStore().count).toBe(stored.length);
+  }, T);
+
+  it('tags every stored witness with its clause', () => {
+    expect(stored.filter(w => !w.clause).map(w => w.pair)).toEqual([]);
+  });
+
   it('reports mismatches on a bundle where the frozen mark does not hold a knight', async () => {
     const { api: bad } = await loadEngine(W, { mutations: [FROZEN_KNIGHT] });
     expect(replayWitnesses(bad, stored).mismatches.length).toBeGreaterThan(0);
-  }, T);
-
-  it('covers every pair of a built case with the built case alone', () => {
-    const ids = [...new Set([...BUILT, ...FOUND, ...RESIDUAL].flatMap(c => c.pairs))].sort();
-    // Budget 0 shuts the product blocks and the scatter tier: only the built cases search.
-    const r = runPairwise(api, { seed: SEED, only: ids, budget: 0 });
-    expect(r.uncovered.map(u => u.pair)).toEqual([]);
-    expect(r.witnesses.filter(w => !w.setup.startsWith('built ')).map(w => w.pair)).toEqual([]);
-    expect(r.witnesses.length).toBe(ids.length);
   }, T);
 
   it('keeps the store compact, byte-stable and equal after a round trip', () => {

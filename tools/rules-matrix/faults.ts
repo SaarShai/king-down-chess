@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { W, loadEngine } from './bundle';
 import { caseDigests, digestDiff, emitDigestTest, emitRegressionTest, replayOutcome, type CaseDigests } from './emit-test';
-import { FINDINGS, PENDING_CHECKS } from './findings';
+import { FINDINGS, PENDING_CHECKS, registeredCleanEngine, useCleanEngine } from './findings';
 import { itemLayers } from './layers';
 import { diffText, moveSetDiff } from './oracles';
 import { classify, replayWitnesses, type PairWitness, type RecordedViolation } from './pairwise';
@@ -104,8 +104,8 @@ export const FAULTS: readonly PlantedFault[] = [
   },
   {
     id: 'ward-lapse-rally',
-    mechanics: [card('Rally'), power('IceWall')],
-    what: "The opponent's mark loses its turn on the first move of a Rally, which holds the turn, so it lapses one turn early.",
+    mechanics: [card('Rally'), power('Freeze')],
+    what: "The opponent's mark (any mark; the stored case holds a Freeze) loses its turn on the first move of a Rally, which holds the turn, so it lapses one turn early.",
     mutation: replace(E, 'if (theirs && !hold) {', '!hold', "(!hold || m.power === 'rally')"),
   },
   {
@@ -148,13 +148,13 @@ export const FAULTS: readonly PlantedFault[] = [
   },
   {
     id: 'search-swap-legality',
-    mechanics: [card('FirewallB'), hook('swap'), hook('royal')],
-    what: "The search's fast legality test skips no swap, so a FirewallB swap that brings an enemy piece onto a square that attacks the own king counts as legal.",
+    mechanics: [hook('swap'), hook('royal')],
+    what: "The search's fast legality test skips no swap, so a swap that brings an enemy piece onto a square that attacks the own king counts as legal. The stored case is a maester swap with an enemy piece: its second rule is the lab rule key maesterSwapEnemy beside the royal hook.",
     mutation: replace(SEARCH, 'm.from !== k && m.to !== k && !m.castle && !m.swap && !m.shove &&', '!m.swap && ', ''),
   },
   {
     id: 'search-salvation-reserve',
-    mechanics: [card('Salvation'), power('Sacrifice'), status('lostReserve')],
+    mechanics: [card('Salvation'), status('lostReserve')],
     what: "The search's incremental reserve does not fall when a Salvation brings a piece back.",
     mutation: replace(SEARCH, "if (m.power === 'salvation' && m.drop) lostAdd(own + m.drop, -1);", 'lostAdd(own + m.drop, -1);', '{ /* no return */ }'),
   },
@@ -435,10 +435,10 @@ function outcomeText(o: ReturnType<typeof replayOutcome>): string {
   return o.kind === 'fails' ? `fails: ${o.message}` : o.kind === 'unplayable' ? `unplayable: ${o.reason}` : o.kind;
 }
 
-/** An invariant case: it fails on the mutant; on the clean engine it holds, does not apply, or the move is not legal there. */
+/** An invariant case: it fails on the mutant; on the clean engine the move is legal and the check holds or does not apply (the emitted test asserts the same). */
 function confirm(mutant: Api, clean: Api, c: ShrunkCase, extra: readonly Invariant[]): CaseRecord['verdicts'] & { confirmed: boolean } {
   const a = replayOutcome(mutant, c, extra), b = replayOutcome(clean, c, extra);
-  const cleanPasses = b.kind === 'holds' || b.kind === 'not-applicable' || (b.kind === 'unplayable' && b.reason === 'the move is not legal');
+  const cleanPasses = b.kind === 'holds' || b.kind === 'not-applicable';
   return { mutant: outcomeText(a), clean: outcomeText(b), confirmed: a.kind === 'fails' && cleanPasses };
 }
 
@@ -509,6 +509,15 @@ export interface FaultRecord {
   caseError?: string;
   /** The file of the emitted test text (evidence only). */
   emitted?: string;
+  /**
+   * The class of the oracle that caught the fault: a named invariant of the registry, or the replay of
+   * the clean engine's recorded digests only (SPEC 10.9 b: change detection, no stated law).
+   */
+  oracleClass?: 'named invariant' | 'clean-digest replay only';
+  /** Caught by a walk only (no corpus entry fails): the result of the normal walks at seeds 1 to 4. */
+  seeds?: SeedResult[];
+  /** Other faults whose stored 1-move case is the same case (rules, FEN, state and move). */
+  sameCaseAs?: string[];
   mutantDigest?: string;
   seconds: number;
   error?: string;
@@ -524,9 +533,23 @@ export interface SuiteResult {
   stopEarly: boolean;
   clean: { verdict: 'PASS' | 'FAIL'; seconds: number; replay: NormalRun['replay']; walks: Omit<WalkPart, 'fail'>[] };
   faults: FaultRecord[];
-  totals: { faults: number; caught: number; shrunkToOneMove: number; confirmed: number; byOracle: Record<string, number>; threads: number; seconds: number };
+  totals: { faults: number; caught: number; shrunkToOneMove: number; confirmed: number; byOracle: Record<string, number>; byClass: Record<string, number>; threads: number; seconds: number };
+  /** What the catch rate does not say (SUITE_NOTES). */
+  notes: readonly string[];
   ok: boolean;
 }
+
+/**
+ * What the catch rate does not say. A catch by a clean-digest replay only is change detection against
+ * recorded clean behaviour, not a stated law: it also fires on an intended rule change in that cell,
+ * and it cannot see a defect the clean engine had when the witnesses were recorded.
+ */
+export const SUITE_NOTES: readonly string[] = [
+  "A 'clean-digest replay only' catch is change detection against the recorded clean engine, not a rule law: it fires on any intended rule change in that cell, and it cannot see a defect that the clean engine already had.",
+  "darkness-ep rests on the status-witness 'block' meet: its only catches are the digests of the cell status:enPassant|power:Darkness, and the two 'block' witnesses of the store are both in that cell. The 'block' meet came in the round that followed the escape of darkness-ep.",
+  'The holdout first run (10 of 12) reuses planted sites: two holdout mutants equal a planted mutant, and four more edit a planted statement. On new statements the holdout catches 4 of 6. This round does not run the holdout set again.',
+  "A walk-only catch lists the result of seeds 1 to 4 ('seeds'); a catch that holds on seed 20261206 only is a catch at that seed, not a general one.",
+];
 
 export const EMIT_DIR = join(OUT, 'fault-suite');
 
@@ -576,6 +599,30 @@ function firstCatch(run: NormalRun, corpus: Corpus): FaultRecord['first'] {
   return null;
 }
 
+/** The extra seeds of a walk-only catch (the review asked how fragile such a catch is). */
+export const EXTRA_SEEDS: readonly number[] = [1, 2, 3, 4];
+
+/** The walks of one extra seed on a mutant: the first FAIL of the product walk and of the lab walk, or null. */
+export interface SeedResult { seed: number; product: string | null; lab: string | null; caught: boolean }
+
+/** The product and lab walk at the normal sizes and `seed`, each to its first FAIL. */
+export function seedWalks(api: Api, seed: number): SeedResult {
+  const first = (lab: boolean): string | null => {
+    let hit: string | null = null;
+    walk(api, {
+      seed, plies: NORMAL.plies, lab, fullEvery: NORMAL.fullEvery,
+      classify: (v, labKeys) => {
+        const id = lab ? classify(v, labKeys) : null;
+        if (!id && !hit) { hit = `${v.invariant} at game ${v.scenario.id}, ply ${v.plyIndex + 1}`; throw new FirstFail('stop at the first FAIL'); }
+        return id;
+      },
+    });
+    return hit;
+  };
+  const product = first(false), lab = first(true);
+  return { seed, product, lab, caught: !!(product || lab) };
+}
+
 /** One fault: load the mutant, the normal run, then shrink, confirm and emit the first catch. */
 async function faultJob(clean: Api, f: PlantedFault, corpus: Corpus, stopEarly: boolean, emitDir: string | null): Promise<FaultRecord> {
   const t = performance.now();
@@ -602,6 +649,8 @@ async function faultJob(clean: Api, f: PlantedFault, corpus: Corpus, stopEarly: 
     const statusDigests = run.replay.mismatches.filter(m => m.kind === 'status').map(m => ({ cell: m.id, what: m.what }));
     rec.oracle = { kind: oracleKind(invariants.size, pairDigests.length, statusDigests.length), invariants: [...invariants].sort(), pairDigests, statusDigests };
     rec.first = firstCatch(run, corpus);
+    if (rec.caught) rec.oracleClass = invariants.size ? 'named invariant' : 'clean-digest replay only';
+    if (rec.caught && !run.replay.mismatches.length && !run.replay.fail.length) rec.seeds = EXTRA_SEEDS.map(seed => seedWalks(mutant, seed));
     rec.until = { witnesses: run.replay.firstFailing, productPlies: run.walks[0].firstFailPly, labPlies: run.walks[1].firstFailPly };
     if (rec.caught) {
       const c = shrinkFirstCatch(mutant, clean, run, corpus);
@@ -654,6 +703,8 @@ export async function readCorpus(clean: Api, witnessesFile?: string, statusFile 
 /** Run jobs from the shared counter with one clean bundle; used by a worker and by the one-thread run. */
 async function runJobs(job: Omit<WorkerJob, 'faultsWorker'>, onFault?: (r: FaultRecord) => void): Promise<Extract<WorkerReply, { ok: true }>> {
   const { api: clean } = await loadEngine(W);
+  // The known test confirms on a clean bundle of its own: `clean` also runs as the engine under test.
+  if (!registeredCleanEngine()) useCleanEngine((await loadEngine(W)).api);
   const { corpus } = await readCorpus(clean, job.witnessesFile, job.statusFile);
   const list = await faultsOf(job.set);
   const counter = new Int32Array(job.next);
@@ -679,6 +730,7 @@ export async function runFaultSuite(options: SuiteOptions = {}): Promise<SuiteRe
   if (!faults.length) throw new Error(`no fault with id ${options.only}`);
   const statusFile = options.statusFile ?? STATUS_WITNESSES_FILE;
   const { api: clean0, identity } = await loadEngine(W);
+  if (!registeredCleanEngine()) useCleanEngine((await loadEngine(W)).api);
   const { source, corpus } = await readCorpus(clean0, options.witnessesFile, statusFile);
   const emitDir = options.emitDir === undefined ? EMIT_DIR : options.emitDir;
   // The clean run is the longest job: it goes first.
@@ -707,12 +759,20 @@ export async function runFaultSuite(options: SuiteOptions = {}): Promise<SuiteRe
   if (!cleanPart) throw new Error('no worker ran the clean engine');
   const order = new Map(all.map((f, i) => [f.id, i]));
   const records = replies.flatMap(r => r.faults).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  // Two faults may store the same 1-move case (the review found rally-frozen and ward-lapse-rally): name it.
+  const caseKey = (r: FaultRecord): string | null => r.case?.shrunk.kind === 'one-move' ? canon({ rules: r.case.shrunk.rules, fen: r.case.shrunk.fen, state: r.case.shrunk.state ?? null, move: r.case.shrunk.move }) : null;
+  for (const r of records) {
+    const k = caseKey(r), same = k ? records.filter(x => x !== r && caseKey(x) === k).map(x => x.id) : [];
+    if (same.length) r.sameCaseAs = same;
+  }
   const byOracle: Record<string, number> = {};
   for (const r of records) byOracle[r.oracle.kind] = (byOracle[r.oracle.kind] ?? 0) + 1;
+  const byClass: Record<string, number> = {};
+  for (const r of records) if (r.oracleClass) byClass[r.oracleClass] = (byClass[r.oracleClass] ?? 0) + 1;
   const totals = {
     faults: records.length, caught: records.filter(r => r.caught).length,
     shrunkToOneMove: records.filter(r => r.case?.shrunk.kind === 'one-move').length,
-    confirmed: records.filter(r => r.case?.confirmed).length, byOracle, threads: Math.max(1, n), seconds: Number(((performance.now() - t0) / 1000).toFixed(2)),
+    confirmed: records.filter(r => r.case?.confirmed).length, byOracle, byClass, threads: Math.max(1, n), seconds: Number(((performance.now() - t0) / 1000).toFixed(2)),
   };
   // A store witness that does not replay clean is a stale store, not a catch: the run then fails.
   const staleStore = source.file === STORE_FILE && source.dropped.length > 0;
@@ -723,7 +783,7 @@ export async function runFaultSuite(options: SuiteOptions = {}): Promise<SuiteRe
   return {
     engine: identity, witnesses: { ...source, dropped: source.dropped.length, droppedReasons },
     statusWitnesses: { file: statusFile, count: corpus.statuses.length, sha256: createHash('sha256').update(statusText).digest('hex') },
-    stopEarly: base.stopEarly, clean: cleanPart, faults: records, totals, ok,
+    stopEarly: base.stopEarly, clean: cleanPart, faults: records, totals, notes: SUITE_NOTES, ok,
   };
 }
 
@@ -759,7 +819,8 @@ export interface StoredFaultCase {
 
 export interface StoredFaultCases {
   schemaVersion: 1;
-  engine: { commit: string; sourceDigest: string };
+  /** The engine source digest only: a commit id would change the bytes with no engine change. */
+  engine: { sourceDigest: string };
   /** Caught of all, as measured by the full normal run that wrote the file. */
   rate: { caught: number; faults: number; escaped: string[] };
   cases: StoredFaultCase[];
@@ -779,7 +840,7 @@ export function storedCases(r: SuiteResult): StoredFaultCases {
     });
   }
   return {
-    schemaVersion: 1, engine: { commit: r.engine.commit, sourceDigest: r.engine.sourceDigest },
+    schemaVersion: 1, engine: { sourceDigest: r.engine.sourceDigest },
     rate: { caught: r.totals.caught, faults: r.totals.faults, escaped: r.faults.filter(f => !f.caught).map(f => f.id) },
     cases, shared: r.faults.flatMap(f => (f.shared ?? []).map(v => ({ ...v, fault: f.id }))),
   };
@@ -840,7 +901,7 @@ export async function faultsCommand(args: { out?: string; only?: string; witness
     `engine ${r.engine.commit.slice(0, 9)}${r.engine.dirty ? ' (dirty)' : ''} digest ${r.engine.sourceDigest.slice(0, 12)}; pair witnesses ${r.witnesses.kept} of ${r.witnesses.count} (sha256 ${r.witnesses.sha256.slice(0, 12)}${r.witnesses.dropped ? `; ${r.witnesses.dropped} dropped: ${JSON.stringify(r.witnesses.droppedReasons)}` : ''}), status witnesses ${r.statusWitnesses.count}`,
     `clean run: ${r.clean.verdict} in ${r.clean.seconds} s (replay mismatches ${r.clean.replay.mismatches.length}, FAIL ${r.clean.replay.fail.length + r.clean.walks.reduce((n, w) => n + Object.values(w.failCounts).reduce((a, b) => a + b, 0), 0)})`,
     ...r.faults.map(faultLine),
-    `caught ${t.caught} of ${t.faults}, 1-move cases ${t.shrunkToOneMove}, confirmed ${t.confirmed}; by oracle ${JSON.stringify(t.byOracle)}; wall ${t.seconds} s on ${t.threads} threads`,
+    `caught ${t.caught} of ${t.faults}, 1-move cases ${t.shrunkToOneMove}, confirmed ${t.confirmed}; by oracle ${JSON.stringify(t.byOracle)}; by oracle class ${JSON.stringify(t.byClass)}; wall ${t.seconds} s on ${t.threads} threads`,
     `report ${file}`,
   ].join('\n'));
   return verdict;
@@ -851,5 +912,7 @@ export function faultLine(r: FaultRecord): string {
   const c = r.case;
   const where = c ? `${c.oracle} ${c.invariant}${c.digest ? ` (${c.digest.witness})` : ''}, ${c.shrunk.kind}${c.confirmed ? ', confirmed' : ', NOT confirmed'}` : r.caseError ? `no case: ${r.caseError}` : '';
   const first = r.first ? `first: ${r.first.oracle} at ${r.first.where}; ` : '';
-  return `${r.caught ? 'CAUGHT' : 'ESCAPED'} ${r.id} [${r.oracle.kind}] ${first}${where}${r.error ? `; error: ${r.error}` : ''} (${r.seconds} s)`;
+  const seeds = r.seeds ? `; seeds ${r.seeds.map(x => `${x.seed} ${x.caught ? 'caught' : 'escaped'}`).join(', ')}` : '';
+  const same = r.sameCaseAs ? `; same case as ${r.sameCaseAs.join(', ')}` : '';
+  return `${r.caught ? 'CAUGHT' : 'ESCAPED'} ${r.id} [${r.oracle.kind}${r.oracleClass ? `, ${r.oracleClass}` : ''}] ${first}${where}${seeds}${same}${r.error ? `; error: ${r.error}` : ''} (${r.seconds} s)`;
 }

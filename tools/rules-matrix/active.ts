@@ -16,16 +16,19 @@
  *
  * `pairMeets` applies the meet clause of 3.4: both items are active, and the two effects meet on the
  * same move, on the same piece, or the intercept test of one item changes a move of the other.
+ * A meet also carries its clause tag (SPEC 13 note 2): the strongest clause that holds, in the order
+ * `same-move`, `intercept-changes`, `same-piece`, `position-level`, `third-card`. The tag reads the
+ * same data with two strict readings; it never changes `met`.
  *
  * Every function reads data only. The caller has `setRules(patch)` in force; an intercept test sets
  * the off rules, then restores the patch in a `finally`. A detector reads the live rules, so each
  * legal set's hook moves are judged while that set's rules are in force.
  */
 import type { PowerName, Rules } from '../../src/rules/rules';
-import { playedCard } from './detect-cards';
+import { fullRules, playedCard } from './detect-cards';
 import { POWER_TAG, alwaysOn } from './detect-powers';
 import { ITEM_STEPS, itemLayers } from './layers';
-import { canon, findLegal, type ActiveKind, type Api, type Detector, type LayerId, type Move, type Ply, type Position, type SideContext } from './types';
+import { canon, findLegal, type ActiveKind, type Api, type Detector, type LayerId, type MeetClause, type Move, type Ply, type Position, type SideContext } from './types';
 
 // --- The normal form (change note 1) ------------------------------------------------------------
 
@@ -127,11 +130,19 @@ export function intercept(api: Api, ply: Ply, d: Detector, patch: Partial<Rules>
 
 // --- Moves of an item -------------------------------------------------------------------------------
 
+/**
+ * Which changed moves a reading keeps: `keep(m, rules)` with the rules of the legal set that holds `m`
+ * (the patch for `onlyOn` and the executed move, the off rules for `onlyOff`). The plain reading keeps all.
+ */
+type Keep = (m: Move, rules: Partial<Rules>) => boolean;
+const ALL: Keep = () => true;
+
 /** The hook moves among the changed moves of an intercept: `onlyOn` judged under the patch, `onlyOff` under the off rules. */
-function hookMovesIn(api: Api, ply: Ply, hook: Detector, i: Intercept, patch: Partial<Rules>): Move[] {
+function hookMovesIn(api: Api, ply: Ply, hook: Detector, i: Intercept, patch: Partial<Rules>, keep: Keep = ALL): Move[] {
   if (!hook.hookMove) return [];
-  const on = i.onlyOn.filter(x => hook.hookMove!(api, ply.before, x));
-  const off = i.onlyOff.length ? under(api, i.rules, patch, () => i.onlyOff.filter(x => hook.hookMove!(api, i.pos, x))).value ?? [] : [];
+  const on = i.onlyOn.filter(x => keep(x, patch) && hook.hookMove!(api, ply.before, x));
+  const offs = i.onlyOff.filter(x => keep(x, i.rules));
+  const off = offs.length ? under(api, i.rules, patch, () => offs.filter(x => hook.hookMove!(api, i.pos, x))).value ?? [] : [];
   return [...on, ...off];
 }
 
@@ -169,6 +180,8 @@ export function activeKinds(api: Api, ply: Ply, d: Detector, ctx: ActiveContext)
 
 export interface Meet {
   met: boolean;
+  /** The meet clause tag (SPEC 13 note 2); absent when the pair does not meet. */
+  clause?: MeetClause;
   /** Every active kind of each item on the ply. */
   kinds: [ActiveKind[], ActiveKind[]];
   /** The kind of each item that the meet uses (the witness kinds); absent when the pair does not meet. */
@@ -181,16 +194,16 @@ export interface Meet {
 const isTaggedPower = (api: Api, d: Detector): boolean => d.item.factor === 'power' && !!POWER_TAG[d.item.id as PowerName] && !alwaysOn(api, d.item.id as PowerName);
 
 /** The moves that the intercept test of `x` changes: the moves of one legal set only, and the executed move when its result differs. */
-const changedMoves = (i: Intercept, ply: Ply): { on: Move[]; off: Move[] } =>
-  ({ on: [...i.onlyOn, ...(i.resultDiffers ? [ply.move] : [])], off: i.onlyOff });
+const changedMoves = (i: Intercept, ply: Ply, patch: Partial<Rules>, keep: Keep = ALL): { on: Move[]; off: Move[] } =>
+  ({ on: [...i.onlyOn, ...(i.resultDiffers ? [ply.move] : [])].filter(m => keep(m, patch)), off: i.onlyOff.filter(m => keep(m, i.rules)) });
 
 /**
  * Is one of the changed moves "a move of" `y`: for a hook, a hook move; for a card, a move that
  * plays it (its tag, or `via` for a Mirror); for a tagged power, a move with its tag and no `via`;
  * for an always-on power, a move that only the power makes legal (in `y`'s own `onlyOn`).
  */
-function changesMoveOf(api: Api, ply: Ply, x: Intercept, y: Detector, patch: Partial<Rules>): boolean {
-  const { on, off } = changedMoves(x, ply);
+function changesMoveOf(api: Api, ply: Ply, x: Intercept, y: Detector, patch: Partial<Rules>, keep: Keep = ALL): boolean {
+  const { on, off } = changedMoves(x, ply, patch, keep);
   if (y.item.factor === 'hook') {
     if (!y.hookMove) return false;
     if (on.some(m => y.hookMove!(api, ply.before, m))) return true;
@@ -215,17 +228,17 @@ function changesMoveOf(api: Api, ply: Ply, x: Intercept, y: Detector, patch: Par
  * victims, a mark its square, a follow-up its piece), else the mover. `intercepted`: the squares the
  * hook moves of the other item's intercept act on.
  */
-function piecesOf(api: Api, ply: Ply, d: Detector, kind: ActiveKind, other: Detector | undefined, patch: Partial<Rules>): Set<number> {
+function piecesOf(api: Api, ply: Ply, d: Detector, kind: ActiveKind, other: Detector | undefined, patch: Partial<Rules>, keep: Keep = ALL): Set<number> {
   const out = new Set<number>();
   if (kind === 'direct') { for (const s of touched(ply.move)) out.add(s); return out; }
   if (kind === 'intercepted') {
     const theirs = other ? intercept(api, ply, other, patch) : null;
-    if (theirs) for (const m of hookMovesIn(api, ply, d, theirs, patch)) for (const s of touched(m)) out.add(s);
+    if (theirs) for (const m of hookMovesIn(api, ply, d, theirs, patch, keep)) for (const s of touched(m)) out.add(s);
     return out;
   }
   const i = intercept(api, ply, d, patch);
   if (!i) return out;
-  for (const m of [...i.onlyOn, ...i.onlyOff]) for (const s of touched(m)) out.add(s);
+  for (const m of [...i.onlyOn.filter(x => keep(x, patch)), ...i.onlyOff.filter(x => keep(x, i.rules))]) for (const s of touched(m)) out.add(s);
   if (i.resultDiffers && i.offAfter && i.onAfter) {
     const a = i.onAfter, b = i.offAfter;
     let board = false;
@@ -264,7 +277,7 @@ export function pairMeets(api: Api, ply: Ply, a: Detector, b: Detector, ctx: Par
   const no = (reason: string): Meet => ({ met: false, kinds, layers: [], reason });
   if (!ka.length) return no(`${name(a)} is not active`);
   if (!kb.length) return no(`${name(b)} is not active`);
-  const yes = (wa: ActiveKind, wb: ActiveKind, reason: string): Meet => ({ met: true, kinds, witness: [wa, wb], layers: layersOf(a, b), reason });
+  const yes = (wa: ActiveKind, wb: ActiveKind, reason: string): Meet => ({ met: true, clause: meetClause(api, ply, a, b, kinds, patch), kinds, witness: [wa, wb], layers: layersOf(a, b), reason });
 
   if (ka.includes('direct') && kb.includes('direct')) return yes('direct', 'direct', 'the same move: both items act in the executed move');
 
@@ -284,3 +297,58 @@ export function pairMeets(api: Api, ply: Ply, a: Detector, b: Detector, ctx: Par
   }
   return no('both items are active, and their effects do not meet');
 }
+
+// --- The meet clause tag (SPEC 13 note 2) -------------------------------------------------------------
+
+/**
+ * One reading of the meet clause. `moveLevel`: a hook's `direct` kind counts only when its own
+ * move-level test (`hookMove`) holds on the executed move; a card's, a tagged power's and an always-on
+ * power's `direct` are move-level by construction (the tag, or the differential of the move).
+ * `own`: a move that plays a card outside the pair (a helper move, a drawn card, the Growth draw gate)
+ * is no route: it leaves the changed moves, and an executed move of such a card gives no `direct`.
+ */
+interface Reading { moveLevel: boolean; own: boolean }
+
+/** A move of a card outside the pair: the mover's side holds a hand under `rules`, and the move plays a card that is no item of the pair. */
+function thirdCard(api: Api, turn: number, pair: readonly Detector[]): Keep {
+  const cards = new Set(pair.filter(d => d.item.factor === 'card').map(d => d.item.id));
+  return (m, rules) => {
+    const c = playedCard(api, m);
+    return c === '' || cards.has(c) || !fullRules(api, rules).hands[turn].length;
+  };
+}
+
+/** The strongest of `same-move`, `intercept-changes` and `same-piece` that holds under `reading`, or null. */
+function clauseUnder(api: Api, ply: Ply, a: Detector, b: Detector, kinds: [ActiveKind[], ActiveKind[]], patch: Partial<Rules>, reading: Reading): MeetClause | null {
+  const keep = reading.own ? thirdCard(api, ply.before.turn, [a, b]) : ALL;
+  const directOk = (d: Detector): boolean =>
+    (!reading.moveLevel || d.item.factor !== 'hook' || !!d.hookMove?.(api, ply.before, ply.move)) && keep(ply.move, patch);
+  const [ka, kb] = kinds.map((k, n) => k.filter(x => x !== 'direct' || directOk(n ? b : a)));
+  if (ka.includes('direct') && kb.includes('direct')) return 'same-move';
+  for (const [x, y, kx] of [[a, b, kinds[0]], [b, a, kinds[1]]] as const) {
+    if (!kx.includes('intercept')) continue;
+    if (changesMoveOf(api, ply, intercept(api, ply, x, patch)!, y, patch, keep)) return 'intercept-changes';
+  }
+  for (const wa of ka) for (const wb of kb) {
+    const pa = piecesOf(api, ply, a, wa, b, patch, keep), pb = piecesOf(api, ply, b, wb, a, patch, keep);
+    if ([...pa].some(s => pb.has(s))) return 'same-piece';
+  }
+  return null;
+}
+
+/**
+ * The clause tag of a meet (SPEC 13 note 2): the strongest clause under the strict reading (move level,
+ * own routes only); else `position-level` when the meet needs a hook's position-level `direct`; else
+ * `third-card` when it needs a card outside the pair. `kinds` are the active kinds of `pairMeets`.
+ */
+export function meetClause(api: Api, ply: Ply, a: Detector, b: Detector, kinds: [ActiveKind[], ActiveKind[]], patch: Partial<Rules>): MeetClause {
+  const strict = clauseUnder(api, ply, a, b, kinds, patch, { moveLevel: true, own: true });
+  if (strict) return strict;
+  if (clauseUnder(api, ply, a, b, kinds, patch, { moveLevel: false, own: true })) return 'position-level';
+  if (clauseUnder(api, ply, a, b, kinds, patch, { moveLevel: false, own: false })) return 'third-card';
+  throw new Error(`meetClause: ${name(a)} x ${name(b)} does not meet under the plain reading`);
+}
+
+/** The rank of a clause: 0 is the strongest. */
+export const CLAUSE_ORDER: readonly MeetClause[] = ['same-move', 'intercept-changes', 'same-piece', 'position-level', 'third-card'];
+export const clauseRank = (c: MeetClause | undefined): number => (c ? CLAUSE_ORDER.indexOf(c) : CLAUSE_ORDER.length);

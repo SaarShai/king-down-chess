@@ -19,6 +19,7 @@ type RegistryModule = typeof import('../../src/rules/registry');
 type ConfigModule = typeof import('../../src/rules/game-config');
 type GameModule = typeof import('../../src/game');
 type GameRulesModule = typeof import('../../src/game-rules');
+type TranscriptModule = typeof import('../../src/rules/transcript');
 type SearchModule = typeof import('../../src/ai/search');
 type RngModule = typeof import('../../src/sim/rng');
 type EvalModule = typeof import('../../src/ai/eval');
@@ -50,6 +51,7 @@ export const API_EXPORTS = {
   'src/rules/game-config': ['gameConfig', 'CANON', 'SURFACES', 'hasPowers', 'hasCards', 'withoutMarch'],
   'src/game': ['Game'],
   'src/game-rules': ['GameRules'],
+  'src/rules/transcript': ['encodeReplayCode', 'decodeReplayCode', 'replayTranscript', 'formatTranscript', 'parseTranscript'],
   'src/ai/search': ['search', 'resetSearchState', 'searchLegal', 'probeLegalAfter', 'probeApply', 'setEvaluator', 'evaluate'],
   'src/sim/rng': ['mulberry32'],
   'src/ai/eval': ['evalBoard', 'effectiveEvaluator'],
@@ -67,6 +69,7 @@ export type Api =
   & Pick<ConfigModule, Names<'src/rules/game-config'>>
   & Pick<GameModule, Names<'src/game'>>
   & Pick<GameRulesModule, Names<'src/game-rules'>>
+  & Pick<TranscriptModule, Names<'src/rules/transcript'>>
   & Pick<SearchModule, Names<'src/ai/search'>>
   & Pick<RngModule, Names<'src/sim/rng'>>
   & Pick<EvalModule, Names<'src/ai/eval'>>;
@@ -194,6 +197,12 @@ export interface Detector {
 
 export type ActiveKind = 'direct' | 'intercept' | 'intercepted';
 
+/**
+ * The meet clause of a witness (SPEC 13 note 2): the strongest clause that holds, in this order.
+ * The tag is data about a witness; it never makes a pair covered or uncovered.
+ */
+export type MeetClause = 'same-move' | 'intercept-changes' | 'same-piece' | 'position-level' | 'third-card';
+
 /** The four layers of one ply (SPEC 4). */
 export type LayerId = 'L1' | 'L2' | 'L3' | 'L4';
 
@@ -220,6 +229,8 @@ export interface Witness {
   /** Lab keys the constructor added to the product patch (SPEC 10 decision 2). */
   labKeys: string[];
   digests: WitnessDigests;
+  /** The meet clause of the witness ply (SPEC 13 note 2); absent in a witness made before the tag. */
+  clause?: MeetClause;
 }
 
 export type FindingClass = 'invariant violation' | 'notation gap' | 'design question';
@@ -257,9 +268,11 @@ export interface Finding {
   /**
    * The move shape of the failing ply (SPEC 12 note 7): `isKnown` matches a violation only when its
    * move has this power tag (null: no tag), carries these move fields, and its position before has
-   * a ply of at most `plyAtMost`. An empty shape names a law of the position after the move.
+   * a ply of at most `plyAtMost`. A law of the position after the move has no move to match: `twin`
+   * asks that the two moves of a state.lan-unique message are one power-tagged and one plain move, and
+   * `cause` is a regular expression that the message must match. A shape with no term matches nothing.
    */
-  shape?: { tag?: string | null; fields?: readonly string[]; plyAtMost?: number };
+  shape?: { tag?: string | null; fields?: readonly string[]; plyAtMost?: number; twin?: true; cause?: string };
   /** The scout's constructor before shrinking: a line and the index of the failing move. */
   source: { scenario: Scenario; plyIndex: number };
   /** The 1-move case (FEN, rules, move object; LAN is not unique: G2), as shrinkToOneMove gives it from `source` on the clean engine. */
@@ -286,6 +299,10 @@ export interface CheckContext {
   blackTurnsDone?: number;
   /** The search check runs on the plies whose index is a multiple of this (default `SEARCH_EVERY` of invariants.ts). */
   searchEvery?: number;
+  /** The game line before this ply: its start position and the moves played from it. Absent for a 1-move case. */
+  history?: { start: Position; moves: readonly Move[] };
+  /** How often positionKey(after) occurs in the line, the start and `after` included. Absent for a 1-move case. */
+  visits?: number;
 }
 
 /** A check result: null passes, NOT_APPLICABLE does not count, a string is the violation message. */

@@ -14,7 +14,7 @@
 import type { Mark } from '../../src/rules/engine';
 import type { Rules } from '../../src/rules/rules';
 import { invariantById } from './invariants';
-import { NOT_APPLICABLE, canon, findLegal, scenarioStart, type Api, type CheckContext, type Color, type Invariant, type MoveJson, type Position, type Scenario, type ScenarioState } from './types';
+import { NOT_APPLICABLE, canon, findLegal, scenarioStart, type Api, type CheckContext, type Color, type Invariant, type Move, type MoveJson, type Position, type Scenario, type ScenarioState } from './types';
 
 /** One failing ply: the scenario, the index of the failing move in `scenario.moves` and the invariant id. */
 export interface ShrinkFailure { scenario: Scenario; plyIndex: number; invariant: string }
@@ -84,7 +84,7 @@ export type Outcome =
   | { kind: 'unplayable'; reason: string };
 
 /** The run facts of a line that a 1-move case does not have (CheckContext). */
-type LineContext = Pick<CheckContext, 'heldBefore' | 'blackTurnsDone'>;
+type LineContext = Pick<CheckContext, 'heldBefore' | 'blackTurnsDone' | 'history' | 'visits'>;
 
 const clone = <X>(x: X): X => JSON.parse(JSON.stringify(x)) as X;
 const other = (c: Color): Color => (c ^ 1) as Color;
@@ -165,35 +165,64 @@ function sane(api: Api, pos: Position): boolean {
  */
 function firstFailure(api: Api, check: Invariant, s: Pick<Scenario, 'rules' | 'fen' | 'state'>, moves: readonly MoveJson[]): { at: number; message: string } | -1 | null {
   if (!admit(api, s.rules)) return null;
-  let pos = scenarioStart(api, s), heldBefore = 0, blackTurnsDone = 0;
+  const start = scenarioStart(api, s), played: Move[] = [], seen = new Map<number, number>([[api.positionKey(start), 1]]);
+  let pos = start, heldBefore = 0, blackTurnsDone = 0;
   for (let i = 0; i < moves.length; i++) {
     const legal = api.legalMoves(pos);
     const m = findLegal(legal, moves[i]);
     if (!m) return null;
-    const after = api.makeMove(pos, m), legalAfter = api.legalMoves(after);
+    const after = api.makeMove(pos, m), legalAfter = api.legalMoves(after), key = api.positionKey(after);
+    seen.set(key, (seen.get(key) ?? 0) + 1);
     let r;
-    try { r = check.check(api, { index: 0, before: pos, move: m, after, legalBefore: legal }, { patch: s.rules, legalAfter, heldBefore, blackTurnsDone }); } catch (e) { r = `throws: ${errorText(e)}`; }
+    try {
+      r = check.check(api, { index: 0, before: pos, move: m, after, legalBefore: legal },
+        { patch: s.rules, legalAfter, heldBefore, blackTurnsDone, history: { start, moves: [...played] }, visits: seen.get(key) });
+    } catch (e) { r = `throws: ${errorText(e)}`; }
     if (r !== null && r !== NOT_APPLICABLE) return { at: i, message: r };
     heldBefore = after.turn === pos.turn ? heldBefore + 1 : 0;
     if (pos.turn === 1 && after.turn !== 1) blackTurnsDone++;
+    played.push(m);
     pos = after;
   }
   return -1;
 }
 
+/**
+ * The outcome of `check` on ply `plyIndex` of a scenario, with the run context of the line (held
+ * plies in a row, Black turns done, the line before the ply and the visits of the position after).
+ * Resets the rules. findings.ts uses it to confirm a known violation that needs its line.
+ */
+export function lineOutcome(api: Api, check: Invariant, s: Pick<Scenario, 'rules' | 'fen' | 'state' | 'moves'>, plyIndex: number): Outcome {
+  try {
+    if (!admit(api, s.rules)) return { kind: 'unplayable', reason: 'setRules refuses the patch' };
+    const moves = s.moves.slice(0, plyIndex + 1);
+    let state;
+    try { state = lineState(api, s, moves, plyIndex); } catch (e) { return { kind: 'unplayable', reason: errorText(e) }; }
+    return runOneMove(api, check, s.rules, state.pos, moves[plyIndex], state.ctx);
+  } finally {
+    api.setRules();
+  }
+}
+
 /** The position before ply `index` of a line, and the run context there. */
 function lineState(api: Api, s: Pick<Scenario, 'rules' | 'fen' | 'state'>, moves: readonly MoveJson[], index: number): { pos: Position; ctx: LineContext } {
   if (!admit(api, s.rules)) throw new Error('setRules refuses the scenario patch');
-  let pos = scenarioStart(api, s), heldBefore = 0, blackTurnsDone = 0;
+  const start = scenarioStart(api, s), played: Move[] = [], seen = new Map<number, number>([[api.positionKey(start), 1]]);
+  let pos = start, heldBefore = 0, blackTurnsDone = 0;
   for (let i = 0; i < index; i++) {
     const m = findLegal(api.legalMoves(pos), moves[i]);
     if (!m) throw new Error(`move ${i} of the scenario is not legal`);
-    const after = api.makeMove(pos, m);
+    const after = api.makeMove(pos, m), key = api.positionKey(after);
+    seen.set(key, (seen.get(key) ?? 0) + 1);
     heldBefore = after.turn === pos.turn ? heldBefore + 1 : 0;
     if (pos.turn === 1 && after.turn !== 1) blackTurnsDone++;
+    played.push(m);
     pos = after;
   }
-  return { pos, ctx: { heldBefore, blackTurnsDone } };
+  // The visits of the position after the ply: runOneMove plays the move, so count it here.
+  const next = index < moves.length ? findLegal(api.legalMoves(pos), moves[index]) : undefined;
+  const visits = next ? (seen.get(api.positionKey(api.makeMove(pos, next))) ?? 0) + 1 : undefined;
+  return { pos, ctx: { heldBefore, blackTurnsDone, history: { start, moves: played }, ...(visits !== undefined ? { visits } : {}) } };
 }
 
 function* selections<X>(list: readonly X[], k: number, start = 0, path: X[] = []): Generator<X[]> {

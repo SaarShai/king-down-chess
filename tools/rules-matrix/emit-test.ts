@@ -10,8 +10,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { invariantById } from './invariants';
-import { resolveCheck, runOneMove, type Outcome, type ShrunkCase } from './shrink';
-import { canon, digest, findLegal, scenarioStart, type Api, type Invariant } from './types';
+import { resolveCheck, runOneMove, shrinkToOneMove, type Outcome, type ShrinkResult, type ShrunkCase } from './shrink';
+import { canon, digest, findLegal, scenarioStart, type Api, type Invariant, type Violation } from './types';
 
 export type EmitEngine = 'clean-must-pass' | 'known-finding';
 
@@ -21,6 +21,8 @@ export interface EmitOptions {
   engine: EmitEngine;
   /** For a known finding: what the header names. */
   finding?: { id: string; title: string; where: readonly string[] };
+  /** For a clean-must-pass test: where the failure came from and what it gave there (header lines). */
+  origin?: readonly string[];
 }
 
 /** The outcome of a shrunk case on one engine. Resets the rules. */
@@ -65,8 +67,10 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
       'Emitted by tools/rules-matrix/emit-test.ts from tools/rules-matrix/findings.ts; do not edit by hand.',
     ]
     : [
-      `Regression test ${options.name}: the clean engine passes ${shrunk.invariant} on this 1-move case.`,
-      'A move that the engine does not offer also passes: the engine then does not reach the failure.',
+      `Regression test ${options.name}: it asserts that the engine of this checkout offers the move of this`,
+      `1-move case and that the check ${shrunk.invariant} holds on it. A move the engine no longer offers fails the test.`,
+      ...(options.origin ?? []),
+      'It runs from tools/rules-matrix/regressions/ (it imports ../bundle).',
       'Emitted by tools/rules-matrix/emit-test.ts; do not edit by hand.',
     ];
   const imports = [
@@ -83,8 +87,8 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
       '      expect(typeof result, `${CASE.invariant} fails`).toBe(\'string\');',
     ]
     : [
-      '      if (!move) return;',
-      '      expect(result === null || result === NOT_APPLICABLE ? null : result).toBeNull();',
+      '      expect(move, `move ${CASE.lan} is legal`).toBeDefined();',
+      '      expect(result === null || result === NOT_APPLICABLE ? null : result, `${CASE.invariant} holds`).toBeNull();',
     ];
   const title = options.engine === 'known-finding' ? `${options.finding!.id} still fails ${shrunk.invariant} (flip when repaired)` : `${options.name} passes ${shrunk.invariant}`;
   return [
@@ -196,4 +200,73 @@ export function writeRegressionTest(folder: string, shrunk: ShrunkCase, options:
   const file = join(folder, `${options.name}.test.ts`);
   writeFileSync(file, emitRegressionTest(shrunk, options));
   return file;
+}
+
+// --- Emit on failure (walk, pairwise, all) ---------------------------------------------------------------
+
+/** Where an emitted test must sit to run under npm test: it imports ../bundle. */
+export const REGRESSIONS_DIR = 'tools/rules-matrix/regressions';
+
+/** What the emitter did with the first violation of one check. */
+export interface EmittedFailure {
+  invariant: string;
+  /** `emitted`: a 1-move test file; `line`: the failure needs its line, so no 1-move test; `not-confirmed`: the 1-move case does not fail on the engine under test; `error`: the shrinker throws. */
+  kind: 'emitted' | 'line' | 'not-confirmed' | 'error';
+  /** The outcome of the 1-move case on the engine under test and on the clean engine of the repository. */
+  underTest?: string;
+  clean?: string;
+  file?: string;
+  /** The one command that runs the file from the worktree, after a copy into `REGRESSIONS_DIR`. */
+  command?: string;
+  reason?: string;
+}
+
+const outcomeLine = (o: Outcome): string => o.kind === 'fails' ? `fails: ${o.message}` : o.kind === 'unplayable' ? `unplayable: ${o.reason}` : o.kind;
+
+/**
+ * Shrink the first violation of each check (SPEC 6, the brief: a shrunk 1-move regression test on any
+ * failure), confirm the 1-move case on the engine under test, and write one clean-must-pass vitest file
+ * `<check>-<hash>.test.ts` into `dir`. `clean` is a bundle of the repository without a mutation: the
+ * header says whether the case holds there (a planted or outside fault) or fails there too (an open
+ * engine defect: the test stays red until the engine is repaired). Known findings never reach here.
+ */
+export function emitFailures(api: Api, clean: Api, violations: readonly Violation[], options: { dir: string; source: string }): EmittedFailure[] {
+  const out: EmittedFailure[] = [];
+  const done = new Set<string>();
+  for (const v of violations) {
+    if (done.has(v.invariant)) continue;
+    done.add(v.invariant);
+    let r: ShrinkResult;
+    try {
+      r = shrinkToOneMove(api, { scenario: v.scenario, plyIndex: v.plyIndex, invariant: v.invariant }, { clean });
+    } catch (e) {
+      out.push({ invariant: v.invariant, kind: 'error', reason: e instanceof Error ? e.message : String(e) });
+      continue;
+    }
+    if (r.kind !== 'one-move') { out.push({ invariant: v.invariant, kind: 'line', reason: `${r.plies} plies: ${r.reason}` }); continue; }
+    const a = replayOutcome(api, r), b = replayOutcome(clean, r);
+    if (a.kind !== 'fails') { out.push({ invariant: v.invariant, kind: 'not-confirmed', underTest: outcomeLine(a), clean: outcomeLine(b) }); continue; }
+    const name = `${v.invariant}-${digest({ invariant: r.invariant, rules: r.rules, fen: r.fen, state: r.state ?? null, move: r.move }).slice(0, 10)}`;
+    const origin = [
+      `Found by ${options.source}; the engine under test gave: ${a.message}`,
+      b.kind === 'fails'
+        ? 'The clean engine of the repository failed the same case when it was emitted: an open engine defect, so the test stays red until the engine is repaired.'
+        : `The clean engine of the repository gave ${outcomeLine(b)} when it was emitted: the test passes there and fails on the engine under test.`,
+    ];
+    mkdirSync(options.dir, { recursive: true });
+    const file = join(options.dir, `${name}.test.ts`);
+    writeFileSync(file, emitRegressionTest(r, { name, engine: 'clean-must-pass', origin }));
+    out.push({
+      invariant: v.invariant, kind: 'emitted', underTest: outcomeLine(a), clean: outcomeLine(b), file,
+      command: `cp '${file}' ${REGRESSIONS_DIR}/ && KINGDOWN_TEST_NO_TYPECHECK=1 KINGDOWN_TEST_FILE=${REGRESSIONS_DIR}/${name}.test.ts npm test`,
+    });
+  }
+  return out;
+}
+
+/** The lines that a command prints for its emitted tests. */
+export function emittedLines(list: readonly EmittedFailure[]): string[] {
+  return list.map(e => e.kind === 'emitted'
+    ? `emitted ${e.invariant}: ${e.file}\n  on the engine under test ${e.underTest}; on the clean engine ${e.clean}\n  run from the worktree: ${e.command}`
+    : `not emitted ${e.invariant} (${e.kind}): ${e.reason ?? `on the engine under test ${e.underTest}; on the clean engine ${e.clean}`}`);
 }

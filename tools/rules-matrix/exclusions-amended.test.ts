@@ -7,9 +7,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
-import { AMENDED, excluded, excludedBy, exclusionTable, probeNoMeet, validPairs } from './exclusions';
+import { AMENDED, excluded, excludedBy, exclusionTable, labelOf, probeNoMeet, validPairs } from './exclusions';
 import { pairUniverse, type Pair } from './factors';
-import { OUT } from './report';
 import type { Api } from './types';
 
 /** The pairs of each amended rule (SPEC 12 note 4, round 3 residual proofs). */
@@ -47,7 +46,11 @@ describe('amended exclusions', () => {
     for (const r of AMENDED) {
       expect(r.refuter.verdict, r.id).toBe('upheld');
       expect(['no interaction', 'no single-ply meet'], r.id).toContain(r.label);
-      expect(existsSync(join(OUT, r.proof)), `${r.id}: ${r.proof}`).toBe(true);
+      for (const [id, label] of Object.entries(r.pairLabels ?? {})) {
+        expect(r.pairs, `${r.id}: label of ${id}`).toContain(id);
+        expect(labelOf(r, id)).toBe(label);
+      }
+      expect(existsSync(join(W, 'tools/rules-matrix', r.proof)), `${r.id}: ${r.proof}`).toBe(true);
       expect(r.argument.length, r.id).toBeGreaterThan(100);
       for (const e of r.evidence) {
         const m = EVIDENCE.exec(e);
@@ -62,9 +65,9 @@ describe('amended exclusions', () => {
       }
     }
     const { counts } = exclusionTable(universe, 'amended');
-    expect([counts.all.excluded, counts.all.valid]).toEqual([365, 931]);
-    expect([counts.HxC.valid, counts.HxP.valid, counts.CxP.valid]).toEqual([483, 175, 273]);
-    expect(validPairs(universe, 'amended')).toHaveLength(931);
+    expect([counts.all.excluded, counts.all.valid]).toEqual([328, 968]);
+    expect([counts.HxC.valid, counts.HxP.valid, counts.CxP.valid]).toEqual([506, 180, 282]);
+    expect(validPairs(universe, 'amended')).toHaveLength(968);
   });
 
   it('passes every amended probe on the clean engine', () => {

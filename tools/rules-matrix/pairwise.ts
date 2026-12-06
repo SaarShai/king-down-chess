@@ -2,8 +2,9 @@
  * The coverage-guided pair composer (SPEC 3.4, 9, 10) and the matrix replay oracle (decision 9b).
  *
  * For each pair of the frozen valid set (`validPairs(universe, 'frozen')`, exclusions.ts), `runPairwise` builds scenarios that are
- * meant to make both items active with meeting effects, runs them, and keeps the first ply that
- * `pairMeets` (active.ts) confirms. Construction is deliberate:
+ * meant to make both items active with meeting effects, runs them, and keeps the witness that
+ * `pairMeets` (active.ts) confirms with the strongest meet clause (SPEC 13 note 2): the first setup
+ * that meets runs to the end of its budget unless a `same-move` meet ends it. Construction is deliberate:
  * - The pieces come from the blocks and shapes of the fixtures: the card shape (fixtures-cards.ts),
  *   the hook block (fixtures-hooks.ts) and the power block (fixtures-powers.ts). A hook piece also
  *   takes the card's mover or target square when its type fits the card's role.
@@ -37,20 +38,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { PieceHook } from '../../src/rules/registry';
 import type { CardName, PowerName, Rules } from '../../src/rules/rules';
-import { pairMeets, type Meet } from './active';
+import { clauseRank, pairMeets, CLAUSE_ORDER, type Meet } from './active';
 import { cardDetectors, playedCard } from './detect-cards';
 import { HOOK_DETECTORS } from './detect-hooks';
 import { POWER_DETECTORS, POWER_TAG, alwaysOn } from './detect-powers';
-import { SPENDABLE_ONLY, excludedBy, exclusionTable, validPairs as validOf, type ExclusionList } from './exclusions';
+import { SPENDABLE_ONLY, SWEEP_RETURNED, excludedBy, exclusionTable, validPairs as validOf, type ExclusionList } from './exclusions';
 import { pairUniverse, type Pair } from './factors';
 import { FINDINGS, isKnown } from './findings';
 import { hookBlock, type Block, type Region } from './fixtures-hooks';
-import { RESIDUAL, builtCases, powerBlock, type Reading } from './fixtures-powers';
+import { builtCases, powerBlock, type Reading } from './fixtures-powers';
 import { forColor, placeShape, resolveStep, shapeOf, type CardShape } from './fixtures-cards';
 import { invariantById, runInvariants, type InvariantTally } from './invariants';
 import {
   canon, digest, findLegal, jsonToMove, moveToJson, scenarioStart,
-  type ActiveKind, type Api, type Color, type Detector, type ItemRef, type Move, type MoveJson, type Ply, type Position, type Scenario, type Violation, type Witness,
+  type ActiveKind, type Api, type Color, type Detector, type ItemRef, type MeetClause, type Move, type MoveJson, type Ply, type Position, type Scenario, type Violation, type Witness,
 } from './types';
 
 // --- Public types -----------------------------------------------------------------------------------
@@ -92,6 +93,13 @@ export interface PairwiseResult {
   refuted: { pair: string; rule: string }[];
   byKinds: Record<string, number>;
   byClass: Record<'direct+direct' | 'with intercept' | 'with intercepted', number>;
+  /**
+   * The frozen-valid witnesses with no lab rule key, and how many of them deal a card outside the
+   * released deal (registry RELEASED_DEAL), in any hand or pile; `asItem`: the card is an item of the pair.
+   */
+  deal: { noLabKey: number; outsideDeal: number; asItem: number; releasedOnly: number };
+  /** Witnesses by meet clause (SPEC 13 note 2), per family and in total. */
+  byClause: Record<Pair['kind'] | 'all', Record<MeetClause, number>>;
   witnesses: PairWitness[];
   uncovered: UncoveredPair[];
   /** Exact counts by invariant of the violations that match no known finding. */
@@ -153,6 +161,14 @@ function hookLetters(api: Api, hook: string): string[] {
   return api.PIECES.filter(p => (p.hooks as readonly string[]).includes(hook) && p.type !== null).map(p => api.LETTERS[p.type as number]);
 }
 
+
+/** Witnesses by meet clause, per family and in total; a witness with no tag does not count. */
+export function clauseSplit(witnesses: readonly Pick<PairWitness, 'family' | 'clause'>[]): Record<Pair['kind'] | 'all', Record<MeetClause, number>> {
+  const out = {} as Record<Pair['kind'] | 'all', Record<MeetClause, number>>;
+  for (const k of ['HxC', 'HxP', 'CxP', 'all'] as const) out[k] = Object.fromEntries(CLAUSE_ORDER.map(c => [c, 0])) as Record<MeetClause, number>;
+  for (const w of witnesses) if (w.clause) { out[w.family][w.clause]++; out.all[w.clause]++; }
+  return out;
+}
 
 /** The class of a witness by its kinds. */
 export function kindClass(kinds: readonly ActiveKind[]): 'direct+direct' | 'with intercept' | 'with intercepted' {
@@ -748,7 +764,7 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
   const hookIdx = pair.items.findIndex(i => i.factor === 'hook');
   const stop = (k: string) => stops.set(k, (stops.get(k) ?? 0) + 1);
   try { api.setRules(clone(setup.patch)); } catch (e) { stop(`refused: ${e instanceof Error ? e.message : String(e)}`); return { plies: 0 }; }
-  let plies = 0, done: Found | undefined;
+  let plies = 0, done: Found | undefined, best: Found | undefined;
   /** Run the moves of one node at `depth`; return its children to expand. Sets `done` on a clean witness. */
   const visit = (node: Node, depth: number): Node[] => {
     const children: Node[] = [];
@@ -773,11 +789,14 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
       const meet: Meet = pairMeets(api, ply, dx, dy, { patch: setup.patch });
       if (hookIdx >= 0 && !isHookMove && !meet.kinds[hookIdx].length) hookDead = true;
       if (meet.met) {
-        if (checkPly(rc, ply, legalAfter, node.held, line, 'full').clean) {
-          done = { witness: makeWitness(api, pair, setup, line, [...node.afters, after], node.legal, meet) };
-          break;
-        }
-        stop('invariant violation on the witness ply');
+        // The strongest clause wins (SPEC 13 note 2): a weaker meet is kept, and the search of this
+        // setup goes on within its budget; a same-move meet ends it.
+        if (clauseRank(meet.clause) < clauseRank(best?.witness.clause)) {
+          if (checkPly(rc, ply, legalAfter, node.held, line, 'full').clean) {
+            best = { witness: makeWitness(api, pair, setup, line, [...node.afters, after], node.legal, meet) };
+            if (meet.clause === 'same-move') { done = best; break; }
+          } else stop('invariant violation on the witness ply');
+        } else stop(`a meet no stronger than ${best!.witness.clause}`);
       } else stop(meet.reason.replace(/: .*$/, ''));
       if (expands) children.push({ pos: after, legal: legalAfter, line, afters: [...node.afters, after], held });
     }
@@ -798,7 +817,7 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
       if (!checkPly(rc, { index: line.length - 1, before: root.pos, move, after, legalBefore: root.legal }, legalAfter, root.held, line, 'fast').clean) { stop('invariant violation on the prefix'); root = null; break; }
       root = { pos: after, legal: legalAfter, line, afters: [...root.afters, after], held: after.turn === root.pos.turn ? root.held + 1 : 0 };
     }
-    if (!root) return { found: done, plies };
+    if (!root) return { found: best, plies };
     if (shape.order === 'dfs') dfs(root, 0);
     else {
       let frontier = [root];
@@ -809,7 +828,7 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
       }
     }
   } finally { api.setRules(); }
-  return { found: done, plies };
+  return { found: best, plies };
 }
 
 // --- Witnesses and digests -------------------------------------------------------------------------------
@@ -827,6 +846,7 @@ function makeWitness(api: Api, pair: Pair, setup: Setup, line: MoveJson[], after
     pair: pair.id, family: pair.kind, items: pair.items, scenario, plyIndex: line.length - 1, lan,
     kinds: meet.witness!, layers: meet.layers, labKeys: setup.labKeys,
     digests: { legalBefore: legalDigest(legalBefore), after: aftersDigest(afters), kinds: kindsDigest(meet) },
+    clause: meet.clause!,
     setup: setup.id,
   };
 }
@@ -1009,6 +1029,13 @@ function summarize(api: Api, options: PairwiseOptions, part: PairsPart, seconds:
   const refuted = part.witnesses.flatMap(w => { const rule = excludedBy(byId.get(w.pair)!, 'amended'); return rule ? [{ pair: w.pair, rule: rule.id }] : []; });
   const byKinds: Record<string, number> = {};
   const byClass = { 'direct+direct': 0, 'with intercept': 0, 'with intercepted': 0 };
+  const byClause = clauseSplit(part.witnesses);
+  const released = new Set<string>(api.RELEASED_DEAL as readonly string[]);
+  const frozenValid = new Set(validOf(universe, 'frozen').filter(p => !options.only || options.only.includes(p.id)).map(p => p.id));
+  const noLab = part.witnesses.filter(w => frozenValid.has(w.pair) && !w.labKeys.length);
+  const dealtOf = (w: PairWitness): string[] => [...(w.scenario.rules.hands ?? [[], []]), ...(w.scenario.rules.piles ?? [[], []])].flat();
+  const outside = noLab.filter(w => dealtOf(w).some(c => !released.has(c)));
+  const deal = { noLabKey: noLab.length, outsideDeal: outside.length, asItem: outside.filter(w => w.items.some(i => i.factor === 'card' && !released.has(i.id))).length, releasedOnly: noLab.length - outside.length };
   for (const w of part.witnesses) {
     const k = `${w.items[0].factor}:${w.kinds[0]}+${w.items[1].factor}:${w.kinds[1]}`;
     byKinds[k] = (byKinds[k] ?? 0) + 1;
@@ -1024,7 +1051,7 @@ function summarize(api: Api, options: PairwiseOptions, part: PairsPart, seconds:
       productCoverage: amendedCounts.all.valid ? amendedCounts.all.productOnly / amendedCounts.all.valid : 0,
     },
     refuted,
-    byKinds, byClass, witnesses: part.witnesses, uncovered: part.uncovered, fail: part.fail, known: part.known,
+    byKinds, byClass, byClause, deal, witnesses: part.witnesses, uncovered: part.uncovered, fail: part.fail, known: part.known,
     knownByInvariant: part.knownByInvariant, violations: part.violations, tally: part.tally, plies: part.plies, setups: part.setups, pairTimes: part.pairTimes,
   };
 }
@@ -1141,24 +1168,61 @@ export interface ReplayResult {
   tally: Record<string, InvariantTally>;
 }
 
+/** The mode of a pair family: the product patch a witness of the family starts from (SPEC 10 decision 2). */
+const MODE_OF: Readonly<Record<Pair['kind'], 'cards' | 'powers' | 'both'>> = { HxC: 'cards', HxP: 'powers', CxP: 'both' };
+
+/**
+ * The lab keys of a witness, recomputed from its data as the composer makes them: the keys where the
+ * patch differs from the product patch of its mode (with its own kings and hands), `piles` when the
+ * patch holds piles, and `labPieces` when the start holds a lab piece (catapult, reaver, templar).
+ */
+export function labKeysOf(api: Api, family: Pair['kind'], rules: Partial<Rules>, fen: string): string[] {
+  const product = api.gameConfig('play').rules(MODE_OF[family], rules.kings ?? [null, null], rules.hands ?? [[], []]) as Partial<Rules>;
+  const keys = new Set<string>();
+  for (const k of new Set([...Object.keys(rules), ...Object.keys(product)])) {
+    if (k === 'piles') continue;
+    if (canon((rules as Record<string, unknown>)[k] ?? null) !== canon((product as Record<string, unknown>)[k] ?? null)) keys.add(k);
+  }
+  if (rules.piles) keys.add('piles');
+  if (LAB_PIECE.test(fen.split(' ')[0])) keys.add('labPieces');
+  return [...keys].sort();
+}
+
+export interface ReplayOptions {
+  /** The witness count of the store header: a different count of witnesses is a mismatch. */
+  count?: number;
+}
+
 /**
  * Replay stored witnesses on any engine. For each witness: `setRules` of its patch, each stored move
  * must be legal (canonical object), the fast invariants run on every ply and the full level on the
  * witness ply, and the digests of the legal set before the witness ply, of every result position and
- * of the kinds (recomputed with `pairMeets` on this engine) must match. A witness for a pair of a
- * frozen or an amended rule is a mismatch. Never throws: an engine error is a mismatch of that witness.
+ * of the kinds (recomputed with `pairMeets` on this engine) must match, and so must the clause tag
+ * when the witness holds one. The lab keys are recomputed from the patch and the FEN (`labKeysOf`)
+ * and must equal the stored ones. A witness for a pair of a frozen or an amended rule, a second
+ * witness of one pair, and a witness count other than `options.count` are mismatches. The LAN text is
+ * not checked (SPEC 10 decision 8: the move object is the authority). Never throws: an engine error is
+ * a mismatch of that witness.
  */
-export function replayWitnesses(api: Api, witnesses: readonly Witness[]): ReplayResult {
+export function replayWitnesses(api: Api, witnesses: readonly Witness[], options: ReplayOptions = {}): ReplayResult {
   const mismatches: ReplayMismatch[] = [];
   const violations: RecordedViolation[] = [];
   const tally: Record<string, InvariantTally> = {};
   const universe = new Map(pairUniverse(api).map(p => [p.id, p]));
+  if (options.count !== undefined && options.count !== witnesses.length) mismatches.push({ pair: '(store)', what: `the store header counts ${options.count} witnesses; the store holds ${witnesses.length}` });
+  const seen = new Set<string>();
   for (const w of witnesses) {
     const miss = (what: string) => mismatches.push({ pair: w.pair, what });
+    if (seen.has(w.pair)) miss('a second witness of the pair');
+    seen.add(w.pair);
     const pair = universe.get(w.pair);
     if (!pair) { miss('the pair is not in the universe'); continue; }
     const rule = excludedBy(pair, 'amended');
     if (rule) { miss(`a witness for an excluded pair (${rule.id})`); continue; }
+    try {
+      const lab = labKeysOf(api, pair.kind, w.scenario.rules, w.scenario.fen);
+      if (canon(lab) !== canon([...w.labKeys].sort())) miss(`the lab keys differ: ${canon(lab)} from the patch, stored ${canon(w.labKeys)}`);
+    } catch (e) { miss(`the lab keys cannot be recomputed: ${e instanceof Error ? e.message : String(e)}`); }
     try {
       try { api.setRules(clone(w.scenario.rules)); } catch (e) { miss(`setRules refuses the patch: ${e instanceof Error ? e.message : String(e)}`); continue; }
       const setup: Setup = { id: 'replay', patch: w.scenario.rules, labKeys: w.labKeys, fen: w.scenario.fen, focus: new Set() };
@@ -1181,6 +1245,7 @@ export function replayWitnesses(api: Api, witnesses: readonly Witness[]): Replay
           if (legalDigest(legal) !== w.digests.legalBefore) miss('the legal set before the witness ply differs');
           const meet = pairMeets(api, ply, detectorOf(api, w.items[0]), detectorOf(api, w.items[1]), { patch: w.scenario.rules });
           if (!meet.met || kindsDigest(meet) !== w.digests.kinds || canon(meet.witness ?? null) !== canon(w.kinds)) miss(`the kinds differ: ${canon(meet.witness ?? null)} (met ${meet.met}), stored ${canon(w.kinds)}`);
+          else if (w.clause !== undefined && meet.clause !== w.clause) miss(`the clause differs: ${meet.clause}, stored ${w.clause}`);
         }
         afters.push(after);
         held = after.turn === pos.turn ? held + 1 : 0;
@@ -1198,19 +1263,31 @@ export function replayWitnesses(api: Api, witnesses: readonly Witness[]): Replay
 
 // --- The text report ---------------------------------------------------------------------------------------------
 
-/** The pairs whose residual constructor meets through a helper card (fixtures-powers.ts `RESIDUAL`, field `helper`). */
-const RESIDUAL_HELPER = new Set(RESIDUAL.filter(c => c.helper).flatMap(c => c.pairs));
-
 const pct = (n: number, d: number): string => (d ? `${(100 * n / d).toFixed(1)}%` : '-');
 
 /** The short markdown of a run: counts, kinds, time and the uncovered list. */
+/** The valid count of the first coverage run (SPEC 12, before the leak repair; SPEC 13 note 3 states it beside the current one). */
+export const FIRST_RUN_VALID = 1033;
+
+/** The witnesses of pairs that the first run already held: every witness but those of the pairs that the SPEC 13 note 3 sweep gave back. */
+export function firstRunHeld(witnesses: readonly Pick<PairWitness, 'pair'>[]): { returned: Set<string>; held: number } {
+  const returned = new Set(Object.values(SWEEP_RETURNED).flat());
+  return { returned, held: witnesses.filter(w => !returned.has(w.pair)).length };
+}
+
 export function coverageMarkdown(r: PairwiseResult, engine: { commit: string; dirty: boolean; sourceDigest: string }, verdict: string): string {
   const table = (counts: PairwiseResult['counts']): string[] => (['HxC', 'HxP', 'CxP', 'all'] as const).map(k => {
     const c = counts[k];
     return `| ${k === 'all' ? 'total' : k} | ${c.raw} | ${c.excluded} | ${c.valid} | ${c.covered} (${pct(c.covered, c.valid)}) | ${c.productOnly} (${pct(c.productOnly, c.valid)}) |`;
   });
-  const helper = r.witnesses.filter(w => w.setup.startsWith('built ') && RESIDUAL_HELPER.has(w.pair));
   const failN = Object.values(r.fail).reduce((a, b) => a + b, 0), knownN = Object.values(r.known).reduce((a, b) => a + b, 0);
+  const all = r.counts.all;
+  const { returned, held: firstHeld } = firstRunHeld(r.witnesses);
+  const weak = (c: MeetClause): string[] => r.witnesses.filter(w => w.clause === c).map(w => w.pair);
+  const clauseRows = (['HxC', 'HxP', 'CxP', 'all'] as const).map(k => {
+    const row = r.byClause[k], n = Object.values(row).reduce((a, b) => a + b, 0);
+    return `| ${k === 'all' ? 'total' : k} | ${CLAUSE_ORDER.map(c => `${row[c]} (${pct(row[c], n)})`).join(' | ')} | ${n} |`;
+  });
   return [
     '# Pairwise coverage',
     '',
@@ -1221,13 +1298,17 @@ export function coverageMarkdown(r: PairwiseResult, engine: { commit: string; di
     '',
     '### Against the frozen valid set (the bar)',
     '',
-    '| Family | Raw | Excluded | Valid | Covered | Product only |',
+    '| Family | Raw | Excluded | Valid | Covered | No lab rule key |',
     '|---|---|---|---|---|---|',
     ...table(r.counts),
     '',
+    `First-run denominator: the first coverage run measured against 1,033 valid pairs (968 covered). SPEC 12 note 4 then moved 11 Sacrifice capture pairs into \`admission.sacrifice\` (exclusions.ts \`SACRIFICE_CAPTURE\`), and SPEC 13 note 3 gave back the pairs that the frozen-membership sweep meets. Against the first-run denominator, counting only the pairs it held (not the ${returned.size} given back): ${firstHeld} / 1,033 = ${pct(firstHeld, 1033)}; the ${returned.size} given back add ${all.covered - firstHeld} covered.`,
+    '',
+    `"No lab rule key" means a witness patch with no rule key over the product patch of its mode (SPEC 10 decision 2); it does not mean "reachable in the shipped game". Of the ${r.deal.noLabKey} frozen-valid witnesses with no lab rule key, ${r.deal.outsideDeal} deal a card outside the released deal (registry RELEASED_DEAL) in a hand or a pile (${r.deal.asItem} of them as the pair item), and ${r.deal.releasedOnly} use released cards only.`,
+    '',
     '### Against the amended valid set (frozen and amended rules)',
     '',
-    '| Family | Raw | Excluded | Valid | Covered | Product only |',
+    '| Family | Raw | Excluded | Valid | Covered | No lab rule key |',
     '|---|---|---|---|---|---|',
     ...table(r.amended.counts),
     '',
@@ -1236,11 +1317,19 @@ export function coverageMarkdown(r: PairwiseResult, engine: { commit: string; di
     'Every witness meets with the spent-use state of its own ply (SPEC 12 note 3); no witness carries a flag.',
     `Time (s): ${Object.entries(r.time).map(([k, v]) => `${k} ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`).join(', ')}. Built, product, scatter, lab and cpu are CPU seconds summed over the threads; wall is the elapsed time.`,
     '',
+    '## Witnesses by meet clause (SPEC 13 note 2)',
+    '',
+    'Each witness carries the strongest clause that holds on its ply, in this order: `same-move` (both items act in the executed move, a hook by its move-level test), `intercept-changes` (the intercept test of one item changes a move of the other, or the result of its executed move), `same-piece` (only the same-piece clause holds), `position-level` (the meet needs a restriction hook that is active by a position-level test only), `third-card` (the meet needs a move of a card outside the pair: a helper move, a drawn card or the Growth draw gate). The composer keeps the strongest witness it finds within the budget of the setup that first meets. The tag is data: it makes no pair covered or uncovered. SPEC 3.4 counts every clause.',
+    '',
+    `| Family | ${CLAUSE_ORDER.join(' | ')} | witnesses |`,
+    `|---|${CLAUSE_ORDER.map(() => '---|').join('')}---|`,
+    ...clauseRows,
+    '',
+    ...(['same-piece', 'position-level', 'third-card'] as const).flatMap(c => { const ps = weak(c); return [`Pairs whose strongest witness is \`${c}\` (${ps.length}): ${ps.length ? ps.join(', ') : 'none'}.`, '']; }),
     '## Witnesses by tier',
     '',
     ...(['built', 'product', 'scatter', 'lab'] as const).map(t => `- ${t}: ${r.pairTimes.filter(p => p.tier === t).length}`),
     `- of these, from a built case: ${r.witnesses.filter(w => w.setup.startsWith('built ')).length} (deliberate constructions ${r.witnesses.filter(w => w.setup.startsWith('built ') && !w.setup.includes('a found start')).length}, pinned search finds ${r.witnesses.filter(w => w.setup.includes('a found start')).length}). A lab built case counts in the lab tier.`,
-    `- residual constructors that meet through a helper card (a card outside the pair: a helper move, a drawn card or the Growth draw gate): ${helper.length}${helper.length ? ` (${helper.map(w => w.pair).join(', ')})` : ''}.`,
     '',
     '## CPU per pair (top 40)',
     '',

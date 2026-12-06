@@ -3,7 +3,10 @@
  * and checks: the stored digest and its counts (evidence counts and contradictions included); every
  * pair of the universe once, as covered, excluded or uncovered; every cell value from execution or
  * from layers.ts; the stated layers from layers.ts only, each digit tagged; each contradiction with
- * its ply; a changed witness set builds without a throw; the markdown grids at their sizes.
+ * its ply; the layer verdict (every contradiction and outside code digit on the accepted list); a wrong
+ * stored witness digest makes its cell uncovered; a changed witness set builds without a throw; the
+ * markdown grids at their sizes. The digest guards the matrix content; engine behaviour is guarded by
+ * the witness replay, the cell digest check and the invariants on the stored plies.
  * With KINGDOWN_RULES_MATRIX_FULL=1 it also runs the fresh pair search, replays its witnesses on a
  * fresh bundle, and compares the fresh matrix with the stored build.
  */
@@ -17,7 +20,7 @@ import { ITEM_STEPS, STATUS_STEPS, STEPS, itemLayers, statusLayers } from './lay
 import * as matrixModule from './matrix';
 import {
   AXIS_STATUSES, CAUSE_CODE, HOOK_LABELS, POWER_LABELS, STATUS_KINDS, STATUS_LABELS,
-  buildMatrix, emitMatrix, matrixDigest, matrixMarkdown, storedMatrixInput,
+  ACCEPTED_LAYER_EXCEPTIONS, buildMatrix, emitMatrix, layerVerdict, matrixDigest, matrixMarkdown, storedMatrixInput,
   type InteractionMatrix, type MatrixDigestFile, type MatrixInput, type PairCell,
 } from './matrix';
 import { replayWitnesses } from './pairwise';
@@ -49,9 +52,10 @@ describe('interaction matrix, built from the stored witnesses', () => {
 
   it('equals the stored digest, counts and evidence counts included', () => {
     const stored = JSON.parse(readFileSync(DIGEST_FILE, 'utf8')) as MatrixDigestFile;
+    const regenerate = 'stale matrix digest? run: node_modules/.bin/tsx tools/rules-matrix/cli.ts matrix --update-digest';
     expect(matrixDigest(m)).toBe(m.sha256);
-    expect(m.counts).toEqual(stored.counts);
-    expect(m.sha256).toBe(stored.sha256);
+    expect(m.counts, regenerate).toEqual(stored.counts);
+    expect(m.sha256, regenerate).toBe(stored.sha256);
   });
 
   it('holds every pair of the universe once, in universe order, as covered, excluded or uncovered', () => {
@@ -117,7 +121,9 @@ describe('interaction matrix, built from the stored witnesses', () => {
       for (const k of c.kinds) expect(['direct', 'intercept', 'intercepted'], c.pair).toContain(k);
       // An anchored code digit is a stated layer of that item (layers.ts).
       c.met.layerEvidence.forEach((e, k) => { if (e === 'anchored') expect(itemLayers(k ? b : a), c.pair).toContain(c.met.layerOf[k]); });
-      expect([...new Set([...itemLayers(a), ...itemLayers(b)])].sort(), c.pair).toEqual(c.layers);
+      // `layers`: the observed layers of the two digits; `statedLayers`: the union of the items' stated layers.
+      expect([...new Set(c.met.layerOf)].sort(), c.pair).toEqual(c.layers);
+      expect([...new Set([...itemLayers(a), ...itemLayers(b)])].sort(), c.pair).toEqual(c.statedLayers);
     }
     for (const [key, row] of Object.entries(m.statusCells)) {
       expect(items.has(key), key).toBe(true);
@@ -192,6 +198,26 @@ describe('interaction matrix, built from the stored witnesses', () => {
     expect(at('power:Leap').L1?.evidence).toBe('executed');
     expect(at('hook:promotes').L4?.evidence).toBe('executed');
   });
+
+  it('passes the layer verdict: every contradiction and every outside code digit is on the accepted list', () => {
+    const v = layerVerdict(m);
+    expect(v.open, 'add a reasoned entry to ACCEPTED_LAYER_EXCEPTIONS (matrix.ts) with its section of OUT/layer-decisions.md, or repair the cause').toEqual([]);
+    expect(v.accepted).toHaveLength(m.contradictions.length + m.pairContradictions.length);
+    for (const e of ACCEPTED_LAYER_EXCEPTIONS) {
+      expect(e.reason.length, `${e.item} ${e.layer}`).toBeGreaterThan(20);
+      expect(e.see, `${e.item} ${e.layer}`).toMatch(/layer-decisions\.md section \d/);
+    }
+  });
+
+  it('makes a cell uncovered when a stored witness digest differs (a live rule change on a witness ply)', () => {
+    const victim = input.witnesses.find(w => m.pairs.find(c => c.pair === w.pair)?.state === 'covered')!;
+    for (const [field, reason] of [['legalBefore', 'the legal set before the witness ply'], ['after', 'a result position']] as const) {
+      const broken = { ...victim, digests: { ...victim.digests, [field]: '0'.repeat(64) } };
+      const x = buildMatrix(api, identity, { ...input, witnesses: input.witnesses.map(w => (w === victim ? broken : w)) }, W);
+      expect(x.pairs.find(c => c.pair === victim.pair)?.state, field).toBe('uncovered');
+      expect(x.input.failed.find(f => f.pair === victim.pair)?.reason, field).toContain(reason);
+    }
+  }, LONG);
 
   it('builds without a throw when the witness set changes', () => {
     const half = input.witnesses.filter((_, k) => k % 2 === 0);

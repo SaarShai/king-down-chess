@@ -1,8 +1,7 @@
 {
  "schemaVersion": 1,
  "engine": {
-  "commit": "b987c519dcde25dd1c3e539a5628f54aff15f4fc",
-  "sourceDigest": "1ee1afddc728341ae3541cbfc4d8e69f6431f759519082c24d9ce8cae99033ae"
+  "sourceDigest": "01b2872fb0a6fed735bcfa99d31ce40637cffb1ef682f2eea97b0d0d94eb5a5a"
  },
  "rate": {
   "caught": 16,
@@ -35,7 +34,7 @@
    "lan": "Od5>d6-d7",
    "first": {
     "oracle": "invariant state.marks",
-    "where": "status witness status:frozen|hook:shove (corpus entry 1095, ply 1)"
+    "where": "status witness status:frozen|hook:shove (corpus entry 1086, ply 1)"
    }
   },
   {
@@ -73,7 +72,7 @@
    "lan": "!Q:d4",
    "first": {
     "oracle": "invariant state.marks",
-    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1264, ply 1)"
+    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1246, ply 1)"
    }
   },
   {
@@ -91,7 +90,7 @@
    "lan": "Md6<>d7",
    "first": {
     "oracle": "invariant key.probe-played",
-    "where": "pair witness hook:swap|card:Rescue (corpus entry 295, ply 2)"
+    "where": "pair witness hook:swap|card:Rescue (corpus entry 297, ply 2)"
    }
   },
   {
@@ -122,7 +121,7 @@
    "lan": "Ra5-b5",
    "first": {
     "oracle": "invariant state.warded-safe",
-    "where": "pair witness card:IceWall|power:DeathTouch (corpus entry 679, ply 2)"
+    "where": "pair witness card:IceWall|power:DeathTouch (corpus entry 674, ply 2)"
    }
   },
   {
@@ -154,7 +153,7 @@
    "lan": "Ke1-f1!J",
    "first": {
     "oracle": "invariant key.probe-after",
-    "where": "pair witness card:Rally|power:Freeze (corpus entry 877, ply 4)"
+    "where": "pair witness card:Rally|power:Freeze (corpus entry 866, ply 4)"
    }
   },
   {
@@ -180,7 +179,7 @@
    "lan": "Md1<>a1",
    "first": {
     "oracle": "status witness digest (the legal set before the witness ply differs)",
-    "where": "status witness status:rallying|hook:swap (corpus entry 1542, ply witness)"
+    "where": "status witness status:rallying|hook:swap (corpus entry 1523, ply witness)"
    }
   },
   {
@@ -212,7 +211,7 @@
    "lan": "Ke1-f1!J",
    "first": {
     "oracle": "invariant key.probe-played",
-    "where": "pair witness card:Rally|power:Freeze (corpus entry 877, ply 4)"
+    "where": "pair witness card:Rally|power:Freeze (corpus entry 866, ply 4)"
    }
   },
   {
@@ -247,13 +246,21 @@
    "lan": "Se3-f3",
    "first": {
     "oracle": "pair witness digest (the legal set before the witness ply differs)",
-    "where": "pair witness hook:chain|power:HolyLight (corpus entry 611, ply witness)"
+    "where": "pair witness hook:chain|power:HolyLight (corpus entry 606, ply witness)"
    }
   },
   {
    "fault": "march-promo",
-   "oracle": "invariant",
-   "check": "check.legal-all-safe",
+   "oracle": "pair-digest",
+   "clean": {
+    "legalBefore": "94437b84139f10b318fec3525679ec998cd2feb3c8360dbf20ddca823399d0c0",
+    "after": "41950fdf34ba5bce40213644ad52db81e18c626b08d8a97e600b778640779945",
+    "legalAfter": "8d36f1717880f40f5b70921cbc635b12330c720570f068224baac5c70b31e2d6"
+   },
+   "digest": {
+    "witness": "hook:promotes|power:March",
+    "what": "move 3 (e3-e1=Q) is not legal"
+   },
    "rules": {
     "marchUses": 0,
     "kings": [
@@ -264,17 +271,16 @@
      }
     ]
    },
-   "fen": "4k3/8/8/8/8/4p3/5pK1/8 b - - 0 1",
+   "fen": "4k3/8/8/8/8/4p3/8/5K2 w - - 0 1",
    "move": {
     "captures": [],
-    "from": 13,
-    "promo": 5,
-    "to": 5
+    "from": 5,
+    "to": 14
    },
-   "lan": "f2-f1=Q",
+   "lan": "Kf1-g2",
    "first": {
-    "oracle": "invariant check.legal-all-safe",
-    "where": "pair witness hook:promotes|power:March (corpus entry 500, ply 4)"
+    "oracle": "pair witness digest (move 3 (e3-e1=Q) is not legal)",
+    "where": "pair witness hook:promotes|power:March (corpus entry 495, ply witness)"
    }
   },
   {
@@ -346,7 +352,7 @@
    "lan": "Rc3xa1!T",
    "first": {
     "oracle": "pair witness digest (the legal set before the witness ply differs)",
-    "where": "pair witness hook:immune|card:FireStarter (corpus entry 221, ply witness)"
+    "where": "pair witness hook:immune|card:FireStarter (corpus entry 223, ply witness)"
    }
   },
   {
@@ -402,7 +408,7 @@
    "lan": "Ke1-f1",
    "first": {
     "oracle": "invariant check.legal-all-safe",
-    "where": "pair witness hook:promotes|power:Leap (corpus entry 501, ply 1)"
+    "where": "pair witness hook:promotes|power:Leap (corpus entry 496, ply 1)"
    }
   },
   {
@@ -492,7 +498,7 @@
    "lan": "d7-d5",
    "first": {
     "oracle": "status witness digest (the legal set after the witness ply differs)",
-    "where": "status witness status:enPassant|power:Darkness (corpus entry 1764, ply witness)"
+    "where": "status witness status:enPassant|power:Darkness (corpus entry 1741, ply witness)"
    }
   }
  ],

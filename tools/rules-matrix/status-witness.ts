@@ -514,7 +514,8 @@ const VARYING = ['kings', 'hands', 'piles'] as const;
 /** The compact file: a table of rule bases, a table of patches over them, and each witness as a short row. */
 interface StoredFile {
   schemaVersion: 1;
-  engine: { commit: string; sourceDigest: string };
+  /** The engine source digest only: a commit id would change the bytes with no engine change. */
+  engine: { sourceDigest: string };
   counts: { cells: number; covered: number; carrier: number; carrierOwn: number; witnesses: number };
   bases: Partial<Rules>[];
   /** [base index, kings, hands, piles] (null: the key is absent). */
@@ -523,7 +524,14 @@ interface StoredFile {
   rows: [string, number, string, number, MoveJson[], number, string, string[], string, string, string, string][];
 }
 
-export function writeStatusWitnesses(file: string, r: ComposeResult, engine: { commit: string; sourceDigest: string }): number {
+export function writeStatusWitnesses(file: string, r: ComposeResult, engine: { sourceDigest: string }): number {
+  const text = statusWitnessesText(r, engine);
+  writeFileSync(file, text);
+  return text.length;
+}
+
+/** The text of the stored file for a compose result (`cli.ts all` compares it with the stored file). */
+export function statusWitnessesText(r: ComposeResult, engine: { sourceDigest: string }): string {
   const bases: Partial<Rules>[] = [], baseIndex = new Map<string, number>();
   const table: StoredFile['rules'] = [], index = new Map<string, number>();
   const ruleRow = (rules: Partial<Rules>): number => {
@@ -542,10 +550,8 @@ export function writeStatusWitnesses(file: string, r: ComposeResult, engine: { c
     const d = w.digests;
     return [w.cell, ruleRow(w.scenario.rules), w.scenario.fen, w.scenario.state?.ply ?? 0, w.scenario.moves, w.carrier, w.via, w.labKeys, cut(d.legalBefore), cut(d.after), cut(d.kinds), cut(d.legalAfter)];
   });
-  const body: StoredFile = { schemaVersion: 1, engine, counts: { cells: r.cells, covered: r.covered, carrier: r.carrier, carrierOwn: r.carrierOwn, witnesses: r.witnesses.length }, bases, rules: table, rows };
-  const text = `${JSON.stringify(body)}\n`;
-  writeFileSync(file, text);
-  return text.length;
+  const body: StoredFile = { schemaVersion: 1, engine: { sourceDigest: engine.sourceDigest }, counts: { cells: r.cells, covered: r.covered, carrier: r.carrier, carrierOwn: r.carrierOwn, witnesses: r.witnesses.length }, bases, rules: table, rows };
+  return `${JSON.stringify(body)}\n`;
 }
 
 export function readStatusWitnesses(file = STATUS_WITNESSES_FILE): StatusWitness[] {
@@ -576,7 +582,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const pairs = (await readPairWitnesses(api, at('--pairs'))).witnesses;
   const r = composeStatusWitnesses(api, pairs, { log: s => console.log(s) });
   const out = at('--out') ?? STATUS_WITNESSES_FILE;
-  const bytes = writeStatusWitnesses(out, r, { commit: identity.commit, sourceDigest: identity.sourceDigest });
+  const bytes = writeStatusWitnesses(out, r, { sourceDigest: identity.sourceDigest });
   const check = replayStatusWitnesses(api, readStatusWitnesses(out));
   console.log(`status witnesses: ${r.covered} of ${r.cells} cells, carrier ${r.carrier} (own move ${r.carrierOwn}), rows ${r.witnesses.length}, ${bytes} bytes, ${r.seconds.toFixed(1)} s; replay mismatches ${check.mismatches.length}, FAIL ${check.violations.filter(v => !v.finding).length}`);
   console.log(JSON.stringify(r.byStatus));

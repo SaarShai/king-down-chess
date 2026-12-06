@@ -13,7 +13,7 @@
 import type { CardName, KingChoice, Rules } from '../../src/rules/rules';
 import type { GameMode } from '../../src/rules/game-config';
 import { invariantById, runInvariants, type InvariantTally } from './invariants';
-import { attackOracle } from './oracles';
+import { attackOracle, cardOfMove } from './oracles';
 import { moveToJson, type Api, type Color, type Move, type MoveJson, type Position, type Scenario, type Violation } from './types';
 
 export const MODES: readonly GameMode[] = ['pieces', 'powers', 'cards', 'both'];
@@ -193,6 +193,8 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
       const line: MoveJson[] = [];
       let pos = g.start, legal = api.legalMoves(pos);
       let heldBefore = 0, blackTurnsDone = 0;
+      // The line of the game for the checks that need history (term.threefold): no rng is drawn here.
+      const played: Move[] = [], seen = new Map<number, number>([[api.positionKey(g.start), 1]]);
       for (let n = 0; n < g.cap && plies < options.plies; n++) {
         const st = api.status(pos, () => legal);
         if (st !== 'playing') { count(`status.${st}`); break; }
@@ -203,7 +205,9 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
         const full = fullEvery > 0 && plies % fullEvery === 0;
         if (full) fullPlies++;
         const ply = { index: plies, before: pos, move: m, after, legalBefore: legal };
-        const failed = runInvariants(api, ply, { patch: g.patch, legalAfter, heldBefore, blackTurnsDone, searchEvery: options.searchEvery }, { level: full ? 'full' : 'fast', tally });
+        const key = api.positionKey(after), visits = (seen.get(key) ?? 0) + 1;
+        seen.set(key, visits);
+        const failed = runInvariants(api, ply, { patch: g.patch, legalAfter, heldBefore, blackTurnsDone, searchEvery: options.searchEvery, history: { start: g.start, moves: played }, visits }, { level: full ? 'full' : 'fast', tally });
         for (const f of failed) {
           const scenario: Scenario = { id: `walk-${options.seed}-g${games}`, rules: g.patch, fen: startFen, state: { ply: g.start.ply }, moves: [...line] };
           const v: Violation = {
@@ -220,7 +224,12 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
           unknown[f.id] = (unknown[f.id] ?? 0) + 1;
           if (unknown[f.id] <= keep) violations.push(v);
         }
-        if (m.power) count(`power.${api.TAG_POWER[m.power]}`);
+        if (m.power) {
+          count(`power.${api.TAG_POWER[m.power]}`);
+          // The same move by its source: a card of a hand (the Mirror card for a copy), or the king power.
+          count(api.RULES.hands[pos.turn].length ? `card.${cardOfMove(api, m)}` : `kingPower.${api.TAG_POWER[m.power]}`);
+        }
+        played.push(m);
         if (after.turn === pos.turn) { heldBefore++; count('heldPlies'); } else heldBefore = 0;
         if (pos.turn === 1 && after.turn !== 1) blackTurnsDone++;
         pos = after;
@@ -238,4 +247,68 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
     seed: options.seed, requestedPlies: options.plies, plies, games, fullPlies, seconds,
     pliesPerSecond: seconds > 0 ? Math.round(plies / seconds) : 0, tally, violations, unknown, known, knownByInvariant, knownSamples, counters, ...(error ? { error } : {}),
   };
+}
+
+// --- Coverage floors (the rule battery's INCOMPLETE gate) -----------------------------------------------
+
+/** The default walk length: a floor counts per run of this many plies. */
+export const DEFAULT_PLIES = 20_000;
+
+/**
+ * The coverage floors of a walk, per run of `DEFAULT_PLIES` (rule-battery.ts: a floor scales with the
+ * plies, and a run where fewer than half of the floors reach 1 is a short run). A run shorter than the
+ * default can miss a scaled floor by chance: only a default-length run is a fair PASS. Each counter is one the clean engine shows
+ * on every one of the seeds 20261206, 1, 2, 3 and 4 at the default length: each mode, and each power
+ * and card tag that the product deal reaches. `lab` adds the lab keys of the lab walk.
+ * Each floor is half the lowest count of the five seeds (at least 1), with the fullEvery 4 run of the
+ * fault suite. The lab card Rescue stays ungated: seeds 20261206 and 4 play it 0 times.
+ */
+export const WALK_FLOORS: { product: Readonly<Record<string, number>>; lab: Readonly<Record<string, number>> } = {
+  product: {
+    'card.Burn': 13, 'card.Control': 21, 'card.Curse': 9, 'card.EarthQuake': 12, 'card.FireStarter': 5,
+    'card.Firewall': 33, 'card.Flight': 35, 'card.Freeze': 31, 'card.Haste': 10, 'card.IceWall': 6,
+    'card.Leap': 3, 'card.March': 3, 'card.Mimic': 29, 'card.MirrorB': 10, 'card.MorphP': 9,
+    'card.Rally': 13, 'card.Sacrifice': 27, 'card.Salvation': 24, 'card.SkyLift': 38, 'card.Strike': 28,
+    'card.Vault': 28, 'kingPower.Flight': 5, 'kingPower.Freeze': 3, 'kingPower.Haste': 3,
+    'kingPower.IceWall': 7, 'kingPower.Leap': 8, 'kingPower.Sacrifice': 2, 'kingPower.Strike': 5,
+    'mode.both': 35, 'mode.cards': 35, 'mode.pieces': 36, 'mode.powers': 36,
+  },
+  lab: {
+    'card.Burn': 8, 'card.Control': 11, 'card.Curse': 8, 'card.EarthQuake': 11, 'card.EarthQuakeB': 2,
+    'card.FireStarter': 4, 'card.Firewall': 26, 'card.FirewallB': 3, 'card.Flight': 24, 'card.Freeze': 17,
+    'card.Haste': 7, 'card.IceWall': 10, 'card.Leap': 6, 'card.March': 5, 'card.Mimic': 20, 'card.Mirror': 1,
+    'card.MirrorB': 6, 'card.Morph': 4, 'card.MorphB': 3, 'card.MorphP': 6, 'card.MorphS': 1, 'card.Rage': 3,
+    'card.RageB': 3, 'card.Rally': 10, 'card.Sacrifice': 15, 'card.Salvation': 16, 'card.SkyLift': 16,
+    'card.Spawn': 6, 'card.Spawn2': 3, 'card.SpawnK': 2, 'card.SpawnK2': 3, 'card.Strike': 18,
+    'card.Vault': 18, 'kingPower.Flight': 4, 'kingPower.Freeze': 4, 'kingPower.Haste': 4,
+    'kingPower.IceWall': 10, 'kingPower.Leap': 3, 'kingPower.Sacrifice': 4, 'kingPower.Strike': 4,
+    'lab.classicChess': 16, 'lab.guardReserve': 41, 'lab.labHand': 25, 'lab.labHands2': 14,
+    'lab.labKing': 14, 'lab.labPieces': 41, 'lab.maesterSwapEnemy': 26, 'lab.markTurns': 33,
+    'lab.secondPlayerDoubleFirstTurn': 36, 'lab.strikeMode': 32, 'mode.both': 36, 'mode.cards': 36,
+    'mode.pieces': 36, 'mode.powers': 36,
+  },
+};
+
+export interface FloorCheck {
+  /** False for a short run: fewer than half of the floors scale to 1 or more (rule-battery.ts). */
+  applied: boolean;
+  missing: { counter: string; floor: number; observed: number }[];
+}
+
+/** The floors of a walk result: each counter at least its floor, scaled by the plies of the run. */
+export function floorCheck(r: Pick<WalkResult, 'counters' | 'requestedPlies'>, lab: boolean): FloorCheck {
+  const table = lab ? WALK_FLOORS.lab : WALK_FLOORS.product;
+  const scaled = Object.entries(table).map(([k, n]) => [k, Math.floor(n * r.requestedPlies / DEFAULT_PLIES)] as const).filter(([, n]) => n >= 1);
+  return { applied: scaled.length * 2 >= Object.keys(table).length, missing: scaled.filter(([k, n]) => (r.counters[k] ?? 0) < n).map(([counter, floor]) => ({ counter, floor, observed: r.counters[counter] ?? 0 })) };
+}
+
+/**
+ * The verdict of a walk: FAIL when a violation matches no known finding; INCOMPLETE when the walk stops
+ * early, the run is short (no floor applies) or a floor is missed; else PASS.
+ */
+export function walkVerdict(r: Pick<WalkResult, 'unknown' | 'error' | 'plies' | 'requestedPlies' | 'counters'>, lab: boolean): { verdict: 'PASS' | 'FAIL' | 'INCOMPLETE'; floors: FloorCheck } {
+  const floors = floorCheck(r, lab);
+  if (Object.values(r.unknown).some(n => n > 0)) return { verdict: 'FAIL', floors };
+  const complete = !r.error && r.plies >= r.requestedPlies && floors.applied && !floors.missing.length;
+  return { verdict: complete ? 'PASS' : 'INCOMPLETE', floors };
 }

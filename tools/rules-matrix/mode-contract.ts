@@ -5,21 +5,43 @@
  *
  *   node_modules/.bin/tsx tools/rules-matrix/mode-contract.ts [--out <file>]   writes the contract
  *   node_modules/.bin/tsx tools/rules-matrix/mode-contract.ts --check <file>   exit 1 when the file differs
+ *   node_modules/.bin/tsx tools/rules-matrix/mode-contract.ts --digest         prints the digest of a fresh emission
  *
  * This module reads values from src/rules on purpose: it states what the product does. The match worker does not
  * import it, so it moves no engine fingerprint. The army draw and the deal are set-up, outside the contract.
+ *
+ * Scope. The contract is the rule patch of the four modes (SPEC 7, decision 10.11). A preset (2017, 2021) and the
+ * classic flag are product overrides on top of a mode patch: the match worker and the launch page pass them through
+ * by design, and they stay outside the contract. mode-contract.test.ts shows their keys as information only.
+ *
+ * What guards the contract (mode-contract.test.ts):
+ * - Execution rows: each listed product path resolves to the same full rules as the contract for a spread of kings
+ *   and hands. The play rows are the reference (equal by construction); the match, lab2, gauntlet, tournament (with
+ *   the lab's --rule flags) and match-build rows are measured.
+ * - Text pins: a page that needs a DOM is pinned by its text and the pinned text runs. tools/kings-summary.ts and
+ *   src/plugin/screens/seat.ts are pinned by text, not executed (printed-readings sites, allowlisted).
+ * - The ratchet: a text heuristic over src/ and tools/ with one signature per allowed site. It does not see a patch
+ *   built in a variable or a helper, an aliased import or a quoted key, and it does not scan runs/.
+ * - The outside harnesses check the contract's own digest and the engine's DEFAULT_RULES and POWERS_BALANCED
+ *   digests; they compare the file with a fresh emission (`--digest`) when this source is at hand.
+ * Known gap: src/sim/tournament.ts run with no --rule flags builds the mode patch without POWERS_BALANCED (17 keys
+ * differ). A guard in that file is the owner's call.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CANON, gameConfig, type GameMode } from '../../src/rules/game-config';
 import { DEFAULT_RULES, POWERS_BALANCED, RULES, setRules, type CardName, type Rules } from '../../src/rules/rules';
+import { outDir } from './out-dir';
 
 export type ContractMode = GameMode;
 export const CONTRACT_MODES: readonly ContractMode[] = ['pieces', 'powers', 'cards', 'both'];
 export const CONTRACT_SCHEMA = 'kingdown-mode-contract/1';
-export const DEFAULT_CONTRACT_FILE = '/Users/za/Documents/king down (fresh)/runs/tools/rules-matrix-and-fuzzer/mode-contract.json';
+/** The emitted contract that the outside harnesses read (OUT of SPEC 1). No test reads it. */
+export const DEFAULT_CONTRACT_FILE = resolve(outDir(), 'mode-contract.json');
+/** The copy of the emitted contract in this tree: mode-contract.test.ts compares it with a fresh emission. `cli.ts contract` writes both. */
+export const TREE_CONTRACT_FILE = resolve(dirname(fileURLToPath(import.meta.url)), 'mode-contract.json');
 
 /** A slot of the patch: the caller's value, or a value the mode fixes whatever the caller passes. */
 export type Slot<T> = { readonly from: 'caller' } | { readonly from: 'fixed'; readonly value: T };
@@ -125,6 +147,7 @@ export const contractText = (contract: ModeContract = modeContract()): string =>
 
 function main(argv: string[]): number {
   const at = (flag: string) => { const i = argv.indexOf(flag); return i < 0 ? undefined : argv[i + 1] ?? DEFAULT_CONTRACT_FILE; };
+  if (argv.includes('--digest')) { console.log(modeContract().digest); return 0; }
   const check = at('--check');
   const text = contractText();
   if (check !== undefined) {

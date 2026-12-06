@@ -20,12 +20,14 @@
  *    - Rescue: the own mark of a side with a played Rescue (and `free` on its free ply).
  *    - Mirror, MirrorB: every effect above of a side with a played Mirror (MirrorB) copy, because a
  *      copy leaves the copied card's bit clear (MirrorB) or the copier may not hold it (Mirror).
- * 2. Hand. Else, while a side holds an unplayed copy (dealt, drawn or still in the pile), `off`
- *    removes every copy of the card from both sides' hands and piles. Both sides, because the
- *    product deal gives both sides one hand. The played bits and `drawn` are re-indexed; a side with
- *    no hand keeps its power use count. A field that hangs on deck membership goes only when the
- *    removal ends its last reader: `last` when the last Mirror goes, `lost` when the last side that
- *    draws on it stops, a `left: 0` mark when the last Rescue goes.
+ * 2. Hand. Else, while a side holds an unplayed copy (dealt or drawn: SPEC 13 note 4, "hand means
+ *    hand"), `off` removes every held copy of the card from both sides: the dealt hand and the drawn
+ *    part of the pile. A copy that sits only in the undrawn pile stays; it is not in the hand, so it
+ *    gives no off switch. Both sides, because the product deal gives both sides one hand. The played
+ *    bits and `drawn` are re-indexed; a side with no hand keeps its power use count. A field that
+ *    hangs on deck membership goes only when the removal ends its last reader: `last` when the last
+ *    Mirror goes, `lost` when the last side that draws on it stops, a `left: 0` mark when the last
+ *    Rescue goes.
  * 3. Else (every copy played and no effect stands) `off` returns null: the card has nothing left to remove.
  *
  * Not exact, by data: a played card and a played Mirror (or MirrorB, or Rescue) of one side both
@@ -50,9 +52,9 @@ const bit = (pos: Position, c: number, k: number): boolean => ((pos.used?.[c] ??
 export const playedCopy = (r: Full, pos: Position, c: number, card: CardName): boolean =>
   r.hands[c].length > 0 && heldOf(r, pos, c).some((x, k) => x === card && bit(pos, c, k));
 
-/** Side `c` may still play `card`: an unplayed held copy, or a copy in the undrawn pile. */
+/** Side `c` holds an unplayed copy of `card` (dealt or drawn). A copy in the undrawn pile is not in the hand (SPEC 13 note 4). */
 export const unplayedCopy = (r: Full, pos: Position, c: number, card: CardName): boolean =>
-  r.hands[c].length > 0 && (heldOf(r, pos, c).some((x, k) => x === card && !bit(pos, c, k)) || r.piles[c].slice(pos.drawn?.[c] ?? 0).includes(card));
+  r.hands[c].length > 0 && heldOf(r, pos, c).some((x, k) => x === card && !bit(pos, c, k));
 
 /** The engine's own count: an unplayed copy of `card` among the `heldCount` cards of side `c` (live rules). */
 export function holdsUnplayed(api: Api, pos: Position, c: Color, card: CardName): boolean {
@@ -124,20 +126,28 @@ export function drawsOnLostOf(r: Full, c: number): boolean {
     || (inDeck(c, 'Mirror') && (anyDeck('Sacrifice') || anyDeck('Salvation')));
 }
 
-/** Remove every copy of `card` from both decks: new hands, piles, played bits and `drawn`, then the dependent fields. */
-export function removeCard(api: Pick<Api, 'DEFAULT_RULES'>, patch: Partial<Rules>, pos: Position, card: CardName): { rules: Partial<Rules>; pos: Position } {
+/**
+ * Remove every held copy of `card` from both sides: the dealt hand and the pile slots below `upTo`
+ * (default: the drawn count of `pos`, so every held copy). New hands, piles, played bits and `drawn`,
+ * then the dependent fields. A pile copy at or above `upTo` stays; a drawn one there stays drawn.
+ * `upTo` lets the off switch apply the removal it chose at `before` to the result of the ply: a copy
+ * that the ply itself draws was not in the hand at `before` (SPEC 12 note 1, 13 note 4).
+ */
+export function removeCard(api: Pick<Api, 'DEFAULT_RULES'>, patch: Partial<Rules>, pos: Position, card: CardName, upTo?: readonly [number, number]): { rules: Partial<Rules>; pos: Position } {
   const r = fullRules(api, patch);
   const hands: [CardName[], CardName[]] = [[], []], piles: [CardName[], CardName[]] = [[], []];
   const used: [number, number] = [0, 0], drawn: [number, number] = [0, 0];
   for (const c of [0, 1]) {
     hands[c] = r.hands[c].filter(x => x !== card);
-    piles[c] = r.piles[c].filter(x => x !== card);
-    const d = pos.drawn?.[c] ?? 0;
-    drawn[c] = r.piles[c].slice(0, d).filter(x => x !== card).length;
+    const d = pos.drawn?.[c] ?? 0, lim = Math.min(upTo?.[c] ?? d, d);
+    const kept = r.piles[c].slice(0, lim).filter(x => x !== card);
+    piles[c] = [...kept, ...r.piles[c].slice(lim)];
+    drawn[c] = kept.length + d - lim;
     // A side with no hand spends a king power: its `used` entry counts uses, not card bits, and stays.
     if (!r.hands[c].length) { used[c] = pos.used?.[c] ?? 0; continue; }
+    const n = r.hands[c].length;
     let j = 0;
-    heldOf(r, pos, c).forEach((x, k) => { if (x === card) return; if (bit(pos, c, k)) used[c] |= 1 << j; j++; });
+    heldOf(r, pos, c).forEach((x, k) => { if (x === card && (k < n || k - n < lim)) return; if (bit(pos, c, k)) used[c] |= 1 << j; j++; });
   }
   const rules: Partial<Rules> = { ...patch, hands, piles };
   const nr = fullRules(api, rules);
@@ -184,7 +194,9 @@ function offOf(card: CardName) {
     // `same`: the branch chosen here, applied to the result of the ply (SPEC 12 note 1).
     if (cleared) return { rules, pos: cleared, same: p => clearStanding(r, p, card) ?? p };
     if (![0, 1].some(c => unplayedCopy(r, pos, c, card))) return null;
-    return { ...removeCard(api, rules, pos, card), same: p => removeCard(api, rules, p, card).pos };
+    // `same` removes the copies held at `before`: a copy that the ply draws stays (SPEC 13 note 4).
+    const upTo: [number, number] = [pos.drawn?.[0] ?? 0, pos.drawn?.[1] ?? 0];
+    return { ...removeCard(api, rules, pos, card), same: p => removeCard(api, rules, p, card, upTo).pos };
   };
 }
 
@@ -209,5 +221,5 @@ export const CARD_OFF: Readonly<Record<string, string>> = Object.freeze({
   MirrorB: 'standing: every standing effect of a side with a played MirrorB; else the hand',
   Sacrifice: 'the hand; lost goes when no side draws on the reserve any more',
   Salvation: 'the hand; lost goes when no side draws on the reserve any more',
-  other: 'the hand: every copy out of both hands and piles; null once every copy is played',
+  other: 'the hand: every held copy (dealt or drawn) out of both sides; an undrawn pile copy stays; null once every held copy is played',
 });

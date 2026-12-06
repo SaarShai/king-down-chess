@@ -19,7 +19,11 @@
  * - Triples: valid, pairwise-covered, and witnessed directly (all three active on one witness ply).
  *
  * `matrixDigest` hashes the content without the engine identity and the wall times, so a stored
- * digest turns red when the engine, the witnesses or the tool change a cell.
+ * digest turns red when the engine, the witnesses or the tool change a cell. The digest guards the matrix
+ * content only. Engine behaviour is guarded by the witness replay, the digest check of each covered cell
+ * (`coveredCell`) and the invariants, on the stored witness plies only: a rule change that no stored ply
+ * reaches passes every stored check. The matrix gives the layer set of each item and each meet; it gives
+ * no resolution order between items.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,7 +40,7 @@ import { POWER_FIXTURES, POWER_STATE_FIXTURES } from './fixtures-powers';
 import { cardFixtures, playFixture } from './fixtures-cards';
 import { statusFixtures } from './fixtures-status';
 import { ITEM_STEPS, LAYERS, STATUS_STEPS, STEPS, itemLayers, statusLayers, stepLayer, verifyAnchors } from './layers';
-import { detectorOf, runPairwiseParallel, type PairWitness, type UncoveredPair } from './pairwise';
+import { aftersDigest, detectorOf, legalDigest, runPairwiseParallel, type PairWitness, type UncoveredPair } from './pairwise';
 import { expandWitnesses, readStore } from './witness-store';
 import {
   canon, digest, findLegal, scenarioStart,
@@ -110,8 +114,10 @@ export interface ItemRow {
 
 export type PairCell =
   | { pair: string; family: Pair['kind']; state: 'covered'; evidence: 'executed'; witness: string; kinds: [ActiveKind, ActiveKind];
-    /** The union of the stated layers of the two items (layers.ts). */
+    /** The layers that met, from the observed digits of the two effects (`met.layerOf`), sorted (SPEC 3.4). */
     layers: LayerId[];
+    /** The union of the stated layers of the two items (layers.ts), as the witness stores it. */
+    statedLayers: LayerId[];
     met: { code: string; actor: string | null; layerOf: [LayerId, LayerId]; layerEvidence: [Evidence, Evidence]; reason: string }; labKeys: string[] }
   | { pair: string; family: Pair['kind']; state: 'excluded'; evidence: 'anchored'; rule: string; list: 'frozen' | 'amended';
     /** A frozen rule: its cause; an amended rule: its label (`no interaction` or `no single-ply meet`). */
@@ -280,22 +286,62 @@ function landingChanged(api: Api, p: Ply): boolean {
 }
 
 /**
- * What the intercept of `d` changes, by layer: L1 the attack map (whether or not a legal move
- * changes), L2 a move that is not its own, L3 only its own moves and at least one of them in
- * generation, L4 only the result. Own moves that change only through legality: no layer (null).
+ * The squares a move acts on: its from square and the other squares it lands on or clears. A Death
+ * Touch shot (from 50, to 50, capture 43) and the king's ordinary capture (50 to 43, capture 43) act on
+ * the same squares; so do a March double step and the Strike-tagged step it replaces.
  */
-function interceptLayer(api: Api, p: Ply, d: Detector, i: Intercept, patch: Partial<Rules>): { layer: LayerId; what: string } | null {
+const spanOf = (m: Move): string => `${m.from}:${[...new Set([m.to, ...(m.captures ?? [])])].filter(s => s !== m.from).sort((a, b) => a - b).join(',')}`;
+
+/** A position without the fields that the generation filters read: the marks (G7, G8) and the free state (G5). */
+const unfiltered = (pos: Position): Position => ({ ...pos, marks: undefined, free: undefined });
+
+/**
+ * The stated layer of the generation step of an item: the layer that a changed foreign move takes when
+ * no filter removes it. Candidates are the item's steps of phase `generation` at L1 or L3 (a filter
+ * step is left out: no filter acted). An always-on power takes L1 when it states one (a geometry
+ * rewrite); else L3 when stated; else the first candidate; else the first stated layer.
+ */
+function generationLayer(api: Api, item: ItemRef): LayerId {
+  const candidates = [...new Set(stepIdsOf(item).filter(id => STEPS.find(s => s.id === id)?.phase === 'generation').map(stepLayer)
+    .filter((l): l is LayerId => l === 'L1' || l === 'L3'))].sort();
+  if (isAlwaysOn(api, item) && candidates.includes('L1')) return 'L1';
+  if (candidates.includes('L3')) return 'L3';
+  return candidates[0] ?? statedLayers(item)[0] ?? 'L3';
+}
+
+/**
+ * What the intercept of `d` changes, by layer (OUT/layer-decisions.md section 5, run 8):
+ * - L1: removing it changes the attack map (whether or not a legal move changes). Tested first.
+ * - An off-only move that is not the item's own but acts on the same squares as an on-only own move
+ *   stands in for that own move (`spanOf`): it counts as an own change, not a foreign one.
+ * - L2: a changed foreign move that a filter removes. The move is absent from the legal set of one
+ *   state, and that state still generates it in `pseudoMoves` (king safety removes it) or generates it
+ *   once its marks and free state are cleared (a mark or free filter removes it).
+ * - A changed foreign move that no filter removes changed in generation: the item's stated layer of its
+ *   generation step (`generationLayer`), tagged `stated` (the evidence is then anchored, not executed).
+ * - L3: only its own moves change, and at least one of them in generation.
+ * - L4: only the result changes.
+ * Own moves that change only through legality: no layer (null).
+ */
+function interceptLayer(api: Api, p: Ply, d: Detector, i: Intercept, patch: Partial<Rules>): { layer: LayerId; what: string; stated?: true } | null {
   if (i.refused !== undefined) return null;
   const on = attackMap(api, p.before.board);
   const off = under(api, i.rules, patch, () => attackMap(api, i.pos.board));
   if (on !== off) return { layer: 'L1', what: 'removing it changes the attack map' };
   if (!i.active) return null;
-  const foreignOn = i.onlyOn.some(m => !ownMove(api, d, p.before, m));
-  const foreignOff = i.onlyOff.length > 0 && under(api, i.rules, patch, () => i.onlyOff.some(m => !ownMove(api, d, i.pos, m)));
-  if (foreignOn || foreignOff) return { layer: 'L2', what: `removing it changes moves that are not its own (+${i.onlyOff.length} -${i.onlyOn.length})` };
+  const ownOn = i.onlyOn.filter(m => ownMove(api, d, p.before, m));
+  const foreignOn = i.onlyOn.filter(m => !ownMove(api, d, p.before, m));
+  const ownSpans = new Set(ownOn.map(spanOf));
+  const foreignOff = under(api, i.rules, patch, () => i.onlyOff.filter(m => !ownMove(api, d, i.pos, m))).filter(m => !ownSpans.has(spanOf(m)));
+  const pseudoOn = api.pseudoMoves(p.before), pseudoOff = under(api, i.rules, patch, () => api.pseudoMoves(i.pos));
+  if (foreignOn.length || foreignOff.length) {
+    const rawOn = api.pseudoMoves(unfiltered(p.before)), rawOff = under(api, i.rules, patch, () => api.pseudoMoves(unfiltered(i.pos)));
+    const filtered = foreignOff.some(m => findLegal(pseudoOn, m) || findLegal(rawOn, m)) || foreignOn.some(m => findLegal(pseudoOff, m) || findLegal(rawOff, m));
+    if (filtered) return { layer: 'L2', what: `removing it changes moves that are not its own, and a filter removes one (+${i.onlyOff.length} -${i.onlyOn.length})` };
+    return { layer: generationLayer(api, d.item), what: `removing it changes moves that are not its own in generation: the stated layer of its generation step (+${i.onlyOff.length} -${i.onlyOn.length})`, stated: true };
+  }
   if (i.onlyOn.length || i.onlyOff.length) {
     // L3 is generation: an own move that the other state still generates changes only through legality.
-    const pseudoOff = under(api, i.rules, patch, () => api.pseudoMoves(i.pos)), pseudoOn = api.pseudoMoves(p.before);
     const generated = i.onlyOn.some(m => !findLegal(pseudoOff, m)) || i.onlyOff.some(m => !findLegal(pseudoOn, m));
     return generated ? { layer: 'L3', what: 'removing it changes only its own moves, in generation' } : null;
   }
@@ -433,7 +479,8 @@ function observedLayers(api: Api, item: ItemRef, runs: readonly Run[], unplaced:
         if (item.factor !== 'hook') {
           const i = intercept(api, p, d, run.patch);
           const l = i ? interceptLayer(api, p, d, i, run.patch) : null;
-          if (l) add(l.layer, `${at}: ${l.what}`);
+          if (l && !l.stated) add(l.layer, `${at}: ${l.what}`);
+          else if (l) legalityOnly(at, l.what);
           else if (i?.active && i.refused === undefined) legalityOnly(at, `removing it changes only its own moves, through legality (+${i.onlyOff.length} -${i.onlyOn.length})`);
         }
       }
@@ -449,8 +496,10 @@ function observedLayers(api: Api, item: ItemRef, runs: readonly Run[], unplaced:
  * an always-on power's move by another piece), an intercepted hook move L3 when one of the hook moves
  * that the other item's intercept changes is the hook's own move, an intercept by `interceptLayer`.
  * Anchored: a hook that acts only on moves that are not its own (a restriction hook) has no off
- * switch, so its digit is its first stated L1 or L2 of layers.ts; an intercept that `interceptLayer` cannot place (a refused off state, or own moves that
- * change only through legality) takes the item's first stated layer.
+ * switch, so its digit is its first stated L1 or L2 of layers.ts; an intercept that changes a foreign
+ * move in generation takes the stated layer of the item's generation step (`interceptLayer`, `stated`);
+ * an intercept that `interceptLayer` cannot place (a refused off state, or own moves that change only
+ * through legality) takes the item's first stated layer.
  */
 function kindLayer(api: Api, p: Ply, d: Detector, kind: ActiveKind, patch: Partial<Rules>, other: Detector): { layer: LayerId; evidence: Evidence } {
   const restriction = (): { layer: LayerId; evidence: Evidence } => ({ layer: statedLayers(d.item).find(l => l === 'L1' || l === 'L2') ?? 'L3', evidence: 'anchored' });
@@ -469,17 +518,24 @@ function kindLayer(api: Api, p: Ply, d: Detector, kind: ActiveKind, patch: Parti
   }
   const i = intercept(api, p, d, patch);
   const l = i ? interceptLayer(api, p, d, i, patch) : null;
-  return l ? { layer: l.layer, evidence: 'executed' } : { layer: statedLayers(d.item)[0] ?? 'L3', evidence: 'anchored' };
+  if (l) return { layer: l.layer, evidence: l.stated ? 'anchored' : 'executed' };
+  return { layer: statedLayers(d.item)[0] ?? 'L3', evidence: 'anchored' };
 }
 
 const digitOf = (l: LayerId): string => l.slice(1);
 const ACTOR = /^the intercept test of (\S+) changes a move of (\S+)$/;
 
-/** A covered cell when the stored witness meets again here with its stored kinds; else the reason it does not. */
+/**
+ * A covered cell when the stored witness meets again here with its stored kinds and its stored digests
+ * (the legal set before the witness ply, every result position); else the reason it does not. So a live
+ * rule change on a witness ply fails the matrix build too, not only the replay.
+ */
 function coveredCell(api: Api, pair: Pair, w: PairWitness, plies: readonly Ply[]): PairCell | { failed: string } {
   return withPatch(api, w.scenario.rules, () => {
     const p = plies[w.plyIndex];
     if (!p) return { failed: `the stored witness has no ply ${w.plyIndex}` };
+    if (legalDigest(p.legalBefore) !== w.digests.legalBefore) return { failed: 'the legal set before the witness ply differs from its stored digest' };
+    if (aftersDigest(plies.map(x => x.after)) !== w.digests.after) return { failed: 'a result position differs from its stored digest' };
     const [da, db] = pair.items.map(i => detector(api, i));
     const meet = pairMeets(api, p, da, db, { patch: w.scenario.rules });
     if (!meet.met || !meet.witness) return { failed: `the stored witness does not meet on this engine: ${meet.reason}` };
@@ -488,7 +544,8 @@ function coveredCell(api: Api, pair: Pair, w: PairWitness, plies: readonly Ply[]
     const actor = ACTOR.exec(meet.reason)?.[1] ?? null;
     const op = actor === itemId(pair.items[0]) ? '>' : actor === itemId(pair.items[1]) ? '<' : '+';
     return {
-      pair: pair.id, family: pair.kind, state: 'covered', evidence: 'executed', witness: w.scenario.id, kinds: meet.witness, layers: meet.layers,
+      pair: pair.id, family: pair.kind, state: 'covered', evidence: 'executed', witness: w.scenario.id, kinds: meet.witness,
+      layers: [...new Set([ka.layer, kb.layer])].sort(), statedLayers: [...meet.layers],
       met: { code: `${digitOf(ka.layer)}${op}${digitOf(kb.layer)}`, actor, layerOf: [ka.layer, kb.layer], layerEvidence: [ka.evidence, kb.evidence], reason: meet.reason },
       labKeys: [...w.labKeys],
     };
@@ -881,6 +938,52 @@ export async function emitMatrix(api: Api, identity: EngineIdentity, options: { 
   return { matrix, witnesses: r.witnesses };
 }
 
+// --- The layer verdict -----------------------------------------------------------------------------------
+
+/**
+ * An accepted layer exception: an item contradiction (`kind: 'item'`, an executed layer of the item's
+ * fixtures that layers.ts does not state) or an executed pair-code digit outside the stated layers
+ * (`kind: 'code'`, keyed by its pair). Each entry gives its reason and its section in OUT/layer-decisions.md.
+ * A code entry is keyed by pair: a new witness store that moves the digit to another pair makes it open.
+ */
+export interface LayerException { kind: 'item' | 'code'; item: string; layer: LayerId; pair?: string; reason: string; see: string }
+
+const SAFETY_REACH = 'King safety (a filter) removes a move of the other side in the on state, because of the item\'s own standing reach (L1). The attack map before the move does not change, so the observation rule reads the removal as L2.';
+const SAFETY_DIRECT = 'The king move is Holy Light\'s own move, and the off state still generates it: king safety removes it there. The direct rule maps an always-on power\'s king move to L3 with no generation test, so the digit is L3 where Holy Light acts on king safety (its stated L2).';
+const code = (pair: string, item: string, layer: LayerId, reason: string): LayerException => ({ kind: 'code', pair, item, layer, reason, see: 'OUT/layer-decisions.md section 6' });
+
+/** The findings the layer verdict accepts: each with its reason. A finding that is not here fails the verdict. */
+export const ACCEPTED_LAYER_EXCEPTIONS: readonly LayerException[] = [
+  ...['hook:afterCaptureStep', 'card:Sacrifice', 'card:SkyLift', 'card:FireStarter', 'card:Morph', 'card:MorphB', 'card:MorphS']
+    .map(a => code(`${a}|power:DeathTouch`, 'power:DeathTouch', 'L2', SAFETY_REACH)),
+  code('card:Salvation|power:Leap', 'power:Leap', 'L2', SAFETY_REACH),
+  ...['hook:noCapture', 'card:Haste', 'card:Rage', 'card:MirrorB', 'card:Rally']
+    .map(a => code(`${a}|power:HolyLight`, 'power:HolyLight', 'L3', SAFETY_DIRECT)),
+];
+
+export interface LayerFinding { kind: 'item' | 'code'; item: string; layer: LayerId; pair?: string; at: string }
+
+/**
+ * The one verdict of `matrix`, `matrix --check` (with the digest) and the `all` bar: every item
+ * contradiction and every executed code digit outside the stated layers is on the accepted list, or the
+ * verdict is FAIL. `stale` lists the accepted entries that no longer occur.
+ */
+export function layerVerdict(m: Pick<InteractionMatrix, 'contradictions' | 'pairContradictions'>, accepted: readonly LayerException[] = ACCEPTED_LAYER_EXCEPTIONS): { pass: boolean; accepted: LayerFinding[]; open: LayerFinding[]; stale: LayerException[] } {
+  const all: LayerFinding[] = [
+    ...m.contradictions.map(c => ({ kind: 'item' as const, item: c.item, layer: c.layer, at: c.at })),
+    ...m.pairContradictions.map(c => ({ kind: 'code' as const, item: c.item, layer: c.layer, pair: c.pair, at: c.at })),
+  ];
+  const matches = (e: LayerException, f: LayerFinding) => e.kind === f.kind && e.item === f.item && e.layer === f.layer && (e.kind === 'item' || e.pair === f.pair);
+  const ok = all.filter(f => accepted.some(e => matches(e, f)));
+  const open = all.filter(f => !accepted.some(e => matches(e, f)));
+  return { pass: open.length === 0, accepted: ok, open, stale: accepted.filter(e => !all.some(f => matches(e, f))) };
+}
+
+/** One summary line of the layer verdict for the CLI and the `all` bar. */
+export function layerVerdictText(v: ReturnType<typeof layerVerdict>): string {
+  return `layer exceptions: open ${v.open.length}${v.open.length ? ` (${v.open.map(f => `${f.pair ? `${f.pair} ` : ''}${f.item} ${f.layer}`).join('; ')})` : ''}, accepted ${v.accepted.length}${v.stale.length ? `, accepted entries that no longer occur ${v.stale.length}` : ''}`;
+}
+
 /** The stored digest record: the schema, the counts and the sha256. */
 export interface MatrixDigestFile { schemaVersion: number; seed: number; sha256: string; counts: InteractionMatrix['counts'] }
 export const digestRecord = (m: InteractionMatrix): MatrixDigestFile => ({ schemaVersion: m.schemaVersion, seed: m.seed, sha256: m.sha256, counts: m.counts });
@@ -957,6 +1060,15 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     return i.contradictions.some(x => x.layer === l) ? [`!${l}`] : [];
   }).join(' ') || '-';
   const layerList = (l: LayerId, f: Factor) => m.items.filter(i => i.factor === f && i.stated.includes(l)).map(i => (i.digits[l]?.evidence === 'executed' ? i.id : `(${i.id})`)).join(', ') || '-';
+  const verdict = layerVerdict(m);
+  const l4Digits = covered.reduce((n, x) => n + x.met.layerOf.filter(l => l === 'L4').length, 0);
+  const l4Stated = covered.filter(x => x.statedLayers.includes('L4')).length;
+  const mirrorHead = m.items.filter(i => i.steps.some(st => st.id === 'MIRROR.isAttacked'));
+  const noGate = [
+    "K.step2 (its anchor is the Mercy line; the Darkness gate on the next line is not part of it)",
+    "the MirrorB branch of genPowerMoves (no step anchors it; card:MirrorB states G6, M12 and the copied cards' steps)",
+    `MIRROR.isAttacked (the function head; ${mirrorHead.length} items list it: ${mirrorHead.map(i => i.key).join(', ')})`,
+  ].join('; ');
   const dRow = (k: Factor | 'all') => [k === 'all' ? 'all' : k === 'status' ? 'statuses' : `${k}s`, `${ev.layerDigits[k].executed}`, `${ev.layerDigits[k].anchored}`, `${ev.layerDigits[k].contradicted}`];
 
   return [
@@ -966,7 +1078,9 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     ...wrap(`Witnesses: ${m.run.witnessSource}. Wall time (s): ${Object.entries(m.run.seconds).map(([k, v]) => `${k} ${v}`).join(', ')}.`),
     '',
     m.universe,
-    'The stated layers come from layers.ts only. A covered cell comes from a stored witness that meets again on this engine with its stored kinds.',
+    'The stated layers come from layers.ts only. A covered cell comes from a stored witness that meets again on this engine with its stored kinds and its stored digests (the legal set before the witness ply and every result position).',
+    'The matrix gives the layer set of each item and the layers of each meet. It gives no resolution order and no precedence between items.',
+    ...wrap(`What guards what: \`matrix --check\` compares the matrix content with its stored digest, so it guards the content of this file. Engine behaviour is guarded by the witness replay (the legal set, result and kinds digests), by the digest check of each covered cell, and by the invariants, on the stored witness plies only. A layer anchor checks that one text occurs once in the engine; it checks no gate. Anchors that carry no gate: ${noGate}.`),
     '',
     '## Counts',
     '',
@@ -991,15 +1105,16 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     '',
     '## Legend',
     '',
-    ...wrap('- A covered cell shows the layer of each effect that met, the row item first: `2>3` the row item (L2) acts on a move of the column item (L3); `3<2` the column item acts on the row item; `3+3` both act on the same move or the same piece.'),
-    ...wrap("- A digit with a `'` is anchored: the restriction hook's stated L1 or L2 (it has no off switch), or the stated L3 of an intercept that cannot be placed. A digit without it is executed."),
-    ...wrap('- The executed layer of an effect: a direct own move 3 (1 for an always-on power acting through a piece other than the king); a hook move that the other item changes (intercepted) 3; an intercept 1 when removing the item changes the attack map, 2 when it changes moves that are not its own, 3 when it changes only its own moves, 4 when it changes only the result.'),
+    ...wrap('- A covered cell shows the layer of each effect that met, the row item first: `2>3` the row item (L2) acts on a move of the column item (L3); `3<2` the column item acts on the row item; `3+3` both co-act: they act on the same move or the same piece. The operator names an actor; it shows no precedence.'),
+    ...wrap("- A digit with a `'` is anchored: the restriction hook's stated L1 or L2 (it has no off switch), the stated layer of the generation step of an intercept that changes another item's move in generation, or the stated layer of an intercept that cannot be placed. A digit without it is executed."),
+    ...wrap('- The executed layer of an effect: a direct own move 3 (1 for an always-on power acting through a piece other than the king); a hook move that the other item changes (intercepted) 3; an intercept 1 when removing the item changes the attack map, 2 when it changes a move that is not its own and a filter (king safety, a mark or the free state) removes that move, 3 when it changes only its own moves (an off-only move on the same squares as an on-only own move counts as its own), 4 when it changes only the result.'),
+    ...wrap(`- The digit 4 occurs only for an intercept that changes only the result: ${l4Digits} of ${2 * covered.length} code digits. The L4 effects of a meet show in the stated layers of the cell (\`statedLayers\` holds L4 in ${l4Stated} covered cells); \`layers\` holds the observed layers of the two digits.`),
     `- Exclusion codes: ${Object.entries(CAUSE_CODE).map(([k, v]) => `\`${v}\` ${k}`).join(', ')}. A blank cell is a valid pair with no witness.`,
     ...wrap(`- Hooks: ${hooks.map(h => `${hl(h)} ${h.id}`).join(', ')}.`),
     ...wrap(`- Powers: ${powersR.map(p => `${pl(p)} ${p.id}`).join(', ')}.`),
     ...wrap(`- Codes in use (covered cells, pair order): ${[...codes.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `\`${k}\` ${n}`).join(', ')}.`),
     '',
-    '## Resolution order of one ply',
+    '## Steps of one ply in code order (not layer order)',
     '',
     ...table(['Step', 'Layer', 'Phase', 'What'], m.layers.steps.map(s => [s.id, s.layer ?? '-', s.phase, s.what])),
     '',
@@ -1023,13 +1138,21 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     '',
     ...(m.contradictions.length ? m.contradictions.flatMap(x => wrap(`- ${x.item} ${x.layer}: ${x.at}.`)) : ['None.']),
     '',
+    `## Layer verdict: ${verdict.pass ? 'PASS' : 'FAIL'} (open ${verdict.open.length}, accepted ${verdict.accepted.length})`,
+    '',
+    ...wrap('One rule for `matrix`, `matrix --check` and the `all` bar: every item contradiction and every executed code digit outside the stated layers is on the accepted list of matrix.ts (`ACCEPTED_LAYER_EXCEPTIONS`, each with its reason and its section of OUT/layer-decisions.md), or the verdict is FAIL.'),
+    ...(verdict.open.length ? verdict.open.flatMap(f => wrap(`- open: ${f.pair ? `${f.pair}: ` : ''}${f.item} ${f.layer} at ${f.at}.`)) : ['- open: none.']),
+    ...ACCEPTED_LAYER_EXCEPTIONS.filter(e => verdict.accepted.some(f => f.kind === e.kind && f.item === e.item && f.layer === e.layer && (e.kind === 'item' || f.pair === e.pair)))
+      .flatMap(e => wrap(`- accepted: ${e.pair ? `${e.pair}: ` : ''}${e.item} ${e.layer}. ${e.reason} (${e.see}).`)),
+    ...(verdict.stale.length ? verdict.stale.flatMap(e => wrap(`- accepted entry that no longer occurs: ${e.pair ? `${e.pair}: ` : ''}${e.item} ${e.layer}.`)) : []),
+    '',
     `## Pair-code digits outside the stated layers (${m.pairContradictions.length})`,
     '',
     ...(m.pairContradictions.length ? m.pairContradictions.flatMap(x => wrap(`- ${x.pair}: ${x.item} ${x.layer} at ${x.at}.`)) : ['None.']),
     '',
     `## Active plies with no executed layer (${m.unplaced.length})`,
     '',
-    'The item is active, and its moves change only through legality: the off state still generates them.',
+    'The item is active and execution places it in no layer: its own moves change only through legality (the off state still generates them), or its intercept changes another item\'s move in generation, which takes a stated layer (anchored).',
     '',
     ...(m.unplaced.length ? m.unplaced.flatMap(x => wrap(`- ${x.item}: ${x.at}.`)) : ['None.']),
     '',

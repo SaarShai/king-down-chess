@@ -3,7 +3,7 @@
  * the clean engine with no mismatch and no FAIL, the digest formulas are the pair witness formulas, and
  * the composer gives the same witnesses twice.
  */
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadEngine } from './bundle';
 import { AXIS_STATUSES } from './matrix';
@@ -15,14 +15,26 @@ import {
 import type { PairWitness as PairWitnessLike } from './pairwise';
 import { findLegal, scenarioStart, type Api, type Position } from './types';
 
+/** The command that rebuilds status-witnesses.json after an engine change. */
+const REGENERATE = 'stale status-witnesses.json: run node_modules/.bin/tsx tools/rules-matrix/status-witness.ts';
+
 let api: Api;
+let liveDigest: string;
 let stored: StatusWitness[];
 beforeAll(async () => {
-  api = (await loadEngine()).api;
+  const c = await loadEngine();
+  api = c.api;
+  liveDigest = c.identity.sourceDigest;
   stored = readStatusWitnesses();
 }, 30_000);
 
 describe('status witnesses: the stored file', () => {
+  it('was built from the live engine source, and stores the source digest only', () => {
+    const engine = (JSON.parse(readFileSync(STATUS_WITNESSES_FILE, 'utf8')) as { engine: Record<string, unknown> }).engine;
+    expect(Object.keys(engine)).toEqual(['sourceDigest']);
+    expect(engine.sourceDigest, REGENERATE).toBe(liveDigest);
+  });
+
   it('stays under 300 kB and holds witnesses of known statuses only', () => {
     expect(statSync(STATUS_WITNESSES_FILE).size).toBeLessThan(300_000);
     expect(stored.length).toBeGreaterThan(500);
@@ -38,7 +50,7 @@ describe('status witnesses: the stored file', () => {
   it('replays every stored witness on the clean engine: no mismatch, no FAIL', () => {
     const r = replayStatusWitnesses(api, stored);
     expect(r.witnesses).toBe(stored.length);
-    expect(r.mismatches).toEqual([]);
+    expect(r.mismatches, REGENERATE).toEqual([]);
     expect(r.violations.filter(v => !v.finding).map(v => `${v.pair} ${v.invariant}`)).toEqual([]);
   }, 60_000);
 });
