@@ -36,6 +36,9 @@ const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)
 const knight = { control: '.play-square[data-square="6"]' };
 // The saved game's card on Home is the Continue button; its name also holds the opponent and the state.
 const resume = { control: '.home-resume[data-saved="computer"]' };
+// The Field Guide opens from Account & settings (owner, 2026-12-04). A section or entry change draws a new book; the
+// old one leaves with .shell-departing.
+const FIELD_GUIDE = [text.settingsLabel, 'Field Guide'], BOOK = '.field-guide:not(.shell-departing)';
 const ROW_0 = '00000000-0000-4000-8000-0000000000a0', ROW_A = '00000000-0000-4000-8000-0000000000a1', ROW_B = '00000000-0000-4000-8000-0000000000a2', ROW_C = '00000000-0000-4000-8000-0000000000a3', ROW_D = '00000000-0000-4000-8000-0000000000a4';
 // Ticket 17: a claim game (the friend's time is up), a result that the friend won, and a "Their move" game.
 const RESULT_GAMES = {
@@ -84,35 +87,36 @@ const SCENES: Record<string, Scene> = {
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
     ready: `${BOARD}[data-armed="freeze"] .play-reader .play-step`, readyText: text.armed },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
-  'new-game': { save: SOLO, steps: [text.newGame], ready: 'dialog.new-game-panel[open]' },
+  // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
+  'new-game': { steps: [text.play], ready: 'dialog.new-game-panel[open]' },
   // A first visit folds Powers and Cards into More (progress.ts): one press shows them.
-  'setup-powers': { save: SOLO, steps: [text.newGame, panelText.fold, 'Powers'], ready: '.setup-overlay:not([hidden])' },
-  'setup-cards': { save: SOLO, steps: [text.newGame, text.cards], ready: '.setup-overlay:not([hidden])' },
+  'setup-powers': { steps: [text.play, panelText.fold, 'Powers'], ready: '.setup-overlay:not([hidden])' },
+  'setup-cards': { steps: [text.play, text.cards], ready: '.setup-overlay:not([hidden])' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-sign-in:not([hidden])' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
-  // Signed in, with person games: long names in the Home rows (the first game is the large card, the rest are rows).
+  // Signed in, with person games: each running game is a card in one strip (owner, 2026-12-04); long names in the cards.
   'home-games': { games: { [ROW_0]: { ...THEIR_MOVE, game_id: ROW_0, turn: 0, action: 'ready' }, [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } },
     [ROW_B]: { ...THEIR_MOVE, game_id: ROW_B, opponent: { ...THEIR_MOVE.opponent, handle: 'swift-guard-86' } } },
-    ready: '.play-home .home-game-row[data-game]' },
-  // Ticket 17: with a saved computer game, every online game is a row: a claim row, a result that the friend won, and a "Their move" row.
-  // An incoming invitation shows its line ("Invites you to a game · Pieces · 3 days"). With 4 rows the list folds, so the scene opens all games.
-  // The press focuses the fourth row and scrolls to it; `top` takes the page back to the top, at rest.
-  'home-results': { save: SOLO, games: RESULT_GAMES, invitations: [INVITATION], steps: ['Show all games'], top: true,
-    ready: `.play-home:has(.home-invite-row) .home-game-row[data-game="${ROW_D}"]` },
-  // The same games with no saved computer game: the claim game is the Continue card, and its status has two parts.
+    ready: `.play-home .home-strip[data-count="3"] .home-resume[data-game="${ROW_B}"]` },
+  // Ticket 17, with a saved computer game: the saved game, the claim game and the "Their move" game are cards in the strip.
+  // The result that the friend won is a row, and an incoming invitation shows its line ("Invites you to a game · Pieces · 3 days").
+  // The list folds only with more than 3 rows, so these 2 rows have no fold.
+  'home-results': { save: SOLO, games: RESULT_GAMES, invitations: [INVITATION],
+    ready: `.play-home:has(.home-invite-row):has(.home-strip[data-count="3"]) .home-game-row[data-game="${ROW_D}"]` },
+  // The same games with no saved computer game: the claim game is the first card of the strip, and its status has two parts.
   'home-claim': { games: RESULT_GAMES, invitations: [INVITATION],
     ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-resume[data-game] .home-state strong > .text-part` },
-  'setup-more': { save: SOLO, steps: [text.newGame, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
-  'setup-piece-pool': { save: SOLO, steps: [text.newGame, panelText.more, panelText.pool],
+  'setup-more': { steps: [text.play, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
+  'setup-piece-pool': { steps: [text.play, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
-  'setup-friend': { steps: [{ control: '.home-summary' }, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
+  'setup-friend': { steps: [text.play, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
   'sign-in-home': { steps: [text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
-  'guide-pieces': { steps: [text.guide], ready: '.guide-page[data-section="Pieces"] .guide-panel' },
-  'guide-cards': { steps: [text.guide, text.cards], ready: '.guide-page[data-section="Cards"] .guide-panel' },
-  'guide-kings': { steps: [text.guide, text.kings], ready: '.guide-page[data-section="Kings and powers"] .king-block' },
-  'guide-rules': { steps: [text.guide, text.rules], ready: '.guide-page[data-section="How a turn works"] .turn-steps' },
-  'guide-piece-detail': { steps: [text.guide, { control: '.guide-list-pane .guide-row' }],
-    ready: '.guide-page[data-view="entry"] .guide-entry-title' },
+  // The three sections of the Field Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
+  'guide-pieces': { steps: FIELD_GUIDE, ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio .fg-demo` },
+  'guide-cards': { steps: [...FIELD_GUIDE, 'Live cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
+  'guide-kings': { steps: [...FIELD_GUIDE, 'The six Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio .fg-king` },
+  'guide-card-detail': { steps: [...FIELD_GUIDE, 'Live cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
+    ready: `${BOOK} .fg-spread[data-card="detail"] .fg-card-head h2` },
   'settings': { steps: [text.settingsLabel], ready: 'dialog.settings-sheet[open] .settings-account [aria-haspopup="dialog"]' },
 };
 
