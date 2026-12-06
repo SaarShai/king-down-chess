@@ -43,7 +43,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true } 
     // The computer's mating reply: its playback waits for frames (a hidden page gives none).
     generation: 1, engine: { think: async () => ({ move: { from: 0, to: 8 } }) }, gameBotOptions: () => ({}), pacedReplies: () => false, performance: { now: () => 0 }, gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0, resigned: null,
     calm: () => true, pieceView: 'figures', save: noop, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [],
-    animate: () => new Promise<void>(() => {}), endReply: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, holdCoach: noop,
+    animate: () => new Promise<void>(() => {}), endReply: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, holdCoach: noop, coach: null,
     // Motion settings: the system setting follows the same switch as the app setting here.
     matchMedia: () => ({ matches: motion.reduce }), setInterfaceMotion: noop, setFxMotion: noop, homeView: undefined, motion: 'normal', boardReplay: { cancel: noop },
   };

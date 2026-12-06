@@ -9,7 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 const mode = vi.hoisted(() => ({ fails: false }));
 vi.mock('../ai/browser-net', async importOriginal => {
   const real = await importOriginal<typeof import('../ai/browser-net')>();
-  return { BROWSER_NET: real.BROWSER_NET, useBrowserNet: (b64?: string) => real.useBrowserNet(mode.fails ? 'damaged' : b64) };
+  return { BROWSER_NET: real.BROWSER_NET, browserNetBlob: real.browserNetBlob, useBrowserNet: (b64?: string) => real.useBrowserNet(mode.fails ? 'damaged' : b64) };
 });
 
 import * as ev from '../ai/eval';
@@ -48,6 +48,9 @@ it('evaluates the browser surface with the browser net, not net v1', () => {
   expect(grade.complete).toBe(true);
   for (const used of [grade.net, choice.net]) expect(used).toEqual({ version: net.BROWSER_NET, weightsDigest: browserDigest });
   expect(study.studyRegistration()).toMatchObject({ weightsDigest: browserDigest, netVersion: net.BROWSER_NET });
+  // `browserNetBlob` names the blob that `useBrowserNet` loads; the grader that plays it is turn-minimax-v2.
+  expect(digest(net.browserNetBlob())).toBe(browserDigest);
+  expect(study.GRADER.formulaVersion).toBe('turn-minimax-v2');
 });
 
 it('keeps the match surface off the browser net', () => {

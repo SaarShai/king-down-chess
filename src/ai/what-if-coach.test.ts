@@ -1,31 +1,52 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, Game } from '../game';
-import { type Move, type Position, legalMoves, makeMove, status } from '../rules/engine';
+import { type Move, type Position, K, legalMoves, makeMove, parseSq, status, typeOf } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
 import { DEFAULT_RULES, POWERS_BALANCED, setRules, type Rules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
 import { PRODUCT_EVALUATORS, evaluatorName, netVersion, setEvalParams, setEvaluator } from './eval';
 import { useBrowserNet } from './browser-net';
 import { botSearchOptions } from './bot-policy';
-import { MATE, type SearchResult, resetSearchState, search } from './search';
+import { MATE, type SearchResult, resetSearchState, search, searchOwned } from './search';
+
+// Wrap the owned search so a test can count the real searches that a reveal runs.
+vi.mock('./search', async importOriginal => {
+  const actual = await importOriginal<typeof import('./search')>();
+  return { ...actual, searchOwned: vi.fn(actual.searchOwned) };
+});
 import {
   COACH_CP_CLIP,
+  AFTER_POWER_PLIES,
+  COACH_DEFAULTS,
+  PROOF_GATE_PLIES,
   WhatIfCoach,
   analyzeVerdict,
+  buildTrapMeter,
   coachCacheKey,
+  coachConfirmDepth,
   confirmPlyGrade,
   createBrowserCoachSeam,
   createEngineCoachRunner,
   effectiveCp,
+  extractGamePlies,
   gradePly,
+  isDecidedMateEvent,
+  isLiveMateSwing,
+  isPlainGame,
   makePlyInput,
+  mateIsProof,
   mateDistance,
+  replyKindOf,
   terminalEval,
+  triageScores,
   warmCoachSearch,
   winChance,
+  type CoachPlyInput,
   type CoachSearchRequest,
   type CoachSearchRunner,
+  type MateKind,
   type PlyGrade,
+  type WhatIfCoachOptions,
 } from './what-if-coach';
 
 afterEach(() => {
@@ -190,7 +211,10 @@ describe('verdict taxonomy: Proven mate, Clear blunder, Turning Stretch, and Hon
     expect(grade.mateKind).toBe('allowedMate');
     expect(grade.playedScore).toBeLessThanOrEqual(-MATE + 10);
     expect(grade.bestScore).toBeGreaterThan(-MATE + 1000);
-    expect(grade.confidence).toBe('Proven');
+    // The mate is 3 plies long from the position after the move: it is not inside a depth-3 search, so the
+    // shallow grade is no proof. The deeper grade is (mateIsProof).
+    expect(grade.playedMateIn).toBe(3);
+    expect(grade.confidence).toBe('Likely');
     expect(grade.bestLan).not.toBe('Rc1-c2');
 
     const confirmed = confirmPlyGrade(step, grade, 5);
@@ -719,7 +743,8 @@ describe('confirm cut by the slice budget', () => {
   }
 
   const blunder: Slice = { best: 300, after: 300 };
-  const missedMate: Slice = { best: MATE - 13, after: 300 };
+  // A mate in 5 plies: outside a depth-3 search (the base grade is no proof), inside the depth-5 confirm.
+  const missedMate: Slice = { best: MATE - 5, after: 300 };
   const keptBase = { lan: 'e2-e4', depth: 3, confirmedDepth: null, incomplete: false, confidence: 'Likely' };
 
   it('keeps the complete base grade when the confirm is cut, skips the useless after slice, and never retries', async () => {
@@ -794,5 +819,1617 @@ describe('confirm cut by the slice budget', () => {
     const base = gradePly(step, { depth: 1 });
     expect(gradePly(step, { depth: 5, nodeBudget: 200 }).incomplete).toBe(true);
     expect(confirmPlyGrade(step, base, 5, { nodeBudget: 200 })).toBe(base);
+  });
+});
+
+// -----------------------------------------------------------------------------------------------
+// Coach version 2: verdict contracts, mate margins, triage, resumable slices, second pass,
+// opponent result reuse, trap meter.
+
+const mateGrade = (ply: number, over: Partial<PlyGrade> = {}): PlyGrade => syntheticGrade({
+  ply, moveNumber: ply / 2 + 1, mateKind: 'allowedMate', bestScore: -800, playedScore: -MATE + 4,
+  bestWin: 0.03, playedWin: 0.02, winDrop: 0.01, cpLoss: 60, ...over,
+});
+
+describe('verdict contracts: calibrated and mateFirst', () => {
+  const liveDrop = syntheticGrade({ ply: 10, moveNumber: 6, bestScore: 100, playedScore: -300, bestWin: 0.6, playedWin: 0.3, winDrop: 0.3, cpLoss: 400 });
+
+  it('calibrated names the live drop and lists the decided mate; mateFirst names the mate', () => {
+    const decided = mateGrade(20);
+    const calibrated = analyzeVerdict([liveDrop, decided]);
+    expect(calibrated.kind).toBe('turningPoint');
+    if (calibrated.kind === 'turningPoint') {
+      expect(calibrated.tag).toBe('blunder');
+      expect(calibrated.grade.ply).toBe(10);
+      expect(calibrated.confidence).toBe('Clear');
+    }
+    expect(calibrated.decidedMates.map(g => g.ply)).toEqual([20]);
+
+    const first = analyzeVerdict([liveDrop, decided], true, 'mateFirst');
+    expect(first.kind).toBe('turningPoint');
+    if (first.kind === 'turningPoint') {
+      expect(first.tag).toBe('allowedMate');
+      expect(first.grade.ply).toBe(20);
+    }
+    expect(first.decidedMates).toEqual([]);
+  });
+
+  it('a game with only decided mate events is clean under calibrated and lists them; mateFirst names the first mate', () => {
+    const allowed = mateGrade(4);
+    const missed = syntheticGrade({
+      ply: 8, moveNumber: 5, mateKind: 'missedMate', bestScore: MATE - 5, playedScore: 900,
+      bestWin: 1, playedWin: 0.98, winDrop: 0.02, cpLoss: 40,
+    });
+    const verdict = analyzeVerdict([allowed, missed]);
+    expect(verdict.kind).toBe('clean');
+    expect(verdict.headline).toBe('No decisive mistake');
+    expect(verdict.decidedMates.map(g => g.ply)).toEqual([4, 8]);
+
+    const first = analyzeVerdict([allowed, missed], true, 'mateFirst');
+    expect(first.kind).toBe('turningPoint');
+    if (first.kind === 'turningPoint') {
+      expect(first.tag).toBe('allowedMate');
+      expect(first.grade.ply).toBe(4);
+    }
+    expect(first.decidedMates).toEqual([]);
+  });
+});
+
+describe('isLiveMateSwing and isDecidedMateEvent margins', () => {
+  const event = (winDrop: number, confirmedDepth: number | null, mateKind: MateKind = 'allowedMate', stalemateBlunder = false) =>
+    ({ mateKind, winDrop, confirmedDepth, stalemateBlunder });
+  const eps = 0.001;
+
+  it('uses the shallow limit when the grade is not confirmed and the live limit when it is', () => {
+    expect(COACH_DEFAULTS.shallowLiveWinDrop).toBe(0.10);
+    expect(COACH_DEFAULTS.liveWinDrop).toBe(0.05);
+    for (const kind of ['allowedMate', 'missedMate'] as const) {
+      expect(isLiveMateSwing(event(0.10 - eps, null, kind))).toBe(false);
+      expect(isLiveMateSwing(event(0.10, null, kind))).toBe(true);
+      expect(isLiveMateSwing(event(0.07, null, kind))).toBe(false);
+      expect(isLiveMateSwing(event(0.05 - eps, 5, kind))).toBe(false);
+      expect(isLiveMateSwing(event(0.05, 5, kind))).toBe(true);
+      expect(isLiveMateSwing(event(0.07, 5, kind))).toBe(true);
+      // A decided event is the other side of the same limit.
+      expect(isDecidedMateEvent(event(0.10 - eps, null, kind))).toBe(true);
+      expect(isDecidedMateEvent(event(0.10, null, kind))).toBe(false);
+      expect(isDecidedMateEvent(event(0.05 - eps, 5, kind))).toBe(true);
+      expect(isDecidedMateEvent(event(0.05, 5, kind))).toBe(false);
+    }
+  });
+
+  it('a grade without a mate event is neither live nor decided', () => {
+    for (const kind of [null, 'foundMate'] as const) {
+      expect(isLiveMateSwing(event(0.5, 5, kind))).toBe(false);
+      expect(isDecidedMateEvent(event(0.01, 5, kind))).toBe(false);
+    }
+  });
+
+  it('a stalemate blunder is not a decided mate event', () => {
+    // A stalemate out of a mating position reads as a missed mate with a small drop.
+    expect(isDecidedMateEvent(event(0.01, null, 'missedMate', true))).toBe(false);
+    expect(isDecidedMateEvent(event(0.01, null, 'missedMate', false))).toBe(true);
+    expect(isDecidedMateEvent(event(0.4, 5, 'missedMate', true))).toBe(false);
+  });
+});
+
+describe('triageScores', () => {
+  const tg = (ply: number, over: Partial<PlyGrade> = {}) =>
+    syntheticGrade({ ply, moveNumber: ply / 2 + 1, bestWin: 0.5, playedWin: 0.5, winDrop: 0, ...over });
+
+  it('flags a live mate event and a stalemate blunder, and leaves a decided mate event without a flag', () => {
+    const grades = [
+      tg(0, { mateKind: 'allowedMate', winDrop: 0.04, playedWin: 0.46 }),
+      tg(2, { mateKind: 'allowedMate', winDrop: 0.20, bestWin: 0.6, playedWin: 0.4 }),
+      tg(4, { stalemateBlunder: true, winDrop: 0.3, bestWin: 0.8, playedWin: 0.5 }),
+      tg(6),
+      tg(8, { bestWin: 0.2, playedWin: 0.2 }),
+    ];
+    const scores = triageScores(grades);
+    expect(scores[0]).toBeCloseTo(0.04, 6); // the drop only: no flag
+    expect(scores[1]).toBeCloseTo(1.2, 6); // flag + drop
+    expect(scores[2]).toBeCloseTo(1.6, 6); // flag + drop + collapse 0.5 - 0.2
+    expect(scores[3]).toBeCloseTo(0.3, 6); // collapse to the one move that follows (the other term is 1)
+    expect(scores[4]).toBe(0);
+  });
+
+  it('the flag of a mate event starts at the live limit of a shallow grade', () => {
+    expect(triageScores([tg(0, { mateKind: 'missedMate', winDrop: 0.05 - 0.001 })])[0]).toBeCloseTo(0.049, 6);
+    expect(triageScores([tg(0, { mateKind: 'missedMate', winDrop: 0.05 })])[0]).toBeCloseTo(1.05, 6);
+    expect(triageScores([tg(0, { stalemateBlunder: true, winDrop: 0.01 })])[0]).toBeCloseTo(1.01, 6);
+  });
+
+  it('the collapse term uses the lower best win chance of the next two graded moves', () => {
+    const first = triageScores([tg(0, { playedWin: 0.9 }), tg(2, { bestWin: 0.3 }), tg(4, { bestWin: 0.7 })]);
+    const second = triageScores([tg(0, { playedWin: 0.9 }), tg(2, { bestWin: 0.7 }), tg(4, { bestWin: 0.3 })]);
+    expect(first[0]).toBeCloseTo(0.6, 6);
+    expect(second[0]).toBeCloseTo(0.6, 6);
+    // Only the move after counts when it is the last one; a third move is out of range.
+    const far = triageScores([tg(0, { playedWin: 0.9 }), tg(2, { bestWin: 0.8 }), tg(4, { bestWin: 0.8 }), tg(6, { bestWin: 0.1 })]);
+    expect(far[0]).toBeCloseTo(0.1, 6);
+  });
+});
+
+describe('resumable time slices', () => {
+  type Answer = { depth: number; incomplete?: boolean };
+
+  async function runSlices(coachOpts: WhatIfCoachOptions, whites: Answer[], blacks: Answer[] = [], bestLan = 'e2-e4') {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const calls: CoachSearchRequest[] = [];
+    const used = { w: 0, b: 0 };
+    const runner: CoachSearchRunner = {
+      search(req) {
+        calls.push(req);
+        const white = req.pos.turn === 0;
+        const a = (white ? whites : blacks)[white ? used.w++ : used.b++] ?? { depth: req.opts.maxDepth ?? 1 };
+        return {
+          move: white ? findMove(req.pos, bestLan) : legalMoves(req.pos)[0] ?? null,
+          score: white ? 40 : -10, depth: a.depth, nodes: 10, ...(a.incomplete ? { incomplete: true } : {}),
+        };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: () => () => {}, ...coachOpts });
+    coach.syncGame(game, 0);
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    return { game, coach, calls };
+  }
+  const cut = (depth: number): Answer => ({ depth, incomplete: true });
+
+  it('reruns a cut slice on the same position; the time doubles only when the depth did not grow, up to the limit', async () => {
+    const { game, coach, calls } = await runSlices(
+      { sliceTimeMs: 50, maxSliceTimeMs: 150 },
+      [cut(1), cut(1), cut(1), cut(2), { depth: 2 }],
+    );
+    expect(calls.map(c => c.opts.timeMs)).toEqual([50, 50, 100, 150, 150]);
+    expect(calls.every(c => c.opts.nodeBudget === undefined && !('nodeBudget' in c.opts))).toBe(true);
+    const key = positionKey(calls[0].pos);
+    expect(calls.every(c => positionKey(c.pos) === key)).toBe(true);
+    expect(coach.stats()).toMatchObject({ slicesRun: 5, sliceRetries: 4, nodesRun: 50, queued: 0 });
+    expect(coach.reveal(game, 0).grades[0].incomplete).toBe(false);
+    coach.dispose();
+  });
+
+  it('keeps what it has after maxSliceRetries', async () => {
+    const { game, coach, calls } = await runSlices(
+      { sliceTimeMs: 50, maxSliceTimeMs: 150, maxSliceRetries: 2 },
+      [cut(1), cut(1), cut(1), cut(1), cut(1)],
+    );
+    expect(calls).toHaveLength(3);
+    expect(calls.map(c => c.opts.timeMs)).toEqual([50, 50, 100]);
+    expect(coach.stats()).toMatchObject({ slicesRun: 3, sliceRetries: 2, nodesRun: 30 });
+    const report = coach.reveal(game, 0);
+    expect(report.grades[0].incomplete).toBe(true);
+    expect(report.cacheHits).toBe(1);
+    coach.dispose();
+  });
+
+  it('with a node budget a cut slice is not run again', async () => {
+    const { coach, calls } = await runSlices({ sliceTimeMs: 50, sliceNodeBudget: 5000 }, [cut(1), cut(1)]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].opts).toMatchObject({ timeMs: 50, nodeBudget: 5000 });
+    expect(coach.stats()).toMatchObject({ slicesRun: 1, sliceRetries: 0, nodesRun: 10 });
+    coach.dispose();
+  });
+
+  it('the after slice also runs again on its own position, with the time of a fresh slice', async () => {
+    const { coach, calls } = await runSlices(
+      { sliceTimeMs: 50, maxSliceTimeMs: 150 },
+      [{ depth: 3 }],
+      [cut(1), { depth: 2 }],
+      'd2-d4',
+    );
+    expect(calls.map(c => c.pos.turn)).toEqual([0, 1, 1]);
+    expect(calls.map(c => c.opts.timeMs)).toEqual([50, 50, 50]);
+    expect(positionKey(calls[1].pos)).toBe(positionKey(calls[2].pos));
+    expect(coach.stats()).toMatchObject({ slicesRun: 3, sliceRetries: 1 });
+    coach.dispose();
+  });
+});
+
+const OPENING = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Nb8-c6', 'Bf1-c4', 'Bf8-c5', 'd2-d3', 'd7-d6', 'Nb1-c3', 'Ng8-f6', 'Bc1-g5', 'h7-h6'];
+/** White-frame [best, played] scores of the six White moves of OPENING, for the shallow and the deeper grade. */
+const SHALLOW_SCRIPT: [number, number][] = [[0, 0], [0, -300], [0, -30], [0, -200], [0, -100], [0, -60]];
+const DEEP_SCRIPT: [number, number][] = [[0, 0], [0, -600], [0, -30], [0, -200], [0, -100], [0, -60]];
+const SHALLOW_DEPTH = 2, DEEP_DEPTH = 4;
+
+function openingGame(moves: number): Game {
+  const game = new Game('RNBQKBNR', PIECES_ONLY);
+  for (const lan of OPENING.slice(0, moves)) game.play(findMove(game.pos, lan));
+  return game;
+}
+
+type SecondPassCall = { idx: number; phase: 'best' | 'after'; deep: boolean };
+
+/** A coach on the scripted opening: the runner answers from the tables above, by position and depth. */
+function secondPassHarness(opts: WhatIfCoachOptions = {}, cutDeep: (idx: number) => boolean = () => false, liveMoves = OPENING.length) {
+  setRules(PIECES_ONLY);
+  const source = openingGame(OPENING.length);
+  const whiteIdx = new Map<number, number>(), blackIdx = new Map<number, number>();
+  for (let i = 0; i < 6; i++) {
+    whiteIdx.set(positionKey(source.history[2 * i].pos), i);
+    blackIdx.set(positionKey(source.history[2 * i + 1].pos), i);
+  }
+  const calls: SecondPassCall[] = [];
+  const runner: CoachSearchRunner = {
+    search(req) {
+      const white = req.pos.turn === 0;
+      const idx = (white ? whiteIdx : blackIdx).get(positionKey(req.pos));
+      if (idx === undefined) throw new Error('a position outside the script');
+      const depth = req.opts.maxDepth ?? 0;
+      const deep = depth >= (white ? DEEP_DEPTH : DEEP_DEPTH - 1);
+      const [best, played] = (deep ? DEEP_SCRIPT : SHALLOW_SCRIPT)[idx];
+      const isCut = deep && cutDeep(idx);
+      calls.push({ idx, phase: white ? 'best' : 'after', deep });
+      return {
+        move: white
+          ? legalMoves(req.pos).find(m => toLan(req.pos, m) !== source.history[2 * idx].lan) ?? null
+          : legalMoves(req.pos)[0] ?? null,
+        score: white ? best : -played,
+        depth, nodes: 10, ...(isCut ? { incomplete: true } : {}),
+      };
+    },
+  };
+  const live = openingGame(liveMoves);
+  const coach = new WhatIfCoach({ baseDepth: SHALLOW_DEPTH, confirmDepth: DEEP_DEPTH, runner, scheduler: () => () => {}, ...opts });
+  return { source, live, coach, calls };
+}
+
+/** Runs the queue empty. Returns the most jobs that waited at one time once a deeper grade had started. */
+async function drainWatching(coach: WhatIfCoach, calls: SecondPassCall[]): Promise<number> {
+  let widest = 0;
+  while (coach.stats().queued > 0) {
+    await coach.stepOnce();
+    if (calls.some(c => c.deep)) widest = Math.max(widest, coach.stats().queued);
+  }
+  return widest;
+}
+
+const deepOrder = (calls: SecondPassCall[]) => calls.filter(c => c.deep && c.phase === 'best').map(c => c.idx);
+
+describe('second pass (planDeepening)', () => {
+  it('runs one deeper grade at a time, after every shallow grade; candidates first, then the most forcing moves', async () => {
+    const { source, live, coach, calls } = secondPassHarness({ candidateCount: 2, extraCandidates: 2 });
+    const forcing = extractGamePlies(source, 0).map(step =>
+      legalMoves(step.after).filter(m => m.captures.length || (m.power && !m.pass)).length);
+    expect(forcing[5]).toBeGreaterThan(forcing[4]); // the most forcing move is not the next one by triage score
+
+    coach.syncGame(live, 0);
+    const widest = await drainWatching(coach, calls);
+
+    // Shallow grades first: six 'best' and six 'after' slices before the first deeper slice.
+    expect(calls.findIndex(c => c.deep)).toBe(12);
+    expect(calls.slice(0, 12).every(c => !c.deep)).toBe(true);
+    expect(widest).toBeLessThanOrEqual(1);
+    // Each deeper grade is one 'best' slice and one 'after' slice of the same move.
+    const deep = calls.slice(12);
+    expect(deep).toHaveLength(8);
+    for (let k = 0; k < deep.length; k += 2) {
+      expect(deep[k].phase).toBe('best');
+      expect(deep[k + 1].phase).toBe('after');
+      expect(deep[k + 1].idx).toBe(deep[k].idx);
+    }
+    // The top two triage scores (moves 1 and 3), then the extras: most forcing first, ties by triage score.
+    const rest = [4, 5, 2, 0];
+    const extras: number[] = [];
+    for (let n = 0; n < 2; n++) {
+      let pick = rest[0];
+      for (const x of rest) if (forcing[x] > forcing[pick]) pick = x;
+      extras.push(pick);
+      rest.splice(rest.indexOf(pick), 1);
+    }
+    expect(deepOrder(calls)).toEqual([1, 3, ...extras]);
+    expect(coach.stats()).toMatchObject({ deepJobs: 4, slicesRun: 20, nodesRun: 200, queued: 0, confirmsCut: 0 });
+    coach.dispose();
+  });
+
+  it('candidates are the top triage scores at or above candidateMinScore', async () => {
+    const { live, coach, calls } = secondPassHarness({ candidateCount: 5, extraCandidates: 0 });
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    // Moves by triage score: 1, 3, 4, 5, then move 2 (0.029) and move 0 (0). The fifth is below the minimum.
+    expect(deepOrder(calls)).toEqual([1, 3, 4, 5]);
+    expect(coach.stats().deepJobs).toBe(4);
+    coach.dispose();
+  });
+
+  it('a confirm depth equal to the base depth gives no second pass', async () => {
+    const { live, coach, calls } = secondPassHarness({ confirmDepth: SHALLOW_DEPTH });
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    expect(calls).toHaveLength(12);
+    expect(calls.some(c => c.deep)).toBe(false);
+    expect(coach.stats()).toMatchObject({ deepJobs: 0, slicesRun: 12 });
+    coach.dispose();
+  });
+
+  it('a new move is graded shallow before a deeper grade that waits, also between its two slices', async () => {
+    const { live, coach, calls } = secondPassHarness({}, () => false, 6);
+    coach.syncGame(live, 0);
+    for (let k = 0; k < 6; k++) await coach.stepOnce();
+    expect(calls).toHaveLength(6);
+    expect(calls.some(c => c.deep)).toBe(false);
+    expect(coach.stats().queued).toBe(1); // the deeper grade of the best moment waits
+
+    for (const lan of OPENING.slice(6, 8)) live.play(findMove(live.pos, lan));
+    coach.syncGame(live, 0);
+    expect(coach.stats().queued).toBe(2);
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 3, phase: 'best', deep: false });
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 3, phase: 'after', deep: false });
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 1, phase: 'best', deep: true });
+
+    // The deeper grade now waits for its 'after' slice: a new move still goes first.
+    for (const lan of OPENING.slice(8, 10)) live.play(findMove(live.pos, lan));
+    coach.syncGame(live, 0);
+    expect(coach.stats().queued).toBe(2);
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 4, phase: 'best', deep: false });
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 4, phase: 'after', deep: false });
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 1, phase: 'after', deep: true });
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    expect(coach.reveal(live, 0).complete).toBe(true);
+    coach.dispose();
+  });
+
+  it('a cut deeper grade keeps the base grade and is not taken again', async () => {
+    const { live, coach, calls } = secondPassHarness({ candidateCount: 2, extraCandidates: 2 }, idx => idx === 1);
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    // The cut deeper grade of move 1 ran one slice: its 'after' slice could not change the outcome.
+    expect(calls.filter(c => c.deep && c.idx === 1)).toEqual([{ idx: 1, phase: 'best', deep: true }]);
+    expect(coach.stats()).toMatchObject({ confirmsCut: 1, deepJobs: 4 });
+    const report = coach.reveal(live, 0);
+    const cutGrade = report.grades.find(g => g.ply === 2)!;
+    expect(cutGrade).toMatchObject({ depth: SHALLOW_DEPTH, confirmedDepth: null, incomplete: false });
+    expect(cutGrade.trap).toBeUndefined();
+    expect(report.grades.find(g => g.ply === 6)!.confirmedDepth).toBe(DEEP_DEPTH);
+
+    const before = calls.length;
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    expect(calls).toHaveLength(before);
+    coach.dispose();
+  });
+
+  it('a deeper grade stored by the coach carries the trap meter; a shallow grade does not', async () => {
+    const { live, coach, calls } = secondPassHarness({ candidateCount: 2, extraCandidates: 2 });
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    const report = coach.reveal(live, 0);
+    const steps = extractGamePlies(live, 0);
+    const deepIdx = new Set(deepOrder(calls));
+    report.grades.forEach((g, i) => {
+      if (!deepIdx.has(i)) {
+        expect(g.confirmedDepth).toBeNull();
+        expect(g.trap).toBeUndefined();
+        return;
+      }
+      expect(g.confirmedDepth).toBe(DEEP_DEPTH);
+      const shallowDrop = winChance(SHALLOW_SCRIPT[i][0]) - winChance(SHALLOW_SCRIPT[i][1]);
+      const deepDrop = winChance(DEEP_SCRIPT[i][0]) - winChance(DEEP_SCRIPT[i][1]);
+      expect(g.trap).toMatchObject({ shallowDepth: SHALLOW_DEPTH, deepDepth: DEEP_DEPTH, tempting: i === 0 || shallowDrop < 0.05 });
+      expect(g.trap!.shallowWinDrop).toBeCloseTo(shallowDrop, 6);
+      expect(g.trap!.deepWinDrop).toBeCloseTo(deepDrop, 6);
+      expect(g.trap!.meter).toBeCloseTo(Math.max(0, Math.min(1, deepDrop - shallowDrop)), 6);
+      expect(g.trap!.replyKind).toBe(replyKindOf(steps[i], g.trap!.reply));
+    });
+    coach.dispose();
+  });
+
+  it('stores the trap of a move that looked safe: the reply, its kind, and the hidden drop', async () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const depth = req.opts.maxDepth ?? 0;
+        if (req.pos.turn === 0) return { move: findMove(req.pos, 'd2-d4'), score: 0, depth, nodes: 5 };
+        // After e2-e4 Bot Brain stands at 0 at the shallow depth and at +600 at the deeper depth.
+        return { move: findMove(req.pos, 'e7-e5'), score: depth >= 4 ? 600 : 0, depth, nodes: 5 };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, runner, scheduler: () => () => {} });
+    coach.syncGame(game, 0);
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    const grade = coach.reveal(game, 0).grades[0];
+    expect(grade.confirmedDepth).toBe(5);
+    const hidden = winChance(0) - winChance(-600);
+    expect(grade.trap).toMatchObject({ shallowDepth: 3, deepDepth: 5, shallowWinDrop: 0, tempting: true, replyLan: 'e7-e5', replyKind: 'quiet' });
+    expect(grade.trap!.deepWinDrop).toBeCloseTo(hidden, 6);
+    expect(grade.trap!.meter).toBeCloseTo(hidden, 6);
+    expect(grade.trap!.reply).not.toBeNull();
+    coach.dispose();
+  });
+});
+
+describe('opponent result reuse', () => {
+  async function gradeWithHint(hint: { depth: number; incomplete?: boolean } | null) {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    let calls = 0;
+    const runner: CoachSearchRunner = {
+      search(req) {
+        calls++;
+        const depth = req.opts.maxDepth ?? 0;
+        return req.pos.turn === 0
+          ? { move: findMove(req.pos, 'd2-d4'), score: 40, depth, nodes: 10 }
+          : { move: legalMoves(req.pos)[0] ?? null, score: 10, depth, nodes: 10 };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: () => () => {} });
+    coach.syncGame(game, 0);
+    if (hint) {
+      coach.noteOpponentSearch(PIECES_ONLY, game.pos, {
+        score: 250, depth: hint.depth, move: legalMoves(game.pos)[0] ?? null, ...(hint.incomplete ? { incomplete: true } : {}),
+      });
+    }
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    const grade = coach.reveal(game, 0).grades[0];
+    const stats = coach.stats();
+    coach.dispose();
+    return { grade, stats, calls };
+  }
+
+  it('a complete result of the depth of the after slice replaces its search', async () => {
+    const { grade, stats, calls } = await gradeWithHint({ depth: 2 }); // base depth 3, the after slice runs at 2
+    expect(calls).toBe(1);
+    expect(stats).toMatchObject({ reusedAfter: 1, slicesRun: 1 });
+    expect(grade.bestScore).toBe(40);
+    expect(grade.playedScore).toBe(-250);
+    expect(grade.winDrop).toBeCloseTo(winChance(40) - winChance(-250), 6);
+  });
+
+  it('a result of another depth, or an incomplete one, is not used', async () => {
+    for (const hint of [{ depth: 3 }, { depth: 1 }, { depth: 2, incomplete: true }, null]) {
+      const { grade, stats, calls } = await gradeWithHint(hint);
+      expect(calls).toBe(2);
+      expect(stats.reusedAfter).toBe(0);
+      expect(grade.playedScore).toBe(-10);
+    }
+  });
+});
+
+describe('trap meter numbers and the kind of the reply', () => {
+  const CHECKMATE_FEN = '3r2k1/6pp/8/8/3N4/8/6PP/3R3K w - - 0 20';
+  const HANG_FEN = '6k1/5ppp/2b5/8/8/8/5PPP/R5K1 w - - 0 20';
+  const NEW_PIECE_FEN = '6k1/7p/4a3/8/4R3/8/8/4K3 w - - 0 20';
+  const POWER_FEN = '4k3/7p/4n3/8/8/8/4Q3/4K3 w - - 0 10';
+  const POWER_RULES: Rules = { ...DEFAULT_RULES, ...POWERS_BALANCED, kings: [null, { king: 'Frost', power: 'Freeze' }], hands: [[], []] };
+  const CARD_RULES: Rules = { ...DEFAULT_RULES, ...POWERS_BALANCED, kings: [null, null], hands: [[], ['Freeze']] };
+
+  function stepOf(fen: string, rules: Rules, lan: string): CoachPlyInput {
+    setRules(rules);
+    const pos = fromFen(fen);
+    return makePlyInput(pos, findMove(pos, lan), rules);
+  }
+  const powerReply = (step: CoachPlyInput): Move => {
+    const m = legalMoves(step.after).find(x => x.power && !x.pass);
+    if (!m) throw new Error('no power move for Bot Brain');
+    return m;
+  };
+
+  it('names each kind of reply', () => {
+    const mate = stepOf(CHECKMATE_FEN, PIECES_ONLY, 'Nd4-e6');
+    const mateReply = legalMoves(mate.after).find(m => m.to === parseSq('d1') && m.captures.length)!;
+    expect(mateReply).toBeDefined();
+    expect(replyKindOf(mate, mateReply)).toBe('checkmate'); // a capture that mates is a checkmate first
+
+    const hang = stepOf(HANG_FEN, PIECES_ONLY, 'Ra1-a4');
+    expect(replyKindOf(hang, legalMoves(hang.after).find(m => m.to === parseSq('a4') && m.captures.length)!)).toBe('capture');
+    expect(replyKindOf(hang, legalMoves(hang.after).find(m => !m.captures.length)!)).toBe('quiet');
+
+    const piece = stepOf(NEW_PIECE_FEN, PIECES_ONLY, 'Ke1-d1');
+    const moves = legalMoves(piece.after).filter(m => typeOf(piece.after.board[m.from]) > K);
+    expect(moves.length).toBeGreaterThan(0);
+    // A new piece comes before a capture: take a capture of that piece when it has one.
+    expect(replyKindOf(piece, moves.find(m => m.captures.length) ?? moves[0])).toBe('newPiece');
+
+    const kingPower = stepOf(POWER_FEN, POWER_RULES, 'Qe2-e3');
+    expect(replyKindOf(kingPower, powerReply(kingPower))).toBe('kingPower');
+    const card = stepOf(POWER_FEN, CARD_RULES, 'Qe2-e3');
+    expect(replyKindOf(card, powerReply(card))).toBe('card');
+  });
+
+  it('has no reply kind without a reply, or when the move keeps the turn', () => {
+    const hang = stepOf(HANG_FEN, PIECES_ONLY, 'Ra1-a4');
+    expect(replyKindOf(hang, null)).toBeNull();
+
+    const rules: Rules = { ...DEFAULT_RULES, ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null], hands: [[], []] };
+    setRules(rules);
+    const pos = fromFen(POWER_FEN);
+    const freeze = legalMoves(pos).find(m => m.power === 'freeze')!;
+    const mark = makePlyInput(pos, freeze, rules);
+    expect(mark.after.turn).toBe(pos.turn);
+    expect(replyKindOf(mark, legalMoves(mark.after)[0])).toBeNull();
+  });
+
+  it('builds the numbers of the meter from a shallow and a deeper grade', () => {
+    const step = stepOf(HANG_FEN, PIECES_ONLY, 'Ra1-a4');
+    const reply = legalMoves(step.after).find(m => m.to === parseSq('a4') && m.captures.length)!;
+    const shallow = (over: Partial<PlyGrade>) => syntheticGrade({ ply: 38, moveNumber: 20, lan: 'Ra1-a4', bestLan: 'Kg1-f1', depth: 3, ...over });
+    const deep = (winDrop: number) => syntheticGrade({ ply: 38, moveNumber: 20, lan: 'Ra1-a4', bestLan: 'Kg1-f1', depth: 5, confirmedDepth: 5, winDrop });
+
+    const meter = buildTrapMeter(step, shallow({ winDrop: 0.02 }), deep(0.45), reply);
+    expect(meter).toMatchObject({ shallowDepth: 3, deepDepth: 5, shallowWinDrop: 0.02, deepWinDrop: 0.45, tempting: true, replyKind: 'capture' });
+    expect(meter.meter).toBeCloseTo(0.43, 6);
+    expect(meter.replyLan).toBe(toLan(step.after, reply));
+    expect(meter.reply).toEqual(reply);
+    expect(meter.reply).not.toBe(reply);
+
+    // The meter stays between 0 and 1.
+    expect(buildTrapMeter(step, shallow({ winDrop: 0.3 }), deep(0.1), reply).meter).toBe(0);
+    expect(buildTrapMeter(step, shallow({ winDrop: 0 }), deep(1), reply).meter).toBe(1);
+
+    // Tempting: the best move of the shallow grade, or a drop under the live limit.
+    expect(buildTrapMeter(step, shallow({ winDrop: 0.4, bestLan: 'Ra1-a4' }), deep(0.5), reply).tempting).toBe(true);
+    expect(buildTrapMeter(step, shallow({ winDrop: COACH_DEFAULTS.liveWinDrop - 0.001 }), deep(0.5), reply).tempting).toBe(true);
+    expect(buildTrapMeter(step, shallow({ winDrop: COACH_DEFAULTS.liveWinDrop }), deep(0.5), reply).tempting).toBe(false);
+    expect(buildTrapMeter(step, shallow({ winDrop: 0.3 }), deep(0.5), reply).tempting).toBe(false);
+
+    const none = buildTrapMeter(step, shallow({ winDrop: 0.02 }), deep(0.45), null);
+    expect(none).toMatchObject({ reply: null, replyLan: null, replyKind: null });
+  });
+
+  it('replySeen: true when the shallow grade named the same reply, false for another reply, no name or no reply', () => {
+    const step = stepOf(HANG_FEN, PIECES_ONLY, 'Ra1-a4');
+    const reply = legalMoves(step.after).find(m => m.to === parseSq('a4') && m.captures.length)!;
+    const other = legalMoves(step.after).find(m => !m.captures.length)!;
+    const shallow = (over: Partial<PlyGrade>) => syntheticGrade({ ply: 38, moveNumber: 20, lan: 'Ra1-a4', bestLan: 'Kg1-f1', depth: 3, winDrop: 0.02, ...over });
+    const deep = syntheticGrade({ ply: 38, moveNumber: 20, lan: 'Ra1-a4', bestLan: 'Kg1-f1', depth: 5, confirmedDepth: 5, winDrop: 0.45 });
+    const replyLan = toLan(step.after, reply);
+
+    expect(buildTrapMeter(step, shallow({ replyLan }), deep, reply).replySeen).toBe(true);
+    expect(buildTrapMeter(step, shallow({ replyLan: toLan(step.after, other) }), deep, reply).replySeen).toBe(false);
+    expect(buildTrapMeter(step, shallow({}), deep, reply).replySeen).toBe(false); // the shallow grade ran no search after the move
+    expect(buildTrapMeter(step, shallow({ replyLan: null }), deep, reply).replySeen).toBe(false);
+    expect(buildTrapMeter(step, shallow({ replyLan }), deep, null).replySeen).toBe(false);
+  });
+});
+
+describe('coachConfirmDepth', () => {
+  it('is 5 without cards and 4 with a hand', () => {
+    expect(coachConfirmDepth({ hands: [[], []] })).toBe(5);
+    expect(coachConfirmDepth({ hands: [['Freeze'], []] })).toBe(4);
+    expect(coachConfirmDepth({ hands: [[], ['Freeze']] })).toBe(4);
+    expect(coachConfirmDepth({ hands: [[], []] }, 2)).toBe(4);
+    expect(coachConfirmDepth({ hands: [['Freeze'], ['Freeze']] }, 2)).toBe(3);
+  });
+});
+
+// -----------------------------------------------------------------------------------------------
+// Coach version 2, round 3: power limit of the 'after' search, plain-game reuse, the Proven guard,
+// given searches, reveal reuse, queue order, the sweep and the longest slice.
+
+const CARD_GAME: Rules = { ...DEFAULT_RULES, ...POWERS_BALANCED, kings: [null, null], hands: [[], ['Freeze']] };
+const KING_GAME: Rules = { ...DEFAULT_RULES, ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null], hands: [[], []] };
+const HANG_POSITION = '6k1/5ppp/2b5/8/8/8/5PPP/R5K1 w - - 0 20';
+
+/** The move Ra1-a4 (it passes the turn) with a known best move and a known reply of the opponent. */
+function hangCase(rules: Rules) {
+  setRules(rules);
+  const pos = fromFen(HANG_POSITION);
+  const step = makePlyInput(pos, findMove(pos, 'Ra1-a4'), rules, [], 38, 20);
+  const bestMove = findMove(pos, 'Ra1-a2');
+  const reply = legalMoves(step.after)[0];
+  return { step, bestMove, reply };
+}
+
+/** A runner that records each request. The position before the move scores `best`; the position after scores `after` for the opponent. */
+function recordingRunner(c: ReturnType<typeof hangCase>, best: number, after: number) {
+  const reqs: CoachSearchRequest[] = [];
+  const runner: CoachSearchRunner = {
+    search(req) {
+      reqs.push(req);
+      const depth = req.opts.maxDepth ?? 0;
+      return req.pos.turn === 0
+        ? { move: c.bestMove, score: best, depth, nodes: 1 }
+        : { move: c.reply, score: after, depth, nodes: 1 };
+    },
+  };
+  return { runner, reqs };
+}
+
+const noScheduler = () => () => {};
+
+describe('the power limit of the search after the move', () => {
+  it('isPlainGame: no king and no hand is plain; one king or one non-empty hand is not', () => {
+    expect(AFTER_POWER_PLIES).toBe(1);
+    expect(isPlainGame({ kings: [null, null], hands: [[], []] })).toBe(true);
+    expect(isPlainGame({ kings: [{ king: 'Frost', power: 'Freeze' }, null], hands: [[], []] })).toBe(false);
+    expect(isPlainGame({ kings: [null, { king: 'Frost', power: 'Freeze' }], hands: [[], []] })).toBe(false);
+    expect(isPlainGame({ kings: [null, null], hands: [['Freeze'], []] })).toBe(false);
+    expect(isPlainGame({ kings: [null, null], hands: [[], ['Freeze']] })).toBe(false);
+  });
+
+  it('gradePly gives the after search powerPlies 1 with a king or a hand, and the best search none', () => {
+    for (const rules of [KING_GAME, CARD_GAME]) {
+      const c = hangCase(rules);
+      const { runner, reqs } = recordingRunner(c, 40, -10);
+      gradePly(c.step, { depth: 3, runner });
+      expect(reqs).toHaveLength(2);
+      expect(reqs[0].pos.turn).toBe(0);
+      expect('powerPlies' in reqs[0].opts).toBe(false);
+      expect(reqs[1].pos.turn).toBe(1);
+      expect(reqs[1].opts.powerPlies).toBe(AFTER_POWER_PLIES);
+    }
+  });
+
+  it('gradePly gives neither search powerPlies in a plain game', () => {
+    const c = hangCase(PIECES_ONLY);
+    const { runner, reqs } = recordingRunner(c, 40, -10);
+    gradePly(c.step, { depth: 3, runner });
+    expect(reqs).toHaveLength(2);
+    expect(reqs.some(r => 'powerPlies' in r.opts)).toBe(false);
+  });
+
+  it('the background after slice follows the same rule in the coach', async () => {
+    for (const [rules, limited] of [[KING_GAME, true], [CARD_GAME, true], [PIECES_ONLY, false]] as const) {
+      const c = hangCase(rules);
+      const { runner, reqs } = recordingRunner(c, 40, -10);
+      const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler });
+      expect(coach.enqueue(c.step, null)).toBe(true);
+      await coach.stepOnce();
+      await coach.stepOnce();
+      expect(reqs).toHaveLength(2);
+      expect('powerPlies' in reqs[0].opts).toBe(false);
+      expect(reqs[1].pos.turn).toBe(1);
+      expect(reqs[1].opts.powerPlies).toBe(limited ? AFTER_POWER_PLIES : undefined);
+      expect('powerPlies' in reqs[1].opts).toBe(limited);
+      coach.dispose();
+    }
+  });
+});
+
+describe('the coach keeps an opponent result only in a plain game', () => {
+  async function run(rules: Rules) {
+    const c = hangCase(rules);
+    const { runner, reqs } = recordingRunner(c, 40, -10);
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler });
+    coach.noteOpponentSearch(rules, c.step.after, { score: 250, depth: 2, move: c.reply });
+    coach.enqueue(c.step, null);
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    const grade = coach.getCached(c.step)!;
+    const out = { grade, reqs, stats: coach.stats() };
+    coach.dispose();
+    return out;
+  }
+
+  it('a plain game takes the result and runs no after search (control)', async () => {
+    const { grade, reqs, stats } = await run(PIECES_ONLY);
+    expect(reqs).toHaveLength(1);
+    expect(stats.reusedAfter).toBe(1);
+    expect(grade.playedScore).toBe(-250);
+  });
+
+  it('a game with a king or a hand runs its own after search', async () => {
+    for (const rules of [KING_GAME, CARD_GAME]) {
+      const { grade, reqs, stats } = await run(rules);
+      expect(reqs).toHaveLength(2);
+      expect(stats.reusedAfter).toBe(0);
+      expect(grade.playedScore).toBe(10);
+    }
+  });
+});
+
+describe('the Proven guard needs a win-chance drop', () => {
+  const missedMateScore = MATE - 1;
+
+  it('gradePly: a missed mate that still scores +900 is not Proven; a real drop still is', () => {
+    const small = hangCase(PIECES_ONLY);
+    const quiet = gradePly(small.step, { depth: 3, runner: recordingRunner(small, missedMateScore, -900).runner });
+    expect(quiet.mateKind).toBe('missedMate');
+    expect(quiet.winDrop).toBeLessThan(COACH_DEFAULTS.liveWinDrop);
+    expect(quiet.confidence).not.toBe('Proven');
+
+    const real = gradePly(small.step, { depth: 3, runner: recordingRunner(small, missedMateScore, -300).runner });
+    expect(real.mateKind).toBe('missedMate');
+    expect(real.winDrop).toBeGreaterThanOrEqual(COACH_DEFAULTS.liveWinDrop);
+    expect(real.confidence).toBe('Proven');
+  });
+
+  it('confirmPlyGrade: two mate events with a small drop are not Proven; with a real drop they are', () => {
+    const c = hangCase(PIECES_ONLY);
+    // A mate in 5 plies is outside the depth-3 grade and inside the depth-5 grade (plain game).
+    const farMate = MATE - 5;
+    const base = gradePly(c.step, { depth: 3, runner: recordingRunner(c, missedMateScore, -900).runner });
+    const quiet = confirmPlyGrade(c.step, base, 5, { runner: recordingRunner(c, farMate, -900).runner });
+    expect(quiet.mateKind).toBe('missedMate');
+    expect(quiet.confirmedDepth).toBe(5);
+    expect(quiet.confidence).not.toBe('Proven');
+    // A near mate with a small drop is no proof either: the drop counts as well as the distance.
+    const near = confirmPlyGrade(c.step, base, 5, { runner: recordingRunner(c, missedMateScore, -900).runner });
+    expect(near.confidence).not.toBe('Proven');
+
+    const baseReal = gradePly(c.step, { depth: 3, runner: recordingRunner(c, farMate, -300).runner });
+    const real = confirmPlyGrade(c.step, baseReal, 5, { runner: recordingRunner(c, farMate, -300).runner });
+    expect(real.winDrop).toBeGreaterThanOrEqual(COACH_DEFAULTS.liveWinDrop);
+    expect(real.confidence).toBe('Proven');
+  });
+
+  it('the background deeper grade: a small drop is not Proven; a real drop is', async () => {
+    for (const [after, proven] of [[-900, false], [-300, true]] as const) {
+      setRules(PIECES_ONLY);
+      const game = new Game('RNBQKBNR', PIECES_ONLY);
+      game.play(findMove(game.pos, 'e2-e4'));
+      const runner: CoachSearchRunner = {
+        search(req) {
+          const depth = req.opts.maxDepth ?? 0;
+          return req.pos.turn === 0
+            ? { move: findMove(req.pos, 'd2-d4'), score: MATE - 5, depth, nodes: 1 }
+            : { move: legalMoves(req.pos)[0] ?? null, score: after, depth, nodes: 1 };
+        },
+      };
+      const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, runner, scheduler: noScheduler });
+      coach.syncGame(game, 0);
+      while (coach.stats().queued > 0) await coach.stepOnce();
+      const grade = coach.reveal(game, 0).grades[0];
+      expect(grade.confirmedDepth).toBe(5);
+      expect(grade.mateKind).toBe('missedMate');
+      expect(grade.confidence === 'Proven').toBe(proven);
+      coach.dispose();
+    }
+  });
+});
+
+describe('gradePly with a given best result or after score', () => {
+  it('best: no search of the position before the move', () => {
+    const c = hangCase(PIECES_ONLY);
+    const { runner, reqs } = recordingRunner(c, 999, -10);
+    const grade = gradePly(c.step, { depth: 3, runner, best: { move: c.bestMove, score: 40, depth: 3, nodes: 1 } });
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0].pos.turn).toBe(1);
+    expect(grade.bestScore).toBe(40);
+    expect(grade.bestLan).toBe('Ra1-a2');
+    expect(grade.playedScore).toBe(10);
+  });
+
+  it('afterScore: no search of the position after the move, and the played score is its negation', () => {
+    const c = hangCase(PIECES_ONLY);
+    const { runner, reqs } = recordingRunner(c, 40, 999);
+    const grade = gradePly(c.step, { depth: 3, runner, afterScore: 250 });
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0].pos.turn).toBe(0);
+    expect(grade.bestScore).toBe(40);
+    expect(grade.playedScore).toBe(-250);
+  });
+
+  it('both: no search at all', () => {
+    const c = hangCase(PIECES_ONLY);
+    const { runner, reqs } = recordingRunner(c, 999, 999);
+    const grade = gradePly(c.step, { depth: 3, runner, afterScore: 250, best: { move: c.bestMove, score: 40, depth: 3, nodes: 1 } });
+    expect(reqs).toHaveLength(0);
+    expect(grade.bestScore).toBe(40);
+    expect(grade.playedScore).toBe(-250);
+    expect(grade.winDrop).toBeCloseTo(winChance(40) - winChance(-250), 6);
+  });
+
+  it('afterScore does not apply to a move that keeps the turn', () => {
+    setRules(KING_GAME);
+    const pos = fromFen('4k3/7p/4n3/8/8/8/4Q3/4K3 w - - 0 10');
+    const freeze = legalMoves(pos).find(m => m.power === 'freeze')!;
+    const step = makePlyInput(pos, freeze, KING_GAME, [], 18, 10);
+    expect(step.after.turn).toBe(pos.turn);
+    const bestMove = legalMoves(pos).find(m => !m.power)!;
+    const reqs: CoachSearchRequest[] = [];
+    const runner: CoachSearchRunner = {
+      search(req) {
+        reqs.push(req);
+        return { move: bestMove, score: 300, depth: req.opts.maxDepth ?? 0, nodes: 1 };
+      },
+    };
+    const grade = gradePly(step, { depth: 3, runner, afterScore: -9999 });
+    expect(reqs).toHaveLength(2);
+    expect(grade.playedScore).toBe(300);
+  });
+});
+
+describe('reveal reuses finished background work', () => {
+  const countedSearches = () => vi.mocked(searchOwned).mock.calls;
+
+  function plainGame(lan: string) {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, lan));
+    return game;
+  }
+
+  it('a job that waits in its after phase needs only the after search at reveal', async () => {
+    const game = plainGame('e2-e4');
+    const runner: CoachSearchRunner = {
+      search: req => req.pos.turn === 0
+        ? { move: findMove(req.pos, 'd2-d4'), score: 777, depth: req.opts.maxDepth ?? 0, nodes: 1 }
+        : { move: legalMoves(req.pos)[0] ?? null, score: -10, depth: req.opts.maxDepth ?? 0, nodes: 1 },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler });
+    coach.syncGame(game, 0);
+
+    // Control: before the best slice the reveal runs both searches.
+    vi.mocked(searchOwned).mockClear();
+    coach.preempt();
+    const cold = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler });
+    cold.reveal(game, 0, 5000);
+    expect(countedSearches()).toHaveLength(2);
+    cold.dispose();
+
+    await coach.stepOnce(); // the best slice is done: the job waits for its after slice
+    expect(coach.stats().queued).toBe(1);
+    vi.mocked(searchOwned).mockClear();
+    const report = coach.reveal(game, 0, 5000);
+    expect(countedSearches()).toHaveLength(1);
+    expect(positionKey(countedSearches()[0][2])).toBe(positionKey(game.pos));
+    expect(report.grades[0].bestScore).toBe(777);
+    expect(report.grades[0].bestLan).toBe('d2-d4');
+    coach.dispose();
+  });
+
+  it('an opponent result of the right depth replaces the after search of a move not graded yet', () => {
+    const game = plainGame('g2-g4');
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, scheduler: noScheduler });
+    coach.noteOpponentSearch(PIECES_ONLY, game.pos, { score: 250, depth: 2, move: legalMoves(game.pos)[0] });
+    vi.mocked(searchOwned).mockClear();
+    const report = coach.reveal(game, 0, 5000);
+    expect(countedSearches()).toHaveLength(1);
+    expect(positionKey(countedSearches()[0][2])).toBe(positionKey(game.history[0].pos));
+    expect(report.grades[0].lan).toBe('g2-g4');
+    expect(report.grades[0].playedScore).toBe(-250);
+    coach.dispose();
+  });
+
+  it('a result of another depth is not used at reveal', () => {
+    const game = plainGame('g2-g4');
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, scheduler: noScheduler });
+    coach.noteOpponentSearch(PIECES_ONLY, game.pos, { score: 250, depth: 3, move: legalMoves(game.pos)[0] });
+    vi.mocked(searchOwned).mockClear();
+    const report = coach.reveal(game, 0, 5000);
+    expect(countedSearches()).toHaveLength(2);
+    expect(report.grades[0].playedScore).not.toBe(-250);
+    coach.dispose();
+  });
+});
+
+describe('queue order: a new shallow grade goes before a deeper grade that is cut', () => {
+  // The deeper grade of ply 2 is cut twice. A new move arrives after the first cut. The rerun count of the
+  // deeper grade stays over the new move, so `maxSliceRetries` decides how many cuts it can take.
+  async function twoCuts(maxSliceRetries: number) {
+    let cuts = 0;
+    const { live, coach, calls } = secondPassHarness(
+      { sliceTimeMs: 50, maxSliceRetries, candidateCount: 1, extraCandidates: 0 },
+      idx => idx === 1 && ++cuts <= 2,
+      6,
+    );
+    coach.syncGame(live, 0);
+    for (let k = 0; k < 6; k++) await coach.stepOnce();
+    expect(calls.some(c => c.deep)).toBe(false);
+    await coach.stepOnce(); // the best slice of the deeper grade is cut and waits for its rerun
+    expect(calls.at(-1)).toEqual({ idx: 1, phase: 'best', deep: true });
+    expect(coach.stats()).toMatchObject({ queued: 1, sliceRetries: 1 });
+
+    for (const lan of OPENING.slice(6, 8)) live.play(findMove(live.pos, lan));
+    coach.syncGame(live, 0);
+    expect(coach.stats().queued).toBe(2);
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 3, phase: 'best', deep: false });
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 3, phase: 'after', deep: false });
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ idx: 1, phase: 'best', deep: true });
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    return { live, coach, calls };
+  }
+
+  it('the deeper grade restarts its phase and, with enough reruns, still completes', async () => {
+    const { live, coach, calls } = await twoCuts(2);
+    expect(calls.filter(c => c.deep && c.phase === 'best' && c.idx === 1)).toHaveLength(3);
+    expect(coach.stats()).toMatchObject({ confirmsCut: 0, sliceRetries: 2 });
+    const report = coach.reveal(live, 0);
+    expect(report.complete).toBe(true);
+    expect(report.grades.find(g => g.ply === 2)!.confirmedDepth).toBe(DEEP_DEPTH);
+    coach.dispose();
+  });
+
+  it('a new move does not reset the reruns of the deeper grade: maxSliceRetries cuts it', async () => {
+    // Changed by design: the rerun count used to start again at each new move, so a player who kept moving
+    // could hold a deeper grade for ever. With one rerun allowed, the second cut is the last.
+    const { live, coach, calls } = await twoCuts(1);
+    expect(calls.filter(c => c.deep && c.phase === 'best' && c.idx === 1)).toHaveLength(2);
+    expect(coach.stats()).toMatchObject({ confirmsCut: 1, sliceRetries: 1 });
+    const report = coach.reveal(live, 0);
+    expect(report.complete).toBe(true);
+    expect(report.grades.find(g => g.ply === 2)!.confirmedDepth).toBeNull(); // the complete shallow grade stays
+    coach.dispose();
+  });
+});
+
+describe('the sweep over all graded moves', () => {
+  it('with the default options every move gets a deeper grade, candidates first', async () => {
+    const { live, coach, calls } = secondPassHarness();
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    const order = deepOrder(calls);
+    expect(order.slice(0, 4)).toEqual([1, 3, 4, 5]);
+    expect([...order].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(coach.stats()).toMatchObject({ deepJobs: 6, queued: 0, confirmsCut: 0 });
+    const report = coach.reveal(live, 0);
+    expect(report.grades.every(g => g.confirmedDepth === DEEP_DEPTH)).toBe(true);
+    coach.dispose();
+  });
+
+  it('extraCandidates 0 stops after the candidates', async () => {
+    const { live, coach, calls } = secondPassHarness({ extraCandidates: 0 });
+    coach.syncGame(live, 0);
+    await drainWatching(coach, calls);
+    expect(deepOrder(calls)).toEqual([1, 3, 4, 5]);
+    expect(coach.stats().deepJobs).toBe(4);
+    coach.dispose();
+  });
+});
+
+describe('stats().longestSliceMs', () => {
+  type Answer = { depth: number; incomplete?: boolean };
+  async function longest(coachOpts: WhatIfCoachOptions, whites: Answer[] = []) {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    let used = 0;
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const white = req.pos.turn === 0;
+        const a = (white ? whites[used++] : undefined) ?? { depth: req.opts.maxDepth ?? 1 };
+        return {
+          move: white ? findMove(req.pos, 'd2-d4') : legalMoves(req.pos)[0] ?? null,
+          score: white ? 40 : -10, depth: a.depth, nodes: 10, ...(a.incomplete ? { incomplete: true } : {}),
+        };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler, ...coachOpts });
+    coach.syncGame(game, 0);
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    const value = coach.stats().longestSliceMs;
+    coach.dispose();
+    return value;
+  }
+  const cut = (depth: number): Answer => ({ depth, incomplete: true });
+
+  it('is 0 with node slices', async () => {
+    expect(await longest({ sliceNodeBudget: 5000 })).toBe(0);
+    expect(await longest({})).toBe(0);
+  });
+
+  it('is the slice time without a rerun', async () => {
+    expect(await longest({ sliceTimeMs: 50, maxSliceTimeMs: 400 })).toBe(50);
+  });
+
+  it('is the largest time limit used: the time doubles after a rerun without depth gain, up to the limit', async () => {
+    expect(await longest({ sliceTimeMs: 50, maxSliceTimeMs: 400 }, [cut(1), cut(1), cut(1), { depth: 2 }])).toBe(200);
+    expect(await longest({ sliceTimeMs: 50, maxSliceTimeMs: 150 }, [cut(1), cut(1), cut(1), cut(1), { depth: 2 }])).toBe(150);
+    // A rerun that gained depth keeps the time.
+    expect(await longest({ sliceTimeMs: 50, maxSliceTimeMs: 400 }, [cut(1), cut(2), { depth: 3 }])).toBe(50);
+  });
+});
+
+describe('the cancel priority flag of the coach', () => {
+  /** A coach with one slice in flight. The runner search never settles; `cancel` is a spy. */
+  async function inFlight() {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const cancel = vi.fn();
+    const runner: CoachSearchRunner = { search: () => new Promise<SearchResult>(() => {}), cancel };
+    const coach = new WhatIfCoach({ baseDepth: 2, confirmDepth: 2, runner, scheduler: () => () => {} });
+    coach.syncGame(game, 0);
+    void coach.stepOnce();
+    expect(coach.stats().inFlight).toBe(true);
+    return { coach, cancel };
+  }
+
+  it('beginPriorityWork cancels the slice in flight with priority true', async () => {
+    const { coach, cancel } = await inFlight();
+    coach.beginPriorityWork();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledWith(true);
+    coach.dispose();
+  });
+
+  it('a preempt from a player tap cancels the slice in flight with a falsy priority', async () => {
+    vi.useFakeTimers();
+    try {
+      const { coach, cancel } = await inFlight();
+      coach.preempt(150);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(cancel.mock.calls[0][0]).toBeFalsy();
+      coach.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('createEngineCoachRunner cancel with keepWorker and maxOverlapMs', () => {
+  /** A fake engine: `think` returns a promise that the test settles; `cancel` is a spy. */
+  function setup(options: { keepWorker?: boolean; maxOverlapMs?: number }) {
+    let settle!: (r: SearchResult) => void;
+    const think = vi.fn(() => new Promise<SearchResult>(resolve => { settle = resolve; }));
+    const cancel = vi.fn();
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    const runner = createEngineCoachRunner({ think, cancel } as never, game, options);
+    const start = (timeMs?: number) => runner.search({
+      pos: game.pos, rules: PIECES_ONLY, opts: timeMs === undefined ? { maxDepth: 2 } : { maxDepth: 2, timeMs },
+    } as CoachSearchRequest);
+    const finish = async () => { settle({ move: null, score: 0, depth: 1, nodes: 1 }); await Promise.resolve(); await Promise.resolve(); };
+    return { runner, cancel, start, finish };
+  }
+
+  it('without keepWorker, cancel stops the search that is open, once', () => {
+    // Changed by design: cancel does nothing when no search is open, so a second cancel finds no search.
+    const { runner, cancel, start } = setup({});
+    void start();
+    runner.cancel?.();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    runner.cancel?.(true);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel does nothing when no search is open, with or without keepWorker', async () => {
+    for (const options of [{}, { keepWorker: true, maxOverlapMs: 250 }]) {
+      const { runner, cancel, start, finish } = setup(options);
+      runner.cancel?.();
+      runner.cancel?.(true);
+      expect(cancel).not.toHaveBeenCalled();
+      void start(960);
+      await finish();
+      runner.cancel?.();
+      runner.cancel?.(true);
+      expect(cancel).not.toHaveBeenCalled();
+    }
+  });
+
+  it('with keepWorker and no maxOverlapMs, cancel never calls engine.cancel', () => {
+    const { runner, cancel, start } = setup({ keepWorker: true });
+    void start(5_000);
+    runner.cancel?.();
+    runner.cancel?.(true);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancel(true) stops a slice with more than maxOverlapMs left', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      const { runner, cancel, start } = setup({ keepWorker: true, maxOverlapMs: 250 });
+      void start(960);
+      now.mockReturnValue(1_100); // 860 ms left
+      runner.cancel?.(true);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      runner.cancel?.(true); // the slice is gone: nothing to stop
+      expect(cancel).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('cancel(true) keeps a slice with no more than maxOverlapMs left', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      const { runner, cancel, start } = setup({ keepWorker: true, maxOverlapMs: 250 });
+      void start(60);
+      now.mockReturnValue(1_000); // 60 ms left
+      runner.cancel?.(true);
+      now.mockReturnValue(1_700); // the time limit has passed
+      runner.cancel?.(true);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('cancel(false) and cancel() never stop a long slice', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      const { runner, cancel, start } = setup({ keepWorker: true, maxOverlapMs: 250 });
+      void start(960);
+      runner.cancel?.(false);
+      runner.cancel?.();
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('cancel(true) does nothing after the search promise settles', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      const { runner, cancel, start, finish } = setup({ keepWorker: true, maxOverlapMs: 250 });
+      void start(960);
+      await finish();
+      runner.cancel?.(true);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('cancel(true) never stops a search with no time limit', () => {
+    const { runner, cancel, start } = setup({ keepWorker: true, maxOverlapMs: 250 });
+    void start();
+    runner.cancel?.(true);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+});
+
+
+// -----------------------------------------------------------------------------------------------
+// Tests for the defects of the review (mask, proof gate, queue order, overlap, retry cap, debounce)
+
+const flushPromises = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+describe('the verdict does not hide a live mate or a stalemate blunder behind a larger drop', () => {
+  const grade = (o: Partial<PlyGrade> & { ply: number; moveNumber: number }) => syntheticGrade({ depth: 5, confirmedDepth: 5, confidence: 'Clear', ...o });
+
+  it('a Proven allowed mate next to an incomplete grade with a larger drop (0.50)', () => {
+    const grades = [
+      syntheticGrade({ ply: 10, moveNumber: 6, mateKind: 'allowedMate', bestWin: 0.30, playedWin: 0, winDrop: 0.30, cpLoss: 1800, confirmedDepth: 5, confidence: 'Proven', playedMateIn: 3 }),
+      syntheticGrade({ ply: 20, moveNumber: 11, bestWin: 0.60, playedWin: 0.10, winDrop: 0.50, cpLoss: 700, incomplete: true }),
+    ];
+    for (const contract of ['calibrated', 'mateFirst'] as const) {
+      const v = analyzeVerdict(grades, true, contract);
+      expect(v.kind).toBe('turningPoint');
+      if (v.kind !== 'turningPoint') continue;
+      expect([v.confidence, v.tag, v.grade.ply]).toEqual(['Proven', 'allowedMate', 10]);
+    }
+  });
+
+  it('a live allowed mate (drop 0.12) next to a complete drop of 0.15 that is no turning point', () => {
+    const grades = [
+      grade({ ply: 10, moveNumber: 6, mateKind: 'allowedMate', bestWin: 0.12, playedWin: 0, winDrop: 0.12, cpLoss: 900, confidence: 'Proven', playedMateIn: 3 }),
+      grade({ ply: 30, moveNumber: 16, bestWin: 0.60, playedWin: 0.45, winDrop: 0.15, cpLoss: 160, confidence: 'Clear' }),
+    ];
+    for (const contract of ['calibrated', 'mateFirst'] as const) {
+      const v = analyzeVerdict(grades, true, contract);
+      expect(v.kind).toBe('turningPoint');
+      if (v.kind !== 'turningPoint') continue;
+      expect([v.confidence, v.tag, v.grade.ply]).toEqual(['Proven', 'allowedMate', 10]);
+    }
+  });
+
+  it('a stalemate blunder next to an incomplete grade with a larger drop', () => {
+    const grades = [
+      grade({ ply: 12, moveNumber: 7, terminal: 'stalemate', stalemateBlunder: true, bestWin: 0.75, playedWin: 0.5, winDrop: 0.25, cpLoss: 400 }),
+      grade({ ply: 40, moveNumber: 21, bestWin: 0.7, playedWin: 0.3, winDrop: 0.40, cpLoss: 500, incomplete: true, confirmedDepth: null }),
+    ];
+    for (const contract of ['calibrated', 'mateFirst'] as const) {
+      const v = analyzeVerdict(grades, true, contract);
+      expect(v.kind).toBe('turningPoint');
+      if (v.kind !== 'turningPoint') continue;
+      expect([v.tag, v.grade.ply]).toEqual(['stalemateBlunder', 12]);
+    }
+  });
+
+  it('still names the largest drop when it is a turning point, and stays clean when no move is one', () => {
+    const big = grade({ ply: 20, moveNumber: 11, bestWin: 0.8, playedWin: 0.3, winDrop: 0.5, cpLoss: 700 });
+    const mate = grade({ ply: 10, moveNumber: 6, mateKind: 'allowedMate', bestWin: 0.12, playedWin: 0, winDrop: 0.12, cpLoss: 900, confidence: 'Proven', playedMateIn: 3 });
+    // A live mate is a turning point whatever else happened (the mate ranks by its own drop in the calibrated order).
+    const v = analyzeVerdict([mate, big], true, 'calibrated');
+    expect(v.kind).toBe('turningPoint');
+    const none = analyzeVerdict([grade({ ply: 10, moveNumber: 6, winDrop: 0.15, cpLoss: 160, bestWin: 0.6, playedWin: 0.45, incomplete: true })], true, 'calibrated');
+    expect(none.kind).not.toBe('turningPoint');
+  });
+});
+
+describe('mateIsProof and the proof gate', () => {
+  type G = Parameters<typeof mateIsProof>[1];
+  const missed = (bestMateIn: number, over: Partial<G> = {}): G => ({ mateKind: 'missedMate', winDrop: 0.4, bestMateIn, playedMateIn: null, terminal: null, confirmedDepth: 5, ...over });
+  const allowed = (playedMateIn: number, over: Partial<G> = {}): G => ({ mateKind: 'allowedMate', winDrop: 0.4, bestMateIn: null, playedMateIn, terminal: null, confirmedDepth: 5, ...over });
+
+  it('PROOF_GATE_PLIES is 3', () => {
+    expect(PROOF_GATE_PLIES).toBe(3);
+  });
+
+  it('a missed mate at distance 3 and 5 at depth 5: both count in a plain game, only distance 3 with a king or a hand', () => {
+    expect(mateIsProof(PIECES_ONLY, missed(3), 5)).toBe(true);
+    expect(mateIsProof(PIECES_ONLY, missed(5), 5)).toBe(true);
+    expect(mateIsProof(PIECES_ONLY, missed(6), 5)).toBe(false); // outside the depth
+    for (const rules of [KING_GAME, CARD_GAME]) {
+      expect(mateIsProof(rules, missed(3), 5)).toBe(true);
+      expect(mateIsProof(rules, missed(4), 5)).toBe(false);
+      expect(mateIsProof(rules, missed(5), 5)).toBe(false);
+    }
+  });
+
+  it('the gate is the smaller of the depth and PROOF_GATE_PLIES', () => {
+    expect(mateIsProof(KING_GAME, missed(2, { confirmedDepth: null }), 2)).toBe(true);
+    expect(mateIsProof(KING_GAME, missed(3, { confirmedDepth: null }), 2)).toBe(false); // the depth is the smaller limit
+    expect(mateIsProof(PIECES_ONLY, missed(3, { confirmedDepth: null }), 2)).toBe(false);
+  });
+
+  it('an allowed mate with playedMateIn 2, 3 and 4 at depth 3 and at depth 5', () => {
+    // The played mate must be shorter than the depth; with a king or a hand it must also be at most 3 plies.
+    expect([2, 3, 4].map(n => mateIsProof(PIECES_ONLY, allowed(n, { confirmedDepth: null }), 3))).toEqual([true, false, false]);
+    expect([2, 3, 4].map(n => mateIsProof(KING_GAME, allowed(n, { confirmedDepth: null }), 3))).toEqual([true, false, false]);
+    expect([2, 3, 4, 5].map(n => mateIsProof(PIECES_ONLY, allowed(n), 5))).toEqual([true, true, true, false]);
+    for (const rules of [KING_GAME, CARD_GAME]) {
+      expect([2, 3, 4].map(n => mateIsProof(rules, allowed(n), 5))).toEqual([true, true, false]);
+    }
+  });
+
+  it('a drop under the live limit is no proof; the shallow limit is 0.10 and the deep limit is 0.05', () => {
+    expect(COACH_DEFAULTS.shallowLiveWinDrop).toBe(0.10);
+    expect(COACH_DEFAULTS.liveWinDrop).toBe(0.05);
+    expect(mateIsProof(PIECES_ONLY, missed(3, { winDrop: 0.09, confirmedDepth: null }), 3)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, missed(3, { winDrop: 0.10, confirmedDepth: null }), 3)).toBe(true);
+    expect(mateIsProof(PIECES_ONLY, missed(3, { winDrop: 0.049, confirmedDepth: 5 }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, missed(3, { winDrop: 0.05, confirmedDepth: 5 }), 5)).toBe(true);
+    // The same drop of 0.07: not enough for a shallow grade, enough for a deeper grade.
+    expect(mateIsProof(PIECES_ONLY, missed(3, { winDrop: 0.07, confirmedDepth: null }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, missed(3, { winDrop: 0.07, confirmedDepth: 5 }), 5)).toBe(true);
+  });
+
+  it('a terminal status alone, a found mate, and no mate are no proof', () => {
+    expect(mateIsProof(PIECES_ONLY, missed(1, { mateKind: null, terminal: 'checkmate', winDrop: 0.5 }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, missed(1, { mateKind: 'foundMate', terminal: 'checkmate', winDrop: 0.5 }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, allowed(1, { mateKind: null, terminal: 'stalemate' }), 5)).toBe(false);
+  });
+
+  it('a missed mate with a missing distance is no proof', () => {
+    expect(mateIsProof(PIECES_ONLY, missed(3, { bestMateIn: null }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, allowed(3, { playedMateIn: null }), 5)).toBe(false);
+  });
+
+  it('confirmPlyGrade: a deeper mate at distance 5 gets Clear in a game with a king, Proven in a plain game', () => {
+    for (const [rules, distance, expected] of [
+      [PIECES_ONLY, 5, 'Proven'], [KING_GAME, 5, 'Clear'], [CARD_GAME, 5, 'Clear'], [KING_GAME, 3, 'Proven'],
+    ] as const) {
+      const c = hangCase(rules);
+      const mate = MATE - distance;
+      const base = gradePly(c.step, { depth: 3, runner: recordingRunner(c, mate, -300).runner });
+      const deeper = confirmPlyGrade(c.step, base, 5, { runner: recordingRunner(c, mate, -300).runner });
+      expect(deeper.mateKind).toBe('missedMate');
+      expect(deeper.bestMateIn).toBe(distance);
+      expect(deeper.confirmedDepth).toBe(5);
+      expect(deeper.confidence).toBe(expected);
+    }
+  });
+
+  it('the coach (background deeper grade): a mate at distance 5 is Clear with a king, Proven in a plain game', async () => {
+    for (const [rules, distance, expected] of [[PIECES_ONLY, 5, 'Proven'], [KING_GAME, 5, 'Clear'], [KING_GAME, 3, 'Proven']] as const) {
+      setRules(rules);
+      const game = new Game('RNBQKBNR', rules);
+      game.play(findMove(game.pos, 'e2-e4'));
+      const runner: CoachSearchRunner = {
+        search(req) {
+          const depth = req.opts.maxDepth ?? 0;
+          return req.pos.turn === 0
+            ? { move: findMove(req.pos, 'd2-d4'), score: MATE - distance, depth, nodes: 1 }
+            : { move: legalMoves(req.pos)[0] ?? null, score: -300, depth, nodes: 1 };
+        },
+      };
+      const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, runner, scheduler: noScheduler });
+      coach.syncGame(game, 0);
+      while (coach.stats().queued > 0) await coach.stepOnce();
+      const g = coach.reveal(game, 0).grades[0];
+      expect(g.confirmedDepth).toBe(5);
+      expect(g.mateKind).toBe('missedMate');
+      expect(g.confidence).toBe(expected);
+      coach.dispose();
+    }
+  });
+
+  it('the shallow grade of the coach gives no Proven for a mate in 5 plies, also in a plain game', () => {
+    const c = hangCase(PIECES_ONLY);
+    const g = gradePly(c.step, { depth: 3, runner: recordingRunner(c, MATE - 5, -300).runner });
+    expect(g.mateKind).toBe('missedMate');
+    expect(g.confidence).not.toBe('Proven');
+  });
+});
+
+describe('the reply of a shallow grade and replySeen through the coach', () => {
+  it('commitJob keeps the reply of the search after the move on the shallow grade', async () => {
+    const c = hangCase(PIECES_ONLY);
+    const { runner } = recordingRunner(c, 40, -10);
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler });
+    coach.enqueue(c.step, null);
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    expect(coach.getCached(c.step)!.replyLan).toBe(toLan(c.step.after, c.reply));
+    coach.dispose();
+  });
+
+  it('a gradePly with no search of the position after the move has no replyLan', () => {
+    const c = hangCase(PIECES_ONLY);
+    const g = gradePly(c.step, { depth: 3, runner: recordingRunner(c, 40, -10).runner });
+    expect(g.replyLan).toBeUndefined();
+  });
+
+  async function trapOfRun(deepReplyIndex: number) {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const depth = req.opts.maxDepth ?? 0, deep = depth >= 4;
+        return req.pos.turn === 0
+          ? { move: findMove(req.pos, 'd2-d4'), score: 300, depth, nodes: 1 }
+          : { move: legalMoves(req.pos)[deep ? deepReplyIndex : 0] ?? null, score: 300, depth, nodes: 1 };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, runner, scheduler: noScheduler });
+    coach.syncGame(game, 0);
+    while (coach.stats().queued > 0) await coach.stepOnce();
+    const grade = coach.reveal(game, 0).grades[0];
+    coach.dispose();
+    return grade;
+  }
+
+  it('replySeen is true when the shallow and the deeper search name the same reply', async () => {
+    const grade = await trapOfRun(0);
+    expect(grade.trap).toBeTruthy();
+    expect(grade.trap!.replySeen).toBe(true);
+  });
+
+  it('replySeen is false when the deeper search names another reply', async () => {
+    const grade = await trapOfRun(1);
+    expect(grade.trap).toBeTruthy();
+    expect(grade.trap!.replySeen).toBe(false);
+  });
+});
+
+describe('the scheduler after Bot Brain thinks', () => {
+  it('a deeper grade that was in flight goes back after the shallow grade of a new move', async () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    for (const lan of ['e2-e4', 'e7-e5']) game.play(findMove(game.pos, lan));
+    const playedLans = new Set(['e2-e4', 'Ng1-f3']);
+    const calls: { deep: boolean; key: number }[] = [];
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const depth = req.opts.maxDepth ?? 0, deep = depth >= 4;
+        calls.push({ deep, key: positionKey(req.pos) });
+        if (deep) return new Promise<SearchResult>(() => {}); // the deeper slice runs on
+        const white = req.pos.turn === 0;
+        const move = white ? legalMoves(req.pos).find(m => !playedLans.has(toLan(req.pos, m))) ?? null : legalMoves(req.pos)[0] ?? null;
+        return { move, score: 300, depth, nodes: 1 };
+      },
+      cancel() {},
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, runner, scheduler: noScheduler });
+    coach.syncGame(game, 0);
+    await coach.stepOnce(); // best
+    await coach.stepOnce(); // after: the shallow grade of the first move is done, a deeper grade is planned
+    void coach.stepOnce();
+    expect(coach.stats().inFlight).toBe(true);
+    expect(calls.at(-1)!.deep).toBe(true);
+    const firstKey = positionKey(game.history[0].pos);
+    expect(calls.at(-1)!.key).toBe(firstKey);
+
+    for (const lan of ['Ng1-f3', 'Nb8-c6']) game.play(findMove(game.pos, lan));
+    coach.syncGame(game, 0); // the new move is committed
+    expect(coach.stats().queued).toBe(1);
+    coach.beginPriorityWork(); // Bot Brain starts to think
+    expect(coach.stats()).toMatchObject({ inFlight: false, queued: 2 });
+    coach.endPriorityWork();
+
+    const newKey = positionKey(game.history[2].pos);
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ deep: false, key: newKey });
+    await coach.stepOnce();
+    expect(calls.at(-1)!.deep).toBe(false); // the slice after the new move
+    void coach.stepOnce(); // the deeper slice never answers: do not wait for it
+    expect(calls.at(-1)).toEqual({ deep: true, key: firstKey }); // then the deeper grade
+    coach.dispose();
+  });
+
+  it('a retry of a cut deeper slice goes after the shallow grades that wait', async () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    for (const lan of ['e2-e4', 'e7-e5']) game.play(findMove(game.pos, lan));
+    const playedLans = new Set(['e2-e4', 'Ng1-f3']);
+    const calls: { deep: boolean; key: number }[] = [];
+    let deepRuns = 0;
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const depth = req.opts.maxDepth ?? 0, deep = depth >= 4;
+        calls.push({ deep, key: positionKey(req.pos) });
+        const white = req.pos.turn === 0;
+        const move = white ? legalMoves(req.pos).find(m => !playedLans.has(toLan(req.pos, m))) ?? null : legalMoves(req.pos)[0] ?? null;
+        return { move, score: 300, depth, nodes: 1, ...(deep && ++deepRuns === 1 ? { incomplete: true } : {}) };
+      },
+    };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, sliceTimeMs: 50, runner, scheduler: noScheduler });
+    coach.syncGame(game, 0);
+    await coach.stepOnce(); await coach.stepOnce();
+    await coach.stepOnce(); // the deeper grade is cut and waits for its rerun
+    expect(coach.stats()).toMatchObject({ sliceRetries: 1, queued: 1 });
+    for (const lan of ['Ng1-f3', 'Nb8-c6']) game.play(findMove(game.pos, lan));
+    coach.syncGame(game, 0);
+    await coach.stepOnce();
+    expect(calls.at(-1)).toEqual({ deep: false, key: positionKey(game.history[2].pos) });
+    coach.dispose();
+  });
+});
+
+describe('the Bot Brain hold stops a slice that a tap left in the worker', () => {
+  /** A worker that runs one search at a time on a fake clock; `think` never answers, `cancel` frees the worker. */
+  function serialEngine(clock: { now: number }) {
+    let busyUntil = 0, cancels = 0;
+    const posts: { start: number; end: number }[] = [];
+    return {
+      posts,
+      get cancels() { return cancels; },
+      think: vi.fn((_game: unknown, opts: { timeMs?: number }) => {
+        const start = Math.max(clock.now, busyUntil), end = start + (opts.timeMs ?? 0);
+        busyUntil = end; posts.push({ start, end });
+        return new Promise<SearchResult>(() => {});
+      }),
+      cancel() { cancels++; busyUntil = clock.now; },
+    };
+  }
+
+  function rig() {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    game.play(findMove(game.pos, 'e2-e4'));
+    const clock = { now: 1000 };
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => clock.now);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const engine = serialEngine(clock);
+    const scheduled: (() => void)[] = [];
+    const coach = new WhatIfCoach({
+      baseDepth: 3, confirmDepth: 3, sliceTimeMs: 960, maxSliceTimeMs: 960, workClock: true,
+      scheduler: cb => { scheduled.push(cb); return () => {}; },
+      runner: createEngineCoachRunner(engine as never, game, { keepWorker: true, maxOverlapMs: 250 }),
+    });
+    const release = () => { coach.dispose(); vi.useRealTimers(); nowSpy.mockRestore(); };
+    const run = () => { scheduled.shift()!(); };
+    coach.syncGame(game, 0);
+    return { coach, engine, clock, scheduled, run, release };
+  }
+
+  it('control: Bot Brain starts while the first slice runs: the worker stops once', () => {
+    const { coach, engine, clock, run, release } = rig();
+    try {
+      run(); // slice A, 960 ms
+      expect(engine.posts).toEqual([{ start: 1000, end: 1960 }]);
+      clock.now = 1100;
+      coach.beginPriorityWork();
+      expect(engine.cancels).toBe(1);
+    } finally { release(); }
+  });
+
+  it('a tap, then Bot Brain: the slice that the tap left runs on, so the priority cancel stops it once', () => {
+    const { coach, engine, clock, run, release } = rig();
+    try {
+      run();
+      clock.now = 1100;
+      coach.preempt(150); // a tap: the worker keeps its slice
+      expect(engine.cancels).toBe(0);
+      clock.now = 1200;
+      coach.beginPriorityWork(); // no slice in flight for the coach, 760 ms left in the worker
+      expect(engine.cancels).toBe(1);
+    } finally { release(); }
+  });
+
+  it('a tap, the resumed slice posted behind the old one, then Bot Brain late: the cancel counts the wait', () => {
+    const { coach, engine, clock, scheduled, run, release } = rig();
+    try {
+      run(); // A: 1000..1960
+      clock.now = 1100;
+      coach.preempt(150);
+      clock.now = 1250;
+      vi.advanceTimersByTime(150); // the quiet window ends: the coach starts again
+      expect(scheduled).toHaveLength(1);
+      run(); // B waits for A in the worker: 1960..2920
+      expect(engine.posts[1]).toEqual({ start: 1960, end: 2920 });
+      clock.now = 2100; // B runs for 140 ms; 820 ms are left
+      coach.beginPriorityWork();
+      expect(engine.cancels).toBe(1);
+    } finally { release(); }
+  });
+});
+
+describe('createEngineCoachRunner counts the time of a slice that waits in the worker', () => {
+  it('the end of a slice is the end of the earlier slice plus its own time', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      const cancel = vi.fn();
+      const think = vi.fn(() => new Promise<SearchResult>(() => {}));
+      const game = new Game('RNBQKBNR', PIECES_ONLY);
+      const runner = createEngineCoachRunner({ think, cancel } as never, game, { keepWorker: true, maxOverlapMs: 250 });
+      const req = (timeMs: number) => ({ pos: game.pos, rules: PIECES_ONLY, opts: { maxDepth: 2, timeMs } }) as CoachSearchRequest;
+      void runner.search(req(960)); // worker busy to 1960
+      now.mockReturnValue(1_100);
+      void runner.search(req(60)); // posted behind: free at 2020, not at 1160
+      now.mockReturnValue(1_200);
+      runner.cancel?.(true); // 820 ms left
+      expect(cancel).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
+describe('a deeper grade that the clock always cuts, with a new move at every turn', () => {
+  it('is cut after maxSliceRetries reruns of its phase', async () => {
+    setRules(PIECES_ONLY);
+    const game = new Game('RNBQKBNR', PIECES_ONLY);
+    let deepSlices = 0;
+    const runner: CoachSearchRunner = {
+      search(req) {
+        const depth = req.opts.maxDepth ?? 0, deep = depth >= 4; // the deeper grade is always cut, the shallow grades finish
+        if (deep) deepSlices++;
+        return { move: legalMoves(req.pos)[0] ?? null, score: req.pos.turn === 0 ? 300 : 300, depth, nodes: 1, ...(deep ? { incomplete: true } : {}) };
+      },
+      cancel() {},
+    };
+    const plays = () => { for (let k = 0; k < 2 && game.status === 'playing'; k++) game.play(game.legal[(game.history.length * 7) % game.legal.length]); };
+    const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 5, sliceTimeMs: 60, maxSliceRetries: 2, runner, scheduler: noScheduler });
+    plays();
+    coach.syncGame(game, 0);
+    for (let turn = 0; turn < 8 && game.status === 'playing'; turn++) {
+      const before = deepSlices;
+      for (let k = 0; k < 8 && deepSlices === before; k++) await coach.stepOnce(); // the shallow grades, then one deeper slice
+      coach.preempt(); // a tap
+      plays();
+      coach.syncGame(game, 0); // the new move
+    }
+    // Before the fix a new move started the count again, so the deeper grade was never cut.
+    expect(coach.stats().confirmsCut).toBeGreaterThanOrEqual(1);
+    expect(coach.stats().sliceRetries).toBeGreaterThanOrEqual(2);
+    coach.dispose();
+  });
+});
+
+describe('the quiet window after a tap', () => {
+  it('the late answer of the stopped slice starts no new slice before the 150 ms have passed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      setRules(PIECES_ONLY);
+      const game = new Game('RNBQKBNR', PIECES_ONLY);
+      game.play(findMove(game.pos, 'e2-e4'));
+      const answers: ((r: SearchResult) => void)[] = [];
+      const runner: CoachSearchRunner = { search: () => new Promise<SearchResult>(resolve => { answers.push(resolve); }), cancel() {} };
+      const scheduled: (() => void)[] = [];
+      const coach = new WhatIfCoach({
+        baseDepth: 3, confirmDepth: 3, sliceTimeMs: 120, workClock: true, runner,
+        scheduler: cb => { scheduled.push(cb); return () => {}; },
+      });
+      coach.syncGame(game, 0);
+      scheduled.shift()!();
+      expect(answers).toHaveLength(1);
+      vi.advanceTimersByTime(50);
+      coach.preempt(150); // a tap: the quiet window lasts to 200 ms
+      answers[0]({ move: null, score: 0, depth: 3, nodes: 1 }); // the stopped slice answers late
+      await flushPromises();
+      expect(scheduled).toHaveLength(0);
+      expect(answers).toHaveLength(1);
+      vi.advanceTimersByTime(149);
+      expect(scheduled).toHaveLength(0);
+      vi.advanceTimersByTime(1);
+      expect(scheduled).toHaveLength(1);
+      scheduled.shift()!();
+      expect(answers).toHaveLength(2);
+      coach.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('beginPriorityWork with no slice in flight', () => {
+  it('calls runner.cancel(true) so a runner that keeps its worker can stop an old slice', () => {
+    setRules(PIECES_ONLY);
+    const cancel = vi.fn();
+    const runner: CoachSearchRunner = { search: () => new Promise<SearchResult>(() => {}), cancel };
+    const coach = new WhatIfCoach({ baseDepth: 2, confirmDepth: 2, runner, scheduler: noScheduler });
+    expect(coach.stats().inFlight).toBe(false);
+    coach.preempt(); // no priority: nothing to stop
+    expect(cancel).not.toHaveBeenCalled();
+    coach.beginPriorityWork();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledWith(true);
+    coach.dispose();
   });
 });

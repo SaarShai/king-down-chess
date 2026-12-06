@@ -287,12 +287,25 @@ The lines:
 | One turning point, lost game | "What if? Round N turned the game: (the step). Better: (step)." ("probably turned" when not confirmed) |
 | A stretch of rounds, lost game | "What if? Rounds N to M slowly turned the game." ("probably turned" when not confirmed) |
 | No turning point, all turns graded | "What if? No single move turned the game." |
+| A turning point that looked safe; Bot Brain's best reply was a card | "What if? Round N turned the game: (the step). It looked safe, but Bot Brain had a card for it. Better: (step)." |
+| A turning point that looked safe; Bot Brain's best reply was its king power | "What if? Round N turned the game: (the step). It looked safe, but Bot Brain had its king power. Better: (step)." |
+| A turning point that looked safe; Bot Brain's best reply was one of the new pieces | "What if? Round N turned the game: (the step). It looked safe, but one of the new pieces could answer. Better: (step)." |
+| A turning point that looked safe; Bot Brain's best reply was a capture | "What if? Round N turned the game: (the step). It looked safe, but it allowed a capture. Better: (step)." |
+| A turning point that looked safe; Bot Brain's best reply was a quiet move, deep | "What if? Round N turned the game: (the step). It looked safe, but the danger was a few moves deep. Better: (step)." |
 
 - The steps use `sentence()` and the round numbers of the turns log. The line has no percentage,
   no move code and the name "Bot Brain".
 - A won or drawn game shows no turning point and no stretch.
 - When part of the turns is not graded, only a proven checkmate line or the stalemate line shows.
 - "Better: …" is left out when the two steps together pass 84 characters.
+- The trap clause shows only on a lost game, when the coach graded the move again at the deeper depth, the move looked
+  safe at the shallow depth, and the hidden part of the drop is at least 0.15. A checkmate reply gives no clause.
+  With a clause, "Better: …" is left out when the whole line passes 180 characters (about four lines of the result card).
+  When the short look of the coach named the same reply, the reply was in plain view: the clause is then always
+  "the danger was a few moves deep". Proven mate lines and the stalemate line have no clause.
+- A mate line ("forced checkmate") shows only for a mate that the coach can prove: the mate changed the win chance,
+  it lies inside the depth of the search, and in a game with kings or cards it is at most 3 plies long (the search
+  offers a king power or a card only near its root). A longer mate gives the plain turning-point line.
 
 Repairs in `src/ai/what-if-coach.ts`, each with a test that failed first:
 
@@ -608,6 +621,8 @@ Not repaired here: `tools/verify-next-panel.mjs` asks for a slider with the name
   piece. Main shows the same line. A line that names the power is a copy decision.
 - Closed 2026-12-07: the `browser` surface of `src/sim/study-decision.ts` played net v1 while the
   browser played net v2. It now loads the browser net with `useBrowserNet()`.
+- The grader is `turn-minimax-v2` since the What If coach v2 port: it grades with the browser net, not
+  net v1. The `match` surface stays linear.
 - `setEvalParams` leaves the Day-0 override replaced when `setEvaluator` throws (rule registry
   branch; not changed).
 - `tools/plugin-lobby.test.ts` fails when a `dist/` folder is in the worktree. Run `npm test`

@@ -1,4 +1,5 @@
 import { PRODUCT_EVALUATORS, captureEvalState, setEvalParams, shippedEvalParams } from './eval';
+import type { NetKind } from './nnue/net';
 import { hasNet3Magic } from './nnue/net-v3';
 import { NET3_B64, NET3_KIND } from './nnue/weights-v3';
 
@@ -40,3 +41,7 @@ export function useBrowserNet(b64: string = NET3_B64): 1 | 3 {
   }
   return 1;
 }
+
+/** The blob and kind of the browser net, for a digest. It is the blob `useBrowserNet` loads, not a second copy. */
+export const browserNetBlob = (): { b64: string; kind: NetKind } =>
+  BROWSER_NET === 3 ? { b64: NET3_B64, kind: NET3_KIND } : shippedEvalParams().net!;
