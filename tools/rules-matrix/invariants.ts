@@ -6,7 +6,7 @@
  */
 import {
   attackOracle, badFields, countSide, edgePawns, expectedBoard, expectedHalfmove, expectedUsed, gateReason, heldCards,
-  markKindOracle, moveSetDiff, diffText, other, predictedStatus, pseudoOracle, stillMove, tagHolds, usesOf,
+  markKindOracle, moveSetDiff, diffText, other, pieceTransfer, predictedStatus, pseudoOracle, stillMove, tagHolds, transferAgrees, usesOf,
 } from './oracles';
 import { probeAfterDiff, probeKeys, searchLegalDiff } from './zobrist';
 import { NOT_APPLICABLE, canon, type Api, type CheckContext, type CheckResult, type Color, type Invariant, type InvariantClass, type LayerId, type Move, type Ply, type Position } from './types';
@@ -316,6 +316,28 @@ export const INVARIANTS: readonly Invariant[] = [
       if (k.left !== undefined && ![0, 2, 3].includes(k.left)) return `left ${k.left}`;
       if (k.left === 0 && !(api.RULES.markTurns === 1 && anyDeck(api, 'Rescue'))) return 'left 0 without a Rescue';
       if (k.left === 0 && a.turn !== by) return 'left 0 off the marker\'s turn';
+    }
+    return null;
+  }),
+  inv('state.mark-follows', 'state', 'L4', 'fast', 'Each mark stands where the transfer model of the rule text puts its piece (moved, swapped, shoved, pushed, castled); it ends when the piece leaves the board, lasts through its own side\'s moves and through a held turn, and a new mark names the marked piece', (api, p) => {
+    const map = pieceTransfer(p.before, p.move);
+    const model = transferAgrees(api, p.before, p.move, p.after, map);
+    if (model) return `transfer model: ${model}`;
+    const c = p.before.turn, tag = p.move.power ?? '';
+    for (const by of [WHITE, BLACK]) {
+      const k = p.before.marks?.[by], now = p.after.marks?.[by];
+      const fresh = by === c && ['freeze', 'ward', 'firewall'].includes(tag);
+      if (fresh) {
+        if (!now) return `the new mark of ${by} is missing`;
+        if (now.sq !== p.move.to) return `the new mark of ${by} on ${sqn(api, now.sq)}, the marked piece on ${sqn(api, p.move.to)}`;
+        continue;
+      }
+      if (!k) continue;
+      const want = map.get(k.sq);
+      if (want === undefined) return `the mark of ${by} on ${sqn(api, k.sq)} holds no piece before the move`;
+      if (want < 0) { if (now) return `the piece of the mark of ${by} leaves the board, the mark stays on ${sqn(api, now.sq)}`; continue; }
+      if (now && now.sq !== want) return `the mark of ${by} on ${sqn(api, now.sq)}, its piece on ${sqn(api, want)} (from ${sqn(api, k.sq)})`;
+      if (!now && k.left !== 0 && (p.after.turn === c || by === c)) return `the mark of ${by} on ${sqn(api, k.sq)} ends while its piece stays and the turn of its side goes on`;
     }
     return null;
   }),

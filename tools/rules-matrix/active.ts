@@ -4,9 +4,13 @@
  * `activeKinds` gives the kinds of one item on one executed ply:
  * - `direct`: the item's own detector is true on (before, move, after).
  * - `intercept`: `detector.off()` removes the item, the legal set at `before` is made again under the
- *   off rules, and it differs from the legal set as it is; or the executed move is still legal and
- *   the normal form of its result differs (change note 1: a reserve of all zeros equals no reserve,
- *   `last` is left out, a mark with `left: 0` is left out). The legal sets are compared as they are.
+ *   off rules, and it differs from the legal set as it is; or the executed move is still legal and the
+ *   result does not commute with the removal (SPEC 12 note 1): the normal form of
+ *   `off(makeMove(before, m))` differs from the normal form of `makeMove(off(before), m)`. The off of
+ *   the result applies the removal that `off` chose at `before` (`OffState.same`), under the patch.
+ *   The normal form (SPEC 9 note 1): a reserve of all zeros equals no reserve, `last` is left out, a
+ *   mark with `left: 0` is left out. The legal sets are compared as they are: no `Move` field holds a
+ *   hand index (the engine spends the first unplayed copy of the tag's card), so no projection applies.
  * - `intercepted` (a hook only): a hook move is in exactly one of the two legal sets of the
  *   intercept test of the other item of the pair.
  *
@@ -53,10 +57,12 @@ export interface Intercept {
   onlyOff: Move[];
   /** The executed move is legal with the item off. */
   stillLegal: boolean;
-  /** The executed move is legal with the item off and the normal form of its result differs. */
+  /** The executed move is legal with the item off and its result does not commute with the removal (SPEC 12 note 1). */
   resultDiffers: boolean;
-  /** The normal-form result with the item off (when the move is still legal). */
+  /** The normal form of `makeMove(off(before), m)` (when the move is still legal). */
   offAfter?: Position;
+  /** The normal form of `off(makeMove(before, m))`: the other side of the commutation. */
+  onAfter?: Position;
   /** legal sets differ, or the result differs. */
   active: boolean;
 }
@@ -105,10 +111,12 @@ export function intercept(api: Api, ply: Ply, d: Detector, patch: Partial<Rules>
     else {
       const { legalOff, twin, offAfter } = r.value!;
       const onlyOn = minus(ply.legalBefore, legalOff), onlyOff = minus(legalOff, ply.legalBefore);
-      const resultDiffers = !!offAfter && !sameResult(offAfter, ply.after);
+      // The other side of the commutation: the same removal applied to the result, with the patch in force.
+      const onAfter = offAfter ? (off.same ? off.same(ply.after) : d.off!(api, patch, ply.after)?.pos ?? ply.after) : undefined;
+      const resultDiffers = !!offAfter && !sameResult(offAfter, onAfter!);
       out = {
         rules: off.rules, pos: off.pos, onlyOn, onlyOff, stillLegal: !!twin, resultDiffers,
-        ...(offAfter ? { offAfter: normalForm(offAfter) } : {}),
+        ...(offAfter ? { offAfter: normalForm(offAfter), onAfter: normalForm(onAfter!) } : {}),
         active: onlyOn.length > 0 || onlyOff.length > 0 || resultDiffers,
       };
     }
@@ -203,7 +211,7 @@ function changesMoveOf(api: Api, ply: Ply, x: Intercept, y: Detector, patch: Par
 /**
  * The pieces (by square) that an active kind of an item acts on. `direct`: the squares the executed
  * move acts on. `intercept`: the squares each changed move acts on, and for a changed result the
- * squares whose byte differs, else the pieces that the differing fields name (the reserve names the
+ * squares whose byte differs between the two sides of the commutation, else the pieces that the differing fields name (the reserve names the
  * victims, a mark its square, a follow-up its piece), else the mover. `intercepted`: the squares the
  * hook moves of the other item's intercept act on.
  */
@@ -218,8 +226,8 @@ function piecesOf(api: Api, ply: Ply, d: Detector, kind: ActiveKind, other: Dete
   const i = intercept(api, ply, d, patch);
   if (!i) return out;
   for (const m of [...i.onlyOn, ...i.onlyOff]) for (const s of touched(m)) out.add(s);
-  if (i.resultDiffers && i.offAfter) {
-    const a = normalForm(ply.after), b = i.offAfter;
+  if (i.resultDiffers && i.offAfter && i.onAfter) {
+    const a = i.onAfter, b = i.offAfter;
     let board = false;
     for (let s = 0; s < 64; s++) if (a.board[s] !== b.board[s]) { out.add(s); board = true; }
     if (!board) {

@@ -1,7 +1,7 @@
 /**
  * The coverage-guided pair composer (SPEC 3.4, 9, 10) and the matrix replay oracle (decision 9b).
  *
- * For each valid pair (`pairUniverse()` minus `excluded()`), `runPairwise` builds scenarios that are
+ * For each pair of the frozen valid set (`validPairs(universe, 'frozen')`, exclusions.ts), `runPairwise` builds scenarios that are
  * meant to make both items active with meeting effects, runs them, and keeps the first ply that
  * `pairMeets` (active.ts) confirms. Construction is deliberate:
  * - The pieces come from the blocks and shapes of the fixtures: the card shape (fixtures-cards.ts),
@@ -24,9 +24,12 @@
  * witness ply. A violation that `isKnown` maps to a lab-scope finding in a scenario with lab keys is
  * KNOWN; every other violation is FAIL. A line with a violation never gives a witness.
  *
- * Spent bookkeeping (the open `used` defect of active.ts): a meet whose witness kinds hold an
- * `intercept` on a ply that starts with a spent use or a played card is kept only as a fallback. The
- * composer searches on for a clean witness; the report counts the flagged ones apart.
+ * No spent-use fallback (SPEC 12 note 3): the pair test of active.ts compares by commutation, so a
+ * meet is a clean witness or no witness.
+ *
+ * Two valid sets (SPEC 12 note 4): the search runs every frozen-valid pair, and the result counts
+ * coverage against the frozen and the amended valid sets. A witness for a pair of an amended rule
+ * refutes that rule: the run lists it and fails.
  */
 import { availableParallelism } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -34,16 +37,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { PieceHook } from '../../src/rules/registry';
 import type { CardName, PowerName, Rules } from '../../src/rules/rules';
-import { intercept, normalForm, pairMeets, type Meet } from './active';
+import { pairMeets, type Meet } from './active';
 import { cardDetectors, playedCard } from './detect-cards';
 import { HOOK_DETECTORS } from './detect-hooks';
 import { POWER_DETECTORS, POWER_TAG, alwaysOn } from './detect-powers';
-import { SPENDABLE_ONLY, exclusionTable, excluded } from './exclusions';
+import { SPENDABLE_ONLY, excludedBy, exclusionTable, validPairs as validOf, type ExclusionList } from './exclusions';
 import { pairUniverse, type Pair } from './factors';
 import { FINDINGS, isKnown } from './findings';
 import { hookBlock, type Block, type Region } from './fixtures-hooks';
-import { powerBlock, type Reading } from './fixtures-powers';
-import { forColor, placeShape, shapeOf, type CardShape } from './fixtures-cards';
+import { RESIDUAL, builtCases, powerBlock, type Reading } from './fixtures-powers';
+import { forColor, placeShape, resolveStep, shapeOf, type CardShape } from './fixtures-cards';
 import { invariantById, runInvariants, type InvariantTally } from './invariants';
 import {
   canon, digest, findLegal, jsonToMove, moveToJson, scenarioStart,
@@ -52,11 +55,9 @@ import {
 
 // --- Public types -----------------------------------------------------------------------------------
 
-/** A covered pair's witness, with the pair family and the flags of the composer. */
+/** A covered pair's witness, with the pair family. */
 export interface PairWitness extends Witness {
   family: Pair['kind'];
-  /** `spent-use`: an intercept kind on a ply that starts with spent bookkeeping (see the module comment). */
-  flags: string[];
   /** The scenario the composer built: its tier, colours and region. */
   setup: string;
 }
@@ -72,7 +73,7 @@ export interface UncoveredPair {
   stops: Record<string, number>;
 }
 
-export interface FamilyCoverage { raw: number; excluded: number; valid: number; covered: number; productOnly: number; flagged: number }
+export interface FamilyCoverage { raw: number; excluded: number; valid: number; covered: number; productOnly: number }
 
 export interface RecordedViolation extends Violation { pair: string; finding?: string }
 
@@ -81,9 +82,14 @@ export interface PairwiseResult {
   seconds: number;
   /** Where the time goes, in seconds. */
   time: Record<string, number>;
+  /** Coverage against the frozen valid set (the bar of SPEC 3.5). */
   counts: Record<Pair['kind'] | 'all', FamilyCoverage>;
   coverage: number;
   productCoverage: number;
+  /** Coverage against the amended valid set (frozen and amended rules, SPEC 12 note 4). */
+  amended: { counts: Record<Pair['kind'] | 'all', FamilyCoverage>; coverage: number; productCoverage: number };
+  /** Witnesses for a pair of an amended rule: each one refutes its rule. */
+  refuted: { pair: string; rule: string }[];
   byKinds: Record<string, number>;
   byClass: Record<'direct+direct' | 'with intercept' | 'with intercepted', number>;
   witnesses: PairWitness[];
@@ -97,6 +103,8 @@ export interface PairwiseResult {
   tally: Record<string, InvariantTally>;
   plies: number;
   setups: number;
+  /** The cost of each pair (CPU seconds of its thread), in universe order. */
+  pairTimes: PairTime[];
 }
 
 export interface PairwiseOptions {
@@ -227,7 +235,11 @@ const blockPieces = (b: Block): Piece[] => b.pieces.map(p => ({ sq: p.sq, letter
 // --- Setups -------------------------------------------------------------------------------------------------
 
 /** One scenario start: rules, FEN, and the squares of the placed items. */
-interface Setup { id: string; patch: Partial<Rules>; labKeys: string[]; fen: string; focus: Set<number> }
+interface Setup {
+  id: string; patch: Partial<Rules>; labKeys: string[]; fen: string; focus: Set<number>;
+  /** Moves played before the search starts (a built case's scripted line); the witness line keeps them. */
+  prefix?: MoveJson[];
+}
 
 /** A hand variant of a card item: the card, plus the support card its shape needs. */
 interface HandVariant { label: string; own: CardName[]; enemy: CardName[] }
@@ -597,6 +609,56 @@ function scatter(ctx: SetupContext, s: Setup, k: number): Setup | null {
   return { id: `${s.id} scatter ${k}`, patch: s.patch, labKeys: s.labKeys, fen, focus: s.focus };
 }
 
+/** The one legal move whose fields include every field of `m` (a scripted move object may leave out empty fields); throws when none or several match. */
+function partOf(legal: readonly Move[], m: MoveJson): Move {
+  const want = Object.entries(m).map(([k, v]) => [k, canon(v)] as const);
+  const hits = legal.filter(x => want.every(([k, v]) => canon((x as unknown as Record<string, unknown>)[k]) === v));
+  if (hits.length !== 1) throw new Error(`${canon(m)}: ${hits.length} legal moves match`);
+  return hits[0];
+}
+
+/**
+ * The deliberate setups of a pair (fixtures-powers.ts BUILT, FOUND, RESIDUAL), as setups: the product patch of the case's mode
+ * with its kings, hands and piles, plus its lab keys. A case that `finish` refuses (an illegal start)
+ * gives no setup. Every piece of the board is a focus square.
+ */
+export function builtSetups(api: Api, pair: Pair): Setup[] {
+  const out: Setup[] = [];
+  for (const [k, c] of builtCases(pair.id).entries()) {
+    const patch = patchOf(api, c.mode, c.kings ?? [null, null], c.hands ?? [[], []], c.lab ?? {}, c.piles);
+    const labKeys = [...labOf(c.lab), ...(c.piles ? ['piles'] : [])];
+    const board = new Board();
+    const [placement, turn] = c.fen.split(' ');
+    let sq = 56;
+    for (const ch of placement) {
+      if (ch === '/') sq -= 16;
+      else if (/\d/.test(ch)) sq += Number(ch);
+      else { board.pieces.set(sq, { sq, letter: ch }); board.focus.add(sq); sq++; }
+    }
+    const extra = c.fen.split(' ').slice(6).find(t => t.startsWith('l'));
+    if (extra) board.reserve = extra.slice(1);
+    const s = finish({ api, rng: () => 0, regions: 0 }, board, turn === 'b' ? 1 : 0, patch, labKeys, `built ${k} ${c.note}`);
+    if (!s) continue;
+    if (c.pre?.length || c.preMoves?.length) {
+      // The scripted line (move objects, else LAN), resolved once under the case's patch; a case whose line does not resolve gives no setup.
+      try {
+        api.setRules(clone(patch));
+        let pos = scenarioStart(api, { fen: s.fen, state: { ply: api.fromFen(s.fen).ply } });
+        const prefix: MoveJson[] = [];
+        for (const step of c.preMoves ?? c.pre!.map(lan => ({ lan }))) {
+          const legal = api.legalMoves(pos);
+          const m = 'lan' in step ? resolveStep(api, pos, legal, step) : partOf(legal, step);
+          prefix.push(moveToJson(m));
+          pos = api.makeMove(pos, m);
+        }
+        s.prefix = prefix;
+      } catch { continue; } finally { api.setRules(); }
+    }
+    out.push(s);
+  }
+  return out;
+}
+
 /** The setups the composer builds for a pair, in order (for a probe or a report). */
 export function pairSetups(api: Api, pair: Pair, seed: number, pass: Pass = 'product', max = MAX_SETUPS): { id: string; fen: string; labKeys: string[] }[] {
   const out: { id: string; fen: string; labKeys: string[] }[] = [];
@@ -639,7 +701,7 @@ function checkPly(rc: RunContext, ply: Ply, legalAfter: Move[], heldBefore: numb
 
 interface Node { pos: Position; legal: Move[]; line: MoveJson[]; afters: Position[]; held: number }
 
-interface Found { witness: PairWitness; flagged: boolean }
+interface Found { witness: PairWitness }
 
 /** The shape of one search: how many moves of a node run at each depth, and how many of them a node expands. */
 export interface SearchShape { run: readonly number[]; expand: readonly number[]; order: 'bfs' | 'dfs' }
@@ -676,20 +738,8 @@ function ordered(api: Api, pos: Position, legal: readonly Move[], focus: Set<num
 }
 
 /**
- * The spent-bookkeeping test (the open `used` defect of active.ts): a witness kind `intercept` whose
- * test changes no legal move, and whose result positions differ only in `used`.
- */
-function usedOnly(api: Api, ply: Ply, d: Detector, patch: Partial<Rules>): boolean {
-  const i = intercept(api, ply, d, patch);
-  if (!i || i.onlyOn.length || i.onlyOff.length || !i.resultDiffers || !i.offAfter) return false;
-  const strip = (p: Position) => { const x: Position = { ...normalForm(p) }; delete x.used; return canon(x); };
-  return strip(ply.after) === strip(i.offAfter);
-}
-
-/**
  * Search one setup (breadth or depth first, by `shape.order`). Every executed ply runs the fast invariants; a ply where the
- * pair meets runs the full level too. Returns the witness (or a flagged fallback), the plies run and
- * the meet reasons.
+ * pair meets runs the full level too. Returns the witness, the plies run and the meet reasons.
  */
 function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: Map<string, number>): { found?: Found; plies: number } {
   const { api, pair, setup } = rc;
@@ -698,7 +748,7 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
   const hookIdx = pair.items.findIndex(i => i.factor === 'hook');
   const stop = (k: string) => stops.set(k, (stops.get(k) ?? 0) + 1);
   try { api.setRules(clone(setup.patch)); } catch (e) { stop(`refused: ${e instanceof Error ? e.message : String(e)}`); return { plies: 0 }; }
-  let plies = 0, fallback: Found | undefined, done: Found | undefined;
+  let plies = 0, done: Found | undefined;
   /** Run the moves of one node at `depth`; return its children to expand. Sets `done` on a clean witness. */
   const visit = (node: Node, depth: number): Node[] => {
     const children: Node[] = [];
@@ -723,15 +773,11 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
       const meet: Meet = pairMeets(api, ply, dx, dy, { patch: setup.patch });
       if (hookIdx >= 0 && !isHookMove && !meet.kinds[hookIdx].length) hookDead = true;
       if (meet.met) {
-        const flagged = meet.witness!.some((k, j) => k === 'intercept' && usedOnly(api, ply, j === 0 ? dx : dy, setup.patch));
-        if (flagged) stop('met only through spent bookkeeping');
-        if (!flagged || !fallback) {
-          if (checkPly(rc, ply, legalAfter, node.held, line, 'full').clean) {
-            const w = makeWitness(api, pair, setup, line, [...node.afters, after], node.legal, meet, flagged);
-            if (!flagged) { done = { witness: w, flagged: false }; break; }
-            fallback = { witness: w, flagged: true };
-          } else stop('invariant violation on the witness ply');
+        if (checkPly(rc, ply, legalAfter, node.held, line, 'full').clean) {
+          done = { witness: makeWitness(api, pair, setup, line, [...node.afters, after], node.legal, meet) };
+          break;
         }
+        stop('invariant violation on the witness ply');
       } else stop(meet.reason.replace(/: .*$/, ''));
       if (expands) children.push({ pos: after, legal: legalAfter, line, afters: [...node.afters, after], held });
     }
@@ -742,7 +788,17 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
   };
   try {
     const start = scenarioStart(api, { fen: setup.fen, state: { ply: api.fromFen(setup.fen).ply } });
-    const root: Node = { pos: start, legal: api.legalMoves(start), line: [], afters: [], held: 0 };
+    let root: Node | null = { pos: start, legal: api.legalMoves(start), line: [], afters: [], held: 0 };
+    // A scripted prefix: each move must be legal, and each ply passes the fast invariants.
+    for (const m of setup.prefix ?? []) {
+      const move = findLegal(root.legal, m);
+      if (!move) { stop('the scripted prefix is not legal'); root = null; break; }
+      const after = api.makeMove(root.pos, move), legalAfter = api.legalMoves(after), line = [...root.line, moveToJson(move)];
+      plies++;
+      if (!checkPly(rc, { index: line.length - 1, before: root.pos, move, after, legalBefore: root.legal }, legalAfter, root.held, line, 'fast').clean) { stop('invariant violation on the prefix'); root = null; break; }
+      root = { pos: after, legal: legalAfter, line, afters: [...root.afters, after], held: after.turn === root.pos.turn ? root.held + 1 : 0 };
+    }
+    if (!root) return { found: done, plies };
     if (shape.order === 'dfs') dfs(root, 0);
     else {
       let frontier = [root];
@@ -753,16 +809,16 @@ function searchSetup(rc: RunContext, shape: SearchShape, budget: number, stops: 
       }
     }
   } finally { api.setRules(); }
-  return { found: done ?? fallback, plies };
+  return { found: done, plies };
 }
 
 // --- Witnesses and digests -------------------------------------------------------------------------------
 
-const legalDigest = (legal: readonly Move[]): string => digest(legal.map(m => canon(m)).sort());
-const aftersDigest = (afters: readonly Position[]): string => digest(afters.map(p => canon(p)));
-const kindsDigest = (meet: Pick<Meet, 'kinds' | 'witness'>): string => digest({ kinds: meet.kinds, witness: meet.witness ?? null });
+export const legalDigest = (legal: readonly Move[]): string => digest(legal.map(m => canon(m)).sort());
+export const aftersDigest = (afters: readonly Position[]): string => digest(afters.map(p => canon(p)));
+export const kindsDigest = (meet: Pick<Meet, 'kinds' | 'witness'>): string => digest({ kinds: meet.kinds, witness: meet.witness ?? null });
 
-function makeWitness(api: Api, pair: Pair, setup: Setup, line: MoveJson[], afters: Position[], legalBefore: Move[], meet: Meet, flagged: boolean): PairWitness {
+function makeWitness(api: Api, pair: Pair, setup: Setup, line: MoveJson[], afters: Position[], legalBefore: Move[], meet: Meet): PairWitness {
   const scenario: Scenario = { id: pair.id, rules: clone(setup.patch), fen: setup.fen, state: { ply: api.fromFen(setup.fen).ply }, moves: line };
   const lan: string[] = [];
   let pos = scenarioStart(api, scenario);
@@ -771,7 +827,7 @@ function makeWitness(api: Api, pair: Pair, setup: Setup, line: MoveJson[], after
     pair: pair.id, family: pair.kind, items: pair.items, scenario, plyIndex: line.length - 1, lan,
     kinds: meet.witness!, layers: meet.layers, labKeys: setup.labKeys,
     digests: { legalBefore: legalDigest(legalBefore), after: aftersDigest(afters), kinds: kindsDigest(meet) },
-    flags: flagged ? ['spent-use'] : [], setup: setup.id,
+    setup: setup.id,
   };
 }
 
@@ -779,7 +835,7 @@ function makeWitness(api: Api, pair: Pair, setup: Setup, line: MoveJson[], after
 
 const SAMPLES_PER_INVARIANT = 5;
 /** Plies of the product pass of a pair over all its scenarios. */
-export const PRODUCT_BUDGET = 6000;
+export const PRODUCT_BUDGET = 4000;
 /** Plies of the lab pass of a pair. */
 const LAB_BUDGET = 1200;
 
@@ -796,8 +852,11 @@ const GENERATED = 160;
 const PER_SETUP = 120;
 const DEEP_SETUPS = 24;
 /** Plies and starts of the scatter tier of a pair. */
-const SCATTER_BUDGET = 2000;
+const SCATTER_BUDGET = 1000;
 const SCATTER_TRIES = 400;
+/** Plies of the constructor tier of a pair, and of one built setup. */
+const BUILT_BUDGET = 1200;
+const BUILT_PER_SETUP = 160;
 
 /** The raw output of a run over some pairs: what a worker sends back. */
 export interface PairsPart {
@@ -811,12 +870,26 @@ export interface PairsPart {
   time: Record<string, number>;
   plies: number;
   setups: number;
+  /** The CPU seconds, plies and setups of each pair, and the tier that found its witness. */
+  pairTimes: PairTime[];
 }
 
-/** The valid pairs of a run, in universe order. */
-function validPairs(api: Api, only?: readonly string[]): Pair[] {
-  return pairUniverse(api).filter(p => !excluded(p) && (!only || only.includes(p.id)));
+/** The tiers of a pair's search, in order: the deliberate constructors, the product blocks, the random scatter, the lab pass. */
+export type Tier = 'built' | 'product' | 'scatter' | 'lab';
+
+/** The cost of one pair. */
+export interface PairTime { pair: string; cpu: number; plies: number; setups: number; tier: Tier | null }
+
+/** The pairs of a run, in universe order: the frozen valid set (or the `only` pairs of it). */
+function runSet(api: Api, only?: readonly string[]): Pair[] {
+  return validOf(pairUniverse(api), 'frozen').filter(p => !only || only.includes(p.id));
 }
+
+/** The CPU seconds of this thread (worker threads count their own work only). */
+const cpuNow = (): number => {
+  const u = (process as unknown as { threadCpuUsage?: () => { user: number; system: number } }).threadCpuUsage?.() ?? process.cpuUsage();
+  return (u.user + u.system) / 1e6;
+};
 
 /** Search the given pairs on one bundle. Each pair has its own rng, so the result of a pair does not depend on the others. */
 export function runPairs(api: Api, pairs: readonly Pair[], options: PairwiseOptions): PairsPart {
@@ -825,14 +898,15 @@ export function runPairs(api: Api, pairs: readonly Pair[], options: PairwiseOpti
   const violations: RecordedViolation[] = [];
   const witnesses: PairWitness[] = [];
   const uncovered: UncoveredPair[] = [];
-  const time: Record<string, number> = { product: 0, lab: 0 };
+  const pairTimes: PairTime[] = [];
+  const time: Record<string, number> = { built: 0, product: 0, scatter: 0, lab: 0 };
   let plies = 0, setups = 0;
   const budget = options.budget ?? PRODUCT_BUDGET;
 
   for (const pair of pairs) {
-    const tPair = performance.now();
+    const tPair = performance.now(), cPair = cpuNow();
     const stops = new Map<string, number>();
-    let found: Found | undefined, pairPlies = 0, pairSetups = 0;
+    let found: Found | undefined, pairPlies = 0, pairSetups = 0, tier: Tier | null = null;
     const record = (v: Violation, id: string | null) => {
       if (id) {
         if (!known[id]) violations.push({ ...v, pair: pair.id, finding: id });
@@ -843,53 +917,61 @@ export function runPairs(api: Api, pairs: readonly Pair[], options: PairwiseOpti
         if (fail[v.invariant] <= SAMPLES_PER_INVARIANT) violations.push({ ...v, pair: pair.id });
       }
     };
+    /** Run setups with one search shape until a witness or the cap of the tier. */
+    const run = (t: Tier, list: Iterable<Setup | null>, shape: SearchShape, perSetup: number, cap: number): void => {
+      for (const setup of list) {
+        if (found || pairPlies >= cap) return;
+        if (!setup) continue;
+        pairSetups++;
+        const r = searchSetup({ api, pair, setup, tally, record }, shape, Math.min(perSetup, cap - pairPlies), stops);
+        pairPlies += r.plies;
+        if (r.found) { found = r.found; tier = t; }
+      }
+    };
+    const timed = (t: Tier, fn: () => void): void => { const c0 = cpuNow(); fn(); time[t] += cpuNow() - c0; };
+    // Tier 1: the deliberate constructors of the pair (fixtures-powers.ts `BUILT`) with no lab key. A lab piece
+    // alone counts here: a pair whose hook lives only on a lab piece has no product scenario at all.
+    const built = builtSetups(api, pair);
+    const productLike = (s: Setup) => s.labKeys.every(k => k === 'labPieces');
+    timed('built', () => run('built', built.filter(productLike), DEEP, BUILT_PER_SETUP, BUILT_BUDGET));
     for (const pass of ['product', 'lab'] as Pass[]) {
-      const tp = performance.now();
+      if (found) break;
       const ctx: SetupContext = { api, rng: pairRng(api, options.seed, pair.id, pass), regions: 3 };
-      const passBudget = pairPlies + (pass === 'product' ? budget : LAB_BUDGET);
-      const list = interleaved(setupsOf(ctx, pair, pass));
-      const phases: [SearchShape, number, number][] = [[FIRST, list.length, 48], [DEEP, DEEP_SETUPS, PER_SETUP]];
-      for (const [shape, n, cap] of phases) {
-        for (const setup of list.slice(0, n)) {
-          if (pairPlies >= passBudget) break;
-          pairSetups++;
-          const r = searchSetup({ api, pair, setup, tally, record }, shape, Math.min(cap, passBudget - pairPlies), stops);
-          pairPlies += r.plies;
-          if (r.found && (!found || (found.flagged && !r.found.flagged))) found = r.found;
-          if (found && !found.flagged) break;
-        }
-        if (found && !found.flagged) break;
+      const cap = pairPlies + (pass === 'product' ? budget : LAB_BUDGET);
+      let list: Setup[] = [];
+      timed(pass, () => {
+        list = interleaved(setupsOf(ctx, pair, pass));
+        run(pass, list, FIRST, 48, cap);
+        run(pass, list.slice(0, DEEP_SETUPS), DEEP, PER_SETUP, cap);
+      });
+      if (pass !== 'product' || found) continue;
+      // The built cases with a lab key: only after the product blocks find nothing, and before any random tier.
+      timed('lab', () => run('lab', built.filter(s => !productLike(s)), DEEP, BUILT_PER_SETUP, pairPlies + BUILT_BUDGET));
+      // The scatter tier of the product pass (random): more plain pieces around the built setups, one ply each.
+      if (list.length && !found) {
+        timed('scatter', () => {
+          const scatterCap = pairPlies + SCATTER_BUDGET;
+          const gen = function* (): Generator<Setup | null> { for (let k = 0; k < SCATTER_TRIES; k++) yield scatter(ctx, list[k % list.length], k); };
+          run('scatter', gen(), FIRST, 48, scatterCap);
+        });
       }
-      // The scatter tier of the product pass: more plain pieces around the built setups, one ply each.
-      if (pass === 'product' && list.length && !(found && !found.flagged)) {
-        const scatterBudget = pairPlies + SCATTER_BUDGET;
-        for (let k = 0; k < SCATTER_TRIES && pairPlies < scatterBudget; k++) {
-          const setup = scatter(ctx, list[k % list.length], k);
-          if (!setup) continue;
-          pairSetups++;
-          const r = searchSetup({ api, pair, setup, tally, record }, FIRST, Math.min(48, scatterBudget - pairPlies), stops);
-          pairPlies += r.plies;
-          if (r.found && (!found || (found.flagged && !r.found.flagged))) found = r.found;
-          if (found && !found.flagged) break;
-        }
-      }
-      time[pass] += (performance.now() - tp) / 1000;
-      if (found && !found.flagged) break;
     }
     plies += pairPlies; setups += pairSetups;
-    options.onPair?.(pair.id, !!found, pairPlies, performance.now() - tPair);
-    if (found) witnesses.push(found.witness);
+    const ms = performance.now() - tPair;
+    pairTimes.push({ pair: pair.id, cpu: Number((cpuNow() - cPair).toFixed(3)), plies: pairPlies, setups: pairSetups, tier });
+    options.onPair?.(pair.id, !!found, pairPlies, ms);
+    if (found) witnesses.push((found as Found).witness);
     else {
       const top = [...stops.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
       uncovered.push({
         pair: pair.id, family: pair.kind, setups: pairSetups, plies: pairPlies, stops: Object.fromEntries(top),
         reason: pairSetups === 0
           ? 'no setup fits: the blocks and shapes give no legal start under an admitted patch'
-          : `${pairSetups} setups (product, then lab), ${pairPlies} plies to depth ${DEEP.run.length}: ${top.map(([k, n]) => `${k} (${n})`).join('; ') || 'no ply'}`,
+          : `${pairSetups} setups (built, product, scatter, lab), ${pairPlies} plies to depth ${DEEP.run.length}: ${top.map(([k, n]) => `${k} (${n})`).join('; ') || 'no ply'}`,
       });
     }
   }
-  return { witnesses, uncovered, fail, known, knownByInvariant, violations, tally, time, plies, setups };
+  return { witnesses, uncovered, fail, known, knownByInvariant, violations, tally, time, plies, setups, pairTimes };
 }
 
 const addInto = (to: Record<string, number>, from: Record<string, number>): void => { for (const [k, n] of Object.entries(from)) to[k] = (to[k] ?? 0) + n; };
@@ -898,7 +980,7 @@ const addInto = (to: Record<string, number>, from: Record<string, number>): void
 function mergeParts(api: Api, parts: readonly PairsPart[]): PairsPart {
   const order = new Map(pairUniverse(api).map((p, i) => [p.id, i]));
   const byPair = <X extends { pair: string }>(xs: X[]): X[] => xs.sort((a, b) => (order.get(a.pair) ?? 0) - (order.get(b.pair) ?? 0));
-  const out: PairsPart = { witnesses: [], uncovered: [], fail: {}, known: {}, knownByInvariant: {}, violations: [], tally: {}, time: {}, plies: 0, setups: 0 };
+  const out: PairsPart = { witnesses: [], uncovered: [], fail: {}, known: {}, knownByInvariant: {}, violations: [], tally: {}, time: {}, plies: 0, setups: 0, pairTimes: [] };
   for (const p of parts) {
     out.witnesses.push(...p.witnesses); out.uncovered.push(...p.uncovered); out.violations.push(...p.violations);
     addInto(out.fail, p.fail); addInto(out.known, p.known); addInto(out.knownByInvariant, p.knownByInvariant); addInto(out.time, p.time);
@@ -906,9 +988,9 @@ function mergeParts(api: Api, parts: readonly PairsPart[]): PairsPart {
       const x = out.tally[id] ?? (out.tally[id] = { checks: 0, violations: 0, notApplicable: 0 });
       x.checks += t.checks; x.violations += t.violations; x.notApplicable += t.notApplicable;
     }
-    out.plies += p.plies; out.setups += p.setups;
+    out.plies += p.plies; out.setups += p.setups; out.pairTimes.push(...p.pairTimes);
   }
-  byPair(out.witnesses); byPair(out.uncovered); byPair(out.violations);
+  byPair(out.witnesses); byPair(out.uncovered); byPair(out.violations); byPair(out.pairTimes);
   const seenFail: Record<string, number> = {}, seenKnown = new Set<string>();
   out.violations = out.violations.filter(v => {
     if (v.finding) { if (seenKnown.has(v.finding)) return false; seenKnown.add(v.finding); return true; }
@@ -920,7 +1002,11 @@ function mergeParts(api: Api, parts: readonly PairsPart[]): PairsPart {
 
 /** The result of a run from its merged part. */
 function summarize(api: Api, options: PairwiseOptions, part: PairsPart, seconds: number, time: Record<string, number>): PairwiseResult {
-  const counts = coverageCounts(pairUniverse(api), part.witnesses, options.only);
+  const universe = pairUniverse(api);
+  const counts = coverageCounts(universe, part.witnesses, 'frozen', options.only);
+  const amendedCounts = coverageCounts(universe, part.witnesses, 'amended', options.only);
+  const byId = new Map(universe.map(p => [p.id, p]));
+  const refuted = part.witnesses.flatMap(w => { const rule = excludedBy(byId.get(w.pair)!, 'amended'); return rule ? [{ pair: w.pair, rule: rule.id }] : []; });
   const byKinds: Record<string, number> = {};
   const byClass = { 'direct+direct': 0, 'with intercept': 0, 'with intercepted': 0 };
   for (const w of part.witnesses) {
@@ -932,17 +1018,23 @@ function summarize(api: Api, options: PairwiseOptions, part: PairsPart, seconds:
     seed: options.seed, seconds, time, counts,
     coverage: counts.all.valid ? counts.all.covered / counts.all.valid : 0,
     productCoverage: counts.all.valid ? counts.all.productOnly / counts.all.valid : 0,
+    amended: {
+      counts: amendedCounts,
+      coverage: amendedCounts.all.valid ? amendedCounts.all.covered / amendedCounts.all.valid : 0,
+      productCoverage: amendedCounts.all.valid ? amendedCounts.all.productOnly / amendedCounts.all.valid : 0,
+    },
+    refuted,
     byKinds, byClass, witnesses: part.witnesses, uncovered: part.uncovered, fail: part.fail, known: part.known,
-    knownByInvariant: part.knownByInvariant, violations: part.violations, tally: part.tally, plies: part.plies, setups: part.setups,
+    knownByInvariant: part.knownByInvariant, violations: part.violations, tally: part.tally, plies: part.plies, setups: part.setups, pairTimes: part.pairTimes,
   };
 }
 
 /** The whole pairwise run on one bundle, one thread. Deterministic for one seed. */
 export function runPairwise(api: Api, options: PairwiseOptions): PairwiseResult {
   const t0 = performance.now();
-  const part = runPairs(api, validPairs(api, options.only), options);
+  const part = runPairs(api, runSet(api, options.only), options);
   const seconds = (performance.now() - t0) / 1000;
-  return summarize(api, options, part, seconds, { ...part.time, threads: 1 });
+  return summarize(api, options, part, seconds, { ...part.time, threads: 1, cpu: Number(part.pairTimes.reduce((a, p) => a + p.cpu, 0).toFixed(3)) });
 }
 
 // --- Worker threads ----------------------------------------------------------------------------------------
@@ -969,7 +1061,7 @@ export interface ParallelOptions extends PairwiseOptions {
  */
 export async function runPairwiseParallel(api: Api, options: ParallelOptions): Promise<PairwiseResult> {
   const t0 = performance.now();
-  const pairs = validPairs(api, options.only);
+  const pairs = runSet(api, options.only);
   const n = Math.max(1, Math.min(options.workers ?? Math.min(14, Math.max(1, availableParallelism() - 2)), pairs.length));
   const next = new SharedArrayBuffer(4);
   const ids = pairs.map(p => p.id);
@@ -991,7 +1083,9 @@ export async function runPairwiseParallel(api: Api, options: ParallelOptions): P
   const time = {
     threads: n, wall: r3(seconds),
     loadMax: r3(Math.max(...ok.map(r => r.load))), searchMax: r3(Math.max(...ok.map(r => r.search))), searchMin: r3(Math.min(...ok.map(r => r.search))),
-    loadSum: r3(ok.reduce((a, r) => a + r.load, 0)), product: r3(part.time.product ?? 0), lab: r3(part.time.lab ?? 0),
+    loadSum: r3(ok.reduce((a, r) => a + r.load, 0)),
+    built: r3(part.time.built ?? 0), product: r3(part.time.product ?? 0), scatter: r3(part.time.scatter ?? 0), lab: r3(part.time.lab ?? 0),
+    cpu: r3(part.pairTimes.reduce((a, p) => a + p.cpu, 0)),
   };
   return summarize(api, options, part, seconds, time);
 }
@@ -1022,14 +1116,15 @@ async function workerMain(job: WorkerJob): Promise<void> {
 
 if (!isMainThread && (workerData as Partial<WorkerJob> | null)?.pairwiseWorker === true) void workerMain(workerData as WorkerJob);
 
-/** Raw, excluded, valid and covered counts per family and in total. */
-export function coverageCounts(universe: readonly Pair[], witnesses: readonly PairWitness[], only?: readonly string[]): Record<Pair['kind'] | 'all', FamilyCoverage> {
-  const table = exclusionTable(universe).counts;
+/** Raw, excluded, valid and covered counts per family and in total, against the valid set of `list`. A witness of a pair outside that set does not count. */
+export function coverageCounts(universe: readonly Pair[], witnesses: readonly PairWitness[], list: ExclusionList, only?: readonly string[]): Record<Pair['kind'] | 'all', FamilyCoverage> {
+  const table = exclusionTable(universe, list).counts;
+  const valid = new Set(validOf(universe, list).filter(p => !only || only.includes(p.id)).map(p => p.id));
   const out = {} as Record<Pair['kind'] | 'all', FamilyCoverage>;
   for (const k of ['HxC', 'HxP', 'CxP', 'all'] as const) {
-    const ws = witnesses.filter(w => k === 'all' || w.family === k);
-    const valid = only ? universe.filter(p => (k === 'all' || p.kind === k) && !excluded(p) && only.includes(p.id)).length : table[k].valid;
-    out[k] = { ...table[k], valid, covered: ws.length, productOnly: ws.filter(w => !w.labKeys.length).length, flagged: ws.filter(w => w.flags.length).length };
+    const ws = witnesses.filter(w => (k === 'all' || w.family === k) && valid.has(w.pair));
+    const v = only ? universe.filter(p => (k === 'all' || p.kind === k) && valid.has(p.id)).length : table[k].valid;
+    out[k] = { ...table[k], valid: v, covered: ws.length, productOnly: ws.filter(w => !w.labKeys.length).length };
   }
   return out;
 }
@@ -1050,8 +1145,8 @@ export interface ReplayResult {
  * Replay stored witnesses on any engine. For each witness: `setRules` of its patch, each stored move
  * must be legal (canonical object), the fast invariants run on every ply and the full level on the
  * witness ply, and the digests of the legal set before the witness ply, of every result position and
- * of the kinds (recomputed with `pairMeets` on this engine) must match. A witness for an excluded
- * pair is a mismatch. Never throws: an engine error is a mismatch of that witness.
+ * of the kinds (recomputed with `pairMeets` on this engine) must match. A witness for a pair of a
+ * frozen or an amended rule is a mismatch. Never throws: an engine error is a mismatch of that witness.
  */
 export function replayWitnesses(api: Api, witnesses: readonly Witness[]): ReplayResult {
   const mismatches: ReplayMismatch[] = [];
@@ -1062,7 +1157,7 @@ export function replayWitnesses(api: Api, witnesses: readonly Witness[]): Replay
     const miss = (what: string) => mismatches.push({ pair: w.pair, what });
     const pair = universe.get(w.pair);
     if (!pair) { miss('the pair is not in the universe'); continue; }
-    const rule = excluded(pair);
+    const rule = excludedBy(pair, 'amended');
     if (rule) { miss(`a witness for an excluded pair (${rule.id})`); continue; }
     try {
       try { api.setRules(clone(w.scenario.rules)); } catch (e) { miss(`setRules refuses the patch: ${e instanceof Error ? e.message : String(e)}`); continue; }
@@ -1085,7 +1180,7 @@ export function replayWitnesses(api: Api, witnesses: readonly Witness[]): Replay
         if (i === w.plyIndex) {
           if (legalDigest(legal) !== w.digests.legalBefore) miss('the legal set before the witness ply differs');
           const meet = pairMeets(api, ply, detectorOf(api, w.items[0]), detectorOf(api, w.items[1]), { patch: w.scenario.rules });
-          if (kindsDigest(meet) !== w.digests.kinds) miss(`the kinds differ: ${canon(meet.kinds)} (met ${meet.met})`);
+          if (!meet.met || kindsDigest(meet) !== w.digests.kinds || canon(meet.witness ?? null) !== canon(w.kinds)) miss(`the kinds differ: ${canon(meet.witness ?? null)} (met ${meet.met}), stored ${canon(w.kinds)}`);
         }
         afters.push(after);
         held = after.turn === pos.turn ? held + 1 : 0;
@@ -1103,14 +1198,18 @@ export function replayWitnesses(api: Api, witnesses: readonly Witness[]): Replay
 
 // --- The text report ---------------------------------------------------------------------------------------------
 
+/** The pairs whose residual constructor meets through a helper card (fixtures-powers.ts `RESIDUAL`, field `helper`). */
+const RESIDUAL_HELPER = new Set(RESIDUAL.filter(c => c.helper).flatMap(c => c.pairs));
+
 const pct = (n: number, d: number): string => (d ? `${(100 * n / d).toFixed(1)}%` : '-');
 
 /** The short markdown of a run: counts, kinds, time and the uncovered list. */
 export function coverageMarkdown(r: PairwiseResult, engine: { commit: string; dirty: boolean; sourceDigest: string }, verdict: string): string {
-  const rows = (['HxC', 'HxP', 'CxP', 'all'] as const).map(k => {
-    const c = r.counts[k];
-    return `| ${k === 'all' ? 'total' : k} | ${c.raw} | ${c.excluded} | ${c.valid} | ${c.covered} (${pct(c.covered, c.valid)}) | ${c.productOnly} (${pct(c.productOnly, c.valid)}) | ${c.flagged} |`;
+  const table = (counts: PairwiseResult['counts']): string[] => (['HxC', 'HxP', 'CxP', 'all'] as const).map(k => {
+    const c = counts[k];
+    return `| ${k === 'all' ? 'total' : k} | ${c.raw} | ${c.excluded} | ${c.valid} | ${c.covered} (${pct(c.covered, c.valid)}) | ${c.productOnly} (${pct(c.productOnly, c.valid)}) |`;
   });
+  const helper = r.witnesses.filter(w => w.setup.startsWith('built ') && RESIDUAL_HELPER.has(w.pair));
   const failN = Object.values(r.fail).reduce((a, b) => a + b, 0), knownN = Object.values(r.known).reduce((a, b) => a + b, 0);
   return [
     '# Pairwise coverage',
@@ -1120,12 +1219,35 @@ export function coverageMarkdown(r: PairwiseResult, engine: { commit: string; di
     '',
     'The universe is pairwise (2-wise) over hooks, cards and powers: 1,296 pairs. The 7,776 triples are not the universe.',
     '',
-    '| Family | Raw | Excluded | Valid | Covered | Product only | Flagged spent-use |',
-    '|---|---|---|---|---|---|---|',
-    ...rows,
+    '### Against the frozen valid set (the bar)',
     '',
-    `Clean witnesses (no spent-use flag): ${r.witnesses.filter(w => !w.flags.length).length} (${pct(r.witnesses.filter(w => !w.flags.length).length, r.counts.all.valid)} of valid).`,
-    `Time (s): ${Object.entries(r.time).map(([k, v]) => `${k} ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`).join(', ')}. Product and lab are CPU seconds summed over the threads.`,
+    '| Family | Raw | Excluded | Valid | Covered | Product only |',
+    '|---|---|---|---|---|---|',
+    ...table(r.counts),
+    '',
+    '### Against the amended valid set (frozen and amended rules)',
+    '',
+    '| Family | Raw | Excluded | Valid | Covered | Product only |',
+    '|---|---|---|---|---|---|',
+    ...table(r.amended.counts),
+    '',
+    `Witnesses for a pair of an amended rule (each refutes its rule): ${r.refuted.length ? r.refuted.map(x => `${x.pair} (${x.rule})`).join(', ') : 'none'}.`,
+    '',
+    'Every witness meets with the spent-use state of its own ply (SPEC 12 note 3); no witness carries a flag.',
+    `Time (s): ${Object.entries(r.time).map(([k, v]) => `${k} ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`).join(', ')}. Built, product, scatter, lab and cpu are CPU seconds summed over the threads; wall is the elapsed time.`,
+    '',
+    '## Witnesses by tier',
+    '',
+    ...(['built', 'product', 'scatter', 'lab'] as const).map(t => `- ${t}: ${r.pairTimes.filter(p => p.tier === t).length}`),
+    `- of these, from a built case: ${r.witnesses.filter(w => w.setup.startsWith('built ')).length} (deliberate constructions ${r.witnesses.filter(w => w.setup.startsWith('built ') && !w.setup.includes('a found start')).length}, pinned search finds ${r.witnesses.filter(w => w.setup.includes('a found start')).length}). A lab built case counts in the lab tier.`,
+    `- residual constructors that meet through a helper card (a card outside the pair: a helper move, a drawn card or the Growth draw gate): ${helper.length}${helper.length ? ` (${helper.map(w => w.pair).join(', ')})` : ''}.`,
+    '',
+    '## CPU per pair (top 40)',
+    '',
+    '| Pair | CPU s | Plies | Setups | Tier |',
+    '|---|---|---|---|---|',
+    ...[...r.pairTimes].sort((a, b) => b.cpu - a.cpu || (a.pair < b.pair ? -1 : 1)).slice(0, 40)
+      .map(t => `| ${t.pair} | ${t.cpu.toFixed(3)} | ${t.plies} | ${t.setups} | ${t.tier ?? 'uncovered'} |`),
     '',
     `Invariant violations: FAIL ${failN}, KNOWN ${knownN}.`,
     '',
@@ -1137,7 +1259,9 @@ export function coverageMarkdown(r: PairwiseResult, engine: { commit: string; di
     '',
     `## Uncovered valid pairs (${r.uncovered.length})`,
     '',
-    ...(r.uncovered.length ? r.uncovered.map(u => `- ${u.pair}: ${u.reason}`) : ['None.']),
+    'Each line gives the search effort and the stop reasons of `pairMeets` on the plies it ran, by count.',
+    '',
+    ...(r.uncovered.length ? r.uncovered.map(u => `- ${u.pair}: ${u.setups} setups, ${u.plies} plies. Stops: ${Object.entries(u.stops).map(([k, n]) => `${k} (${n})`).join('; ') || 'none'}.`) : ['None.']),
     '',
   ].join('\n');
 }

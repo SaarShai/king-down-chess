@@ -1,23 +1,25 @@
 /**
  * The executable interaction matrix (SPEC 8: interaction-matrix.json and .md).
  *
- * Every cell comes from the engine by execution. The matrix runs the item fixtures, the pairwise
- * witnesses and the known findings on one bundle and reads them through the detectors, `active.ts`
- * (`intercept`, `activeKinds`, `pairMeets`) and the status detectors. Only names, short labels and
- * the layer statements of the scout maps are typed here; each layer statement names its source, and
- * each step id resolves to an anchored step of layers.ts.
+ * The matrix runs the item fixtures, the stored pair witnesses and the known findings on one bundle
+ * and reads them through the detectors, `active.ts` (`intercept`, `activeKinds`, `pairMeets`) and the
+ * status detectors. Stated layers come only from layers.ts (SPEC 12 note 5); this file holds names and
+ * short labels, no layer table.
  *
  * - Items: the 18 hooks, 12 powers, 36 cards and the 21 statuses with a real detector (the four that
  *   every move writes are listed apart as bookkeeping, SPEC 9 note 4). Each item gives its stated
- *   layers (the scout map), its steps (layers.ts), and its executed layers (see `observedLayers`).
- * - Pairs: all 1,296 of the universe, each covered (a witness that meets again here), excluded (a
- *   rule of exclusions.ts) or uncovered (the composer's reason).
- * - Status cells: for each hook, power and card and each status, what the item's moves do to the
- *   status over its fixtures and witnesses: `sets`, `reads`, `blocked`.
+ *   layers (layers.ts), its steps, its executed layers (see `observedLayers`), and one digit per layer
+ *   with an evidence tag: `executed` (a fixture ply shows it) or `anchored` (stated with a matched
+ *   anchor only). An executed layer that layers.ts does not state is a contradiction, with its ply.
+ * - Pairs: all 1,296 of the universe, each covered (a stored witness that meets again here, with the
+ *   same kinds), excluded (a rule of exclusions.ts) or uncovered (the composer's reason, or why a stored
+ *   witness no longer holds).
+ * - Status cells: for each hook, power and card and each status, `sets`, `reads`, `blocked`, each
+ *   executed with its ply (layers.ts states no item x status cell).
  * - Triples: valid, pairwise-covered, and witnessed directly (all three active on one witness ply).
  *
  * `matrixDigest` hashes the content without the engine identity and the wall times, so a stored
- * digest turns red when the engine or the tool changes a cell.
+ * digest turns red when the engine, the witnesses or the tool change a cell.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,25 +28,29 @@ import { activeKinds, intercept, normalForm, pairMeets, type Intercept } from '.
 import { LEND_TAGS } from './detect-hooks';
 import { BOOKKEEPING, STATUS_IDS, statusDetectors, type StatusId } from './detect-status';
 import { alwaysOn } from './detect-powers';
-import { EXCLUSIONS, excluded, type ExclusionCause } from './exclusions';
+import { AMENDED, FROZEN, excludedBy, type ExclusionCause } from './exclusions';
 import { HOOKS, cards, itemId, pairUniverse, powers, type Pair } from './factors';
 import { FINDINGS } from './findings';
 import { HOOK_FIXTURES, fixtureScenario, type Fixture as HookFixture } from './fixtures-hooks';
 import { POWER_FIXTURES, POWER_STATE_FIXTURES } from './fixtures-powers';
 import { cardFixtures, playFixture } from './fixtures-cards';
 import { statusFixtures } from './fixtures-status';
-import { ITEM_STEPS, LAYERS, STEPS, verifyAnchors } from './layers';
+import { ITEM_STEPS, LAYERS, STATUS_STEPS, STEPS, itemLayers, statusLayers, stepLayer, verifyAnchors } from './layers';
 import { detectorOf, runPairwiseParallel, type PairWitness, type UncoveredPair } from './pairwise';
+import { expandWitnesses, readStore } from './witness-store';
 import {
   canon, digest, findLegal, scenarioStart,
   type ActiveKind, type Api, type Color, type Detector, type EngineIdentity, type Factor, type ItemRef, type LayerId, type Move, type Ply, type Position, type Scenario,
 } from './types';
 
-export const MATRIX_SCHEMA = 1;
+export const MATRIX_SCHEMA = 2;
 export const DEFAULT_MATRIX_SEED = 20261206;
 const LAYER_IDS: readonly LayerId[] = ['L1', 'L2', 'L3', 'L4'];
 
-// --- Names and the stated layers (typed; a test checks them against the factor lists and the anchors) ---
+/** How a cell or a layer digit is known: by execution on this bundle, or stated in layers.ts with a matched anchor only. */
+export type Evidence = 'executed' | 'anchored';
+
+// --- Names (a test checks them against the factor lists) ---
 
 /** Short column labels of the hooks, powers and statuses for the markdown grids. */
 export const HOOK_LABELS: Readonly<Record<string, string>> = Object.freeze({
@@ -62,111 +68,75 @@ export const STATUS_LABELS: Readonly<Record<string, string>> = Object.freeze({
   waitingGuard: 'wai', castleRight: 'cas', enPassant: 'eps', spent: 'spt', inCheck: 'chk', markKind: 'mKd', holdsTurn: 'hld',
 });
 
-interface Stated { layers: LayerId[]; source: string }
-const st = (source: string, ...layers: LayerId[]): Stated => ({ layers, source });
-const AS_CARD = (n: string) => st(`scout/cards-a.md ${n}`, 'L2', 'L3', 'L4');
-const AS_CARD_B = (n: string) => st(`scout/cards-b.md 1 ${n}`, 'L2', 'L3', 'L4');
-
-/**
- * The layers each hook, power and card uses, as the scout maps state them ("3. Layers" of each
- * section). A power with two readings (March, Leap) states the union of both. Mirror and MirrorB
- * state "the copied card's layers" plus L4: the union over the cards they copy.
- */
-export const SCOUT_LAYERS: Readonly<Record<string, Stated>> = Object.freeze({
-  'hook:royal': st('scout/hooks.md 1', 'L2', 'L3', 'L4'),
-  'hook:promotes': st('scout/hooks.md 2', 'L3', 'L4'),
-  'hook:firstDoubleStep': st('scout/hooks.md 3', 'L3', 'L4'),
-  'hook:shot': st('scout/hooks.md 4', 'L1', 'L3'),
-  'hook:jumpsFriends': st('scout/hooks.md 5', 'L1', 'L3'),
-  'hook:selfRemove': st('scout/hooks.md 6', 'L3', 'L4'),
-  'hook:noKingCapture': st('scout/hooks.md 7', 'L1', 'L2'),
-  'hook:immune': st('scout/hooks.md 8', 'L2', 'L3'),
-  'hook:noCapture': st('scout/hooks.md 9', 'L1', 'L2'),
-  'hook:swap': st('scout/hooks.md 10', 'L3'),
-  'hook:kingSwap': st('scout/hooks.md 11', 'L3'),
-  'hook:chain': st('scout/hooks.md 12', 'L2', 'L3'),
-  'hook:shove': st('scout/hooks.md 13', 'L2', 'L3'),
-  'hook:lob': st('scout/hooks.md 14', 'L1', 'L3'),
-  'hook:afterCaptureStep': st('scout/hooks.md 15', 'L3'),
-  'hook:zoneMode': st('scout/hooks.md 16', 'L1', 'L3'),
-  'hook:onePerArmy': st('scout/hooks.md 17 (the draw is set-up)', 'L2'),
-  'hook:nextToKing': st('scout/hooks.md 18 (set-up only)'),
-  'power:Freeze': st('scout/powers.md 1', 'L2', 'L3', 'L4'),
-  'power:IceWall': st('scout/powers.md 2', 'L2', 'L3', 'L4'),
-  'power:Strike': st('scout/powers.md 3', 'L3', 'L4'),
-  'power:Haste': st('scout/powers.md 4', 'L2', 'L3', 'L4'),
-  'power:Flight': st('scout/powers.md 5', 'L3', 'L4'),
-  'power:Sacrifice': st('scout/powers.md 6', 'L3', 'L4'),
-  'power:March': st('scout/powers.md 7 (always-on L1; counted L3, L4)', 'L1', 'L3', 'L4'),
-  'power:Leap': st('scout/powers.md 8 (counted L3, L4; always-on L1)', 'L1', 'L3', 'L4'),
-  'power:HolyLight': st('scout/powers.md 9', 'L1', 'L2', 'L3'),
-  'power:Mercy': st('scout/powers.md 10', 'L1', 'L2', 'L3'),
-  'power:DeathTouch': st('scout/powers.md 11', 'L1', 'L3'),
-  'power:Darkness': st('scout/powers.md 12', 'L1', 'L2', 'L3'),
-  'card:Freeze': AS_CARD('1'), 'card:IceWall': AS_CARD('2'), 'card:Strike': AS_CARD('3'), 'card:Haste': AS_CARD('4'),
-  'card:Flight': AS_CARD('5'), 'card:Sacrifice': st('scout/cards-a.md 6', 'L3', 'L4'), 'card:March': st('scout/cards-a.md 7', 'L3', 'L4'),
-  'card:Leap': AS_CARD('8'), 'card:Mimic': AS_CARD('9'), 'card:Vault': AS_CARD('10'), 'card:Curse': AS_CARD('11'), 'card:SkyLift': AS_CARD('12'),
-  'card:Salvation': st('scout/cards-a.md 13', 'L3', 'L4'), 'card:Rage': AS_CARD('14 (as Haste)'), 'card:RageB': AS_CARD('15'),
-  'card:Mirror': AS_CARD('16 (the copied card\'s layers, plus L4)'), 'card:MirrorB': AS_CARD('17 (the copied card\'s layers)'), 'card:Firewall': AS_CARD('18'),
-  'card:FirewallB': AS_CARD_B('FirewallB'), 'card:EarthQuake': AS_CARD_B('EarthQuake'), 'card:EarthQuakeB': AS_CARD_B('EarthQuakeB (as EarthQuake)'),
-  'card:Burn': AS_CARD_B('Burn'), 'card:FireStarter': AS_CARD_B('FireStarter (as Burn)'), 'card:Control': AS_CARD_B('Control'),
-  'card:Rescue': AS_CARD_B('Rescue'), 'card:Growth': st('scout/cards-b.md 1 Growth (L3 none on the board)', 'L2', 'L4'),
-  'card:GrowthB': st('scout/cards-b.md 1 GrowthB', 'L2', 'L4'), 'card:Rally': AS_CARD_B('Rally'), 'card:Morph': AS_CARD_B('Morph'),
-  'card:MorphB': AS_CARD_B('MorphB (as Morph)'), 'card:Spawn': AS_CARD_B('Spawn'), 'card:SpawnK': AS_CARD_B('SpawnK (as Spawn)'),
-  'card:Spawn2': AS_CARD_B('Spawn2 (as Spawn)'), 'card:SpawnK2': AS_CARD_B('SpawnK2 (as Spawn)'), 'card:MorphP': AS_CARD_B('MorphP'),
-  'card:MorphS': AS_CARD_B('MorphS'),
-});
-
-/**
- * The steps of layers.ts that set and read each status (scout/statuses.md part 1 "set by" and
- * "read by", with the step ids of part 2). A status states the layers of its steps.
- */
-export const STATUS_STEPS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  usedPowers: ['G6', 'M12'], frozen: ['G7', 'G8', 'M13', 'M14', 'M16'], warded: ['G7', 'M13', 'M14', 'M16'],
-  firewalled: ['G7', 'M13', 'M14', 'M16'], markLeft: ['G7', 'M14', 'M16'], rescueWindow: ['G6', 'M14', 'M15'],
-  freeMark: ['G5', 'M16', 'M17'], hasted: ['G1', 'M19'], raging: ['G1', 'M19'], rageMust: ['G1', 'M19'], rallying: ['G1', 'M19'],
-  lastCard: ['G6.mirror', 'M21'], drawnCard: ['G6', 'M20'], lostReserve: ['G6', 'M2', 'M22'], waitingGuard: ['G4', 'M23'],
-  castleRight: ['G3', 'M24'], enPassant: ['G3', 'M25'], spent: ['G2.capture', 'MIRROR.isAttacked', 'M7'],
-  inCheck: ['LEGAL', 'MIRROR.inCheck', 'S.no-move'], markKind: ['G7'], holdsTurn: ['M11'],
-  sideToMove: ['M11'], halfmoveClock: ['M10', 'S.fifty'], plyCount: ['M11'], moveNumber: ['M11'],
-});
-
-const layerOfStep = (id: string): LayerId => {
-  const s = STEPS.find(x => x.id === id);
-  if (!s) throw new Error(`no step ${id} in layers.ts`);
-  return s.layer;
-};
-const sortLayers = (xs: Iterable<LayerId>): LayerId[] => [...new Set(xs)].sort();
+/** The stated layers of an item or a status: layers.ts only. */
+export function statedLayers(item: ItemRef): LayerId[] {
+  return item.factor === 'status' ? statusLayers(item.id) : itemLayers(itemId(item));
+}
+const stepIdsOf = (item: ItemRef): readonly string[] => (item.factor === 'status' ? STATUS_STEPS[item.id] : ITEM_STEPS[itemId(item)]) ?? [];
 
 // --- The output shape ------------------------------------------------------------------------------
+
+export interface LayerDigit {
+  evidence: Evidence;
+  /** executed: one ply that shows it (`<run>#<ply>: what`); anchored: the layers.ts steps that state it. */
+  at: string;
+}
+
+export interface Contradiction {
+  /** An executed layer that layers.ts does not state for the item. */
+  layer: LayerId;
+  /** The ply that shows it: `<run>#<ply>: what`. */
+  at: string;
+}
 
 export interface ItemRow {
   key: string;
   factor: Factor;
   id: string;
   name: string;
-  stated: Stated;
-  steps: { id: string; layer: LayerId }[];
-  stepLayers: LayerId[];
+  /** The stated layers: layers.ts (ITEM_STEPS or STATUS_STEPS) only. */
+  stated: LayerId[];
+  steps: { id: string; layer: LayerId | null }[];
   /** Layers found by execution on the item's fixtures, each with one example (`<scenario>#<ply>: what`). */
   executed: Partial<Record<LayerId, string>>;
-  /** Executed layers that the stated layers do not hold: a contradiction. */
-  contradictions: LayerId[];
+  /** One digit per stated layer, with its evidence. */
+  digits: Partial<Record<LayerId, LayerDigit>>;
+  contradictions: Contradiction[];
+  /** Plies where the item is active and execution places it in no layer: its moves change only through legality. */
+  unplaced: string[];
   ruleKeys: string[];
   fixtures: number;
 }
 
 export type PairCell =
-  | { pair: string; family: Pair['kind']; state: 'covered'; witness: string; kinds: [ActiveKind, ActiveKind]; layers: LayerId[];
-    met: { code: string; actor: string | null; layerOf: [LayerId, LayerId]; reason: string }; labKeys: string[]; flags: string[] }
-  | { pair: string; family: Pair['kind']; state: 'excluded'; rule: string; cause: ExclusionCause; reason: string }
-  | { pair: string; family: Pair['kind']; state: 'uncovered'; reason: string };
+  | { pair: string; family: Pair['kind']; state: 'covered'; evidence: 'executed'; witness: string; kinds: [ActiveKind, ActiveKind];
+    /** The union of the stated layers of the two items (layers.ts). */
+    layers: LayerId[];
+    met: { code: string; actor: string | null; layerOf: [LayerId, LayerId]; layerEvidence: [Evidence, Evidence]; reason: string }; labKeys: string[] }
+  | { pair: string; family: Pair['kind']; state: 'excluded'; evidence: 'anchored'; rule: string; list: 'frozen' | 'amended';
+    /** A frozen rule: its cause; an amended rule: its label (`no interaction` or `no single-ply meet`). */
+    label: string; cause: ExclusionCause | 'amended'; reason: string }
+  | { pair: string; family: Pair['kind']; state: 'uncovered'; reason: string; stops?: Record<string, number> };
 
 export type StatusKind = 'sets' | 'reads' | 'blocked';
 export const STATUS_KINDS: readonly StatusKind[] = ['sets', 'reads', 'blocked'];
-export type StatusCell = Partial<Record<StatusKind, string>>;
+/** `at` is the ply. layers.ts states no item x status cell, so every cell is executed (the tag keeps the axis uniform). */
+export type StatusCell = Partial<Record<StatusKind, { evidence: Evidence; at: string }>>;
 
-export interface FamilyCounts { raw: number; excluded: number; valid: number; covered: number; uncovered: number; productOnly: number; flagged: number }
+/** `excluded` holds both lists; `amended` counts the cells of an AMENDED rule (valid under the frozen list alone). */
+export interface FamilyCounts { raw: number; excluded: number; amended: number; valid: number; covered: number; uncovered: number; productOnly: number }
+
+export interface EvidenceCounts { executed: number; anchored: number }
+
+/** What happened to the stored witnesses on this bundle. */
+export interface InputCheck {
+  stored: number;
+  used: number;
+  /** Stored witnesses of a pair that an exclusion rule now removes. */
+  nowExcluded: string[];
+  /** Stored witnesses that do not hold here: the pair becomes uncovered with this reason. */
+  failed: { pair: string; reason: string }[];
+}
 
 export interface InteractionMatrix {
   schemaVersion: number;
@@ -175,9 +145,10 @@ export interface InteractionMatrix {
   run: { witnessSource: string; seconds: Record<string, number> };
   seed: number;
   universe: string;
-  layers: { definitions: Readonly<Record<LayerId, string>>; steps: { id: string; layer: LayerId; phase: string; what: string; file: string; anchor: string }[] };
+  layers: { definitions: Readonly<Record<LayerId, string>>; steps: { id: string; layer: LayerId | null; phase: string; what: string; file: string; anchor: string }[] };
   items: ItemRow[];
   bookkeeping: { id: string; steps: string[]; note: string }[];
+  input: InputCheck;
   pairs: PairCell[];
   /** item key -> status id -> cell; an absent status is none. */
   statusCells: Record<string, Record<string, StatusCell>>;
@@ -189,11 +160,24 @@ export interface InteractionMatrix {
     note: string;
   };
   findings: { id: string; title: string; lab: boolean; active: string[]; cells: { pair: string; state: PairCell['state'] }[]; error?: string }[];
+  /** Every contradiction of every item, flat: the item, the layer and the fixture ply. */
+  contradictions: { item: string; layer: LayerId; at: string }[];
+  /** Executed pair-code digits outside the item's stated layers: the pair, the item, the layer and the witness ply. */
+  pairContradictions: { pair: string; item: string; layer: LayerId; at: string }[];
+  /** Active fixture plies that execution places in no layer (the item's moves change only through legality). */
+  unplaced: { item: string; at: string }[];
   counts: {
     pairs: Record<Pair['kind'] | 'all', FamilyCounts>;
     statusCells: Record<StatusKind | 'none', number>;
-    items: { hooks: number; powers: number; cards: number; statuses: number; bookkeeping: number; contradictions: number };
+    items: { hooks: number; powers: number; cards: number; statuses: number; bookkeeping: number; contradictions: number; contradictedItems: number; unplaced: number };
     triples: { universe: number; valid: number; pairwiseCovered: number; direct: number };
+    /** Executed against anchored, per axis. Pair cells: covered are executed, excluded anchored (uncovered claim nothing). Status cells: one per kind entry. Layer digits: per factor and all; the pair codes: per digit. */
+    evidence: {
+      pairCells: EvidenceCounts & { none: number };
+      pairCodeDigits: EvidenceCounts & { contradicted: number };
+      statusCells: EvidenceCounts;
+      layerDigits: Record<Factor | 'all', EvidenceCounts & { contradicted: number }>;
+    };
   };
   sha256: string;
 }
@@ -248,12 +232,19 @@ const hookTypes = (api: Api, hook: string): number[] =>
   api.PIECES.filter(p => (p.hooks as readonly string[]).includes(hook) && p.type !== null).map(p => p.type as number);
 
 /**
+ * The restriction hooks: they define no move, they restrict the moves of pieces (detect-hooks.ts,
+ * the header note "Restriction hooks ... have no move of their own").
+ */
+export const RESTRICTION_HOOKS: readonly string[] = ['royal', 'noKingCapture', 'immune', 'noCapture', 'onePerArmy'];
+
+/**
  * Is `m` in `pos` a move of the item itself (live rules in force)? A hook: a hook move made by a piece
- * of the hook's type, or lent by Control or Mimic. A restriction hook (royal aside, every restriction
- * acts on another piece's move) has no move of its own (detect-hooks.ts). A card or a power: `direct`.
+ * of the hook's type, or lent by Control or Mimic. A restriction hook has no move of its own: the
+ * moves it restricts are its piece's ordinary moves. A card or a power: `direct`.
  */
 function ownMove(api: Api, d: Detector, pos: Position, m: Move, after?: Position): boolean {
   if (d.item.factor === 'hook') {
+    if (RESTRICTION_HOOKS.includes(d.item.id)) return false;
     if (!d.hookMove?.(api, pos, m)) return false;
     if (m.power && LEND_TAGS.includes(m.power)) return true;
     return !m.drop && pos.board[m.from] !== 0 && hookTypes(api, d.item.id).includes(api.typeOf(pos.board[m.from]));
@@ -290,7 +281,8 @@ function landingChanged(api: Api, p: Ply): boolean {
 
 /**
  * What the intercept of `d` changes, by layer: L1 the attack map (whether or not a legal move
- * changes), L2 a move that is not its own, L3 only its own moves, L4 only the result.
+ * changes), L2 a move that is not its own, L3 only its own moves and at least one of them in
+ * generation, L4 only the result. Own moves that change only through legality: no layer (null).
  */
 function interceptLayer(api: Api, p: Ply, d: Detector, i: Intercept, patch: Partial<Rules>): { layer: LayerId; what: string } | null {
   if (i.refused !== undefined) return null;
@@ -301,7 +293,12 @@ function interceptLayer(api: Api, p: Ply, d: Detector, i: Intercept, patch: Part
   const foreignOn = i.onlyOn.some(m => !ownMove(api, d, p.before, m));
   const foreignOff = i.onlyOff.length > 0 && under(api, i.rules, patch, () => i.onlyOff.some(m => !ownMove(api, d, i.pos, m)));
   if (foreignOn || foreignOff) return { layer: 'L2', what: `removing it changes moves that are not its own (+${i.onlyOff.length} -${i.onlyOn.length})` };
-  if (i.onlyOn.length || i.onlyOff.length) return { layer: 'L3', what: 'removing it removes only its own moves' };
+  if (i.onlyOn.length || i.onlyOff.length) {
+    // L3 is generation: an own move that the other state still generates changes only through legality.
+    const pseudoOff = under(api, i.rules, patch, () => api.pseudoMoves(i.pos)), pseudoOn = api.pseudoMoves(p.before);
+    const generated = i.onlyOn.some(m => !findLegal(pseudoOff, m)) || i.onlyOff.some(m => !findLegal(pseudoOn, m));
+    return generated ? { layer: 'L3', what: 'removing it changes only its own moves, in generation' } : null;
+  }
   if (i.resultDiffers) return { layer: 'L4', what: 'removing it changes only the result of the move' };
   return null;
 }
@@ -369,22 +366,40 @@ function statusSig(api: Api, d: Detector, pos: Position, patch: Partial<Rules>):
 }
 
 /**
- * The layers an item uses by execution, over the plies of its own fixtures (patch in force):
- * - L3: the item's own move writes the board (a still move, a mark or a draw, writes no square).
- * - L1 instead of L3: an always-on power's own move by a piece other than the king (a geometry
- *   rewrite: always-on March and Leap, the Darkness pawn verbs).
- * - L4: the item's own move changes the landing byte; for a card or a tagged power also when it holds
- *   the turn or writes a non-bookkeeping field. A hook and an always-on power keep no state of their
- *   own: a carrier card (Haste, Rage, Control) writes the other fields of such a move.
- * - The intercept test of a card, power or status: `interceptLayer` (L1 attack map, L2 foreign moves,
- *   L4 result only). An intercept that removes only the item's own moves adds nothing: the own-move
- *   test above already reads that move. A status gives only L1 this way: clearing it changes the legal
- *   set both through filters (L2) and through generation (L3), and the two do not separate by execution.
- * - A status: L4 when a ply writes it (what its off switch removes differs before and after).
+ * Does the item generate the move (L3 is the generation of the item's own move)? An always-on power
+ * writes no tag: its king move is its own generation only when the off state does not generate it.
+ * A king step that the item only makes legal (the off state generates it, and king safety then drops
+ * it) is not a generation. A tagged move, or an item with no off state, counts as generated.
  */
-function observedLayers(api: Api, item: ItemRef, runs: readonly Run[]): Partial<Record<LayerId, string>> {
+function generatedBy(api: Api, p: Ply, d: Detector, patch: Partial<Rules>): boolean {
+  if (!isAlwaysOn(api, d.item)) return true;
+  const i = intercept(api, p, d, patch);
+  if (!i || i.refused !== undefined) return true;
+  return !under(api, i.rules, patch, () => findLegal(api.pseudoMoves(i.pos), p.move) !== undefined);
+}
+
+/**
+ * The layers an item uses by execution, over the plies of its own fixtures (patch in force). The
+ * rules are fixed before the count (OUT/layer-decisions.md); none names an item.
+ * - L3: the item's own move writes the board (a still move, a mark or a draw, writes no square), and
+ *   the item generates it (`generatedBy`: an always-on power's king move counts only when the off
+ *   state does not generate it).
+ * - L1 instead of L3: an always-on power's own move by a piece other than the king (a geometry
+ *   rewrite of other pieces: always-on March and Leap, the Darkness pawn verbs).
+ * - L4: the item's own move changes the landing byte; for a card or a tagged power also when it holds
+ *   the turn or writes a non-bookkeeping field. A hook has no off switch, so execution cannot tell its
+ *   writes from a carrier's or from what every move writes; only the landing byte, which the move
+ *   shape fixes, counts for it. An always-on power spends nothing and holds no turn.
+ * - The intercept test of a card or a power: `interceptLayer` (L1 the attack map, L2 moves that are
+ *   not its own, L3 only its own moves with one in generation, L4 only the result).
+ * - A status: L4 when a ply writes it (what its off switch removes differs before and after); L1 when
+ *   clearing it changes the attack map. Clearing a status changes the legal set both through filters
+ *   (L2) and through generation (L3), and the two do not separate by execution, so it gives no L2 or L3.
+ */
+function observedLayers(api: Api, item: ItemRef, runs: readonly Run[], unplaced: string[]): Partial<Record<LayerId, string>> {
   const d = detector(api, item);
   const out: Partial<Record<LayerId, string>> = {};
+  const legalityOnly = (at: string, what: string) => { if (!unplaced.includes(`${at}: ${what}`)) unplaced.push(`${at}: ${what}`); };
   const add = (l: LayerId, where: string) => { if (!out[l]) out[l] = where; };
   for (const run of runs) {
     withPatch(api, run.patch, () => {
@@ -405,7 +420,8 @@ function observedLayers(api: Api, item: ItemRef, runs: readonly Run[]): Partial<
         if (ownMove(api, d, p.before, p.move, p.after)) {
           if (!api.isStill(p.move)) {
             const l: LayerId = isAlwaysOn(api, item) && !kingMoves(api, p.before, p.move) ? 'L1' : 'L3';
-            add(l, `${at}: its own move${l === 'L1' ? ' by a piece other than the king' : ''} writes the board`);
+            if (l === 'L1' || generatedBy(api, p, d, run.patch)) add(l, `${at}: its own move${l === 'L1' ? ' by a piece other than the king' : ''} writes the board`);
+            else legalityOnly(at, 'its own move is generated with the item off too: it changes only through legality');
           }
           if (landingChanged(api, p)) add('L4', `${at}: its own move changes the landing byte`);
           else if (item.factor === 'card' || (item.factor === 'power' && !isAlwaysOn(api, item))) {
@@ -417,7 +433,8 @@ function observedLayers(api: Api, item: ItemRef, runs: readonly Run[]): Partial<
         if (item.factor !== 'hook') {
           const i = intercept(api, p, d, run.patch);
           const l = i ? interceptLayer(api, p, d, i, run.patch) : null;
-          if (l && l.layer !== 'L3') add(l.layer, `${at}: ${l.what}`);
+          if (l) add(l.layer, `${at}: ${l.what}`);
+          else if (i?.active && i.refused === undefined) legalityOnly(at, `removing it changes only its own moves, through legality (+${i.onlyOff.length} -${i.onlyOn.length})`);
         }
       }
     });
@@ -427,38 +444,53 @@ function observedLayers(api: Api, item: ItemRef, runs: readonly Run[]): Partial<
 
 // --- Pair cells ---------------------------------------------------------------------------------------
 
-/** The layer of one item's effect in a meet: direct own move L3 (L1 for an always-on power's other piece, a restriction hook's own layer), intercepted L3, intercept by `interceptLayer`. */
-function kindLayer(api: Api, p: Ply, d: Detector, kind: ActiveKind, patch: Partial<Rules>): LayerId {
-  if (kind === 'intercepted') return 'L3';
+/**
+ * The layer of one item's effect in a meet, with its evidence. Executed: a direct own move L3 (L1 for
+ * an always-on power's move by another piece), an intercepted hook move L3 when one of the hook moves
+ * that the other item's intercept changes is the hook's own move, an intercept by `interceptLayer`.
+ * Anchored: a hook that acts only on moves that are not its own (a restriction hook) has no off
+ * switch, so its digit is its first stated L1 or L2 of layers.ts; an intercept that `interceptLayer` cannot place (a refused off state, or own moves that
+ * change only through legality) takes the item's first stated layer.
+ */
+function kindLayer(api: Api, p: Ply, d: Detector, kind: ActiveKind, patch: Partial<Rules>, other: Detector): { layer: LayerId; evidence: Evidence } {
+  const restriction = (): { layer: LayerId; evidence: Evidence } => ({ layer: statedLayers(d.item).find(l => l === 'L1' || l === 'L2') ?? 'L3', evidence: 'anchored' });
+  if (kind === 'intercepted') {
+    // The hook moves in exactly one legal set of the other item's intercept: L3 when one is the hook's own move.
+    const i = intercept(api, p, other, patch);
+    if (!i) return restriction();
+    const own = i.onlyOn.some(m => d.hookMove?.(api, p.before, m) && ownMove(api, d, p.before, m))
+      || under(api, i.rules, patch, () => i.onlyOff.some(m => d.hookMove?.(api, i.pos, m) && ownMove(api, d, i.pos, m)));
+    return own ? { layer: 'L3', evidence: 'executed' } : restriction();
+  }
   if (kind === 'direct') {
-    if (d.item.factor === 'hook' && !ownMove(api, d, p.before, p.move, p.after)) {
-      return SCOUT_LAYERS[itemId(d.item)].layers.find(l => l === 'L1' || l === 'L2') ?? 'L3';
-    }
-    if (isAlwaysOn(api, d.item) && !kingMoves(api, p.before, p.move)) return 'L1';
-    return 'L3';
+    if (d.item.factor === 'hook' && !ownMove(api, d, p.before, p.move, p.after)) return restriction();
+    if (isAlwaysOn(api, d.item) && !kingMoves(api, p.before, p.move)) return { layer: 'L1', evidence: 'executed' };
+    return { layer: 'L3', evidence: 'executed' };
   }
   const i = intercept(api, p, d, patch);
-  return (i && interceptLayer(api, p, d, i, patch)?.layer) || 'L3';
+  const l = i ? interceptLayer(api, p, d, i, patch) : null;
+  return l ? { layer: l.layer, evidence: 'executed' } : { layer: statedLayers(d.item)[0] ?? 'L3', evidence: 'anchored' };
 }
 
 const digitOf = (l: LayerId): string => l.slice(1);
 const ACTOR = /^the intercept test of (\S+) changes a move of (\S+)$/;
 
-function coveredCell(api: Api, pair: Pair, w: PairWitness, plies: readonly Ply[]): PairCell {
+/** A covered cell when the stored witness meets again here with its stored kinds; else the reason it does not. */
+function coveredCell(api: Api, pair: Pair, w: PairWitness, plies: readonly Ply[]): PairCell | { failed: string } {
   return withPatch(api, w.scenario.rules, () => {
     const p = plies[w.plyIndex];
-    if (!p) throw new Error(`${pair.id}: no ply ${w.plyIndex}`);
+    if (!p) return { failed: `the stored witness has no ply ${w.plyIndex}` };
     const [da, db] = pair.items.map(i => detector(api, i));
     const meet = pairMeets(api, p, da, db, { patch: w.scenario.rules });
-    if (!meet.met || !meet.witness) throw new Error(`${pair.id}: the witness does not meet on this engine (${meet.reason})`);
-    if (canon(meet.witness) !== canon(w.kinds)) throw new Error(`${pair.id}: the kinds ${canon(meet.witness)} differ from the witness ${canon(w.kinds)}`);
-    const la = kindLayer(api, p, da, meet.witness[0], w.scenario.rules), lb = kindLayer(api, p, db, meet.witness[1], w.scenario.rules);
+    if (!meet.met || !meet.witness) return { failed: `the stored witness does not meet on this engine: ${meet.reason}` };
+    if (canon(meet.witness) !== canon(w.kinds)) return { failed: `the stored witness meets with other kinds: ${meet.witness.join(', ')} against ${w.kinds.join(', ')}` };
+    const ka = kindLayer(api, p, da, meet.witness[0], w.scenario.rules, db), kb = kindLayer(api, p, db, meet.witness[1], w.scenario.rules, da);
     const actor = ACTOR.exec(meet.reason)?.[1] ?? null;
     const op = actor === itemId(pair.items[0]) ? '>' : actor === itemId(pair.items[1]) ? '<' : '+';
     return {
-      pair: pair.id, family: pair.kind, state: 'covered', witness: w.scenario.id, kinds: meet.witness, layers: meet.layers,
-      met: { code: `${digitOf(la)}${op}${digitOf(lb)}`, actor, layerOf: [la, lb], reason: meet.reason },
-      labKeys: [...w.labKeys], flags: [...w.flags],
+      pair: pair.id, family: pair.kind, state: 'covered', evidence: 'executed', witness: w.scenario.id, kinds: meet.witness, layers: meet.layers,
+      met: { code: `${digitOf(ka.layer)}${op}${digitOf(kb.layer)}`, actor, layerOf: [ka.layer, kb.layer], layerEvidence: [ka.evidence, kb.evidence], reason: meet.reason },
+      labKeys: [...w.labKeys],
     };
   });
 }
@@ -490,12 +522,13 @@ function writesStatus(api: Api, s: StatusId, p: Ply, patch: Partial<Rules>): boo
  * The status cells of one item over its runs. `sets`: the item's own move writes the status.
  * `reads`: clearing the status removes a move of the item, or changes the result of the item's
  * executed move. `blocked`: clearing the status gives the item a move it does not have. A derived
- * status has no off switch: only `sets` is measured for it.
+ * status has no off switch: only `sets` is measured for it. Each cell is `executed`: layers.ts states
+ * no item x status cell, so no cell is anchored.
  */
 function statusCellsOf(api: Api, item: ItemRef, runs: readonly Run[], mixed: Record<string, number>): Record<string, StatusCell> {
   const d = detector(api, item);
   const out: Record<string, StatusCell> = {};
-  const add = (s: string, k: StatusKind, where: string) => { const c = out[s] ?? (out[s] = {}); if (!c[k]) c[k] = where; };
+  const add = (s: string, k: StatusKind, where: string) => { const c = out[s] ?? (out[s] = {}); if (!c[k]) c[k] = { evidence: 'executed', at: where }; };
   for (const run of runs) {
     withPatch(api, run.patch, () => {
       for (const p of run.plies) {
@@ -547,6 +580,22 @@ export interface MatrixInput {
   seconds?: Record<string, number>;
 }
 
+/** A matrix input from a coverage report of `cli.ts pairwise` (`result.witnesses`, `result.uncovered`). */
+export function coverageInput(file: string): MatrixInput {
+  const raw = JSON.parse(readFileSync(file, 'utf8')) as { options?: { seed?: number }; result?: { witnesses?: PairWitness[]; uncovered?: UncoveredPair[] } };
+  if (!Array.isArray(raw.result?.witnesses) || !Array.isArray(raw.result?.uncovered)) throw new Error(`${file}: no result.witnesses or result.uncovered`);
+  return { seed: raw.options?.seed ?? DEFAULT_MATRIX_SEED, witnesses: raw.result.witnesses, uncovered: raw.result.uncovered, source: file };
+}
+
+/**
+ * The stored input of the default build: the one load seam. It reads the witness store (witness-store.ts,
+ * SPEC 12 note 6). The store keeps no stop record, so an uncovered pair gets the generic reason.
+ */
+export function storedMatrixInput(): MatrixInput {
+  const file = readStore();
+  return { seed: file.seed, witnesses: expandWitnesses(file), uncovered: [], source: 'tools/rules-matrix/witnesses.json' };
+}
+
 /** The rule keys that enable an item, from the registry: hooks from their pieces, powers from their row, a card from the power of the same id. */
 function ruleKeysOf(api: Api, item: ItemRef): string[] {
   if (item.factor === 'hook') return sortStr(api.PIECES.filter(p => (p.hooks as readonly string[]).includes(item.id)).flatMap(p => p.ruleKeys as readonly string[]));
@@ -556,7 +605,7 @@ function ruleKeysOf(api: Api, item: ItemRef): string[] {
 }
 const sortStr = (xs: readonly string[]): string[] => [...new Set(xs)].sort();
 
-const CAUSE_CODE: Readonly<Record<ExclusionCause, string>> = Object.freeze({ setup: 'xS', admission: 'xA', 'type-gate': 'xT', dedup: 'xD' });
+const CAUSE_CODE: Readonly<Record<ExclusionCause | 'amended', string>> = Object.freeze({ setup: 'xS', admission: 'xA', 'type-gate': 'xT', dedup: 'xD', amended: 'xM' });
 
 /** Build the matrix from witnesses on this bundle. `checkout` is read for the layer anchors. */
 export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInput, checkout: string): InteractionMatrix {
@@ -569,53 +618,83 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
   const cardItems: ItemRef[] = cards(api).map(id => ({ factor: 'card', id }));
   const statusItems: ItemRef[] = AXIS_STATUSES.map(id => ({ factor: 'status', id }));
 
-  // Runs: fixtures, then witnesses in universe order.
+  // Runs: fixtures, then the stored witnesses in universe order. A witness of a pair that an exclusion
+  // rule now removes, or one whose moves no longer play, does not become a run.
   const fixtures = fixtureRuns(api);
   const universe = pairUniverse(api);
+  const byId = new Map(universe.map(p => [p.id, p]));
   const order = new Map(universe.map((p, i) => [p.id, i]));
   const witnesses = [...input.witnesses].sort((a, b) => (order.get(a.pair) ?? 0) - (order.get(b.pair) ?? 0));
-  const witnessRuns: Run[] = witnesses.map(w => ({ id: w.scenario.id, kind: 'witness', patch: w.scenario.rules, plies: play(api, w.scenario), witness: w }));
+  const inputCheck: InputCheck = { stored: witnesses.length, used: 0, nowExcluded: [], failed: [] };
+  const failedBy = new Map<string, string>();
+  const witnessRuns: Run[] = [];
+  for (const w of witnesses) {
+    const pair = byId.get(w.pair);
+    if (!pair) { inputCheck.failed.push({ pair: w.pair, reason: 'not a pair of the universe' }); continue; }
+    if (excludedBy(pair, 'amended')) { inputCheck.nowExcluded.push(w.pair); continue; }
+    if (failedBy.has(w.pair) || witnessRuns.some(r => r.witness!.pair === w.pair)) { inputCheck.failed.push({ pair: w.pair, reason: 'a second stored witness of the pair' }); continue; }
+    try {
+      witnessRuns.push({ id: w.scenario.id, kind: 'witness', patch: w.scenario.rules, plies: play(api, w.scenario), witness: w });
+    } catch (e) {
+      failedBy.set(w.pair, `the stored witness does not play: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   const tRuns = performance.now();
 
-  // Items.
+  // Items: stated layers from layers.ts, executed layers from the fixtures, one digit per layer.
   const items: ItemRow[] = [];
   for (const item of [...hookItems, ...powerItems, ...cardItems, ...statusItems]) {
     const key = itemId(item);
     const own = fixtures.filter(r => r.item === key);
-    const stepIds = item.factor === 'status' ? STATUS_STEPS[item.id] : ITEM_STEPS[key];
-    if (!stepIds) throw new Error(`no steps for ${key}`);
-    const steps = stepIds.map(id => ({ id, layer: layerOfStep(id) }));
-    const stated = item.factor === 'status'
-      ? { layers: sortLayers(steps.map(s => s.layer)), source: 'scout/statuses.md part 1 (set by, read by) and part 2 (the step layers)' }
-      : SCOUT_LAYERS[key];
-    if (!stated) throw new Error(`no stated layers for ${key}`);
-    const executed = observedLayers(api, item, own);
+    const steps = stepIdsOf(item).map(id => ({ id, layer: stepLayer(id) }));
+    const stated = statedLayers(item);
+    const unplaced: string[] = [];
+    const executed = observedLayers(api, item, own, unplaced);
+    const digits: Partial<Record<LayerId, LayerDigit>> = {};
+    for (const l of stated) {
+      digits[l] = executed[l] ? { evidence: 'executed', at: executed[l]! }
+        : { evidence: 'anchored', at: `layers.ts ${steps.filter(s => s.layer === l).map(s => s.id).join(', ')}` };
+    }
     const name = item.factor === 'power' ? api.POWERS_LIST.find(p => p.id === item.id)!.name
       : item.factor === 'card' ? api.CARDS_LIST.find(c => c.id === item.id)!.name : item.id;
     items.push({
-      key, factor: item.factor, id: item.id, name, stated: { layers: [...stated.layers], source: stated.source }, steps,
-      stepLayers: sortLayers(steps.map(s => s.layer)), executed,
-      contradictions: LAYER_IDS.filter(l => executed[l] && !stated.layers.includes(l)),
+      key, factor: item.factor, id: item.id, name, stated, steps, executed, digits,
+      contradictions: LAYER_IDS.filter(l => executed[l] && !stated.includes(l)).map(l => ({ layer: l, at: executed[l]! })), unplaced,
       ruleKeys: ruleKeysOf(api, item), fixtures: own.length,
     });
   }
   const tItems = performance.now();
 
-  // Pairs.
+  // Pairs: excluded (frozen, then amended), covered (the stored witness meets again with its kinds), else uncovered.
   const byPair = new Map(witnessRuns.map(r => [r.witness!.pair, r]));
   const uncoveredBy = new Map(input.uncovered.map(u => [u.pair, u]));
-  const pairs: PairCell[] = universe.map(pair => {
-    const rule = excluded(pair);
+  const coveredRuns: Run[] = [];
+  const pairs: PairCell[] = universe.map((pair): PairCell => {
+    const rule = excludedBy(pair, 'amended');
     if (rule) {
-      if (byPair.has(pair.id)) throw new Error(`${pair.id}: a witness for an excluded pair (${rule.id})`);
-      return { pair: pair.id, family: pair.kind, state: 'excluded', rule: rule.id, cause: rule.cause, reason: rule.reason };
+      const frozen = 'cause' in rule;
+      return {
+        pair: pair.id, family: pair.kind, state: 'excluded', evidence: 'anchored', rule: rule.id, list: frozen ? 'frozen' : 'amended',
+        label: frozen ? rule.cause : rule.label, cause: frozen ? rule.cause : 'amended', reason: frozen ? rule.reason : rule.argument,
+      };
     }
     const run = byPair.get(pair.id);
-    if (run) return coveredCell(api, pair, run.witness!, run.plies);
+    if (run) {
+      const cell = coveredCell(api, pair, run.witness!, run.plies);
+      if (!('failed' in cell)) { coveredRuns.push(run); return cell; }
+      failedBy.set(pair.id, cell.failed);
+    }
+    const failed = failedBy.get(pair.id);
+    if (failed) {
+      inputCheck.failed.push({ pair: pair.id, reason: failed });
+      return { pair: pair.id, family: pair.kind, state: 'uncovered', reason: failed };
+    }
     const u = uncoveredBy.get(pair.id);
-    if (!u) throw new Error(`${pair.id}: a valid pair with neither a witness nor an uncovered record`);
-    return { pair: pair.id, family: pair.kind, state: 'uncovered', reason: u.reason };
+    if (!u) return { pair: pair.id, family: pair.kind, state: 'uncovered', reason: 'no witness and no stop record in the witness source' };
+    return { pair: pair.id, family: pair.kind, state: 'uncovered', reason: u.reason, ...(u.stops ? { stops: { ...u.stops } } : {}) };
   });
+  inputCheck.used = coveredRuns.length;
+  inputCheck.failed.sort((a, b) => (order.get(a.pair) ?? 0) - (order.get(b.pair) ?? 0));
   const tPairs = performance.now();
 
   // Status cells: each hook, power and card over its fixtures and the witnesses that hold it.
@@ -623,7 +702,7 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
   const statusOffMixed: Record<string, number> = {};
   for (const item of [...hookItems, ...powerItems, ...cardItems]) {
     const key = itemId(item);
-    const runs = [...fixtures.filter(r => r.item === key), ...witnessRuns.filter(r => r.witness!.items.some(i => itemId(i) === key))];
+    const runs = [...fixtures.filter(r => r.item === key), ...coveredRuns.filter(r => r.witness!.items.some(i => itemId(i) === key))];
     const cells = statusCellsOf(api, item, runs, statusOffMixed);
     const sorted: Record<string, StatusCell> = {};
     for (const s of AXIS_STATUSES) if (cells[s]) sorted[s] = cells[s];
@@ -640,7 +719,7 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
     if (ids.every(s => s === 'covered')) pairwiseCovered++;
   }
   const directTriples = new Map<string, string>();
-  for (const run of witnessRuns) {
+  for (const run of coveredRuns) {
     const w = run.witness!;
     const third = w.family === 'HxC' ? powerItems : w.family === 'HxP' ? cardItems : hookItems;
     withPatch(api, run.patch, () => {
@@ -689,9 +768,10 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
     const cs = pairs.filter(c => k === 'all' || c.family === k);
     const cov = cs.filter((c): c is Extract<PairCell, { state: 'covered' }> => c.state === 'covered');
     return {
-      raw: cs.length, excluded: cs.filter(c => c.state === 'excluded').length, valid: cs.filter(c => c.state !== 'excluded').length,
+      raw: cs.length, excluded: cs.filter(c => c.state === 'excluded').length, amended: cs.filter(c => c.state === 'excluded' && c.list === 'amended').length,
+      valid: cs.filter(c => c.state !== 'excluded').length,
       covered: cov.length, uncovered: cs.filter(c => c.state === 'uncovered').length,
-      productOnly: cov.filter(c => !c.labKeys.length).length, flagged: cov.filter(c => c.flags.length).length,
+      productOnly: cov.filter(c => !c.labKeys.length).length,
     };
   };
   const statusCounts: Record<StatusKind | 'none', number> = { sets: 0, reads: 0, blocked: 0, none: 0 };
@@ -700,6 +780,36 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
     if (!c) statusCounts.none++;
     else for (const k of STATUS_KINDS) if (c[k]) statusCounts[k]++;
   }
+  // Evidence, per axis.
+  const pairEv = { executed: 0, anchored: 0, none: 0 }, codeEv = { executed: 0, anchored: 0, contradicted: 0 }, statusEv: EvidenceCounts = { executed: 0, anchored: 0 };
+  for (const c of pairs) {
+    if (c.state === 'uncovered') { pairEv.none++; continue; }
+    pairEv[c.evidence]++;
+    if (c.state === 'covered') for (const e of c.met.layerEvidence) codeEv[e]++;
+  }
+  for (const row of Object.values(statusCells)) for (const cell of Object.values(row)) for (const k of STATUS_KINDS) if (cell[k]) statusEv[cell[k]!.evidence]++;
+  const digitEv = (f: Factor | 'all') => {
+    const out = { executed: 0, anchored: 0, contradicted: 0 };
+    for (const i of items) {
+      if (f !== 'all' && i.factor !== f) continue;
+      for (const d of Object.values(i.digits)) out[d!.evidence]++;
+      out.contradicted += i.contradictions.length;
+    }
+    return out;
+  };
+  const contradictions = items.flatMap(i => i.contradictions.map(c => ({ item: i.key, layer: c.layer, at: c.at })));
+  const unplaced = items.flatMap(i => i.unplaced.map(at => ({ item: i.key, at })));
+  const pairContradictions: InteractionMatrix['pairContradictions'] = [];
+  for (const c of pairs) {
+    if (c.state !== 'covered') continue;
+    const ply = coveredRuns.find(r => r.witness!.pair === c.pair)!.witness!.plyIndex;
+    c.pair.split('|').forEach((key, k) => {
+      const layer = c.met.layerOf[k];
+      if (c.met.layerEvidence[k] === 'executed' && !itemLayers(key).includes(layer)) pairContradictions.push({ pair: c.pair, item: key, layer, at: `${c.witness}#${ply}` });
+    });
+  }
+  codeEv.contradicted = pairContradictions.length;
+
   const directList = [...directTriples.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([triple, scenario]) => ({ triple, scenario }));
   const triplesUniverse = hookItems.length * cardItems.length * powerItems.length;
 
@@ -718,6 +828,7 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
     layers: { definitions: LAYERS, steps: STEPS.map(s => ({ id: s.id, layer: s.layer, phase: s.phase, what: s.what, file: s.file, anchor: s.anchor })) },
     items,
     bookkeeping: BOOKKEEPING.map(id => ({ id, steps: [...STATUS_STEPS[id]], note: 'every move writes it (SPEC 9 note 4): not on the status axis' })),
+    input: inputCheck,
     pairs,
     statusCells,
     statusOffMixed: Object.fromEntries(Object.entries(statusOffMixed).sort()),
@@ -727,11 +838,18 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
       note: 'valid: all three pairs are valid; pairwise-covered: all three pairs are covered; direct: on one witness ply of a pair, the item of the third factor is active too (direct, intercept, or a hook intercepted by one of the pair items).',
     },
     findings,
+    contradictions,
+    pairContradictions,
+    unplaced,
     counts: {
       pairs: { HxC: fam('HxC'), HxP: fam('HxP'), CxP: fam('CxP'), all: fam('all') },
       statusCells: statusCounts,
-      items: { hooks: hookItems.length, powers: powerItems.length, cards: cardItems.length, statuses: statusItems.length, bookkeeping: BOOKKEEPING.length, contradictions: items.filter(i => i.contradictions.length).length },
+      items: { hooks: hookItems.length, powers: powerItems.length, cards: cardItems.length, statuses: statusItems.length, bookkeeping: BOOKKEEPING.length, contradictions: contradictions.length, contradictedItems: items.filter(i => i.contradictions.length).length, unplaced: unplaced.length },
       triples: { universe: triplesUniverse, valid, pairwiseCovered, direct: directList.length },
+      evidence: {
+        pairCells: pairEv, pairCodeDigits: codeEv, statusCells: statusEv,
+        layerDigits: { hook: digitEv('hook'), power: digitEv('power'), card: digitEv('card'), status: digitEv('status'), all: digitEv('all') },
+      },
     },
     sha256: '',
   };
@@ -741,10 +859,16 @@ export function buildMatrix(api: Api, identity: EngineIdentity, input: MatrixInp
 
 const secs = (ms: number): number => Number((ms / 1000).toFixed(2));
 
-/** sha256 of the canonical content without the engine identity, the run record (wall times, source) and the digest itself. */
+/**
+ * sha256 of the canonical content without the engine identity, the run record (wall times, source) and
+ * the digest itself. An uncovered cell counts by its pair and state only: its reason and stop record
+ * come from the witness source (a fresh search has them, the store does not), so the stored build and
+ * a fresh build of the same witnesses give one digest.
+ */
 export function matrixDigest(m: InteractionMatrix): string {
   const { engine: _e, run: _r, sha256: _s, ...content } = m;
-  return digest(content);
+  const pairs = content.pairs.map(c => (c.state === 'uncovered' ? { pair: c.pair, family: c.family, state: c.state } : c));
+  return digest({ ...content, pairs });
 }
 
 /** A fresh matrix: the pairwise run (worker threads), then `buildMatrix`. It returns the witnesses too, for a replay. */
@@ -766,13 +890,16 @@ export const digestRecord = (m: InteractionMatrix): MatrixDigestFile => ({ schem
 const pct = (n: number, d: number): string => (d ? `${(100 * n / d).toFixed(1)}%` : '-');
 const FLIP: Readonly<Record<string, string>> = { '>': '<', '<': '>', '+': '+' };
 
+/** A code digit: an anchored digit carries a `'` mark. */
+const markDigit = (l: LayerId, e: Evidence): string => `${digitOf(l)}${e === 'anchored' ? "'" : ''}`;
+
 /** The text of a pair cell seen from `row`: covered "a?b" with the row item's layer first, an exclusion code, or blank. */
 function cellText(c: PairCell | undefined, rowFirst: boolean): string {
   if (!c) return '?';
   if (c.state === 'excluded') return CAUSE_CODE[c.cause];
   if (c.state === 'uncovered') return '';
-  const [a, op, b] = c.met.code.split('');
-  return (rowFirst ? `${a}${op}${b}` : `${b}${FLIP[op]}${a}`) + (c.flags.length ? '*' : '');
+  const [la, lb] = c.met.layerOf, [ea, eb] = c.met.layerEvidence, op = c.met.code[1];
+  return (rowFirst ? `${markDigit(la, ea)}${op}${markDigit(lb, eb)}` : `${markDigit(lb, eb)}${FLIP[op]}${markDigit(la, ea)}`);
 }
 
 /** A line wrapped at about `width` characters; it keeps its indent, and continuation lines get two more spaces. */
@@ -807,46 +934,66 @@ export function matrixMarkdown(m: InteractionMatrix): string {
   const hooks = of('hook'), powersR = of('power'), cardsR = of('card');
   const hl = (i: ItemRef) => HOOK_LABELS[i.id] ?? i.id, pl = (i: ItemRef) => POWER_LABELS[i.id] ?? i.id;
   const half = Math.ceil(hooks.length / 2);
-  const c = m.counts.pairs;
-  const famRow = (k: Pair['kind'] | 'all') => [k === 'all' ? 'total' : k, `${c[k].raw}`, `${c[k].excluded}`, `${c[k].valid}`, `${c[k].covered} (${pct(c[k].covered, c[k].valid)})`, `${c[k].uncovered}`, `${c[k].productOnly}`, `${c[k].flagged}`];
+  const c = m.counts.pairs, ev = m.counts.evidence;
+  const famRow = (k: Pair['kind'] | 'all') => [k === 'all' ? 'total' : k, `${c[k].raw}`, `${c[k].excluded}`, `${c[k].amended}`, `${c[k].valid}`, `${c[k].covered} (${pct(c[k].covered, c[k].valid)})`, `${c[k].uncovered}`, `${c[k].productOnly}`];
   const covered = m.pairs.filter((x): x is Extract<PairCell, { state: 'covered' }> => x.state === 'covered');
   const codes = new Map<string, number>();
-  for (const x of covered) codes.set(x.met.code, (codes.get(x.met.code) ?? 0) + 1);
-  const byRule = new Map<string, string[]>();
-  for (const x of m.pairs) if (x.state === 'excluded') byRule.set(x.rule, [...(byRule.get(x.rule) ?? []), x.pair]);
+  for (const x of covered) { const k = cellText(x, true); codes.set(k, (codes.get(k) ?? 0) + 1); }
+  const byRule = new Map<string, { list: string; label: string; ids: string[] }>();
+  for (const x of m.pairs) if (x.state === 'excluded') {
+    const r = byRule.get(x.rule) ?? { list: x.list, label: x.label, ids: [] };
+    r.ids.push(x.pair);
+    byRule.set(x.rule, r);
+  }
   const statusCols = AXIS_STATUSES.map(s => STATUS_LABELS[s] ?? s);
   const short: Readonly<Record<StatusKind, string>> = { sets: 'S', reads: 'R', blocked: 'B' };
   const statusRow = (key: string, label: string) => [label, ...AXIS_STATUSES.map(s => {
     const x = m.statusCells[key]?.[s];
     return x ? STATUS_KINDS.filter(k => x[k]).map(k => short[k]).join('') : '';
   })];
-  const layerList = (l: LayerId, f: Factor) => m.items.filter(i => i.factor === f && i.stated.layers.includes(l)).map(i => i.id).join(', ') || '-';
+  const digitText = (i: ItemRow): string => LAYER_IDS.flatMap(l => {
+    const d = i.digits[l];
+    if (d) return [d.evidence === 'executed' ? l : `(${l})`];
+    return i.contradictions.some(x => x.layer === l) ? [`!${l}`] : [];
+  }).join(' ') || '-';
+  const layerList = (l: LayerId, f: Factor) => m.items.filter(i => i.factor === f && i.stated.includes(l)).map(i => (i.digits[l]?.evidence === 'executed' ? i.id : `(${i.id})`)).join(', ') || '-';
+  const dRow = (k: Factor | 'all') => [k === 'all' ? 'all' : k === 'status' ? 'statuses' : `${k}s`, `${ev.layerDigits[k].executed}`, `${ev.layerDigits[k].anchored}`, `${ev.layerDigits[k].contradicted}`];
 
   return [
     '# Interaction matrix',
     '',
     `Engine ${m.engine.commit.slice(0, 9)}${m.engine.dirty ? ' (dirty)' : ''}, source digest ${m.engine.sourceDigest.slice(0, 12)}. Seed ${m.seed}. Content sha256 ${m.sha256.slice(0, 16)}.`,
-    `Witnesses: ${m.run.witnessSource}. Wall time (s): ${Object.entries(m.run.seconds).map(([k, v]) => `${k} ${v}`).join(', ')}.`,
+    ...wrap(`Witnesses: ${m.run.witnessSource}. Wall time (s): ${Object.entries(m.run.seconds).map(([k, v]) => `${k} ${v}`).join(', ')}.`),
     '',
     m.universe,
-    'Every cell comes from the engine by execution: the fixtures, the pairwise witnesses (each replays and meets again here), active.ts and the detectors.',
+    'The stated layers come from layers.ts only. A covered cell comes from a stored witness that meets again on this engine with its stored kinds.',
     '',
     '## Counts',
     '',
-    ...table(['Family', 'Raw', 'Excluded', 'Valid', 'Covered', 'Uncovered', 'Product only', 'Flagged spent-use'], (['HxC', 'HxP', 'CxP', 'all'] as const).map(famRow)),
+    ...table(['Family', 'Raw', 'Excluded', 'Of them amended', 'Valid', 'Covered', 'Uncovered', 'Product only'], (['HxC', 'HxP', 'CxP', 'all'] as const).map(famRow)),
     '',
+    ...wrap(`Stored witnesses: ${m.input.stored}; covered here ${m.input.used}; now excluded ${m.input.nowExcluded.length}; no longer hold ${m.input.failed.length}.`),
     `Status cells (${m.counts.items.hooks + m.counts.items.powers + m.counts.items.cards} items x ${AXIS_STATUSES.length} statuses): sets ${m.counts.statusCells.sets}, reads ${m.counts.statusCells.reads}, blocked ${m.counts.statusCells.blocked}, none ${m.counts.statusCells.none}.`,
     `Triples: ${m.counts.triples.universe}; valid ${m.counts.triples.valid}; pairwise-covered ${m.counts.triples.pairwiseCovered}; witnessed directly on one ply ${m.counts.triples.direct}.`,
-    `Items whose executed layers contradict the scout map: ${m.counts.items.contradictions}.`,
+    `Layer contradictions (an executed layer that layers.ts does not state): ${m.counts.items.contradictions} in ${m.counts.items.contradictedItems} items; pair-code digits outside the stated layers ${m.pairContradictions.length}; active plies with no executed layer ${m.counts.items.unplaced}.`,
+    '',
+    '## Evidence',
+    '',
+    '`executed`: a witness replay or an intercept test on this engine bundle shows it. `anchored`: stated in layers.ts, with its engine anchor matched once, and nothing more.',
+    '',
+    ...table(['Axis', 'Executed', 'Anchored', 'Other'], [
+      ['pair cells', `${ev.pairCells.executed} (covered)`, `${ev.pairCells.anchored} (excluded by a rule)`, `${ev.pairCells.none} uncovered: no claim`],
+      ['pair code digits', `${ev.pairCodeDigits.executed}`, `${ev.pairCodeDigits.anchored}`, `${ev.pairCodeDigits.contradicted} executed outside the stated layers`],
+      ['status cell entries', `${ev.statusCells.executed}`, `${ev.statusCells.anchored}`, 'layers.ts states no item x status cell'],
+    ]),
+    '',
+    ...table(['Layer digits', 'Executed', 'Anchored', 'Contradicted'], (['hook', 'power', 'card', 'status', 'all'] as const).map(dRow)),
     '',
     '## Legend',
     '',
-    '- A covered cell shows the layer of each effect that met, the row item first: `2>3` the row item (L2) acts on a move of the column item (L3);',
-    '  `3<2` the column item acts on the row item; `3+3` both act on the same move or the same piece.',
-    '- The layer of an effect: a direct own move 3 (1 for an always-on power acting through a piece other than the king; a restriction hook its own L1 or L2);',
-    '  a hook move that the other item changes (intercepted) 3; an intercept 1 when removing the item changes the attack map, 2 when it changes moves',
-    '  that are not its own, 3 when it changes only its own moves, 4 when it changes only the result.',
-    '- `*`: the witness carries the spent-use flag of the composer.',
+    ...wrap('- A covered cell shows the layer of each effect that met, the row item first: `2>3` the row item (L2) acts on a move of the column item (L3); `3<2` the column item acts on the row item; `3+3` both act on the same move or the same piece.'),
+    ...wrap("- A digit with a `'` is anchored: the restriction hook's stated L1 or L2 (it has no off switch), or the stated L3 of an intercept that cannot be placed. A digit without it is executed."),
+    ...wrap('- The executed layer of an effect: a direct own move 3 (1 for an always-on power acting through a piece other than the king); a hook move that the other item changes (intercepted) 3; an intercept 1 when removing the item changes the attack map, 2 when it changes moves that are not its own, 3 when it changes only its own moves, 4 when it changes only the result.'),
     `- Exclusion codes: ${Object.entries(CAUSE_CODE).map(([k, v]) => `\`${v}\` ${k}`).join(', ')}. A blank cell is a valid pair with no witness.`,
     ...wrap(`- Hooks: ${hooks.map(h => `${hl(h)} ${h.id}`).join(', ')}.`),
     ...wrap(`- Powers: ${powersR.map(p => `${pl(p)} ${p.id}`).join(', ')}.`),
@@ -854,23 +1001,37 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     '',
     '## Resolution order of one ply',
     '',
-    ...table(['Step', 'Layer', 'Phase', 'What'], m.layers.steps.map(s => [s.id, s.layer, s.phase, s.what])),
+    ...table(['Step', 'Layer', 'Phase', 'What'], m.layers.steps.map(s => [s.id, s.layer ?? '-', s.phase, s.what])),
     '',
     ...LAYER_IDS.map(l => `- ${l} ${m.layers.definitions[l]}.`),
     '',
     '## Items by layer',
     '',
-    'Stated: the scout map. Executed: what the fixtures show (own move, landing byte, fields, intercept).',
-    'A contradiction is an executed layer that the map does not state.',
+    'Stated: layers.ts. A name in brackets is anchored only: no fixture ply shows that layer.',
     '',
     ...LAYER_IDS.flatMap(l => [`- ${l} (stated)`, ...(['hook', 'power', 'card', 'status'] as const).flatMap(f => wrap(`  - ${f === 'status' ? 'statuses' : `${f}s`}: ${layerList(l, f)}.`))]),
     '',
-    ...table(['Item', 'Stated', 'Steps', 'Executed', 'Fixtures', 'Agrees'], m.items.map(i => [
-      i.key, i.stated.layers.join(' ') || '-', i.steps.map(s => `${s.id}:${s.layer.slice(1)}`).join(' ') || '-',
-      LAYER_IDS.filter(l => i.executed[l]).join(' ') || '-', `${i.fixtures}`, i.contradictions.length ? `no: ${i.contradictions.join(' ')}` : 'yes',
+    'Digits: `L3` executed, `(L3)` anchored, `!L2` a contradiction (executed, not stated).',
+    '',
+    ...table(['Item', 'Digits', 'Steps', 'Fixtures'], m.items.map(i => [
+      i.key, digitText(i), i.steps.map(s => `${s.id}:${s.layer ? s.layer.slice(1) : '-'}`).join(' ') || '-', `${i.fixtures}`,
     ])),
     '',
     `Bookkeeping statuses (not on the axis): ${m.bookkeeping.map(b => `${b.id} (${b.steps.join(', ')})`).join(', ')}.`,
+    '',
+    `## Layer contradictions (${m.contradictions.length})`,
+    '',
+    ...(m.contradictions.length ? m.contradictions.flatMap(x => wrap(`- ${x.item} ${x.layer}: ${x.at}.`)) : ['None.']),
+    '',
+    `## Pair-code digits outside the stated layers (${m.pairContradictions.length})`,
+    '',
+    ...(m.pairContradictions.length ? m.pairContradictions.flatMap(x => wrap(`- ${x.pair}: ${x.item} ${x.layer} at ${x.at}.`)) : ['None.']),
+    '',
+    `## Active plies with no executed layer (${m.unplaced.length})`,
+    '',
+    'The item is active, and its moves change only through legality: the off state still generates them.',
+    '',
+    ...(m.unplaced.length ? m.unplaced.flatMap(x => wrap(`- ${x.item}: ${x.at}.`)) : ['None.']),
     '',
     '## Pair grids',
     '',
@@ -880,13 +1041,10 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     ...grid('C x P (cards x powers)', cardsR, powersR, pl, cells),
     '## Status grid',
     '',
-    '- S: the item\'s own move sets the status: a new or changed present value (a carrier move that holds a hook move counts',
-    '  as the hook\'s or the always-on power\'s move). frozen, warded and firewalled count only a mark move; markLeft and',
-    '  rescueWindow count the lapse too. A status is present when its off switch changes its own field (STATUS_FIELDS).',
+    ...wrap("- S: the item's own move sets the status: a new or changed present value (a carrier move that holds a hook move counts as the hook's or the always-on power's move). frozen, warded and firewalled count only a mark move; markLeft and rescueWindow count the lapse too. A status is present when its off switch changes its own field (STATUS_FIELDS)."),
     '- R: clearing the status removes a move of the item, or changes the result of its executed move beyond the status itself.',
     '- B: clearing the status gives the item a move it does not have (the status blocks it).',
-    '- Blank: none on the item\'s fixtures and witnesses. Rows: h hook, p power, c card.',
-    '- inCheck, markKind and holdsTurn are derived (no off switch): only S is measured for them.',
+    "- Blank: none. Rows: h hook, p power, c card. inCheck, markKind and holdsTurn are derived (no off switch): only S is measured for them.",
     ...wrap(`- No R or B cell comes from a ply where the off switch also changes another field: ${Object.entries(m.statusOffMixed).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'} (item-ply tests).`),
     ...wrap(`- Columns: ${AXIS_STATUSES.map(s => `${STATUS_LABELS[s]} ${s}`).join(', ')}.`),
     '',
@@ -910,15 +1068,21 @@ export function matrixMarkdown(m: InteractionMatrix): string {
     '',
     '## Excluded pairs by rule',
     '',
-    ...[...byRule.entries()].map(([rule, ids]) => `- ${rule}: ${ids.length} pairs.`),
+    ...[...byRule.entries()].map(([rule, r]) => `- ${rule} (${r.list}, ${r.label}): ${r.ids.length} pairs.`),
+    '',
+    `## Stored witnesses that no longer hold (${m.input.failed.length}) or are now excluded (${m.input.nowExcluded.length})`,
+    '',
+    ...m.input.failed.flatMap(x => wrap(`- ${x.pair}: ${x.reason}.`)),
+    ...(m.input.nowExcluded.length ? wrap(`- Now excluded: ${m.input.nowExcluded.join(', ')}.`) : []),
+    ...(m.input.failed.length || m.input.nowExcluded.length ? [] : ['None.']),
     '',
     `## Uncovered valid pairs (${c.all.uncovered})`,
     '',
-    ...m.pairs.filter(x => x.state === 'uncovered').map(x => `- ${x.pair}`),
+    ...m.pairs.flatMap(x => (x.state === 'uncovered' ? wrap(`- ${x.pair}: ${x.reason}`) : [])),
     '',
   ].join('\n');
 }
 
-/** The ids of the exclusion rules (for the cell value test). */
-export const EXCLUSION_IDS: readonly string[] = EXCLUSIONS.map(r => r.id);
+/** The ids of the exclusion rules, frozen then amended (for the cell value test). */
+export const EXCLUSION_IDS: readonly string[] = [...FROZEN.map(r => r.id), ...AMENDED.map(r => r.id)];
 export { CAUSE_CODE };

@@ -1,7 +1,7 @@
 /**
  * The known findings gate: each finding reproduces on the clean engine, its class agrees with the
  * registry, its stored case is what the shrinker gives today, its emitted regression file matches a
- * fresh emission, and every violation of a short lab walk maps to a finding.
+ * fresh emission. findings-walk.test.ts maps the violations of short lab walks to findings.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,10 +11,7 @@ import { emitRegressionTest, replayShrunk } from './emit-test';
 import { FINDINGS, PENDING_CHECKS, emitName, inScope, isKnown, shrunkTableText } from './findings';
 import { invariantById, runInvariants } from './invariants';
 import { shrinkToOneMove } from './shrink';
-import { walkClassifier } from './cli';
-import { classifiedVerdict, invariantTable } from './report';
-import { findLegal, scenarioStart, type Api, type Violation } from './types';
-import { walk } from './walk';
+import { findLegal, scenarioStart, type Api } from './types';
 
 const REGRESSIONS = join(W, 'tools/rules-matrix/regressions');
 
@@ -70,52 +67,21 @@ describe('rules matrix known findings', () => {
     }
   });
 
-  it('maps every violation of a short lab walk to a known finding', async () => {
+  it('maps each finding case to its own id, and to nothing when its move shape breaks', async () => {
     const { api } = await loadEngine();
-    const unmapped: string[] = [];
-    const seen = new Set<string>();
-    for (const seed of [20261206, 2]) {
-      const r = walk(api, { seed, plies: 5000, lab: true, keepPerInvariant: 1_000_000 });
-      expect(r.error).toBeUndefined();
-      for (const v of r.violations) {
-        const id = isKnown(v);
-        if (id) seen.add(id); else unmapped.push(`seed ${seed} ${v.invariant}: ${v.message} (${v.oneMove.lan})`);
+    for (const f of FINDINGS) {
+      const message = replayShrunk(api, f.shrunk, PENDING_CHECKS)!;
+      const v = { invariant: f.shrunk.invariant, message, scenario: { id: f.id, rules: f.shrunk.rules, fen: f.shrunk.fen, ...(f.shrunk.state ? { state: f.shrunk.state } : {}), moves: [f.shrunk.move] }, oneMove: { fen: f.shrunk.fen, state: f.shrunk.state ?? {}, move: f.shrunk.move, lan: f.shrunk.lan } };
+      expect(isKnown(v), f.id).toBe(f.id);
+      // The same check id and rule key with another move shape is FAIL.
+      const s = f.shape ?? {};
+      if (s.tag !== undefined) expect(isKnown({ ...v, oneMove: { ...v.oneMove, move: { ...v.oneMove.move, power: 'Other' } } }), `${f.id} with another tag`).toBeNull();
+      if (s.fields?.length) {
+        const move = { ...v.oneMove.move } as Record<string, unknown>;
+        for (const k of s.fields) delete move[k];
+        expect(isKnown({ ...v, oneMove: { ...v.oneMove, move: move as typeof v.oneMove.move } }), `${f.id} without ${s.fields.join(', ')}`).toBeNull();
       }
+      if (s.plyAtMost !== undefined) expect(isKnown({ ...v, oneMove: { ...v.oneMove, state: { ...v.oneMove.state, ply: s.plyAtMost + 1 } } }), `${f.id} at a later ply`).toBeNull();
     }
-    expect(unmapped).toEqual([]);
-    expect([...seen].sort()).toEqual(expect.arrayContaining(['B1', 'G1', 'G2-drop']));
-  }, 60_000);
-
-  it('maps nothing outside a finding scope: a product patch has no known finding', async () => {
-    const { api } = await loadEngine();
-    const r = walk(api, { seed: 20261206, plies: 5000, lab: true, keepPerInvariant: 1_000_000 });
-    for (const v of r.violations) {
-      const product = { ...v.scenario.rules };
-      delete product.secondPlayerDoubleFirstTurn;
-      delete product.guardReserve;
-      delete product.classicChess;
-      expect(isKnown({ ...v, scenario: { ...v.scenario, rules: product } }), `${v.invariant} under the product patch`).toBeNull();
-    }
-  }, 30_000);
-
-  it('classifies every violation of a lab walk: KNOWN by finding id apart from FAIL; a product game has no known finding', async () => {
-    const { api } = await loadEngine();
-    const r = walk(api, { seed: 20261206, plies: 5000, lab: true, keepPerInvariant: 1, classify: walkClassifier(true) });
-    expect(r.error).toBeUndefined();
-    expect(r.unknown).toEqual({});
-    expect(r.violations).toEqual([]);
-    const total = Object.values(r.tally).reduce((n, t) => n + t.violations, 0);
-    expect(Object.values(r.known).reduce((a, b) => a + b, 0)).toBe(total);
-    expect(Object.keys(r.known)).toEqual(expect.arrayContaining(['B1', 'G1', 'G2-drop']));
-    expect(r.knownSamples.map(v => v.finding).sort()).toEqual(Object.keys(r.known).sort());
-    expect(classifiedVerdict(r.unknown, true)).toBe('PASS');
-    expect(invariantTable(r.tally, r.knownByInvariant).filter(x => x.violations).every(x => x.status === 'known')).toBe(true);
-    // The same violation in a product walk, or in a lab walk game with no lab key, is FAIL.
-    const v: Violation = r.knownSamples[0];
-    expect(walkClassifier(true)(v, ['secondPlayerDoubleFirstTurn'])).toBe(r.knownSamples[0].finding);
-    expect(walkClassifier(false)(v, ['secondPlayerDoubleFirstTurn'])).toBeNull();
-    expect(walkClassifier(true)(v, [])).toBeNull();
-    expect(classifiedVerdict({ 'term.hold': 1 }, true)).toBe('FAIL');
-    expect(invariantTable({ 'term.hold': { checks: 3, violations: 2, notApplicable: 0 } }, { 'term.hold': 1 }).find(x => x.id === 'term.hold')!.status).toBe('fail');
   }, 30_000);
 });

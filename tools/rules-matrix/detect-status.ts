@@ -50,7 +50,7 @@ export const STATUS_OFF: Readonly<Record<StatusId, string>> = Object.freeze({
   rageMust: 'rage absent: a plain Haste follow-up stays',
   rallying: 'rage absent: a plain Haste follow-up stays',
   lastCard: 'last absent',
-  drawnCard: 'drawn absent and the played bits of the drawn cards cleared',
+  drawnCard: 'drawn absent and the played bits of the drawn cards cleared; a handless side keeps its king power uses',
   lostReserve: 'lost absent',
   waitingGuard: 'waiting absent',
   castleRight: 'castle absent',
@@ -160,7 +160,8 @@ const SPECS: Record<StatusId, Spec> = {
     off: (api, rules, pos) => {
       const hands = rules.hands ?? api.DEFAULT_RULES.hands;
       const next = without(pos, 'drawn');
-      const used = pair(pos.used).map((u, c) => u & ((1 << hands[c].length) - 1)) as [number, number];
+      // Only a side with a hand has card bits; a handless side's entry counts king power uses and stays.
+      const used = pair(pos.used).map((u, c) => (hands[c].length ? u & ((1 << hands[c].length) - 1) : u)) as [number, number];
       if (used[0] || used[1]) next.used = used; else delete next.used;
       return next;
     },

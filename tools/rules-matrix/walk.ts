@@ -94,18 +94,32 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
 
   /** The product deal of one mode, then the lab variations. Returns null when setRules refuses the patch. */
   function drawRules(mode: GameMode): { patch: Partial<Rules>; labKeys: string[] } | null {
-    const kings = cfg.hasPowers(mode) ? [0, 1].map(() => ({ ...pick(cfg.kingChoices(mode)) })) as [KingChoice, KingChoice] : [null, null] as [null, null];
+    const kings: [KingChoice | null, KingChoice | null] = cfg.hasPowers(mode) ? [0, 1].map(() => ({ ...pick(cfg.kingChoices(mode)) })) as [KingChoice, KingChoice] : [null, null];
     const pool = rng() < 0.5 ? cfg.canon.fairBand : cfg.canon.releasedDeal;
     let hand: CardName[] = cfg.hasCards(mode) ? cfg.dealHand(pool, { kings }, rng) : [];
     const labKeys: string[] = [];
     const lab: Partial<Rules> = {};
+    let hands: [CardName[], CardName[]] = [hand, [...hand]];
     if (options.lab && rng() < 0.8) {
       if (rng() < 0.4) { lab.guardReserve = pick(['rank1', 'rank12', 'any'] as const); labKeys.push('guardReserve'); }
       if (rng() < 0.2) { lab.classicChess = true; labKeys.push('classicChess'); }
       if (rng() < 0.35) { lab.secondPlayerDoubleFirstTurn = true; labKeys.push('secondPlayerDoubleFirstTurn'); }
-      if (cfg.hasCards(mode) && rng() < 0.5) { hand = api.shuffle([...api.ALL_CARDS], rng).slice(0, 4); labKeys.push('labHand'); }
+      if (cfg.hasCards(mode) && rng() < 0.5) { hand = api.shuffle([...api.ALL_CARDS], rng).slice(0, 4); hands = [hand, [...hand]]; labKeys.push('labHand'); }
+      // The lab rule space beyond the deal (SPEC 12 note 7): each key alone, so a finding names its key.
+      if (rng() < 0.3) { lab.markTurns = 2; labKeys.push('markTurns'); }
+      if (rng() < 0.3) { lab.maesterSwapEnemy = true; labKeys.push('maesterSwapEnemy'); }
+      if (rng() < 0.3) { lab.strikeMode = 'capture'; labKeys.push('strikeMode'); }
+      if (cfg.hasCards(mode) && rng() < 0.3) { hands = [hands[0], api.shuffle([...api.ALL_CARDS], rng).slice(0, 4)]; labKeys.push('labHands2'); }
+      if (cfg.hasCards(mode) && rng() < 0.3) {
+        // A spendable king power on a handless side against a hand on the other side (setRules admits it).
+        const side = rng() < 0.5 ? 0 : 1, all = cfg.kingChoices('powers');
+        kings[side] = { ...pick(all) };
+        hands[side] = [];
+        lab.kings = [kings[0], kings[1]];
+        labKeys.push('labKing');
+      }
     }
-    const patch = clone({ ...cfg.rules(mode, kings, [hand, [...hand]]), ...lab });
+    const patch = clone({ ...cfg.rules(mode, kings, hands), ...lab });
     try { api.setRules(clone(patch)); } catch { return null; }
     return { patch, labKeys };
   }

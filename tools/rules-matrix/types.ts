@@ -170,12 +170,19 @@ export interface ItemRef { factor: Factor; id: string }
 /** The side-aware context of a detector: the mover and the live rules (`setRules` of the patch is in force). */
 export interface SideContext { mover: Color; rules: Readonly<Rules>; patch: Partial<Rules> }
 
+/**
+ * The off state of an item (SPEC 3.3, 12 note 1). `same` applies the removal that `off` chose at this
+ * position to another position (the result of the ply), with the patch in force. Absent: call `off`
+ * on that position again (the switch has one branch).
+ */
+export interface OffState { rules: Partial<Rules>; pos: Position; same?: (pos: Position) => Position }
+
 export interface Detector {
   item: ItemRef;
   /** The item's own effect is in this ply (SPEC 3.3 `direct`). Reads data only. */
   direct(api: Api, ply: Ply, ctx: SideContext): boolean;
   /** The same state with the item removed, for the intercept test (SPEC 3.3); null when the item has no off switch (a hook). */
-  off?(api: Api, rules: Partial<Rules>, pos: Position): { rules: Partial<Rules>; pos: Position } | null;
+  off?(api: Api, rules: Partial<Rules>, pos: Position): OffState | null;
   /** Hooks only: `move` is a move of the hook in `pos`. */
   hookMove?(api: Api, pos: Position, move: Move): boolean;
   /**
@@ -247,6 +254,12 @@ export interface Finding {
   alsoInvariants: readonly string[];
   /** Tells apart findings with one invariant: the power tag of the failing move, or a text in the message. */
   match?: { tag?: string; message?: string };
+  /**
+   * The move shape of the failing ply (SPEC 12 note 7): `isKnown` matches a violation only when its
+   * move has this power tag (null: no tag), carries these move fields, and its position before has
+   * a ply of at most `plyAtMost`. An empty shape names a law of the position after the move.
+   */
+  shape?: { tag?: string | null; fields?: readonly string[]; plyAtMost?: number };
   /** The scout's constructor before shrinking: a line and the index of the failing move. */
   source: { scenario: Scenario; plyIndex: number };
   /** The 1-move case (FEN, rules, move object; LAN is not unique: G2), as shrinkToOneMove gives it from `source` on the clean engine. */

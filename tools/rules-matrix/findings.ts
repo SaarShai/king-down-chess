@@ -103,7 +103,7 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'B1', title: 'secondPlayerDoubleFirstTurn gives White the extra move after a held first turn', class: 'invariant violation',
     where: ['src/rules/engine.ts:1237', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md B1',
-    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'term.hold', alsoInvariants: ['term.chain-bound'],
+    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'term.hold', alsoInvariants: ['term.chain-bound'], shape: { plyAtMost: 2 },
     source: line('B1', { secondPlayerDoubleFirstTurn: true, kings: HASTE_KING }, START, [mv(1, 18, { power: 'haste' }), mv(18, 35)]),
     shrunk: SHRUNK['B1'], status: 'open',
   },
@@ -114,7 +114,7 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'G1', title: 'FEN drops Position.ply, so a round trip changes the legal list under secondPlayerDoubleFirstTurn', class: 'invariant violation',
     where: ['src/rules/setup.ts:214', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md G1',
-    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [],
+    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [], shape: { plyAtMost: 2 },
     source: line('G1', { secondPlayerDoubleFirstTurn: true }, '4k3/p7/8/8/8/8/q7/7K w - - 0 1', [mv(7, 6), mv(48, 40)]),
     shrunk: SHRUNK['G1'], status: 'open',
   },
@@ -128,28 +128,28 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'B2-haste', title: 'a Haste copy of a reserve guard drop places a guard and keeps it waiting (king power, card, or MirrorB copy)', class: 'invariant violation',
     where: ['src/rules/engine.ts:1288', 'src/rules/engine.ts:1675', 'src/ai/search.ts:583'], scout: 'scout/statuses.md B2; scout/cards-a.md defect 1',
-    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'haste' },
+    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'haste' }, shape: { tag: 'haste', fields: ['drop'] },
     source: line('B2-haste', { guardReserve: 'rank1', kings: HASTE_KING }, 'rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w - - 0 1 g1.1', [mv(3, 3, { drop: 9, power: 'haste' })]),
     shrunk: SHRUNK['B2-haste'], status: 'open',
   },
   {
     id: 'B2-rage', title: 'a Rage copy of a reserve guard drop places a guard and keeps it waiting', class: 'invariant violation',
     where: ['src/rules/engine.ts:1288', 'src/rules/engine.ts:1817', 'src/ai/search.ts:583'], scout: 'scout/statuses.md B2; scout/cards-a.md defect 1',
-    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'rage' },
+    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'rage' }, shape: { tag: 'rage', fields: ['drop'] },
     source: line('B2-rage', { guardReserve: 'rank1', hands: [['Rage'], []] }, '4k3/8/8/8/8/8/8/4K3 w - - 0 1 g1.0', [mv(1, 1, { drop: 9, power: 'rage' })]),
     shrunk: SHRUNK['B2-rage'], status: 'open',
   },
   {
     id: 'B2-rageb', title: 'a RageB copy of a reserve guard drop places a guard and keeps it waiting', class: 'invariant violation',
     where: ['src/rules/engine.ts:1288', 'src/rules/engine.ts:1817', 'src/ai/search.ts:583'], scout: 'scout/statuses.md B2; scout/cards-a.md defect 1',
-    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'rageb' },
+    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'rageb' }, shape: { tag: 'rageb', fields: ['drop'] },
     source: line('B2-rageb', { guardReserve: 'rank1', hands: [['RageB'], []] }, '4k3/8/8/8/8/8/8/4K3 w - - 0 1 g1.0', [mv(1, 1, { drop: 9, power: 'rageb' })]),
     shrunk: SHRUNK['B2-rageb'], status: 'open',
   },
   {
     id: 'B2-rally', title: 'a Rally copy of a reserve guard drop places a guard and keeps it waiting', class: 'invariant violation',
     where: ['src/rules/engine.ts:1288', 'src/rules/engine.ts:1825', 'src/ai/search.ts:583'], scout: 'scout/statuses.md B2',
-    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'rally' },
+    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'cons.guards', alsoInvariants: [], match: { tag: 'rally' }, shape: { tag: 'rally', fields: ['drop'] },
     source: line('B2-rally', { guardReserve: 'rank1', hands: [['Rally'], []] }, '4k3/8/8/8/8/8/8/4K3 w - - 0 1 g1.0', [mv(1, 1, { drop: 9, power: 'rally' })]),
     shrunk: SHRUNK['B2-rally'], status: 'open',
   },
@@ -162,14 +162,14 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'G2-drop', title: 'a power-tagged guard drop prints the same LAN as the plain drop', class: 'notation gap',
     where: ['src/rules/setup.ts:245', 'src/rules/setup.ts:256'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
-    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: '@' },
+    scope: { lab: true, anyOf: [GUARD_RESERVE] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'G@' }, shape: {},
     source: line('G2-drop', { guardReserve: 'rank1', kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K3 b - - 0 1 g1.0', [mv(48, 40)]),
     shrunk: SHRUNK['G2-drop'], status: 'open',
   },
   {
     id: 'G2-castle', title: 'a power-tagged castle prints the same LAN as the plain castle', class: 'notation gap',
     where: ['src/rules/setup.ts:255'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
-    scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' },
+    scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' }, shape: {},
     source: line('G2-castle', { classicChess: true, kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K2R b K - 0 1', [mv(48, 40)]),
     shrunk: SHRUNK['G2-castle'], status: 'open',
   },
@@ -182,7 +182,7 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'cards-a-3', title: 'setRules admits a hand of 9 cards; the 9th played bit is not in positionKey', class: 'invariant violation',
     where: ['src/rules/rules.ts:846', 'src/rules/position-key.ts:168', 'src/rules/engine.ts:337'], scout: 'scout/cards-a.md defect 3',
-    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after', 'search.result'],
+    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after', 'search.result'], shape: {},
     source: line('cards-a-3', { hands: [['Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Haste'], []] }, '4k3/8/8/8/8/8/8/R3K3 w - - 0 1 u255.0', [mv(0, 24, { power: 'haste' })]),
     shrunk: SHRUNK['cards-a-3'], status: 'open',
   },
@@ -197,14 +197,14 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'cards-a-4-march', title: 'a March card beside an always-on March king duplicates a plain pawn double step', class: 'design question',
     where: ['src/rules/engine.ts:1732', 'src/rules/engine.ts:384'], scout: 'scout/cards-a.md defect 4',
-    scope: { lab: true, anyOf: [{ card: 'March', power: 'March' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [],
+    scope: { lab: true, anyOf: [{ card: 'March', power: 'March' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [], shape: { tag: 'march' },
     source: line('cards-a-4-march', { hands: [['March'], []], kings: [{ king: 'Mud', power: 'March' }, null], marchUses: 0 }, '4k3/8/8/8/8/P7/8/4K3 w - - 0 1', [mv(16, 32, { power: 'march' })]),
     shrunk: SHRUNK['cards-a-4-march'], status: 'open',
   },
   {
     id: 'cards-a-4-leap', title: 'a Leap card beside an always-on Leap king duplicates a plain leap', class: 'design question',
     where: ['src/rules/engine.ts:1744', 'src/rules/engine.ts:385'], scout: 'scout/cards-a.md defect 4',
-    scope: { lab: true, anyOf: [{ card: 'Leap', power: 'Leap' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [],
+    scope: { lab: true, anyOf: [{ card: 'Leap', power: 'Leap' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [], shape: { tag: 'leap' },
     source: line('cards-a-4-leap', { hands: [['Leap'], []], kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0 }, '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1', [mv(0, 16, { power: 'leap' })]),
     shrunk: SHRUNK['cards-a-4-leap'], status: 'open',
   },
@@ -217,14 +217,14 @@ export const FINDINGS: readonly Finding[] = [
   {
     id: 'cards-a-5-sacrifice', title: 'Sacrifice returns a second Beast while one stands', class: 'design question',
     where: ['src/rules/engine.ts:1701', 'src/rules/engine.ts:1946'], scout: 'scout/cards-a.md defect 5',
-    scope: { lab: false, anyOf: [{ card: 'Sacrifice' }] }, invariant: 'pending.one-per-army', alsoInvariants: [],
+    scope: { lab: false, anyOf: [{ card: 'Sacrifice' }] }, invariant: 'pending.one-per-army', alsoInvariants: [], shape: { tag: 'sacrifice', fields: ['promo'] },
     source: line('cards-a-5-sacrifice', { hands: [['Sacrifice'], []] }, '4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS', [mv(8, 8, { power: 'sacrifice', promo: 11 })]),
     shrunk: SHRUNK['cards-a-5-sacrifice'], status: 'open',
   },
   {
     id: 'cards-a-5-salvation', title: 'Salvation returns a second Beast while one stands', class: 'design question',
     where: ['src/rules/engine.ts:1721', 'src/rules/engine.ts:1946'], scout: 'scout/cards-a.md defect 5',
-    scope: { lab: false, anyOf: [{ card: 'Salvation' }] }, invariant: 'pending.one-per-army', alsoInvariants: [],
+    scope: { lab: false, anyOf: [{ card: 'Salvation' }] }, invariant: 'pending.one-per-army', alsoInvariants: [], shape: { tag: 'salvation', fields: ['drop'] },
     source: line('cards-a-5-salvation', { hands: [['Salvation'], []] }, '4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS', [mv(0, 0, { drop: 11, power: 'salvation' })]),
     shrunk: SHRUNK['cards-a-5-salvation'], status: 'open',
   },
@@ -237,7 +237,7 @@ export const FINDINGS: readonly Finding[] = [
     id: 'burn-guard-capital', title: 'a Burn by a guard lands on the capital under guardCaptures any and guardNoCapital', class: 'invariant violation',
     where: ['src/rules/engine.ts:1879', 'src/rules/engine.ts:898'], scout: 'scout/cards-b.md Burn',
     scope: { lab: true, anyOf: [{ key: 'guardNoCapital', off: false }, { key: 'guardNoSecondRank', off: false }] }, invariant: 'cons.rule-gate', alsoInvariants: ['cons.rule-gate-all'],
-    match: { tag: 'burn', message: 'a guard lands' },
+    match: { tag: 'burn', message: 'a guard lands' }, shape: { tag: 'burn' },
     source: line('burn-guard-capital', { hands: [['Burn'], []], guardCaptures: 'any', guardNoCapital: true }, '4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1', [mv(9, 27, { captures: [27], power: 'burn' })]),
     shrunk: SHRUNK['burn-guard-capital'], status: 'open',
   },
@@ -254,14 +254,34 @@ function termOn(t: ScopeTerm, rules: Partial<Rules>): boolean {
 /** The finding's rule scope is on in this patch. */
 export const inScope = (f: Pick<Finding, 'scope'>, rules: Partial<Rules>): boolean => f.scope.anyOf.some(t => termOn(t, rules));
 
+/** The failing ply has the finding's move shape: its tag, its move fields and its ply bound. A finding with no shape matches nothing. */
+export function shapeHolds(f: Pick<Finding, 'shape'>, oneMove: Violation['oneMove']): boolean {
+  const s = f.shape;
+  if (!s) return false;
+  const m = oneMove.move as Record<string, unknown>;
+  if (s.tag !== undefined && (m.power ?? null) !== s.tag) return false;
+  if (s.fields && !s.fields.every(k => m[k] !== undefined && m[k] !== false)) return false;
+  return s.plyAtMost === undefined || plyOf(oneMove) <= s.plyAtMost;
+}
+
+/** The ply of a one-move case: the stored ply, else the FEN's (the engine's `fromFen` gives the same). */
+function plyOf(oneMove: Violation['oneMove']): number {
+  if (oneMove.state.ply !== undefined) return oneMove.state.ply;
+  const [, side, , , , full] = oneMove.fen.split(' ');
+  const n = Number(full);
+  return Number.isInteger(n) && n >= 1 ? (n - 1) * 2 + (side === 'b' ? 1 : 0) : Infinity;
+}
+
 /**
- * The id of the known finding that a walk violation matches (the same invariant, the finding's
- * rule scope on, and its tag or message when it has one), else null.
+ * The id of the known finding that a walk violation matches, narrowly (SPEC 12 note 7): the same
+ * check id, the finding's rule key on in the patch, the move shape of the failing ply, and the tag or
+ * message when the finding has one. Else null: the violation is FAIL.
  */
 export function isKnown(v: Pick<Violation, 'invariant' | 'message' | 'scenario' | 'oneMove'>): string | null {
   for (const f of FINDINGS) {
     if (f.invariant !== v.invariant && !f.alsoInvariants.includes(v.invariant)) continue;
     if (!inScope(f, v.scenario.rules)) continue;
+    if (!shapeHolds(f, v.oneMove)) continue;
     if (f.match?.tag !== undefined && v.oneMove.move.power !== f.match.tag) continue;
     if (f.match?.message !== undefined && !v.message.includes(f.match.message)) continue;
     return f.id;

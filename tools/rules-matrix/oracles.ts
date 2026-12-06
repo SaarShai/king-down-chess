@@ -171,6 +171,56 @@ export function expectedBoard(api: Api, pos: Position, m: Move): Uint8Array {
   return out;
 }
 
+/**
+ * The piece transfer model of one move, from the rule text (docs/RULES.md: a mark holds a piece, not
+ * a square, and goes with it when the piece moves, swaps, is shoved or pushed, or castles; it ends
+ * when the piece leaves the board). For each occupied square of `pos`, the square where that piece
+ * stands after `m`, or -1 when it leaves the board. It reads only the move's fields and the old board:
+ * - a still move (a pass, a mark, a Rescue, a draw) moves no piece;
+ * - a captured piece leaves; a paladin that removes itself leaves;
+ * - an Earth Quake moves only the pushed pieces, each one square away;
+ * - an ogre's shove moves the shoved piece first, then the ogre moves as any mover;
+ * - a castle moves the rook as well as the king;
+ * - a swap (a maester, SkyLift, FirewallB, MorphS) puts the partner on the mover's old square;
+ * - any other move carries the mover from `from` to `to` (a shot or a morph keeps it in place; a
+ *   Curse moves the enemy piece on `from`); a drop brings a new piece and moves none.
+ */
+export function pieceTransfer(pos: Position, m: Move): Map<number, number> {
+  const out = new Map<number, number>();
+  for (let s = 0; s < 64; s++) if (pos.board[s]) out.set(s, s);
+  if (stillMove(m)) return out;
+  if (m.pushes) {
+    for (const p of m.pushes) out.set(p.from, p.to);
+  } else if (!m.drop) {
+    if (m.shove) out.set(m.shove.from, m.shove.to);
+    if (m.castle) out.set(m.castle.from, m.castle.to);
+    if (m.swap) out.set(m.to, m.from);
+    out.set(m.from, m.selfRemove ? -1 : m.to);
+  }
+  for (const s of m.captures) out.set(s, -1);
+  return out;
+}
+
+/**
+ * Check the transfer model against the board after the move: each piece that stays on the board
+ * lands on its own square, keeps its colour, and keeps its type unless it is the mover of a
+ * promotion (a promotion, a Sacrifice, a Morph). No two pieces land on one square. Returns the first
+ * disagreement, or null.
+ */
+export function transferAgrees(api: Api, pos: Position, m: Move, after: Position, map: ReadonlyMap<number, number>): string | null {
+  const seen = new Map<number, number>();
+  for (const [s, t] of map) {
+    if (t < 0) continue;
+    if (seen.has(t)) return `two pieces (${api.sqName(seen.get(t)!)}, ${api.sqName(s)}) land on ${api.sqName(t)}`;
+    seen.set(t, s);
+    const a = pos.board[s], b = after.board[t];
+    if (!b) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which is empty`;
+    if (api.colorOf(a) !== api.colorOf(b)) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which holds another side's piece`;
+    if (api.typeOf(a) !== api.typeOf(b) && !(m.promo && s === m.from)) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which holds another type`;
+  }
+  return null;
+}
+
 /** Pieces of side `c` (kings included) on a board. */
 export function countSide(api: Api, board: Uint8Array, c: Color): number {
   let n = 0;

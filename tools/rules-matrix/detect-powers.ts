@@ -16,11 +16,14 @@
  * - Freeze and IceWall: the side's mark `marks[c]` goes, and `free` goes when it is that side's turn
  *   (the free move after its mark);
  * - Haste: `haste` goes when it is that side's turn and no card set it (`rage` unset).
- * The reserve `lost` stays: cards read it too, and with no Sacrifice nothing reads it.
+ * - Sacrifice: the reserve `lost` goes when no card of either deck draws on it any more (the engine
+ *   keeps no reserve then: `keepsLost`). A Sacrifice or Salvation card, or a Mirror beside one, keeps it.
+ * Every other field stays: the other side's uses and marks, the played-card bits, `drawn`, `last`.
  * An always-on power has no position state, so the position stays as it is.
  */
 import type { CardName, KingChoice, KingName, PowerName, Rules } from '../../src/rules/rules';
 import type { PowerTag } from '../../src/rules/engine';
+import { drawsOnLostOf, fullRules } from './detect-cards';
 import { withRules } from './detect-hooks';
 import { canon, findLegal, type Api, type Color, type Detector, type Move, type Ply, type Position } from './types';
 
@@ -57,7 +60,7 @@ const withoutPower = (kings: Rules['kings'], sides: Color[]): Rules['kings'] =>
 /** The position with the state of a tagged power of side `c` removed (see the module comment). */
 function clearState(power: PowerName, pos: Position, c: Color): Position {
   const out: Position = { ...pos };
-  if (pos.used) { const u: [number, number] = [pos.used[0], pos.used[1]]; u[c] = 0; out.used = u; }
+  if (pos.used) { const u: [number, number] = [pos.used[0], pos.used[1]]; u[c] = 0; if (u[0] || u[1]) out.used = u; else delete out.used; }
   if ((power === 'Freeze' || power === 'IceWall') && pos.marks?.[c]) {
     const m: [MarkSlot, MarkSlot] = [pos.marks[0], pos.marks[1]];
     m[c] = undefined;
@@ -79,7 +82,13 @@ export function powerOff(api: Api, power: PowerName, rules: Partial<Rules>, pos:
   if (!sides.length) return null;
   let out = pos;
   if (!alwaysOn(api, power, rules)) for (const c of sides) if (!(rules.hands?.[c]?.length)) out = clearState(power, out, c);
-  return { rules: { ...rules, kings: withoutPower(kings, sides) }, pos: out };
+  const offRules: Partial<Rules> = { ...rules, kings: withoutPower(kings, sides) };
+  // The reserve is the Sacrifice power's own field when no card draws on it: then the engine keeps none (keepsLost).
+  if (power === 'Sacrifice' && out.lost) {
+    const after = fullRules(api, offRules);
+    if (!drawsOnLostOf(after, 0) && !drawsOnLostOf(after, 1)) { out = { ...out }; delete out.lost; }
+  }
+  return { rules: offRules, pos: out };
 }
 
 /** The differential of an always-on power on one executed move, with the live rules in force. */

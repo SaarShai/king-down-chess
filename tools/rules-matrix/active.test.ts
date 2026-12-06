@@ -1,20 +1,29 @@
 /**
- * The gate of active.ts (SPEC 3.3, 3.4, change notes 1 and 3): the normal form, and the verified
- * cases of the scout maps. A Black Freeze removes the shot of a frozen archer (shot intercepted, Freeze
- * intercept); a Haste-tagged maester swap covers swap x Haste in one move; the Sacrifice power beside
- * a quiet Flight card does not meet after the normal form; a plain king step does not fire royal.
+ * The gate of active.ts (SPEC 3.3, 3.4, 9 notes 1 and 3, 12 notes 1 and 2): the normal form, and the
+ * verified cases of the scout maps. A Black Freeze removes the shot of a frozen archer (shot
+ * intercepted, Freeze intercept); a Haste-tagged maester swap covers swap x Haste in one move; the
+ * Sacrifice power beside a quiet Flight card does not meet; a plain king step does not fire royal.
+ * Round 3: the three leak cases of stage 2 give "not active" under the commutation test; a Mirror
+ * copy, a Rescue renewal and a Sacrifice return stay active; every off switch changes only its item's
+ * own fields; and on random walks a spent item is never active by intercept on a plain move.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Rules } from '../../src/rules/rules';
+import type { CardName, KingChoice, PowerName } from '../../src/rules/rules';
+import type { GameMode } from '../../src/rules/game-config';
 import { activeKinds, intercept, normalForm, pairMeets, sameResult } from './active';
 import { loadEngine } from './bundle';
-import { cardDetectors } from './detect-cards';
+import { cardDetectors, clearStanding, fullRules, heldOf, unplayedCopy } from './detect-cards';
 import { HOOK_DETECTORS } from './detect-hooks';
-import { POWER_DETECTORS, kingChoice } from './detect-powers';
+import { POWER_DETECTORS, POWER_NAMES, alwaysOn, kingChoice } from './detect-powers';
+import { statusDetectors, type StatusId } from './detect-status';
+import { cardFixtures, playFixture, productCards, shapeFixture, shapeOf } from './fixtures-cards';
 import { fixtureScenario, type Fixture } from './fixtures-hooks';
+import { POWER_FIXTURES, POWER_STATE_FIXTURES } from './fixtures-powers';
+import { statusFixtures } from './fixtures-status';
 import { ITEM_STEPS, STEPS, itemLayers } from './layers';
 import { HOOKS, cards, powers } from './factors';
-import { canon, findLegal, scenarioStart, type Api, type Detector, type Ply, type Position, type SideContext } from './types';
+import { canon, findLegal, scenarioStart, type Api, type Color, type Detector, type Move, type Ply, type Position, type SideContext } from './types';
 
 let api: Api;
 beforeAll(async () => { api = (await loadEngine()).api; }, 30_000);
@@ -88,7 +97,7 @@ describe('active and covered (SPEC 3.3, 3.4)', () => {
     expect(meet.met, meet.reason).toBe(true);
     expect(meet.witness).toEqual(['direct', 'direct']);
     expect(meet.reason).toMatch(/same move/);
-    expect(meet.layers).toEqual(['L1', 'L2', 'L3', 'L4']);
+    expect(meet.layers).toEqual(['L2', 'L3', 'L4']);
     api.setRules();
   });
 
@@ -140,4 +149,370 @@ describe('active and covered (SPEC 3.3, 3.4)', () => {
     expect(canon(api.RULES)).toBe(before);
     api.setRules();
   });
+});
+
+// --- Round 3 (SPEC 12 notes 1 and 2) ------------------------------------------------------------
+
+/** Play a line under `patch`: each step is a LAN or a predicate on the legal moves (exactly one match). */
+function line3(patch: Partial<Rules>, fen: string, steps: (string | ((m: Move, pos: Position) => boolean))[]): Ply[] {
+  api.setRules(JSON.parse(JSON.stringify(patch)) as Partial<Rules>);
+  let pos = api.fromFen(fen);
+  const plies: Ply[] = [];
+  steps.forEach((step, index) => {
+    const legalBefore = api.legalMoves(pos);
+    const hits = legalBefore.filter(m => (typeof step === 'string' ? api.toLan(pos, m) === step : step(m, pos)));
+    if (hits.length !== 1) throw new Error(`step ${index}: ${hits.length} matches in ${api.toFen(pos)}: ${legalBefore.map(m => api.toLan(pos, m)).join(' ')}`);
+    const after = api.makeMove(pos, hits[0]);
+    plies.push({ index, before: pos, move: hits[0], after, legalBefore });
+    pos = after;
+  });
+  return plies;
+}
+
+const rulesOf = (mode: GameMode, kings: Rules['kings'], hands: Rules['hands']): Partial<Rules> =>
+  JSON.parse(JSON.stringify(api.gameConfig('play').rules(mode, kings, hands))) as Partial<Rules>;
+const spawnAt = (sq: string) => (m: Move): boolean => m.power === 'spawn' && api.sqName(m.to) === sq;
+
+describe('the commutation test (SPEC 12 note 1)', () => {
+  it('leak 1: Black spends Haste, then White plays a Spawn drop: the spent Haste is not active', () => {
+    const patch = rulesOf('both', [null, kingChoice('Haste')], [['Spawn'], []]);
+    const plies = line3(patch, 'r3k3/8/8/8/8/8/8/4K3 b - - 0 1', ['Ra8-a4!H', m => !!m.pass, spawnAt('e2')]);
+    const ply = plies[2], haste = POWER_DETECTORS.Haste, spawn = cardOf('Spawn');
+    expect(ply.before.used).toEqual([0, 1]);
+    const i = intercept(api, ply, haste, patch)!;
+    expect([i.onlyOn.length, i.onlyOff.length, i.stillLegal, i.resultDiffers, i.active]).toEqual([0, 0, true, false, false]);
+    // The old test compared makeMove(off(before), m) with the raw result: the spent use made it differ.
+    expect(sameResult(i.offAfter!, ply.after)).toBe(false);
+    expect(activeKinds(api, ply, haste, ctxOf(ply, patch, spawn))).toEqual([]);
+    expect(pairMeets(api, ply, spawn, haste, { patch }).met).toBe(false);
+    api.setRules();
+  });
+
+  it('leak 2: a Black Freeze mark with used [0, 1] beside a White Spawn: not active where the mark binds no move', () => {
+    const patch = rulesOf('both', [null, kingChoice('Freeze')], [['Spawn'], []]);
+    const freeze = POWER_DETECTORS.Freeze, spawn = cardOf('Spawn');
+    // The mark holds a blocked pawn: it binds no legal move, and the spent use is the power's own field.
+    const plies = line3(patch, '4k3/8/8/8/8/p7/P7/4K3 b - - 0 1', ['!F:a2', 'Ke8-d8', spawnAt('e2')]);
+    const ply = plies[2];
+    expect(ply.before.used).toEqual([0, 1]);
+    expect(ply.before.marks?.[1]?.sq).toBe(8);
+    const i = intercept(api, ply, freeze, patch)!;
+    expect([i.onlyOn.length, i.onlyOff.length, i.stillLegal, i.resultDiffers, i.active]).toEqual([0, 0, true, false, false]);
+    expect(sameResult(i.offAfter!, ply.after)).toBe(false);
+    expect(activeKinds(api, ply, freeze, ctxOf(ply, patch, spawn))).toEqual([]);
+    expect(pairMeets(api, ply, spawn, freeze, { patch }).met).toBe(false);
+    // Control: the mark binds a knight. Freeze is active by the legal set (a real bind), the result
+    // commutes, and the pair still does not meet: the bind and the drop touch no common piece or move.
+    const q = line3(patch, '4k3/8/8/8/8/8/8/1N2K3 b - - 0 1', ['!F:b1', 'Ke8-d8', spawnAt('e2')])[2];
+    const j = intercept(api, q, freeze, patch)!;
+    expect(j.onlyOff.length).toBeGreaterThan(0);
+    expect([j.stillLegal, j.resultDiffers]).toEqual([true, false]);
+    expect(pairMeets(api, q, spawn, freeze, { patch }).met).toBe(false);
+    api.setRules();
+  });
+
+  it('leak 3: the other side plays a card after a played Flight: the spent Flight power and the played Flight card are not active', () => {
+    const patch = rulesOf('both', [kingChoice('Flight'), null], [[], ['Haste']]);
+    const plies = line3(patch, 'r3k3/8/8/8/8/8/8/1N2K3 w - - 0 1', ['Nb1~h4', 'Ra8-a4!H']);
+    const ply = plies[1], flight = POWER_DETECTORS.Flight, haste = cardOf('Haste');
+    expect(ply.before.used).toEqual([1, 0]);
+    const i = intercept(api, ply, flight, patch)!;
+    expect([i.onlyOn.length, i.onlyOff.length, i.resultDiffers, i.active]).toEqual([0, 0, false, false]);
+    expect(sameResult(i.offAfter!, ply.after)).toBe(false);
+    expect(pairMeets(api, ply, haste, flight, { patch }).met).toBe(false);
+    // The card reading: a White Flight card, played; Black plays its Haste card.
+    const cp = productCards(api, [['Flight'], ['Haste']]);
+    const c = line3(cp, 'r3k3/8/8/8/8/8/8/1N2K3 w - - 0 1', [m => m.power === 'flight' && api.sqName(m.to) === 'h4', 'Ra8-a4!H'])[1];
+    expect(intercept(api, c, cardOf('Flight'), cp)).toBeNull();
+    expect(activeKinds(api, c, cardOf('Flight'), ctxOf(c, cp))).toEqual([]);
+    api.setRules();
+  });
+
+  it('keeps a Mirror copy, a Rescue renewal and a Sacrifice return active through the legal set', () => {
+    for (const card of ['Mirror', 'Rescue', 'Sacrifice'] as const) {
+      const f = shapeFixture(api, shapeOf(card)!, 0), { plies } = playFixture(api, f), ply = plies[f.fire];
+      api.setRules(JSON.parse(JSON.stringify(f.rules)) as Partial<Rules>);
+      const i = intercept(api, ply, cardOf(card), f.rules)!;
+      expect(i.onlyOn.length, card).toBeGreaterThan(0);
+      expect(i.onlyOn.some(m => canon(m) === canon(ply.move)), card).toBe(true);
+      expect(activeKinds(api, ply, cardOf(card), ctxOf(ply, f.rules)), card).toContain('intercept');
+    }
+    const f = POWER_FIXTURES.find(x => x.id === 'Sacrifice')!, { plies, patch } = play(f);
+    const i = intercept(api, plies[0], POWER_DETECTORS.Sacrifice, patch)!;
+    expect(i.onlyOn.map(m => canon(m))).toContain(canon(plies[0].move));
+    api.setRules();
+  });
+
+  it('compares a result with the removal applied to it: a spent Sacrifice keeps no reserve on either side of a capture', () => {
+    const patch = rulesOf('powers', [kingChoice('Sacrifice'), kingChoice('Strike')], [[], []]);
+    const plies = line3(patch, '4k3/8/8/8/3n4/8/4P3/4K3 w - - 0 1 lN', ['!S:e2=N', 'Ke8-d7', m => m.captures.length === 1 && !m.power]);
+    const ply = plies[2];
+    expect(ply.after.lost?.some(n => n > 0)).toBe(true);
+    const i = intercept(api, ply, POWER_DETECTORS.Sacrifice, patch)!;
+    expect(i.offAfter?.lost).toBeUndefined();
+    expect(i.onAfter?.lost).toBeUndefined();
+    expect(i.resultDiffers).toBe(false);
+    api.setRules();
+  });
+});
+
+// --- Own fields (SPEC 12 note 2) ----------------------------------------------------------------
+
+type Field = string;
+
+/**
+ * A view of a (rules, position) pair by meaning, field by field. Played bits read as card names: a
+ * re-index keeps the names, so a legitimate re-index changes no field. `x` is the removed card: its
+ * copies leave every name list. A handless side's `used` entry reads as a king power use count.
+ */
+function view(rules: Partial<Rules>, pos: Position, x?: CardName): Record<Field, string> {
+  const r = fullRules(api, rules), out: Record<Field, string> = {};
+  const keep = (n: CardName) => n !== x;
+  out.board = canon(Array.from(pos.board, b => b & ~api.SPENT));
+  out.spent = canon(Array.from(pos.board, b => b & api.SPENT));
+  for (const k of ['turn', 'halfmove', 'ply', 'move', 'free', 'haste', 'rage', 'last', 'lost', 'waiting', 'castle', 'ep'] as const) out[k] = canon(pos[k] ?? null);
+  for (const c of [0, 1] as Color[]) {
+    out[`mark${c}`] = canon(pos.marks?.[c] ?? null);
+    const held = heldOf(r, pos, c), n = r.hands[c].length, u = pos.used?.[c] ?? 0;
+    if (!n) { out[`uses${c}`] = String(u); out[`played${c}`] = '[]'; out[`drawnPlayed${c}`] = '[]'; out[`drawn${c}`] = canon(held.filter(keep)); continue; }
+    out[`uses${c}`] = '0';
+    out[`played${c}`] = canon(held.slice(0, n).filter((y, k) => (u >> k & 1) && keep(y)).sort());
+    out[`drawnPlayed${c}`] = canon(held.slice(n).filter((y, k) => (u >> (n + k) & 1) && keep(y)));
+    out[`drawn${c}`] = canon(held.slice(n).filter(keep));
+  }
+  const rest: Record<string, unknown> = { ...r };
+  for (const k of ['hands', 'piles', 'kings'] as const) delete rest[k];
+  out.rules = canon(rest);
+  out.kings0 = canon(r.kings[0]);
+  out.kings1 = canon(r.kings[1]);
+  out.hands = canon(r.hands.map(h => h.filter(keep)));
+  out.piles = canon(r.piles.map(h => h.filter(keep)));
+  return out;
+}
+
+const MARK_CARDS: readonly string[] = ['Freeze', 'IceWall', 'Firewall', 'Rescue', 'Mirror', 'MirrorB'];
+const HOLD_CARDS: readonly string[] = ['Haste', 'Rage', 'RageB', 'Rally', 'Mirror', 'MirrorB'];
+const DRAW_CARDS: readonly string[] = ['Growth', 'GrowthB', 'Mirror', 'MirrorB'];
+const LOST_CARDS: readonly string[] = ['Sacrifice', 'Salvation', 'Mirror'];
+
+/** The fields an item's off switch may change (its own rule keys and position fields), under the rules in force. */
+function ownFields(d: Detector, rules: Partial<Rules>): Set<Field> {
+  const id = d.item.id, own = new Set<Field>();
+  const both = (f: string) => { own.add(`${f}0`); own.add(`${f}1`); };
+  if (d.item.factor === 'power') {
+    for (const c of [0, 1]) if (rules.kings?.[c]?.power === id) {
+      own.add(`kings${c}`);
+      own.add(`uses${c}`);
+      if (id === 'Freeze' || id === 'IceWall') { own.add(`mark${c}`); own.add('free'); }
+      if (id === 'Haste') own.add('haste');
+    }
+    if (id === 'Sacrifice') own.add('lost');
+  } else if (d.item.factor === 'card') {
+    if (MARK_CARDS.includes(id)) { both('mark'); own.add('free'); }
+    if (HOLD_CARDS.includes(id)) { own.add('haste'); own.add('rage'); }
+    if (DRAW_CARDS.includes(id)) { both('drawn'); both('drawnPlayed'); own.add('free'); }
+    if (id === 'Mirror') own.add('last');
+    if (LOST_CARDS.includes(id)) own.add('lost');
+  } else {
+    const map: Partial<Record<StatusId, Field[]>> = {
+      halfmoveClock: ['halfmove'], plyCount: ['ply'], moveNumber: ['move'], usedPowers: ['uses0', 'uses1', 'played0', 'played1', 'drawnPlayed0', 'drawnPlayed1'],
+      frozen: ['mark0', 'mark1'], warded: ['mark0', 'mark1'], firewalled: ['mark0', 'mark1'], markLeft: ['mark0', 'mark1'], rescueWindow: ['mark0', 'mark1'],
+      freeMark: ['free'], hasted: ['haste', 'rage'], raging: ['rage'], rageMust: ['rage'], rallying: ['rage'], lastCard: ['last'],
+      drawnCard: ['drawn0', 'drawn1', 'drawnPlayed0', 'drawnPlayed1'], lostReserve: ['lost'], waitingGuard: ['waiting'], castleRight: ['castle'], enPassant: ['ep'], spent: ['spent'],
+    };
+    for (const f of map[id as StatusId] ?? []) own.add(f);
+  }
+  return own;
+}
+
+/** The fields outside the item's own fields that `off` changes at (rules, pos); the rules are in force. */
+function foreignChanges(d: Detector, rules: Partial<Rules>, pos: Position): string[] {
+  const off = d.off?.(api, rules, pos);
+  if (!off) return [];
+  const x = d.item.factor === 'card' ? (d.item.id as CardName) : undefined;
+  const a = view(rules, pos, x), b = view(off.rules, off.pos, x), own = ownFields(d, rules);
+  const bad = Object.keys(a).filter(k => a[k] !== b[k] && !own.has(k)).map(k => `${k}: ${a[k]} -> ${b[k]}`);
+  // `same` applies the chosen removal to another position: here, to the position itself.
+  if (off.same && canon(off.same(pos)) !== canon(off.pos)) bad.push('same(pos) differs from off(pos)');
+  return bad;
+}
+
+// --- A small walker with spent uses, played cards and marks -------------------------------------
+
+interface WalkPly { patch: Partial<Rules>; ply: Ply; lab: boolean }
+
+/** A seeded walk: product games of the powers, cards and both modes, or lab games; power moves come first often, so uses get spent. */
+function walkPlies(seed: number, count: number, lab: boolean): WalkPly[] {
+  const rng = api.mulberry32(seed), cfg = api.gameConfig('play');
+  const pick = <X>(xs: readonly X[]): X => xs[Math.floor(rng() * xs.length)];
+  const out: WalkPly[] = [];
+  const modes: GameMode[] = ['powers', 'cards', 'both'];
+  for (let game = 0; out.length < count; game++) {
+    const mode = modes[game % 3];
+    let patch: Partial<Rules> | null = null;
+    for (let tries = 0; !patch && tries < 50; tries++) {
+      // White's king cycles through the choices of the mode, so every power plays; Black's is random.
+      const choices = cfg.hasPowers(mode) ? cfg.kingChoices(mode) : [];
+      const kings = (choices.length ? [{ ...choices[Math.floor(game / 3) % choices.length] }, { ...pick(choices) }] : [null, null]) as (KingChoice | null)[];
+      let hand: CardName[] = cfg.hasCards(mode) ? cfg.dealHand(rng() < 0.5 ? cfg.canon.fairBand : cfg.canon.releasedDeal, { kings }, rng) : [];
+      let hands: Rules['hands'] = [hand, [...hand]];
+      const extra: Partial<Rules> = {};
+      if (lab) {
+        if (cfg.hasCards(mode) && rng() < 0.6) { hand = api.shuffle([...api.ALL_CARDS], rng).slice(0, 4); hands = [hand, [...hand]]; }
+        // One side's spendable power beside the other side's hand (admitted per side).
+        if (mode === 'both' && rng() < 0.5) {
+          const c = Math.floor(rng() * 2), spendable = POWER_NAMES.filter(p => !alwaysOn(api, p, api.DEFAULT_RULES));
+          kings[c] = kingChoice(pick(spendable)) as KingChoice; kings[c ^ 1] = null;
+          hands = (c === 0 ? [[], hand] : [hand, []]) as Rules['hands'];
+        }
+        if (rng() < 0.3) extra.markTurns = 2;
+        if (rng() < 0.3) extra.marchUses = 3;
+        if (cfg.hasCards(mode) && rng() < 0.3) extra.piles = [api.shuffle([...api.ALL_CARDS], rng).slice(0, 2), api.shuffle([...api.ALL_CARDS], rng).slice(0, 2)] as Rules['piles'];
+        if (rng() < 0.2) extra.maesterSwapEnemy = true;
+      }
+      const p = JSON.parse(JSON.stringify({ ...cfg.rules(mode, kings as unknown as Rules['kings'], hands), ...extra })) as Partial<Rules>;
+      try { api.setRules(JSON.parse(JSON.stringify(p))); patch = p; } catch { /* refused: draw again */ }
+    }
+    if (!patch) throw new Error(`no admitted rules for ${mode}`);
+    let pos = api.startPosition(cfg.drawArmy(rng));
+    for (let n = 0; n < 60 && out.length < count; n++) {
+      const legalBefore = api.legalMoves(pos);
+      if (!legalBefore.length || api.status(pos, () => legalBefore) !== 'playing') break;
+      const powered = legalBefore.filter(m => m.power);
+      const move = powered.length && rng() < 0.5 ? pick(powered) : pick(legalBefore);
+      const after = api.makeMove(pos, move);
+      out.push({ patch, ply: { index: n, before: pos, move, after, legalBefore }, lab });
+      pos = after;
+    }
+  }
+  api.setRules();
+  return out;
+}
+
+let walked: WalkPly[] | undefined;
+const walkedPlies = (): WalkPly[] => (walked ??= [...walkPlies(31, 2000, false), ...walkPlies(32, 2000, true)]);
+
+describe('off switches remove only their item (SPEC 12 note 2)', () => {
+  const all = (): Detector[] => [...cardDetectors(api), ...POWER_NAMES.map(p => POWER_DETECTORS[p]), ...statusDetectors()];
+
+  it('hooks have no off switch', () => {
+    for (const h of HOOKS) expect(HOOK_DETECTORS[h as keyof typeof HOOK_DETECTORS]?.off, h).toBeUndefined();
+  });
+
+  it('flags a foreign change: the old drawnCard switch and the old removeCard reset a king power use', () => {
+    const patch = { ...rulesOf('both', [kingChoice('Haste'), null], [[], ['Growth']]), piles: [[], ['Flight', 'Strike']] as Rules['piles'] };
+    api.setRules(JSON.parse(JSON.stringify(patch)));
+    const pos: Position = { ...api.fromFen('4k3/8/8/8/8/8/8/R3K3 w - - 0 1'), used: [1, 0b11], drawn: [0, 1] };
+    const drawn = statusDetectors().find(d => d.item.id === 'drawnCard')!;
+    const old: Detector = { ...drawn, off: (_a, rules, p) => ({ rules, pos: { ...p, drawn: undefined, used: [0, (p.used?.[1] ?? 0) & 1] } }) };
+    expect(foreignChanges(old, patch, pos)).toEqual(['uses0: 1 -> 0']);
+    expect(foreignChanges(drawn, patch, pos)).toEqual([]);
+    const strike = cardOf('Strike'), off = strike.off!(api, patch, pos)!;
+    expect(off.rules.piles).toEqual([[], ['Flight']]);
+    expect(off.pos.used).toEqual([1, 0b11]);
+    expect(off.pos.drawn).toEqual([0, 1]);
+    expect(foreignChanges(strike, patch, pos)).toEqual([]);
+    api.setRules();
+  });
+
+  it('every off switch on its fixtures and on walk positions with spent uses, played cards and marks', () => {
+    const cases: { patch: Partial<Rules>; pos: Position; src: string }[] = [];
+    for (const f of [...cardFixtures(api), ...statusFixtures(api)]) {
+      const { plies } = playFixture(api, f);
+      for (const p of plies) cases.push({ patch: f.rules, pos: p.before, src: f.id }, { patch: f.rules, pos: p.after, src: f.id });
+    }
+    for (const f of [...POWER_FIXTURES, ...POWER_STATE_FIXTURES.map(x => x.fixture)]) {
+      const { plies, patch } = play(f);
+      for (const p of plies) cases.push({ patch, pos: p.before, src: f.id }, { patch, pos: p.after, src: f.id });
+    }
+    const w = walkedPlies();
+    for (let k = 0; k < w.length; k += 3) cases.push({ patch: w[k].patch, pos: w[k].ply.after, src: `walk ${w[k].lab ? 'lab' : 'product'} ${k}` });
+    const spent = cases.filter(c => (c.pos.used?.[0] ?? 0) || (c.pos.used?.[1] ?? 0)).length;
+    const marked = cases.filter(c => c.pos.marks?.[0] || c.pos.marks?.[1]).length;
+    expect(spent, 'positions with spent uses or played cards').toBeGreaterThan(200);
+    expect(marked, 'positions with a mark').toBeGreaterThan(20);
+    const bad: string[] = [];
+    let offs = 0;
+    for (const c of cases) {
+      api.setRules(JSON.parse(JSON.stringify(c.patch)));
+      for (const d of all()) {
+        const changes = foreignChanges(d, c.patch, c.pos);
+        if (d.off?.(api, c.patch, c.pos)) offs++;
+        if (changes.length && bad.length < 12) bad.push(`${d.item.factor}:${d.item.id} at ${c.src} ${api.toFen(c.pos)}: ${changes.join('; ')}`);
+      }
+    }
+    api.setRules();
+    console.log(`own fields: ${cases.length} positions (${spent} with spent bits, ${marked} with a mark), ${offs} off states checked`);
+    expect(bad).toEqual([]);
+  }, 60_000);
+});
+
+// --- A spent item is never active by intercept on a plain move (SPEC 12 note 1) ------------------
+
+/**
+ * "No remaining effect" (stated rule):
+ * - A tagged power (not always on under the rules) where every holder side has spent all its uses
+ *   (`used[c] >= uses`), and the position holds none of its state: no mark in the holder's slot, no
+ *   `free` and no `haste` on the holder's turn. A reserve may stand: under Sacrifice it is the power's
+ *   own field, and it must commute.
+ * - A card with no unplayed copy on either side (hand or pile) and no standing effect it claims
+ *   (`clearStanding` gives null). Its off switch then has nothing to remove.
+ * A plain move: no power tag, no drop, no pass (a capture counts: the reserve is the cross-check).
+ * An always-on power never qualifies: it acts on every ply.
+ */
+function noRemainingEffect(d: Detector, rules: Partial<Rules>, pos: Position): boolean {
+  const r = fullRules(api, rules);
+  if (d.item.factor === 'power') {
+    const p = d.item.id as PowerName;
+    if (alwaysOn(api, p, rules)) return false;
+    const key = api.USES_RULE[p]!, limit = r[key] as number;
+    const sides = ([0, 1] as Color[]).filter(c => r.kings[c]?.power === p);
+    return sides.length > 0 && sides.every(c => (pos.used?.[c] ?? 0) >= limit && !pos.marks?.[c] && !(pos.turn === c && (pos.free || pos.haste !== undefined)));
+  }
+  const card = d.item.id as CardName;
+  return ![0, 1].some(c => unplayedCopy(r, pos, c, card)) && clearStanding(r, pos, card) === null
+    && [0, 1].some(c => heldOf(r, pos, c).includes(card));
+}
+
+/**
+ * The card reading that can fail (the product deal gives both sides one hand): the side to move holds
+ * the card and has played every copy, the card claims no standing effect, and the other side still
+ * holds an unplayed copy. The off switch then takes the hand path (`removeCard`) on both positions,
+ * and the mover's plain move must commute with it.
+ */
+function spentByMover(d: Detector, rules: Partial<Rules>, pos: Position): boolean {
+  if (d.item.factor !== 'card') return false;
+  const r = fullRules(api, rules), card = d.item.id as CardName, c = pos.turn, o = (c ^ 1) as Color;
+  return heldOf(r, pos, c).includes(card) && !unplayedCopy(r, pos, c, card) && clearStanding(r, pos, card) === null && unplayedCopy(r, pos, o, card);
+}
+
+describe('a spent item on a plain move of another piece (SPEC 12 note 1)', () => {
+  it('is never active by intercept, on 2,000 product plies and 2,000 lab plies', () => {
+    const w = walkedPlies();
+    const detectors = [...cardDetectors(api), ...POWER_NAMES.map(p => POWER_DETECTORS[p])];
+    const checked: Record<string, number> = {}, bad: string[] = [];
+    let product = 0, lab = 0;
+    for (const { patch, ply, lab: isLab } of w) {
+      if (isLab) lab++; else product++;
+      const m = ply.move;
+      if (m.power || m.drop !== undefined || m.pass) continue;
+      api.setRules(JSON.parse(JSON.stringify(patch)));
+      for (const d of detectors) {
+        const mover = spentByMover(d, patch, ply.before);
+        if (!mover && !noRemainingEffect(d, patch, ply.before)) continue;
+        const k = `${mover ? 'mover-spent ' : ''}${d.item.factor}:${d.item.id}`;
+        checked[k] = (checked[k] ?? 0) + 1;
+        const i = intercept(api, ply, d, patch);
+        if (i?.active && bad.length < 10) bad.push(`${k} at ${api.toFen(ply.before)} ${api.toLan(ply.before, m)}: onlyOn ${i.onlyOn.length}, onlyOff ${i.onlyOff.length}, result ${i.resultDiffers} under ${canon(patch)}`);
+      }
+    }
+    api.setRules();
+    console.log(`spent items: ${product} product plies, ${lab} lab plies; checks ${canon(checked)}`);
+    expect([product, lab]).toEqual([2000, 2000]);
+    expect(bad).toEqual([]);
+    // Non-vacuity: spent tagged powers of each product reading were checked.
+    for (const p of ['Freeze', 'IceWall', 'Strike', 'Haste', 'Flight', 'Sacrifice', 'Leap']) expect(checked[`power:${p}`] ?? 0, p).toBeGreaterThan(0);
+    expect(Object.keys(checked).filter(k => k.startsWith('card:')).length).toBeGreaterThan(5);
+    expect(Object.keys(checked).filter(k => k.startsWith('mover-spent card:')).length).toBeGreaterThan(5);
+  }, 60_000);
 });

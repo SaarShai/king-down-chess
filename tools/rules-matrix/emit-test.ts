@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { invariantById } from './invariants';
 import { resolveCheck, runOneMove, type Outcome, type ShrunkCase } from './shrink';
-import { scenarioStart, type Api, type Invariant } from './types';
+import { canon, digest, findLegal, scenarioStart, type Api, type Invariant } from './types';
 
 export type EmitEngine = 'clean-must-pass' | 'known-finding';
 
@@ -111,6 +111,76 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
     '        try { result = check!.check(api, ply, { patch: CASE.rules, legalAfter: api.legalMoves(after) }); } catch (e) { result = `throws: ${String(e)}`; }',
     '      }',
     ...(options.engine === 'known-finding' ? expectation : expectation.slice(1)),
+    '    } finally {',
+    '      api.setRules();',
+    '    }',
+    '  }, 30_000);',
+    '});',
+    '',
+  ].join('\n');
+}
+
+// --- Digest cases (SPEC 12 note 7) ---------------------------------------------------------------------
+
+/** What one engine does on a 1-move case: the digests of the legal set before, the result and the legal set after. */
+export interface CaseDigests { legalBefore: string; after: string; legalAfter: string }
+
+/**
+ * The digests of a 1-move case on one engine, or a reason when the case does not play there (setRules
+ * refuses the patch, the move is not legal). The formulas are the pair witness formulas: the sorted
+ * canonical legal list, and the canonical result positions. Resets the rules.
+ */
+export function caseDigests(api: Api, c: Pick<ShrunkCase, 'rules' | 'fen' | 'state' | 'move'>): CaseDigests | { unplayable: string } {
+  try {
+    try { api.setRules(JSON.parse(JSON.stringify(c.rules))); } catch { return { unplayable: 'setRules refuses the patch' }; }
+    const before = scenarioStart(api, c), legal = api.legalMoves(before), m = findLegal(legal, c.move);
+    if (!m) return { unplayable: 'the move is not legal' };
+    const after = api.makeMove(before, m);
+    return { legalBefore: digest(legal.map(x => canon(x)).sort()), after: digest([canon(after)]), legalAfter: digest(api.legalMoves(after).map(x => canon(x)).sort()) };
+  } finally {
+    api.setRules();
+  }
+}
+
+/** The fields where two digest sets differ, or an empty list. */
+export function digestDiff(want: CaseDigests, got: CaseDigests | { unplayable: string }): string[] {
+  if ('unplayable' in got) return [got.unplayable];
+  return (['legalBefore', 'after', 'legalAfter'] as const).filter(k => want[k] !== got[k]).map(k => `${k} differs`);
+}
+
+/**
+ * The text of one vitest file for a digest catch: the 1-move case and the clean engine's digests. It
+ * runs as it is: it plays the case on the engine of the checkout and expects the stored digests.
+ */
+export function emitDigestTest(c: Pick<ShrunkCase, 'rules' | 'fen' | 'state' | 'move' | 'lan'>, clean: CaseDigests, options: { name: string; what: string }): string {
+  if (!NAME.test(options.name)) throw new Error(`test name ${options.name}: letters, digits, dots and dashes only`);
+  const data = { rules: c.rules, fen: c.fen, ...(c.state ? { state: c.state } : {}), move: c.move, lan: c.lan, clean };
+  return [
+    comment([
+      `Regression test ${options.name}: on this 1-move case the engine gives the clean engine's digests.`,
+      `The digests are the sorted canonical legal list before the move, the canonical result position and the legal list after it.`,
+      `A planted fault changed them: ${options.what}.`,
+      'Emitted by tools/rules-matrix/emit-test.ts; do not edit by hand.',
+    ]),
+    "import { describe, expect, it } from 'vitest';",
+    "import { loadEngine } from '../bundle';",
+    "import { canon, digest, findLegal, scenarioStart } from '../types';",
+    '',
+    `const CASE = ${JSON.stringify(data, null, 2)};`,
+    '',
+    `describe(${JSON.stringify(`rules matrix regression ${options.name}`)}, () => {`,
+    `  it(${JSON.stringify(`${options.name} gives the clean digests`)}, async () => {`,
+    '    const { api } = await loadEngine();',
+    '    try {',
+    '      api.setRules(JSON.parse(JSON.stringify(CASE.rules)));',
+    '      const before = scenarioStart(api, CASE);',
+    '      const legal = api.legalMoves(before);',
+    "      expect(digest(legal.map(x => canon(x)).sort()), 'legal set before').toBe(CASE.clean.legalBefore);",
+    '      const move = findLegal(legal, CASE.move);',
+    '      expect(move, `move ${CASE.lan} is legal`).toBeDefined();',
+    '      const after = api.makeMove(before, move!);',
+    "      expect(digest([canon(after)]), 'result position').toBe(CASE.clean.after);",
+    "      expect(digest(api.legalMoves(after).map(x => canon(x)).sort()), 'legal set after').toBe(CASE.clean.legalAfter);",
     '    } finally {',
     '      api.setRules();',
     '    }',

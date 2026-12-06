@@ -1,46 +1,53 @@
 /**
- * The interaction matrix: a fresh emission (the pairwise run, then the build) equals the stored
- * digest; every covered pair has a witness that replays; every excluded pair names a rule; every
- * cell value comes from the sets that execution produces; each item's executed layers agree with
- * the scout map; the markdown view holds the three pair grids at their sizes.
+ * The interaction matrix. Default mode builds the matrix from the stored witnesses (no pair search)
+ * and checks: the stored digest and its counts (evidence counts and contradictions included); every
+ * pair of the universe once, as covered, excluded or uncovered; every cell value from execution or
+ * from layers.ts; the stated layers from layers.ts only, each digit tagged; each contradiction with
+ * its ply; a changed witness set builds without a throw; the markdown grids at their sizes.
+ * With KINGDOWN_RULES_MATRIX_FULL=1 it also runs the fresh pair search, replays its witnesses on a
+ * fresh bundle, and compares the fresh matrix with the stored build.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
-import { STATUS_IDS } from './detect-status';
-import { EXCLUSIONS } from './exclusions';
+import { AMENDED, FROZEN } from './exclusions';
 import { HOOKS, cards, pairUniverse, powers } from './factors';
-import { STEPS } from './layers';
+import { ITEM_STEPS, STATUS_STEPS, STEPS, itemLayers, statusLayers } from './layers';
+import * as matrixModule from './matrix';
 import {
-  AXIS_STATUSES, CAUSE_CODE, HOOK_LABELS, POWER_LABELS, SCOUT_LAYERS, STATUS_KINDS, STATUS_LABELS, STATUS_STEPS,
-  emitMatrix, matrixDigest, matrixMarkdown, type InteractionMatrix, type MatrixDigestFile, type PairCell,
+  AXIS_STATUSES, CAUSE_CODE, HOOK_LABELS, POWER_LABELS, STATUS_KINDS, STATUS_LABELS,
+  buildMatrix, emitMatrix, matrixDigest, matrixMarkdown, storedMatrixInput,
+  type InteractionMatrix, type MatrixDigestFile, type MatrixInput, type PairCell,
 } from './matrix';
-import { replayWitnesses, type PairWitness } from './pairwise';
-import type { Api } from './types';
+import { replayWitnesses } from './pairwise';
+import type { Api, EngineIdentity } from './types';
 
-const LONG = 120_000;
+const LONG = 15_000;
+const FULL = process.env.KINGDOWN_RULES_MATRIX_FULL === '1';
 const DIGEST_FILE = resolve(W, 'tools/rules-matrix/interaction-matrix.digest.json');
 const CODE = /^[1-4][<>+][1-4]$/;
+const RUN_AT = /#\d+(: |$)/;
 
 type Covered = Extract<PairCell, { state: 'covered' }>;
 
-describe('interaction matrix', () => {
+describe('interaction matrix, built from the stored witnesses', () => {
   let api: Api;
+  let identity: EngineIdentity;
+  let input: MatrixInput;
   let m: InteractionMatrix;
-  let witnesses: PairWitness[];
   let md: string;
 
   beforeAll(async () => {
     const loaded = await loadEngine(W);
     api = loaded.api;
-    const r = await emitMatrix(api, loaded.identity, { checkout: W });
-    m = r.matrix;
-    witnesses = r.witnesses;
+    identity = loaded.identity;
+    input = storedMatrixInput();
+    m = buildMatrix(api, identity, input, W);
     md = matrixMarkdown(m);
   }, LONG);
 
-  it('a fresh emission equals the stored digest', () => {
+  it('equals the stored digest, counts and evidence counts included', () => {
     const stored = JSON.parse(readFileSync(DIGEST_FILE, 'utf8')) as MatrixDigestFile;
     expect(matrixDigest(m)).toBe(m.sha256);
     expect(m.counts).toEqual(stored.counts);
@@ -54,46 +61,53 @@ describe('interaction matrix', () => {
     expect(n.raw).toBe(1296);
     expect(n.covered + n.excluded + n.uncovered).toBe(n.raw);
     expect(m.pairs.filter(c => c.state === 'covered')).toHaveLength(n.covered);
+    // Every stored witness is accounted for: covered here, now excluded, or no longer holding.
+    expect(m.input.stored).toBe(input.witnesses.length);
+    expect(m.input.used + m.input.nowExcluded.length + m.input.failed.length).toBe(m.input.stored);
   });
 
-  it('gives every covered pair a witness that replays on a fresh bundle', async () => {
-    const byPair = new Map(witnesses.map(w => [w.pair, w]));
-    const covered = m.pairs.filter((c): c is Covered => c.state === 'covered');
-    for (const c of covered) {
+  it('takes each covered cell from a stored witness with the same scenario and kinds', () => {
+    const byPair = new Map(input.witnesses.map(w => [w.pair, w]));
+    for (const c of m.pairs.filter((x): x is Covered => x.state === 'covered')) {
       const w = byPair.get(c.pair);
       expect(w, c.pair).toBeDefined();
       expect(w!.scenario.id).toBe(c.witness);
       expect(w!.kinds).toEqual(c.kinds);
+      expect(c.evidence).toBe('executed');
     }
-    const { api: fresh } = await loadEngine(W);
-    const replay = replayWitnesses(fresh, covered.map(c => byPair.get(c.pair)!));
-    expect(replay.witnesses).toBe(covered.length);
-    expect(replay.mismatches).toEqual([]);
-    expect(replay.violations.filter(v => !v.finding)).toEqual([]);
-  }, LONG);
+    for (const f of m.input.failed) expect(m.pairs.find(c => c.pair === f.pair)?.state, f.pair).not.toBe('covered');
+  });
 
-  it('names a rule of exclusions.ts for every excluded pair', () => {
-    const rules = new Map(EXCLUSIONS.map(r => [r.id, r]));
+  it('names a frozen or amended rule, its list and its label for every excluded pair', () => {
+    const frozen = new Map(FROZEN.map(r => [r.id, r]));
+    const amended = new Map(AMENDED.map(r => [r.id, r]));
     for (const c of m.pairs) {
       if (c.state !== 'excluded') continue;
-      const rule = rules.get(c.rule);
-      expect(rule, c.pair).toBeDefined();
-      expect(c.cause).toBe(rule!.cause);
-      expect(c.reason).toBe(rule!.reason);
-      expect(rule!.evidence.length, c.rule).toBeGreaterThan(0);
+      expect(c.evidence).toBe('anchored');
+      if (c.list === 'frozen') {
+        const rule = frozen.get(c.rule);
+        expect(rule, c.pair).toBeDefined();
+        expect(c.cause).toBe(rule!.cause);
+        expect(c.label).toBe(rule!.cause);
+        expect(c.reason).toBe(rule!.reason);
+        expect(rule!.evidence.length, c.rule).toBeGreaterThan(0);
+      } else {
+        const rule = amended.get(c.rule);
+        expect(rule, c.pair).toBeDefined();
+        expect(c.label).toBe(rule!.label);
+      }
     }
   });
 
-  it('holds only cell values that execution produces', () => {
+  it('holds only cell values that execution or layers.ts gives', () => {
     const items = new Set(m.items.map(i => i.key));
-    const runIds = new Set([...m.pairs.filter(c => c.state === 'covered').map(c => (c as Covered).witness)]);
+    const runIds = new Set(m.pairs.filter((c): c is Covered => c.state === 'covered').map(c => c.witness));
     const fromRun = (where: string): boolean => {
       const run = where.replace(/#\d+$/, '');
       return /#\d+$/.test(where) && (runIds.has(run) || items.has(run.split('/')[0]));
     };
     for (const c of m.pairs) {
-      expect(['covered', 'excluded', 'uncovered'], c.pair).toContain(c.state);
-      if (c.state === 'uncovered') expect(c.reason.length, c.pair).toBeGreaterThan(0);
+      if (c.state === 'uncovered') { expect(c.reason.length, c.pair).toBeGreaterThan(0); continue; }
       if (c.state !== 'covered') continue;
       const [a, b] = c.pair.split('|');
       expect(c.met.code, c.pair).toMatch(CODE);
@@ -101,8 +115,9 @@ describe('interaction matrix', () => {
       expect(c.met.code[1], c.pair).toBe(c.met.actor === a ? '>' : c.met.actor === b ? '<' : '+');
       expect([null, a, b], c.pair).toContain(c.met.actor);
       for (const k of c.kinds) expect(['direct', 'intercept', 'intercepted'], c.pair).toContain(k);
-      expect(c.met.reason.length, c.pair).toBeGreaterThan(0);
-      expect(c.layers.every(l => /^L[1-4]$/.test(l)), c.pair).toBe(true);
+      // An anchored code digit is a stated layer of that item (layers.ts).
+      c.met.layerEvidence.forEach((e, k) => { if (e === 'anchored') expect(itemLayers(k ? b : a), c.pair).toContain(c.met.layerOf[k]); });
+      expect([...new Set([...itemLayers(a), ...itemLayers(b)])].sort(), c.pair).toEqual(c.layers);
     }
     for (const [key, row] of Object.entries(m.statusCells)) {
       expect(items.has(key), key).toBe(true);
@@ -111,7 +126,12 @@ describe('interaction matrix', () => {
         const kinds = Object.keys(cell);
         expect(kinds.length, `${key} ${s}`).toBeGreaterThan(0);
         for (const k of kinds) expect(STATUS_KINDS, `${key} ${s}`).toContain(k);
-        for (const where of Object.values(cell)) expect(fromRun(where!), `${key} ${s} ${where}`).toBe(true);
+        for (const v of Object.values(cell)) {
+          if (v!.evidence === 'executed') { expect(fromRun(v!.at), `${key} ${s} ${v!.at}`).toBe(true); continue; }
+          const id = v!.at.replace(/^layers\.ts /, '');
+          expect(ITEM_STEPS[key], `${key} ${s} ${v!.at}`).toContain(id);
+          expect(STATUS_STEPS[s], `${key} ${s} ${v!.at}`).toContain(id);
+        }
       }
     }
     for (const t of m.triples.direct.list) expect(runIds.has(t.scenario), t.triple).toBe(true);
@@ -119,24 +139,72 @@ describe('interaction matrix', () => {
     expect(m.triples.pairwiseCovered).toBeLessThanOrEqual(m.triples.valid);
   });
 
-  it('agrees with the scout map on the layers of each item, by execution', () => {
+  it('counts the evidence of each axis from the cells', () => {
+    const e = m.counts.evidence;
+    const n = m.counts.pairs.all;
+    expect(e.pairCells).toEqual({ executed: n.covered, anchored: n.excluded, none: n.uncovered });
+    expect(e.pairCodeDigits.executed + e.pairCodeDigits.anchored).toBe(2 * n.covered);
+    let ex = 0, an = 0;
+    for (const row of Object.values(m.statusCells)) for (const cell of Object.values(row)) for (const v of Object.values(cell)) v!.evidence === 'executed' ? ex++ : an++;
+    expect(e.statusCells).toEqual({ executed: ex, anchored: an });
+    const digits = m.items.flatMap(i => Object.values(i.digits));
+    expect(e.layerDigits.all.executed).toBe(digits.filter(d => d!.evidence === 'executed').length);
+    expect(e.layerDigits.all.anchored).toBe(digits.filter(d => d!.evidence === 'anchored').length);
+    expect(e.layerDigits.all.contradicted).toBe(m.contradictions.length);
+  });
+
+  it('reads the stated layers from layers.ts only, and tags each layer digit', () => {
+    // No second layer table in matrix.ts (SPEC 12 note 5).
+    expect('SCOUT_LAYERS' in matrixModule).toBe(false);
+    expect('STATUS_STEPS' in matrixModule).toBe(false);
     const keys = [...HOOKS.map(h => `hook:${h}`), ...powers(api).map(p => `power:${p}`), ...cards(api).map(c => `card:${c}`)];
-    expect(Object.keys(SCOUT_LAYERS).sort()).toEqual([...keys].sort());
-    for (const s of STATUS_IDS) expect(STATUS_STEPS[s], s).toBeDefined();
+    expect(Object.keys(ITEM_STEPS).sort()).toEqual([...keys].sort());
     const stepIds = new Set(STEPS.map(s => s.id));
     for (const ids of Object.values(STATUS_STEPS)) for (const id of ids) expect(stepIds.has(id), id).toBe(true);
     expect(m.items).toHaveLength(18 + 12 + 36 + AXIS_STATUSES.length);
     for (const i of m.items) {
-      expect(i.contradictions, `${i.key}: executed ${Object.keys(i.executed).join(' ')}, stated ${i.stated.layers.join(' ')}`).toEqual([]);
-      for (const l of Object.keys(i.executed)) expect(i.stated.layers, i.key).toContain(l);
+      expect(i.stated, i.key).toEqual(i.factor === 'status' ? statusLayers(i.id) : itemLayers(i.key));
+      expect(Object.keys(i.digits).sort(), i.key).toEqual(i.stated);
+      for (const l of i.stated) {
+        const d = i.digits[l]!;
+        expect(d.evidence, `${i.key} ${l}`).toBe(i.executed[l] ? 'executed' : 'anchored');
+        if (d.evidence === 'executed') expect(d.at, `${i.key} ${l}`).toMatch(RUN_AT);
+      }
+      // Every executed layer is a digit or a contradiction with the ply that shows it.
+      for (const l of Object.keys(i.executed)) {
+        if (i.stated.includes(l as never)) continue;
+        const c = i.contradictions.find(x => x.layer === l);
+        expect(c, `${i.key} ${l}`).toBeDefined();
+        expect(c!.at, `${i.key} ${l}`).toMatch(RUN_AT);
+      }
     }
+    expect(m.contradictions).toHaveLength(m.items.reduce((n, i) => n + i.contradictions.length, 0));
+    // A pair-code digit outside the stated layers is listed with its witness ply.
+    for (const x of m.pairContradictions) {
+      expect(itemLayers(x.item), x.pair).not.toContain(x.layer);
+      expect(x.at, x.pair).toMatch(/#\d+$/);
+    }
+    expect(m.unplaced).toHaveLength(m.counts.items.unplaced);
     // Execution finds each of the four layers somewhere.
-    const at = (key: string) => m.items.find(i => i.key === key)!.executed;
-    expect(at('hook:swap').L3).toBeDefined();
-    expect(at('card:Freeze').L2).toBeDefined();
-    expect(at('power:Leap').L1).toBeDefined();
-    expect(at('hook:promotes').L4).toBeDefined();
+    const at = (key: string) => m.items.find(i => i.key === key)!.digits;
+    expect(at('hook:swap').L3?.evidence).toBe('executed');
+    expect(at('card:Freeze').L2?.evidence).toBe('executed');
+    expect(at('power:Leap').L1?.evidence).toBe('executed');
+    expect(at('hook:promotes').L4?.evidence).toBe('executed');
   });
+
+  it('builds without a throw when the witness set changes', () => {
+    const half = input.witnesses.filter((_, k) => k % 2 === 0);
+    const victim = input.witnesses.find((w, k) => k % 2 === 1 && m.pairs.find(c => c.pair === w.pair)?.state === 'covered')!;
+    const broken = { ...victim, scenario: { ...victim.scenario, moves: [{ from: 0, to: 63, captures: [] }] } };
+    const changed: MatrixInput = { ...input, witnesses: [...half, broken], uncovered: input.uncovered.slice(0, 5) };
+    const x = buildMatrix(api, identity, changed, W);
+    expect(x.counts.pairs.all.raw).toBe(1296);
+    expect(x.input.failed.some(f => f.pair === broken.pair)).toBe(true);
+    expect(x.pairs.find(c => c.pair === broken.pair)?.state).toBe('uncovered');
+    expect(x.counts.pairs.all.covered).toBeLessThan(m.counts.pairs.all.covered);
+    expect(x.sha256).not.toBe(m.sha256);
+  }, LONG);
 
   it('has short labels for every hook, power and status, each one unique', () => {
     expect(Object.keys(HOOK_LABELS).sort()).toEqual([...HOOKS].sort());
@@ -145,7 +213,7 @@ describe('interaction matrix', () => {
     for (const labels of [HOOK_LABELS, POWER_LABELS, STATUS_LABELS]) expect(new Set(Object.values(labels)).size).toBe(Object.keys(labels).length);
   });
 
-  it('shows the three pair grids in the markdown view with the right sizes', () => {
+  it('shows the three pair grids in the markdown view with the right sizes and marks anchored digits', () => {
     const lines = md.split('\n');
     const grid = (title: RegExp): string[][] => {
       const at = lines.findIndex(l => title.test(l));
@@ -154,7 +222,7 @@ describe('interaction matrix', () => {
       for (let i = at + 2; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i].split('|').slice(1, -1).map(x => x.trim()));
       return rows;
     };
-    const cellText = new RegExp(`^(|[1-4][<>+][1-4]\\*?|${Object.values(CAUSE_CODE).join('|')})$`);
+    const cellText = new RegExp(`^(|[1-4]'?[<>+][1-4]'?\\*?|${Object.values(CAUSE_CODE).join('|')})$`);
     const check = (rows: string[][], nRows: number, nCols: number) => {
       expect(rows[0]).toHaveLength(nCols + 1);
       expect(rows.length - 2).toBe(nRows);
@@ -170,11 +238,28 @@ describe('interaction matrix', () => {
     const hp = check(grid(/^### H x P/), 18, 12), cp = check(grid(/^### C x P/), 36, 12);
     expect(hp.map(r => r[0])).toEqual([...HOOKS]);
     expect(cp.map(r => r[0])).toEqual(cards(api));
-    // Each covered pair shows a code, each excluded pair its cause code, each uncovered pair a blank.
     const shown = [...hc1, ...hc2, ...hp, ...cp].flatMap(r => r.slice(1));
     const n = m.counts.pairs.all;
     expect(shown.filter(x => /^[1-4]/.test(x))).toHaveLength(n.covered);
     expect(shown.filter(x => x.startsWith('x'))).toHaveLength(n.excluded);
     expect(shown.filter(x => x === '')).toHaveLength(n.uncovered);
+    expect(shown.join('').split("'").length - 1).toBe(m.counts.evidence.pairCodeDigits.anchored);
   });
+});
+
+describe.runIf(FULL)('interaction matrix, full mode: the fresh pair search', () => {
+  it('replays every fresh witness on a fresh bundle and equals the stored build', async () => {
+    const { api, identity } = await loadEngine(W);
+    const { matrix, witnesses } = await emitMatrix(api, identity, { checkout: W });
+    const covered = matrix.pairs.filter((c): c is Covered => c.state === 'covered');
+    const byPair = new Map(witnesses.map(w => [w.pair, w]));
+    const { api: fresh } = await loadEngine(W);
+    const replay = replayWitnesses(fresh, covered.map(c => byPair.get(c.pair)!));
+    expect(replay.witnesses).toBe(covered.length);
+    expect(replay.mismatches).toEqual([]);
+    expect(replay.violations.filter(v => !v.finding)).toEqual([]);
+    const stored = buildMatrix(api, identity, storedMatrixInput(), W);
+    expect(matrix.counts).toEqual(stored.counts);
+    expect(matrix.sha256).toBe(stored.sha256);
+  }, 600_000);
 });

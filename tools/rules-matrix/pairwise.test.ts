@@ -1,17 +1,32 @@
 /**
- * The pairwise composer and the matrix replay oracle: the coverage bar on two seeds, a clean replay
- * of every witness on a fresh bundle, the refusal of a witness for an excluded pair, and mismatches
- * on a bundle with one planted fault.
+ * The pairwise composer, the witness store and the matrix replay oracle.
+ *
+ * Default mode replays the stored witnesses (witnesses.json): a clean replay, valid pairs only, the
+ * measured count, the refusal of a witness for an excluded pair, mismatches on a bundle with one
+ * planted fault, the built cases and the store format. Full mode (KINGDOWN_RULES_MATRIX_FULL=1) runs
+ * the fresh search: the default seed writes the same bytes as the store, and seed 2 covers within 1%.
  */
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
-import { excluded } from './exclusions';
-import { pairUniverse } from './factors';
-import { replayWitnesses, runPairwiseParallel, type PairWitness, type PairwiseResult } from './pairwise';
+import { excluded, validPairs } from './exclusions';
+import { pairUniverse, type Pair } from './factors';
+import { BUILT, FOUND, RESIDUAL } from './fixtures-powers';
+import { replayWitnesses, runPairwise, runPairwiseParallel, type PairWitness } from './pairwise';
+import { canon } from './types';
+import { compactWitnesses, expandWitnesses, readStore, storeText, WITNESS_FILE } from './witness-store';
 
-const BAR = 0.95;
-const SECONDS = 60;
-const LONG = 90_000;
+const FULL = process.env.KINGDOWN_RULES_MATRIX_FULL === '1';
+const SEED = 20261206;
+const T = 15_000;
+const LONG = 300_000;
+
+/** The frozen valid set (SPEC 12): 1,022 valid pairs. */
+const VALID = { HxC: 516, HxP: 192, CxP: 314, all: 1022 };
+/** The amended valid set (exclusions.ts AMENDED): 931 valid pairs. */
+const AMENDED_VALID = { HxC: 483, HxP: 175, CxP: 273, all: 931 };
+/** The measured store of seed 20261206: below the 95% bar on the frozen set (971 of 1,022), above it on the amended set (885 of 931). */
+const STORED = { HxC: 481, HxP: 175, CxP: 273, all: 929 };
 
 /** The planted fault: the frozen mark no longer holds a knight (filterMarks, engine.ts). */
 const FROZEN_KNIGHT = {
@@ -20,64 +35,109 @@ const FROZEN_KNIGHT = {
   to: "blocked = (m.from === mark && !(board && typeOf(board[mark]) === N) && m.power !== 'ward'",
 };
 
-const failCount = (r: PairwiseResult): number => Object.values(r.fail).reduce((a, b) => a + b, 0);
+describe('pairwise witness store', () => {
+  let api: Awaited<ReturnType<typeof loadEngine>>['api'];
+  let universe: Pair[];
+  let stored: PairWitness[];
 
-/** One timed run: the bundle load and the search, as the CLI measures it. */
-async function timedRun(seed: number): Promise<{ r: PairwiseResult; wall: number }> {
-  const t0 = performance.now();
-  const { api } = await loadEngine(W);
-  const r = await runPairwiseParallel(api, { seed, checkout: W });
-  return { r, wall: (performance.now() - t0) / 1000 };
-}
+  beforeAll(async () => {
+    ({ api } = await loadEngine(W));
+    universe = pairUniverse(api);
+    stored = expandWitnesses(readStore());
+  }, T);
 
-describe('pairwise composer', () => {
-  let first: { r: PairwiseResult; wall: number };
+  it('replays every stored witness on a clean bundle with no mismatch and no violation', () => {
+    const r = replayWitnesses(api, stored);
+    expect(r.witnesses).toBe(stored.length);
+    expect(r.mismatches).toEqual([]);
+    expect(r.violations).toEqual([]);
+  }, T);
 
-  beforeAll(async () => { first = await timedRun(20261206); }, LONG);
+  it('stores one witness per valid, non-excluded pair, each with a meet of its own kinds', () => {
+    const byId = new Map(universe.map(p => [p.id, p]));
+    const seen = new Set<string>();
+    for (const w of stored) {
+      const p = byId.get(w.pair);
+      expect(p, w.pair).toBeDefined();
+      expect(excluded(p!), w.pair).toBeNull();
+      expect(seen.has(w.pair), w.pair).toBe(false);
+      seen.add(w.pair);
+      expect(w.plyIndex, w.pair).toBeLessThan(w.scenario.moves.length);
+    }
+    // replayWitnesses recomputes the meet of each witness and wants a meet with the stored kinds: a changed kind is a mismatch.
+    const changed = stored.filter(w => w.kinds[0] !== w.kinds[1]).slice(0, 20).map(w => ({ ...w, kinds: [w.kinds[1], w.kinds[0]] as PairWitness['kinds'] }));
+    expect(changed.length).toBe(20);
+    const r = replayWitnesses(api, changed);
+    expect(r.mismatches.map(m => m.pair)).toEqual(changed.map(w => w.pair));
+    expect(r.mismatches.every(m => /the kinds differ/.test(m.what))).toBe(true);
+  }, T);
 
-  it('covers at least 95% of the valid pairs in under 60 s with no FAIL', () => {
-    const c = first.r.counts.all;
-    expect(c.valid).toBe(1033);
-    expect(failCount(first.r)).toBe(0);
-    expect(first.wall).toBeLessThan(SECONDS);
-    expect(c.covered / c.valid, `covered ${c.covered} of ${c.valid}`).toBeGreaterThanOrEqual(BAR);
-  });
+  it('stores 929 of 1,022 frozen valid pairs: below the 95% bar (971); 929 of 931 amended valid pairs', () => {
+    const valid = universe.filter(p => !excluded(p));
+    const count = (k?: Pair['kind']): number => valid.filter(p => !k || p.kind === k).length;
+    expect({ HxC: count('HxC'), HxP: count('HxP'), CxP: count('CxP'), all: count() }).toEqual(VALID);
+    const got = (k?: Pair['kind']): number => stored.filter(w => !k || w.family === k).length;
+    expect({ HxC: got('HxC'), HxP: got('HxP'), CxP: got('CxP'), all: got() }).toEqual(STORED);
+    expect(STORED.all / VALID.all).toBeLessThan(0.95);
+    expect(readStore().valid).toBe(VALID.all);
+    const amended = validPairs(universe, 'amended');
+    const acount = (k?: Pair['kind']): number => amended.filter(p => !k || p.kind === k).length;
+    expect({ HxC: acount('HxC'), HxP: acount('HxP'), CxP: acount('CxP'), all: acount() }).toEqual(AMENDED_VALID);
+    expect(STORED.all / AMENDED_VALID.all).toBeGreaterThanOrEqual(0.95);
+    // Every stored witness covers an amended valid pair: no witness for a pair a refuter upheld as empty.
+    const ids = new Set(amended.map(p => p.id));
+    expect(stored.filter(w => !ids.has(w.pair)).map(w => w.pair)).toEqual([]);
+  }, T);
 
-  it('gives no witness for an excluded pair, and every uncovered pair has a reason', async () => {
-    const { api } = await loadEngine(W);
-    const byId = new Map(pairUniverse(api).map(p => [p.id, p]));
-    for (const w of first.r.witnesses) expect(excluded(byId.get(w.pair)!), w.pair).toBeNull();
-    for (const u of first.r.uncovered) expect(u.reason.length, u.pair).toBeGreaterThan(0);
-  }, LONG);
-
-  it('replays every witness on a fresh clean bundle with no mismatch', async () => {
-    const { api } = await loadEngine(W);
-    const replay = replayWitnesses(api, first.r.witnesses);
-    expect(replay.witnesses).toBe(first.r.witnesses.length);
-    expect(replay.mismatches).toEqual([]);
-    expect(replay.violations.filter(v => !v.finding)).toEqual([]);
-  }, LONG);
-
-  it('reports a witness for an excluded pair as an error', async () => {
-    const { api } = await loadEngine(W);
-    const pair = pairUniverse(api).find(p => excluded(p))!;
-    const fake: PairWitness = { ...first.r.witnesses[0], pair: pair.id, items: pair.items };
-    const replay = replayWitnesses(api, [fake]);
-    expect(replay.mismatches).toHaveLength(1);
-    expect(replay.mismatches[0].what).toMatch(/excluded pair/);
-  }, LONG);
+  it('reports a witness for an excluded pair as an error', () => {
+    const pair = universe.find(p => excluded(p))!;
+    const fake: PairWitness = { ...stored[0], pair: pair.id, items: pair.items };
+    const r = replayWitnesses(api, [fake]);
+    expect(r.mismatches).toHaveLength(1);
+    expect(r.mismatches[0].what).toMatch(/excluded pair/);
+  }, T);
 
   it('reports mismatches on a bundle where the frozen mark does not hold a knight', async () => {
-    const { api } = await loadEngine(W, { mutations: [FROZEN_KNIGHT] });
-    const replay = replayWitnesses(api, first.r.witnesses);
-    expect(replay.mismatches.length).toBeGreaterThan(0);
-  }, LONG);
+    const { api: bad } = await loadEngine(W, { mutations: [FROZEN_KNIGHT] });
+    expect(replayWitnesses(bad, stored).mismatches.length).toBeGreaterThan(0);
+  }, T);
 
-  it('covers at least 95% on a second seed too', async () => {
-    const second = await timedRun(1);
-    const c = second.r.counts.all;
-    expect(failCount(second.r)).toBe(0);
-    expect(c.covered / c.valid, `covered ${c.covered} of ${c.valid}`).toBeGreaterThanOrEqual(BAR);
-  }, LONG);
+  it('covers every pair of a built case with the built case alone', () => {
+    const ids = [...new Set([...BUILT, ...FOUND, ...RESIDUAL].flatMap(c => c.pairs))].sort();
+    // Budget 0 shuts the product blocks and the scatter tier: only the built cases search.
+    const r = runPairwise(api, { seed: SEED, only: ids, budget: 0 });
+    expect(r.uncovered.map(u => u.pair)).toEqual([]);
+    expect(r.witnesses.filter(w => !w.setup.startsWith('built ')).map(w => w.pair)).toEqual([]);
+    expect(r.witnesses.length).toBe(ids.length);
+  }, T);
+
+  it('keeps the store compact, byte-stable and equal after a round trip', () => {
+    const text = readFileSync(WITNESS_FILE, 'utf8');
+    expect(Buffer.byteLength(text)).toBeLessThan(500_000);
+    const file = readStore();
+    expect(storeText(file)).toBe(text);
+    expect(file.seed).toBe(SEED);
+    const again = compactWitnesses(stored, { seed: file.seed, valid: file.valid });
+    expect(storeText(again)).toBe(text);
+    expect(expandWitnesses(again).map(w => canon(w))).toEqual(stored.map(w => canon(w)));
+  }, T);
 });
 
+describe.runIf(FULL)('pairwise fresh search (full mode)', () => {
+  let first: PairWitness[];
+
+  it('writes the stored bytes again with the default seed', async () => {
+    const { api } = await loadEngine(W);
+    const r = await runPairwiseParallel(api, { seed: SEED, checkout: W });
+    first = r.witnesses;
+    expect(Object.values(r.fail).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(storeText(compactWitnesses(r.witnesses, { seed: SEED, valid: r.counts.all.valid }))).toBe(readFileSync(WITNESS_FILE, 'utf8'));
+  }, LONG);
+
+  it('covers within 1% of the default seed on seed 2', async () => {
+    const { api } = await loadEngine(W);
+    const r = await runPairwiseParallel(api, { seed: 2, checkout: W });
+    expect(Object.values(r.fail).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(Math.abs(r.witnesses.length - first.length) / first.length).toBeLessThanOrEqual(0.01);
+  }, LONG);
+});

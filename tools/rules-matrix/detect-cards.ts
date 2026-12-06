@@ -22,9 +22,10 @@
  *      copy leaves the copied card's bit clear (MirrorB) or the copier may not hold it (Mirror).
  * 2. Hand. Else, while a side holds an unplayed copy (dealt, drawn or still in the pile), `off`
  *    removes every copy of the card from both sides' hands and piles. Both sides, because the
- *    product deal gives both sides one hand. The played bits and `drawn` are re-indexed, and the
- *    fields that hang on deck membership are normalised from the new patch: `last` goes without a
- *    Mirror, `lost` without a side that draws on it, a `left: 0` mark without a Rescue.
+ *    product deal gives both sides one hand. The played bits and `drawn` are re-indexed; a side with
+ *    no hand keeps its power use count. A field that hangs on deck membership goes only when the
+ *    removal ends its last reader: `last` when the last Mirror goes, `lost` when the last side that
+ *    draws on it stops, a `left: 0` mark when the last Rescue goes.
  * 3. Else (every copy played and no effect stands) `off` returns null: the card has nothing left to remove.
  *
  * Not exact, by data: a played card and a played Mirror (or MirrorB, or Rescue) of one side both
@@ -33,7 +34,7 @@
  */
 import type { Mark } from '../../src/rules/engine';
 import type { CardName, Rules } from '../../src/rules/rules';
-import type { Api, Color, Detector, Move, Ply, Position, SideContext } from './types';
+import type { Api, Color, Detector, Move, OffState, Ply, Position, SideContext } from './types';
 
 type Full = Readonly<Rules>;
 
@@ -133,6 +134,8 @@ export function removeCard(api: Pick<Api, 'DEFAULT_RULES'>, patch: Partial<Rules
     piles[c] = r.piles[c].filter(x => x !== card);
     const d = pos.drawn?.[c] ?? 0;
     drawn[c] = r.piles[c].slice(0, d).filter(x => x !== card).length;
+    // A side with no hand spends a king power: its `used` entry counts uses, not card bits, and stays.
+    if (!r.hands[c].length) { used[c] = pos.used?.[c] ?? 0; continue; }
     let j = 0;
     heldOf(r, pos, c).forEach((x, k) => { if (x === card) return; if (bit(pos, c, k)) used[c] |= 1 << j; j++; });
   }
@@ -141,10 +144,14 @@ export function removeCard(api: Pick<Api, 'DEFAULT_RULES'>, patch: Partial<Rules
   const next: Position = { ...pos };
   if (used[0] || used[1]) next.used = used; else delete next.used;
   if (pos.drawn) next.drawn = drawn;
-  const anyDeck = (x: CardName) => [0, 1].some(c => nr.hands[c].includes(x) || nr.piles[c].includes(x));
-  if (!anyDeck('Mirror')) delete next.last;
-  if (!drawsOnLostOf(nr, 0) && !drawsOnLostOf(nr, 1)) delete next.lost;
-  if (pos.marks && !(nr.markTurns === 1 && anyDeck('Rescue'))) {
+  // A dependent field goes only when this removal ends its last reader (SPEC 12 note 2).
+  const deckOf = (q: Full) => (x: CardName) => [0, 1].some(c => q.hands[c].includes(x) || q.piles[c].includes(x));
+  const anyDeck = deckOf(nr), anyDeckBefore = deckOf(r);
+  if (anyDeckBefore('Mirror') && !anyDeck('Mirror')) delete next.last;
+  const drawsBefore = drawsOnLostOf(r, 0) || drawsOnLostOf(r, 1);
+  if (drawsBefore && !drawsOnLostOf(nr, 0) && !drawsOnLostOf(nr, 1)) delete next.lost;
+  const lapsingBefore = r.markTurns === 1 && anyDeckBefore('Rescue');
+  if (pos.marks && lapsingBefore && !(nr.markTurns === 1 && anyDeck('Rescue'))) {
     const marks = pos.marks.map(k => (k?.left === 0 ? undefined : k)) as [Mark | undefined, Mark | undefined];
     if (marks[0] || marks[1]) next.marks = marks; else delete next.marks;
   }
@@ -171,12 +178,13 @@ function directOf(card: CardName) {
 }
 
 function offOf(card: CardName) {
-  return (api: Api, rules: Partial<Rules>, pos: Position): { rules: Partial<Rules>; pos: Position } | null => {
+  return (api: Api, rules: Partial<Rules>, pos: Position): OffState | null => {
     const r = fullRules(api, rules);
     const cleared = clearStanding(r, pos, card);
-    if (cleared) return { rules, pos: cleared };
+    // `same`: the branch chosen here, applied to the result of the ply (SPEC 12 note 1).
+    if (cleared) return { rules, pos: cleared, same: p => clearStanding(r, p, card) ?? p };
     if (![0, 1].some(c => unplayedCopy(r, pos, c, card))) return null;
-    return removeCard(api, rules, pos, card);
+    return { ...removeCard(api, rules, pos, card), same: p => removeCard(api, rules, p, card).pos };
   };
 }
 
