@@ -9,10 +9,15 @@ import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import type { CardName, KingChoice } from '../../rules/rules';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
+import { isSpeedPreset, type SpeedPreset } from './solo-clock';
 
 /** Power-user New Game customizers stay dev-gated behind ?custom=1 for MVP focus. */
 export const customSetupEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('custom') === '1';
+
+/** The Solo Gauntlet entry on Home stays dev-gated behind ?gauntlet=1 while Milestone 1 ships without it. */
+export const gauntletEnabled = (search = globalThis.location?.search ?? ''): boolean =>
+  new URLSearchParams(search).get('gauntlet') === '1';
 
 /** The board style that the URL forces: ?board=paper, or ?board=painted / ?board=classic. Null: no override. */
 export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
@@ -57,6 +62,8 @@ export interface GameOptions {
   king: KingChoice | null;
   /** The computer's preferred king and power. No choice leaves the deal random. */
   opponentKing?: KingChoice;
+  /** Speed Play: the solo clock of the next game. A missing field is Off (no clock). */
+  speed?: SpeedPreset;
 }
 export { FAIR_BAND_CARDS };
 export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: FAIR_BAND_CARDS, king: PLAY_CONFIG.seatKing(0) });
@@ -129,6 +136,7 @@ export function mvpOptions(options: GameOptions, custom = customSetupEnabled()):
     arrangement: DEFAULT_OPTIONS.arrangement,
     cardPool: DEFAULT_OPTIONS.cardPool,
     king: options.king,
+    ...(options.speed && options.speed !== 'off' ? { speed: options.speed } : {}),
   };
 }
 /** Normalize panel memory for default MVP so stale custom options or deals cannot lock hidden controls. */
@@ -165,7 +173,7 @@ export function readOptions(value: unknown): GameOptions {
   const king = findKing(v.king === undefined ? DEFAULT_OPTIONS.king : v.king) ?? null;
   const opponentKing = findKing(v.opponentKing);
   return { pool, seconds: validPool ? seconds : DEFAULT_OPTIONS.seconds, arrangement: v.arrangement === 'manual' ? 'manual' : 'random', cardPool, king,
-    ...(opponentKing ? { opponentKing } : {}) };
+    ...(opponentKing ? { opponentKing } : {}), ...(isSpeedPreset(v.speed) && v.speed !== 'off' ? { speed: v.speed } : {}) };
 }
 
 /** The engine deals the kings and the four shared cards. The player and computer can each have a chosen king. */

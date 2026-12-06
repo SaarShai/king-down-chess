@@ -60,11 +60,12 @@ function readSections(rawSave: string | null, rawLessons: string | null): Record
   return { settings: ok ? pick(save, SETTINGS) : null, lessons: parse(rawLessons), saved_game: ok ? pick(save, GAME) : null };
 }
 
-function writeLocal(store: Store, s: Section, v: unknown, at = 0): void {
+/** `keepClock`: the same game stays (a confirmed upload), so its Speed Play clock stays. A game that comes down from the cloud has none. */
+function writeLocal(store: Store, s: Section, v: unknown, at = 0, keepClock = false): void {
   if (s === 'lessons') return store.setItem(LESSONS, JSON.stringify(v));
   const save = parse(store.getItem(SAVE)) ?? {}, keys = s === 'settings' ? SETTINGS : GAME;
   for (const k of keys) delete save[k];
-  if (s === 'saved_game') { delete save.recovery; save.gameAt = at; }
+  if (s === 'saved_game') { delete save.recovery; if (!keepClock) delete save.clock; save.gameAt = at; }
   store.setItem(SAVE, JSON.stringify({ ...save, ...pick(v as Record<string, unknown>, keys) }));
 }
 
@@ -203,7 +204,7 @@ export class Sync {
     if (stamps.recovery !== undefined && row?.saved_game && (row.saved_game.at > stamps.recovery || stamps.recovery === 0)) {
       if (stamps.saved_game && canon(own('saved_game', row.saved_game.v)) === stamps.saved_game.json) {
         // The upload is confirmed. Keep the live game and any move still in motion.
-        writeLocal(this.store, 'saved_game', row.saved_game.v, Math.max(stamps.saved_game.at, row.saved_game.at));
+        writeLocal(this.store, 'saved_game', row.saved_game.v, Math.max(stamps.saved_game.at, row.saved_game.at), true);
         stamps.saved_game.at = Math.max(stamps.saved_game.at, row.saved_game.at);
         delete stamps.recovery;
         this.store.setItem(STAMPS, JSON.stringify(stamps));

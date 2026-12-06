@@ -19,6 +19,7 @@ import type { Pace } from '../../render/PaintedView';
 import { DraftTurn } from './turn';
 import { savedArrangement, type Arrangement, type ArrangementRecord } from './arrange';
 import { pieces, text } from './texts';
+import { readClock, type SoloClockState } from './solo-clock';
 
 type Save = SharedSave & { arrangement?: ArrangementRecord };
 
@@ -71,7 +72,7 @@ export interface Stored {
   /** The readable settings fields. */
   settings: Partial<Save>;
   /** The replayed game, its staged steps and the player's side (kind resume). */
-  resume?: { game: Game; draft: DraftTurn; player: Color; arrangement?: Arrangement };
+  resume?: { game: Game; draft: DraftTurn; player: Color; arrangement?: Arrangement; clock?: SoloClockState };
 }
 /** The player's side of a solo save: Light when the person plays White, Dark when the person plays Black; else null. */
 export const playerOf = (save: Pick<Save, 'white' | 'black'>): Color | null =>
@@ -130,8 +131,14 @@ function sortSave(save: Save, raw: string | undefined, partial: boolean): Stored
   const staged = stagedPlies(game, save.staged);
   if (turnEnded(game, game.history.length - staged, save.resigned ?? null)) return { kind: 'finished', save, settings: save };
   if (player === null || !opens(save, game)) return save.moves.length ? kept : empty;
-  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft } }; } catch { return kept; }
+  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft, ...clockOf(save) } }; } catch { return kept; }
 }
+
+/** The stored solo clock of a save, when it has a good one. */
+const clockOf = (save: Save): { clock?: SoloClockState } => { const clock = readClock(save.clock); return clock ? { clock } : {}; };
+/** A save that ended on the player's clock: the player resigned with no time left. The result then reads "Out of time." */
+export const timedOut = (save: Pick<Save, 'resigned' | 'white' | 'black' | 'clock'> | null | undefined): boolean =>
+  !!save && save.resigned != null && save.resigned === playerOf(save) && readClock(save.clock)?.leftMs === 0;
 
 /** The identity of a game that can continue ('' for none): the New game panel names the game that a start ends. */
 export const gameKeyOf = (stored: Stored): string => stored.kind === 'resume' ? gameJSON(stored.save) : '';
@@ -189,7 +196,7 @@ export function savedPlayTime(save: Save | null): number {
 }
 
 /** The game fields of the old page's snapshot() (screen/play.ts), in its order. The staged steps follow the handed-over plies. */
-export function snapshot(draft: DraftTurn, resigned: Color | null = null, player: Color = 0, playedMs?: number, arrangement?: Arrangement): Save {
+export function snapshot(draft: DraftTurn, resigned: Color | null = null, player: Color = 0, playedMs?: number, arrangement?: Arrangement, clock?: SoloClockState | null): Save {
   const game = draft.game, staged = draft.steps.map(step => game.context.toLan(step.before, step.move));
   const fen = toFen(game.history[0]?.pos ?? game.pos);
   return {
@@ -199,6 +206,7 @@ export function snapshot(draft: DraftTurn, resigned: Color | null = null, player
     ...(arrangement && { arrangement: { army: arrangement.army, side: arrangement.side, order: arrangement.order, fen } }),
     rules: { ...game.rules },
     ...(playedMs !== undefined && { summary: gameFacts(game, playedMs) }),
+    ...(clock && { clock }),
   };
 }
 

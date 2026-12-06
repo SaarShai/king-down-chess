@@ -179,3 +179,13 @@ describe('shareMatchResult', () => {
     expect(await shareMatchResult(loss, { copy: async () => { throw new Error('refused'); } })).toBe('failed');
   });
 });
+
+describe('a loss on the clock', () => {
+  it('reads as a timeout, not a resignation', () => {
+    const game = new Game('RNBQKBNR');
+    const s = summaryOfGame(game, 0, { resigned: 0, timedOut: true })!;
+    expect(s).toMatchObject({ outcome: 'loss', ending: 'timeout' });
+    expect(resultLine(s)).toBe('I ran out of time after 1 turn.');
+    expect(summaryOfGame(game, 0, { resigned: 0 })!.ending).toBe('resign');
+  });
+});

@@ -652,3 +652,9 @@
 /* The commit seal owns the plate: brass in each state, then the stone shade at 300-420 ms (main.ts passTurn). */
 .play-game .play-turn .kd-button[data-sealed] { position: relative; overflow: hidden; background: var(--main-fill); border-color: var(--main-edge); color: var(--main-ink); box-shadow: none; }
 .play-turn [data-sealed]::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--stone); opacity: var(--wait-shade, 0); }
+
+/* Speed Play: the clock takes its own width between Undo and End turn; End turn gives it the room. */
+.play-game[data-clock] .play-turn .play-clock { min-width: 64px; height: 100%; }
+.play-game[data-clock][data-form='compact'] .play-turn .play-clock { min-width: 58px; padding: 0 2px; }
+.play-game[data-clock] .play-turn .kd-button:last-child { min-width: 0; }
+.play-game[data-state='result'] .play-clock { visibility: hidden; }

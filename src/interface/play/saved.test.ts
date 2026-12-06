@@ -14,6 +14,8 @@ import { ARRANGE_KEY, Arrangement } from './arrange';
 import { answerOffer, beforeNewGame, continueLine, gameKeyOf, gameType, keepCopy, KEPT_KEY, keptOffer, levelOf, OFFERED_KEY, readStored, rulesOf, SaveWriter, SKILLS, savedPlayTime, snapshot, storedChoice, storedGameType, storedVibration, storeVibration, GAME_KEY, type Prefs } from './saved';
 import { text } from './texts';
 import { readOptions } from './new-game';
+import { timedOut } from './saved';
+import { SoloClock, newClock } from './solo-clock';
 
 const store = new Map<string, string>();
 let failRead = false, failWrite: string | null = null;
@@ -606,4 +608,57 @@ it('keeps Vibration on for old saves and stores the choice for this device', () 
   expect(saved()).toEqual(oldGame);
   storeVibration({ vibration: true });
   expect(storedVibration()).toBe(true);
+});
+
+describe('Speed Play: the clock in the save', () => {
+  const CLOCK = { initialMs: 300_000, incrementMs: 5_000, leftMs: 123_456, started: true };
+  /** A game that the player has played one turn of and Bot Brain answered: the player is to move. */
+  function playedTurn() {
+    const draft = draftOf(null); step(draft, 'e2', 'e4'); draft.commit();
+    const game = draft.game; game.play(game.legal.find(m => game.context.toLan(game.pos, m) === 'e7-e5')!);
+    return new DraftTurn(game);
+  }
+  it('writes the clock with the game and gives it back on Continue', () => {
+    const { w } = writer(); w.replace();
+    expect(w.game(snapshot(playedTurn(), null, 0, undefined, undefined, CLOCK), prefs, true)).toBe(true);
+    expect(saved().clock).toEqual(CLOCK);
+    const stored = readStored();
+    expect(stored.kind).toBe('resume');
+    expect(stored.resume!.clock).toEqual(CLOCK);
+    expect(new SoloClock(stored.resume!.clock!).leftAt(0)).toBe(123_456);
+  });
+  it('writes no clock field for a game with no clock, and none comes back', () => {
+    started(playedTurn());
+    expect('clock' in saved()).toBe(false);
+    expect(readStored().resume!.clock).toBeUndefined();
+  });
+  it('drops a clock that is not valid', () => {
+    store.set(SAVE_KEY, JSON.stringify({ ...snapshot(playedTurn()), ...prefs, gameAt: 500, clock: { initialMs: 'x', incrementMs: 1, leftMs: 1, started: true } }));
+    expect(readStored().kind).toBe('resume');
+    expect(readStored().resume!.clock).toBeUndefined();
+  });
+  it('a clock write is no change of the game: its identity stays and another tab is not blamed', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn();
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, CLOCK), prefs, true)).toBe(true);
+    const identity = gameKeyOf(readStored());
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, { ...CLOCK, leftMs: 100_000 }), prefs)).toBe(true);
+    expect(saved().clock!.leftMs).toBe(100_000);
+    expect(gameKeyOf(readStored())).toBe(identity);
+    expect(w.blocked).toBe(false);
+  });
+  it('a timeout is a loss by resignation with no time left: finished, and "Out of time."', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn();
+    expect(w.game(snapshot(draft, 0, 0, undefined, undefined, { ...CLOCK, leftMs: 0 }), prefs, true)).toBe(true);
+    expect(readStored().kind).toBe('finished');
+    expect(timedOut(saved())).toBe(true);
+    // A plain resignation keeps time on the clock.
+    expect(w.game(snapshot(draft, 0, 0, undefined, undefined, CLOCK), prefs, true)).toBe(true);
+    expect(timedOut(saved())).toBe(false);
+    expect(timedOut(null)).toBe(false);
+  });
+  it('a new clock of each preset starts not started with all its time', () => {
+    for (const preset of ['fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
+  });
 });

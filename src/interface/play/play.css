@@ -241,3 +241,23 @@ img { display: block; }
 .opponent-clock { font-size: 14px; font-weight: 400; }
 .vs-who { min-height: 14px; margin-top: 8px; color: var(--soft, var(--text-muted)); font: 400 13px/1.1 var(--sans, var(--font-reading)); }
 .play-versus .vs-stage { --fig: min(400px, 32dvh, calc((100vw - 108px) * .75)); }
+
+/* Speed Play: the player's clock sits between Undo and End turn. It is no control: it takes no tap. */
+.play-clock { flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 64px; padding: 0 4px; color: var(--text); pointer-events: none; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; transition: opacity .15s linear; }
+.play-clock-row { display: inline-flex; align-items: center; gap: 4px; }
+.play-clock-time { font: 700 1.0625rem/1.1 var(--font-title); letter-spacing: .02em; white-space: nowrap; }
+.play-clock-cap { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 .625rem/1.1 var(--font-title); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.play-clock-icon { display: none; width: 14px; height: 14px; flex: none; }
+.play-clock-icon svg { display: block; width: 100%; height: 100%; }
+.play-clock[data-running='false'] { opacity: .62; }
+/* Low time: red, bold and an icon. Colour is never the only cue. */
+.play-clock[data-low='true'] { color: var(--danger, #9b3324); opacity: 1; }
+.play-clock[data-low='true'] .play-clock-time { font-weight: 800; }
+.play-clock[data-low='true'] .play-clock-icon { display: block; }
+.play-clock[data-low='true'][data-running='false'] { opacity: .8; }
+.play-clock[data-gain='true'] .play-clock-cap { color: var(--text); font-weight: 800; font-size: .75rem; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .play-clock[data-low='true'] .play-clock-icon { animation: play-clock-pop .5s ease-out 1; }
+}
+@keyframes play-clock-pop { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
+@media (forced-colors: active) { .play-clock[data-low='true'] { color: Mark; } }
