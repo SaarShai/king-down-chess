@@ -45,6 +45,8 @@ export interface HookSwitch {
   exact: boolean;
   /** True when the hook never acts in play (set-up only). */
   setupOnly?: true;
+  /** The structured limits (`HOOK_SWITCH_LIMITS` of this hook): what a causal test may not read from this world. */
+  limitList?: readonly SwitchLimit[];
 }
 
 const E = 'src/rules/engine.ts';
@@ -64,7 +66,7 @@ const SWAP_ANY = 'if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from
 const SWAP_LONG = 'if (k >= 0 && onRank(k) && chebyshev(k, from) > 1) out.push({ from, to: k, captures: [], swap: true });';
 const off = (s: string): string => s.replace(/^(else )?if \(/, '$1if (false && ');
 
-export const HOOK_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = Object.freeze({
+const BASE_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = {
   royal: {
     hook: 'royal', kind: 'bundle', exact: false,
     mutations: [m('return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));', 'return next !== undefined;')],
@@ -136,7 +138,7 @@ export const HOOK_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = Object.freez
     mutations: [m(SWAP_ENEMY, off(SWAP_ENEMY)), m(SWAP_NEIGHBOUR, off(SWAP_NEIGHBOUR)), m(SWAP_ANY, off(SWAP_ANY)), m(SWAP_LONG, off(SWAP_LONG))],
     engineLines: ['951 enemy swap', '953 neighbour swap', '967 maesterSwapAny', '975 long king swap'],
     removes: 'Every maester swap, the king swaps included.',
-    limits: 'kingSwap is a subset of swap (the swap detector fires on a king swap), so swap off removes kingSwap too. SkyLift, MorphS and FirewallB swaps stay (card tags).',
+    limits: 'kingSwap is a subset of swap (the swap detector fires on a king swap), so swap off removes kingSwap too. SUB_SWITCH.swapExceptKing keeps the king swaps. SkyLift, MorphS and FirewallB swaps stay (card tags).',
   },
   kingSwap: {
     hook: 'kingSwap', kind: 'bundle', exact: true,
@@ -202,7 +204,133 @@ export const HOOK_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = Object.freez
     removes: 'The swap that moves a drawn guard next to its king.',
     limits: 'Set-up only: no engine code reads the key in play, so the off world plays the same as the real one. The causal test has no ply where it acts.',
   },
-});
+};
+
+/**
+ * Sub-switches: a narrower off world for a hook whose switch also removes a nested hook. Not in the
+ * provider (the provider keeps one world per hook id); the caller asks for it by name.
+ *
+ * `swapExceptKing`: every maester swap but the swaps with its own king. The enemy swap and the far own
+ * swap go; the neighbour swap keeps only a king partner; the long king swap stays. Its removed moves
+ * and kingSwap's are disjoint, and together they are swap's (hook-off.test.ts, the partition control).
+ */
+export const SUB_SWITCH = Object.freeze({
+  swapExceptKing: {
+    hook: 'swap', kind: 'bundle', exact: true,
+    mutations: [
+      m(SWAP_ENEMY, off(SWAP_ENEMY)),
+      m(SWAP_NEIGHBOUR, SWAP_NEIGHBOUR.replace("mode === 'all' && ", "mode === 'all' && typeOf(v) === K && ")),
+      m(SWAP_ANY, off(SWAP_ANY)),
+    ],
+    engineLines: ['951 enemy swap', '953 neighbour swap (a king partner stays)', '967 maesterSwapAny'],
+    removes: 'Every maester swap whose partner is not the own king.',
+    limits: 'The swap detector fires on a king swap too, so in this world it still fires on the kept king swaps: read kingSwap\'s detector to tell them apart.',
+  } satisfies HookSwitch,
+} as const);
+export type SubSwitchName = keyof typeof SUB_SWITCH;
+
+/**
+ * Where an off world cannot speak for its hook. `effect: 'unknown'`: a causal pair whose hook acts on
+ * one of `paths` (under rules where `applies` holds) is unknown, not covered. `effect: 'note'`: the
+ * verdict stands; the note says what it may and may not mean.
+ *
+ * Path names: a card or power name (`Haste`, `Strike`, `March` ...), or `ordinary` (a piece's own
+ * move), `attack` (check and attacked squares), `status` (mate, game end, draw rules), `setup` (the
+ * drawn back rank), `search` (src/ai/search.ts), `sequence` (later plies of an off line), or `*`: every
+ * path (the whole world cannot speak for the hook while `applies` holds).
+ */
+export interface SwitchLimit {
+  hook: PieceHook;
+  kind: 'partial' | 'nested' | 'coupled' | 'twin' | 'detector' | 'scope' | 'stuck';
+  paths: readonly string[];
+  applies: (rules: Readonly<Rules>) => boolean;
+  effect: 'unknown' | 'note';
+  note: string;
+}
+
+const always = (): boolean => true;
+const holds = (rules: Readonly<Rules>, card: string): boolean =>
+  rules.hands.some(h => h.includes(card as never)) || rules.piles.some(h => h.includes(card as never))
+  || rules.kings.some(k => k?.power === card);
+const marchAlwaysOn = (rules: Readonly<Rules>): boolean => rules.marchUses === 0 && rules.kings.some(k => k?.power === 'March');
+
+export const HOOK_SWITCH_LIMITS: readonly SwitchLimit[] = Object.freeze([
+  ...HOOKS.map((hook): SwitchLimit => ({
+    hook, kind: 'scope', paths: ['search'], applies: always, effect: 'unknown',
+    note: 'A bundle or rule-key world covers the engine functions only; the search keeps its own legality shortcuts.',
+  })),
+  {
+    hook: 'royal', kind: 'partial', paths: ['ordinary', 'attack', ...['Haste', 'Rage', 'RageB', 'Rally', 'Flight', 'Curse', 'Control', 'Mimic', 'Strike']], applies: always, effect: 'note',
+    note: 'May conclude: the king-safety filter (legalMoves) made a move legal or illegal, on any path (the filter is the same for every card and power move). May not conclude anything about the king as the win condition.',
+  },
+  {
+    hook: 'royal', kind: 'partial', paths: ['status', 'sequence'], applies: always, effect: 'unknown',
+    note: 'The off world keeps inCheck, status (mate, a captured king ends the game) and the "never onto a king" tests of Strike, Leap, Vault, Burn, Control, the Haste second move and the chain. A verdict on mate, game end or a later ply is not the world without royalty.',
+  },
+  {
+    hook: 'promotes', kind: 'stuck', paths: ['sequence'], applies: always, effect: 'note',
+    note: 'After an off promotion ply the pawn stands stuck on its last rank, a world no rule set has. Single-ply verdicts hold; later plies of that line play the stuck-pawn world.',
+  },
+  {
+    hook: 'firstDoubleStep', kind: 'coupled', paths: ['*'], applies: marchAlwaysOn, effect: 'unknown',
+    note: 'Always-on March (marchUses 0, the POWERS_BALANCED reading) keeps the start-rank double step as a March step: the switch removes nothing for a March side, and the detector fires in both worlds.',
+  },
+  {
+    hook: 'firstDoubleStep', kind: 'coupled', paths: ['March'], applies: rules => rules.marchUses > 0 && holds(rules, 'March'), effect: 'note',
+    note: 'Counted March never starts from the start rank in either world, so with the hook off a start-rank pawn has no double step at all. That is the world without the hook; March does not take its place.',
+  },
+  {
+    hook: 'firstDoubleStep', kind: 'twin', paths: ['Strike'], applies: rules => holds(rules, 'Strike') && rules.strikePawns, effect: 'note',
+    note: 'Strike skips a quiet move the piece makes itself. With the double step off, Strike offers the same e2-e4 as a Strike move (the twin). The move objects differ by the power tag.',
+  },
+  {
+    hook: 'shot', kind: 'twin', paths: ['Strike'], applies: rules => holds(rules, 'Strike') && rules.strikeMode === 'capture', effect: 'note',
+    note: 'Under strikeMode capture, Strike skips a capture the archer makes in place. With shots off, Strike offers that capture (the twin), tagged strike.',
+  },
+  {
+    hook: 'zoneMode', kind: 'twin', paths: ['Strike', 'Control', 'Mimic', 'Burn', 'FireStarter', 'Vault'], applies: always, effect: 'note',
+    note: 'Strike and the lend cards skip a move the piece reaches itself. With the queen mode off, they offer those squares as card moves (Strike for any templar, Control with a queen or bishop or rook neighbour).',
+  },
+  {
+    hook: 'zoneMode', kind: 'coupled', paths: ['Leap'], applies: rules => rules.leapUses === 0 && rules.kings.some(k => k?.power === 'Leap'), effect: 'note',
+    note: 'Always-on Leap reaches the templar only through its queen branch, so it goes with the switch.',
+  },
+  ...(['shot', 'lob', 'zoneMode'] as const).map((hook): SwitchLimit => ({
+    hook, kind: 'partial', paths: ['status'], applies: always, effect: 'unknown',
+    note: 'insufficientMaterial (engine.ts 2319) still counts the archer, catapult and templar as mating material in the off world, where they cannot mate: a draw verdict is not the off world\'s.',
+  })),
+  {
+    hook: 'swap', kind: 'nested', paths: ['ordinary', 'Haste', 'Rage', 'RageB', 'Rally'], applies: always, effect: 'note',
+    note: 'May conclude: some maester swap acted (a king swap included). May not conclude that a swap other than a king swap acted: use SUB_SWITCH.swapExceptKing for that, or kingSwap for the king swap alone. SkyLift, MorphS and FirewallB swaps stay in every swap world.',
+  },
+  {
+    hook: 'onePerArmy', kind: 'partial', paths: ['setup'], applies: always, effect: 'unknown',
+    note: 'The draw part (one guard and one beast in POOL) has no clean switch: a larger pool changes the draw odds of every piece.',
+  },
+  {
+    hook: 'onePerArmy', kind: 'detector', paths: ['Morph', 'MorphB', 'Mirror', 'MirrorB'], applies: always, effect: 'note',
+    note: 'May conclude: a Morph or MorphB move to a second beast or guard is legal only off (the in-play filter). May not read the detector in the off world: it reads availability and fires on every Morph move there too.',
+  },
+  {
+    hook: 'nextToKing', kind: 'partial', paths: ['*'], applies: always, effect: 'unknown',
+    note: 'Set-up only: the off world plays the same as the real one, so no ply can show the hook.',
+  },
+]);
+
+/** The limits of `hook` that hold under `rules` (a full rule set). */
+export const switchLimits = (hook: string, rules: Readonly<Rules>): SwitchLimit[] =>
+  HOOK_SWITCH_LIMITS.filter(l => l.hook === hook && l.applies(rules));
+
+/** The reason a pair of `hook` on `path` is unknown under `rules`, or null when the switch may speak for it. */
+export function switchUnknown(hook: string, path: string, rules: Readonly<Rules>): string | null {
+  const l = switchLimits(hook, rules).find(x => x.effect === 'unknown' && (x.paths.includes('*') || x.paths.includes(path)));
+  return l ? `${hook} switch, ${l.kind} on ${path}: ${l.note}` : null;
+}
+
+/** The 18 switches, each with its structured limits (`limitList`). */
+export const HOOK_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = Object.freeze(Object.fromEntries(HOOKS.map(h => [
+  h, Object.freeze({ ...BASE_SWITCH[h], limitList: HOOK_SWITCH_LIMITS.filter(l => l.hook === h) }),
+])) as unknown as Record<PieceHook, HookSwitch>);
 
 export interface HookOffWorld {
   /** The off engine. A `ruleKey` switch gets its own clean bundle, never the caller's. */
@@ -226,6 +354,11 @@ export async function hookOffWorld(hook: PieceHook): Promise<HookOffWorld | null
   return null;
 }
 
+/** The off world of a sub-switch (`SUB_SWITCH`), built once and cached. */
+export async function subSwitchWorld(name: SubSwitchName): Promise<HookOffWorld> {
+  return { api: await bundleOf(`sub:${name}`, SUB_SWITCH[name].mutations) };
+}
+
 /**
  * The synchronous provider that `causal.ts` (`HookOffProvider`) takes: every off world is loaded first,
  * then a lookup by hook id. An unknown id gives null.
@@ -236,9 +369,9 @@ export async function hookOffProvider(): Promise<(hook: string) => HookOffWorld 
   return (hook: string) => loaded.get(hook) ?? null;
 }
 
-/** Load every off world at once; returns the wall time in ms. */
+/** Load every off world at once (the sub-switches too); returns the wall time in ms. */
 export async function preloadHookOff(): Promise<number> {
   const t = performance.now();
-  await Promise.all(HOOKS.map(h => hookOffWorld(h)));
+  await Promise.all([...HOOKS.map(h => hookOffWorld(h)), ...(Object.keys(SUB_SWITCH) as SubSwitchName[]).map(subSwitchWorld)]);
   return performance.now() - t;
 }

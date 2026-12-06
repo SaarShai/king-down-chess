@@ -1,32 +1,25 @@
 /**
- * The controls of the causal test core (causal.ts): one positive control per class and one negative
- * control per known hollow class, on real engine positions (stored witnesses or built lines).
- * A negative control passes only when the verdict is not covered, for the stated reason.
- *
- * The hook off world is injected. The stub here switches two restriction hooks by their rule keys
- * (`noKingCapture` by `paladinChecks`, `immune` by `guardImmune`); every other hook has no switch,
- * so its direction is `unknown` and never covered. A negative control that the stub leaves undecided
- * asserts the rejection of the decided direction; the last block reruns every negative control with
- * the real switch (hook-off.ts through `realHookOff`) and asks for a decided rejection.
+ * The controls of the causal test core (causal.ts, SPEC 14 draft 2). Each rule of the rework has at
+ * least one positive and one negative control on a real engine position (a stored witness or a line
+ * built from LAN in causal-probes.ts). The hook switch is the real one (hook-off.ts through
+ * `realHookOff`); one control injects a switch that removes nothing, to show the co-move control.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Rules } from '../../src/rules/rules';
-import { intercept } from './active';
 import { loadEngine } from './bundle';
 import {
-  actsAtMoveLevel, causalVerdict, detectorOf, differsInAct, fromWitness, memoHookOff, realHookOff, seededStart, singlePlyVerdict,
+  causalVerdict, differsInAct, fromWitness, realHookOff, seededStart, sequenceState, singlePlyVerdict,
   type CausalScenario, type CausalVerdict, type HookOffProvider,
 } from './causal';
-import { playedCard } from './detect-cards';
+import { CONTROLS, PROBES, buildScenario } from './causal-probes';
 import { pairOfId, readWitnesses } from './witness-store';
-import { findLegal, moveToJson, scenarioStart, type Api, type ItemRef, type MoveJson, type Ply } from './types';
+import { findLegal, scenarioStart, type Api, type ItemRef, type Ply } from './types';
 
 let api: Api;
 let hookOff: HookOffProvider;
 beforeAll(async () => {
   api = (await loadEngine()).api;
-  hookOff = memoHookOff(h => (h === 'noKingCapture' ? { api, rules: { paladinChecks: true } } : h === 'immune' ? { api, rules: { guardImmune: false } } : null));
-}, 30_000);
+  hookOff = await realHookOff();
+}, 120_000);
 
 const WITNESSES = readWitnesses();
 
@@ -37,124 +30,150 @@ function stored(pair: string, lan?: string): { sc: CausalScenario; items: [ItemR
   return { sc: fromWitness(w.scenario, w.plyIndex), items: w.items };
 }
 
-/** A scenario built from LAN: the last move is the test ply. */
-function built(rules: Partial<Rules>, fen: string, lans: string[]): CausalScenario {
-  api.setRules(JSON.parse(JSON.stringify(rules)));
-  let pos = api.fromFen(fen);
-  const moves: MoveJson[] = [];
-  for (const l of lans) {
-    const m = api.legalMoves(pos).find(x => api.toLan(pos, x) === l);
-    if (!m) throw new Error(`${l} is not legal in ${api.toFen(pos)}`);
-    moves.push(moveToJson(m));
-    pos = api.makeMove(pos, m);
-  }
-  return { rules, fen, prefix: moves.slice(0, -1), test: moves[moves.length - 1] };
-}
-
-const verdict = (sc: CausalScenario, items: [ItemRef, ItemRef], extra = {}): CausalVerdict => causalVerdict(api, sc, items[0], items[1], { hookOff, ...extra });
-const has = (v: CausalVerdict, text: string): boolean => v.reasons.some(r => r.includes(text));
 const items = (pair: string): [ItemRef, ItemRef] => pairOfId(pair).items;
+const verdict = (sc: CausalScenario, it: [ItemRef, ItemRef], provider: HookOffProvider = hookOff): CausalVerdict => causalVerdict(api, sc, it[0], it[1], { hookOff: provider });
+const built = (c: { rules: CausalScenario['rules']; fen: string; lans: string[] }): CausalScenario => buildScenario(api, c.rules, c.fen, c.lans);
+const has = (v: CausalVerdict, text: string): boolean => v.reasons.some(r => r.includes(text));
+const hitsWith = (v: CausalVerdict, dir: string, tag?: string) => v.hits.filter(h => h.direction === dir && (!tag || h.tags.includes(tag)));
 
-/** The test ply of a scenario, with its rules in force. */
-function testPly(sc: CausalScenario): Ply {
-  api.setRules(JSON.parse(JSON.stringify(sc.rules)));
-  let pos = scenarioStart(api, sc);
-  let ply: Ply | undefined;
-  for (const [k, mj] of [...sc.prefix, sc.test].entries()) {
-    const legalBefore = api.legalMoves(pos), move = findLegal(legalBefore, mj)!;
-    const after = api.makeMove(pos, move);
-    ply = { index: k, before: pos, move, after, legalBefore };
-    pos = after;
-  }
-  return ply!;
-}
-
-const OWN_TAG_LINE = { rules: { hands: [[], ['Haste']], kings: [null, null] } as Partial<Rules>, fen: 'r3k3/8/8/8/8/8/1p6/4K3 b - - 0 1', lans: ['Ke8-f8'] };
-
-/** Every negative control as a scenario and its pair (for the rerun with the real hook switch). */
-const NEGATIVES: [string, () => { sc: CausalScenario; items: [ItemRef, ItemRef] }][] = [
-  ['same piece', () => stored('hook:firstDoubleStep|card:FirewallB')],
-  ['same square', () => stored('card:IceWall|power:Freeze')],
-  ['availability', () => stored('hook:promotes|card:Strike')],
-  ['position-level', () => stored('hook:noKingCapture|card:Freeze')],
-  ['third card (Growth)', () => stored('hook:promotes|card:Growth')],
-  ['third card (Burn)', () => stored('hook:zoneMode|card:Burn')],
-  ['own tag', () => ({ sc: built(OWN_TAG_LINE.rules, OWN_TAG_LINE.fen, OWN_TAG_LINE.lans), items: items('hook:promotes|card:Haste') })],
-  ['relocation', () => stored('card:FirewallB|power:HolyLight')],
-  ['broken prefix', () => stored('hook:selfRemove|card:Growth')],
-  ['tempo', () => stored('hook:promotes|card:GrowthB', '!G+ a7-a8=Q')],
-];
-
-const MORPH_LINE = { rules: { hands: [['Morph'], []], kings: [null, null] } as Partial<Rules>, fen: '7k/8/3p4/8/3N4/8/8/4K3 w - - 0 1', lans: ['!I:d4=A', 'Kh8-h7', 'Ad4*d6'] };
-
-describe('causal positive controls', () => {
-  it('co-move: a Haste promotion carries both the card and the hook', () => {
-    const { sc, items } = stored('hook:promotes|card:Haste');
-    const v = verdict(sc, items);
-    expect(v).toMatchObject({ covered: true, class: 'co-move', direction: 'both', seeded: false });
+describe('14.2 seeded start: en passant square, spent piece, reserve', () => {
+  it('reads each play-made field of the start', () => {
+    const base = '4k3/8/8/8/3N4/8/8/4K3 w - - 0 1';
+    api.setRules({});
+    expect(seededStart(api, base)).toEqual({ seeded: false, fields: [], extra: [] });
+    expect(seededStart(api, `${base} lN`)).toEqual({ seeded: true, fields: ['lost'], extra: [] });
+    // The engine reads the en passant field only under classic chess rules.
+    api.setRules({ classicChess: true });
+    expect(seededStart(api, '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1').fields).toEqual(['ep']);
+    expect(seededStart(api, '4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1').seeded).toBe(false);
+    api.setRules({});
+    expect(seededStart(api, '4k3/8/8/8/3H4/8/8/4K3 w - - 0 1').fields).toEqual(['spent-piece']);
+    for (const [token, field] of [['md4b', 'mark'], ['d1.0', 'drawn'], ['f', 'free'], ['hd4', 'haste'], ['yHaste.', 'last'], ['u1.0', 'used']]) {
+      expect(seededStart(api, `${base} ${token}`).fields).toEqual([field]);
+    }
   });
 
-  it('intercept, card as X: the Freeze mark blocks a promotion (an unplayed move of Y legal only with X off)', () => {
-    const { sc, items } = stored('hook:promotes|card:Freeze');
-    const v = verdict(sc, items);
-    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'card:Freeze -> hook:promotes' });
-    expect(has(v, 'legal only with X off')).toBe(true);
+  it('negative: a stored co-move from a start with a reserve keeps its class and is not covered', () => {
+    const { sc, items: it } = stored('card:Salvation|power:Mercy');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: false, class: 'co-move', seeded: true });
+    expect(has(v, 'seeded: lost')).toBe(true);
   });
 
-  it('intercept, restriction hook as X: noKingCapture makes the Rage king step legal (injected switch)', () => {
-    const { sc, items } = stored('hook:noKingCapture|card:Rage');
-    const v = verdict(sc, items);
-    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'hook:noKingCapture -> card:Rage' });
-    // The first measurement tags this witness same-move; at move level a restriction hook never co-moves.
-    expect(has(v, 'hook:noKingCapture does not act in the move')).toBe(true);
-    // With no hook switch the same witness is unknown, never covered.
-    const none = causalVerdict(api, sc, items[0], items[1], {});
-    expect(none).toMatchObject({ covered: false, class: null, unknown: true });
-  });
-
-  it('sequence: Morph makes the archer that then shoots (creates-or-changes)', () => {
-    const sc = built(MORPH_LINE.rules, MORPH_LINE.fen, MORPH_LINE.lans);
-    const v = verdict(sc, items('hook:shot|card:Morph'));
-    expect(v).toMatchObject({ covered: true, class: 'sequence', direction: 'card:Morph -> hook:shot', subTag: 'creates-or-changes' });
+  it('positive: the same kind of co-move from a clean start is covered', () => {
+    const { sc, items: it } = stored('hook:promotes|card:Haste');
+    expect(verdict(sc, it)).toMatchObject({ covered: true, class: 'co-move', direction: 'both', seeded: false, defects: [] });
   });
 });
 
-describe('causal negative controls (each must be rejected)', () => {
-  it('same piece without a shared move: a pawn that FirewallB touched earlier double-steps later', () => {
-    const { sc, items } = stored('hook:firstDoubleStep|card:FirewallB');
-    const v = verdict(sc, items);
+describe('14.5 limit 1: own-tag', () => {
+  it('negative: Haste off removes a Haste promotion that carries the card itself', () => {
+    const v = verdict(built(CONTROLS.ownTag), items('hook:promotes|card:Haste'));
     expect(v.covered).toBe(false);
-    expect(has(v, 'intercept card:FirewallB -> hook:firstDoubleStep: no move of Y\'s act changes')).toBe(true);
-    expect(v.unknown).toBe(true); // the stub has no firstDoubleStep switch: decided in the last block
-    expect(has(v, 'card:FirewallB does not act in the move')).toBe(true);
+    expect(hitsWith(v, 'card:Haste -> hook:promotes', 'own-tag').length).toBeGreaterThan(0);
+    expect(hitsWith(v, 'hook:promotes -> card:Haste', 'own-tag').length).toBeGreaterThan(0);
+    expect(v.hits.every(h => !h.counts)).toBe(true);
   });
 
-  it('same square only: Ice Wall wards the square that the Freeze power marked; no IceWall move changes', () => {
-    const { sc, items } = stored('card:IceWall|power:Freeze');
-    const v = verdict(sc, items);
+  it('positive: the Freeze mark blocks a promotion in which Freeze does not act', () => {
+    const { sc, items: it } = stored('hook:promotes|card:Freeze');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'card:Freeze -> hook:promotes' });
+    expect(v.tags).not.toContain('own-tag');
+  });
+});
+
+describe('14.5 limit 2: twin', () => {
+  it('negative: zoneMode off lets the Strike copy of the templar move appear; the plain move had the same board effect', () => {
+    const { sc, items: it } = stored('hook:zoneMode|card:Strike');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: false, class: 'intercept' });
+    expect(v.tags).toContain('twin');
+  });
+
+  it('positive: immune off lets a Vault capture of a guard appear; no move of the same shape exists with immunity on', () => {
+    const { sc, items: it } = stored('hook:immune|card:Vault');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'hook:immune -> card:Vault', tags: [] });
+  });
+});
+
+describe('14.5 limit 3: via-royal, tested by the mediator (pseudo-legal in both worlds)', () => {
+  it('a pin by a non-royal X (a Leap ray over the own pawn) is via-royal and blocked', () => {
+    const sc = built(CONTROLS.pinByLeap);
+    const v = verdict(sc, items('card:Flight|power:Leap'));
+    expect(v).toMatchObject({ covered: false, class: 'intercept', direction: 'power:Leap -> card:Flight' });
+    expect(v.tags).toEqual(['via-royal']);
+  });
+
+  it('the same pin counts for the royal pair', () => {
+    const v = verdict(built(CONTROLS.pinByLeap), items('hook:royal|card:Flight'));
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'hook:royal -> card:Flight', tags: ['via-royal'] });
+  });
+
+  it('a check by a non-royal X (DeathTouch reach) is via-royal and blocked', () => {
+    const { sc, items: it } = stored('hook:promotes|power:DeathTouch');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: false, class: 'intercept', direction: 'power:DeathTouch -> hook:promotes' });
+    expect(v.tags).toEqual(['via-royal']);
+  });
+
+  it('the same check counts for the royal pair (royal as Y: its rejection of the promotion changes)', () => {
+    const { sc } = stored('hook:promotes|power:DeathTouch');
+    const v = verdict(sc, items('hook:royal|power:DeathTouch'));
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'power:DeathTouch -> hook:royal', tags: ['via-royal'] });
+    expect(v.hits.find(h => h.counts)?.path).toBe('rejected-on');
+  });
+
+  it('noKingCapture off makes paladins check: the Rage king step changes only through king safety (blocked)', () => {
+    const { sc, items: it } = stored('hook:noKingCapture|card:Rage');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: false, class: 'intercept', tags: ['via-royal'] });
+  });
+});
+
+describe('14.4 / 14.5: a restriction hook as Y', () => {
+  it('positive: royal with DeathTouch: the reach makes royal reject the king step Kg4-f4', () => {
+    const { sc, items: it } = stored('hook:royal|power:DeathTouch');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'power:DeathTouch -> hook:royal' });
+    expect(has(v, 'rejected-on Kg4-f4')).toBe(true);
+  });
+
+  it('negative: immune with DeathTouch: the DeathTouch king may take the guard either way; DeathTouch off changes no rejection of immune', () => {
+    const { sc, items: it } = stored('hook:immune|power:DeathTouch');
+    const v = verdict(sc, it);
     expect(v).toMatchObject({ covered: false, class: null, unknown: false });
+    expect(has(v, "intercept power:DeathTouch -> hook:immune: no move of Y's act changes")).toBe(true);
+  });
+});
+
+describe('14.5 standing and limit 4: third-card', () => {
+  it('positive: a ward from the IceWall card two plies back blocks a DeathTouch capture (standing counts)', () => {
+    const { sc, items: it } = stored('card:IceWall|power:DeathTouch');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'card:IceWall -> power:DeathTouch' });
+    expect(v.tags).toEqual(['standing']);
   });
 
-  it('availability only: Strike\'s off switch removes only its own unplayed moves', () => {
-    const { sc, items } = stored('hook:promotes|card:Strike');
-    const ply = testPly(sc);
-    const i = intercept(api, ply, detectorOf(api, { factor: 'card', id: 'Strike' }), sc.rules)!;
-    expect(i.onlyOn.length).toBeGreaterThan(0);
-    expect(i.onlyOn.every(m => playedCard(api, m) === 'Strike')).toBe(true);
-    expect(i.onlyOff.length + (i.resultDiffers ? 1 : 0)).toBe(0);
-    const v = verdict(sc, items);
+  it('negative: Rescue renewed a Freeze mark; the cleared mark carries the Freeze card (third-card)', () => {
+    const { sc, items: it } = stored('card:Rescue|power:Haste');
+    const v = verdict(sc, it);
     expect(v.covered).toBe(false);
-    expect(has(v, 'intercept card:Strike -> hook:promotes: no move of Y\'s act changes')).toBe(true);
+    expect(v.tags).toEqual(expect.arrayContaining(['standing', 'third-card']));
+    expect(v.hits.every(h => h.tags.includes('third-card'))).toBe(true);
   });
 
-  it('position-level change outside Y\'s act: noKingCapture is active by position, the Freeze move does not touch it', () => {
-    const { sc, items } = stored('hook:noKingCapture|card:Freeze');
-    const v = verdict(sc, items);
-    expect(v).toMatchObject({ covered: false, class: null, unknown: false });
-    expect(has(v, 'intercept hook:noKingCapture -> card:Freeze: no move of Y\'s act changes')).toBe(true);
+  it('negative: MirrorB copied Freeze onto the knight; the cleared mark carries the copied Freeze card (third-card)', () => {
+    const { sc, items: it } = stored('card:MirrorB|power:Strike');
+    const v = verdict(sc, it);
+    expect(v.covered).toBe(false);
+    expect(v.hits.every(h => h.tags.includes('third-card'))).toBe(true);
   });
+});
 
-  it('position-level change outside Y\'s act: a result that differs only off the move\'s squares is outside the act', () => {
+describe('14.5 limit 5: position-level', () => {
+  it('negative: a result that differs only off the move\'s squares is outside the act; positive: a difference on them is inside', () => {
     api.setRules({});
     const before = api.fromFen('4k3/8/8/8/8/8/P7/4K3 w - - 0 1'), offBefore = api.fromFen('4k2n/8/8/8/8/8/P7/4K3 w - - 0 1');
     const m = findLegal(api.legalMoves(before), { from: 8, to: 16, captures: [] })!;
@@ -163,127 +182,124 @@ describe('causal negative controls (each must be rejected)', () => {
     const other = api.fromFen('4k3/8/8/8/8/8/8/4K3 w - - 0 1');
     expect(differsInAct(m, before, after, before, other, after).inAct).toBe(true);
   });
+});
 
-  it('third-card effects: a promotion that needs the drawn Haste, and a Burn move that lends a templar step', () => {
-    const g = stored('hook:promotes|card:Growth');
-    const vg = verdict(g.sc, g.items);
-    expect(vg.covered).toBe(false);
-    expect(has(vg, 'intercept card:Growth -> hook:promotes: no move of Y\'s act changes')).toBe(true);
-    const b = stored('hook:zoneMode|card:Burn');
-    const vb = verdict(b.sc, b.items);
-    expect(vb.covered).toBe(false);
-    expect(has(vb, 'co-move: the move plays a third card')).toBe(true);
-  });
-
-  it('own-tag co-move posing as intercept: Haste off removes a Haste promotion, which carries the card itself', () => {
-    const sc = built(OWN_TAG_LINE.rules, OWN_TAG_LINE.fen, OWN_TAG_LINE.lans);
-    const v = verdict(sc, items('hook:promotes|card:Haste'));
+describe('14.5 limit 6: tempo', () => {
+  it('negative: Haste off ends the follow-up; a second pawn may then promote, which comes only from who is to move', () => {
+    const v = verdict(built(CONTROLS.hasteFollowUp), items('hook:promotes|card:Haste'));
     expect(v.covered).toBe(false);
-    expect(has(v, 'intercept card:Haste -> hook:promotes: own-tag')).toBe(true);
+    const tempo = hitsWith(v, 'card:Haste -> hook:promotes', 'tempo');
+    expect(tempo.map(h => h.lan)).toContain('g7-g8=Q');
+    expect(hitsWith(v, 'card:Haste -> hook:promotes').filter(h => h.class === 'intercept').every(h => h.tags.includes('tempo'))).toBe(true);
   });
 
-  it('relocation only: the HolyLight knight step that FirewallB later swaps is reported apart, not covered', () => {
-    const { sc, items } = stored('card:FirewallB|power:HolyLight');
-    const v = verdict(sc, items);
-    expect(v).toMatchObject({ covered: false, class: 'sequence', subTag: 'relocates', direction: 'power:HolyLight -> card:FirewallB' });
-  });
-
-  it('broken prefix: a substitute for the Growth draw makes the later prefix ply illegal', () => {
-    const { sc, items } = stored('hook:selfRemove|card:Growth');
-    const v = verdict(sc, items);
-    expect(v.covered).toBe(false);
-    expect(has(v, 'sequence card:Growth -> hook:selfRemove: broken-prefix')).toBe(true);
-  });
-
-  it('seeded start: a co-move from a start with a mark is graded but not covered', () => {
-    const { sc, items } = stored('hook:promotes|card:Haste');
-    const v = verdict({ ...sc, fen: `${sc.fen} ma8w` }, items);
-    expect(v).toMatchObject({ covered: false, class: 'co-move', seeded: true });
-    expect(has(v, 'seeded: mark')).toBe(true);
-  });
-
-  it('tempo only: a turn-keeping GrowthB before a promotion is no cause (omit reading); the literal reading accepts it', () => {
-    const { sc, items } = stored('hook:promotes|card:GrowthB', '!G+ a7-a8=Q');
-    expect(verdict(sc, items).covered).toBe(false);
-    const literal = verdict(sc, items, { holdReading: 'literal' });
-    expect(literal).toMatchObject({ covered: true, class: 'sequence' });
-  });
-
-  it('truncated fan-out is unknown, never covered', () => {
-    const sc = built(MORPH_LINE.rules, MORPH_LINE.fen, MORPH_LINE.lans);
-    const v = verdict(sc, items('hook:shot|card:Morph'), { maxSubstitutes: 2 });
-    expect(v).toMatchObject({ covered: false, class: null, unknown: true });
-    expect(has(v, 'truncated')).toBe(true);
+  it('positive: a standing mark cleared with no move-right token still counts (no tempo tag)', () => {
+    const { sc, items: it } = stored('hook:promotes|card:Freeze');
+    const v = verdict(sc, it);
+    expect(v.covered).toBe(true);
+    expect(v.tags).not.toContain('tempo');
   });
 });
 
-describe('causal controls with the real hook switch (hook-off.ts)', () => {
-  let real: HookOffProvider;
-  beforeAll(async () => {
-    real = await realHookOff();
-  }, 120_000);
-
-  it('rejects every negative control with both directions decided', () => {
-    const bad: string[] = [];
-    for (const [name, make] of NEGATIVES) {
-      const { sc, items } = make();
-      const v = causalVerdict(api, sc, items[0], items[1], { hookOff: real });
-      if (v.covered || v.unknown) bad.push(`${name}: ${JSON.stringify(v)}`);
-    }
-    expect(bad).toEqual([]);
+describe('14.5 sequence (replaces the substitute-move test)', () => {
+  it('positive: Morph makes the archer that then shoots (creates-or-changes)', () => {
+    const v = verdict(built(CONTROLS.morph), items('hook:shot|card:Morph'));
+    expect(v).toMatchObject({ covered: true, class: 'sequence', direction: 'card:Morph -> hook:shot', subTag: 'creates-or-changes' });
   });
 
-  it('own tag through a move hook: with promotes off, the stripped twin of the Haste promotion is no block', () => {
-    const sc = built(OWN_TAG_LINE.rules, OWN_TAG_LINE.fen, OWN_TAG_LINE.lans);
-    const v = causalVerdict(api, sc, items('hook:promotes|card:Haste')[0], items('hook:promotes|card:Haste')[1], { hookOff: real });
-    expect(v.covered).toBe(false);
-    expect(has(v, 'intercept hook:promotes -> card:Haste: own-tag')).toBe(true);
+  it('negative: a relocation only (Flight moves the beast that then chains) is reported apart', () => {
+    const p = PROBES[1];
+    const v = verdict(buildScenario(api, p.rules, p.fen, p.lans), items(p.pair));
+    expect(v).toMatchObject({ covered: false, class: 'sequence', subTag: 'relocates', direction: 'card:Flight -> hook:chain' });
   });
 
-  it('keeps the positive controls covered', () => {
-    for (const pair of ['hook:promotes|card:Haste', 'hook:promotes|card:Freeze', 'hook:noKingCapture|card:Rage']) {
-      const { sc, items } = stored(pair);
-      expect(causalVerdict(api, sc, items[0], items[1], { hookOff: real }).covered).toBe(true);
-    }
-    const sc = built(MORPH_LINE.rules, MORPH_LINE.fen, MORPH_LINE.lans);
-    expect(causalVerdict(api, sc, items('hook:shot|card:Morph')[0], items('hook:shot|card:Morph')[1], { hookOff: real }).covered).toBe(true);
+  it('negative: S rewritten by a later prefix ply (Rescue renews the Freeze mark) gives no sequence hit for Freeze', () => {
+    const { sc } = stored('hook:promotes|card:Rescue');
+    const v = verdict(sc, items('hook:promotes|card:Freeze'));
+    expect(has(v, 'sequence card:Freeze -> hook:promotes: S of ply 0 is rewritten at ply 3')).toBe(true);
+    expect(v.hits.some(h => h.class === 'sequence')).toBe(false);
   });
-});
 
-describe('causal parts', () => {
-  it('seededStart reads every draft field and lists the others apart', () => {
-    const base = '4k3/8/8/8/3N4/8/8/4K3 w - - 0 1';
+  it('mixed S: a promotion puts back only the created part (the queen becomes a pawn on a8); the vacated a7 is relocation', () => {
     api.setRules({});
-    expect(seededStart(api, base)).toEqual({ seeded: false, fields: [], extra: [] });
-    const cases: [string, string][] = [['md4b', 'mark'], ['d1.0', 'drawn'], ['f', 'free'], ['hd4', 'haste'], ['hd4r', 'haste'], ['yHaste.', 'last'], ['u1.0', 'used']];
-    for (const [token, field] of cases) expect(seededStart(api, `${base} ${token}`).fields).toEqual([field]);
-    expect(seededStart(api, '4k3/8/8/8/3H4/8/8/4K3 w - - 0 1').fields).toEqual(['spent-piece']);
-    expect(seededStart(api, `${base} lN`)).toEqual({ seeded: false, fields: [], extra: ['lost'] });
-    expect(seededStart(api, '4k3/8/8/8/3N4/8/8/4K3 w - - 0 1', { ply: 5 }).extra).toEqual(['ply']);
+    const before = api.fromFen('7k/P7/8/8/8/8/8/4K3 w - - 0 1');
+    const m = api.legalMoves(before).find(x => api.toLan(before, x) === 'a7-a8=Q')!;
+    const ply: Ply = { index: 0, before, move: m, after: api.makeMove(before, m), legalBefore: [] };
+    const s = sequenceState(api, ply);
+    expect(s.created).toEqual([{ kind: 'sq', sq: 56, back: before.board[48] }]);
+    expect(s.relocated).toEqual([{ kind: 'sq', sq: 48, back: before.board[48] }]);
+    const plain = api.legalMoves(before).find(x => api.toLan(before, x) === 'Ke1-e2')!;
+    const s2 = sequenceState(api, { index: 0, before, move: plain, after: api.makeMove(before, plain), legalBefore: [] });
+    expect(s2.created).toEqual([]);
+  });
+});
+
+describe('14.5 co-move control', () => {
+  it('positive: every stored co-move loses each item\'s act in that item\'s off world', () => {
+    const { sc, items: it } = stored('hook:promotes|card:Haste');
+    expect(verdict(sc, it).defects).toEqual([]);
   });
 
-  it('a restriction hook never acts at move level, even in check', () => {
-    const { sc } = stored('hook:royal|card:Strike');
-    const ply = testPly(sc);
-    for (const h of ['royal', 'noKingCapture', 'immune', 'noCapture', 'onePerArmy', 'nextToKing']) expect(actsAtMoveLevel(api, ply, detectorOf(api, { factor: 'hook', id: h }))).toBe(false);
+  it('negative: a hook switch that removes nothing keeps the hook\'s act: unknown, with the defect named', () => {
+    const { sc, items: it } = stored('hook:promotes|card:Haste');
+    const inert: HookOffProvider = h => (h === 'promotes' ? { api } : hookOff(h));
+    const v = verdict(sc, it, inert);
+    expect(v).toMatchObject({ covered: false, class: 'co-move', unknown: true });
+    expect(v.defects.some(d => d.includes('with hook:promotes off') && d.includes('still acts'))).toBe(true);
+  });
+});
+
+describe('14.3 swap off also removes king swaps', () => {
+  it('negative: a change of a king swap does not count for swap', () => {
+    const v = verdict(built(CONTROLS.kingSwapHaste), items('hook:swap|card:Haste'));
+    const ks = hitsWith(v, 'hook:swap -> card:Haste', 'king-swap');
+    expect(ks.length).toBeGreaterThan(0);
+    expect(ks.every(h => !h.counts)).toBe(true);
   });
 
+  it('positive: a change of a swap with another piece carries no king-swap tag', () => {
+    const { sc, items: it } = stored('hook:swap|card:Haste');
+    const v = verdict(sc, it);
+    expect(v).toMatchObject({ covered: true, class: 'co-move' });
+    const plain = v.hits.filter(h => h.lan === 'Ma8<>a7!H');
+    expect(plain.length).toBeGreaterThan(0);
+    expect(plain.some(h => h.tags.includes('king-swap'))).toBe(false);
+    // The long swap with the e8 king in the same position is tagged.
+    expect(v.hits.some(h => h.lan === 'Ma8<>e8!H' && h.tags.includes('king-swap'))).toBe(true);
+  });
+});
+
+describe('point 9 probes', () => {
+  it('jumpsFriends x Haste: a Haste copy of a paladin jump over a friend is a co-move', () => {
+    const p = PROBES[0];
+    expect(verdict(buildScenario(api, p.rules, p.fen, p.lans), items(p.pair))).toMatchObject({ covered: true, class: 'co-move', defects: [] });
+  });
+
+  it('chain x Flight and shot x Leap: only relocations and via-royal hits, none counts', () => {
+    for (const p of PROBES.slice(1)) {
+      const v = verdict(buildScenario(api, p.rules, p.fen, p.lans), items(p.pair));
+      expect(v.covered).toBe(false);
+      expect(v.tags.some(t => t === 'relocates' || t === 'via-royal')).toBe(true);
+    }
+  });
+});
+
+describe('causal timing', () => {
   it('times the verdicts over every stored witness', () => {
-    const time = (f: (sc: CausalScenario, it: [ItemRef, ItemRef]) => CausalVerdict): { median: number; p95: number; max: number; covered: number } => {
-      const t: number[] = [];
-      let covered = 0;
-      for (const w of WITNESSES) {
-        const sc = fromWitness(w.scenario, w.plyIndex);
-        const t0 = performance.now();
-        if (f(sc, w.items).covered) covered++;
-        t.push(performance.now() - t0);
-      }
-      t.sort((a, b) => a - b);
-      return { median: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)], max: t[t.length - 1], covered };
-    };
-    const single = time((sc, it) => singlePlyVerdict(api, sc, it[0], it[1], { hookOff }));
-    const full = time((sc, it) => causalVerdict(api, sc, it[0], it[1], { hookOff }));
-    console.log(`causal timing over ${WITNESSES.length} witnesses (ms): single-ply ${JSON.stringify(single)}; full ${JSON.stringify(full)}`);
-    expect(single.median).toBeLessThan(5);
+    const t: number[] = [];
+    for (const w of WITNESSES) {
+      const sc = fromWitness(w.scenario, w.plyIndex);
+      const t0 = performance.now();
+      causalVerdict(api, sc, w.items[0], w.items[1], { hookOff });
+      t.push(performance.now() - t0);
+    }
+    t.sort((a, b) => a - b);
+    const total = t.reduce((a, b) => a + b, 0);
+    console.log(`causal timing over ${t.length} witnesses (ms): median ${t[t.length >> 1].toFixed(2)}, p95 ${t[Math.floor(t.length * 0.95)].toFixed(2)}, max ${t[t.length - 1].toFixed(2)}, total ${total.toFixed(0)}`);
+    expect(total).toBeLessThan(60_000);
+    // The single-ply verdict stays available.
+    const { sc, items: it } = stored('hook:promotes|card:Haste');
+    expect(singlePlyVerdict(api, sc, it[0], it[1], { hookOff }).class).toBe('co-move');
+    expect(scenarioStart(api, sc)).toBeTruthy();
   }, 120_000);
 });
