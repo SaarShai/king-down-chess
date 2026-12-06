@@ -2075,6 +2075,35 @@ describe('mateIsProof and the proof gate', () => {
     expect(mateIsProof(PIECES_ONLY, allowed(1, { mateKind: null, terminal: 'stalemate' }), 5)).toBe(false);
   });
 
+  it('a cut grade is never a proof, also for a mate in 1', () => {
+    expect(mateIsProof(PIECES_ONLY, missed(1), 5)).toBe(true);
+    expect(mateIsProof(PIECES_ONLY, missed(1, { incomplete: true }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, allowed(1), 5)).toBe(true);
+    expect(mateIsProof(PIECES_ONLY, allowed(1, { incomplete: true }), 5)).toBe(false);
+    expect(mateIsProof(KING_GAME, allowed(1, { incomplete: true }), 5)).toBe(false);
+    expect(mateIsProof(PIECES_ONLY, allowed(1, { incomplete: false }), 5)).toBe(true);
+  });
+
+  it('gradePly: a mate from a search that was cut is not Proven, a complete one is', () => {
+    for (const [cut, expected] of [[false, 'Proven'], [true, 'Likely']] as const) {
+      const c = hangCase(PIECES_ONLY);
+      const runner: CoachSearchRunner = {
+        search(req) {
+          const depth = req.opts.maxDepth ?? 0;
+          // The best move finds a mate in 1; the search that is cut stops without finishing.
+          return req.pos.turn === 0
+            ? { move: c.bestMove, score: MATE - 1, depth, nodes: 1, ...(cut ? { incomplete: true } : {}) }
+            : { move: c.reply, score: -300, depth, nodes: 1 };
+        },
+      };
+      const g = gradePly(c.step, { depth: 3, runner });
+      expect(g.mateKind).toBe('missedMate');
+      expect(g.bestMateIn).toBe(1);
+      expect(g.incomplete).toBe(cut);
+      expect(g.confidence).toBe(expected);
+    }
+  });
+
   it('a missed mate with a missing distance is no proof', () => {
     expect(mateIsProof(PIECES_ONLY, missed(3, { bestMateIn: null }), 5)).toBe(false);
     expect(mateIsProof(PIECES_ONLY, allowed(3, { playedMateIn: null }), 5)).toBe(false);
@@ -2501,6 +2530,99 @@ describe('the verdict takes a later turning point only as a fact, and not over a
   });
 });
 
+describe('the verdict rule: a table of cases for the calibrated and the mateFirst contract', () => {
+  const grade = (o: Partial<PlyGrade> & { ply: number; moveNumber: number }) => syntheticGrade({ depth: 5, confirmedDepth: 5, confidence: 'Clear', ...o });
+  // A plain move: it drops the win chance from `from` by `drop`.
+  const step = (ply: number, from: number, drop: number, o: Partial<PlyGrade> = {}) => grade({
+    ply, moveNumber: ply / 2 + 1, bestWin: from, playedWin: from - drop, winDrop: drop, cpLoss: Math.round(drop * 1100), ...o,
+  });
+  // An allowed mate: the played move loses the whole win chance that the best move kept.
+  const mate = (ply: number, win: number, confidence: 'Proven' | 'Likely', o: Partial<PlyGrade> = {}) => grade({
+    ply, moveNumber: ply / 2 + 1, bestWin: win, playedWin: 0, winDrop: win, cpLoss: 2200, mateKind: 'allowedMate',
+    playedMateIn: confidence === 'Proven' ? 1 : 5, bestScore: -600, playedScore: -99997, confidence, ...o,
+  });
+  // A gradual collapse over four moves (plies 28 to 34).
+  const collapse = [step(28, 0.70, 0.12), step(30, 0.58, 0.11), step(32, 0.47, 0.11), step(34, 0.36, 0.11)];
+  // The same, shifted to plies 48 to 54.
+  const lateCollapse = collapse.map(g => ({ ...g, ply: g.ply + 20, moveNumber: g.moveNumber + 10 }));
+  const cut = (ply: number, from: number, drop: number, o: Partial<PlyGrade> = {}) => step(ply, from, drop, { incomplete: true, confirmedDepth: null, ...o });
+
+  const summary = (grades: PlyGrade[], contract: 'calibrated' | 'mateFirst'): string => {
+    const v = analyzeVerdict(grades, true, contract);
+    if (v.kind === 'turningPoint') return `point ${v.tag} ${v.confidence} ${v.grade.ply}`;
+    if (v.kind === 'turningStretch') return `stretch ${v.plies.join(',')}`;
+    return v.kind;
+  };
+
+  type Row = { name: string; grades: PlyGrade[]; calibrated: string; mateFirst?: string };
+  const stalemate = grade({
+    ply: 60, moveNumber: 31, bestWin: 0.85, playedWin: 0.5, winDrop: 0.35, cpLoss: 600, terminal: 'stalemate', stalemateBlunder: true,
+  });
+  const rows: Row[] = [
+    { name: 'a far Proven mate (0.07) after a four-move stretch: the stretch', grades: [...collapse, mate(80, 0.07, 'Proven')], calibrated: 'stretch 28,30,32,34', mateFirst: 'point allowedMate Proven 80' },
+    {
+      name: 'a Proven mate in 1 (0.10) right after a three-move collapse: the stretch over all four moves',
+      grades: [step(28, 0.70, 0.15), step(30, 0.55, 0.11), step(32, 0.44, 0.11), mate(34, 0.10, 'Proven')],
+      calibrated: 'stretch 28,30,32,34', mateFirst: 'point allowedMate Proven 34',
+    },
+    { name: 'the three-move collapse alone is a stretch', grades: [step(28, 0.70, 0.15), step(30, 0.55, 0.11), step(32, 0.44, 0.11)], calibrated: 'stretch 28,30,32' },
+    { name: 'a complete 0.17 drop and a Likely 0.06 mate: clean', grades: [step(20, 0.55, 0.17, { cpLoss: 175 }), mate(70, 0.06, 'Likely')], calibrated: 'clean', mateFirst: 'point allowedMate Likely 70' },
+    { name: 'a complete 0.15 drop and a Proven 0.12 mate, no stretch: the Proven mate', grades: [step(20, 0.70, 0.15), mate(40, 0.12, 'Proven')], calibrated: 'point allowedMate Proven 40', mateFirst: 'point allowedMate Proven 40' },
+    {
+      name: 'a small live mate (0.16, Proven) behind a three-move collapse (0.15, 0.15, 0.14): the stretch over all four moves',
+      grades: [step(28, 0.60, 0.15), step(30, 0.45, 0.15), step(32, 0.30, 0.14), mate(34, 0.16, 'Proven')],
+      calibrated: 'stretch 28,30,32,34', mateFirst: 'point allowedMate Proven 34',
+    },
+    {
+      name: 'a small live mate (0.14, Proven) behind a collapse of 0.15, 0.15, 0.16: the stretch over all four moves',
+      grades: [step(28, 0.60, 0.15), step(30, 0.45, 0.15), step(32, 0.30, 0.16), mate(34, 0.14, 'Proven')],
+      calibrated: 'stretch 28,30,32,34', mateFirst: 'point allowedMate Proven 34',
+    },
+    {
+      name: 'a small live mate (0.16, Likely) behind a three-move collapse: the stretch over all four moves',
+      grades: [step(28, 0.60, 0.15), step(30, 0.45, 0.15), step(32, 0.30, 0.14), mate(34, 0.16, 'Likely')],
+      calibrated: 'stretch 28,30,32,34', mateFirst: 'point allowedMate Likely 34',
+    },
+    {
+      name: 'a far small Proven mate (0.13, move 41) after a collapse of three 0.12 drops: the stretch',
+      grades: [step(28, 0.60, 0.12), step(30, 0.48, 0.12), step(32, 0.36, 0.12), mate(80, 0.13, 'Proven')],
+      calibrated: 'stretch 28,30,32', mateFirst: 'point allowedMate Proven 80',
+    },
+    {
+      name: 'a Proven mate with a drop of 0.19 behind the same collapse: the mate is the turning point at once',
+      grades: [step(28, 0.63, 0.15), step(30, 0.48, 0.15), step(32, 0.33, 0.14), mate(34, 0.19, 'Proven')],
+      calibrated: 'point allowedMate Proven 34', mateFirst: 'point allowedMate Proven 34',
+    },
+    { name: 'a small live mate (0.12, Proven) alone: the turning point', grades: [mate(40, 0.12, 'Proven')], calibrated: 'point allowedMate Proven 40', mateFirst: 'point allowedMate Proven 40' },
+    { name: 'a cut 0.40 drop and a stalemate blunder: the stalemate blunder', grades: [cut(20, 0.95, 0.40), stalemate], calibrated: 'point stalemateBlunder Clear 60', mateFirst: 'point stalemateBlunder Clear 60' },
+    { name: 'a cut 0.40 drop and a Likely 0.06 deeper mate: the mate, Likely', grades: [cut(20, 0.60, 0.40), mate(70, 0.06, 'Likely')], calibrated: 'point allowedMate Likely 70', mateFirst: 'point allowedMate Likely 70' },
+    { name: 'the same game without the cut grade gives the same verdict', grades: [mate(70, 0.06, 'Likely')], calibrated: 'point allowedMate Likely 70', mateFirst: 'point allowedMate Likely 70' },
+    { name: 'a cut 0.40 drop and a complete plain 0.20 blunder: the blunder', grades: [cut(20, 0.70, 0.40), step(60, 0.50, 0.20)], calibrated: 'point blunder Clear 60', mateFirst: 'clean' }, // mateFirst is as it was: the cut grade leads and hides the blunder
+    {
+      name: 'the same, with a larger stretch elsewhere: still the blunder (it leads the order and it is no part of the stretch)',
+      grades: [cut(20, 0.95, 0.40), ...lateCollapse, step(100, 0.30, 0.20)],
+      calibrated: 'point blunder Clear 100', mateFirst: 'stretch 48,50,52,54', // mateFirst is as it was: the cut grade leads, the stretch wins
+    },
+    { name: 'a cut grade that is a live mate swing stays in the order', grades: [mate(20, 0.30, 'Likely', { incomplete: true, confirmedDepth: null }), step(60, 0.50, 0.20)], calibrated: 'point allowedMate Likely 20', mateFirst: 'point allowedMate Likely 20' },
+    { name: 'a cut mate below the shallow limit is no evidence', grades: [mate(20, 0.08, 'Likely', { incomplete: true, confirmedDepth: null }), step(60, 0.50, 0.20)], calibrated: 'point blunder Clear 60', mateFirst: 'point allowedMate Likely 20' },
+    {
+      name: 'a plain blunder (0.25) that leads and that its stretch includes, and that dominates it: a single turning point',
+      grades: [step(28, 0.75, 0.25), step(30, 0.50, 0.11), step(32, 0.39, 0.11)],
+      calibrated: 'point blunder Clear 28', mateFirst: 'point blunder Clear 28',
+    },
+    {
+      name: 'a plain blunder (0.20) that leads and does not dominate its stretch (0.15 next): the stretch',
+      grades: [step(28, 0.75, 0.20), step(30, 0.55, 0.15), step(32, 0.40, 0.12)],
+      calibrated: 'stretch 28,30,32', mateFirst: 'stretch 28,30,32',
+    },
+  ];
+
+  it.each(rows)('$name', ({ grades, calibrated, mateFirst }) => {
+    expect(summary(grades, 'calibrated')).toBe(calibrated);
+    expect(summary(grades, 'mateFirst')).toBe(mateFirst ?? calibrated);
+  });
+});
+
 describe('createEngineCoachRunner stops the worker before it posts behind a long open slice', () => {
   function rig() {
     const clock = { now: 1000 };
@@ -2646,6 +2768,46 @@ describe('the scheduler resumes through one place', () => {
     }
   });
 
+  it('a second tap inside the quiet window, with an empty queue, still plans the deeper grade', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      setRules(PIECES_ONLY);
+      const game = new Game('RNBQKBNR', PIECES_ONLY);
+      game.play(findMove(game.pos, 'e2-e4'));
+      const scheduled: (() => void)[] = [];
+      const runner: CoachSearchRunner = { search: answer, cancel() {} };
+      const coach = new WhatIfCoach({
+        baseDepth: 3, confirmDepth: 5, sliceTimeMs: 60, workClock: true, runner,
+        scheduler: cb => { scheduled.push(cb); return () => { const i = scheduled.indexOf(cb); if (i >= 0) scheduled.splice(i, 1); }; },
+      });
+      coach.syncGame(game, 0);
+      coach.preempt(150); // tap 1
+      let idle = false;
+      void coach.waitUntilIdle().then(() => { idle = true; });
+      expect(scheduled).toHaveLength(1);
+      scheduled.shift()!();
+      await flushPromises();
+      await coach.stepOnce(); // the last shallow grade
+      expect(coach.stats().queued).toBe(0); // the shallow grades are done, the window holds the deeper one back
+      expect(coach.stats().deepJobs).toBe(0);
+      vi.advanceTimersByTime(50);
+      coach.preempt(150); // tap 2: still inside the window, nothing in flight, the queue is empty
+      expect(idle).toBe(false);
+      vi.advanceTimersByTime(149);
+      expect(coach.stats().queued).toBe(0); // the window of tap 2 is not over yet
+      vi.advanceTimersByTime(1);
+      expect(coach.stats().queued).toBe(1); // the resume timer of tap 2 planned the deeper grade
+      expect(scheduled).toHaveLength(1);
+      while (scheduled.length) { scheduled.shift()!(); await flushPromises(); }
+      await flushPromises();
+      expect(idle).toBe(true);
+      expect(coach.stats().deepJobs).toBeGreaterThanOrEqual(1);
+      coach.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('endPriorityWork with an empty queue plans the next deeper grade and starts it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
@@ -2663,7 +2825,7 @@ describe('the scheduler resumes through one place', () => {
       await coach.stepOnce(); await coach.stepOnce();
       expect(coach.stats().queued).toBe(0);
       coach.beginPriorityWork(); // Bot Brain starts to think before the window ends
-      vi.advanceTimersByTime(100); // the timer fires under the hold: it does nothing
+      vi.advanceTimersByTime(100); // the hold has already cleared the timer, so nothing fires
       expect(coach.stats().queued).toBe(0);
       expect(scheduled).toHaveLength(0);
       coach.endPriorityWork();

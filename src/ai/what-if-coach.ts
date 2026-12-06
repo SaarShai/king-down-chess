@@ -13,9 +13,13 @@
  * 4. Honest verdict taxonomy (the calibrated contract, `analyzeVerdict`):
  *    - A turning point is the move that cost the most win chance: a live mate swing (`allowedMate` /
  *      `missedMate` with a win-chance drop of at least `liveWinDrop`), a stalemate blunder, or a clear
- *      single-move blunder. A proven forced mate keeps its `Proven` label. When the move with the
+ *      single-move blunder. A proven forced mate keeps its `Proven` label. A cut grade that is no
+ *      turning point by itself is no evidence and does not count in that order. When the move with the
  *      largest drop is no turning point by itself, a proven mate or a stalemate blunder with a smaller
- *      drop is the turning point, unless a stretch without it cost more.
+ *      drop is the turning point.
+ *    - A live mate with a drop below `singleWinDrop` loses to a stretch that cost more win chance: the
+ *      verdict is then the stretch. A live mate with a larger drop is the turning point at once, also
+ *      inside a stretch: a forced mate that cost that much is named.
  *    - A mate event in a position that was already decided (win-chance drop below `liveWinDrop`) is
  *      never the turning point. The verdict lists it apart, in `decidedMates`.
  *    - Multi-move turning stretch (gradual 2–4 move collapse where no single move dominates)
@@ -34,11 +38,12 @@
  *    lies inside the depth, and in a game with kings or cards is at most `PROOF_GATE_PLIES` long.
  *
  * Known limits. The power limit of point 7 is per tree ply, not per turn: when one of the two lines
- * starts with a step that keeps the turn, the limit falls on another turn in that line. A confirmed
- * deeper grade is `Clear` also when its drop is small, so "probably" shows only for a move with no
- * deeper grade. `noteOpponentSearch` keys a result by position, not by repetition history; it serves
- * only games with no king and no card. A stretch can start or end on a cut grade (`findBestStretch`
- * counts its drop). After a tap, a complete answer of the stopped slice is dropped and searched again.
+ * starts with a step that keeps the turn, the limit falls on another turn in that line. A plain
+ * turning point with a deeper grade is `Clear` also when its drop is small, so "probably" shows there
+ * only for a move with no deeper grade; a mate verdict keeps the label of its grade, which is `Likely`
+ * when the shallow or the deeper drop is below 0.14. `noteOpponentSearch` keys a result by position,
+ * not by repetition history; it serves only games with no king and no card. A stretch can hold a cut
+ * grade (`findBestStretch` counts its drop), so a stretch can rest on it. After a tap, a complete answer of the stopped slice is dropped and searched again.
  * The trap clause names the kind of the opponent's best reply at the deeper depth; when the shallow best
  * move was the played move, the coach does not know which reply the shallow search expected. When the
  * coach worker fails (not: is stopped), the Engine starts no new worker, and the game gets no line.
@@ -549,14 +554,18 @@ export const PROOF_GATE_PLIES = 3;
  *   line. That distance is from the position after the move, one ply later than `depth` counts.
  * - The mate must lie inside the depth of the search, and in a game with kings or cards inside
  *   `PROOF_GATE_PLIES`.
+ * - The grade must be complete: both of its searches finished.
  * `depth` is the depth of the grade; `confirmedDepth` is not null for a deeper grade.
  */
 export function mateIsProof(
   rules: Pick<Rules, 'kings' | 'hands'>,
-  g: Pick<PlyGrade, 'mateKind' | 'winDrop' | 'bestMateIn' | 'playedMateIn' | 'terminal' | 'confirmedDepth'>,
+  g: Pick<PlyGrade, 'mateKind' | 'winDrop' | 'bestMateIn' | 'playedMateIn' | 'terminal' | 'confirmedDepth'> & { incomplete?: boolean },
   depth: number,
 ): boolean {
-  if (!isLiveMateSwing(g)) return false;
+  // A cut search is no proof: the mate it found is real, but the other line (the best move of an
+  // allowed mate, the played move of a missed mate) comes from a search that did not finish, so the
+  // win-chance drop that makes the mate a live one is not sure.
+  if (g.incomplete || !isLiveMateSwing(g)) return false;
   const limit = isPlainGame(rules) ? depth : Math.min(depth, PROOF_GATE_PLIES);
   if (g.mateKind === 'missedMate') return g.bestMateIn !== null && g.bestMateIn <= limit;
   return g.playedMateIn !== null && g.playedMateIn < depth && g.playedMateIn <= limit;
@@ -588,7 +597,7 @@ function buildPlyGrade(
   const stalemateBlunder = terminal === 'stalemate' && bestWin >= COACH_DEFAULTS.stalemateBlunderMinWin;
   const incomplete = !!bestRes.incomplete || afterIncomplete;
 
-  const provenMate = mateIsProof(step.rules, { mateKind, winDrop, bestMateIn, playedMateIn, terminal, confirmedDepth }, depth);
+  const provenMate = mateIsProof(step.rules, { mateKind, winDrop, bestMateIn, playedMateIn, terminal, confirmedDepth, incomplete }, depth);
   const confidence: CoachConfidence =
     provenMate ? 'Proven' // a cut deeper grade never comes here: commitJob drops it first
       : confirmedDepth !== null || stalemateBlunder ? 'Clear'
@@ -891,23 +900,31 @@ export function analyzeVerdict(
 
   const bySeverity = [...sorted].sort((a, b) => compareSeverity(a, b, contract));
   const stretch = findBestStretch(sorted);
-  // The calibrated order is by win-chance drop, so the first move can be one that is no turning point
-  // by itself: a cut grade, or a drop below the limits. It must not hide a later move in that order
-  // that is one. That later move takes its place when the first move is a cut grade (its drop is no
-  // evidence), or when the later move is a fact (a proven mate, a stalemate blunder). It does not take
-  // the place when a stretch without it cost more win chance: then the stretch is the verdict.
+  // The calibrated order is by win-chance drop, so its first move can be one that is no turning point
+  // by itself. Two rules keep that move from hiding a real one:
+  // - A cut grade that is no turning point by itself is no evidence: the order leaves it out.
+  // - When the first move is then a complete drop below the limits, a later move in the order that is
+  //   a fact (a proven mate, a stalemate blunder) is the turning point, but only when no stretch cost
+  //   more win chance than that move. With such a stretch, the stretch is the verdict.
   // (`mateFirst` stays as it was: there a mate event is always first.)
   let worst = bySeverity[0];
-  if (contract === 'calibrated' && !isDecisiveSingleBlunder(worst, contract)) {
-    const next = bySeverity.find(g => isDecisiveSingleBlunder(g, contract));
-    const fact = next !== undefined && (worst.incomplete || next.confidence === 'Proven' || next.stalemateBlunder);
-    const largerStretch = next !== undefined && stretch !== null && !stretch.grades.includes(next) && stretch.stretchWinDrop > next.winDrop;
-    if (next && fact && !largerStretch) worst = next;
+  if (contract === 'calibrated') {
+    const order = bySeverity.filter(g => !g.incomplete || isDecisiveSingleBlunder(g, contract));
+    worst = order[0] ?? worst;
+    if (!isDecisiveSingleBlunder(worst, contract)) {
+      const next = order.find(g => isDecisiveSingleBlunder(g, contract) && (g.confidence === 'Proven' || g.stalemateBlunder));
+      if (next && !(stretch !== null && stretch.stretchWinDrop > next.winDrop)) worst = next;
+    }
   }
+
+  // A live mate with a drop below `singleWinDrop` is a small event. When a stretch cost more win chance,
+  // the stretch is the verdict, as for each other move below that limit.
+  const smallMate = contract === 'calibrated' && isLiveMateSwing(worst) && !worst.stalemateBlunder &&
+    worst.winDrop < COACH_DEFAULTS.singleWinDrop && stretch !== null && stretch.stretchWinDrop > worst.winDrop;
 
   // 1. A forced mate that changed the game, or a stalemate blunder, surfaces as a single turning point.
   //    (`mateFirst`: each mate event does, also in a decided position.)
-  if ((contract === 'mateFirst' ? isMateEvent(worst) : isLiveMateSwing(worst)) || worst.stalemateBlunder) {
+  if (!smallMate && ((contract === 'mateFirst' ? isMateEvent(worst) : isLiveMateSwing(worst)) || worst.stalemateBlunder)) {
     const { tag, headline, detail } = turningPointCopy(worst);
     return {
       kind: 'turningPoint',
@@ -926,7 +943,7 @@ export function analyzeVerdict(
   const singleBlunder = isDecisiveSingleBlunder(worst, contract);
   const stretchWins =
     stretch !== null &&
-    (!singleBlunder ||
+    (smallMate || !singleBlunder ||
       (stretch.grades.includes(worst) &&
         worst.winDrop < COACH_DEFAULTS.stretchDominanceRatio * stretch.secondGrade.winDrop));
 
@@ -1288,7 +1305,7 @@ export class WhatIfCoach {
     this.preemptCount++;
     this.clearScheduled();
     this.abortInFlight(true, priority);
-    if (resumeAfterMs !== undefined && this.priorityLocks === 0 && !this.disposed && this.queue.length > 0) {
+    if (resumeAfterMs !== undefined && this.priorityLocks === 0 && !this.disposed) {
       this.resumeTimer = setTimeout(() => {
         this.resumeTimer = null;
         this.resume();
