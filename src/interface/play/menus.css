@@ -929,3 +929,10 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .home-seat { flex-wrap: wrap; border-top: 0; padding-top: 0; }
   .home-state { width: 100%; padding-top: 7px; margin: 0; border-top: 1px solid var(--divider); text-align: start; }
 }
+
+/* Speed Play row of the New game panel: the same segments as the level, a quiet line under them. */
+.setup-speed { display: grid; gap: 2px; }
+.setup-speed .kd-group { margin: 0; }
+.setup-speed .kd-group > legend { padding: 0 2px 4px; font: 650 .8125rem/1.2 var(--font-title); }
+.speed-line { min-height: 1.1em; margin: 0; padding-top: 3px; text-align: center !important; color: var(--text-muted); font-size: .8125rem; }
+@media (max-height: 640px) { .setup-speed .kd-group > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

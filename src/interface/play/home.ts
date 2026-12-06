@@ -3,7 +3,7 @@ import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import { panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
-import type { NewGameDraft } from './new-game';
+import { gauntletEnabled, type NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
 import { homeLogo } from './home-logo';
 import { ease, reducedMotion, tween } from './fx';
@@ -119,6 +119,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
   const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
   gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
+  gauntletBtn.hidden = !gauntletEnabled();
   modes.append(dailyBtn, gauntletBtn);
   const signIn: HTMLButtonElement = button(text.signIn, { kind: 'quiet', onPress: () => d.onSignIn(signIn) });
   signIn.classList.add('home-top-btn', 'home-sign-in');

@@ -48,6 +48,7 @@ import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPane
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
+import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
 import { dismissSheet, gameMenu, settingsSheet, switchSetting, type Settings } from './menus';
 import { createTryPieceDraft, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
@@ -191,10 +192,13 @@ const writer = new SaveWriter(line => {
   else announce(line);
 });
 const elapsedGame = () => playedMs + (enteredAt === undefined ? 0 : performance.now() - enteredAt);
-function stopGameTime() { playedMs = elapsedGame(); enteredAt = undefined; }
+function stopGameTime() { playedMs = elapsedGame(); enteredAt = undefined; clock?.setRunning(false, performance.now()); }
+// Speed Play (solo-clock.ts): the player's clock of this solo game. It is null with Off, online, in a Gauntlet battle and in a puzzle.
+let clock: SoloClock | null = null, clockNode: HTMLElement | null = null, clockTimer = 0, clockSavedAt = 0, wasLow = false, timedOutGame = false;
+const clockState = (): SoloClockState | null => clock ? clock.state(performance.now()) : null;
 const prefs = () => ({ skill: SKILLS[gameLevel], coords, sound, vibration, pace: motion });
 /** Write the live game: its handed-over plies and its whole staged steps (decision 2). */
-const save = (step: boolean) => onlineActive ? void people?.saveDraft() : gauntletActive ? void gauntletRun?.moved(game, draft) : writer.game(snapshot(draft, resigned, player, elapsedGame(), arrangement), prefs(), step);
+const save = (step: boolean) => onlineActive ? void people?.saveDraft() : gauntletActive ? void gauntletRun?.moved(game, draft) : writer.game(snapshot(draft, resigned, player, elapsedGame(), arrangement, clockState()), prefs(), step);
 let selected: number | null = null, inspected: number | null = null, cursor = 12;
 let thinking = false, ended = false, generation = 0, reading: 'normal' | 'result' = 'normal';
 /**
@@ -910,7 +914,7 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, replaceRoute = false) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, replaceRoute = false) {
   if (starting) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
@@ -984,6 +988,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     arrangement = resumed ? memory ? arrangement : resumed.arrangement : playedOptions.arrangement === 'manual' ? new Arrangement(toFen(game.pos).split(' ')[0].split('/')[player ? 0 : 7].toUpperCase(), player) : undefined;
   }
   if (!onlineActive && !memory) playedMs = resumed?.playedMs ?? 0;
+  if (!memory) {
+    // Speed Play: a saved game brings its own clock; a new game takes the panel's preset; a rematch takes the last game's.
+    const solo = !onlineActive && !gauntletActive && !trySpotlight;
+    const state = !solo ? null : resumed ? resumed.clock ?? null : newClock(freshDraft ? 'spotlight' in freshDraft ? 'off' : freshDraft.options.speed ?? 'off' : playedOptions.speed ?? 'off');
+    clock = state ? new SoloClock(state) : null;
+    timedOutGame = !!resumed?.finished && !!clock && resumed.finished.resigned === player && clock.state(0).leftMs === 0;
+  }
   enteredAt = undefined;
   freshLine = newLine();
   resources = []; shown = null; replySteps = []; resigned = finished?.resigned ?? null; liveGame = !finished;
@@ -1087,13 +1098,16 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (reason) gameHelp?.showRefusal(reason, controls.finish, helpAvoid());
     },
   });
+  clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
+  if (clockNode) {
+    controls.element.insertBefore(clockNode, controls.finish);
+    if (!clockTimer) clockTimer = window.setInterval(clockFrame, 100);
+    wasLow = clock!.tick(performance.now()).low; paintClock();
+  }
   reader.append(controls.line, detail);
   resignDialog = confirmDialog({ title: text.resignTitle, consequence: onlineActive ? 'Your opponent wins. Your unsent turn does not count.' : text.resignCause, action: text.resign, fallback: controls.finish, onConfirm: () => {
     if (onlineActive) { void people?.controller?.resign(); return; }
-    gameHelp?.close(); generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
-    while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
-    arrangement = undefined;
-    ended = true; resigned = player; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+    concede(false);
     if (gauntletActive) gauntletRun?.ended('loss');
   } });
   historyStrip = el('div', 'play-history-strip'); historyStrip.hidden = true;
@@ -1542,8 +1556,11 @@ async function finish() {
   const sealed = !freeText() && game.context.status(draft.position) === 'playing';
   if (onlineActive) { if (draft.canFinish && !choice.length && !thinking && !ended) { selected = inspected = null; casting?.cancel(); playingAction = null; passTurn(true, sealed); await people?.controller?.send(); } return; }
   if (!draft.canFinish || choice.length || thinking || ended || saveBlocked()) return;
+  const turnAt = clock ? performance.now() : 0;
+  if (clock?.expired(turnAt)) { timeOut(); return; }
   const checkWasInFlight = playingAction && game.context.inCheck(draft.position);
   skipBoard(); const mine = game.history.length; if (draft.commit().at(-1)!.pass) board?.setPosition(game.pos, game.context); last = turnText(mine, false); lastActions = turnActions(mine); selected = inspected = null; notice = ''; shown = null;
+  if (clock) flashGain(clock.turnEnd(turnAt).gainedMs);
   clearChoice(); save(true); coach?.committed();
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && gauntletRun?.turnDone?.(game)) { draft = new DraftTurn(game); update(); return; }
@@ -1594,6 +1611,60 @@ async function reply() {
     if (own !== generation) return;
     holdCoach(false); acting = ''; fault = 'computer'; update(); announce(`${sideText.computerFailed} ${sideText.staysSaved}`); focusFault();
   }
+}
+/** The clock runs only while the board takes the player's input: no playback, no Bot Brain turn, no dialog, no hidden page. */
+const clockRuns = () => !!clock && !ended && !thinking && !arrangement && !fault && !saveBlocked() && !playingAction && !boardReplay.running && enteredAt !== undefined
+  && !document.hidden && !document.querySelector('dialog[open]') && game.pos.turn === player && shell.route.place === 'game' && !!screen?.isConnected;
+/** Both sides have played one turn: from now the player's time counts (the free first turn, as in deadline.ts). */
+const bothPlayed = () => game.history.some(h => h.pos.turn === player) && game.history.some(h => h.pos.turn !== player);
+function clockFrame() {
+  if (!clock) return;
+  const now = performance.now();
+  if (!clock.started && game.pos.turn === player && bothPlayed()) clock.start();
+  clock.setRunning(clockRuns(), now);
+  const tick = clock.tick(now);
+  if (tick.low && !wasLow) { cue('tick', { volume: .7 }); pulse('warn'); }
+  wasLow = tick.low;
+  for (const mark of tick.crossed) if (clockNode) clockNode.querySelector('.play-clock-say')!.textContent = `${clockWords(mark)} left.`;
+  paintClock();
+  if (clock.running && now - clockSavedAt > 5000) { clockSavedAt = now; if (liveGame && !onlineActive) save(false); }
+  if (tick.expired && !ended && liveGame) timeOut();
+}
+/** The player's clock ran out: the game ends as a loss, "Out of time." */
+const timeOut = () => concede(true);
+function paintClock() {
+  if (!clock || !clockNode) return;
+  const left = clock.leftAt(performance.now()), time = clockNode.querySelector('.play-clock-time')!, face = clockFace(left);
+  if (time.textContent !== face) time.textContent = face;
+  clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
+  clockNode.dataset.running = String(clock.running);
+  clockNode.dataset.over = String(ended && left <= 0);
+}
+/** The increment shows beside the clock for half a second when a turn ends. */
+function flashGain(ms: number) {
+  if (!clockNode || ms <= 0) return;
+  const node = clockNode, cap = node.querySelector('.play-clock-cap')!;
+  cap.textContent = incrementFlash(ms); node.dataset.gain = 'true';
+  setTimeout(() => { if (node.dataset.gain) { delete node.dataset.gain; cap.textContent = text.clockCap; } }, 500);
+}
+const HOURGLASS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3.5L12 12l-5 5.5V21M17 3v3.5L12 12l5 5.5V21"/></svg>';
+function buildClock(): HTMLElement {
+  const node = el('div', 'play-clock'), row = el('span', 'play-clock-row'), icon = el('span', 'play-clock-icon'), say = el('span', 'play-clock-say kd-sr');
+  icon.setAttribute('aria-hidden', 'true'); icon.innerHTML = HOURGLASS;
+  say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite');
+  const cap = el('span', 'play-clock-cap', text.clockCap); cap.setAttribute('aria-hidden', 'true');
+  row.append(icon, el('span', 'play-clock-time'));
+  node.setAttribute('role', 'timer'); node.setAttribute('aria-label', text.clockLabel);
+  node.append(row, cap, say);
+  return node;
+}
+/** The player's side ends the game: Resign, or a clock with no time left (`onTime`: the result reads "Out of time."). */
+function concede(onTime: boolean) {
+  gameHelp?.close(); generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
+  if (onTime) { casting?.cancel(); clearChoice(); selected = inspected = null; }
+  while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
+  arrangement = undefined;
+  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
 }
 function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; checkPulse = null; }
 let checkShown = false;
@@ -1653,7 +1724,7 @@ function riseNarrator() {
 }
 function resultLine(): string {
   const status: Status = game.status;
-  return resigned != null ? text.resigned : status === 'checkmate' ? game.pos.turn === cpu() ? text.win : text.loss : text[status as 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'];
+  return resigned != null ? timedOutGame ? text.outOfTime : text.resigned : status === 'checkmate' ? game.pos.turn === cpu() ? text.win : text.loss : text[status as 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'];
 }
 /** The board light of a checkmate: `t` 0 at the king's fall, 1 at rest. */
 function resultLight(won: boolean, t: number) {
@@ -1763,6 +1834,7 @@ function markUses(control: HTMLElement, left: number | null, spentNow: boolean) 
 }
 function update() {
   if (!board || !controls) return;
+  clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
     const state = people?.controller?.state() ?? onlineState;
@@ -1978,7 +2050,7 @@ function renderReader(actions?: HTMLElement) {
     const back = gauntletActive || markResult(snapshot(draft, resigned, player));
     const won = game.status === 'checkmate' && game.pos.turn === cpu(), lost = resigned != null || (game.status === 'checkmate' && !won);
     const outcome = won ? 'win' : lost ? 'loss' : 'draw';
-    const result = resultText(game.status, resigned != null, game.pos.turn, player);
+    const result = resultText(game.status, resigned != null, game.pos.turn, player, timedOutGame);
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
     card.dataset.outcome = outcome;
@@ -2526,7 +2598,7 @@ function puzzleWin() {
 function settings(): Settings {
   const write = () => {
     if (gauntletActive) return; // a Gauntlet battle keeps the settings for this visit only: the saved game stays as it is
-    if (!onlineActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement));
+    if (!onlineActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement, clockState()));
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
@@ -2865,4 +2937,7 @@ idle(() => { loadBoardCode().catch(() => {}); void loadPeople().catch(() => {});
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 addEventListener('pagehide', () => people?.stopGame());
 document.addEventListener('visibilitychange', castHidden);
+// Speed Play: a hidden page pauses the clock at once; a hidden or closing page saves it, so a reload gives back the exact time.
+document.addEventListener('visibilitychange', () => { if (!clock) return; clockFrame(); if (document.hidden && liveGame && !ended && !onlineActive) save(false); });
+addEventListener('pagehide', () => { if (clock && liveGame && !ended && !onlineActive) { clockFrame(); save(false); } });
 void symbolsReady.then(() => { applyPieceView(); document.querySelectorAll<HTMLImageElement>('.mini-board .mini-glyph[data-code]').forEach(img => { img.src = symbol(Number(img.dataset.code)); }); });

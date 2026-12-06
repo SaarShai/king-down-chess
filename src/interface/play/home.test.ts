@@ -25,6 +25,7 @@ it('owner polish: Daily and Gauntlet sit at top-left, Learn moves to Settings, g
   expect(source).toContain('home-topbar-modes');
   expect(source).toContain('home-daily-btn');
   expect(source).toContain('home-gauntlet-btn');
+  expect(source).toMatch(/gauntletBtn\.hidden = !gauntletEnabled\(\)/);
   expect(source).not.toContain('home-guide-btn');
   expect(source).toContain('home-strip');
   expect(source).toContain('+ ${text.newGame}');

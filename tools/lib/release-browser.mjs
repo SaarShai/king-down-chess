@@ -133,9 +133,9 @@ export function releaseDriver(page, url, touch = false) {
     },
     async redesignedHome() {
       await play.waitFor();
-      // Daily and Gauntlet are at the top left; Learn and the Field Guide are in Account & settings.
+      // Daily is at the top left (Gauntlet stays hidden without ?gauntlet=1); Learn and the Field Guide are in Account & settings.
       return !await page.locator('.shell-nav').count() && !await button(home, text.guide).count() &&
-        await button(home, 'Daily').isVisible() && await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
+        await button(home, 'Daily').isVisible() && !await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
     },
     async openSignIn() {
       await action(button(page, text.signIn));

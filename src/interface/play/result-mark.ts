@@ -7,6 +7,7 @@ import { gameTime } from '../../account/local';
 import { gameJSON, readSave, savedGame } from '../../screen/save';
 import { DraftTurn } from './turn';
 import { levelOf, playerOf, savedPlayTime, type Stored } from './saved';
+import { readClock } from './solo-clock';
 
 const KEY = 'kingdown.result';
 const marked = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
@@ -25,5 +26,5 @@ export function markedResult({ kind, save }: Stored) {
   const player = ended && save && marked() === markOf(save) ? playerOf(save) : null;
   if (player === null) return null;
   const game = savedGame(save);
-  return { game, draft: new DraftTurn(game), level: levelOf(save!.skill), player, playedMs: savedPlayTime(save), finished: { resigned: save!.resigned ?? null } };
+  return { game, draft: new DraftTurn(game), level: levelOf(save!.skill), player, playedMs: savedPlayTime(save), finished: { resigned: save!.resigned ?? null }, clock: readClock(save!.clock) ?? undefined };
 }

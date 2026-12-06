@@ -5,7 +5,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence } from './texts';
+import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
 it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-29)', () => {
   expect(kingLabel(undefined, 0)).toBe('Spirit King');
@@ -158,6 +158,9 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   expect(stateDescriptions(check.context, check.pos, 1)).toEqual([{ squares: [parseSq('a7'), parseSq('a8')], line: 'Check: Bot Brain’s Rook on a7 attacks your King on a8.' }]);
   expect(resultText('checkmate', false, 0, 1).title).toBe('You win');
   expect(resultText('checkmate', false, 1, 1).title).toBe('Bot Brain wins');
+  expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot Brain wins', cause: 'Out of time.' });
+  expect(resultText('playing', true, 0, 0).cause).toBe('You resign.');
+  expect(text.outOfTime).toBe('Bot Brain wins. Out of time.');
   expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
   expect(resultText('checkmate', false, 1).title).toBe('You win');
 });
