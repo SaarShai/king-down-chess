@@ -1,0 +1,200 @@
+/**
+ * A seeded random walk over the four product modes (the port of the rule battery's walk and the
+ * legacy fuzzer's random games). Each game draws its rules as the Play page does: kings from
+ * `kingChoices(mode)`, one shared hand from `dealHand`, the patch from `gameConfig('play').rules`, an
+ * army from `drawArmy`. With `lab`, some games add lab variations (guardReserve, classicChess,
+ * secondPlayerDoubleFirstTurn, lab cards in the hands, the lab pieces C V T in the army).
+ *
+ * Every executed ply runs the invariant registry: the cheap checks on every ply, the costly ones on
+ * every `fullEvery`-th ply by ply index (never by the walk rng, so one seed plays one game at any level).
+ */
+import type { CardName, KingChoice, Rules } from '../../src/rules/rules';
+import type { GameMode } from '../../src/rules/game-config';
+import { invariantById, runInvariants, type InvariantTally } from './invariants';
+import { attackOracle } from './oracles';
+import { moveToJson, type Api, type Color, type Move, type MoveJson, type Position, type Scenario, type Violation } from './types';
+
+export const MODES: readonly GameMode[] = ['pieces', 'powers', 'cards', 'both'];
+
+export interface WalkOptions {
+  seed: number;
+  plies: number;
+  /** Add lab variations to some games. */
+  lab?: boolean;
+  /** Run the costly checks on every Nth ply (0: never). Default 4. */
+  fullEvery?: number;
+  /** Violations kept per invariant (the count is always exact). Default 5. */
+  keepPerInvariant?: number;
+  /** Restrict the modes (default: all four, in turn). */
+  modes?: readonly GameMode[];
+}
+
+export interface WalkResult {
+  seed: number;
+  requestedPlies: number;
+  plies: number;
+  games: number;
+  fullPlies: number;
+  seconds: number;
+  pliesPerSecond: number;
+  tally: Record<string, InvariantTally>;
+  violations: Violation[];
+  counters: Record<string, number>;
+  error?: string;
+}
+
+const message = (error: unknown): string => error instanceof Error ? `${error.message}${error.stack ? ` @ ${error.stack.split('\n')[1]?.trim()}` : ''}` : String(error);
+const clone = <X>(x: X): X => JSON.parse(JSON.stringify(x)) as X;
+
+/** A FEN board from 64 letters ('' = empty), rank 8 first. */
+function boardFen(board: string[]): string {
+  const rows: string[] = [];
+  for (let r = 7; r >= 0; r--) {
+    let row = '', empty = 0;
+    for (let f = 0; f < 8; f++) { const x = board[r * 8 + f]; if (!x) empty++; else { row += (empty || '') + x; empty = 0; } }
+    rows.push(row + (empty || ''));
+  }
+  return rows.join('/');
+}
+
+interface GameSetup { mode: GameMode; patch: Partial<Rules>; labKeys: string[]; start: Position; style: string; cap: number }
+
+export function walk(api: Api, options: WalkOptions): WalkResult {
+  const rng = api.mulberry32(options.seed);
+  const pick = <X>(list: readonly X[]): X => list[Math.floor(rng() * list.length)];
+  const cfg = api.gameConfig('play');
+  const modes = options.modes ?? MODES;
+  const fullEvery = options.fullEvery ?? 4, keep = options.keepPerInvariant ?? 5;
+  const tally: Record<string, InvariantTally> = {};
+  const violations: Violation[] = [];
+  const kept: Record<string, number> = {};
+  const counters: Record<string, number> = {};
+  const count = (k: string, n = 1) => { counters[k] = (counters[k] ?? 0) + n; };
+  let plies = 0, games = 0, fullPlies = 0, error: string | undefined;
+
+  /** The product deal of one mode, then the lab variations. Returns null when setRules refuses the patch. */
+  function drawRules(mode: GameMode): { patch: Partial<Rules>; labKeys: string[] } | null {
+    const kings = cfg.hasPowers(mode) ? [0, 1].map(() => ({ ...pick(cfg.kingChoices(mode)) })) as [KingChoice, KingChoice] : [null, null] as [null, null];
+    const pool = rng() < 0.5 ? cfg.canon.fairBand : cfg.canon.releasedDeal;
+    let hand: CardName[] = cfg.hasCards(mode) ? cfg.dealHand(pool, { kings }, rng) : [];
+    const labKeys: string[] = [];
+    const lab: Partial<Rules> = {};
+    if (options.lab && rng() < 0.8) {
+      if (rng() < 0.4) { lab.guardReserve = pick(['rank1', 'rank12', 'any'] as const); labKeys.push('guardReserve'); }
+      if (rng() < 0.2) { lab.classicChess = true; labKeys.push('classicChess'); }
+      if (rng() < 0.35) { lab.secondPlayerDoubleFirstTurn = true; labKeys.push('secondPlayerDoubleFirstTurn'); }
+      if (cfg.hasCards(mode) && rng() < 0.5) { hand = api.shuffle([...api.ALL_CARDS], rng).slice(0, 4); labKeys.push('labHand'); }
+    }
+    const patch = clone({ ...cfg.rules(mode, kings, [hand, [...hand]]), ...lab });
+    try { api.setRules(clone(patch)); } catch { return null; }
+    return { patch, labKeys };
+  }
+
+  function sparseStart(lab: boolean): Position {
+    const letters = `P${api.POOL}${lab ? 'CVT' : ''}`;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const board = new Array<string>(64).fill('');
+      const free = () => { let s: number; do s = Math.floor(rng() * 64); while (board[s]); return s; };
+      board[free()] = 'K'; board[free()] = 'k';
+      for (const side of [0, 1]) for (let n = Math.floor(rng() * 4); n > 0; n--) {
+        const letter = pick([...letters]);
+        let s = free();
+        while (letter === 'P' && (s < 8 || s >= 56)) s = free();
+        board[s] = side === 0 ? letter : letter.toLowerCase();
+      }
+      const pos = api.fromFen(`${boardFen(board)} ${rng() < 0.5 ? 'w' : 'b'} - - ${Math.floor(rng() * 90)} 30`);
+      const k = api.findKing(pos.board, (pos.turn ^ 1) as Color);
+      if (!attackOracle(api, pos.board, k, pos.turn)) return pos;
+    }
+    throw new Error('no sparse start in 50 attempts');
+  }
+
+  function newGame(): GameSetup {
+    const mode = modes[games % modes.length];
+    games++;
+    count(`mode.${mode}`);
+    let drawn = drawRules(mode);
+    for (let i = 0; !drawn && i < 50; i++) drawn = drawRules(mode);
+    if (!drawn) throw new Error(`no admitted rules for mode ${mode} in 50 draws`);
+    const { patch, labKeys } = drawn;
+    for (const k of labKeys) count(`lab.${k}`);
+    let army = cfg.drawArmy(rng);
+    if (patch.classicChess && rng() < 0.5) army = api.CLASSIC_CHESS;
+    if (options.lab && rng() < 0.3) {
+      const row = army.split('');
+      const slots = row.flatMap((x, i) => (x !== 'K' ? [i] : []));
+      row[pick(slots)] = pick(['C', 'V', 'T']);
+      army = row.join('');
+      labKeys.push('labPieces');
+      count('lab.labPieces');
+    }
+    const roll = rng();
+    const style = roll < 0.15 ? 'sparse' : roll < 0.3 ? 'clock' : 'rules';
+    let start = style === 'sparse' ? sparseStart(!!options.lab) : api.startPosition(army);
+    if (style === 'clock') start = { ...start, halfmove: 94 + Math.floor(rng() * 6) };
+    count(`style.${style}`);
+    return { mode, patch, labKeys, start, style, cap: style === 'rules' ? 40 + Math.floor(rng() * 80) : 60 };
+  }
+
+  /** Prefer moves of a rule path (a power, a capture, a drop, a swap, a shove, a promotion, a castle, a push, a pass). */
+  function choose(pos: Position, legal: Move[], g: GameSetup): Move {
+    if (g.style === 'sparse' && rng() < 0.5) {
+      let best: Move[] = [], fewest = Infinity;
+      for (const m of legal) {
+        const n = api.legalMoves(api.makeMove(pos, m)).length;
+        if (n < fewest) { fewest = n; best = [m]; } else if (n === fewest) best.push(m);
+      }
+      return pick(best);
+    }
+    const marked = legal.filter(m => m.power || m.captures.length || m.drop || m.swap || m.shove || m.promo || m.castle || m.pushes || m.pass);
+    if (marked.length && rng() < 0.6) return pick(marked);
+    return pick(legal);
+  }
+
+  const t0 = performance.now();
+  try {
+    while (plies < options.plies) {
+      const g = newGame();
+      const startFen = api.toFen(g.start);
+      const line: MoveJson[] = [];
+      let pos = g.start, legal = api.legalMoves(pos);
+      let heldBefore = 0, blackTurnsDone = 0;
+      for (let n = 0; n < g.cap && plies < options.plies; n++) {
+        const st = api.status(pos, () => legal);
+        if (st !== 'playing') { count(`status.${st}`); break; }
+        const m = choose(pos, legal, g);
+        const after = api.makeMove(pos, m);
+        const legalAfter = api.legalMoves(after);
+        line.push(moveToJson(m));
+        const full = fullEvery > 0 && plies % fullEvery === 0;
+        if (full) fullPlies++;
+        const ply = { index: plies, before: pos, move: m, after, legalBefore: legal };
+        const failed = runInvariants(api, ply, { patch: g.patch, legalAfter, heldBefore, blackTurnsDone }, { level: full ? 'full' : 'fast', tally });
+        for (const f of failed) {
+          kept[f.id] = (kept[f.id] ?? 0) + 1;
+          if (kept[f.id] > keep) continue;
+          const scenario: Scenario = { id: `walk-${options.seed}-g${games}`, rules: g.patch, fen: startFen, state: { ply: g.start.ply }, moves: [...line] };
+          violations.push({
+            invariant: f.id, layer: invariantById(f.id)?.layer ?? 'L4', message: f.message, scenario, plyIndex: line.length - 1,
+            oneMove: { fen: api.toFen(pos), state: { ply: pos.ply }, move: moveToJson(m), lan: api.toLan(pos, m) },
+          });
+        }
+        if (m.power) count(`power.${api.TAG_POWER[m.power]}`);
+        if (after.turn === pos.turn) { heldBefore++; count('heldPlies'); } else heldBefore = 0;
+        if (pos.turn === 1 && after.turn !== 1) blackTurnsDone++;
+        pos = after;
+        legal = legalAfter;
+        plies++;
+      }
+    }
+  } catch (e) {
+    error = message(e);
+  } finally {
+    api.setRules();
+  }
+  const seconds = (performance.now() - t0) / 1000;
+  return {
+    seed: options.seed, requestedPlies: options.plies, plies, games, fullPlies, seconds,
+    pliesPerSecond: seconds > 0 ? Math.round(plies / seconds) : 0, tally, violations, counters, ...(error ? { error } : {}),
+  };
+}

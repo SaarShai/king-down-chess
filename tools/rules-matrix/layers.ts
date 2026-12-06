@@ -1,0 +1,94 @@
+/**
+ * The four layers (SPEC 4) and the ordered steps of one ply (scout/statuses.md part 2), as data.
+ * Each step names an anchor: an exact text that occurs exactly once in its source file. A test runs
+ * `verifyAnchors`, so the matrix cannot drift from the engine without a red test.
+ *
+ * The layer is a label. The code does not run in layer order: generation statics (L1) run inside
+ * generation, and one makeMove statement does self-removal, promotion and the SPENT bit (L4).
+ */
+import type { LayerId } from './types';
+
+export const LAYERS: Readonly<Record<LayerId, string>> = Object.freeze({
+  L1: 'Static Aura: what a piece may capture or attack, shelters and capital rules',
+  L2: 'Interceptor: follow-ups, free moves, marks and the king-safety filter',
+  L3: 'Core Action: ordinary moves, castling, drops, power moves and the board writes',
+  L4: 'Cleanup / Self-Remove / Promotion: the landing byte, the clock, the turn, spent state, marks and status',
+});
+
+export type Phase = 'generation' | 'filter' | 'legality' | 'mirror' | 'apply' | 'status';
+
+export interface Step {
+  /** The id of scout/statuses.md part 2 (G1..G8, M1..M25) or a named step. */
+  id: string;
+  layer: LayerId;
+  phase: Phase;
+  what: string;
+  file: string;
+  /** An exact text that occurs exactly once in `file`. */
+  anchor: string;
+}
+
+const E = 'src/rules/engine.ts';
+const step = (id: string, layer: LayerId, phase: Phase, what: string, anchor: string, file = E): Step => ({ id, layer, phase, what, file, anchor });
+
+/** The steps of one ply, in code order: generation, the filters, legality, the attack mirror, makeMove, status. */
+export const STEPS: readonly Step[] = [
+  step('G1', 'L2', 'generation', 'A haste, rage or rally follow-up: genHasteFollowUp only, with a pass', 'if (pos.haste !== undefined) genHasteFollowUp(pos.board, pos.haste, mode, out, pos.rage);'),
+  step('G2', 'L1', 'generation', 'Each own piece: genPiece', 'for (let s = 0; s < 64; s++) if (pos.board[s] && colorOf(pos.board[s]) === c) genPiece(pos.board, s, mode, out);'),
+  step('G2.capture', 'L1', 'generation', 'canCapture gates every capture and every attack (guard immunity, spent guard, Mercy, Holy Light, Darkness, paladin and archer king rules)', 'export function canCapture(att: number, vic: PieceType): boolean {'),
+  step('G2a', 'L1', 'generation', 'Shelters (Mercy, Holy Light, Darkness, design) drop sheltered captures', '// The shelters cover every mode: `isAttacked` mirrors them, so the attack sets stay equal.\n  if (shelters()) dropSheltered(board, out, n0);'),
+  step('G2b', 'L1', 'generation', 'Attacks mode returns before the capital rules', "if (mode === 'attacks') return; // check/mate detection stays standard"),
+  step('G2c.sanctuary', 'L1', 'generation', 'capitalSanctuary drops captures on the capital', 'if (RULES.capitalSanctuary) {\n'),
+  step('G2c.no-capture', 'L1', 'generation', 'capitalNoCapture: a piece in the capital captures nothing', 'if (RULES.capitalNoCapture && CAPITAL.includes(from)) {'),
+  step('G2c.shove-friends', 'L1', 'generation', 'ogreShoveFriends filters Ogre shoves', "if (RULES.ogreShoveFriends !== 'both' && typeOf(board[from]) === O) {"),
+  step('G3', 'L3', 'generation', 'Classic chess: castling and en passant', 'if (RULES.classicChess) genClassic(pos.board, c, pos.castle ?? 0, pos.ep ?? -1, mode, out);'),
+  step('G4', 'L3', 'generation', 'Waiting guard drops', "if (mode === 'all' && pos.waiting?.[c]) genGuardDrops(pos.board, c, out);"),
+  step('G5', 'L2', 'filter', 'After a free mark or a GrowthB: filterFree and a pass, no power move', "if (pos.free) { filterFree(c, true, out); if (mode === 'all') out.push(freePass(pos.board, c)); }"),
+  step('G6', 'L3', 'generation', 'Power moves: a king power or the held cards (copies of out[n0..n1) for Haste, Rage, RageB, Rally)', "else if (mode === 'all') genPowerMoves(pos.board, c, pos.used?.[c] ?? 0, pos.lost, out, 0, out.length, cardCtx(pos, c));"),
+  step('G6.mirror', 'L3', 'generation', "Mirror copies the opponent's last card", "if (p === 'Mirror') { if (ctx.last) genCopy("),
+  step('G7', 'L2', 'filter', "The opponent's live mark: frozen and warded pieces (filterMarks)", 'if (theirs && theirs.left !== 0) filterMarks('),
+  step('G8', 'L2', 'filter', "The side's own live Freeze: no Curse or FirewallB of that piece, no Quake push (filterHeld)", 'if (mine && mine.left !== 0) filterHeld('),
+  step('LEGAL', 'L2', 'legality', "The king-safety filter (and no check on Black's first of two moves under secondPlayerDoubleFirstTurn)", 'return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));'),
+  step('MIRROR.isAttacked', 'L1', 'mirror', 'The attack mirror: shelters first, then each attacker through canCapture', 'export function isAttacked(board: Uint8Array, target: number, by: Color): boolean {'),
+  step('MIRROR.inCheck', 'L2', 'mirror', 'inCheck reads isAttacked on the king square after the full makeMove', 'return k >= 0 && isAttacked(pos.board, k, (c ^ 1) as Color);'),
+  step('M1', 'L3', 'apply', 'Copy the board; still moves change no square', 'const still = isStill(m);'),
+  step('M2', 'L4', 'apply', 'The reserve counts captures and self-removal, less a Sacrifice or Salvation return', 'if (keepsLost()) lost = loseInto(lost, board, m, mover);'),
+  step('M3', 'L3', 'apply', 'Clear every captured square', 'for (const s of m.captures) board[s] = 0;'),
+  step('M4', 'L3', 'apply', 'Ogre shove: the shoved piece moves first', 'if (m.shove) { board[m.shove.to] = board[m.shove.from]; board[m.shove.from] = 0; }'),
+  step('M5', 'L3', 'apply', 'Earth Quake pushes', 'if (m.pushes) for (const p of m.pushes) { board[p.to] = board[p.from]; board[p.from] = 0; }'),
+  step('M6', 'L3', 'apply', 'The from square: the swapped piece or empty', 'board[m.from] = m.swap ? other : 0;'),
+  step('M7', 'L4', 'apply', 'The to square: self-removal, else the landing byte (promotion, Sacrifice, Morph, SPENT)', 'board[m.to] = m.selfRemove ? 0 : landed(mover, m);'),
+  step('M8', 'L3', 'apply', 'The second Spawn pawn', 'if (m.drop2 !== undefined) board[m.drop2] = mover;'),
+  step('M9', 'L3', 'apply', 'The castling rook', 'if (m.castle) { board[m.castle.to] = board[m.castle.from]; board[m.castle.from] = 0; }'),
+  step('M10', 'L4', 'apply', 'The fifty-move clock from the old board', 'const halfmove = nextHalfmove(pos.board, m, pos.halfmove);'),
+  step('M11', 'L4', 'apply', 'The turn hold, ply and move number', 'const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);'),
+  step('M12', 'L4', 'apply', 'Spend one use or the first unplayed card bit', 'u[c] = spend(c, u[c], m.power, drawnBefore, m.via);'),
+  step('M13', 'L4', 'apply', 'Marks follow their pieces; a mark whose piece leaves ends', 'const s = followSq(m, k.sq);'),
+  step('M14', 'L4', 'apply', "The opponent's mark loses one turn when the turn passes", 'marks[o] = left > 1 ? { ...rest, left } : left === 1 ? rest : left === 0 && lapsing() ? { ...rest, left: 0 } : undefined;'),
+  step('M15', 'L4', 'apply', "The mover's own left-0 mark ends with its turn", 'if (mine?.left === 0 && !hold) marks[c] = undefined;'),
+  step('M16', 'L4', 'apply', 'A new mark, or a Rescue renewal; free under markFree', 'marks[c] = { sq: m.to, ...(RULES.markTurns > 1 ? { left: RULES.markTurns } : {})'),
+  step('M17', 'L4', 'apply', 'GrowthB sets free', "if (m.power === 'growthb') next.free = true;"),
+  step('M18', 'L4', 'apply', 'Store the marks', 'if (marks[0] || marks[1]) next.marks = marks;'),
+  step('M19', 'L4', 'apply', 'haste and rage for the second move', "if (m.power === 'haste' || m.power === 'rage' || m.power === 'rageb' || m.power === 'rally') next.haste = m.to;"),
+  step('M20', 'L4', 'apply', 'drawn rises on Growth and GrowthB', "if (m.power === 'growth' || m.power === 'growthb') { const d: [number, number]"),
+  step('M21', 'L4', 'apply', 'last: the card each side played last (a Mirror in a deck)', 'if (m.power && handOf(c).length && tracksLast()) {'),
+  step('M22', 'L4', 'apply', 'Store the reserve', 'if (lost) next.lost = lost;'),
+  step('M23', 'L4', 'apply', 'waiting falls on a guard drop with no power', 'if (m.drop && !m.power && waiting) {'),
+  step('M24', 'L4', 'apply', 'Castle rights', 'if (pos.castle) { const r = rightsAfter(pos.castle, m); if (r) next.castle = r; }'),
+  step('M25', 'L4', 'apply', 'En passant, kept over a held still move', 'if (RULES.classicChess) { const e = !still ? epAfter(board, m, c)'),
+  step('S.no-move', 'L4', 'status', 'No legal move: checkmate in check, else stalemate', "if (legal().length === 0) return inCheck(pos) ? 'checkmate' : 'stalemate';"),
+  step('S.fifty', 'L4', 'status', 'The fifty-move draw', "if (RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';"),
+  step('S.material', 'L4', 'status', 'The material draw', "if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';"),
+];
+
+/** The steps whose anchor does not occur exactly once in its file. `read` gives a file's text (relative to the checkout). */
+export function verifyAnchors(read: (file: string) => string): { step: Step; count: number }[] {
+  const out: { step: Step; count: number }[] = [];
+  const cache = new Map<string, string>();
+  for (const s of STEPS) {
+    if (!cache.has(s.file)) cache.set(s.file, read(s.file));
+    const count = cache.get(s.file)!.split(s.anchor).length - 1;
+    if (count !== 1) out.push({ step: s, count });
+  }
+  return out;
+}
