@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { text } from './lib/release-browser.mjs';
 
-const NEXT = new URL('/next.html', env('PLAYABLE_URL')).href;
+const NEXT = new URL('/next.html?whatif=1', env('PLAYABLE_URL')).href;
 const LIMIT_MS = 100;
 // A quiet opening of 44 plies (22 player turns), for the reveal that finds the most turns ungraded: resign at once.
 const LONG = ['d2-d4', 'c7-c5', 'b2-b3', 'Ng8-f6', 'e2-e3', 'e7-e6', 'h2-h3', 'Bf8-e7', 'Nb1-a3', 'Rh8-f8', 'Qd1-f3', 'Nf6-h5', 'd4-d5', 'Nh5-f6',

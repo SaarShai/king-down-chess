@@ -6,6 +6,7 @@ import { DEFAULT_RULES, setRules, type Rules } from '../../rules/rules';
 import { parseSq, type Move } from '../../rules/engine';
 import type { CoachVerdict, PlyGrade, WhatIfReport } from '../../ai/what-if-coach';
 import { WHAT_IF_PAIR_CHARS, createCoachHost, roundOf, whatIfLine } from './what-if';
+import { whatIfEnabled } from './new-game';
 
 const PLAIN: Rules = { ...DEFAULT_RULES, kings: [null, null], hands: [[], []] };
 afterEach(() => setRules());
@@ -181,8 +182,11 @@ describe('the coach host', () => {
     expect(host.reveal()).toBeNull();
   });
 
-  it('skips coach startup outside the desktop wide layout', () => {
+  it('skips coach startup unless ?whatif=1 is enabled on the desktop wide layout', () => {
+    expect(whatIfEnabled('')).toBe(false);
+    expect(whatIfEnabled('?whatif=0')).toBe(false);
+    expect(whatIfEnabled('?whatif=1')).toBe(true);
     const mainSrc = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-    expect(mainSrc).toMatch(/const coachable = \(\) => .*screen\?\.dataset\.layout === 'wide'/);
+    expect(mainSrc).toMatch(/const coachable = \(\) => whatIfEnabled\(\) && .*screen\?\.dataset\.layout === 'wide'/);
   });
 });

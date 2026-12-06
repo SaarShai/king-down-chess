@@ -44,7 +44,7 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, showNudge } from './progress';
-import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, type Choices, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
@@ -209,7 +209,7 @@ let thinking = false, ended = false, generation = 0, reading: 'normal' | 'result
  */
 let coach: CoachHost | null = null, botThinks = false;
 let whatIf: { identity: object; line: string | null; ms: number; graded: number; plies: number } | null = null;
-const coachable = () => !inApp && !onlineActive && !gauntletActive && !trySpotlight && !ended && screen?.dataset.layout === 'wide';
+const coachable = () => whatIfEnabled() && !inApp && !onlineActive && !gauntletActive && !trySpotlight && !ended && screen?.dataset.layout === 'wide';
 function holdCoach(on: boolean) { botThinks = on; coach?.hold(on); }
 function stopCoach() { botThinks = false; coach?.stop(); coach = null; }
 // End active sequences when the player leaves the game.

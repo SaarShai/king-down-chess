@@ -19,6 +19,10 @@ export const customSetupEnabled = (search = globalThis.location?.search ?? ''): 
 export const gauntletEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('gauntlet') === '1';
 
+/** The What If coach stays dev-gated behind ?whatif=1 while Milestone 1 ships without it. */
+export const whatIfEnabled = (search = globalThis.location?.search ?? ''): boolean =>
+  new URLSearchParams(search).get('whatif') === '1';
+
 /** The board style that the URL forces: ?board=paper, or ?board=painted / ?board=classic. Null: no override. */
 export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
   const value = new URLSearchParams(search).get('board');
