@@ -13,15 +13,26 @@ export const OUT = '/Users/za/Documents/king down (fresh)/runs/tools/rules-matri
 
 export interface InvariantRow {
   id: string; class: string; layer: string; cost: string; text: string;
-  checks: number; violations: number; notApplicable: number; status: 'pass' | 'fail' | 'not-run';
+  checks: number; violations: number; notApplicable: number;
+  /** Violations that match a known finding (SPEC 10 decision 7). */
+  known: number;
+  /** `known` when every violation matches a known finding; `fail` when one does not. */
+  status: 'pass' | 'fail' | 'known' | 'not-run';
 }
 
-/** The invariant table: every registry entry, with its counts (zero when it never ran). */
-export function invariantTable(tally: Record<string, InvariantTally>): InvariantRow[] {
+/** The invariant table: every registry entry, with its counts (zero when it never ran) and its known violations. */
+export function invariantTable(tally: Record<string, InvariantTally>, knownByInvariant: Record<string, number> = {}): InvariantRow[] {
   return INVARIANTS.map(x => {
     const t = tally[x.id] ?? { checks: 0, violations: 0, notApplicable: 0 };
-    return { id: x.id, class: x.class, layer: x.layer, cost: x.cost, text: x.text, ...t, status: t.violations ? 'fail' : t.checks ? 'pass' : 'not-run' };
+    const known = knownByInvariant[x.id] ?? 0;
+    const status: InvariantRow['status'] = t.violations > known ? 'fail' : t.violations ? 'known' : t.checks ? 'pass' : 'not-run';
+    return { id: x.id, class: x.class, layer: x.layer, cost: x.cost, text: x.text, ...t, known, status };
   });
+}
+
+/** The verdict of a walk-like run: FAIL only when a violation matches no known finding. */
+export function classifiedVerdict(unknown: Record<string, number>, complete: boolean): Verdict {
+  return Object.values(unknown).some(n => n > 0) ? 'FAIL' : complete ? 'PASS' : 'INCOMPLETE';
 }
 
 export interface Report {
@@ -37,10 +48,10 @@ export interface Report {
 }
 
 export function makeReport(command: string, engine: EngineIdentity, options: Record<string, unknown>,
-  tally: Record<string, InvariantTally>, result: Record<string, unknown>, verdict: Verdict): Report {
+  tally: Record<string, InvariantTally>, result: Record<string, unknown>, verdict: Verdict, knownByInvariant: Record<string, number> = {}): Report {
   return {
     schemaVersion: SCHEMA_VERSION, command, createdAt: new Date().toISOString(), engine, options,
-    invariants: invariantTable(tally), exclusions: EXCLUSIONS, result, verdict,
+    invariants: invariantTable(tally, knownByInvariant), exclusions: EXCLUSIONS, result, verdict,
   };
 }
 
@@ -49,16 +60,20 @@ export function writeReport(file: string, report: Report): void {
   writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
 }
 
-/** A few lines for the terminal: the verdict, the engine, and each invariant that failed. */
-export function summary(report: Report, extra: string[] = []): string {
+/**
+ * A few lines for the terminal: the verdict, the engine, each known finding with its count, and each
+ * invariant with a violation that matches no known finding.
+ */
+export function summary(report: Report, extra: string[] = [], known: Record<string, number> = {}): string {
   const failed = report.invariants.filter(r => r.status === 'fail');
   const checks = report.invariants.reduce((n, r) => n + r.checks, 0);
   const lines = [
     `${report.command}: ${report.verdict}`,
     `engine ${report.engine.commit.slice(0, 9)}${report.engine.dirty ? ' (dirty)' : ''} digest ${report.engine.sourceDigest.slice(0, 12)}${report.engine.mutated.length ? ` mutated ${report.engine.mutated.join(',')}` : ''}`,
     ...extra,
-    `invariants: ${report.invariants.length}, checks ${checks}, failed ${failed.length}`,
-    ...failed.map(r => `  FAIL ${r.id} (${r.class}, ${r.layer}): ${r.violations} of ${r.checks}`),
+    `invariants: ${report.invariants.length}, checks ${checks}, failed ${failed.length}, known findings ${Object.keys(known).length}`,
+    ...Object.entries(known).sort().map(([id, n]) => `  KNOWN ${id}: ${n}`),
+    ...failed.map(r => `  FAIL ${r.id} (${r.class}, ${r.layer}): ${r.violations - r.known} of ${r.checks}`),
   ];
   return lines.join('\n');
 }

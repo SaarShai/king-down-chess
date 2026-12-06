@@ -164,6 +164,7 @@ export const HOOK_LOOKALIKES: readonly LookAlike[] = [
   { fixture: fx('la.leap', 'jumpsFriends', '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1', ['Ra1-a5!L'], 'Counted Leap passes an own pawn.', { mode: 'powers', kings: [king('Mud', 'Leap'), null] }), quiet: ['jumpsFriends'] },
   { fixture: fx('la.mercy-jump', 'jumpsFriends', '4k3/8/8/8/8/8/4N3/4K3 w - - 0 1', ['Ke1-e3'], 'The Mercy king jumps its knight.', { mode: 'powers', kings: [king('Spirit', 'Mercy'), null] }), quiet: ['jumpsFriends'] },
   { fixture: fx('la.quake', 'shove', 'k7/8/8/8/3N4/8/8/K7 w - - 0 1', ['!Q:e4'], 'Earth Quake pushes a neighbour.', hand('EarthQuake')), quiet: ['shove'] },
+  { fixture: fx('la.king-step', 'royal', 'k7/8/8/8/8/8/8/4K3 w - - 0 1', ['Ke1-e2'], 'A plain king step: no check before or after, no rejected pseudo move (SPEC 9 note 3).'), quiet: ['royal'] },
   { fixture: fx('la.march-counted', 'firstDoubleStep', '4k3/8/8/8/8/4P3/8/4K3 w - - 0 1', ['e3-e5!M'], 'Counted March steps two from another rank.', { mode: 'powers', kings: [king('Mud', 'March'), null], lab: { marchUses: 3 } }), quiet: ['firstDoubleStep'] },
 ];
 

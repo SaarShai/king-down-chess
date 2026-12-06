@@ -1,6 +1,7 @@
 /**
  * The fast gate of the rules matrix core: the bundle, the factors, the layer anchors, the invariant
- * registry, a clean product walk and one planted fault (scout/tooling.md section 4).
+ * registry, a clean product walk and two planted faults (scout/tooling.md section 4): a search key fault
+ * and the rule battery's eval-nan fault.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +15,9 @@ import { walk } from './walk';
 /** The search's shove write, with a wrong key bit when the key is kept (verified once in the worktree). */
 const SHOVE = 'if (m.shove) { put(m.shove.to, board[m.shove.from], keyed); put(m.shove.from, 0, keyed); }';
 const ZOBRIST_FAULT = { file: 'src/ai/search.ts', from: SHOVE, to: `${SHOVE.slice(0, -1)} if (keyed) hLo ^= 1; }` };
+/** The rule battery's eval-nan fault: the linear evaluation is NaN while a white Ogre (byte 12) is on the board. */
+const EVAL_RETURN = 'return Math.round(turn === WHITE ? score : -score) + TEMPO;';
+const EVAL_NAN_FAULT = { file: 'src/ai/eval.ts', from: EVAL_RETURN, to: EVAL_RETURN.replace('+ TEMPO;', '+ TEMPO + (board.includes(12) ? NaN : 0);') };
 
 describe('rules matrix core', () => {
   it('loads isolated bundles: two bundles share no RULES', async () => {
@@ -72,5 +76,15 @@ describe('rules matrix core', () => {
     const failed = Object.entries(r.tally).filter(([, t]) => t.violations > 0).map(([id]) => id);
     expect(failed.length).toBeGreaterThan(0);
     expect(failed.every(id => INVARIANTS.find(x => x.id === id)?.class === 'key')).toBe(true);
+  }, 20_000);
+
+  it('fails a 1,000-ply walk on a bundle with the planted eval-nan fault, with a search violation only', async () => {
+    const { api, identity } = await loadEngine(W, { mutations: [EVAL_NAN_FAULT] });
+    expect(identity.mutated).toEqual(['src/ai/eval.ts']);
+    const r = walk(api, { seed: 20261206, plies: 1000 });
+    expect(r.error).toBeUndefined();
+    const failed = Object.entries(r.tally).filter(([, t]) => t.violations > 0).map(([id]) => id);
+    expect(failed).toContain('search.eval-finite');
+    expect(failed.every(id => INVARIANTS.find(x => x.id === id)?.class === 'search')).toBe(true);
   }, 20_000);
 });

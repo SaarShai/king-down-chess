@@ -19,8 +19,11 @@
  * Engine-agnostic: every probe takes the engine (`Api`) and restores its rules with `setRules()`.
  */
 import type { CardName, KingChoice, PowerName, Rules } from '../../src/rules/rules';
+import { pairMeets } from './active';
+import { cardDetectors } from './detect-cards';
+import { POWER_DETECTORS } from './detect-powers';
 import { HOOKS, type Pair } from './factors';
-import { canon, type Api, type Color, type Move, type Position } from './types';
+import { canon, type Api, type Color, type Move, type Ply, type Position } from './types';
 
 export type ExclusionCause = 'setup' | 'admission' | 'type-gate' | 'dedup';
 
@@ -68,6 +71,17 @@ export const SPENDABLE_ONLY: readonly PowerName[] = ['Freeze', 'IceWall', 'Strik
 const QUIET_POWERS: readonly string[] = ['Strike', 'Haste', 'Flight'];
 
 const SPAWN: readonly CardName[] = ['Spawn', 'SpawnK', 'Spawn2', 'SpawnK2'];
+
+/**
+ * Cards whose pair with the opponent's Sacrifice power never meets (SPEC 3.4 with change note 1).
+ * The power acts on the card side's plies only through the reserve: an all-zero reserve is
+ * bookkeeping, and a real entry names the victims of a capture and a paladin that leaves the board.
+ * March and MorphP move or change only an own pawn, a Spawn card drops on an empty square, and a
+ * Mirror never plays against a handless side: none of them touches such a piece.
+ */
+export const SACRIFICE_QUIET: readonly CardName[] = ['March', 'MorphP', 'Spawn', 'SpawnK', 'Spawn2', 'SpawnK2', 'Mirror'];
+/** The other quiet cards of the exclusion builder's list: each one meets the Sacrifice power on a capture ply (same piece). */
+export const SACRIFICE_MEETS: readonly CardName[] = ['Flight', 'Mimic', 'Curse', 'SkyLift', 'FirewallB', 'EarthQuake', 'EarthQuakeB', 'Rally', 'Morph', 'MorphB', 'MorphS'];
 
 /** Cards with no channel and no move bound by a Freeze mark on the opponent's piece. */
 const FREEZE_FREE: readonly CardName[] = ['Curse', ...SPAWN, 'Mirror'];
@@ -297,6 +311,57 @@ export function probeAdmission(api: Api, powers: readonly string[], cards: reado
 }
 
 /**
+ * Admission by the meet clause (SPEC 3.4 with change note 1): (1) `setRules` refuses `power` beside a
+ * hand on one side at every uses value; (2) with the power on Black and the card in White's hand, no
+ * executed ply of a seeded family meets: White to move (every legal move, captures too), and Black to
+ * move (with a reserve for Sacrifice, so the power's own moves exist). The positions hold no spent
+ * use and no played card. `pairMeets` of active.ts decides each ply, so
+ * the comparison is the normal form of active.ts, not a copy. The probe counts the plies where each
+ * item is active, so an empty family fails.
+ */
+export function probeAdmissionMeets(api: Api, power: string, cards: readonly string[], count: number): string | null {
+  return withRules(api, () => {
+    const pb = api.POWERS_BALANCED, king = kingOf(api, power), usesKey = api.USES_RULE[power as PowerName];
+    for (const base of [{}, pb] as Partial<Rules>[]) for (const uses of [undefined, 0, 1, 3]) {
+      const patch: Partial<Rules> = { ...base, kings: [king, null] as Rules['kings'], hands: [['Spawn'], []] as Rules['hands'] };
+      if (usesKey && uses !== undefined) (patch as Record<string, unknown>)[usesKey] = uses;
+      if (tryRules(api, patch)) return `${power} beside a hand on one side is admitted (uses ${uses ?? 'default'})`;
+    }
+    const detectors = cardDetectors(api), pd = POWER_DETECTORS[power as PowerName];
+    let plies = 0, powerActive = 0;
+    for (const [ci, card] of cards.entries()) {
+      const cd = detectors.find(d => d.item.id === card);
+      if (!cd) return `no detector for ${card}`;
+      let cardActive = 0;
+      for (const [bi, base] of ([{}, pb] as Partial<Rules>[]).entries()) {
+        const patch: Partial<Rules> = { ...base, kings: [null, king] as Rules['kings'], hands: [[card], []] as Rules['hands'] };
+        if (!tryRules(api, patch)) return `${card} with a Black ${power} is refused`;
+        const seed = 5100 + ci * 31 + bi;
+        const white = family(api, seed, count, { turn: api.WHITE, pieces: 12 });
+        // A reserve only where the power draws on it (Sacrifice): elsewhere no reachable position holds one.
+        const black = family(api, seed + 13, count, { turn: api.BLACK, pieces: 12, must: [api.P] })
+          .map(pos => (power === 'Sacrifice' ? { ...pos, lost: Array.from({ length: 32 }, (_, i) => (i === 16 + api.N ? 1 : 0)) } : pos));
+        for (const before of [...white, ...black]) {
+          api.setRules(JSON.parse(JSON.stringify(patch)) as Partial<Rules>);
+          const legalBefore = api.legalMoves(before);
+          for (const move of legalBefore) {
+            const ply: Ply = { index: plies++, before, move, after: api.makeMove(before, move), legalBefore };
+            const meet = pairMeets(api, ply, cd, pd, { patch });
+            if (meet.kinds[0].length) cardActive++;
+            if (meet.kinds[1].length) powerActive++;
+            if (meet.met) return `${card} x ${power} meets at ${fenOf(api, before)} on ${api.toLan(before, move)}: ${meet.reason}`;
+          }
+        }
+      }
+      // A Mirror never plays against a handless side (engine.ts:1284): never active is its claim, not a vacuous family.
+      if (!cardActive && card !== 'Mirror') return `vacuous probe: ${card} is never active`;
+    }
+    if (!plies || !powerActive) return `vacuous probe: ${plies} plies, ${powerActive} with the power active`;
+    return null;
+  });
+}
+
+/**
  * The intercept half of a type gate or a dedup: with `card` in White's hand and with no hand, the
  * ordinary moves of the pieces of `types` keep their set and their results, White or Black to move.
  */
@@ -466,6 +531,14 @@ export const EXCLUSIONS: readonly ExclusionRule[] = Object.freeze([
     probe: (api: Api) => probeAdmission(api, ['IceWall'], WARD_FREE, false, 8),
   },
   {
+    id: 'admission.sacrifice',
+    cause: 'admission',
+    applies: cardPower(['Sacrifice'], SACRIFICE_QUIET),
+    reason: 'The Sacrifice power sits with the handless opponent (setRules refuses it beside a hand). On the card side\'s plies it acts only through the reserve: keepsLost writes it after every move. After the normal form of SPEC 9 note 1 an all-zero reserve is no reserve, and a real entry names the victims of a capture and a paladin that leaves the board. March and MorphP move only an own pawn, a Spawn card drops on an empty square, and a Mirror never plays against a handless side, so no ply has both items active with a meeting effect.',
+    evidence: [...ADMISSION_EVIDENCE, `${E}:420`, `${E}:1218`, `${E}:1174-1181`, `${E}:1732-1743`, `${E}:1983-1992`, `${E}:1959-1981`],
+    probe: (api: Api) => probeAdmissionMeets(api, 'Sacrifice', SACRIFICE_QUIET, 10),
+  },
+  {
     id: 'type-gate.pawn-free-cards',
     cause: 'type-gate',
     applies: hookCard([{ hooks: PAWN_HOOKS, cards: PAWN_FREE_CARDS }]),
@@ -551,18 +624,13 @@ export const REJECTED: readonly RejectedRule[] = Object.freeze([
     }),
   },
   {
-    id: 'rejected.sacrifice-quiet-cards',
-    pairs: [
-      'Flight', 'March', 'Mimic', 'Curse', 'SkyLift', 'FirewallB', 'EarthQuake', 'EarthQuakeB', 'Rally',
-      'Morph', 'MorphB', 'MorphP', 'MorphS', ...SPAWN, 'Mirror',
-    ].map(c => `card:${c}|power:Sacrifice`),
-    reason: 'An opponent Sacrifice power makes keepsLost true, and then makeMove writes a reserve array (all zero) after every move. So the result of a quiet card move differs with the power on and off, and the power is active by intercept on that ply.',
+    id: 'rejected.sacrifice-capture-cards',
+    pairs: SACRIFICE_MEETS.map(c => `card:${c}|power:Sacrifice`),
+    reason: 'The exclusion builder kept 18 quiet cards beside the Sacrifice power. After the normal form, 11 of them still meet the power on a capture ply: the reserve names the victim (a Curse, FirewallB or Earth Quake target) or a paladin that leaves the board (a Flight, Mimic, SkyLift, Rally or Morph mover). The pair meets on the same piece, so it stays valid.',
     evidence: [`${E}:420`, `${E}:1218`, `${E}:1174-1181`],
-    probe: (api: Api) => withRules(api, () => {
-      const fen = '4k3/8/8/8/8/8/8/N3K3 w - - 0 1', hands = [['Flight'], []] as Rules['hands'];
-      const on = cardResults(api, { ...api.POWERS_BALANCED, hands, kings: [null, kingOf(api, 'Sacrifice')] as Rules['kings'] }, fen, 'Flight');
-      const off = cardResults(api, { ...api.POWERS_BALANCED, hands }, fen, 'Flight');
-      return on.size && diff(on, off) ? null : 'a quiet Flight card move has the same result with and without the opponent Sacrifice';
-    }),
+    probe: (api: Api) => {
+      for (const c of SACRIFICE_MEETS) if (!/ meets at /.test(probeAdmissionMeets(api, 'Sacrifice', [c], 24) ?? '')) return `${c} x Sacrifice never meets in the probe`;
+      return null;
+    },
   },
 ] satisfies RejectedRule[]);

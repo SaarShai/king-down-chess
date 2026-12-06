@@ -300,6 +300,13 @@ describe('status detectors and fixtures', () => {
     expect(new Set(STATUS_IDS).size).toBe(STATUS_IDS.length);
   });
 
+  it('flags the four bookkeeping statuses (SPEC 9 note 4) and leaves 21 with a real detector', () => {
+    const flagged = statuses.filter(d => d.bookkeeping).map(d => d.item.id).sort();
+    expect(flagged).toEqual(['halfmoveClock', 'moveNumber', 'plyCount', 'sideToMove']);
+    expect(statuses.filter(d => !d.bookkeeping)).toHaveLength(21);
+    for (const d of statuses) expect(typeof d.direct, d.item.id).toBe('function');
+  });
+
   it('fires each status fixture on its ply and passes every invariant on every ply', () => {
     const fx = statusFixtures(api);
     for (const id of STATUS_IDS) expect(fx.some(f => f.item.id === id), id).toBe(true);

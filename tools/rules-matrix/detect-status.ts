@@ -5,7 +5,8 @@
  *
  * `direct` is true when the ply sets or reads the status as the map's "set by" and "read by" columns
  * say. Four statuses are written by every `makeMove` (`sideToMove`, `halfmoveClock`, `plyCount`,
- * `moveNumber`: engine.ts:1232, :1238), so their detector is true on every ply (`CONSTANT`).
+ * `moveNumber`: engine.ts:1232, :1238), so their detector is true on every ply (`CONSTANT`). They are
+ * bookkeeping (SPEC 9 note 4): each of their detectors has `bookkeeping: true`.
  * `off` clears the field and keeps the rules. It returns null for a derived status (no field) and for
  * `sideToMove` (a turn has no neutral value). The cleared value of each field is in `STATUS_OFF`.
  */
@@ -25,6 +26,11 @@ export type StatusId = (typeof STATUS_IDS)[number];
 export const DERIVED: readonly StatusId[] = ['inCheck', 'markKind', 'holdsTurn'];
 /** The statuses that every ply writes: their detector is always true. */
 export const CONSTANT: readonly StatusId[] = ['sideToMove', 'halfmoveClock', 'plyCount', 'moveNumber'];
+/**
+ * The bookkeeping statuses (SPEC 9 note 4): the four that every move writes. Their detectors stay, and
+ * each carries `bookkeeping: true`, so the matrix lists them apart from the 21 statuses with a real detector.
+ */
+export const BOOKKEEPING: readonly StatusId[] = CONSTANT;
 
 /** What `off` writes for each status (documentation data for the report). */
 export const STATUS_OFF: Readonly<Record<StatusId, string>> = Object.freeze({
@@ -204,6 +210,7 @@ export function statusDetectors(): Detector[] {
     const d: Detector = { item: { factor: 'status', id }, direct: (api: Api, p: Ply, _ctx: SideContext) => spec.direct(api, p) };
     const off = spec.off;
     d.off = off ? (api, rules, pos) => ({ rules, pos: off(api, rules, pos) }) : () => null;
+    if (BOOKKEEPING.includes(id)) d.bookkeeping = true;
     return d;
   });
 }

@@ -71,7 +71,28 @@ function ogreLong(api: Api, pos: Position, m: Move): 'step2' | 'hop' | null {
   return pos.board[m.from + Math.sign(dr) * 8 + Math.sign(df)] ? 'hop' : 'step2';
 }
 
-/** Why the live rules forbid legal move `m` (an Ogre pattern that a rule switches off, a power the side does not hold), or null. */
+/** The capital squares d4 e4 d5 e5, from the rule text of guardNoCapital. */
+const CAPITAL_SQUARES: readonly number[] = [27, 28, 35, 36];
+
+/**
+ * The guard landing rules, from their text: under `guardNoSecondRank` a guard never finishes a move on
+ * its own second rank, and under `guardNoCapital` never on d4 e4 d5 e5. The guard is the piece that
+ * moves (its own move, a card or power move of it, a drop of a guard) or the type a move gives it in
+ * place (a Morph to a guard). A guard that stays on its square lands nowhere; a piece the move shoves,
+ * pushes or swaps is not the mover.
+ */
+function guardLanding(api: Api, pos: Position, m: Move): string | null {
+  const r = api.RULES;
+  if ((!r.guardNoSecondRank && !r.guardNoCapital) || stillMove(m) || m.selfRemove || m.pushes) return null;
+  const c: Color = m.drop ? pos.turn : api.colorOf(pos.board[m.from]) as Color;
+  const type = m.promo ?? (m.drop ? m.drop : api.typeOf(pos.board[m.from]));
+  if (type !== api.G || (m.to === m.from && !m.drop && m.promo === undefined)) return null;
+  if (r.guardNoCapital && CAPITAL_SQUARES.includes(m.to)) return `a guard lands on the capital square ${api.sqName(m.to)} while guardNoCapital is on`;
+  if (r.guardNoSecondRank && api.rank(m.to) === (c === 0 ? 1 : 6)) return `a guard lands on its second rank ${api.sqName(m.to)} while guardNoSecondRank is on`;
+  return null;
+}
+
+/** Why the live rules forbid legal move `m` (an Ogre pattern that a rule switches off, a power the side does not hold, a guard landing the rules bar), or null. */
 export function gateReason(api: Api, pos: Position, m: Move): string | null {
   const r = api.RULES;
   const long = ogreLong(api, pos, m);
@@ -85,6 +106,8 @@ export function gateReason(api: Api, pos: Position, m: Move): string | null {
     if (r.ogreShoveFriends === 'friends' && !friend) return 'an Ogre shoves an enemy while ogreShoveFriends is friends';
   }
   if (m.drop && !m.power && (r.guardReserve === 'off' || m.drop !== api.G)) return `a drop with no power while guardReserve is ${r.guardReserve}`;
+  const landing = guardLanding(api, pos, m);
+  if (landing) return landing;
   if (m.power) {
     const c = pos.turn, card = cardOfMove(api, m);
     if (r.hands[c].length) {

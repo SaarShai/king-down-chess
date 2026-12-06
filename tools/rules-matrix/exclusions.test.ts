@@ -7,16 +7,20 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
 import { HOOKS, cards, pairUniverse, powers, type Pair } from './factors';
-import { EXCLUSIONS, REJECTED, excluded, exclusionTable, probeAdmission, probeTypeGate } from './exclusions';
+import { EXCLUSIONS, REJECTED, excluded, exclusionTable, probeAdmission, probeAdmissionMeets, probeTypeGate } from './exclusions';
 import type { Api } from './types';
 
-/** The frozen counts: a change to the list changes these and needs a dated note in SPEC section 9. */
+/**
+ * The frozen counts: a change to the list changes these and needs a dated note in SPEC section 9.
+ * Changed once, before the first coverage run (SPEC 9 note 2): admission.sacrifice joined. Frozen since.
+ */
 const FROZEN: Record<string, number> = {
   'setup.nextToKing': 48,
   'setup.onePerArmy': 44,
   'admission.strike-haste-flight': 81,
   'admission.freeze': 6,
   'admission.icewall': 13,
+  'admission.sacrifice': 7,
   'type-gate.pawn-free-cards': 10,
   'type-gate.quiet-pawn-cards': 14,
   'type-gate.spawn-cards': 38,
@@ -90,6 +94,8 @@ describe('exclusions', () => {
     expect(probeAdmission(api, ['Freeze'], ['Strike'], false, 6)).toMatch(/changes White's Strike moves/);
     expect(probeAdmission(api, ['IceWall'], ['Curse'], false, 8)).toMatch(/changes White's Curse moves/);
     expect(probeAdmission(api, ['Strike'], ['Salvation'], true, 6)).toMatch(/changes Black's Strike game/);
+    // The meet probe of active.ts: a Curse can move the piece a White capture puts in the reserve.
+    expect(probeAdmissionMeets(api, 'Sacrifice', ['Curse'], 6)).toMatch(/Curse x Sacrifice meets at .*the same piece/);
   }, 30_000);
 
   it('pins the frozen counts and prints them per family', () => {
@@ -100,5 +106,6 @@ describe('exclusions', () => {
     expect(counts.HxC.raw + counts.HxP.raw + counts.CxP.raw).toBe(1296);
     expect(Object.fromEntries(Object.entries(byRule).map(([id, ps]) => [id, ps.length]))).toEqual(FROZEN);
     expect(counts.all.excluded).toBe(Object.values(FROZEN).reduce((a, b) => a + b, 0));
+    expect([counts.all.excluded, counts.all.valid, counts.CxP.valid]).toEqual([263, 1033, 325]);
   });
 });

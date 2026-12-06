@@ -41,6 +41,17 @@ const deckHas = (api: Api, c: number, card: string): boolean => [...api.RULES.ha
 const reserveKept = (api: Api): boolean => [0, 1].some(c => api.RULES.kings[c]?.power === 'Sacrifice' || deckHas(api, c, 'Sacrifice') || deckHas(api, c, 'Salvation')
   || (deckHas(api, c, 'Mirror') && (anyDeck(api, 'Sacrifice') || anyDeck(api, 'Salvation'))));
 
+/** The search check runs on the plies whose index is a multiple of this (index 0 too, so a 1-move replay runs it). */
+export const SEARCH_EVERY = 100;
+/** The fixed depth and node cap of the search check (the rule battery's defaults: depth 2, 1,500,000 nodes). */
+export const SEARCH_DEPTH = 2;
+export const SEARCH_NODES = 1_500_000;
+
+/** Run `fn` with an evaluator, then restore the neutral linear one. */
+function withEvaluator<X>(api: Api, e: 'linear' | 'residual', fn: () => X): X {
+  try { api.setEvaluator(e); return fn(); } finally { api.setEvaluator('linear'); }
+}
+
 export const INVARIANTS: readonly Invariant[] = [
   // --- determinism ----------------------------------------------------------------------------------
   inv('det.make-move', 'determinism', 'L3', 'fast', 'makeMove gives the same position twice, equal to the walked position', (api, p) => {
@@ -347,6 +358,28 @@ export const INVARIANTS: readonly Invariant[] = [
     if (![a.ply, a.halfmove, a.move ?? 0].every(Number.isSafeInteger)) return 'counter not an integer';
     return a.board.length === 64 && a.board.every(x => x === 0 || ((x & 15) > 0 && x < 64)) ? null : 'bad board byte';
   }),
+  // --- search (the rule battery's search class) -----------------------------------------------------
+  inv('search.result', 'search', 'L4', 'full', `On every ${SEARCH_EVERY}th ply (index 0 too) where the game goes on, a depth-${SEARCH_DEPTH} search under the neutral linear evaluator does not throw, completes inside its node cap, gives a finite score and a legal move`, (api, p, ctx) => {
+    if (p.index % (ctx.searchEvery ?? SEARCH_EVERY) !== 0) return NOT_APPLICABLE;
+    if (api.status(p.after, () => ctx.legalAfter) !== 'playing') return NOT_APPLICABLE;
+    let r: ReturnType<Api['search']>;
+    try {
+      r = withEvaluator(api, 'linear', () => { api.resetSearchState(); return api.search(p.after, { maxDepth: SEARCH_DEPTH, nodeBudget: SEARCH_NODES }); });
+    } catch (error) { return `search throws: ${error instanceof Error ? error.message : String(error)}`; }
+    if (r.incomplete) return `search incomplete after ${r.nodes} nodes`;
+    if (!Number.isFinite(r.score)) return `search score ${r.score}`;
+    if (!r.move) return 'search gives no move';
+    return ctx.legalAfter.some(x => canon(x) === canon(r.move)) ? null : `search plays ${canon(r.move)}, not a legal move`;
+  }),
+  inv('search.eval-finite', 'search', 'L4', 'full', 'The static evaluation of the position is finite under the linear evaluator (evaluate) and under the residual net (evalBoard, when the bundle holds the net)', (api, p) => {
+    const linear = withEvaluator(api, 'linear', () => api.evaluate(p.after));
+    if (!Number.isFinite(linear)) return `linear evaluation ${linear}`;
+    let residual: number;
+    try { residual = withEvaluator(api, 'residual', () => api.evalBoard(p.after.board, p.after.turn)); }
+    catch (error) { if (error instanceof Error && /holds no net|wants a/.test(error.message)) return null; throw error; }
+    return Number.isFinite(residual) ? null : `residual evaluation ${residual}`;
+  }),
+
   inv('state.lan-unique', 'state', 'L4', 'fast', 'No two legal moves of one position share a LAN', (api, p, ctx) => {
     const seen = new Set<string>();
     for (const x of ctx.legalAfter) { const l = api.toLan(p.after, x); if (seen.has(l)) return `LAN ${l} twice`; seen.add(l); }

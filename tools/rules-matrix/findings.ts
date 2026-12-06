@@ -8,45 +8,11 @@
  * or `design question` (every invariant holds; the owner decides). A finding whose law is not yet a
  * registry entry runs its own check from `PENDING_CHECKS`, marked as pending.
  */
-import type { CardName, PowerName, Rules } from '../../src/rules/rules';
+import type { Rules } from '../../src/rules/rules';
 import { heldCards } from './oracles';
 import { writeRegressionTest } from './emit-test';
 import { shrinkToOneMove, type ShrunkCase } from './shrink';
-import { NOT_APPLICABLE, canon, type Api, type Invariant, type MoveJson, type Position, type Scenario, type Violation } from './types';
-
-export type FindingClass = 'invariant violation' | 'notation gap' | 'design question';
-
-/**
- * One term of a rule scope: the key differs from its off value; or a hand holds the card (and, with
- * `power`, a king of either side holds that power); or a hand holds more than `handOver` cards.
- */
-export type ScopeTerm =
-  | { key: keyof Rules; off: unknown }
-  | { card: CardName; power?: PowerName }
-  | { handOver: number };
-
-export interface KnownFinding {
-  id: string;
-  title: string;
-  class: FindingClass;
-  /** Engine path:line of the defect (W, clean tree). */
-  where: readonly string[];
-  /** The scout map that proved it. */
-  scout: string;
-  /** The rules under which the finding exists: lab-only or product, and the terms (any one is enough). */
-  scope: { lab: boolean; anyOf: readonly ScopeTerm[] };
-  /** The invariant of the shrunk case (a registry id, or a `pending.` id of PENDING_CHECKS). */
-  invariant: string;
-  /** Other registry ids that the same defect fails in a walk. */
-  alsoInvariants: readonly string[];
-  /** Tells apart findings with one invariant: the power tag of the failing move, or a text in the message. */
-  match?: { tag?: string; message?: string };
-  /** The scout's constructor before shrinking: a line and the index of the failing move. */
-  source: { scenario: Scenario; plyIndex: number };
-  /** The 1-move case, as shrinkToOneMove gives it from `source` on the clean engine. */
-  shrunk: ShrunkCase;
-  status: 'open';
-}
+import { NOT_APPLICABLE, canon, type Api, type Finding, type Invariant, type MoveJson, type Position, type Scenario, type ScopeTerm, type Violation } from './types';
 
 // --- Pending checks -------------------------------------------------------------------------------
 
@@ -56,6 +22,14 @@ const pendingCheck = (id: string, cls: Invariant['class'], layer: Invariant['lay
 /**
  * Checks that a finding needs and the registry does not hold yet. Each is a general law, not a
  * check of one fault; the lead decides whether it joins invariants.ts.
+ *
+ * - key-card-bits is a general law, but only a set-up that the product never makes breaks it: a hand
+ *   above HAND_MAX (8). setRules admits such a hand (rules.ts:846), the product deals 4 cards
+ *   (game-config.ts CANON.handSize) with empty piles, and Growth stops drawing at HAND_MAX
+ *   (engine.ts:1834). So it stays pending, as the scope of finding cards-a-3, until the owner decides
+ *   whether setRules refuses the hand.
+ * - no-twin-move and one-per-army are design questions for the owner, not invariants: they stay pending.
+ * - The guard landing law joined the registry: cons.rule-gate reads it through gateReason (oracles.ts).
  */
 export const PENDING_CHECKS: readonly Invariant[] = [
   pendingCheck('pending.key-card-bits', 'key', 'L4', 'positionKey changes when one played bit of a held card flips', (api, p) => {
@@ -86,17 +60,6 @@ export const PENDING_CHECKS: readonly Invariant[] = [
     }
     return null;
   }),
-  pendingCheck('pending.guard-lands', 'conservation', 'L2', 'no guard lands on a square that guardNoSecondRank (its own second rank) or guardNoCapital (d4 e4 d5 e5) bars', (api, p) => {
-    const r = api.RULES;
-    if (!r.guardNoSecondRank && !r.guardNoCapital) return NOT_APPLICABLE;
-    for (let s = 0; s < 64; s++) {
-      const x = p.after.board[s];
-      if (!x || api.typeOf(x) !== api.G || (p.before.board[s] & ~api.SPENT) === (x & ~api.SPENT)) continue;
-      if (r.guardNoCapital && api.CAPITAL.includes(s)) return `${api.toLan(p.before, p.move)} lands a guard on the capital square ${api.sqName(s)}`;
-      if (r.guardNoSecondRank && api.rank(s) === (api.colorOf(x) === 0 ? 1 : 6)) return `${api.toLan(p.before, p.move)} lands a guard on its second rank ${api.sqName(s)}`;
-    }
-    return null;
-  }),
 ];
 
 // --- The shrunk cases (data) ----------------------------------------------------------------------
@@ -116,7 +79,7 @@ const SHRUNK: Record<string, ShrunkCase> = {
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
   "cards-a-5-sacrifice": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Sacrifice"],[]]},"fen":"4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS","move":{"captures":[],"from":8,"to":8,"power":"sacrifice","promo":11},"lan":"!S:a2=S","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "cards-a-5-salvation": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Salvation"],[]]},"fen":"4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS","move":{"captures":[],"from":0,"to":0,"drop":11,"power":"salvation"},"lan":"S@a1!R","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
-  "burn-guard-capital": {"kind":"one-move","invariant":"pending.guard-lands","message":"Gb2xd4!N lands a guard on the capital square d4","rules":{"hands":[["Burn"],[]],"guardCaptures":"any","guardNoCapital":true},"fen":"4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1","move":{"captures":[27],"from":9,"to":27,"power":"burn"},"lan":"Gb2xd4!N","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":7},
+  "burn-guard-capital": {"kind":"one-move","invariant":"cons.rule-gate","message":"a guard lands on the capital square d4 while guardNoCapital is on","rules":{"hands":[["Burn"],[]],"guardCaptures":"any","guardNoCapital":true},"fen":"4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1","move":{"captures":[27],"from":9,"to":27,"power":"burn"},"lan":"Gb2xd4!N","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":7},
 };
 
 // --- The findings ---------------------------------------------------------------------------------
@@ -130,7 +93,7 @@ const line = (id: string, rules: Partial<Rules>, fen: string, moves: MoveJson[],
 const GUARD_RESERVE: ScopeTerm = { key: 'guardReserve', off: 'off' };
 const SPDFT: ScopeTerm = { key: 'secondPlayerDoubleFirstTurn', off: false };
 
-export const FINDINGS: readonly KnownFinding[] = [
+export const FINDINGS: readonly Finding[] = [
   /*
    * B1. Smallest repair (read from the cause in scout/statuses.md B1, not run): make the rule at
    * engine.ts:1237 and :2256 test Black's first turn instead of `pos.ply === 1`, from a field that
@@ -214,12 +177,12 @@ export const FINDINGS: readonly KnownFinding[] = [
    * cards-a-3. Smallest repair (read from the cause in scout/cards-a.md defect 3, not run): make setRules refuse a hand above
    * HAND_MAX (rules.ts:846, beside the hand and power check at :852). The key keeps 8 bits a side
    * (position-key.ts:168); the search already refuses such a hand by a throw, so the registry checks
-   * key.search-legal, key.probe-played, key.probe-all and key.probe-after fail on it too.
+   * key.search-legal, key.probe-played, key.probe-all, key.probe-after and search.result fail on it too.
    */
   {
     id: 'cards-a-3', title: 'setRules admits a hand of 9 cards; the 9th played bit is not in positionKey', class: 'invariant violation',
     where: ['src/rules/rules.ts:846', 'src/rules/position-key.ts:168', 'src/rules/engine.ts:337'], scout: 'scout/cards-a.md defect 3',
-    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after'],
+    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after', 'search.result'],
     source: line('cards-a-3', { hands: [['Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Haste'], []] }, '4k3/8/8/8/8/8/8/R3K3 w - - 0 1 u255.0', [mv(0, 24, { power: 'haste' })]),
     shrunk: SHRUNK['cards-a-3'], status: 'open',
   },
@@ -268,12 +231,13 @@ export const FINDINGS: readonly KnownFinding[] = [
   /*
    * burn-guard-capital. Smallest repair (read from the finding in scout/cards-b.md Burn, not run): call guardMayLand on the landing
    * square in the Burn branch (engine.ts:1879-1902), as the guard's own moves do (engine.ts:898).
-   * The registry check that catches it is a landing test in gateReason (oracles.ts, cons.rule-gate).
+   * The registry check that catches it is the guard landing test of gateReason (oracles.ts, cons.rule-gate).
    */
   {
     id: 'burn-guard-capital', title: 'a Burn by a guard lands on the capital under guardCaptures any and guardNoCapital', class: 'invariant violation',
     where: ['src/rules/engine.ts:1879', 'src/rules/engine.ts:898'], scout: 'scout/cards-b.md Burn',
-    scope: { lab: true, anyOf: [{ key: 'guardNoCapital', off: false }] }, invariant: 'pending.guard-lands', alsoInvariants: [],
+    scope: { lab: true, anyOf: [{ key: 'guardNoCapital', off: false }, { key: 'guardNoSecondRank', off: false }] }, invariant: 'cons.rule-gate', alsoInvariants: ['cons.rule-gate-all'],
+    match: { tag: 'burn', message: 'a guard lands' },
     source: line('burn-guard-capital', { hands: [['Burn'], []], guardCaptures: 'any', guardNoCapital: true }, '4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1', [mv(9, 27, { captures: [27], power: 'burn' })]),
     shrunk: SHRUNK['burn-guard-capital'], status: 'open',
   },
@@ -288,7 +252,7 @@ function termOn(t: ScopeTerm, rules: Partial<Rules>): boolean {
 }
 
 /** The finding's rule scope is on in this patch. */
-export const inScope = (f: Pick<KnownFinding, 'scope'>, rules: Partial<Rules>): boolean => f.scope.anyOf.some(t => termOn(t, rules));
+export const inScope = (f: Pick<Finding, 'scope'>, rules: Partial<Rules>): boolean => f.scope.anyOf.some(t => termOn(t, rules));
 
 /**
  * The id of the known finding that a walk violation matches (the same invariant, the finding's
@@ -306,7 +270,7 @@ export function isKnown(v: Pick<Violation, 'invariant' | 'message' | 'scenario' 
 }
 
 /** The emit options of a finding's known-finding test. */
-export const emitName = (f: Pick<KnownFinding, 'id'>): string => `known-${f.id}`;
+export const emitName = (f: Pick<Finding, 'id'>): string => `known-${f.id}`;
 
 // --- Regeneration ---------------------------------------------------------------------------------
 

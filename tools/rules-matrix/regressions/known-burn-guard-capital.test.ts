@@ -1,18 +1,18 @@
 /**
  * Known finding burn-guard-capital: a Burn by a guard lands on the capital under guardCaptures any and guardNoCapital.
  * Engine defect at src/rules/engine.ts:1879, src/rules/engine.ts:898.
- * The test expects the violation of pending.guard-lands (a pending check of findings.ts, not yet a registry entry) on the clean engine.
+ * The test expects the violation of cons.rule-gate on the clean engine.
  * It must flip when the engine is repaired: then emit the case again as clean-must-pass.
  * Emitted by tools/rules-matrix/emit-test.ts from tools/rules-matrix/findings.ts; do not edit by hand.
  */
 import { describe, expect, it } from 'vitest';
 import { loadEngine } from '../bundle';
-import { PENDING_CHECKS } from '../findings';
+import { invariantById } from '../invariants';
 import type { ShrunkCase } from '../shrink';
 import { findLegal, scenarioStart } from '../types';
 
 const CASE: Pick<ShrunkCase, 'invariant' | 'rules' | 'fen' | 'state' | 'move' | 'lan'> = {
-  "invariant": "pending.guard-lands",
+  "invariant": "cons.rule-gate",
   "rules": {
     "hands": [
       [
@@ -36,9 +36,9 @@ const CASE: Pick<ShrunkCase, 'invariant' | 'rules' | 'fen' | 'state' | 'move' | 
 };
 
 describe("rules matrix regression known-burn-guard-capital", () => {
-  it("burn-guard-capital still fails pending.guard-lands (flip when repaired)", async () => {
+  it("burn-guard-capital still fails cons.rule-gate (flip when repaired)", async () => {
     const { api } = await loadEngine();
-    const check = PENDING_CHECKS.find(x => x.id === CASE.invariant);
+    const check = invariantById(CASE.invariant);
     expect(check).toBeDefined();
     try {
       api.setRules(JSON.parse(JSON.stringify(CASE.rules)));

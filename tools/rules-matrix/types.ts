@@ -8,7 +8,8 @@
  */
 import { createHash } from 'node:crypto';
 import type { Color, Move, Position } from '../../src/rules/engine';
-import type { Rules } from '../../src/rules/rules';
+import type { CardName, PowerName, Rules } from '../../src/rules/rules';
+import type { ShrunkCase } from './shrink';
 
 type EngineModule = typeof import('../../src/rules/engine');
 type RulesModule = typeof import('../../src/rules/rules');
@@ -20,6 +21,7 @@ type GameModule = typeof import('../../src/game');
 type GameRulesModule = typeof import('../../src/game-rules');
 type SearchModule = typeof import('../../src/ai/search');
 type RngModule = typeof import('../../src/sim/rng');
+type EvalModule = typeof import('../../src/ai/eval');
 
 /**
  * The names that one bundle exports, per source file. `bundle.ts` builds its entry from this table,
@@ -50,6 +52,7 @@ export const API_EXPORTS = {
   'src/game-rules': ['GameRules'],
   'src/ai/search': ['search', 'resetSearchState', 'searchLegal', 'probeLegalAfter', 'probeApply', 'setEvaluator', 'evaluate'],
   'src/sim/rng': ['mulberry32'],
+  'src/ai/eval': ['evalBoard', 'effectiveEvaluator'],
 } as const;
 
 type Names<F extends keyof typeof API_EXPORTS> = (typeof API_EXPORTS)[F][number];
@@ -65,7 +68,8 @@ export type Api =
   & Pick<GameModule, Names<'src/game'>>
   & Pick<GameRulesModule, Names<'src/game-rules'>>
   & Pick<SearchModule, Names<'src/ai/search'>>
-  & Pick<RngModule, Names<'src/sim/rng'>>;
+  & Pick<RngModule, Names<'src/sim/rng'>>
+  & Pick<EvalModule, Names<'src/ai/eval'>>;
 
 export type { Color, Move, Position, Rules };
 
@@ -174,6 +178,11 @@ export interface Detector {
   off?(api: Api, rules: Partial<Rules>, pos: Position): { rules: Partial<Rules>; pos: Position } | null;
   /** Hooks only: `move` is a move of the hook in `pos`. */
   hookMove?(api: Api, pos: Position, move: Move): boolean;
+  /**
+   * Statuses only: every move writes the field (SPEC 9 note 4), so the detector is true on every ply.
+   * The matrix lists such a status apart, as bookkeeping.
+   */
+  bookkeeping?: true;
 }
 
 export type ActiveKind = 'direct' | 'intercept' | 'intercepted';
@@ -206,29 +215,48 @@ export interface Witness {
   digests: WitnessDigests;
 }
 
+export type FindingClass = 'invariant violation' | 'notation gap' | 'design question';
+
+/**
+ * One term of a finding's rule scope: the key differs from its off value; or a hand holds the card
+ * (and, with `power`, a king of either side holds that power); or a hand holds more than `handOver` cards.
+ */
+export type ScopeTerm =
+  | { key: keyof Rules; off: unknown }
+  | { card: CardName; power?: PowerName }
+  | { handOver: number };
+
 /**
  * A known finding (SPEC 10 decision 7): a defect the scouts proved, with its 1-move test. The fuzzer
- * reports a violation that matches a finding as KNOWN, any other as FAIL.
+ * reports a violation that matches a finding as KNOWN, any other as FAIL. findings.ts holds the list.
  */
 export interface Finding {
   /** Stable id, such as "B1" or "cards-a-3". */
   id: string;
   title: string;
-  /** The rule patch of the 1-move test (JSON-safe). */
-  rules: Partial<Rules>;
-  fen: string;
-  state?: ScenarioState;
-  /** The move object; LAN is not unique (G2). */
-  move: MoveJson;
-  /** The invariant ids that the move fails on the current engine. */
-  invariants: string[];
-  /** Where the scouts proved it, such as "scout/statuses.md B1". */
-  source: string;
+  class: FindingClass;
+  /** Engine path:line of the defect (W, clean tree). */
+  where: readonly string[];
+  /** The scout map that proved it. */
+  scout: string;
+  /** The rules under which the finding exists: lab-only or product, and the terms (any one is enough). */
+  scope: { lab: boolean; anyOf: readonly ScopeTerm[] };
+  /** The invariant of the shrunk case (a registry id, or a `pending.` id of PENDING_CHECKS). */
+  invariant: string;
+  /** Other registry ids that the same defect fails in a walk. */
+  alsoInvariants: readonly string[];
+  /** Tells apart findings with one invariant: the power tag of the failing move, or a text in the message. */
+  match?: { tag?: string; message?: string };
+  /** The scout's constructor before shrinking: a line and the index of the failing move. */
+  source: { scenario: Scenario; plyIndex: number };
+  /** The 1-move case (FEN, rules, move object; LAN is not unique: G2), as shrinkToOneMove gives it from `source` on the clean engine. */
+  shrunk: ShrunkCase;
+  status: 'open';
 }
 
 // --- Invariants, violations, verdicts --------------------------------------------------------------
 
-export type InvariantClass = 'conservation' | 'determinism' | 'key' | 'check' | 'termination' | 'state';
+export type InvariantClass = 'conservation' | 'determinism' | 'key' | 'check' | 'termination' | 'state' | 'search';
 
 /** The run-level facts a check may read besides the ply. Optional fields: a check that needs one returns NOT_APPLICABLE when it is absent. */
 export interface CheckContext {
@@ -243,6 +271,8 @@ export interface CheckContext {
   heldBefore?: number;
   /** Whole turns that Black has finished since the game start; absent when the scenario starts mid-game. */
   blackTurnsDone?: number;
+  /** The search check runs on the plies whose index is a multiple of this (default `SEARCH_EVERY` of invariants.ts). */
+  searchEvery?: number;
 }
 
 /** A check result: null passes, NOT_APPLICABLE does not count, a string is the violation message. */

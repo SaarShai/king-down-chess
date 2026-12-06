@@ -7,6 +7,8 @@
  *
  * Every executed ply runs the invariant registry: the cheap checks on every ply, the costly ones on
  * every `fullEvery`-th ply by ply index (never by the walk rng, so one seed plays one game at any level).
+ * The search check runs inside the costly ones on every `searchEvery`-th ply by index. `classify`
+ * sees every violation before the sample cut, so the known and unknown counts are exact.
  */
 import type { CardName, KingChoice, Rules } from '../../src/rules/rules';
 import type { GameMode } from '../../src/rules/game-config';
@@ -27,6 +29,14 @@ export interface WalkOptions {
   keepPerInvariant?: number;
   /** Restrict the modes (default: all four, in turn). */
   modes?: readonly GameMode[];
+  /** The search check runs on every Nth ply by index (default SEARCH_EVERY of invariants.ts). */
+  searchEvery?: number;
+  /**
+   * Called on EVERY violation, before the sample cut: the id of the known finding it matches, else
+   * null. `labKeys` are the lab variations of its game (empty for a product game). Absent: no
+   * violation is known.
+   */
+  classify?: (v: Violation, labKeys: readonly string[]) => string | null;
 }
 
 export interface WalkResult {
@@ -38,7 +48,16 @@ export interface WalkResult {
   seconds: number;
   pliesPerSecond: number;
   tally: Record<string, InvariantTally>;
+  /** Samples of the violations that match no known finding (FAIL), up to `keepPerInvariant` per invariant. */
   violations: Violation[];
+  /** Exact counts of the violations that match no known finding, by invariant. */
+  unknown: Record<string, number>;
+  /** Exact counts of the known violations, by finding id. */
+  known: Record<string, number>;
+  /** Exact counts of the known violations, by invariant. */
+  knownByInvariant: Record<string, number>;
+  /** One sample per known finding id. */
+  knownSamples: (Violation & { finding: string })[];
   counters: Record<string, number>;
   error?: string;
 }
@@ -67,7 +86,8 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
   const fullEvery = options.fullEvery ?? 4, keep = options.keepPerInvariant ?? 5;
   const tally: Record<string, InvariantTally> = {};
   const violations: Violation[] = [];
-  const kept: Record<string, number> = {};
+  const unknown: Record<string, number> = {}, known: Record<string, number> = {}, knownByInvariant: Record<string, number> = {};
+  const knownSamples: (Violation & { finding: string })[] = [];
   const counters: Record<string, number> = {};
   const count = (k: string, n = 1) => { counters[k] = (counters[k] ?? 0) + n; };
   let plies = 0, games = 0, fullPlies = 0, error: string | undefined;
@@ -169,15 +189,22 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
         const full = fullEvery > 0 && plies % fullEvery === 0;
         if (full) fullPlies++;
         const ply = { index: plies, before: pos, move: m, after, legalBefore: legal };
-        const failed = runInvariants(api, ply, { patch: g.patch, legalAfter, heldBefore, blackTurnsDone }, { level: full ? 'full' : 'fast', tally });
+        const failed = runInvariants(api, ply, { patch: g.patch, legalAfter, heldBefore, blackTurnsDone, searchEvery: options.searchEvery }, { level: full ? 'full' : 'fast', tally });
         for (const f of failed) {
-          kept[f.id] = (kept[f.id] ?? 0) + 1;
-          if (kept[f.id] > keep) continue;
           const scenario: Scenario = { id: `walk-${options.seed}-g${games}`, rules: g.patch, fen: startFen, state: { ply: g.start.ply }, moves: [...line] };
-          violations.push({
+          const v: Violation = {
             invariant: f.id, layer: invariantById(f.id)?.layer ?? 'L4', message: f.message, scenario, plyIndex: line.length - 1,
             oneMove: { fen: api.toFen(pos), state: { ply: pos.ply }, move: moveToJson(m), lan: api.toLan(pos, m) },
-          });
+          };
+          const id = options.classify ? options.classify(v, g.labKeys) : null;
+          if (id) {
+            if (!known[id]) knownSamples.push({ ...v, finding: id });
+            known[id] = (known[id] ?? 0) + 1;
+            knownByInvariant[f.id] = (knownByInvariant[f.id] ?? 0) + 1;
+            continue;
+          }
+          unknown[f.id] = (unknown[f.id] ?? 0) + 1;
+          if (unknown[f.id] <= keep) violations.push(v);
         }
         if (m.power) count(`power.${api.TAG_POWER[m.power]}`);
         if (after.turn === pos.turn) { heldBefore++; count('heldPlies'); } else heldBefore = 0;
@@ -195,6 +222,6 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
   const seconds = (performance.now() - t0) / 1000;
   return {
     seed: options.seed, requestedPlies: options.plies, plies, games, fullPlies, seconds,
-    pliesPerSecond: seconds > 0 ? Math.round(plies / seconds) : 0, tally, violations, counters, ...(error ? { error } : {}),
+    pliesPerSecond: seconds > 0 ? Math.round(plies / seconds) : 0, tally, violations, unknown, known, knownByInvariant, knownSamples, counters, ...(error ? { error } : {}),
   };
 }

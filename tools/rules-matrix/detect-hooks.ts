@@ -111,24 +111,24 @@ function detector(id: PieceHook, shape: Shape, needsAfter = true): Detector {
   };
 }
 
-const K = (api: Api) => api.K;
-
 /**
  * The detectors, one per hook, in `HOOKS` order. Each comment names the data that proves the hook
  * acted, with the engine lines of scout/hooks.md.
  */
 export const HOOK_DETECTORS: Readonly<Record<PieceHook, Detector>> = Object.freeze({
   /**
-   * royal (section 1). Two readings, both data: (L3) the move is a king move (its own step, a copy,
-   * or a power's king geometry such as the Mercy or Darkness step); (L2) the check filter removed a
-   * pseudo move on this ply: `legalMoves` is `pseudoMoves` filtered by king safety (engine.ts
-   * legalMoves), so a longer pseudo list proves the filter acted. `hookMove` is the king-move part only.
+   * royal (section 1), narrowed by SPEC 9 note 3: check legality acts on the ply. One of four data
+   * facts holds: the mover is in check before the move; the move gives check (the other king is
+   * attacked after it); king safety rejects at least one pseudo move (`legalMoves` is `pseudoMoves`
+   * filtered by king safety, engine.ts legalMoves, so a longer pseudo list proves the filter acted);
+   * or a king takes a guard. A plain king step is not enough. `hookMove` is the move-level part: the
+   * move answers a check, gives check, or is a king's capture of a guard.
    */
   royal: {
     item: { factor: 'hook', id: 'royal' },
-    direct: (api, ply) => (ply.before.board[ply.move.from] !== 0 && !ply.move.drop && api.typeOf(ply.before.board[ply.move.from]) === K(api))
-      || api.pseudoMoves(ply.before, 'all').length !== ply.legalBefore.length,
-    hookMove: (api, pos, m) => pos.board[m.from] !== 0 && !m.drop && api.typeOf(pos.board[m.from]) === K(api),
+    direct: (api, ply) => api.inCheck(ply.before, ply.before.turn) || givesCheck(api, ply.before, ply.after)
+      || kingTakesGuard(api, ply.before, ply.move) || api.pseudoMoves(ply.before, 'all').length !== ply.legalBefore.length,
+    hookMove: (api, pos, m) => api.inCheck(pos, pos.turn) || kingTakesGuard(api, pos, m) || givesCheck(api, pos, api.makeMove(pos, m)),
   },
   /**
    * promotes (section 2). A pawn lands on its last rank and `landed` writes `promo`. Morph, MorphP and
@@ -303,6 +303,11 @@ const guardsRestricted = (api: Api, board: Uint8Array): boolean =>
 
 /** Does `after` hold a contact that `before` does not? */
 const newContact = (before: readonly string[], after: readonly string[]): boolean => after.some(x => !before.includes(x));
+
+/** The move from `before` leaves the other side's king attacked in `after`. */
+function givesCheck(api: Api, before: Position, after: Position): boolean {
+  return api.inCheck(after, (before.turn ^ 1) as Color);
+}
 
 function kingTakesGuard(api: Api, pos: Position, m: Move): boolean {
   return !m.drop && pos.board[m.from] !== 0 && api.typeOf(pos.board[m.from]) === api.K
