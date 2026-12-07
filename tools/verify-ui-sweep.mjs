@@ -95,29 +95,34 @@ function inside(before, after, clip, step = 4, margin = 3) {
   return points;
 }
 const name = square => 'abcdefgh'[square % 8] + (1 + (square >> 3));
+const boardClip = page => page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+/** Grid points of the visible figure of one piece: the pixels that a tint of the piece changes. The board must be at rest. */
+async function figurePoints(page, size, side, clip, square) {
+  // The tint goes on, then the piece gets back the tint that it had (a state can tint a piece).
+  const tint = on => page.evaluate(([square, on]) => new Promise(done => {
+    const piece = globalThis.__kdPaperBoard.scene.getPiece(square), U = piece.U;
+    if (on) { piece.kdSweepTint = [U.uTint.value.clone(), U.uTintAmount.value]; piece.setTint('#ff00ff', 1); }
+    else { U.uTint.value.copy(piece.kdSweepTint[0]); U.uTintAmount.value = piece.kdSweepTint[1]; piece.requestRender(); }
+    requestAnimationFrame(() => requestAnimationFrame(done));
+  }), [square, on]);
+  // The picture before the tint and the picture after its removal are equal, so only the tint changed pixels: another
+  // piece can move in between (the Bot's last piece settles for a while), and then the piece is measured again.
+  let before, after;
+  for (let turn = 0; ; turn++) {
+    before = await pixels(page, clip); await tint(true); after = await pixels(page, clip); await tint(false);
+    if (before.data.equals((await pixels(page, clip)).data)) break;
+    assert.ok(turn < 20, `${size.name} board as ${side}: the board comes to rest for the piece on ${name(square)}`);
+    await page.waitForTimeout(250);
+  }
+  return inside(before, after, clip);
+}
 async function scanBoard(page, size, side) {
-  const clip = await page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+  const clip = await boardClip(page);
   const squares = await page.evaluate(() => [...globalThis.__kdPaperBoard.scene.allPieces()].map(p => p.square).filter(s => s >= 0 && s < 64).sort((a, b) => a - b));
   const visible = new Map();
   let total = 0, wrong = 0;
   for (const square of squares) {
-    // The tint goes on, then the piece gets back the tint that it had (a state can tint a piece).
-    const tint = on => page.evaluate(([square, on]) => new Promise(done => {
-      const piece = globalThis.__kdPaperBoard.scene.getPiece(square), U = piece.U;
-      if (on) { piece.kdSweepTint = [U.uTint.value.clone(), U.uTintAmount.value]; piece.setTint('#ff00ff', 1); }
-      else { U.uTint.value.copy(piece.kdSweepTint[0]); U.uTintAmount.value = piece.kdSweepTint[1]; piece.requestRender(); }
-      requestAnimationFrame(() => requestAnimationFrame(done));
-    }), [square, on]);
-    // The picture before the tint and the picture after its removal are equal, so only the tint changed pixels: another
-    // piece can move in between (the Bot's last piece settles for a while), and then the piece is measured again.
-    let before, after;
-    for (let turn = 0; ; turn++) {
-      before = await pixels(page, clip); await tint(true); after = await pixels(page, clip); await tint(false);
-      if (before.data.equals((await pixels(page, clip)).data)) break;
-      assert.ok(turn < 20, `${size.name} pick as ${side}: the board comes to rest for the piece on ${name(square)}`);
-      await page.waitForTimeout(250);
-    }
-    const points = inside(before, after, clip); visible.set(square, points); total += points.length;
+    const points = await figurePoints(page, size, side, clip, square); visible.set(square, points); total += points.length;
     const hits = await page.evaluate(points => points.map(([x, y]) => globalThis.__kdPaperBoard.picker.pickClient(x, y, { selected: null }).square), points);
     const stolen = hits.map((hit, i) => [hit, points[i]]).filter(([hit]) => hit !== square);
     wrong += stolen.length;
@@ -142,26 +147,51 @@ async function pressPawns(page, size, side, visible) {
     await press(page, size, x, y);
     await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
     const now = await selected(page);
-    if (now.length === 1 && now[0] === pawn) good++; else fault(`${size.name} press as ${side}: a press on the visible pawn of ${name(pawn)} at ${[x, y].map(Math.round)} selects ${now.map(name).join() || 'nothing'}`);
+    if (now.length === 1 && now[0] === pawn) good++;
+    else {
+      const seen = await page.evaluate(([x, y]) => { const b = globalThis.__kdPaperBoard, hit = b.picker.pickClient(x, y, { selected: null }); return `${hit.square}/${hit.via}, ${[...b.scene.allPieces()].length} pieces`; }, [x, y]);
+      fault(`${size.name} press as ${side}: a press on the visible pawn of ${name(pawn)} at ${[x, y].map(Math.round)} selects ${now.map(name).join() || 'nothing'} (the picker gives ${seen} there now)`);
+    }
     await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]'));
   }
   say(`${good === pawns.length ? 'ok' : 'FAULT'} ${size.name} press as ${side}: ${good} of ${pawns.length} real presses on a visible pawn select that pawn`);
   // With the piece in front of a pawn selected, a press on the pawn takes the pawn, not the selected card's clear frame.
+  // A selected card rises and plays its idle, so the part of the pawn behind it that shows changes from frame to frame:
+  // a point that showed the pawn before the selection can show the selected figure at the press. So the scene pauses on
+  // one frame of that state, and the pawn is measured in that frame and pressed in it.
+  const clip = await boardClip(page);
   for (const pawn of pawns) {
     const front = flipped ? pawn + 8 : pawn - 8;
+    const rest = await page.evaluate(front => globalThis.__kdPaperBoard.scene.getPiece(front)?.root.position.y ?? 0, front);
     await page.locator(`.play-square[data-square="${front}"]`).click();
     await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
     const marks = await page.evaluate(() => globalThis.__kdPaperBoard.marks.markedSquares.size);
     if ((await selected(page))[0] !== front || marks) { await page.keyboard.press('Escape'); await page.waitForTimeout(80); continue; }
-    const [x, y] = middle(visible.get(pawn));
-    await press(page, size, x, y);
-    await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
-    const now = await selected(page);
-    if (now[0] === pawn) say(`ok ${size.name} press as ${side}: with ${name(front)} selected, a press on the pawn of ${name(pawn)} selects the pawn`);
-    else fault(`${size.name} press as ${side}: with ${name(front)} selected, a press on the visible pawn of ${name(pawn)} selects ${now.map(name).join() || 'nothing'}`);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(80);
-    return 1;
+    await page.waitForTimeout(600);   // the card is up and its idle runs (the idle starts when its frames load)
+    const card = await page.evaluate(([front, rest]) => {
+      const b = globalThis.__kdPaperBoard, piece = b.scene.getPiece(front);
+      b.scene.setPaused(true);
+      return `up ${(piece.root.position.y - rest).toFixed(2)}, ${piece.currentBank?.kind ?? 'no'} frame`;
+    }, [front, rest]);
+    try {
+      const points = await figurePoints(page, size, side, clip, pawn);
+      if (!points.length) continue;
+      const [x, y] = middle(points);
+      await press(page, size, x, y);
+      await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
+      const now = await selected(page);
+      if (now[0] === pawn) say(`ok ${size.name} press as ${side}: with ${name(front)} selected (card ${card}), a press on the pawn of ${name(pawn)} selects the pawn`);
+      else {
+        const seen = await page.evaluate(([x, y, front]) => { const hit = globalThis.__kdPaperBoard.picker.pickClient(x, y, { selected: front, marked: new Set() }); return `${hit.square}/${hit.via}`; }, [x, y, front]);
+        fault(`${size.name} press as ${side}: with ${name(front)} selected (card ${card}), a press on the visible pawn of ${name(pawn)} at ${[x, y].map(Math.round)} selects ${now.map(name).join() || 'nothing'} (the picker gives ${seen} there with ${name(front)} selected)`);
+      }
+      return 1;
+    } finally {
+      await page.evaluate(() => { const scene = globalThis.__kdPaperBoard.scene; scene.setPaused(false); scene.requestRender(); });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(80);
+    }
   }
+  say(`-- ${size.name} press as ${side}: no pawn shows a point behind a selected piece that has no move (the other side must run this case)`);
   return 0;
 }
 async function pickPart(size) {
