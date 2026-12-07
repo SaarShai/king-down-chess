@@ -16,6 +16,13 @@ export const RULE_BASES: readonly RuleBase[] = ['product', 'defaults'];
 export const playsKingOrHand = (rules: Partial<Rules> = {}): boolean =>
   !!rules.kings?.some(Boolean) || !!rules.hands?.some(h => h.length > 0);
 
+/** Throw when the patch gives a king power or a hand and the spec declares no base: playGame, run() and runAb refuse the same way. */
+export function refuseUndeclaredBase(spec: { id: string; rules?: Partial<Rules>; ruleBase?: RuleBase }): void {
+  if (spec.ruleBase === undefined && playsKingOrHand(spec.rules)) {
+    throw new Error(`[${spec.id}] the rules give a king power or a hand, but the spec declares no ruleBase: set ruleBase 'product' (the Play rules of the mode) or 'defaults' (DEFAULT_RULES, the legacy base)`);
+  }
+}
+
 /** The patch that `setRules` gets: the base of `ruleBase` under the spec's own keys. Absent or 'defaults': the patch itself. */
 export function resolvedPatch(rules: Partial<Rules> = {}, ruleBase?: RuleBase): Partial<Rules> {
   if (ruleBase !== undefined && !RULE_BASES.includes(ruleBase)) throw new Error(`ruleBase "${ruleBase}": use ${RULE_BASES.join(' or ')}`);

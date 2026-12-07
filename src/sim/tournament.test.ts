@@ -310,6 +310,23 @@ describe('report', () => {
     expect(reportText([a, c], [recs, schedule(c).map(j => play(j, 1))])).not.toContain('Repeated games');
   });
 
+  it('rounds on two rule bases: the report says the bases differ, and a game repeats only when it played the same rules', () => {
+    // A legacy round (no ruleBase: DEFAULT_RULES under the flags) pooled with a product round of the same seed.
+    const old = spec({ id: 'old', entrants: ['Haste', 'none'], pairs: 4, seed: 3, armies: 'perPair' });
+    const product: TournamentSpec = { ...old, id: 'new', ruleBase: 'product' };
+    const recs = schedule(old).map(j => play(j, 1));
+    const text = reportText([old, product], [recs, recs]);
+    expect(text).toContain('**Different rule bases:** these rounds play on different rule bases (defaults, product)');
+    // Haste on the product base plays the 17 Play readings, so no game of one round replays a game of the other.
+    expect(text).not.toContain('Repeated games');
+    expect(reportText([old, { ...old, id: 'old2' }], [recs, recs])).not.toContain('Different rule bases');
+    // A game with no king and no hand plays DEFAULT_RULES on both bases: the same game, so it counts as a repeat.
+    const plain = spec({ id: 'plain', entrants: ['none'], pairs: 4, seed: 3, armies: 'perPair', mirror: true, mirrorOnly: true });
+    const plainRecs = schedule(plain).map(j => play(j, 0.5));
+    expect(reportText([plain, { ...plain, id: 'plain-product', ruleBase: 'product' }], [plainRecs, plainRecs]))
+      .toContain(`**Repeated games:** ${plainRecs.length} games`);
+  });
+
   it('a round dealing from another card pool replays no game, and the report says the pools differ', () => {
     const a = spec({ id: 'p8', entrants: ['cards6'], mirror: true, mirrorOnly: true, armies: 'perPair', pairs: 4 });
     const b = { ...a, id: 'p12', cardPool: [...(['Freeze', 'IceWall', 'Strike', 'Haste', 'Flight', 'Sacrifice', 'March', 'Leap'] as const), 'Mimic', 'Vault', 'Curse', 'SkyLift'] } as TournamentSpec;

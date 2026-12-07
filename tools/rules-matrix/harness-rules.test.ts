@@ -8,14 +8,17 @@
  *   rows, the gate setupFor with the game-config source and with the contract source) for 250 seeds per mode and
  *   compares the full rules, key by key, with gameConfig('play').rules of the same mode row, with slot assertions. The
  *   outside contract file must equal a fresh emission, and the committed record (harness-pass.json) must hold the
- *   sha256 of both set-up files and the contract digest.
+ *   sha256 of both set-up files, of the four entry files (referee.ts, same-search-probe.ts, gate_nets.ts, build.mjs) and
+ *   the contract digest. So any edit of an entry file fails here until a full PRESENT pass refreshes the record.
  * - BROKEN (<root>/runs/ exists, but a harness file is missing or does not load): fail.
  * - ABSENT (no <root>/runs/, a clone): one line on stderr; the committed record must hold the contract digest of a fresh
  *   emission, so a rule change cannot pass here without a new proof run on a machine with the harnesses.
  * Refresh the record (PRESENT only; it writes after the full check passes):
  *   KINGDOWN_HARNESS_RECORD=write KINGDOWN_TEST_FILE='tools/rules-matrix/harness-rules.test.ts' npm test
  * Not proven here: a built referee bundle (runs/week2-rc-vs-main/build/), the repo that gate_nets.ts --repo names,
- * and the army draw and the deal of each harness (set-up outside the contract).
+ * and the army draw and the deal of each harness (set-up outside the contract). The entry files are not run: the test
+ * runs the set-up modules, and an entry file's own wrapper (referee.ts setupFor, for example) is held only by a text
+ * pin and its recorded hash. A refresh after an entry-file edit proves the set-up modules again, not the edited wrapper.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -32,11 +35,13 @@ import { contractText, differingKeys, modeContract, resolveRules } from './mode-
 const here = import.meta.dirname;
 const RECORD_FILE = join(here, 'harness-pass.json');
 const REFRESH = "KINGDOWN_HARNESS_RECORD=write KINGDOWN_TEST_FILE='tools/rules-matrix/harness-rules.test.ts' npm test";
-interface HarnessRecord { modeSetup: string; gateSetup: string; contractDigest: string; provenAt: string }
+interface HarnessRecord {
+  modeSetup: string; gateSetup: string; referee: string; probe: string; gate: string; build: string; contractDigest: string; provenAt: string;
+}
 
 function harnessRoot(): string {
   if (process.env.KINGDOWN_HARNESS_ROOT) return process.env.KINGDOWN_HARNESS_ROOT;
-  const common = execFileSync('git', ['-C', here, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim();
+  const common = execFileSync('git', ['-C', here, 'rev-parse', '--git-common-dir'], { encoding: 'utf8', timeout: 10_000 }).trim();
   return dirname(dirname(resolve(here, common)));
 }
 const filesOf = (root: string) => ({
@@ -156,15 +161,17 @@ describe('the outside harnesses set up the product rules', () => {
     ];
     expect(pins.filter(([f, re]) => !re.test(readFileSync(f, 'utf8'))).map(([f, re]) => `${f} ${re}`), 'broken text pins').toEqual([]);
 
-    // The committed record: the set-up files and the contract of the last proof.
+    // The committed record: the set-up files, the entry files and the contract of the last proof.
     const now: HarnessRecord = {
-      modeSetup: sha256File(files.modeSetup), gateSetup: sha256File(files.gateSetup), contractDigest: fresh.digest,
-      provenAt: execFileSync('git', ['-C', here, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
+      modeSetup: sha256File(files.modeSetup), gateSetup: sha256File(files.gateSetup),
+      referee: sha256File(files.referee), probe: sha256File(files.probe), gate: sha256File(files.gate), build: sha256File(files.build),
+      contractDigest: fresh.digest,
+      provenAt: execFileSync('git', ['-C', here, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', timeout: 10_000 }).trim(),
     };
     if (process.env.KINGDOWN_HARNESS_RECORD === 'write') writeFileSync(RECORD_FILE, JSON.stringify(now, null, 2) + '\n');
     const record = readRecord();
     expect(record, `${RECORD_FILE} is missing; run: ${REFRESH}`).not.toBeNull();
     const { provenAt: _p, ...want } = now, { provenAt: _q, ...got } = record!;
-    expect(got, `the harness set-up files or the product rules changed since the last proof; run: ${REFRESH}`).toEqual(want);
+    expect(got, `the harness set-up or entry files or the product rules changed since the last proof; run: ${REFRESH}`).toEqual(want);
   }, 120_000);
 });

@@ -35,7 +35,7 @@ import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { Worker } from 'node:worker_threads';
-import { CardName, KINGS, KingChoice, KingName, PowerName, Rules, parseRule, ruleDiff, setRules } from '../rules/rules';
+import { CardName, DEFAULT_RULES, KINGS, KingChoice, KingName, PowerName, Rules, parseRule, ruleDiff, setRules } from '../rules/rules';
 import { POOL, POOL_2BEASTS, randomBackRank } from '../rules/setup';
 import { mulberry32 } from './rng';
 import { OUT_DIR, RunSpec, parseFlags, parseRuleFlags } from './spec';
@@ -690,11 +690,13 @@ export function reportText(specs: readonly TournamentSpec[], rounds: readonly (r
   const ids = specs.map(s => s.id);
   const recs = poolRounds(rounds);
   const scheduled = specs.reduce((a, s) => a + schedule(s).length, 0);
-  // Two rounds with the same seed replay the same games (same entrants, army, opening, rules and hands).
+  // Two rounds with the same seed replay the same games (same entrants, army, opening, rules and hands). The rules are
+  // the full rules the game played (gameSpec resolves the round's rule base), so rounds on two bases repeat no game.
   const seen = new Map<string, number>();
   let repeats = 0;
   rounds.forEach((rs, k) => rs.forEach(r => {
-    const key = `${r.white}|${r.black}|${drawOf(r)}|${JSON.stringify(gameRules(specs[k], r.white as Entrant, r.black as Entrant))}|${handFor(specs[k], r.white as Entrant, r.seed)}`;
+    const played = { ...DEFAULT_RULES, ...gameSpec(specs[k], r).rules };
+    const key = `${r.white}|${r.black}|${drawOf(r)}|${JSON.stringify(played)}|${handFor(specs[k], r.white as Entrant, r.seed)}`;
     const first = seen.get(key);
     if (first === undefined) seen.set(key, k); else if (first !== k) repeats++;
   }));
@@ -707,6 +709,8 @@ export function reportText(specs: readonly TournamentSpec[], rounds: readonly (r
   if (recs.length < scheduled) lines.push(`**Partial:** ${scheduled - recs.length} games still to play; every number below is provisional.`, '');
   const pools = new Set(specs.filter(sp => sp.entrants.some(e => e.startsWith('cards'))).map(sp => (sp.cardPool ?? CARD_POOL).join(',')));
   if (pools.size > 1) lines.push('**Different card pools:** these rounds deal `cards<k>` hands from different pools, but an entrant name pools them as one; report each pool on its own.', '');
+  const bases = new Set(specs.map(sp => sp.ruleBase ?? 'defaults'));
+  if (bases.size > 1) lines.push(`**Different rule bases:** these rounds play on different rule bases (${[...bases].join(', ')}), but an entrant name pools them as one, and the Rule base above is the first round's only; report each base on its own.`, '');
   if (repeats) lines.push(`**Repeated games:** ${repeats} games of a later round replay a game of an earlier one (same entrants, army, opening and rules); the pooled intervals count them twice. Pool rounds with different seeds.`, '');
   const variants = Object.assign({}, ...specs.map(s => s.variants ?? {})) as Record<string, Partial<Rules>>;
   if (Object.keys(variants).length) lines.push(`Variants: ${Object.entries(variants).map(([k, v]) => `\`~v${k}\` = \`${JSON.stringify(v)}\``).join(', ')}. A variant does not meet an entrant whose power its rules would change.`, '');
@@ -938,6 +942,7 @@ function parseHold(text: string | true | undefined): Partial<Record<string, numb
 export function tournamentSpecOf(argv: readonly string[]): TournamentSpec {
   const f = parseFlags(argv);
   const num = (k2: string, d: number): number => (typeof f[k2] === 'string' ? Number(f[k2]) : d);
+  if (f.ruleBase === true) throw new Error(`--ruleBase needs a value: use ${RULE_BASES.join(' or ')}`);
   const ruleBase = typeof f.ruleBase === 'string' ? f.ruleBase : 'product';
   if (!RULE_BASES.includes(ruleBase as RuleBase)) throw new Error(`--ruleBase ${ruleBase}: use ${RULE_BASES.join(' or ')}`);
   const entrants = parseEntrants(f.powers, !!f.none);

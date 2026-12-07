@@ -11,7 +11,7 @@ import { DEFAULT_RULES, Rules, ruleDiff, setRules } from '../rules/rules';
 import { POOL } from '../rules/setup';
 import { Job, OUT_DIR, RunSpec, buildJobs, loadSpec, parseFlags, paths, usePairs } from './spec';
 import { sourceId, specKey } from './identity';
-import { resolvedPatch } from './rule-base';
+import { refuseUndeclaredBase, resolvedPatch } from './rule-base';
 
 /**
  * Stamped on every game line: what a resume has to match. Readers ignore unknown fields.
@@ -156,6 +156,7 @@ const hms = (s: number): string =>
   s < 0 || !isFinite(s) ? '?' : `${Math.floor(s / 3600)}h${String(Math.floor(s / 60) % 60).padStart(2, '0')}m${String(Math.floor(s) % 60).padStart(2, '0')}s`;
 
 export async function run(spec: RunSpec, nWorkers: number): Promise<void> {
+  refuseUndeclaredBase(spec); // before any file is made: otherwise each worker throws after the output file opens
   mkdirSync(OUT_DIR, { recursive: true });
   // The sampler reads the rules too (`bishopsOppositeColours` rejects a draw), and it runs here in
   // the main thread, not in a worker. Without this the one rule that only constrains *which back

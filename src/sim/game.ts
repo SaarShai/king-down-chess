@@ -11,7 +11,7 @@ import { positionKey } from '../rules/position-key';
 import { type EndProfile, Job, RunSpec, adjudication, cutoffThresholds, endProfileOf, sideOptions } from './spec';
 import { countMove, emptyEvents } from './replay';
 import { mulberry32 } from './rng';
-import { playsKingOrHand, resolvedPatch } from './rule-base';
+import { refuseUndeclaredBase, resolvedPatch } from './rule-base';
 
 export type EndReason =
   | 'checkmate' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'
@@ -169,9 +169,7 @@ function resolve(pos: Position, legal: readonly Move[], m: Move | null | undefin
 export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
   const t0 = performance.now();
   const priorEval = captureEvalState();
-  if (spec.ruleBase === undefined && playsKingOrHand(spec.rules)) {
-    throw new Error(`[${spec.id}] the rules give a king power or a hand, but the spec declares no ruleBase: set ruleBase 'product' (the Play rules of the mode) or 'defaults' (DEFAULT_RULES, the legacy base)`);
-  }
+  refuseUndeclaredBase(spec);
   setRules(resolvedPatch(spec.rules, spec.ruleBase)); // per game: cheap, and an A/B run changes rules between sub-runs
   setEvalParams({ ...shippedEvalParams(), evaluator: priorEval.evaluator, ...(priorEval.net ? { net: priorEval.net } : {}) });
   setDesignValue(RULES.design, spec.values); // same reason; a design in `T` gets its judge worth, and no design and no `values` restore the shipped constants
