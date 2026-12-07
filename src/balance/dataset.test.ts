@@ -146,6 +146,19 @@ describe('all-history dataset', () => {
     const row = data.measurements.find(m => m.run === 'variants' && m.element === 'Haste~vtrim' && m.measure === 'score');
     expect(row).toMatchObject({ validity: 'valid', sample: 2, context: { flags: { hasteCaptures: false, freezeQuiet: true }, flagsKind: 'diff', variantScope: 'matchup', settings: { seed: 17, armies: 'perPair', cardPool: ['Haste', 'Freeze'] } } });
   });
+  it('labels the flags of a product-base round as unknown, not as a diff over the defaults', async () => {
+    const { root, out } = await fixture();
+    const spec = { id: 'based', entrants: ['Haste', 'none'], pairs: 1, mirror: false, rules: {}, pool: 'QORRBBNNAAGMMS', seed: 17, armies: 'perPair', depth: 3 };
+    const games = [game(0, 1, { white: 'Haste', black: 'none' }), game(1, 0, { white: 'none', black: 'Haste' })];
+    for (const [id, extra] of [['based-product', { ruleBase: 'product' }], ['based-legacy', {}]] as const) {
+      await writeFile(join(out, `${id}.tournament.json`), JSON.stringify({ ...spec, id, ...extra }));
+      await writeFile(join(out, `${id}.jsonl`), games.map(x => JSON.stringify(x)).join('\n') + '\n');
+    }
+    const data = await buildDataset({ root, sources: [out] });
+    const kind = (run: string) => data.measurements.find(m => m.run === run && m.element === 'Haste' && m.measure === 'score')?.context.flagsKind;
+    // A product round with no flags played 17 other keys than DEFAULT_RULES; a legacy round's flags are a diff over them.
+    expect([kind('based-product'), kind('based-legacy')]).toEqual(['unknown', 'diff']);
+  });
   it('attaches an army interval only to the same source context and population', async () => {
     const { root, out } = await fixture();
     const a = join(out, 'a'), b = join(out, 'b');

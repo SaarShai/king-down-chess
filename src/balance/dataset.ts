@@ -83,6 +83,8 @@ function context(spec: Json, rec?: Json): MeasurementContext {
     c.flags = { ...c.flags, ...variant(rec.white), ...variant(rec.black) };
     c.flagsKind = 'diff';
   }
+  // A 'product' spec's flags go on top of gameConfig('play').rules of each game's mode, not on DEFAULT_RULES: not a diff.
+  if (spec.ruleBase === 'product' && c.flagsKind === 'diff') c.flagsKind = 'unknown';
   return c;
 }
 export function expectedGames(spec: Json): number | null {
