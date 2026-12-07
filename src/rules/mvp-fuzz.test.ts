@@ -12,8 +12,9 @@ import { ALWAYS_ON, DEFAULT_OPTIONS, draw } from '../match/setup';
 import { savedGame } from '../screen/save';
 import { K, SPENT, TAG_POWER, colorOf, inCheck, legalMoves, makeMove, status, typeOf, type Move, type Position } from './engine';
 import { positionKey } from './position-key';
-import { KINGS, POWERS_BALANCED, RULES, setRules, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from './rules';
+import { KINGS, RULES, setRules, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from './rules';
 import { fromFen, startPosition, toFen, toLan } from './setup';
+import { gameConfig } from './game-config';
 import { mulberry32 } from '../sim/rng';
 
 afterEach(() => setRules());
@@ -27,9 +28,8 @@ const PASSIVE: KingChoice[] = KING_NAMES.flatMap(king => KINGS[king].filter(powe
 type Mode = 'pieces' | 'powers' | 'both';
 interface Setup { mode: Mode; kings: Rules['kings']; cards: boolean }
 
-/** The same rules as `rulesOf` in src/interface/play/saved.ts for each game type. */
-const rulesFor = (s: Setup, hand: CardName[]): Partial<Rules> =>
-  s.mode === 'pieces' ? { kings: [null, null], hands: [[], []] } : { ...POWERS_BALANCED, kings: s.kings, hands: s.cards ? [hand, [...hand]] : [[], []] };
+/** The rules of each game type come from the product source (`gameConfig('play').rules`, as `rulesOf` in src/interface/play/saved.ts). */
+const rulesFor = (s: Setup, hand: CardName[]): Partial<Rules> => gameConfig('play').rules(s.mode, s.kings, s.cards ? [hand, [...hand]] : [[], []]);
 
 /** Pieces: no kings. Powers: each of the 36 king pairs, both powers A and B. Both: each pair of the five always-on powers, four times. */
 const SETUPS: { name: string; setups: Setup[] }[] = [
