@@ -1,6 +1,7 @@
 /**
  * Regression test fixed-transcript-leap-hand: it asserts that the engine of this checkout offers the move of this
  * 1-move case and that the check game.transcript holds on it. A move the engine no longer offers fails the test.
+ * A check that does not apply (NOT_APPLICABLE) fails the test too.
  * Repaired finding transcript-leap-hand: setOf built its base rules through setRules, which refused a hand beside a Leap king.
  * The repair: setOf merges the base rules without the checks of setRules (src/rules/transcript.ts).
  * It runs from tools/rules-matrix/regressions/ (it imports ../bundle).
@@ -57,7 +58,8 @@ describe("rules matrix regression fixed-transcript-leap-hand", () => {
         const ply = { index: 0, before, move, after, legalBefore: legal };
         try { result = check!.check(api, ply, { patch: CASE.rules, legalAfter: api.legalMoves(after) }); } catch (e) { result = `throws: ${String(e)}`; }
       }
-      expect(result === null || result === NOT_APPLICABLE ? null : result, `${CASE.invariant} holds`).toBeNull();
+      expect(result, `${CASE.invariant} applies`).not.toBe(NOT_APPLICABLE);
+      expect(result, `${CASE.invariant} holds`).toBeNull();
     } finally {
       api.setRules();
     }

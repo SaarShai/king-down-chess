@@ -118,13 +118,24 @@ describe('rules matrix shrinker', () => {
     expect(r.reason).toMatch(/run context/);
   }, 30_000);
 
-  it('emits a clean-must-pass test whose case replays, and the stored known-finding file matches a fresh emission', async () => {
+  it('emits a clean-must-pass test that fails when its check does not apply, takes witness moves, and the stored known-finding file matches a fresh emission', async () => {
     const { api } = await loadEngine();
     const g2 = FINDINGS.find(f => f.id === 'G2-castle')!;
     const text = emitRegressionTest(g2.shrunk, { name: 'g2-castle-repaired', engine: 'clean-must-pass' });
     expect(text).toContain("import { NOT_APPLICABLE, findLegal, scenarioStart } from '../types';");
     expect(text).toContain(`"lan": ${JSON.stringify(g2.shrunk.lan)}`);
     expect(text).toContain('toBeNull()');
+    // A check that does not apply fails the clean-must-pass test: no vacuous pass.
+    expect(text).toContain('expect(result, `${CASE.invariant} applies`).not.toBe(NOT_APPLICABLE);');
+    expect(text).not.toContain('result === NOT_APPLICABLE ? null');
+    expect(text).not.toContain('const APPLIES');
+    // Witness moves: the legal list after the move must hold each one exactly `count` times.
+    const witnessed = emitRegressionTest(g2.shrunk, { name: 'g2-castle-repaired', engine: 'clean-must-pass', applies: [{ lan: 'G@a1', power: null, count: 1 }] });
+    expect(witnessed).toContain('const APPLIES: readonly { lan: string; power: string | null; count: number }[] = [');
+    expect(witnessed).toContain('for (const w of APPLIES) expect(legalAfter.filter(');
+    expect(witnessed).toContain('G@a1 (no tag) 1 time.');
+    expect(() => emitRegressionTest(g2.shrunk, { name: emitName(g2), engine: 'known-finding', finding: g2, applies: [{ lan: 'G@a1', power: null, count: 1 }] }))
+      .toThrow('only a clean-must-pass test takes witness moves');
     // The case of the text still fails on the clean engine: a clean-must-pass test of it flips today.
     expect(replayShrunk(api, g2.shrunk)).toEqual(expect.any(String));
     const file = join(W, 'tools/rules-matrix/regressions', `${emitName(g2)}.test.ts`);

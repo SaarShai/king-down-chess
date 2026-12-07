@@ -3,9 +3,12 @@
  * and 8). The test loads the engine through bundle.ts, sets the rules, reads the FEN (and the ply
  * that FEN drops), finds the move by its object, plays it and runs the named invariant.
  *
- * `clean-must-pass` expects no violation: the regression test of a repaired fault. `known-finding`
- * expects the violation: it documents an open engine defect and must flip when the engine is
- * repaired. The text holds no date and no absolute path, so one case always gives the same bytes.
+ * `clean-must-pass` expects no violation: the regression test of a repaired fault. It also expects
+ * that the check applies: a NOT_APPLICABLE result fails, so the test cannot pass when its check did
+ * not run. `applies` adds witness moves for a check that always runs but can hold on an empty list
+ * (state.lan-unique). `known-finding` expects the violation: it documents an open engine defect and
+ * must flip when the engine is repaired. The text holds no date and no absolute path, so one case
+ * always gives the same bytes.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +18,9 @@ import { canon, digest, findLegal, scenarioStart, type Api, type Invariant, type
 
 export type EmitEngine = 'clean-must-pass' | 'known-finding';
 
+/** A witness move: the legal list after the case move holds exactly `count` moves with this LAN and this power tag (null: no tag). */
+export interface AppliesWitness { lan: string; power: string | null; count: number }
+
 export interface EmitOptions {
   /** The test name and the file stem: letters, digits, dots and dashes. */
   name: string;
@@ -23,6 +29,8 @@ export interface EmitOptions {
   finding?: { id: string; title: string; where: readonly string[] };
   /** For a clean-must-pass test: where the failure came from and what it gave there (header lines). */
   origin?: readonly string[];
+  /** For a clean-must-pass test: the witness moves that prove the check had something to judge. */
+  applies?: readonly AppliesWitness[];
 }
 
 /** The outcome of a shrunk case on one engine. Resets the rules. */
@@ -56,6 +64,8 @@ const comment = (lines: readonly string[]): string => ['/**', ...lines.map(l => 
 export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): string {
   if (!NAME.test(options.name)) throw new Error(`test name ${options.name}: letters, digits, dots and dashes only`);
   if (options.engine === 'known-finding' && !options.finding) throw new Error('a known-finding test needs its finding');
+  if (options.engine === 'known-finding' && options.applies?.length) throw new Error('only a clean-must-pass test takes witness moves');
+  const applies = options.applies ?? [];
   const registry = !!invariantById(shrunk.invariant);
   const data = { invariant: shrunk.invariant, rules: shrunk.rules, fen: shrunk.fen, ...(shrunk.state ? { state: shrunk.state } : {}), move: shrunk.move, lan: shrunk.lan };
   const header = options.engine === 'known-finding'
@@ -69,6 +79,8 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
     : [
       `Regression test ${options.name}: it asserts that the engine of this checkout offers the move of this`,
       `1-move case and that the check ${shrunk.invariant} holds on it. A move the engine no longer offers fails the test.`,
+      'A check that does not apply (NOT_APPLICABLE) fails the test too.',
+      ...(applies.length ? [`The legal list after the move must hold the witness moves ${applies.map(w => `${w.lan} (${w.power ?? 'no tag'}) ${w.count} time${w.count === 1 ? '' : 's'}`).join(', ')}.`] : []),
       ...(options.origin ?? []),
       'It runs from tools/rules-matrix/regressions/ (it imports ../bundle).',
       'Emitted by tools/rules-matrix/emit-test.ts; do not edit by hand.',
@@ -88,7 +100,8 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
     ]
     : [
       '      expect(move, `move ${CASE.lan} is legal`).toBeDefined();',
-      '      expect(result === null || result === NOT_APPLICABLE ? null : result, `${CASE.invariant} holds`).toBeNull();',
+      '      expect(result, `${CASE.invariant} applies`).not.toBe(NOT_APPLICABLE);',
+      '      expect(result, `${CASE.invariant} holds`).toBeNull();',
     ];
   const title = options.engine === 'known-finding' ? `${options.finding!.id} still fails ${shrunk.invariant} (flip when repaired)` : `${options.name} passes ${shrunk.invariant}`;
   return [
@@ -96,6 +109,7 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
     ...imports,
     '',
     `const CASE: Pick<ShrunkCase, 'invariant' | 'rules' | 'fen' | 'state' | 'move' | 'lan'> = ${JSON.stringify(data, null, 2)};`,
+    ...(applies.length ? ['', `const APPLIES: readonly { lan: string; power: string | null; count: number }[] = ${JSON.stringify(applies, null, 2)};`] : []),
     '',
     `describe(${JSON.stringify(`rules matrix regression ${options.name}`)}, () => {`,
     `  it(${JSON.stringify(title)}, async () => {`,
@@ -111,6 +125,10 @@ export function emitRegressionTest(shrunk: ShrunkCase, options: EmitOptions): st
     '      let result: unknown = null;',
     '      if (move) {',
     '        const after = api.makeMove(before, move);',
+    ...(applies.length ? [
+      '        const legalAfter = api.legalMoves(after);',
+      '        for (const w of APPLIES) expect(legalAfter.filter(x => api.toLan(after, x) === w.lan && (x.power ?? null) === w.power).length, `witness ${w.lan} (${w.power ?? \'no tag\'}) after ${CASE.lan}`).toBe(w.count);',
+    ] : []),
     '        const ply = { index: 0, before, move, after, legalBefore: legal };',
     '        try { result = check!.check(api, ply, { patch: CASE.rules, legalAfter: api.legalMoves(after) }); } catch (e) { result = `throws: ${String(e)}`; }',
     '      }',
@@ -251,7 +269,9 @@ export function emitFailures(api: Api, clean: Api, violations: readonly Violatio
       `Found by ${options.source}; the engine under test gave: ${a.message}`,
       b.kind === 'fails'
         ? 'The clean engine of the repository failed the same case when it was emitted: an open engine defect, so the test stays red until the engine is repaired.'
-        : `The clean engine of the repository gave ${outcomeLine(b)} when it was emitted: the test passes there and fails on the engine under test.`,
+        : b.kind === 'not-applicable'
+          ? 'The check did not apply on the clean engine of the repository when it was emitted, so the test fails there too: replace the case with one where the check applies.'
+          : `The clean engine of the repository gave ${outcomeLine(b)} when it was emitted: the test passes there and fails on the engine under test.`,
     ];
     mkdirSync(options.dir, { recursive: true });
     const file = join(options.dir, `${name}.test.ts`);
