@@ -303,7 +303,7 @@ try {
   assert.equal(await powerLine(page, 0), 'Holy Light (always on). Enemy pawns cannot take your king. Your pieces beside, in front of or behind it cannot be taken.');
   assert.equal(await powerLine(page, 1), 'Death Touch (always on). Your king takes an enemy next to it, or two squares away straight forward or back over an empty square, without moving. It can only take this way.');
   assert.match(await page.textContent('#pick-0 h3'), /you/);
-  assert.match(await page.textContent('#pick-1 h3'), /bot/);
+  assert.match(await page.textContent('#pick-1 h3'), /· Bot Brain$/);
   await shot(page, 'desktop-powers.jpg', jpeg);
   // Every king's two powers, with the official count and line; No power names a plain king.
   const lines = [];

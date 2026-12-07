@@ -309,6 +309,8 @@ try {
       // Home has no Learn control; the game menu of a local game has the row.
       assert.equal(await page.getByRole('button', { name: 'Learn the pieces' }).count(), 0, 'Home has no Learn control');
       await page.locator('.home-hero-new').click();
+      // Play opens New Game; Start game there starts the solo game.
+      await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       await page.locator('.game-menu').waitFor();
@@ -479,6 +481,7 @@ try {
     const { context, page } = await open({ width: 390, height: 844 });
     await page.goto(`${origin}/`);
     await page.locator('.home-hero-new').click();
+    await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
     await gameReady(page);
     for (const action of ['e2', 'e4', 'end']) await step(page, action);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length >= 2);
@@ -590,6 +593,7 @@ try {
     });
     await page.goto(`${origin}/`);
     await page.locator('.home-hero-new').click();
+    await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
     await gameReady(page);
     await page.evaluate(() => { window.__refuseSave = true; });
     // A setting change writes the saved game; the write fails, and the game shows its "cannot save" message.

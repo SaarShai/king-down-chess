@@ -39,7 +39,7 @@ try {
     const ogre = '7k/8/8/2p5/2O5/8/P7/K7 w - - 0 1';
     await seed(ogre);
     const bounds = await page.locator('#board').boundingBox();
-    await tap(26); assert.match(await contextText(page), /Can shove a neighbour/);
+    await tap(26); assert.match(await contextText(page), /Can push a neighbour/);
 
     await tap(34); await page.locator('#move-choice').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#move-choice-title').innerText(), 'Take or shove?');
