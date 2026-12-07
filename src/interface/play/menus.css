@@ -302,9 +302,11 @@ body > .kd-sr { inset: 0 auto auto 0; }
   object-fit: cover;
   object-position: center top;
 }
+/* On a phone with a game in progress the film is smaller while it shows the piece names, from its foot (home-reveal.ts `nameFit`). */
 .home-art video {
   opacity: 0;
   pointer-events: none;
+  transform-origin: 50% 100%;
   transition: opacity 320ms ease;
   -webkit-mask-image:
     linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 24px), transparent),

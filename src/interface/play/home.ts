@@ -86,8 +86,15 @@ function createHome() {
   brand.append(title);
   const artwork = el('div', 'home-art');
   hero.append(artwork, brand); home.append(hero);
-  const reveal = homeReveal(artwork, () => fitHome(home), logo.play), fit = new ResizeObserver(() => fitHome(home));
+  const reveal = homeReveal(artwork, () => fitHome(home), logo.play, () => nameClear(home, artwork)), fit = new ResizeObserver(() => fitHome(home));
   return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); logo.dispose(); reveal.dispose(); } }, fit };
+}
+/** The phone layout of menus.css: the top buttons lie over the top edge of the painting. */
+const BAR_ON_ART = '(max-width: 599px) and (max-aspect-ratio: 5/4)';
+/** A piece name of the Home film starts this far below the top of the art: 8 px under the top buttons. 0: no button lies over the art. */
+function nameClear(home: HTMLElement, art: HTMLElement) {
+  const bar = matchMedia(BAR_ON_ART).matches && home.querySelector('.home-topbar');
+  return bar ? bar.getBoundingClientRect().bottom + 8 - art.getBoundingClientRect().top : 0;
 }
 /** The wide layout keeps the kings clear: it has the wide picture, and the actions start below the kings and end inside the window. Else Home splits. */
 function fitHome(home: HTMLElement) {

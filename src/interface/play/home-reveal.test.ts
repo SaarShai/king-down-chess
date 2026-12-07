@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { revealPoster, revealVariant, revealVideo } from './home-reveal';
+import { filmFit, nameFit, revealPoster, revealVariant, revealVideo } from './home-reveal';
 
 it.each([
   [390, 844, 'portrait'],
@@ -23,6 +23,40 @@ it('uses the still that matches the selected variant', () => {
   expect(revealPoster('portrait')).toBe('/interface/reveal/hero-portrait.webp');
   expect(revealPoster('square')).toBe('/interface/reveal/hero-square.webp');
   expect(revealPoster('wide')).toBe('/interface/reveal/hero-wide.webp');
+});
+
+// The top of a name in the square film (39 of 1080 lines), on the screen: the film covers the art box from its top
+// edge, and it is scaled from the foot of the box.
+const nameTop = (width: number, height: number, size: number) => height * (1 - size) + size * 39 / 1080 * Math.max(width, height);
+
+it.each([
+  [320, 303.6],
+  [360, 370.8],
+  [390, 461.9],
+  [320, 215],
+] as const)('puts the names of the square film 60 px below the top of a %i by %i art box', (width, height) => {
+  const size = nameFit('square', width, height, 60);
+  expect(size).toBeLessThan(1);
+  expect(size).toBeGreaterThan(.7);
+  expect(nameTop(width, height, size)).toBeCloseTo(60, 6);
+});
+
+it('keeps the whole film where no top button covers a name', () => {
+  expect(nameFit('square', 820, 750, 0)).toBe(1);
+  expect(nameFit('square', 1800, 1700, 60)).toBe(1); // The name starts below the buttons already.
+  expect(nameFit('portrait', 390, 697, 60)).toBe(1);
+  expect(nameFit('wide', 1440, 900, 60)).toBe(1);
+  expect(nameFit('square', 390, 0, 60)).toBe(1);
+});
+
+it('holds the small film to the last name, then grows it to the whole frame before the film ends', () => {
+  for (const time of [0, 9.5, 20.7, 21]) expect(filmFit(.84, time)).toBe(.84);
+  const steps = [21.1, 21.2, 21.3, 21.4].map(time => filmFit(.84, time));
+  expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  expect(steps[0]).toBeGreaterThan(.84);
+  expect(steps[3]).toBeLessThan(1);
+  for (const time of [21.45, 22, 23]) expect(filmFit(.84, time)).toBe(1);
+  expect(filmFit(1, 9.5)).toBe(1);
 });
 
 function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false, search = '') {
@@ -594,4 +628,38 @@ it('a still that failed to load comes when the connection returns', async () => 
   expect(home.whole()).toBe(true);
   home.connect(true); await home.answers[1](true);
   expect([home.shown(), home.whole()]).toEqual([SQUARE_STILL, false]);
+});
+
+it('draws the film small while it shows the names, follows the film time, and frees the size at the full painting', async () => {
+  fakePage('probably');
+  const frames: (() => void)[] = [];
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const { homeReveal } = await import('./home-reveal');
+  const art = { tag: 'div', dataset: {} as Record<string, string>, isConnected: true, clientWidth: 390, clientHeight: 462, classList: { add() {}, remove() {}, contains: () => false, toggle() {} }, append: vi.fn() };
+  let video!: { style: { scale?: string }; currentTime: number; emit(type: string): void };
+  art.append.mockImplementation((...children: any[]) => { video = Object.assign(children[1], { style: {}, currentTime: 0 }); });
+  let clear = 60;
+  const reveal = homeReveal(art as unknown as HTMLElement, () => {}, undefined, () => clear);
+  const frame = () => frames.shift()!();
+  reveal.sync();
+  const small = nameFit('square', 390, 462, 60);
+  expect(Number(video.style.scale)).toBe(small);
+  expect(frames).toHaveLength(1);
+  video.currentTime = 12; frame();
+  expect(Number(video.style.scale)).toBe(small);
+  video.currentTime = 21.2; frame();
+  expect(Number(video.style.scale)).toBeGreaterThan(small);
+  expect(Number(video.style.scale)).toBeLessThan(1);
+  video.currentTime = 21.5; frame();
+  expect(video.style.scale).toBe('');
+  expect(frames).toHaveLength(0);
+  // A seek back to a name (a check does this) makes the film small again.
+  video.currentTime = 3; video.emit('seeked');
+  expect(Number(video.style.scale)).toBe(small);
+  // No top button over the art (a wider window): the whole film.
+  clear = 0; reveal.sync(); frame();
+  expect(video.style.scale).toBe('');
+  reveal.dispose();
 });
