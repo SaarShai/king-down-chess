@@ -207,11 +207,22 @@ describe('F10 / E03 / E02 — capture-search bug fixes', () => {
     expect(shortRes.move).not.toBeNull();
 
     // Live clock reaches beyond depth 1 (unlike stock which disabled broadRoot under timeMs/workClock).
+    // The clock here counts the search's own clock reads, not the speed of a shared CI core: each read
+    // takes STEP_MS. Depth 2 ends after 8,337 reads (155,719 nodes): 1,667 ms at this step. The stock search,
+    // with no broad-root bound, needs 16,078 reads (370,684 nodes) for depth 2: 3,216 ms, so it stays at depth 1.
     resetSearchState();
-    const live = search(game.pos, { timeMs: 2500, workClock: true, history });
+    const STEP_MS = 0.2;
+    let virtualMs = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (virtualMs += STEP_MS));
+    let live: ReturnType<typeof search>;
+    try {
+      live = search(game.pos, { timeMs: 2500, workClock: true, history });
+    } finally {
+      clock.mockRestore();
+    }
     expect(live.depth).toBeGreaterThanOrEqual(2);
     expect(live.move).not.toBeNull();
-  }, 30_000);
+  }, 120_000);
 });
 
 describe('S6 / F11 — transposition table carry-over and power-gate TT key', () => {
