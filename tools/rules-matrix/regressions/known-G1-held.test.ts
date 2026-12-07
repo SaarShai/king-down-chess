@@ -1,41 +1,38 @@
 /**
- * Known finding cards-a-5-sacrifice: Sacrifice returns a second Beast while one stands.
- * Engine defect at src/rules/engine.ts:1701, src/rules/engine.ts:1946.
- * The test expects the violation of pending.one-per-army (a pending check of findings.ts, not yet a registry entry) on the clean engine.
+ * Known finding G1-held: FEN drops Position.ply: after held turns the position reads back as Black at ply 1.
+ * Engine defect at src/rules/setup.ts:214, src/rules/engine.ts:2256.
+ * The test expects the violation of key.fen-legal on the clean engine.
  * It must flip when the engine is repaired: then emit the case again as clean-must-pass.
  * Emitted by tools/rules-matrix/emit-test.ts from tools/rules-matrix/findings.ts; do not edit by hand.
  */
 import { describe, expect, it } from 'vitest';
 import { loadEngine } from '../bundle';
-import { PENDING_CHECKS } from '../findings';
+import { invariantById } from '../invariants';
 import type { ShrunkCase } from '../shrink';
 import { findLegal, scenarioStart } from '../types';
 
 const CASE: Pick<ShrunkCase, 'invariant' | 'rules' | 'fen' | 'state' | 'move' | 'lan'> = {
-  "invariant": "pending.one-per-army",
+  "invariant": "key.fen-legal",
   "rules": {
-    "hands": [
-      [
-        "Sacrifice"
-      ],
-      []
-    ]
+    "secondPlayerDoubleFirstTurn": true
   },
-  "fen": "4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS",
+  "fen": "4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2",
+  "state": {
+    "ply": 3
+  },
   "move": {
     "captures": [],
-    "from": 8,
-    "to": 8,
-    "power": "sacrifice",
-    "promo": 11
+    "from": 10,
+    "to": 10,
+    "pass": true
   },
-  "lan": "!S:a2=S"
+  "lan": "--"
 };
 
-describe("rules matrix regression known-cards-a-5-sacrifice", () => {
-  it("cards-a-5-sacrifice still fails pending.one-per-army (flip when repaired)", async () => {
+describe("rules matrix regression known-G1-held", () => {
+  it("G1-held still fails key.fen-legal (flip when repaired)", async () => {
     const { api } = await loadEngine();
-    const check = PENDING_CHECKS.find(x => x.id === CASE.invariant);
+    const check = invariantById(CASE.invariant);
     expect(check).toBeDefined();
     try {
       api.setRules(JSON.parse(JSON.stringify(CASE.rules)));

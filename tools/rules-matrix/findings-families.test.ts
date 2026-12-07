@@ -93,7 +93,11 @@ describe('rules matrix walk families and floors', () => {
       expect(terms.length, f.id).toBeGreaterThan(0);
     }
     // Each message passes the finding's message match, so only the shape can refuse it.
-    const other: Record<string, string> = { 'G2-castle': 'LAN O-O twice (tags haste, rage)' };
+    const other: Record<string, string> = {
+      'G2-castle': 'LAN O-O twice (tags haste, rage)',
+      // The read-back FEN is not Black's at full move 1, so the missing ply is not the cause.
+      'G1-held': 'missing 1 [{"captures":[],"from":60,"to":4}], extra 0 [] (4r2k/8/8/8/8/8/2O5/7K b - - 1 2)',
+    };
     for (const id of Object.keys(other)) {
       const f = FINDINGS.find(x => x.id === id)!;
       const v = { invariant: f.shrunk.invariant, message: other[id], scenario: { id, rules: f.shrunk.rules, fen: f.shrunk.fen, moves: [f.shrunk.move] }, oneMove: { fen: f.shrunk.fen, state: f.shrunk.state ?? {}, move: f.shrunk.move, lan: f.shrunk.lan } };

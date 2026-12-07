@@ -26,7 +26,10 @@ const pendingCheck = (id: string, cls: Invariant['class'], layer: Invariant['lay
  * - key-card-bits is a general law, but only a hand above HAND_MAX (8) breaks it, and setRules now
  *   refuses such a hand (repaired finding cards-a-3, regressions/fixed-cards-a-3.test.ts). It stays
  *   pending; no finding uses it.
- * - no-twin-move and one-per-army are design questions for the owner, not invariants: they stay pending.
+ * - no-twin-move is a design question for the owner, not an invariant: it stays pending.
+ * - A one-per-army count law is not a law of the game: the owner's rule (docs/RULES.md, section 6
+ *   decision 25, 2026-10-09 "allow it", kept 2026-12-07) lets Sacrifice or Salvation return a second Beast.
+ *   The one-Beast rule covers the starting army and Morph only (regressions/settled-second-beast.test.ts).
  * - The guard landing law joined the registry: cons.rule-gate reads it through gateReason (oracles.ts).
  */
 export const PENDING_CHECKS: readonly Invariant[] = [
@@ -49,15 +52,6 @@ export const PENDING_CHECKS: readonly Invariant[] = [
     const twin = p.legalBefore.find(x => !x.power && strip(api.makeMove(p.before, x)) === mine);
     return twin ? `${api.toLan(p.before, p.move)} gives the position of the plain move ${api.toLan(p.before, twin)}; only the spent bits differ` : null;
   }),
-  pendingCheck('pending.one-per-army', 'conservation', 'L4', 'a move never raises the count of a onePerArmy type (registry hook) of either side above one', (api, p) => {
-    const types = api.PIECES.filter(d => (d.hooks as readonly string[]).includes('onePerArmy')).flatMap(d => (d.type === null ? [] : [d.type]));
-    for (const c of [0, 1] as const) for (const t of types) {
-      const count = (pos: Position) => pos.board.filter(x => x !== 0 && api.colorOf(x) === c && api.typeOf(x) === t).length;
-      const a = count(p.before), b = count(p.after);
-      if (b > a && b > 1) return `side ${c}: ${api.LETTERS[t]} count ${a} -> ${b}`;
-    }
-    return null;
-  }),
 ];
 
 // --- The shrunk cases (data) ----------------------------------------------------------------------
@@ -66,11 +60,10 @@ export const PENDING_CHECKS: readonly Invariant[] = [
 const SHRUNK: Record<string, ShrunkCase> = {
   "B1": {"kind":"one-move","invariant":"term.hold","message":"turn 0 after 0 at ply 1, hold expected false","rules":{"secondPlayerDoubleFirstTurn":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/8/8/8/8/2N5/8/4K3 w - - 0 1","state":{"ply":1},"move":{"captures":[],"from":18,"to":35},"lan":"Nc3-d5","plies":1,"removed":{"pieces":29,"cards":0,"ruleKeys":0,"statusFields":3},"size":{"before":36,"after":4},"evaluations":39},
   "G1": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 6 [{\"captures\":[],\"from\":8,\"to\":0} {\"captures\":[],\"from\":8,\"to\":13} {\"captures\":[],\"from\":8,\"to\":14}], extra 0 [] (4k3/8/p7/8/8/8/q7/6K1 b - - 0 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4k3/p7/8/8/8/8/q7/6K1 b - - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":1},"size":{"before":4,"after":3},"evaluations":9},
+  "G1-held": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 1 [{\"captures\":[],\"from\":60,\"to\":4}], extra 0 [] (4r2k/8/8/8/8/8/2O5/7K b - - 1 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2","state":{"ply":3},"move":{"captures":[],"from":10,"to":10,"pass":true},"lan":"--","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice (tags none, haste)","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-4-march": {"kind":"one-move","invariant":"pending.no-twin-move","message":"a3-a5!M gives the position of the plain move a3-a5; only the spent bits differ","rules":{"hands":[["March"],[]],"kings":[{"king":"Mud","power":"March"},null],"marchUses":0},"fen":"4k3/8/8/8/8/P7/8/4K3 w - - 0 1","move":{"captures":[],"from":16,"to":32,"power":"march"},"lan":"a3-a5!M","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
-  "cards-a-5-sacrifice": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Sacrifice"],[]]},"fen":"4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS","move":{"captures":[],"from":8,"to":8,"power":"sacrifice","promo":11},"lan":"!S:a2=S","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
-  "cards-a-5-salvation": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Salvation"],[]]},"fen":"4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS","move":{"captures":[],"from":0,"to":0,"drop":11,"power":"salvation"},"lan":"S@a1!R","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
 };
 
 // --- The findings ---------------------------------------------------------------------------------
@@ -109,6 +102,20 @@ export const FINDINGS: readonly Finding[] = [
     shrunk: SHRUNK['G1'], status: 'open',
   },
   /*
+   * G1-held. The same defect as G1 with another carrier: White holds the turn for some plies (a Haste,
+   * Rage or Rally chain), so Black's first move comes at a ply above 2 while the FEN still reads as
+   * Black at full move 1 (ply 1). The cause term takes that read-back FEN. The reachable proof is the
+   * lab walk of seed 20261206, game 131: Rage, the swap back, Rage B with a shove, then the pass.
+   * The same repair as G1 removes it.
+   */
+  {
+    id: 'G1-held', title: 'FEN drops Position.ply: after held turns the position reads back as Black at ply 1', class: 'invariant violation',
+    where: ['src/rules/setup.ts:214', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md G1',
+    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [], shape: { cause: ' b \\S+ \\S+ \\d+ 1(?: [^)]*)?\\)$' },
+    source: line('G1-held', { secondPlayerDoubleFirstTurn: true }, '4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2', [mv(10, 10, { pass: true })], { ply: 3 }),
+    shrunk: SHRUNK['G1-held'], status: 'open',
+  },
+  /*
    * G2-castle. Smallest repair (read from the cause in scout/statuses.md G2 and
    * scout/cards-a.md defect 2, not run): append
    * the power suffix in lanOf for a tagged castle (setup.ts:255), as it does for other copies.
@@ -142,26 +149,6 @@ export const FINDINGS: readonly Finding[] = [
     scope: { lab: true, anyOf: [{ card: 'Leap', power: 'Leap' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [], shape: { tag: 'leap' },
     source: line('cards-a-4-leap', { hands: [['Leap'], []], kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0 }, '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1', [mv(0, 16, { power: 'leap' })]),
     shrunk: SHRUNK['cards-a-4-leap'], status: 'open',
-  },
-  /*
-   * cards-a-5 (Sacrifice and Salvation). Every registry invariant holds. onePerArmy is a start-army
-   * rule (registry.ts:43); Morph refuses a second Beast (engine.ts:1946). Smallest repair (not run), if the
-   * owner wants one: the same `beast` test in the Sacrifice and Salvation generators
-   * (engine.ts:1701-1731). Product scope: both cards are in FAIR_BAND and RELEASED_DEAL.
-   */
-  {
-    id: 'cards-a-5-sacrifice', title: 'Sacrifice returns a second Beast while one stands', class: 'design question',
-    where: ['src/rules/engine.ts:1701', 'src/rules/engine.ts:1946'], scout: 'scout/cards-a.md defect 5',
-    scope: { lab: false, anyOf: [{ card: 'Sacrifice' }] }, invariant: 'pending.one-per-army', alsoInvariants: [], shape: { tag: 'sacrifice', fields: ['promo'] },
-    source: line('cards-a-5-sacrifice', { hands: [['Sacrifice'], []] }, '4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS', [mv(8, 8, { power: 'sacrifice', promo: 11 })]),
-    shrunk: SHRUNK['cards-a-5-sacrifice'], status: 'open',
-  },
-  {
-    id: 'cards-a-5-salvation', title: 'Salvation returns a second Beast while one stands', class: 'design question',
-    where: ['src/rules/engine.ts:1721', 'src/rules/engine.ts:1946'], scout: 'scout/cards-a.md defect 5',
-    scope: { lab: false, anyOf: [{ card: 'Salvation' }] }, invariant: 'pending.one-per-army', alsoInvariants: [], shape: { tag: 'salvation', fields: ['drop'] },
-    source: line('cards-a-5-salvation', { hands: [['Salvation'], []] }, '4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS', [mv(0, 0, { drop: 11, power: 'salvation' })]),
-    shrunk: SHRUNK['cards-a-5-salvation'], status: 'open',
   },
 ];
 

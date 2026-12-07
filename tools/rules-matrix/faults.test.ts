@@ -110,7 +110,11 @@ describe('planted interaction faults: the stored cases', () => {
         fault: c.fault, invariant: c.check!, rules: c.rules, oneMove: { fen: c.fen, state: c.state ?? {}, move: c.move, lan: c.lan }, message: '',
       })),
     ];
-    expect(shared.length, 'fault violations with a known check id').toBeGreaterThan(0);
+    // No planted fault of this store shares a check id with an open finding (the repaired cards-a-3 finding
+    // held the key.* checks). The live carrier of this law is the mutant rank-1 guard drop of
+    // findings-families.test.ts. A store that gains such a row must change this count.
+    expect(shared.length, 'fault violations with a known check id').toBe(0);
+    expect(stored.shared.map(v => v.invariant).filter(id => !KNOWN_CHECKS.has(id)), 'each shared row has a known check id').toEqual([]);
     for (const s of shared) {
       const o = replayOutcome(mutants.get(s.fault)!, { invariant: s.invariant, rules: s.rules, fen: s.oneMove.fen, state: s.oneMove.state, move: s.oneMove.move }, PENDING_CHECKS);
       expect(o.kind, `${s.fault} ${s.invariant} still fails on its mutant`).toBe('fails');
