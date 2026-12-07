@@ -170,6 +170,24 @@ describe('all-history dataset', () => {
     const kind = (run: string) => data.measurements.find(m => m.run === run && m.element === 'Haste' && m.measure === 'score')?.context.flagsKind;
     expect([kind('rep-product'), kind('rep-legacy'), kind('rep-mixed')]).toEqual(['unknown', 'diff', 'unknown']);
   });
+  it('folds a product-base report into its raw rows when the report leaves out a key equal to the defaults', async () => {
+    const { root, out } = await fixture();
+    // freezeUses 2 is the default, so the report header (ruleDiff) prints hasteCaptures only.
+    const spec = { entrants: ['Haste', 'none'], pairs: 1, mirror: false, rules: { freezeUses: 2, hasteCaptures: false }, pool: 'QORRBBNNAAGMMS', seed: 17, armies: 'perPair', depth: 3 };
+    const games = [game(0, 1, { white: 'Haste', black: 'none' }), game(1, 0, { white: 'none', black: 'Haste' })];
+    const table = '| power | score vs field | ±95% | ±95% armies | games |\n|---|---|---|---|---|\n| Haste | 100% | 0 | 20 | 2 |\n';
+    for (const [id, base] of [['fold-product', 'product'], ['fold-legacy', undefined]] as const) {
+      await writeFile(join(out, `${id}.tournament.json`), JSON.stringify({ ...spec, id, ...(base ? { ruleBase: base } : {}) }));
+      await writeFile(join(out, `${id}.jsonl`), games.map(x => JSON.stringify(x)).join('\n') + '\n');
+      await writeFile(join(out, `${id}.report.md`), `# Powers\n2 of 2 games, depth 3, 2 entrants. Rule base: ${base ?? 'legacy defaults'}. Rules: \`{"hasteCaptures":false}\`.\n${table}`);
+    }
+    const data = await buildDataset({ root, sources: [out] });
+    for (const run of ['fold-product', 'fold-legacy']) {
+      const scores = data.measurements.filter(m => m.run === run && m.element === 'Haste' && m.measure === 'score');
+      expect(scores, run).toHaveLength(1);
+      expect(scores[0], run).toMatchObject({ sample: 2, error: .2, errorKind: '95% armies interval from stored report', context: { population: 'field' } });
+    }
+  });
   it('attaches an army interval only to the same source context and population', async () => {
     const { root, out } = await fixture();
     const a = join(out, 'a'), b = join(out, 'b');

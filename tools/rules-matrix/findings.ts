@@ -135,8 +135,9 @@ export const FINDINGS: readonly Finding[] = [
    * position of a plain move. Smallest repair (read from scout/cards-a.md defect 4, not run), if the owner wants one:
    * skip a March or Leap card move that the always-on reading already gives, as Vault does with
    * `ownReach` (engine.ts:1591-1598); or refuse the card beside the same always-on king power in
-   * setRules. Lab only: the Play deal removes the March card when a dealt king holds March
-   * (withoutMarch, game-config.ts:99; 0 of 4,000 probed deals), and no product king holds Leap.
+   * setRules. The Leap case is lab only: no product king holds Leap. The March case is not: the Play deal
+   * removes the March card beside a March king only from a pool of more than 4 cards (withoutMarch,
+   * game-config.ts:99; 0 of 4,000 probed deals of the full pool), so a custom pool of exactly 4 cards keeps it.
    */
   {
     id: 'cards-a-4-march', title: 'a March card beside an always-on March king duplicates a plain pawn double step', class: 'design question',

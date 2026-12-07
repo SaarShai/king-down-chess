@@ -4,15 +4,18 @@
 // --calibrate refines the Day-0 values from a small self-play sample and prints before and after:
 // `tsx tools/auto-priors.ts --calibrate [--games 8] [--depth 2] [--fit OT] [--back RNBTKBNR] [--seed 1] [--rule …]`
 // A design (--rule design=…) plays only when --back puts T on the board.
+// A king power or a hand (--rule kings=…, --rule hands=…) goes on the Play rules of its mode; --ruleBase defaults keeps
+// DEFAULT_RULES under it (src/sim/rule-base.ts).
 import { parseRule, ruleDiff, type Rules } from '../src/rules/rules';
 import { PIECES } from '../src/rules/registry';
 import { SHIPPED_VALUES } from '../src/ai/piece-values';
 import { autoPriorTable, fitPriorWeights, probedPst, type AutoPrior } from '../src/ai/auto-priors';
 import { withRules } from '../src/rules/rule-context';
 import { MAX_GAMES, refinePriors } from '../src/ai/auto-priors-calibrate';
+import { playsKingOrHand, resolvedPatch, RULE_BASES, type RuleBase } from '../src/sim/rule-base';
 
 const args = process.argv.slice(2);
-let changed: Partial<Rules> = {}, tables = false, calibrating = false;
+let changed: Partial<Rules> = {}, tables = false, calibrating = false, ruleBase: RuleBase = 'product';
 const cal: { games: number; depth: number; seed: number; fit?: string; backRank?: string } = { games: 8, depth: 2, seed: 1 };
 const int = (flag: string, text: string | undefined, max: number): number => {
   const n = Number(text);
@@ -29,8 +32,11 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--seed') cal.seed = int('--seed', args[++i], 2 ** 31);
   else if (args[i] === '--fit' && args[i + 1]) cal.fit = args[++i];
   else if (args[i] === '--back' && args[i + 1]) cal.backRank = args[++i];
-  else { console.error(`unknown argument "${args[i]}"; use --rule key=value, --tables or --calibrate`); process.exit(2); }
+  else if (args[i] === '--ruleBase' && RULE_BASES.includes(args[i + 1] as RuleBase)) ruleBase = args[++i] as RuleBase;
+  else { console.error(`unknown argument "${args[i]}"; use --rule key=value, --ruleBase product|defaults, --tables or --calibrate`); process.exit(2); }
 }
+// Only a king power or a hand has a base to choose: the pieces row of the Play rules is DEFAULT_RULES.
+if (playsKingOrHand(changed)) changed = resolvedPatch(changed, ruleBase);
 
 if (calibrating) {
   const r = refinePriors({ ...cal, rules: changed });

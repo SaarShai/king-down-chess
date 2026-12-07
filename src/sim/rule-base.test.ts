@@ -161,6 +161,11 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'src/sim/powers-net.ts': { sites: 10, route: 'playGame', reason: 'product-equal by construction: rulesFor spreads POWERS_BALANCED; its samplers set the same patch' },
   'src/balance/lab2/runners.ts': { sites: 2, route: 'resolver', reason: 'lab by design: games play through playGame; neutralGrades sets resolvedPatch of the lab gameSpec, the patch that playGame set' },
   'tools/piece-activity.ts': { sites: 5, route: 'playGame', reason: 'roster --collect refuses a plan with a king or a hand, then builds pieces rules on DEFAULT_RULES (new GameRules) and plays them through playGame; the other sites replay a recorded run or tournament gameSpec rules, or compare rule digests' },
+  'tools/auto-priors.ts': { sites: 1, route: 'resolver', reason: 'a king power or a hand resolves through the resolver before the priors and the calibration games (--ruleBase defaults opts out); the listed site prints the probed tables under DEFAULT_RULES' },
+  'src/ai/auto-priors-calibrate.ts': { sites: 1, reason: 'the calibration games play the rules that the caller gives, inside a RuleContext; tools/auto-priors.ts resolves a king or a hand first' },
+  'src/ai/auto-priors.ts': { sites: 6, reason: 'Day-0 priors: probes the reach of a piece under the rules that the caller gives; no game is played; one site reads DEFAULT_RULES for the baked tables' },
+  'src/ai/nnue/net-v2.ts': { sites: 2, reason: 'net features: reads the rule keys and their default values; no game is played' },
+  'src/ai/worker.ts': { sites: 1, reason: 'the search worker sets the full rules that each request carries; no simulator game' },
   'src/balance/design.ts': { sites: 12, reason: 'design records and the schema of DEFAULT_RULES; no game is played' },
   'src/balance/lab2/contexts.ts': { sites: 1, reason: 'lab by design: checkArm builds GameRules on the lab base rules (17 keys) to refuse a bad arm; no game is played' },
   'src/balance/lab2/campaign.ts': { sites: 1, reason: 'lab by design: registers DEFAULT_RULES under the lab base rules' },
@@ -190,7 +195,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/verify-search-worker.mjs': { sites: 17, reason: 'search worker fixtures that test the printed readings on purpose (ratchet BYPASS)' },
 };
 const SKIP = ['tools/rules-matrix']; // the rules matrix starts each scenario from the contract patch (mode-contract.test.ts)
-const SITE = /\bsetRules\s*\(|\bnew GameRules\s*\(|\b(?:DEFAULT_RULES|POWERS_BALANCED|RULES_2017|RULES_2021)\b|\bruleBase\s*:[^,}\n]*(?:'defaults'|"defaults")/g;
+const SITE = /\bsetRules\s*\(|\bnew GameRules\s*\(|\bnew RuleContext\s*\(|\bwithRules\s*\(|\b(?:DEFAULT_RULES|POWERS_BALANCED|RULES_2017|RULES_2021)\b|\bruleBase\s*:[^,}\n]*(?:'defaults'|"defaults")/g;
 
 /** The code of a file without comments and import or re-export statements. */
 const code = (text: string): string => text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
@@ -204,7 +209,7 @@ function guardFiles(dir: string): string[] {
 }
 function guardProblems(read: (file: string) => string = f => readFileSync(join(root, f), 'utf8')): string[] {
   const problems: string[] = [], seen = new Set<string>();
-  for (const file of ['src/sim', 'src/balance', 'sim', 'tools'].flatMap(guardFiles)) {
+  for (const file of ['src/sim', 'src/balance', 'src/ai', 'sim', 'tools'].flatMap(guardFiles)) {
     const text = code(read(file)), n = (text.match(SITE) ?? []).length;
     if (!n) continue;
     seen.add(file);
@@ -227,7 +232,7 @@ describe('the entry-point guard of the simulator rules', () => {
     const real = (f: string) => readFileSync(join(root, f), 'utf8');
     const added = guardProblems(f => f === 'src/sim/experiments.ts' ? real(f) + '\nsetRules({ kings });\n' : real(f));
     expect(added.some(p => p.startsWith('src/sim/experiments.ts:') && p.includes('not listed'))).toBe(true);
-    for (const line of ['new GameRules({ kings });', "playGame({ ...spec, ruleBase: 'defaults' }, job);", 'playGame({ ...spec, ruleBase: "defaults" }, job);']) {
+    for (const line of ['new GameRules({ kings });', 'new RuleContext({ kings });', 'withRules({ kings }, play);', "playGame({ ...spec, ruleBase: 'defaults' }, job);", 'playGame({ ...spec, ruleBase: "defaults" }, job);']) {
       const more = guardProblems(f => f === 'src/sim/experiments.ts' ? `${real(f)}\n${line}\n` : real(f));
       expect(more.some(p => p.startsWith('src/sim/experiments.ts:') && p.includes('not listed')), line).toBe(true);
     }
