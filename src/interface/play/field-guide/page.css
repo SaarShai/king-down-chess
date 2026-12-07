@@ -39,21 +39,26 @@
 .fg-spread { min-height: 0; display: grid; gap: 1rem; grid-template-columns: clamp(9rem,16vw,15rem) minmax(0,1fr); padding: 1rem; }
 .fg-rail { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: .5rem; padding: 2px; }
 /* A row keeps the height of its content (flex: none): the rail scrolls, so no row shrinks under the row above it. */
-.fg-rail button { flex: none; display: grid; text-align: left; align-items: center; grid-template-columns: 44% 1fr; padding: .5rem; gap: .35rem; }
+/* The art column yields to a long name (Maester, Salvation at large text), so the row never runs past the rail. */
+.fg-rail button { flex: none; display: grid; text-align: left; align-items: center; grid-template-columns: minmax(0, 44%) 1fr; padding: .5rem; gap: .35rem; }
 .fg-rail img { width: 100%; height: clamp(3rem, 9vh, 6rem); object-fit: contain; filter: drop-shadow(2px 3px 2px #4b392044); }
-.fg-rail[data-section=card] button { grid-template-columns: 35% 1fr; }
+.fg-rail[data-section=card] button { grid-template-columns: minmax(0, 35%) 1fr; }
 .fg-rail[data-section=card] img { grid-row: span 2; }
 .fg-rail[data-section=card] .fg-preview { grid-column: 1 / -1; }
 .fg-preview { font-size: .95rem; }
 .fg-folio { min-width: 0; min-height: 0; overflow: auto; }
 .fg-detail-body { display: grid; grid-template-columns: minmax(12rem, .82fr) minmax(0, 2fr); padding: clamp(.8rem, 1.6vw, 1.6rem); gap: clamp(1rem, 2vw, 2rem); align-items: start; }
-.fg-identity { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: .7rem 1rem; }
+/* A name too long to sit beside the plate (Archer on a phone, Darkness on desktop at large text) moves under it whole; it never breaks inside a word. */
+.fg-identity { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; }
+.fg-identity > .fg-plate { flex: none; }
+.fg-identity > div:not(.fg-plate) { flex: 1 1 0; min-width: min-content; }
+.fg-identity h2 { overflow-wrap: normal; }
 .fg-plate { position: relative; display: flex; justify-content: center; width: clamp(4rem,7vw,7rem); height: 5.3rem; padding: .35rem; background: var(--texture), var(--kraft); border: 1px solid var(--rule); box-shadow: 1px 2px 3px #55452b55; }
 .fg-plate::before { content: ''; position: absolute; width: 48%; height: .7rem; top: -.35rem; background: repeating-linear-gradient(110deg,#92ae9ebd 0 4px,#d9cfa9db 4px 8px); transform: rotate(-5deg); }
 .fg-plate img { width: 100%; height: 100%; object-fit: contain; }
 .fg-plate:has(img + img) img { width: 62%; height: 85%; }
 .fg-plate img + img { margin-left: -20%; align-self: end; }
-.fg-headline { grid-column: 1 / -1; font-size: 1.12rem; line-height: 1.35; font-weight: 700; }
+.fg-headline { flex-basis: 100%; font-size: 1.12rem; line-height: 1.35; font-weight: 700; }
 .fg-stamp, .fg-cost { display: inline-block; width: fit-content; margin-top: .25rem; padding: .12em .5em; color: #215958; border: 1px solid currentColor; border-radius: 4px; font-size: .88rem; font-weight: bold; }
 .fg-stamp { transform: rotate(-4deg); color: var(--wax); font-family: Cinzel, Georgia, serif; }
 .fg-notes dl { display: grid; grid-template-columns: auto minmax(0,1fr); margin-block: 1.3rem; gap: .45rem .7rem; }
@@ -88,7 +93,8 @@
 .fg-count { margin-right: auto; white-space: nowrap; }
 .fg-pager button { min-width: 44px; padding: .2em .45em; }
 .fg-card-head .fg-identity { padding: 1rem; }
-.fg-card-head .fg-headline { max-width: 60ch; }
+/* At most 60ch of text; a padding, not a max-width, so the headline still takes its own full line under the name. */
+.fg-card-head .fg-headline { padding-inline-end: max(0px, 100% - 60ch); }
 @media (max-width: 58em) {
   .fg-short { display: inline; } .fg-long { display: none; }
   .fg-demo-body { grid-template-columns: minmax(0,1fr); }
@@ -114,11 +120,12 @@
   .fg-rail[data-section=card] .fg-preview { grid-column: 2; }
   .fg-spread[data-card=list] .fg-folio, .fg-spread[data-card=detail] .fg-rail { display: none; }
   .fg-spread[data-card=detail] { padding-block-end: max(.5rem, env(safe-area-inset-bottom)); }
-  /* The header occupies its own grid row. Only the notes and board scroll under it. */
-  .fg-spread[data-card=detail] .fg-folio { display: grid; grid-template-rows: auto minmax(0,1fr); overflow: hidden; }
+  /* The header occupies its own grid row. Only the notes and board scroll under it.
+     With large text on a small phone the header fills the folio: the notes and board keep 10rem, and the folio scrolls to them. */
+  .fg-spread[data-card=detail] .fg-folio { display: grid; grid-template-rows: auto minmax(10rem,1fr); overflow: hidden auto; }
   .fg-spread[data-card=detail] .fg-detail-body { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .fg-pager { flex-wrap: wrap; padding-inline: max(.6rem, env(safe-area-inset-left)) max(.6rem, env(safe-area-inset-right)); }
-  .fg-card-head .fg-identity { grid-template-columns: 3.4rem minmax(0,1fr); gap: .35rem .75rem; padding: .7rem .85rem; border-bottom: 1px solid var(--rule); }
+  .fg-card-head .fg-identity { gap: .35rem .75rem; padding: .7rem .85rem; border-bottom: 1px solid var(--rule); }
   .fg-card-head .fg-plate { width: 3.4rem; height: 3.4rem; }
   .fg-king { padding: .7rem; } .fg-king img { width: 4rem; height: 4.5rem; }
   .fg-power-tabs { flex-wrap: wrap; }
