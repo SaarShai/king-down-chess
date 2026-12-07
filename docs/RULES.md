@@ -103,7 +103,7 @@ Engine limits in the build since 2026-10-02 (no owner word):
 - **Stalemate with a free card:** a free action is not legal in check. A side that has no move and is not in check, but can play a free action, is not in stalemate: it plays the card, then ends the turn.
 - **Flight and a pawn's first rank:** a pawn cannot use Flight to land on its own first rank (rank 1 for White, rank 8 for Black).
 - A March card moves a pawn two squares forward only when it starts off its start rank. Both squares must be empty. A deal omits March when a king can use March and four other cards remain.
-- An Ogre push or a Maester swap cannot put a pawn on rank 1 or 8. A Guard must obey its landing rule after a swap or moving Strike.
+- An Ogre push or a Maester swap cannot put a pawn on rank 1 or 8. A Guard must obey its landing rule after a swap, a push or moving Strike.
 - Under the stock rules, a Paladin that captures a non-pawn leaves the board. This rule also applies to a card or king power. Strike offers a paid move only if its board effect differs from an ordinary move.
 - **What Sacrifice can return:** Sacrifice (and Salvation) can return a lost piece of the side except a pawn, a Guard or a king; a Paladin that removed itself after a capture counts as lost and can return.
 

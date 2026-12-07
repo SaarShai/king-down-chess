@@ -1054,10 +1054,10 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         if (s < 0) continue;
         const v = board[s];
         // Friend or enemy, a guard included — that is the point of the piece — but never a king of
-        // either colour. The square straight beyond has to be on the board and empty.
+        // either colour. The square straight beyond is on the board and empty, and a guard may land there.
         if (!v || typeOf(v) === K) continue;
         const to = step(s, df, dr);
-        if (to < 0 || board[to]) continue;
+        if (to < 0 || board[to] || !guardMayLand(v, to)) continue;
         // As Strike, Flight and Curse: no pawn goes to rank 1 or 8, where it would not promote.
         if (typeOf(v) === P && (rank(to) === 0 || rank(to) === 7)) continue;
         out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: [], shove: { from: s, to } });
