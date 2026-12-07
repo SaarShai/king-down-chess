@@ -703,7 +703,7 @@ export function reportText(specs: readonly TournamentSpec[], rounds: readonly (r
   ratings.sort((x, y) => y.elo - x.elo);
   const lines: string[] = [];
   lines.push(`# Kings' powers tournament: ${ids.join(' + ')}`, '');
-  lines.push(`${recs.length} of ${scheduled} games, depth ${[...new Set(specs.map(s => s.depth))].join('/')}, ${entrants.length} entrants. Rules: \`${JSON.stringify(ruleDiff(specs[0].rules))}\`${specs[0].powerHold ? `, hold \`${JSON.stringify(specs[0].powerHold)}\`` : ''}.`, '');
+  lines.push(`${recs.length} of ${scheduled} games, depth ${[...new Set(specs.map(s => s.depth))].join('/')}, ${entrants.length} entrants. Rule base: ${specs[0].ruleBase ?? 'legacy defaults'}. Rules: \`${JSON.stringify(ruleDiff(specs[0].rules))}\`${specs[0].powerHold ? `, hold \`${JSON.stringify(specs[0].powerHold)}\`` : ''}.`, '');
   if (recs.length < scheduled) lines.push(`**Partial:** ${scheduled - recs.length} games still to play; every number below is provisional.`, '');
   const pools = new Set(specs.filter(sp => sp.entrants.some(e => e.startsWith('cards'))).map(sp => (sp.cardPool ?? CARD_POOL).join(',')));
   if (pools.size > 1) lines.push('**Different card pools:** these rounds deal `cards<k>` hands from different pools, but an entrant name pools them as one; report each pool on its own.', '');
