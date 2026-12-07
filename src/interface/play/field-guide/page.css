@@ -38,7 +38,8 @@
 .field-guide .fg-link { border: 0; background: transparent; text-decoration: underline; }
 .fg-spread { min-height: 0; display: grid; gap: 1rem; grid-template-columns: clamp(9rem,16vw,15rem) minmax(0,1fr); padding: 1rem; }
 .fg-rail { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: .5rem; padding: 2px; }
-.fg-rail button { display: grid; text-align: left; align-items: center; grid-template-columns: 44% 1fr; padding: .5rem; gap: .35rem; }
+/* A row keeps the height of its content (flex: none): the rail scrolls, so no row shrinks under the row above it. */
+.fg-rail button { flex: none; display: grid; text-align: left; align-items: center; grid-template-columns: 44% 1fr; padding: .5rem; gap: .35rem; }
 .fg-rail img { width: 100%; height: clamp(3rem, 9vh, 6rem); object-fit: contain; filter: drop-shadow(2px 3px 2px #4b392044); }
 .fg-rail[data-section=card] button { grid-template-columns: 35% 1fr; }
 .fg-rail[data-section=card] img { grid-row: span 2; }

@@ -346,11 +346,16 @@
 .play-game .play-scroll-panel[data-kind='history']::before, .play-game .play-scroll-panel[data-kind='history']::after { display: none; }
 .play-game .play-scroll-collapse.kd-button { display: inline-flex; align-items: center; gap: 4px; width: auto; min-width: 44px; min-height: 36px; padding: 4px 10px; font: 600 13px/1 var(--font-reading); color: var(--soft, var(--text-muted)); }
 .play-game .play-scroll-collapse svg { width: 14px; height: 14px; rotate: 180deg; }
-/* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below. */
+/* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below.
+   The own row is 50 px high here, so its parts tuck into it: a card shows its name and a strip of its art, the power shows
+   its coin, and the cards do not fan. Thus the turn row covers no name, and the list keeps its place on a small phone. */
 .play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 6px); max-height: 42px; overflow: hidden; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-history-strip { display: none; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--board-y) + var(--board) + 52px); height: 50px; align-items: center; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power { min-width: 44px; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.play-game[data-layout='portrait'][data-history-open='true'][data-hand='hand'] .play-own .play-card { height: 46px; --fan-angle: 0deg !important; --fan-drop: 0px !important; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--board-y) + var(--board) + 106px); }
 /* The result keeps its full rail height: its bottom is the board's bottom, not the raised tray. */
 .play-game[data-layout='wide'][data-form='wide'][data-reading='result'] .play-reader { --action-y: calc(var(--rail-top) + var(--rail-h) - var(--fin)); }

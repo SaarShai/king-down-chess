@@ -133,6 +133,10 @@ export const checks = [
   { name: 'learn', ci: 'journey', ciSeconds: 258, script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
   // New Game: the Bot's random king and its picker, and the Cards popup with its intro and the 11-card gallery.
   { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
+  // The play screen at 1280x800 and 390x844 with motion on: the Resign confirm takes a press from its first frame, a
+  // press on a visible figure selects that figure (no clear card frame takes it), the result-card offer starts a game, and
+  // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole.
+  { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
   { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];

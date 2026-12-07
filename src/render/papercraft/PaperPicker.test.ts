@@ -339,4 +339,52 @@ describe('PaperPicker', () => {
     expect(picker.tap({ clientX: px, clientY: py, pointerType: 'touch' }, { clientX: px, clientY: py, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toEqual({ square: sq('c1'), via: 'pin' });
     expect(picker.tap({ clientX: tx, clientY: ty, pointerType: 'touch' }, { clientX: tx + 24, clientY: ty, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toBeNull();
   });
+
+  describe('a card says where its figure is on its frame (figureGap)', () => {
+    // A tall card on e1 stands over the foot of the pawn on e2. The test cards are plain planes; figureGap tells the
+    // picker that a point of the frame is clear (Infinity), beside the figure (a gap) or on it (0).
+    const covers = (camera: THREE.Camera, card: THREE.Object3D, w: THREE.Vector3) =>
+      new THREE.Raycaster(camera.position, w.clone().sub(camera.position).normalize()).intersectObject(card).length > 0;
+    const setup = () => {
+      const s = host(false, [['e1', TILE_SIZE * 2.4], ['e2', TILE_SIZE]]), tall = s.pieces.get(sq('e1'))!, pawn = s.pieces.get(sq('e2'))!;
+      const at = new THREE.Vector3(pawn.root.position.x, pawn.height * 0.1, pawn.root.position.z);
+      expect(covers(s.camera, tall.cardMesh, at)).toBe(true);
+      const gap = (card: PaperPieceHandle, value: number) => { (card as { figureGap?: PaperPieceHandle['figureGap'] }).figureGap = () => value; };
+      return { ...s, tall, pawn, gap, point: toNdc(s.camera, at.x, at.y, at.z), picker: new PaperPicker(s.host) };
+    };
+
+    it('the clear frame of a tall card in front does not take the press of the pawn behind it', () => {
+      const { picker, tall, gap, point: [nx, ny] } = setup();
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e1'), via: 'piece' });      // a card with no figureGap is all figure
+      gap(tall, Infinity);
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e2'), via: 'piece' });
+      gap(tall, TILE_SIZE * 0.1);                                                       // beside the tall figure, on the pawn
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e2'), via: 'piece' });
+    });
+
+    it('with the tall piece selected, a press on the pawn through its clear frame takes the pawn', () => {
+      const { picker, tall, gap, point: [nx, ny] } = setup(), ctx: PickContext = { selected: sq('e1') };
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e1'), via: 'selected' });
+      gap(tall, Infinity);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e2'), via: 'piece' });
+    });
+
+    it('a marked target takes a press on its clear frame only where no other figure is under the pointer', () => {
+      const { picker, tall, pawn, gap, point: [nx, ny] } = setup(), ctx: PickContext = { selected: sq('a8'), marked: new Set([sq('e1')]) };
+      gap(tall, Infinity);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e2'), via: 'piece' });
+      gap(pawn, Infinity);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e1'), via: 'target' });
+    });
+
+    it('beside figures only, the closest figure takes the press; on clear frames alone, the ground does', () => {
+      const { picker, tall, pawn, gap, point: [nx, ny] } = setup();
+      gap(tall, TILE_SIZE * 0.2); gap(pawn, TILE_SIZE * 0.1);
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e2'), via: 'piece' });
+      gap(pawn, TILE_SIZE * 0.25);
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e1'), via: 'piece' });
+      gap(tall, Infinity); gap(pawn, Infinity);
+      expect(picker.pickNdc(nx, ny).via).toBe('ground');
+    });
+  });
 });
