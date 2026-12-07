@@ -97,7 +97,7 @@ const enclosingPortLeaf = (n: any) => {
 
 const paramReadByPort = new Map<Leaf, Set<Leaf>>();
 type Site = { file: string; line: number; test: boolean; inner: string; text: string };
-const wholesale: Site[] = [], computed: Site[] = [], aliases: (Site & { exported: boolean })[] = [];
+const wholesale: Site[] = [], computed: Site[] = [], aliases: (Site & { exported: boolean })[] = [], strayParamReads: Site[] = [];
 let filesScanned = 0, feelBeatAccessSites = 0;
 const seen = new Set<string>();
 
@@ -149,6 +149,8 @@ for (const proj of projects) {
         if (within(s, l.node)) continue;
         const pl = enclosingPortLeaf(s);
         if (pl && l.kind === 'param') { if (!paramReadByPort.has(l)) paramReadByPort.set(l, new Set()); paramReadByPort.get(l)!.add(pl); continue; }
+        // A parameter must reach the game through a FEEL_PORT leaf: a read in a helper or an extra export is reported.
+        if (l.kind === 'param') strayParamReads.push(site(s, l.id, s));
       }
       l.readers.push(`${test ? 'TEST ' : ''}${rel(fn)}:${lineOf(sf, s).line}`);
     }
@@ -179,6 +181,8 @@ for (const proj of projects) {
       if (!innerOf.has(n) && inner.startsWith('FEEL.')) feelBeatAccessSites++;
       innerOf.set(n, inner);
       const p = n.parent;
+      // An imported root counts as an alias, so a bare re-export of it below is reported.
+      if (p.kind === K.ImportSpecifier && ROOTS.includes(inner)) aliasNames.add(p.name.text);
       if (p.kind === K.VariableDeclaration && p.initializer === n) {
         if (p.name.kind === K.Identifier) { innerByDecl.set(declKey(fn, p.pos), `${inner} (alias ${p.name.text})`); aliasNames.add(p.name.text); }
         else if (p.name.kind === K.ObjectBindingPattern) for (const e of p.name.elements) if (!leafBinds.has(e)) { innerByDecl.set(declKey(fn, e.pos), `${inner}.${(e.propertyName ?? e.name).text} (local ${e.name.text})`); aliasNames.add(e.name.text); }
@@ -223,6 +227,6 @@ console.log(JSON.stringify({
   totals: { params: params.length, ports: ports.length, filesScanned, feelBeatAccessSites },
   deadParams: params.filter(l => !live.has(l)).map(l => l.id),
   deadPorts: ports.filter(l => !live.has(l)).map(l => l.id),
-  wholesale, computed, aliases,
+  wholesale, computed, aliases, strayParamReads,
   timingMs: Math.round(performance.now() - t0),
 }, null, 1));
