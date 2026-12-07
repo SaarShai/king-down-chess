@@ -211,6 +211,15 @@
   }
 }
 
+/* A landscape phone bar (under 300 px) takes the phone name size too, with plain letters: "Bot Brain" shows whole beside
+   the power, the cards and a capture count. */
+@container (max-width: 299px) {
+  :root[data-skin='paper'] .play-game .play-opponent-group > strong {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+
 :root[data-skin='paper'] .play-game .play-opponent-group > strong small,
 :root[data-skin='paper'] .play-game .play-opponent-group .opponent-clock {
   font: 400 14px/1.18 var(--font-reading);
