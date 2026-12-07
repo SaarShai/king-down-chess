@@ -614,7 +614,8 @@
   filter: drop-shadow(0 0 .6px rgb(251 246 234 / .8)) drop-shadow(.5px 1px 0 rgb(var(--kd-shadow, 70 48 28) / .55));
 }
 
-:root[data-skin='paper'] .home-seat {
+:root[data-skin='paper'] .home-seat,
+:root[data-skin='paper'] .home-strip:not([data-count='1']) > .home-strip-card .home-seat {
   border-top-color: rgb(92 70 50 / .24);
 }
 
