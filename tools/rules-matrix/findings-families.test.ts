@@ -93,7 +93,7 @@ describe('rules matrix walk families and floors', () => {
       expect(terms.length, f.id).toBeGreaterThan(0);
     }
     // Each message passes the finding's message match, so only the shape can refuse it.
-    const other: Record<string, string> = { 'G2-castle': 'LAN O-O twice (tags haste, rage)', 'cards-a-3': 'card bit 3 of 9 held cards' };
+    const other: Record<string, string> = { 'G2-castle': 'LAN O-O twice (tags haste, rage)' };
     for (const id of Object.keys(other)) {
       const f = FINDINGS.find(x => x.id === id)!;
       const v = { invariant: f.shrunk.invariant, message: other[id], scenario: { id, rules: f.shrunk.rules, fen: f.shrunk.fen, moves: [f.shrunk.move] }, oneMove: { fen: f.shrunk.fen, state: f.shrunk.state ?? {}, move: f.shrunk.move, lan: f.shrunk.lan } };

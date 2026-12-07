@@ -847,6 +847,8 @@ export function setRules(over?: Partial<Rules>): Rules {
   Object.assign(RULES, DEFAULT_RULES, over);
   // A hand replaces its side's spendable king power, which would vanish unnoticed: refuse the mix.
   for (const c of [0, 1] as const) {
+    // 8 is HAND_MAX of engine.ts (one key bit per card), which this file cannot import.
+    if (RULES.hands[c].length > 8) throw new Error(`side ${c}: a hand holds at most 8 cards, not ${RULES.hands[c].length}`);
     const p = RULES.kings[c]?.power, key = p && USES_RULE[p];
     const spendable = !!key && !((p === 'March' || p === 'Leap') && RULES[key] === 0);
     if (RULES.hands[c].length && spendable) throw new Error(`side ${c} has a hand and the king power ${p}: card mode plays kings without spendable powers`);

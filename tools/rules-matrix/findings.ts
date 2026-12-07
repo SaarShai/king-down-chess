@@ -23,11 +23,9 @@ const pendingCheck = (id: string, cls: Invariant['class'], layer: Invariant['lay
  * Checks that a finding needs and the registry does not hold yet. Each is a general law, not a
  * check of one fault; the lead decides whether it joins invariants.ts.
  *
- * - key-card-bits is a general law, but only a set-up that the product never makes breaks it: a hand
- *   above HAND_MAX (8). setRules admits such a hand (rules.ts:846), the product deals 4 cards
- *   (game-config.ts CANON.handSize) with empty piles, and Growth stops drawing at HAND_MAX
- *   (engine.ts:1834). So it stays pending, as the scope of finding cards-a-3, until the owner decides
- *   whether setRules refuses the hand.
+ * - key-card-bits is a general law, but only a hand above HAND_MAX (8) breaks it, and setRules now
+ *   refuses such a hand (repaired finding cards-a-3, regressions/fixed-cards-a-3.test.ts). It stays
+ *   pending; no finding uses it.
  * - no-twin-move and one-per-army are design questions for the owner, not invariants: they stay pending.
  * - The guard landing law joined the registry: cons.rule-gate reads it through gateReason (oracles.ts).
  */
@@ -69,7 +67,6 @@ const SHRUNK: Record<string, ShrunkCase> = {
   "B1": {"kind":"one-move","invariant":"term.hold","message":"turn 0 after 0 at ply 1, hold expected false","rules":{"secondPlayerDoubleFirstTurn":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/8/8/8/8/2N5/8/4K3 w - - 0 1","state":{"ply":1},"move":{"captures":[],"from":18,"to":35},"lan":"Nc3-d5","plies":1,"removed":{"pieces":29,"cards":0,"ruleKeys":0,"statusFields":3},"size":{"before":36,"after":4},"evaluations":39},
   "G1": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 6 [{\"captures\":[],\"from\":8,\"to\":0} {\"captures\":[],\"from\":8,\"to\":13} {\"captures\":[],\"from\":8,\"to\":14}], extra 0 [] (4k3/8/p7/8/8/8/q7/6K1 b - - 0 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4k3/p7/8/8/8/8/q7/6K1 b - - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":1},"size":{"before":4,"after":3},"evaluations":9},
   "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice (tags none, haste)","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
-  "cards-a-3": {"kind":"one-move","invariant":"pending.key-card-bits","message":"side 0: card bit 8 of 9 held cards is not in the key","rules":{"hands":[["Freeze","Freeze","Freeze","Freeze","Freeze","Freeze","Freeze","Freeze","Haste"],[]]},"fen":"4k3/8/8/8/8/8/8/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":24,"power":"haste"},"lan":"Ra1-a4!H","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":1},"size":{"before":12,"after":11},"evaluations":23},
   "cards-a-4-march": {"kind":"one-move","invariant":"pending.no-twin-move","message":"a3-a5!M gives the position of the plain move a3-a5; only the spent bits differ","rules":{"hands":[["March"],[]],"kings":[{"king":"Mud","power":"March"},null],"marchUses":0},"fen":"4k3/8/8/8/8/P7/8/4K3 w - - 0 1","move":{"captures":[],"from":16,"to":32,"power":"march"},"lan":"a3-a5!M","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
   "cards-a-5-sacrifice": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Sacrifice"],[]]},"fen":"4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS","move":{"captures":[],"from":8,"to":8,"power":"sacrifice","promo":11},"lan":"!S:a2=S","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
@@ -85,11 +82,6 @@ const mv = (from: number, to: number, extra: Partial<MoveJson> = {}): MoveJson =
 const line = (id: string, rules: Partial<Rules>, fen: string, moves: MoveJson[], state?: Scenario['state']): { scenario: Scenario; plyIndex: number } =>
   ({ scenario: { id, rules, fen, ...(state ? { state } : {}), moves }, plyIndex: moves.length - 1 });
 
-/**
- * The cause of cards-a-3 in a message: a played bit at index HAND_MAX (8) or above that the key
- * misses, or the search's refusal of a hand above HAND_MAX (search.ts, "a hand holds at most").
- */
-const CARD_BIT_CAUSE = 'card bit (?:[89]|[1-9]\\d+) of \\d+ held cards|a hand holds at most';
 /** The cause of transcript-leap-hand in a message: setRules refuses the transcript's base rules with the hand and the Leap king. */
 const LEAP_HAND_CAUSE = 'has a hand and the king power Leap: card mode plays kings without spendable powers';
 const SPDFT: ScopeTerm ={ key: 'secondPlayerDoubleFirstTurn', off: false };
@@ -131,20 +123,6 @@ export const FINDINGS: readonly Finding[] = [
     scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' }, shape: { twin: true },
     source: line('G2-castle', { classicChess: true, kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K2R b K - 0 1', [mv(48, 40)]),
     shrunk: SHRUNK['G2-castle'], status: 'open',
-  },
-  /*
-   * cards-a-3. Smallest repair (read from the cause in scout/cards-a.md defect 3, not run): make setRules refuse a hand above
-   * HAND_MAX (rules.ts:846, beside the hand and power check at :852). The key keeps 8 bits a side
-   * (position-key.ts:168); the search already refuses such a hand by a throw, so the registry checks
-   * key.search-legal, key.probe-played, key.probe-all, key.probe-after and search.result fail on it too.
-   */
-  {
-    id: 'cards-a-3', title: 'setRules admits a hand of 9 cards; the 9th played bit is not in positionKey', class: 'invariant violation',
-    where: ['src/rules/rules.ts:846', 'src/rules/position-key.ts:168', 'src/rules/engine.ts:337'], scout: 'scout/cards-a.md defect 3',
-    scope: { lab: true, anyOf: [{ handOver: 8 }] }, invariant: 'pending.key-card-bits', alsoInvariants: ['key.search-legal', 'key.probe-played', 'key.probe-all', 'key.probe-after', 'search.result'],
-    shape: { cause: CARD_BIT_CAUSE },
-    source: line('cards-a-3', { hands: [['Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Freeze', 'Haste'], []] }, '4k3/8/8/8/8/8/8/R3K3 w - - 0 1 u255.0', [mv(0, 24, { power: 'haste' })]),
-    shrunk: SHRUNK['cards-a-3'], status: 'open',
   },
   /*
    * cards-a-4 (March and Leap). Every registry invariant holds: the twin spends a card for the

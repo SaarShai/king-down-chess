@@ -62,8 +62,6 @@ describe('rules matrix known findings', () => {
       // (transcript-leap-hand: the transcript cannot write the Leap hand of cards-a-4-leap).
       if (f.class === 'design question') expect(unexplainedFails(api, f), `${f.id}: every registry invariant holds`).toEqual([]);
       else if (invariantById(f.invariant)) expect(fails, f.id).toContain(f.invariant);
-      // The 9-card hand also fails the search key checks: the search throws on it.
-      if (f.id === 'cards-a-3') expect(fails, f.id).toEqual(expect.arrayContaining([...f.alsoInvariants]));
     }
   }, 30_000);
 
