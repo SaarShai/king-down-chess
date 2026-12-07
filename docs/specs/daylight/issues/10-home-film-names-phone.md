@@ -42,4 +42,4 @@ commit before this repair.
 
 ## Owner review
 
-The look of the smaller film waits for the owner's verdict on the pictures.
+The owner approved the look of the smaller film on 2026-12-07, from the before and after pictures.
