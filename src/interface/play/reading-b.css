@@ -344,8 +344,9 @@
 /* A compact phone and a short rail have one live line in the reader (layout.ts: 60 px, and a 44 px board square at 360x640
    leaves no more). The live words keep their room: the closed log shows its newest record right under the turn line, and it
    steps aside while the reader holds more than that line (a piece, card or power, a staged move, check, the online status,
-   the guest keep line). The idle turn brings it back; Menu keeps History. */
-.play-game[data-layout='portrait'][data-form='compact']:not([data-reading='result']) .play-reader:not([data-floating='true']) { max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 8px); }
+   the guest keep line). The idle turn brings it back; Menu keeps History. The first rule has low weight (:where): the online
+   action row above and the open turns list below keep their own reader heights. */
+.play-game[data-layout='portrait'][data-form='compact']:where(:not([data-reading='result'])) .play-reader:not([data-floating='true']) { max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 8px); }
 .play-game[data-layout='portrait'][data-form='compact'] .play-reader[data-has-live-info='false']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-record:not([data-depth='0']),
@@ -616,12 +617,12 @@
   .play-game .play-opp .play-store { min-width: 20px; height: 20px; margin-inline-start: 2px; }
 }
 /* "Bot Brain" needs 80 px. A bar under 300 px (a landscape phone) gives it 2 px gaps, and the paper skin its phone letters
-   (paper-skin-hud.css). From 340 px the count stands on the seat ring, as your count stands on the coin: the name keeps the
-   28 px that the count took beside a long power name. */
+   (paper-skin-hud.css). In a rail of 340 px or more (desktop) the count stands on the seat ring's corner: the name keeps the
+   28 px that the count took beside a long power name. A portrait bar has the room, so its count keeps its place. */
 @container (max-width: 299px) { .play-game .play-opponent-group { gap: 2px; } }
 @container (min-width: 340px) {
-  .play-game .play-opponent-group:has(> .play-seat-ring) { position: relative; }
-  .play-game .play-opponent-group > .play-seat-ring ~ .play-store { position: absolute; top: -4px; left: -6px; }
+  .play-game[data-layout='wide'] .play-opponent-group:has(> .play-seat-ring) { position: relative; }
+  .play-game[data-layout='wide'] .play-opponent-group > .play-seat-ring ~ .play-store { position: absolute; top: -4px; left: -6px; }
 }
 /* A hand row under 260 px (a landscape phone) gives each card its whole width: the power shows its coin, and the cards
    do not fan or overlap. Under 240 px the names take 12 px tight letters, so "Salvation" fits. */
