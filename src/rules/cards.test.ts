@@ -6,7 +6,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BLACK, K, Move, N, Position, Q, R, WHITE, inCheck, legalMoves, makeMove, materialDraw, parseSq, status, typeOf } from './engine';
 import { fromFen, randomBackRank, toFen, toLan } from './setup';
-import { CardName, parseRule, setRules } from './rules';
+import { CardName, RULES, parseRule, setRules } from './rules';
+import { gameConfig } from './game-config';
 import { probeApply, resetSearchState, search, searchLegal } from '../ai/search';
 import { positionKey } from './position-key';
 import { mulberry32 } from '../sim/rng';
@@ -404,5 +405,33 @@ describe('the Salvation card', () => {
     expect(typeOf(end.board[parseSq('d7')])).toBe(Q);
     expect(events.powers.salvation).toEqual([1, 0]);
     expect(() => replayRecord({ gameId: 2, startFen, moves: [{ lan: 'R@d1!R' }] })).toThrow(/parsed nothing/);
+  });
+});
+
+describe('the March card beside an always-on March king (Play and Match)', () => {
+  // A pool of 4 keeps March in the deal (withoutMarch), and the March king reads marchUses 0 (POWERS_BALANCED).
+  const POOL: CardName[] = ['March', 'Freeze', 'Haste', 'Strike'];
+  const MUD = { king: 'Mud', power: 'March' } as const;
+  // a3, b4, c5 and g6 stand off the start rank with both squares ahead empty; h2 stands on it.
+  const FEN = '4k3/8/6P1/2P5/1P6/P7/7P/4K3 w - - 0 1';
+  const DOUBLE = ['a3-a5', 'b4-b6', 'c5-c7', 'g6-g8=Q', 'g6-g8=R', 'g6-g8=B', 'g6-g8=N', 'h2-h4'];
+  const cases = [
+    ['play', (cfg: ReturnType<typeof gameConfig>, hand: CardName[]) => cfg.rules('both', [MUD, { king: 'Spirit', power: 'Mercy' }], [hand, [...hand]])],
+    ['match', (cfg: ReturnType<typeof gameConfig>, hand: CardName[]) => cfg.baseRules([MUD, null], hand)],
+  ] as const;
+
+  it.each(cases)('%s: the deal holds March, no move is a March card move, and each plain double step is legal', (surface, rulesOf) => {
+    const cfg = gameConfig(surface);
+    const hand = cfg.dealHand(POOL, surface === 'play' ? { kings: [MUD, null] } : { powers: true }, mulberry32(1));
+    expect(hand).toContain('March');
+    setRules(rulesOf(cfg, hand));
+    expect(RULES.marchUses).toBe(0);
+    expect(RULES.kings[0]?.power).toBe('March');
+    expect(RULES.hands[0]).toContain('March');
+    const pos = fromFen(FEN);
+    const legal = legalMoves(pos);
+    expect(legal.filter(m => m.power === 'march').map(m => toLan(pos, m))).toEqual([]);
+    const plain = legal.filter(m => !m.power).map(m => toLan(pos, m));
+    for (const lan of DOUBLE) expect(plain, lan).toContain(lan);
   });
 });

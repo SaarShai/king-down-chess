@@ -1730,7 +1730,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       return;
     }
     case 'March': {
-      // Counted reading: the double step from a rank other than the start rank, both squares empty.
+      if (marchAlways(c)) return; // The always-on March king gives each of these double steps as a plain move (:791-797). Counted reading: the double step from a rank other than the start rank, both squares empty.
       const dr = fwd(c), startRank = c === WHITE ? 1 : 6, lastRank = c === WHITE ? 7 : 0, pawn = piece(P, c);
       for (let s = 0; s < 64; s++) {
         if (board[s] !== pawn || rank(s) === startRank) continue;

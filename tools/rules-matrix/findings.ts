@@ -62,7 +62,6 @@ const SHRUNK: Record<string, ShrunkCase> = {
   "G1": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 6 [{\"captures\":[],\"from\":8,\"to\":0} {\"captures\":[],\"from\":8,\"to\":13} {\"captures\":[],\"from\":8,\"to\":14}], extra 0 [] (4k3/8/p7/8/8/8/q7/6K1 b - - 0 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4k3/p7/8/8/8/8/q7/6K1 b - - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":1},"size":{"before":4,"after":3},"evaluations":9},
   "G1-held": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 1 [{\"captures\":[],\"from\":60,\"to\":4}], extra 0 [] (4r2k/8/8/8/8/8/2O5/7K b - - 1 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2","state":{"ply":3},"move":{"captures":[],"from":10,"to":10,"pass":true},"lan":"--","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice (tags none, haste)","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
-  "cards-a-4-march": {"kind":"one-move","invariant":"pending.no-twin-move","message":"a3-a5!M gives the position of the plain move a3-a5; only the spent bits differ","rules":{"hands":[["March"],[]],"kings":[{"king":"Mud","power":"March"},null],"marchUses":0},"fen":"4k3/8/8/8/8/P7/8/4K3 w - - 0 1","move":{"captures":[],"from":16,"to":32,"power":"march"},"lan":"a3-a5!M","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
 };
 
@@ -131,21 +130,13 @@ export const FINDINGS: readonly Finding[] = [
     shrunk: SHRUNK['G2-castle'], status: 'open',
   },
   /*
-   * cards-a-4 (March and Leap). Every registry invariant holds: the twin spends a card for the
-   * position of a plain move. Smallest repair (read from scout/cards-a.md defect 4, not run), if the owner wants one:
-   * skip a March or Leap card move that the always-on reading already gives, as Vault does with
-   * `ownReach` (engine.ts:1591-1598); or refuse the card beside the same always-on king power in
-   * setRules. The Leap case is lab only: no product king holds Leap. The March case is not: the Play deal
-   * removes the March card beside a March king only from a pool of more than 4 cards (withoutMarch,
-   * game-config.ts:99; 0 of 4,000 probed deals of the full pool), so a custom pool of exactly 4 cards keeps it.
+   * cards-a-4-leap. Every registry invariant holds: the twin spends a card for the position of a plain
+   * move. Smallest repair (read from scout/cards-a.md defect 4, not run), if the owner wants one: skip a
+   * Leap card move that the always-on reading already gives, as Vault does with `ownReach`
+   * (engine.ts:1591-1598); or refuse the card beside the always-on Leap king in setRules. The case is lab
+   * only: no product king holds Leap. The March case is repaired: the engine offers no March card move
+   * beside an always-on March king (regressions/fixed-cards-a-4-march.test.ts).
    */
-  {
-    id: 'cards-a-4-march', title: 'a March card beside an always-on March king duplicates a plain pawn double step', class: 'design question',
-    where: ['src/rules/engine.ts:1732', 'src/rules/engine.ts:384'], scout: 'scout/cards-a.md defect 4',
-    scope: { lab: true, anyOf: [{ card: 'March', power: 'March' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [], shape: { tag: 'march' },
-    source: line('cards-a-4-march', { hands: [['March'], []], kings: [{ king: 'Mud', power: 'March' }, null], marchUses: 0 }, '4k3/8/8/8/8/P7/8/4K3 w - - 0 1', [mv(16, 32, { power: 'march' })]),
-    shrunk: SHRUNK['cards-a-4-march'], status: 'open',
-  },
   {
     id: 'cards-a-4-leap', title: 'a Leap card beside an always-on Leap king duplicates a plain leap', class: 'design question',
     where: ['src/rules/engine.ts:1744', 'src/rules/engine.ts:385'], scout: 'scout/cards-a.md defect 4',
