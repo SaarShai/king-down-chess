@@ -258,7 +258,7 @@ export function sheet(title, content, fallback) {
 /** The only modal in this kit. Cancel has initial focus.
  * @param {{title: string, consequence: string, action: string, cancel?: string, fallback: HTMLElement, onConfirm: () => void}} options */
 export function confirmDialog(options) {
-  const element = document.createElement('dialog'); element.className = 'kd-dialog';
+  const element = document.createElement('dialog'); element.className = 'kd-dialog kd-confirm';
   const form = document.createElement('form'); form.method = 'dialog';
   const heading = el('h2', '', required(options.title, 'Dialog')); heading.id = id('dialog-title');
   const text = el('p', '', required(options.consequence, 'Consequence')); text.id = id('consequence');

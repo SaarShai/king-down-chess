@@ -13,7 +13,7 @@ vi.mock('./lib/paperkit-3d.js', () => ({
 }));
 
 const {
-  AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET,
+  AnimatedPaperPiece, SpriteTextureCache, mipBytes, bankPlane, bankFrameAt, sampleTime, stillOf, bankUnits, dieCutTexels, maskGap, DIE_CUT, SPRITE_PROGRAM_KEY, DEFAULT_SPRITE_BUDGET,
   DEFAULT_LEAN_SPRING, LANDING_SETTLE, SKID_LEAN, leanSpringOf, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, framelessOf, pieceScaleOf, frontMap, CARD_THICKNESS,
 } = await import('./AnimatedPaperPiece');
 const { resolveSharpness } = await import('./Sharpness');
@@ -755,6 +755,26 @@ describe('AnimatedPaperPiece', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(p.update(1 / 60)).toBe(false);
     p.dispose();
+  });
+});
+
+describe('pick mask', () => {
+  // A 10 x 8 mask with a 3 x 3 figure at columns 4..6, rows 2..4.
+  const mask = { w: 10, h: 8, a: new Uint8ClampedArray(80) };
+  for (let y = 2; y <= 4; y++) for (let x = 4; x <= 6; x++) mask.a[y * 10 + x] = 255;
+  mask.a[0] = 60;                                                    // paint below the alpha that the card draws
+
+  it('gives 0 on the figure, the distance beside it, and Infinity past the reach', () => {
+    expect(maskGap(mask, 5.5, 3.5, 4)).toBe(0);
+    expect(maskGap(mask, 2.2, 3.9, 4)).toBe(2);                      // column 2 to column 4
+    expect(maskGap(mask, 8.5, 3.5, 1)).toBe(Infinity);               // 2 pixels away, reach 1
+    expect(maskGap(mask, 0.5, 0.5, 2)).toBe(Infinity);               // faint paint is not figure
+  });
+
+  it('counts the die-cut rim as the card, and stays inside the box of one sheet frame', () => {
+    expect(maskGap(mask, 2.5, 3.5, 4, 2)).toBe(0);                   // 2 pixels beside the figure, rim 2
+    expect(maskGap(mask, 1.5, 3.5, 4, 2)).toBe(1);
+    expect(maskGap(mask, 2.5, 3.5, 4, 0, [0, 0, 4, 8])).toBe(Infinity);   // the figure is in the next frame of the sheet
   });
 });
 

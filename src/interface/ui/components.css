@@ -131,6 +131,8 @@ p { font-size: var(--type-body); }
 .kd-dialog form { display: grid; gap: var(--space-4); }
 .kd-dialog .kd-sheet-head { margin-block-end: 0; }
 .kd-dialog .kd-row { justify-content: end; }
+/* A confirm dialog stands in place from its first frame, so a press on its final action never lands beside a moving sheet. */
+.kd-dialog.kd-confirm { animation: kd-fade var(--motion-fade) var(--ease-linear); }
 .kd-toast { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-block-size: var(--target-min); padding: 0 var(--space-4); border-radius: var(--radius-round); background: var(--text); color: var(--surface-raised); box-shadow: var(--elevation-panel); font-weight: var(--weight-strong); animation: kd-fade var(--motion-fade) var(--ease-linear); }
 .kd-toast .kd-x { color: inherit; }
 .kd-toast .kd-x:focus-visible { outline-color: var(--surface-raised); }

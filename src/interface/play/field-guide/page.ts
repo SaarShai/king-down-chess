@@ -171,5 +171,10 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   if (!isCard) copy.append(identity(e));
   copy.append(notes(e));
   body.append(copy, demoBook(e)); page.append(body); spread.append(page);
+  // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
+  queueMicrotask(() => {
+    const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();
+    if (row && box.height && (row.top < box.top || row.bottom > box.bottom)) rail.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+  });
   return book;
 }

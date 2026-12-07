@@ -44,7 +44,7 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, showNudge } from './progress';
-import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rulesFor, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, papercraftBoardEnabled, PANEL_KEY, readPanel, readOptions, rollBotKing, rulesFor, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
@@ -823,14 +823,14 @@ function home(newArmy = false) {
 }
 const replacement = () => inMemory() ? gameJSON(snapshot(draft, null, player, undefined, arrangement)) : gameKeyOf(readStored());
 /** The choices stay in the panel until the player starts a game or sends an invite. */
-function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'person'; fromResult?: boolean; resumeInviteAction?: boolean; draft?: NewGameDraft } = {}) {
+function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'person'; fromResult?: boolean; resumeInviteAction?: boolean } = {}) {
   shell.settled(() => {
     const startRoute = shell.route, startPlace = startRoute.place;
     if (startPlace !== 'play' && !(opts.fromResult && ended && (startPlace === 'game' || startPlace === 'online'))) return;
     if (document.querySelector('dialog[open]')) return;
     const memory = (() => { try { return mvpPanel(readPanel(JSON.parse(sessionStorage.getItem(PANEL_KEY) ?? 'null'))); } catch { return null; } })();
     const panel = newGamePanel({
-      next: opts.draft ?? next,
+      next,
       memory,
       opponent: opts.opponent,
       backLabel: opts.fromResult ? 'Back to result' : undefined,
@@ -2129,13 +2129,12 @@ function tryAll(): HTMLButtonElement[] {
   if (!showNudge(loadProgress(), gameType(game.rules))) return [];
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
     markTried();
-    // The panel opens with both on; like any panel choice, it becomes the next game only on Start game.
-    openNewGame(offer, { fromResult: true, draft: changeDraft(next, { setup: 'both' }) });
-    // The offer does not come back: Back to result focuses New game.
-    offer.remove();
+    // One press starts the game that Start game gives in the panel with both on: the panel's options, Light and a new
+    // Bot king. There is no stop at New Game.
+    const both = changeDraft(next, { setup: 'both', options: mvpOptions(next.options), sideChoice: 'light' });
+    void start(undefined, offer, both.options.opponentKing ? both : rollBotKing(both));
   } });
   offer.classList.add('play-result-try');
-  offer.setAttribute('aria-haspopup', 'dialog');
   return [offer];
 }
 /** "Challenge a friend": the plate of the person-game card in the slot of "New game" (same class, so focus comes back to it). */
@@ -2434,6 +2433,7 @@ const rivalLine = (used: number) => `${readingBText.rivalCards}: ${game.context.
 /** The computer's four cards as one group in its strip (option b1): four small marks in the dealt order and one 44 px target. */
 function addRivalCards(parent: HTMLElement): Resource {
   const res: Resource = { subject: { kind: 'card', id: game.context.rules.hands[cpu()][0] }, side: cpu(), key: null, name: gameWords(readingBText.rivalCards), short: '', card: -1, control: button(gameWords(readingBText.rivalCards), { onPress: () => {
+    if (shown === res) { closeFloating(); return; } // the second press closes the panel, as aria-expanded says
     res.short = rivalLine((thinking ? game.pos : draft.position).used?.[cpu()] ?? 0); pressResource(res);
   } }) };
   res.control.classList.add('play-rival-cards');

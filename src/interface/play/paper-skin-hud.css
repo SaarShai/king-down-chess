@@ -643,6 +643,11 @@
   box-shadow: var(--kd-lvl1);
 }
 
+/* The edge of a tile is its shadow: the rows keep room for it inside the scroll box, so no edge is cut on the right or below. */
+:root[data-skin='paper'] .play-game .play-b .play-rival-rows {
+  padding: 1px 3px 4px 1px;
+}
+
 /* Choices: crisp cardstock chits (>= 44px) */
 :root[data-skin='paper'] .play-game .play-choices .kd-button {
   min-height: 44px;
