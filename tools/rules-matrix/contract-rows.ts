@@ -14,8 +14,9 @@ import { ruleFlags } from '../../src/balance/lab2/index';
 import type { LabJob } from '../../src/balance/lab2/types';
 import { battleRules } from '../../src/gauntlet/encounters';
 import type { BattleSpec } from '../../src/gauntlet/types';
-import { parseRuleFlags } from '../../src/sim/spec';
-import { ALL_POWERS, gameSpec as tournamentGameSpec, type Entrant, type TJob, type TournamentSpec } from '../../src/sim/tournament';
+import { loadSpec } from '../../src/sim/spec';
+import { resolvedPatch } from '../../src/sim/rule-base';
+import { ALL_POWERS, gameSpec as tournamentGameSpec, tournamentSpecOf, type Entrant, type TJob } from '../../src/sim/tournament';
 import { CONTRACT_MODES, contractRules, differingKeys, modeContract, resolveRules, type ContractMode } from './mode-contract';
 
 export const play = gameConfig('play'), match = gameConfig('match');
@@ -66,7 +67,7 @@ export type Path = (i: Input) => Rules | Error | null;
 // The lab and the gauntlet have no mode argument: the kings and the hands are the mode, so they run where the content
 // implies the mode asked for, as the worker, launch and reader paths do.
 /** `reference`: the contract is built from this path, so it is equal by construction (not a measurement). */
-export type Surface = 'reference' | 'match' | 'lab2' | 'gauntlet' | 'tournament' | 'reader';
+export type Surface = 'reference' | 'match' | 'lab2' | 'gauntlet' | 'tournament' | 'run' | 'reader';
 export const PATHS: Record<string, { surface: Surface; run: Path; allowed?: readonly string[]; inputs?: () => Input[] }> = {
   "gameConfig('play').rules": { surface: 'reference', run: i => settle(play.rules(i.mode, structuredClone(i.kings), structuredClone(i.hands))) },
   "gameConfig('match').rules": { surface: 'match', run: i => settle(match.rules(i.mode, structuredClone(i.kings), structuredClone(i.hands))) },
@@ -117,17 +118,39 @@ export const PATHS: Record<string, { surface: Surface; run: Path; allowed?: read
   // entrants are a power or a card hand, so it has its own inputs; pieces is left out, as for the other lab rows.
   'sim/tournament.ts gameSpec (--rule flags of lab2 ruleFlags)': {
     surface: 'tournament', allowed: declared, inputs: () => TOURNAMENT_INPUTS, run: i => {
-      const spec = tournamentRun(i, TOURNAMENT_RULES);
+      const spec = tournamentRun(i, TOURNAMENT_FLAGS);
       return spec === null ? null : settle(spec);
+    },
+  },
+  // The command line with no --rule flag: tournamentSpecOf gives the product base.
+  'sim/tournament.ts run with no --rule flag (tournamentSpecOf)': {
+    surface: 'tournament', inputs: () => [{ mode: 'pieces', kings: [null, null], hands: [[], []] }, ...TOURNAMENT_INPUTS], run: i => {
+      const spec = tournamentRun(i, []);
+      return spec === null ? null : settle(spec);
+    },
+  },
+  // run.ts with no spec file: loadSpec of the king and hand flags, resolved as playGame resolves it.
+  'sim/run.ts loadSpec --rule kingWhite/kingBlack/hands + playGame': {
+    surface: 'run', run: i => {
+      if (impliedMode(i.kings, i.hands) !== i.mode) return null;
+      const spec = loadSpec(runFlags(i));
+      return settle(resolvedPatch(spec.rules, spec.ruleBase));
     },
   },
 };
 
+/** The `--rule` flags of run.ts that give one input's kings and hands. */
+export const runFlags = (i: Input): string[] => [
+  ...(i.kings[0] ? ['--rule', `kingWhite=${kingText(i.kings[0])}`] : []),
+  ...(i.kings[1] ? ['--rule', `kingBlack=${kingText(i.kings[1])}`] : []),
+  ...(i.hands[0].length || i.hands[1].length ? ['--rule', `hands=${i.hands[0].join('+')},${i.hands[1].join('+')}`] : []),
+];
+
 // ---------------------------------------------------------------------------------------------------------------
 // The tournament path. An entrant is a power (`HolyLight`) or a hand (`card:Freeze+Strike`), never both.
 
-/** `--rule k=v` flags as tournament.ts parses them: each `ruleFlags()` entry is one `--rule k=v` text, so split it. */
-export const TOURNAMENT_RULES: Partial<Rules> = parseRuleFlags(ruleFlags().flatMap(f => f.split(' ')));
+/** The lab's `--rule k=v` flags as argv words: each `ruleFlags()` entry is one `--rule k=v` text, so split it. */
+export const TOURNAMENT_FLAGS: readonly string[] = ruleFlags().flatMap(f => f.split(' '));
 export const powerKing = (power: PowerName): KingChoice => ({ king: (Object.keys(KINGS) as KingName[]).find(k => KINGS[k].includes(power))!, power });
 /** The fair band holds no Growth card, so no input needs a draw pile. */
 export const NO_PILE_CARDS: readonly CardName[] = FAIR_BAND;
@@ -136,15 +159,19 @@ export const TOURNAMENT_INPUTS: Input[] = [
   ...windows(NO_PILE_CARDS, 1).map(h => ({ mode: 'cards' as const, kings: [null, null] as Rules['kings'], hands: [h.slice(0, 2), h.slice(2)] as Rules['hands'] })),
   ...ALWAYS_ON_POWERS.flatMap(p => windows(NO_PILE_CARDS, 3).map(h => ({ mode: 'both' as const, kings: [powerKing(p), null] as Rules['kings'], hands: [[], h.slice(0, 2)] as Rules['hands'] }))),
 ];
-/** The rule patch of tournament.ts gameSpec for one input, under the tournament rules `rules`; null when no entrant pair gives the input. */
-export function tournamentRun(i: Input, rules: Partial<Rules>): Partial<Rules> | null {
+/**
+ * The rules that playGame plays for one input of `tournament.ts run --powers <white>,<black> <flags>`: the spec comes from
+ * tournamentSpecOf, as on the command line, and the patch goes through the resolver. Null when no entrant pair gives the input.
+ */
+export function tournamentRun(i: Input, flags: readonly string[]): Partial<Rules> | null {
   const entrant = (k: KingChoice | null, h: readonly CardName[]): Entrant | null =>
     k && h.length ? null : k ? k.power : h.length ? `card:${h.join('+')}` as Entrant : 'none';
   const white = entrant(i.kings[0], i.hands[0]), black = entrant(i.kings[1], i.hands[1]);
   if (!white || !black) return null;
-  const t = { id: 'contract', entrants: [white, black], pairs: 1, depth: 1, seed: 1, guardNextToKing: true, rules: structuredClone(rules), mirror: false, maxPlies: 10, openingRandomPlies: 0 } as TournamentSpec;
+  const t = tournamentSpecOf(['run', '--powers', white === black ? white : `${white},${black}`, ...(white === black ? ['--mirror'] : []), ...flags]);
   const job: TJob = { gameId: 0, pairId: 0, a: white, b: black, white, black, backRank: 'RNBQKBNR', seed: 1 };
-  return tournamentGameSpec(t, job).rules as Partial<Rules>;
+  const spec = tournamentGameSpec(t, job);
+  return resolvedPatch(spec.rules, spec.ruleBase);
 }
 
 /** Every row of one path: the input and the differing keys. */

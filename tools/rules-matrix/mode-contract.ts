@@ -17,15 +17,15 @@
  * What guards the contract (mode-contract.test.ts):
  * - Execution rows: each listed product path resolves to the same full rules as the contract for a spread of kings
  *   and hands. The play rows are the reference (equal by construction); the match, lab2, gauntlet, tournament (with
- *   the lab's --rule flags) and match-build rows are measured.
+ *   and without the lab's --rule flags), sim run and match-build rows are measured.
  * - Text pins: a page that needs a DOM is pinned by its text and the pinned text runs. tools/kings-summary.ts and
  *   src/plugin/screens/seat.ts are pinned by text, not executed (printed-readings sites, allowlisted).
  * - The ratchet: a text heuristic over src/ and tools/ with one signature per allowed site. It does not see a patch
  *   built in a variable or a helper, an aliased import or a quoted key, and it does not scan runs/.
  * - The outside harnesses check the contract's own digest and the engine's DEFAULT_RULES and POWERS_BALANCED
  *   digests; they compare the file with a fresh emission (`--digest`) when this source is at hand.
- * Known gap: src/sim/tournament.ts run with no --rule flags builds the mode patch without POWERS_BALANCED (17 keys
- * differ). A guard in that file is the owner's call.
+ * The simulator command lines (src/sim/tournament.ts, src/sim/run.ts) resolve through src/sim/rule-base.ts: with no
+ * --rule flag they play the product rules; --ruleBase defaults plays the printed readings on purpose.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
