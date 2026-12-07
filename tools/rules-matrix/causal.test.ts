@@ -11,6 +11,7 @@ import {
   type CausalScenario, type CausalVerdict, type HookOffProvider,
 } from './causal';
 import { CONTROLS, PROBES, buildScenario } from './causal-probes';
+import { CP_BASE } from './causal-setups-cp';
 import { pairOfId, readWitnesses } from './witness-store';
 import { findLegal, scenarioStart, type Api, type ItemRef, type Ply } from './types';
 
@@ -129,6 +130,133 @@ describe('14.5 limit 3: via-royal, tested by the mediator (pseudo-legal in both 
     const { sc, items: it } = stored('hook:noKingCapture|card:Rage');
     const v = verdict(sc, it);
     expect(v).toMatchObject({ covered: false, class: 'intercept', tags: ['via-royal'] });
+  });
+});
+
+describe('repair a: via-royal holds for every class (an always-on power that acts only through king safety)', () => {
+  // Holy Light keeps the White king safe on g2 beside the h3 pawn; without it the swap is pseudo-legal and illegal.
+  const sc: CausalScenario = {
+    rules: { hands: [[], []], kings: [{ king: 'Spirit', power: 'HolyLight' }, null] },
+    fen: '7k/8/8/8/8/7p/6M1/7K w - - 0 1', prefix: [], test: { from: 14, to: 7, swap: true, captures: [] },
+  };
+
+  it('negative: the co-move of swap and Holy Light passes only through king safety: tagged via-royal, not covered', () => {
+    const v = verdict(sc, items('hook:swap|power:HolyLight'));
+    expect(v.covered).toBe(false);
+    const cm = v.hits.find(h => h.class === 'co-move')!;
+    expect(cm).toMatchObject({ counts: false });
+    expect(cm.tags).toContain('via-royal');
+    expect(v.hits.some(h => h.counts)).toBe(false);
+  });
+
+  it('positive: the same king-safety act counts for the royal pair (royal off, Holy Light loses its act)', () => {
+    const v = verdict(sc, items('hook:royal|power:HolyLight'));
+    expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'hook:royal -> power:HolyLight', tags: ['via-royal'] });
+  });
+
+  it('positive: an always-on power that acts in the move itself (Death Touch with a Rage move) stays a counting co-move', () => {
+    const { sc: w, items: it } = stored('card:Rage|power:DeathTouch');
+    expect(verdict(w, it)).toMatchObject({ covered: true, class: 'co-move', tags: [] });
+  });
+});
+
+describe('repair b: a hidden twin (the other-world copy is illegal only by king safety)', () => {
+  const rules = { hands: [[], []], kings: [{ king: 'Flame', power: 'Strike' }, { king: 'Flame', power: 'Strike' }], strikeCaptures: true, strikePawns: false } as CausalScenario['rules'];
+  const sc: CausalScenario = { rules, fen: '6K1/8/8/3t1l1k/2QT4/5M2/3t4/8 w - - 0 1', prefix: [], test: { from: 26, to: 35, captures: [35] } };
+
+  it('negative: zoneMode off lets Strike offer Td4-f4!; the home copy Td4-f4 is pseudo-legal and illegal by a check: twin, not covered', () => {
+    const v = verdict(sc, items('hook:zoneMode|power:Strike'));
+    expect(v.covered).toBe(false);
+    const td = v.hits.filter(h => h.lan === 'Td4-f4!');
+    expect(td.length).toBeGreaterThan(0);
+    expect(td.every(h => h.tags.includes('twin') && !h.counts)).toBe(true);
+  });
+
+  it('positive: a move with no copy of its shape in the other world, legal or pseudo-legal, stays untagged (immune x Vault)', () => {
+    const { sc: w, items: it } = stored('hook:immune|card:Vault');
+    expect(verdict(w, it)).toMatchObject({ covered: true, class: 'intercept', direction: 'hook:immune -> card:Vault', tags: [] });
+  });
+
+  it('positive: a move that is itself pseudo-legal in both worlds stays via-royal and counts for royal (royal x Rally)', () => {
+    const { sc: w, items: it } = stored('hook:royal|card:Rally');
+    expect(verdict(w, it)).toMatchObject({ covered: true, class: 'intercept', direction: 'hook:royal -> card:Rally', tags: ['via-royal'] });
+  });
+});
+
+describe('repair c: only a mark tag writes a mark, and only in the mover\'s slot', () => {
+  const plyOf = (sc: CausalScenario, k: number): Ply => {
+    api.setRules(JSON.parse(JSON.stringify(sc.rules)));
+    let pos = scenarioStart(api, sc);
+    const moves = [...sc.prefix, sc.test];
+    for (let i = 0; i < k; i++) pos = api.makeMove(pos, findLegal(api.legalMoves(pos), moves[i])!);
+    const legalBefore = api.legalMoves(pos), move = findLegal(legalBefore, moves[k])!;
+    return { index: k, before: pos, move, after: api.makeMove(pos, move), legalBefore };
+  };
+  // The ward on the knight follows it when Flight moves the knight.
+  const ward = (): CausalScenario => built({ rules: { hands: [['IceWall', 'Flight'], []], kings: [null, null], markTurns: 2 }, fen: '7k/8/8/8/8/8/8/N3K3 w - - 0 1', lans: ['!W:a1', 'Kh8-g8', 'Na1~b3'] });
+
+  it('negative: a Flight of a warded knight moves the ward; S holds no mark', () => {
+    const sc = ward();
+    const s = sequenceState(api, plyOf(sc, 2));
+    expect(s.created.some(p => p.kind === 'field' && p.field === 'marks')).toBe(false);
+  });
+
+  it('positive: the Ice Wall ply sets the ward in the mover\'s slot', () => {
+    const s = sequenceState(api, plyOf(ward(), 0));
+    expect(s.created).toEqual([{ kind: 'field', field: 'marks', slot: 0, back: undefined }]);
+  });
+
+  it('negative: a Flight while the opponent\'s two-turn ward counts down is no sequence hit (card Flight, power Ice Wall)', () => {
+    const rules = { ...CP_BASE, hands: [['Flight'], []], kings: [null, { king: 'Frost', power: 'IceWall' }], markTurns: 2 } as CausalScenario['rules'];
+    const sc = built({ rules, fen: '2R2r1g/8/6n1/7P/1a1Q4/Q7/8/1K5k b - - 0 1', lans: ['!W:f8', 'Ab4-c5', 'Qd4~f2', '!W:c5'] });
+    const v = verdict(sc, items('card:Flight|power:IceWall'));
+    expect(v.covered).toBe(false);
+    expect(v.hits.some(h => h.class === 'sequence' && h.direction === 'card:Flight -> power:IceWall')).toBe(false);
+  });
+
+  // Further repairs of the same kind: rewritten() and putBack() of a mark slot.
+  const seqReasons = (rules: CausalScenario['rules'], fen: string, lans: string[]): string[] =>
+    verdict(built({ rules, fen, lans }), items('hook:jumpsFriends|card:IceWall')).reasons.filter(r => r.startsWith('sequence card:IceWall'));
+
+  it('negative (rewritten): a later Flight that only carries the ward along does not rewrite S', () => {
+    const r = seqReasons({ hands: [['IceWall', 'Flight'], []], kings: [null, null], markTurns: 2 }, '7k/8/8/8/8/8/8/N3K3 w - - 0 1', ['!W:a1', 'Kh8-g8', 'Na1~b3', 'Kg8-h8']);
+    expect(r.some(x => x.includes('rewritten'))).toBe(false);
+    expect(r.some(x => x.includes('X acts at ply 0 (creates-or-changes)'))).toBe(true);
+  });
+
+  it('negative (putBack): a ward that has ended is not put back, so an older mark of the slot does not come back', () => {
+    // Freeze on h7 (two turns), then the Ice Wall ward replaces it; the ward ends before the test ply.
+    const r = seqReasons({ hands: [['Freeze', 'IceWall'], []], kings: [null, null], markTurns: 2 }, '7k/7p/8/8/8/8/8/N3K3 w - - 0 1', ['!F:h7', 'Kh8-g8', '!W:a1', 'Kg8-f8', 'Ke1-d1', 'Kf8-e8', 'Na1-b3']);
+    expect(r).toEqual(['sequence card:IceWall -> hook:jumpsFriends: putting S back changes nothing at the test position']);
+  });
+
+  it('positive (putBack): a ward that still lives at the test ply is put back', () => {
+    const r = seqReasons({ hands: [['IceWall'], []], kings: [null, null], markTurns: 2 }, '7k/8/8/8/8/8/8/N3K3 w - - 0 1', ['!W:a1', 'Kh8-g8', 'Na1-b3']);
+    expect(r.some(x => x.includes('changes nothing'))).toBe(false);
+    expect(r.some(x => x.includes('X acts at ply 0 (creates-or-changes)'))).toBe(true);
+  });
+
+  it('positive: a sequence through a mark that a mark tag set still counts (Ice Wall card ward blocks a Death Touch capture)', () => {
+    const { sc: w, items: it } = stored('card:IceWall|power:DeathTouch');
+    expect(verdict(w, it).covered).toBe(true);
+  });
+});
+
+describe('repair d: the switch limits of hook-off.ts act inside the verdict', () => {
+  const base = (): { sc: CausalScenario; it: [ItemRef, ItemRef] } => { const w = stored('hook:firstDoubleStep|card:Haste'); return { sc: w.sc, it: w.items }; };
+
+  it('positive: the Haste copy of a start-rank double step is a counting co-move', () => {
+    const { sc, it } = base();
+    expect(verdict(sc, it)).toMatchObject({ covered: true, class: 'co-move', unknown: false });
+  });
+
+  it('negative: beside an always-on March king the firstDoubleStep switch cannot speak: unknown, hit tagged switch-limit', () => {
+    const { sc, it } = base();
+    const withMarch: CausalScenario = { ...sc, rules: { ...sc.rules, kings: [{ king: 'Mud', power: 'March' }, null], marchUses: 0 } };
+    const v = verdict(withMarch, it);
+    expect(v).toMatchObject({ covered: false, unknown: true });
+    expect(v.hits.find(h => h.class === 'co-move')?.tags).toContain('switch-limit');
+    expect(has(v, 'firstDoubleStep switch, coupled')).toBe(true);
   });
 });
 

@@ -63,9 +63,7 @@ describe('HOOK x POWER causal store', () => {
     expect(s.covered).toEqual(store.rows.map(r => r.pair));
   });
 
-  it('names the carrier rows (an always-on power that only keeps the king legal)', () => {
-    const carriers = store.rows.filter(r => CARRIER_TEMPLATES.includes(r.source));
-    expect(carriers.length).toBeGreaterThan(0);
-    for (const r of carriers) expect(['co-move', 'intercept']).toContain(r.class);
+  it('holds no carrier row: an always-on power that only keeps the king legal acts via-royal (14.5 limit 3), which counts for no pair without royal', () => {
+    expect(store.rows.filter(r => CARRIER_TEMPLATES.includes(r.source))).toEqual([]);
   });
 });

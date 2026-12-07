@@ -9,6 +9,7 @@
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts matrix [--fresh [--seed n]] [--witnesses <coverage.json>] [--out dir] [--engine path] [--check] [--update-digest]
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts contract [--check]
  *   node_modules/.bin/tsx tools/rules-matrix/cli.ts all [--seed n] [--out file]
+ *   node_modules/.bin/tsx tools/rules-matrix/cli.ts causal [--engine path] [--out file]
  *
  * Exit codes: 0 PASS, 1 FAIL, 2 INVALID_INPUT, 3 INCOMPLETE. Each command writes one JSON report
  * (default folder: runs/tools/rules-matrix-and-fuzzer/) and prints a short summary.
@@ -467,6 +468,45 @@ async function allCommand(args: CliArgs): Promise<Verdict> {
 }
 
 /**
+ * The second measurement (SPEC 14): replay the three causal stores with `causalVerdict` (real hook
+ * switches and switch limits) and check each row's line against its clean digest and the invariants
+ * (causal-store.ts). Line 1 is the 14.1 result line. Before the refuter pass nothing is proven empty:
+ * the claimed-empty pairs are printed as "claimed-empty (unrefuted)" and counted inside unknown.
+ * Writes a JSON report only when --out is given. Not part of `all`.
+ */
+async function causalCommand(args: CliArgs): Promise<Verdict> {
+  const t0 = performance.now();
+  await cleanEngine();
+  const { api, identity } = await loadEngine(args.engine);
+  const { realHookOff } = await import('./causal');
+  const cs = await import('./causal-store');
+  const hookOff = await realHookOff();
+  const rows = cs.loadCausalStores();
+  const replayed = cs.replayCausal(api, hookOff, rows);
+  const catches = cs.causalCatches(api, rows);
+  const fams = Object.keys(cs.FAMILY_SIZE) as (keyof typeof cs.FAMILY_SIZE)[];
+  const universe = Object.fromEntries(fams.map(f => [f, pairUniverse(api).filter(p => p.kind === f && !p.items.some(i => i.factor === 'hook' && i.id === 'nextToKing')).map(p => p.id)])) as Record<(typeof fams)[number], string[]>;
+  const c = cs.causalCount(universe, rows, replayed, cs.readClaims());
+  const seconds = Number(((performance.now() - t0) / 1000).toFixed(2));
+  const verdict: Verdict = c.notHeld.length || catches.length ? 'FAIL' : 'PASS';
+  const list = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k} ${v}`).join(', ');
+  console.log([
+    cs.resultLine(c),
+    `per class: ${list(c.perClass)}`,
+    `per family: ${fams.map(f => `${f} covered ${c.perFamily[f].covered} / proven-empty 0 / unknown ${c.perFamily[f].unknown} (claimed-empty (unrefuted) ${c.perFamily[f].claimedEmpty} inside) of ${c.perFamily[f].size}`).join('; ')}`,
+    `per tag (counting hits of covered rows): ${list(c.perTag)}`,
+    `rows not held ${c.notHeld.length}${c.notHeld.length ? `: ${c.notHeld.slice(0, 5).map(r => `${r.pair} (${r.why})`).join('; ')}` : ''}; digest or invariant catches on this engine ${catches.length}${catches.length ? `: ${catches.slice(0, 5).map(r => `${r.pair} (${r.what})`).join('; ')}` : ''}`,
+    `causal: ${verdict} (${seconds} s wall)`,
+  ].join('\n'));
+  if (args.out) {
+    mkdirSync(dirname(args.out), { recursive: true });
+    writeFileSync(args.out, `${JSON.stringify({ schemaVersion: 1, command: 'causal', createdAt: new Date().toISOString(), engine: identity, seconds, verdict, line1: cs.resultLine(c), count: c, catches }, null, 1)}\n`);
+    console.log(`report ${args.out}`);
+  }
+  return verdict;
+}
+
+/**
  * The dispatch table. Later stages add their commands here: matrix, pairwise, faults, replay,
  * contract and all (SPEC 11). Each entry is a `Command`.
  */
@@ -484,6 +524,8 @@ export const COMMANDS: Record<string, Command> = {
   },
   contract: contractCommand,
   all: allCommand,
+  // causal [--engine path] [--out file]: the second measurement's stores (causal-store.ts); not part of all.
+  causal: causalCommand,
 };
 
 export async function main(argv: readonly string[]): Promise<number> {

@@ -20,14 +20,12 @@
  *
  * `PLAN` names one set-up per covered pair. `buildStore` rebuilds the store `causal-store-hp.json` from
  * `PLAN` and the stored witnesses of the 202-set (`fromWitness`), and checks every row with
- * `causalVerdict` and the hook switch limits (`switchUnknown`).
+ * `causalVerdict`, which applies the hook switch limits (`switchUnknown`) itself.
  */
 import type { PowerName, Rules } from '../../src/rules/rules';
 import { causalVerdict, fromWitness, type CausalScenario, type CausalVerdict, type HookOffProvider } from './causal';
-import { fullRules } from './detect-cards';
 import { KING_OF } from './detect-powers';
 import { HOOKS } from './factors';
-import { switchUnknown } from './hook-off';
 import { pairOfId, readWitnesses } from './witness-store';
 import { moveToJson, type Api, type MoveJson, type Position } from './types';
 
@@ -363,7 +361,12 @@ export const TEMPLATES: Readonly<Record<string, Template>> = {
  */
 export const SEARCH_ROWS: Readonly<Record<string, Setup>> = {};
 
-/** The family pairs that the 202-set covers (regrade-covered.json, 2026-12-06): the store converts their stored witness. */
+/**
+ * The family pairs that the 202-set covers (regrade-covered.json, 2026-12-06) and that the repaired
+ * verdict still covers (regrade2, 2026-12-07): the store converts their stored witness. Four left at the
+ * repair of the always-on act (via-royal for every class): firstDoubleStep x HolyLight and x Mercy,
+ * jumpsFriends x HolyLight, zoneMode x HolyLight. The last two now come from the `shelter` template.
+ */
 export const WITNESS_PAIRS: readonly string[] = [
   'hook:afterCaptureStep|power:HolyLight',
   'hook:afterCaptureStep|power:Mercy',
@@ -371,10 +374,7 @@ export const WITNESS_PAIRS: readonly string[] = [
   'hook:chain|power:Mercy',
   'hook:firstDoubleStep|power:Freeze',
   'hook:firstDoubleStep|power:Haste',
-  'hook:firstDoubleStep|power:HolyLight',
-  'hook:firstDoubleStep|power:Mercy',
   'hook:jumpsFriends|power:Haste',
-  'hook:jumpsFriends|power:HolyLight',
   'hook:kingSwap|power:Haste',
   'hook:lob|power:HolyLight',
   'hook:lob|power:Mercy',
@@ -396,14 +396,13 @@ export const WITNESS_PAIRS: readonly string[] = [
   'hook:swap|power:Freeze',
   'hook:swap|power:Haste',
   'hook:zoneMode|power:Haste',
-  'hook:zoneMode|power:HolyLight',
   'hook:zoneMode|power:Mercy',
 ];
 
 /**
- * The templates that pass only because an always-on power keeps the mover's king legal, so every move
- * of that side is the power's act (`alwaysOnAct` reads legality through the king filter). The 202-set
- * holds such rows too (firstDoubleStep x HolyLight and x Mercy). The report counts them apart.
+ * The templates that passed only because an always-on power keeps the mover's king legal. The repaired
+ * verdict tags such an act via-royal (14.5 limit 3 for every class): it counts for no pair without
+ * royal, so no row of the store comes from these templates any more. Kept to name them.
  */
 export const CARRIER_TEMPLATES: readonly string[] = ['king-safety', 'restriction-king-safety'];
 
@@ -424,22 +423,18 @@ export const PLAN: Readonly<Record<string, string>> = {
   'hook:firstDoubleStep|power:Sacrifice': 'sacrifice-create',
   'hook:immune|power:Darkness': 'restriction-capture',
   'hook:immune|power:Haste': 'restriction-capture',
-  'hook:immune|power:HolyLight': 'restriction-king-safety',
   'hook:immune|power:Leap': 'restriction-capture',
   'hook:immune|power:March': 'type-put-back',
-  'hook:immune|power:Mercy': 'restriction-king-safety',
   'hook:immune|power:Strike': 'restriction-capture',
   'hook:jumpsFriends|power:Darkness': 'shelter',
   'hook:jumpsFriends|power:Freeze': 'freeze-standing',
+  'hook:jumpsFriends|power:HolyLight': 'shelter',
   'hook:jumpsFriends|power:IceWall': 'ward-standing',
   'hook:jumpsFriends|power:March': 'march-create',
   'hook:jumpsFriends|power:Mercy': 'shelter',
   'hook:jumpsFriends|power:Sacrifice': 'sacrifice-create',
-  'hook:kingSwap|power:Darkness': 'king-safety',
   'hook:kingSwap|power:Freeze': 'freeze-standing',
-  'hook:kingSwap|power:HolyLight': 'king-safety',
   'hook:kingSwap|power:March': 'march-create',
-  'hook:kingSwap|power:Mercy': 'king-safety',
   'hook:kingSwap|power:Sacrifice': 'sacrifice-create',
   'hook:lob|power:Darkness': 'shelter',
   'hook:lob|power:Freeze': 'freeze-standing',
@@ -448,14 +443,10 @@ export const PLAN: Readonly<Record<string, string>> = {
   'hook:lob|power:Sacrifice': 'sacrifice-create',
   'hook:noCapture|power:Darkness': 'darkness-pawn',
   'hook:noCapture|power:Haste': 'restriction-capture',
-  'hook:noCapture|power:HolyLight': 'restriction-king-safety',
   'hook:noCapture|power:March': 'type-put-back',
-  'hook:noCapture|power:Mercy': 'restriction-king-safety',
   'hook:noCapture|power:Sacrifice': 'type-put-back',
   'hook:noCapture|power:Strike': 'restriction-capture',
-  'hook:noKingCapture|power:Darkness': 'restriction-king-safety',
   'hook:noKingCapture|power:Haste': 'restriction-capture',
-  'hook:noKingCapture|power:HolyLight': 'restriction-king-safety',
   'hook:noKingCapture|power:Sacrifice': 'type-put-back',
   'hook:promotes|power:Darkness': 'darkness-pawn',
   'hook:promotes|power:DeathTouch': 'promote-create',
@@ -484,19 +475,14 @@ export const PLAN: Readonly<Record<string, string>> = {
   'hook:shot|power:IceWall': 'ward-standing',
   'hook:shot|power:March': 'march-create',
   'hook:shot|power:Sacrifice': 'sacrifice-create',
-  'hook:shove|power:Darkness': 'king-safety',
   'hook:shove|power:Freeze': 'freeze-standing',
-  'hook:shove|power:HolyLight': 'king-safety',
   'hook:shove|power:March': 'march-shoved',
-  'hook:shove|power:Mercy': 'king-safety',
   'hook:shove|power:Sacrifice': 'sacrifice-create',
-  'hook:swap|power:Darkness': 'king-safety',
-  'hook:swap|power:HolyLight': 'king-safety',
   'hook:swap|power:March': 'march-create',
-  'hook:swap|power:Mercy': 'king-safety',
   'hook:swap|power:Sacrifice': 'sacrifice-create',
   'hook:zoneMode|power:Darkness': 'shelter',
   'hook:zoneMode|power:Freeze': 'freeze-standing',
+  'hook:zoneMode|power:HolyLight': 'shelter',
   'hook:zoneMode|power:IceWall': 'ward-standing',
   'hook:zoneMode|power:Leap': 'leap-zone',
   'hook:zoneMode|power:Sacrifice': 'sacrifice-create',
@@ -536,24 +522,19 @@ export function familyPairs(api: Pick<Api, 'POWERS_LIST'>): string[] {
   return HOOKS.filter(h => h !== 'nextToKing').flatMap(h => api.POWERS_LIST.map(p => `hook:${h}|power:${p.id}`));
 }
 
-/** The switch limit that makes a verdict unknown (hook-off.ts `switchUnknown`) on the power's path, the ordinary path, or a sequence. */
-export function switchLimitOf(api: Api, pair: string, rules: Partial<Rules>, v: Pick<CausalVerdict, 'class'>): string | null {
-  const { items } = pairOfId(pair);
-  const full = fullRules(api, rules);
-  const hook = items[0].id, power = items[1].id;
-  return switchUnknown(hook, power, full) ?? switchUnknown(hook, 'ordinary', full) ?? (v.class === 'sequence' ? switchUnknown(hook, 'sequence', full) : null);
-}
-
 export interface StoreRow { pair: string; source: string; scenario: CausalScenario; class: string; direction: string; tags: string[] }
 export interface Store { family: 'HxP'; rows: StoreRow[] }
 
-/** Check one scenario: covered for exactly this pair and no switch limit. Returns the record or the reason it fails. */
+/**
+ * Check one scenario: covered for exactly this pair. The hook switch limits (hook-off.ts
+ * `switchUnknown`) act inside `causalVerdict` on a superset of the paths this builder read (the power,
+ * ordinary, sequence; also attack and status), so a limited hit no longer counts there and this builder
+ * keeps no guard of its own. Returns the record or the reason it fails.
+ */
 export function checkRow(api: Api, pair: string, sc: CausalScenario, hookOff: HookOffProvider): { ok: true; v: CausalVerdict } | { ok: false; why: string; v?: CausalVerdict } {
   const { items } = pairOfId(pair);
   const v = causalVerdict(api, sc, items[0], items[1], { hookOff });
-  if (!v.covered) return { ok: false, why: `not covered: ${[...new Set(v.hits.flatMap(h => h.tags))].join(', ') || 'no hit'}`, v };
-  const lim = switchLimitOf(api, pair, sc.rules, v);
-  if (lim) return { ok: false, why: `switch limit: ${lim}`, v };
+  if (!v.covered) return { ok: false, why: `${v.unknown ? 'unknown' : 'not covered'}: ${[...new Set(v.hits.flatMap(h => h.tags))].join(', ') || 'no hit'}`, v };
   return { ok: true, v };
 }
 
@@ -641,13 +622,30 @@ export const CLAIMED_EMPTY: readonly EmptyClaim[] = [
 export const UNKNOWN: Readonly<Record<string, string>> = {
   'hook:firstDoubleStep|power:Strike': 'Only twin hits: with the double step off, Strike offers the same b2-b4 (hook-off.ts limit "twin"). A search find of the same shape with the home twin hidden by a check exists for zoneMode x Strike and was not used (see the report).',
   'hook:shot|power:Strike': 'Only twin hits (strikeMode capture: with shots off Strike offers the same stationary capture) and via-royal hits in 5,493 random trials.',
-  'hook:zoneMode|power:Strike': 'The search found a hit (zoneMode -> Strike only-off Td4-f4!) that counts in causal.ts but is a twin whose home twin is illegal by a check; not used. Otherwise only twin hits (hook-off.ts limit "twin").',
+  'hook:zoneMode|power:Strike': 'The search found a hit (zoneMode -> Strike only-off Td4-f4!) whose home twin is illegal by a check (a hidden twin); the repaired verdict compares twins on pseudo-legal moves too and blocks it (twin). Otherwise only twin hits (hook-off.ts limit "twin").',
   'hook:firstDoubleStep|power:March': 'Always-on March hits the switch limit (firstDoubleStep coupled, unknown). Counted March: no hit in 13,572 + 6,456 random trials (relocates only); no structural argument written.',
   'hook:lob|power:March': 'March makes no catapult (PROMOTIONS has no C); a March-made piece as a lob screen or victim gives the same move and result. No hit in 6,892 trials; no argument written.',
   'hook:afterCaptureStep|power:March': 'March makes no reaver (PROMOTIONS has no V); as a victim the made piece gives the same move and result. No hit in 5,361 trials (relocates only); no argument written.',
   'hook:zoneMode|power:March': 'March makes no templar and cannot reach the capital with a new piece. No hit in 4,516 trials; no argument written.',
   'hook:noKingCapture|power:March': 'Only via-royal hits (115). The put-back route of Sacrifice does not apply: a March promotion puts back a pawn on its last rank, which takes nothing; not written as a claim.',
   'hook:noKingCapture|power:Mercy': 'Only via-royal hits (5,598 in 6,924 trials); the king-capture carrier set-up that works for Holy Light and Darkness gives no hit with two Mercy kings side by side.',
+  'hook:firstDoubleStep|power:HolyLight': 'The stored witness of the 202-set was a co-move whose power act passes only through king safety: via-royal after the repair (14.5 limit 3). Rerun 2026-12-07: every template of this builder, none covers the pair; this builder keeps no random search in the repo, so no search ran.',
+  'hook:firstDoubleStep|power:Mercy': 'The stored witness of the 202-set was a co-move whose power act passes only through king safety: via-royal after the repair (14.5 limit 3). Rerun 2026-12-07: every template of this builder, none covers the pair; this builder keeps no random search in the repo, so no search ran.',
+  'hook:immune|power:HolyLight': 'The carrier row (restriction-king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:immune|power:Mercy': 'The carrier row (restriction-king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:kingSwap|power:Darkness': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:kingSwap|power:HolyLight': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:kingSwap|power:Mercy': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:noCapture|power:HolyLight': 'The carrier row (restriction-king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:noCapture|power:Mercy': 'The carrier row (restriction-king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:noKingCapture|power:Darkness': 'The carrier row (restriction-king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:noKingCapture|power:HolyLight': 'The carrier row (restriction-king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:shove|power:Darkness': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:shove|power:HolyLight': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:shove|power:Mercy': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:swap|power:Darkness': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:swap|power:HolyLight': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
+  'hook:swap|power:Mercy': 'The carrier row (king-safety) left at the repair of the always-on act: the power reaches the move only through king safety (via-royal, 14.5 limit 3), which counts for no pair without royal. Rerun 2026-12-07: every template of this builder, none covers the pair (results in repair-regrade.md); this builder keeps no random search in the repo, so no search ran.',
 };
 
 /** The slice record: covered (the store), claimed empty, unknown; the three lists partition the family. */

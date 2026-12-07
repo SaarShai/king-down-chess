@@ -13,18 +13,17 @@
  *   rebuild runs only that seed.
  * - `witness`: a stored witness of the first measurement that the regrade covers (`fromWitness`).
  *
- * A row counts only when `causalVerdict` with the real hook switch covers the pair and the hook's
- * switch limits (`switchUnknown`) allow the hit (`accepted`). Nothing here changes the causal test.
+ * A row counts only when `causalVerdict` with the real hook switch covers the pair (the verdict applies
+ * the hook's switch limits, `switchUnknown`, itself). Nothing here changes the causal test.
  */
 import type { Rules } from '../../src/rules/rules';
 import { causalVerdict, fromWitness, MAX_PREFIX, type CausalScenario, type CausalVerdict, type Hit, type HookOffProvider } from './causal';
 import { buildScenario } from './causal-probes';
-import { cardDetectors, fullRules } from './detect-cards';
+import { cardDetectors } from './detect-cards';
 import { HOOK_DETECTORS } from './detect-hooks';
 import { HOOKS, pairUniverse } from './factors';
-import { switchUnknown } from './hook-off';
 import { pairOfId, readWitnesses } from './witness-store';
-import { canon, findLegal, moveToJson, scenarioStart, type Api, type ItemRef, type Move, type MoveJson, type Position } from './types';
+import { canon, moveToJson, type Api, type ItemRef, type Move, type MoveJson, type Position } from './types';
 
 export type HcHook = Exclude<(typeof HOOKS)[number], 'nextToKing'>;
 export const HC_HOOKS: readonly HcHook[] = HOOKS.filter((h): h is HcHook => h !== 'nextToKing');
@@ -35,33 +34,17 @@ export const familyPairs = (api: Pick<Api, 'POWERS_LIST' | 'CARDS_LIST'>): strin
 
 // --- Acceptance ---------------------------------------------------------------------------------
 
-/** The switch-limit paths a hit of the hook may touch: the card's own path, the ordinary move, a later ply, a game end. */
-function limitPaths(card: string, hit: Hit, ended: boolean): string[] {
-  return [card, 'ordinary', 'attack', ...(hit.class === 'sequence' ? ['sequence'] : []), ...(ended ? ['status'] : [])];
-}
-
 export interface Acceptance { ok: boolean; hit?: Hit; reason: string }
 
 /**
- * Is the verdict a witness for the pair? `covered`, and a counting hit whose hook switch may speak for
- * it: `switchUnknown` is null on every path the hit touches (14.3, 14.8). A hit whose test ply ends the
- * game also touches `status`.
+ * Is the verdict a witness for the pair? `covered`, with its first counting hit. The hook switch limits
+ * (`switchUnknown` of hook-off.ts, 14.3 and 14.8) now act inside `causalVerdict`, on the same paths this
+ * builder read (the card, ordinary, attack, sequence for a sequence hit, status when the test ply ends
+ * the game): a limited hit does not count there, so this builder no longer repeats that guard.
  */
-export function accepted(api: Api, sc: CausalScenario, pair: string, v: CausalVerdict): Acceptance {
-  if (!v.covered) return { ok: false, reason: 'not covered' };
-  const [h, c] = pairOfId(pair).items.map(i => i.id);
-  api.setRules(JSON.parse(JSON.stringify(sc.rules)));
-  let pos = scenarioStart(api, sc);
-  for (const m of [...sc.prefix, sc.test]) pos = api.makeMove(pos, findLegal(api.legalMoves(pos), m)!);
-  const ended = api.status(pos) !== 'playing';
-  const rules = fullRules(api, sc.rules);
-  const why: string[] = [];
-  for (const hit of v.hits.filter(x => x.counts)) {
-    const limit = limitPaths(c, hit, ended).map(p => switchUnknown(h, p, rules)).find(x => x);
-    if (!limit) return { ok: true, hit, reason: '' };
-    why.push(limit);
-  }
-  return { ok: false, reason: `switch limit: ${why[0]}` };
+export function accepted(_api: Api, _sc: CausalScenario, _pair: string, v: CausalVerdict): Acceptance {
+  if (!v.covered) return { ok: false, reason: v.unknown ? `unknown: ${v.reasons.find(r => r.startsWith('switch-limit')) ?? 'no decision'}` : 'not covered' };
+  return { ok: true, hit: v.hits.find(h => h.counts)!, reason: '' };
 }
 
 // --- The carrier template (co-move) ----------------------------------------------------------------
@@ -762,7 +745,6 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:shot|card:Spawn2",via: "search",seed: 36,k: 0},
   {pair: "hook:shot|card:SpawnK",via: "search",seed: 319,k: 0},
   {pair: "hook:shot|card:SpawnK2",via: "search",seed: 234,k: 0},
-  {pair: "hook:shot|card:Strike",via: "search",seed: 2476,k: 0},
   {pair: "hook:shove|card:Freeze",via: "search",seed: 73,k: 0},
   {pair: "hook:shove|card:Haste",via: "witness"},
   {pair: "hook:shove|card:March",via: "placed",idx: 1,k: 0,j: 0},
@@ -798,7 +780,6 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:swap|card:SpawnK",via: "search",seed: 68,k: 0},
   {pair: "hook:swap|card:SpawnK2",via: "search",seed: 68,k: 0},
   {pair: "hook:zoneMode|card:Control",via: "search",seed: 42,k: 0},
-  {pair: "hook:zoneMode|card:FireStarter",via: "search2",seed: 1216,k: 0},
   {pair: "hook:zoneMode|card:Firewall",via: "search",seed: 179,k: 0},
   {pair: "hook:zoneMode|card:Freeze",via: "witness"},
   {pair: "hook:zoneMode|card:Haste",via: "witness"},
@@ -817,7 +798,6 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:zoneMode|card:Spawn2",via: "search",seed: 108,k: 0},
   {pair: "hook:zoneMode|card:SpawnK",via: "search",seed: 154,k: 0},
   {pair: "hook:zoneMode|card:SpawnK2",via: "search",seed: 154,k: 0},
-  {pair: "hook:zoneMode|card:Strike",via: "search",seed: 64,k: 0},
   // SETUPS-END
 ];
 

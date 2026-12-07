@@ -61,8 +61,9 @@ export const TAG_RULE: Readonly<Record<string, string>> = {
   'king-swap': '14.3 swap off also removes king swaps',
   relocates: '14.5 sequence: relocates does not count',
   'control-defect': '14.5 co-move control: unknown',
+  'switch-limit': '14.8 switch limit (hook-off.ts switchUnknown): unknown',
 };
-const TAG_ORDER = ['own-tag', 'third-card', 'via-royal', 'twin', 'tempo', 'position-level', 'availability', 'king-swap', 'relocates', 'control-defect'];
+const TAG_ORDER = ['own-tag', 'third-card', 'via-royal', 'twin', 'tempo', 'position-level', 'availability', 'king-swap', 'relocates', 'control-defect', 'switch-limit'];
 
 const RESTRICTION = ['royal', 'noKingCapture', 'immune', 'noCapture', 'onePerArmy'];
 
@@ -79,7 +80,7 @@ export function ruling(bucket: Bucket, pair: string, v: CausalVerdict, givesChec
     // A seeded row decides by 14.2 only when it holds a counting hit; else the rule that blocks it decides, and 14.2 comes second.
     if (v.seeded && v.hits.some(h => h.counts)) return seed;
     if (v.seeded) return `${ruling(bucket, pair, { ...v, seeded: false }, givesCheck)}; also ${seed}`;
-    if (v.unknown) return '14.5 co-move control or missing switch: unknown';
+    if (v.unknown) return v.hits.some(h => h.tags.includes('switch-limit')) ? TAG_RULE['switch-limit'] : '14.5 co-move control or missing switch: unknown';
     if (v.hits.length) {
       const blocking = (h: Hit): string[] => h.tags.filter(t => BLOCKING.has(t) && !(t === 'via-royal' && pair.includes('hook:royal')));
       const every = TAG_ORDER.find(t => v.hits.every(h => blocking(h).includes(t)));

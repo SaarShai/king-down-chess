@@ -1,14 +1,15 @@
 /**
  * The CARD x POWER causal store (causal-setups-cp.ts): the store rebuilds from its sources to the
- * same bytes, every row is covered again by `causalVerdict`, and the guard against the mark-slot
- * reading of `sequenceState` has a positive and a negative control.
+ * same bytes, and every row is covered again by `causalVerdict`. The mark-slot reading of
+ * `sequenceState` is repaired in causal.ts; its controls live in causal.test.ts (repair c), and the
+ * builder's case below now checks that the verdict itself refuses it.
  */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadEngine } from './bundle';
 import { causalVerdict } from './causal';
 import { buildScenario } from './causal-probes';
-import { CP_BASE, CP_STORE_FILE, SETUPS, buildCpStore, markSlotReading, soundHits, storeText, type CpStore } from './causal-setups-cp';
+import { CP_BASE, CP_STORE_FILE, SETUPS, buildCpStore, soundHits, storeText, type CpStore } from './causal-setups-cp';
 import { pairUniverse } from './factors';
 import { pairOfId } from './witness-store';
 import type { Api } from './types';
@@ -51,22 +52,21 @@ describe('causal store, CARD x POWER', () => {
     for (const s of SETUPS) expect(s.fen.split(' ').length, s.pair).toBe(6);
   });
 
-  it('the mark-slot guard: a Flight while a two-turn ward counts down is a counting sequence hit in causal.ts and is refused here', () => {
+  it('the mark-slot case: a Flight while a two-turn ward counts down is no sequence hit of the repaired verdict', () => {
     const rules = { ...CP_BASE, hands: [['Flight'], []], kings: [null, { king: 'Frost', power: 'IceWall' }], markTurns: 2 } as const;
     const sc = buildScenario(api, rules as never, '2R2r1g/8/6n1/7P/1a1Q4/Q7/8/1K5k b - - 0 1', ['!W:f8', 'Ab4-c5', 'Qd4~f2', '!W:c5']);
     const it = pairOfId('card:Flight|power:IceWall').items;
     const v = causalVerdict(api, sc, it[0], it[1]);
-    expect(v.covered).toBe(true);
-    const counting = v.hits.filter(h => h.counts);
-    expect(counting.every(h => h.class === 'sequence' && markSlotReading(api, sc, h))).toBe(true);
+    expect(v.covered).toBe(false);
+    expect(v.hits.some(h => h.class === 'sequence' && h.direction === 'card:Flight -> power:IceWall')).toBe(false);
     expect(soundHits(api, sc, v)).toEqual([]);
   });
 
-  it('negative control: a Spawn that makes the pawn a Freeze then names is a sound sequence hit', () => {
+  it('negative control: a Spawn that makes the pawn a Freeze then names is a counting sequence hit', () => {
     const row = STORED.rows.find(r => r.pair === 'card:Spawn|power:Freeze')!;
     expect(row.class).toBe('sequence');
     const it = pairOfId(row.pair).items;
     const v = causalVerdict(api, row.scenario, it[0], it[1]);
-    expect(v.hits.filter(h => h.counts).some(h => !markSlotReading(api, row.scenario, h))).toBe(true);
+    expect(soundHits(api, row.scenario, v).some(h => h.class === 'sequence')).toBe(true);
   });
 });

@@ -27,7 +27,7 @@ import { cardDetectors, fullRules, playedCard, standingEffects, type StandingEff
 import { HOOK_DETECTORS, SETUP_ONLY_HOOKS, withRules } from './detect-hooks';
 import { POWER_DETECTORS, POWER_TAG, alwaysOn } from './detect-powers';
 import { HOOKS, itemId } from './factors';
-import { hookOffWorld } from './hook-off';
+import { hookOffWorld, switchUnknown } from './hook-off';
 import {
   canon, findLegal, scenarioStart,
   type Api, type Color, type Detector, type ItemRef, type Move, type MoveJson, type Ply, type Position, type Scenario, type ScenarioState,
@@ -59,12 +59,14 @@ export type SequenceTag = 'creates-or-changes' | 'relocates';
  * - `availability`: removing a card empties the hand, so king power moves appear (14.4: availability is no act);
  * - `king-swap`: X is `swap` and the change lies only in a king swap (14.3: swap off also removes king swaps);
  * - `relocates`: a sequence whose S only moves or removes existing pieces;
- * - `control-defect`: a co-move whose off world keeps an item's act (reported as `unknown`).
+ * - `control-defect`: a co-move whose off world keeps an item's act (reported as `unknown`);
+ * - `switch-limit`: a hook of the pair has a switch limit (hook-off.ts `switchUnknown`) on a path the hit
+ *   touches; the hit does not count and, with no other counting hit, the verdict is `unknown` (14.8).
  * Informative tags that never block: `standing` (X acted at a prefix ply), `creates-or-changes`, and
  * `via-royal` on a pair that holds royal.
  */
 export const BLOCKING: ReadonlySet<string> = new Set([
-  'own-tag', 'twin', 'via-royal', 'third-card', 'position-level', 'tempo', 'availability', 'king-swap', 'relocates', 'control-defect',
+  'own-tag', 'twin', 'via-royal', 'third-card', 'position-level', 'tempo', 'availability', 'king-swap', 'relocates', 'control-defect', 'switch-limit',
 ]);
 
 /** One change that a class found. `counts` is false when a limit tag blocks it. */
@@ -228,15 +230,28 @@ const keySet = (ms: readonly Move[]): Set<string> => new Set(ms.map(m => canon(m
 
 // --- Acts at move level (14.4) -------------------------------------------------------------------
 
-/** An always-on power acts in the move: without the power the move is not legal, or its result differs after the normal form. */
-function alwaysOnAct(api: Api, ply: Ply, power: PowerName): boolean {
+/**
+ * How an item acts in a move (14.4, 14.5 limit 3): `act` (the move carries the item's behaviour),
+ * `via-royal` (the item changes only the legality of a move that is pseudo-legal in both worlds, so the
+ * change passes through the king-safety filter), or false (no act).
+ */
+export type ActKind = false | 'act' | 'via-royal';
+
+/**
+ * An always-on power acts in the move: without the power the move is not pseudo-legal, or its result
+ * differs after the normal form. When the move stays pseudo-legal with the same result and only its
+ * legality differs, the power reaches the move through king safety only: `via-royal`.
+ */
+function alwaysOnAct(api: Api, ply: Ply, power: PowerName): ActKind {
   const kings = api.RULES.kings;
   const sides = ([0, 1] as Color[]).filter(c => kings[c]?.power === power);
   if (!sides.length) return false;
   const off = [sides.includes(0) ? null : kings[0], sides.includes(1) ? null : kings[1]] as Rules['kings'];
-  return withRules(api, { kings: off }, () => {
+  return withRules(api, { kings: off }, (): ActKind => {
     const twin = findLegal(api.legalMoves(ply.before), ply.move);
-    return !twin || !sameResult(api.makeMove(ply.before, twin), ply.after);
+    if (twin) return sameResult(api.makeMove(ply.before, twin), ply.after) ? false : 'act';
+    const pseudo = findLegal(api.pseudoMoves(ply.before), ply.move);
+    return pseudo && sameResult(api.makeMove(ply.before, pseudo), ply.after) ? 'via-royal' : 'act';
   });
 }
 
@@ -253,16 +268,24 @@ function alwaysOnAct(api: Api, ply: Ply, power: PowerName): boolean {
  *   hook never act in a move.
  */
 export function actsAtMoveLevel(api: Api, ply: Ply, d: Detector): boolean {
+  return actKind(api, ply, d) !== false;
+}
+
+/**
+ * `actsAtMoveLevel` with the kind of the act. Only an always-on power can act `via-royal`: every other
+ * item acts through a tag or a hook move, which the king-safety filter does not make.
+ */
+export function actKind(api: Api, ply: Ply, d: Detector): ActKind {
   const { factor, id } = d.item;
   if (factor === 'hook') {
     if (RESTRICTION_HOOKS.includes(id) || (SETUP_ONLY_HOOKS as readonly string[]).includes(id)) return false;
-    return !!d.hookMove?.(api, ply.before, ply.move);
+    return d.hookMove?.(api, ply.before, ply.move) ? 'act' : false;
   }
   const ctx = { mover: ply.before.turn, rules: api.RULES, patch: {} };
-  if (factor === 'card') return d.direct(api, ply, ctx);
+  if (factor === 'card') return d.direct(api, ply, ctx) ? 'act' : false;
   if (factor === 'power') {
     const p = id as PowerName;
-    if (POWER_TAG[p] && !alwaysOn(api, p)) return d.direct(api, ply, ctx);
+    if (POWER_TAG[p] && !alwaysOn(api, p)) return d.direct(api, ply, ctx) ? 'act' : false;
     return alwaysOnAct(api, ply, p);
   }
   return false;
@@ -275,9 +298,12 @@ function thirdCardMove(api: Api, rules: Partial<Rules>, pos: Position, m: Move, 
 }
 
 /** Y's own act: Y acts at move level, and the move plays no card outside the pair (14.4). */
-function ownAct(api: Api, rules: Partial<Rules>, ply: Ply, y: Detector, pairCards: ReadonlySet<string>): boolean {
-  return !thirdCardMove(api, rules, ply.before, ply.move, pairCards) && actsAtMoveLevel(api, ply, y);
+function ownAct(api: Api, rules: Partial<Rules>, ply: Ply, y: Detector, pairCards: ReadonlySet<string>): ActKind {
+  return thirdCardMove(api, rules, ply.before, ply.move, pairCards) ? false : actKind(api, ply, y);
 }
+
+/** The via-royal tag of an act that passes only through king safety (14.5 limit 3). */
+const viaTag = (k: ActKind): string[] => (k === 'via-royal' ? ['via-royal'] : []);
 
 /** What the limits need to know about the pair. */
 export interface PairCtx { cards: Set<string>; royal: boolean }
@@ -290,14 +316,20 @@ const isRestriction = (d: Detector): boolean => d.item.factor === 'hook' && REST
 
 // --- co-move (14.5) ---------------------------------------------------------------------------------
 
-export interface ClassResult { hit: boolean; reasons: string[]; unknown?: string }
+export interface ClassResult { hit: boolean; reasons: string[]; unknown?: string; tags?: string[] }
 
-/** Both items act at move level in the executed move of `ply` (the patch is in force). */
+/**
+ * Both items act at move level in the executed move of `ply` (the patch is in force). An item that acts
+ * only through king safety (`via-royal`) gives the hit the tag `via-royal` (14.5 limit 3 holds for every class).
+ */
 export function coMove(api: Api, ply: Ply, a: Detector, b: Detector, patch: Partial<Rules>): ClassResult {
   const cards = pairCtx([a.item, b.item]).cards;
   if (thirdCardMove(api, patch, ply.before, ply.move, cards)) return { hit: false, reasons: ['co-move: the move plays a third card'] };
-  const xa = actsAtMoveLevel(api, ply, a), xb = actsAtMoveLevel(api, ply, b);
-  if (xa && xb) return { hit: true, reasons: ['co-move: both items act in the executed move'] };
+  const ka = actKind(api, ply, a), kb = actKind(api, ply, b), xa = ka !== false, xb = kb !== false;
+  if (xa && xb) {
+    const tags = [...new Set([...viaTag(ka), ...viaTag(kb)])];
+    return { hit: true, tags, reasons: [`co-move: both items act in the executed move${tags.length ? ` (${[ka === 'via-royal' ? itemId(a.item) : '', kb === 'via-royal' ? itemId(b.item) : ''].filter(Boolean).join(', ')} only through king safety: via-royal)` : ''}`] };
+  }
   return { hit: false, reasons: [`co-move: ${xa ? '' : itemId(a.item) + ' does not act in the move'}${!xa && !xb ? '; ' : ''}${xb ? '' : itemId(b.item) + ' does not act in the move'}`] };
 }
 
@@ -419,19 +451,36 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
   });
   if (r.refused !== undefined) return { cands: [], refused: r.refused };
   const A = r.value!;
-  const legalHome = ply.legalBefore, pseudoHome = keySet(api.pseudoMoves(before)), pseudoAlt = keySet(A.pseudo);
+  const legalHome = ply.legalBefore, pseudoAlt = keySet(A.pseudo);
+  const pseudoHomeMoves = api.pseudoMoves(before);
   const shapesHome = new Set(legalHome.map(boardShape)), shapesAlt = new Set(A.legal.map(boardShape));
+  // The twin limit compares on the pseudo-legal moves too (14.5 limit 2): a twin whose other-world copy is
+  // illegal only by king safety is still a twin (tagged twin and via-royal). The copy must be another move
+  // object (another tag). When the move itself is pseudo-legal in both worlds, limit 3 already tags it
+  // via-royal and decides it (it counts for a royal pair); then the hidden copy adds nothing.
+  const shapeKeys = (ms: readonly Move[]): Map<string, Set<string>> => {
+    const out = new Map<string, Set<string>>();
+    for (const m of ms) { const s = boardShape(m); if (!out.has(s)) out.set(s, new Set()); out.get(s)!.add(canon(m)); }
+    return out;
+  };
+  const pseudoShapesHome = shapeKeys(pseudoHomeMoves), pseudoShapesAlt = shapeKeys(A.pseudo);
+  const hiddenTwin = (m: Move, other: Map<string, Set<string>>): boolean => {
+    const keys = other.get(boardShape(m)), k = canon(m);
+    return !!keys && [...keys].some(x => x !== k);
+  };
   const onlyOn = minus(legalHome, A.legal), onlyOff = minus(A.legal, legalHome);
   const cands: Cand[] = [];
   const lanHome = (m: Move): string => api.toLan(before, m);
+  const pseudoHome = keySet(pseudoHomeMoves);
   const lanAlt = (m: Move): string => inWorld(alt, home, () => alt.api.toLan(alt.pos, m)).value ?? '?';
 
   /** The legality limits of a move that is legal in one world only (`inHome`: legal in the real world). */
   const legalityTags = (m: Move, inHome: boolean): string[] => {
     const t: string[] = [];
+    const k = canon(m), bothPseudo = pseudoHome.has(k) && pseudoAlt.has(k);
     if ((inHome ? shapesAlt : shapesHome).has(boardShape(m))) t.push('twin');
-    const k = canon(m);
-    if (pseudoHome.has(k) && pseudoAlt.has(k)) t.push('via-royal');
+    else if (!bothPseudo && hiddenTwin(m, inHome ? pseudoShapesAlt : pseudoShapesHome)) t.push('twin', 'via-royal');
+    if (bothPseudo) t.push('via-royal');
     if (c.xIsSwap && isKingSwap(api, inHome ? before : alt.pos, m)) t.push('king-swap');
     return t;
   };
@@ -443,18 +492,19 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
   for (const m of onlyOn) if (canon(m) !== canon(ply.move) && xActHome(m)) xShapes.add(tagShape(m));
 
   // 1. The executed move.
-  if (!isRestriction(y) && ownAct(api, patch, ply, y, pair.cards)) {
-    const lan = lanHome(ply.move);
-    if (xActHome(ply.move)) cands.push({ path: 'executed', lan, tags: ['own-tag', ...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : [])] });
-    else if (!A.twin) cands.push({ path: 'executed-illegal', lan, tags: legalityTags(ply.move, true) });
+  const yHomeKind = isRestriction(y) ? false : ownAct(api, patch, ply, y, pair.cards);
+  if (yHomeKind) {
+    const lan = lanHome(ply.move), yVia = viaTag(yHomeKind);
+    if (xActHome(ply.move)) cands.push({ path: 'executed', lan, tags: ['own-tag', ...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : []), ...yVia] });
+    else if (!A.twin) cands.push({ path: 'executed-illegal', lan, tags: [...legalityTags(ply.move, true), ...yVia] });
     else {
       const lost = inWorld(alt, home, () => !ownAct(alt.api, alt.rules, virtualPly(alt.api, alt.pos, A.twin!), y, pair.cards)).value;
-      if (lost) cands.push({ path: 'act-lost', lan, tags: c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : [] });
+      if (lost) cands.push({ path: 'act-lost', lan, tags: [...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : []), ...yVia] });
       else if (A.afterRaw) {
         const onAfterNF = normalForm(alt.same ? alt.same(ply.after) : ply.after);
         if (!sameResult(A.afterRaw, onAfterNF)) {
           const d = differsInAct(ply.move, before, ply.after, alt.pos, A.afterRaw, onAfterNF);
-          cands.push({ path: 'result-differs', lan, tags: d.inAct ? [] : ['position-level'] });
+          cands.push({ path: 'result-differs', lan, tags: [...(d.inAct ? [] : ['position-level']), ...yVia] });
         }
       }
     }
@@ -462,23 +512,25 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
   // 2. Unplayed moves legal only in the real world.
   if (!isRestriction(y)) for (const m of onlyOn) {
     if (canon(m) === canon(ply.move)) continue;
-    if (!ownAct(api, patch, virtualPly(api, before, m), y, pair.cards)) continue;
-    cands.push({ path: 'only-on', lan: lanHome(m), tags: [...(xShapes.has(tagShape(m)) ? ['own-tag'] : []), ...legalityTags(m, true)] });
+    const yk = ownAct(api, patch, virtualPly(api, before, m), y, pair.cards);
+    if (!yk) continue;
+    cands.push({ path: 'only-on', lan: lanHome(m), tags: [...new Set([...(xShapes.has(tagShape(m)) ? ['own-tag'] : []), ...legalityTags(m, true), ...viaTag(yk)])] });
   }
   // 3. Unplayed moves legal only in the alternative world.
   if (!isRestriction(y) && onlyOff.length) {
     const emptied = x.item.factor === 'card' && fullRules(api, patch).hands[before.turn].length > 0 && fullRules(api, alt.rules).hands[before.turn].length === 0;
     const found = inWorld(alt, home, () => {
-      const out: { m: Move; own: boolean }[] = [];
+      const out: { m: Move; own: boolean; yk: ActKind }[] = [];
       for (const m of onlyOff) {
         const v = virtualPly(alt.api, alt.pos, m);
-        if (!ownAct(alt.api, alt.rules, v, y, pair.cards)) continue;
-        out.push({ m, own: xShapes.has(tagShape(m)) || actsAtMoveLevel(alt.api, v, x) });
+        const yk = ownAct(alt.api, alt.rules, v, y, pair.cards);
+        if (!yk) continue;
+        out.push({ m, own: xShapes.has(tagShape(m)) || actsAtMoveLevel(alt.api, v, x), yk });
       }
       return out;
     }).value ?? [];
-    for (const { m, own } of found) {
-      const tags = [...(own ? ['own-tag'] : []), ...legalityTags(m, false)];
+    for (const { m, own, yk } of found) {
+      const tags = [...new Set([...(own ? ['own-tag'] : []), ...legalityTags(m, false), ...viaTag(yk)])];
       if (emptied && y.item.factor === 'power') tags.push('availability');
       cands.push({ path: 'only-off', lan: lanAlt(m), tags });
     }
@@ -619,6 +671,10 @@ function replay(api: Api, start: Position, moves: readonly MoveJson[]): { plies:
   return { plies };
 }
 
+/** The tags that set or renew a mark (engine.ts `isMarkTag`; a Mirror copy carries the copied tag). */
+const MARK_TAGS: ReadonlySet<string> = new Set(['freeze', 'ward', 'firewall', 'rescue']);
+const isMarkTag = (t: string | undefined): boolean => t !== undefined && MARK_TAGS.has(t);
+
 /** The non-board fields that a created S may hold: a mark, drawn cards, the last-card token, the en passant square. */
 const S_FIELDS = ['marks', 'drawn', 'last', 'ep'] as const;
 type SField = (typeof S_FIELDS)[number];
@@ -648,8 +704,9 @@ function withSlot(p: Position, f: SField, slot: number | null, value: unknown): 
  *   a SPENT bit), and a changed slot of a mark, drawn cards, the last-card token or the en passant
  *   square. Put back: the mover's old byte at its new square when the mover changed (a promotion stays
  *   a pawn on the last rank), the old byte of an own piece changed in place (Morph, Sacrifice), else empty.
- *   A mark slot counts only when the act carries a tag (it sets or renews the mark); a mark that follows
- *   a moved piece or counts down is not written by the act.
+ *   A mark slot counts only when the act carries a mark tag (it sets or renews the mark), and only the
+ *   mover's own slot; a mark that follows a moved piece or counts down is not written by the act, also
+ *   when the act carries another tag (a Flight of a warded piece, any card while a two-turn mark runs).
  * - Relocated: every other changed square (moved or removed pieces). Put back: its old byte.
  * `used` (the spend bits of the act itself), the reserve and the move-right tokens are never part of S.
  */
@@ -674,9 +731,10 @@ export function sequenceState(api: Api, xPly: Ply): { created: SPart[]; relocate
     } else relocated.push({ kind: 'sq', sq: s, back: b[s] });
   }
   for (const f of S_FIELDS) {
-    // A mark that follows its moved piece or counts down is no mark the act writes: only a tagged act sets or renews one.
-    if (f === 'marks' && !m.power) continue;
-    const slots: (number | null)[] = f === 'ep' ? [null] : [0, 1];
+    // A mark that follows its moved piece or counts down is no mark the act writes. Only a mark tag
+    // (freeze, ward, firewall, rescue) sets or renews a mark, and only in the mover's own slot
+    // (engine.ts makeMove: `marks[c]`); the opponent's slot only counts down in the same ply.
+    const slots: (number | null)[] = f === 'ep' ? [null] : f === 'marks' ? (isMarkTag(m.power) ? [xPly.before.turn] : []) : [0, 1];
     for (const slot of slots) {
       const was = slotOf(xPly.before, f, slot), now = slotOf(xPly.after, f, slot);
       if (canon(was) !== canon(now) && now !== undefined && now !== 0) created.push({ kind: 'field', field: f, slot, back: was });
@@ -687,15 +745,15 @@ export function sequenceState(api: Api, xPly: Ply): { created: SPart[]; relocate
 
 /**
  * Does a later prefix ply rewrite this part of S? A board square: any change. A drawn, last or en
- * passant slot: any change. A mark slot: a change by a move that carries a tag (a mark set or renewed);
- * a mark that follows its piece or counts down is not rewritten.
+ * passant slot: any change. A mark slot: a mark tag of that slot's side (a mark set or renewed there);
+ * a mark that follows its piece or counts down is not rewritten, also when the move carries another tag.
  */
 function rewritten(part: SPart, later: readonly Ply[]): number | undefined {
   for (const p of later) {
     if (part.kind === 'sq') { if (p.before.board[part.sq] !== p.after.board[part.sq]) return p.index; continue; }
+    if (part.field === 'marks') { if (isMarkTag(p.move.power) && p.before.turn === part.slot) return p.index; continue; }
     const was = slotOf(p.before, part.field, part.slot), now = slotOf(p.after, part.field, part.slot);
-    if (canon(was) === canon(now)) continue;
-    if (part.field !== 'marks' || p.move.power) return p.index;
+    if (canon(was) !== canon(now)) return p.index;
   }
   return undefined;
 }
@@ -705,7 +763,9 @@ function putBack(pos: Position, parts: readonly SPart[], ref: Position): Positio
   let out: Position = { ...pos, board: Uint8Array.from(pos.board) };
   for (const p of parts) {
     if (p.kind === 'sq') { if (out.board[p.sq] === ref.board[p.sq]) out.board[p.sq] = p.back; continue; }
-    if (p.field === 'marks' || canon(slotOf(out, p.field, p.slot)) === canon(slotOf(ref, p.field, p.slot))) out = withSlot(out, p.field, p.slot, p.back);
+    // A mark of S that has ended (counted down to nothing) is no longer there to put back.
+    if (p.field === 'marks') { if (slotOf(out, p.field, p.slot) !== undefined) out = withSlot(out, p.field, p.slot, p.back); continue; }
+    if (canon(slotOf(out, p.field, p.slot)) === canon(slotOf(ref, p.field, p.slot))) out = withSlot(out, p.field, p.slot, p.back);
   }
   return out;
 }
@@ -744,7 +804,9 @@ export function sequenceCausal(api: Api, plies: readonly Ply[], x: Detector, y: 
   const copied = xPly.move.via && xPly.move.power ? api.TAG_POWER[xPly.move.power] : '';
   const copiesThird = !!copied && !pair.cards.has(copied);
   const earlierThird = prefix.slice(0, i).some(p => thirdCardMove(api, patch, p.before, p.move, pair.cards) && parts.some(q => rewritten(q, [p]) !== undefined));
-  const extra = [subTag, ...(copiesThird || earlierThird ? ['third-card'] : [])];
+  // 14.5 limit 3 for every class: X's act at ply i that passes only through king safety is via-royal.
+  const xVia = viaTag(actKind(api, xPly, x));
+  const extra = [subTag, ...(copiesThird || earlierThird ? ['third-card'] : []), ...xVia];
   const hits: Hit[] = r.cands.map(k => {
     const tags = [...new Set([...k.tags, ...extra])];
     return { class: 'sequence', direction: dir, path: k.path, lan: k.lan, tags, counts: !blocked(tags, pair), subTag, xPly: i };
@@ -754,6 +816,45 @@ export function sequenceCausal(api: Api, plies: readonly Ply[], x: Detector, y: 
   if (r.unknown) reasons.push(`sequence ${dir}: unknown: ${r.unknown}`);
   if (!hits.length) reasons.push(`sequence ${dir}: X acts at ply ${i} (${subTag}); with S put back no move of Y's act changes`);
   return { hits, reasons };
+}
+
+// --- Switch limits (14.3, 14.8) --------------------------------------------------------------------
+
+/**
+ * The paths of hook-off.ts `SwitchLimit` that a hit of a pair touches: the other item's own path (a
+ * card or power name), the ordinary move, the attack set, `sequence` for a sequence hit, and `status`
+ * when the test ply ends the game. `search` and `setup` are never touched (the verdict reads neither).
+ * This is the union of the path sets the family builders used (HxC: card, ordinary, attack, sequence,
+ * status; HxP: power, ordinary, sequence).
+ */
+export function limitPaths(other: ItemRef, hit: Pick<Hit, 'class'>, ended: boolean): string[] {
+  return [...(other.factor === 'hook' ? [] : [other.id]), 'ordinary', 'attack', ...(hit.class === 'sequence' ? ['sequence'] : []), ...(ended ? ['status'] : [])];
+}
+
+/**
+ * Mark every counting hit that a hook's switch limit reaches (`switchUnknown` of hook-off.ts under the
+ * full rules of the patch): it gets the tag `switch-limit` and stops counting. Returns one reason per
+ * limited hit. The patch must be in force; `test` is the real test ply.
+ */
+function applySwitchLimits(api: Api, patch: Partial<Rules>, test: Ply, items: readonly [ItemRef, ItemRef], hits: Hit[]): string[] {
+  const hooks = items.map((it, k) => ({ it, other: items[1 - k] })).filter(h => h.it.factor === 'hook');
+  if (!hooks.length || !hits.some(h => h.counts)) return [];
+  const rules = fullRules(api, patch);
+  const ended = api.status(test.after) !== 'playing';
+  const reasons: string[] = [];
+  for (const h of hits) {
+    if (!h.counts) continue;
+    let why: string | null = null;
+    for (const { it, other } of hooks) {
+      for (const path of limitPaths(other, h, ended)) { why = switchUnknown(it.id, path, rules); if (why) break; }
+      if (why) break;
+    }
+    if (!why) continue;
+    h.counts = false;
+    h.tags = [...h.tags, 'switch-limit'];
+    reasons.push(`switch-limit: ${h.class} ${h.direction} ${h.lan}: ${why}`);
+  }
+  return reasons;
 }
 
 // --- The verdict ------------------------------------------------------------------------------------
@@ -801,7 +902,8 @@ export function causalVerdict(api: Api, sc: CausalScenario, a: ItemRef, b: ItemR
     defects.push(...d);
     reasons.push(...d);
     if (d.length) unknown = true;
-    hits.push({ class: 'co-move', direction: 'both', path: 'co-move', lan: api.toLan(test.before, test.move), tags: d.length ? ['control-defect'] : [], counts: !d.length });
+    const tags = [...(cm.tags ?? []), ...(d.length ? ['control-defect'] : [])];
+    hits.push({ class: 'co-move', direction: 'both', path: 'co-move', lan: api.toLan(test.before, test.move), tags, counts: !blocked(tags, pair) });
   }
   for (const [x, y] of [[da, db], [db, da]] as const) {
     const r = interceptCausal(api, line.plies, x, y, sc.rules, pair, opts.hookOff);
@@ -816,6 +918,10 @@ export function causalVerdict(api: Api, sc: CausalScenario, a: ItemRef, b: ItemR
       hits.push(...r.hits);
     }
   }
+  // 14.3 and 14.8: where a hook's switch cannot speak for a path the hit touches, the hit does not count.
+  const limited = applySwitchLimits(api, sc.rules, test, [a, b], hits);
+  reasons.push(...limited);
+  if (limited.length) unknown = true;
   // Order: co-move, intercept, sequence (hits were pushed in that order); counting hits first.
   return finish(seed.seeded, valid);
 }
