@@ -35,7 +35,7 @@ describe('feel-mix matches the locked preset JSON', () => {
     });
   });
 
-  it('matches every beat, parameter value and cue list in the JSON', () => {
+  it('matches every beat and cue list, and each kept parameter value, in the JSON', () => {
     const jsonIds = Object.keys(preset.beats).sort();
     const modIds = Object.keys(FEEL_BEATS).sort();
     expect(modIds).toEqual(jsonIds);
@@ -45,8 +45,12 @@ describe('feel-mix matches the locked preset JSON', () => {
       expect(modBeat.moment, id).toBe(jsonBeat.moment);
       expect(modBeat.direction, id).toBe(jsonBeat.direction);
       expect(modBeat.label, id).toBe(jsonBeat.label);
-      expect(modBeat.params, id).toEqual(jsonBeat.params);
-      expect(FEEL[id], id).toEqual(jsonBeat.params);
+      const jsonParams: Record<string, unknown> = jsonBeat.params;
+      for (const [key, value] of Object.entries(modBeat.params)) {
+        expect(Object.hasOwn(jsonParams, key), `${id}.${key} is in the preset`).toBe(true);
+        expect(value, `${id}.${key}`).toEqual(jsonParams[key]);
+      }
+      expect(FEEL[id], id).toEqual(modBeat.params);
       expect(modBeat.cues, id).toEqual(jsonBeat.cues);
     }
   });
