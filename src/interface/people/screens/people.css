@@ -3,7 +3,8 @@
 .people-sheet {
   margin: auto 0 0; padding: 0; border: 0; inline-size: 100%; max-inline-size: 100%; max-block-size: 90dvh;
   background: transparent; color: var(--text); overflow: visible; -webkit-tap-highlight-color: transparent;
-  animation: kd-sheet-in var(--dur-sheet-in) var(--ease-out5);
+  /* The sheet fades in at its place, as the Menu sheet does: each control takes a press at its final place from the first frame. */
+  animation: kd-fade var(--dur-reduced-in) linear;
 }
 .people-sheet::backdrop { background: var(--scrim); }
 .people-sheet-panel {

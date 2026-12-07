@@ -1171,9 +1171,9 @@
   transform-origin: 18% 100%;
 }
 
+/* The People sheet fades in at its place, as the other sheets do. */
 :root[data-skin='paper'] .people-sheet {
-  transform-origin: 18% 100%;
-  animation: kd-paper-sheet-in var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, var(--paper-sheet)) both;
+  animation: kd-paper-fade var(--dur-reduced-in, 120ms) linear both;
 }
 
 :root[data-skin='paper'] .people-sheet-panel {

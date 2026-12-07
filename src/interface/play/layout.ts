@@ -53,6 +53,14 @@ export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };
 }
 
+/** The phone History list below the turn row, in the coordinates of the game box content. `turnBottom` is the bottom of
+ *  the turn row on the screen, relative to the top of the game box; `scrollTop` is the scroll of the game box. The list
+ *  keeps its place at any scroll: a scrolled box does not move it up over the turn row. */
+export function historyPanelBox(boxHeight: number, turnBottom: number, scrollTop: number) {
+  const top = Math.round(turnBottom + scrollTop + 8);
+  return { top, height: Math.max(132, Math.round(boxHeight - top - 10)) };
+}
+
 /** A panel's top and height in the game box: below its control when 220 px fit above the floor, else above it. */
 export function panelBox(floor: number, top: number, bottom: number) {
   const below = floor - bottom >= 220, at = below ? Math.max(4, bottom) : Math.max(4, top - 380);

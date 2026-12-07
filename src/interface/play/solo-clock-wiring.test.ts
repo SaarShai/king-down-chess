@@ -31,3 +31,55 @@ it('Speed Play: the clock is no tap target and has a low-time and a reduced-moti
   expect(css).toMatch(/\.play-clock\[data-low='true'\]/);
   expect(css).toMatch(/prefers-reduced-motion: no-preference\) \{\s*:root:not\(\[data-motion='reduce'\]\) \.play-clock\[data-low='true'\] \.play-clock-icon \{ animation/);
 });
+
+// ----- The contrast of the clock text (WCAG AA, 4.5:1) --------------------------------------------------------------
+const flat = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const lin = (c: number) => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+const rgb = (hex: string) => (hex.slice(1).match(/../g) ?? []).map(s => parseInt(s, 16));
+const light = (c: number[]) => c.reduce((sum, v, i) => sum + lin(v) * [.2126, .7152, .0722][i], 0);
+const contrast = (a: number[], b: number[]) => (Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05);
+const over = (ink: number[], ground: number[], alpha: number) => ink.map((v, i) => v * alpha + ground[i] * (1 - alpha));
+/** The custom properties of each `<head> {` block (at the start of a line) of a token file. */
+const props = (source: string, head: string): Record<string, string> => Object.fromEntries([...source.split(`\n${head} {`).slice(1).map(part => part.split('\n}')[0]).join('\n')
+  .matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+const daylight = props(`\n${readFileSync(new URL('../ui/tokens.css', import.meta.url), 'utf8')}`, ':root');
+const paper = { ...daylight, ...props(`\n${readFileSync(new URL('./paper-skin-tokens.css', import.meta.url), 'utf8')}`, ":root[data-skin='paper']") };
+/** A colour with its var() chain followed in the tokens of one skin. */
+const resolve = (value: string, map: Record<string, string>): string => {
+  const m = /^var\((--[\w-]+)(?:,\s*(.+))?\)$/.exec(value.trim());
+  return !m ? value.trim() : m[1] in map ? resolve(map[m[1]], map) : m[2] ? resolve(m[2], map) : 'missing';
+};
+const rules = [...flat.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => ({ selector: m[1].trim(), body: m[2] }));
+const values = (body: string, property: string) => [...body.matchAll(new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`, 'g'))].map(d => d[1].trim());
+/**
+ * The darkest table ground measured under the clock text: the 5th percentile of the ground pixels in the caption box,
+ * worst over 9 viewports from 320x568 to 1920x1080 (1024x600, compact form, clock in the lower right corner).
+ */
+const TABLE_UNDER_CLOCK = '#e0d8c3';
+
+it('Speed Play: every clock text keeps 4.5:1 at the lowest opacity any clock rule sets, and a paused clock is quiet by colour', () => {
+  const clockRules = rules.filter(r => r.selector.includes('play-clock'));
+  const dim = Math.min(1, ...clockRules.flatMap(r => values(r.body, 'opacity')).map(Number).filter(n => !Number.isNaN(n)));
+  // The row that holds the clock is dimmed only in the result state, where the clock is hidden (reading-b.css: visibility).
+  for (const r of rules.filter(r => /\.play-turn\)?\s*(,|$)/.test(r.selector)))
+    for (const o of values(r.body, 'opacity')) expect(Number(o) >= 1 || r.selector.includes("data-state='result'"), `.play-turn opacity ${o} in "${r.selector}"`).toBe(true);
+  const PAPER = ":root[data-skin='paper']";
+  const skins = [{ name: 'Daylight', map: daylight, grounds: ['var(--surface-page)'] }, { name: 'Paper', map: paper, grounds: ['var(--kd-table)', TABLE_UNDER_CLOCK] }];
+  let checked = 0;
+  for (const skin of skins) for (const groundValue of skin.grounds) {
+    const ground = rgb(resolve(groundValue, skin.map));
+    for (const r of clockRules.filter(r => skin.name === 'Paper' || !r.selector.startsWith(PAPER)))
+      for (const value of values(r.body, 'color')) {
+        const hex = resolve(value, skin.map);
+        if (!/^#[0-9a-f]{6}$/i.test(hex)) continue; // a system colour in forced colours (Mark)
+        checked++;
+        expect(contrast(over(rgb(hex), ground, dim), ground), `${skin.name} on ${groundValue}: "${r.selector}" ${hex} at opacity ${dim}`).toBeGreaterThanOrEqual(4.5);
+      }
+  }
+  expect(checked, 'the scan finds the clock colours').toBeGreaterThanOrEqual(15);
+  // The paused digits are quiet by colour, and quieter than the running digits.
+  const quiet = rules.find(r => r.selector === ".play-clock[data-running='false']:not([data-low='true']) .play-clock-row");
+  expect(quiet, 'the paused digits have a colour rule').toBeDefined();
+  const table = rgb(paper['--kd-table']);
+  expect(contrast(rgb(resolve(values(quiet?.body ?? '', 'color')[0] ?? 'missing', paper)), table)).toBeLessThan(contrast(rgb(resolve('var(--kd-ink)', paper)), table));
+});

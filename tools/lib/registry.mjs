@@ -135,7 +135,9 @@ export const checks = [
   { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen at 1280x800 and 390x844 with motion on: the Resign confirm takes a press from its first frame, a
   // press on a visible figure selects that figure (no clear card frame takes it), the result-card offer starts a game, and
-  // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole.
+  // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole. Also: a press
+  // as Dark behind a tall stone figure (a forced deal), the People sheet, the first open of the card choice with the
+  // pictures held, the contrast of the paused clock, and the History list after Collapse at 320x568.
   { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
   { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },

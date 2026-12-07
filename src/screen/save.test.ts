@@ -5,6 +5,7 @@ import { settingsOf } from './settings';
 import { toFen } from '../rules/setup';
 import { RULES_2017 } from '../rules/rules';
 import { Game } from '../game';
+import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../render/papercraft/pick-fixtures.mjs';
 
 const controls = { skill: 'club', coords: true, sound: false, queen: true, pace: 'fast', threats: false, labels: false } as const;
 
@@ -267,5 +268,17 @@ describe('atomic game time', () => {
   it('does not count game time or recovery status as a player change', () => {
     expect(gameJSON(game)).toBe(gameJSON({ ...game, gameAt: 600, recovery: 500 }));
     expect(gameJSON(game)).toBe(gameJSON({ ...game, clock: { initialMs: 180_000, incrementMs: 3_000, leftMs: 90_000, started: true } }));
+  });
+});
+
+describe('the forced save of the pick checks', () => {
+  it('replays as a saved game: Dark has the turn, and a Rook stands in front of each pawn of the cases', () => {
+    const fen = toFen(savedGame(DARK_ROOK_SAVE).pos), rows = fen.split(' ')[0].split('/');
+    expect(fen.split(' ')[1]).toBe('b');
+    expect(rows[4]).toBe('4P3');
+    for (const { pawn, front } of DARK_ROOK_CASES) {
+      expect(rows[7 - (front >> 3)][front % 8]).toBe('r');
+      expect(rows[7 - (pawn >> 3)][pawn % 8]).toBe('p');
+    }
   });
 });

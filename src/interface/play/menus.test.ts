@@ -151,3 +151,10 @@ it('wires /?try=<piece> spotlight launch in main.ts', () => {
   expect(main).toContain('const accepted = () => beforeTry ?? { setup, level, sideChoice, options };');
   expect(main).toContain("beforeTry = 'spotlight' in freshDraft ? accepted() : null;");
 });
+it('a card tile holds the 16:9 box of its picture before the picture loads: its one column fills the tile', () => {
+  const menus = source('play/menus.css');
+  // .kd-button centres its content (justify-content: center): the column of a tile then takes the width of the label
+  // until the picture loads, and the sheet grows and moves under the pointer (28 to 300 px on the first open).
+  expect(menus.match(/\.panel-card\.kd-button \{([^}]*)\}/)?.[1]).toContain('justify-content: stretch;');
+  expect(menus).toContain('.panel-card img { width: 100%; aspect-ratio: 16 / 9;');
+});

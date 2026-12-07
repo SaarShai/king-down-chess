@@ -39,7 +39,7 @@ import { cardLine, pieces, powerLines, text, sentence, draftSentences, squareLab
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
-import { gameLayout, panelBox, type Form } from './layout';
+import { gameLayout, historyPanelBox, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
@@ -2246,6 +2246,9 @@ function readerModel(): ReaderModel {
 /** Temporary panels stay in the rail on wide screens. Outside input closes only. */
 function closeFloating(focus = true) {
   const target = scrollOpen ? historyButton : floatingSource;
+  // An open History makes the screen a scroll container. Its scroll goes back to 0 while it still is one: else the
+  // browser keeps the offset and gives it back at the next open, and the list opens over End turn and the hand.
+  if (scrollOpen && screen) screen.scrollTop = 0;
   scrollOpen = null; gameHelp?.close(); shown = null;
   update();
   if (focus && target?.isConnected) target.focus({ preventScroll: true });
@@ -2334,8 +2337,8 @@ function placeFloating() {
       const turn = controls.element.getBoundingClientRect();
       const left = rail ? railLeft : Math.max(4, Math.round(turn.left - box.left));
       const width = Math.min(rail ? parseFloat(screen.style.getPropertyValue('--rail')) : Math.round(turn.width) || box.width - 16, box.width - 8);
-      const top = Math.round(turn.bottom - box.top + 8);
-      const height = Math.max(132, Math.round(box.height - top - 10));
+      // The open list makes the screen a scroll container (reading-b.css): the place adds its scroll, so the list stays below the turn row.
+      const { top, height } = historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop);
       panel.style.setProperty('--panel-left', `${Math.min(left, box.width - width - 4)}px`);
       panel.style.setProperty('--panel-top', `${top}px`); panel.style.setProperty('--panel-width', `${width}px`);
       panel.style.setProperty('--panel-height', `${height}px`);

@@ -3,25 +3,58 @@
 //    the button at 0, 16, 50, 100 and 200 ms after the dialog opens; each one must end the game.
 // 2. Board: each visible point of a figure picks the piece of that figure. The check tints one piece at a time, takes
 //    the changed pixels as the visible figure, and asks the picker at a grid of those points, as Light and as Dark. So a
-//    tall card in front takes no press of the pawn that shows above it. Real presses on each own pawn follow.
+//    tall card in front takes no press of the pawn that shows above it. Real presses on each own pawn follow (by the
+//    cell's label: the Bot can take a pawn of the own row on its first move). With the piece in front of a pawn
+//    selected, the press goes to the pawn's point that each picture shows during one idle loop of the selected card (its
+//    bank's length, at least 2 s, + 200 ms; 6 pictures or more), farthest from the card: a selected card lifts and plays
+//    its idle, so it can cover a part of the pawn that showed at rest, and its idle frames reach different heights. With
+//    less room than 6 px (mouse) or 4 px (touch), the check logs a skip and tries the next pawn; at least one such
+//    press must run. Each FAULT line of a press gives the picker's hit and the cards under the ray.
+//    A forced board always runs too (src/render/papercraft/pick-fixtures.mjs): Dark at the bottom, the wide, tall stone
+//    Rook directly in front of a pawn. The moving art is held, so the selected Rook stays on its lifted rest still. The
+//    check reads the picker's hit of each press: a. with nothing selected, a press on the pawn selects it ('piece');
+//    b. with the Rook selected, a press where the lifted Rook now covers a part of the pawn that showed at rest
+//    deselects the Rook ('selected': its own figure). At 1280x800 the lift must cover such a part; with touch it can
+//    cover none. c. A press on the part of the pawn that still shows selects the pawn ('piece').
 // 3. Result card: "Try Powers + Cards" starts a game with powers and cards, with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
-//    edge is cut; with History open no control covers a card or the power of the own row, and the list stands whole on
-//    the screen; in the Field Guide each row of the card list has the height of its content, and no point of a row
+//    edge is cut; with History open no control covers a card or the power of the own row, no part of the list covers End
+//    turn, the power or a hand card, and the list stands whole on the screen; in the Field Guide each row of the card list has the height of its content, and no point of a row
 //    belongs to another row.
-// 5. Sheets: the Menu sheet, the Rule sheet and the king and card choice sheets of New Game take a press on a control at its
-//    final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the sheet opens; the click must
-//    land on the control, and the control must stand at its final place at the press.
+// 5. Sheets: the People sheet of Home, the Menu sheet, the Rule sheet and the king and card choice sheets of New Game take a
+//    press on a control at its final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the
+//    sheet opens; the click must land on the control, and the control must stand at its final place at the press. The
+//    People sheet also starts no CSS animation that moves it (paper skin only; a unit test guards the classic rule).
 // 6. Coordinates: the Coordinates switch of the Menu hides and shows a-h and 1-8 on the papercraft board (by pixels), and
 //    a new game after a page load with the switch off shows a board with no labels.
-// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords; default all) and UI_SWEEP_SIZES (desktop, phone; default both) select parts.
+// 7. First open: the card choice sheet of New Game, opened for the first time in a new context (no cache), holds each
+//    control at its final place from its first frame. The card pictures that the table did not load wait at a gate that
+//    the check opens after the first frames: no edge of a control or of its picture moves more than 1 px from the first
+//    frame until all pictures are complete, and at the end each one stands at its place in the loaded sheet. A press at
+//    the final place of a card in or under a row of held pictures, while they are held, lands on that card and opens it.
+//    Both cases run again with one picture lost. A case with no row of held pictures at its first frame or press, or with
+//    pictures that do not finish, proves nothing and faults.
+// 8. Clock: in a Speed Play game (Fast 3+3), the paused clock shows its caption and digits at 4.5:1 or more: before the
+//    first move, in the Bot's turn, in the "+3" flash while the clock is paused, and paused after End turn when the flash
+//    is over. Each read waits for its state and for the end of every animation on the clock (no fixed sleep). The ratio
+//    is the computed text colour composed with each opacity of the text and its ancestors, over their ground. The paused
+//    digits stay quieter than the running digits. Not covered: low time, the classic skin, states under a modal scrim.
+// 9. History, in a game with powers and cards, also on the small phone: after one turn History opens below the turn row,
+//    with the screen at its top, and no part of the list covers End turn, the power or a hand card (5 points of each).
+//    A scroll of the screen, Collapse and a second open give the state of the first open: the same boxes, place and
+//    scroll, and no cover. Then, from a new open, a scroll and a resize keep the list at its place below the turn row.
+//    Each scroll must move the screen where the screen can scroll. Where it cannot (desktop, phone 390x844), the scroll
+//    cases prove nothing, and their ok lines say so; on the small phone that is a fault.
+// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history; default all) and UI_SWEEP_SIZES (desktop,
+// phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
+import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../src/render/papercraft/pick-fixtures.mjs';
 
-const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }];
+const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history'] }];
 const only = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
-const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
+const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
 const faults = [], say = line => console.log(line);
 const fault = line => { faults.push(line); say(`FAULT ${line}`); };
@@ -33,8 +66,8 @@ const ready = page => page.waitForFunction(() => {
   const board = globalThis.__kdPaperBoard, screen = document.querySelector('.play-game');
   return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open]');
 }, null, { timeout: 120000 });
-/** A new page with a started game against the Bot: pieces only, or with powers and cards. */
-async function open(size, both = false) {
+/** A new page with a started game against the Bot: pieces only, or with powers and cards; `speed` picks a Speed Play choice (fast). */
+async function open(size, both = false, speed) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
   const page = await context.newPage(); page.setDefaultTimeout(20000);
   const errors = trapErrors(page);
@@ -45,6 +78,7 @@ async function open(size, both = false) {
     await panel.locator('.setup-more').click();
     for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
   }
+  if (speed) { const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.scrollIntoViewIfNeeded(); await choice.click(); await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor(); }
   await panel.getByRole('button', { name: 'Start game', exact: true }).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft', `${size.name}: the board is the papercraft board`);
@@ -91,6 +125,10 @@ const pixels = async (page, clip) => { const { data, info } = await sharp(await 
 function inside(before, after, clip, step = 4, margin = 3) {
   const { w, h } = before, changed = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) changed[i] = Math.max(Math.abs(before.data[i * 4] - after.data[i * 4]), Math.abs(before.data[i * 4 + 1] - after.data[i * 4 + 1]), Math.abs(before.data[i * 4 + 2] - after.data[i * 4 + 2])) > 40 ? 1 : 0;
+  return gridIn(changed, w, h, clip, step, margin);
+}
+/** Grid points (client px) well inside a mask of the board picture. */
+function gridIn(changed, w, h, clip, step = 4, margin = 3) {
   const points = [];
   for (let y = margin; y < h - margin; y += step) for (let x = margin; x < w - margin; x += step) {
     let all = true;
@@ -100,19 +138,75 @@ function inside(before, after, clip, step = 4, margin = 3) {
   return points;
 }
 const name = square => 'abcdefgh'[square % 8] + (1 + (square >> 3));
+const boardClip = page => page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+/** A full tint on one piece (magenta, or `color`), or off: the piece gets back the tint that it had (a state can tint a piece). */
+const tintPiece = (page, square, on, color = '#ff00ff') => page.evaluate(([square, on, color]) => new Promise(done => {
+  const piece = globalThis.__kdPaperBoard.scene.getPiece(square), U = piece.U;
+  if (on) { piece.kdSweepTint = [U.uTint.value.clone(), U.uTintAmount.value]; piece.setTint(color, 1); }
+  else { U.uTint.value.copy(piece.kdSweepTint[0]); U.uTintAmount.value = piece.kdSweepTint[1]; piece.requestRender(); }
+  requestAnimationFrame(() => requestAnimationFrame(done));
+}), [square, on, color]);
+/** A pixel of the magenta tint, and of the cyan tint. */
+const isMagenta = (d, j) => d[j * 4] > 120 && d[j * 4 + 2] > 120 && d[j * 4 + 1] < 0.55 * Math.min(d[j * 4], d[j * 4 + 2]);
+const isCyan = (d, j) => d[j * 4 + 1] > 120 && d[j * 4 + 2] > 120 && d[j * 4] < 0.55 * Math.min(d[j * 4 + 1], d[j * 4 + 2]);
+/**
+ * The visible points of one piece now, also while a card moves (a selected card lifts and plays its idle): the tinted
+ * piece is magenta in each of `shots` pictures 150 ms apart, and a point counts when each picture shows it.
+ */
+async function seenNow(page, square, shots = 3, step = 4, margin = 3) {
+  const clip = await boardClip(page);
+  await tintPiece(page, square, true);
+  let common = null, w = 0, h = 0;
+  for (let i = 0; i < shots; i++) {
+    if (i) await page.waitForTimeout(150);
+    const shot = await pixels(page, clip), d = shot.data; w = shot.w; h = shot.h;
+    const magenta = new Uint8Array(w * h);
+    for (let j = 0; j < w * h; j++) magenta[j] = isMagenta(d, j) ? 1 : 0;
+    common = common ? common.map((v, j) => v & magenta[j]) : magenta;
+  }
+  await tintPiece(page, square, false);
+  return gridIn(common, w, h, clip, step, margin);
+}
+const ROOM = { mouse: 6, touch: 4 };
+/**
+ * The press point on a piece that shows past a moving card (a selected card lifts and plays its idle, and its idle
+ * frames reach different heights): the piece is magenta and the card is cyan in pictures 150 ms apart, for one idle
+ * loop of the card (its bank's length + 200 ms, at least 2200 ms: a card can show its still while the idle art loads)
+ * and at least 6 pictures. A change of the card's bank starts a new window (at most 3 windows). Of the piece's points
+ * that each picture shows, the point farthest from each pixel where a picture shows the card. No point (`why` says
+ * why) when no point of the piece shows in each picture, or when that point is nearer to the card than ROOM px.
+ */
+async function clearPoint(page, size, square, card) {
+  const clip = await boardClip(page), bankOf = () => page.evaluate(sq => { const b = globalThis.__kdPaperBoard.scene.getPiece(sq).bank; return [b?.id ?? '?', b?.durationMs ?? 0]; }, card);
+  await tintPiece(page, square, true); await tintPiece(page, card, true, '#00ffff');
+  let common = null, cover = null, w = 0, h = 0, shots = 0, [bank, loop] = await bankOf(), t0 = Date.now(), windows = 1;
+  const banks = new Set([bank]), start = t0;
+  for (;;) {
+    if (shots) await page.waitForTimeout(150);
+    const shot = await pixels(page, clip), d = shot.data; w = shot.w; h = shot.h; shots++;
+    common ??= new Uint8Array(w * h).fill(1); cover ??= new Uint8Array(w * h);
+    for (let j = 0; j < w * h; j++) { common[j] &= isMagenta(d, j) ? 1 : 0; cover[j] |= isCyan(d, j) ? 1 : 0; }
+    const [now, length] = await bankOf();
+    if (now !== bank && windows < 3) { bank = now; loop = length; banks.add(now); t0 = Date.now(); windows++; continue; }
+    if (shots >= 6 && Date.now() - t0 >= Math.max(loop, 2000) + 200) break;
+  }
+  await tintPiece(page, card, false); await tintPiece(page, square, false);
+  const points = gridIn(common, w, h, clip, 2, 1), cardPixels = [], seen = `${shots} pictures in ${Date.now() - start} ms, ${[...banks].join(' > ')}`;
+  for (let j = 0; j < w * h; j++) if (cover[j]) cardPixels.push([clip.x + (j % w) + 0.5, clip.y + Math.floor(j / w) + 0.5]);
+  let best = null, room = -1;
+  for (const [x, y] of points) { let near = Infinity; for (const [cx, cy] of cardPixels) near = Math.min(near, Math.hypot(x - cx, y - cy)); if (near > room) { room = near; best = [x, y]; } }
+  const min = size.touch ? ROOM.touch : ROOM.mouse;
+  if (!best) return { why: `no point of the pawn shows in each of ${seen}`, seen };
+  if (room < min) return { why: `the clearest point of the pawn at ${best.map(Math.round)} is ${Math.round(room)} px from the card, below ${min} px (${seen})`, seen };
+  return { point: best, room: Math.round(room), seen };
+}
 async function scanBoard(page, size, side) {
-  const clip = await page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+  const clip = await boardClip(page);
   const squares = await page.evaluate(() => [...globalThis.__kdPaperBoard.scene.allPieces()].map(p => p.square).filter(s => s >= 0 && s < 64).sort((a, b) => a - b));
   const visible = new Map();
   let total = 0, wrong = 0;
   for (const square of squares) {
-    // The tint goes on, then the piece gets back the tint that it had (a state can tint a piece).
-    const tint = on => page.evaluate(([square, on]) => new Promise(done => {
-      const piece = globalThis.__kdPaperBoard.scene.getPiece(square), U = piece.U;
-      if (on) { piece.kdSweepTint = [U.uTint.value.clone(), U.uTintAmount.value]; piece.setTint('#ff00ff', 1); }
-      else { U.uTint.value.copy(piece.kdSweepTint[0]); U.uTintAmount.value = piece.kdSweepTint[1]; piece.requestRender(); }
-      requestAnimationFrame(() => requestAnimationFrame(done));
-    }), [square, on]);
+    const tint = on => tintPiece(page, square, on);
     // The picture before the tint and the picture after its removal are equal, so only the tint changed pixels: another
     // piece can move in between (the Bot's last piece settles for a while), and then the piece is measured again.
     let before, after;
@@ -136,40 +230,145 @@ async function scanBoard(page, size, side) {
 /** The middle point of the visible figure of a piece. */
 const middle = points => { const cx = points.reduce((s, p) => s + p[0], 0) / points.length, cy = points.reduce((s, p) => s + p[1], 0) / points.length; return points.reduce((best, p) => Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(best[0] - cx, best[1] - cy) ? p : best); };
 const selected = page => page.locator('.play-square[aria-selected="true"]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.square)));
+/**
+ * The board calls picker.tap on each real press. The wrap keeps the last tap: the point, the selection that the picker
+ * saw, its hit, and each card under the ray at that moment (square, uv, gap to the figure, bank, lift). It always
+ * returns the picker's own hit. A new board (Rematch) gets a new wrap.
+ */
+const watchTaps = page => page.evaluate(() => {
+  const pk = globalThis.__kdPaperBoard.picker;
+  if (pk.kdSweepTap) return;
+  const tap = pk.tap.bind(pk), sq = s => s == null ? null : 'abcdefgh'[s % 8] + (1 + (s >> 3));
+  pk.kdSweepTap = pk.tap = (down, up, ctx, rect) => {
+    const hit = tap(down, up, ctx, rect), last = { at: [up.clientX, up.clientY], sel: sq(ctx?.selected ?? null), hit: hit && { square: sq(hit.square), via: hit.via } };
+    try {
+      const pieces = [...globalThis.__kdPaperBoard.scene.allPieces()].filter(p => p.square >= 0 && p.square < 64), seen = new Set();
+      last.cards = [];
+      if (hit) for (const h of pk.ray.intersectObjects(pieces.map(p => p.cardMesh), true)) {
+        const p = pieces.find(q => { let on = false; q.cardMesh.traverse(o => { on ||= o === h.object; }); return on; });
+        if (!p || seen.has(p)) continue; seen.add(p);
+        const gap = h.uv && p.figureGap ? p.figureGap(h.uv, 2.6 * 0.3) : 0;
+        last.cards.push({ sq: sq(p.square), uv: h.uv && [+h.uv.x.toFixed(3), +h.uv.y.toFixed(3)], gap: Number.isFinite(gap) ? +gap.toFixed(3) : 'far', bank: p.bank?.id, lift: +Number(p.lift?.x ?? NaN).toFixed(2) });
+      }
+    } catch (error) { last.cards = String(error); }
+    globalThis.__kdSweepTap = last;
+    return hit;
+  };
+});
+/** A real press, then the selection and the picker's tap of that press (null: the press reached no tap). */
+async function tapAt(page, size, [x, y]) {
+  await page.evaluate(() => { globalThis.__kdSweepTap = null; });
+  await press(page, size, x, y);
+  await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
+  return { now: await selected(page), tap: await page.evaluate(() => globalThis.__kdSweepTap) };
+}
+const hitIs = (tap, square, via) => tap?.hit?.square === name(square) && tap.hit.via === via;
+const tapText = tap => `tap ${JSON.stringify(tap)}`;
 async function pressPawns(page, size, side, visible) {
+  await watchTaps(page);
   const flipped = await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), rank = flipped ? 6 : 1;
-  const pawns = [...visible.keys()].filter(square => square >> 3 === rank && visible.get(square).length);
+  // Only the own pawns, by the cell's label ("a7 Dark Pawn"): the Bot's first move can take a pawn of that row (a Paladin
+  // that ends on a7), and a press on the Bot's piece correctly selects nothing.
+  const labels = await page.locator('.play-square').evaluateAll(nodes => Object.fromEntries(nodes.map(n => [n.dataset.square, n.getAttribute('aria-label')])));
+  const pawns = [...visible.keys()].filter(square => square >> 3 === rank && visible.get(square).length && labels[square] === `${name(square)} ${side} Pawn`);
   // A deal always shows a part of some pawns: with no pawn to press, this part tests nothing.
   assert.ok(pawns.length >= 2, `${size.name} press as ${side}: the board shows pawns to press (${pawns.length})`);
   let good = 0;
   for (const pawn of pawns) {
-    const [x, y] = middle(visible.get(pawn));
-    await press(page, size, x, y);
-    await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
-    const now = await selected(page);
-    if (now.length === 1 && now[0] === pawn) good++; else fault(`${size.name} press as ${side}: a press on the visible pawn of ${name(pawn)} at ${[x, y].map(Math.round)} selects ${now.map(name).join() || 'nothing'}`);
+    const at = middle(visible.get(pawn)), { now, tap } = await tapAt(page, size, at);
+    // A FAULT line gives the picker's hit and the cards under the ray: the cause data of "a plain press selects nothing".
+    if (now.length === 1 && now[0] === pawn) good++; else fault(`${size.name} press as ${side}: a press on the visible pawn of ${name(pawn)} at ${at.map(Math.round)} selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
     await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]'));
   }
   say(`${good === pawns.length ? 'ok' : 'FAULT'} ${size.name} press as ${side}: ${good} of ${pawns.length} real presses on a visible pawn select that pawn`);
   // With the piece in front of a pawn selected, a press on the pawn takes the pawn, not the selected card's clear frame.
+  // The selected card lifts and plays its idle: the press goes to the pawn's point that shows during one idle loop,
+  // farthest from the card. With no such point, or too little room, the next pawn is tried.
   for (const pawn of pawns) {
     const front = flipped ? pawn + 8 : pawn - 8;
     await page.locator(`.play-square[data-square="${front}"]`).click();
     await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
     const marks = await page.evaluate(() => globalThis.__kdPaperBoard.marks.markedSquares.size);
     if ((await selected(page))[0] !== front || marks) { await page.keyboard.press('Escape'); await page.waitForTimeout(80); continue; }
-    const [x, y] = middle(visible.get(pawn));
-    await press(page, size, x, y);
-    await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
-    const now = await selected(page);
-    if (now[0] === pawn) say(`ok ${size.name} press as ${side}: with ${name(front)} selected, a press on the pawn of ${name(pawn)} selects the pawn`);
-    else fault(`${size.name} press as ${side}: with ${name(front)} selected, a press on the visible pawn of ${name(pawn)} selects ${now.map(name).join() || 'nothing'}`);
+    const clear = await clearPoint(page, size, pawn, front);
+    if (!clear.point) { say(`skip ${size.name} press as ${side}: with ${name(front)} selected, the pawn of ${name(pawn)}: ${clear.why}; the next pawn follows`); await page.keyboard.press('Escape'); await page.waitForTimeout(80); continue; }
+    const at = clear.point, pose = `${await poseOf(page, front)}, ${clear.room} px from it in ${clear.seen}`, { now, tap } = await tapAt(page, size, at);
+    if (now.length === 1 && now[0] === pawn) say(`ok ${size.name} press as ${side}: with ${name(front)} selected (${pose}), a press on the pawn of ${name(pawn)} at ${at.map(Math.round)} selects the pawn`);
+    else fault(`${size.name} press as ${side}: with ${name(front)} selected (${pose}), a press on the visible pawn of ${name(pawn)} at ${at.map(Math.round)} selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(80);
     return 1;
   }
   return 0;
 }
+/** The frame and the lift of a card: what a selected card shows when the check presses. */
+const poseOf = (page, square) => page.evaluate(square => { const p = globalThis.__kdPaperBoard.scene.getPiece(square); return `${p.bank?.id ?? '?'}, lift ${Number(p.lift?.x ?? NaN).toFixed(2)}`; }, square);
+/**
+ * The forced board: Dark at the bottom, the stone Rook directly in front of a pawn (DARK_ROOK_SAVE). The page opens the
+ * save with Continue on Home. The moving art is held for the whole case, so the selected Rook stays on its lifted rest
+ * still: the state of the gate faults, where the lifted Rook covers a part of the pawn that showed at rest (at
+ * 1280x800; at 390x844 the lift is smaller on the screen). Each step asserts the picker's hit, not only the selection.
+ */
+async function forcedPick(size) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  await context.addInitScript(save => {
+    if (!localStorage.getItem('kd-sweep-fixture')) { localStorage.setItem('kingdown.save', JSON.stringify(save)); localStorage.setItem('kingdown.solo-launch-seen', '1'); localStorage.setItem('kd-sweep-fixture', '1'); }
+    sessionStorage.setItem('kingdown.title-seen', '1');
+  }, DARK_ROOK_SAVE);
+  let release; const held = new Promise(done => { release = done; });
+  await context.route(/\/character-runtime\//, async route => { await held; await route.continue().catch(() => {}); });
+  const page = await context.newPage(); page.setDefaultTimeout(20000);
+  const errors = trapErrors(page);
+  try {
+    await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+    await page.locator('.home-resume[data-saved="computer"]').click();
+    await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
+    const fronts = await page.evaluate(squares => squares.map(s => String(globalThis.__kdPaperBoard.scene.getPiece(s)?.frameUrl ?? '')), DARK_ROOK_CASES.map(c => c.front));
+    assert.equal(await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), true, `${size.name} forced: the board shows Dark at the bottom`);
+    assert.ok(fronts.every(url => /rook-b\./.test(url)), `${size.name} forced: the stone Rook stands in front of each pawn (${fronts})`);
+    await watchTaps(page);
+    for (const { pawn, front } of DARK_ROOK_CASES) {
+      const choose = async () => { await page.locator(`.play-square[data-square="${front}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(600); return selected(page); };
+      const clear = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]')); };
+      // The points of the pawn on a 1 px grid (3x3 inside the figure), so that a cover of a few px shows.
+      const rest = await seenNow(page, pawn, 1, 1, 1);
+      if (!rest.length) { fault(`${size.name} forced: the pawn of ${name(pawn)} shows no point behind the Rook at rest`); continue; }
+      // a. A plain press on the middle of the pawn that shows at rest selects the pawn, by its figure.
+      const old = middle(rest);
+      let { now, tap } = await tapAt(page, size, old);
+      if (now.length === 1 && now[0] === pawn && hitIs(tap, pawn, 'piece')) say(`ok ${size.name} forced: a press on the pawn of ${name(pawn)} behind the Rook at ${old.map(Math.round)} selects the pawn (hit ${tap.hit.square}/${tap.hit.via})`);
+      else fault(`${size.name} forced: a press on the visible pawn of ${name(pawn)} behind the Rook at ${old.map(Math.round)} selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
+      if (now.length) await clear();
+      // b. The Rook selected: it lifts over a part of the pawn that showed at rest. A press on that part is on the
+      //    Rook's own figure (picker rule 2, 'selected'), so it deselects the Rook. At 1280x800 the lift covers such a
+      //    part; with touch (390x844) the lift is smaller on the screen and can cover none.
+      assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the cell of ${name(front)} selects the Rook`);
+      const pose = await poseOf(page, front), key = ([x, y]) => `${x},${y}`;
+      const rook = new Set((await seenNow(page, front, 3, 1, 1)).map(key)), shows = await seenNow(page, pawn, 3, 1, 1), still = new Set(shows.map(key));
+      const covered = rest.filter(point => rook.has(key(point)) && !still.has(key(point)));
+      if (!covered.length && size.touch) say(`ok ${size.name} forced: with ${name(front)} selected (${pose}), the lifted Rook covers no point of the pawn of ${name(pawn)} that showed at rest`);
+      else if (!covered.length) fault(`${size.name} forced: with ${name(front)} selected (${pose}), the lifted Rook covers no point of the pawn of ${name(pawn)} that showed at rest (${rest.length} points at rest, ${shows.length} now): the case of the gate fault does not happen`);
+      else {
+        const under = middle(covered);
+        ({ now, tap } = await tapAt(page, size, under));
+        if (!now.length && hitIs(tap, front, 'selected')) say(`ok ${size.name} forced: with ${name(front)} selected (${pose}), a press on its lifted figure over the pawn of ${name(pawn)} at ${under.map(Math.round)} (${covered.length} covered points) deselects it (hit ${tap.hit.square}/${tap.hit.via})`);
+        else fault(`${size.name} forced: with ${name(front)} selected (${pose}), a press on its lifted figure over the pawn of ${name(pawn)} at ${under.map(Math.round)} (${covered.length} covered points) selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
+        if (now.length) await clear();
+        assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the cell of ${name(front)} selects the Rook again`);
+      }
+      // c. A press on the part of the pawn that still shows selects the pawn, by its figure.
+      if (!shows.length) { fault(`${size.name} forced: with ${name(front)} selected (${pose}), the pawn of ${name(pawn)} shows no point`); await clear(); continue; }
+      const at = middle(shows);
+      ({ now, tap } = await tapAt(page, size, at));
+      if (now.length === 1 && now[0] === pawn && hitIs(tap, pawn, 'piece')) say(`ok ${size.name} forced: with ${name(front)} selected (${pose}), a press on the pawn of ${name(pawn)} that shows at ${at.map(Math.round)} selects the pawn (hit ${tap.hit.square}/${tap.hit.via})`);
+      else fault(`${size.name} forced: with ${name(front)} selected (${pose}), a press on the visible pawn of ${name(pawn)} at ${at.map(Math.round)} selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
+      if (now.length) await clear();
+    }
+    await shot(page, `${size.name}-board-dark-forced`);
+    assertNoErrors(errors);
+  } finally { release(); await context.close(); }
+}
 async function pickPart(size) {
+  await forcedPick(size);
   const { context, page, errors } = await open(size);
   let withFront = await pressPawns(page, size, 'Light', await scanBoard(page, size, 'Light'));
   await shot(page, `${size.name}-board-light`);
@@ -211,6 +410,71 @@ async function offerPart(size) {
 }
 
 // ----- 4. Flows in a game with powers and cards ------------------------------------------------------------------------
+/** All finite motions end, and the fade of the History list (its inline opacity) is over. */
+const settle = async page => {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))));
+  await page.waitForFunction(() => { const list = document.querySelector('.play-scroll-panel'); return !list || list.hidden || list.style.opacity === ''; }, null, { polling: 'raf' });
+};
+/** A pawn move and End turn, the Bot's reply, then History open. */
+async function oneTurnThenHistory(page, size) {
+  let moved = false;
+  for (const from of [12, 11, 13, 10]) {
+    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
+    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
+    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
+    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); moved = true; break;
+  }
+  assert.ok(moved, `${size.name}: a pawn has a move`);
+  await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
+  await page.locator('.play-history-toggle').waitFor(); await ready(page);
+  await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await settle(page);
+}
+/** The open History list and its neighbours: boxes (top, bottom), the place, the scroll of the screen and if it can scroll,
+ *  and each of 5 points of End turn, the power and each hand card where the list or another node takes the press.
+ *  `missing` names a control that is not there: with no control the cover test proves nothing. */
+const historyView = page => page.evaluate(() => {
+  const box = node => { const r = node.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }, seen = node => !!node?.getBoundingClientRect().height;
+  const list = document.querySelector('.play-scroll-panel[data-kind="history"]'), screen = document.querySelector('.play-game');
+  const end = [...document.querySelectorAll('.play-turn button')].find(b => /End turn/i.test(b.textContent)), cards = [...document.querySelectorAll('.play-own .play-card')].filter(seen);
+  const controls = [['End turn', end], ['the power', document.querySelector('.play-own .play-power')], ...cards.map((card, k) => [`card ${k + 1}`, card])];
+  const missing = [[!seen(list), 'the History list'], [!seen(screen), 'the screen'], [!cards.length, 'hand card'], ...controls.map(([name, node]) => [!seen(node), name])].filter(([gone]) => gone).map(([, name]) => name);
+  if (missing.length) return { missing };
+  const covered = controls.flatMap(([name, node]) => {
+    const r = node.getBoundingClientRect();
+    const under = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.85], [0.85, 0.85]].map(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))
+      .filter(hit => !hit || (hit !== node && !node.contains(hit))).map(hit => hit ? (hit.closest('.play-scroll-panel') ? 'the History list' : hit.className || hit.tagName) : 'nothing');
+    return [...new Set(under)].map(what => `${name} under ${what} at ${under.filter(u => u === what).length} of 5 points`);
+  });
+  return { turn: box(document.querySelector('.play-turn')), own: box(document.querySelector('.play-own')), list: box(list), collapse: box(list.querySelector('.play-scroll-collapse')),
+    place: list.style.getPropertyValue('--panel-top'), height: innerHeight, scroll: screen.scrollTop, overflow: screen.scrollHeight > screen.clientHeight, controls: controls.length, covered };
+});
+/** The keys of two History views that differ: the boxes, the place and the scroll. */
+const historyMoved = (first, view) => view.missing ? ['missing'] : ['turn', 'own', 'list', 'place', 'scroll'].filter(key => JSON.stringify(view[key]) !== JSON.stringify(first[key]));
+/** A wheel of 400 px on the top strip of the open list, so the screen scrolls and not the list body. The wait goes on
+ *  (each frame, 15 s at most) until the scroll is above 0 and stands still for 3 frames; it gives the scroll. A screen that
+ *  can scroll and does not move is a fault; so is a screen that cannot scroll where `need` says it must. After a fault it
+ *  gives null, and the case writes no ok line. */
+async function scrollScreen(page, size, step, need) {
+  const list = await page.locator('.play-scroll-panel[data-kind="history"]').boundingBox();
+  const overflow = await page.evaluate(() => { delete globalThis.__kdStill; const s = document.querySelector('.play-game'); return s.scrollHeight > s.clientHeight; });
+  if (!overflow) { if (!need) return 0; fault(`${size.name} history: ${step}: the screen does not scroll here, though it scrolls at the first open, so the case proves nothing`); return null; }
+  await page.mouse.move(size.width / 2, Math.min(size.height - 4, list.y + 6)); await page.mouse.wheel(0, 400);
+  const scrolled = await page.waitForFunction(() => {
+    const top = document.querySelector('.play-game').scrollTop, w = globalThis.__kdStill ??= { top: -1, n: 0 };
+    w.n = top > 0 && top === w.top ? w.n + 1 : 0; w.top = top;
+    if (w.n < 3) return false; delete globalThis.__kdStill; return top;
+  }, null, { polling: 'raf', timeout: 15000 }).then(h => h.jsonValue()).catch(() => 0);
+  if (!scrolled) { fault(`${size.name} history: ${step}: the screen can scroll but does not move, so the case proves nothing`); return null; }
+  return scrolled;
+}
+/** Collapse by a press (a tap on touch), then History open again, at rest. */
+async function collapseAndOpen(page, size) {
+  const collapse = await page.locator('.play-scroll-panel[data-kind="history"] .play-scroll-collapse').boundingBox();
+  assert.ok(collapse, `${size.name} history: the open list shows its Collapse`);
+  await press(page, size, collapse.x + collapse.width / 2, collapse.y + collapse.height / 2);
+  await page.locator('.play-scroll-panel').waitFor({ state: 'hidden' });
+  await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await settle(page);
+}
 async function flowsPart(size) {
   const { context, page, errors } = await open(size, true);
   const rest = () => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))));
@@ -226,18 +490,8 @@ async function flowsPart(size) {
   if (state !== 'false/false') fault(`${size.name} flows: the second press on the Bot's cards button leaves the panel open (expanded/floating = ${state})`);
   else say(`ok ${size.name} flows: the second press on the Bot's cards button closes the panel`);
   if (await floating() === 'true') { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-  // b. One turn, then History open: the own row stays whole.
-  let moved = false;
-  for (const from of [12, 11, 13, 10]) {
-    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
-    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
-    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
-    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); moved = true; break;
-  }
-  assert.ok(moved, `${size.name} flows: a pawn has a move`);
-  await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
-  await page.locator('.play-history-toggle').waitFor(); await ready(page);
-  await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await rest();
+  // b. One turn, then History open: the own row stays whole, and no part of the list covers End turn, the power or a card.
+  await oneTurnThenHistory(page, size);
   const covered = await page.evaluate(() => [...document.querySelectorAll('.play-own button')].filter(b => b.getBoundingClientRect().height).flatMap(b => {
     const r = b.getBoundingClientRect();
     return [[0.5, 0.5], [0.5, 0.94], [0.2, 0.94], [0.8, 0.94]].map(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))
@@ -247,9 +501,11 @@ async function flowsPart(size) {
   if (covered.length || buttons < 5) fault(`${size.name} flows: with History open a control covers the own row (${buttons} buttons): ${covered.join('; ')}`);
   else say(`ok ${size.name} flows: with History open no control covers the power or a card of the own row`);
   // The list is on the screen with its heading and Collapse: the own row takes no height from it.
-  const view = await page.evaluate(() => { const box = node => { const r = node.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }, list = document.querySelector('.play-scroll-panel[data-kind="history"]'); return { turn: box(document.querySelector('.play-turn')), list: box(list), collapse: box(list.querySelector('.play-scroll-collapse')), height: innerHeight, scroll: document.querySelector('.play-game').scrollTop }; });
-  if (view.list[0] < view.turn[1] || view.list[1] > view.height || view.collapse[1] > view.height || view.list[1] - view.list[0] < 132 || view.scroll) fault(`${size.name} flows: with History open the list is not whole on the screen below the turn row: ${JSON.stringify(view)}`);
-  else say(`ok ${size.name} flows: with History open the list stands whole below the turn row (${view.list.join(' to ')} of ${view.height})`);
+  const view = await historyView(page);
+  if (view.missing) fault(`${size.name} flows: with History open there is no ${view.missing.join(', ')}, so the cover test proves nothing`);
+  else if (view.list[0] < view.turn[1] || view.list[1] > view.height || view.collapse[1] > view.height || view.list[1] - view.list[0] < 132 || view.scroll) fault(`${size.name} flows: with History open the list is not whole on the screen below the turn row: ${JSON.stringify(view)}`);
+  else if (view.covered.length) fault(`${size.name} flows: with History open a part of the list covers End turn, the power or a hand card: ${view.covered.join('; ')}`);
+  else say(`ok ${size.name} flows: with History open the list stands whole below the turn row (${view.list.join(' to ')} of ${view.height}), and no part of it covers End turn, the power or a hand card (${view.controls} controls, 5 points each)`);
   await shot(page, `${size.name}-history-open`);
   await page.keyboard.press('Escape'); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor({ state: 'hidden' });
   // c. The card list of the Field Guide.
@@ -292,6 +548,14 @@ const watchClicks = page => page.addInitScript(() => {
     const name = control ? control.getAttribute('aria-label') || control.textContent : `${target.tagName.toLowerCase()}.${String(target.className).split(' ').slice(0, 2).join('.')}`;
     globalThis.__kdSweepClicks.push({ at: event.timeStamp, focus: control?.dataset.focus ?? '', name: name.trim().slice(0, 40) });
   }, true);
+  // Each CSS animation start, and whether its keyframes move the box (transform, translate, rotate, scale). A sample at
+  // the press can come after a short slide on a busy machine; the start event does not.
+  globalThis.__kdSweepMoves = animation => !!animation?.effect?.getKeyframes().some(frame => ['transform', 'translate', 'rotate', 'scale'].some(p => frame[p] && frame[p] !== 'none'));
+  globalThis.__kdSweepStarts = [];
+  document.addEventListener('animationstart', event => {
+    const animation = event.target.getAnimations?.().find(a => a.animationName === event.animationName);
+    globalThis.__kdSweepStarts.push({ node: event.target, name: event.animationName, moves: globalThis.__kdSweepMoves(animation) });
+  }, true);
 });
 /** The middle of a control at rest: no finite animation runs, and its box holds for eight frames (a spring moves a sheet with no animation object). */
 const atRest = (page, sheet, key) => page.evaluate(async ([sheet, key]) => {
@@ -308,41 +572,59 @@ const atRest = (page, sheet, key) => page.evaluate(async ([sheet, key]) => {
 /**
  * One sheet: `open` presses its opener, `sheet` matches it while it is open, `key` names the control, `reset` closes all
  * that the press left open. The final place of the control comes from one open at rest; then each delay opens the sheet
- * again and presses that place.
+ * again and presses that place. With `still` (a selector of boxes in the sheet), the sheet box and those boxes must start
+ * no CSS animation that moves them between the open and the press. With `steady` (a selector in the sheet), the sheet
+ * must show that view at the rest measure and at each press: a view that changed makes the press prove nothing.
  */
 async function sheetCase(page, size, spec) {
   // A missed press can leave the game (a press on Home): the case stops there, as a fault.
   try { await sheetPresses(page, size, spec); } catch (error) { fault(`${size.name} sheets: ${spec.name}: the case stopped: ${String(error.message).split('\n')[0]}`); }
 }
-async function sheetPresses(page, size, { name, sheet, key, open, reset, took, prime }) {
+async function sheetPresses(page, size, { name, sheet, key, open, reset, took, prime, still, steady }) {
+  const inView = () => page.evaluate(([sheet, steady]) => !steady || !!document.querySelector(`${sheet} ${steady}`), [sheet, steady]);
   // A control that changes the sheet when it takes a press (a chosen king) gets one press at rest first: each case then starts from the same sheet.
   if (prime) { await open(); const first = await atRest(page, sheet, key); assert.ok(first, `${size.name} sheets: the ${name} sheet shows its control (${key}) at rest`); await press(page, size, first.x, first.y); await page.waitForTimeout(300); await reset(); }
   await open();
   const place = await atRest(page, sheet, key);
   assert.ok(place, `${size.name} sheets: the ${name} sheet shows its control (${key}) at rest`);
+  assert.ok(await inView(), `${size.name} sheets: the ${name} sheet shows its view (${steady}) when its control comes to rest`);
   await shot(page, `${size.name}-sheet-${name}`);
   await reset();
   for (const delay of SHEET_DELAYS) {
+    if (still) await page.evaluate(() => { globalThis.__kdSweepStarts.length = 0; });
     await open();
     // The sheet is open when the page shows its box: the time of that frame starts the delay.
     await page.waitForFunction(sheet => { const node = document.querySelector(sheet); if (!node || node.hidden || !node.getClientRects().length) return false; globalThis.__kdSweepOpen = performance.now(); return true; }, sheet, { polling: 'raf' });
     if (delay) await page.waitForTimeout(delay);
-    const before = await page.evaluate(([sheet, key, x, y]) => {
+    const before = await page.evaluate(([sheet, key, x, y, still, steady]) => {
       const node = globalThis.__kdSweepFind(sheet, key), box = node?.getBoundingClientRect(), under = document.elementFromPoint(x, y);
-      return { clicks: globalThis.__kdSweepClicks.length, off: box ? Math.round(Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y) * 10) / 10 : null, under: !!node && !!under && node.contains(under) };
-    }, [sheet, key, place.x, place.y]);
+      const boxes = globalThis.__kdSweepBoxes = still ? [...document.querySelectorAll(sheet)].flatMap(root => [root, ...root.querySelectorAll(still)]) : [];
+      // The animations on those boxes at the press too: a start event can come after a press at 0 ms, or never when the press closes the sheet.
+      const now = boxes.flatMap(box => box.getAnimations()).map(a => ({ name: a.animationName ?? a.id, moves: globalThis.__kdSweepMoves(a) }));
+      return { clicks: globalThis.__kdSweepClicks.length, off: box ? Math.round(Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y) * 10) / 10 : null, under: !!node && !!under && node.contains(under),
+        boxes: boxes.length, now, steady: !steady || !!document.querySelector(`${sheet} ${steady}`) };
+    }, [sheet, key, place.x, place.y, still ?? '', steady ?? '']);
+    // A changed view can hold another control at the point (Play the computer leaves Home): no press then.
+    if (!before.steady) { fault(`${size.name} sheets: ${name}, a press ${delay} ms after the sheet opens: the sheet no longer shows its view (${steady}), so the case does not press`); await reset(); continue; }
     await press(page, size, place.x, place.y);
     await page.waitForFunction(count => globalThis.__kdSweepClicks.length > count, before.clicks, { timeout: 1500 }).catch(() => {});
     const click = await page.evaluate(count => { const c = globalThis.__kdSweepClicks[count]; return c ? { ...c, ms: Math.round(c.at - globalThis.__kdSweepOpen) } : null; }, before.clicks);
+    // The animations that started on the sheet from the open to now, and those on it at the press. The open always starts
+    // one (a fade or a slide): none seen means the check cannot see a move, so it proves nothing.
+    const starts = still ? [...before.now, ...await page.evaluate(() => globalThis.__kdSweepStarts.filter(start => globalThis.__kdSweepBoxes.includes(start.node)).map(({ name, moves }) => ({ name, moves })))] : [];
+    const moving = [...new Set(starts.filter(start => start.moves).map(start => start.name))];
     const hit = !!click && (click.focus === key || new RegExp(key).test(click.name)), effect = hit && took ? await took() : hit;
-    if (!hit || !effect || !before.under || before.off > 1) fault(`${size.name} sheets: ${name}, a press ${delay} ms after the sheet opens${click ? ` (click at ${click.ms} ms)` : ''}: the click went to ${click ? `"${click.name}"` : 'nothing'}, the control was ${before.off ?? '?'} px from its final place, under the point = ${before.under}${took ? `, effect = ${effect}` : ''}`);
-    else say(`ok ${size.name} sheets: ${name}, a press ${delay} ms after the sheet opens (click at ${click.ms} ms) lands on "${click.name}" at its final place`);
+    const at = `${size.name} sheets: ${name}, a press ${delay} ms after the sheet opens${click ? ` (click at ${click.ms} ms)` : ''}`;
+    if (still && (before.boxes < 2 || !starts.length)) fault(`${at}: the check finds no ${still} box or no animation start on the sheet (${before.boxes} boxes, ${starts.length} starts), so it cannot see a move`);
+    else if (!hit || !effect || !before.under || before.off > 1 || moving.length) fault(`${at}: the click went to ${click ? `"${click.name}"` : 'nothing'}, the control was ${before.off ?? '?'} px from its final place, under the point = ${before.under}${took ? `, effect = ${effect}` : ''}${moving.length ? `, a transform animation ran: ${moving.join(', ')}` : ''}`);
+    else say(`ok ${at} lands on "${click.name}" at its final place${still ? `, with no move (${[...new Set(starts.map(start => start.name))].join(', ')})` : ''}`);
     await reset();
   }
   // The control comes to rest at the same place again: the presses went to its final place.
   await open();
   const again = await atRest(page, sheet, key);
-  if (!again || Math.hypot(again.x - place.x, again.y - place.y) > 1) fault(`${size.name} sheets: ${name}: the control rests at ${again ? [again.x, again.y].map(Math.round) : 'no place'} now, and at ${[place.x, place.y].map(Math.round)} before`);
+  if (!await inView()) fault(`${size.name} sheets: ${name}: the sheet no longer shows its view (${steady}) at the second rest measure`);
+  else if (!again || Math.hypot(again.x - place.x, again.y - place.y) > 1) fault(`${size.name} sheets: ${name}: the control rests at ${again ? [again.x, again.y].map(Math.round) : 'no place'} now, and at ${[place.x, place.y].map(Math.round)} before`);
   await reset();
 }
 async function sheetsPart(size) {
@@ -351,6 +633,24 @@ async function sheetsPart(size) {
   const errors = trapErrors(page);
   await watchClicks(page);
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+  await page.evaluate(() => document.fonts.ready);
+  // e. The People sheet of Home: Sign in opens it, with no sign-in. Its first view ("One moment...") waits for the sign-in
+  //    ways of the account host. The case holds that request, so the sheet keeps its first view and Close has one final
+  //    place. The hold hides a second mover: when the ways come, the panel changes height and Close moves (a separate
+  //    fault). The page stops a held request after 5 s and tries once more, so the first view lasts about 10 s from each
+  //    open; `steady` faults a press or a measure after that view went. A press on the scrim closes the sheet too, so
+  //    only the click target counts. The case runs on the paper skin (next.html).
+  const PEOPLE = 'dialog.people-sheet[open]', WAYS = '**/auth/v1/settings', held = [], hold = route => { held.push(route); };
+  const shutPeople = async () => { for (let i = 0; i < 3 && await page.locator('dialog[open]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
+  const closePeople = async () => { await shutPeople(); assert.equal(await page.locator('dialog.people-sheet').count(), 0, `${size.name} sheets: the People sheet closes`); };
+  await page.route(WAYS, hold);
+  await sheetCase(page, size, { name: 'People', sheet: PEOPLE, key: '^Close ', still: '.people-sheet-panel', steady: '.people-sheet-body > p[role="status"]:only-child', reset: closePeople,
+    open: () => page.locator('.play-home:not(.shell-departing) .home-sign-in:not([hidden])').click() });
+  // A stopped case can leave the sheet open: close it with no assert, so the Play press below finds no modal dialog.
+  await shutPeople();
+  // Answer the held requests before the unroute: an unroute sends them to the network, and a failed name lookup logs console errors.
+  for (const route of held.splice(0)) await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ external: { google: true, github: true } }) }).catch(() => {});
+  await page.unroute(WAYS, hold);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
   await panel.locator('.setup-more').click();
@@ -435,15 +735,291 @@ async function coordsPart(size) {
   assertNoErrors(errors); await context.close();
 }
 
+// ----- 7. First open of the card choice sheet --------------------------------------------------------------------------
+const CARDS_SHEET = 'dialog.new-game-panel[open] .setup-sheet[data-choice="cards"]';
+/**
+ * A new context (no cache) at the New Game panel with Powers and Cards on; all pictures of the panel are complete. The
+ * files in `fail` do not load. After arm(), each card picture waits at a gate until release(): so the pictures of the
+ * sheet that the table did not load stay pending for as long as the case needs, on a fast or a slow machine.
+ */
+async function cardsTable(size, fail = []) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  const page = await context.newPage(); page.setDefaultTimeout(20000);
+  const errors = trapErrors(page, fail.length ? [{ pattern: 'Failed to load resource', reason: 'the case makes a card picture fail on purpose' }] : []);
+  await watchClicks(page);
+  // Each control of a sheet and each picture in a control with its box, and each card tile with its middle, whether that
+  // middle shows the tile, and whether its picture has loaded. A lost picture leaves its tile the same size, so the picture
+  // box counts too. `rows` holds the tiles row by row (the grid has two columns on the phone and three on desktop); `held`
+  // counts the rows with no loaded picture: only such a row can be short.
+  await page.addInitScript(() => { globalThis.__kdSweepSheet = sheet => {
+    const node = document.querySelector(sheet); if (!node || node.hidden || !node.getClientRects().length) return null;
+    const images = [...node.querySelectorAll('img')], edges = item => { const box = item.getBoundingClientRect(); return [box.left, box.top, box.right, box.bottom]; };
+    const tiles = [...node.querySelectorAll('.panel-card')].map(tile => {
+      const box = tile.getBoundingClientRect(), x = box.x + box.width / 2, y = box.y + box.height / 2, img = tile.querySelector('img');
+      return { key: tile.dataset.focus, x, y, edges: edges(tile), shows: tile.contains(document.elementFromPoint(x, y)), loaded: !!img?.complete && img.naturalWidth > 0 };
+    });
+    const grid = node.querySelector('.panel-card-grid'), columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 1, rows = [];
+    for (let i = 0; i < tiles.length; i += columns) rows.push(tiles.slice(i, i + columns));
+    return { complete: images.filter(img => img.complete).length, images: images.length, tiles, rows,
+      held: rows.filter(row => row.every(tile => !tile.loaded)).length,
+      controls: [...node.querySelectorAll('button, [role="switch"], [role="radio"]')].flatMap(control => {
+        const key = control.dataset.focus || control.getAttribute('aria-label') || control.textContent.trim(), img = control.querySelector('img');
+        return [{ key, edges: edges(control) }, ...img ? [{ key: `${key} picture`, edges: edges(img) }] : []];
+      }) };
+  }; });
+  let armed = false, release; const gate = new Promise(done => { release = done; });
+  await page.route(/\/ui\/cards\/[^/?]+\.webp(\?.*)?$/, async route => {
+    if (fail.some(file => route.request().url().includes(`/ui/cards/${file}.webp`))) { await route.abort(); return; }
+    if (!armed) { await route.continue(); return; }
+    const response = await route.fetch(); await gate; await route.fulfill({ response });
+  });
+  await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const panel = page.locator('dialog.new-game-panel[open]');
+  await panel.locator('.setup-more').click();
+  for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(() => [...document.querySelectorAll('dialog.new-game-panel[open] img')].every(img => img.complete), null, { timeout: 30000 });
+  const opener = panel.locator('.setup-table > :not(.setup-overlay) [data-focus="cards"]'); await opener.scrollIntoViewIfNeeded();
+  // The gate opens first, and unrouteAll ends the routes that still wait: a closed context then throws in no route.
+  const close = async () => { release(); await page.unrouteAll({ behavior: 'ignoreErrors' }); await context.close(); };
+  return { page, errors, close, arm: () => { armed = true; }, release,
+    // Enter opens the sheet. On desktop the mouse rests in a corner: the paper hover lifts the tile under the pointer by 1 px, and that is no fault.
+    open: async () => { if (!size.touch) await page.mouse.move(1, 1); await opener.focus(); await page.keyboard.press('Enter'); } };
+}
+/** Resolves two frames after the first frame that shows the sheet; the time of that first frame is __kdSweepOpen. */
+const sheetShown = page => page.waitForFunction(sheet => { if (!globalThis.__kdSweepSheet(sheet)) return false; globalThis.__kdSweepOpen = performance.now(); return true; }, CARDS_SHEET, { polling: 'raf' })
+  .then(() => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));
+/** Records the controls of the sheet in each frame, from the first frame that shows the sheet until all its pictures are complete and ten frames more, or for 20 s. */
+const recordFrames = page => page.evaluate(sheet => new Promise(done => {
+  const frames = []; let from = 0, after = -1;
+  const tick = () => {
+    const now = performance.now(), frame = globalThis.__kdSweepSheet(sheet);
+    if (frame) {
+      from ||= now; frames.push({ t: Math.round(now - from), complete: frame.complete, images: frame.images, held: frame.held, controls: frame.controls });
+      if (after < 0 && frame.complete === frame.images) after = 0;
+      if ((after >= 0 && ++after > 10) || now - from > 20000) { done(frames); return; }
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}), CARDS_SHEET);
+/** The largest move of one control edge in `frames` against the same control (by its key) in `end`. A control that `end` lacks counts as a move of Infinity. */
+function worstMove(frames, end) {
+  const ends = new Map(end.controls.map(c => [c.key, c.edges])); let worst = { move: 0, key: '', t: 0 };
+  for (const frame of frames) for (const c of frame.controls) {
+    const e = ends.get(c.key), move = e ? Math.max(...c.edges.map((edge, k) => Math.abs(edge - e[k]))) : Infinity;
+    if (move > worst.move) worst = { move: Math.round(move * 10) / 10, key: c.key, t: frame.t ?? 0 };
+  }
+  return worst;
+}
+async function firstOpenPart(size) {
+  // The loaded sheet: a context with no gate; all pictures of the sheet are loaded and decoded, and the sheet is at rest.
+  const rest = await cardsTable(size);
+  await rest.open();
+  await rest.page.waitForFunction(sheet => { const images = [...document.querySelectorAll(`${sheet} img`)]; return images.length && images.every(img => img.complete && img.naturalWidth); }, CARDS_SHEET, { timeout: 30000 });
+  await rest.page.evaluate(sheet => Promise.all([...document.querySelectorAll(`${sheet} img`)].map(img => img.decode().catch(() => 0))), CARDS_SHEET);
+  assert.ok(await atRest(rest.page, CARDS_SHEET, '^Close'), `${size.name} firstopen: the card choice sheet comes to rest`);
+  const loaded = await rest.page.evaluate(sheet => globalThis.__kdSweepSheet(sheet), CARDS_SHEET);
+  assert.ok(loaded.tiles.length >= 4 && loaded.tiles.every(tile => tile.loaded), `${size.name} firstopen: the loaded sheet shows its card tiles`);
+  await shot(rest.page, `${size.name}-firstopen-rest`);
+  assertNoErrors(rest.errors); await rest.close();
+  const places = Object.fromEntries(loaded.tiles.map(tile => [tile.key, tile]));
+  for (const fail of [[], ['vault']]) {
+    const label = fail.length ? 'with the Hop picture lost' : 'with held pictures';
+    // a. Frames: the gate holds the pictures until two frames after the first frame that shows the sheet.
+    const table = await cardsTable(size, fail);
+    table.arm();
+    const frames = recordFrames(table.page);
+    frames.catch(() => {});                                    // a throw before the await must show its own cause
+    await table.open(); await sheetShown(table.page); table.release();
+    const seen = await frames, first = seen[0], last = seen.at(-1), moved = worstMove(seen, last), off = worstMove([last], loaded), lines = [];
+    if (!first.held) lines.push(`no row of the sheet waits for all its pictures at the first frame, so the case proves nothing`);
+    if (last.complete !== last.images) lines.push(`${last.complete}/${last.images} pictures are complete after ${last.t} ms: the pictures do not finish within the recording, so the case proves nothing`);
+    if (moved.move > 1) lines.push(`"${moved.key}" moves ${moved.move} px at ${moved.t} ms after the first frame`);
+    if (off.move > 1) lines.push(`at the end "${off.key}" stands ${off.move} px from its place in the loaded sheet`);
+    for (const line of lines) fault(`${size.name} firstopen ${label}: ${line} (${seen.length} frames, pictures at the first frame: ${first.complete}/${first.images}, rows with no picture: ${first.held})`);
+    if (!lines.length) say(`ok ${size.name} firstopen ${label}: no control or picture moves more than 1 px from the first frame to the loaded sheet (largest ${moved.move} px), and each one ends at its loaded place (largest ${off.move} px; ${seen.length} frames in ${last.t} ms, pictures at the first frame: ${first.complete}/${first.images}, rows with no picture: ${first.held})`);
+    assertNoErrors(table.errors); await table.close();
+    // b. A press while the gate holds the pictures. The target is a card in or under the first row whose pictures all wait,
+    // that shows at its final place: of these, the card with an edge farthest from its final box now (the last one when all
+    // stand there). An edge, not the middle: in a short last row on desktop the middle of a tile can stay while its top and
+    // bottom move. On the phone only four rows show; the table loads at most three pictures, so one of those rows waits.
+    const next = await cardsTable(size, fail);
+    next.arm();
+    await next.open(); await sheetShown(next.page);
+    const before = await next.page.evaluate(([sheet, places]) => {
+      const now = globalThis.__kdSweepSheet(sheet), rows = now.rows;
+      const short = rows.findIndex(row => row.every(tile => !tile.loaded)), away = tile => Math.max(...tile.edges.map((edge, k) => Math.abs(edge - places[tile.key].edges[k])));
+      const target = short < 0 ? null : rows.slice(short).flat().filter(tile => places[tile.key]?.shows).reduce((best, tile) => !best || away(tile) >= away(best) ? tile : best, null);
+      const key = target?.key ?? null, node = key && document.querySelector(`${sheet} [data-focus="${key}"]`), under = key && document.elementFromPoint(places[key].x, places[key].y);
+      return { key, off: target ? Math.round(away(target) * 10) / 10 : null, clicks: globalThis.__kdSweepClicks.length, under: !!node && !!under && node.contains(under), complete: now.complete, images: now.images };
+    }, [CARDS_SHEET, places]);
+    const held = `pictures ${before.complete}/${before.images}`;
+    if (!before.key || before.complete === before.images) {
+      fault(`${size.name} firstopen ${label}: ${before.key ? 'no picture is held at the press' : 'no card that shows stands in or under a row that waits for all its pictures'} (${held}), so the press proves nothing`);
+      assertNoErrors(next.errors); await next.close(); continue;
+    }
+    const place = places[before.key];
+    await press(next.page, size, place.x, place.y);
+    await next.page.waitForFunction(count => globalThis.__kdSweepClicks.length > count, before.clicks, { timeout: 1500 }).catch(() => {});
+    const click = await next.page.evaluate(count => { const c = globalThis.__kdSweepClicks[count]; return c ? { ...c, ms: Math.round(c.at - globalThis.__kdSweepOpen) } : null; }, before.clicks);
+    const hit = click?.focus === before.key, opened = hit && await next.page.locator(`${CARDS_SHEET} [data-focus="${before.key}"][aria-expanded="true"]`).waitFor({ timeout: 1500 }).then(() => true, () => false);
+    next.release();
+    // A tap can snap to a near control, so the control must also stand at its final place under the point at the press.
+    if (!hit || !opened || !before.under || before.off > 1) fault(`${size.name} firstopen ${label}: a press at the final place of ${before.key} (click at ${click?.ms ?? '?'} ms, ${held}) went to ${click ? `"${click.name}"` : 'nothing'}, an edge of the card was ${before.off} px from its final box, under the point = ${before.under}, opened = ${opened}`);
+    else say(`ok ${size.name} firstopen ${label}: a press at the final place of ${before.key} (click at ${click.ms} ms, ${held}) lands on it and opens it`);
+    assertNoErrors(next.errors); await next.close();
+  }
+}
+
+// ----- 8. The paused clock of Speed Play ------------------------------------------------------------------------------------
+/**
+ * Waits until the clock state `want` holds and no animation or transition runs on the clock, its text or an ancestor, then
+ * reads the contrast of the caption and the digits: the computed text colour composed with each opacity of the text and
+ * its ancestors, over their background colours. The read waits for the end of the fade, not for a fixed time. want:
+ * 'first' (paused, before the first move), 'bot' (paused, the Bot's turn), 'running', 'gain' (the "+3" flash while the
+ * clock is paused), 'after' (paused after End turn, when the flash is over and the Bot still plays). A watcher catches
+ * the flash: a poll can come late. A read that cannot prove its point (no opaque ground, no visible text) rejects.
+ */
+const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reject) => {
+  const clock = document.querySelector('.play-clock'), started = performance.now();
+  if (!clock) return reject(new Error('the page shows no clock'));
+  let seen = clock.dataset.gain === 'true';
+  const watch = new MutationObserver(() => { if (clock.dataset.gain === 'true') seen = true; });
+  watch.observe(clock, { attributes: true, attributeFilter: ['data-gain'] });
+  const holds = () => {
+    const { running, gain } = clock.dataset, state = document.querySelector('.play-game')?.dataset.state;
+    if (document.querySelector('dialog[open]')) return false;
+    if (want === 'gain') return running === 'false' && gain === 'true';
+    if (want === 'running') return running === 'true' && !gain;
+    if (want === 'after') return seen && running === 'false' && !gain && state === 'thinking';
+    return running === 'false' && !gain && (want === 'bot' ? state === 'thinking' : state === 'ready');
+  };
+  const rgba = value => { const [r, g, b, a = 1] = value.match(/[\d.]+/g).map(Number); return [r, g, b, a]; };
+  const lin = c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  const light = ([r, g, b]) => .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+  const mix = (under, over, alpha) => under.map((u, i) => u * (1 - alpha) + over[i] * alpha);
+  const hex = c => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const contrast = node => {
+    const chain = []; for (let e = node; e; e = e.parentElement) chain.unshift(e);
+    const style = getComputedStyle(node), box = node.getBoundingClientRect(), ink = rgba(style.color);
+    if (style.visibility !== 'visible' || !box.width || !box.height || !node.textContent.trim()) throw new Error(`the clock text "${node.textContent}" does not show`);
+    // The white start is no guess only when an ancestor paints an opaque ground.
+    if (!chain.some(e => rgba(getComputedStyle(e).backgroundColor)[3] === 1)) throw new Error('no ancestor of the clock paints an opaque ground');
+    // A normal-blend opacity group over a backdrop is mix(backdrop, its content painted on the backdrop, opacity).
+    const paint = (i, under, text) => {
+      if (i === chain.length) return text ? mix(under, ink, ink[3]) : under;
+      const css = getComputedStyle(chain[i]), bg = rgba(css.backgroundColor);
+      return mix(under, paint(i + 1, mix(under, bg, bg[3]), text), Number(css.opacity));
+    };
+    const a = paint(0, [255, 255, 255], true), b = paint(0, [255, 255, 255], false);
+    return { text: node.textContent, ink: hex(a), ground: hex(b), ratio: Math.round((Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05) * 100) / 100 };
+  };
+  const ancestors = []; for (let e = clock.parentElement; e; e = e.parentElement) ancestors.push(e);
+  const fades = () => [...clock.getAnimations({ subtree: true }), ...ancestors.flatMap(e => e.getAnimations())].filter(a => a.playState === 'running');
+  const step = () => {
+    if (performance.now() - started > 30000) { watch.disconnect(); return reject(new Error(`the clock state "${want}" does not come (${JSON.stringify({ ...clock.dataset, state: document.querySelector('.play-game')?.dataset.state, fades: fades().length })})`)); }
+    if (!holds() || fades().length) return setTimeout(step, 16);
+    watch.disconnect();
+    try { resolve({ ...clock.dataset, waitedMs: Math.round(performance.now() - started), cap: contrast(clock.querySelector('.play-clock-cap')), time: contrast(clock.querySelector('.play-clock-time')) }); } catch (error) { reject(error); }
+  };
+  step();
+}), want);
+/** A move of a front pawn (squares 12, 11, 13, 10 in turn), by presses on the board. */
+async function clockMove(page, size) {
+  for (const from of [12, 11, 13, 10]) {
+    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
+    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
+    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
+    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); return;
+  }
+  assert.fail(`${size.name} clock: no front pawn has a move`);
+}
+async function clockPart(size) {
+  const { context, page, errors } = await open(size, false, 'fast');
+  const states = {};
+  /** A read that does not come or cannot prove its point is a FAULT, never an ok. */
+  const read = async (name, pending) => { try { states[name] = await pending; } catch (error) { fault(`${size.name} clock: the ${name} state gives no read: ${error.message.split('\n')[0]}`); } };
+  /** End turn. The watches start before the press: the flash is short. */
+  const endTurn = async (...wants) => {
+    const reads = wants.map(want => clockAt(page, want)); reads.forEach(r => r.catch(() => {}));
+    await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
+    return reads;
+  };
+  await read('first', clockAt(page, 'first')); await shot(page, `${size.name}-clock-paused`);
+  await clockMove(page, size); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
+  await read('running', clockAt(page, 'running')); await shot(page, `${size.name}-clock-running`);
+  await clockMove(page, size); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
+  const paused = ['first', 'bot', 'gain', 'after'].filter(name => states[name]);
+  for (const name of paused) for (const part of ['cap', 'time']) {
+    const { text, ratio, ink, ground } = states[name][part];
+    if (ratio < 4.5) fault(`${size.name} clock: the paused clock (${name}) shows "${text}" at ${ratio}:1 (${ink} on ${ground}, running ${states[name].running}, gain ${states[name].gain ?? 'none'}, read after ${states[name].waitedMs} ms), under 4.5:1`);
+    else say(`ok ${size.name} clock: the paused clock (${name}) shows "${text}" at ${ratio}:1 (read after ${states[name].waitedMs} ms)`);
+  }
+  // A paused clock stays quieter than the running clock: its digits never have more contrast.
+  if (!states.running) fault(`${size.name} clock: no running read, so the paused digits have no reference`);
+  else for (const name of paused) {
+    const quiet = states[name].time.ratio, loud = states.running.time.ratio;
+    if (quiet >= loud) fault(`${size.name} clock: the paused digits (${name}, ${quiet}:1) are not quieter than the running digits (${loud}:1)`);
+    else say(`ok ${size.name} clock: the paused digits (${name}, ${quiet}:1) are quieter than the running digits (${loud}:1, read after ${states.running.waitedMs} ms)`);
+  }
+  assertNoErrors(errors); await context.close();
+}
+
+// ----- 9. History after Collapse and a second open --------------------------------------------------------------------------
+/** Backlog fault: an open History makes the screen a scroll container. A kept scroll moved the list up over End turn and
+ *  the hand at the second open, and so did a resize while the screen was scrolled. The fault needs a screen that scrolls,
+ *  so only the small phone (320x568) can show it; at desktop and phone 390x844 the scroll cases prove nothing. */
+async function historyPart(size) {
+  const { context, page, errors } = await open(size, true), name = `${size.name} history`;
+  await oneTurnThenHistory(page, size);
+  const first = await historyView(page);
+  await shot(page, `${size.name}-history-first`);
+  if (first.missing) { fault(`${name}: at the first open there is no ${first.missing.join(', ')}, so the part proves nothing`); await context.close(); return; }
+  if (first.list[0] < first.turn[1] || first.list[1] - first.list[0] < 132 || first.scroll || first.covered.length) fault(`${name}: at the first open the list is not below the turn row, the screen is scrolled, or a part of the list covers End turn, the power or a hand card: ${JSON.stringify(first)}`);
+  else say(`ok ${name}: at the first open the list stands below the turn row (${first.list.join(' to ')} of ${first.height}, screen at its top), and no part of it covers End turn, the power or a hand card (${first.controls} controls, 5 points each)`);
+  if (size.only && !first.overflow) fault(`${name}: the screen does not scroll at the first open, so this size proves nothing`);
+  const vacuous = first.overflow ? '' : '; this proves nothing at this size: the screen does not scroll';
+  // a. A scroll, Collapse and a second open give the first open again.
+  const scrolled = await scrollScreen(page, size, 'before Collapse', first.overflow);
+  await collapseAndOpen(page, size);
+  const again = await historyView(page), moved = historyMoved(first, again);
+  await shot(page, `${size.name}-history-again`);
+  if (moved.length || again.covered.length || again.list[0] < again.turn[1]) fault(`${name}: after a scroll of ${scrolled} px, Collapse and a second open the list is not as at the first open (${moved.join(', ') || 'same boxes'}${again.covered?.length ? `; ${again.covered.join('; ')}` : ''}): ${JSON.stringify({ first, again })}`);
+  else if (scrolled !== null) say(`ok ${name}: after a scroll of ${scrolled} px, Collapse and a second open the list stands as at the first open, and no part of it covers End turn, the power or a hand card${vacuous}`);
+  // b. From a new open with no scroll: a scroll, then a resize (a rotation, a browser bar). The list keeps its place.
+  await collapseAndOpen(page, size);
+  const start = await historyView(page), off = historyMoved(first, start);
+  if (off.length) fault(`${name}: a new open is not as the first open (${off.join(', ')}), so the resize case cannot start: ${JSON.stringify(start)}`);
+  else {
+    const before = await scrollScreen(page, size, 'before the resize', first.overflow);
+    await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await settle(page);
+    const resized = await historyView(page);
+    await shot(page, `${size.name}-history-resize`);
+    if (resized.missing || resized.place !== first.place || resized.list[0] < resized.turn[1] || resized.covered.length) fault(`${name}: after a scroll of ${before} px and a resize the list leaves its place (${first.place} to ${resized.place}) or a part of it covers End turn, the power or a hand card: ${JSON.stringify(resized)}`);
+    else if (before !== null) say(`ok ${name}: after a scroll of ${before} px and a resize the list keeps its place (${resized.place}) below the turn row, and no part of it covers End turn, the power or a hand card${vacuous}`);
+  }
+  assertNoErrors(errors); await context.close();
+}
+
+let ran = 0;
 try {
   for (const size of sizes) {
-    if (parts.includes('resign')) await resignPart(size);
-    if (parts.includes('pick')) await pickPart(size);
-    if (parts.includes('offer')) await offerPart(size);
-    if (parts.includes('flows')) await flowsPart(size);
-    if (parts.includes('sheets')) await sheetsPart(size);
-    if (parts.includes('coords')) await coordsPart(size);
+    const runs = part => { const yes = parts.includes(part) && (size.only ? size.only.includes(part) : true); if (yes) ran += 1; return yes; };
+    if (runs('resign')) await resignPart(size);
+    if (runs('pick')) await pickPart(size);
+    if (runs('offer')) await offerPart(size);
+    if (runs('flows')) await flowsPart(size);
+    if (runs('sheets')) await sheetsPart(size);
+    if (runs('coords')) await coordsPart(size);
+    if (runs('firstopen')) await firstOpenPart(size);
+    if (runs('clock')) await clockPart(size);
+    if (runs('history')) await historyPart(size);
   }
 } finally { await browser.close(); }
 assert.equal(faults.length, 0, `${faults.length} fault(s):\n  ${faults.join('\n  ')}`);
-say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses and the Coordinates switch hold at desktop and phone size');
+// A selection that runs no part proves nothing: small-phone runs only the History part.
+assert.ok(ran > 0, `no part ran for UI_SWEEP_PARTS=${parts} at UI_SWEEP_SIZES=${sizes.map(s => s.name)}`);
+if (process.env.UI_SWEEP_PARTS || process.env.UI_SWEEP_SIZES) say(`ok ui-sweep: the selected parts hold (${ran} runs: ${parts} at ${sizes.map(s => s.name)})`);
+else say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses, the Coordinates switch, the first open of the card choice, the paused clock and the History list hold');
