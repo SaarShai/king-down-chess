@@ -5,6 +5,7 @@ import { LETTERS } from '../rules/engine';
 import { Rules, parseRule } from '../rules/rules';
 import { POOL, randomBackRank } from '../rules/setup';
 import { mulberry32 } from './rng';
+import { RULE_BASES, type RuleBase } from './rule-base';
 
 /** `powerPlies`: how deep in the tree the search offers king powers (`SearchOptions.powerPlies`). */
 export interface AiSide { depth?: number; timeMs?: number; powerPlies?: number }
@@ -39,8 +40,13 @@ export interface RunSpec {
    */
   commonSeeds?: boolean;
   ai: AiSide & { white?: AiSide; black?: AiSide };
-  /** Rule toggles for this run; anything left out keeps today's default (`src/rules/rules.ts`). */
+  /** Rule toggles for this run, on top of `ruleBase`. */
   rules?: Partial<Rules>;
+  /**
+   * What `rules` goes on top of (`src/sim/rule-base.ts`). The command line writes 'product' unless `--ruleBase defaults`.
+   * Absent: a spec recorded before the field, which resolves on DEFAULT_RULES as it did then.
+   */
+  ruleBase?: RuleBase;
   /**
    * The control arm of a rule A/B (`--baseRule`, `--baseValues`). Empty means today's game, which
    * is what every earlier A/B measured. A campaign that buffs a piece first and then asks "which
@@ -187,6 +193,10 @@ export function loadSpec(argv: readonly string[]): RunSpec {
     : { id: 'run', games: 100, ai: {}, seed: 1 };
 
   if (typeof f.id === 'string') base.id = f.id;
+  // A spec file keeps its own ruleBase (absent: a legacy record); a command line without a file plays the product rules.
+  const ruleBase = typeof f.ruleBase === 'string' ? f.ruleBase : typeof f.spec === 'string' ? base.ruleBase : 'product';
+  if (ruleBase !== undefined && !RULE_BASES.includes(ruleBase as RuleBase)) throw new Error(`--ruleBase ${ruleBase}: use ${RULE_BASES.join(' or ')}`);
+  if (ruleBase !== undefined) base.ruleBase = ruleBase as RuleBase;
   base.games = num('games') ?? base.games;
   base.seed = num('seed') ?? base.seed;
   base.ai ??= {};
