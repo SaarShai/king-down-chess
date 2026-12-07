@@ -1676,9 +1676,10 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // Any ordinary move, after which the same piece may move again. A paladin that removes itself
       // has no second move to make, so its captures are not offered as a Haste.
       // `hasteCaptures: false` (balance lab): the first move is quiet too. `hasteNoCheck`: it gives no check.
+      // A guard drop is never copied (here, Rage or Rally): only a plain drop lowers `waiting` (makeMove).
       for (let i = n0; i < n1; i++) {
         const m = out[i];
-        if (!m.selfRemove && (RULES.hasteCaptures || !m.captures.length) && !(RULES.hasteNoCheck && givesCheck(boardAfter(board, m, c), c))) out.push({ ...m, power: 'haste' });
+        if (!m.drop && !m.selfRemove && (RULES.hasteCaptures || !m.captures.length) && !(RULES.hasteNoCheck && givesCheck(boardAfter(board, m, c), c))) out.push({ ...m, power: 'haste' });
       }
       return;
     }
@@ -1819,13 +1820,13 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // again (`genHasteFollowUp`); Rage's second move may take, RageB's must. A paladin that removes
       // itself has no second move, so its captures are not offered.
       const tag: PowerTag = power === 'Rage' ? 'rage' : 'rageb';
-      for (let i = n0; i < n1; i++) if (!out[i].selfRemove) out.push({ ...out[i], power: tag });
+      for (let i = n0; i < n1; i++) if (!out[i].selfRemove && !out[i].drop) out.push({ ...out[i], power: tag });
       return;
     }
     case 'Rally': {
       // Haste's shape with two pieces: a quiet ordinary move (the king's too, as Haste allows), then
       // a different own piece may make a quiet move (`genHasteFollowUp`, `rage` 3).
-      for (let i = n0; i < n1; i++) if (!out[i].captures.length) out.push({ ...out[i], power: 'rally' });
+      for (let i = n0; i < n1; i++) if (!out[i].captures.length && !out[i].drop) out.push({ ...out[i], power: 'rally' });
       return;
     }
     case 'Firewall': case 'Growth': case 'GrowthB': {

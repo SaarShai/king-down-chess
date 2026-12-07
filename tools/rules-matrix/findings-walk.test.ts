@@ -21,6 +21,6 @@ describe('rules matrix known findings on walks', () => {
       }
     }
     expect(unmapped).toEqual([]);
-    expect([...seen].sort()).toEqual(expect.arrayContaining(['B1', 'G1', 'G2-drop']));
+    expect([...seen].sort()).toEqual(expect.arrayContaining(['B1', 'G1']));
   }, 60_000);
 });

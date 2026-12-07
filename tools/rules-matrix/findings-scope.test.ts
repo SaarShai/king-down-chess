@@ -31,7 +31,7 @@ describe('rules matrix known findings: scopes and the walk classifier', () => {
     expect(r.violations).toEqual([]);
     const total = Object.values(r.tally).reduce((n, t) => n + t.violations, 0);
     expect(Object.values(r.known).reduce((a, b) => a + b, 0)).toBe(total);
-    expect(Object.keys(r.known)).toEqual(expect.arrayContaining(['B1', 'G1', 'G2-drop']));
+    expect(Object.keys(r.known)).toEqual(expect.arrayContaining(['B1', 'G1']));
     expect(r.knownSamples.map(v => v.finding).sort()).toEqual(Object.keys(r.known).sort());
     expect(classifiedVerdict(r.unknown, true)).toBe('PASS');
     expect(invariantTable(r.tally, r.knownByInvariant).filter(x => x.violations).every(x => x.status === 'known')).toBe(true);

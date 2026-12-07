@@ -120,14 +120,14 @@ describe('rules matrix shrinker', () => {
 
   it('emits a clean-must-pass test whose case replays, and the stored known-finding file matches a fresh emission', async () => {
     const { api } = await loadEngine();
-    const b2 = FINDINGS.find(f => f.id === 'B2-rage')!;
-    const text = emitRegressionTest(b2.shrunk, { name: 'b2-rage-repaired', engine: 'clean-must-pass' });
+    const g2 = FINDINGS.find(f => f.id === 'G2-castle')!;
+    const text = emitRegressionTest(g2.shrunk, { name: 'g2-castle-repaired', engine: 'clean-must-pass' });
     expect(text).toContain("import { NOT_APPLICABLE, findLegal, scenarioStart } from '../types';");
-    expect(text).toContain(`"lan": ${JSON.stringify(b2.shrunk.lan)}`);
+    expect(text).toContain(`"lan": ${JSON.stringify(g2.shrunk.lan)}`);
     expect(text).toContain('toBeNull()');
     // The case of the text still fails on the clean engine: a clean-must-pass test of it flips today.
-    expect(replayShrunk(api, b2.shrunk)).toEqual(expect.any(String));
-    const file = join(W, 'tools/rules-matrix/regressions', `${emitName(b2)}.test.ts`);
-    expect(readFileSync(file, 'utf8')).toBe(emitRegressionTest(b2.shrunk, { name: emitName(b2), engine: 'known-finding', finding: b2 }));
+    expect(replayShrunk(api, g2.shrunk)).toEqual(expect.any(String));
+    const file = join(W, 'tools/rules-matrix/regressions', `${emitName(g2)}.test.ts`);
+    expect(readFileSync(file, 'utf8')).toBe(emitRegressionTest(g2.shrunk, { name: emitName(g2), engine: 'known-finding', finding: g2 }));
   }, 30_000);
 });

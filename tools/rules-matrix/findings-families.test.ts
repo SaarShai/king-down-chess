@@ -78,7 +78,7 @@ describe('rules matrix walk families and floors', () => {
     expect(fails(api)).toContain('cons.reserve: reserve: side 0 L 0, want 1');
   }, 60_000);
 
-  it('reports a mutant rank-1 guard drop as FAIL, not as the known finding G2-drop', async () => {
+  it('reports a mutant rank-1 guard drop as FAIL, not as a known finding', async () => {
     const { api } = await loadEngine(W, { mutations: MUTANTS['rank12-rank1-twice'] });
     const r = walk(api, { seed: 20261206, plies: 2000, lab: true, fullEvery: 0, classify: (v, labKeys) => (labKeys.length ? isKnown(v) : null) });
     expect(r.unknown['state.lan-unique'] ?? 0).toBeGreaterThan(0);
@@ -93,7 +93,7 @@ describe('rules matrix walk families and floors', () => {
       expect(terms.length, f.id).toBeGreaterThan(0);
     }
     // Each message passes the finding's message match, so only the shape can refuse it.
-    const other: Record<string, string> = { 'G2-drop': 'LAN G@a1 twice (tags haste, rage)', 'G2-castle': 'LAN O-O twice (tags haste, rage)', 'cards-a-3': 'card bit 3 of 9 held cards' };
+    const other: Record<string, string> = { 'G2-castle': 'LAN O-O twice (tags haste, rage)', 'cards-a-3': 'card bit 3 of 9 held cards' };
     for (const id of Object.keys(other)) {
       const f = FINDINGS.find(x => x.id === id)!;
       const v = { invariant: f.shrunk.invariant, message: other[id], scenario: { id, rules: f.shrunk.rules, fen: f.shrunk.fen, moves: [f.shrunk.move] }, oneMove: { fen: f.shrunk.fen, state: f.shrunk.state ?? {}, move: f.shrunk.move, lan: f.shrunk.lan } };
