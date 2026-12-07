@@ -1,7 +1,7 @@
 {
  "schemaVersion": 2,
  "seed": 20261206,
- "sha256": "928634e2a9e7884deaf0d8707b95a3ae3e1eeb8c6bf7607f77419fa240a9b068",
+ "sha256": "221ec649c23ee3c0afe9a0d54b2ab960c90fcf1d9abbf6bf9eeb1c101c2ea7cc",
  "counts": {
   "pairs": {
    "HxC": {
@@ -27,8 +27,8 @@
     "excluded": 150,
     "amended": 41,
     "valid": 282,
-    "covered": 270,
-    "uncovered": 12,
+    "covered": 278,
+    "uncovered": 4,
     "productOnly": 228
    },
    "all": {
@@ -36,16 +36,16 @@
     "excluded": 328,
     "amended": 91,
     "valid": 968,
-    "covered": 921,
-    "uncovered": 47,
+    "covered": 929,
+    "uncovered": 39,
     "productOnly": 725
    }
   },
   "statusCells": {
-   "sets": 235,
+   "sets": 237,
    "reads": 20,
    "blocked": 61,
-   "none": 1086
+   "none": 1084
   },
   "items": {
    "hooks": 18,
@@ -60,22 +60,22 @@
   "triples": {
    "universe": 7776,
    "valid": 3842,
-   "pairwiseCovered": 3502,
-   "direct": 200
+   "pairwiseCovered": 3624,
+   "direct": 211
   },
   "evidence": {
    "pairCells": {
-    "executed": 921,
+    "executed": 929,
     "anchored": 328,
-    "none": 47
+    "none": 39
    },
    "pairCodeDigits": {
-    "executed": 1611,
+    "executed": 1627,
     "anchored": 231,
     "contradicted": 13
    },
    "statusCells": {
-    "executed": 316,
+    "executed": 318,
     "anchored": 0
    },
    "layerDigits": {

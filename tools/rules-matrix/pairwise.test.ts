@@ -25,8 +25,8 @@ const LONG = 300_000;
 const VALID = { HxC: 539, HxP: 197, CxP: 323, all: 1059 };
 /** The amended valid set (exclusions.ts AMENDED): 968 valid pairs. */
 const AMENDED_VALID = { HxC: 506, HxP: 180, CxP: 282, all: 968 };
-/** The measured store of seed 20261206: below the 95% bar on the frozen set (1,007 of 1,059), above it on the amended set (920 of 968). */
-const STORED = { HxC: 476, HxP: 175, CxP: 270, all: 921 };
+/** The measured store of seed 20261206: below the 95% bar on the frozen set (1,007 of 1,059), above it on the amended set (929 of 968). */
+const STORED = { HxC: 476, HxP: 175, CxP: 278, all: 929 };
 
 /** The planted fault: the frozen mark no longer holds a knight (filterMarks, engine.ts). */
 const FROZEN_KNIGHT = {
@@ -74,7 +74,7 @@ describe('pairwise witness store', () => {
     expect(r.mismatches.every(m => /the kinds differ/.test(m.what))).toBe(true);
   }, T);
 
-  it('stores 921 of 1,059 frozen valid pairs: below the 95% bar (1,007); 921 of 968 amended valid pairs', () => {
+  it('stores 929 of 1,059 frozen valid pairs: below the 95% bar (1,007); 929 of 968 amended valid pairs', () => {
     const valid = universe.filter(p => !excluded(p));
     const count = (k?: Pair['kind']): number => valid.filter(p => !k || p.kind === k).length;
     expect({ HxC: count('HxC'), HxP: count('HxP'), CxP: count('CxP'), all: count() }).toEqual(VALID);
