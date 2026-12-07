@@ -433,5 +433,6 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
       SkyLift: 100, Control: 100, Firewall: 90, IceWall: 30, Freeze: 40, Leap: 20,
       Haste: 150, Strike: 120, Flight: 60, March: 15, Vault: 30, Burn: 30, Mimic: 60, Curse: 40,
     });
-  }, 30_000);
+    // Fixed depths, no clock: the limit is only the time a shared CI core may take (42.7 s there).
+  }, 120_000);
 });
