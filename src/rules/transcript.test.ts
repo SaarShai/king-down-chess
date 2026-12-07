@@ -77,6 +77,7 @@ function cases(): Case[] {
   out.push({ name: 'lab cards from move 3', rules: { ...POWERS_BALANCED, hands: [['Haste', 'Rage', 'Mirror'], ['Rally', 'Freeze', 'MirrorB']], fromMove: { Haste: 3 }, markTurns: 2 }, plies: 80 });
   out.push({ name: 'lab Ogre push', rules: { ogreMode: 'push', ogreHop: true }, back: 'ROSLKGAO', plies: 80 });
   out.push({ name: 'endgame FEN', rules: { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, { king: 'Frost', power: 'Freeze' }] }, fen: '7k/8/8/2p5/2Pp4/2A5/8/K7 w - - 0 1', plies: 80 });
+  out.push({ name: 'lab Leap king beside a hand', rules: { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, null], hands: [['Haste', 'Leap', 'Flight'], ['Freeze']], leapUses: 0 }, plies: 60 });
   return out;
 }
 
@@ -118,6 +119,7 @@ describe('KDGN round trip', () => {
   });
 
   it.each(games.map(g => [g.c.name, g] as const))('%s: text and code rebuild the exact game', (_name, { game }) => {
+    expect(() => formatTranscript(game), 'the encoder writes the game').not.toThrow();
     const text = formatTranscript(game);
     const data = parseTranscript(text);
     expectSame(game, replayTranscript(data));

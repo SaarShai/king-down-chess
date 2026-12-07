@@ -71,7 +71,6 @@ const SHRUNK: Record<string, ShrunkCase> = {
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
   "cards-a-5-sacrifice": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Sacrifice"],[]]},"fen":"4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS","move":{"captures":[],"from":8,"to":8,"power":"sacrifice","promo":11},"lan":"!S:a2=S","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "cards-a-5-salvation": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Salvation"],[]]},"fen":"4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS","move":{"captures":[],"from":0,"to":0,"drop":11,"power":"salvation"},"lan":"S@a1!R","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
-  "transcript-leap-hand": {"kind":"one-move","invariant":"game.transcript","message":"throws: side 0 has a hand and the king power Leap: card mode plays kings without spendable powers","rules":{"hands":[["Haste"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/8/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"haste"},"lan":"Ra1-a3!H","plies":1,"removed":{"pieces":1,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":5},"evaluations":8},
 };
 
 // --- The findings ---------------------------------------------------------------------------------
@@ -82,8 +81,6 @@ const mv = (from: number, to: number, extra: Partial<MoveJson> = {}): MoveJson =
 const line = (id: string, rules: Partial<Rules>, fen: string, moves: MoveJson[], state?: Scenario['state']): { scenario: Scenario; plyIndex: number } =>
   ({ scenario: { id, rules, fen, ...(state ? { state } : {}), moves }, plyIndex: moves.length - 1 });
 
-/** The cause of transcript-leap-hand in a message: setRules refuses the transcript's base rules with the hand and the Leap king. */
-const LEAP_HAND_CAUSE = 'has a hand and the king power Leap: card mode plays kings without spendable powers';
 const SPDFT: ScopeTerm ={ key: 'secondPlayerDoubleFirstTurn', off: false };
 
 export const FINDINGS: readonly Finding[] = [
@@ -165,23 +162,6 @@ export const FINDINGS: readonly Finding[] = [
     scope: { lab: false, anyOf: [{ card: 'Salvation' }] }, invariant: 'pending.one-per-army', alsoInvariants: [], shape: { tag: 'salvation', fields: ['drop'] },
     source: line('cards-a-5-salvation', { hands: [['Salvation'], []] }, '4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS', [mv(0, 0, { drop: 11, power: 'salvation' })]),
     shrunk: SHRUNK['cards-a-5-salvation'], status: 'open',
-  },
-  /*
-   * transcript-leap-hand. Found by the game.transcript check of the repair round (the transcript family of
-   * the formal fuzzer), on the stored pair witnesses card:*|power:Leap. setRules admits a hand beside an
-   * always-on Leap (leapUses 0, rules.ts:852), but the transcript's setOf builds its base rules from the
-   * mode, the kings and the hands only (transcript.ts:156), so the base keeps leapUses 3 and setRules
-   * throws: encodeReplayCode and formatTranscript cannot write the game. Smallest repair (read from the
-   * cause, not run): build the base GameRules of setOf with the use counts of the rules (leapUses,
-   * marchUses) beside the kings and the hands. Lab only: the product keeps leapUses 3.
-   */
-  {
-    id: 'transcript-leap-hand', title: 'the transcript cannot write a game with a hand beside an always-on Leap king (leapUses 0)', class: 'invariant violation',
-    where: ['src/rules/transcript.ts:156', 'src/rules/rules.ts:852'], scout: 'repair round, game.transcript',
-    scope: { lab: true, anyOf: [{ key: 'leapUses', off: 3 }] }, invariant: 'game.transcript', alsoInvariants: [],
-    shape: { cause: LEAP_HAND_CAUSE },
-    source: line('transcript-leap-hand', { hands: [['Haste'], []], kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0 }, '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1', [mv(0, 16, { power: 'haste' })]),
-    shrunk: SHRUNK['transcript-leap-hand'], status: 'open',
   },
 ];
 

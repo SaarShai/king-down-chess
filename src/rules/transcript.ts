@@ -153,7 +153,7 @@ function rulesFrom(set: RuleSet, line?: number): Rules {
 /** The rule set of full rules, checked to rebuild the same rules. */
 function setOf(rules: Rules): RuleSet {
   const mode = modeOf(rules);
-  const base = new GameRules({ ...baseOf(mode), kings: rules.kings, hands: rules.hands, piles: rules.piles }).rules as unknown as Record<string, unknown>;
+  const base: Record<string, unknown> = { ...DEFAULT_RULES, ...baseOf(mode), kings: rules.kings, hands: rules.hands, piles: rules.piles };
   const extras: string[] = [];
   for (const [key, value] of Object.entries(rules)) {
     if (SET_RULES.has(key) || canon(value) === canon(base[key])) continue;

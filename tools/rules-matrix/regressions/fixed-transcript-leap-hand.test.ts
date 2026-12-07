@@ -1,15 +1,16 @@
 /**
- * Known finding transcript-leap-hand: the transcript cannot write a game with a hand beside an always-on Leap king (leapUses 0).
- * Engine defect at src/rules/transcript.ts:156, src/rules/rules.ts:852.
- * The test expects the violation of game.transcript on the clean engine.
- * It must flip when the engine is repaired: then emit the case again as clean-must-pass.
- * Emitted by tools/rules-matrix/emit-test.ts from tools/rules-matrix/findings.ts; do not edit by hand.
+ * Regression test fixed-transcript-leap-hand: it asserts that the engine of this checkout offers the move of this
+ * 1-move case and that the check game.transcript holds on it. A move the engine no longer offers fails the test.
+ * Repaired finding transcript-leap-hand: setOf built its base rules through setRules, which refused a hand beside a Leap king.
+ * The repair: setOf merges the base rules without the checks of setRules (src/rules/transcript.ts).
+ * It runs from tools/rules-matrix/regressions/ (it imports ../bundle).
+ * Emitted by tools/rules-matrix/emit-test.ts; do not edit by hand.
  */
 import { describe, expect, it } from 'vitest';
 import { loadEngine } from '../bundle';
 import { invariantById } from '../invariants';
 import type { ShrunkCase } from '../shrink';
-import { findLegal, scenarioStart } from '../types';
+import { NOT_APPLICABLE, findLegal, scenarioStart } from '../types';
 
 const CASE: Pick<ShrunkCase, 'invariant' | 'rules' | 'fen' | 'state' | 'move' | 'lan'> = {
   "invariant": "game.transcript",
@@ -39,8 +40,8 @@ const CASE: Pick<ShrunkCase, 'invariant' | 'rules' | 'fen' | 'state' | 'move' | 
   "lan": "Ra1-a3!H"
 };
 
-describe("rules matrix regression known-transcript-leap-hand", () => {
-  it("transcript-leap-hand still fails game.transcript (flip when repaired)", async () => {
+describe("rules matrix regression fixed-transcript-leap-hand", () => {
+  it("fixed-transcript-leap-hand passes game.transcript", async () => {
     const { api } = await loadEngine();
     const check = invariantById(CASE.invariant);
     expect(check).toBeDefined();
@@ -49,14 +50,14 @@ describe("rules matrix regression known-transcript-leap-hand", () => {
       const before = scenarioStart(api, CASE);
       const legal = api.legalMoves(before);
       const move = findLegal(legal, CASE.move);
+      expect(move, `move ${CASE.lan} is legal`).toBeDefined();
       let result: unknown = null;
       if (move) {
         const after = api.makeMove(before, move);
         const ply = { index: 0, before, move, after, legalBefore: legal };
         try { result = check!.check(api, ply, { patch: CASE.rules, legalAfter: api.legalMoves(after) }); } catch (e) { result = `throws: ${String(e)}`; }
       }
-      expect(move, `move ${CASE.lan} is legal`).toBeDefined();
-      expect(typeof result, `${CASE.invariant} fails`).toBe('string');
+      expect(result === null || result === NOT_APPLICABLE ? null : result, `${CASE.invariant} holds`).toBeNull();
     } finally {
       api.setRules();
     }

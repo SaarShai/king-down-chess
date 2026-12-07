@@ -58,8 +58,7 @@ describe('rules matrix known findings', () => {
     for (const f of FINDINGS) {
       expect(replayShrunk(api, f.shrunk, PENDING_CHECKS), f.id).toBe(f.shrunk.message);
       const fails = registryFails(api, f);
-      // A design question holds every registry invariant, apart from a check that another known finding explains
-      // (transcript-leap-hand: the transcript cannot write the Leap hand of cards-a-4-leap).
+      // A design question holds every registry invariant, apart from a check that another known finding explains.
       if (f.class === 'design question') expect(unexplainedFails(api, f), `${f.id}: every registry invariant holds`).toEqual([]);
       else if (invariantById(f.invariant)) expect(fails, f.id).toContain(f.invariant);
     }
