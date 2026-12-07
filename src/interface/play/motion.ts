@@ -253,17 +253,10 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
       else tween(160, t => { panel.style.translate = `0 ${offset * (1 - t)}px`; }, { curve: ease.out3, done: () => { panel.style.translate = ''; } });
     };
   }
-  const rise = new Spring(1, 320, 27); rise.to = 0;
-  const draw = () => {
-    panel.style.transform = `translateY(${rise.x * panel.offsetHeight}px)`;
-    panel.style.opacity = String(Math.min(1, 1 - rise.x));
-    if (scrim) scrim.style.opacity = panel.style.opacity;
-  };
-  draw();
-  sheetEffects.set(panel, onFrame(dt => {
-    rise.step(dt); draw();
-    if (!panel.isConnected || rise.still) return false;
-  }, () => { panel.style.transform = panel.style.opacity = ''; if (scrim) scrim.style.opacity = ''; sheetEffects.delete(panel); }));
+  // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first frame.
+  const draw = (shown: number) => { panel.style.opacity = String(shown); if (scrim) scrim.style.opacity = panel.style.opacity; };
+  draw(0);
+  sheetEffects.set(panel, tween(ms('--dur-reduced-in'), draw, { curve: ease.lin, done: () => { panel.style.opacity = ''; if (scrim) scrim.style.opacity = ''; sheetEffects.delete(panel); } }));
 }
 
 /** Open or close the help and menu in the reading area (section 6: Exact). Closing slides a copy of the old content down. */

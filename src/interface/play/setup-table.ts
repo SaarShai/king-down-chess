@@ -13,7 +13,7 @@ import { computerPortrait } from '../people/host/portrait';
 import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
 import { ms } from './motion';
-import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
+import { at, burst, ease, later, pulse, reducedMotion, sound, tween, type Effect } from './fx';
 import { cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, typeName, typeOfFlags, type GameType } from './saved';
 import { kingPortrait } from './king-portrait';
@@ -280,15 +280,14 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     choice = next; overlay.hidden = false; head.inert = body.inert = true;
     panel.dataset.choice = next; dialog.setAttribute('aria-labelledby', panelTitle.id);
     if (!opening) return;
-    sheetEffect?.cancel();
+    sheetEffect?.cancel(); clearSheet();
     sound('pass'); pulse('light');
     if (reducedMotion()) return;
-    const spring = new Spring(1, 320, 27); spring.to = 0;
-    sheetFrame(1);
-    sheetEffect = onFrame(dt => {
-      sheetFrame(spring.step(dt));
-      if (spring.still) return false;
-    }, clearSheet);
+    // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first
+    // frame. The pull and the close keep their slide (sheetFrame).
+    const fade = (shown: number) => { panel.style.opacity = String(shown); overlay.style.setProperty('--setup-dim', String(shown)); };
+    fade(0);
+    sheetEffect = tween(ms('--dur-reduced-in'), fade, { curve: ease.lin, done: clearSheet });
   }
   const wideChoice = () => matchMedia('(min-width: 900px)').matches;
   function sheetFrame(offset: number) {
@@ -297,7 +296,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     overlay.style.setProperty('--setup-dim', String(Math.min(1, Math.max(0, 1 - offset))));
   }
   function clearSheet() {
-    sheetOffset = 0; panel.style.removeProperty('transform'); overlay.style.removeProperty('--setup-dim');
+    sheetOffset = 0; panel.style.removeProperty('transform'); panel.style.removeProperty('opacity'); overlay.style.removeProperty('--setup-dim');
   }
   function closeChoice() {
     if (!d.backView(true)) hideChoice();
@@ -305,7 +304,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function hideChoice() {
     if (!choice) return;
     if (closing) { sheetEffect?.finish(); return; }
-    sheetEffect?.cancel(); pull = undefined;
+    sheetEffect?.cancel(); panel.style.removeProperty('opacity'); pull = undefined;
     if (choice === 'people') d.remember(null);
     cancelPerson(); closing = true; sound('tick');
     const done = () => {

@@ -20,12 +20,13 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
   let position: [Position, GameRules | undefined] | undefined, rules: GameRules | undefined;
   let symbols: [((piece: number) => HTMLImageElement) | undefined] | undefined, highlights: Highlights | undefined, marks: PlainMarks | undefined;
   let selection: [number | null, number[] | undefined, number[] | undefined] | undefined, arrival: [Map<number, number>, number | undefined, number | undefined] | undefined;
-  let paused = false;
+  let paused = false, coordinates: boolean | undefined;
   const effects = new Map<number, [kind: 'frozen' | 'protected', turns: number]>();
 
   function replay(b: Board) {
     if (motion) b.setMotion(...motion);
     if (flipped !== undefined) b.flip(flipped);
+    if (coordinates !== undefined) b.setCoordinates(coordinates);
     if (skin) void b.setSkin(skin).catch(() => {});
     if (position) b.setPosition(position[0], position[1] ?? rules);
     for (const [square, [kind, turns]] of effects) { try { b.showEffect(kind, square, turns); } catch { /* the piece left */ } }
@@ -112,5 +113,6 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     arrive(delays, ms, rise) { arrival = inner ? undefined : [delays, ms, rise]; inner?.arrive(delays, ms, rise); },
     dispose() { disposed = true; inner?.dispose(); inner = undefined; },
     flip(black) { flipped = black; inner?.flip(black); },
+    setCoordinates(shown) { coordinates = shown; inner?.setCoordinates(shown); },
   };
 }

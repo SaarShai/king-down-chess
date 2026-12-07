@@ -9,14 +9,19 @@
 //    edge is cut; with History open no control covers a card or the power of the own row, and the list stands whole on
 //    the screen; in the Field Guide each row of the card list has the height of its content, and no point of a row
 //    belongs to another row.
-// UI_SWEEP_PARTS (resign, pick, offer, flows; default all) and UI_SWEEP_SIZES (desktop, phone; default both) select parts.
+// 5. Sheets: the Menu sheet, the Rule sheet and the king and card choice sheets of New Game take a press on a control at its
+//    final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the sheet opens; the click must
+//    land on the control, and the control must stand at its final place at the press.
+// 6. Coordinates: the Coordinates switch of the Menu hides and shows a-h and 1-8 on the papercraft board (by pixels), and
+//    a new game after a page load with the switch off shows a board with no labels.
+// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords; default all) and UI_SWEEP_SIZES (desktop, phone; default both) select parts.
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 
 const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }];
 const only = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
-const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
+const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
 const faults = [], say = line => console.log(line);
 const fault = line => { faults.push(line); say(`FAULT ${line}`); };
@@ -276,13 +281,169 @@ async function flowsPart(size) {
   assertNoErrors(errors); await context.close();
 }
 
+// ----- 5. Sheets: a control takes a press at its final place from the first frame ---------------------------------------
+const SHEET_DELAYS = [0, 16, 50, 100];
+/** Records each click of each document of the page (a missed press can load a new one): its time and the control that took it. Also gives the page the finder of a control of a sheet, by its focus key or its label (a regular expression). */
+const watchClicks = page => page.addInitScript(() => {
+  globalThis.__kdSweepFind = (sheet, key) => { const root = document.querySelector(sheet); if (!root || root.hidden) return null; const test = new RegExp(key); return [...root.querySelectorAll('button, [role="switch"], [role="radio"]')].find(node => node.dataset.focus === key || test.test((node.getAttribute('aria-label') || node.textContent).trim())) ?? null; };
+  globalThis.__kdSweepClicks = [];
+  document.addEventListener('click', event => {
+    const target = event.target, control = target.closest?.('button, [role="switch"], [role="radio"], a');
+    const name = control ? control.getAttribute('aria-label') || control.textContent : `${target.tagName.toLowerCase()}.${String(target.className).split(' ').slice(0, 2).join('.')}`;
+    globalThis.__kdSweepClicks.push({ at: event.timeStamp, focus: control?.dataset.focus ?? '', name: name.trim().slice(0, 40) });
+  }, true);
+});
+/** The middle of a control at rest: no finite animation runs, and its box holds for eight frames (a spring moves a sheet with no animation object). */
+const atRest = (page, sheet, key) => page.evaluate(async ([sheet, key]) => {
+  await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0)));
+  let last = '', same = 0, box = null;
+  for (let i = 0; i < 400 && same < 8; i++) {
+    await new Promise(done => requestAnimationFrame(done));
+    const node = globalThis.__kdSweepFind(sheet, key); if (!node) { same = 0; last = ''; continue; }
+    box = node.getBoundingClientRect(); const now = [box.x, box.y, box.width, box.height].join();
+    same = now === last ? same + 1 : 0; last = now;
+  }
+  return same < 8 || !box?.height ? null : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}, [sheet, key]);
+/**
+ * One sheet: `open` presses its opener, `sheet` matches it while it is open, `key` names the control, `reset` closes all
+ * that the press left open. The final place of the control comes from one open at rest; then each delay opens the sheet
+ * again and presses that place.
+ */
+async function sheetCase(page, size, spec) {
+  // A missed press can leave the game (a press on Home): the case stops there, as a fault.
+  try { await sheetPresses(page, size, spec); } catch (error) { fault(`${size.name} sheets: ${spec.name}: the case stopped: ${String(error.message).split('\n')[0]}`); }
+}
+async function sheetPresses(page, size, { name, sheet, key, open, reset, took, prime }) {
+  // A control that changes the sheet when it takes a press (a chosen king) gets one press at rest first: each case then starts from the same sheet.
+  if (prime) { await open(); const first = await atRest(page, sheet, key); assert.ok(first, `${size.name} sheets: the ${name} sheet shows its control (${key}) at rest`); await press(page, size, first.x, first.y); await page.waitForTimeout(300); await reset(); }
+  await open();
+  const place = await atRest(page, sheet, key);
+  assert.ok(place, `${size.name} sheets: the ${name} sheet shows its control (${key}) at rest`);
+  await shot(page, `${size.name}-sheet-${name}`);
+  await reset();
+  for (const delay of SHEET_DELAYS) {
+    await open();
+    // The sheet is open when the page shows its box: the time of that frame starts the delay.
+    await page.waitForFunction(sheet => { const node = document.querySelector(sheet); if (!node || node.hidden || !node.getClientRects().length) return false; globalThis.__kdSweepOpen = performance.now(); return true; }, sheet, { polling: 'raf' });
+    if (delay) await page.waitForTimeout(delay);
+    const before = await page.evaluate(([sheet, key, x, y]) => {
+      const node = globalThis.__kdSweepFind(sheet, key), box = node?.getBoundingClientRect(), under = document.elementFromPoint(x, y);
+      return { clicks: globalThis.__kdSweepClicks.length, off: box ? Math.round(Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y) * 10) / 10 : null, under: !!node && !!under && node.contains(under) };
+    }, [sheet, key, place.x, place.y]);
+    await press(page, size, place.x, place.y);
+    await page.waitForFunction(count => globalThis.__kdSweepClicks.length > count, before.clicks, { timeout: 1500 }).catch(() => {});
+    const click = await page.evaluate(count => { const c = globalThis.__kdSweepClicks[count]; return c ? { ...c, ms: Math.round(c.at - globalThis.__kdSweepOpen) } : null; }, before.clicks);
+    const hit = !!click && (click.focus === key || new RegExp(key).test(click.name)), effect = hit && took ? await took() : hit;
+    if (!hit || !effect || !before.under || before.off > 1) fault(`${size.name} sheets: ${name}, a press ${delay} ms after the sheet opens${click ? ` (click at ${click.ms} ms)` : ''}: the click went to ${click ? `"${click.name}"` : 'nothing'}, the control was ${before.off ?? '?'} px from its final place, under the point = ${before.under}${took ? `, effect = ${effect}` : ''}`);
+    else say(`ok ${size.name} sheets: ${name}, a press ${delay} ms after the sheet opens (click at ${click.ms} ms) lands on "${click.name}" at its final place`);
+    await reset();
+  }
+  // The control comes to rest at the same place again: the presses went to its final place.
+  await open();
+  const again = await atRest(page, sheet, key);
+  if (!again || Math.hypot(again.x - place.x, again.y - place.y) > 1) fault(`${size.name} sheets: ${name}: the control rests at ${again ? [again.x, again.y].map(Math.round) : 'no place'} now, and at ${[place.x, place.y].map(Math.round)} before`);
+  await reset();
+}
+async function sheetsPart(size) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  const page = await context.newPage(); page.setDefaultTimeout(20000);
+  const errors = trapErrors(page);
+  await watchClicks(page);
+  await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
+  await panel.locator('.setup-more').click();
+  for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
+  await page.evaluate(() => document.fonts.ready);
+  // a, b. The king and card choice sheets of New Game. Escape closes a choice; with no choice open it would close the panel.
+  const choiceOpen = () => page.evaluate(() => { const overlay = document.querySelector('dialog.new-game-panel[open] .setup-overlay'); return !!overlay && !overlay.hidden; });
+  const closeChoice = async () => { for (let i = 0; i < 3 && await choiceOpen(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } assert.equal(await choiceOpen(), false, `${size.name} sheets: the choice sheet closes`); };
+  const openChoice = key => async () => { const opener = panel.locator(`.setup-table > :not(.setup-overlay) [data-focus="${key}"]`); await opener.scrollIntoViewIfNeeded(); await opener.click(); };
+  await sheetCase(page, size, { name: 'king choice', sheet: `${CHOICE}[data-choice="king"]`, key: 'Shadow', open: openChoice('king'), reset: closeChoice,
+    prime: true, took: () => page.locator(`${CHOICE} [data-focus="Shadow"]`).getAttribute('aria-pressed').then(value => value === 'true') });
+  await sheetCase(page, size, { name: 'card choice', sheet: `${CHOICE}[data-choice="cards"]`, key: 'Strike', open: openChoice('cards'), reset: closeChoice });
+  // c. The Menu sheet of the game: Resign opens its confirm dialog.
+  await panel.getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
+  const closeDialogs = async () => { for (let i = 0; i < 4 && await page.locator('dialog[open]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } await ready(page); await page.waitForTimeout(300); };
+  await sheetCase(page, size, { name: 'Menu', sheet: 'dialog.game-menu-dialog[open]', key: '^Resign$', reset: closeDialogs,
+    open: () => page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click(),
+    took: () => confirmDialog(page).waitFor({ timeout: 3000 }).then(() => true, () => false) });
+  // d. The Rule sheet of a pawn: its only control is Close. A missed press closes the sheet too (the shade takes it), so the click target counts.
+  const RULE = '.daylight-help-sheet';
+  const closeRule = async () => {
+    // Escape closes the sheet. When a late press closed it first, Escape clears the selection, and the next open selects again.
+    if (await page.locator(RULE).count()) { await page.keyboard.press('Escape'); await page.locator(RULE).waitFor({ state: 'detached' }); }
+    await page.waitForTimeout(400);
+  };
+  const openRule = async () => {
+    await ready(page);
+    const selected = await page.locator('.play-square[aria-selected="true"]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.square)));
+    if (selected.length !== 1 || selected[0] !== 12) {
+      if (selected.length) { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]')); }
+      await page.locator('.play-square[data-square="12"]').click(); await page.locator('.play-square[data-square="12"][aria-selected="true"]').waitFor();
+    }
+    await page.locator('.daylight-help-info').click();
+  };
+  await sheetCase(page, size, { name: 'Rule', sheet: RULE, key: '^Close ', open: openRule, reset: closeRule });
+  assertNoErrors(errors); await context.close();
+}
+
+// ----- 6. The Coordinates switch -------------------------------------------------------------------------------------------
+async function coordsPart(size) {
+  const { context, page, errors } = await open(size);
+  const clip = await page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+  /** The board at rest: two pictures in a row are equal. */
+  const still = async () => { let last = await pixels(page, clip); for (let turn = 0; turn < 30; turn++) { await page.waitForTimeout(200); const now = await pixels(page, clip); if (now.data.equals(last.data)) return now; last = now; } assert.fail(`${size.name} coords: the board comes to rest`); };
+  /** How many pixels differ between two pictures, and the box of those pixels. */
+  const differ = (a, b) => { let count = 0, x0 = a.w, y0 = a.h, x1 = -1, y1 = -1; for (let i = 0; i < a.w * a.h; i++) if (Math.abs(a.data[i * 4] - b.data[i * 4]) + Math.abs(a.data[i * 4 + 1] - b.data[i * 4 + 1]) + Math.abs(a.data[i * 4 + 2] - b.data[i * 4 + 2]) > 30) { count++; const x = i % a.w, y = (i - x) / a.w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { count, box: count ? [x0, y0, x1, y1] : [] }; };
+  /** Menu, the Coordinates switch, Close: the switch has the wanted value after it. */
+  const setCoords = async on => {
+    await ready(page);
+    await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
+    const menu = page.locator('dialog.game-menu-dialog[open]'), toggle = menu.getByRole('switch', { name: 'Coordinates' });
+    await toggle.waitFor(); await menu.evaluate(dialog => Promise.all(dialog.getAnimations().map(a => a.finished)));
+    if (await toggle.getAttribute('aria-checked') !== String(on)) await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-checked'), String(on), `${size.name} coords: the switch is ${on ? 'on' : 'off'}`);
+    await menu.getByRole('button', { name: 'Close menu', exact: true }).click(); await ready(page); await page.waitForTimeout(500);
+  };
+  const labels = () => page.evaluate(() => { const scene = globalThis.__kdPaperBoard.scene; return ['kd-board-coords', 'kd-board-corner-coords'].map(name => scene.boardGroup.getObjectByName(name)).filter(Boolean).map(mesh => mesh.visible); });
+  await setCoords(true);
+  const on = await still(); await shot(page, `${size.name}-coords-on`);
+  await setCoords(false);
+  const off = await still(); await shot(page, `${size.name}-coords-off`);
+  const hidden = differ(on, off), meshOff = await labels();
+  // The labels are small: 16 glyphs. A board that keeps them changes no pixel.
+  if (hidden.count < 150 || meshOff.some(Boolean) || !meshOff.length) fault(`${size.name} coords: the switch off hides no label: ${hidden.count} pixels of the board change (box ${hidden.box}), label mesh visible = ${JSON.stringify(meshOff)}`);
+  else say(`ok ${size.name} coords: the switch off hides the labels (${hidden.count} pixels change, box ${hidden.box})`);
+  await setCoords(true);
+  const back = differ(on, await still());
+  if (back.count > 20 || !(await labels()).every(Boolean)) fault(`${size.name} coords: the switch on does not bring the first board back: ${back.count} pixels differ (box ${back.box})`);
+  else say(`ok ${size.name} coords: the switch on shows the labels again (${back.count} pixels differ from the first board)`);
+  // A page load with the switch off: a new game shows a board with no labels, and the switch shows them.
+  await setCoords(false);
+  await page.reload();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
+  const meshLoad = await labels(), loaded = await still(); await shot(page, `${size.name}-coords-off-after-load`);
+  await setCoords(true);
+  const shown = differ(loaded, await still());
+  if (meshLoad.some(Boolean) || !meshLoad.length || shown.count < 150) fault(`${size.name} coords: after a page load with the switch off the board shows its labels: label mesh visible = ${JSON.stringify(meshLoad)}, ${shown.count} pixels change when the switch goes on`);
+  else say(`ok ${size.name} coords: a page load with the switch off shows no label; the switch shows them (${shown.count} pixels change)`);
+  assertNoErrors(errors); await context.close();
+}
+
 try {
   for (const size of sizes) {
     if (parts.includes('resign')) await resignPart(size);
     if (parts.includes('pick')) await pickPart(size);
     if (parts.includes('offer')) await offerPart(size);
     if (parts.includes('flows')) await flowsPart(size);
+    if (parts.includes('sheets')) await sheetsPart(size);
+    if (parts.includes('coords')) await coordsPart(size);
   }
 } finally { await browser.close(); }
 assert.equal(faults.length, 0, `${faults.length} fault(s):\n  ${faults.join('\n  ')}`);
-say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer and the repaired flows hold at desktop and phone size');
+say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses and the Coordinates switch hold at desktop and phone size');

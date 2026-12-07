@@ -48,6 +48,8 @@ export interface Board {
   dispose(): void;
   /** Show the board from Dark's side (true) or Light's side. Square numbers and marks keep their engine squares. */
   flip(black: boolean): void;
+  /** Show or hide the a-h and 1-8 labels that the board draws itself (the papercraft board). The painted board draws none: its page shows them. */
+  setCoordinates(shown: boolean): void;
 }
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
@@ -195,5 +197,6 @@ function mountPaintedBoard(element: HTMLElement, onSquare: (square: number) => v
     arrive(delays, ms, rise) { view.arrive(delays, ms, rise); },
     dispose() { stopCues(); page?.removeEventListener('visibilitychange', hideMovement); releaseHold(); generation++; busy = false; moments?.dispose(); view.dispose(); element.replaceChildren(); },
     flip(black) { moments?.skipCaptures(); moments?.clearBow(); view.flip(black); },
+    setCoordinates() { /* the page draws the labels of the painted board */ },
   };
 }

@@ -189,6 +189,8 @@ export class PaperBoardScene implements PaperSceneHost {
   /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
   private readonly footAo: THREE.InstancedMesh;
   private coords: THREE.Mesh | null = null;
+  /** The player's Coordinates setting: off hides the frame labels and the corner labels. */
+  private coordsShown = true;
   private corners: THREE.Mesh | null = null;
   private readonly tiles: THREE.Mesh[] = [];          // by square (a1 = 0)
   private readonly tileMats: THREE.MeshLambertMaterial[] = [];
@@ -767,7 +769,7 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   private layoutTiles(): void {
-    if (this.corners) this.corners.visible = !this.arriveAnim;   // the labels wait for the tiles to land
+    if (this.corners) this.corners.visible = this.coordsShown && !this.arriveAnim;   // the labels wait for the tiles to land
     for (let sq = 0; sq < 64; sq++) {
       const { x, z } = squareToWorld(sq, this._flipped), t = this.tiles[sq];
       t.position.set(x, -TILE_THICKNESS / 2 + this.getTileLift(sq) + this.arriveOffset(sq), z);
@@ -880,6 +882,14 @@ export class PaperBoardScene implements PaperSceneHost {
     }
     uv.needsUpdate = true;
     this.liftCorners();
+  }
+  /** Show or hide the a-h / 1-8 labels: the frame labels, or the corner labels of the phone build. */
+  setCoordinates(shown: boolean): void {
+    if (shown === this.coordsShown) return;
+    this.coordsShown = shown;
+    if (this.coords) this.coords.visible = shown;
+    if (this.corners) this.corners.visible = shown && !this.arriveAnim;
+    this.requestRender();
   }
   /** The 16 labels as drawn now: the near edge left to right, then the left edge far to near (diagnostics). */
   get coordLabels(): string[] { return Array.from({ length: 16 }, (_, i) => coordLabel(i, this._flipped)); }

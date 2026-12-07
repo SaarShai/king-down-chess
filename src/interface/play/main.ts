@@ -1156,6 +1156,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (paused) view.pause(); else view.resume();
   });
   board.flip(player === 1);
+  board.setCoordinates(coords);
   if (progressiveArt) applyPieceView();
   board.setPosition(draft.position, game.context);
   if (!progressiveArt) applyPieceView();
@@ -2605,7 +2606,7 @@ function settings(): Settings {
     pieceView, coords, sound, vibration, motion, boardStyle: paperBoard ? 'paper' : 'classic',
     setBoardStyle: value => setBoardStyle(value === 'classic' ? 'classic' : 'paper'),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
-    setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); write(); },
+    setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); },
     setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
     setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
