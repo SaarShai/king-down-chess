@@ -84,6 +84,8 @@ function fixture(): string {
   put('src/probe-dyn.ts', "import { PROBE_ALL } from './render/papercraft/feel-mix';\nexport const dyn = PROBE_ALL.map(([, p]) => (p as Record<string, unknown>)['probe' + 'Dyn']);\n");
   put('src/probe-reexport.ts', "import { FEEL_PORT } from './render/papercraft/feel-mix';\nexport { FEEL_PORT };\n");
   put('src/probe-reexport-js.ts', "import { FEEL_PORT as P } from './render/papercraft/feel-mix.js';\nexport { P };\n");
+  put('src/probe-direct-js.ts', "export { FEEL_PORT } from './render/papercraft/feel-mix.js';\n");
+  put('src/probe-star-js.ts', "export * from './render/papercraft/feel-mix.js';\n");
   put('src/probe-user.ts', [
     "import { FEEL_PORT } from './probe-reexport';",
     "import { P } from './probe-reexport-js';",
@@ -124,6 +126,9 @@ describe('feel-mix audit', () => {
       expect(problems, 'a second copy of the FEEL builder').toContain('src/render/papercraft/feel-mix.ts: Object.entries(FEEL_BEATS) x2, allowed x1');
       expect(problems, 'a re-export of an imported FEEL_PORT').toContain('src/probe-reexport.ts:2 export { FEEL_PORT };');
       expect(problems, 'a renamed re-export of an imported FEEL_PORT').toContain('src/probe-reexport-js.ts:2 export { P };');
+      // A module path that ends in .js is the same module.
+      expect(problems.filter(x => x.startsWith('src/probe-direct-js.ts:1 ')), 'a direct re-export through a .js path').toHaveLength(1);
+      expect(problems.filter(x => x.startsWith('src/probe-star-js.ts:1 ')), 'a star export through a .js path').toHaveLength(1);
       expect(result.strayParamReads.map(s => s.inner).sort(), 'parameter reads outside FEEL_PORT').toEqual(['pickup.probeA', 'pickup.probeA2']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
