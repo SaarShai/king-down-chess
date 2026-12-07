@@ -41,7 +41,7 @@ interface HarnessRecord {
 
 function harnessRoot(): string {
   if (process.env.KINGDOWN_HARNESS_ROOT) return process.env.KINGDOWN_HARNESS_ROOT;
-  const common = execFileSync('git', ['-C', here, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim();
+  const common = execFileSync('git', ['-C', here, 'rev-parse', '--git-common-dir'], { encoding: 'utf8', timeout: 10_000 }).trim();
   return dirname(dirname(resolve(here, common)));
 }
 const filesOf = (root: string) => ({
@@ -166,7 +166,7 @@ describe('the outside harnesses set up the product rules', () => {
       modeSetup: sha256File(files.modeSetup), gateSetup: sha256File(files.gateSetup),
       referee: sha256File(files.referee), probe: sha256File(files.probe), gate: sha256File(files.gate), build: sha256File(files.build),
       contractDigest: fresh.digest,
-      provenAt: execFileSync('git', ['-C', here, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
+      provenAt: execFileSync('git', ['-C', here, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', timeout: 10_000 }).trim(),
     };
     if (process.env.KINGDOWN_HARNESS_RECORD === 'write') writeFileSync(RECORD_FILE, JSON.stringify(now, null, 2) + '\n');
     const record = readRecord();

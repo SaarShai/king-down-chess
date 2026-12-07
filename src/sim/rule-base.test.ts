@@ -154,10 +154,10 @@ describe('recorded specs keep their identity', () => {
 type Route = 'resolver' | 'playGame';
 const SITES: Record<string, { sites: number; route?: Route; reason: string }> = {
   'src/sim/game.ts': { sites: 1, route: 'resolver', reason: 'playGame: the choke point; it refuses a king or a hand with no ruleBase' },
-  'src/sim/rule-base.ts': { sites: 1, route: 'resolver', reason: 'the resolver itself; its one site is the text of the shared refusal' },
+  'src/sim/rule-base.ts': { sites: 2, route: 'resolver', reason: 'the resolver itself; both sites are in the text of the shared refusal' },
   'src/sim/run.ts': { sites: 2, route: 'resolver', reason: 'stampOf and the army sampler fold through the resolver' },
   'src/sim/identity.ts': { sites: 1, route: 'resolver', reason: 'specKey folds through the resolver' },
-  'src/sim/tournament.ts': { sites: 2, route: 'resolver', reason: 'gameSpec resolves; schedule sets the round rules (no kings, no hands) for the army draw; the report keys a repeat on DEFAULT_RULES under the gameSpec rules' },
+  'src/sim/tournament.ts': { sites: 3, route: 'resolver', reason: 'gameSpec resolves the patch, then declares the base of the resolved game spec (an absent base is defaults); schedule sets the round rules (no kings, no hands) for the army draw; the report keys a repeat on DEFAULT_RULES under the gameSpec rules' },
   'src/sim/powers-net.ts': { sites: 10, route: 'playGame', reason: 'product-equal by construction: rulesFor spreads POWERS_BALANCED; its samplers set the same patch' },
   'src/balance/lab2/runners.ts': { sites: 2, route: 'resolver', reason: 'lab by design: games play through playGame; neutralGrades sets resolvedPatch of the lab gameSpec, the patch that playGame set' },
   'tools/piece-activity.ts': { sites: 5, route: 'playGame', reason: 'roster --collect refuses a plan with a king or a hand, then builds pieces rules on DEFAULT_RULES (new GameRules) and plays them through playGame; the other sites replay a recorded run or tournament gameSpec rules, or compare rule digests' },
@@ -190,7 +190,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/verify-search-worker.mjs': { sites: 17, reason: 'search worker fixtures that test the printed readings on purpose (ratchet BYPASS)' },
 };
 const SKIP = ['tools/rules-matrix']; // the rules matrix starts each scenario from the contract patch (mode-contract.test.ts)
-const SITE = /\bsetRules\s*\(|\bnew GameRules\s*\(|\b(?:DEFAULT_RULES|POWERS_BALANCED|RULES_2017|RULES_2021)\b|\bruleBase\s*:\s*(?:'defaults'|"defaults")/g;
+const SITE = /\bsetRules\s*\(|\bnew GameRules\s*\(|\b(?:DEFAULT_RULES|POWERS_BALANCED|RULES_2017|RULES_2021)\b|\bruleBase\s*:[^,}\n]*(?:'defaults'|"defaults")/g;
 
 /** The code of a file without comments and import or re-export statements. */
 const code = (text: string): string => text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')

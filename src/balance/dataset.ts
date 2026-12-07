@@ -349,7 +349,8 @@ function importReports(reports: Map<string, { file: File; data: Json | string }>
     let sample: number | null = null, target = meta?.expected ?? null;
     let mixedDepth = false;
     // A product round's report prints its rules over the Play rules, not over DEFAULT_RULES: not a diff (context() above).
-    const product = meta?.spec.ruleBase === 'product' || (typeof data === 'string' && /Rule base: product\b/.test(data));
+    // A pooled report of rounds on different bases prints the first round's base only: not a diff either.
+    const product = meta?.spec.ruleBase === 'product' || (typeof data === 'string' && /Rule base: product\b|\*\*Different rule bases:\*\*/.test(data));
     if (typeof data === 'string') {
       const counts = /(\d[\d,]*) of (\d[\d,]*) games, depth (\d+)/.exec(data);
       if (counts) { sample = +counts[1].replace(/,/g, ''); target = +counts[2].replace(/,/g, ''); c = { ...c, depth: +counts[3] }; }

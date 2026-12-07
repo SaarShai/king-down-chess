@@ -163,7 +163,7 @@ classic arrangement \`${CLASSIC_CHESS}\` with one fairy piece, on one side only,
 colour-reversed pairs. The last arm gives White pawn odds; it converts Elo into pawns.
 
 Depth ${base.ai.depth ?? '-'}, ${base.games} games per arm, ${base.openingRandomPlies ?? 0} random opening plies.
-Rules: ${Object.keys(ruleDiff(base.rules ?? {})).length ? `\`${JSON.stringify(ruleDiff(base.rules ?? {}))}\`` : 'defaults'}.
+Rule base: ${base.ruleBase ?? 'legacy defaults'}. Rules: ${Object.keys(ruleDiff(base.rules ?? {})).length ? `\`${JSON.stringify(ruleDiff(base.rules ?? {}))}\`` : 'defaults'}.
 Engine values: ${Object.keys(base.values ?? {}).length ? `\`${Object.entries(base.values!).map(([k, v]) => `${k}=${v}`).join(' ')}\` (the rest keep \`src/ai/eval.ts\`)` : 'the shipped constants'}.
 
 ## Arms (scores are the fairy army's, folded over the colour swap)
@@ -347,10 +347,10 @@ export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules
   });
 
   const flags = (r: Partial<Rules>): string => Object.entries(ruleDiff(r)).map(([k, v]) => `${k}=${v}`).join(' ');
-  const baseLabel = flags(baseRules) ? `the base \`${flags(baseRules)}\`` : "today's defaults";
+  const baseLabel = flags(baseRules) ? `the base \`${flags(baseRules)}\`` : base.ruleBase === 'product' ? 'the Play rules of the mode' : "today's defaults";
   const md = `# Rule A/B — ${base.id}
 
-\`${flags(rules)}\` against ${baseLabel}${Object.keys(baseValues).length ? `, both arms at \`--values ${Object.entries(baseValues).map(([k, v]) => `${k}=${v}`).join(',')}\`` : ''}.
+\`${flags(rules)}\` against ${baseLabel}${Object.keys(baseValues).length ? `, both arms at \`--values ${Object.entries(baseValues).map(([k, v]) => `${k}=${v}`).join(',')}\`` : ''}. Rule base: ${base.ruleBase ?? 'legacy defaults'}.
 ${base.games} games per population, depth ${base.ai.depth ?? '-'}, the same ${pairs.length} arrangements and the same
 opening seeds in both (common random numbers). Control arm: \`${a.id}\`.
 

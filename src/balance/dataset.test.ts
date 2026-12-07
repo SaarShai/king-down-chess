@@ -164,9 +164,11 @@ describe('all-history dataset', () => {
     const table = '| power | score vs field | ±95% | ±95% armies | games |\n|---|---|---|---|---|\n| Haste | 100% | 0 | 20 | 2 |\n';
     await writeFile(join(out, 'rep-product.report.md'), `# Powers\n2 of 2 games, depth 3, 2 entrants. Rule base: product. Rules: \`{"freezeUses":3}\`.\n${table}`);
     await writeFile(join(out, 'rep-legacy.report.md'), `# Powers\n2 of 2 games, depth 3, 2 entrants. Rule base: legacy defaults. Rules: \`{"freezeUses":3}\`.\n${table}`);
+    // A pooled report names the first round's base only, and warns that the rounds differ.
+    await writeFile(join(out, 'rep-mixed.report.md'), `# Powers\n2 of 2 games, depth 3, 2 entrants. Rule base: legacy defaults. Rules: \`{"freezeUses":3}\`.\n\n**Different rule bases:** these rounds play on different rule bases (defaults, product).\n\n${table}`);
     const data = await buildDataset({ root, sources: [out] });
     const kind = (run: string) => data.measurements.find(m => m.run === run && m.element === 'Haste' && m.measure === 'score')?.context.flagsKind;
-    expect([kind('rep-product'), kind('rep-legacy')]).toEqual(['unknown', 'diff']);
+    expect([kind('rep-product'), kind('rep-legacy'), kind('rep-mixed')]).toEqual(['unknown', 'diff', 'unknown']);
   });
   it('attaches an army interval only to the same source context and population', async () => {
     const { root, out } = await fixture();
