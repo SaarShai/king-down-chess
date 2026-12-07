@@ -16,6 +16,8 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FEEL_FILE = path.join(ROOT, 'src/render/papercraft/feel-mix.ts');
+/** A module path of feel-mix, with or without a file extension. */
+const FEEL_MODULE = /feel-mix(?:\.[cm]?[jt]s)?$/;
 const ROOTS = ['FEEL', 'FEEL_BEATS', 'FEEL_PORT'];
 const ei = process.argv.indexOf('--exclude');
 const EXCLUDE = ei > 0 ? path.resolve(ROOT, process.argv[ei + 1]) : undefined;
@@ -97,7 +99,7 @@ const enclosingPortLeaf = (n: any) => {
 
 const paramReadByPort = new Map<Leaf, Set<Leaf>>();
 type Site = { file: string; line: number; test: boolean; inner: string; text: string };
-const wholesale: Site[] = [], computed: Site[] = [], aliases: (Site & { exported: boolean })[] = [];
+const wholesale: Site[] = [], computed: Site[] = [], aliases: (Site & { exported: boolean })[] = [], strayParamReads: Site[] = [];
 let filesScanned = 0, feelBeatAccessSites = 0;
 const seen = new Set<string>();
 
@@ -128,7 +130,7 @@ for (const proj of projects) {
       }
       // A namespace import or a star export of feel-mix hides which values a file reads.
       if ((n.kind === K.ImportDeclaration && n.importClause?.namedBindings?.kind === K.NamespaceImport || n.kind === K.ExportDeclaration && !n.exportClause)
-        && /feel-mix$/.test(n.moduleSpecifier?.text ?? '')) wholesale.push(site(n, 'feel-mix module', n));
+        && FEEL_MODULE.test(n.moduleSpecifier?.text ?? '')) wholesale.push(site(n, 'feel-mix module', n));
       if (importsFeel && (n.kind === K.Identifier || n.kind === K.PropertyAccessExpression || (n.kind === K.ElementAccessExpression && isLiteralKey(n.argumentExpression)))) wholeCands.push(n);
       n.forEachChild(visit);
     })(sf);
@@ -149,6 +151,8 @@ for (const proj of projects) {
         if (within(s, l.node)) continue;
         const pl = enclosingPortLeaf(s);
         if (pl && l.kind === 'param') { if (!paramReadByPort.has(l)) paramReadByPort.set(l, new Set()); paramReadByPort.get(l)!.add(pl); continue; }
+        // A parameter must reach the game through a FEEL_PORT leaf: a read in a helper or an extra export is reported.
+        if (l.kind === 'param') strayParamReads.push(site(s, l.id, s));
       }
       l.readers.push(`${test ? 'TEST ' : ''}${rel(fn)}:${lineOf(sf, s).line}`);
     }
@@ -167,7 +171,7 @@ for (const proj of projects) {
         if (dn.kind === K.ImportSpecifier) {
           let imp = dn; while (imp && imp.kind !== K.ImportDeclaration) imp = imp.parent;
           const orig = (dn.propertyName ?? dn.name).text;
-          if (/feel-mix$/.test(imp?.moduleSpecifier?.text ?? '') && ROOTS.includes(orig)) inner = orig;
+          if (FEEL_MODULE.test(imp?.moduleSpecifier?.text ?? '') && ROOTS.includes(orig)) inner = orig;
         } else inner = innerByDecl.get(declKey(d.path, dn.pos));
         if (inner) break;
       }
@@ -179,6 +183,8 @@ for (const proj of projects) {
       if (!innerOf.has(n) && inner.startsWith('FEEL.')) feelBeatAccessSites++;
       innerOf.set(n, inner);
       const p = n.parent;
+      // An imported root counts as an alias, so a bare re-export of it below is reported.
+      if (p.kind === K.ImportSpecifier && ROOTS.includes(inner)) aliasNames.add(p.name.text);
       if (p.kind === K.VariableDeclaration && p.initializer === n) {
         if (p.name.kind === K.Identifier) { innerByDecl.set(declKey(fn, p.pos), `${inner} (alias ${p.name.text})`); aliasNames.add(p.name.text); }
         else if (p.name.kind === K.ObjectBindingPattern) for (const e of p.name.elements) if (!leafBinds.has(e)) { innerByDecl.set(declKey(fn, e.pos), `${inner}.${(e.propertyName ?? e.name).text} (local ${e.name.text})`); aliasNames.add(e.name.text); }
@@ -204,7 +210,7 @@ for (const proj of projects) {
     (function visit(n: any) {
       if (n.kind === K.ExportSpecifier) {
         const local = (n.propertyName ?? n.name).text, from = n.parent.parent.moduleSpecifier?.text;
-        if (from ? /feel-mix$/.test(from) && ROOTS.includes(local) : aliasNames.has(local)) wholesale.push(site(n, local, n.parent.parent));
+        if (from ? FEEL_MODULE.test(from) && ROOTS.includes(local) : aliasNames.has(local)) wholesale.push(site(n, local, n.parent.parent));
       }
       n.forEachChild(visit);
     })(sf);
@@ -223,6 +229,6 @@ console.log(JSON.stringify({
   totals: { params: params.length, ports: ports.length, filesScanned, feelBeatAccessSites },
   deadParams: params.filter(l => !live.has(l)).map(l => l.id),
   deadPorts: ports.filter(l => !live.has(l)).map(l => l.id),
-  wholesale, computed, aliases,
+  wholesale, computed, aliases, strayParamReads,
   timingMs: Math.round(performance.now() - t0),
 }, null, 1));
