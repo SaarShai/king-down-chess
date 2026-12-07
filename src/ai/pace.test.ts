@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORCED_MS, PACE, botPaceMs, paceWaitMs } from './pace';
+import { FORCED_MS, PACE, botPaceMs, paceWaitMs, thinkPauseOn } from './pace';
 
 describe('Bot Brain pace', () => {
   it('pauses Friendly and Focused only', () => {
@@ -27,5 +27,17 @@ describe('Bot Brain pace', () => {
     expect(botPaceMs('casual', 20, 99)).toBe(botPaceMs('casual', 20, 99));
     expect(paceWaitMs(1200, 700)).toBe(500);
     expect(paceWaitMs(600, 900)).toBe(0);
+  });
+
+  it('is off by default: the saved setting turns it on, and the link wins over the setting', () => {
+    expect(thinkPauseOn(null, false)).toBe(false);
+    expect(thinkPauseOn(null, true)).toBe(true);
+    expect(thinkPauseOn('1', false)).toBe(true);
+    expect(thinkPauseOn('0', true)).toBe(false);
+    // Any other value of the link leaves the setting in charge.
+    for (const query of ['', 'on', '2', 'true']) {
+      expect(thinkPauseOn(query, false)).toBe(false);
+      expect(thinkPauseOn(query, true)).toBe(true);
+    }
   });
 });

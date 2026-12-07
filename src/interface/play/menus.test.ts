@@ -11,7 +11,10 @@ vi.mock('../../platform', async importOriginal => ({ ...await importOriginal<typ
 const source = (name: string) => readFileSync(`src/interface/${name}`, 'utf8');
 
 it('uses the same settings in Account & settings and the game Menu; Board style shows on Home only', () => {
-  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'vibration', 'motion']);
+  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause']);
+  // The Think pause switch (ai/pace.ts) is one more row of the same list, so both places show it.
+  expect(source('play/menus.ts')).toContain('pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause)');
+  expect(source('play/texts.ts')).toContain("thinkPause: 'Bot Brain think pause'");
   expect(settingsSheet).toBeTypeOf('function');
   expect(gameMenu).toBeTypeOf('function');
   const menus = source('play/menus.ts');

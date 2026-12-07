@@ -15,7 +15,7 @@ const openSettings = page => home(page).locator('.home-settings-btn').click();
 // The Field Guide (owner, 2026-12-04). A section or entry change draws a new book; the old one leaves with .shell-departing.
 const BOOK = '.field-guide:not(.shell-departing)';
 const guideSection = (book, name) => button(book.getByRole('navigation', { name: 'Field Guide sections', exact: true }), name);
-const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion'];
+const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
 const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3', moves: [], white: 'human', black: 'ai', skill: 'club', pace: 'normal', sound: false, rules: { kings: [null, null], hands: [[], []] } });

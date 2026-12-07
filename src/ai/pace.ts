@@ -7,12 +7,17 @@ import type { SkillName } from './skill';
  * time gives that shape. A forced move (one legal action) is quick. A busy position (many actions) is a
  * little slower. The search time already spent counts toward the pause, so a slow search adds nothing.
  * Fierce and Sovereign Boss keep their search time only. The simulator and the tests never pause.
+ * The pause is off by default: the Think pause setting or `?pace=1` turns it on (`thinkPauseOn`).
  */
 export interface Pace { medianMs: number; sigma: number; minMs: number; maxMs: number }
 export const PACE: Readonly<Partial<Record<SkillName, Readonly<Pace>>>> = Object.freeze({
   beginner: Object.freeze({ medianMs: 1100, sigma: 0.35, minMs: 500, maxMs: 2600 }),
   casual: Object.freeze({ medianMs: 1300, sigma: 0.35, minMs: 550, maxMs: 2800 }),
 });
+/** The key of the saved Think pause setting: 'on' or 'off'. */
+export const PACE_KEY = 'kingdown.think-pause';
+/** Whether a reply takes the think pause. `query` is the `pace` value of the link: '1' is on and '0' is off for the visit; else the saved setting decides. */
+export const thinkPauseOn = (query: string | null, saved: boolean): boolean => query === '1' || (query !== '0' && saved);
 /** The pause of a forced move, in ms. */
 export const FORCED_MS = 450;
 

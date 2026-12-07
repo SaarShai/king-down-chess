@@ -49,17 +49,27 @@ the same moves as before.
 
 ### Think pace (`src/ai/pace.ts`, Play page `reply()`)
 
-Friendly and Focused take a seeded log-normal think pause before the first action of a reply: median 1,100 ms
-(Friendly) and 1,300 ms (Focused), sigma 0.35, bounds 500–2,600 ms and 550–2,800 ms, 450 ms for a forced move, a
-little longer in a busy position. The search time counts toward the pause. `?pace=0` turns it off and `?pace=1`
-turns it on; by default it is off under browser automation (`navigator.webdriver`) and in unit tests, so the checks keep
-their timing. The simulator, the Match and the Gauntlet bosses do not pause.
+The think pause is **off by default** (owner decision, 2026-12-07) until an owner playtest approves its feel.
+The switch "Bot Brain think pause" in Account & settings and in the game Menu turns it on. The page saves the choice
+as `on` or `off` under the key `kingdown.think-pause` (`PACE_KEY`), apart from Motion speed. `?pace=1` turns the pause
+on and `?pace=0` turns it off for the visit; the link wins over the switch, and the switch shows the saved choice
+(`thinkPauseOn` in `src/ai/pace.ts`).
+
+With the pause on, Friendly and Focused take a seeded log-normal think pause before the first action of a reply:
+median 1,100 ms (Friendly) and 1,300 ms (Focused), sigma 0.35, bounds 500–2,600 ms and 550–2,800 ms, 450 ms for a
+forced move, a little longer in a busy position. The search time counts toward the pause. Fierce, Sovereign Boss,
+the simulator, the Match and the Gauntlet battles do not pause.
 
 ## Checks
 
 - `src/ai/perception.test.ts`: the four kinds, the trap test, the rolls, the card rule against the true best,
   the slip on a trap, the same choice with no flags, and the forced mate.
-- `src/ai/pace.test.ts`: levels, bounds, median, right skew, forced move, search time.
+- `src/ai/pace.test.ts`: levels, bounds, median, right skew, forced move, search time, and the on/off rule
+  (off by default, the saved choice, the link over the choice).
+- `src/interface/play/think-pause.test.ts`: the Play page's real `reply()` and `pacedReplies()` with the pause off
+  and on: no timer when off; when on, one timer of the pause less the search time, and no action before it ends;
+  `?pace=1` and `?pace=0`; no pause for Fierce, Sovereign Boss and a Gauntlet battle; one pause for each reply.
+- `src/interface/play/menus.test.ts` and the browser check `daylight-tabs`: the settings list has the `pause` row.
 - Replay: Fierce and Sovereign Boss choose the same move in 960 of 960 positions (4 modes, 480 positions) on this
   branch and on `acc1b7ac8`.
 - `tools/skill-ladder.ts`: the ladder in the four Play modes, with identity checks (Play page rules, every

@@ -17,7 +17,7 @@ import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
 import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
-import { botPaceMs, paceWaitMs } from '../../ai/pace';
+import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
@@ -97,6 +97,7 @@ let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) 
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : true;
 let vibration = storedVibration();
+let thinkPause = stored(PACE_KEY, ['off', 'on']) === 'on';
 let paperSkinHandle: PaperSkinHandle | null = null;
 let paperSkinSound = sound;
 let paperSkinReduced = motion === 'off' || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2610,13 +2611,14 @@ function settings(): Settings {
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
-    pieceView, coords, sound, vibration, motion, boardStyle: paperBoard ? 'paper' : 'classic',
+    pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: paperBoard ? 'paper' : 'classic',
     setBoardStyle: value => setBoardStyle(value === 'classic' ? 'classic' : 'paper'),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); write(); },
     setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
     setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
+    setThinkPause: on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); },
   };
 }
 
@@ -2875,12 +2877,8 @@ function renderPlace(route: Route) {
 }
 const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest|puzzles)=(?!0?(?:&|#|$))/.test(location.search);
 // ?daily=1 and ?puzzles=1 open the Daily Puzzles; ?daily=<date> stays the five-battle Daily Gauntlet.
-// The think pause is on for a person. `?pace=1` turns it on and `?pace=0` off. By default it is off under browser
-// automation and in the unit tests, so their timing stays as before.
-const pacedReplies = () => {
-  const v = new URLSearchParams(location.search).get('pace');
-  return v === '1' || (v !== '0' && !navigator.webdriver && import.meta.env.MODE !== 'test');
-};
+// The think pause is off by default. The Think pause setting turns it on; `?pace=1` and `?pace=0` set it for the visit.
+function pacedReplies() { return thinkPauseOn(new URLSearchParams(location.search).get('pace'), thinkPause); }
 const puzzleLink = () => { const q = new URLSearchParams(location.search); return q.get('daily') === '1' || q.get('puzzles') === '1'; };
 // ?learn=1 opens Learn the pieces (its map); ?learn=2 to ?learn=20 open that puzzle when it is open.
 const learnLink = () => /^(?:[1-9]|1\d|20)$/.test(new URLSearchParams(location.search).get('learn') ?? '');
