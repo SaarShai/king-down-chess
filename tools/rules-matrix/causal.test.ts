@@ -11,6 +11,7 @@ import {
   type CausalScenario, type CausalVerdict, type HookOffProvider,
 } from './causal';
 import { CONTROLS, PROBES, buildScenario } from './causal-probes';
+import { loadCausalStores } from './causal-store';
 import { CP_BASE } from './causal-setups-cp';
 import { pairOfId, readWitnesses } from './witness-store';
 import { findLegal, scenarioStart, type Api, type ItemRef, type Ply } from './types';
@@ -409,6 +410,39 @@ describe('point 9 probes', () => {
       expect(v.covered).toBe(false);
       expect(v.tags.some(t => t === 'relocates' || t === 'via-royal')).toBe(true);
     }
+  });
+});
+
+describe('repair e: the sequence result follows a created piece that the test move carries (carried byte)', () => {
+  // Strike makes a guard capture under guardCaptureLimit 1: the guard lands SPENT on d6 (S). The maester
+  // swap then carries the spent guard to e6. The swap does not depend on the SPENT bit.
+  const strikeSwap = (): CausalScenario => built({ rules: { guardCaptures: 'any', guardCaptureLimit: 1, hands: [['Strike'], []] }, fen: '7k/8/3nM3/8/8/8/3G4/K7 w - - 0 1', lans: ['Gd2xd6!', 'Kh8-g8', 'Me6<>d6'] });
+  const storeRow = (pair: string): CausalScenario => loadCausalStores().find(r => r.pair === pair)!.scenario;
+
+  it('negative: the swap that carries the spent guard is no sequence hit of card:Strike -> hook:swap', () => {
+    const v = verdict(strikeSwap(), items('hook:swap|card:Strike'));
+    expect(v.covered).toBe(false);
+    expect(v.hits.some(h => h.class === 'sequence' && h.direction === 'card:Strike -> hook:swap')).toBe(false);
+    expect(has(v, 'sequence card:Strike -> hook:swap: X acts at ply 0 (creates-or-changes); with S put back no move of Y\'s act changes')).toBe(true);
+  });
+
+  it('negative: the same carried byte through an ogre shove (card Strike) is no hit either', () => {
+    const sc = built({ rules: { guardCaptures: 'any', guardCaptureLimit: 1, hands: [['Strike'], []] }, fen: '7k/8/3nO3/8/8/8/3G4/K7 w - - 0 1', lans: ['Gd2xd6!', 'Kh8-g8', 'Oe6>d6-c6'] });
+    expect(verdict(sc, items('hook:shove|card:Strike')).covered).toBe(false);
+  });
+
+  it('positive: a swap with a created pawn that exists only with the pawn still counts (swap x Spawn2)', () => {
+    const v = verdict(storeRow('hook:swap|card:Spawn2'), items('hook:swap|card:Spawn2'));
+    expect(v.covered).toBe(true);
+    expect(v.hits.find(h => h.counts)).toMatchObject({ class: 'sequence', direction: 'card:Spawn2 -> hook:swap' });
+  });
+
+  it('positive: a test move that takes the created piece is not followed; its result difference still counts (Burn x Sacrifice)', () => {
+    const v = causalVerdict(api, storeRow('card:Burn|power:Sacrifice'), ...items('card:Burn|power:Sacrifice'));
+    const h = v.hits.find(x => x.counts)!;
+    expect(v.covered).toBe(true);
+    expect(h).toMatchObject({ class: 'sequence', path: 'result-differs' });
+    expect(h.facts?.diff).toEqual(['lost']);
   });
 });
 

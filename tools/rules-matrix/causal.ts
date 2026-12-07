@@ -83,7 +83,20 @@ export interface Hit {
   subTag?: SequenceTag;
   /** Sequence only: the prefix ply where X acts. */
   xPly?: number;
+  /** Disclosure facts (never a tag, never a limit): the causal command's sub-counts read them. */
+  facts?: HitFacts;
 }
+
+/**
+ * Facts about a hit's deciding move, for disclosure only (they change no bucket):
+ * - `diff`: for `result-differs`, what differs between the two results after the normal form
+ *   (`sq<n>` for a board square, else the field name);
+ * - `takesKing`: the deciding move captures a king in the position of the world that holds it;
+ * - `inHome`: the deciding move is legal in the real line's world (else it exists only in the other world);
+ * - `hitsCreated`: sequence only: the deciding move captures, swaps with, shoves or pushes a piece of S
+ *   (a created square that still holds X's byte at the test position).
+ */
+export interface HitFacts { diff?: string[]; takesKing: boolean; inHome: boolean; hitsCreated?: boolean }
 
 export interface CausalVerdict {
   /** A hit counts, the start is not seeded and the scenario is valid. */
@@ -411,8 +424,24 @@ const tagShape = (m: Move): string => canon({ from: m.from, to: m.to, captures: 
 const isKingSwap = (api: Api, pos: Position, m: Move): boolean =>
   !!m.swap && pos.board[m.to] !== 0 && api.typeOf(pos.board[m.to]) === api.K && api.colorOf(pos.board[m.to]) === pos.turn;
 
-/** A comparison candidate before it becomes a hit. */
-interface Cand { path: string; lan: string; tags: string[] }
+/** A comparison candidate before it becomes a hit (`move` and `inHome` feed the disclosure facts). */
+interface Cand { path: string; lan: string; tags: string[]; move?: Move; inHome?: boolean; diff?: string[] }
+
+/** The disclosure facts of a candidate (`HitFacts` without `hitsCreated`). */
+function candFacts(api: Api, k: Cand, home: Position, alt: Position): HitFacts | undefined {
+  if (!k.move) return undefined;
+  const board = (k.inHome ? home : alt).board;
+  const takesKing = k.move.captures.some(s => board[s] !== 0 && api.typeOf(board[s]) === api.K);
+  return { ...(k.diff ? { diff: k.diff } : {}), takesKing, inHome: !!k.inHome };
+}
+
+/** What differs between two results after the normal form: `sq<n>` per board square, else the field name. */
+function resultDiff(a: Position, b: Position): string[] {
+  const A = normalForm(a), B = normalForm(b), out: string[] = [];
+  for (let s = 0; s < 64; s++) if (A.board[s] !== B.board[s]) out.push(`sq${s}`);
+  for (const k of FIELDS) if (canon(A[k]) !== canon(B[k])) out.push(String(k));
+  return out;
+}
 
 /** The alternative world of a comparison: X off (intercept) or S put back (sequence). */
 interface AltWorld extends WorldAt {
@@ -495,16 +524,16 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
   const yHomeKind = isRestriction(y) ? false : ownAct(api, patch, ply, y, pair.cards);
   if (yHomeKind) {
     const lan = lanHome(ply.move), yVia = viaTag(yHomeKind);
-    if (xActHome(ply.move)) cands.push({ path: 'executed', lan, tags: ['own-tag', ...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : []), ...yVia] });
-    else if (!A.twin) cands.push({ path: 'executed-illegal', lan, tags: [...legalityTags(ply.move, true), ...yVia] });
+    if (xActHome(ply.move)) cands.push({ path: 'executed', lan, tags: ['own-tag', ...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : []), ...yVia], move: ply.move, inHome: true });
+    else if (!A.twin) cands.push({ path: 'executed-illegal', lan, tags: [...legalityTags(ply.move, true), ...yVia], move: ply.move, inHome: true });
     else {
       const lost = inWorld(alt, home, () => !ownAct(alt.api, alt.rules, virtualPly(alt.api, alt.pos, A.twin!), y, pair.cards)).value;
-      if (lost) cands.push({ path: 'act-lost', lan, tags: [...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : []), ...yVia] });
+      if (lost) cands.push({ path: 'act-lost', lan, tags: [...(c.xIsSwap && isKingSwap(api, before, ply.move) ? ['king-swap'] : []), ...yVia], move: ply.move, inHome: true });
       else if (A.afterRaw) {
         const onAfterNF = normalForm(alt.same ? alt.same(ply.after) : ply.after);
         if (!sameResult(A.afterRaw, onAfterNF)) {
           const d = differsInAct(ply.move, before, ply.after, alt.pos, A.afterRaw, onAfterNF);
-          cands.push({ path: 'result-differs', lan, tags: [...(d.inAct ? [] : ['position-level']), ...yVia] });
+          cands.push({ path: 'result-differs', lan, tags: [...(d.inAct ? [] : ['position-level']), ...yVia], move: ply.move, inHome: true, diff: resultDiff(onAfterNF, A.afterRaw) });
         }
       }
     }
@@ -514,7 +543,7 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
     if (canon(m) === canon(ply.move)) continue;
     const yk = ownAct(api, patch, virtualPly(api, before, m), y, pair.cards);
     if (!yk) continue;
-    cands.push({ path: 'only-on', lan: lanHome(m), tags: [...new Set([...(xShapes.has(tagShape(m)) ? ['own-tag'] : []), ...legalityTags(m, true), ...viaTag(yk)])] });
+    cands.push({ path: 'only-on', lan: lanHome(m), tags: [...new Set([...(xShapes.has(tagShape(m)) ? ['own-tag'] : []), ...legalityTags(m, true), ...viaTag(yk)])], move: m, inHome: true });
   }
   // 3. Unplayed moves legal only in the alternative world.
   if (!isRestriction(y) && onlyOff.length) {
@@ -532,7 +561,7 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
     for (const { m, own, yk } of found) {
       const tags = [...new Set([...(own ? ['own-tag'] : []), ...legalityTags(m, false), ...viaTag(yk)])];
       if (emptied && y.item.factor === 'power') tags.push('availability');
-      cands.push({ path: 'only-off', lan: lanAlt(m), tags });
+      cands.push({ path: 'only-off', lan: lanAlt(m), tags, move: m, inHome: false });
     }
   }
   // 4. Y a restriction hook: its rejection of a pseudo-legal move changes.
@@ -557,11 +586,11 @@ function compare(api: Api, patch: Partial<Rules>, ply: Ply, alt: AltWorld, c: Co
     };
     for (const m of rejHome) {
       const k = canon(m);
-      if (yLegalAlt.has(k) && legalAltK.has(k)) { const t = tagsOf(m); if (!t.includes('third-card-move')) cands.push({ path: 'rejected-on', lan: lanHome(m), tags: t }); }
+      if (yLegalAlt.has(k) && legalAltK.has(k)) { const t = tagsOf(m); if (!t.includes('third-card-move')) cands.push({ path: 'rejected-on', lan: lanHome(m), tags: t, move: m, inHome: false }); }
     }
     for (const m of rejAlt) {
       const k = canon(m);
-      if (yLegalHome.has(k) && legalHomeK.has(k)) { const t = tagsOf(m); if (!t.includes('third-card-move')) cands.push({ path: 'rejected-off', lan: lanHome(m), tags: t }); }
+      if (yLegalHome.has(k) && legalHomeK.has(k)) { const t = tagsOf(m); if (!t.includes('third-card-move')) cands.push({ path: 'rejected-off', lan: lanHome(m), tags: t, move: m, inHome: true }); }
     }
   }
   return { cands };
@@ -646,7 +675,8 @@ export function interceptCausal(api: Api, plies: readonly Ply[], x: Detector, y:
   }
   const hits: Hit[] = cands.map(k => {
     const tags = [...new Set([...k.tags, ...extra])];
-    return { class: 'intercept', direction: dir, path: k.path, lan: k.lan, tags, counts: !blocked(tags, pair) };
+    const facts = candFacts(api, k, ply.before, raw.pos);
+    return { class: 'intercept', direction: dir, path: k.path, lan: k.lan, tags, counts: !blocked(tags, pair), ...(facts ? { facts } : {}) };
   });
   for (const h of hits) reasons.push(`intercept ${dir}: ${h.path} ${h.lan}${h.tags.length ? ` [${h.tags.join(', ')}]` : ''}${h.counts ? '' : ' (blocked)'}`);
   if (unknown) reasons.push(`intercept ${dir}: unknown: ${unknown}`);
@@ -758,10 +788,29 @@ function rewritten(part: SPart, later: readonly Ply[]): number | undefined {
   return undefined;
 }
 
-/** `pos` with the parts of S put back, where `pos` still holds X's value (`ref` is the after position of X's ply). */
-function putBack(pos: Position, parts: readonly SPart[], ref: Position): Position {
+/**
+ * The test move that a result comes from, for the commutation of a sequence (`putBack` with `via`): a
+ * created piece of S that this move carries to another square is put back where it lands.
+ */
+interface PutBackVia { api: Api; before: Position; move: Move }
+
+/**
+ * `pos` with the parts of S put back, where `pos` still holds X's value (`ref` is the after position of X's ply).
+ * With `via`, `pos` is the result of `via.move` from `via.before`: a created square that held X's byte
+ * before the move is followed through the move (engine.ts `followSq`, as `makeMove` follows a mark), and
+ * the byte is put back where the piece lands when it lands with X's byte unchanged. A piece the move takes
+ * is not put back. Without this, a created piece that the test move carries keeps X's byte in one world only,
+ * and the carried byte alone made the results differ (the carried-byte defect of the refuter review).
+ */
+function putBack(pos: Position, parts: readonly SPart[], ref: Position, via?: PutBackVia): Position {
   let out: Position = { ...pos, board: Uint8Array.from(pos.board) };
   for (const p of parts) {
+    if (p.kind === 'sq' && via) {
+      if (via.before.board[p.sq] !== ref.board[p.sq]) continue;
+      const land = via.api.followSq(via.move, p.sq);
+      if (land >= 0 && pos.board[land] === ref.board[p.sq]) out.board[land] = p.back;
+      continue;
+    }
     if (p.kind === 'sq') { if (out.board[p.sq] === ref.board[p.sq]) out.board[p.sq] = p.back; continue; }
     // A mark of S that has ended (counted down to nothing) is no longer there to put back.
     if (p.field === 'marks') { if (slotOf(out, p.field, p.slot) !== undefined) out = withSlot(out, p.field, p.slot, p.back); continue; }
@@ -797,7 +846,9 @@ export function sequenceCausal(api: Api, plies: readonly Ply[], x: Detector, y: 
   const later = prefix.slice(i + 1);
   const rw = parts.map(p => rewritten(p, later)).find(k => k !== undefined);
   if (rw !== undefined) return no(`S of ply ${i} is rewritten at ply ${rw}`);
-  const alt: AltWorld = { api, rules: patch, pos: putBack(test.before, parts, xPly.after), same: p => putBack(p, parts, xPly.after) };
+  // The result side follows a created piece that the test move carries (the commutation of 14.5); the
+  // test position itself needs no following, because no later prefix ply touches a square of S (`rewritten`).
+  const alt: AltWorld = { api, rules: patch, pos: putBack(test.before, parts, xPly.after), same: p => putBack(p, parts, xPly.after, { api, before: test.before, move: test.move }) };
   if (canon(alt.pos) === canon(test.before)) return no(`putting S back changes nothing at the test position`);
   const r = compare(api, patch, test, alt, { x, y, pair, hookOff, xIsSwap: x.item.factor === 'hook' && x.item.id === 'swap' });
   // third-card: X's ply copies a card outside the pair, or an earlier third-card ply wrote the same part.
@@ -807,9 +858,14 @@ export function sequenceCausal(api: Api, plies: readonly Ply[], x: Detector, y: 
   // 14.5 limit 3 for every class: X's act at ply i that passes only through king safety is via-royal.
   const xVia = viaTag(actKind(api, xPly, x));
   const extra = [subTag, ...(copiesThird || earlierThird ? ['third-card'] : []), ...xVia];
+  // Disclosure: the created squares that still hold X's byte at the test position.
+  const createdSq = s.created.length ? s.created.filter((q): q is Extract<SPart, { kind: 'sq' }> => q.kind === 'sq' && test.before.board[q.sq] === xPly.after.board[q.sq]).map(q => q.sq) : [];
+  const hitsCreated = (m: Move): boolean => createdSq.some(sq => m.captures.includes(sq) || (!!m.swap && m.to === sq && m.from !== sq) || m.shove?.from === sq || !!m.pushes?.some(q => q.from === sq));
   const hits: Hit[] = r.cands.map(k => {
     const tags = [...new Set([...k.tags, ...extra])];
-    return { class: 'sequence', direction: dir, path: k.path, lan: k.lan, tags, counts: !blocked(tags, pair), subTag, xPly: i };
+    const f = candFacts(api, k, test.before, alt.pos);
+    const facts = f && k.move ? { ...f, hitsCreated: hitsCreated(k.move) } : f;
+    return { class: 'sequence', direction: dir, path: k.path, lan: k.lan, tags, counts: !blocked(tags, pair), subTag, xPly: i, ...(facts ? { facts } : {}) };
   });
   const reasons = hits.map(h => `sequence ${dir}: X acts at ply ${i} (${subTag}); ${h.path} ${h.lan} [${h.tags.join(', ')}]${h.counts ? '' : ' (blocked)'}`);
   if (r.refused !== undefined) reasons.push(`sequence ${dir}: unknown: the rules are refused: ${r.refused}`);

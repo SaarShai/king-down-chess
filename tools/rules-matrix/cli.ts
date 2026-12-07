@@ -470,9 +470,9 @@ async function allCommand(args: CliArgs): Promise<Verdict> {
 /**
  * The second measurement (SPEC 14): replay the three causal stores with `causalVerdict` (real hook
  * switches and switch limits) and check each row's line against its clean digest and the invariants
- * (causal-store.ts). Line 1 is the 14.1 result line. Before the refuter pass nothing is proven empty:
- * the claimed-empty pairs are printed as "claimed-empty (unrefuted)" and counted inside unknown.
- * Writes a JSON report only when --out is given. Not part of `all`.
+ * (causal-store.ts). Line 1 is the 14.1 result line; proven-empty comes from the reviewed claim groups
+ * (causal-claims.json). Three disclosed sub-counts of the covered rows follow (causal-store.ts
+ * `causalSubCounts`); they change no bucket. Writes a JSON report only when --out is given. Not part of `all`.
  */
 async function causalCommand(args: CliArgs): Promise<Verdict> {
   const t0 = performance.now();
@@ -487,20 +487,24 @@ async function causalCommand(args: CliArgs): Promise<Verdict> {
   const fams = Object.keys(cs.FAMILY_SIZE) as (keyof typeof cs.FAMILY_SIZE)[];
   const universe = Object.fromEntries(fams.map(f => [f, pairUniverse(api).filter(p => p.kind === f && !p.items.some(i => i.factor === 'hook' && i.id === 'nextToKing')).map(p => p.id)])) as Record<(typeof fams)[number], string[]>;
   const c = cs.causalCount(universe, rows, replayed, cs.readClaims());
+  const sub = cs.causalSubCounts(replayed);
   const seconds = Number(((performance.now() - t0) / 1000).toFixed(2));
   const verdict: Verdict = c.notHeld.length || catches.length ? 'FAIL' : 'PASS';
   const list = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k} ${v}`).join(', ');
   console.log([
     cs.resultLine(c),
     `per class: ${list(c.perClass)}`,
-    `per family: ${fams.map(f => `${f} covered ${c.perFamily[f].covered} / proven-empty 0 / unknown ${c.perFamily[f].unknown} (claimed-empty (unrefuted) ${c.perFamily[f].claimedEmpty} inside) of ${c.perFamily[f].size}`).join('; ')}`,
+    `per family: ${fams.map(f => `${f} covered ${c.perFamily[f].covered} / proven-empty ${c.perFamily[f].provenEmpty} / unknown ${c.perFamily[f].unknown} of ${c.perFamily[f].size}`).join('; ')}`,
     `per tag (counting hits of covered rows): ${list(c.perTag)}`,
+    `disclosed sub-counts of the covered rows (they change no bucket; a row may be in more than one):`,
+    ...(Object.keys(cs.SUB_COUNT_RULES) as (keyof typeof cs.SUB_COUNT_RULES)[]).map(k => `  ${k} ${sub.lists[k].length} (${cs.SUB_COUNT_RULES[k]}): ${sub.lists[k].join(', ') || 'none'}`),
+    `covered without these three: ${sub.without}`,
     `rows not held ${c.notHeld.length}${c.notHeld.length ? `: ${c.notHeld.slice(0, 5).map(r => `${r.pair} (${r.why})`).join('; ')}` : ''}; digest or invariant catches on this engine ${catches.length}${catches.length ? `: ${catches.slice(0, 5).map(r => `${r.pair} (${r.what})`).join('; ')}` : ''}`,
     `causal: ${verdict} (${seconds} s wall)`,
   ].join('\n'));
   if (args.out) {
     mkdirSync(dirname(args.out), { recursive: true });
-    writeFileSync(args.out, `${JSON.stringify({ schemaVersion: 1, command: 'causal', createdAt: new Date().toISOString(), engine: identity, seconds, verdict, line1: cs.resultLine(c), count: c, catches }, null, 1)}\n`);
+    writeFileSync(args.out, `${JSON.stringify({ schemaVersion: 1, command: 'causal', createdAt: new Date().toISOString(), engine: identity, seconds, verdict, line1: cs.resultLine(c), count: c, subCounts: { rules: cs.SUB_COUNT_RULES, ...sub }, catches }, null, 1)}\n`);
     console.log(`report ${args.out}`);
   }
   return verdict;

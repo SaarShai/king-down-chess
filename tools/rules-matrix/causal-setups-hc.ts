@@ -496,11 +496,16 @@ export type SetupRef =
   | { pair: string; via: 'placed'; idx: number; k: number; j: number }
   | { pair: string; via: 'search'; seed: number; k: number; maxPrefix?: number }
   | { pair: string; via: 'search2'; seed: number; k: number }
-  | { pair: string; via: 'line'; rules: Partial<Rules>; fen: string; lans: string[]; note: string };
+  | { pair: string; via: 'line'; rules: Partial<Rules>; fen: string; lans: string[]; note: string }
+  /** A refutation of a claimed-empty pair by the independent refuter review, its scenario as written there. */
+  | { pair: string; via: 'refuter'; scenario: CausalScenario };
 
 /**
  * The frozen set-ups: one per covered pair of the family, sorted by pair id. Written by the offline
  * assembly from the template runs and the searches; the test rebuilds the store from them.
+ * Repair of the carried byte (2026-12-07): shove x Morph, MorphB and MorphP left (their only counting
+ * hit was a created byte the shove carried; no witness, carrier or create line covers them); the five
+ * real refutations of the refuter review came in (`via: 'refuter'`).
  */
 export const SETUPS: readonly SetupRef[] = [
   // SETUPS-BEGIN
@@ -564,6 +569,7 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:immune|card:MorphB",via: "search",seed: 0,k: 0},
   {pair: "hook:immune|card:Rage",via: "witness"},
   {pair: "hook:immune|card:RageB",via: "witness"},
+  {pair: "hook:immune|card:Rally",via: "refuter",scenario: {"rules":{"hands":[["Rally"],[]],"promotionSet":"anyNonKing"},"fen":"1r6/k5P1/8/8/8/8/8/4K3 w - - 0 1","prefix":[{"captures":[],"from":54,"power":"rally","promo":9,"to":62},{"captures":[],"from":62,"pass":true,"to":62}],"test":{"captures":[],"from":48,"to":40}}},
   {pair: "hook:immune|card:Strike",via: "search",seed: 6,k: 0},
   {pair: "hook:immune|card:Vault",via: "witness"},
   {pair: "hook:jumpsFriends|card:Control",via: "witness"},
@@ -628,6 +634,7 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:noCapture|card:MorphP",via: "search",seed: 1747,k: 0},
   {pair: "hook:noCapture|card:Rage",via: "search",seed: 0,k: 0},
   {pair: "hook:noCapture|card:RageB",via: "witness"},
+  {pair: "hook:noCapture|card:Rally",via: "refuter",scenario: {"rules":{"hands":[["Rally"],[]],"guardCaptures":"pawns"},"fen":"8/k5Pg/8/8/8/8/8/4K3 w - - 0 1","prefix":[{"captures":[],"from":54,"power":"rally","promo":5,"to":62},{"captures":[],"from":62,"pass":true,"to":62}],"test":{"captures":[],"from":48,"to":40}}},
   {pair: "hook:noCapture|card:Sacrifice",via: "line",rules: {hands: [["Sacrifice"],[]],kings: [null,null],guardCaptures: "pawns"},fen: "8/4K3/8/7k/3g3N/2P5/8/8 b - - 0 1",lans: ["Kh5xh4","!S:c3=N","Kh4-h3"],note: "Sacrifice turns the c3 pawn into a knight; the guard may take a pawn there, not a knight (rejected only on)."},
   {pair: "hook:noCapture|card:Strike",via: "search",seed: 1,k: 0},
   {pair: "hook:noKingCapture|card:Haste",via: "search",seed: 20,k: 0},
@@ -635,6 +642,7 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:noKingCapture|card:MirrorB",via: "search",seed: 80,k: 0},
   {pair: "hook:noKingCapture|card:Rage",via: "search",seed: 20,k: 0},
   {pair: "hook:noKingCapture|card:RageB",via: "search",seed: 20,k: 0},
+  {pair: "hook:noKingCapture|card:Rally",via: "refuter",scenario: {"rules":{"classicChess":true,"hands":[["Rally"],[]]},"fen":"k3l3/8/8/8/8/8/8/4K2R w K - 0 1","prefix":[],"test":{"captures":[],"castle":{"from":7,"to":5},"from":4,"power":"rally","to":6}}},
   {pair: "hook:onePerArmy|card:Mirror",via: "witness"},
   {pair: "hook:onePerArmy|card:MirrorB",via: "witness"},
   {pair: "hook:onePerArmy|card:Morph",via: "witness"},
@@ -666,6 +674,8 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:promotes|card:Sacrifice",via: "search",seed: 275,k: 0},
   {pair: "hook:promotes|card:Salvation",via: "search",seed: 459,k: 0},
   {pair: "hook:promotes|card:SkyLift",via: "search",seed: 24,k: 0},
+  {pair: "hook:promotes|card:Spawn",via: "refuter",scenario: {"rules":{"hands":[[],["Spawn"]],"kings":[{"king":"Mud","power":"March"},null],"marchUses":0},"fen":"7k/8/2P5/8/8/8/8/K7 b - - 0 1","prefix":[{"captures":[],"drop":1,"from":50,"power":"spawn","to":50}],"test":{"captures":[],"from":0,"to":8}}},
+  {pair: "hook:promotes|card:Spawn2",via: "refuter",scenario: {"rules":{"hands":[[],["Spawn2"]],"kings":[{"king":"Mud","power":"March"},null],"marchUses":0},"fen":"7k/8/2P5/8/8/8/8/K7 b - - 0 1","prefix":[{"captures":[],"drop":1,"drop2":51,"from":50,"power":"spawn2","to":50}],"test":{"captures":[],"from":0,"to":8}}},
   {pair: "hook:promotes|card:SpawnK",via: "search",seed: 94,k: 0},
   {pair: "hook:promotes|card:SpawnK2",via: "search",seed: 94,k: 0},
   {pair: "hook:promotes|card:Strike",via: "search",seed: 231,k: 0},
@@ -750,9 +760,6 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:shove|card:March",via: "placed",idx: 1,k: 0,j: 0},
   {pair: "hook:shove|card:Mirror",via: "search",seed: 2704,k: 5},
   {pair: "hook:shove|card:MirrorB",via: "witness"},
-  {pair: "hook:shove|card:Morph",via: "search",seed: 0,k: 0},
-  {pair: "hook:shove|card:MorphB",via: "search",seed: 0,k: 0},
-  {pair: "hook:shove|card:MorphP",via: "search",seed: 158,k: 1},
   {pair: "hook:shove|card:Rage",via: "witness"},
   {pair: "hook:shove|card:RageB",via: "witness"},
   {pair: "hook:shove|card:Rally",via: "witness"},
@@ -837,6 +844,7 @@ export function construct(api: Api, s: SetupRef): CausalScenario {
     if (!sc) throw new Error(`search2: seed ${s.seed} gives no scenario for ${s.pair}`);
     return sc;
   }
+  if (s.via === 'refuter') return JSON.parse(JSON.stringify(s.scenario)) as CausalScenario;
   return buildScenario(api, s.rules, s.fen, s.lans);
 }
 

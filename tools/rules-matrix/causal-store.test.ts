@@ -9,7 +9,7 @@ import { W, loadEngine } from './bundle';
 import { FAULTS } from './faults';
 import { realHookOff, type HookOffProvider } from './causal';
 import {
-  CAUSAL_BASE, CAUSAL_DIGESTS_FILE, FAMILY_SIZE, causalCatches, causalCount, causalDigests, digestText, loadCausalStores, readClaims, replayCausal, resultLine,
+  CAUSAL_BASE, CAUSAL_DIGESTS_FILE, FAMILY_SIZE, causalCatches, causalCount, causalDigests, causalSubCounts, digestText, loadCausalStores, provenEmptyPairs, readClaims, replayCausal, resultLine,
   type CausalFamily, type CausalRow, type ReplayedRow,
 } from './causal-store';
 import { pairUniverse } from './factors';
@@ -70,15 +70,27 @@ describe('causal stores', () => {
     expect(caught.every(c => c.what.length > 0)).toBe(true);
   }, 120_000);
 
-  it('line 1 gives the three buckets over 1,248; nothing is proven empty before the refuter pass', () => {
-    const c = causalCount(universe(), rows, replayed, readClaims());
+  it('line 1 gives the three buckets over 1,248; proven-empty holds the reviewed claim groups', () => {
+    const claims = readClaims();
+    const c = causalCount(universe(), rows, replayed, claims);
     expect(c.base).toBe(1248);
     expect(c.covered + c.provenEmpty + c.unknown).toBe(1248);
-    expect(c.provenEmpty).toBe(0);
+    expect(c.provenEmpty).toBe(306);
+    expect(FAMS.reduce((k, f) => k + provenEmptyPairs(claims, f).length, 0)).toBe(306);
+    expect(FAMS.reduce((k, f) => k + claims.unknown[f].length, 0)).toBe(10);
+    expect(claims.provenEmpty.HxC.every(g => g.reviewer === 'independent refuter, holds' && g.argument.length > 0)).toBe(true);
     expect(c.covered).toBe(rows.length);
-    expect(c.claimedEmpty).toBeLessThanOrEqual(c.unknown);
-    expect(resultLine(c)).toMatch(/^covered \d+ \/ proven-empty 0 \/ unknown [\d,]+ over 1,248 \(claimed-empty \(unrefuted\) \d+, inside unknown\); covered \d+ \/ 1,248 \(\d+\.\d%\)$/);
+    expect(resultLine(c)).toMatch(/^covered \d+ \/ proven-empty 306 \/ unknown [\d,]+ over 1,248; covered \d+ \/ 1,248 \(\d+\.\d%\)$/);
     expect(Object.values(c.perClass).reduce((a, b) => a + b, 0)).toBe(c.covered);
+  });
+
+  it('the disclosed sub-counts come from the counting hits and change no bucket', () => {
+    const sub = causalSubCounts(replayed);
+    const union = new Set(Object.values(sub.lists).flat());
+    expect(sub.without + union.size).toBe(replayed.filter(r => r.holds).length);
+    expect(sub.lists['reserve-only'].length).toBe(24);
+    expect(sub.lists['king-capture']).toContain('hook:noKingCapture|card:Haste');
+    for (const p of ['hook:chain|card:Spawn2', 'hook:shot|card:SpawnK2', 'hook:swap|card:Spawn2']) expect(sub.lists['capture-of-created']).toContain(p);
   });
 
   it('every stored row whose counting hit carries via-royal belongs to a pair that holds royal (14.5 limit 3)', () => {

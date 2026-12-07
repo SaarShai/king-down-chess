@@ -25,7 +25,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Rules } from '../../src/rules/rules';
-import { causalVerdict, type CausalClass, type CausalScenario, type CausalVerdict, type HookOffProvider } from './causal';
+import { causalVerdict, type CausalClass, type CausalScenario, type CausalVerdict, type Hit, type HookOffProvider } from './causal';
 import { invariantById, runInvariants } from './invariants';
 import { FINDINGS, isKnown, registeredCleanEngine } from './findings';
 import { aftersDigest, labKeysOf, legalDigest } from './pairwise';
@@ -81,6 +81,8 @@ export interface ReplayedRow {
   /** Covered, and the first counting hit has the stored class, direction and tags. */
   holds: boolean;
   verdict: Pick<CausalVerdict, 'covered' | 'unknown' | 'seeded' | 'class' | 'direction' | 'tags'>;
+  /** The first counting hit (absent when none counts): its disclosure facts feed `causalSubCounts`. */
+  hit?: Pick<Hit, 'class' | 'path' | 'lan' | 'facts'>;
   /** Why the row does not hold (empty when it holds). */
   why: string;
 }
@@ -99,7 +101,7 @@ export function replayCausal(api: Api, hookOff: HookOffProvider, rows: readonly 
       const win = v.hits.find(h => h.counts);
       const why = !v.covered ? (v.unknown ? 'unknown' : 'not covered')
         : win && (win.class !== r.class || win.direction !== r.direction || canon(sortedTags(win)) !== canon(sortedTags(r))) ? `the counting hit is ${win.class} ${win.direction} [${win.tags.join(', ')}], stored ${r.class} ${r.direction} [${r.tags.join(', ')}]` : '';
-      out.push({ family: r.family, pair: r.pair, holds: !why, verdict: { covered: v.covered, unknown: v.unknown, seeded: v.seeded, class: v.class, direction: v.direction, tags: v.tags }, why });
+      out.push({ family: r.family, pair: r.pair, holds: !why, verdict: { covered: v.covered, unknown: v.unknown, seeded: v.seeded, class: v.class, direction: v.direction, tags: v.tags }, ...(win ? { hit: { class: win.class, path: win.path, lan: win.lan, ...(win.facts ? { facts: win.facts } : {}) } } : {}), why });
     }
   } finally {
     try { api.setRules(); } catch { /* the default rules always load */ }
@@ -228,21 +230,30 @@ export function causalCatches(api: Api, rows: readonly CausalRow[] = loadCausalS
 // --- The result line (14.1) -------------------------------------------------------------------------
 
 /**
- * The claimed-empty lists of the three family slices (14.6: a claim stays `unknown` until the refuter
- * pass checks it). Written from the final slice records; the causal command reads it, never OUT.
+ * The reviewed claims of the three family slices (14.6). `provenEmpty`: group arguments, each naming
+ * every pair it covers, that the independent refuter checked pair by pair (306 hold); `refuted` names
+ * the pairs that left a group. `unknown`: refuted claims that rest only on the carried-byte defect and
+ * were not reviewed again. Written from the final slice records and the refuter verdicts; the causal
+ * command reads it, never OUT.
  */
 export const CAUSAL_CLAIMS_FILE = join(HERE, 'causal-claims.json');
-export interface ClaimsFile { note: string; claimedEmpty: Record<CausalFamily, string[]> }
+export interface ClaimGroup { group: string; reviewer: string; pairs: string[]; argument: string; refuted?: string[] }
+export interface ClaimsFile {
+  note: string;
+  provenEmpty: Record<CausalFamily, ClaimGroup[]>;
+  unknown: Record<CausalFamily, { pair: string; reason: string }[]>;
+}
 export const readClaims = (file: string = CAUSAL_CLAIMS_FILE): ClaimsFile => JSON.parse(readFileSync(file, 'utf8')) as ClaimsFile;
+
+/** The proven-empty pairs of a family (every pair of every group). */
+export const provenEmptyPairs = (c: ClaimsFile, f: CausalFamily): string[] => c.provenEmpty[f].flatMap(g => g.pairs);
 
 export interface CausalCount {
   base: number;
   covered: number;
   provenEmpty: number;
   unknown: number;
-  /** Claimed empty and not yet refuted: inside `unknown` (14.6). */
-  claimedEmpty: number;
-  perFamily: Record<CausalFamily, { size: number; covered: number; claimedEmpty: number; unknown: number }>;
+  perFamily: Record<CausalFamily, { size: number; covered: number; provenEmpty: number; unknown: number }>;
   perClass: Record<string, number>;
   /** The tags of the counting hits of covered rows (informative tags only: a blocking tag never counts). */
   perTag: Record<string, number>;
@@ -251,25 +262,27 @@ export interface CausalCount {
 }
 
 /**
- * The 14.1 counts: covered = rows that the replay holds; proven-empty = 0 before the refuter pass;
- * unknown = the rest of 1,248, the unrefuted claims included. Throws when the stores and claims do not
- * fit the family universes (a row outside its family, a pair both stored and claimed).
+ * The 14.1 counts: covered = rows that the replay holds; proven-empty = the pairs of the reviewed claim
+ * groups; unknown = the rest of 1,248. Throws when the stores and claims do not fit the family universes
+ * (a row or claim outside its family, a pair claimed twice, a pair both stored and claimed).
  */
 export function causalCount(universe: Readonly<Record<CausalFamily, readonly string[]>>, rows: readonly CausalRow[], replayed: readonly ReplayedRow[], claims: ClaimsFile): CausalCount {
   const fams = Object.keys(FAMILY_SIZE) as CausalFamily[];
   const held = new Set(replayed.filter(r => r.holds).map(r => r.pair));
   const perFamily = {} as CausalCount['perFamily'];
-  let base = 0, covered = 0, claimed = 0;
+  let base = 0, covered = 0, proven = 0;
   for (const f of fams) {
     const all = new Set(universe[f]);
     if (all.size !== FAMILY_SIZE[f]) throw new Error(`${f}: ${all.size} pairs, expected ${FAMILY_SIZE[f]}`);
-    const stored = rows.filter(r => r.family === f).map(r => r.pair);
-    for (const p of [...stored, ...claims.claimedEmpty[f]]) if (!all.has(p)) throw new Error(`${f}: ${p} is not a pair of the family`);
-    const cov = stored.filter(p => held.has(p)).length;
-    const cl = claims.claimedEmpty[f].filter(p => !stored.includes(p));
-    if (cl.length !== claims.claimedEmpty[f].length) throw new Error(`${f}: a claimed-empty pair has a stored row`);
-    perFamily[f] = { size: all.size, covered: cov, claimedEmpty: cl.length, unknown: all.size - cov };
-    base += all.size; covered += cov; claimed += cl.length;
+    const stored = new Set(rows.filter(r => r.family === f).map(r => r.pair));
+    const pe = provenEmptyPairs(claims, f);
+    if (new Set(pe).size !== pe.length) throw new Error(`${f}: a pair is in two proven-empty groups`);
+    for (const p of [...stored, ...pe, ...claims.unknown[f].map(u => u.pair)]) if (!all.has(p)) throw new Error(`${f}: ${p} is not a pair of the family`);
+    if (pe.some(p => stored.has(p))) throw new Error(`${f}: a proven-empty pair has a stored row`);
+    if (claims.unknown[f].some(u => stored.has(u.pair) || pe.includes(u.pair))) throw new Error(`${f}: an unknown claim is stored or proven empty`);
+    const cov = [...stored].filter(p => held.has(p)).length;
+    perFamily[f] = { size: all.size, covered: cov, provenEmpty: pe.length, unknown: all.size - cov - pe.length };
+    base += all.size; covered += cov; proven += pe.length;
   }
   const perClass: Record<string, number> = {}, perTag: Record<string, number> = {};
   const rowOf = new Map(rows.map(r => [r.pair, r]));
@@ -280,7 +293,7 @@ export function causalCount(universe: Readonly<Record<CausalFamily, readonly str
     for (const t of row.tags.length ? row.tags : ['(none)']) perTag[t] = (perTag[t] ?? 0) + 1;
   }
   return {
-    base, covered, provenEmpty: 0, unknown: base - covered, claimedEmpty: claimed, perFamily, perClass, perTag,
+    base, covered, provenEmpty: proven, unknown: base - covered - proven, perFamily, perClass, perTag,
     notHeld: replayed.filter(r => !r.holds).map(r => ({ pair: r.pair, why: r.why })),
   };
 }
@@ -289,7 +302,41 @@ const n = (x: number): string => x.toLocaleString('en-US');
 
 /** Line 1 of every result (14.1): the three buckets over 1,248, then covered / 1,248. */
 export const resultLine = (c: CausalCount): string =>
-  `covered ${n(c.covered)} / proven-empty ${n(c.provenEmpty)} / unknown ${n(c.unknown)} over ${n(c.base)} (claimed-empty (unrefuted) ${n(c.claimedEmpty)}, inside unknown); covered ${n(c.covered)} / ${n(c.base)} (${(100 * c.covered / c.base).toFixed(1)}%)`;
+  `covered ${n(c.covered)} / proven-empty ${n(c.provenEmpty)} / unknown ${n(c.unknown)} over ${n(c.base)}; covered ${n(c.covered)} / ${n(c.base)} (${(100 * c.covered / c.base).toFixed(1)}%)`;
+
+// --- Disclosed sub-counts of the covered rows (they change no bucket) -------------------------------
+
+/** The rule of each sub-count, printed with it. Each reads the first counting hit of a held row. */
+export const SUB_COUNT_RULES = {
+  'reserve-only': 'the first counting hit is result-differs and the two results differ (after the normal form) only in lost, the reserve',
+  'king-capture': 'the deciding move of the first counting hit captures a king, and that move is legal only in the other world (only-off, rejected-on), never in the played line',
+  'capture-of-created': 'the first counting hit is a sequence hit whose deciding move (in either world) captures, swaps with, shoves or pushes a piece of S: a created square that still holds X\'s byte at the test position (a row may also hold through another hit, so "covered without these three" is a floor)',
+} as const;
+export type SubCount = keyof typeof SUB_COUNT_RULES;
+
+export interface SubCounts {
+  lists: Record<SubCount, string[]>;
+  /** Held rows in none of the three lists. */
+  without: number;
+}
+
+/** The three disclosed sub-counts of the held rows (`replayCausal` output), by `SUB_COUNT_RULES`. */
+export function causalSubCounts(replayed: readonly ReplayedRow[]): SubCounts {
+  const lists: Record<SubCount, string[]> = { 'reserve-only': [], 'king-capture': [], 'capture-of-created': [] };
+  let without = 0;
+  for (const r of replayed) {
+    if (!r.holds) continue;
+    const h = r.hit, f = h?.facts;
+    const inList = {
+      'reserve-only': !!h && h.path === 'result-differs' && !!f?.diff && f.diff.length === 1 && f.diff[0] === 'lost',
+      'king-capture': !!f && f.takesKing && !f.inHome,
+      'capture-of-created': !!h && h.class === 'sequence' && !!f?.hitsCreated,
+    };
+    for (const k of Object.keys(inList) as SubCount[]) if (inList[k]) lists[k].push(r.pair);
+    if (!Object.values(inList).some(Boolean)) without++;
+  }
+  return { lists, without };
+}
 
 async function main(): Promise<void> {
   if (!process.argv.includes('--write-digests')) { console.error('usage: causal-store.ts --write-digests'); process.exitCode = 2; return; }

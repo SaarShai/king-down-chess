@@ -613,13 +613,16 @@ export const CLAIMED_EMPTY: readonly EmptyClaim[] = [
   },
   {
     group: 'Strike x hooks whose ordinary moves never decide a Strike offer',
-    pairs: hp(['jumpsFriends', 'swap', 'kingSwap', 'chain', 'shove', 'lob', 'afterCaptureStep'], ['Strike']),
+    // swap and shove left the claim at the refuter review (2026-12-07): see UNKNOWN.
+    pairs: hp(['jumpsFriends', 'kingSwap', 'chain', 'lob', 'afterCaptureStep'], ['Strike']),
     argument: `${NO_CARRIER} Strike's only state is the spent use. The Strike generator (engine.ts 1640-1673) reads the ordinary moves only through STRIKE_REACH (markOrdinaryStrikeEffects, 1575-1586), which skips swaps and shoves and marks only quiet moves and single captures that land on or stay at the victim. These switches remove only moves that it skips or that a queen walk from the same square cannot reach: a paladin square beyond a friend (the walk stops at the first piece), a chain of two or more captures, a lob beyond its screen, a reaver capture with its step. So the Strike offers are the same in both worlds and only king safety can differ (via-royal). A Strike move relocates or removes (a guard's spent bit is the only byte it makes, and only noCapture reads it). No sequence counts.`,
   },
 ];
 
 /** The pairs neither covered nor claimed empty, each with what was tried. */
 export const UNKNOWN: Readonly<Record<string, string>> = {
+  'hook:shove|power:Strike': 'claim refuted only through the carried-byte defect; not re-reviewed',
+  'hook:swap|power:Strike': 'claim refuted only through the carried-byte defect; not re-reviewed',
   'hook:firstDoubleStep|power:Strike': 'Only twin hits: with the double step off, Strike offers the same b2-b4 (hook-off.ts limit "twin"). A search find of the same shape with the home twin hidden by a check exists for zoneMode x Strike and was not used (see the report).',
   'hook:shot|power:Strike': 'Only twin hits (strikeMode capture: with shots off Strike offers the same stationary capture) and via-royal hits in 5,493 random trials.',
   'hook:zoneMode|power:Strike': 'The search found a hit (zoneMode -> Strike only-off Td4-f4!) whose home twin is illegal by a check (a hidden twin); the repaired verdict compares twins on pseudo-legal moves too and blocks it (twin). Otherwise only twin hits (hook-off.ts limit "twin").',
