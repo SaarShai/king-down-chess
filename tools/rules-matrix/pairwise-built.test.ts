@@ -9,7 +9,7 @@ import { BUILT, FOUND, RESIDUAL } from './fixtures-powers';
 import { runPairwise } from './pairwise';
 
 const SEED = 20261206;
-const T = 15_000;
+const T = 60_000;
 
 /** The built cases that met through an undrawn pile copy, before hand means hand (SPEC 13 note 4). */
 const HAND_MEANS_HAND_LOST = [
