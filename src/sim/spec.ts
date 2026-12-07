@@ -194,6 +194,7 @@ export function loadSpec(argv: readonly string[]): RunSpec {
 
   if (typeof f.id === 'string') base.id = f.id;
   // A spec file keeps its own ruleBase (absent: a legacy record); a command line without a file plays the product rules.
+  if (f.ruleBase === true) throw new Error(`--ruleBase needs a value: use ${RULE_BASES.join(' or ')}`);
   const ruleBase = typeof f.ruleBase === 'string' ? f.ruleBase : typeof f.spec === 'string' ? base.ruleBase : 'product';
   if (ruleBase !== undefined && !RULE_BASES.includes(ruleBase as RuleBase)) throw new Error(`--ruleBase ${ruleBase}: use ${RULE_BASES.join(' or ')}`);
   if (ruleBase !== undefined) base.ruleBase = ruleBase as RuleBase;

@@ -9,6 +9,7 @@ import { writeFileSync } from 'node:fs';
 import { INTEREST_TERMS, MatchStats, PieceRow, Sprt, matchStats, pentanomial, readRecords, residualiseInterest, sprt, writeReport } from './analyze';
 import { GameRecord } from './game';
 import { run } from './run';
+import { refuseUndeclaredBase } from './rule-base';
 import { OUT_DIR, RunSpec, paths, sampleBackRank } from './spec';
 import { mulberry32 } from './rng';
 import { CLASSIC_CHESS } from '../rules/setup';
@@ -302,7 +303,8 @@ export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules
   const baseRules = base.baseRules ?? {}, baseValues = base.baseValues ?? {};
   const a: RunSpec = { ...shared, id: base.baseId ?? `${base.id}.base`, rules: baseRules, values: baseValues };
   const b: RunSpec = { ...shared, id: `${base.id}.var`, rules: { ...baseRules, ...rules }, values: { ...baseValues, ...(base.values ?? {}) } };
-  if (replay) { await run(a, workers); await run(b, workers); }
+  // Both arms before the first: otherwise the whole control arm plays before the variant arm refuses.
+  if (replay) { refuseUndeclaredBase(a); refuseUndeclaredBase(b); await run(a, workers); await run(b, workers); }
   const [ra, rb] = [writeReport(a.id), writeReport(b.id)];
   // One draw-rate line fitted over both pools, so the two arms' residuals live on the same scale.
   const pool = [...ra.byConfig, ...rb.byConfig];

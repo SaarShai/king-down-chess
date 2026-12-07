@@ -43,6 +43,7 @@ import { G, K, LETTERS, NAMES, P, PieceType, colorOf, followSq, isStill, legalMo
 import { RULES, Rules, setRules } from '../src/rules/rules';
 import { POOL, fromFen, startPosition, toFen, toLan } from '../src/rules/setup';
 import { playGame, type GameRecord } from '../src/sim/game';
+import { playsKingOrHand } from '../src/sim/rule-base';
 import { evalParams, setEvaluator } from '../src/ai/eval';
 import { netBlob } from '../src/ai/nnue/net';
 import { studyHost } from '../src/sim/study-host';
@@ -540,6 +541,8 @@ export function rosterSchedule(plan: RosterPlan) {
     ![seed, blocks, openingPlies].every(n => Number.isSafeInteger(n) && n >= 0) || blocks < 1 ||
     !/^[ALGMOSQRBN]$/.test(piece) || !/^[NBRQ]$/.test(reference) || piece === reference ||
     !Number.isInteger(oddsOffset) || Math.abs(oddsOffset) > 3) throw new Error('Invalid roster plan');
+  // GameRules builds on DEFAULT_RULES, so a king power or a hand here would play the printed readings, not the Play rules.
+  if (playsKingOrHand(plan.rules)) throw new Error('The roster plan plays pieces only: its rules give a king power or a hand, which would play the printed readings, not the Play rules');
   const context = new GameRules(plan.rules);
   if (!context.rules.guardImmune || context.rules.guardCaptures !== 'none' || context.rules.guardReserve !== 'off' || context.rules.classicChess) {
     throw new Error('The roster plan requires shipped Guard capture and placement rules');
@@ -599,7 +602,7 @@ function collectRoster(plan: RosterPlan, machine: string) {
   const traces: RegisteredTrace[] = jobs.map((job, gameId) => {
     const ranks = job.startFen.split(' ')[0].split('/');
     const record = playGame({
-      id: 'roster', games: jobs.length, seed: job.seed, endProfile: 'natural', rules: job.rules, ruleBase: 'defaults',
+      id: 'roster', games: jobs.length, seed: job.seed, endProfile: 'natural', rules: job.rules,
       openingRandomPlies: job.openingPlies, maxPlies: job.budget.maxPlies, ai: { depth: job.budget.depth },
     }, {
       gameId, pairId: job.block, colourSwapped: false, configId: job.key, seed: job.seed,
