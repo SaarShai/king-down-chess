@@ -1676,7 +1676,6 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // Any ordinary move, after which the same piece may move again. A paladin that removes itself
       // has no second move to make, so its captures are not offered as a Haste.
       // `hasteCaptures: false` (balance lab): the first move is quiet too. `hasteNoCheck`: it gives no check.
-      // A guard drop is never copied (here, Rage or Rally): only a plain drop lowers `waiting` (makeMove).
       for (let i = n0; i < n1; i++) {
         const m = out[i];
         if (!m.drop && !m.selfRemove && (RULES.hasteCaptures || !m.captures.length) && !(RULES.hasteNoCheck && givesCheck(boardAfter(board, m, c), c))) out.push({ ...m, power: 'haste' });
