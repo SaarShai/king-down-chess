@@ -596,8 +596,10 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
     expect(check([...stills, ...book, other], [other]).stderr).toContain(`${other} is the Field Guide book`);
     expect(check([...stills, ...book, other], [book[0], other]).stderr).toContain('Only the Field Guide book waits for its first use');
     expect(check([...stills, ...book, other], [stills[0]]).stderr).toContain('Only the Field Guide book waits for its first use');
+    writeFileSync(join(web, 'assets/page-Bk3.css'), '/* field-guide */');
+    expect(check([...stills, ...book, 'assets/page-Bk3.css'], [book[1], 'assets/page-Bk3.css']).stderr).toContain('Only the Field Guide book waits for its first use');
   } finally { rmSync(dir, { recursive: true, force: true }); }
-});
+}, 60_000);
 
 it('precaches all Home stills and leaves films on the network', () => {
   const { bundle, files } = fixture();
