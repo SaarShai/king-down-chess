@@ -44,7 +44,7 @@ function withStudyRules<T>(game: Game, run: () => T, surface: StudySurface = 'br
 }
 
 let owner: object | undefined;
-export const CHOOSER = 'feel/v2';
+export const CHOOSER = 'feel/v3-perception';
 export type StudySurface = keyof typeof PRODUCT_EVALUATORS;
 export interface StudyBudget { nodes?: number; thinkMs?: number }
 function historyOf(game: Game) {
@@ -82,7 +82,7 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
     requestedEvaluator: PRODUCT_EVALUATORS[surface], effectiveEvaluator,
     principal: lan(receipt.principalMove), proposed: lan(receipt.proposedMove), principalScore: receipt.principalScore,
     coreNodes: receipt.coreNodes, rescoreNodes: receipt.rescoreNodes, safetyNodes: receipt.safetyNodes,
-    attempted: receipt.attempted, safety: receipt.safety, reason: receipt.reason,
+    attempted: receipt.attempted, safety: receipt.safety, reason: receipt.reason, perception: receipt.perception ?? null,
     rows: receipt.rows.map(({ move: m, ...row }) => ({ lan: lan(m), ...row })),
   };
 }

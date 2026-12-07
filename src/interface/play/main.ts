@@ -17,6 +17,7 @@ import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
 import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
+import { botPaceMs, paceWaitMs } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
@@ -1577,11 +1578,18 @@ async function reply() {
   let played: Promise<unknown> = Promise.resolve();
   try {
     while (game.pos.turn === cpu() && game.status === 'playing' && own === generation) {
-      const current = game, before = game.pos;
-      const result = await engine.think(current, gameBotOptions(current, gauntletSkill ?? SKILLS[gameLevel], undefined, gauntletPolicy));
+      const current = game, before = game.pos, thinkStart = performance.now();
+      const options = gameBotOptions(current, gauntletSkill ?? SKILLS[gameLevel], undefined, gauntletPolicy);
+      const result = await engine.think(current, options);
       if (own !== generation || game !== current || game.pos !== before) return;
       const m = legalBotMove(current, result.move);
       if (!m) throw new Error(text.computerFailed);
+      // Friendly and Focused take a human think pause before the first action of a reply (ai/pace.ts).
+      if (!gauntletSkill && game.history.length === start && pacedReplies()) {
+        const due = paceWaitMs(botPaceMs(SKILLS[gameLevel], current.legal.length, options.candidates?.seed ?? 0), performance.now() - thinkStart);
+        if (due) await new Promise<void>(resolve => { later(due, resolve); });
+        if (own !== generation || game !== current || game.pos !== before) return;
+      }
       // A second move of the reply waits until the board has shown the first.
       await played; if (own !== generation) return;
       if (game.history.length > start && !calm() && pieceView !== 'symbols') await new Promise<void>(resolve => { later(260, resolve); });
@@ -2867,6 +2875,8 @@ function renderPlace(route: Route) {
 }
 const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest|puzzles)=(?!0?(?:&|#|$))/.test(location.search);
 // ?daily=1 and ?puzzles=1 open the Daily Puzzles; ?daily=<date> stays the five-battle Daily Gauntlet.
+/** `?pace=0` turns the Bot Brain's think pause off and `?pace=1` turns it on; by default it is off only under browser automation, so the browser checks keep their timing. */
+const pacedReplies = () => { const v = new URLSearchParams(location.search).get('pace'); return v === '1' || (v !== '0' && !navigator.webdriver); };
 const puzzleLink = () => { const q = new URLSearchParams(location.search); return q.get('daily') === '1' || q.get('puzzles') === '1'; };
 // ?learn=1 opens Learn the pieces (its map); ?learn=2 to ?learn=20 open that puzzle when it is open.
 const learnLink = () => /^(?:[1-9]|1\d|20)$/.test(new URLSearchParams(location.search).get('learn') ?? '');
