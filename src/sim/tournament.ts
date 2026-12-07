@@ -9,7 +9,7 @@
  * `report` gives intervals that resample the armies next to the per-game ones.
  *
  *   tsx src/sim/tournament.ts run --id kp2-a --pairs 40 --depth 3 --workers 4 [--powers Freeze,Haste,...]
- *       [--rule freezeUses=3 ...] [--hold Freeze=60,...] [--powerPlies 2] [--mirror] [--none] [--armies perPair]
+ *       [--rule freezeUses=3 ...] [--ruleBase defaults] [--hold Freeze=60,...] [--powerPlies 2] [--mirror] [--none] [--armies perPair]
  *   tsx src/sim/tournament.ts report --id kp2-a [--id kp2-b ...]
  *
  * `--shard i/n` plays only the colour-swapped pairs with `pairId % n === i`, into
@@ -24,6 +24,10 @@
  *
  * `--none` adds a plain king as a reference entrant. `run` resumes by game id; a changed rule,
  * entrant list, seed or depth must use a new id (the header line records them and is checked).
+ *
+ * Rules: each game plays gameConfig('play').rules of the mode that its kings and hands imply (`ruleBase: 'product'`,
+ * src/sim/rule-base.ts), and each `--rule` flag overrides one key. `--ruleBase defaults` plays the old base,
+ * DEFAULT_RULES under the flags, and writes no `ruleBase` key: add it to resume or repeat a round recorded before it.
  */
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
