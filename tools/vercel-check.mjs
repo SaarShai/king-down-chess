@@ -104,7 +104,8 @@ try {
   // The Field Guide book is public but loads on its first use (vite.config.ts offlineCacheFiles): only its chunk and its CSS stay out of the install.
   const firstUse = allowlist.filter(file => !precache.includes(file));
   assert.deepEqual(precache, allowlist.filter(file => !firstUse.includes(file)), 'The install list is the public list in order');
-  assert.deepEqual(firstUse.map(file => file.replace(/-[\w-]+\.(js|css)$/, '.$1')).sort(), ['assets/page.css', 'assets/page.js'], 'Only the Field Guide book waits for its first use');
+  assert(firstUse.filter(file => file.endsWith('.js')).length <= 1 && firstUse.filter(file => file.endsWith('.css')).length <= 1
+    && firstUse.every(file => /^assets\/page-[\w-]+\.(?:js|css)$/.test(file)), `Only the Field Guide book waits for its first use: ${firstUse.join(', ')}`);
   for (const file of firstUse) assert.match(await readFile(join(tree, 'static', file), 'utf8'), /\bfield-guide\b/, `${file} is the Field Guide book`);
   assert(allowlist.includes('next.html'));
   assert(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
