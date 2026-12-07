@@ -60,6 +60,9 @@ median 1,100 ms (Friendly) and 1,300 ms (Focused), sigma 0.35, bounds 500–2,60
 forced move, a little longer in a busy position. The search time counts toward the pause. Fierce, Sovereign Boss,
 the simulator, the Match and the Gauntlet battles do not pause.
 
+The pause runs on the Motion clock of the page. Motion speed Off, or reduced motion in the system, removes the pause.
+Motion speed Fast halves it.
+
 ## Checks
 
 - `src/ai/perception.test.ts`: the four kinds, the trap test, the rolls, the card rule against the true best,
@@ -73,10 +76,10 @@ the simulator, the Match and the Gauntlet battles do not pause.
 - Replay: Fierce and Sovereign Boss choose the same move in 960 of 960 positions (4 modes, 480 positions) on this
   branch and on `acc1b7ac8`.
 - `tools/skill-ladder.ts`: the ladder in the four Play modes, with identity checks (Play page rules, every
-  `POWERS_BALANCED` reading, the browser evaluator) and the mistake shape. The run report is in
-  `runs/tools/maia-skill-and-certify/` of the project folder.
+  `POWERS_BALANCED` reading, the browser evaluator) and the mistake shape. The run reports are in
+  `runs/tools/maia-skill-and-certify/` (Milestone 1) and `runs/tools/perception-dial-m2/` (Milestone 2) of the project folder.
 
-## Results (2026-12-07)
+## Results, Milestone 1 (2026-12-07, Focused weights 0.75 / 0.80 / 0.65 / 0.70)
 
 Ladder run: 512 games (4 Play modes x 32 blocks x 4 games), `--think-ms 2500`, against a control arm without
 perception (192 games, 12 blocks per mode). Full report: `runs/tools/maia-skill-and-certify/maia-skill-and-certify.md`
@@ -96,10 +99,45 @@ in the project folder. Values are score of the higher level, with the 95% interv
   +0.071 [+0.006, +0.136]. So Friendly misses hard moves more often than plain ones; Focused does not yet.
 - Friendly's rate of choices that lose 200 cp or more rises from 1.6% to 2.2% (+0.6 points [+0.1, +1.0]).
 
+## Results, Milestone 2 (2026-12-07, Focused weights 0.50 / 0.55 / 0.40 / 0.45)
+
+Milestone 1 showed that Focused did not yet miss hard moves more often than plain ones. Milestone 2 lowers the Focused
+weights. The gates and the rule for the choice of the weights were written before the first cloud run.
+Full report: `runs/tools/perception-dial-m2/perception-dial-m2.md` in the project folder.
+
+Proof run: 512 games (4 Play modes x 32 blocks x 4 games), seed 9400, `--think-ms 2500`, on one cloud VM with 24 vCPU.
+Values are score of the higher level, with the tool's 95% interval of score - 0.5.
+
+| Mode | Focused over Friendly | Fierce over Focused |
+|---|---|---|
+| Pieces | 0.875 [+0.305, +0.445] | 0.813 [+0.219, +0.398] |
+| Powers | 0.766 [+0.172, +0.359] | 0.969 [+0.422, +0.500] |
+| Cards | 0.828 [+0.234, +0.414] | 0.992 [+0.469, +0.500] |
+| Both | 0.688 [+0.102, +0.273] | 1.000 [+0.500, +0.500] |
+
+- Every interval clears zero. The evaluator is `residual` on all 47,544 moves; every game uses the Play page rules.
+- Mistake shape of Focused: it misses 47.9% of the hard-kind best moves (516 of 1,078) and 38.8% of the other best
+  moves (8,828 of 22,735). The gap is +0.090 [+0.052, +0.128], so it clears zero. Friendly: +0.127 [+0.087, +0.165].
+- The Focused gap by mode: Pieces +0.088, Powers +0.113, Cards +0.076, Both +0.044. The proof is the pooled gap.
+  For one mode alone, the interval clears zero in Pieces and in Powers. It is at zero in Cards and includes zero in Both.
+- Archer shots are 74% of the Focused hard-kind rows. Without them the Focused gap is +0.075, and its interval includes zero.
+- Card plays that lose more than 10 cp by the chooser's own scores: 0 of 1,559 (Friendly, Focused and Fierce).
+- Hung mates of Friendly or Focused on a move that is not the search's best: 0 (rules replay of the 512 games).
+- Fierce and Sovereign Boss choose the same move as before in 960 of 960 replay positions.
+- Selection runs: 352 games each, seed 9100. The weights 0.55 / 0.60 / 0.45 / 0.50 gave a pooled Focused gap of
+  +0.042 [-0.018, +0.099], which does not clear zero. The weights 0.50 / 0.55 / 0.40 / 0.45 gave +0.125 [+0.067, +0.182].
+
 ## Open points for the owner
 
-- The attention weights and the pace values are taste choices. Focused needs lower weights if its hard-move misses
-  should exceed its plain misses.
-- The grader flags many card plays that are the search's own best move as burns, and 3.6% of the Friendly and
-  Focused card plays that are not the best move (control: 4.5%; difference -1.0 points [-3.5, +1.3]).
+- The attention weights and the pace values are taste choices. Each Focused weight is now 0.05 above the Friendly
+  weight, so little room is left below it.
+- The Focused gap depends on the think time and on the load of the machine. After a time-out the Bot Brain plays the
+  search's best move, and perception does not act. That was the case for 14% to 24% of the Focused hard-kind rows.
+- Each caller of the Focused level gets the new weights: the Play page, online and plugin solo games, and the muse tool.
+- Vanguard and Champion in the Gauntlet use the Focused level (`src/gauntlet/encounters.ts`), so they play with the new
+  weights. Their own weights would need a second table and a change in `src/ai/search.ts`, where the search reads the weights.
+- With the think pause on and Motion speed Off, the pause does not run (see Think pace).
+- The grader flags many card plays that are the search's own best move as burns. In Milestone 1 it also flagged 3.6%
+  of the Friendly and Focused card plays that are not the best move. The control had 4.5% (difference -1.0 points [-3.5, +1.3]).
+  In Milestone 2 the grader flags 596 of the 1,559 card plays: 563 are the search's own best move and 33 are not.
   That gap exists with or without perception. It is a search matter, not a skill-dial matter.
