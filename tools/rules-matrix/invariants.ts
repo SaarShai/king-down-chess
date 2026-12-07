@@ -596,7 +596,6 @@ export const EXCLUSIONS: Readonly<Record<string, string>> = Object.freeze({
   'game.transcript.fen-ply': 'A Game loaded at a position starts its transcript from the FEN, and FEN has no ply field (fen.ply). Where the FEN gives another ply, game.transcript does not apply.',
   'game.transcript.ended': 'A transcript holds no move after the end of its game (transcript.ts refuses it). Where the Game loaded at the position before has already ended (a composed witness with too little material, for example), game.transcript does not apply.',
   'term.threefold.one-move': 'Threefold repetition needs the game line. term.threefold runs in the walk and in a line replay of the shrinker; a 1-move case gives not applicable, and term.game-status judges one visit.',
-  'guard-shove-zone': 'The formal fuzzer checked that a shoved guard lands where guardMayLand allows. cons.rule-gate judges the landing of a moving guard only; the shoved-guard zone is not ported.',
 });
 
 export interface InvariantTally { checks: number; violations: number; notApplicable: number }

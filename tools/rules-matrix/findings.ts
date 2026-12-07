@@ -30,7 +30,7 @@ const pendingCheck = (id: string, cls: Invariant['class'], layer: Invariant['lay
  * - A one-per-army count law is not a law of the game: the owner's rule (docs/RULES.md, section 6
  *   decision 25, 2026-10-09 "allow it", kept 2026-12-07) lets Sacrifice or Salvation return a second Beast.
  *   The one-Beast rule covers the starting army and Morph only (regressions/settled-second-beast.test.ts).
- * - The guard landing law joined the registry: cons.rule-gate reads it through gateReason (oracles.ts).
+ * - The guard landing law joined the registry, a displaced guard too: cons.rule-gate reads it in gateReason (oracles.ts).
  */
 export const PENDING_CHECKS: readonly Invariant[] = [
   pendingCheck('pending.key-card-bits', 'key', 'L4', 'positionKey changes when one played bit of a held card flips', (api, p) => {

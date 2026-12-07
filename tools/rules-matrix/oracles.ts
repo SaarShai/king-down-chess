@@ -76,19 +76,30 @@ const CAPITAL_SQUARES: readonly number[] = [27, 28, 35, 36];
 
 /**
  * The guard landing rules, from their text: under `guardNoSecondRank` a guard never finishes a move on
- * its own second rank, and under `guardNoCapital` never on d4 e4 d5 e5. The guard is the piece that
- * moves (its own move, a card or power move of it, a drop of a guard) or the type a move gives it in
- * place (a Morph to a guard). A guard that stays on its square lands nowhere; a piece the move shoves,
- * pushes or swaps is not the mover.
+ * its own second rank, and under `guardNoCapital` never on d4 e4 d5 e5. Every guard that ends the move on
+ * a new square obeys them: the piece that moves (its own move, a card or power move of it, a drop of a
+ * guard), the type a move gives it in place (a Morph to a guard), and a piece that the move shoves, pushes
+ * or swaps (docs/RULES.md engine limits: "A Guard must obey its landing rule after a swap"). Its own second
+ * rank is the rank of its own colour, read from its byte. A guard that stays on its square lands nowhere.
  */
-function guardLanding(api: Api, pos: Position, m: Move): string | null {
+export function guardLanding(api: Api, pos: Position, m: Move): string | null {
   const r = api.RULES;
-  if ((!r.guardNoSecondRank && !r.guardNoCapital) || stillMove(m) || m.selfRemove || m.pushes) return null;
-  const c: Color = m.drop ? pos.turn : api.colorOf(pos.board[m.from]) as Color;
-  const type = m.promo ?? (m.drop ? m.drop : api.typeOf(pos.board[m.from]));
-  if (type !== api.G || (m.to === m.from && !m.drop && m.promo === undefined)) return null;
-  if (r.guardNoCapital && CAPITAL_SQUARES.includes(m.to)) return `a guard lands on the capital square ${api.sqName(m.to)} while guardNoCapital is on`;
-  if (r.guardNoSecondRank && api.rank(m.to) === (c === 0 ? 1 : 6)) return `a guard lands on its second rank ${api.sqName(m.to)} while guardNoSecondRank is on`;
+  if ((!r.guardNoSecondRank && !r.guardNoCapital) || stillMove(m)) return null;
+  const banned = (byte: number, to: number, who: string): string | null => {
+    if (!byte || api.typeOf(byte) !== api.G) return null;
+    if (r.guardNoCapital && CAPITAL_SQUARES.includes(to)) return `${who} lands on the capital square ${api.sqName(to)} while guardNoCapital is on`;
+    if (r.guardNoSecondRank && api.rank(to) === (api.colorOf(byte) === 0 ? 1 : 6)) return `${who} lands on its second rank ${api.sqName(to)} while guardNoSecondRank is on`;
+    return null;
+  };
+  if (!m.selfRemove && !m.pushes && (m.to !== m.from || m.drop || m.promo !== undefined)) {
+    const c: Color = m.drop ? pos.turn : api.colorOf(pos.board[m.from]) as Color;
+    const byte = m.drop ? api.piece(m.drop, c) : m.promo !== undefined ? api.piece(m.promo, c) : pos.board[m.from];
+    const why = banned(byte, m.to, 'a guard');
+    if (why) return why;
+  }
+  if (m.shove) { const why = banned(pos.board[m.shove.from], m.shove.to, 'a shoved guard'); if (why) return why; }
+  for (const p of m.pushes ?? []) { const why = banned(pos.board[p.from], p.to, 'a pushed guard'); if (why) return why; }
+  if (m.swap) { const why = banned(pos.board[m.to], m.from, 'a swapped guard'); if (why) return why; }
   return null;
 }
 
