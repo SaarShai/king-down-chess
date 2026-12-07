@@ -25,7 +25,7 @@ export type Attention = Readonly<Record<Motif, number>>;
 
 export const ATTENTION: Readonly<{ beginner: Attention; casual: Attention }> = Object.freeze({
   beginner: Object.freeze({ archerShot: 0.45, beastBite: 0.5, longSwap: 0.35, cardFork: 0.4 }),
-  casual: Object.freeze({ archerShot: 0.75, beastBite: 0.8, longSwap: 0.65, cardFork: 0.7 }),
+  casual: Object.freeze({ archerShot: 0.5, beastBite: 0.55, longSwap: 0.4, cardFork: 0.45 }),
 });
 
 /** A Maester trade at this Chebyshev distance or more is a long swap. */

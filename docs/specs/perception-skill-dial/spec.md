@@ -1,6 +1,6 @@
 # Perception skill dial: human blind spots and think pace for Friendly and Focused
 
-Status: needs-triage (branch `feat/maia-skill-and-certify`; the owner decides on the merge)
+Status: needs-triage (branch `feat/perception-dial-m2`; the owner decides on the merge)
 
 ## Problem
 
@@ -27,7 +27,7 @@ Four hard kinds of move:
 | Level | archerShot | beastBite | longSwap | cardFork |
 |---|---|---|---|---|
 | Friendly | 0.45 | 0.50 | 0.35 | 0.40 |
-| Focused | 0.75 | 0.80 | 0.65 | 0.70 |
+| Focused | 0.50 | 0.55 | 0.40 | 0.45 |
 | Fierce, Sovereign Boss | sees all | sees all | sees all | sees all |
 
 The weights are design priors. No King Down human game records exist yet, so no fit to human play is possible.
