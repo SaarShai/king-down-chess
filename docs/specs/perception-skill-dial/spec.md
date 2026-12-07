@@ -52,7 +52,7 @@ the same moves as before.
 Friendly and Focused take a seeded log-normal think pause before the first action of a reply: median 1,100 ms
 (Friendly) and 1,300 ms (Focused), sigma 0.35, bounds 500–2,600 ms and 550–2,800 ms, 450 ms for a forced move, a
 little longer in a busy position. The search time counts toward the pause. `?pace=0` turns it off and `?pace=1`
-turns it on; by default it is off under browser automation (`navigator.webdriver`), so the browser checks keep
+turns it on; by default it is off under browser automation (`navigator.webdriver`) and in unit tests, so the checks keep
 their timing. The simulator, the Match and the Gauntlet bosses do not pause.
 
 ## Checks
@@ -66,8 +66,30 @@ their timing. The simulator, the Match and the Gauntlet bosses do not pause.
   `POWERS_BALANCED` reading, the browser evaluator) and the mistake shape. The run report is in
   `runs/tools/maia-skill-and-certify/` of the project folder.
 
+## Results (2026-12-07)
+
+Ladder run: 512 games (4 Play modes x 32 blocks x 4 games), `--think-ms 2500`, against a control arm without
+perception (192 games, 12 blocks per mode). Full report: `runs/tools/maia-skill-and-certify/maia-skill-and-certify.md`
+in the project folder. Values are score of the higher level, with the 95% interval of score - 0.5.
+
+| Mode | Focused over Friendly | Fierce over Focused |
+|---|---|---|
+| Pieces | 0.813 [+0.20, +0.41] | 0.852 [+0.25, +0.43] |
+| Powers | 0.852 [+0.26, +0.43] | 0.969 [+0.43, +0.50] |
+| Cards | 0.813 [+0.23, +0.39] | 0.961 [+0.41, +0.50] |
+| Both | 0.750 [+0.14, +0.34] | 0.977 [+0.45, +0.50] |
+
+- Every interval clears zero. The evaluator is `residual` on all 47,495 moves; every game uses the Play page rules.
+- Card plays by the chooser that lose more than 10 cp: 0 of 1,116 (Friendly and Focused).
+- Mistake shape (miss rate on hard-kind best moves minus miss rate on other best moves): Friendly +0.084
+  [+0.036, +0.128]; Focused -0.040 [-0.081, -0.001]. Against the control: +0.193 [+0.114, +0.275] and
+  +0.071 [+0.006, +0.136]. So Friendly misses hard moves more often than plain ones; Focused does not yet.
+- Friendly's rate of choices that lose 200 cp or more rises from 1.6% to 2.2% (+0.6 points [+0.1, +1.0]).
+
 ## Open points for the owner
 
-- The attention weights and the pace values are taste choices.
-- The grader flags some card plays that are the search's own best move. That gap exists with or without
-  perception (the control arm of the ladder run shows it). It is a search matter, not a skill-dial matter.
+- The attention weights and the pace values are taste choices. Focused needs lower weights if its hard-move misses
+  should exceed its plain misses.
+- The grader flags many card plays that are the search's own best move as burns, and 3.6% of the Friendly and
+  Focused card plays that are not the best move (control: 4.5%; difference -1.0 points [-3.5, +1.3]).
+  That gap exists with or without perception. It is a search matter, not a skill-dial matter.
