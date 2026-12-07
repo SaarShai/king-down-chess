@@ -599,7 +599,7 @@ function collectRoster(plan: RosterPlan, machine: string) {
   const traces: RegisteredTrace[] = jobs.map((job, gameId) => {
     const ranks = job.startFen.split(' ')[0].split('/');
     const record = playGame({
-      id: 'roster', games: jobs.length, seed: job.seed, endProfile: 'natural', rules: job.rules,
+      id: 'roster', games: jobs.length, seed: job.seed, endProfile: 'natural', rules: job.rules, ruleBase: 'defaults',
       openingRandomPlies: job.openingPlies, maxPlies: job.budget.maxPlies, ai: { depth: job.budget.depth },
     }, {
       gameId, pairId: job.block, colourSwapped: false, configId: job.key, seed: job.seed,

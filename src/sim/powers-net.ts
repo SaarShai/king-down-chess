@@ -92,7 +92,7 @@ function genJobs(g: GenSpec): GenJob[] {
 /** Play one game and keep its quiet, scored positions as `REC_P` records. */
 function genGame(g: GenSpec, job: GenJob): GenOut {
   const rules = rulesFor(job.kings);
-  const spec: RunSpec = { id: g.id, games: 1, seed: g.seed, ai: { depth: g.depth }, rules, maxPlies: g.maxPlies, openingRandomPlies: g.openingRandomPlies };
+  const spec: RunSpec = { id: g.id, games: 1, seed: g.seed, ai: { depth: g.depth }, rules, ruleBase: 'product', maxPlies: g.maxPlies, openingRandomPlies: g.openingRandomPlies };
   setEvaluator(g.evaluator);
   const rec = playGame(spec, { gameId: job.gameId, pairId: job.gameId, colourSwapped: false, configId: job.army, seed: job.seed, backRankWhite: job.army, backRankBlack: job.army });
   // Sample under the same rules (playGame left them set), with the linear quiet test of `gen.ts`.
@@ -333,7 +333,7 @@ function matchGame(m: MatchSpec, job: MatchJob): Record<string, unknown> {
   const spec: RunSpec = {
     id: m.id, games: 1, seed: m.seed,
     ai: m.timeMs ? { timeMs: m.timeMs } : { depth: m.depth },
-    rules: rulesFor(job.kings), maxPlies: m.maxPlies, openingRandomPlies: m.openingRandomPlies,
+    rules: rulesFor(job.kings), ruleBase: 'product', maxPlies: m.maxPlies, openingRandomPlies: m.openingRandomPlies,
     evalParams: { white: m.cand, black: m.base },
   };
   const rec = playGame(spec, {

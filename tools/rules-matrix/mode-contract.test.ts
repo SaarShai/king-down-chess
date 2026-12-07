@@ -2,8 +2,8 @@
  * The mode contract equals the product. The groups:
  * 1. Execution rows: each product path resolves to the same full rules as the contract patch, for a spread of kings
  *    and hands. The play rows (gameConfig('play').rules, saved.ts rulesOf) are the reference: the contract is built
- *    from them, so they are equal by construction. The measured rows are the match, lab2, gauntlet and tournament
- *    rows, the reader and the match builds (createMatch). A path that needs a DOM is pinned by its source text, and
+ *    from them, so they are equal by construction. The measured rows are the match, lab2, gauntlet, tournament and
+ *    sim run rows, the reader and the match builds (createMatch). A path that needs a DOM is pinned by its source text, and
  *    the pinned text runs here. tools/kings-summary.ts and src/plugin/screens/seat.ts are pinned by text, not executed.
  * 2. Product overrides outside the contract: a preset (2017, 2021) and the classic flag sit on top of a mode patch.
  *    Their rows are information only.
@@ -19,7 +19,7 @@ import { rulesFor as playRulesFor } from '../../src/interface/play/new-game';
 import { gameRules } from '../../src/balance/lab2/contexts';
 import { createMatch, type MatchSetup } from '../../src/match/index';
 import { mulberry32 } from '../../src/sim/rng';
-import { parseRuleFlags } from '../../src/sim/spec';
+import { tournamentSpecOf } from '../../src/sim/tournament';
 import {
   CONTRACT_MODES, PROBE_HAND, PROBE_KINGS, contractDigest, contractRules, contractText, differingKeys, digestOf, modeContract,
   resolveRules, sha256, TREE_CONTRACT_FILE, type ContractMode,
@@ -197,14 +197,30 @@ describe('the contract equals the product', () => {
     expect(keys).toHaveLength(rows.length);
   }, 30_000);
 
-  it('tournament.ts with no --rule flags builds a drifted patch (information only; a guard there is the owner\'s call)', () => {
-    const keys = new Set<string>();
-    for (const i of TOURNAMENT_INPUTS.filter(x => x.mode === 'powers').slice(0, 12)) {
-      const got = settle(tournamentRun(i, parseRuleFlags([]))!), want = contractOf(i);
-      for (const k of diff(got, want, declared)) keys.add(k);
-    }
-    console.log(`mode contract: tournament.ts with no --rule flags differs from the contract in ${keys.size} keys (information): ${[...keys].sort().join(', ')}`);
-    expect(keys.size).toBeGreaterThanOrEqual(0);
+  // The command line paths with no lab flag, through the functions that the command lines call (tournamentSpecOf,
+  // loadSpec) and the resolver that playGame calls. The PATHS rows hold 0 keys; this test names each mode row and holds
+  // the negative control: --ruleBase defaults still plays the 17 printed readings.
+  it('tournament.ts with no --rule flag plays the product rules in every mode row; --ruleBase defaults does not', () => {
+    const inputs: Input[] = [{ mode: 'pieces', kings: [null, null], hands: [[], []] }, ...TOURNAMENT_INPUTS];
+    const keysOf = (flags: string[]) => {
+      const out: Record<string, Set<string>> = { pieces: new Set(), powers: new Set(), cards: new Set(), both: new Set() };
+      for (const i of inputs) for (const k of diff(settle(tournamentRun(i, flags)!), contractOf(i))) out[i.mode].add(k);
+      return Object.fromEntries(Object.entries(out).map(([m, k]) => [m, k.size]));
+    };
+    expect(keysOf([]), 'tournament.ts run with no --rule flag').toEqual({ pieces: 0, powers: 0, cards: 0, both: 0 });
+    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 17, cards: 17, both: 17 });
+  });
+  it('tournamentSpecOf writes ruleBase product by default and leaves it out for --ruleBase defaults (old rounds resume)', () => {
+    expect(tournamentSpecOf(['run', '--powers', 'Freeze,none']).ruleBase).toBe('product');
+    const legacy = tournamentSpecOf(['run', '--powers', 'Freeze,none', '--ruleBase', 'defaults']);
+    expect('ruleBase' in legacy).toBe(false);
+    expect(() => tournamentSpecOf(['run', '--powers', 'Freeze,none', '--ruleBase', 'Product'])).toThrow(/ruleBase/);
+  });
+  it('run.ts with only king or hand flags plays the product rules in every mode row (measured rows)', () => {
+    const rows = rowsOf('sim/run.ts loadSpec --rule kingWhite/kingBlack/hands + playGame');
+    const modes = new Set(rows.map(r => r.input.mode));
+    expect([...modes].sort()).toEqual(['both', 'cards', 'pieces', 'powers']);
+    expect(rows.filter(r => r.keys.length)).toEqual([]);
   });
 
   // The mvp-fuzz rule patch (src/rules/mvp-fuzz.test.ts) moved from a literal to gameConfig('play').rules. This guard
@@ -384,7 +400,7 @@ describe('proof bar', () => {
   // The measured surfaces count apart from the reference rows: the play rows are the source of the contract, so
   // their 0 is true by construction. Play drift is caught by the contract file check and the base test above.
   it('divergence count of the measured benchmark surfaces against the contract is 0 (the reference rows apart)', () => {
-    const surfaces: Record<string, Set<string>> = { match: new Set(), lab2: new Set(), gauntlet: new Set(), tournament: new Set() };
+    const surfaces: Record<string, Set<string>> = { match: new Set(), lab2: new Set(), gauntlet: new Set(), tournament: new Set(), run: new Set() };
     const reference = new Set<string>();
     const rows = { measured: 0, reference: 0 };
     for (const [name, path] of Object.entries(PATHS)) {
@@ -398,7 +414,7 @@ describe('proof bar', () => {
     const counts = Object.fromEntries(Object.entries(surfaces).map(([s, keys]) => [s, keys.size]));
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     expect({ counts, total, keys: Object.fromEntries(Object.entries(surfaces).map(([s, k]) => [s, [...k]])) }).toEqual({
-      counts: { match: 0, lab2: 0, gauntlet: 0, tournament: 0 }, total: 0, keys: { match: [], lab2: [], gauntlet: [], tournament: [] },
+      counts: { match: 0, lab2: 0, gauntlet: 0, tournament: 0, run: 0 }, total: 0, keys: { match: [], lab2: [], gauntlet: [], tournament: [], run: [] },
     });
     expect(rows.measured).toBeGreaterThan(0);
     expect([...reference], 'the reference rows').toEqual([]);
