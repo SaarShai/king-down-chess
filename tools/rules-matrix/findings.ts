@@ -74,7 +74,6 @@ const SHRUNK: Record<string, ShrunkCase> = {
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
   "cards-a-5-sacrifice": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Sacrifice"],[]]},"fen":"4k3/8/8/8/8/8/P7/3SK3 w - - 0 1 lS","move":{"captures":[],"from":8,"to":8,"power":"sacrifice","promo":11},"lan":"!S:a2=S","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "cards-a-5-salvation": {"kind":"one-move","invariant":"pending.one-per-army","message":"side 0: S count 1 -> 2","rules":{"hands":[["Salvation"],[]]},"fen":"4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS","move":{"captures":[],"from":0,"to":0,"drop":11,"power":"salvation"},"lan":"S@a1!R","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":4,"after":4},"evaluations":5},
-  "burn-guard-capital": {"kind":"one-move","invariant":"cons.rule-gate","message":"a guard lands on the capital square d4 while guardNoCapital is on","rules":{"hands":[["Burn"],[]],"guardCaptures":"any","guardNoCapital":true},"fen":"4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1","move":{"captures":[27],"from":9,"to":27,"power":"burn"},"lan":"Gb2xd4!N","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":7},
   "transcript-leap-hand": {"kind":"one-move","invariant":"game.transcript","message":"throws: side 0 has a hand and the king power Leap: card mode plays kings without spendable powers","rules":{"hands":[["Haste"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/8/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"haste"},"lan":"Ra1-a3!H","plies":1,"removed":{"pieces":1,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":5},"evaluations":8},
 };
 
@@ -188,19 +187,6 @@ export const FINDINGS: readonly Finding[] = [
     scope: { lab: false, anyOf: [{ card: 'Salvation' }] }, invariant: 'pending.one-per-army', alsoInvariants: [], shape: { tag: 'salvation', fields: ['drop'] },
     source: line('cards-a-5-salvation', { hands: [['Salvation'], []] }, '4k3/8/8/8/8/8/8/3SK3 w - - 0 1 lS', [mv(0, 0, { drop: 11, power: 'salvation' })]),
     shrunk: SHRUNK['cards-a-5-salvation'], status: 'open',
-  },
-  /*
-   * burn-guard-capital. Smallest repair (read from the finding in scout/cards-b.md Burn, not run): call guardMayLand on the landing
-   * square in the Burn branch (engine.ts:1879-1902), as the guard's own moves do (engine.ts:898).
-   * The registry check that catches it is the guard landing test of gateReason (oracles.ts, cons.rule-gate).
-   */
-  {
-    id: 'burn-guard-capital', title: 'a Burn by a guard lands on the capital under guardCaptures any and guardNoCapital', class: 'invariant violation',
-    where: ['src/rules/engine.ts:1879', 'src/rules/engine.ts:898'], scout: 'scout/cards-b.md Burn',
-    scope: { lab: true, anyOf: [{ key: 'guardNoCapital', off: false }, { key: 'guardNoSecondRank', off: false }] }, invariant: 'cons.rule-gate', alsoInvariants: ['cons.rule-gate-all'],
-    match: { tag: 'burn', message: 'a guard lands' }, shape: { tag: 'burn' },
-    source: line('burn-guard-capital', { hands: [['Burn'], []], guardCaptures: 'any', guardNoCapital: true }, '4k3/8/8/8/3n4/8/1G6/4K3 w - - 0 1', [mv(9, 27, { captures: [27], power: 'burn' })]),
-    shrunk: SHRUNK['burn-guard-capital'], status: 'open',
   },
   /*
    * transcript-leap-hand. Found by the game.transcript check of the repair round (the transcript family of

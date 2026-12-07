@@ -1894,7 +1894,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
             if (!v) continue;
             if (colorOf(v) !== c && typeOf(v) !== K && zone.includes(to) && canCapture(p, typeOf(v))) {
               if (!reach) { ownReach(out, n0, n1, s); reach = true; }
-              if (!REACH[to]) out.push({ from: s, to, captures: [to], power: tag, ...(paladinLeaves(board, p, [to]) ? { selfRemove: true } : {}) });
+              if (!REACH[to] && guardMayLand(p, to)) out.push({ from: s, to, captures: [to], power: tag, ...(paladinLeaves(board, p, [to]) ? { selfRemove: true } : {}) });
             }
             break;
           }
