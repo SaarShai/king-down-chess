@@ -269,7 +269,7 @@ const BYPASS: readonly { file: string; sites: readonly string[]; reason: string 
   { file: 'src/puzzles/index.ts', sites: ['pb:3069bd97a9d9'], reason: 'per-puzzle data with base balanced' },
   { file: 'src/render/effects/special-overlays.ts', sites: ['lit:64c2ab1eedea'], reason: 'a copy of a live context with no kings, to draw the plain moves; no mode is built' },
   { file: 'src/rules/game-config.ts', sites: ['pb:a134a4ab03d7', 'pb:a13bc02829b4'], reason: 'the source itself: LAB_RULES and rules()' },
-  { file: 'src/rules/transcript.ts', sites: ['pb:d6a3bffb0050', 'lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: a copy of rulesOf for the reader; the contract test runs the reader' },
+  { file: 'src/rules/transcript.ts', sites: ['pb:d6a3bffb0050', 'lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: a copy of rulesOf. The reader (rulesFrom) builds on it and the contract test runs the reader; the writer (setOf) uses it only to pick the extras and checks each set through rulesFrom; transcript.golden.test.ts pins the writer' },
   { file: 'src/screen/play.ts', sites: ['pb:e41fcb032b21', 'lit:4d47e462eb4e'], reason: 'old page rematch (:710) and new game (:713); the contract test pins and runs both' },
   { file: 'src/sim/feel-timing-roots.ts', sites: ['pb:6d46aabc76bd'], reason: 'timing roots; cards roots equal the product, pieces-shaped roots carry the 17 keys (modes.md section 3)' },
   { file: 'src/sim/powers-net.ts', sites: ['pb:47aa8f69f070'], reason: 'rulesFor of the powers net study: pieces and powers equal the product' },

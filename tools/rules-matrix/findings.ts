@@ -104,14 +104,16 @@ export const FINDINGS: readonly Finding[] = [
   /*
    * G1-held. The same defect as G1 with another carrier: White holds the turn for some plies (a Haste,
    * Rage or Rally chain), so Black's first move comes at a ply above 2 while the FEN still reads as
-   * Black at full move 1 (ply 1). The cause term takes that read-back FEN. The reachable proof is the
+   * Black at full move 1 (ply 1). The cause term takes that read-back FEN with moves missing and none
+   * extra: the ply 1 rule only removes moves (engine.ts noCheck), so an extra move is another defect.
+   * The reachable proof is the
    * lab walk of seed 20261206, game 131: Rage, the swap back, Rage B with a shove, then the pass.
    * The same repair as G1 removes it.
    */
   {
     id: 'G1-held', title: 'FEN drops Position.ply: after held turns the position reads back as Black at ply 1', class: 'invariant violation',
     where: ['src/rules/setup.ts:214', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md G1',
-    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [], shape: { cause: ' b \\S+ \\S+ \\d+ 1(?: [^)]*)?\\)$' },
+    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [], shape: { cause: '^missing [1-9]\\d* .*, extra 0 \\[\\] \\(\\S+ b \\S+ \\S+ \\d+ 1(?: [^)]*)?\\)$' },
     source: line('G1-held', { secondPlayerDoubleFirstTurn: true }, '4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2', [mv(10, 10, { pass: true })], { ply: 3 }),
     shrunk: SHRUNK['G1-held'], status: 'open',
   },

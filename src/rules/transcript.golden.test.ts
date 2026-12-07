@@ -1,6 +1,9 @@
 /**
  * Golden replay codes and KDGN texts: the encoder writes the stored code and text of each fixed game, and each
- * stored code and text reads back to the same game. A change of the encoder output fails here.
+ * stored code and text reads back to the same game. A change of the encoder output on the paths these 15 games
+ * use fails here. They hold no finished game, no resignation, no '&' turn, no '#k' token and no design rule.
+ * The file holds the encoder output of commit 68cbb0b48, before the rule set base changed. Never write it again
+ * to make this test pass: a format change on purpose needs a new KDGN version.
  */
 import { describe, expect, it } from 'vitest';
 import { Game } from '../game';
