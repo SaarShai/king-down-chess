@@ -159,6 +159,15 @@ describe('all-history dataset', () => {
     // A product round with no flags played 17 other keys than DEFAULT_RULES; a legacy round's flags are a diff over them.
     expect([kind('based-product'), kind('based-legacy')]).toEqual(['unknown', 'diff']);
   });
+  it('labels the flags of a product-base report as unknown, not as a diff over the defaults', async () => {
+    const { root, out } = await fixture();
+    const table = '| power | score vs field | ±95% | ±95% armies | games |\n|---|---|---|---|---|\n| Haste | 100% | 0 | 20 | 2 |\n';
+    await writeFile(join(out, 'rep-product.report.md'), `# Powers\n2 of 2 games, depth 3, 2 entrants. Rule base: product. Rules: \`{"freezeUses":3}\`.\n${table}`);
+    await writeFile(join(out, 'rep-legacy.report.md'), `# Powers\n2 of 2 games, depth 3, 2 entrants. Rule base: legacy defaults. Rules: \`{"freezeUses":3}\`.\n${table}`);
+    const data = await buildDataset({ root, sources: [out] });
+    const kind = (run: string) => data.measurements.find(m => m.run === run && m.element === 'Haste' && m.measure === 'score')?.context.flagsKind;
+    expect([kind('rep-product'), kind('rep-legacy')]).toEqual(['unknown', 'diff']);
+  });
   it('attaches an army interval only to the same source context and population', async () => {
     const { root, out } = await fixture();
     const a = join(out, 'a'), b = join(out, 'b');

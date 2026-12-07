@@ -348,15 +348,17 @@ function importReports(reports: Map<string, { file: File; data: Json | string }>
     let c = meta?.context ?? unknownContext();
     let sample: number | null = null, target = meta?.expected ?? null;
     let mixedDepth = false;
+    // A product round's report prints its rules over the Play rules, not over DEFAULT_RULES: not a diff (context() above).
+    const product = meta?.spec.ruleBase === 'product' || (typeof data === 'string' && /Rule base: product\b/.test(data));
     if (typeof data === 'string') {
       const counts = /(\d[\d,]*) of (\d[\d,]*) games, depth (\d+)/.exec(data);
       if (counts) { sample = +counts[1].replace(/,/g, ''); target = +counts[2].replace(/,/g, ''); c = { ...c, depth: +counts[3] }; }
       const rules = /Rules: `(\{[^\n]+\})`/.exec(data);
-      if (rules) { try { c = { ...c, flags: JSON.parse(rules[1]), flagsKind: 'diff' }; } catch { /* The report is still covered; no rules are inferred. */ } }
+      if (rules) { try { c = { ...c, flags: JSON.parse(rules[1]), flagsKind: product ? 'unknown' : 'diff' }; } catch { /* The report is still covered; no rules are inferred. */ } }
       const depths = /\bdepths?\s+(\d+(?:\s*\/\s*\d+)+)/i.exec(data);
       if (depths) { mixedDepth = true; c = { ...c, depth: null, settings: { ...c.settings, depths: depths[1].split('/').map(x => +x.trim()) } }; }
       if (c.depth === null && !mixedDepth) { const depth = /\bDepth (\d+)/i.exec(data); if (depth) c = { ...c, depth: +depth[1] }; }
-    } else { sample = finite(data.games) ? data.games : null; if (object(data.rules) && !c.flags) c = { ...c, flags: data.rules, flagsKind: 'diff' }; }
+    } else { sample = finite(data.games) ? data.games : null; if (object(data.rules) && !c.flags) c = { ...c, flags: data.rules, flagsKind: product ? 'unknown' : 'diff' }; }
     const override = overrides.get(file.id);
     if (override?.commit) c = { ...c, commit: override.commit };
     if (override?.machine) c = { ...c, machine: override.machine };
