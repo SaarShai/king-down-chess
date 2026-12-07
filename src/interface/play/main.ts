@@ -2875,8 +2875,12 @@ function renderPlace(route: Route) {
 }
 const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest|puzzles)=(?!0?(?:&|#|$))/.test(location.search);
 // ?daily=1 and ?puzzles=1 open the Daily Puzzles; ?daily=<date> stays the five-battle Daily Gauntlet.
-/** `?pace=0` turns the Bot Brain's think pause off and `?pace=1` turns it on; by default it is off only under browser automation, so the browser checks keep their timing. */
-const pacedReplies = () => { const v = new URLSearchParams(location.search).get('pace'); return v === '1' || (v !== '0' && !navigator.webdriver); };
+// The think pause is on for a person. `?pace=1` turns it on and `?pace=0` off. By default it is off under browser
+// automation and in the unit tests, so their timing stays as before.
+const pacedReplies = () => {
+  const v = new URLSearchParams(location.search).get('pace');
+  return v === '1' || (v !== '0' && !navigator.webdriver && import.meta.env.MODE !== 'test');
+};
 const puzzleLink = () => { const q = new URLSearchParams(location.search); return q.get('daily') === '1' || q.get('puzzles') === '1'; };
 // ?learn=1 opens Learn the pieces (its map); ?learn=2 to ?learn=20 open that puzzle when it is open.
 const learnLink = () => /^(?:[1-9]|1\d|20)$/.test(new URLSearchParams(location.search).get('learn') ?? '');
