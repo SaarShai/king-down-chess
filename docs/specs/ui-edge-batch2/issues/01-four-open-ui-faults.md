@@ -40,7 +40,8 @@ the pictures: no fault here is approved.
 
 - People sheet: when the answer with the sign-in ways arrives, the panel height changes and Close moves. Repaired in
   ticket 02 of this folder.
-- A paused clock with low time has no quiet cue. Under a sheet scrim the clock contrast is below 4.5:1.
+- A paused clock with low time has no quiet cue: repaired in ticket 03 of this folder. Under a sheet scrim the clock
+  contrast is below 4.5:1.
 - At 320x568, 375x667 and 390x664 the first-open History list is not whole on the screen (base and repair).
 - The play screen body is 3 px taller than the window at 1280x800 (base and repair).
 

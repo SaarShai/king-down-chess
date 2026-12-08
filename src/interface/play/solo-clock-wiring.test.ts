@@ -83,3 +83,33 @@ it('Speed Play: every clock text keeps 4.5:1 at the lowest opacity any clock rul
   const table = rgb(paper['--kd-table']);
   expect(contrast(rgb(resolve(values(quiet?.body ?? '', 'color')[0] ?? 'missing', paper)), table)).toBeLessThan(contrast(rgb(resolve('var(--kd-ink)', paper)), table));
 });
+
+it('Speed Play: the paused colour and the low colour change over 150 ms on the row that shows them', () => {
+  const row = rules.find(r => r.selector === '.play-clock-row');
+  expect(values(row?.body ?? '', 'transition')).toEqual(['color .15s linear']);
+  // One transition only: a colour transition on the clock too would make the row's change lag behind it.
+  expect(values(rules.find(r => r.selector === '.play-clock')?.body ?? '', 'transition')).toEqual([]);
+  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= lowTimeMs\(clock\.initialMs\)\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
+});
+
+it('Speed Play: a paused clock in low time has a quiet cue in each skin and in forced colours, at 4.5:1 or more', () => {
+  const PAUSED_LOW = ".play-clock[data-low='true'][data-running='false']";
+  const colour = (selector: string) => values(rules.find(r => r.selector === selector)?.body ?? '', 'color')[0] ?? 'missing';
+  const weight = (selector: string) => Number(values(rules.find(r => r.selector === selector)?.body ?? '', 'font-weight')[0]);
+  const skins = [
+    { name: 'Daylight', map: daylight, prefix: '', grounds: ['var(--surface-page)'] },
+    { name: 'Paper', map: paper, prefix: ":root[data-skin='paper'] .play-game ", grounds: ['var(--kd-table)', TABLE_UNDER_CLOCK] },
+  ];
+  for (const skin of skins) {
+    // One row colour serves both skins: the paper skin sets no row colour of its own.
+    expect(rules.some(r => r.selector.startsWith(":root[data-skin='paper']") && r.selector.includes(PAUSED_LOW) && values(r.body, 'color').length)).toBe(false);
+    const quiet = resolve(colour(`${PAUSED_LOW} .play-clock-row`), skin.map), loud = resolve(colour(`${skin.prefix}.play-clock[data-low='true']`), skin.map);
+    expect(quiet, `${skin.name}: the paused low digits have a colour`).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(quiet.toLowerCase(), `${skin.name}: the paused low colour differs from the running low colour`).not.toBe(loud.toLowerCase());
+    expect(weight(`${skin.prefix}${PAUSED_LOW} .play-clock-time`), `${skin.name}: the paused low digits are lighter`).toBeLessThan(weight(`${skin.prefix}.play-clock[data-low='true'] .play-clock-time`));
+    for (const ground of skin.grounds) expect(contrast(rgb(quiet), rgb(resolve(ground, skin.map))), `${skin.name} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+  }
+  // Forced colours: the paused low digits take the system's grey text, not Mark (the running low colour).
+  const forced = flat.split('@media (forced-colors: active)').slice(1).join('\n');
+  expect(forced).toContain(`${PAUSED_LOW} .play-clock-row { color: GrayText; }`);
+});

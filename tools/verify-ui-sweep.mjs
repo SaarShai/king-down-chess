@@ -27,7 +27,7 @@
 //    People sheet also starts no CSS animation that moves it (paper skin only; a unit test guards the classic rule).
 //    Then the sign-in ways (or a failed request) come about 60 ms after the People sheet opens. Close and "Not now" move
 //    1 px or less from the first frame until rest. A press at the first-frame place of Close, 100 ms after the answer,
-//    lands on Close.
+//    lands on Close. Escape closes the Rule sheet: its close copy plays no CSS animation, and its opacity only falls.
 // 6. Coordinates: the Coordinates switch of the Menu hides and shows a-h and 1-8 on the papercraft board (by pixels), and
 //    a new game after a page load with the switch off shows a board with no labels.
 // 7. First open: the card choice sheet of New Game, opened for the first time in a new context (no cache), holds each
@@ -41,7 +41,10 @@
 //    first move, in the Bot's turn, in the "+3" flash while the clock is paused, and paused after End turn when the flash
 //    is over. Each read waits for its state and for the end of every animation on the clock (no fixed sleep). The ratio
 //    is the computed text colour composed with each opacity of the text and its ancestors, over their ground. The paused
-//    digits stay quieter than the running digits. Not covered: low time, the classic skin, states under a modal scrim.
+//    digits stay quieter than the running digits. Then low time, on the real clock: the save of that game opens with
+//    21 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
+//    less, the clock is paused and low in the Bot's turn, its face stays still, its text keeps 4.5:1, and its digits
+//    differ from the running low digits by colour and weight. Not covered: the classic skin, states under a modal scrim.
 // 9. History, in a game with powers and cards, also on the small phone: after one turn History opens below the turn row,
 //    with the screen at its top, and no part of the list covers End turn, the power or a hand card (5 points of each).
 //    A scroll of the screen, Collapse and a second open give the state of the first open: the same boxes, place and
@@ -804,8 +807,42 @@ async function sheetsPart(size) {
     await page.locator('.daylight-help-info').click();
   };
   await sheetCase(page, size, { name: 'Rule', sheet: RULE, key: '^Close ', open: openRule, reset: closeRule });
+  await ruleGhost(page, size, openRule);
   assertNoErrors(errors); await context.close();
   await lateWays(size);
+}
+
+/**
+ * g. Escape closes the Rule sheet: the close ghost (a copy of the sheet) slides down and fades out. It plays no CSS
+ * animation (the paper open fade would run again on the copy), and its opacity only falls on each frame until removal.
+ */
+async function ruleGhost(page, size, openRule) {
+  // The recorder starts before the open, so a copy that comes early is seen too. Its first read is in the observer, at
+  // insertion: a slow renderer can give the 180 ms close only one frame.
+  await page.evaluate(() => {
+    const rec = globalThis.__kdRuleGhost = { frames: [], born: null, gone: false, at: [] };
+    let ghost = null;
+    const seen = new MutationObserver(records => { for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement && n.matches('.daylight-help-sheet[aria-hidden="true"]') && !ghost) { ghost = n; rec.born = getComputedStyle(n).animationName; rec.at.push(performance.now()); } });
+    seen.observe(document.body, { childList: true });
+    const step = () => {
+      if (ghost && !ghost.isConnected) { rec.gone = true; seen.disconnect(); return; }
+      if (ghost) { const css = getComputedStyle(ghost); rec.frames.push({ animation: css.animationName, opacity: Number(css.opacity) }); }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  await openRule(); await page.locator('.daylight-help-sheet').waitFor();
+  await page.locator('.daylight-help-sheet').evaluate(sheet => Promise.all(sheet.getAnimations().map(a => a.finished.catch(() => {}))));
+  const before = await page.evaluate(() => ({ open: !!document.querySelector('.daylight-help-sheet:not([aria-hidden="true"])'), born: globalThis.__kdRuleGhost.born, at: performance.now() }));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => globalThis.__kdRuleGhost.gone, null, { timeout: 3000 }).catch(() => {});
+  const { frames, born, gone } = await page.evaluate(() => globalThis.__kdRuleGhost), name = `${size.name} sheets: the Rule close ghost`;
+  const rises = frames.filter((f, i) => i && f.opacity > frames[i - 1].opacity + .01).length, played = frames.filter(f => f.animation !== 'none').length;
+  if (!before.open || before.born !== null) fault(`${name}: the sheet is not open at the Escape press (open ${before.open}, copy before ${before.born !== null}), so the case proves nothing`);
+  else if (born === null || !gone) fault(`${name} gives no read (${born === null ? 'no copy seen' : 'not removed in 3 s'}, ${frames.length} frames)`);
+  else if (born !== 'none' || played || rises) fault(`${name} plays a CSS animation (${born} at insertion, on ${played} of ${frames.length} frames), or its opacity rises on ${rises} frames: ${JSON.stringify(frames)}`);
+  else say(`ok ${name}: no CSS animation at insertion or on ${frames.length} frames${frames.length > 1 ? `, and the opacity falls (${frames[0].opacity.toFixed(2)} to ${frames.at(-1).opacity.toFixed(2)})` : ''}`);
+  await page.waitForTimeout(400);
 }
 
 // ----- 6. The Coordinates switch -------------------------------------------------------------------------------------------
@@ -1012,6 +1049,8 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
     if (want === 'gain') return running === 'false' && gain === 'true';
     if (want === 'running') return running === 'true' && !gain;
     if (want === 'after') return seen && running === 'false' && !gain && state === 'thinking';
+    if (want === 'low-running') return running === 'true' && clock.dataset.low === 'true' && !gain;
+    if (want === 'low-paused') return running === 'false' && clock.dataset.low === 'true' && state === 'thinking';
     return running === 'false' && !gain && (want === 'bot' ? state === 'thinking' : state === 'ready');
   };
   const rgba = value => { const [r, g, b, a = 1] = value.match(/[\d.]+/g).map(Number); return [r, g, b, a]; };
@@ -1040,7 +1079,8 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
     if (performance.now() - started > 30000) { watch.disconnect(); return reject(new Error(`the clock state "${want}" does not come (${JSON.stringify({ ...clock.dataset, state: document.querySelector('.play-game')?.dataset.state, fades: fades().length })})`)); }
     if (!holds() || fades().length) return setTimeout(step, 16);
     watch.disconnect();
-    try { resolve({ ...clock.dataset, waitedMs: Math.round(performance.now() - started), cap: contrast(clock.querySelector('.play-clock-cap')), time: contrast(clock.querySelector('.play-clock-time')) }); } catch (error) { reject(error); }
+    const faceNode = clock.querySelector('.play-clock-time'), digits = getComputedStyle(faceNode);
+    try { resolve({ ...clock.dataset, face: faceNode.textContent, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), cap: contrast(clock.querySelector('.play-clock-cap')), time: contrast(faceNode) }); } catch (error) { reject(error); }
   };
   step();
 }), want);
@@ -1082,6 +1122,70 @@ async function clockPart(size) {
     if (quiet >= loud) fault(`${size.name} clock: the paused digits (${name}, ${quiet}:1) are not quieter than the running digits (${loud}:1)`);
     else say(`ok ${size.name} clock: the paused digits (${name}, ${quiet}:1) are quieter than the running digits (${loud}:1, read after ${states.running.waitedMs} ms)`);
   }
+  const save = JSON.parse(await page.evaluate(() => localStorage.getItem('kingdown.save')) ?? 'null');
+  assertNoErrors(errors); await context.close();
+  if (!save?.clock?.started) fault(`${size.name} clock: the save after two turns has no started clock, so the low-time case cannot start: ${JSON.stringify(save?.clock)}`);
+  else await lowClockPart(size, save);
+}
+
+/** The time of a clock face in ms: m:ss, or 0:ss.t under 10 s. */
+const faceMs = face => { const [m, s] = face.split(':'); return Math.round((Number(m) * 60 + Number(s)) * 1000); };
+const clockNow = page => page.evaluate(() => { const c = document.querySelector('.play-clock'); return { face: c.querySelector('.play-clock-time').textContent, running: c.dataset.running, low: c.dataset.low, at: performance.now() }; });
+/** Fast 3+3: low time starts at 18 s. The seed gives about 3 s of play before it (a slow first read still sees the
+ *  clock not low), and 10 s or more after it. */
+const LOW_SEED_MS = 21_000, LOW_AT_END_TURN = 14_000;
+/**
+ * 8b. Low time, on the real clock: the save of part 8, with 21 s left, opens with Continue. On the player's turn the
+ * clock runs down by the elapsed time and turns low. A move, then End turn at 14 s or less (so the +3 keeps it low): in
+ * the Bot's turn the clock is paused and low, its digits keep 4.5:1, and they differ from the running low digits by
+ * colour and weight. The paused face does not move for 1 s (a read under 300 ms, when the Bot ends first, faults). Each wait is for a state, never a fixed time.
+ */
+async function lowClockPart(size, save) {
+  const name = `${size.name} low clock`;
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  await context.addInitScript(save => {
+    if (!localStorage.getItem('kd-sweep-low')) { localStorage.setItem('kingdown.save', save); localStorage.setItem('kingdown.solo-launch-seen', '1'); localStorage.setItem('kd-sweep-low', '1'); }
+    sessionStorage.setItem('kingdown.title-seen', '1');
+  }, JSON.stringify({ ...save, clock: { ...save.clock, leftMs: LOW_SEED_MS } }));
+  const page = await context.newPage(); page.setDefaultTimeout(20000);
+  const errors = trapErrors(page);
+  await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+  await page.locator('.home-resume[data-saved="computer"]').click();
+  await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
+  await page.waitForFunction(() => document.querySelector('.play-clock')?.dataset.running === 'true', null, { timeout: 10000 });
+  const start = await clockNow(page);
+  if (start.low === 'true') fault(`${name}: the clock is low at the first read (${start.face}), so the case cannot show the change`);
+  await page.waitForFunction(() => document.querySelector('.play-clock')?.dataset.low === 'true', null, { timeout: 15000 });
+  const low = await clockNow(page), elapsed = low.at - start.at, drop = faceMs(start.face) - faceMs(low.face);
+  // A face rounds up to the second: it can trail the true time by up to 1 s at each read.
+  if (drop < 1000 || drop > elapsed + 1100) fault(`${name}: in ${Math.round(elapsed)} ms of play the face goes ${start.face} to ${low.face} (${drop} ms)`);
+  else say(`ok ${name}: the running clock goes ${start.face} to ${low.face} in ${Math.round(elapsed)} ms of real time and turns low`);
+  const running = await clockAt(page, 'low-running').catch(error => { fault(`${name}: the running low state gives no read: ${error.message.split('\n')[0]}`); });
+  await shot(page, `${size.name}-clock-low-running`);
+  await clockMove(page, size);
+  await page.waitForFunction(at => { const c = document.querySelector('.play-clock'), [m, s] = c.querySelector('.play-clock-time').textContent.split(':'); return (Number(m) * 60 + Number(s)) * 1000 <= at; }, LOW_AT_END_TURN, { timeout: 15000 });
+  const reads = [clockAt(page, 'low-paused')]; reads[0].catch(() => {});
+  await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
+  const paused = await reads[0].catch(error => { fault(`${name}: the paused low state gives no read: ${error.message.split('\n')[0]}`); });
+  await shot(page, `${size.name}-clock-low-paused`);
+  const still = await page.evaluate(seed => new Promise(resolve => {
+    const c = document.querySelector('.play-clock'), face = () => c.querySelector('.play-clock-time').textContent, first = seed ?? face(), at = performance.now();
+    const step = () => { const ms = performance.now() - at; if (c.dataset.running !== 'false' || ms >= 1000) return resolve({ first, last: face(), ms: Math.round(ms) }); requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }), paused?.face ?? null);
+  if (still.ms < 300) fault(`${name}: the Bot's turn ended ${still.ms} ms after the paused read, so the still face proves nothing`);
+  else if (still.first !== still.last) fault(`${name}: the paused face moves from ${still.first} to ${still.last} in ${still.ms} ms`);
+  else say(`ok ${name}: the paused face stays at ${still.first} for ${still.ms} ms`);
+  if (running && paused) {
+    for (const part of ['cap', 'time']) {
+      const { text, ratio, ink, ground } = paused[part];
+      if (ratio < 4.5) fault(`${name}: the paused low clock shows "${text}" at ${ratio}:1 (${ink} on ${ground}), under 4.5:1`);
+      else say(`ok ${name}: the paused low clock shows "${text}" at ${ratio}:1`);
+    }
+    if (paused.color === running.color || paused.weight >= running.weight) fault(`${name}: the paused low digits (${paused.color}, ${paused.weight}) do not differ from the running low digits (${running.color}, ${running.weight}) by colour and weight`);
+    else say(`ok ${name}: the paused low digits (${paused.color}, weight ${paused.weight}) differ from the running low digits (${running.color}, weight ${running.weight})`);
+  }
+  await ready(page);
   assertNoErrors(errors); await context.close();
 }
 
@@ -1140,4 +1244,4 @@ assert.equal(faults.length, 0, `${faults.length} fault(s):\n  ${faults.join('\n 
 // A selection that runs no part proves nothing: small-phone runs only the History part and the late ways case.
 assert.ok(ran > 0, `no part ran for UI_SWEEP_PARTS=${parts} at UI_SWEEP_SIZES=${sizes.map(s => s.name)}`);
 if (process.env.UI_SWEEP_PARTS || process.env.UI_SWEEP_SIZES) say(`ok ui-sweep: the selected parts hold (${ran} runs: ${parts} at ${sizes.map(s => s.name)})`);
-else say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses, the Coordinates switch, the first open of the card choice, the paused clock and the History list hold');
+else say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses, the Coordinates switch, the first open of the card choice, the paused clock, the low clock and the History list hold');

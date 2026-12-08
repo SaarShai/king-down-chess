@@ -89,6 +89,21 @@ describe('SoloClock', () => {
     c.setRunning(true, 2_000);
     expect(c.tick(6_000).crossed).toEqual([30_000]);
   });
+  it('the low-time case of the browser check: a resumed Fast clock runs down, turns low, keeps low after End turn and holds while paused', () => {
+    // tools/verify-ui-sweep.mjs part 8 on a fake clock: the save opens with 21 s, End turn comes at 14 s or less.
+    const c = new SoloClock({ ...newClock('fast')!, leftMs: 21_000, started: true });
+    expect(c.setRunning(true, 0)).toBe(true);
+    expect(clockFace(c.leftAt(0))).toBe('0:21');
+    expect(c.tick(2_900)).toMatchObject({ low: false });
+    expect(c.tick(3_000)).toMatchObject({ leftMs: 18_000, low: true });
+    expect(clockFace(c.leftAt(7_100))).toBe('0:14');
+    expect(c.turnEnd(7_100).gainedMs).toBe(3_000);
+    expect(c.running).toBe(false);
+    expect(c.leftAt(7_100)).toBeLessThanOrEqual(lowTimeMs(c.initialMs));
+    // The Bot's turn: the paused clock bills nothing, however long the Bot thinks.
+    expect(c.tick(67_100)).toMatchObject({ leftMs: 16_900, low: true });
+    expect(clockFace(c.leftAt(65_600))).toBe('0:17');
+  });
   it('saves the exact state for a reload', () => {
     const c = fresh('long');
     c.setRunning(true, 0);
