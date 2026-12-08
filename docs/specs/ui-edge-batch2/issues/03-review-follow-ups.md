@@ -1,0 +1,39 @@
+# Review follow-ups: close copy of the Rule sheet, paused low clock, clock colour change
+
+Status: ready-for-review
+Type: task
+
+Base: `origin/main` at `2b0bc716b`. Branch: `feat/m2-polish`. The review of PR #509 put Minors 1, 2 and 4 on the
+follow-up list. The owner has not yet seen the pictures: no fault here is approved.
+
+## Faults, causes and repairs
+
+1. **The paper Rule sheet blinks when it closes (Minor 1).** Cause: the close copy keeps the sheet's classes, so the
+   paper open fade (`kd-paper-fade ... both`) runs on the copy. A CSS animation beats the inline opacity, so the copy
+   went from 0 to full opacity while it slid down. Repair: the copy gets `animation: none` (`motion.ts`), as
+   `.shell-dialog-ghost` does for dialogs.
+2. **A paused clock in low time looks the same as a running one (Minor 2).** Repair (`play.css`): in the Bot's turn the
+   low digits use the brown red `#804a38` and weight 700; running low time keeps the skin's red and weight 800. The
+   hourglass icon stays, so low time still shows. The colour keeps 6.25:1 on Daylight and 5.00:1 on the darkest paper
+   table under the clock. Paper repeats the weight (`paper-skin-hud.css`). Forced colours: `GrayText`, not `Mark`.
+3. **Pause and resume switch the digit colour at once (Minor 4).** Cause: the 150 ms colour transition was on
+   `.play-clock`, and the paused colour is on `.play-clock-row`. Repair: the transition moves to `.play-clock-row`.
+   The low colour comes from `.play-clock` by inheritance, so it changes over 150 ms too.
+
+## Checks
+
+- Unit: `motion-ghost.test.ts` (new: the close copy has `animation: none` and its opacity falls),
+  `solo-clock-wiring.test.ts` (the row transition, the paused low rules in each skin and in forced colours, 4.5:1),
+  `solo-clock.test.ts` (the low-time case of the browser check on a fake clock). Each new test fails on the base code.
+- `npm run check:browser ui-sweep`: part 5 reads the Rule close copy on each frame (no CSS animation, the opacity only
+  falls). Part 8 opens the save of its game with 19.5 s left: on the real clock the time runs down by the elapsed
+  time and turns low, then in the Bot's turn the clock is paused and low, the face stays still for 1 s, the text keeps
+  4.5:1, and the digits differ from the running low digits by colour and weight. Both new checks fault on the base build.
+
+## Open, not changed here
+
+- Forced colours: the paper rule for running low time (`--kd-wax`) has more weight than the `Mark` rule, so paper shows
+  the forced text colour there. The paused low cue is not affected (`GrayText` on the row).
+- Under a sheet scrim the clock contrast is below 4.5:1 (ticket 01).
+
+## Comments
