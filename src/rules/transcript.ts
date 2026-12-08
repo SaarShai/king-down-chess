@@ -29,7 +29,7 @@ import { Game } from '../game';
 import { GameRules } from '../game-rules';
 import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_BALANCED, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
 import { K, colorOf, moveNumber, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
-import { toFen } from './setup';
+import { toFen, toLegacyReplayFen } from './setup';
 
 export type TranscriptResult = '1-0' | '0-1' | '1/2-1/2' | '*';
 export type TranscriptMode = 'pieces' | 'powers' | 'cards' | 'both';
@@ -513,7 +513,7 @@ export function encodeReplayCode(input: TranscriptInput): string {
     w.index(at, names.length);
     game.play(moves[at]);
   });
-  const h = fnv(w.bytes, toFen(game.pos));
+  const h = fnv(w.bytes, toLegacyReplayFen(game.pos));
   w.u8(h >>> 16); w.u8(h >>> 8); w.u8(h);
   return toBase64url(w.bytes);
 }
@@ -567,8 +567,9 @@ export function decodeReplayCode(code: string): TranscriptData {
       game.play(moves[at]);
     }, { ply: i + 1 });
   }
-  const body = bytes.slice(0, r.at), h = fnv(body, toFen(game.pos));
-  if (r.left !== 3 || r.u8() !== ((h >>> 16) & 255) || r.u8() !== ((h >>> 8) & 255) || r.u8() !== (h & 255)) {
+  // A code hashes the legacy FEN (no `s` token). Also accept the full FEN: unreleased builds hashed that.
+  const body = bytes.slice(0, r.at), sum = r.left === 3 ? (r.u8() << 16) | (r.u8() << 8) | r.u8() : -1;
+  if (sum !== (fnv(body, toLegacyReplayFen(game.pos)) & 0xffffff) && sum !== (fnv(body, toFen(game.pos)) & 0xffffff)) {
     throw new TranscriptError('checksum', 'the code check fails: the code is damaged, or it comes from another version of the game');
   }
   if (resigned !== null && game.status !== 'playing') throw new TranscriptError('code', 'a side resigned after the end of the game');

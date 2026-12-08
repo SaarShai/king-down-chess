@@ -122,6 +122,14 @@ export function toFen(pos: Position): string {
   return `${rows.join('/')} ${pos.turn === WHITE ? 'w' : 'b'} ${castle} ${pos.ep !== undefined ? sqName(pos.ep) : '-'} ${pos.halfmove} ${moveNumber(pos)}${powers ? ' ' + powers : ''}`;
 }
 
+/**
+ * The FEN behind a v1 replay checksum. v1 codes predate the `s` token (Black's double opening turn), so a
+ * code that stops inside that turn hashes the position without it.
+ */
+export function toLegacyReplayFen(pos: Position): string {
+  return toFen({ ...pos, doubled: undefined });
+}
+
 /** FEN field 7, or '' when the position carries no power state. */
 function powerField(pos: Position): string {
   const parts: string[] = [];
