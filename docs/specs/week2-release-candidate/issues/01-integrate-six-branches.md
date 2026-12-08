@@ -714,4 +714,5 @@ After `c55792dd0`, the candidate added PR #503 (`feat/ui-bug-sweep`), PR #506 (`
 
 - PRs #504, #505, and #506 each passed 19/19 Linux CI checks before merging into `feat/week2-release-candidate`.
 - Independent review of `feat/week2-release-candidate` (`ed8276347..d9cd0b6d4`) identified the missing Back control in `guide-host.ts` when `./field-guide/page` is still loading or fails offline, plus stale `.home-guide-btn` focus in `closeHomeGuide()`; both are fixed and covered by `src/interface/play/guide-host.test.ts`.
+- Staging check `release-history` caught `23` WebKit page errors when `preloadFoley()` (`src/render/sfx.ts`) started queued background fetches after WebKit began aborting active fetches on Back navigation; stopped preload waves on `beforeunload`/`pagehide` and fetch error (resuming on `pageshow`), verified with `src/render/sfx.test.ts` and a WebKit `release-history` slow-foley repro (`0` errors).
 - Verified before PR #507 CI and `tools/release/release.sh` (staging deploy, staging checks, merge on green, production deploy, and live check).

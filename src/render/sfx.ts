@@ -315,6 +315,13 @@ const foleyLoads = new Map<FoleyCue, Promise<AudioBuffer | null>>();
 const foleyFailed = new Map<FoleyCue, number>();
 const FOLEY_CONCURRENCY = 4, FOLEY_RETRY_MS = 30_000;
 let foleyPreloading = false;
+let pageLeaving = false;
+if (typeof addEventListener === 'function') {
+  const stop = () => { pageLeaving = true; };
+  addEventListener('beforeunload', stop);
+  addEventListener('pagehide', stop);
+  addEventListener('pageshow', () => { pageLeaving = false; });
+}
 /** Is the foley file decoded and ready to play at once? */
 export const isFoleyReady = (cue: FoleyCue): boolean => foleyBuffers.has(cue);
 
@@ -322,19 +329,23 @@ export const isFoleyReady = (cue: FoleyCue): boolean => foleyBuffers.has(cue);
  * One shared load for each foley file. It resolves null and never rejects: a missing file (404, offline, the plugin
  * widget, which has no foley files) plays the synth. A failed file waits FOLEY_RETRY_MS before a new try.
  */
-function loadFoley(c: AudioContext, cue: FoleyCue): Promise<AudioBuffer | null> {
+function loadFoley(c: AudioContext, cue: FoleyCue, onFetchError?: () => void): Promise<AudioBuffer | null> {
   const have = foleyLoads.get(cue);
   if (have) return have;
-  if (armourModule || typeof fetch !== 'function' || typeof c.decodeAudioData !== 'function'
+  if (armourModule || pageLeaving || typeof fetch !== 'function' || typeof c.decodeAudioData !== 'function'
     || Date.now() - (foleyFailed.get(cue) ?? -Infinity) < FOLEY_RETRY_MS) return Promise.resolve(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const bytes = Promise.resolve().then(() => fetch(FOLEY_SAMPLES[cue])).then(r => {
+  const bytes = Promise.resolve().then(() => fetch(FOLEY_SAMPLES[cue]).catch(err => {
+    // Stop background preload waves if WebKit aborts fetches before pagehide during Back navigation.
+    onFetchError?.();
+    throw err;
+  })).then(r => {
     if (!r.ok) throw new Error(`Sound: ${r.status}`);
     return r.arrayBuffer();
   });
   const load = Promise.race([bytes.then(data => c.decodeAudioData(data)), deadline(LOAD_MS, t => { timer = t; })])
     .then(buffer => { foleyBuffers.set(cue, buffer); return buffer; })
-    .catch(() => { foleyLoads.delete(cue); foleyFailed.set(cue, Date.now()); return null; })
+    .catch(() => { foleyLoads.delete(cue); if (!pageLeaving) foleyFailed.set(cue, Date.now()); return null; })
     .finally(() => clearTimeout(timer));
   foleyLoads.set(cue, load);
   return load;
@@ -343,13 +354,15 @@ function loadFoley(c: AudioContext, cue: FoleyCue): Promise<AudioBuffer | null> 
 /** Load and decode all foley files in the background, FOLEY_CONCURRENCY at a time. */
 export function preloadFoley(): void {
   const c = audio();
-  if (!c || foleyPreloading || armourModule) return;
+  if (!c || foleyPreloading || armourModule || pageLeaving) return;
   const queue = (Object.keys(FOLEY_SAMPLES) as FoleyCue[]).filter(cue => !foleyBuffers.has(cue));
   if (!queue.length) return;
   foleyPreloading = true;
+  let stopped = false;
   const next = (): Promise<void> => {
+    if (pageLeaving || stopped) { queue.length = 0; return Promise.resolve(); }
     const cue = queue.shift();
-    return cue ? loadFoley(c, cue).then(next) : Promise.resolve();
+    return cue ? loadFoley(c, cue, () => { stopped = true; }).then(next) : Promise.resolve();
   };
   void Promise.all(Array.from({ length: FOLEY_CONCURRENCY }, next)).finally(() => { foleyPreloading = false; });
 }
