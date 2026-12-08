@@ -159,6 +159,17 @@ export function botSearchOptions(savedSkill: string, seed: number,
 }
 
 /**
+ * The search options of a match (`match/search-worker.ts`, and the study tool's `match` surface). A
+ * match plays the `linear` evaluator. The gates measured the card takes and the King prior
+ * (`KING_PRIOR_CP`) with the browser evaluators, so a match turns both off.
+ */
+export function matchSearchOptions<T extends SearchOptions>(plan: T): T & { cardTakes: false } {
+  if (!plan.candidates) return { ...plan, cardTakes: false };
+  const { prior: _prior, ...candidates } = plan.candidates;
+  return { ...plan, cardTakes: false, candidates: Object.freeze(candidates) };
+}
+
+/**
  * The Bot Brain's options for its next action on `game`. `persona` overrides the King persona
  * (default: `botPersona`, the side's own King).
  */

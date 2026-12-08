@@ -1,11 +1,12 @@
 // The signature prior of a King (`CandidateRequest.prior`): the search proves, in its own tree, which
 // moves with the King's signature cue lose less than the budget, and plays the best of them.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { POWERS_BALANCED, legalMoves, setRules } from '../rules/engine';
 import type { KingName } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
 import { rootFeatures } from './bot-features';
-import { Cue, KING_PRIOR_CP, KING_SIGNATURE, botSearchOptions } from './bot-policy';
+import { Cue, KING_PRIOR_CP, KING_SIGNATURE, botSearchOptions, matchSearchOptions } from './bot-policy';
 import { setEvaluator } from './eval';
 import { probeImmediateMate, probeRootScore, resetSearchState, search, type CandidateRequest } from './search';
 
@@ -85,6 +86,30 @@ describe('the signature prior of a King', () => {
     expect(full).toBeGreaterThan(10);
     expect(cut).toBeGreaterThan(5);
   }, 120_000);
+
+  it('stays off in a match: the match search gets no prior and no card takes', () => {
+    // The match worker (`match/search-worker.ts`) and the study tool's match surface play `linear`,
+    // which no prior fit measured. `matchSearchOptions` drops `candidates.prior` and `cardTakes`.
+    for (const king of Object.keys(KING_PRIOR_CP) as KingName[]) {
+      const live = botSearchOptions('club', 3, { timeMs: 800, ply: 20 }, undefined, king);
+      expect([live.candidates?.prior, live.cardTakes]).toEqual([KING_PRIOR_CP[king], true]);
+      const match = matchSearchOptions(live);
+      expect(match.cardTakes).toBe(false);
+      expect(match.candidates && 'prior' in match.candidates).toBe(false);
+      expect(Object.isFrozen(match.candidates)).toBe(true);
+      const { prior: _prior, ...rest } = live.candidates!;
+      expect({ ...match, candidates: { ...match.candidates } }).toEqual({ ...live, cardTakes: false, candidates: rest });
+    }
+    expect(matchSearchOptions({ timeMs: 250, maxDepth: 4 })).toEqual({ timeMs: 250, maxDepth: 4, cardTakes: false });
+    // The same plan, through the match options, plays the search's own move, not the signature move.
+    const [king, fen, budget, principal, best] = FIXTURES[0];
+    ready();
+    const pos = fromFen(fen);
+    const r = search(pos, { ...matchSearchOptions({ maxDepth: 4, candidates: request(king, budget) }) });
+    expect([toLan(pos, r.move!), r.score, r.shortlist!.reason, r.shortlist!.prior]).toEqual([principal, best, 'principalOnly', undefined]);
+    // A source check: the match worker answers with a move only, so a test cannot read its options.
+    for (const file of ['src/match/search-worker.ts', 'src/sim/study-decision.ts']) expect(readFileSync(file, 'utf8'), file).toMatch(/matchSearchOptions\(plan\)/);
+  });
 
   it('lets the candidate stage go first: its cash-in is played, not the signature move', () => {
     // White can take a piece with Vault (a cash-in) a little below its best move. Three pawn-march
