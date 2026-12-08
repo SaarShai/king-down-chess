@@ -460,7 +460,12 @@ describe('an old save with a March card move beside an always-on March king', ()
   it.each(cases)('%s: Game.playLan and replayRecord replay the whole line to the old positions', (_, rules, moves, fens) => {
     expect(new Game(BACK, rules).playLan(moves)).toBe(moves.length);
     const g = new Game(BACK, rules), seen: string[] = [];
-    for (const lan of moves) { if (g.playLan([lan]) !== 1) break; seen.push(toFen(g.pos)); }
+    for (const lan of moves) {
+      // The live list never offers the old move of the March king's side (White): only the replay reader does.
+      if (g.pos.turn === WHITE && lan.includes('!M')) expect(g.legal.map(m => g.context.toLan(g.pos, m))).not.toContain(lan);
+      if (g.playLan([lan]) !== 1) break;
+      seen.push(toFen(g.pos));
+    }
     expect(seen).toEqual(fens);
     setRules(rules);
     const startFen = toFen(new Game(BACK, rules).pos);
