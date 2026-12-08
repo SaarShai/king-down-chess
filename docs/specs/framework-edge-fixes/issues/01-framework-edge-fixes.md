@@ -15,7 +15,7 @@ Branch `feat/framework-edge-fixes` starts at `98a87811d`. It repairs four items 
 
 ## Stored files
 
-One commit writes every stored file of `tools/rules-matrix/` again and adds the engine archive pair `906460c7…`. The record of each moved row and its cause is `store-diff.md`. The gate logs are in `logs/restamp/`.
+Two commits write the stored files of `tools/rules-matrix/` again: one after the four repairs and one after the review repairs. The branch adds one engine archive pair, `dba3b9d7…`; the second write replaces the unreleased pair `906460c7…`. The record of each moved row and its cause is `store-diff.md`. The gate logs are in `logs/restamp/` and `logs/restamp2/`.
 
 ## Open
 
