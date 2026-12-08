@@ -609,16 +609,18 @@
 .play-game .play-opp, .play-game .play-own { container-type: inline-size; }
 @container (max-width: 335px) { .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @container (max-width: 239px) { .play-game .play-opp .play-seat-ring { display: none; } }
-/* A capture count takes 28 px of the bar. Under 340 px (a phone, a 1024 px tablet) the seat ring gives its place to it,
-   so "Computer" shows whole. Under 240 px the ring is already gone: the gaps and the count get smaller. */
+/* A capture count takes 28 px of the bar. Under 340 px (a small phone, a 1024 px tablet), or up to 359 px in portrait
+   (a 375 px phone), the seat ring gives its place to it, so "Computer" shows whole and Menu stays clear. Under 240 px
+   the ring is already gone: the gaps and the count get smaller. */
 @container (max-width: 339px) { .play-game .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; } }
+@container (max-width: 359px) { .play-game[data-layout='portrait'] .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; } }
 @container (max-width: 239px) {
   .play-game .play-opponent-group:has(> .play-store[data-empty='false']) { gap: 0; margin-inline-end: -8px; }
   .play-game .play-opp .play-store { min-width: 20px; height: 20px; margin-inline-start: 2px; }
 }
 /* "Bot Brain" needs 80 px. A bar under 300 px (a landscape phone) gives it 2 px gaps, and the paper skin its phone letters
    (paper-skin-hud.css). In a rail of 340 px or more (desktop) the count stands on the seat ring's corner: the name keeps the
-   28 px that the count took beside a long power name. A portrait bar has the room, so its count keeps its place. */
+   28 px that the count took beside a long power name. Larger portrait bars keep both inline. */
 @container (max-width: 299px) { .play-game .play-opponent-group { gap: 2px; } }
 @container (min-width: 340px) {
   .play-game[data-layout='wide'] .play-opponent-group:has(> .play-seat-ring) { position: relative; }
