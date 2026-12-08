@@ -340,3 +340,35 @@ it('starts close animation immediately on swipe and handles pre-popstate catch c
   }
   expect(root.querySelector('.setup-sheet')!.style.transform).toBe('');
 });
+
+it('does not leak pendingBack after a swipe dismiss under reduced motion', async () => {
+  const { setFxMotion } = await import('./fx');
+  let backCalls = 0;
+  const { panel, root } = await makePanel({
+    opponent: 'computer',
+    backView: vi.fn(() => { backCalls++; return true; }),
+  });
+  panel.open(new MockNode('button') as any);
+  const body = root.querySelector('.setup-body')!;
+  const panelHead = root.querySelector('.panel-head')!;
+
+  setFxMotion('normal', true);
+  try {
+    root.querySelector('[data-focus="king"]')!.click();
+    expect(body.inert).toBe(true);
+    // Swipe down cleanly closes synchronously under reduced motion and triggers backView once.
+    panelHead.dispatchEvent({ type: 'pointerdown', pointerId: 1, button: 0, clientY: 100, timeStamp: 100 });
+    panelHead.dispatchEvent({ type: 'pointermove', pointerId: 1, clientY: 320, timeStamp: 130 });
+    panelHead.dispatchEvent({ type: 'pointerup', pointerId: 1, clientY: 320, timeStamp: 150 });
+    expect(backCalls).toBe(1);
+    expect(body.inert).toBe(false);
+
+    // Delayed popstate sees choice already closed, and subsequent Escape still calls backView(true).
+    expect(panel.back()).toBe(false);
+    root.querySelector('[data-focus="king"]')!.click();
+    root.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    expect(backCalls).toBe(2);
+  } finally {
+    setFxMotion('normal', false);
+  }
+});

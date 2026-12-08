@@ -383,7 +383,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (type === 'pointerup' && moved > 8 && pxPerSecond > -150 && (projected > h * .45 || flick)) {
       const velocity = Math.max(0, pxPerSecond) / h;
       hideChoice(velocity);
-      pendingBack = d.backView(true);
+      if (closing) {
+        const backed = d.backView(true);
+        if (!closeFromHistory) pendingBack = backed;
+      } else void d.backView(true);
       return;
     }
     settleSheet(type === 'pointerup' ? pxPerSecond / h : 0);
