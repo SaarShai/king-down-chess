@@ -105,7 +105,7 @@ describe('the Home title', () => {
   it('home.ts names the title through the logo, not the crown coin', () => {
     const home = read('./home.ts');
     expect(home).toContain('homeLogo(text.title)');
-    expect(home).toContain('homeReveal(artwork, () => fitHome(home), logo.play)');
+    expect(home).toContain('homeReveal(artwork, () => fitHome(home), logo.play,');
     expect(home).not.toContain('daylightCrown');
   });
 });

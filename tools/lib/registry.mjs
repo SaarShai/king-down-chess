@@ -137,6 +137,9 @@ export const checks = [
   // press on a visible figure selects that figure (no clear card frame takes it), the result-card offer starts a game, and
   // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole.
   { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
+  // Home on a phone with a game in progress, at 320x568, 360x640 and 390x844 with motion on: no top button covers a piece
+  // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.
+  { name: 'home-film-names', script: 'tools/verify-home-film-names.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
   { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];
