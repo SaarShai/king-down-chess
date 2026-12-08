@@ -237,6 +237,12 @@ describe('classic chess: en passant', () => {
     expect(positionKey(back)).toBe(positionKey(pos));
     const plain = toFen(play(fromFen('4k3/4p3/8/5P2/8/8/8/4K3 b - - 0 1'), 'e7-e5')); // no held White turn before it
     expect([plain, toFen(fromFen(plain))]).toEqual(['4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 s', '4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 s']);
+    // A square White made stays White's with s: a free mark held Black's first move and keeps the right.
+    classic({ ...POWERS_BALANCED, secondPlayerDoubleFirstTurn: true, kings: [null, { king: 'Frost', power: 'Freeze' }] });
+    const marked = play(fromFen('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1'), '!F:a1'), held = toFen(marked);
+    expect(held).toBe('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1 u0.1/ma1b/f/s');
+    expect([toFen(fromFen(held)), lans(fromFen(held))]).toEqual([held, lans(marked)]);
+    expect(lans(marked)).toContain('d4xe3');
     // Without s the side that made the double step is the side not to move, as before.
     expect(fromFen(FEN.replace('/s', '')).ep).toBeUndefined();
     for (const fen of ['rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3', '4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1']) expect(toFen(fromFen(fen))).toBe(fen);
