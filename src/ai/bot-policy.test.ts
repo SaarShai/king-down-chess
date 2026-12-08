@@ -5,7 +5,7 @@ import { KINGS, POWERS_BALANCED, setRules, type KingName } from '../rules/rules'
 import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
 import {
-  BOSS_STYLES, KING_HOLD_MULTIPLIERS, KING_SIGNATURE, KING_STYLES, STYLE_BUDGET_CP, STYLE_CP, botPersona,
+  BOSS_STYLES, KING_HOLD_MULTIPLIERS, KING_PRIOR_CP, KING_SIGNATURE, KING_STYLES, STYLE_BUDGET_CP, STYLE_CP, botPersona,
   botSearchOptions, botSeed, Cue, gameBotOptions, isKingName, stylePoints, type CueName,
 } from './bot-policy';
 import { Game } from '../game';
@@ -80,8 +80,10 @@ it('sets strength by Level only: each King gets the same clock, depth, margin an
       const plan = botSearchOptions(skill, 7, { ply, timeMs: 5000 }, undefined, king);
       expect(Object.isFrozen(plan.candidates)).toBe(true);
       expect([plan.timeMs, plan.maxDepth]).toEqual([base.timeMs, base.maxDepth]);
-      const { king: persona, ...rest } = plan.candidates!;
+      const { king: persona, prior, ...rest } = plan.candidates!;
       expect(persona).toBe(king);
+      // The signature prior is the King's, not the Level's: only Fierce with no depth cap carries it.
+      expect(prior).toBe(skill === 'club' ? KING_PRIOR_CP[king] : undefined);
       expect(rest).toEqual(base.candidates);
     }
   }

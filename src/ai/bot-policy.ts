@@ -46,6 +46,16 @@ export const KING_SIGNATURE: Readonly<Record<KingName, CueName>> = Object.freeze
 });
 
 /**
+ * The signature prior of each King, in centipawns: how much a Fierce Bot Brain may give up, at most,
+ * to play a move with its King's signature cue (`CandidateRequest.prior`). The search proves the
+ * loss inside its own tree, so the prior takes no share of the clock. It acts only at a Level with
+ * no depth cap; a capped Level has its style from the candidate stage.
+ */
+export const KING_PRIOR_CP: Readonly<Record<KingName, number>> = Object.freeze({
+  Spirit: 6, Shadow: 25, Flame: 9, Frost: 10, Mud: 8, Stratus: 15,
+});
+
+/**
  * Power-timing hold multipliers of each King persona: Flame spends early (0.6x), Frost saves for a
  * sharper moment (Freeze 1.4x, IceWall 1.3x), Stratus (Sky) nudges Flight earlier (0.8x). Always-on
  * powers and default-1.0 powers have no override.
@@ -127,7 +137,9 @@ export function botSearchOptions(savedSkill: string, seed: number,
   const margin = skill === 'strong' && (limits.ply ?? Infinity) >= profile.openingPlies
     ? 0 : Math.max(profile.maxLoss, profile.slip > 0 ? profile.slipMax : 0);
   const depth = Math.min(limits.maxDepth ?? Infinity, profile.depthCap ?? Infinity);
-  const candidates = { k: 6, margin, skill, seed, ...(archetype ? { archetype } : {}), ...(king ? { king } : {}) };
+  // The signature prior: Fierce with no depth cap (live play), an ordinary Bot Brain with a King.
+  const prior = king && !archetype && skill === 'club' && depth === Infinity ? KING_PRIOR_CP[king] : 0;
+  const candidates = { k: 6, margin, skill, seed, ...(archetype ? { archetype } : {}), ...(king ? { king } : {}), ...(prior ? { prior } : {}) };
   const timeMs = Math.min(limits.timeMs ?? Infinity, profile.timeCapMs);
   return {
     timeMs,

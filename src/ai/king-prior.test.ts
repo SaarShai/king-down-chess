@@ -1,0 +1,119 @@
+// The signature prior of a King (`CandidateRequest.prior`): the search proves, in its own tree, which
+// moves with the King's signature cue lose less than the budget, and plays the best of them.
+import { describe, expect, it } from 'vitest';
+import { legalMoves, setRules } from '../rules/engine';
+import type { KingName } from '../rules/rules';
+import { fromFen, toLan } from '../rules/setup';
+import { rootFeatures } from './bot-features';
+import { Cue, KING_PRIOR_CP, KING_SIGNATURE, botSearchOptions } from './bot-policy';
+import { setEvaluator } from './eval';
+import { probeImmediateMate, probeRootScore, resetSearchState, search, type CandidateRequest } from './search';
+
+// One middlegame for each King: the search's own best move, and the signature move inside the budget.
+const FIXTURES: readonly [KingName, string, number, string, number, string, number][] = [
+  ['Spirit', 'kgr1q1bm/pp1p3p/3nspp1/4p3/4P3/2N3P1/PGPPSP1P/K2RQ1MB w - - 2 11', 6, 'Se2-d3', -20, 'Ka1-b1', -25],
+  ['Shadow', '2qs1mkb/p1oppppp/1pap4/8/3P4/5P2/PPP3PP/AOQ1LMKB w - - 0 8', 25, 'b2-b4', -120, 'Qc1-g5', -144],
+  ['Flame', 'rrbk1mob/p1pppm1p/1p4p1/5p2/7P/5PP1/PPPPPM2/RRBKM1OB w - - 0 5', 9, 'Og1>f2-e3', 4, 'f3-f4', 1],
+  ['Frost', 'n1k2lro/1gbs1p2/2p1p1p1/p1p4p/2p1P3/5PO1/PPPPP2P/1GKBS2R w - - 3 14', 10, 'Se1-f2', -792, 'e2-e3', -800],
+  ['Mud', 'rrbk1mob/p1pppm1p/1p4p1/5p2/7P/5PP1/PPPPPM2/RRBKM1OB w - - 0 5', 8, 'Og1>f2-e3', 4, 'd2-d3', 2],
+  ['Stratus', 'nm1kn1rr/p1gpqp1p/4p3/1P4p1/1P5P/2NPQ1P1/2PP1P2/1MGKR2R w - - 3 14', 15, 'h4xg5', -81, 'Nc3-d5', -84],
+];
+const request = (king: KingName, prior?: number): CandidateRequest =>
+  ({ k: 6, margin: 0, skill: 'club', seed: 1, king, ...(prior ? { prior } : {}) });
+const ready = () => { setRules(); setEvaluator('residual'); resetSearchState(); };
+
+/** The floor of a prior move: the cue, the bounded loss, no card or pass, and no mate in one for the opponent. */
+function expectFloor(fen: string, king: KingName, budget: number, r: ReturnType<typeof search>): void {
+  const pos = fromFen(fen), cue = Cue[KING_SIGNATURE[king]], features = rootFeatures(pos);
+  const receipt = r.shortlist!;
+  expect(receipt.proposedMove).toBe(r.move);
+  expect(receipt.safety).toBe('safe');
+  expect(features(r.move!) & cue).toBeTruthy();
+  expect(features(receipt.principalMove!) & cue).toBe(0);
+  expect(r.move!.power ?? r.move!.pass).toBeFalsy();
+  const loss = receipt.principalScore! - r.score;
+  expect(loss).toBeGreaterThanOrEqual(0);
+  expect(loss).toBeLessThan(budget);
+  expect(probeImmediateMate(pos, r.move!)).toBe('safe');
+}
+
+describe('the signature prior of a King', () => {
+  it('plays a signature move that the search proves inside the budget', () => {
+    for (const [king, fen, budget, principal, best, pick, score] of FIXTURES) {
+      ready();
+      const pos = fromFen(fen);
+      const r = search(pos, { maxDepth: 4, candidates: request(king, budget) });
+      const receipt = r.shortlist!;
+      expect([king, toLan(pos, receipt.principalMove!), receipt.principalScore, toLan(pos, r.move!), r.score, receipt.reason])
+        .toEqual([king, principal, best, pick, score, 'kingPrior']);
+      expectFloor(fen, king, budget, r);
+      // A cold search of each move alone, with the full window, agrees that the loss is inside the budget.
+      const cold = probeRootScore(pos, receipt.principalMove!, 4) - probeRootScore(pos, r.move!, 4);
+      expect(cold, king).toBeLessThan(budget);
+    }
+  });
+
+  it('keeps the best move of the search, and that move is the same with and without the prior', () => {
+    for (const [king, fen, , principal, best] of FIXTURES) {
+      ready();
+      const pos = fromFen(fen);
+      const plain = search(pos, { maxDepth: 4, candidates: request(king) });
+      expect([toLan(pos, plain.move!), plain.score, plain.shortlist!.prior]).toEqual([principal, best, undefined]);
+      // A budget of 1 cp admits only a move that loses nothing: here there is none.
+      resetSearchState();
+      const tight = search(pos, { maxDepth: 4, candidates: request(king, 1) });
+      expect([toLan(pos, tight.move!), tight.score, tight.shortlist!.reason]).toEqual([principal, best, 'principalOnly']);
+      expect(tight.shortlist!.prior).toEqual({ inBudget: 0, unsafe: 0 });
+    }
+  });
+
+  it('holds its floor for every King and budget, also when a node budget stops a pass', () => {
+    let full = 0, cut = 0;
+    for (const [, fen] of FIXTURES) for (const king of Object.keys(KING_SIGNATURE) as KingName[]) for (const budget of [5, 15, 40]) {
+      ready();
+      const r = search(fromFen(fen), { maxDepth: 3, candidates: request(king, budget) });
+      if (r.shortlist!.reason === 'kingPrior') { full++; expectFloor(fen, king, budget, r); }
+      for (const nodeBudget of [6000, 14000]) {
+        resetSearchState();
+        const stopped = search(fromFen(fen), { nodeBudget, candidates: request(king, budget) });
+        expect(stopped.move).not.toBeNull();
+        if (stopped.shortlist!.reason !== 'kingPrior') continue;
+        if (stopped.incomplete) cut++;
+        expectFloor(fen, king, budget, stopped);
+      }
+    }
+    expect(full).toBeGreaterThan(10);
+    expect(cut).toBeGreaterThan(5);
+  }, 120_000);
+
+  it('never overrides a mate, and plays the mate as found', () => {
+    ready();
+    const pos = fromFen('7k/8/6K1/8/8/8/8/1Q6 w - - 0 1');
+    for (const king of Object.keys(KING_SIGNATURE) as KingName[]) {
+      resetSearchState();
+      const r = search(pos, { maxDepth: 4, candidates: request(king, 40) });
+      expect([toLan(pos, r.move!), r.shortlist!.reason]).toEqual(['Qb1-b8', 'forcedMate']);
+    }
+  });
+
+  it('acts only for a Fierce Bot Brain with a King and no depth cap', () => {
+    const prior = (...args: Parameters<typeof botSearchOptions>) => botSearchOptions(...args).candidates!.prior;
+    for (const king of Object.keys(KING_SIGNATURE) as KingName[]) {
+      expect(prior('club', 1, { timeMs: 800, ply: 10 }, undefined, king)).toBe(KING_PRIOR_CP[king]);
+      expect(prior('club', 1, { maxDepth: 3, ply: 10 }, undefined, king)).toBeUndefined();
+      expect(prior('club', 1, { timeMs: 800, ply: 10 }, 'archer-volley', king)).toBeUndefined();
+      for (const skill of ['beginner', 'casual', 'strong']) expect(prior(skill, 1, { timeMs: 800, ply: 10 }, undefined, king)).toBeUndefined();
+    }
+    expect(prior('club', 1, { timeMs: 800, ply: 10 }, undefined, null)).toBeUndefined();
+  });
+
+  it('rejects a prior with no King or with a bad budget', () => {
+    ready();
+    const pos = fromFen(FIXTURES[0][1]);
+    expect(legalMoves(pos).length).toBeGreaterThan(1);
+    const base = { k: 6, margin: 0, skill: 'club', seed: 1 } as const;
+    for (const candidates of [{ ...base, prior: 6 }, { ...base, king: 'Frost', prior: 0 }, { ...base, king: 'Frost', prior: 1.5 }, { ...base, king: 'Frost', prior: 201 }]) {
+      expect(() => search(pos, { maxDepth: 2, candidates: candidates as CandidateRequest })).toThrow(RangeError);
+    }
+  });
+});
