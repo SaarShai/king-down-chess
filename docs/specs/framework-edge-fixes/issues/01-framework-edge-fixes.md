@@ -1,0 +1,27 @@
+# Repair the last edge cases of the rule base
+
+Type: task
+
+Status: claimed
+
+Branch `feat/framework-edge-fixes` starts at `98a87811d`. It repairs four items that the rule base review left open. The proofs are in the run folder `runs/tools/framework-edge-fixes/` (names below are relative to it).
+
+## Scope
+
+1. **Tests.** A clean-must-pass test now fails when its check does not apply (`NOT_APPLICABLE`). Optional witness moves prove that a check with no not-applicable branch had something to judge. `fixed-G2-drop` needs `G@a1` once and `Ke1-e2!H` once. The second Beast test says "captured Beast". Proofs: `proofs/tests/`.
+2. **Guard shove.** Under `guardNoCapital` and `guardNoSecondRank`, the ogre shove and the design push keep a displaced guard off its banned squares. The guard landing oracle judges each displaced piece. Proofs: `proofs/shove/fixed-guard-shove.red.txt`, `proofs/shove/guard-landing.red.txt` and their green files.
+3. **March.** A side whose king has the always-on March gets no move from a March card. The finding `cards-a-4-march` leaves the store. Proofs: `proofs/march/fixed-cards-a-4-march.red.txt`, `proofs/march/cards.red.txt` and their green files.
+4. **Double first turn.** The lab rule `secondPlayerDoubleFirstTurn` reads position state, not the ply count. FEN field 7 writes the state as `s`. The findings B1, G1 and G1-held leave the store. Two lab walk floors follow the documented rule. Proofs: `proofs/double/` (red files per test, `walks-final/`).
+
+## Stored files
+
+One commit writes every stored file of `tools/rules-matrix/` again and adds the engine archive pair `906460c7…`. The record of each moved row and its cause is `store-diff.md`. The gate logs are in `logs/restamp/`.
+
+## Open
+
+- **G2-castle** stays a known finding. The owner decides to leave it untouched.
+- **The Leap twin** (`cards-a-4-leap`) stays a known finding: a Leap card beside an always-on Leap king spends the card for the position of a plain leap.
+- **The borrowed guard step under Mimic and Control** keeps the guard's landing ban for a non-guard piece. This is a lab rule question for the owner.
+- **The en-passant square after Black's first double-turn move** is a base defect. This branch does not repair it.
+
+## Comments
