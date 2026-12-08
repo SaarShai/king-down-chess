@@ -37,7 +37,12 @@
 .people-sheet-body:has(.people-field:not([hidden]) > input[readonly]) .people-main { position: static; }
 .people-status { color: var(--danger); font-weight: var(--weight-strong); }
 .people-status:empty { margin: 0; }
-.people-ways, .people-list, .people-again, .people-form { display: grid; gap: var(--space-2); }
+.people-ways, .people-ways-reserve, .people-list, .people-again, .people-form { display: grid; gap: var(--space-2); }
+/* Two layers in one cell: the cell takes the height of the taller layer. The hidden reserve of the sign-in ways keeps the
+   place of the ways before the answer, and after an answer with fewer ways. */
+.people-layers { display: grid; }
+.people-layers > * { grid-area: 1 / 1; align-self: start; }
+.people-ways-reserve { visibility: hidden; }
 .people-again h3, .people-sheet-body > h3 { margin-block-start: var(--space-2); }
 .people-row {
   display: flex; align-items: center; gap: var(--space-3); min-block-size: 58px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);

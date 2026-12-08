@@ -38,8 +38,8 @@ the pictures: no fault here is approved.
 
 ## Open, not changed here
 
-- People sheet: when the answer with the sign-in ways arrives, the panel height changes and Close moves. No small CSS
-  rule holds both layouts.
+- People sheet: when the answer with the sign-in ways arrives, the panel height changes and Close moves. Repaired in
+  ticket 02 of this folder.
 - A paused clock with low time has no quiet cue. Under a sheet scrim the clock contrast is below 4.5:1.
 - At 320x568, 375x667 and 390x664 the first-open History list is not whole on the screen (base and repair).
 - The play screen body is 3 px taller than the window at 1280x800 (base and repair).

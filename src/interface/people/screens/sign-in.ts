@@ -16,6 +16,9 @@ export interface SignInHost {
   pictureFor?(name: string): HTMLElement;
   /** The ways that the sign-in service reports as on (`availableProviders`). */
   ways(): Promise<Way[]>;
+  /** The ways that `ways` can report, from the build and the address only (no network, no storage). The sheet keeps a
+   *  place for each, so the answer moves no control. With no list, the sheet shows a short line until the answer. */
+  possibleWays?(): Way[];
   /** A service way: the page leaves for the service and returns. */
   start(way: Exclude<Way, 'email'>): Promise<void>;
   sendCode(email: string): Promise<void>;
@@ -75,7 +78,26 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
   if (note) say(status, signInText[note]);
   const loading = node('p');
   loading.setAttribute('role', 'status');
-  sheet.show({ title: titleOf(purpose), body: [loading] });
+  const wayButton = (way: Way) => {
+    const control: HTMLButtonElement = button(signInText.way(way), { onPress: () => {
+      if (way === 'email') { emailStep(sheet, host, purpose, done); return; }
+      setButtonState(control, { busy: true, label: signInText.opening(way) }); say(status);
+      host.start(way).then(() => { if (sheet.isOpen) done(); }, (error: unknown) => {
+        if (!sheet.isOpen) return;
+        setButtonState(control, { label: signInText.way(way) });
+        const code = (error as { code?: unknown })?.code;
+        say(status, code === 'CANCELED' ? '' : code === 'user_banned' ? signInText.suspended : signInText.noReach);
+      });
+    } });
+    if (way === 'apple') control.classList.add('apple-sign-in');
+    return control;
+  };
+  // The hidden reserve has a copy of each way that the host can offer, in the same layer cell as the ways. The cell takes
+  // the height of the taller layer, so the answer and a shorter answer move no control below the ways.
+  const bound = host.possibleWays?.() ?? [], possible = WAYS.filter(way => bound.includes(way)), reserve = node('div', 'people-ways-reserve'), area = node('div', 'people-layers');
+  reserve.inert = true; reserve.setAttribute('aria-hidden', 'true'); reserve.append(...possible.map(wayButton)); area.append(reserve, list);
+  const frame = () => sheet.show({ title: titleOf(purpose), body: [node('p', '', purpose.kind === 'again' ? signInText.againLine : signInText.line), status, area, plain(signInText.notNow, () => sheet.close()), small, legal] });
+  if (possible.length) { list.append(loading); frame(); } else sheet.show({ title: titleOf(purpose), body: [loading] });
   say(loading, signInText.loading);
   const readWays = async () => {
     const reported = await host.ways();
@@ -89,30 +111,18 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
     return readWays();
   }).then(ways => {
     if (!sheet.isOpen) return;
-    list.replaceChildren(...ways.map(way => {
-      const control: HTMLButtonElement = button(signInText.way(way), { onPress: () => {
-        if (way === 'email') { emailStep(sheet, host, purpose, done); return; }
-        setButtonState(control, { busy: true, label: signInText.opening(way) }); say(status);
-        host.start(way).then(() => { if (sheet.isOpen) done(); }, (error: unknown) => {
-          if (!sheet.isOpen) return;
-          setButtonState(control, { label: signInText.way(way) });
-          const code = (error as { code?: unknown })?.code;
-          say(status, code === 'CANCELED' ? '' : code === 'user_banned' ? signInText.suspended : signInText.noReach);
-        });
-      } });
-      if (way === 'apple') control.classList.add('apple-sign-in');
-      return control;
-    }));
-    sheet.show({ title: titleOf(purpose), body: [node('p', '', purpose.kind === 'again' ? signInText.againLine : signInText.line), status, list, plain(signInText.notNow, () => sheet.close()), small, legal] });
+    // With a reserve, the frame is on screen: fill it in place, so the focus and the scroll stay.
+    list.replaceChildren(...ways.map(wayButton));
+    if (!possible.length) frame();
   }).catch(() => {
-    if (sheet.isOpen) serviceDown(sheet, host, () => signInSheet(sheet, host, purpose, done, note));
+    if (sheet.isOpen) serviceDown(sheet, host, () => signInSheet(sheet, host, purpose, done, note), possible.length > 0);
   });
 }
 
-/** S11: the ways do not load. The sheet offers the computer, another try and Cancel. */
-export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => void) {
+/** S11: the ways do not load. The sheet offers the computer, another try and Cancel. `keep` keeps the height of the view before it. */
+export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => void, keep = false) {
   const offline = host.online ? !host.online() : !navigator.onLine;
-  sheet.show({ title: recoveryText.downTitle, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
+  sheet.show({ title: recoveryText.downTitle, keep, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
     button(recoveryText.computer, { kind: 'main', onPress: () => { sheet.close(); host.playComputer(); } }),
     button(recoveryText.tryAgain, { onPress: retry }), plain(recoveryText.cancel, () => sheet.close())] });
 }

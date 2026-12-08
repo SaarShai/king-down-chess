@@ -20,7 +20,7 @@ import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
 import { receiptKey, parseReceipt } from '../receipt';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
-import { guestText } from '../screens/copy';
+import { WAYS, guestText, type Way } from '../screens/copy';
 import { accountData, AccountDataClosed, type AccountData } from '../../../account/data';
 import { toFen } from '../../../rules/setup';
 import { DraftTurn } from '../../play/turn';
@@ -397,6 +397,13 @@ export function onlineHost(options: HostOptions) {
       const ways = await availableProviders(url, publishableKey, { apple: appleSignInEnabled(import.meta.env), github: params.get('github') === '1' });
       return params.get('facebook') === '1' ? ways : ways.filter(way => way !== 'facebook');
     },
+    // The ways that `ways` can report, from the same build flag and address, with no request. In the app the client keeps
+    // only email and Apple (account/client.ts). An injected client gives no such list, so its sheet waits for the answer.
+    ...(!options.auth && { possibleWays: () => {
+      const apple = appleSignInEnabled(import.meta.env), params = new URLSearchParams(location.search);
+      const on = { apple, google: !inApp, github: !inApp && params.get('github') === '1', facebook: !inApp && params.get('facebook') === '1', email: true };
+      return WAYS.filter(way => on[way]);
+    } }),
     start: way => {
       if (location.hash.startsWith('#join=')) return startSignIn(way, '/j#' + location.hash.slice(6));
       const game = controller?.gameId ?? (location.hash.startsWith('#online=') && location.hash.slice(8));
@@ -541,7 +548,8 @@ export function onlineHost(options: HostOptions) {
      *  redirect would reload the page and lose the key. */
     guestSignIn() {
       const unsaved = seats.unsaved;
-      return { ...host, start: resultHost.startGuestSignIn, ways: unsaved ? async () => (await host.ways()).filter(way => way === 'email') : host.ways };
+      return { ...host, start: resultHost.startGuestSignIn, ways: unsaved ? async () => (await host.ways()).filter(way => way === 'email') : host.ways,
+        ...(unsaved && { possibleWays: (): Way[] => ['email'] }) };
     },
     startAccountSignIn: (way: Provider) => startSignIn(way, YOU_SIGN_IN),
     async open(id: string, change: (state: PeopleState) => void) {

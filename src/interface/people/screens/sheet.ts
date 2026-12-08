@@ -22,7 +22,8 @@ export function statusLine(): HTMLParagraphElement {
 }
 export function say(line: HTMLElement, text = '') { line.textContent = text; }
 
-export interface SheetView { title: string; body: HTMLElement[]; back?: () => void }
+/** `keep`: the view keeps the height of the view before it and the place of Close in the head, so Close does not move. A later view lets go. */
+export interface SheetView { title: string; body: HTMLElement[]; back?: () => void; keep?: boolean }
 let ids = 0;
 
 /** `source` gets the focus back on close (a tap on a phone does not focus a button, so the caller names it). */
@@ -53,11 +54,17 @@ export function peopleSheet(source: HTMLElement | null = document.activeElement 
     /** Show a view; the first view opens the sheet. */
     show(view: SheetView) {
       if (closed) return;
+      const kept = view.keep && dialog.open ? panel.getBoundingClientRect().height : 0, inHead = () => close.getBoundingClientRect().top - head.getBoundingClientRect().top, closeAt = kept ? inHead() : 0;
+      // The panel has at most 90dvh: a turn of the phone must not push a kept view out of the screen. A longer view scrolls in its body.
+      panel.style.blockSize = kept ? `min(${kept}px, 90dvh)` : '';
+      close.style.alignSelf = kept ? 'flex-start' : ''; close.style.marginBlockStart = '';
       if (!dialog.isConnected) document.body.append(dialog);
       if (!dialog.open) dialog.showModal();
       if (opener) setButtonState(opener, {});
       title.textContent = view.title; close.setAttribute('aria-label', `Close ${view.title.toLowerCase()}`); body.replaceChildren(...view.body);
       for (const control of body.querySelectorAll<HTMLButtonElement>('.kd-button')) if (control.querySelector('[data-button-label]')?.textContent === 'Cancel') asCloseX(control, `Cancel ${view.title.toLowerCase().replace(/\?$/, '')}`); backTo = view.back; back.hidden = !view.back;
+      // A longer title makes the head taller: Close keeps its place from the view before, not the middle of the new head.
+      if (kept) close.style.marginBlockStart = `${parseFloat(getComputedStyle(close).marginBlockStart) + closeAt - inHead()}px`;
       body.scrollTop = 0; title.focus();
     },
     get isOpen() { return dialog.open; },

@@ -25,6 +25,9 @@
 //    press on a control at its final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the
 //    sheet opens; the click must land on the control, and the control must stand at its final place at the press. The
 //    People sheet also starts no CSS animation that moves it (paper skin only; a unit test guards the classic rule).
+//    Then the sign-in ways (or a failed request) come about 60 ms after the People sheet opens. Close and "Not now" move
+//    1 px or less from the first frame until rest. A press at the first-frame place of Close, 100 ms after the answer,
+//    lands on Close.
 // 6. Coordinates: the Coordinates switch of the Menu hides and shows a-h and 1-8 on the papercraft board (by pixels), and
 //    a new game after a page load with the switch off shows a board with no labels.
 // 7. First open: the card choice sheet of New Game, opened for the first time in a new context (no cache), holds each
@@ -52,7 +55,7 @@ import sharp from 'sharp';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../src/render/papercraft/pick-fixtures.mjs';
 
-const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history'] }];
+const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history', 'sheets'] }];
 const only = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
 const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
@@ -627,24 +630,137 @@ async function sheetPresses(page, size, { name, sheet, key, open, reset, took, p
   else if (!again || Math.hypot(again.x - place.x, again.y - place.y) > 1) fault(`${size.name} sheets: ${name}: the control rests at ${again ? [again.x, again.y].map(Math.round) : 'no place'} now, and at ${[place.x, place.y].map(Math.round)} before`);
   await reset();
 }
+const PEOPLE = 'dialog.people-sheet[open]', WAYS = '**/auth/v1/settings', DOWN = 'Sign-in does not work now';
+const LATE_ANSWER = 60, LATE_PRESS = 100;
+/**
+ * f. The People sheet of Home when the sign-in ways come while it is open. The case runs on its own page. Where Close
+ * moves, a press at its old place can start a sign-in or a game. Each round holds the ways request until about 60 ms after
+ * the sheet shows. The "ways" round answers Google and Email: all ways of this build, so the frame is full. The "fail"
+ * round aborts the request and its second try, so the view "Sign-in does not work now" comes. Open A follows Close in each
+ * frame from the first frame that shows the sheet until rest, and "Not now" in the ways round. A move of more than 1 px
+ * faults. Open B presses the first-frame place of Close 100 ms after the answer. Close must take the click, because a press
+ * on the scrim closes the sheet too. A round proves nothing and faults when it does not see the answer come while the
+ * sheet is open, or when it shows no way button (or no fail view) at rest.
+ */
+async function lateWays(size) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  const page = await context.newPage(); page.setDefaultTimeout(20000);
+  const errors = trapErrors(page), held = [];
+  let mode = 'hold';
+  const answer = route => (mode === 'fail' ? route.abort() : route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ external: mode === 'fewer' ? { email: true } : { google: true, email: true } }) })).catch(() => {});
+  const handle = route => { if (mode === 'hold') held.push(route); else answer(route); };
+  await watchClicks(page);
+  await page.route(WAYS, handle);
+  const SIGN_IN = '.play-home:not(.shell-departing) .home-sign-in:not([hidden])';
+  /** Home with no open dialog: Escape closes a sheet; a press that left Home (a game, a sign-in) loads the page again. */
+  const home = async () => {
+    for (let i = 0; i < 3 && await page.locator('dialog[open]').count().catch(() => 0); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+    if (!await page.locator(SIGN_IN).waitFor({ timeout: 3000 }).then(() => true, () => false)) { await page.goto(new URL('next.html', env('PLAYABLE_URL')).href); await page.locator(SIGN_IN).waitFor(); }
+    await page.evaluate(() => document.fonts.ready);
+  };
+  /** Opens the sheet with the request held, and records Close, "Not now" and the view in each frame that shows the sheet. */
+  const openHeld = async () => {
+    await home(); mode = 'hold';
+    await page.evaluate(([sheet, down]) => {
+      const frames = globalThis.__kdSweepFrames = [], mid = node => { const r = node?.getBoundingClientRect(); return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; };
+      const step = () => {
+        const root = document.querySelector(sheet);
+        if (root?.getClientRects().length) {
+          const notNow = [...root.querySelectorAll('button')].find(node => node.textContent.trim() === 'Not now' && !node.closest('[inert]'));
+          frames.push({ t: performance.now(), close: mid(root.querySelector('.people-sheet-close')), notNow: mid(notNow), ways: root.querySelectorAll('.people-ways button').length, down: root.querySelector('h2')?.textContent.trim() === down });
+        }
+        if (frames === globalThis.__kdSweepFrames) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }, [PEOPLE, DOWN]);
+    await page.locator(SIGN_IN).click();
+    return page.waitForFunction(() => globalThis.__kdSweepFrames[0] ?? false, null, { polling: 'raf' }).then(h => h.jsonValue());
+  };
+  /** Answers the held request about 60 ms after the first frame; returns the time of the answer from that frame, or null when no request was held. */
+  const answerLate = async (round, first) => {
+    await page.waitForTimeout(Math.max(0, LATE_ANSWER - (await page.evaluate(() => performance.now()) - first.t)));
+    for (let i = 0; i < 60 && !held.length; i++) await page.waitForTimeout(50);
+    const at = Math.round(await page.evaluate(() => performance.now()) - first.t);
+    if (!held.length) return null;
+    mode = round; for (const route of held.splice(0)) await answer(route);
+    return at;
+  };
+  const changed = frame => frame.ways > 0 || frame.down;
+  const rounds = [];
+  try {
+    await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+    // "fewer": the answer has one way, and the sheet keeps a place for two. The frame must keep its height.
+    for (const round of ['ways', 'fewer', 'fail']) {
+      const name = `${size.name} sheets: People, ${round === 'ways' ? 'the ways come' : round === 'fewer' ? 'one way of two comes' : 'the ways request fails'} while the sheet is open`, mark = errors.length;
+      // Open A: the place of Close (and "Not now") in each frame until rest.
+      const first = await openHeld(), at = await answerLate(round, first);
+      const shown = at !== null && await page.waitForFunction(() => globalThis.__kdSweepFrames.some(f => f.ways > 0 || f.down), null, { polling: 'raf', timeout: 8000 }).then(() => true, () => false);
+      const rest = shown && await atRest(page, PEOPLE, '^Close ');
+      const frames = await page.evaluate(() => { const frames = globalThis.__kdSweepFrames; globalThis.__kdSweepFrames = null; return frames; });
+      const end = await page.evaluate(([sheet, down]) => { const root = document.querySelector(sheet); return { ways: [...root?.querySelectorAll('.people-ways button') ?? []].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), down: root?.querySelector('h2')?.textContent.trim() === down }; }, [PEOPLE, DOWN]);
+      const late = frames.find(changed), off = (a, b) => (a && b ? Math.round(Math.hypot(a.x - b.x, a.y - b.y) * 100) / 100 : null);
+      const moved = key => Math.max(0, ...frames.map(f => off(f[key], first[key]) ?? 0));
+      // The guard: the first frame shows the held view, the answer comes in a later frame of the open sheet, and the rest shows the answer.
+      const proof = at === null ? 'no ways request was held' : changed(first) ? 'the first frame already shows the answer' : !late ? 'no frame of the open sheet shows the answer'
+        : !rest ? 'Close does not come to rest' : round === 'ways' ? (end.ways.length ? '' : 'no way button shows at rest') : round === 'fewer' ? (end.ways.length === 1 ? '' : `${end.ways.length} way buttons show at rest, not 1`) : (end.down ? '' : `the view "${DOWN}" does not show at rest`);
+      const close = moved('close'), notNow = round !== 'fail' ? (first.notNow ? `"Not now" moves ${moved('notNow')} px` : `"Not now" is not in the first frame (it shows in frame ${frames.findIndex(f => f.notNow) + 1} of ${frames.length})`) : '';
+      const seen = `answer at ${at} ms, new view at ${late ? Math.round(late.t - first.t) : '?'} ms, ${frames.length} frames${round !== 'fail' ? `, ways at rest: ${end.ways.join(' | ')}` : ''}`;
+      if (proof) fault(`${name}: the case proves nothing: ${proof} (${seen})`);
+      else if (close > 1 || (round !== 'fail' && (!first.notNow || moved('notNow') > 1))) fault(`${name}: Close moves ${close} px from the first frame${notNow ? `, ${notNow}` : ''} (${seen})`);
+      else say(`ok ${name}: Close moves ${close} px from the first frame${notNow ? `, ${notNow}` : ''} (${seen})`);
+      // Open B: a press at the first-frame place of Close, 100 ms after the answer. The "fewer" round has open A only.
+      if (round === 'fewer') { await home(); rounds.push(round); continue; }
+      const firstB = await openHeld(), atB = await answerLate(round, firstB);
+      await page.evaluate(() => { globalThis.__kdSweepFrames = null; });
+      if (atB === null) { fault(`${name}: the press case proves nothing: no ways request was held`); continue; }
+      await page.waitForTimeout(LATE_PRESS);
+      const before = await page.evaluate(([sheet, down, x, y]) => {
+        const root = document.querySelector(sheet), hit = document.elementFromPoint(x, y), control = hit?.closest('button, a');
+        return { clicks: globalThis.__kdSweepClicks.length, at: performance.now(), changed: !!root && (root.querySelectorAll('.people-ways button').length > 0 || root.querySelector('h2')?.textContent.trim() === down),
+          under: control ? (control.getAttribute('aria-label') || control.textContent).trim().slice(0, 40) : hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ').slice(0, 2).join('.')}` : 'nothing' };
+      }, [PEOPLE, DOWN, firstB.close.x, firstB.close.y]);
+      await press(page, size, firstB.close.x, firstB.close.y);
+      await page.waitForFunction(count => globalThis.__kdSweepClicks.length > count, before.clicks, { timeout: 1500 }).catch(() => {});
+      // A press on a way button or on "Play Bot Brain" can leave the page: a click read that fails says so.
+      const click = await page.evaluate(([count, t]) => { const c = globalThis.__kdSweepClicks[count]; return c ? { ...c, ms: Math.round(c.at - t) } : null; }, [before.clicks, firstB.t]).catch(() => ({ name: 'a control that left the page', ms: '?' }));
+      const at2 = `${name}: a press at the first-frame place of Close ${Math.round(before.at - firstB.t - atB)} ms after the answer (answer at ${atB} ms${click ? `, click at ${click.ms} ms` : ''})`;
+      if (!before.changed) fault(`${at2} proves nothing: the sheet does not show the answer at the press`);
+      else if (!click || !/^Close /.test(click.name)) fault(`${at2}: the click went to ${click ? `"${click.name}"` : 'nothing'}, under the point: "${before.under}"`);
+      else say(`ok ${at2} lands on "${click.name}"`);
+      // The fail round aborts the request, its second try and the request of a "Try again" that a missed press takes.
+      // Chromium logs each failed load. Other errors stay.
+      await home();
+      const own = errors.splice(mark).filter(line => !(round === 'fail' && /^console\.error: Failed to load resource: net::ERR_FAILED$/.test(line)));
+      errors.push(...own);
+      rounds.push(round);
+    }
+    await home();
+    assertNoErrors(errors);
+  } catch (error) { fault(`${size.name} sheets: People, the late ways case stopped after ${rounds.length} rounds: ${String(error.message).split('\n').slice(0, 3).join(' ')}`); }
+  // Answer each held request, so no request goes to the network after the unroute.
+  mode = 'ways'; for (const route of held.splice(0)) await answer(route);
+  await page.unroute(WAYS, handle).catch(() => {});
+  await context.close();
+}
 async function sheetsPart(size) {
+  if (size.only) return lateWays(size);                      // the small phone runs the late ways case only
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
   const page = await context.newPage(); page.setDefaultTimeout(20000);
   const errors = trapErrors(page);
   await watchClicks(page);
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
   await page.evaluate(() => document.fonts.ready);
-  // e. The People sheet of Home: Sign in opens it, with no sign-in. Its first view ("One moment...") waits for the sign-in
-  //    ways of the account host. The case holds that request, so the sheet keeps its first view and Close has one final
-  //    place. The hold hides a second mover: when the ways come, the panel changes height and Close moves (a separate
-  //    fault). The page stops a held request after 5 s and tries once more, so the first view lasts about 10 s from each
-  //    open; `steady` faults a press or a measure after that view went. A press on the scrim closes the sheet too, so
-  //    only the click target counts. The case runs on the paper skin (next.html).
-  const PEOPLE = 'dialog.people-sheet[open]', WAYS = '**/auth/v1/settings', held = [], hold = route => { held.push(route); };
+  // e. The People sheet of Home: Sign in opens it, with no sign-in. Its first view ("One moment...": alone, or in the
+  //    place of the ways in the frame of the ways) waits for the sign-in ways of the account host. This case holds that
+  //    request, so the sheet keeps its first view; case f answers it while the sheet is open. The page stops a held
+  //    request after 5 s and tries once more, so the first view lasts about 10 s from each open; `steady` faults a press
+  //    or a measure after that view went. A press on the scrim closes the sheet too, so only the click target counts.
+  //    The case runs on the paper skin (next.html).
+  const held = [], hold = route => { held.push(route); };
   const shutPeople = async () => { for (let i = 0; i < 3 && await page.locator('dialog[open]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
   const closePeople = async () => { await shutPeople(); assert.equal(await page.locator('dialog.people-sheet').count(), 0, `${size.name} sheets: the People sheet closes`); };
   await page.route(WAYS, hold);
-  await sheetCase(page, size, { name: 'People', sheet: PEOPLE, key: '^Close ', still: '.people-sheet-panel', steady: '.people-sheet-body > p[role="status"]:only-child', reset: closePeople,
+  await sheetCase(page, size, { name: 'People', sheet: PEOPLE, key: '^Close ', still: '.people-sheet-panel', steady: ':is(.people-sheet-body, .people-ways) > p[role="status"]:only-child', reset: closePeople,
     open: () => page.locator('.play-home:not(.shell-departing) .home-sign-in:not([hidden])').click() });
   // A stopped case can leave the sheet open: close it with no assert, so the Play press below finds no modal dialog.
   await shutPeople();
@@ -688,6 +804,7 @@ async function sheetsPart(size) {
   };
   await sheetCase(page, size, { name: 'Rule', sheet: RULE, key: '^Close ', open: openRule, reset: closeRule });
   assertNoErrors(errors); await context.close();
+  await lateWays(size);
 }
 
 // ----- 6. The Coordinates switch -------------------------------------------------------------------------------------------
@@ -1019,7 +1136,7 @@ try {
   }
 } finally { await browser.close(); }
 assert.equal(faults.length, 0, `${faults.length} fault(s):\n  ${faults.join('\n  ')}`);
-// A selection that runs no part proves nothing: small-phone runs only the History part.
+// A selection that runs no part proves nothing: small-phone runs only the History part and the late ways case.
 assert.ok(ran > 0, `no part ran for UI_SWEEP_PARTS=${parts} at UI_SWEEP_SIZES=${sizes.map(s => s.name)}`);
 if (process.env.UI_SWEEP_PARTS || process.env.UI_SWEEP_SIZES) say(`ok ui-sweep: the selected parts hold (${ran} runs: ${parts} at ${sizes.map(s => s.name)})`);
 else say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses, the Coordinates switch, the first open of the card choice, the paused clock and the History list hold');

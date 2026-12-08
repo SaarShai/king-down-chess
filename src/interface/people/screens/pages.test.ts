@@ -287,28 +287,90 @@ it('The link landing: signed out, Join signs in, takes the name and joins; an en
   } finally { await ended.close(); }
 });
 
-it('late recent rows and sign-in ways keep the visible action in the same place', async () => {
+it('late recent rows keep the visible action in the same place', async () => {
   for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1440, height: 900 }]) {
-    for (const [state, method, label] of [['person', 'recent', 'Send a link'], ['sign-in', 'ways', 'Not now']]) {
-      const page = await open('', '', size);
+    const page = await open('', '', size);
+    try {
+      await page.evaluate(() => {
+        const host = (window as any).peopleDemo.host, old = host.recent;
+        host.recent = async () => { await new Promise(resolve => { (window as any).releasePeople = resolve; }); return old(); };
+        location.hash = 'person';
+      });
+      const control = sheet(page).getByRole('button', { name: 'Send a link', exact: true });
+      await page.waitForFunction(() => !!(window as any).releasePeople); await page.waitForTimeout(400);
+      const before = await control.isVisible() ? await control.boundingBox() : null;
+      await page.evaluate(() => (window as any).releasePeople());
+      await sheet(page).locator('.people-again .people-row').first().waitFor();
+      const after = await control.boundingBox();
+      if (before) expect(Math.abs(after!.y - before.y), `person ${size.width}x${size.height}`).toBeLessThan(1);
+      expect(after).not.toBeNull();
+      expect(page.errors).toEqual([]);
+    } finally { await page.close(); }
+  }
+});
+
+// The demo host can offer email, GitHub, Google and Facebook. "subset" answers with two of them; "fail" rejects twice.
+for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+  it(`late sign-in ways, fewer ways than the host can offer, and a failed request keep Close and Not now in the same place at ${size.width}x${size.height}`, async () => {
+    for (const [name, query] of [['equal', ''], ['subset', '?ways=google,email'], ['fail', '']] as const) {
+      const page = await open('', query, size), at = `${name} ${size.width}x${size.height}`;
       try {
-        await page.evaluate(([state, method]) => {
-          const host = (window as any).peopleDemo.host, old = host[method];
-          host[method] = async () => { await new Promise(resolve => { (window as any).releasePeople = resolve; }); return old(); };
-          location.hash = state;
-        }, [state, method]);
-        const control = sheet(page).getByRole('button', { name: label, exact: true });
+        await page.evaluate(failed => {
+          const host = (window as any).peopleDemo.host, old = host.ways;
+          const held = new Promise(resolve => { (window as any).releasePeople = resolve; });
+          host.ways = async () => { await held; if (failed) throw new TypeError('Failed to fetch'); return old(); };
+          location.hash = 'sign-in';
+        }, name === 'fail');
+        const close = sheet(page).locator('.people-sheet-close'), notNow = sheet(page).getByRole('button', { name: 'Not now', exact: true });
+        const box = async (control: typeof close) => await control.count() ? control.boundingBox() : null;
+        const body = () => sheet(page).locator('.people-sheet-body').evaluate(element => element.scrollTop);
         await page.waitForFunction(() => !!(window as any).releasePeople); await page.waitForTimeout(400);
-        const before = await control.isVisible() ? await control.boundingBox() : null;
+        // The frame of the ways shows before the answer: the player can see and press Not now at once.
+        expect.soft(await notNow.count() && await notNow.isVisible(), `${at}: Not now shows before the answer`).toBe(true);
+        expect.soft(await sheet(page).locator('.people-ways button').count(), `${at}: no way before the answer`).toBe(0);
+        if (await notNow.count()) await notNow.focus();
+        const closeBefore = await box(close), notNowBefore = await box(notNow), scrollBefore = await body();
         await page.evaluate(() => (window as any).releasePeople());
-        await sheet(page).locator(state === 'person' ? '.people-again .people-row' : '.people-ways button').first().waitFor();
-        const after = await control.boundingBox();
-        if (before) expect(Math.abs(after!.y - before.y), `${state} ${size.width}x${size.height}`).toBeLessThan(1);
-        expect(after).not.toBeNull();
+        if (name === 'fail') await expect.poll(() => title(page).textContent()).toBe('Sign-in does not work now');
+        else await sheet(page).locator('.people-ways button').first().waitFor();
+        await page.waitForTimeout(150);
+        expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
+        if (name !== 'fail') {
+          expect.soft(notNowBefore && Math.abs((await box(notNow))!.y - notNowBefore.y), `${at}: Not now moves`).toBeLessThanOrEqual(1);
+          // The answer fills the frame in place: the focus and the scroll stay where the player put them.
+          expect.soft(await notNow.evaluate(control => control === document.activeElement), `${at}: focus on Not now`).toBe(true);
+          expect.soft(await body(), `${at}: scroll`).toBe(scrollBefore);
+          // A way that the host can offer but the service does not report takes no focus and has no role.
+          expect.soft(await sheet(page).locator('.people-ways button').count(), `${at}: ways`).toBe(name === 'subset' ? 2 : 4);
+          expect.soft(await sheet(page).getByRole('button', { name: /^Continue with / }).count(), `${at}: way buttons`).toBe(name === 'subset' ? 2 : 4);
+        }
         expect(page.errors).toEqual([]);
       } finally { await page.close(); }
     }
-  }
+  });
+}
+
+it('a failed request keeps Close in place when the fail view is longer than the frame: one possible way, 150% text', async () => {
+  const page = await open('', '?bound=email&ways=email');
+  try {
+    await page.evaluate(async () => {
+      document.documentElement.style.fontSize = '150%'; await document.fonts.ready;
+      const host = (window as any).peopleDemo.host, held = new Promise(resolve => { (window as any).releasePeople = resolve; });
+      host.ways = async () => { await held; throw new TypeError('Failed to fetch'); };
+      location.hash = 'again';
+    });
+    const close = sheet(page).locator('.people-sheet-close'), cancel = sheet(page).getByRole('button', { name: /^Cancel/ });
+    await page.waitForFunction(() => !!(window as any).releasePeople); await page.waitForTimeout(400);
+    const before = (await close.boundingBox())!;
+    await page.evaluate(() => (window as any).releasePeople());
+    await expect.poll(() => title(page).textContent()).toBe('Sign-in does not work now');
+    await page.waitForTimeout(150);
+    expect(Math.abs((await close.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
+    // The longer view scrolls in its body: the last action is in reach.
+    await cancel.scrollIntoViewIfNeeded();
+    expect(await cancel.isVisible()).toBe(true);
+    expect(page.errors).toEqual([]);
+  } finally { await page.close(); }
 });
 
 it('a slow optional list times out without a late layout change', async () => {
