@@ -518,11 +518,11 @@ const S = 'src/rules/setup.ts';
 /** Admission evidence shared by the four admission rules. */
 const ADMISSION_EVIDENCE = [
   `${R}:851-852`, // a hand beside a spendable power is refused, per side
-  `${E}:1535`, // power moves only for a side with no hand
-  `${E}:1284`, // `last` is written only for a mover with a hand: a Mirror never plays against a handless side
-  `${E}:391-396`, // markKind: the marker's hand or power decides the bind
-  `${E}:402-420`, // drawsOnLost, tracksLast, lapsing, keepsLost: the deck readers
-  `${E}:513`, `${E}:454-462`, `${E}:1410-1411`, `${E}:2197`, // the other cross-side powerOf readers: always-on powers only
+  `${E}:1536`, // power moves only for a side with no hand
+  `${E}:1285`, // `last` is written only for a mover with a hand: a Mirror never plays against a handless side
+  `${E}:392-397`, // markKind: the marker's hand or power decides the bind
+  `${E}:403-421`, // drawsOnLost, tracksLast, lapsing, keepsLost: the deck readers
+  `${E}:514`, `${E}:455-463`, `${E}:1411-1412`, `${E}:2198`, // the other cross-side powerOf readers: always-on powers only
 ];
 
 const PAWN_HOOKS = ['promotes', 'firstDoubleStep'];
@@ -548,7 +548,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'setup',
     applies: (p: Pair) => hookOf(p) === 'onePerArmy' && (p.kind === 'HxP' ? ONE_PER_ARMY_POWERS.includes(powerOf(p)!) : ONE_PER_ARMY_CARDS.includes(cardOf(p)!)),
     reason: 'One guard and one beast in a start army. In play the hook acts only on a Morph or MorphB move (a Mirror copy too) that refuses a second beast or guard. With a Morph or MorphB card in either hand, the membership sweep (SPEC 13 note 3) meets 26 of the 44 round-3 pairs, which are valid again. These 18 stay: no item of them moves, targets or changes an own non-pawn piece that a Morph move acts on (the Spawn cards drop on empty squares; March and MorphP move own pawns; Sacrifice changes an own pawn; Salvation drops on the first rank; Curse moves an enemy piece; Rescue and Growth act through a mark or a draw), and the powers sit with the handless side or act on pawn steps and king contact. The sweep is a search; the reason is the argument.',
-    evidence: [`${S}:9`, `${S}:29-43`, `${E}:1940-1957`, `${E}:1953`, `${E}:1612-1617`, `${E}:422`],
+    evidence: [`${S}:9`, `${S}:29-43`, `${E}:1941-1958`, `${E}:1954`, `${E}:1613-1618`, `${E}:423`],
     // Rescue renews its side's own mark, so its run plays a helper Freeze and the reply first; a Leap needs the fuller board.
     probe: (api: Api) => probeOnePerArmy(api) ?? probeSweep(api, [
       { pairs: () => pairUniverse(api).filter(p => FROZEN.find(r => r.id === 'setup.onePerArmy')!.applies(p)).map(p => p.id), opts: { helpers: ['Morph', 'MorphB'], must: a => [a.S, a.G], fens: SWEEP_FENS, count: 1, maxFirst: 2, pieces: 8 } },
@@ -560,8 +560,8 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     id: 'admission.strike-haste-flight',
     cause: 'admission',
     applies: (p: Pair) => p.kind === 'CxP' && QUIET_POWERS.includes(powerOf(p)!) && !CHANNEL_CARDS.includes(cardOf(p) as CardName),
-    reason: 'setRules refuses the card beside the power on one side, so the power sits with the handless opponent. Outside their own side, Strike, Haste and Flight are read only by the game status (the Flight bishop-colour test at engine.ts:2347 and the handless Strike test in liveCard at engine.ts:2376, through materialDraw at 2370 and status at 2403). SPEC 3.3 leaves status out of activity, so they never change the card side\'s legal set or result position; and a card outside the channel cards never changes the handless side\'s legal set or result position. So the two are never active on one ply.',
-    evidence: [...ADMISSION_EVIDENCE, `${E}:1640-1700`, `${E}:2346`, `${E}:2375`],
+    reason: 'setRules refuses the card beside the power on one side, so the power sits with the handless opponent. Outside their own side, Strike, Haste and Flight are read only by the game status (the Flight bishop-colour test at engine.ts:2347 and the handless Strike test in liveCard at engine.ts:2376, through materialDraw at 2371 and status at 2404). SPEC 3.3 leaves status out of activity, so they never change the card side\'s legal set or result position; and a card outside the channel cards never changes the handless side\'s legal set or result position. So the two are never active on one ply.',
+    evidence: [...ADMISSION_EVIDENCE, `${E}:1641-1701`, `${E}:2347`, `${E}:2376`],
     probe: (api: Api) => probeAdmission(api, QUIET_POWERS, api.CARDS_LIST.map(c => c.id).filter(c => !CHANNEL_CARDS.includes(c)), true, 8),
   },
   {
@@ -569,7 +569,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'admission',
     applies: cardPower(['Freeze'], FREEZE_FREE),
     reason: 'The Freeze power sits with the handless opponent. Its mark binds moves from one card-side piece, and the changed moves act on that piece and its victims. A Spawn drop lands on an empty square, which no bound move names, and a Mirror has no move against a handless side. These cards have no channel into the opponent\'s game. The membership sweep (SPEC 13 note 3) meets Curse on the bound piece\'s victim square, so Curse is valid again.',
-    evidence: [...ADMISSION_EVIDENCE, `${E}:2040-2043`, `${E}:2248`],
+    evidence: [...ADMISSION_EVIDENCE, `${E}:2041-2044`, `${E}:2249`],
     probe: (api: Api) => probeRefused(api, 'Freeze') ?? probeSweep(api, [{ pairs: () => FREEZE_FREE.map(c => `card:${c}|power:Freeze`), opts: { fens: SWEEP_FENS, count: 3 } }]),
   },
   {
@@ -577,7 +577,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'admission',
     applies: cardPower(['IceWall'], WARD_FREE),
     reason: 'The Ice Wall power sits with the handless opponent. Its ward binds only a capture, a Curse or a FirewallB swap of the opponent\'s warded piece, and the changed moves act on the capturing piece and the warded one. A Spawn drop lands on an empty square, which no bound move names, and a Mirror has no move against a handless side. The membership sweep (SPEC 13 note 3) meets Flight, March, Mimic, SkyLift, Morph, MorphB, MorphP and MorphS on the capturing piece, so those 8 are valid again.',
-    evidence: [...ADMISSION_EVIDENCE, `${E}:2045`, `${E}:2248`],
+    evidence: [...ADMISSION_EVIDENCE, `${E}:2046`, `${E}:2249`],
     probe: (api: Api) => probeRefused(api, 'IceWall') ?? probeSweep(api, [{ pairs: () => WARD_FREE.map(c => `card:${c}|power:IceWall`), opts: { fens: SWEEP_FENS, count: 3 } }]),
   },
   {
@@ -585,7 +585,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'admission',
     applies: cardPower(['Sacrifice'], SACRIFICE_CARDS),
     reason: 'The Sacrifice power sits with the handless opponent (setRules refuses it beside a hand). On the card side\'s plies it acts only through the reserve: keepsLost writes it after every move. The reserve is the power\'s own field (no card of these decks draws on it), so its off switch drops it on both sides of the commutation test (SPEC 12 note 1), and a capture\'s entry is no effect on that ply. None of these cards is a channel card, so none changes the Sacrifice side\'s legal set or results. No ply has both items active with a meeting effect.',
-    evidence: [...ADMISSION_EVIDENCE, `${E}:420`, `${E}:1218`, `${E}:1174-1181`, `${E}:1732-1743`, `${E}:1983-1992`, `${E}:1959-1981`],
+    evidence: [...ADMISSION_EVIDENCE, `${E}:421`, `${E}:1219`, `${E}:1175-1182`, `${E}:1733-1744`, `${E}:1984-1993`, `${E}:1960-1982`],
     probe: (api: Api) => probeAdmissionMeets(api, 'Sacrifice', SACRIFICE_CARDS, 8),
   },
   {
@@ -593,7 +593,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'type-gate',
     applies: hookCard([{ hooks: PAWN_HOOKS, cards: PAWN_FREE_CARDS }]),
     reason: 'Mimic, SkyLift, Morph, MorphB and MorphS move or change only own pieces that are neither king nor pawn (Mimic lends no pawn move either, and Morph makes no pawn). They capture nothing and have no standing effect, so a pawn hook never meets them.',
-    evidence: [`${E}:1779-1782`, `${E}:1792`, `${E}:1951`, `${E}:1624`, `${E}:2002`, `${E}:2005`],
+    evidence: [`${E}:1780-1783`, `${E}:1793`, `${E}:1952`, `${E}:1625`, `${E}:2003`, `${E}:2006`],
     probe: (api: Api) => probeTypeGate(api, [{ hooks: PAWN_HOOKS, cards: PAWN_FREE_CARDS }]),
   },
   {
@@ -601,7 +601,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'type-gate',
     applies: hookCard([{ hooks: QUIET_PAWN_HOOKS, cards: QUIET_PAWN_CARDS }]),
     reason: 'March and MorphP move or change only an own pawn, quietly. The hook pieces (archer, paladin, maester and king, beast, catapult, reaver, templar) are never their mover or target, and these hooks touch no own pawn of the card side.',
-    evidence: [`${E}:1732-1743`, `${E}:1736`, `${E}:1983-1992`, `${E}:1989`],
+    evidence: [`${E}:1733-1744`, `${E}:1737`, `${E}:1984-1993`, `${E}:1990`],
     probe: (api: Api) => probeTypeGate(api, [{ hooks: QUIET_PAWN_HOOKS, cards: QUIET_PAWN_CARDS }]),
   },
   {
@@ -609,7 +609,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     cause: 'type-gate',
     applies: hookCard(SPAWN_CELLS),
     reason: 'A Spawn card puts a new own pawn on an empty square and touches no piece that stands. No hook piece is its mover or target. Spawn and Spawn2 also never read the king, so kingSwap never meets them.',
-    evidence: [`${E}:1959-1981`, `${E}:1967-1978`],
+    evidence: [`${E}:1960-1982`, `${E}:1968-1979`],
     probe: (api: Api) => probeTypeGate(api, SPAWN_CELLS),
   },
   {
@@ -618,7 +618,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     // Kept with no pair (SPEC 13 note 3): the sweep meets both round-3 pairs, so they are valid again.
     applies: () => false,
     reason: 'Emptied by the membership sweep (SPEC 13 note 3): a paladin\'s kamikaze capture takes a victim that another own piece can burn, so selfRemove meets Burn and FireStarter on the same piece, and both pairs are valid again. The probe keeps the narrower fact: Burn and FireStarter take the first piece on a line and skip a target that the piece\'s own capture reaches, so no Burn or FireStarter move removes its own piece.',
-    evidence: [`${E}:1879-1902`, `${E}:1891-1898`, `${E}:1591-1597`, `${E}:918-941`, `${E}:930-933`, `${E}:1600-1603`, `${E}:1553-1564`],
+    evidence: [`${E}:1880-1903`, `${E}:1892-1899`, `${E}:1592-1598`, `${E}:919-942`, `${E}:931-934`, `${E}:1601-1604`, `${E}:1554-1565`],
     probe: probeBurnSelfRemove,
   },
 ] satisfies ExclusionRule[]);
@@ -907,8 +907,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.march-power-cards',
     pairs: ['Burn', 'Control', 'Curse', 'FireStarter', 'Leap', 'Mimic', 'Morph', 'MorphB', 'MorphS', 'Salvation', 'SkyLift', 'Spawn', 'SpawnK', 'Spawn2', 'SpawnK2', 'Vault'].map(c => `card:${c}|power:March`),
-    evidence: [`${E}:796`, `${E}:393`, `${E}:1531-1535`, `${E}:1280`, `${E}:1755`, `${E}:1779-1792`, `${E}:1807`, `${E}:1888-1894`, `${E}:1914-1926`, `${E}:1951`, `${E}:1959-1982`, `${E}:2002-2005`, `${E}:422`, `${E}:1721-1731`],
-    argument: `March changes only the steps of the mover's own pawns (796). None of these cards moves, changes or targets an own pawn: the movers are not pawns (1755, 1782, 1888, 1914, 2002-2005), the victims are enemies (1764, 1894), the drops land on empty squares (1959-1982, 1721-1731, 422), Curse moves an enemy piece by its own rule (1807), and Morph changes a non-pawn in place (1951). None has a standing effect. One hand reader that reaches ordinary moves is markKind (393): a removal that empties a dealt hand lets a FEN mark stop binding. ${DRAWN_READER} The rule rests on the state rule ${STATE_RULE}, which the refuter showed is needed: without it a FEN mark token or a FEN drawn token meets.`,
+    evidence: [`${E}:797`, `${E}:394`, `${E}:1532-1536`, `${E}:1281`, `${E}:1756`, `${E}:1780-1793`, `${E}:1808`, `${E}:1889-1895`, `${E}:1915-1927`, `${E}:1952`, `${E}:1960-1983`, `${E}:2003-2006`, `${E}:423`, `${E}:1722-1732`],
+    argument: `March changes only the steps of the mover's own pawns (797). None of these cards moves, changes or targets an own pawn: the movers are not pawns (1756, 1783, 1889, 1915, 2003-2006), the victims are enemies (1765, 1895), the drops land on empty squares (1960-1983, 1722-1732, 423), Curse moves an enemy piece by its own rule (1808), and Morph changes a non-pawn in place (1952). None has a standing effect. One hand reader that reaches ordinary moves is markKind (394): a removal that empties a dealt hand lets a FEN mark stop binding. ${DRAWN_READER} The rule rests on the state rule ${STATE_RULE}, which the refuter showed is needed: without it a FEN mark token or a FEN drawn token meets.`,
     probe: (api: Api) => probeNoMeet(api, ['card:Leap|power:March', 'card:Spawn|power:March', 'card:Curse|power:March'], 6, { place: START_PAWNS }),
     refuter: { verdict: 'upheld', note: 'Kept for all 16, but only through the state rule exclusions.md:55-56; the FEN mark-token route meets without it (5 of 5 product, 7 of 7 lab). Sweep of 376,346 plies over 4,737 starts: 0 meets.' },
     label: 'no single-ply meet',
@@ -919,8 +919,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.march-power-hooks',
     pairs: ['afterCaptureStep', 'chain', 'firstDoubleStep', 'jumpsFriends', 'kingSwap', 'lob', 'selfRemove', 'shot', 'zoneMode'].map(h => `hook:${h}|power:March`),
-    evidence: [`${E}:796`, `${E}:1010`, `${E}:562`, `${E}:1736`, `${E}:924-935`, `${E}:1077-1082`, `${E}:913`, `${E}:733`, `${E}:1019-1025`, `${E}:1782`, `${E}:1914`],
-    argument: 'March changes only the steps of own pawns (796); counted March skips the start rank (1736). These hooks act through archers, paladins, maesters with the own king, beasts, catapults, reavers and templars, whose victims are enemies (562, 913, 924, 1010, 1082, 733); Control and Mimic never lend to a pawn mover (1782, 1914). The firstDoubleStep pawn stands on its start rank, where its double step is legal with March off, so it has no March-changed move. A hook has no off switch. So no ply has both effects on one piece or move.',
+    evidence: [`${E}:797`, `${E}:1011`, `${E}:563`, `${E}:1737`, `${E}:925-936`, `${E}:1078-1083`, `${E}:914`, `${E}:734`, `${E}:1020-1026`, `${E}:1783`, `${E}:1915`],
+    argument: 'March changes only the steps of own pawns (797); counted March skips the start rank (1737). These hooks act through archers, paladins, maesters with the own king, beasts, catapults, reavers and templars, whose victims are enemies (563, 914, 925, 1011, 1083, 734); Control and Mimic never lend to a pawn mover (1783, 1915). The firstDoubleStep pawn stands on its start rank, where its double step is legal with March off, so it has no March-changed move. A hook has no off switch. So no ply has both effects on one piece or move.',
     probe: (api: Api) => probeNoMeet(api, ['hook:firstDoubleStep|power:March', 'hook:shot|power:March'], 6),
     refuter: { verdict: 'upheld', note: 'Kept for all 9. Sweeps with lab keys, helpers and promotionSet: 0 meets; the cross-ply lines replay.' },
     label: 'no single-ply meet',
@@ -929,8 +929,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.sacrifice-power-meet',
     pairs: [...['Burn', 'Control', 'FireStarter', 'Haste', 'Leap', 'Rage', 'RageB', 'Strike', 'Vault'].map(c => `card:${c}|power:Sacrifice`), ...['afterCaptureStep', 'chain', 'jumpsFriends', 'kingSwap', 'lob', 'selfRemove', 'shot', 'zoneMode'].map(h => `hook:${h}|power:Sacrifice`)],
-    evidence: [`${R}:851-852`, `${E}:393`, `${E}:402-420`, `${E}:1535`, `${E}:1174-1181`, `${E}:1218`, `${E}:1701-1718`, `${E}:562`, `${E}:913`, `${E}:924`, `${E}:1010`, `${E}:1082`],
-    argument: `setRules refuses the Sacrifice power beside a hand (rules.ts:852), so the power sits with the handless side. The only readers of the power are the spender's (1535) and the global deck readers (402-420): keepsLost is global, and the power's off switch drops the reserve exactly when the engine stops writing it, so the commutation holds. On the power side's ply only markKind (393) reads the card side's hand, and a mark beside a hand that one removal empties needs a drawn mark card, which needs a played Growth. ${DRAWN_READER} A !S move starts on an own pawn; the hook moves take enemies only (562, 913, 1010, 1082) and touched() leaves out a jumped friend. It rests on the state rule ${STATE_RULE}.`,
+    evidence: [`${R}:851-852`, `${E}:394`, `${E}:403-421`, `${E}:1536`, `${E}:1175-1182`, `${E}:1219`, `${E}:1702-1719`, `${E}:563`, `${E}:914`, `${E}:925`, `${E}:1011`, `${E}:1083`],
+    argument: `setRules refuses the Sacrifice power beside a hand (rules.ts:852), so the power sits with the handless side. The only readers of the power are the spender's (1536) and the global deck readers (403-421): keepsLost is global, and the power's off switch drops the reserve exactly when the engine stops writing it, so the commutation holds. On the power side's ply only markKind (394) reads the card side's hand, and a mark beside a hand that one removal empties needs a drawn mark card, which needs a played Growth. ${DRAWN_READER} A !S move starts on an own pawn; the hook moves take enemies only (563, 914, 1011, 1083) and touched() leaves out a jumped friend. It rests on the state rule ${STATE_RULE}.`,
     probe: (api: Api) => probeNoMeet(api, ['card:Haste|power:Sacrifice', 'hook:shot|power:Sacrifice'], 6),
     refuter: { verdict: 'upheld', note: 'Kept for all 17. 211,680 plies with mixed hands and piles, a colour swap and Mirror, MirrorB, Rescue, Rally and Mimic probes: 0 both-active card plies; hook sweeps of 24,061 plies: 0 meets.' },
     label: 'no single-ply meet',
@@ -939,8 +939,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.sacrifice-power-quiet',
     pairs: ['Growth', 'GrowthB', 'Sacrifice', 'Salvation'].map(c => `card:${c}|power:Sacrifice`),
-    evidence: [`${R}:852`, `${E}:393`, `${E}:402-420`, `${E}:1276-1280`, `${E}:1715`, `${E}:1721-1730`, `${E}:1178`],
-    argument: 'The power sits with the handless side (rules.ts:852). A played Growth or GrowthB claims the draw, so its off switch clears the draw and keeps the hand, and a mark keeps binding (393, 1280). keepsLost is global (420): Sacrifice and Salvation keep the reserve in both worlds, and Salvation reads only its own side\'s reserve entries (1727). So the two items are never active on one ply.',
+    evidence: [`${R}:852`, `${E}:394`, `${E}:403-421`, `${E}:1277-1281`, `${E}:1716`, `${E}:1722-1731`, `${E}:1179`],
+    argument: 'The power sits with the handless side (rules.ts:852). A played Growth or GrowthB claims the draw, so its off switch clears the draw and keeps the hand, and a mark keeps binding (394, 1281). keepsLost is global (421): Sacrifice and Salvation keep the reserve in both worlds, and Salvation reads only its own side\'s reserve entries (1728). So the two items are never active on one ply.',
     probe: (api: Api) => probeNoMeet(api, ['card:Salvation|power:Sacrifice', 'card:Growth|power:Sacrifice'], 6),
     refuter: { verdict: 'upheld', note: 'Kept for all 4 with the label no interaction. Growth lines under markTurns 2 with IceWall, Firewall and mixed piles: 6 setups, 0 both active; batteries of about 15,000 plies each: 0 both active.' },
     label: 'no interaction',
@@ -949,8 +949,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.reserve-drop-quiet',
     pairs: ['card:Sacrifice|power:Flight', 'card:Salvation|power:Flight', 'hook:firstDoubleStep|card:Salvation'],
-    evidence: [`${R}:849-852`, `${E}:1535`, `${E}:2346`, `${E}:1685-1699`, `${E}:422`, `${E}:1721-1731`],
-    argument: `Flight is spendable, so it sits with the handless side (rules.ts:849-852); it is read at 1535 for its holder and at 2346 for a status only. On the Flight side\'s ply the card\'s off switch changes only the holder\'s own moves, and Flight takes nothing and moves its own pieces only. Salvation drops on empty own first-rank squares (1721-1731, never a pawn: 422), and the double step touches only its pawn square. ${DRAWN_READER} It rests on the state rule ${STATE_RULE}.`,
+    evidence: [`${R}:849-852`, `${E}:1536`, `${E}:2347`, `${E}:1686-1700`, `${E}:423`, `${E}:1722-1732`],
+    argument: `Flight is spendable, so it sits with the handless side (rules.ts:849-852); it is read at 1536 for its holder and at 2347 for a status only. On the Flight side\'s ply the card\'s off switch changes only the holder\'s own moves, and Flight takes nothing and moves its own pieces only. Salvation drops on empty own first-rank squares (1722-1732, never a pawn: 423), and the double step touches only its pawn square. ${DRAWN_READER} It rests on the state rule ${STATE_RULE}.`,
     probe: (api: Api) => probeNoMeet(api, ['card:Salvation|power:Flight', 'hook:firstDoubleStep|card:Salvation'], 6),
     refuter: { verdict: 'upheld', note: 'The claim stands for all 3: Flight is never active on the holder\'s ply.' },
     label: 'no interaction',
@@ -963,8 +963,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
       ...['afterCaptureStep', 'chain', 'jumpsFriends', 'lob', 'selfRemove', 'shot', 'zoneMode'].flatMap(h => [`hook:${h}|card:Sacrifice`, `hook:${h}|card:Salvation`]),
       'hook:promotes|card:Salvation',
     ],
-    evidence: [`${R}:849-852`, `${E}:1535`, `${E}:1176-1177`, `${E}:2270`, `${E}:2375`, `${E}:1701-1719`, `${E}:1721-1731`, `${E}:1834-1836`, `${E}:1914`, `${E}:1782`],
-    argument: `Haste and Strike are spendable, so they sit with the handless side (rules.ts:849-852) and are read only for their holder (1535) or for a status (2375); their cross-ply effects under hasteCaptures and strikeCaptures need two plies. A Sacrifice move changes an own pawn in place (1701-1719); a Salvation move drops on an empty own first-rank square (1721-1731); with a pile, Growth adds a move on the own king square (1834-1836). The hook moves touch an archer, paladin, beast, catapult, reaver or templar (or a Control or Mimic mover, never a pawn or king: 1782, 1914) and enemy victims, never an own pawn, an empty drop square or the own king. Both cards keep the reserve on both sides of the commutation (keepsLost, 420). ${DRAWN_READER} It rests on the state rule ${STATE_RULE}.`,
+    evidence: [`${R}:849-852`, `${E}:1536`, `${E}:1177-1178`, `${E}:2271`, `${E}:2376`, `${E}:1702-1720`, `${E}:1722-1732`, `${E}:1835-1837`, `${E}:1915`, `${E}:1783`],
+    argument: `Haste and Strike are spendable, so they sit with the handless side (rules.ts:849-852) and are read only for their holder (1536) or for a status (2376); their cross-ply effects under hasteCaptures and strikeCaptures need two plies. A Sacrifice move changes an own pawn in place (1702-1720); a Salvation move drops on an empty own first-rank square (1722-1732); with a pile, Growth adds a move on the own king square (1835-1837). The hook moves touch an archer, paladin, beast, catapult, reaver or templar (or a Control or Mimic mover, never a pawn or king: 1783, 1915) and enemy victims, never an own pawn, an empty drop square or the own king. Both cards keep the reserve on both sides of the commutation (keepsLost, 421). ${DRAWN_READER} It rests on the state rule ${STATE_RULE}.`,
     probe: (api: Api) => probeNoMeet(api, ['hook:shot|card:Sacrifice', 'hook:lob|card:Salvation', 'card:Salvation|power:Haste'], 6),
     refuter: { verdict: 'upheld', note: 'The claim stands for all 19. The refuter added the Growth move on the own king square to the card\'s changed moves; no hook move touches it.' },
     label: 'no single-ply meet',
@@ -973,8 +973,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.spawn-pawn-hooks',
     pairs: ['firstDoubleStep', 'promotes'].flatMap(h => ['Spawn', 'Spawn2', 'SpawnK', 'SpawnK2'].map(c => `hook:${h}|card:${c}`)),
-    evidence: [`${E}:1959-1980`, `${E}:1973`, `${E}:393`, `${E}:2057`, `${E}:1265-1272`, `${E}:1779`, `${E}:1782`, `${E}:1914`, `${E}:1917`, `${R}:848-852`],
-    argument: `A Spawn move has from === to and drops on empty squares (1959-1980); the double step needs |to - from| = 16, and the promotion needs from !== to, so the same move never holds, and touched() leaves the empty drop square out. The hand reads that change another move are markKind (393), filterHeld (2057) and genPowerMoves (1531-1535); they change only when a dealt hand empties, and a mark comes only from the marker's own mark-tag move (1265-1272), whose card stays in the hand. ${DRAWN_READER} It rests on the state rule ${STATE_RULE}: the refuter's FEN-mark route meets and is not a witness.`,
+    evidence: [`${E}:1960-1981`, `${E}:1974`, `${E}:394`, `${E}:2058`, `${E}:1266-1273`, `${E}:1780`, `${E}:1783`, `${E}:1915`, `${E}:1918`, `${R}:848-852`],
+    argument: `A Spawn move has from === to and drops on empty squares (1960-1981); the double step needs |to - from| = 16, and the promotion needs from !== to, so the same move never holds, and touched() leaves the empty drop square out. The hand reads that change another move are markKind (394), filterHeld (2058) and genPowerMoves (1532-1536); they change only when a dealt hand empties, and a mark comes only from the marker's own mark-tag move (1266-1273), whose card stays in the hand. ${DRAWN_READER} It rests on the state rule ${STATE_RULE}: the refuter's FEN-mark route meets and is not a witness.`,
     probe: (api: Api) => probeNoMeet(api, ['hook:firstDoubleStep|card:Spawn', 'hook:promotes|card:Spawn2'], 6, { place: START_PAWNS }),
     refuter: { verdict: 'upheld', note: 'Kept for all 8 with the no-FEN-mark premise. Route probes: 344 cases, 10,712 pair checks; a 587-game walk: 0 meets.' },
     label: 'no single-ply meet',
@@ -983,8 +983,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.firstDoubleStep-cards',
     pairs: [...['Burn', 'Control', 'Curse', 'FireStarter', 'Leap', 'March', 'Vault'].map(c => `hook:firstDoubleStep|card:${c}`), 'hook:promotes|card:Burn'],
-    evidence: [`${E}:1885-1896`, `${E}:393`, `${E}:1531-1535`, `${E}:1914-1935`, `${E}:1807-1812`, `${E}:1744-1769`, `${E}:1736`, `${E}:1161-1166`],
-    argument: `Burn and FireStarter move an own non-pawn and take an enemy in the capital or on the back rank (1885-1896); Leap and Vault move an own slider and take enemies, and the passed pawn is not in touched() (1744-1769); Curse moves an enemy piece (1807-1812); Control lends no promotion and takes enemies only (1914-1935); the March card skips the start rank (1736). None is a carrier of the double step or the promotion. One hand reader that reaches ordinary moves is markKind (393), and its route needs a mark set by a side whose dealt hand holds only the card. ${DRAWN_READER} Both routes rest on the state rule ${STATE_RULE}.`,
+    evidence: [`${E}:1886-1897`, `${E}:394`, `${E}:1532-1536`, `${E}:1915-1936`, `${E}:1808-1813`, `${E}:1745-1770`, `${E}:1737`, `${E}:1162-1167`],
+    argument: `Burn and FireStarter move an own non-pawn and take an enemy in the capital or on the back rank (1886-1897); Leap and Vault move an own slider and take enemies, and the passed pawn is not in touched() (1745-1770); Curse moves an enemy piece (1808-1813); Control lends no promotion and takes enemies only (1915-1936); the March card skips the start rank (1737). None is a carrier of the double step or the promotion. One hand reader that reaches ordinary moves is markKind (394), and its route needs a mark set by a side whose dealt hand holds only the card. ${DRAWN_READER} Both routes rest on the state rule ${STATE_RULE}.`,
     probe: (api: Api) => probeNoMeet(api, ['hook:firstDoubleStep|card:Curse', 'hook:promotes|card:Burn'], 6, { place: a => [...START_PAWNS(a), [35, a.N, a.BLACK], [21, a.B, a.WHITE], [42, a.B, a.BLACK]] }),
     refuter: { verdict: 'upheld', note: 'Kept for all 8. A 644,005-ply sweep over both sides, carrier mates, piles, played bits, always-on powers and lab keys: 0 meets.' },
     label: 'no single-ply meet',
@@ -993,8 +993,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.growth-draw',
     pairs: ['Growth', 'GrowthB'].flatMap(c => ['Strike', 'Haste', 'Flight'].map(p => `card:${c}|power:${p}`)),
-    evidence: [`${R}:849-852`, `${E}:393`, `${E}:2243`, `${E}:1276-1280`, `${E}:416`, `${E}:2346`],
-    argument: `Strike, Haste and Flight are spendable, so they sit with the handless side (rules.ts:849-852). On the card side's ply nothing reads the other side's power or uses outside status (2243, 2346). On the power side's ply the card deck is read only through markKind (393) and genPowerMoves (1531-1535); a hand of only Growth that holds a mark has a played copy, so the off switch takes the standing branch and keeps the hand. GrowthB's free ply is the card side's own ply (1276, 416). It rests on the state rule ${STATE_RULE}: an orphan-mark FEN meets.`,
+    evidence: [`${R}:849-852`, `${E}:394`, `${E}:2244`, `${E}:1277-1281`, `${E}:417`, `${E}:2347`],
+    argument: `Strike, Haste and Flight are spendable, so they sit with the handless side (rules.ts:849-852). On the card side's ply nothing reads the other side's power or uses outside status (2244, 2347). On the power side's ply the card deck is read only through markKind (394) and genPowerMoves (1532-1536); a hand of only Growth that holds a mark has a played copy, so the off switch takes the standing branch and keeps the hand. GrowthB's free ply is the card side's own ply (1277, 417). It rests on the state rule ${STATE_RULE}: an orphan-mark FEN meets.`,
     probe: (api: Api) => probeNoMeet(api, ['card:Growth|power:Strike', 'card:GrowthB|power:Haste'], 6),
     refuter: { verdict: 'upheld', note: 'Kept for all 6. Widened sweeps of about 125,000 to 145,000 judged moves each: the card never active on the power side\'s ply, the power never on the card side\'s ply, 0 meets.' },
     // No effect of the draw is an input of the power, and no power effect is an input of the draw.
@@ -1004,8 +1004,8 @@ export const AMENDED: readonly AmendedRule[] = Object.freeze([
   {
     id: 'amended.shove-salvation',
     pairs: ['hook:shove|card:Salvation'],
-    evidence: [`${E}:1052-1063`, `${E}:1721-1730`, `${E}:1834-1836`, `${E}:1532-1535`, `${E}:391-396`, `${E}:2040-2043`, `${E}:2057`, `${E}:1174-1182`, `${E}:1218`],
-    argument: `A shove captures nothing and never moves a king (1052-1063); it touches two occupied non-king squares. Salvation drops on empty own first-rank squares (1721-1730) and Growth names the own king square (1834-1836). No spendable power wakes beside a hand (1532-1535). One open channel is markKind (391-396, 2040-2043): a removal that empties a hand of only Salvation cards unbinds a frozen ogre, and that needs a mark that such a hand cannot set. ${DRAWN_READER} It rests on the state rule ${STATE_RULE}.`,
+    evidence: [`${E}:1053-1064`, `${E}:1722-1731`, `${E}:1835-1837`, `${E}:1533-1536`, `${E}:392-397`, `${E}:2041-2044`, `${E}:2058`, `${E}:1175-1183`, `${E}:1219`],
+    argument: `A shove captures nothing and never moves a king (1053-1064); it touches two occupied non-king squares. Salvation drops on empty own first-rank squares (1722-1731) and Growth names the own king square (1835-1837). No spendable power wakes beside a hand (1533-1536). One open channel is markKind (392-397, 2041-2044): a removal that empties a hand of only Salvation cards unbinds a frozen ogre, and that needs a mark that such a hand cannot set. ${DRAWN_READER} It rests on the state rule ${STATE_RULE}.`,
     probe: (api: Api) => probeNoMeet(api, ['hook:shove|card:Salvation'], 6),
     refuter: { verdict: 'upheld', note: 'The claim holds for reachable states: 4,583 reachable plies, 124 with both active, 0 meets. Two FEN-mark cases meet and are unreachable. No invariant enforces the premise yet.' },
     label: 'no single-ply meet',
@@ -1071,7 +1071,7 @@ export const REJECTED: readonly RejectedRule[] = Object.freeze([
     id: 'rejected.strike-selfRemove',
     pairs: ['hook:selfRemove|card:Strike'],
     reason: 'SPEC decision 6 names Strike beside Burn. Under the lab key strikeMode: capture a paladin strikes in place and leaves the board, so the pair fires.',
-    evidence: [`${E}:1659-1666`, `${E}:1600-1603`],
+    evidence: [`${E}:1660-1667`, `${E}:1601-1604`],
     probe: (api: Api) => withRules(api, () => {
       const moves = cardResults(api, { hands: [['Strike'], []] as Rules['hands'], strikeMode: 'capture' }, '4k3/8/8/n7/8/8/8/L3K3 w - - 0 1', 'Strike');
       return [...moves.keys()].some(k => k.includes('"selfRemove":true')) ? null : 'no self-removing Strike move under strikeMode: capture';
