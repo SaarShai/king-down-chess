@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "engine": {
-  "sourceDigest": "0fdd3f01db6c32d61cad7ccd9810b6888cc7343454795e96f034580b87bb223e"
+  "sourceDigest": "d97b662ff2fc442c316bf55cbae77a99bf544374f3b005cba749eb6678b633ac"
  },
  "rate": {
   "caught": 16,
@@ -34,7 +34,7 @@
    "lan": "Od5>d6-d7",
    "first": {
     "oracle": "invariant state.marks",
-    "where": "status witness status:frozen|hook:shove (corpus entry 1094, ply 1)"
+    "where": "status witness status:frozen|hook:shove (corpus entry 1093, ply 1)"
    }
   },
   {
@@ -72,7 +72,7 @@
    "lan": "!Q:d4",
    "first": {
     "oracle": "invariant state.marks",
-    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1254, ply 1)"
+    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1253, ply 1)"
    }
   },
   {
@@ -153,7 +153,7 @@
    "lan": "Ke1-f1!J",
    "first": {
     "oracle": "invariant key.probe-after",
-    "where": "pair witness card:Rally|power:Freeze (corpus entry 874, ply 4)"
+    "where": "pair witness card:Rally|power:Freeze (corpus entry 873, ply 4)"
    }
   },
   {
@@ -179,7 +179,7 @@
    "lan": "Md1<>a1",
    "first": {
     "oracle": "status witness digest (the legal set before the witness ply differs)",
-    "where": "status witness status:rallying|hook:swap (corpus entry 1531, ply witness)"
+    "where": "status witness status:rallying|hook:swap (corpus entry 1530, ply witness)"
    }
   },
   {
@@ -211,7 +211,7 @@
    "lan": "Ke1-f1!J",
    "first": {
     "oracle": "invariant key.probe-played",
-    "where": "pair witness card:Rally|power:Freeze (corpus entry 874, ply 4)"
+    "where": "pair witness card:Rally|power:Freeze (corpus entry 873, ply 4)"
    }
   },
   {
@@ -498,7 +498,7 @@
    "lan": "d7-d5",
    "first": {
     "oracle": "status witness digest (the legal set after the witness ply differs)",
-    "where": "status witness status:enPassant|power:Darkness (corpus entry 1745, ply witness)"
+    "where": "status witness status:enPassant|power:Darkness (corpus entry 1744, ply witness)"
    }
   }
  ],
