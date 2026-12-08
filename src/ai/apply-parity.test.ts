@@ -7,7 +7,7 @@
  */
 import { afterEach, expect, it } from 'vitest';
 import { ALWAYS_ON, DEFAULT_OPTIONS, draw } from '../match/setup';
-import { BLACK, G, O, P, WHITE, legalMoves, makeMove, moveNumber, parseSq, status, typeOf, type Move, type Position } from '../rules/engine';
+import { BLACK, G, K, O, P, WHITE, legalMoves, makeMove, moveNumber, parseSq, piece, status, typeOf, type Move, type Position } from '../rules/engine';
 import { positionKey, repetitionIdentity } from '../rules/position-key';
 import { KINGS, POWERS_BALANCED, RULES, setRules, type CardName, type KingChoice, type KingName, type Rules } from '../rules/rules';
 import { CLASSIC_CHESS, fromFen, startPosition, toFen, toLan } from '../rules/setup';
@@ -18,6 +18,7 @@ import { HIDDEN, INPUTS, RESIDUAL_MAX, netBlob, nnueRefresh } from './nnue/net';
 import {
   CHARGE_BUCKETS, N2_HEADER, N2_WEIGHTS, NET2_CARDS, NET2_MAGIC, NET2_VERSION, ROLES, ROLE_BASIS, RULE_FLAGS, embedV1, net2CtxOf, nnue2Eval, nnue2EvalPos, nnue2Refresh, packNet2, type Net2Ctx,
 } from './nnue/net-v2';
+import { NF, embedV2, newNet3Out, nnue3EvalAcc, nnue3EvalPos, nnue3Out, packNet3 } from './nnue/net-v3';
 import { RuleContext } from '../rules/rule-context';
 import { probeApply, probeLegalAfter, probeLine, probeQuiet, resetSearchState, search, searchLegal, searchNet2Ctx, setEvaluator, type ProbeSnapshot } from './search';
 
@@ -104,14 +105,16 @@ function choose(pos: Position, moves: Move[], rng: () => number, prefer?: (m: Mo
 }
 
 /** The state the search keeps beside the key, in one comparable text. */
-const kept = (s: ProbeSnapshot): string => JSON.stringify({ moveNo: s.moveNo, ep: s.ep, wait: s.wait, used: s.used, drawn: s.drawn, lost: s.lost, doubled: s.doubled, pending: s.pending });
+const kept = (s: ProbeSnapshot): string => JSON.stringify({ moveNo: s.moveNo, ep: s.ep, wait: s.wait, used: s.used, drawn: s.drawn, lost: s.lost, doubled: s.doubled, pending: s.pending, kings: s.kings });
 /** `secondPlayerDoubleFirstTurn` restated from the rule text: Black to move at full move 1, the first of its two opening moves still to come. */
 const pendingOf = (pos: Position): boolean => RULES.secondPlayerDoubleFirstTurn && pos.turn === BLACK && moveNumber(pos) === 1 && !pos.doubled;
+/** The first king of each side in board order (-1 none): what a board scan gives, which the kept king squares must equal. */
+const kingsOf = (b: Uint8Array): [number, number] => [b.indexOf(piece(K, WHITE)), b.indexOf(piece(K, BLACK))];
 /** The same facts of an engine position, in the search's form: -1 for no en-passant square, 0 for an absent count. */
 const keptOf = (pos: Position, lost: boolean): string => JSON.stringify({
   moveNo: moveNumber(pos), ep: pos.ep ?? -1, wait: [pos.waiting?.[0] ?? 0, pos.waiting?.[1] ?? 0], used: [pos.used?.[0] ?? 0, pos.used?.[1] ?? 0],
   drawn: [pos.drawn?.[0] ?? 0, pos.drawn?.[1] ?? 0], lost: lost ? Array.from({ length: 32 }, (_, i) => pos.lost?.[i] ?? 0) : null,
-  doubled: !!pos.doubled, pending: pendingOf(pos),
+  doubled: !!pos.doubled, pending: pendingOf(pos), kings: kingsOf(pos.board),
 });
 
 function expectSnap(got: ProbeSnapshot, want: ProbeSnapshot, where: string): void {
@@ -137,6 +140,7 @@ function expectEngine(snap: ProbeSnapshot, pos: Position, fresh: ((pos: Position
   if (snap.id !== id) expect(snap.id, `identity ${w}`).toBe(id);
   const want = keptOf(pos, snap.lost !== null);
   if (kept(snap) !== want) expect(kept(snap), `kept state ${w}`).toBe(want);
+  if (!same(snap.kings, kingsOf(pos.board))) expect(snap.kings, `king squares ${w}`).toEqual(kingsOf(pos.board));
   if (fresh) {
     expect(snap.acc, `net sums kept ${w}`).not.toBeNull();
     const sums = new Int32Array(2 * HIDDEN);
@@ -587,4 +591,60 @@ it('net v2: netLinearBoard is the linear part of the v2 residual leaf on an Ogre
       expect(netLinearBoard(board, turn), `${army} ${turn}`).toBe(evalBoard(board, turn) - clamped);
     }
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Net v3 in the search (docs/specs/nnue-v3/spec.md): the output vectors kept in the frames.
+
+/** `DENSE` as a v3 blob with OC and OCB random in ±300: each context feature moves the output weights. */
+function randomOc(seed: number): string {
+  const r = mulberry32(seed), bin = atob(embedV2(DENSE));
+  const w = new Int16Array(Uint8Array.from(bin, ch => ch.charCodeAt(0)).buffer);
+  for (let i = w.length - 2 * NF * (2 * HIDDEN + 1); i < w.length; i++) w[i] = Math.round((r() * 2 - 1) * 300);
+  return packNet3(w);
+}
+const V3_RANDOM = randomOc(0x3c3c);
+
+it('net v3: the kept output vectors, sums and leaf match a full recompute from the engine position at every ply, down and up', () => {
+  setEvalParams({ ...shippedEvalParams(), evaluator: 'residual', net: { b64: V3_RANDOM, kind: 'residual' } });
+  expect(netVersion()).toBe(3);
+  const cov = newCov(), v3 = { nodes: 0, changes: 0, unclamped: 0 };
+  const fresh = newNet3Out();
+  const checkOut = (snap: ProbeSnapshot, pos: Position, where: string) => {
+    nnue3Out(net2CtxOf(pos), fresh);
+    if (!snap.out || !same(snap.out, fresh)) expect(snap.out && Array.from(snap.out), `output vectors ${where}`).toEqual(Array.from(fresh));
+    const r = nnue3EvalAcc(snap.acc!, snap.out!, snap.turn), full = nnue3EvalPos(pos);
+    if (r !== full) expect(r, `net value ${where}`).toBe(full);
+    if (Math.abs(r) < RESIDUAL_MAX) v3.unclamped++;
+    v3.nodes++;
+  };
+  const segment = (s: Position, ms: Move[], as: Position[], w: (i: number) => string) => {
+    checkSegment(s, ms, as, w, freshV2, true);
+    const line = probeLine(s, ms);
+    checkOut(line.root, s, w(-1));
+    as.forEach((p, i) => {
+      const prev = i ? line.down[i - 1] : line.root;
+      if (!same(prev.out!, line.down[i].out!)) v3.changes++;
+      checkOut(line.down[i], p, w(i));
+      checkOut(line.up[i], i ? as[i - 1] : s, `undo of ${w(i)}`);
+    });
+  };
+  const groups = ['pieces', 'powers', 'cards', 'powers+cards'];
+  playModes([...MODES.filter(m => groups.includes(m.group)), ...DRAWS], { segment }, cov, 3000);
+  process.stdout.write(`net-v3 random-OC coverage ${JSON.stringify({ plies: cov.plies, powerMoves: cov.powerMoves, draws: cov.draws, groups: cov.groups, ...v3 })}\n`);
+  expect(cov.plies).toBeGreaterThanOrEqual(3000);
+  expect(cov.powerMoves).toBeGreaterThanOrEqual(400);
+  expect(cov.draws).toBeGreaterThanOrEqual(300);
+  expect(v3.changes).toBeGreaterThanOrEqual(400);
+  expect(v3.unclamped / v3.nodes).toBeGreaterThan(0.3);
+  for (const group of [...groups, 'draws']) expect(cov.groups[group] ?? 0, group).toBeGreaterThan(0);
+}, 600_000);
+
+it('net v3: saveScratch and restoreScratch name the v3 state', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./search.ts', import.meta.url), 'utf8');
+  const names = (re: RegExp) => (src.match(re)?.[1] ?? '').split(',').map(x => x.trim()).filter(Boolean).sort();
+  const saved = names(/function saveScratch\(\) \{\s*return \{([^}]*)\};/), restored = names(/function restoreScratch\([^)]*\): void \{\s*\(\{([^}]*)\}/);
+  expect(restored).toEqual(saved);
+  for (const v of ['nn3', 'nnOut', 'fOut', 'outFrames']) expect(saved, v).toContain(v);
 });

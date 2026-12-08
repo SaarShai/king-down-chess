@@ -1380,7 +1380,7 @@ function pawnTakes(board: Uint8Array, target: number, by: Color, victim: number)
   return false;
 }
 
-export function isAttacked(board: Uint8Array, target: number, by: Color): boolean {
+export function isAttacked(board: Uint8Array, target: number, by: Color, lobber = -1): boolean {
   const shelter = shelters() ? sheltered(board, target) : 0;
   if (shelter === 2) return false;
   const victim = board[target] ? typeOf(board[target]) : 0;
@@ -1426,7 +1426,7 @@ export function isAttacked(board: Uint8Array, target: number, by: Color): boolea
     const df = shots[i][0], dr = shots[i][1], s = step(target, -df, -dr);
     if (s >= 0 && hits(board, s, A, by, victim) && !(block && shotRefused(block, df, dr, board[step(target, -df >> 1, -dr >> 1)]))) return true;
   }
-  return attackedOnRays(board, target, by, 255, victim) || (RULES.design !== null && designHits(board, target, by));
+  return attackedOnRays(board, target, by, 255, victim, lobber) || (RULES.design !== null && designHits(board, target, by));
 }
 
 /** A fixed king can gain a ray attack only on a line that already contains an attacker. */
@@ -1448,9 +1448,12 @@ export function possibleKingAttackRays(board: Uint8Array, target: number, by: Co
   return directions;
 }
 
-/** Test the indicated directions using the same ray rules as `isAttacked`. */
-export function attackedOnRays(board: Uint8Array, target: number, by: Color, directions: number, victim: number): boolean {
-  let lobber = -1;
+/**
+ * Test the indicated directions using the same ray rules as `isAttacked`. `lobber` is what the caller
+ * knows about a catapult of `by`: -1 nothing (the walk looks for one when it needs to), 0 none stands
+ * on the board, 1 one does. A wrong 0 hides a lob, so a caller gives 0 only from a proof.
+ */
+export function attackedOnRays(board: Uint8Array, target: number, by: Color, directions: number, victim: number, lobber = -1): boolean {
   for (let i = 0; i < 8; i++) {
     if (!(directions & (1 << i))) continue;
     const ray = RAY[target * 8 + i];
@@ -1529,11 +1532,20 @@ export interface CardCtx { drawn: number; last: CardName | undefined; rescue: nu
 export const cardCtx = (pos: Position, c: Color): CardCtx => ({ drawn: pos.drawn?.[c] ?? 0, last: pos.last?.[c ^ 1], rescue: pos.marks?.[c]?.sq ?? -1, move: moveNumber(pos) });
 const NO_CTX: CardCtx = { drawn: 0, last: undefined, rescue: -1, move: Infinity };
 
-export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx = NO_CTX, beastPaths: BeastPaths = 'paths'): void {
+/**
+ * Can a move of this power take a piece and end the turn? Strike takes only under `strikeCaptures`. A
+ * Haste or a Rage takes too, but the same side moves again, so it is not in this list.
+ * `genPowerMoves` with `takersOnly` lists the moves of these powers alone (the search's capture search).
+ */
+export const takesAsTurn = (p: CardName | ''): boolean =>
+  p === 'Burn' || p === 'FireStarter' || p === 'Vault' || p === 'Leap' || p === 'Control' || (p === 'Strike' && RULES.strikeCaptures);
+
+export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx = NO_CTX, beastPaths: BeastPaths = 'paths', takersOnly = false): void {
   if (!canSpend(c, used, ctx.drawn)) return;
   const start = out.length;
   const hand = handOf(c);
-  if (!hand.length) { const p = powerOf(c); if (p && ready(p, ctx.move)) genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths); }
+  const wanted = (p: CardName | ''): boolean => !takersOnly || takesAsTurn(p);
+  if (!hand.length) { const p = powerOf(c); if (p && ready(p, ctx.move) && wanted(p)) genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths, takersOnly); }
   // Card mode: each unplayed card's moves, once per power (a second copy offers the same moves).
   else {
     const n = heldCount(c, ctx.drawn);
@@ -1541,14 +1553,14 @@ export function genPowerMoves(board: Uint8Array, c: Color, used: number, lost: A
       const p = cardAt(c, k);
       if (used >> k & 1 || !firstCopy(c, used, k) || !ready(p, ctx.move)) continue;
       // Mirror: the card the opponent played last (never a Mirror: it records what a Mirror played as).
-      if (p === 'Mirror') { if (ctx.last) genCopy(ctx.last, 'mirror', board, c, lost, out, n0, n1, ctx, beastPaths); }
+      if (p === 'Mirror') { if (ctx.last && wanted(ctx.last)) genCopy(ctx.last, 'mirror', board, c, lost, out, n0, n1, ctx, beastPaths, takersOnly); }
       // MirrorB: another unplayed card of the hand, once per card; that card stays. Not a Mirror.
       else if (p === 'MirrorB') {
         for (let j = 0; j < n; j++) {
           const q = cardAt(c, j);
-          if (!(used >> j & 1) && q !== 'Mirror' && q !== 'MirrorB' && firstCopy(c, used, j)) genCopy(q, 'mirrorb', board, c, lost, out, n0, n1, ctx, beastPaths);
+          if (!(used >> j & 1) && q !== 'Mirror' && q !== 'MirrorB' && firstCopy(c, used, j) && wanted(q)) genCopy(q, 'mirrorb', board, c, lost, out, n0, n1, ctx, beastPaths, takersOnly);
         }
-      } else genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths);
+      } else if (wanted(p)) genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths, takersOnly);
     }
   }
   // A power capture (Strike, a counted Leap, a Vault) spares a sheltered piece like any other capture.
@@ -1610,10 +1622,10 @@ function firstCopy(c: Color, used: number, k: number): boolean {
   return true;
 }
 /** A Mirror card plays card `p`: `p`'s moves, tagged with its power, spending the Mirror (`via`). Not before `p` may be used (`Rules.fromMove`). */
-function genCopy(p: CardName, via: Move['via'], board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths): void {
+function genCopy(p: CardName, via: Move['via'], board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths, takes = false): void {
   if (!ready(p, ctx.move)) return;
   const s0 = out.length;
-  genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths);
+  genPowerMovesRaw(p, board, c, lost, out, n0, n1, ctx, beastPaths, takes);
   for (let i = s0; i < out.length; i++) out[i].via = via;
 }
 /** Is an own piece of `c` on one of the eight neighbours of `s`? */
@@ -1626,7 +1638,8 @@ export const MORPH_TYPES: readonly PieceType[] = [Q, O, L, R, B, N, A, G, M, S];
 /** Burn's zone: the capital. Fire Starter's is the enemy back rank (`backRank`). */
 const backRank = (c: Color): readonly number[] => (c === WHITE ? [56, 57, 58, 59, 60, 61, 62, 63] : [0, 1, 2, 3, 4, 5, 6, 7]);
 
-function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths): void {
+/** `takes`: list only the moves that take a piece (`genPowerMoves` with `takersOnly`); the takes listed are the same. */
+function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths, takes = false): void {
   switch (power) {
     case 'Freeze': case 'IceWall': {
       // Freeze names an enemy piece, Ice Wall an own one; never a king.
@@ -1652,7 +1665,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
             const v = board[to], edge = typeOf(p) === P && (rank(to) === 0 || rank(to) === 7);
             const ordinary = STRIKE_REACH[s * 64 + to];
             if (!v) {
-              if (!capture && !edge && guardMayLand(p, to) && !(ordinary & 1)) out.push({ from: s, to, captures: [], power: 'strike' });
+              if (!capture && !takes && !edge && guardMayLand(p, to) && !(ordinary & 1)) out.push({ from: s, to, captures: [], power: 'strike' });
               continue;
             }
             // The first occupied square stops the walk in both readings; only `move` passes through
@@ -1760,7 +1773,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
           let jumped = false;
           for (let to = step(s, df, dr); to >= 0; to = step(to, df, dr)) {
             const v = board[to];
-            if (!v) { if (jumped && !(vault && REACH[to])) out.push({ from: s, to, captures: [], power: tag }); continue; }
+            if (!v) { if (jumped && !takes && !(vault && REACH[to])) out.push({ from: s, to, captures: [], power: tag }); continue; }
             if (vault ? !jumped : colorOf(v) === c && typeOf(v) === P) { jumped = true; continue; }
             if (jumped && colorOf(v) !== c && typeOf(v) !== K && canCapture(p, typeOf(v)) && !(vault && REACH[to])) out.push({ from: s, to, captures: [to], power: tag });
             break;
@@ -1884,6 +1897,8 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // take (`canCapture`), and a capture its own moves make is not offered again. A Paladin
       // leaves the board after it, as after its own capture.
       const zone = power === 'Burn' ? CAPITAL : backRank(c), tag: PowerTag = power === 'Burn' ? 'burn' : 'firestarter';
+      // No enemy piece in the zone: nothing to take, so no ray needs a walk.
+      if (!zone.some(z => board[z] !== 0 && colorOf(board[z]) !== c && typeOf(board[z]) !== K)) return;
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c || typeOf(p) === K || typeOf(p) === P) continue;
@@ -1922,7 +1937,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         for (let t = 1; t < 16; t++) {
           if (!(lend >> t & 1)) continue;
           BORROWED.length = 0;
-          genPieceRaw(board, s, 'all', BORROWED, piece(t as PieceType, c), beastPaths);
+          genPieceRaw(board, s, takes ? 'captures' : 'all', BORROWED, piece(t as PieceType, c), beastPaths);
           for (const m of BORROWED) {
             if (m.swap || m.shove || (m.to !== s && !guardMayLand(p, m.to))) continue;
             if (m.captures.some(x => typeOf(board[x]) === K || !canCapture(p, typeOf(board[x])))) continue;

@@ -17,13 +17,14 @@
  */
 import {
   A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
-  KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
+  KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, takesAsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
 import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
+import { newNet3Out, nnue3Card, nnue3Charges, nnue3Out, nnue3Power, type Net3Out } from './nnue/net-v3';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_FIRST_HI, Z_FIRST_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
@@ -49,6 +50,15 @@ const INF = MATE * 2;
 const MAX_PLY = 64;
 /** Quiescence plies after the main search runs out of depth. */
 const QMAX = 8;
+/**
+ * The card-capture step of the capture search: this many plies from the search horizon, the side to
+ * move may also take with a card or a counted power (`takesAsTurn`), though the power gate is closed.
+ * Past ply 2 the search lists no power move, so without this step it cannot see a Burn, a Vault or a
+ * Control take a piece. 2: the horizon side's take and the other side's answer in kind. The count
+ * starts at the hand-off from `negamax`, so a table entry needs no new key. The step runs only with
+ * the card takes on (`cardTakes`); the table context keeps the tables of the two settings apart.
+ */
+const CARD_Q = 2;
 /** A capture has to get within this of alpha to be worth searching in quiescence. */
 const DELTA = 120;
 
@@ -56,13 +66,39 @@ const DELTA = 120;
 // Scratch state. All of it is module-level and reused between calls: the search allocates nothing
 // per node except the Move objects that genPiece itself creates.
 
+const EMPTY_KEY = -1; // Position keys are unsigned.
 let board = new Uint8Array(64);
+/** Each side's king byte, as `squareOf` looks for it. */
+const KING_BYTE = [piece(K, WHITE), piece(K, BLACK)];
+/**
+ * The square of each side's king, kept through every board write (`put`, `undo`, `undoQuiet`), so a
+ * node reads it and does not scan the board. `kingN` counts the king bytes of each side. The kept
+ * square answers only while a side has exactly one; else `kingSq` scans, as `squareOf` does.
+ */
+let kingAt = new Int8Array([-1, -1]), kingN = new Int8Array(2);
+/**
+ * Leaf scores by position key (`evaluateNode`). The score is a function of what the key holds: the
+ * squares, the side to move, and the spent, drawn, lost and waiting counts that the hold terms read.
+ * The rules, the weights and the hold prices are fixed inside one search, so `initPosition` clears
+ * the cache. A position comes back in the next iteration and by other move orders.
+ */
+const EVAL_BITS = 16, EVAL_SIZE = 1 << EVAL_BITS, EVAL_MASK = EVAL_SIZE - 1;
+let evalKey = new Float64Array(EVAL_SIZE).fill(EMPTY_KEY), evalScore = new Int32Array(EVAL_SIZE);
 /** Keep one net accumulator per ply. Undo selects the parent sums. */
 let nnFrames = Array.from({ length: MAX_PLY + QMAX + 8 }, () => new Int32Array(2 * HIDDEN));
 let nnAcc = nnFrames[0];
 let nnOn = false;
-/** The sums are a v2 net's (`./nnue/net-v2`): they also hold the card, charge and power rows, which only `apply` changes. */
+/** The sums are a v2 net's (`./nnue/net-v2`, also under v3): they also hold the card, charge and power rows, which only `apply` changes. */
 let nn2 = false;
+/**
+ * A v3 net (`./nnue/net-v3`) is active: the sums are its v2 sums, and `nnOut` holds the output vectors of
+ * the context. `apply` stores the parent's vectors in `fOut` and shares them; only a context change
+ * (`ctxDelta`) writes the frame's own vectors in `outFrames`. `undo` takes the parent's vectors back.
+ */
+let nn3 = false;
+let outFrames = Array.from({ length: MAX_PLY + QMAX + 8 }, () => newNet3Out());
+let nnOut: Net3Out = outFrames[0];
+let fOut: Net3Out[] = new Array<Net3Out>(MAX_PLY + QMAX + 8).fill(outFrames[0]);
 /** The 52-bit `positionKey`, kept incrementally: the table key and the numeric history (receipts, callers without `historyIds`). */
 let hLo = 0, hHi = 0;
 let hashOut = new Int32Array(2);
@@ -126,7 +162,6 @@ for (let i = 1, x = 0x9e3779b9; i < GATE_KEYS; i++) {
   x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) ^ i; GATE_LO[i] = x;
   x = Math.imul(x ^ (x >>> 12), 0x297a2d39) ^ i; GATE_HI[i] = x & 0xfffff;
 }
-const EMPTY_KEY = -1; // Position keys are unsigned.
 
 function newSearchTables() {
   return {
@@ -153,7 +188,12 @@ function prepareTables(working: typeof tables, seed?: typeof tables): void {
   }
 }
 
-let nodes = 0, stop = false, hardDeadline = 0, rootDepth = 1, nodeBudget = Infinity;
+/**
+ * `nodes` is the tick of `timeUp`: it charges the node budget and sets the clock cadence. A node that
+ * `negamax` hands to `quiesce` ticks twice, and `twice` counts those, so `nodes - twice` is the number
+ * of nodes visited, which a result reports. The tick itself stays: the budgets and the cadence were set in it.
+ */
+let nodes = 0, twice = 0, stop = false, hardDeadline = 0, rootDepth = 1, nodeBudget = Infinity;
 /** Option `workClock`: the moves that `genLegal` listed since the last clock read; over `WORK_READ`, the next node reads the clock. */
 let work = 0, workClock = false, clockMask = 127;
 const WORK_READ = 4096;
@@ -231,6 +271,12 @@ let fDbl = new Uint8Array(FRAMES);
  * adds ~200 moves a node while unspent. Marks and a pending Haste bind at every ply.
  */
 let powerPlyMax = 2;
+/**
+ * The card takes of the tree (`SearchOptions.cardTakes`). On: the full search lists the sound card
+ * takes past the power gate, and the capture search adds its card step (`CARD_Q`). Off: the tree
+ * lists no card move past the gate, as before the card takes. `initPosition` sets it.
+ */
+let cardTakes = false;
 
 /**
  * What one unspent use is worth to its owner, in centipawns, so the search spends it only for more
@@ -240,11 +286,12 @@ let powerPlyMax = 2;
  */
 export const HOLD_DEFAULT = Object.freeze({
   Freeze: 40, IceWall: 30, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 20,
-  // Card-only holds: SkyLift unverified; Mimic, Vault and Curse keep their defaults.
-  Mimic: 60, Vault: 30, Curse: 40, SkyLift: 100,
-  // The 2014 cards (2026-10-04); Firewall and Control unverified, others keep guesses beside the
-  // measured cards' places. A Mirror holds what the card it would play holds (`powerTerm`), not a
-  // number of its own.
+  // Card-only holds. SkyLift: 100 was not better than 60 in the clean gate of 2026-12-07 (2,000 games), so 60 stays.
+  // Mimic, Vault and Curse keep their defaults.
+  Mimic: 60, Vault: 30, Curse: 40, SkyLift: 60,
+  // The 2014 cards (2026-10-04). The clean gate of 2026-12-07 kept Firewall 90 and Control 100 (each
+  // beat 60) and Burn 30 (45 was not better); the others keep guesses beside the measured cards'
+  // places. A Mirror holds what the card it would play holds (`powerTerm`), not a number of its own.
   Rage: 180, RageB: 150, Firewall: 90, FirewallB: 40, EarthQuake: 40, EarthQuakeB: 30,
   Burn: 30, FireStarter: 60, Control: 100, Rescue: 20, Growth: 30, GrowthB: 50,
   // Rally (2026-10-05): Haste's value, unmeasured.
@@ -270,6 +317,13 @@ let hold = [sideHold(), sideHold()];
 export function setPowerHold(over?: PowerHold, sides?: readonly [PowerHold | undefined, PowerHold | undefined]): void {
   hold = [sideHold({ ...over, ...sides?.[WHITE] }), sideHold({ ...over, ...sides?.[BLACK] })];
 }
+/** The side of a live hold: the hold values of the cards and the two shares. */
+export type SideHold = { values: Record<string, number>; sacrificeShare: number; salvationShare: number };
+/** The live hold of White and Black, as the search reads it now (`setPowerHold`). Frozen copies. */
+export function powerHoldState(): readonly [SideHold, SideHold] {
+  const copy = (h: SideHold): SideHold => Object.freeze({ values: Object.freeze({ ...h.values }), sacrificeShare: h.sacrificeShare, salvationShare: h.salvationShare });
+  return Object.freeze([copy(hold[WHITE]), copy(hold[BLACK])] as const);
+}
 export function withPowerHold<T>(values: PowerHold, run: () => T): T {
   const previous = hold;
   try { setPowerHold(values); return run(); }
@@ -281,6 +335,13 @@ let usesMax = [-1, -1];
 /** Per side: uses allowed for the King power itself (separate from `usesMax`, which holds hand length in card mode). */
 let kingUsesMax = [-1, -1];
 let powerAt: (PowerName | '')[] = ['', ''];
+/**
+ * Per side: the cards of its hand and pile, as `usedPair` bits, that can take a piece as the turn
+ * (`takesAsTurn`; a Mirror may copy one). 0 with no hand, and always 0 with the card takes off (`cardTakes`).
+ */
+let takerMask = [0, 0];
+/** Does side `c` still hold a card or a power that can take a piece as its turn? */
+const takerLive = (c: number): boolean => (takerMask[c] & ~usedPair[c]) !== 0;
 /** Per side: its card hand (`Rules.hands`); empty outside card mode. */
 let handAt: (readonly CardName[])[] = [[], []];
 /** Per side: the power's row in the net (`NET_POWERS`), or -1. */
@@ -292,27 +353,27 @@ const cardsBefore = new Uint8Array(NET2_CARDS.length), cardsAfter = new Uint8Arr
 
 function saveScratch() {
   return {
-    board, nnFrames, nnAcc, nnOn, nn2, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
+    board, nnFrames, nnAcc, nnOn, nn2, nn3, outFrames, nnOut, fOut, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen,
-    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
+    nodes, twice, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
-    fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt, dblDone, dblPend, fDbl,
+    fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl,
   };
 }
 
 function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
   ({
-    board, nnFrames, nnAcc, nnOn, nn2, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
+    board, nnFrames, nnAcc, nnOn, nn2, nn3, outFrames, nnOut, fOut, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen,
-    nodes, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
+    nodes, twice, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
-    fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt, dblDone, dblPend, fDbl,
+    fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl,
   } = saved);
 }
 
@@ -520,12 +581,27 @@ function ctxDelta(c: Color, used: number, drawn: number): void {
   if (after !== before) { nnue2Charges(nnAcc, c, before, -1); nnue2Charges(nnAcc, c, after, 1); }
   const was = livePowerAt(c, used), now = livePower(c);
   if (now !== was) { nnue2Power(nnAcc, c, was, -1); nnue2Power(nnAcc, c, now, 1); }
+  if (nn3) {
+    // The first change of this move gives the frame its own vectors, a copy of the parent's.
+    if (nnOut === fOut[fsp]) { nnOut = outFrames[fsp + 1]; nnOut.set(fOut[fsp]); }
+    for (let k = 0; k < cardsAfter.length; k++) if (cardsAfter[k] !== cardsBefore[k]) nnue3Card(nnOut, c, k, cardsAfter[k] - cardsBefore[k]);
+    if (after !== before) nnue3Charges(nnOut, c, before, after);
+    if (now !== was) { nnue3Power(nnOut, c, was, -1); nnue3Power(nnOut, c, now, 1); }
+  }
 }
 
 /** The leaf score: the board's evaluation plus both sides' unspent powers, from `c`'s point of view. */
-const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc) + powerTerm(c) - powerTerm((c ^ 1) as Color)
-  // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
-  + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
+function evaluateNode(c: Color): number {
+  // The key holds the side to move; `c` joins it, so a caller that asks for the other side gets its own entry.
+  const key = combine(hLo, hHi) * 2 + c, idx = (hLo ^ c) & EVAL_MASK;
+  if (evalKey[idx] === key) return evalScore[idx];
+  const score = evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc, nnOut) + powerTerm(c) - powerTerm((c ^ 1) as Color)
+    // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
+    + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
+  evalKey[idx] = key;
+  evalScore[idx] = score;
+  return score;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Make / unmake on the scratch board, with an incremental hash.
@@ -537,7 +613,29 @@ function setDouble(done: boolean, pend: boolean): void {
 }
 /** The first of Black's two opening moves (`doubleFirstPending`): it holds the turn and may not give check. */
 const doubleFirstMove = (): boolean => dblPend;
-const holdsSearchTurn = (m: Move): boolean => doubleFirstMove() || holdsTurn(m);
+const holdsSearchTurn = (m: Move): boolean => doubleFirstMove() || (m.power !== undefined && holdsTurn(m));
+/** A move with no power tag and no pass: it is not still, sets no mark and holds no turn. Most moves are plain. */
+const plainMove = (m: Move): boolean => m.power === undefined && m.pass !== true;
+/** `nextHalfmove` for the search: a plain move that takes, shoves, pushes, drops or swaps nothing asks only its mover. */
+const halfmoveAfter = (m: Move, hm: number): number =>
+  plainMove(m) && m.captures.length === 0 && !m.shove && !m.pushes && !m.drop && !m.swap
+    ? (typeOf(board[m.from]) === P ? 0 : hm + 1) : nextHalfmove(board, m, hm);
+
+/** Square `s` changes from `old` to `v`: keep the king squares (`kingAt`, `kingN`). */
+function trackKing(s: number, old: number, v: number): void {
+  if (old === KING_BYTE[0] || old === KING_BYTE[1]) { const c = old === KING_BYTE[0] ? 0 : 1; kingN[c]--; if (kingAt[c] === s) kingAt[c] = -1; }
+  if (v === KING_BYTE[0] || v === KING_BYTE[1]) { const c = v === KING_BYTE[0] ? 0 : 1; kingN[c]++; kingAt[c] = s; }
+}
+/** The square of side `c`'s king, or -1: the answer of `squareOf` for its king byte, from the kept square when it can tell. */
+function kingSq(c: number): number {
+  const n = kingN[c];
+  if (n === 0) return -1;
+  const s = kingAt[c];
+  if (n === 1 && s >= 0) return s;
+  const found = squareOf(board, KING_BYTE[c]);
+  if (n === 1) kingAt[c] = found;
+  return found;
+}
 
 /** Write `v` on square `s` and log the old byte for the undo. With `keyed`, the key and the net sums follow the write. */
 function put(s: number, v: number, keyed: boolean): void {
@@ -546,6 +644,7 @@ function put(s: number, v: number, keyed: boolean): void {
   undoPc[sp] = old;
   sp++;
   board[s] = v;
+  if ((old & 15) === K || (v & 15) === K) trackKing(s, old, v);
   if (keyed) {
     const at = (fsp + 1) * 4, before = (old * 64 + s) * 4, after = (v * 64 + s) * 4;
     words[at] ^= boardWords[before] ^ boardWords[after];
@@ -592,6 +691,7 @@ function apply(m: Move, c: Color): number {
     next.set(nnAcc);
     nnAcc = next;
   }
+  fOut[fsp] = nnOut;
   const base = sp;
   const at = fsp * 4;
   words[at + 4] = words[at]; words[at + 5] = words[at + 1]; words[at + 6] = words[at + 2]; words[at + 7] = words[at + 3];
@@ -605,7 +705,8 @@ function apply(m: Move, c: Color): number {
   fMoveNo[fsp] = moveNo; fRage[fsp] = rageKind; fDrawn0[fsp] = drawnN[0]; fDrawn1[fsp] = drawnN[1];
   fLast0[fsp] = lastName[0] ? ALL_CARDS.indexOf(lastName[0]) : -1; fLast1[fsp] = lastName[1] ? ALL_CARDS.indexOf(lastName[1]) : -1;
   fCastle[fsp] = castleR; fEp[fsp] = epSq; fEpKey[fsp] = epKeySq; fDbl[fsp] = (dblDone ? 1 : 0) | (dblPend ? 2 : 0);
-  const still = isStill(m);
+  const plain = plainMove(m);
+  const still = !plain && isStill(m);
   if (!still) {
     if (trackLost) {
       // As the engine's `loseInto`: the mover's own pieces go to its owner's reserve, which may not be `c` (a Curse moves an enemy piece).
@@ -622,7 +723,7 @@ function apply(m: Move, c: Color): number {
   if (m.power) setUsed(c, spend(c, usedPair[c], m.power, drawnN[c], m.via));
   if (m.power === 'growth' || m.power === 'growthb') setDrawn(c, drawnN[c] + 1);
   if (m.power && trackLast && handAt[c].length) setLast(c, TAG_POWER[m.power]);
-  const isMark = isMarkTag(m.power);
+  const isMark = !plain && isMarkTag(m.power);
   const holdTurn = holdsSearchTurn(m);
   // Mirror of makeMove: the opponent's mark uses up a turn when this move passes the turn (an ended
   // one stays as `left` 0 while a Rescue may renew it); the mover's own ended mark goes when its turn
@@ -743,6 +844,7 @@ function setGameHistory(keys: readonly number[], ids?: readonly string[]): void 
 function undo(base: number): void {
   fsp--;
   if (nnOn) nnAcc = nnFrames[fsp];
+  nnOut = fOut[fsp];
   if (fFlip[fsp]) { hLo ^= Z_TURN_LO; hHi ^= Z_TURN_HI; }
   moveNo = fMoveNo[fsp];
   setDouble((fDbl[fsp] & 1) === 1, (fDbl[fsp] & 2) === 2);
@@ -768,6 +870,7 @@ function undo(base: number): void {
     if (cur) { const i = zIndex(cur, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
     if (old) { const i = zIndex(old, s); hLo ^= Z_LO[i]; hHi ^= Z_HI[i]; }
     board[s] = old;
+    if ((old & 15) === K || (cur & 15) === K) trackKing(s, cur, old);
   }
 }
 
@@ -780,14 +883,16 @@ function undo(base: number): void {
 function applyQuiet(m: Move, c: Color): number {
   if (sp > UNDO_CAP - MOVE_WRITES_MAX) throw new Error(STACK_FULL);
   const base = sp;
-  if (!isStill(m)) moveSquares(m, c, false); // a still move changes no square
+  if (plainMove(m) || !isStill(m)) moveSquares(m, c, false); // a still move changes no square
   return base;
 }
 
 function undoQuiet(base: number): void {
   while (sp > base) {
     sp--;
-    board[undoSq[sp]] = undoPc[sp];
+    const s = undoSq[sp], old = undoPc[sp], cur = board[s];
+    board[s] = old;
+    if ((old & 15) === K || (cur & 15) === K) trackKing(s, cur, old);
   }
 }
 
@@ -806,20 +911,26 @@ const kingPawnSources = Array.from({ length: 64 }, (_, target) => {
   return squares;
 });
 
+/**
+ * The catapult hint for the engine's attack tests: 0 when `types` proves that no catapult stands on the
+ * board, else -1 (look). `setFastLegality(false)` turns the hint off, so the cross-check test covers it.
+ */
+const lobHint = (types: number): number => (fastLegality && !(types & (1 << C)) ? 0 : -1);
+
 function kingUnderAttack(k: number, by: Color, types: number): boolean {
   if (fastLegality && !(types & ~KING_PAWN_TYPES) && !RULES.design) {
     const squares = kingPawnSources[k];
     for (let i = 0; i < squares.length; i++) {
       const p = board[squares[i]];
-      if (p && colorOf(p) === by) return isAttacked(board, k, by);
+      if (p && colorOf(p) === by) return isAttacked(board, k, by, 0);
     }
     return false;
   }
-  return isAttacked(board, k, by);
+  return isAttacked(board, k, by, lobHint(types));
 }
 
 const attacked = (c: Color, types = typesAt[fsp]): boolean => {
-  const k = squareOf(board, piece(K, c));
+  const k = kingSq(c);
   return k >= 0 && kingUnderAttack(k, (c ^ 1) as Color, types);
 };
 
@@ -839,11 +950,11 @@ type BeastPaths = NonNullable<Parameters<typeof genPiece>[4]>;
 function genLegal(out: Move[], c: Color, mode: GenMode, ply: number, inCheckKnown?: boolean, beastPaths: BeastPaths = 'successors'): Move[] {
   genCandidates(out, c, mode, ply, beastPaths);
   const noCheck = doubleFirstMove();
-  const k = squareOf(board, piece(K, c));
+  const k = kingSq(c);
   const inChk = k < 0 || (inCheckKnown ?? kingUnderAttack(k, (c ^ 1) as Color, typesAt[fsp]));
   const lob = hasLobber((c ^ 1) as Color);
   const rayOnly = !inChk && !noCheck && fastLegality && !RULES.design && onlyRayAttacksCanOpen(c);
-  const rayMask = rayOnly && out.length >= 64 ? possibleKingAttackRays(board, k, (c ^ 1) as Color) : 255;
+  const rayMask = rayOnly && out.length >= 8 ? possibleKingAttackRays(board, k, (c ^ 1) as Color) : 255;
   const listed = out.length;
   let n = 0;
   for (let i = 0; i < listed; i++) {
@@ -870,6 +981,19 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastP
     else if (mode === 'all' && ply <= powerPlyMax && usesMax[c] >= 0) {
       ctx.drawn = drawnN[c]; ctx.last = lastName[c ^ 1]; ctx.rescue = markSq[c]; ctx.move = moveNo;
       genPowerMoves(board, c, usedPair[c], trackLost ? lost : undefined, out, 0, out.length, ctx, beastPaths);
+    } else if (cardTakes && mode === 'all' && ply < MAX_PLY && takerLive(c)) {
+      // Past the power gate the full search still lists the takes of the side's cards (`takesAsTurn`):
+      // a take is a capture, and the search looks at every capture. `ply < MAX_PLY`: the capture
+      // search asks with `MAX_PLY` and adds its own bounded step (`CARD_Q`).
+      const listed = out.length;
+      ctx.drawn = drawnN[c]; ctx.last = lastName[c ^ 1]; ctx.rescue = markSq[c]; ctx.move = moveNo;
+      genPowerMoves(board, c, usedPair[c], trackLost ? lost : undefined, out, 0, listed, ctx, beastPaths, true);
+      let kept = listed;
+      for (let i = listed; i < out.length; i++) {
+        const m = out[i];
+        if (m.captures.length && !holdsTurn(m) && gain(m) > 0) out[kept++] = m;
+      }
+      out.length = kept;
     }
   }
   // Only the opponent's mark binds the side to move; its own Freeze only keeps a Curse off its piece.
@@ -923,7 +1047,7 @@ function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boole
   const lines = k * 64;
   let test = true, rays = 0;
   if (!noCheck && fastLegality && !inChk && !RULES.design) {
-    if (isStill(m)) return true;
+    if ((m.power !== undefined || m.pass === true) && isStill(m)) return true;
     const own = board[m.from];
     if (m.drop) {
       // Only the drop shape the generators emit fills squares and empties none; any other drop is tested.
@@ -945,7 +1069,7 @@ function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boole
   if (!test) return true;
   const base = applyQuiet(m, c);
   const types = typesAfter(m);
-  const ok = rays ? !attackedOnRays(board, k, (c ^ 1) as Color, rays, K) :
+  const ok = rays ? !attackedOnRays(board, k, (c ^ 1) as Color, rays, K, lobHint(types)) :
     !attacked(c, types) && (!noCheck || !attacked((c ^ 1) as Color, types));
   undoQuiet(base);
   return ok;
@@ -957,15 +1081,24 @@ function legalCandidate(m: Move, c: Color, k: number, inChk: boolean, lob: boole
  */
 function genNode(out: Move[], c: Color, ply: number, inCheckKnown?: boolean): Move[] {
   genLegal(out, c, 'all', ply, inCheckKnown);
-  if (out.length === 0 && ply > powerPlyMax && usesMax[c] >= 0) genLegal(out, c, 'all', 0, inCheckKnown);
+  // With the card takes on, the list past the gate can hold card takes alone: the pieces still have no
+  // legal move then. With the card takes off, the list is empty then.
+  if (ply > powerPlyMax && usesMax[c] >= 0 && (cardTakes ? !out.some(m => !m.power) : out.length === 0)) genLegal(out, c, 'all', 0, inCheckKnown);
   return out;
 }
 
-/** Test probe: the search's own legal list for `pos` at the root (power moves included). */
-export function searchLegal(pos: Position): Move[] {
+/**
+ * Test probe: the search's own legal list for `pos`. `ply` 0 is the root (power moves included); a
+ * later ply is a node of the tree, past the default power gate when `ply` is above 2 (`genNode`).
+ * `takes`: the card takes of the tree (`SearchOptions.cardTakes`).
+ */
+export function searchLegal(pos: Position, ply = 0, takes = false): Move[] {
   return withScratch(() => {
-    initPosition(pos);
-    return genLegal([], pos.turn, 'all', 0, undefined, 'paths');
+    initPosition(pos, takes);
+    if (!ply) return genLegal([], pos.turn, 'all', 0, undefined, 'paths');
+    const gate = powerPlyMax;
+    powerPlyMax = 2;
+    try { return [...genNode([], pos.turn, ply)]; } finally { powerPlyMax = gate; }
   });
 }
 
@@ -1134,8 +1267,8 @@ const timeUp = (): boolean => {
 
 /** Terminal rules shared by root, full search and capture continuations. */
 function terminalScore(c: Color, ply: number, hm: number): number | null {
-  if (squareOf(board, piece(K, c)) < 0) return -MATE + ply;
-  if (squareOf(board, piece(K, (c ^ 1) as Color)) < 0) return MATE - ply;
+  if (kingSq(c) < 0) return -MATE + ply;
+  if (kingSq(c ^ 1) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply))) {
     // Mate ends the game before a draw-clock/history condition can claim it.
     return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
@@ -1170,15 +1303,21 @@ function rankedBeast(from: number): RankedCapture[] {
   return ranked;
 }
 
-/** One legal piece move suffices to rule out stalemate before evaluating the position. */
+/**
+ * One legal piece move suffices to rule out stalemate before evaluating the position. The answer does
+ * not depend on the order of the pieces, so the pawns go first: a pawn lists the fewest moves.
+ */
 function provesLegalMove(moves: Move[], c: Color, k: number, lob: boolean, noCheck: boolean): boolean {
-  for (let from = 0; from < 64; from++) {
-    const p = board[from];
-    if (!p || colorOf(p) !== c) continue;
-    moves.length = 0;
-    genPiece(board, from, 'all', moves, 'single');
-    for (let i = 0; i < moves.length; i++) {
-      if (legalCandidate(moves[i], c, k, k < 0, lob, noCheck)) return true;
+  const pawn = piece(P, c);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let from = 0; from < 64; from++) {
+      const p = board[from];
+      if (pass === 0 ? p !== pawn : !p || p === pawn || colorOf(p) !== c) continue;
+      moves.length = 0;
+      genPiece(board, from, 'all', moves, 'single');
+      for (let i = 0; i < moves.length; i++) {
+        if (legalCandidate(moves[i], c, k, k < 0, lob, noCheck)) return true;
+      }
     }
   }
   return false;
@@ -1213,8 +1352,9 @@ function addQuietPromotions(out: Move[], c: Color): void {
   promoBuf.length = 0;
 }
 
-function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: number, checked?: boolean): number {
+function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: number, checked?: boolean, cards = 0): number {
   if (timeUp()) return 0;
+  if (checked !== undefined) twice++; // only `negamax` passes `checked`, and it ticked for this node already
   const c = sideAt[ply] as Color;
   const terminal = checked === undefined ? terminalScore(c, ply, hm) : null;
   if (terminal != null) return terminal;
@@ -1236,7 +1376,7 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     moves = bufs[ply];
     const short = RULES.beastChains && !!(typesAt[fsp] & (1 << S)) && squareOf(board, piece(S, c)) >= 0;
     const noCheck = doubleFirstMove();
-    const k = squareOf(board, piece(K, c));
+    const k = kingSq(c);
     const lob = hasLobber((c ^ 1) as Color);
     const none = k < 0; // no king: genLegal tests every move, as in check
     // A node with no mark, Haste or free move proves "not stalemate" with its first legal piece move,
@@ -1259,6 +1399,11 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     if (best > alpha) alpha = best;
     // The captures-only generator; the power gate is closed here unless it never closes.
     const capturesOnly = powerPlyMax < MAX_PLY;
+    // The card-capture step (`CARD_Q`) runs at this node. The delta test: no take can lift the stand-pat
+    // to alpha. Not beside a Beast that chains (`short`): the merged Beast streams below list the other
+    // captures late and without the Beast's own, which a card's "not its own move" rule reads, so the
+    // step would list other takes under `broadRoot` than without it.
+    const cardStep = cards > 0 && proved && !short && capturesOnly && takerLive(c) && best + maxVictimValue(typesAt[fsp]) + DELTA >= alpha;
     if (short && any) {
       const merge = broadRoot && capturesOnly && clean;
       if (merge) {
@@ -1297,6 +1442,20 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     if (!short && proved) {
       genCandidates(moves, c, capturesOnly ? 'captures' : 'all', MAX_PLY, 'successors');
       if (capturesOnly) addQuietPromotions(moves, c);
+    }
+    // The card-capture step: the sound takes of the side's cards join the list (`soundTake`). A take
+    // after which the same side moves again stays out.
+    if (cardStep) {
+      const listed = moves.length;
+      ctx.drawn = drawnN[c]; ctx.last = lastName[c ^ 1]; ctx.rescue = markSq[c]; ctx.move = moveNo;
+      genPowerMoves(board, c, usedPair[c], trackLost ? lost : undefined, moves, 0, listed, ctx, 'successors', true);
+      if (workClock) work += moves.length - listed;
+      let kept = listed;
+      for (let i = listed; i < moves.length; i++) {
+        const m = moves[i];
+        if (m.captures.length && !holdsTurn(m) && soundTake(m, c)) moves[kept++] = m;
+      }
+      moves.length = kept;
     }
     lazy = broadRoot && any;
     king = k;
@@ -1347,17 +1506,37 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     // prune here too — the gain is the whole story, there is no recapture to discover.
     if (!inChk && stand + captured + DELTA < alpha) continue;
     if (lazy && !legalCandidate(m, c, king, king < 0, lobber, skipCheck)) continue;
-    const nhm = nextHalfmove(board, m, hm);
+    const nhm = halfmoveAfter(m, hm);
     const holdTurn = holdsSearchTurn(m);
     const base = apply(m, c);
     sideAt[ply + 1] = holdTurn ? c : c ^ 1;
-    const v = holdTurn ? quiesce(alpha, beta, ply + 1, qdepth, nhm) : -quiesce(-beta, -alpha, ply + 1, qdepth - 1, nhm);
+    const left = cards > 1 ? cards - 1 : 0;
+    const v = holdTurn ? quiesce(alpha, beta, ply + 1, qdepth, nhm, undefined, left) : -quiesce(-beta, -alpha, ply + 1, qdepth - 1, nhm, undefined, left);
     undo(base);
     if (stop) break;
     if (v > best) best = v;
     if (v > alpha) alpha = v;
     if (alpha >= beta) break;
   }
+  return best;
+}
+
+/**
+ * A card take worth a look at the horizon: it wins material, and the taker is not simply lost for less.
+ * The taker is safe when it stays where it stood (a shot), when the opponent attacks its landing
+ * square with nothing, or when the victim is worth at least as much as the taker.
+ */
+function soundTake(m: Move, c: Color): boolean {
+  const won = gain(m);
+  if (won <= 0) return false;
+  if (m.to === m.from || m.selfRemove) return true;
+  return won >= VALUES[typeOf(board[m.from])] || !isAttacked(board, m.to, (c ^ 1) as Color, lobHint(typesAt[fsp]));
+}
+
+/** The most a single take can win on a board with these piece types (a king is never taken): the delta test of the card-capture step. */
+function maxVictimValue(types: number): number {
+  let best = 0;
+  for (let t = 1; t < 16; t++) if (t !== K && types >> t & 1 && VALUES[t] > best) best = VALUES[t];
   return best;
 }
 
@@ -1373,7 +1552,7 @@ function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefi
   const move = candidates.includes(prior) ? prior : candidates.find(m => m.to === prior.to &&
     m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
   if (!move || holdsSearchTurn(move)) return;
-  const opponent = (c ^ 1) as Color, king = squareOf(board, piece(K, c));
+  const opponent = (c ^ 1) as Color, king = kingSq(c);
   const lobber = hasLobber(opponent);
   return legalCandidate(move, c, king, inCheck, lobber, doubleFirstMove()) ? move : undefined;
 }
@@ -1409,7 +1588,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
 
   const inChk = attacked(c);
   if (inChk && ply < rootDepth * 2) depth++; // check extension, capped at twice the nominal depth
-  if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm, inChk);
+  if (depth <= 0 && hasteSq < 0 && !free && !doubleFirstMove()) return quiesce(alpha, beta, ply, QMAX, hm, inChk, cardTakes ? CARD_Q : 0);
 
   const pvNode = beta - alpha > 1;
   // Safe selective-search context captured before any child `apply` mutates Haste, free-mark or mark state.
@@ -1447,7 +1626,7 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
     pick(moves, s, i, ply);
     const m = moves[i];
     const quiet = m.captures.length === 0 && !m.promo;
-    const nhm = nextHalfmove(board, m, hm);
+    const nhm = halfmoveAfter(m, hm);
     const holdTurn = holdsSearchTurn(m);
     const base = apply(m, c);
     let v: number;
@@ -1566,6 +1745,13 @@ export interface SearchOptions {
   rng?: () => number;
   /** King powers are offered at plies 0…`powerPlies` of the tree (default 2); see `powerPlyMax`. */
   powerPlies?: number;
+  /**
+   * The card takes of the tree. On: the full search lists the sound card takes past the power gate,
+   * and the capture search takes with cards in its first `CARD_Q` plies. Default off: the tree of
+   * before the card takes. It acts on hands only: a game with no hand (pieces, powers) keeps the same
+   * tree in both settings.
+   */
+  cardTakes?: boolean;
   /** Search only these legal moves at the root (Hint: the moves the board takes now). Default: all. */
   rootMoves?: Move[];
   /**
@@ -1575,11 +1761,17 @@ export interface SearchOptions {
   workClock?: boolean;
 }
 export interface SearchResult {
-  move: Move | null; score: number; depth: number; nodes: number;
+  move: Move | null; score: number; depth: number;
+  /** The nodes visited. A node budget and the clock cadence count a node at the search horizon twice; this number counts it once. */
+  nodes: number;
+  /** What the search charged a node budget: `nodes` plus one more for each horizon node. A caller that turns a result into a budget reads this. */
+  charged?: number;
   /** Second-best root score, mover's point of view. Only with `multiPv: 2` and 2+ root moves. */
   second?: number;
   /** The search stopped before it finished its last requested iteration. */
   incomplete?: boolean;
+  /** Present and true when the search ran with the card takes on (`SearchOptions.cardTakes`); a harness reads it back. */
+  cardTakes?: true;
   alternatives?: SearchAlternative[];
   shortlist?: Shortlist;
   verifyMs?: number;
@@ -1593,7 +1785,7 @@ interface SearchAlternative {
   position: number;
   halfmove: number;
   ply: number;
-  budget: { maxDepth: number; nodeBudget?: number; timeMs?: number; powerPlies: number };
+  budget: { maxDepth: number; nodeBudget?: number; timeMs?: number; powerPlies: number; cardTakes: boolean };
   requestedEvaluator: Evaluator;
   /** Effective evaluator of the root position. The leaf counts show when a child uses a different path. */
   evaluator: Evaluator;
@@ -1621,14 +1813,39 @@ export function quiesceScore(pos: Position): number {
   });
 }
 
-function initPosition(pos: Position): void {
+/**
+ * Test probe: the value `negamax` reads at the search horizon of `pos`, the card-capture step
+ * (`CARD_Q`) included. `quiesceScore` is the same search without that step.
+ */
+export function horizonScore(pos: Position): number {
+  return withSearchContext(() => {
+    syncAutoTables();
+    initPosition(pos, true);
+    gameHistory.clear();
+    hardDeadline = Infinity;
+    nodeBudget = Infinity;
+    powerPlyMax = 2;
+    work = 0;
+    workClock = false;
+    return quiesce(-INF, INF, 0, QMAX, pos.halfmove, attacked(pos.turn), CARD_Q);
+  });
+}
+
+/** Load `pos` into the search state. `takes`: the card takes of the tree (`cardTakes`); off by default. */
+function initPosition(pos: Position, takes = false): void {
+  cardTakes = takes;
   board.set(pos.board);
   let types = 0;
   for (const occupant of board) types |= 1 << typeOf(occupant);
+  kingN[0] = kingN[1] = 0; kingAt[0] = kingAt[1] = -1;
+  evalKey.fill(EMPTY_KEY);
+  for (let s = 0; s < 64; s++) if ((board[s] & 15) === K) trackKing(s, 0, board[s]);
   typesAt[0] = types;
   nnOn = evaluatorName() !== 'linear';
-  nn2 = nnOn && netVersion() === 2;
+  nn2 = nnOn && netVersion() !== 1;
+  nn3 = nnOn && netVersion() === 3;
   nnAcc = nnFrames[0];
+  nnOut = outFrames[0];
   if (nnOn && !nn2) nnueRefresh(board, nnAcc); // a v2 net's sums are built at the end, from the hand and power state
   sideAt[0] = pos.turn;
   positionKey(pos, hashOut); // fills the search scratch buffer, including the power state
@@ -1639,6 +1856,7 @@ function initPosition(pos: Position): void {
   fsp = 0;
   lostTop = 0;
   nodes = 0;
+  twice = 0;
   stop = false;
   usedPair[0] = pos.used?.[0] ?? 0;
   usedPair[1] = pos.used?.[1] ?? 0;
@@ -1671,11 +1889,21 @@ function initPosition(pos: Position): void {
     kingUsesMax[c] = kUses;
     usesMax[c] = handAt[c].length || kUses;
     powerAt[c] = powerOf(c as Color);
+    takerMask[c] = 0;
+    if (takes && usesMax[c] >= 0) {
+      // Cards only: a King power with no hand stays behind the power gate, so a powers game keeps one tree.
+      [...handAt[c], ...RULES.piles[c]].forEach((card, k) => { if (card === 'Mirror' || card === 'MirrorB' || takesAsTurn(card)) takerMask[c] |= 1 << k; });
+    }
     powerRow[c] = powerAt[c] ? NET_POWERS.indexOf(powerAt[c] as PowerName) : -1;
     usedHashed[c] = usesMax[c] > 0;
     lostHashed[c] = drawsOnLost(c as Color);
   }
-  if (nn2) { fillSlotRows(); nnue2Refresh(board, nnAcc, searchCtx()); }
+  if (nn2) {
+    fillSlotRows();
+    const ctx = searchCtx();
+    nnue2Refresh(board, nnAcc, ctx);
+    if (nn3) nnue3Out(ctx, nnOut);
+  }
   reserveMask = 0;
   for (const side of [WHITE, BLACK] as const) if (drawsOnLost(side)) {
     for (let kind = 1; kind < 16; kind++) if (returnable(kind)) reserveMask |= 1 << (side * 16 + kind);
@@ -1731,13 +1959,15 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
 
 /**
  * One level of `probeLine`: the key, a copy of the board, a copy of the net sums (null under the linear
- * evaluator), the leaf value and the side to move. Then the state the search keeps beside the key: the
+ * evaluator), the leaf value, the side to move and the king square the search keeps for each side. Then the state the search keeps beside the key: the
  * move number, the raw en-passant square (-1 none), the waiting guards, the spent and drawn counts of
  * each side, the reserve counts (null when the search does not track them), and the double first turn
  * (`doubled`: `Position.doubled`; `pending`: `doubleFirstPending`).
  */
 export interface ProbeSnapshot {
-  key: number; board: Uint8Array; acc: Int32Array | null; eval: number; turn: Color;
+  key: number; board: Uint8Array; acc: Int32Array | null; eval: number; turn: Color; kings: [number, number];
+  /** A v3 net: a copy of the output vectors the search keeps (`Net3Out`); else null. */
+  out: Int32Array | null;
   moveNo: number; ep: number; wait: [number, number]; used: [number, number]; drawn: [number, number]; lost: number[] | null;
   doubled: boolean; pending: boolean;
   /** The frame's exact identity, to compare with `repetitionIdentity` of the same position. */
@@ -1759,7 +1989,7 @@ export function probeLine(pos: Position, moves: readonly Move[]): { root: ProbeS
     initPosition(pos);
     const snap = (turn: Color): ProbeSnapshot =>
       ({
-        key: combine(hLo, hHi), board: board.slice(), acc: nnOn ? nnAcc.slice() : null, eval: evaluateNode(turn), turn,
+        key: combine(hLo, hHi), board: board.slice(), acc: nnOn ? nnAcc.slice() : null, out: nn3 ? nnOut.slice() : null, eval: evaluateNode(turn), turn, kings: [kingSq(0), kingSq(1)],
         moveNo, ep: epSq, wait: [waitN[0], waitN[1]], used: [usedPair[0], usedPair[1]], drawn: [drawnN[0], drawnN[1]], lost: trackLost ? Array.from(lost) : null,
         doubled: dblDone, pending: dblPend, id: frameIdentity(fsp),
       });
@@ -1830,7 +2060,7 @@ let owned: (TableContext & { owner: object; tables: typeof tables }) | undefined
 
 function tableContext(pos: Position, opts: SearchOptions): TableContext {
   return {
-    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2]),
+    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2, opts.cardTakes ?? false]),
     net: activeNetB64(),
     history: opts.history?.map(Number) ?? [],
     rootKey: positionKey(pos),
@@ -1962,7 +2192,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   hardDeadline = start + timeMs;
   workClock = !!opts.workClock; work = 0; clockMask = 127;
 
-  initPosition(pos);
+  initPosition(pos, !!opts.cardTakes);
   powerPlyMax = opts.powerPlies ?? 2;
   gateKeyed = powerPlyMax < MAX_PLY && (usesMax[0] >= 0 || usesMax[1] >= 0);
   rootDepth = 1;
@@ -1976,7 +2206,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
 
   const terminal = terminalScore(pos.turn, 0, pos.halfmove);
   if (terminal != null) {
-    const result = { move: null, score: terminal, depth: 0, nodes: 0, incomplete: false };
+    const result = { move: null, score: terminal, depth: 0, nodes: 0, charged: 0, incomplete: false };
     return request ? { ...result, shortlist: newShortlist(result) } : result;
   }
 
@@ -1991,7 +2221,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     ranked.sort((a, b) => b.gain - a.gain);
     for (let i = 0; i < ranked.length; i++) rootMoves[i] = ranked[i].move;
   }
-  const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0, incomplete: false };
+  const result: SearchResult = { move: rootMoves[0] ?? null, score: 0, depth: 0, nodes: 0, charged: 0, incomplete: false };
   if (rootMoves.length === 0) {
     result.score = attacked(pos.turn) ? -MATE : 0;
     if (request) result.shortlist = newShortlist(result);
@@ -2076,8 +2306,10 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     prevElapsed = elapsed;
   }
   if (request) {
-    result.nodes = nodes;
+    result.nodes = nodes - twice;
+    result.charged = nodes;
     if (stop) result.incomplete = true;
+    if (cardTakes) result.cardTakes = true;
     const phaseStart = opts.measureCandidateTime ? performance.now() : undefined;
     finishCandidates(pos, result, request, lastScores, cash, historyKeys, historyIds, timeMs, start, principalNodes);
     if (phaseStart !== undefined) result.verifyMs = performance.now() - phaseStart;
@@ -2106,13 +2338,15 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     result.move = pick.move;
     result.score = pick.score;
   }
-  result.nodes = nodes;
+  result.nodes = nodes - twice;
+  result.charged = nodes;
   if (stop) result.incomplete = true;
+  if (cardTakes) result.cardTakes = true;
   if (multi) {
     const grades = new Map(attemptedScores.map(grade => [grade.move, grade]));
     const evidence = {
       history: historyKeys, position: rootKey, halfmove: pos.halfmove, ply: pos.ply,
-      budget: { maxDepth, nodeBudget: limit, timeMs: Number.isFinite(timeMs) ? timeMs : undefined, powerPlies: powerPlyMax },
+      budget: { maxDepth, nodeBudget: limit, timeMs: Number.isFinite(timeMs) ? timeMs : undefined, powerPlies: powerPlyMax, cardTakes },
       evaluator: effectiveEvaluator(pos), requestedEvaluator: evaluatorName(),
     };
     result.alternatives = rootMoves.map(move => {
@@ -2267,12 +2501,14 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
   const nominations = nominate(pos, principal, result.score, request, grades, cash, expired);
   if (nominations.length < 2 || expired()) return;
 
-  const primaryTables = tables, powerPlies = powerPlyMax;
+  const primaryTables = tables, powerPlies = powerPlyMax, takes = cardTakes;
+  const coreCharged = result.charged ?? 0;
+  let stageCharged = 0;
   const verifier = scratchDepth === 1 ? verifierTables ??= newSearchTables() : newSearchTables();
   try {
     withScratch(() => withBeastChainCache(() => {
       tables = verifier;
-      initPosition(pos);
+      initPosition(pos, takes); // the card takes of the primary search
       setGameHistory(history, historyIds);
       rankedChains = new WeakMap();
       recentCaptures = [];
@@ -2294,7 +2530,8 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         if (stop || expired()) break;
         receipt.rows.push({ move, score, spends, group, pass, cashIn, bound: 'exact', depth: result.depth, features: 0 });
       }
-      receipt.rescoreNodes = nodes;
+      receipt.rescoreNodes = nodes - twice;
+      stageCharged = nodes;
       const rows = receipt.rows;
       const mate = rows.reduce<ExactRoot | undefined>((best, row) =>
         row.score >= MATE_BOUND && (!best || row.score > best.score) ? row : best, undefined);
@@ -2347,7 +2584,8 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         hardDeadline = deadline; // the proof runs to `deadline`: a list cut at `rescoreDeadline` would read as no reply
         work = 0;
         receipt.safety = immediateMateProof(pos, selected.move, history, expired);
-        receipt.safetyNodes = nodes - receipt.rescoreNodes;
+        receipt.safetyNodes = nodes - twice - receipt.rescoreNodes;
+        stageCharged = nodes;
         if (receipt.safety !== 'safe' || expired()) { receipt.reason = 'safetyFallback'; return; }
       }
       result.move = selected.move;
@@ -2357,6 +2595,7 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
   } finally {
     tables = primaryTables;
     result.nodes = receipt.coreNodes + receipt.rescoreNodes + receipt.safetyNodes;
+    result.charged = coreCharged + stageCharged;
   }
 }
 
@@ -2379,8 +2618,8 @@ function immediateMateProof(pos: Position, move: Move, history: readonly number[
   };
   function walk(side: Color, hm: number, ply: number): MateProof {
     if (expired()) return 'unknown';
-    if (squareOf(board, piece(K, mover)) < 0) return 'mate';
-    if (squareOf(board, piece(K, enemy)) < 0) return 'safe';
+    if (kingSq(mover) < 0) return 'mate';
+    if (kingSq(enemy) < 0) return 'safe';
     const check = attacked(side);
     if (side === mover) {
       if (!check) return 'safe';
@@ -2424,11 +2663,11 @@ function immediateMateProof(pos: Position, move: Move, history: readonly number[
 }
 
 /** Cold fixed-depth oracle for search regression fixtures. */
-export function probeRootScore(pos: Position, move: Move, depth: number, opts: Pick<SearchOptions, 'history' | 'historyIds' | 'powerPlies'> = {}): number {
+export function probeRootScore(pos: Position, move: Move, depth: number, opts: Pick<SearchOptions, 'history' | 'historyIds' | 'powerPlies' | 'cardTakes'> = {}): number {
   return withSearchContext(() => {
     syncAutoTables(); // the leaf reads the tables without a sync, and this probe skips `searchCore`
     tables = newSearchTables();
-    initPosition(pos);
+    initPosition(pos, !!opts.cardTakes);
     setGameHistory(opts.history?.map(Number) ?? [], opts.historyIds);
     rootDepth = depth;
     powerPlyMax = opts.powerPlies ?? 2;

@@ -28,7 +28,7 @@ describe('the random-army pools and the shipped net', () => {
     const type = LETTERS.indexOf(letter) as PieceType;
     const pools = Object.entries(POOLS).filter(([, pool]) => pool.includes(letter)).map(([name]) => name).join(', ');
     expect(type, `pool letter ${letter} is not a piece type in LETTERS (src/rules/engine.ts)`).toBeGreaterThan(0);
-    setEvaluator('residual'); // the v1 residual net: the fallback of src/ai/browser-net.ts (the browser plays net v2)
+    setEvaluator('residual'); // the v1 residual net: the fallback of src/ai/browser-net.ts (the browser plays net v3)
     try {
       let reads = 0;
       for (const c of [WHITE, BLACK] as Color[]) for (const s of SQUARES) {

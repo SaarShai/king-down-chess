@@ -3,6 +3,7 @@
  * reader and with the net, it is deterministic, it covers what the Python side must handle, and the
  * receipt pins its digests. The contract is docs/specs/nnue-v2/format.md.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Game } from '../src/game';
@@ -10,11 +11,13 @@ import { RULES, setRules, type Rules } from '../src/rules/rules';
 import { randomBackRank } from '../src/rules/setup';
 import { mulberry32 } from '../src/sim/rng';
 import { QA } from '../src/ai/nnue/net';
-import { setEvalParams } from '../src/ai/eval';
+import { setEvalParams, shippedEvalParams } from '../src/ai/eval';
+import { NET2_B64 } from '../src/ai/nnue/weights-v2';
+import { FAIR_BAND_CARDS, dealArmy, randomKing, rulesFor } from '../src/interface/play/new-game';
 import { resetSearchState, setPowerHold } from '../src/ai/search';
 import { loadNet2, loadedNet2B64, net2Kind, net2View, nnue2Eval, nnue2EvalPos } from '../src/ai/nnue/net-v2';
 import {
-  FLAG, PRESET_NAMES, R, RECORD_BYTES, blobInts, buildData, buildFixture, ctxOfRecord, fixtureDigests, gamePlan, metaText, positionRecord, presetGame,
+  FLAG, PRESET_NAMES, R, RECORD_BYTES, blobInts, buildData, buildFixture, ctxOfRecord, fixtureDigests, gamePlan, metaText, positionRecord, presetGame, productGame,
   referenceOutput, referenceViews, type DataOpts, type Fixture, type Meta2, type Preset,
 } from './nnue-v2-export';
 
@@ -195,5 +198,68 @@ describe('nnue v2 export', () => {
     expect(a.meta.count).toBeGreaterThan(0);
     expect(Buffer.from(a.bin).equals(Buffer.from(b.bin))).toBe(true);
     expect(metaText(a.meta)).toBe(metaText(b.meta));
+  }, 120_000);
+
+  // The digests come from the code before the teacher, deal and card-take flags, with these options.
+  const BASE: DataOpts = { games: 5, seed: 31, presets: ['pieces', 'powers', 'cards', 'powers-cards', 'lab'], fullNodes: 2000, fastNodes: 1000, fullShare: 0.5, maxPlies: 10, openingPlies: 2, gameBase: 3 };
+  const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
+
+  it('writes the same bytes as before the new flags when no new flag is set', () => {
+    const d = buildData(BASE);
+    expect(d.meta.count).toBe(32);
+    expect(sha(d.bin)).toBe('24d298df700971b67e5e069a94bcadd4bf2baf9b99e7e02eb70091a98f1fd09d');
+    expect(sha(metaText(d.meta))).toBe('5680c68cfa6d907674a794d9a8f7d37d4ed5250fa158e6b42c9358594d9f19d0');
+  }, 120_000);
+
+  it('--teacher-net: the teacher search runs the residual evaluator with the v2 blob, and the meta records it', () => {
+    const o: DataOpts = { ...BASE, games: 2, presets: ['powers-cards'], teacherNet: 'shipped-v2' };
+    const d = buildData(o, undefined, NET2_B64), base = buildData({ ...o, teacherNet: undefined });
+    expect(d.meta.teacher).toEqual({ net: 'shipped-v2', evaluator: 'residual', netVersion: 2, sha256: sha(NET2_B64) });
+    expect((d.meta.options as DataOpts).teacherNet).toBe('shipped-v2');
+    expect(Buffer.from(d.bin).equals(Buffer.from(base.bin))).toBe(false);
+    // A v1 blob, or a v2 blob with other type signatures, stops the run.
+    expect(() => buildData(o, undefined, shippedEvalParams().net!.b64)).toThrow(/not a net v2 blob/);
+    const w = blobInts(NET2_B64), packed = Buffer.alloc(w.length * 2);
+    w[8 + 7] ^= 1;
+    w.forEach((v, i) => packed.writeInt16LE(v, 2 * i));
+    expect(() => buildData(o, undefined, packed.toString('base64'))).toThrow(/default type signatures/);
+    expect(() => buildData(o)).toThrow(/go together/);
+  }, 120_000);
+
+  it('--deal product: deals as the Play page, and plays the product rules', () => {
+    for (const preset of ['cards', 'powers-cards', 'powers'] as Preset[]) for (let s = 1; s <= 40; s++) {
+      const g = productGame(preset, mulberry32(s))!, rng = mulberry32(s);
+      const setup = g.mode;
+      // rulesFor sets the player's King from the options; the other King and the hand come from the same draws.
+      const rules = rulesFor(setup, rng, { cardPool: FAIR_BAND_CARDS, king: g.rules.kings![0] }, 0);
+      expect([preset, s, g.rules, g.back]).toEqual([preset, s, rules, dealArmy(undefined, rng)]);
+      if (setup !== 'cards') expect(randomKing(setup, mulberry32(s))).toEqual(g.rules.kings![0]);
+    }
+    expect(productGame('pieces', mulberry32(1))).toBeNull();
+    expect(productGame('lab', mulberry32(1))).toBeNull();
+    const o: DataOpts = { ...BASE, presets: ['cards', 'powers-cards', 'powers'], games: 3, deal: 'product' };
+    const d = buildData(o);
+    expect((d.meta.options as DataOpts).deal).toBe('product');
+    let hands = 0;
+    for (let i = 0; i < d.meta.count; i++) {
+      const rec = recAt(d.bin, i);
+      for (const off of [R.cardsW, R.cardsB]) for (let k = 0; k < 21; k++) if (rec[off + k]) {
+        hands++;
+        expect(FAIR_BAND_CARDS).toContain(d.meta.cards[k]);
+      }
+    }
+    expect(hands).toBeGreaterThan(0);
+    // The presets with no hand and no King do not change.
+    const plain: DataOpts = { ...BASE, presets: ['pieces', 'lab'], games: 2 };
+    expect(Buffer.from(buildData({ ...plain, deal: 'product' }).bin).equals(Buffer.from(buildData(plain).bin))).toBe(true);
+  }, 120_000);
+
+  it('--card-takes: passes the switch to the search, and the meta records it', () => {
+    const o: DataOpts = { ...BASE, presets: ['cards', 'powers-cards'], games: 2, maxPlies: 16 };
+    const off = buildData({ ...o, cardTakes: false }), on = buildData({ ...o, cardTakes: true }), none = buildData(o);
+    expect((on.meta.options as DataOpts).cardTakes).toBe(true);
+    expect((off.meta.options as DataOpts).cardTakes).toBe(false);
+    expect(Buffer.from(off.bin).equals(Buffer.from(none.bin))).toBe(true);
+    expect(Buffer.from(on.bin).equals(Buffer.from(off.bin))).toBe(false);
   }, 120_000);
 });

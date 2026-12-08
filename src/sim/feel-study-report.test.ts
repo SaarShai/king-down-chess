@@ -5,7 +5,7 @@ import { GRADER, rareEvents, type DecisionGrade } from './study-decision';
 
 const grade = (best: number | null, lossCp = 0): DecisionGrade => ({
   ...GRADER, fen: '', stateDigest: '', historyDigest: '', played: 'e2-e4', spend: null,
-  requestedEvaluator: 'residual', effectiveEvaluator: 'residual', evaluatorDigest: '',
+  requestedEvaluator: 'residual', effectiveEvaluator: 'residual', evaluatorDigest: '', net: null,
   budget: 4096, complete: best !== null, best, lossCp, alternatives: [], forcedMateLoss: false,
   rare: Object.fromEntries(rareEvents.map(key => [key, { events: 0, opportunities: 1 }])) as DecisionGrade['rare'],
 });
@@ -36,7 +36,7 @@ function registeredRows() {
       const tier = by ? job.black : job.white;
       const chooser: typeof starter.moves[number]['chooser'] = {
         depth: 2, reason: 'best', attempted: 0, rows: [], random: false, nodes: 200, budget: undefined, timeMs: 700, maxDepth: 2,
-        incomplete: false, effectiveEvaluator: 'residual', requestedEvaluator: 'residual', archetype: undefined, king: null, ply: by,
+        incomplete: false, effectiveEvaluator: 'residual', requestedEvaluator: 'residual', net: null, archetype: undefined, king: null, ply: by,
         score: 0, principalScore: 0, seed: 0, salt: 'test', principal: 'e2-e4', proposed: null,
         coreNodes: 200, rescoreNodes: 0, safetyNodes: 0, safety: undefined, perception: null,
       };

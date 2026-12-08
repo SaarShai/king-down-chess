@@ -291,6 +291,11 @@ it('uses exact opened temperatures, four clocks and a frozen per-action request'
     timeMs: 125, maxDepth: 1, candidates: { margin: 0 },
   });
   expect(botSearchOptions('casual', 12, { maxDepth: 4 }).maxDepth).toBe(2);
+  // Only Fierce searches the card takes, and only at its full clock (the gate ran at 800 ms); a depth limit does not change that.
+  expect(skills.map(skill => botSearchOptions(skill, 12, { ply: 2 }).cardTakes)).toEqual([undefined, undefined, true, undefined]);
+  expect(botSearchOptions('club', 12, { maxDepth: 1 }).cardTakes).toBe(true);
+  expect(botSearchOptions('club', 12, { timeMs: 900 }).cardTakes).toBe(true);
+  expect(botSearchOptions('club', 12, { timeMs: 799 }).cardTakes).toBeUndefined();
   expect(botSearchOptions('constructor', 12)).toEqual(botSearchOptions('casual', 12));
   const pos = fromFen('7k/7p/8/8/8/8/P7/1N4K1 w - - 0 20');
   const rules = { kings: [null, null], hands: [[], []] } as const;

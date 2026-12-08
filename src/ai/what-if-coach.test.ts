@@ -652,7 +652,7 @@ describe('the browser seam with a real Engine (week 2 release candidate)', () =>
     coach.dispose();
   });
 
-  it('a grade leaves the evaluator and the net of the page as they were, also with net v2 active', () => {
+  it('a grade leaves the evaluator and the net of the page as they were, also with the browser net active', () => {
     setRules(PIECES_ONLY);
     const pos = fromFen('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 20');
     const step = makePlyInput(pos, findMove(pos, 'Ra1-a2'), PIECES_ONLY, [], 38, 20);
@@ -663,7 +663,7 @@ describe('the browser seam with a real Engine (week 2 release candidate)', () =>
         gradePly(step, { depth: 2 });
         expect([evaluatorName(), netVersion()]).toEqual(state);
       }
-      expect(netVersion()).toBe(2); // the second pass ran with net v2 active
+      expect(netVersion()).toBe(3); // the second pass ran with the browser net (net v3) active
     } finally { setEvalParams(); }
   });
 

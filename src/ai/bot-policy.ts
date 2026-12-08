@@ -128,10 +128,14 @@ export function botSearchOptions(savedSkill: string, seed: number,
     ? 0 : Math.max(profile.maxLoss, profile.slip > 0 ? profile.slipMax : 0);
   const depth = Math.min(limits.maxDepth ?? Infinity, profile.depthCap ?? Infinity);
   const candidates = { k: 6, margin, skill, seed, ...(archetype ? { archetype } : {}), ...(king ? { king } : {}) };
+  const timeMs = Math.min(limits.timeMs ?? Infinity, profile.timeCapMs);
   return {
-    timeMs: Math.min(limits.timeMs ?? Infinity, profile.timeCapMs),
+    timeMs,
     maxDepth: depth === Infinity ? undefined : depth,
     candidates: Object.freeze(candidates),
+    // Fierce searches the card takes of a hand at its full clock only: the equal-clock gate measured them at 800 ms
+    // with the `residual` evaluator. The match worker plays `linear` and turns them off.
+    ...(skill === 'club' && timeMs >= profile.timeCapMs ? { cardTakes: true } : {}),
   };
 }
 

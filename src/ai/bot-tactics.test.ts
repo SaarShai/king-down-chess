@@ -226,7 +226,7 @@ it('vetoes quiet mates across a held Haste turn and preserves a safe alternative
     const found = search(pos, { ...options, nodeBudget });
     expect(found.move).toBe(pawn);
     expect(found.shortlist).toMatchObject({ proposedMove: rook, reason: 'safetyFallback', safety: nodeBudget ? 'unknown' : 'mate' });
-    if (nodeBudget) expect(found.nodes).toBe(nodeBudget);
+    if (nodeBudget) expect(found.charged).toBe(nodeBudget);
   }
 });
 

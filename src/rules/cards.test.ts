@@ -4,7 +4,7 @@
  * bits in `Position.used`, the Ice Wall flag, FEN, and the search's incremental key.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { BLACK, K, Move, N, Position, Q, R, WHITE, inCheck, legalMoves, makeMove, materialDraw, parseSq, status, typeOf } from './engine';
+import { BLACK, K, Move, N, Position, Q, R, TAG_POWER, WHITE, cardCtx, colorOf, genPiece, genPowerMoves, inCheck, legalMoves, makeMove, materialDraw, parseSq, status, takesAsTurn, typeOf } from './engine';
 import { fromFen, legacyStrikeForLan, randomBackRank, toFen, toLan } from './setup';
 import { CardName, RULES, parseRule, setRules } from './rules';
 import { gameConfig } from './game-config';
@@ -493,5 +493,48 @@ describe('an old save with a March card move beside an always-on March king', ()
     const counted = fromFen('rnbqkbnr/pppp1ppp/4p3/8/8/P2P4/1PP1PPPP/RNBQKBNR b - - 0 2');
     expect(lans(counted)).toContain('e6-e4!M');
     expect(legacyStrikeForLan(counted, 'e6-e4!M', legalMoves(counted))).toBeNull();
+  });
+});
+
+describe('takers-only power list (the search past its power gate)', () => {
+  it('lists exactly the takes of the full power list', () => {
+    const canon = (m: Move): string => JSON.stringify(Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1))));
+    const decks: [CardName[], Record<string, unknown>][] = [
+      [['Burn', 'Vault', 'Control', 'Strike'], {}],
+      [['Burn', 'Vault', 'Control', 'Strike'], { strikeCaptures: false }],
+      [['FireStarter', 'Leap', 'Mirror', 'Haste'], {}],
+      [['MirrorB', 'Vault', 'Rage', 'Freeze'], {}],
+      [['Mimic', 'Flight', 'Freeze', 'Salvation'], {}],
+    ];
+    let takes = 0, positions = 0;
+    decks.forEach(([deck, more], d) => {
+      for (let game = 0; game < 6; game++) {
+        const r = mulberry32(9100 + d * 31 + game);
+        hands(deck, deck, more);
+        let pos = fromFen(`${randomBackRank(r).toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${randomBackRank(r)} w - - 0 1`);
+        for (let ply = 0; ply < 50; ply++) {
+          const legal = legalMoves(pos);
+          if (!legal.length || status(pos) !== 'playing') break;
+          const c = pos.turn, used = pos.used?.[c] ?? 0;
+          if (pos.haste === undefined && !pos.free) {
+            const full: Move[] = [];
+            for (let s = 0; s < 64; s++) if (pos.board[s] && colorOf(pos.board[s]) === c) genPiece(pos.board, s, 'all', full);
+            const n1 = full.length, only = full.slice();
+            genPowerMoves(pos.board, c, used, pos.lost, full, 0, n1, cardCtx(pos, c));
+            genPowerMoves(pos.board, c, used, pos.lost, only, 0, n1, cardCtx(pos, c), 'paths', true);
+            const want = full.slice(n1).filter(m => m.captures.length > 0 && takesAsTurn(TAG_POWER[m.power!])).map(canon).sort();
+            const got = only.slice(n1).filter(m => m.captures.length > 0).map(canon).sort();
+            expect(got, `deck ${d} game ${game} ply ${ply} ${toFen(pos)}`).toEqual(want);
+            takes += want.length;
+            positions++;
+          }
+          // Prefer a capture or a card now and then, so hands and boards change.
+          const lively = legal.filter(m => m.captures.length > 0 || m.power);
+          pos = makeMove(pos, lively.length && r() < 0.35 ? lively[Math.floor(r() * lively.length)] : legal[Math.floor(r() * legal.length)]);
+        }
+      }
+    });
+    expect(positions).toBeGreaterThan(800);
+    expect(takes).toBeGreaterThan(300);
   });
 });
