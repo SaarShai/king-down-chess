@@ -4,6 +4,7 @@ import { parseSync, transformSync } from 'rolldown/utils';
 import { expect, it, vi } from 'vitest';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import type { SkillName } from '../../ai/skill';
+import { later as clockLater, setFxMotion } from './fx/clock';
 
 const noop = () => {};
 const filename = new URL('./main.ts', import.meta.url);
@@ -16,7 +17,8 @@ const page = transformSync(filename.pathname, declarations.map(node => source.sl
 const SEED = 77, LEGAL = 30, SEARCH_MS = 200;
 
 /** A computer turn of `actions` actions. `saved` is the Think pause setting; `search` is the page link's query. */
-function turn({ saved = false, search = '', skill = 'beginner' as SkillName, gauntletSkill = null as SkillName | null, actions = 1, searchMs = SEARCH_MS } = {}) {
+function turn({ saved = false, search = '', skill = 'beginner' as SkillName, gauntletSkill = null as SkillName | null, actions = 1, searchMs = SEARCH_MS,
+  realClock = false } = {}) {
   const timers: { ms: number; run: () => void }[] = [];
   let now = 1000;
   const game = {
@@ -25,7 +27,7 @@ function turn({ saved = false, search = '', skill = 'beginner' as SkillName, gau
   };
   const scope: Record<string, unknown> = {
     thinkPause: saved, location: { search }, URLSearchParams, thinkPauseOn, botPaceMs, paceWaitMs,
-    later: (ms: number, run: () => void) => { timers.push({ ms, run }); },
+    later: realClock ? clockLater : (ms: number, run: () => void) => { timers.push({ ms, run }); },
     performance: { now: () => now },
     engine: { think: async () => { now += searchMs; return { move: { from: 8, to: 16, captures: [] } }; } },
     gameBotOptions: () => ({ candidates: { seed: SEED } }), legalBotMove: (_game: unknown, move: unknown) => move,
@@ -122,4 +124,42 @@ it('pace ON: a new game during the pause drops the reply', async () => {
   timers[0].run();
   await done;
   expect(game.history).toHaveLength(0);
+});
+
+/** Runs `body` against the real effect clock. Frames are recorded but never fire, so only Motion speed can end a wait. */
+async function withRealClock(body: (frames: unknown[]) => Promise<void>) {
+  const frames: unknown[] = [];
+  vi.stubGlobal('requestAnimationFrame', (step: unknown) => frames.push(step));
+  vi.stubGlobal('cancelAnimationFrame', noop);
+  try {
+    await body(frames);
+  } finally {
+    setFxMotion('normal', false);
+    vi.unstubAllGlobals();
+  }
+}
+
+it('pace ON with Motion speed Off: the real later() ends the pause at once and the reply plays', async () => {
+  await withRealClock(async frames => {
+    setFxMotion('off', false);
+    const { game, reply } = turn({ saved: true, realClock: true });
+    await reply();
+    expect(frames).toEqual([]);
+    expect(game.history).toHaveLength(1);
+  });
+});
+
+it('pace ON: a switch to Motion speed Off during the pause ends the wait and the reply plays', async () => {
+  await withRealClock(async frames => {
+    setFxMotion('normal', false);
+    const { game, reply } = turn({ saved: true, realClock: true });
+    const done = reply();
+    // The pause waits on a frame that never fires.
+    await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(game.history).toHaveLength(0);
+    setFxMotion('off', false);
+    await done;
+    expect(game.history).toHaveLength(1);
+  });
 });

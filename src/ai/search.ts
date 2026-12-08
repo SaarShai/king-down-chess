@@ -2034,7 +2034,8 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     if (profile.attention && !bestTrap && !row.spends && !row.pass && loss > profile.slipMin && loss < profile.slipMax &&
         trapChecks < TRAP_CHECKS) {
       trapChecks++;
-      if (threatMotif(pos, row.move)) bestTrap = row;
+      // A slow clock skips the check: nominate() returns no rows once the time is up.
+      if (!expired() && threatMotif(pos, row.move)) bestTrap = row;
     }
     // Guarantee at least one near-equal (+2 or +1) styled move enters the shortlist without pulling
     // in deep-losing moves (strictly <= 20 cp fail-soft loss).
@@ -2165,9 +2166,14 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       // the hard enemy reply that it allows. Fierce and Sovereign Boss have no attention: no roll, no change.
       let available: ExactRoot[] = eligible;
       if (profile.attention && eligible.length >= 2) {
-        const seen = perceive(profile.attention, eligible.map(row => ({
-          motif: moveMotif(pos, row.move, row.spends), threat: threatMotif(pos, row.move),
-        })), mulberry32((request.seed ^ PERCEPTION_SALT) >>> 0));
+        // Each motif check runs legalMoves; stop at the time cap. A fixed-node search has no deadline,
+        // so expired() is always false there and its choice stays the same.
+        const motifs: { motif?: Motif; threat?: Motif }[] = [];
+        for (const row of eligible) {
+          if (expired()) return;
+          motifs.push({ motif: moveMotif(pos, row.move, row.spends), threat: threatMotif(pos, row.move) });
+        }
+        const seen = perceive(profile.attention, motifs, mulberry32((request.seed ^ PERCEPTION_SALT) >>> 0));
         if (expired()) return;
         receipt.perception = seen.map(p => ({ motif: p.motif ?? null, threat: p.threat ?? null, hidden: p.hidden, trap: p.trap }));
         available = eligible.map((row, i) => seen[i].hidden || seen[i].trap ? { ...row, hidden: seen[i].hidden, trap: seen[i].trap } : row);

@@ -1,6 +1,6 @@
 # Perception skill dial: human blind spots and think pace for Friendly and Focused
 
-Status: integrated for Milestone 2 (branch `feat/m2-perception`; approved for Vanguard and Champion)
+Status: integrated for Milestone 2 (Class C; owner-approved for Play, Gauntlet, and online/plugin/Muse solo)
 
 ## Problem
 
@@ -133,15 +133,21 @@ Values are score of the higher level, with the tool's 95% interval of score - 0.
   Gauntlet too. Both battles use the Focused level (`src/gauntlet/encounters.ts`), so they play with these weights.
   No second weight table and no change in `src/ai/search.ts` follow. Outpost uses the Friendly level, whose weights did
   not change in Milestone 2. Warden (Fierce) and Sovereign (Sovereign Boss) have no attention.
+- 2026-12-08: the owner accepts the Friendly and Focused perception dial on the client (the Play page and the
+  Gauntlet's Outpost, Vanguard and Champion) and on the server solo Bot Brain (online solo, plugin solo and the muse
+  tool). The run is class C, and the pre-publish two-account staging pass for Milestone 2 covers it.
+- 2026-12-08: Motion speed Off overrides the think pause at once. `later()` runs on the effect clock, which finishes
+  each wait under `reducedMotion()` (`src/interface/play/fx/clock.ts`). A unit test in `think-pause.test.ts` pins this.
+- 2026-12-08: the owner accepts the Focused time-out behaviour. Under wall-clock load, 14% to 24% of the Focused
+  hard-kind rows fall back to the search's exact best move, which is safe. The motif checks in `nominate` and
+  `finishCandidates` (`src/ai/search.ts`) now stop at `expired()`, so a slow clock does no extra `legalMoves` work.
+- 2026-12-08: the owner approves the compact-phone Game Menu tightening in `paper-skin-screens.css`.
+  `tools/verify-daylight-tabs.mjs` checks the fit and the 44 px tap height at 320x568 and at 375x667.
 
-## Open points for the owner
+## Closed notes
 
 - The attention weights and the pace values are taste choices. Each Focused weight is now 0.05 above the Friendly
   weight, so little room is left below it.
-- The Focused gap depends on the think time and on the load of the machine. After a time-out the Bot Brain plays the
-  search's best move, and perception does not act. That was the case for 14% to 24% of the Focused hard-kind rows.
-- Each caller of the Focused level gets the new weights: the Play page, online and plugin solo games, and the muse tool.
-- With the think pause on and Motion speed Off, the pause does not run (see Think pace).
 - The grader flags many card plays that are the search's own best move as burns. In Milestone 1 it also flagged 3.6%
   of the Friendly and Focused card plays that are not the best move. The control had 4.5% (difference -1.0 points [-3.5, +1.3]).
   In Milestone 2 the grader flags 596 of the 1,559 card plays: 563 are the search's own best move and 33 are not.

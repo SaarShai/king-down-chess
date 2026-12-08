@@ -248,14 +248,27 @@ for (const channel of ['webkit', 'chromium']) {
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
       assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
       await capture(page, 'game-menu');
-      // A compact phone: the menu shows each setting row and Resign without a scroll.
-      await page.setViewportSize({ width: 320, height: 568 });
-      await page.waitForFunction(() => {
-        const body = document.querySelector('dialog.game-menu-dialog[open] .sheet-body');
-        const resign = body?.querySelector('.kd-button[data-kind="danger"]')?.getBoundingClientRect();
-        return body && resign && body.scrollHeight <= body.clientHeight + 1 && resign.bottom <= innerHeight;
-      }, null, { timeout: 3000 }).catch(() => assert.fail('the game menu fits 320x568 without a scroll'));
-      await page.setViewportSize(viewport);
+      // A compact phone: the menu shows each setting row and Resign without a scroll, and each control keeps a 44 px tap height.
+      try {
+        for (const size of [{ width: 320, height: 568 }, { width: 375, height: 667 }]) {
+          const label = `${size.width}x${size.height}`;
+          await page.setViewportSize(size);
+          await page.waitForFunction(() => {
+            const body = document.querySelector('dialog.game-menu-dialog[open] .sheet-body');
+            const resign = body?.querySelector('.kd-button[data-kind="danger"]')?.getBoundingClientRect();
+            return body && resign && body.scrollHeight <= body.clientHeight + 1 && resign.bottom <= innerHeight;
+          }, null, { timeout: 3000 }).catch(() => assert.fail(`the game menu fits ${label} without a scroll`));
+          const short = await page.locator('dialog.game-menu-dialog[open]').evaluate(dialog =>
+            [...dialog.querySelectorAll('button, [role="radio"], [role="switch"], a')]
+              .map(control => ({ control, box: control.getBoundingClientRect() }))
+              .filter(({ control, box }) => box.width > 0 && box.height > 0 && getComputedStyle(control).visibility !== 'hidden')
+              .filter(({ box }) => box.height < 43.5)
+              .map(({ control, box }) => `${control.tagName.toLowerCase()} "${control.textContent.trim()}" ${box.height.toFixed(2)}px`));
+          assert.deepEqual(short, [], `each game menu control keeps a 44 px tap height at ${label}`);
+        }
+      } finally {
+        await page.setViewportSize(viewport);
+      }
       await button(menu(page), 'Guide').click();
       const guide = page.locator('dialog.guide-dialog[open]');
       await oneDialog(page, guide);
