@@ -16,7 +16,8 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
 
   let current = LEVELS.indexOf(value), glide: Effect | undefined, cue: Effect | undefined, sheen: Effect | undefined;
   let note: Effect | undefined, sparks: Effect | undefined, edge: Effect | undefined;
-  let drag: { id: number; x: number; stop: number; active: boolean } | null = null;
+  // `left`/`width`: the track box, read once on pointerdown. `last`: the latest sample, for the release velocity.
+  let drag: { id: number; x: number; stop: number; active: boolean; left: number; width: number; last: { t: number; x: number }; v: number } | null = null;
   const spring = new Spring(current, 340, 17);
   const show = (level: Level) => { pill.dataset.level = String(LEVELS.indexOf(level) + 1); line.textContent = describe(level); };
   const move = (x: number, stretch = 0) => {
@@ -61,7 +62,8 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
 
   track.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
-    drag = { id: event.pointerId, x: event.clientX, stop: current, active: false };
+    const box = track.getBoundingClientRect();
+    drag = { id: event.pointerId, x: event.clientX, stop: current, active: false, left: box.left, width: box.width || 1, last: { t: event.timeStamp, x: event.clientX }, v: 0 };
   });
   track.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
@@ -69,17 +71,31 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
       if (Math.abs(event.clientX - drag.x) < 6) return;
       track.setPointerCapture(event.pointerId); drag.active = true; glide?.cancel();
     }
-    const box = track.getBoundingClientRect();
-    const position = 3 * (event.clientX - box.left) / box.width - .5;
+    const position = 3 * (event.clientX - drag.left) / drag.width - .5;
     const x = Math.max(0, Math.min(2, position)), stop = Math.round(x);
+    // Velocity in stops per second, smoothed; the release spring starts with it.
+    const dt = event.timeStamp - drag.last.t;
+    if (dt > 0) {
+      const sample = Math.max(-6, Math.min(6, (3 * (event.clientX - drag.last.x) / drag.width) / dt * 1000));
+      drag.v = drag.v * .3 + .7 * sample;
+    }
+    drag.last = { t: event.timeStamp, x: event.clientX };
     if (stop !== drag.stop) { drag.stop = stop; sound('tick'); pulse('tick'); }
-    spring.snap(x + (stop - x) * .7);
-    move(spring.x, reducedMotion() ? 0 : -Math.min(.045, Math.abs(position - x) * .09));
+    // The thumb is the finger: 1:1, no magnet toward a stop. Past an end it stretches a little.
+    spring.snap(x);
+    move(x, reducedMotion() ? 0 : -Math.min(.045, Math.abs(position - x) * .09));
   });
   track.addEventListener('pointerup', event => {
     if (drag?.id !== event.pointerId) return;
-    const { active, stop } = drag; drag = null;
-    if (active) { controls[stop].focus(); controls[stop].click(); }
+    const { active, stop, last, v } = drag; drag = null;
+    // A stale last sample (a pause before release) means no fling.
+    // The seed is capped; at an end stop an outward fling mostly dies against the wall.
+    if (active) {
+      const fresh = event.timeStamp - last.t < 80 ? Math.max(-3, Math.min(3, v)) : 0;
+      const outward = (stop === 0 && fresh < 0) || (stop === LEVELS.length - 1 && fresh > 0);
+      spring.v = outward ? fresh * .2 : fresh;
+      controls[stop].focus(); controls[stop].click();
+    }
   });
   for (const type of ['pointercancel', 'lostpointercapture', 'pointerleave']) track.addEventListener(type, event => {
     if (drag?.id !== (event as PointerEvent).pointerId || type === 'pointerleave' && drag.active) return;

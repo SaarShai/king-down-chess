@@ -1005,8 +1005,8 @@
 }
 
 /* Setup overlay & pickers */
-:root[data-skin='paper'] .setup-overlay {
-  background: color-mix(in srgb, rgb(42 26 18 / .38) calc(var(--setup-dim, 1) * 100%), transparent);
+:root[data-skin='paper'] .setup-scrim {
+  background: rgb(42 26 18 / .38);
 }
 
 :root[data-skin='paper'] .king-choice.kd-button {
