@@ -1858,6 +1858,7 @@ function Yt(e, t, n, r, i, a, o, s, c) {
 		case "Leap":
 		case "Vault": {
 			let r = e === "Vault", s = r ? "vault" : "leap";
+			if (!r && Le(n)) return;
 			for (let e = 0; e < 64; e++) {
 				let c = t[e];
 				if (!c || w(c) !== n) continue;
@@ -4794,7 +4795,7 @@ function la(e) {
 //#endregion
 //#region src/match/worker.ts
 t("sha256");
-var ua = "sha256:dba3b9d745569fda21ce599dc402d13b657d541c0eb885640f36a13620ec6085", da = 1e3, fa = 8e6, pa = la("match"), ma = pa.profile.levels, Z, Q, ha = !1, ga = !1;
+var ua = "sha256:013c6d28a06dc7da4cfa27451c261583193921dd2854e4d717a3b31692a75abf", da = 1e3, fa = 8e6, pa = la("match"), ma = pa.profile.levels, Z, Q, ha = !1, ga = !1;
 function _a(e, t) {
 	if (!e || typeof e != "object" || Array.isArray(e) || Object.keys(e).some((e) => !t.includes(e))) throw Error("Malformed input");
 	return e;
