@@ -301,6 +301,7 @@ async function pressPawns(page, size, side, visible) {
     await page.keyboard.press('Escape'); await page.waitForTimeout(80);
     return 1;
   }
+  say(`-- ${size.name} press as ${side}: no pawn shows a point behind a selected piece that has no move (the other side must run this case)`);
   return 0;
 }
 /** The frame and the lift of a card: what a selected card shows when the check presses. */

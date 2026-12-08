@@ -86,8 +86,15 @@ function createHome() {
   brand.append(title);
   const artwork = el('div', 'home-art');
   hero.append(artwork, brand); home.append(hero);
-  const reveal = homeReveal(artwork, () => fitHome(home), logo.play), fit = new ResizeObserver(() => fitHome(home));
+  const reveal = homeReveal(artwork, () => fitHome(home), logo.play, () => nameClear(home, artwork)), fit = new ResizeObserver(() => fitHome(home));
   return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); logo.dispose(); reveal.dispose(); } }, fit };
+}
+/** The phone layout of menus.css: the top buttons lie over the top edge of the painting. */
+const BAR_ON_ART = '(max-width: 599px) and (max-aspect-ratio: 5/4)';
+/** A piece name of the Home film starts this far below the top of the art: 8 px under the top buttons. 0: no button lies over the art. */
+function nameClear(home: HTMLElement, art: HTMLElement) {
+  const bar = matchMedia(BAR_ON_ART).matches && home.querySelector('.home-topbar');
+  return bar ? bar.getBoundingClientRect().bottom + 8 - art.getBoundingClientRect().top : 0;
 }
 /** The wide layout keeps the kings clear: it has the wide picture, and the actions start below the kings and end inside the window. Else Home splits. */
 function fitHome(home: HTMLElement) {
@@ -271,6 +278,8 @@ function expandCard(card: HTMLElement): void {
   copy.classList.remove('home-resume'); delete copy.dataset.saved; delete copy.dataset.game; copy.removeAttribute('aria-label');
   // Outside the panel the copy would take the default card padding: keep the source's, so the content does not jump.
   copy.style.padding = getComputedStyle(card).padding;
+  // A strip card stands its board above its seat only inside the strip: the copy keeps that one column.
+  if (card.matches(".home-strip:not([data-count='1']) > .home-strip-card")) copy.style.gridTemplateColumns = 'minmax(0, 1fr)';
   document.body.append(copy);
   const draw = (k: number) => {
     Object.assign(copy.style, {

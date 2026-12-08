@@ -135,3 +135,13 @@ it('a blocked-save action stays below the full-width compact warning', () => {
   expect(reader).toContain('m.named && m.tools.length === 1');
   expect(css).toContain(":has(.play-b .play-tools > .kd-button) .play-reader:not([data-floating='true']) { height: calc(var(--reader) + 28px);");
 });
+
+it('hides the opponent seat ring when captures show on a portrait bar up to 359 px', () => {
+  const head = '@container (max-width: 359px)';
+  const at = css.indexOf(head);
+  expect(at).toBeGreaterThanOrEqual(0);
+  let depth = 0, end = css.indexOf('{', at);
+  for (; end < css.length; end++) { if (css[end] === '{') depth++; else if (css[end] === '}' && --depth === 0) break; }
+  const block = css.slice(at, end + 1);
+  expect(block).toContain(".play-game[data-layout='portrait'] .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; }");
+});

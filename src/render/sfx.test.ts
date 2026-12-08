@@ -474,3 +474,42 @@ it('plays a cue after resume() resolves within 200 ms on an unlocking tap', asyn
     sfx.setSound(false);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('stops queued foley preloads on pagehide and resumes on pageshow', async () => {
+  vi.resetModules();
+  const listeners = new Map<string, () => void>();
+  vi.stubGlobal('addEventListener', (name: string, fn: () => void) => { listeners.set(name, fn); });
+  const pending: (() => void)[] = [];
+  foleyAudio(true);
+  const fetcher = vi.fn((url: string) => {
+    if (!url.startsWith('/audio/foley/')) return Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) });
+    return new Promise<{ ok: boolean; arrayBuffer: () => Promise<ArrayBuffer> }>(resolve => {
+      pending.push(() => resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }));
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const { isFoleyReady, setSound, unlockSound } = await import('./sfx');
+    setSound(true);
+    unlockSound();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(pending).toHaveLength(4);
+    listeners.get('pagehide')?.();
+    for (const done of pending.splice(0)) done();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(pending).toHaveLength(0);
+    expect(isFoleyReady('ui-rewind')).toBe(false);
+    listeners.get('pageshow')?.();
+    unlockSound();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(pending).toHaveLength(4);
+    for (;;) {
+      const batch = pending.splice(0);
+      if (!batch.length) break;
+      for (const done of batch) done();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    await vi.waitFor(() => expect(isFoleyReady('ui-rewind')).toBe(true));
+    setSound(false);
+  } finally { vi.unstubAllGlobals(); }
+});

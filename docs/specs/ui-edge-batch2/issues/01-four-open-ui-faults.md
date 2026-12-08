@@ -56,3 +56,4 @@ shared helpers in the check (clean-up only). One timed full run of the check too
 
 - 2026-12-08, owner decision: keep the picker as it is. A press follows the picture, so a press on the lifted Rook
   goes to the Rook. The rule change (the press goes to the pawn that showed at rest) is not taken.
+- 2026-12-08, owner decision: keep the 120 ms fade-in at place rule for opening sheets (replaces the earlier open slide).
