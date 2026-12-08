@@ -1,5 +1,5 @@
 /** Start positions, FEN-style serialisation and move notation. */
-import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
+import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, legacyMarchMove, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
 import { ALL_CARDS, DEFAULT_RULES, RULES, type Rules } from './rules';
 
 /** King Down Classic pool: 7 of these join the king on the back rank. */
@@ -99,8 +99,9 @@ export function startPosition(backRank: string = randomBackRank()): Position {
  * board [white.black] (`Rules.guardReserve`). Card mode: a mark's `i` is an Ice Wall, `a` a Firewall
  * (every piece), and turns left `0` a mark just ended that a Rescue may renew (`me5wi0`); `hd4r` /
  * `hd4t` / `hd4o` a Rage's / a RageB's / a Rally's pending second move; `yHaste.Freeze` the card each side played last
- * (Mirror; empty for none); `d1.0` cards drawn (Growth). The pre-2026-10-02 field `w` / `b` / `wb`
- * (a spent Strike) still reads, as one use spent.
+ * (Mirror; empty for none); `d1.0` cards drawn (Growth). `s` (Black to move at full move 1 only):
+ * Black has made the first of its two opening moves (`Position.doubled`, `secondPlayerDoubleFirstTurn`).
+ * The pre-2026-10-02 field `w` / `b` / `wb` (a spent Strike) still reads, as one use spent.
  */
 export function toFen(pos: Position): string {
   const rows: string[] = [];
@@ -140,6 +141,7 @@ function powerField(pos: Position): string {
   if (pos.waiting && (pos.waiting[0] || pos.waiting[1])) parts.push(`g${pos.waiting[0]}.${pos.waiting[1]}`);
   if (pos.last && (pos.last[0] || pos.last[1])) parts.push(`y${pos.last[0] ?? ''}.${pos.last[1] ?? ''}`);
   if (pos.drawn && (pos.drawn[0] || pos.drawn[1])) parts.push(`d${pos.drawn[0]}.${pos.drawn[1]}`);
+  if (pos.doubled && pos.turn === BLACK && moveNumber(pos) === 1) parts.push('s');
   return parts.join('/');
 }
 
@@ -174,6 +176,7 @@ function readPowerField(field: string, pos: Position): void {
       }
       pos.lost = lost;
     } else if (kind === 'g') { const [w = '0', b = '0'] = rest.split('.'); pos.waiting = [+w, +b]; }
+    else if (kind === 's' && !rest && pos.turn === BLACK && pos.move === 1) pos.doubled = true;
     else throw new Error(`bad power field ${field}`);
   }
 }
@@ -190,7 +193,7 @@ function readChessFields(castling: string, passant: string, pos: Position): void
   if (r) pos.castle = r;
   if (passant === '-') return;
   if (!/^[a-h][36]$/.test(passant)) throw new Error(`bad en-passant field ${passant}`);
-  const ep = parseSq(passant), by = (pos.turn ^ 1) as Color, d = by === WHITE ? 8 : -8;
+  const ep = parseSq(passant), by = (pos.doubled && passant[1] === '6' ? BLACK : pos.turn ^ 1) as Color, d = by === WHITE ? 8 : -8; // token s and rank 6: Black made the step
   if (epAfter(pos.board, { from: ep - d, to: ep + d, captures: [] }, by) >= 0 && !pos.board[ep] && !pos.board[ep - d]) pos.ep = ep;
 }
 
@@ -298,9 +301,17 @@ function lanOf(pos: Position, m: Move): string {
   return s;
 }
 
-/** Match a saved duplicate Strike move (`Qd1-e2!`, `Qd1-e2!!Y`, `Qd1-e2!!Z`) against an ordinary legal twin. */
+/**
+ * Match a saved duplicate Strike move (`Qd1-e2!`, `Qd1-e2!!Y`, `Qd1-e2!!Z`) or a saved March card move beside an always-on
+ * March king (`e3-e5!M`, `e3-e5!M!Y`, `e3-e5!M!Z`) against an ordinary legal twin.
+ */
 export function legacyStrikeForLan(pos: Position, lan: string, legal: readonly Move[]): Move | null {
   let base: string, via: 'mirror' | 'mirrorb' | undefined;
+  const march = /^(.+)!M(!Y|!Z)?$/.exec(lan);
+  if (march) {
+    const twin = legal.find(x => toLan(pos, x) === march[1]);
+    return twin ? legacyMarchMove(pos, twin, march[2] === '!Y' ? 'mirror' : march[2] === '!Z' ? 'mirrorb' : undefined) : null;
+  }
   if (lan.endsWith('!!Y')) { base = lan.slice(0, -3); via = 'mirror'; }
   else if (lan.endsWith('!!Z')) { base = lan.slice(0, -3); via = 'mirrorb'; }
   else if (lan.endsWith('!') && !lan.startsWith('!')) { base = lan.slice(0, -1); }

@@ -6,7 +6,7 @@ import { parseSync, Visitor } from 'rolldown/utils';
 const root = resolve(import.meta.dirname, '..');
 const blocked: Record<string, Set<string>> = Object.fromEntries(Object.entries({
   'rules/rules': 'RULES setRules playedDesign ruleDiff',
-  'rules/engine': 'RULES setRules playedDesign ruleDiff nameOf theName aName overShots guardMayLand powerOf powerUses handOf heldCount cardAt spend canSpend markKind drawsOnLost tracksLast lapsing holdsTurn keepsLost canCapture genPiece makeMove moverAt isAttacked inCheck genPowerMoves filterMarks filterHeld genHasteFollowUp filterFree genGuardDrops epAfter genClassic freePass pseudoMoves legalMoves insufficientMaterial materialDraw status perft',
+  'rules/engine': 'RULES setRules playedDesign ruleDiff nameOf theName aName overShots guardMayLand powerOf powerUses handOf heldCount cardAt spend canSpend markKind drawsOnLost tracksLast lapsing holdsTurn keepsLost canCapture genPiece makeMove moverAt doubleFirstPending isAttacked inCheck genPowerMoves filterMarks filterHeld genHasteFollowUp filterFree genGuardDrops epAfter genClassic freePass pseudoMoves legalMoves insufficientMaterial materialDraw status perft',
   'rules/setup': 'randomBackRank waitGuards startPosition fromFen',
   'ai/search': 'search searchLegal resetSearchState probeLine probeQuiet searchNet2Ctx probeApply probeLegalAfter',
   'rules/position-key': 'positionKey hashBoard',

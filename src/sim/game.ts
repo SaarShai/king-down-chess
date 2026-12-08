@@ -11,6 +11,7 @@ import { positionKey } from '../rules/position-key';
 import { type EndProfile, Job, RunSpec, adjudication, cutoffThresholds, endProfileOf, sideOptions } from './spec';
 import { countMove, emptyEvents } from './replay';
 import { mulberry32 } from './rng';
+import { refuseUndeclaredBase, resolvedPatch } from './rule-base';
 
 export type EndReason =
   | 'checkmate' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'
@@ -168,7 +169,8 @@ function resolve(pos: Position, legal: readonly Move[], m: Move | null | undefin
 export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
   const t0 = performance.now();
   const priorEval = captureEvalState();
-  setRules(spec.rules); // per game: cheap, and an A/B run changes rules between sub-runs
+  refuseUndeclaredBase(spec);
+  setRules(resolvedPatch(spec.rules, spec.ruleBase)); // per game: cheap, and an A/B run changes rules between sub-runs
   setEvalParams({ ...shippedEvalParams(), evaluator: priorEval.evaluator, ...(priorEval.net ? { net: priorEval.net } : {}) });
   setDesignValue(RULES.design, spec.values); // same reason; a design in `T` gets its judge worth, and no design and no `values` restore the shipped constants
   setPowerHold(spec.powerHold, spec.powerHoldSides);

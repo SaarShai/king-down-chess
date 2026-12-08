@@ -18,7 +18,7 @@
 import {
   A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
-  beastCaptureGraph, withBeastChainCache, moveNumber, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
+  beastCaptureGraph, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
@@ -26,7 +26,7 @@ import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
 import {
   Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
-  Z_EP_HI, Z_EP_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
+  Z_EP_HI, Z_EP_LO, Z_FIRST_HI, Z_FIRST_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
   Z_TURN_HI, Z_TURN_LO, Z_USED_HI, Z_USED_LO, Z_WAIT_HI, Z_WAIT_LO, Z_WARD_HI, Z_WARD_LO,
   combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
 } from '../rules/position-key';
@@ -205,6 +205,9 @@ const typesAfter = (m: Move): number => typesAt[fsp] | (1 << (m.promo ?? 0)) | (
 let castleR = 0, epSq = -1, classic = false;
 /** The en-passant square in the key may differ from the stored move right. */
 let epKeySq = -1, rootPly = 0;
+/** `secondPlayerDoubleFirstTurn`: `Position.doubled`, and `doubleFirstPending` of the current frame (keyed by `Z_FIRST`). */
+let dblDone = false, dblPend = false;
+let fDbl = new Uint8Array(FRAMES);
 /**
  * Power moves are offered only at plies 0…`powerPlyMax` (root, reply, own next move by default);
  * below that the search plays the pieces' own moves. A search heuristic, not a rule: Flight alone
@@ -279,7 +282,7 @@ function saveScratch() {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt, dblDone, dblPend, fDbl,
   };
 }
 
@@ -292,7 +295,7 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax,
-    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt,
+    usesMax, kingUsesMax, powerAt, handAt, powerRow, slotRow, typesAt, dblDone, dblPend, fDbl,
   } = saved);
 }
 
@@ -510,7 +513,13 @@ const evaluateNode = (c: Color): number => evalBoardAcc(board, c, livePower(WHIT
 // ---------------------------------------------------------------------------------------------
 // Make / unmake on the scratch board, with an incremental hash.
 
-const doubleFirstMove = (): boolean => RULES.secondPlayerDoubleFirstTurn && rootPly + fsp === 1;
+/** Set the double-first-turn state of the frame; the key follows the pending bit (`Z_FIRST`, as `positionKey`). */
+function setDouble(done: boolean, pend: boolean): void {
+  if (pend !== dblPend) { hLo ^= Z_FIRST_LO[0]; hHi ^= Z_FIRST_HI[0]; }
+  dblDone = done; dblPend = pend;
+}
+/** The first of Black's two opening moves (`doubleFirstPending`): it holds the turn and may not give check. */
+const doubleFirstMove = (): boolean => dblPend;
 const holdsSearchTurn = (m: Move): boolean => doubleFirstMove() || holdsTurn(m);
 
 /** Write `v` on square `s` and log the old byte for the undo. With `keyed`, the key and the net sums follow the write. */
@@ -569,7 +578,7 @@ function apply(m: Move, c: Color): number {
   fWait0[fsp] = waitN[0]; fWait1[fsp] = waitN[1];
   fMoveNo[fsp] = moveNo; fRage[fsp] = rageKind; fDrawn0[fsp] = drawnN[0]; fDrawn1[fsp] = drawnN[1];
   fLast0[fsp] = lastName[0] ? ALL_CARDS.indexOf(lastName[0]) : -1; fLast1[fsp] = lastName[1] ? ALL_CARDS.indexOf(lastName[1]) : -1;
-  fCastle[fsp] = castleR; fEp[fsp] = epSq; fEpKey[fsp] = epKeySq;
+  fCastle[fsp] = castleR; fEp[fsp] = epSq; fEpKey[fsp] = epKeySq; fDbl[fsp] = (dblDone ? 1 : 0) | (dblPend ? 2 : 0);
   const still = isStill(m);
   if (!still) {
     if (trackLost) {
@@ -611,12 +620,14 @@ function apply(m: Move, c: Color): number {
   setRage(m.power === 'rage' ? 1 : m.power === 'rageb' ? 2 : m.power === 'rally' ? 3 : 0);
   fFlip[fsp] = holdTurn ? 0 : 1;
   if (!holdTurn) { hLo ^= Z_TURN_LO; hHi ^= Z_TURN_HI; if (c === BLACK) moveNo++; }
+  // As makeMove: `doubled` lasts while Black still moves at full move 1 after its first opening move.
+  if (RULES.secondPlayerDoubleFirstTurn) { const done = c === BLACK && holdTurn && (dblPend || dblDone); setDouble(done, (holdTurn ? c : c ^ 1) === BLACK && moveNo === 1 && !done); }
   if (classic) {
     // As in makeMove: a still move keeps the right only when the move itself holds the turn (a free
     // mark), not on the doubled first ply. The key below still uses the side that moves next.
     const ep = !still ? epAfter(board, m, c) : holdsTurn(m) ? epSq : -1;
     const key = ep < 0 ? -1 : epForKey({
-      board, turn: (holdTurn ? c : c ^ 1) as Color, halfmove: 0, ply: rootPly + fsp + 1,
+      board, turn: (holdTurn ? c : c ^ 1) as Color, halfmove: 0, ply: rootPly + fsp + 1, move: moveNo, ...(dblDone ? { doubled: true as const } : {}),
       ep, free, haste: hasteSq < 0 ? undefined : hasteSq,
       marks: [
         markSq[0] < 0 ? undefined : { sq: markSq[0], left: markLeft[0], ward: !!markWard[0], all: !!markAll[0] },
@@ -640,6 +651,7 @@ function undo(base: number): void {
   if (nnOn) nnAcc = nnFrames[fsp];
   if (fFlip[fsp]) { hLo ^= Z_TURN_LO; hHi ^= Z_TURN_HI; }
   moveNo = fMoveNo[fsp];
+  setDouble((fDbl[fsp] & 1) === 1, (fDbl[fsp] & 2) === 2);
   setCastle(fCastle[fsp]);
   setEp(fEp[fsp], fEpKey[fsp]);
   setHaste(fHaste[fsp]);
@@ -1528,6 +1540,7 @@ function initPosition(pos: Position): void {
   rootPly = pos.ply;
   classic = RULES.classicChess;
   moveNo = moveNumber(pos);
+  dblDone = RULES.secondPlayerDoubleFirstTurn && !!pos.doubled; dblPend = doubleFirstPending(pos); // positionKey above already folds Z_FIRST; with the rule off a read `s` has no effect
   trackLast = tracksLast();
   lapse = lapsing();
   lastName[0] = trackLast ? pos.last?.[0] : undefined; lastName[1] = trackLast ? pos.last?.[1] : undefined;
@@ -1590,11 +1603,13 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
  * One level of `probeLine`: the key, a copy of the board, a copy of the net sums (null under the linear
  * evaluator), the leaf value and the side to move. Then the state the search keeps beside the key: the
  * move number, the raw en-passant square (-1 none), the waiting guards, the spent and drawn counts of
- * each side, and the reserve counts (null when the search does not track them).
+ * each side, the reserve counts (null when the search does not track them), and the double first turn
+ * (`doubled`: `Position.doubled`; `pending`: `doubleFirstPending`).
  */
 export interface ProbeSnapshot {
   key: number; board: Uint8Array; acc: Int32Array | null; eval: number; turn: Color;
   moveNo: number; ep: number; wait: [number, number]; used: [number, number]; drawn: [number, number]; lost: number[] | null;
+  doubled: boolean; pending: boolean;
 }
 
 /** The most moves `probeLine` plays in one call. It stays well inside the frame arrays. */
@@ -1614,6 +1629,7 @@ export function probeLine(pos: Position, moves: readonly Move[]): { root: ProbeS
       ({
         key: combine(hLo, hHi), board: board.slice(), acc: nnOn ? nnAcc.slice() : null, eval: evaluateNode(turn), turn,
         moveNo, ep: epSq, wait: [waitN[0], waitN[1]], used: [usedPair[0], usedPair[1]], drawn: [drawnN[0], drawnN[1]], lost: trackLost ? Array.from(lost) : null,
+        doubled: dblDone, pending: dblPend,
       });
     const turns: Color[] = [pos.turn], bases: number[] = [];
     const root = snap(pos.turn), down: ProbeSnapshot[] = [], up: ProbeSnapshot[] = [];
@@ -2184,7 +2200,7 @@ type MateProof = 'safe' | 'mate' | 'unknown';
 /** Look for an opponent mate before their turn passes. The proof opens the full rule move list. */
 function immediateMateProof(pos: Position, move: Move, history: readonly number[], expired: () => boolean): MateProof {
   const mover = pos.turn, enemy = (mover ^ 1) as Color;
-  const priorAction = RULES.secondPlayerDoubleFirstTurn && pos.ply === 2;
+  const priorAction = RULES.secondPlayerDoubleFirstTurn && !!pos.doubled;
   if (pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
   powerPlyMax = Infinity;
   const seen = new Map<number, number>();

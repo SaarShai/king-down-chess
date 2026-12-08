@@ -1,0 +1,110 @@
+{
+ "schemaVersion": 2,
+ "seed": 20261206,
+ "sha256": "3c59cf56ff7ae647103f8bd3bf7b2dc9f3fc39adf2cff9dc1617b616764fea0b",
+ "counts": {
+  "pairs": {
+   "HxC": {
+    "raw": 648,
+    "excluded": 142,
+    "amended": 33,
+    "valid": 506,
+    "covered": 476,
+    "uncovered": 30,
+    "productOnly": 360
+   },
+   "HxP": {
+    "raw": 216,
+    "excluded": 36,
+    "amended": 17,
+    "valid": 180,
+    "covered": 175,
+    "uncovered": 5,
+    "productOnly": 137
+   },
+   "CxP": {
+    "raw": 432,
+    "excluded": 150,
+    "amended": 41,
+    "valid": 282,
+    "covered": 276,
+    "uncovered": 6,
+    "productOnly": 227
+   },
+   "all": {
+    "raw": 1296,
+    "excluded": 328,
+    "amended": 91,
+    "valid": 968,
+    "covered": 927,
+    "uncovered": 41,
+    "productOnly": 724
+   }
+  },
+  "statusCells": {
+   "sets": 237,
+   "reads": 20,
+   "blocked": 61,
+   "none": 1084
+  },
+  "items": {
+   "hooks": 18,
+   "powers": 12,
+   "cards": 36,
+   "statuses": 21,
+   "bookkeeping": 4,
+   "contradictions": 0,
+   "contradictedItems": 0,
+   "unplaced": 27
+  },
+  "triples": {
+   "universe": 7776,
+   "valid": 3842,
+   "pairwiseCovered": 3603,
+   "direct": 210
+  },
+  "evidence": {
+   "pairCells": {
+    "executed": 927,
+    "anchored": 328,
+    "none": 41
+   },
+   "pairCodeDigits": {
+    "executed": 1623,
+    "anchored": 231,
+    "contradicted": 13
+   },
+   "statusCells": {
+    "executed": 318,
+    "anchored": 0
+   },
+   "layerDigits": {
+    "hook": {
+     "executed": 14,
+     "anchored": 14,
+     "contradicted": 0
+    },
+    "power": {
+     "executed": 26,
+     "anchored": 4,
+     "contradicted": 0
+    },
+    "card": {
+     "executed": 77,
+     "anchored": 6,
+     "contradicted": 0
+    },
+    "status": {
+     "executed": 17,
+     "anchored": 24,
+     "contradicted": 0
+    },
+    "all": {
+     "executed": 134,
+     "anchored": 48,
+     "contradicted": 0
+    }
+   }
+  }
+ }
+}

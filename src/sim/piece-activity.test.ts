@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // the cases play whole games; under load one takes more than vitest's 5 s
+import type { Rules } from '../rules/rules';
 import { B, G, LETTERS, M, N, P, Q, R } from '../rules/engine';
 import { F, GAME, type StoredGame, addGame, at, countGame, fromRun, fromTournament, median, newTally, reportText, summarise, total, verdict } from '../../tools/piece-activity';
 import { playGame } from './game';
@@ -229,6 +230,10 @@ it('pairs each substitution with color, file and pawn odds controls', async () =
     }
   }
   expect(measureRoster(plan, {}, [])).toMatchObject({ code: 3, worth: null, blocks: 0 });
+  // The roster builds its rules on DEFAULT_RULES, so a king power or a hand would play the printed readings: refused.
+  for (const rules of [{ kings: [{ king: 'Frost', power: 'Freeze' }, null] }, { hands: [['Burn'], []] }] as Partial<Rules>[]) {
+    expect(() => rosterSchedule({ ...plan, rules }), JSON.stringify(rules)).toThrow(/pieces only/);
+  }
   const guard: StoredGame = { key: 'guard', gameId: 0, rules: {}, openingPlies: 0, ordinary: true,
     startFen: '7k/p7/8/8/4g3/4K3/8/8 w - - 0 1', result: 0.5, lans: ['Ke3xe4'] };
   expect(measureActivity({ actions: 1, traceDigest: digest(guard.lans) }, guard)).toMatchObject({

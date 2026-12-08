@@ -11,6 +11,7 @@ import { DEFAULT_RULES, Rules, ruleDiff, setRules } from '../rules/rules';
 import { POOL } from '../rules/setup';
 import { Job, OUT_DIR, RunSpec, buildJobs, loadSpec, parseFlags, paths, usePairs } from './spec';
 import { sourceId, specKey } from './identity';
+import { refuseUndeclaredBase, resolvedPatch } from './rule-base';
 
 /**
  * Stamped on every game line: what a resume has to match. Readers ignore unknown fields.
@@ -31,7 +32,7 @@ export interface Stamp { stampVersion: 1 | 2; rules: Rules; rulesKey: string; po
  * putting the choice in `Rules` (LESSONS.md 2026-09-14: a resumed control silently mixes pools).
  */
 export function stampOf(spec: RunSpec): Stamp {
-  const rules = { ...DEFAULT_RULES, ...spec.rules }; // exactly what run() puts in RULES
+  const rules = { ...DEFAULT_RULES, ...resolvedPatch(spec.rules, spec.ruleBase) }; // exactly what run() puts in RULES
   // Keys added later (kings, hands, piles, fromMove, design) count only when set, so stamps of older runs still match.
   const keyed: Partial<Rules> = { ...rules };
   if (!rules.hands[0].length && !rules.hands[1].length) delete keyed.hands;
@@ -155,11 +156,12 @@ const hms = (s: number): string =>
   s < 0 || !isFinite(s) ? '?' : `${Math.floor(s / 3600)}h${String(Math.floor(s / 60) % 60).padStart(2, '0')}m${String(Math.floor(s) % 60).padStart(2, '0')}s`;
 
 export async function run(spec: RunSpec, nWorkers: number): Promise<void> {
+  refuseUndeclaredBase(spec); // before any file is made: otherwise each worker throws after the output file opens
   mkdirSync(OUT_DIR, { recursive: true });
   // The sampler reads the rules too (`bishopsOppositeColours` rejects a draw), and it runs here in
   // the main thread, not in a worker. Without this the one rule that only constrains *which back
   // ranks exist* would be invisible to its own run.
-  setRules(spec.rules);
+  setRules(resolvedPatch(spec.rules, spec.ruleBase));
   const { jsonl, summary } = paths(spec.id);
   const all = buildJobs(spec);
   const done = checkResume(spec, all, jsonl);
@@ -168,7 +170,7 @@ export async function run(spec: RunSpec, nWorkers: number): Promise<void> {
   console.log(`[${spec.id}] ${spec.games} games (${done.size} already done), ${jobs.length} to play on ${nWorkers} workers -> ${jsonl}`);
   console.log(`[${spec.id}] depth ${spec.ai.depth ?? '-'}, ${spec.openingRandomPlies ?? 0} random opening plies, ply cap ${spec.maxPlies}, pairs ${usePairs(spec) ? 'on' : 'off (both sides identical; --pairs forces them on)'}`);
   // Printed because a dropped `--rule` or `--values` is otherwise invisible until the report is wrong.
-  console.log(`[${spec.id}] rules ${JSON.stringify(ruleDiff(spec.rules ?? {}))}, values ${JSON.stringify(spec.values ?? {})}`);
+  console.log(`[${spec.id}] ruleBase ${spec.ruleBase ?? 'legacy defaults'}, rules ${JSON.stringify(ruleDiff(resolvedPatch(spec.rules, spec.ruleBase)))}, values ${JSON.stringify(spec.values ?? {})}`);
   if (!jobs.length) { writeSummary(spec, jsonl, summary, 0); return; }
 
   const out = createWriteStream(jsonl, { flags: 'a' });

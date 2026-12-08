@@ -201,11 +201,12 @@ export interface Position {
   waiting?: readonly [number, number];
   /** `Rules.classicChess`: the castling rights left, bits `CASTLE_RIGHTS` order (K Q k q). FEN field 3. Absent = none. */
   castle?: number;
-  /**
-   * `Rules.classicChess`: the square a pawn passed on its two-square advance, kept only when an enemy
-   * pawn stands beside it and may take en passant. FEN field 4.
-   */
+  /** `Rules.classicChess`: the square a pawn passed on its two-square advance, kept only when an enemy pawn stands beside it and may take en passant. FEN field 4. */
   ep?: number;
+  /** `Rules.secondPlayerDoubleFirstTurn`: Black has made the first of its two opening moves and still moves at full move 1. `makeMove`
+   * sets it only under the rule. `fromFen` sets it from FEN field 7 `s` whatever the rules; with the rule off it changes no move, key or turn, `toFen` writes
+   * it back, and the next move drops it. `positionKey` folds the pending state (`doubleFirstPending`), not this field. */
+  doubled?: true;
 }
 
 export interface Mark { sq: number; left?: number; ward?: boolean; all?: boolean }
@@ -1054,10 +1055,10 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         if (s < 0) continue;
         const v = board[s];
         // Friend or enemy, a guard included — that is the point of the piece — but never a king of
-        // either colour. The square straight beyond has to be on the board and empty.
+        // either colour. The square straight beyond is on the board and empty, and a guard may land there.
         if (!v || typeOf(v) === K) continue;
         const to = step(s, df, dr);
-        if (to < 0 || board[to]) continue;
+        if (to < 0 || board[to] || !guardMayLand(v, to)) continue;
         // As Strike, Flight and Curse: no pawn goes to rank 1 or 8, where it would not promote.
         if (typeOf(v) === P && (rank(to) === 0 || rank(to) === 7)) continue;
         out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: [], shove: { from: s, to } });
@@ -1230,12 +1231,12 @@ export function makeMove(pos: Position, m: Move): Position {
     }
   }
   const halfmove = nextHalfmove(pos.board, m, pos.halfmove);
-  // The turn holds after Black's first move under `secondPlayerDoubleFirstTurn` (see the rule's
-  // comment in ./rules.ts for why that is a ply check), after the first move of a Haste or a Rage,
-  // after a free mark and after a GrowthB.
-  const isMark = isMarkTag(m.power);
-  const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);
+  // The turn holds on the first of Black's two opening moves under `secondPlayerDoubleFirstTurn` (`doubleFirstPending`; `doubled`
+  // then lasts while Black still moves at full move 1), after the first move of a Haste or a Rage, after a free mark and after a GrowthB.
+  const isMark = isMarkTag(m.power), pending = doubleFirstPending(pos);
+  const hold = pending || holdsTurn(m);
   const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
+  if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pending || pos.doubled)) next.doubled = true;
   let used = pos.used;
   const drawnBefore = pos.drawn?.[c] ?? 0;
   if (m.power) {
@@ -1293,18 +1294,18 @@ export function makeMove(pos: Position, m: Move): Position {
   return next;
 }
 
+/** `Rules.secondPlayerDoubleFirstTurn`: Black is to move at full move 1 and has not begun its two opening moves (no `Position.doubled`). */
+export const doubleFirstPending = (pos: Position): boolean => RULES.secondPlayerDoubleFirstTurn && pos.turn === BLACK && moveNumber(pos) === 1 && !pos.doubled;
 /**
- * Whose move ply `i` is (0-based: `i` = 0 is White's first move, and `GameRecord.moves[i]`).
+ * Whose move ply `i` is (0-based: `i` = 0 is White's first move, and `GameRecord.moves[i]`), by ply parity: a reader of stored records.
  *
- * The one source of truth for "who moved at this index". `makeMove` above is the only other place
- * that decides it, and it decides it the same way: `secondPlayerDoubleFirstTurn` hands Black plies
- * 1 **and** 2, so from ply 2 on the parity is shifted by one for the rest of the game. Plain
- * `i % 2` is therefore inverted under that rule, which is how `killerMove` and `interest` came out
- * invalid in the two `dt-*` experiments (LESSONS.md 2026-09-14).
+ * `secondPlayerDoubleFirstTurn` hands Black plies 1 **and** 2 of a line with no held turn, so from ply 2 on the parity is
+ * shifted by one for the rest of the game. Plain `i % 2` is inverted under that rule, which is how `killerMove` and `interest`
+ * came out invalid in the two `dt-*` experiments (LESSONS.md 2026-09-14). `makeMove` decides the turn from the position
+ * instead (`holdsTurn`, `doubleFirstPending`), so a line with a held turn (a Haste, a free mark) breaks this parity guess.
  *
- * `rules` defaults to the live rule set, which is what the engine and the browser want. A reader of
- * *stored* games passes that run's rules instead: the per-game stamp (`Stamp` in src/sim/run.ts),
- * else the run summary, else `{}`. `{}` is safe as a last resort because a rule diff omits every
+ * `rules` defaults to the live rule set. A reader of *stored* games passes that run's rules instead: the per-game stamp
+ * (`Stamp` in src/sim/run.ts), else the run summary, else `{}`. `{}` is safe as a last resort because a rule diff omits every
  * rule sitting at its default, so an absent key already means "the default".
  */
 export function moverAt(ply: number, rules: Partial<Rules> = RULES): Color {
@@ -1678,7 +1679,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // `hasteCaptures: false` (balance lab): the first move is quiet too. `hasteNoCheck`: it gives no check.
       for (let i = n0; i < n1; i++) {
         const m = out[i];
-        if (!m.selfRemove && (RULES.hasteCaptures || !m.captures.length) && !(RULES.hasteNoCheck && givesCheck(boardAfter(board, m, c), c))) out.push({ ...m, power: 'haste' });
+        if (!m.drop && !m.selfRemove && (RULES.hasteCaptures || !m.captures.length) && !(RULES.hasteNoCheck && givesCheck(boardAfter(board, m, c), c))) out.push({ ...m, power: 'haste' });
       }
       return;
     }
@@ -1730,7 +1731,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       return;
     }
     case 'March': {
-      // Counted reading: the double step from a rank other than the start rank, both squares empty.
+      if (marchAlways(c) && !LEGACY_MARCH) return; // The always-on March king gives each of these double steps as a plain move (:791-797). Counted reading: the double step from a rank other than the start rank, both squares empty.
       const dr = fwd(c), startRank = c === WHITE ? 1 : 6, lastRank = c === WHITE ? 7 : 0, pawn = piece(P, c);
       for (let s = 0; s < 64; s++) {
         if (board[s] !== pawn || rank(s) === startRank) continue;
@@ -1747,7 +1748,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // The Vault card: past exactly one piece of either side (a king included, which it does not
       // touch), to an empty square or onto the first piece beyond, if it may take that piece; a
       // second piece always stops it. A square its own moves reach (always-on Leap) is not offered.
-      const vault = power === 'Vault', tag: PowerTag = vault ? 'vault' : 'leap';
+      const vault = power === 'Vault', tag: PowerTag = vault ? 'vault' : 'leap'; if (!vault && leapAlways(c)) return; // The always-on Leap king gives each Leap card move as a plain move (slider).
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c) continue;
@@ -1819,13 +1820,13 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // again (`genHasteFollowUp`); Rage's second move may take, RageB's must. A paladin that removes
       // itself has no second move, so its captures are not offered.
       const tag: PowerTag = power === 'Rage' ? 'rage' : 'rageb';
-      for (let i = n0; i < n1; i++) if (!out[i].selfRemove) out.push({ ...out[i], power: tag });
+      for (let i = n0; i < n1; i++) if (!out[i].selfRemove && !out[i].drop) out.push({ ...out[i], power: tag });
       return;
     }
     case 'Rally': {
       // Haste's shape with two pieces: a quiet ordinary move (the king's too, as Haste allows), then
       // a different own piece may make a quiet move (`genHasteFollowUp`, `rage` 3).
-      for (let i = n0; i < n1; i++) if (!out[i].captures.length) out.push({ ...out[i], power: 'rally' });
+      for (let i = n0; i < n1; i++) if (!out[i].captures.length && !out[i].drop) out.push({ ...out[i], power: 'rally' });
       return;
     }
     case 'Firewall': case 'Growth': case 'GrowthB': {
@@ -1893,7 +1894,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
             if (!v) continue;
             if (colorOf(v) !== c && typeOf(v) !== K && zone.includes(to) && canCapture(p, typeOf(v))) {
               if (!reach) { ownReach(out, n0, n1, s); reach = true; }
-              if (!REACH[to]) out.push({ from: s, to, captures: [to], power: tag, ...(paladinLeaves(board, p, [to]) ? { selfRemove: true } : {}) });
+              if (!REACH[to] && guardMayLand(p, to)) out.push({ from: s, to, captures: [to], power: tag, ...(paladinLeaves(board, p, [to]) ? { selfRemove: true } : {}) });
             }
             break;
           }
@@ -2253,7 +2254,7 @@ export function pseudoMoves(pos: Position, mode: GenMode = 'all'): Move[] {
 export function legalMoves(pos: Position, mode: GenMode = 'all'): Move[] {
   // The first of Black's two opening moves may not give check: White has no turn in between, so a
   // check there could otherwise be answered by capturing the king.
-  const noCheck = RULES.secondPlayerDoubleFirstTurn && pos.ply === 1;
+  const noCheck = doubleFirstPending(pos);
   return pseudoMoves(pos, mode).filter(m => {
     const next = makeMove(pos, m);
     return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));
@@ -2411,4 +2412,22 @@ export function perft(pos: Position, depth: number): number {
   let n = 0;
   for (const m of moves) n += perft(makeMove(pos, m), depth - 1);
   return n;
+}
+
+/** Set only inside `legacyMarchMove`: the March card branch then offers the twins the always-on March king's side had before 2026-12-08. */
+let LEGACY_MARCH = false;
+/**
+ * Accept a saved March card move (`e3-e5!M`, through a Mirror card `!M!Y` or `!M!Z`) during replay beside an always-on March king.
+ * Before 2026-12-08 the engine offered that card twin of the king's plain double step; `twin` is the plain move. The result is the
+ * move the old engine generated, so `makeMove` spends the card as it did. The live list and the search never offer it.
+ */
+export function legacyMarchMove(pos: Position, twin: Move, via?: 'mirror' | 'mirrorb'): Move | null {
+  if (!marchAlways(pos.turn)) return null;
+  if (twin.power || twin.swap || twin.shove || twin.pushes || twin.drop || twin.castle || twin.pass || twin.captures.length) return null;
+  const p = pos.board[twin.from];
+  if (!p || typeOf(p) !== P || colorOf(p) !== pos.turn) return null;
+  let legal: Move[];
+  LEGACY_MARCH = true;
+  try { legal = legalMoves(pos); } finally { LEGACY_MARCH = false; }
+  return legal.find(m => m.power === 'march' && m.from === twin.from && m.to === twin.to && m.promo === twin.promo && m.via === via) ?? null;
 }
