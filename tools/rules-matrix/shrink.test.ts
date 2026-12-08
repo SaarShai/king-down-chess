@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
-import { emitRegressionTest, replayShrunk } from './emit-test';
+import { cleanEngineNote, emitRegressionTest, replayShrunk } from './emit-test';
 import { FINDINGS, emitName } from './findings';
 import { runInvariants } from './invariants';
 import { shrinkToOneMove, type ShrunkCase } from './shrink';
@@ -140,6 +140,9 @@ describe('rules matrix shrinker', () => {
     expect(witnessed).toContain('G@a1 (no tag) 1 time.');
     expect(() => emitRegressionTest(g2.shrunk, { name: emitName(g2), engine: 'known-finding', finding: g2, applies: [{ lan: 'G@a1', power: null, count: 1 }] }))
       .toThrow('only a clean-must-pass test takes witness moves');
+    // The origin line names what the clean engine gave; a case it cannot play fails there as well.
+    expect(cleanEngineNote({ kind: 'unplayable', reason: 'the move is not legal' })).toBe('The clean engine of the repository could not play the case when it was emitted (the move is not legal), so the test fails there as well: replace the case with one that engine plays.');
+    expect(cleanEngineNote({ kind: 'holds' })).toMatch(/gave holds when it was emitted: the test passes there/);
     // The case of the text still fails on the clean engine: a clean-must-pass test of it flips today.
     expect(replayShrunk(api, g2.shrunk)).toEqual(expect.any(String));
     const file = join(W, 'tools/rules-matrix/regressions', `${emitName(g2)}.test.ts`);

@@ -267,11 +267,7 @@ export function emitFailures(api: Api, clean: Api, violations: readonly Violatio
     const name = `${v.invariant}-${digest({ invariant: r.invariant, rules: r.rules, fen: r.fen, state: r.state ?? null, move: r.move }).slice(0, 10)}`;
     const origin = [
       `Found by ${options.source}; the engine under test gave: ${a.message}`,
-      b.kind === 'fails'
-        ? 'The clean engine of the repository failed the same case when it was emitted: an open engine defect, so the test stays red until the engine is repaired.'
-        : b.kind === 'not-applicable'
-          ? 'The check did not apply on the clean engine of the repository when it was emitted, so the test fails there too: replace the case with one where the check applies.'
-          : `The clean engine of the repository gave ${outcomeLine(b)} when it was emitted: the test passes there and fails on the engine under test.`,
+      cleanEngineNote(b),
     ];
     mkdirSync(options.dir, { recursive: true });
     const file = join(options.dir, `${name}.test.ts`);
@@ -282,6 +278,14 @@ export function emitFailures(api: Api, clean: Api, violations: readonly Violatio
     });
   }
   return out;
+}
+
+/** The origin line of an emitted clean-must-pass test: what the clean engine of the repository gave for the case. */
+export function cleanEngineNote(b: Outcome): string {
+  if (b.kind === 'fails') return 'The clean engine of the repository failed the same case when it was emitted: an open engine defect, so the test stays red until the engine is repaired.';
+  if (b.kind === 'not-applicable') return 'The check did not apply on the clean engine of the repository when it was emitted, so the test fails there too: replace the case with one where the check applies.';
+  if (b.kind === 'unplayable') return `The clean engine of the repository could not play the case when it was emitted (${b.reason}), so the test fails there as well: replace the case with one that engine plays.`;
+  return `The clean engine of the repository gave ${outcomeLine(b)} when it was emitted: the test passes there and fails on the engine under test.`;
 }
 
 /** The lines that a command prints for its emitted tests. */
