@@ -83,7 +83,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 }
 .sheet-dialog[open], .game-menu { display: flex; flex-direction: column; }
 .game-menu { flex: 1; min-height: 0; }
-.sheet-dialog::backdrop { background: var(--scrim); }
+.sheet-dialog::backdrop { background: var(--scrim); overscroll-behavior: contain; }
 .sheet-head, .menu-head {
   position: sticky;
   top: 0;
@@ -737,7 +737,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .level-pill[data-level='3'] .level-thumb { transform: translateX(200%); background: var(--main-fill); }
 .level-line { min-height: 1.1em; padding-top: 3px; text-align: center !important; color: var(--text-muted); font-size: .8125rem; }
 .level-pill[data-level='3'] .level-line { color: var(--text); font-weight: 700; }
-.setup-overlay { position: absolute; z-index: 1; grid-row: 1 / 3; inset: 0; display: grid; align-items: end; background: var(--scrim); }
+.setup-overlay { position: absolute; z-index: 1; grid-row: 1 / 3; inset: 0; display: grid; align-items: end; }
 .setup-overlay:has(:is([data-choice='confirm'], [data-choice='people'])) { grid-row-end: -1; }
 .setup-table:has(.setup-overlay:not([hidden]) :is([data-choice='confirm'], [data-choice='people'])) .setup-foot > * { visibility: hidden; }
 .setup-overlay[hidden], .setup-table [hidden], .setup-sheet [hidden] { display: none; }
@@ -883,7 +883,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
   background: radial-gradient(ellipse 18px 100% at var(--pill-sheen, -30%) 50%, var(--surface-raised), transparent);
   pointer-events: none;
 }
-.setup-overlay { background: color-mix(in srgb, var(--scrim) calc(var(--setup-dim, 1) * 100%), transparent); }
+/* The scrim fades by opacity alone (setup-table.ts sets it per frame): a compositor change, no restyle of the sheet. */
+.setup-scrim { position: absolute; inset: 0; background: var(--scrim); pointer-events: none; will-change: opacity; }
+.setup-sheet { position: relative; }
 
 @media (min-width: 600px) and (max-aspect-ratio: 1249/1000) and (max-height: 910px) {
   .play-home[data-state='saved'] { --preview: 164px; }

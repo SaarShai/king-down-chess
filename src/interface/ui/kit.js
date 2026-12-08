@@ -270,11 +270,7 @@ export function confirmDialog(options) {
   const actions = el('div', 'kd-row'); actions.append(confirm); form.append(header, text, actions); element.append(form);
   const close = (/** @type {string} */ value) => { emit(element, 'kd-before-close', {}); element.close(value); };
   element.addEventListener('cancel', () => emit(element, 'kd-before-close', {}));
-  element.addEventListener('keydown', e => {
-    if (e.key !== 'Tab') return;
-    if (e.shiftKey && document.activeElement === cancel) { e.preventDefault(); confirm.focus(); }
-    else if (!e.shiftKey && document.activeElement === confirm) { e.preventDefault(); cancel.focus(); }
-  });
+  // showModal() makes the page behind inert, so Tab stays in the dialog with no manual trap.
   element.addEventListener('close', () => {
     restoreFocus(opener, options.fallback);
     if (element.returnValue === 'confirm') options.onConfirm();

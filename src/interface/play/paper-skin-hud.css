@@ -1058,11 +1058,13 @@
     var(--kd-contact),
     var(--kd-cast);
   scale: 1;
+  /* Compositor-only motion: transform, translate and opacity. The shadow stack swaps in one paint and rides the
+     card's transform; a box-shadow transition repaints the multi-layer shadow every frame. */
+  /* Disarm settles with a crisp ease-out (the shared disarm token accelerates like an ease-in). */
   transition:
-    transform var(--kd-dur-card-disarm) var(--kd-ease-card-disarm),
-    box-shadow var(--kd-dur-card-disarm) cubic-bezier(0.32, 0, 0.67, 0),
-    translate var(--kd-dur-card-disarm) var(--kd-ease-card-disarm),
-    opacity 180ms ease-out;
+    transform var(--kd-dur-card-disarm) cubic-bezier(0.23, 1, 0.32, 1),
+    translate var(--kd-dur-card-disarm) cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Double gilt neatline inside every card */
@@ -1180,7 +1182,6 @@
     var(--kd-cast-lift);
   transition:
     transform var(--kd-dur-card-arm) var(--kd-ease-card-arm),
-    box-shadow var(--kd-dur-card-arm) cubic-bezier(0.16, 1, 0.3, 1),
     translate var(--kd-dur-card-part) var(--kd-ease-card-arm);
 }
 

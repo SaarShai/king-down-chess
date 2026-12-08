@@ -63,8 +63,21 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
   });
 }
 
+/**
+ * Escape and a press on the backdrop close the sheet through `onClose`. Where the browser supports `closedby="any"`,
+ * its light dismiss fires `cancel` for a backdrop press. Elsewhere a click on the dialog box itself counts only when
+ * the point is outside the box: padding and a drag that ends on the dialog do not close it.
+ */
 export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
-  dialog.addEventListener('click', event => { if (event.target === dialog) { event.preventDefault(); onClose(); } });
+  const lightDismiss = typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
+  if (lightDismiss) dialog.setAttribute('closedby', 'any');
+  else dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (inside) return;
+    event.preventDefault(); onClose();
+  });
   dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
 }
 

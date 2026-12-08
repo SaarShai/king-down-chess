@@ -84,7 +84,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   let choice: Choice | null = null, replacement = '', signingIn = false;
   let opener: HTMLElement | null = null, choiceSource = '', starting = false, busy = false, actionId = 0;
   let sheetEffect: Effect | undefined, sheetOffset = 0, closing = false;
-  let pull: { id: number; y: number } | undefined;
+  // A drag on the sheet head. `y` is the pointer Y at offset 0; `h` is the sheet height, read once on pointerdown.
+  let pull: { id: number; y: number; start: number; h: number; samples: { t: number; y: number }[] } | undefined;
+  // True while a close runs that browser history started (the view entry is already gone).
+  let closeFromHistory = false, launch = 0;
   let poolSelected = custom && saved?.section === 'pieces', poolOpen = false, cardOpen: CardName | null = null;
   // Powers and Cards wait in "More" until the player knows them (progress.ts). One press opens "More" for this panel.
   const fold = custom ? [] : folded(loadProgress(), draft.setup);
@@ -115,12 +118,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   foot.append(start); table.append(head, body, foot);
   foot.append(friendFoot);
 
-  const overlay = el('div', 'setup-overlay'), panel = el('section', 'setup-sheet');
+  const overlay = el('div', 'setup-overlay'), scrim = el('div', 'setup-scrim'), panel = el('section', 'setup-sheet');
+  scrim.setAttribute('aria-hidden', 'true');
   const panelHead = el('header', 'panel-head'), panelTitle = el('h2'), panelBody = el('div', 'panel-body');
   panelTitle.id = 'setup-choice-title'; panelTitle.tabIndex = -1;
   panel.setAttribute('aria-labelledby', panelTitle.id);
   const back = button(panelText.back, { icon: 'back', iconOnly: true });
-  panelHead.append(back, panelTitle, closeX(text.close, closeChoice)); panel.append(panelHead, panelBody); overlay.append(panel);
+  panelHead.append(back, panelTitle, closeX(text.close, closeChoice)); panel.append(panelHead, panelBody); overlay.append(scrim, panel);
   overlay.hidden = true; table.append(overlay); dialog.append(table);
   const level = levelPill(draft.level, value => homeText.levels[value], value => { edit({ level: value }); draw(); });
   controls.prepend(level);
@@ -279,15 +283,17 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function sheetFrame(offset: number) {
     sheetOffset = offset;
     panel.style.transform = `translate${wideChoice() && choice !== 'confirm' ? 'X' : 'Y'}(${offset * 100}%)`;
-    overlay.style.setProperty('--setup-dim', String(Math.min(1, Math.max(0, 1 - offset))));
+    // Opacity on the scrim only: the compositor fades it, and no descendant of the overlay restyles.
+    scrim.style.opacity = String(Math.min(1, Math.max(0, 1 - offset)));
   }
   function clearSheet() {
-    sheetOffset = 0; panel.style.removeProperty('transform'); overlay.style.removeProperty('--setup-dim');
+    sheetOffset = 0; panel.style.removeProperty('transform'); scrim.style.removeProperty('opacity');
   }
   function closeChoice() {
     if (!d.backView(true)) hideChoice();
   }
-  function hideChoice() {
+  /** Close with a spring seeded by `velocity` (sheet heights per second). The close ends when the sheet leaves. */
+  function hideChoice(velocity = 0) {
     if (!choice) return;
     if (closing) { sheetEffect?.finish(); return; }
     sheetEffect?.cancel(); pull = undefined;
@@ -295,28 +301,75 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     cancelPerson(); closing = true; sound('tick');
     const done = () => {
       clearSheet(); closing = poolOpen = false; choice = null; overlay.hidden = true; head.inert = body.inert = false;
+      closeFromHistory = false;
       dialog.setAttribute('aria-labelledby', heading.id);
       (table.querySelector<HTMLElement>(`[data-focus="${choiceSource}"]`) ?? start).focus({ preventScroll: true });
     };
     if (reducedMotion()) { done(); return; }
-    const from = sheetOffset;
-    sheetEffect = tween(180, k => sheetFrame(from + (1 - from) * k), { curve: ease.in2, done });
+    // The target sits past the edge, so the sheet leaves at speed and does not crawl the last pixels.
+    const spring = new Spring(sheetOffset, 520, 34); spring.to = 1.12; spring.v = Math.max(0, velocity);
+    sheetEffect = onFrame(dt => {
+      const x = spring.step(dt);
+      sheetFrame(Math.min(1, x));
+      if (x >= 1) return false;
+    }, done);
   }
+  /** Return the sheet to rest with a critically damped spring seeded by `velocity`. */
+  function settleSheet(velocity = 0) {
+    if (!sheetOffset || reducedMotion()) { clearSheet(); return; }
+    const spring = new Spring(sheetOffset, 520, 46); spring.to = 0; spring.v = velocity;
+    sheetEffect = onFrame(dt => {
+      sheetFrame(spring.step(dt));
+      if (spring.still) return false;
+    }, clearSheet);
+  }
+  /** Rubber band above the top stop: the sheet moves a small part of the pull, never more than ~0.15 heights. */
+  const band = (px: number, h: number) => (px * h * .15) / (h + px * .15);
   panelHead.addEventListener('pointerdown', event => {
-    if (closing || wideChoice() || event.button !== 0 || (event.target as Element).closest('button')) return;
-    sheetEffect?.finish();
-    pull = { id: event.pointerId, y: event.clientY }; panelHead.setPointerCapture(event.pointerId);
+    if (!choice || wideChoice() || event.button !== 0 || (event.target as Element).closest('button')) return;
+    // Catch the sheet mid-open or mid-close: stop the effect where it is; the finger takes over from that offset.
+    sheetEffect?.cancel();
+    if (closing) {
+      closing = false;
+      if (closeFromHistory && choice !== 'confirm') {
+        const caught = choice, source = choiceSource;
+        d.openView(() => { if (choice !== caught) showSetupChoice(caught, source); });
+      }
+      closeFromHistory = false;
+    }
+    const h = panel.clientHeight || 1;
+    pull = { id: event.pointerId, y: event.clientY - sheetOffset * h, start: event.clientY, h, samples: [{ t: event.timeStamp, y: event.clientY }] };
+    panelHead.setPointerCapture(event.pointerId);
   });
   panelHead.addEventListener('pointermove', event => {
-    if (pull?.id === event.pointerId && !reducedMotion()) sheetFrame(Math.max(0, event.clientY - pull.y) / panel.clientHeight);
+    if (pull?.id !== event.pointerId) return;
+    const samples = pull.samples; samples.push({ t: event.timeStamp, y: event.clientY });
+    while (samples.length > 2 && event.timeStamp - samples[0].t > 100) samples.shift();
+    if (reducedMotion()) return;
+    const dy = event.clientY - pull.y;
+    sheetFrame((dy < 0 ? -band(-dy, pull.h) : dy) / pull.h);
   });
   for (const type of ['pointerup', 'pointercancel']) panelHead.addEventListener(type, event => {
-    const { pointerId, clientY } = event as PointerEvent;
+    const { pointerId, clientY, timeStamp } = event as PointerEvent;
     if (pull?.id !== pointerId) return;
-    const distance = clientY - pull.y; pull = undefined;
-    if (type === 'pointerup' && distance > 70) { closeChoice(); return; }
-    const from = sheetOffset;
-    if (from) sheetEffect = tween(160, k => sheetFrame(from * (1 - k)), { done: clearSheet });
+    const { y, start, h, samples } = pull; pull = undefined;
+    const first = samples[0], last = samples[samples.length - 1];
+    // Velocity in px/s over the last 100 ms. A pause before release (a stale last sample) means no fling.
+    const span = last.t - first.t, fresh = timeStamp - last.t < 80;
+    const pxPerSecond = span > 0 && fresh ? (last.y - first.y) / span * 1000 : 0;
+    // `distance`: where the sheet is (from the open stop); `moved`: what the finger did. A grab and release without a
+    // downward move never closes, even when the sheet was caught low on its way in.
+    const distance = clientY - y, moved = clientY - start;
+    // Dismiss on distance or velocity: project the release 200 ms ahead, or take a clear downward flick.
+    const projected = distance + pxPerSecond * .2;
+    const flick = pxPerSecond > 650 && moved > 12;
+    if (type === 'pointerup' && moved > 8 && pxPerSecond > -150 && (projected > h * .45 || flick)) {
+      const velocity = Math.max(0, pxPerSecond) / h;
+      if (d.backView(true)) launch = velocity;
+      else hideChoice(velocity);
+      return;
+    }
+    settleSheet(type === 'pointerup' ? pxPerSecond / h : 0);
   });
   function redrawChoice(restore = true) {
     if (!choice || choice === 'people') return;
@@ -617,7 +670,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     close: () => close(false),
     back() {
       if (!choice || closing) return false;
-      hideChoice();
+      const velocity = launch; launch = 0; closeFromHistory = true;
+      hideChoice(velocity);
       return true;
     },
   };
