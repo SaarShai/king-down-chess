@@ -75,7 +75,10 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
     const x = Math.max(0, Math.min(2, position)), stop = Math.round(x);
     // Velocity in stops per second, smoothed; the release spring starts with it.
     const dt = event.timeStamp - drag.last.t;
-    if (dt > 0) drag.v = drag.v * .3 + .7 * (3 * (event.clientX - drag.last.x) / drag.width) / dt * 1000;
+    if (dt > 0) {
+      const sample = Math.max(-6, Math.min(6, (3 * (event.clientX - drag.last.x) / drag.width) / dt * 1000));
+      drag.v = drag.v * .3 + .7 * sample;
+    }
     drag.last = { t: event.timeStamp, x: event.clientX };
     if (stop !== drag.stop) { drag.stop = stop; sound('tick'); pulse('tick'); }
     // The thumb is the finger: 1:1, no magnet toward a stop. Past an end it stretches a little.

@@ -87,8 +87,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   let sheetEffect: Effect | undefined, sheetOffset = 0, closing = false;
   // A drag on the sheet head. `y` is the pointer Y at offset 0; `h` is the sheet height, read once on pointerdown.
   let pull: { id: number; y: number; start: number; h: number; samples: { t: number; y: number }[] } | undefined;
-  // True while a close runs that browser history started (the view entry is already gone).
-  let closeFromHistory = false, launch = 0;
+  // True while a close runs that browser history started, or while a swipe Back waits for popstate.
+  let closeFromHistory = false, pendingBack = false;
   let poolSelected = custom && saved?.section === 'pieces', poolOpen = false, cardOpen: CardName | null = null;
   // Powers and Cards wait in "More" until the player knows them (progress.ts). One press opens "More" for this panel.
   const fold = custom ? [] : folded(loadProgress(), draft.setup);
@@ -280,6 +280,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     control?.focus({ preventScroll: true });
   }
   function showChoice(next: Choice) {
+    if (closing) sheetEffect?.finish();
     const opening = choice !== next;
     choice = next; overlay.hidden = false; head.inert = body.inert = true;
     panel.dataset.choice = next; dialog.setAttribute('aria-labelledby', panelTitle.id);
@@ -305,6 +306,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     sheetOffset = 0; panel.style.removeProperty('transform'); scrim.style.removeProperty('opacity');
   }
   function closeChoice() {
+    if (pendingBack) { pendingBack = false; hideChoice(); return; }
     if (!d.backView(true)) hideChoice();
   }
   /** Close with a spring seeded by `velocity` (sheet heights per second). The close ends when the sheet leaves. */
@@ -316,7 +318,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     cancelPerson(); closing = true; sound('tick');
     const done = () => {
       clearSheet(); closing = poolOpen = false; choice = null; overlay.hidden = true; head.inert = body.inert = false;
-      closeFromHistory = false;
+      closeFromHistory = pendingBack = false;
       dialog.setAttribute('aria-labelledby', heading.id);
       (table.querySelector<HTMLElement>(`[data-focus="${choiceSource}"]`) ?? start).focus({ preventScroll: true });
     };
@@ -332,7 +334,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   /** Return the sheet to rest with a critically damped spring seeded by `velocity`. */
   function settleSheet(velocity = 0) {
     if (!sheetOffset || reducedMotion()) { clearSheet(); return; }
-    const spring = new Spring(sheetOffset, 520, 46); spring.to = 0; spring.v = velocity;
+    const spring = new Spring(sheetOffset, 520, 46); spring.to = 0; spring.v = Math.max(-2, Math.min(3, velocity));
     sheetEffect = onFrame(dt => {
       sheetFrame(spring.step(dt));
       if (spring.still) return false;
@@ -341,14 +343,14 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   /** Rubber band above the top stop: the sheet moves a small part of the pull, never more than ~0.15 heights. */
   const band = (px: number, h: number) => (px * h * .15) / (h + px * .15);
   panelHead.addEventListener('pointerdown', event => {
-    if (!choice || wideChoice() || event.button !== 0 || (event.target as Element).closest('button')) return;
+    if (pull || !choice || wideChoice() || event.button !== 0 || (event.target as Element).closest('button')) return;
     // Catch the sheet mid-open or mid-close: stop the effect where it is; the finger takes over from that offset.
     sheetEffect?.cancel();
     if (closing) {
       closing = false;
-      if (closeFromHistory && choice !== 'confirm') {
-        const caught = choice, source = choiceSource;
-        d.openView(() => { if (choice !== caught) showSetupChoice(caught, source); });
+      if (closeFromHistory && choice !== 'confirm' && choice !== 'people') {
+        const caught = choice, source = choiceSource, showPool = poolOpen;
+        d.openView(() => { if (choice !== caught) showSetupChoice(caught, source, showPool); });
       }
       closeFromHistory = false;
     }
@@ -364,7 +366,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const dy = event.clientY - pull.y;
     sheetFrame((dy < 0 ? -band(-dy, pull.h) : dy) / pull.h);
   });
-  for (const type of ['pointerup', 'pointercancel']) panelHead.addEventListener(type, event => {
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) panelHead.addEventListener(type, event => {
     const { pointerId, clientY, timeStamp } = event as PointerEvent;
     if (pull?.id !== pointerId) return;
     const { y, start, h, samples } = pull; pull = undefined;
@@ -380,8 +382,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const flick = pxPerSecond > 650 && moved > 12;
     if (type === 'pointerup' && moved > 8 && pxPerSecond > -150 && (projected > h * .45 || flick)) {
       const velocity = Math.max(0, pxPerSecond) / h;
-      if (d.backView(true)) launch = velocity;
-      else hideChoice(velocity);
+      hideChoice(velocity);
+      pendingBack = d.backView(true);
       return;
     }
     settleSheet(type === 'pointerup' ? pxPerSecond / h : 0);
@@ -604,7 +606,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     actionId++; busy = signingIn = false; status.textContent = '';
   }
   async function person(action: 'name' | 'link') {
-    if (busy) return;
+    if (busy || closing) return;
     const submitted = draft, pending = memory(), own = ++actionId, current = () => dialog.open && own === actionId;
     choiceSource = (action === 'name' ? byName : send).dataset.focus!;
     const sheet: PeopleSheet = { element: dialog, get isOpen() { return current(); },
@@ -652,7 +654,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function shut() {
     if (!dialog.open) return;
-    sheetEffect?.cancel(); clearSheet(); actionId++; d.remember(null); dialog.dispatchEvent(new CustomEvent('kd-before-close', { bubbles: true })); dialog.close();
+    sheetEffect?.cancel(); clearSheet(); closing = poolOpen = closeFromHistory = pendingBack = false; choice = null; overlay.hidden = true; head.inert = body.inert = false; actionId++; d.remember(null); dialog.dispatchEvent(new CustomEvent('kd-before-close', { bubbles: true })); dialog.close();
     if (opener?.isConnected) opener.focus();
   }
   function close(history = true) { if (!dialog.open || starting) return; shut(); if (history) d.onClose(); }
@@ -684,9 +686,18 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     },
     close: () => close(false),
     back() {
-      if (!choice || closing) return false;
-      const velocity = launch; launch = 0; closeFromHistory = true;
-      hideChoice(velocity);
+      if (!choice) return false;
+      if (closing) { pendingBack = false; closeFromHistory = true; return true; }
+      if (pendingBack) {
+        pendingBack = false;
+        if (choice !== 'confirm' && choice !== 'people') {
+          const caught = choice, source = choiceSource, showPool = poolOpen;
+          d.openView(() => { if (choice !== caught) showSetupChoice(caught, source, showPool); });
+        }
+        return true;
+      }
+      closeFromHistory = true;
+      hideChoice();
       return true;
     },
   };

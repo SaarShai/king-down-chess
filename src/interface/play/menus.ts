@@ -71,13 +71,22 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
 export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
   const lightDismiss = typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
   if (lightDismiss) dialog.setAttribute('closedby', 'any');
-  else dialog.addEventListener('click', event => {
-    if (event.target !== dialog) return;
-    const box = dialog.getBoundingClientRect();
-    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-    if (inside) return;
-    event.preventDefault(); onClose();
-  });
+  else {
+    let downOutside = false;
+    const outsideBox = (e: MouseEvent) => {
+      const box = dialog.getBoundingClientRect();
+      return (!box.width && !box.height)
+        || e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    };
+    dialog.addEventListener('pointerdown', event => { downOutside = event.target === dialog && outsideBox(event); });
+    dialog.addEventListener('pointercancel', () => { downOutside = false; });
+    dialog.addEventListener('click', event => {
+      const outside = event.detail ? downOutside && outsideBox(event) : true;
+      downOutside = false;
+      if (event.target !== dialog || !outside) return;
+      event.preventDefault(); onClose();
+    });
+  }
   dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
 }
 
