@@ -148,7 +148,7 @@ function resourceCp(pos: Position, side: Color) {
   return total + doubles * best;
 }
 
-export const GRADER = { formulaVersion: 'turn-minimax-v1', horizonTurns: 2, maxActions: 6, resourceModel: 'side-owned-search-holds' } as const;
+export const GRADER = { formulaVersion: 'turn-minimax-v2', horizonTurns: 2, maxActions: 6, resourceModel: 'side-owned-search-holds' } as const;
 type Unknown = 'budget' | 'action-limit' | 'evaluator-change';
 export const rareEvents = ['burns', 'avoidableBurns', 'passWastes', 'mateHangs', 'missedMates'] as const;
 export function studyRegistration() {

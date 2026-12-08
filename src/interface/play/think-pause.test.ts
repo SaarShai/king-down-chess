@@ -33,7 +33,7 @@ function turn({ saved = false, search = '', skill = 'beginner' as SkillName, gau
     gameBotOptions: () => ({ candidates: { seed: SEED } }), legalBotMove: (_game: unknown, move: unknown) => move,
     game, cpu: () => 0, player: 1, generation: 1, SKILLS: [skill], gameLevel: 0, gauntletSkill, gauntletPolicy: undefined,
     thinking: false, acting: '', fault: null, notice: '', last: '', lastActions: [], replySteps: [], draft: null, endReply: null,
-    holdCoach: noop, update: noop, announce: noop, save: noop, passTurn: noop, showResult: noop, focusFault: noop, armResult: noop,
+    holdCoach: noop, coach: null, update: noop, announce: noop, save: noop, passTurn: noop, showResult: noop, focusFault: noop, armResult: noop,
     calm: () => true, pieceView: 'figures', casting: undefined, board: undefined, animate: () => Promise.resolve(),
     turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], replyText: () => '', lastReplySteps: () => [],
     text: { computerFailed: 'failed', check: '', ready: '' }, sideText: { computerFailed: '', staysSaved: '' }, DraftTurn: class {},

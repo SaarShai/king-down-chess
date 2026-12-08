@@ -1584,6 +1584,7 @@ async function reply() {
       const options = gameBotOptions(current, gauntletSkill ?? SKILLS[gameLevel], undefined, gauntletPolicy);
       const result = await engine.think(current, options);
       if (own !== generation || game !== current || game.pos !== before) return;
+      coach?.botThought(before, options, result); // in a game with no king and no card the coach can take this search in place of its own
       const m = legalBotMove(current, result.move);
       if (!m) throw new Error(text.computerFailed);
       // Friendly and Focused take a human think pause before the first action of a reply (ai/pace.ts).
