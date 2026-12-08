@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Game } from '../game';
-import { toFen } from '../rules/setup';
+import { toFen, wireFen } from '../rules/setup';
+import haste from '../match/fixtures/legacy-haste.json';
+import { POWERS_BALANCED } from '../rules/rules';
 import { DEFAULT_OPTIONS } from '../match/setup';
 import { savedGame, type Save } from '../screen/save';
 import type { View } from '../match/protocol';
@@ -24,6 +26,16 @@ it.each([0, 1] as const)('replays the complete account game for seat %s and keep
   expect([save.white, save.black][seat]).toBe('human'); expect(save.skill).toBe('beginner');
   expect(() => soloSave({ ...old, fen: old.history!.initial_fen })).toThrow('game version');
   expect(() => soloSave({ ...old, history: { ...old.history!, actions: ['bad move'] } })).toThrow('game version');
+});
+it('opens the archived Haste game and keeps its exact action count', () => {
+  const rules = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Haste'], ['Haste']] }).rules;
+  const old = { ...view(), rules, engine_fingerprint: haste.engine, fen: haste.fens[1],
+    history: { initial_fen: haste.initialFen, actions: haste.actions } };
+  const game = savedGame(soloSave(old));
+  expect(game.pos.ply).toBe(2);
+  expect(toFen(game.pos)).toBe(old.fen.replace('u1.0', 'p2/u1.0'));
+  expect(soloSave({ ...old, engine_fingerprint: undefined, fen: wireFen(toFen(game.pos)) }).moves).toEqual(haste.actions);
+  expect(() => soloSave({ ...old, fen: old.fen.replace('u1.0', 'u0.1') })).toThrow('game version');
 });
 it('hands start, resume, a pending computer command and solo rematch to local play without a server write', async () => {
   const old = view(), create = vi.fn(), game = vi.fn(async () => old), command = vi.fn();

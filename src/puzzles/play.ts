@@ -2,8 +2,7 @@
  * One puzzle on a game: the start game, and the judge of each turn that the solver ends.
  * No DOM, no storage. The Daily Puzzles and Learn controllers use it.
  *
- * The judge compares the full state (`positionKey`: the board, the marks, the spent cards and the reserves), not
- * the board alone, so a turn that skips a free mark or plays another card slot is wrong.
+ * A line puzzle verifies the full repetition identity. A tree puzzle also verifies its authored action path.
  */
 import { Game } from '../game';
 import type { Color, Position, Status } from '../rules/engine';
@@ -19,16 +18,20 @@ export function puzzleGame(p: TacticPuzzle): Game {
 }
 
 /** The written line, cut into turns: each turn's actions and the position key after it. */
-export function solutionTurns(p: TacticPuzzle): { solver: boolean; lans: string[]; key: number }[] {
-  const game = puzzleGame(p), solver = game.pos.turn, turns: { solver: boolean; lans: string[]; key: number }[] = [];
+export function solutionTurns(p: TacticPuzzle): { solver: boolean; lans: string[]; key: number; identity: string }[] {
+  const game = puzzleGame(p), solver = game.pos.turn, turns: { solver: boolean; lans: string[]; key: number; identity: string }[] = [];
   let open = false;
   for (const lan of p.solutionLans) {
     const mover = game.pos.turn;
     if (game.playLan([lan]) !== 1) throw new Error(`${p.id}: ${lan} is not legal`);
     if (open && turns.at(-1)!.solver === (mover === solver)) turns.at(-1)!.lans.push(lan);
-    else turns.push({ solver: mover === solver, lans: [lan], key: 0 });
+    else turns.push({ solver: mover === solver, lans: [lan], key: 0, identity: '' });
     open = game.pos.turn === mover;
-    if (!open) turns.at(-1)!.key = game.context.positionKey(game.pos);
+    if (!open) {
+      const turn = turns.at(-1)!;
+      turn.key = game.context.positionKey(game.pos);
+      turn.identity = game.context.repetitionIdentity(game.pos);
+    }
   }
   return turns;
 }
@@ -72,7 +75,7 @@ function judgeByLine(p: TacticPuzzle, game: Game, done: number, key: number, wro
   if (game.status === 'checkmate') return { kind: 'solved' };
   const turns = solutionTurns(p), mine = turns.filter(t => t.solver);
   const expected = mine[done - 1];
-  if (!expected || expected.key !== key) return wrong();
+  if (!expected || expected.key !== key || expected.identity !== game.context.repetitionIdentity(game.pos)) return wrong();
   const reply = turns[turns.indexOf(expected) + 1];
   if (MATE_GOALS.has(p.goal) || p.goal === 'only-save') {
     if (reply && !reply.solver) return { kind: 'reply', lans: reply.lans, remainingTurns: mine.length - done };

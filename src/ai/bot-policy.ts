@@ -143,7 +143,7 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
   const history = game.history.map(h => game.context.positionKey(h.pos));
   const king = persona ?? (boss ? (boss.king ?? game.rules.kings?.[game.pos.turn]?.king ?? null) : botPersona(game.rules, game.pos.turn));
   const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), boss?.salt, boss?.archetype, king);
-  return { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype, king), history };
+  return { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype, king), history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)) };
 }
 
 export function legalBotMove(game: Game, move: Move | null): Move | undefined {

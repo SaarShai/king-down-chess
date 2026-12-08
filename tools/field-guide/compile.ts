@@ -4,7 +4,7 @@ import { FAIR_BAND_CARDS, RELEASED_CARDS } from '../../src/content/cards';
 import { POWER_NAME, usesAllowed } from '../../src/powers-ui';
 import { K, KINGS, LETTERS, TAG_POWER, type Move, NAMES, PLAIN_KINGS, colorOf, parseSq, sqName, typeOf, type CardName, type KingName, type PowerName } from '../../src/rules/engine';
 import { POWERS_BALANCED } from '../../src/rules/rules';
-import { POOL, toFen } from '../../src/rules/setup';
+import { POOL, toFen, toFenWithImplicitPly } from '../../src/rules/setup';
 import { targetOf } from '../../src/interface/play/turn';
 import { kingDisplayName } from '../../src/king-label';
 import scenes from './scenes.json';
@@ -74,7 +74,7 @@ export function compileGuide(input: Scene[] = scenes) {
         previous = null;
         if (step.play) {
           const matches = legal.filter((_move, i) => notation[i] === step.play);
-          check(matches.length === 1 && next && toFen(context.makeMove(pos, matches[0])) === next.fen, id + ' illegal or changed action ' + step.play);
+          check(matches.length === 1 && next && [toFen, toFenWithImplicitPly].some(write => write(context.makeMove(pos, matches[0])) === next.fen), id + ' illegal or changed action ' + step.play);
           previous = action(matches[0], step.play);
         } else if (next) {
           check(step.blocked && !notation.includes(step.blocked) && step.blocked === next.play, id + ' invalid blocked action or counterexample');

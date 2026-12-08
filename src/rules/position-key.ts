@@ -203,3 +203,5 @@ export function positionKey(pos: Position, out = hashOut): number {
   out[1] = hi;
   return combine(lo, hi);
 }
+
+export { boardKey128, repetitionIdentity } from './repetition';

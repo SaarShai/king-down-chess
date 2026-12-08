@@ -732,7 +732,7 @@ describe('rule toggles', () => {
       setRules({ secondPlayerDoubleFirstTurn: true });
       const pending = fromFen(PENDING), m = legalMoves(pending).find(x => toLan(pending, x) === 'a7-a6')!;
       const second = makeMove(pending, m);
-      expect(toFen(second)).toBe('4k3/8/p7/8/8/8/q7/6K1 b - - 0 1 s');
+      expect(toFen(second)).toBe('4k3/8/p7/8/8/8/q7/6K1 b - - 0 1 p2/s');
       let back: Position | undefined;
       expect(() => { back = fromFen(toFen(second)); }).not.toThrow();
       expect(legalMoves(back!).map(x => toLan(back!, x)).sort()).toEqual(legalMoves(second).map(x => toLan(second, x)).sort());

@@ -1,0 +1,10 @@
+{
+  "engine": "sha256:1dce4e85da7352ea5d6c0c3756b8dbec5333a5a3b69f8bdb0495246ecd713dc7",
+  "initialFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1",
+  "actions": ["Ng1-f3!H", "--"],
+  "fens": [
+    "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R w - - 1 1 u1.0/hf3",
+    "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 u1.0"
+  ],
+  "code": "AQEIUk5CUUtCTlIAAAEDAQMCBQBWX-g"
+}

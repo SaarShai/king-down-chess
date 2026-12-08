@@ -62,7 +62,7 @@ describe('Rally', () => {
     const pos = fromFen(START);
     const m = legalMoves(pos).find(x => toLan(pos, x) === 'Ra1-a5!J')!;
     const p = makeMove(pos, m);
-    expect(toFen(p).split(' ')[6]).toBe('u1.0/ha5o');
+    expect(toFen(p).split(' ')[6]).toBe('p1/u1.0/ha5o');
     const back = fromFen(toFen(p));
     expect([back.haste, back.rage]).toEqual([p.haste, 3]);
     expect(positionKey(back)).toBe(positionKey(p));

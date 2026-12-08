@@ -15,8 +15,8 @@ const E = 'src/rules/engine.ts', S = 'src/ai/search.ts', G = 'src/game.ts', TR =
 
 /** Small in-memory mutants, one per ported family (the old tool has none for them). */
 const MUTANTS: Record<string, SourceMutation[]> = {
-  'repetition-at-two': [{ file: G, from: "(this.seen.get(this.key()) ?? 1) >= 3 ? 'drawRepetition'", to: "(this.seen.get(this.key()) ?? 1) >= 2 ? 'drawRepetition'" }],
-  'undo-keeps-seen': [{ file: G, from: 'if (n > 0) this.seen.set(this.key(), n); else this.seen.delete(this.key());', to: '' }],
+  'repetition-at-two': [{ file: G, from: "(this.seen.get(key) ?? 1) >= 3 ? 'drawRepetition'", to: "(this.seen.get(key) ?? 1) >= 2 ? 'drawRepetition'" }],
+  'undo-keeps-seen': [{ file: G, from: 'if (n > 0) this.seen.set(key, n); else this.seen.delete(key);', to: '' }],
   'knight-no-quiet-left': [{ file: E, from: 'case N: return leaper(board, from, c, p, KNIGHT, mode, out);', to: 'case N: { const q: Move[] = []; leaper(board, from, c, p, KNIGHT, mode, q); for (const x of q) if (x.captures.length || x.to % 8 >= from % 8) out.push(x); return; }' }],
   'black-knight-no-retreat': [{ file: E, from: 'case N: return leaper(board, from, c, p, KNIGHT, mode, out);', to: 'case N: { const q: Move[] = []; leaper(board, from, c, p, KNIGHT, mode, q); for (const x of q) if (c === 0 || x.captures.length || (x.to >> 3) <= (from >> 3)) out.push(x); return; }' }],
   'code-drops-kings': [{ file: TR, from: 'for (const k of set.kings) w.u8(k ? 1 + POWERS.findIndex(p => p.king === k.king && p.power === k.power) : 0);', to: 'for (const k of set.kings) w.u8(0);' }],

@@ -99,6 +99,7 @@ export function producePositionReadings(bank: unknown, search: BankSearch): Posi
       requireLab(effective === 'linear' || effective === 'residual', 'Invalid effective lab evaluator');
       const { value: result, leafCalls, fallbackLeaves } = withEvaluatorTrace(() => searchOwned({}, game.rules, pos, {
         maxDepth: search.depth, nodeBudget: search.nodeBudget, history: stamp.repetitionKeys, multiPv: 2,
+        historyIds: [...game.history.map(h => game.context.repetitionIdentity(h.pos)), game.context.repetitionIdentity(pos)],
       }));
       requireLab(result.move, 'Search found no move on a playing bank position');
       const move = game.context.toLan(pos, result.move);

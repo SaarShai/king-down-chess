@@ -65,7 +65,7 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
       owner = surface === 'match' ? undefined : game.identity;
     }
     const options: SearchOptions = {
-      ...plan, history, timeMs: budget === undefined ? plan.timeMs : undefined,
+      ...plan, history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)), timeMs: budget === undefined ? plan.timeMs : undefined,
       nodeBudget: budget, workClock: surface === 'browser',
     };
     return { found: search(game.pos, options), effectiveEvaluator: evaluatorFor(game.pos) };
@@ -136,8 +136,8 @@ export function studyRegistration() {
 export function gradeDecision(game: Game, played: Move, budget: number, cardMargin = 10) {
   return withStudyRules(game, () => {
     const { pos, context } = game, mover = pos.turn, other = (mover ^ 1) as Color;
-    const history = historyOf(game), seen = new Map<number, number>();
-    for (const key of [...history, context.positionKey(pos)]) seen.set(key, (seen.get(key) ?? 0) + 1);
+    const history = historyOf(game), seen = new Map<string, number>();
+    for (const key of [...game.history.map(h => context.repetitionIdentity(h.pos)), context.repetitionIdentity(pos)]) seen.set(key, (seen.get(key) ?? 0) + 1);
     const requested = { evaluator: 'residual' } as const;
     const effectiveEvaluator = evaluatorFor(pos, requested);
     setEvaluator(effectiveEvaluator);
@@ -145,10 +145,10 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
     const playedLan = context.toLan(pos, played);
     const receipts = game.legal.map(move => {
       let nodes = 0, reason: Unknown | null = null;
-      function walk(p: Position, turns: number, actions: number, ancestors: readonly number[]): number | null {
+      function walk(p: Position, turns: number, actions: number, ancestors: readonly string[]): number | null {
         if (nodes >= budget) { reason = 'budget'; return null; }
         nodes++;
-        const key = context.positionKey(p);
+        const key = context.repetitionIdentity(p);
         let legal: Move[] = [];
         const end = context.status(p, () => (legal = context.legalMoves(p)));
         if (end === 'checkmate') return p.turn === mover ? -MATE : MATE;
@@ -175,9 +175,9 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
       }
       const next = context.makeMove(pos, move);
       let witnessNodes = 0;
-      function witness(p: Position, turns: number, actions: number, ancestors: readonly number[]): 'win' | 'loss' | 'safe' | 'unknown' {
+      function witness(p: Position, turns: number, actions: number, ancestors: readonly string[]): 'win' | 'loss' | 'safe' | 'unknown' {
         if (witnessNodes++ >= budget) return 'unknown';
-        const key = context.positionKey(p);
+        const key = context.repetitionIdentity(p);
         let legal: Move[] = [];
         const end = context.status(p, () => (legal = context.legalMoves(p)));
         if (end === 'checkmate') return p.turn === mover ? 'loss' : 'win';

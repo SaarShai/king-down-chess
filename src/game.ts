@@ -28,7 +28,7 @@ export class Game {
   status: Status = 'playing';
   private cache: Move[] | null = null;
   /** Occurrences per position (board + side to move) for threefold repetition. */
-  private seen = new Map<number, number>();
+  private seen = new Map<string, number>();
 
   constructor(backRank?: string, rules: Partial<Rules> = DEFAULT_RULES) {
     this.owned = new GameRules(rules);
@@ -60,19 +60,20 @@ export class Game {
     this.update();
   }
 
-  /** Board + side to move; the repetition key. */
-  private key(): number { return this.context.positionKey(this.pos); }
+  /** The repetition key: the exact board, the side to move and the rule-dependent resource access (`repetitionIdentity`). */
+  private key(): string { return this.context.repetitionIdentity(this.pos); }
 
   /** Count the current position, then set `status`; a position met 3 times is a repetition draw. */
   private update(): void {
-    this.seen.set(this.key(), (this.seen.get(this.key()) ?? 0) + 1);
-    this.setStatus();
+    const key = this.key();
+    this.seen.set(key, (this.seen.get(key) ?? 0) + 1);
+    this.setStatus(key);
   }
 
   /** One legal list for each position: `status` reads the list that `legal` keeps. */
-  private setStatus(): void {
+  private setStatus(key = this.key()): void {
     const s = this.context.status(this.pos, () => this.legal);
-    this.status = s === 'playing' && this.rules.threefold && (this.seen.get(this.key()) ?? 1) >= 3 ? 'drawRepetition' : s;
+    this.status = s === 'playing' && this.rules.threefold && (this.seen.get(key) ?? 1) >= 3 ? 'drawRepetition' : s;
   }
 
   /** The board after a recorded ply, including the last position. */
@@ -92,8 +93,8 @@ export class Game {
   undo(): boolean {
     const last = this.history.pop();
     if (!last) return false;
-    const n = (this.seen.get(this.key()) ?? 1) - 1;
-    if (n > 0) this.seen.set(this.key(), n); else this.seen.delete(this.key());
+    const key = this.key(), n = (this.seen.get(key) ?? 1) - 1;
+    if (n > 0) this.seen.set(key, n); else this.seen.delete(key);
     this.pos = last.pos;
     this.cache = null;
     this.setStatus();
@@ -191,9 +192,17 @@ export class Engine {
     }
     // A later load or preview cannot change an already requested search.
     const owner = game.identity, context = game.context;
+    // Exact identities for the history, when it is a verified prefix of this game that ends at `position`.
+    // A partial handle (a coach runner's) has no history: its search keeps the numeric keys only.
+    const full = Array.isArray(game.history) && typeof game.positionAfter === 'function' && typeof context.repetitionIdentity === 'function';
+    const prefix = opts.history && full ? game.history.slice(0, opts.history.length) : [];
+    const ids = opts.historyIds ?? (opts.history && full && prefix.length === opts.history.length &&
+      prefix.every((h, i) => context.positionKey(h.pos) === Number(opts.history![i])) && game.positionAfter(prefix.length) === position
+      ? prefix.map(h => context.repetitionIdentity(h.pos)) : undefined);
     const pos = structuredClone(position), options = {
       ...opts,
       ...(opts.history && { history: opts.history.slice() }),
+      ...(ids && { historyIds: ids.slice() }),
       ...(opts.rootMoves && { rootMoves: structuredClone(opts.rootMoves) }),
       ...(this.options.workClock && { workClock: true }),
     };

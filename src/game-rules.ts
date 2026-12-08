@@ -3,7 +3,7 @@ import * as engine from './rules/engine';
 import { DEFAULT_RULES, RULES, setRules, type Rules } from './rules/rules';
 import * as setup from './rules/setup';
 import { genDesigned, type DesignSpec, type Refused, type TryState } from './rules/design';
-import { positionKey } from './rules/position-key';
+import { positionKey, repetitionIdentity } from './rules/position-key';
 
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -33,6 +33,7 @@ export class GameRules {
   startPosition(back?: string) { const army = back ?? this.randomBackRank(); return this.#scoped(() => setup.startPosition(army)); }
   fromFen(fen: string) { return this.#scoped(() => setup.fromFen(fen)); }
   randomBackRank(rng?: () => number, pool?: string) { return setup.randomBackRank(rng, pool, this.rules); }
+  repetitionIdentity(pos: engine.Position) { return this.#scoped(() => repetitionIdentity(pos)); }
   positionKey(pos: engine.Position) { return this.#scoped(() => positionKey(pos)); }
   legalMoves(pos: engine.Position) { return this.#scoped(() => engine.legalMoves(pos)); }
   pseudoMoves(pos: engine.Position, mode: engine.GenMode = 'all') { return this.#scoped(() => engine.pseudoMoves(pos, mode)); }

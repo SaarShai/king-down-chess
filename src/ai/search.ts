@@ -1434,6 +1434,8 @@ export interface SearchOptions {
   nodeBudget?: number;
   /** Zobrist keys of earlier game positions (see `positionKey`) so the search can see repetitions. */
   history?: number[] | bigint[];
+  /** Exact identities (`repetitionIdentity`) of the same earlier positions, in order. Repetition decisions use these. */
+  historyIds?: string[];
   /**
    * 2 = also report the second-best root move's score (`SearchResult.second`), for the decision-cost
    * metric in docs/SIM-PLAN.md. It searches every root move with a full window, so the root loses

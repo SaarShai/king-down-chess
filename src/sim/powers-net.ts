@@ -391,13 +391,15 @@ function skillGame(sp: SkillSpec, job: SkillJob): Record<string, unknown> {
   const rng = mulberry32(job.seed);
   const game = new Game(job.army, rules);
   const keys: number[] = [];
+  const historyIds: string[] = [];
   let streak = 0, sign = 0, result: number | null = null, reason = '';
   while (game.status === 'playing' && game.history.length < 240) {
     const c = game.pos.turn;
     const level: SkillName = (c === WHITE) === job.levelWhite ? job.level : 'club';
     const plan = skillPlan(level, game.history.length, sp.thinkMs);
     keys.push(positionKey(game.pos));
-    const r = search(game.pos, { timeMs: plan.timeMs, temperature: plan.temperature, rng, history: keys });
+    historyIds.push(game.context.repetitionIdentity(game.pos));
+    const r = search(game.pos, { timeMs: plan.timeMs, temperature: plan.temperature, rng, history: keys, historyIds });
     const legal = game.legal;
     const blunder = plan.blunder > 0 && rng() < plan.blunder ? legal[Math.floor(rng() * legal.length)] : null;
     const lan = r.move ? toLan(game.pos, r.move) : '';

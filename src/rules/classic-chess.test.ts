@@ -228,7 +228,7 @@ describe('classic chess: en passant', () => {
     // After a held White first turn, Black's first opening move is a double step beside a white pawn: Black moves again.
     classic({ secondPlayerDoubleFirstTurn: true, kings: [{ king: 'Flame', power: 'Haste' }, null] });
     const pos = play(startPosition(CLASSIC_CHESS), 'e2-e4!H', 'e4-e5', 'd7-d5');
-    const FEN = 'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq d6 0 1 u1.0/s';
+    const FEN = 'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq d6 0 1 p3/u1.0/s'; // p3: three actions, one more than the move number implies
     expect(toFen(pos)).toBe(FEN);
     const back = fromFen(FEN);
     expect([back.ep, back.doubled]).toEqual([parseSq('d6'), true]);
@@ -236,11 +236,11 @@ describe('classic chess: en passant', () => {
     expect(lans(back)).toEqual(lans(pos));
     expect(positionKey(back)).toBe(positionKey(pos));
     const plain = toFen(play(fromFen('4k3/4p3/8/5P2/8/8/8/4K3 b - - 0 1'), 'e7-e5')); // no held White turn before it
-    expect([plain, toFen(fromFen(plain))]).toEqual(['4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 s', '4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 s']);
+    expect([plain, toFen(fromFen(plain))]).toEqual(['4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 p2/s', '4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 p2/s']);
     // A square White made stays White's with s: a free mark held Black's first move and keeps the right.
     classic({ ...POWERS_BALANCED, secondPlayerDoubleFirstTurn: true, kings: [null, { king: 'Frost', power: 'Freeze' }] });
     const marked = play(fromFen('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1'), '!F:a1'), held = toFen(marked);
-    expect(held).toBe('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1 u0.1/ma1b/f/s');
+    expect(held).toBe('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1 p2/u0.1/ma1b/f/s');
     expect([toFen(fromFen(held)), lans(fromFen(held))]).toEqual([held, lans(marked)]);
     expect(lans(marked)).toContain('d4xe3');
     // Without s the side that made the double step is the side not to move, as before.
