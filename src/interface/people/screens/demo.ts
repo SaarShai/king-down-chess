@@ -56,6 +56,8 @@ const host: PersonHost & LandingHost = {
   me: () => me,
   get rules() { return rules; }, setRules: value => { rules = value; calls.push(`rules:${value}`); },
   ways: () => call<Way[]>('ways', () => (query.get('ways') ?? 'email,github,google,facebook').split(',') as Way[], 150),
+  // The ways that the fixture can offer. `?bound=` sets them apart from `?ways=`, the answer.
+  possibleWays: () => (query.get('bound') ?? 'email,github,google,facebook').split(',') as Way[],
   start: way => call(`start:${way}`, () => { me = { handle: null, icon: null }; }),
   sendCode: email => call(`sendCode:${email}`, () => undefined),
   verifyCode: (email, code) => call(`verifyCode:${code}`, () => { if (code !== '123456') throw Object.assign(new Error('bad code'), { status: 400 }); me = { handle: null, icon: null }; void email; }),

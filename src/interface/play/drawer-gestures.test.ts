@@ -227,7 +227,7 @@ async function makePanel(overrides: Record<string, unknown> = {}) {
     backView: vi.fn(() => false),
     people: vi.fn(async () => ({
       me: () => null,
-      possibleWays: ['email'],
+      possibleWays: () => ['email'],
       ways: async () => ['email'],
       requestCode: async () => ({}),
       verifyCode: async () => ({ handle: 'saar' }),
@@ -368,7 +368,18 @@ it('does not leak pendingBack after a swipe dismiss under reduced motion', async
     root.querySelector('[data-focus="king"]')!.click();
     root.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
     expect(backCalls).toBe(2);
+    expect(panel.back()).toBe(true);
   } finally {
     setFxMotion('normal', false);
   }
+
+  // Catching a sheet mid fade-in clears opacity on both panel and scrim cleanly.
+  root.querySelector('[data-focus="king"]')!.click();
+  const sheetEl = root.querySelector('.setup-sheet')!;
+  const scrimEl = root.querySelector('.setup-scrim')!;
+  expect(sheetEl.style.opacity).toBe('0');
+  panelHead.dispatchEvent({ type: 'pointerdown', pointerId: 9, button: 0, clientY: 100, timeStamp: 4000 });
+  expect(sheetEl.style.opacity).toBe('');
+  expect(scrimEl.style.opacity).toBe('');
+  panelHead.dispatchEvent({ type: 'pointerup', pointerId: 9, clientY: 100, timeStamp: 4020 });
 });

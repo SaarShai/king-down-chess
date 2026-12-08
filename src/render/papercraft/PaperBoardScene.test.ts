@@ -111,6 +111,43 @@ describe('PaperBoardScene: render on demand', () => {
   });
 });
 
+describe('PaperBoardScene.setCoordinates', () => {
+  it('hides and shows the frame labels with one draw each, and a repeated value draws nothing', () => {
+    const s = makeScene();
+    const labels = s.boardGroup.getObjectByName('kd-board-coords') as THREE.Mesh;
+    expect(labels.visible).toBe(true);
+    let d = s.stats.draws;
+    s.setCoordinates(false); advance(100);
+    expect(labels.visible).toBe(false);
+    expect(s.stats.draws - d).toBe(1);
+    d = s.stats.draws;
+    s.setCoordinates(false); advance(100);
+    expect(s.stats.draws - d).toBe(0);
+    s.setCoordinates(true); advance(100);
+    expect(labels.visible).toBe(true);
+    s.dispose();
+  });
+
+  it('keeps the corner labels of the phone board hidden through the tiles\' arrival and a flip', async () => {
+    const s = makeScene({ fit: 2 });
+    const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
+    s.setCoordinates(false);
+    const landed = s.arrive(null, 300);
+    expect(corners.visible).toBe(false);
+    advance(2000); await landed;
+    expect(corners.visible).toBe(false);
+    s.flip(true, false); advance(100);
+    expect(corners.visible).toBe(false);
+    // With the setting on, the labels still wait for the tiles to land.
+    s.setCoordinates(true);
+    const again = s.arrive(null, 300);
+    expect(corners.visible).toBe(false);
+    advance(2000); await again;
+    expect(corners.visible).toBe(true);
+    s.dispose();
+  });
+});
+
 describe('PaperBoardScene.setPaused', () => {
   it('freezes the ticks and makes 0 draws while paused; resumes with a normal dt', () => {
     const s = makeScene();

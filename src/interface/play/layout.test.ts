@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { gameLayout, panelBox } from './layout';
+import { gameLayout, historyPanelBox, panelBox } from './layout';
 
 const sizes = [[390, 844], [360, 640], [844, 390], [820, 1180], [1280, 800], [1440, 900], [812, 752], [1024, 768]] as const;
 
@@ -43,6 +43,15 @@ it('keeps the phone and short landscape places', () => {
   expect(gameLayout(390, 844, 'both')).toEqual({ kind: 'stack', form: 'tall', W: 390, H: 844, board: 374, col: 358, gap: 0, opp: 60, reader: 76, own: 110, fin: 56, railTop: 47, railH: 844, boardX: 8, boardY: 127, readerY: 554, handY: 648, actionY: 772 });
   expect(gameLayout(844, 390, 'both')).toEqual({ kind: 'rail', form: 'compact', W: 844, H: 390, board: 374, col: 380, gap: 22, opp: 48, reader: 60, own: 90, fin: 48, railTop: 12, railH: 374, boardX: 34, boardY: 12, readerY: 70, handY: 238, actionY: 338 });
   expect(gameLayout(360, 640, 'both')).toEqual({ kind: 'stack', form: 'compact', W: 360, H: 640, board: 352, col: 336, gap: 0, opp: 48, reader: 60, own: 90, fin: 48, railTop: 2, railH: 640, boardX: 4, boardY: 67, readerY: 425, handY: 488, actionY: 586 });
+});
+
+it('places the phone History list below the turn row at any scroll of the game box', () => {
+  // 320x568, a game with powers and cards: the turn row ends at 501 px, the list starts 8 px below it.
+  expect(historyPanelBox(568, 501, 0)).toEqual({ top: 509, height: 132 });
+  // The same screen scrolled 73 px: the turn row shows at 428 px, and the list keeps its place below it.
+  expect(historyPanelBox(568, 428, 73)).toEqual({ top: 509, height: 132 });
+  // 390x844: the turn row ends at 669 px; the list takes the room down to 10 px above the bottom.
+  expect(historyPanelBox(844, 669, 0)).toEqual({ top: 677, height: 157 });
 });
 
 it('opens a panel below its control when 220 px fit above the floor, else above it', () => {

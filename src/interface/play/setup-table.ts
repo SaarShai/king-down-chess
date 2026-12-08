@@ -285,15 +285,14 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     choice = next; overlay.hidden = false; head.inert = body.inert = true;
     panel.dataset.choice = next; dialog.setAttribute('aria-labelledby', panelTitle.id);
     if (!opening) return;
-    sheetEffect?.cancel();
+    sheetEffect?.cancel(); clearSheet();
     sound('pass'); pulse('light');
     if (reducedMotion()) return;
-    const spring = new Spring(1, 320, 27); spring.to = 0;
-    sheetFrame(1);
-    sheetEffect = onFrame(dt => {
-      sheetFrame(spring.step(dt));
-      if (spring.still) return false;
-    }, clearSheet);
+    // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first
+    // frame. The pull and the close keep their slide (sheetFrame).
+    const fade = (shown: number) => { panel.style.opacity = String(shown); scrim.style.opacity = String(shown); };
+    fade(0);
+    sheetEffect = tween(ms('--dur-reduced-in'), fade, { curve: ease.lin, done: clearSheet });
   }
   const wideChoice = () => matchMedia('(min-width: 900px)').matches;
   function sheetFrame(offset: number) {
@@ -303,7 +302,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     scrim.style.opacity = String(Math.min(1, Math.max(0, 1 - offset)));
   }
   function clearSheet() {
-    sheetOffset = 0; panel.style.removeProperty('transform'); scrim.style.removeProperty('opacity');
+    sheetOffset = 0; panel.style.removeProperty('transform'); panel.style.removeProperty('opacity'); scrim.style.removeProperty('opacity');
   }
   function closeChoice() {
     if (pendingBack) { pendingBack = false; hideChoice(); return; }
@@ -313,7 +312,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function hideChoice(velocity = 0) {
     if (!choice) return;
     if (closing) { sheetEffect?.finish(); return; }
-    sheetEffect?.cancel(); pull = undefined;
+    sheetEffect?.cancel(); panel.style.removeProperty('opacity'); pull = undefined;
     if (choice === 'people') d.remember(null);
     cancelPerson(); closing = true; sound('tick');
     const done = () => {
@@ -345,7 +344,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   panelHead.addEventListener('pointerdown', event => {
     if (pull || !choice || wideChoice() || event.button !== 0 || (event.target as Element).closest('button')) return;
     // Catch the sheet mid-open or mid-close: stop the effect where it is; the finger takes over from that offset.
-    sheetEffect?.cancel();
+    sheetEffect?.cancel(); panel.style.removeProperty('opacity');
+    if (!closing) scrim.style.removeProperty('opacity');
     if (closing) {
       closing = false;
       if (closeFromHistory && choice !== 'confirm' && choice !== 'people') {

@@ -279,6 +279,7 @@ it('a seat that lives only in memory offers only the sign-ins that stay on the p
   await kept.host.guest!.join({ token: t.link.token }).catch(() => {});
   expect(kept.guestSeat).toBe(true);
   expect(await kept.guestSignIn().ways()).toEqual(['email']);
+  expect(kept.guestSignIn().possibleWays?.()).toEqual(['email']); // the sheet keeps a place for this way only
   kept.stopGame(); host.stopGame();
 });
 

@@ -135,7 +135,10 @@ export const checks = [
   { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen at 1280x800 and 390x844 with motion on: the Resign confirm takes a press from its first frame, a
   // press on a visible figure selects that figure (no clear card frame takes it), the result-card offer starts a game, and
-  // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole.
+  // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole. Also: a press
+  // as Dark behind a tall stone figure (a forced deal), the People sheet, the first open of the card choice with the
+  // pictures held, the contrast of the paused clock, and the History list after Collapse at 320x568. The People sheet
+  // also gets its sign-in ways late (all, one of two, or a failed request): Close and "Not now" keep their places.
   { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
   // Home on a phone with a game in progress, at 320x568, 360x640 and 390x844 with motion on: no top button covers a piece
   // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.

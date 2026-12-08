@@ -1317,6 +1317,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       syncEffects(false);
       drawMarks();
     },
+    setCoordinates(shown) { scene.setCoordinates(shown); },
   };
   // Diagnostics for the browser checks: draw counts (0 at rest), the engine and the card count.
   const debug = {

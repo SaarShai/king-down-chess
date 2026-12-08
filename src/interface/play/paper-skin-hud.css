@@ -2188,6 +2188,6 @@
 /* Speed Play: the clock is paper ink on the table, with no plate of its own. */
 :root[data-skin='paper'] .play-game .play-clock { color: var(--kd-ink); }
 :root[data-skin='paper'] .play-game .play-clock-time { font-family: var(--font-reading); font-weight: 700; }
-:root[data-skin='paper'] .play-game .play-clock-cap { color: var(--kd-ink-soft, var(--text-muted)); font-family: var(--font-reading); }
+:root[data-skin='paper'] .play-game .play-clock-cap { color: var(--kd-ink-3); font-family: var(--font-reading); }
 :root[data-skin='paper'] .play-game .play-clock[data-low='true'] { color: var(--kd-wax); }
 :root[data-skin='paper'] .play-game .play-clock[data-low='true'] .play-clock-time { font-weight: 800; }

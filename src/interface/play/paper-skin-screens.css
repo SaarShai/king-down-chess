@@ -1114,11 +1114,6 @@
   to { transform: translate3d(0, 0%, 0) rotate(0deg); }
 }
 
-@keyframes kd-paper-sheet-in-side {
-  from { transform: translate3d(104%, 0, 0) rotate(-2deg); }
-  to { transform: translate3d(0, 0, 0) rotate(0deg); }
-}
-
 @keyframes kd-paper-sheet-lead-enter {
   0% { opacity: 1; }
   72% { opacity: .92; }
@@ -1152,12 +1147,12 @@
   box-shadow: var(--kds-lvl4-sheet);
 }
 
+/* A sheet fades in at its place: each control takes a press at its final place from the first frame. */
 :root[data-skin='paper'] .kd-dialog.sheet-dialog {
   position: fixed;
   border-radius: 6px 8px 0 0;
   overflow: visible;
-  transform-origin: 18% 100%;
-  animation: kd-paper-sheet-in var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, var(--paper-sheet)) both;
+  animation: kd-paper-fade var(--dur-reduced-in, 120ms) linear both;
 }
 
 :root[data-skin='paper'] .kd-dialog:not(.new-game-panel, .guide-dialog, .sheet-dialog) {
@@ -1177,9 +1172,9 @@
   transform-origin: 18% 100%;
 }
 
+/* The People sheet fades in at its place, as the other sheets do. */
 :root[data-skin='paper'] .people-sheet {
-  transform-origin: 18% 100%;
-  animation: kd-paper-sheet-in var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, var(--paper-sheet)) both;
+  animation: kd-paper-fade var(--dur-reduced-in, 120ms) linear both;
 }
 
 :root[data-skin='paper'] .people-sheet-panel {
@@ -1191,8 +1186,7 @@
   position: fixed;
   border-radius: var(--radius-surface);
   overflow: visible;
-  transform-origin: 18% 100%;
-  animation: kd-paper-sheet-in var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, var(--paper-sheet)) both;
+  animation: kd-paper-fade var(--dur-reduced-in, 120ms) linear both;
 }
 
 :root[data-skin='paper'] .daylight-help-sheet[data-placement='bottom'] {
@@ -1285,7 +1279,6 @@
     height: 100dvh;
     max-height: 100dvh;
     border-radius: 8px 0 0 6px;
-    animation: kd-paper-sheet-in-side var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, var(--paper-sheet)) both;
   }
   :root[data-skin='paper'] .kd-dialog.sheet-dialog::after,
   :root[data-skin='paper'] .setup-sheet:not([data-choice='confirm'])::after,
@@ -1310,9 +1303,6 @@
   }
   :root[data-skin='paper'] .setup-sheet[data-choice='confirm']::after {
     content: none;
-  }
-  :root[data-skin='paper'] .daylight-help-sheet[data-placement='side'] {
-    animation: kd-paper-sheet-in-side 380ms var(--paper-sheet) both;
   }
 }
 

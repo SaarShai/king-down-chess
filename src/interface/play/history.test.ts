@@ -45,7 +45,7 @@ it('the open History in the wide rail covers the turn text and stops 8 px above 
 
 const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
 const page = transformSync('main.ts', parseSync('main.ts', main).program.body
-  .filter(node => node.type === 'FunctionDeclaration' && ['historyRows', 'renderHistory', 'openGameHistory', 'toggleScroll'].includes(node.id?.name ?? ''))
+  .filter(node => node.type === 'FunctionDeclaration' && ['historyRows', 'renderHistory', 'openGameHistory', 'toggleScroll', 'closeFloating'].includes(node.id?.name ?? ''))
   .map(node => main.slice(node.start, node.end)).join('\n')).code;
 afterEach(() => { vi.useRealTimers(); });
 /** The play screen's real History drawing with stub nodes: `ink` holds each line that moves and its place in the 160 ms. */
@@ -62,7 +62,8 @@ function historyScreen({ reduce = false } = {}) {
     document: { querySelector: (selector: string) => selector === '.history-dialog .sheet-body' ? dialog.body : null, activeElement: null }, performance, historyStrip: node(), historyButton: node(), historyCompact: node(), scrollPanel: node(), scrollOpen: null,
     game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
     currentHistory: () => game.history.map((words, i) => ({ key: `t${i}`, title: `Turn ${i}`, lines: [{ key: `h${i}`, line: words }] })).reverse(),
-    reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), closeFloating() {}, placeFloating() {}, showGameDialog() {}, closeGameDialog() {},
+    reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), placeFloating() {}, showGameDialog() {}, closeGameDialog() {},
+    screen: { scrollTop: 0 }, floatingSource: null, gameHelp: null, shown: null, update() {},
   };
   runInNewContext(page, scope);
   return { ink, colors, dialog, node, game, scope, draw: scope.renderHistory as () => void, wait: (ms: number) => vi.advanceTimersByTime(ms) };
@@ -123,4 +124,21 @@ it('reduced motion and a shorter history move no line', () => {
 });
 it('a game that opens starts with no new line', () => {
   expect(main.slice(main.indexOf('async function start('), main.indexOf('historyStrip = el('))).toContain('freshLine = newLine();');
+});
+it('a close of History sets the scroll of the screen back to 0 before the screen stops to scroll', () => {
+  const { scope } = historyScreen(), screen = scope.screen as { scrollTop: number };
+  let scrollAtUpdate = -1;
+  scope.update = () => { scrollAtUpdate = screen.scrollTop; }; // update() drops data-history-open: the screen is no scroll container after it
+  (scope.toggleScroll as (kind: string, source: unknown) => void)('history', scope.historyButton);
+  screen.scrollTop = 73; // a finger scrolls the screen while the list is open
+  (scope.closeFloating as (focus?: boolean) => void)(false); // Collapse, Escape or an outside press
+  expect(scope.scrollOpen).toBe(null);
+  expect(scrollAtUpdate).toBe(0);
+  screen.scrollTop = 40; scrollAtUpdate = -1;
+  (scope.closeFloating as (focus?: boolean) => void)(false); // a close with no open History keeps the scroll
+  expect(scrollAtUpdate).toBe(40);
+});
+
+it('places the phone History list with the scroll of the screen', () => {
+  expect(main).toContain('historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop)');
 });

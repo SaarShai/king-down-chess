@@ -10,7 +10,7 @@ function fake(log: string[], name: string, fail = false): Board {
     ready: () => (fail ? Promise.reject(new Error('no first frame')) : Promise.resolve()),
     setSkin: async () => {}, setPosition: rec('setPosition'), play: vi.fn(async () => ({ durationMs: 0, blockedMs: 0, skipped: false })),
     showEffect: () => true, clearEffect: rec('clearEffect'), setMotion: rec('setMotion'), skip: rec('skip'), pause: rec('pause'), resume: rec('resume'),
-    setSymbols: rec('setSymbols'), highlight: rec('highlight'), mark: rec('mark'), select: rec('select'), arrive: rec('arrive'), dispose: rec('dispose'), flip: rec('flip'),
+    setSymbols: rec('setSymbols'), highlight: rec('highlight'), mark: rec('mark'), select: rec('select'), arrive: rec('arrive'), dispose: rec('dispose'), flip: rec('flip'), setCoordinates: rec('setCoordinates'),
   };
 }
 
@@ -27,6 +27,21 @@ describe('deferBoard', () => {
     expect(log).toEqual(['paper.setMotion:"fast"', 'paper.flip:true', 'paper.setPosition:"pos"', 'paper.select:12']);
     board.skip();
     expect(log.at(-1)).toBe('paper.skip');
+  });
+
+  it('keeps the Coordinates setting for the board that loads and for the board that takes over', async () => {
+    const log: string[] = [];
+    let release!: (b: Board) => void, lost!: (error: unknown) => void;
+    const board = deferBoard(l => { lost = l; return new Promise<Board>(r => { release = r; }); }, () => fake(log, 'painted'));
+    board.flip(true); board.setCoordinates(false);
+    release(fake(log, 'paper'));
+    await board.ready();
+    expect(log).toEqual(['paper.flip:true', 'paper.setCoordinates:false']);
+    board.setCoordinates(true);
+    expect(log.at(-1)).toBe('paper.setCoordinates:true');
+    log.length = 0;
+    lost(new Error('The WebGL context stays lost.'));
+    expect(log).toEqual(['paper.dispose', 'painted.flip:true', 'painted.setCoordinates:true']);
   });
 
   it('falls back to the painted board with the same state when the load fails', async () => {

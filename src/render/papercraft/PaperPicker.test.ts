@@ -1,9 +1,14 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { PLAIN as C, type PlainMarks } from '../plain-marks';
+import { DIE_CUT, maskGap, type PickMask } from './AnimatedPaperPiece';
 import { PaperMarks } from './PaperMarks';
 import { PaperPicker, type PickContext } from './PaperPicker';
 import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
+import { DARK_ROOK_CASES } from './pick-fixtures.mjs';
+import { FEEL_PORT } from './feel-mix';
 
 const sq = (name: string) => (Number(name[1]) - 1) * 8 + name.charCodeAt(0) - 97;
 const PITCH = THREE.MathUtils.degToRad(56);
@@ -386,5 +391,57 @@ describe('PaperPicker', () => {
       gap(tall, Infinity); gap(pawn, Infinity);
       expect(picker.pickNdc(nx, ny).via).toBe('ground');
     });
+  });
+
+  describe('Dark at the bottom, a stone Rook in front of a pawn (pick-fixtures.mjs)', () => {
+    // The browser check's forced board. The Rook's card is taller than its figure: the figure ends at FIGURE_TOP of the
+    // card, and the pawn behind shows above it. A selected card lifts (setLift, LIFT as the live board): its figure then
+    // covers a part of the pawn that showed at rest. A press there is on the selected figure, so it deselects; the part
+    // of the pawn that still shows takes the press. So a press point that a check takes at rest is stale once the Rook
+    // lifts. The camera is lower than in the other tests (35 degrees), so that the pawn shows above the figure.
+    const FIGURE_TOP = 0.8, LIFT = FEEL_PORT.tellLift;
+    // The real figure: the alpha of the stone Rook's rest still, read through maskGap as the live figureGap reads it
+    // (die-cut rim DIE_CUT of the figure's height, at least 2 texels). Its figure reaches about uv.y 0.986, so the card
+    // is lower here: the top of its figure stands where the stub's figure top stands.
+    let real: PickMask;
+    beforeAll(async () => {
+      const { data, info } = await sharp(fileURLToPath(new URL('../../../public/ui/pieces/rook-b.webp', import.meta.url))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const a = new Uint8ClampedArray(info.width * info.height);
+      for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
+      real = { w: info.width, h: info.height, a };
+    });
+    const stub = (_card: PaperPieceHandle): PaperPieceHandle['figureGap'] => uv => (uv.y <= FIGURE_TOP ? 0 : Infinity);
+    const alpha = (card: PaperPieceHandle): PaperPieceHandle['figureGap'] => (uv, reach) => {
+      const unit = card.width * card.cardMesh.scale.x / real.w, rim = Math.max(2, DIE_CUT * real.h);
+      return maskGap(real, uv.x * real.w, (1 - uv.y) * real.h, reach / unit, rim) * unit;
+    };
+    for (const [label, rookHeight, gapOf] of [['a stub figure', TILE_SIZE * 1.6, stub], ['the rook-b.webp alpha', TILE_SIZE * 1.3, alpha]] as const)
+    for (const { pawn: p, front: f } of DARK_ROOK_CASES) {
+      it(`with the Rook on ${'abcdefgh'[f % 8]}8 selected and lifted (${label}), a pawn point that showed at rest is the Rook's; the pawn above it stays the pawn's`, () => {
+        const { host: h, camera, add } = host(true), picker = new PaperPicker(h), pitch = THREE.MathUtils.degToRad(35);
+        camera.position.set(0, 42 * Math.sin(pitch), 42 * Math.cos(pitch)); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+        const rook = add(f, rookHeight), pawn = add(p, TILE_SIZE * 1.3);
+        rook.cardMesh.scale.x = 2.2;                                  // the stone Rook's card is wide (3.65 units live)
+        (rook as { figureGap?: PaperPieceHandle['figureGap'] }).figureGap = gapOf(rook);
+        (pawn as { figureGap?: PaperPieceHandle['figureGap'] }).figureGap = () => 0;
+        h.scene.updateMatrixWorld(true);
+        // Points on the pawn's middle line, by height: the Rook's figure hides the pawn's foot, and the lowest point
+        // that shows at rest is just above the figure.
+        const line = (k: number) => toNdc(camera, pawn.root.position.x, pawn.height * k, pawn.root.position.z);
+        let k = 0.01;
+        while (k < 1 && picker.pickNdc(...line(k)).square !== p) k += 0.01;
+        expect(k).toBeGreaterThan(0.05);
+        expect(k).toBeLessThan(0.6);
+        const low = line(k + 0.01), high = line(k + 0.3), selected: PickContext = { selected: f };
+        expect(picker.pickNdc(...low)).toEqual({ square: p, via: 'piece' });
+        expect(picker.pickNdc(...low, selected)).toEqual({ square: p, via: 'piece' });
+        expect(picker.pickNdc(...high, selected)).toEqual({ square: p, via: 'piece' });
+        // The Rook lifts: its figure now stands over the low point, not over the high one.
+        rook.root.position.y += LIFT; h.scene.updateMatrixWorld(true);
+        expect(picker.pickNdc(...low, selected)).toEqual({ square: f, via: 'selected' });
+        expect(picker.pickNdc(...low)).toEqual({ square: f, via: 'piece' });
+        expect(picker.pickNdc(...high, selected)).toEqual({ square: p, via: 'piece' });
+      });
+    }
   });
 });
