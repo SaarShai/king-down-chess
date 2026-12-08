@@ -2,7 +2,7 @@
 // tools/plugin-board-drafts.test.ts, so that each CI WebKit runner ends its share in the step limit (ticket 77, items 14 and 17).
 import { expect, it } from 'vitest';
 import type { Page } from 'playwright';
-import { fromFen, toFen, toLan } from '../src/rules/setup';
+import { fromFen, toFen, toFenWithImplicitPly, toLan } from '../src/rules/setup';
 import { legalMoves, makeMove, parseRule, setRules, type Rules } from '../src/rules/engine';
 import { applyLan } from '../src/plugin/screens/board-model';
 import { readText } from '../src/read';
@@ -216,7 +216,7 @@ it('W7: Escape from the move sheet clears selection and keeps the Haste draft', 
     expect(await frame.locator('#choices button').count()).toBe(0);
     await squareTap(page,36);
     expect(await frame.locator('#board').getAttribute('data-animating')).toBe('false');
-    expect(await boardFen(page)).toBe(toFen(staged.pos));
+    expect(await boardFen(page)).toBe(toFenWithImplicitPly(staged.pos)); // the page reads the server preview, whose wire FEN has no `p<N>`
     expect(await frame.locator('#undo').getAttribute('aria-disabled')).toBe('false');
     expect(await moveCalls(page)).toEqual([]);
   } finally { await page.close(); }
@@ -363,7 +363,7 @@ it('W7: a draw offer keeps piece rules readable at 320 px before and during Send
       await frame.locator('#all-rules').click();
       expect(await frame.locator('#board-sheet').innerText()).toContain(rule);
       await page.keyboard.press('Escape');
-      expect(await boardFen(page)).toBe(toFen(staged.pos));
+      expect(await boardFen(page)).toBe(toFenWithImplicitPly(staged.pos)); // the page reads the server preview, whose wire FEN has no `p<N>`
       expect((await moveCalls(page)).length).toBe(sending ? 1 : 0);
     }
   } finally { await closeHeld(page); }
@@ -461,7 +461,7 @@ it('W7: keeps reads and blocks legal tap, keyboard and drag moves before and dur
       expect(await frame.locator('#status').textContent()).toBe(sending ? 'Sending…' : 'Your turn is ready. Select End turn.');
       const unchanged = async () => {
         expect(await frame.locator('#board').getAttribute('data-animating')).toBe('false');
-        expect(await boardFen(page)).toBe(toFen(staged.pos));
+        expect(await boardFen(page)).toBe(toFenWithImplicitPly(staged.pos)); // the page reads the server preview, whose wire FEN has no `p<N>`
         expect(await page.evaluate(() => (window as any).harnessView.fen)).toBe(base.fen);
         expect((await moveCalls(page)).length).toBe(sending ? 1 : 0);
       };
@@ -523,7 +523,7 @@ it('W7: blocks a legal Haste follow-up while Send waits', async () => {
     expect(await frame.locator('#status').innerText()).toBe('Sending…');
     const unchanged = async () => {
       expect(await frame.locator('#board').getAttribute('data-animating')).toBe('false');
-      expect(await boardFen(page)).toBe(toFen(staged.pos));
+      expect(await boardFen(page)).toBe(toFenWithImplicitPly(staged.pos)); // the page reads the server preview, whose wire FEN has no `p<N>`
       expect(await page.evaluate(() => (window as any).harnessView.fen)).toBe(base.fen);
       expect((await moveCalls(page)).map((call: any) => call.arguments.actions)).toEqual([['e2-e4!H','--']]);
     };

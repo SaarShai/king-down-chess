@@ -23,7 +23,7 @@ import { Game } from '../src/game';
 import { Move, Position, inCheck, isAttacked, makeMove, typeOf } from '../src/rules/engine';
 import { randomBackRank, toLan } from '../src/rules/setup';
 import { resetSearchState, search } from '../src/ai/search';
-import { positionKey } from '../src/rules/position-key';
+import { positionKey, repetitionIdentity } from '../src/rules/position-key';
 import { VALUES } from '../src/ai/eval';
 import { mulberry32 } from '../src/sim/rng';
 import { ask, choice, conf } from './jev';
@@ -120,6 +120,7 @@ for (let g = 0; g < GAMES; g++) {
   const game = new Game(setup);
   resetSearchState();
   const history: number[] = [];
+  const historyIds: string[] = [];
   const log: PlyLog[] = [];
   const themeCounts: Record<string, number> = {};
   const opening = Math.floor(OPENING * (0.5 + rand())); // deterministic per game, mild variety
@@ -129,8 +130,9 @@ for (let g = 0; g < GAMES; g++) {
     const pos = game.pos;
     const policy = pos.turn === 0 ? WHITE : BLACK;
     history.push(positionKey(pos));
+    historyIds.push(repetitionIdentity(pos));
     const legal = game.legal;
-    const r = search(pos, { maxDepth: DEPTH, history });
+    const r = search(pos, { maxDepth: DEPTH, history, historyIds });
     const best = legal.find(m => r.move && toLan(pos, m) === toLan(pos, r.move)) ?? legal[0];
     const bestLan = toLan(pos, best);
     let move = best;

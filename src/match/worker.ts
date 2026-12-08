@@ -46,7 +46,7 @@ function position(fen: unknown): Position {
   if (typeof fen !== 'string' || fen.length > 4096) throw new Error('Malformed FEN');
   const fields = fen.split(' '), rows = fields[0].split('/');
   if (fields.length < 6 || fields.length > 7 || !['w', 'b'].includes(fields[1]) || !(RULES.classicChess ? /^(-|K?Q?k?q?)$/.test(fields[2]) && /^(-|[a-h][36])$/.test(fields[3]) : fields[2] === '-' && fields[3] === '-') || !/^\d+$/.test(fields[4]) || !/^[1-9]\d*$/.test(fields[5]) || rows.length !== 8 || rows.some(r => !/^[1-8PNBRQKALGMSOCVTHpnbrqkalgmsocvth]+$/.test(r) || [...r].reduce((n, c) => n + (/\d/.test(c) ? +c : 1), 0) !== 8) || (fields[0].match(/K/g) ?? []).length !== 1 || (fields[0].match(/k/g) ?? []).length !== 1) throw new Error('Malformed FEN');
-  if (fields[6] && fields[6].split('/').some(t => !/^([ugd]\d+\.\d+|m[a-h][1-8][wb][ia]?\d*|f|h[a-h][1-8][rto]?|l[PNBRQKALGMSOCVTpnbrqkalgmsocvt]*|y[A-Za-z]*\.[A-Za-z]*)$/.test(t))) throw new Error('Unsupported or malformed power state');
+  if (fields[6] && fields[6].split('/').some(t => !/^(p(?:0|[1-9]\d*)|[ugd]\d+\.\d+|m[a-h][1-8][wb][ia]?\d*|f|h[a-h][1-8][rto]?|l[PNBRQKALGMSOCVTpnbrqkalgmsocvt]*|y[A-Za-z]*\.[A-Za-z]*)$/.test(t))) throw new Error('Unsupported or malformed power state');
   const p = fromFen(fen);
   if ([...(p.used ?? []), ...(p.waiting ?? []), ...(p.lost ?? []), ...(p.drawn ?? [])].some(n => !integer(n) || n > 10000) || p.marks?.some(m => m && (!integer(m.sq) || m.sq > 63 || m.left !== undefined && (!integer(m.left) || m.left > 2))) || p.haste !== undefined && (!integer(p.haste) || p.haste > 63)) throw new Error('Malformed power state');
   if (!integer(p.halfmove) || !integer(p.ply) || !integer(moveNumber(p)) || toFen(p) !== fen) throw new Error('Noncanonical FEN');
@@ -82,7 +82,7 @@ function chooseMove(input: unknown): RuntimeSearch {
   const maxDepth = options.maxDepth === undefined ? (level ? undefined : 4) : options.maxDepth;
   if (!integer(timeMs) || timeMs < 1 || timeMs > 5000 || maxDepth !== undefined && (!integer(maxDepth) || maxDepth < 1 || maxDepth > 8)) throw new Error('Malformed search bounds');
   return { kind: 'runtime-search', engine, revision: saved.revision,
-    rules: structuredClone(RULES), pos: structuredClone(game.pos), history: game.history.map(h => positionKey(h.pos)),
+    rules: structuredClone(RULES), pos: structuredClone(game.pos), history: game.history.map(h => positionKey(h.pos)), historyIds: game.history.map(h => game!.context.repetitionIdentity(h.pos)),
     ply: game.history.length, legal: game.legal.map(move => toLan(game!.pos, move)), options: structuredClone(options) };
 }
 function command(input: unknown): MoveCommand {

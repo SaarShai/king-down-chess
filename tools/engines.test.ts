@@ -15,7 +15,7 @@ import { ENGINE_STAMP, ENGINES } from './plugin-runtime-build.mjs';
 import { setupAdmission, DEFAULT_OPTIONS } from '../src/match/setup';
 import { ARCHIVE_CAPABILITIES, CARD_CASES, CLASSIC_CASES, ORDINARY_CASES, PRE_ENGINE_RECOVERY_STATES, RECOVERY_RECEIPT } from './fixtures/engine-continuation';
 import { inCheck, isFreeMark, legalMoves, setRules, status, type Position } from '../src/rules/engine';
-import { fromFen, toFen, toLan } from '../src/rules/setup';
+import { fromFen, toFenWithImplicitPly, toLan } from '../src/rules/setup';
 import { applyLan, draftTurn, replayHistory, replayLans, sendActions, type BoardMove } from '../src/plugin/screens/board-model';
 import type { View } from '../src/match/protocol';
 
@@ -372,7 +372,7 @@ if (url) {
 
 function comparePosition(snapshot: MatchSnapshot, pos: Position) {
   setRules(snapshot.rules);
-  expect(toFen(pos)).toBe(snapshot.fen);
+  expect(toFenWithImplicitPly(pos)).toBe(snapshot.fen);
   expect(pos.turn).toBe(snapshot.turn);
   expect(pos.ply).toBe(snapshot.ply);
   expect(inCheck(pos)).toBe(snapshot.inCheck);
@@ -422,9 +422,9 @@ describe.each(ARCHIVE_CAPABILITIES)('archive candidate $hex', capability => {
       // A replay that reaches the server position keeps the source count, so under `markCounts` the
       // count after a free action can differ until the next reset; the rest of each position cannot.
       const count = markCounts && history.some(step => isFreeMark(step.move)) ? (fen: string) => fen.split(' ').filter((_, i) => i !== 4).join(' ') : (fen: string) => fen;
-      expect(history.map(step => count(toFen(step.pos)))).toEqual(JSON.parse(await match.exportSave()).commands.map((command: { fen: string }) => count(command.fen)));
+      expect(history.map(step => count(toFenWithImplicitPly(step.pos)))).toEqual(JSON.parse(await match.exportSave()).commands.map((command: { fen: string }) => count(command.fen)));
       const incremental = replayLans(historyView(before, start.fen, hex), { ...view, last_commands: [{ seq: next.revision, seat: before.turn, at: '2026-10-19T00:00:00Z', action: { type: 'turn', actions: [lan] } }] }, start.rules)!;
-      expect(incremental.map(step => toFen(step.pos))).toEqual([next.fen]);
+      expect(incremental.map(step => toFenWithImplicitPly(step.pos))).toEqual([next.fen]);
       if (test.followups && index === 0) {
         const saved = await match.exportSave();
         for (const followup of next.legal) {

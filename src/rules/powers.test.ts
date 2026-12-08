@@ -151,7 +151,7 @@ describe('Haste (Flame B)', () => {
     const mid = new Game(undefined, { kings: [k('Haste'), null] });
     mid.load(fromFen('7k/8/8/r3r3/8/8/8/R5K1 w - - 0 1'));
     mid.playLan(['Ra1xa5!H']);
-    expect(toFen(mid.pos)).toBe('7k/8/8/R3r3/8/8/8/6K1 w - - 0 1 u1.0/ha5');
+    expect(toFen(mid.pos)).toBe('7k/8/8/R3r3/8/8/8/6K1 w - - 0 1 p1/u1.0/ha5');
     expect(fromFen(toFen(mid.pos)).haste).toBe(parseSq('a5'));
     expect(mid.undo()).toBe(true);
     expect(toFen(mid.pos)).toBe('7k/8/8/r3r3/8/8/8/R5K1 w - - 0 1');
@@ -295,7 +295,7 @@ describe('Freeze and Ice Wall readings: free action, two turns', () => {
     expect(lans(p).some(l => l.startsWith('Nd5'))).toBe(false); // frozen for Black's turn
     p = play(p, 'Ke8-f8');
     expect(p.marks).toBeUndefined();
-    expect(toFen(play(fromFen('4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1'), '!F:d5')).split(' ')[6]).toBe('u1.0/md5w/f');
+    expect(toFen(play(fromFen('4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1'), '!F:d5')).split(' ')[6]).toBe('p1/u1.0/md5w/f');
   });
 
   it('a free mark by the bound side leaves the opponent\u2019s mark in place', () => {

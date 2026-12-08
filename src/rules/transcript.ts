@@ -29,7 +29,7 @@ import { Game } from '../game';
 import { GameRules } from '../game-rules';
 import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_BALANCED, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
 import { K, colorOf, moveNumber, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
-import { toFen, toLegacyReplayFen } from './setup';
+import { toFen, toFenWithImplicitPly, toLegacyReplayFen } from './setup';
 
 export type TranscriptResult = '1-0' | '0-1' | '1/2-1/2' | '*';
 export type TranscriptMode = 'pieces' | 'powers' | 'cards' | 'both';
@@ -567,9 +567,12 @@ export function decodeReplayCode(code: string): TranscriptData {
       game.play(moves[at]);
     }, { ply: i + 1 });
   }
-  // A code hashes the legacy FEN (no `s` token). Also accept the full FEN: unreleased builds hashed that.
+  // A code hashes the legacy FEN (no `s`, no `p<N>` token). Also accept the full FEN and, inside Black's
+  // double opening turn, the FEN with `s` but no `p<N>`: unreleased builds hashed those.
   const body = bytes.slice(0, r.at), sum = r.left === 3 ? (r.u8() << 16) | (r.u8() << 8) | r.u8() : -1;
-  if (sum !== (fnv(body, toLegacyReplayFen(game.pos)) & 0xffffff) && sum !== (fnv(body, toFen(game.pos)) & 0xffffff)) {
+  if (sum !== (fnv(body, toLegacyReplayFen(game.pos)) & 0xffffff) &&
+      !(game.pos.doubled && sum === (fnv(body, toFenWithImplicitPly(game.pos)) & 0xffffff)) &&
+      sum !== (fnv(body, toFen(game.pos)) & 0xffffff)) {
     throw new TranscriptError('checksum', 'the code check fails: the code is damaged, or it comes from another version of the game');
   }
   if (resigned !== null && game.status !== 'playing') throw new TranscriptError('code', 'a side resigned after the end of the game');

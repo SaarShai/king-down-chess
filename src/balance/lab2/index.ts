@@ -17,6 +17,7 @@ import { exclusiveJson } from './storage';
 import { pentanomialOf, SprtTracker, type SprtConfig, type SprtState } from './pentanomial-sprt';
 import { AdaptiveMatchmaker, DEFAULT_BAND, nextRoundJobs, replayStates, type ArmState, type Band, type ReplayedArm } from './adaptive-matchmaker';
 import { fitSynergy, gamesFromRecords, renderSynergyMarkdown, synergyReport, type SynergyOptions } from './synergy-matrix';
+import { synergyCanon } from './synergy-canon';
 
 export * from './types';
 export * from './contexts';
@@ -639,9 +640,14 @@ async function dispatch(argv: readonly string[], log: (s: string) => void): Prom
   }
   if (cmd === 'synergy') {
     const paths: string[] = [];
-    const f = parseStrictRunOptions(args, 'id out in identify elo-per-pawn scale-error json md', paths, true);
+    const f = parseStrictRunOptions(args, 'id out in identify elo-per-pawn scale-error json md canon-json source-label source-commit', paths, true);
     const id = str(f, 'id');
     requireLab(!!id !== !!paths.length && (!paths.length || !f.out), 'Use --id ID [--out DIR] or --in FILE [--in FILE]');
+    requireLab(f['canon-json'] !== undefined || (f['source-label'] === undefined && f['source-commit'] === undefined), 'Use --source-label and --source-commit with --canon-json');
+    const canonLabel = str(f, 'source-label') ?? id ?? paths[0].split(/[\\/]/).filter(Boolean).at(-1) ?? 'synergy';
+    requireLab(f['canon-json'] === undefined || !/[\\/]/.test(canonLabel), 'Use --source-label without a path separator');
+    const canonCommit = str(f, 'source-commit');
+    requireLab(canonCommit === undefined || /^[a-f0-9]{40}$/.test(canonCommit), 'Use --source-commit with 40 hex characters');
     const identify = str(f, 'identify');
     requireLab(identify === 'singletons' || identify === 'row-sum-zero', 'Use --identify singletons or --identify row-sum-zero');
     const given = f['elo-per-pawn'] !== undefined || f['scale-error'] !== undefined;
@@ -659,6 +665,11 @@ async function dispatch(argv: readonly string[], log: (s: string) => void): Prom
     log(md);
     writeOut(str(f, 'md'), md);
     writeOut(str(f, 'json'), JSON.stringify(report, null, 2) + '\n');
+    if (f['canon-json']) {
+      const { canon, skipped } = synergyCanon(report, { label: canonLabel, ...(canonCommit ? { commit: canonCommit } : {}) });
+      writeOut(str(f, 'canon-json'), JSON.stringify(canon, null, 2) + '\n');
+      log(`Canon synergy: ${canon.pairs.length} pairs written, ${skipped.length} skipped${skipped.length ? ' (' + skipped.map(x => `${x.a} + ${x.b}: ${x.reason}`).join('; ') + ')' : ''}.`);
+    }
     return 0;
   }
   log(USAGE);
@@ -687,7 +698,7 @@ export const USAGE = [
   '       balance-lab-2 smoke [--games-per-mode 4] [--workers 2] [--think-ms 80] [--report FILE]',
   '       balance-lab-2 report --id ID [--out DIR] [--md FILE]',
   '       balance-lab-2 import --in FILE [--in FILE] [--md FILE]',
-  '       balance-lab-2 synergy (--id ID [--out DIR] | --in FILE [--in FILE]) --identify singletons|row-sum-zero [--elo-per-pawn 64] [--scale-error 0.25] [--json FILE] [--md FILE]',
+  '       balance-lab-2 synergy (--id ID [--out DIR] | --in FILE [--in FILE]) --identify singletons|row-sum-zero [--elo-per-pawn 64] [--scale-error 0.25] [--json FILE] [--md FILE] [--canon-json FILE [--source-label NAME] [--source-commit SHA]]',
   '       balance-lab-2 emit-commands [--ref 7b086674f]',
   `modes: ${LAB_MODES.join(', ')}`,
 ].join('\n');

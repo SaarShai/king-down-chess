@@ -101,6 +101,8 @@ export function startPosition(backRank: string = randomBackRank()): Position {
  * `hd4t` / `hd4o` a Rage's / a RageB's / a Rally's pending second move; `yHaste.Freeze` the card each side played last
  * (Mirror; empty for none); `d1.0` cards drawn (Growth). `s` (Black to move at full move 1 only):
  * Black has made the first of its two opening moves (`Position.doubled`, `secondPlayerDoubleFirstTurn`).
+ * `p3` stores an action count (`Position.ply`) that differs from the count implied by the move number and
+ * side to move (after a held action: a Haste, a free mark, a Rage). The server strips `p` from wire FENs (`wireFen`).
  * The pre-2026-10-02 field `w` / `b` / `wb` (a spent Strike) still reads, as one use spent.
  */
 export function toFen(pos: Position): string {
@@ -122,17 +124,26 @@ export function toFen(pos: Position): string {
   return `${rows.join('/')} ${pos.turn === WHITE ? 'w' : 'b'} ${castle} ${pos.ep !== undefined ? sqName(pos.ep) : '-'} ${pos.halfmove} ${moveNumber(pos)}${powers ? ' ' + powers : ''}`;
 }
 
+export { wireFen } from './wire-fen';
+
+/** The FEN format of archived engines and old clients, which did not write the action count (`p<N>`). */
+export function toFenWithImplicitPly(pos: Position): string {
+  return toFen({ ...pos, ply: (moveNumber(pos) - 1) * 2 + pos.turn });
+}
+
 /**
- * The FEN behind a v1 replay checksum. v1 codes predate the `s` token (Black's double opening turn), so a
- * code that stops inside that turn hashes the position without it.
+ * The FEN behind a v1 replay checksum. v1 codes predate the `s` token (Black's double opening turn) and
+ * the `p<N>` action count, so the checksum hashes the position without either.
  */
 export function toLegacyReplayFen(pos: Position): string {
-  return toFen({ ...pos, doubled: undefined });
+  return toFenWithImplicitPly({ ...pos, doubled: undefined });
 }
+
 
 /** FEN field 7, or '' when the position carries no power state. */
 function powerField(pos: Position): string {
   const parts: string[] = [];
+  if (pos.ply !== (moveNumber(pos) - 1) * 2 + pos.turn) parts.push('p' + pos.ply);
   if (pos.used && (pos.used[0] || pos.used[1])) parts.push(`u${pos.used[0]}.${pos.used[1]}`);
   // One token per marking side: square, side, `i` for a card-mode Ice Wall, turns left above 1.
   pos.marks?.forEach((k, by) => { if (k) parts.push(`m${sqName(k.sq)}${by === BLACK ? 'b' : 'w'}${k.all ? 'a' : k.ward ? 'i' : ''}${(k.left ?? 1) !== 1 ? k.left : ''}`); });
@@ -184,6 +195,7 @@ function readPowerField(field: string, pos: Position): void {
       }
       pos.lost = lost;
     } else if (kind === 'g') { const [w = '0', b = '0'] = rest.split('.'); pos.waiting = [+w, +b]; }
+    else if (kind === 'p' && /^(0|[1-9]\d*)$/.test(rest) && Number.isSafeInteger(Number(rest))) pos.ply = Number(rest);
     else if (kind === 's' && !rest && pos.turn === BLACK && pos.move === 1) pos.doubled = true;
     else throw new Error(`bad power field ${field}`);
   }

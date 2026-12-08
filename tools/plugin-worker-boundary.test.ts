@@ -11,11 +11,16 @@ it('keeps exact enforcement bytes for presentation and evaluator edits, but chan
   const copy = await mkdtemp(join(tmpdir(), 'kingdown-worker-boundary-'));
   try {
     await mkdir(join(copy, 'tools'));
+    await mkdir(join(copy, 'temporary-pairs'));
+    // An archived worker (before the action count token) and its Haste game, for the pinned replay below.
+    const haste = JSON.parse(await readFile(join(root, 'src/match/fixtures/legacy-haste.json'), 'utf8'));
+    const old = haste.engine.slice('sha256:'.length);
     await Promise.all([
       cp(join(root, 'src'), join(copy, 'src'), { recursive: true }),
       cp(join(root, 'tools/plugin-runtime-build.mjs'), join(copy, 'tools/plugin-runtime-build.mjs')),
       cp(join(root, 'package.json'), join(copy, 'package.json')),
       symlink(join(root, 'node_modules'), join(copy, 'node_modules'), 'dir'),
+      ...['mjs', 'save.json'].map(ext => cp(join(root, 'engines', `${old}.${ext}`), join(copy, 'temporary-pairs', `${old}.${ext}`))),
     ]);
     await writeFile(join(copy, 'probe.mjs'), `
 import { writeFile } from 'node:fs/promises';
@@ -111,7 +116,7 @@ import { pathToFileURL } from 'node:url';
 import { buildRuntime } from './tools/plugin-runtime-build.mjs';
 await buildRuntime(resolve('runtime'), { archiveDir: resolve('temporary-pairs'), publish: true });
 await rm('src', { recursive: true });
-const { createMatch, loadMatch } = await import(pathToFileURL(resolve('runtime/index.mjs')).href);
+const { createMatch, createPinnedMatch, loadMatch } = await import(pathToFileURL(resolve('runtime/index.mjs')).href);
 const matches = [];
 try {
   const match = await createMatch({ fen: '7k/8/8/8/8/8/q7/R5K1 w - - 0 1' }); matches.push(match);
@@ -131,6 +136,30 @@ try {
   assert.equal(JSON.parse(await reloaded.exportSave()).engine, engine);
   await match.close();
   await assert.rejects(match.chooseMove({ maxDepth: 1 }), /closed/);
+
+  // The archived worker writes no action count; the current one writes p<N> and restores the same state from it.
+  const haste = ${JSON.stringify(haste)};
+  const current = await createMatch({ backRank: 'RNBQKBNR', hand: ['Haste'] }); matches.push(current);
+  const oldHaste = await createPinnedMatch({ backRank: 'RNBQKBNR', hand: ['Haste'] }, haste.engine); matches.push(oldHaste);
+  for (const [i, action] of haste.actions.entries()) {
+    const command = { id: 'haste-' + i, expectedRevision: i, lan: action };
+    assert.equal((await oldHaste.apply(command)).fen, haste.fens[i]);
+    const snapshot = await current.apply(command);
+    assert.equal(snapshot.fen, haste.fens[i].replace('u1.0', 'p' + (i + 1) + '/u1.0'));
+    const restored = await createMatch({ fen: snapshot.fen, hand: ['Haste'] }); matches.push(restored);
+    const state = await restored.snapshot();
+    assert.equal(state.fen, snapshot.fen);
+    assert.equal(state.ply, i + 1);
+    assert.deepEqual(state.legal, snapshot.legal);
+  }
+  // An archived worker gets numeric history only: the host rebuilds the identities from the saved positions.
+  const archived = await createPinnedMatch({ fen: '7k/8/8/8/8/8/1K4Q1/8 b - - 11 1' }, haste.engine); matches.push(archived);
+  const actions = ['Kh8-h7', 'Kb2-a1', 'Kh7-h8', 'Ka1-b2', 'Kh8-h7', 'Kb2-a1', 'Kh7-h8'];
+  for (const [i, action] of actions.entries()) await archived.apply({ id: 'repeat-' + i, expectedRevision: i, lan: action });
+  const resumed = await loadMatch(await archived.exportSave()); matches.push(resumed);
+  const choice = await resumed.chooseMove({ maxDepth: 2, maxTimeMs: 5000 });
+  assert.notEqual(choice, 'Ka1-b2');
+  assert.equal((await resumed.apply({ id: 'avoid-draw', expectedRevision: actions.length, lan: choice })).status, 'playing');
   await writeFile('compiled-proof.json', JSON.stringify({ engine, revision: continued.revision, history: continued.history, helper: true, reload: true, closed: true }));
 } finally { await Promise.all(matches.map(match => match.close())); }
 `);

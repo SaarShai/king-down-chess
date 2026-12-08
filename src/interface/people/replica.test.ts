@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
+import haste from '../../match/fixtures/legacy-haste.json';
 import type { LoggedCommand, View } from '../../match/protocol';
 import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
-import { toFen } from '../../rules/setup';
+import { toFen, wireFen } from '../../rules/setup';
 import { DraftTurn } from '../play/turn';
 import { lastTurnOf, playCommands, replicaOf, restage, turnActions } from './replica';
 
@@ -97,6 +98,35 @@ it('plays new commands in order and refuses a gap or another FEN', () => {
   const turns = playCommands(local, 0, next)!;
   expect(turns).toHaveLength(1); expect(turns[0]).toMatchObject({ seq: 2, seat: 0 }); expect(turns[0].steps.map(s => s.lan)).toEqual([lan]);
   expect(toFen(local.pos)).toBe(next.fen);
+});
+
+it('advances an archived Haste replica across a held action and its pass', () => {
+  const { game } = setup(haste.initialFen, { hands: [['Haste'], ['Haste']] });
+  for (const [i, lan] of haste.actions.entries()) {
+    const next = viewOf(game, haste.initialFen, haste.actions.slice(0, i + 1), {
+      engine_fingerprint: haste.engine, fen: haste.fens[i],
+      last_commands: [{ seq: i + 1, seat: 0, at: 'a', action: { type: 'turn', actions: [lan] } }],
+    });
+    expect(playCommands(game, i, next)?.[0].steps.map(s => s.lan)).toEqual([lan]);
+    expect(game.pos.ply).toBe(i + 1);
+    expect(replicaOf(next)?.pos).toEqual(game.pos);
+  }
+  expect(toFen(game.pos)).toBe(haste.fens[1].replace('u1.0', 'p2/u1.0'));
+});
+
+it('advances a current-engine replica on wire FENs that omit the action count', () => {
+  const server = setup(haste.initialFen, { hands: [['Haste'], ['Haste']] }).game, local = setup(haste.initialFen, { hands: [['Haste'], ['Haste']] }).game;
+  for (const [i, lan] of haste.actions.entries()) {
+    expect(server.playLan([lan])).toBe(1);
+    expect(toFen(server.pos).split(' ')[6]).toMatch(/^p\d+\//);
+    const next = viewOf(server, haste.initialFen, haste.actions.slice(0, i + 1), {
+      fen: wireFen(toFen(server.pos)), last_commands: [{ seq: i + 1, seat: 0, at: 'a', action: { type: 'turn', actions: [lan] } }],
+    });
+    expect(next.fen.split(' ')[6] ?? '').not.toMatch(/(^|\/)p\d/);
+    expect(playCommands(local, i, next)?.[0].steps.map(s => s.lan)).toEqual([lan]);
+    expect(local.pos).toEqual(server.pos);
+    expect(replicaOf(next)?.pos).toEqual(server.pos);
+  }
 });
 
 it('finds the opponent turn at the end of the history', () => {

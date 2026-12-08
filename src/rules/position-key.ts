@@ -1,5 +1,7 @@
 /**
- * Stable position keys for game repetition and the AI's transposition table.
+ * Stable numeric position keys: the AI's transposition table, receipts, archives and puzzles. Repetition
+ * decisions use the exact identity instead (`repetitionIdentity` in ./repetition, re-exported below): 128-bit
+ * board words plus the rule state, checked against the board itself. The table still keys on these 52 bits.
  *
  * JS has no 64-bit integer XOR without BigInt, so a key is two halves: a full 32-bit `lo` and a
  * 20-bit `hi`. `combine()` packs them into `hi * 2**32 + lo`, which stays below 2**53 and is
@@ -203,3 +205,5 @@ export function positionKey(pos: Position, out = hashOut): number {
   out[1] = hi;
   return combine(lo, hi);
 }
+
+export { boardKey128, repetitionIdentity } from './repetition';

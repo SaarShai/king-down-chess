@@ -3,11 +3,10 @@
  * truth: the copy changes only by the moves that the server logs, and each change is checked against the view's FEN.
  */
 import { Game } from '../../game';
-import { needsServerPreview } from '../../account-game/engine-identity';
+import { matchesReplayedFen, needsServerPreview } from '../../account-game/engine-identity';
 import type { LoggedCommand, View } from '../../match/protocol';
 import { replayHistory } from '../../plugin/screens/board-model';
 import type { Move, Position } from '../../rules/engine';
-import { toFen } from '../../rules/setup';
 import type { DraftTurn } from '../play/turn';
 
 /** One action of a turn: the position before it, the move and the position after it. */
@@ -21,7 +20,7 @@ export function replicaOf(view: View): Game | undefined {
   try {
     const game = new Game(undefined, view.rules);
     game.load(game.context.fromFen(view.history.initial_fen));
-    if (game.playLan(view.history.actions) === view.history.actions.length && toFen(game.pos) === view.fen) return game;
+    if (game.playLan(view.history.actions) === view.history.actions.length && matchesReplayedFen(game.pos, view.fen)) return game;
     if (!view.engine_fingerprint || !needsServerPreview(view.engine_fingerprint)) return;
     const steps = replayHistory(view, view.rules);
     if (!steps?.length) return;
@@ -76,7 +75,7 @@ export function playCommands(game: Game, revision: number, next: View): { seq: n
     }
     turns.push({ seq: command.seq, seat: command.seat, at: command.at, steps });
   }
-  return toFen(game.pos) === next.fen ? turns : undefined;
+  return matchesReplayedFen(game.pos, next.fen) ? turns : undefined;
 }
 
 /**
