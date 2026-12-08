@@ -613,8 +613,8 @@ var b = " PNBRQKALGMSOCVT", x = [
 	"catapult",
 	"reaver",
 	"templar"
-], ie = (e) => e === 15 && cr()?.name || x[e], ae = (e, t = "the") => {
-	let n = e === 15 && cr()?.name;
+], ie = (e) => e === 15 && ur()?.name || x[e], ae = (e, t = "the") => {
+	let n = e === 15 && ur()?.name;
 	return n ? t[0] === t[0].toUpperCase() ? n[0].toUpperCase() + n.slice(1) : n : `${t} ${x[e]}`;
 }, oe = (e) => ae(e, /^[aeiou]/.test(x[e]) ? "an" : "a"), se = [
 	5,
@@ -778,7 +778,7 @@ function M(e, t, n) {
 }
 var N = (e) => e === 0 ? 1 : -1, P = (e, t) => C(e) === 9 ? K.guardNoSecondRank && E(t) === (w(e) === 0 ? 1 : 6) ? !1 : !K.guardNoCapital || !A.includes(t) : !0, we = (e, t) => P(e, t) && (C(e) !== 1 || E(t) !== 0 && E(t) !== 7), Te = (e, t) => Math.max(Math.abs(T(e) - T(t)), Math.abs(E(e) - E(t))), F = (e) => K.kings[e]?.power ?? "", Ee = (e) => e.move ?? (e.ply >> 1) + 1, De = (e, t) => !(t < (K.fromMove[e] ?? 0));
 function Oe(e) {
-	let t = F(e), n = t ? $n[t] : void 0;
+	let t = F(e), n = t ? tr[t] : void 0;
 	return n ? K[n] : -1;
 }
 var I = (e) => K.hands[e], ke = (e, t = 0) => K.hands[e].length + t, Ae = (e, t) => t < K.hands[e].length ? K.hands[e][t] : K.piles[e][t - K.hands[e].length], je = (e, t) => K.hands[e].includes(t) || K.piles[e].includes(t), L = (e) => je(0, e) || je(1, e), Me = {
@@ -867,7 +867,7 @@ var Ze = () => K.mercyAura || K.holyLightShelter || K.darknessShelter || K.darkn
 function Qe(e, t) {
 	let n = e[t];
 	if (!n || C(n) === 6) return 0;
-	let r = K.design && C(n) === 15 ? On(K.design, e, t) : 0, i = F(w(n)), a = 0, o, s;
+	let r = K.design && C(n) === 15 ? An(K.design, e, t) : 0, i = F(w(n)), a = 0, o, s;
 	if (i === "Mercy" && K.mercyAura) o = K.mercyAuraOrtho ? 4 : 8, s = K.mercyAuraPawns ? 1 : K.mercyAuraPawnsTake ? 3 : 2;
 	else if (i === "HolyLight" && K.holyLightShelter) o = K.holyLightShelterOrtho ? 4 : 8, s = 2;
 	else if (i === "Darkness" && K.darknessShelter) a = 4, o = 8, s = K.darknessShelterPawnsTake ? 3 : 2;
@@ -1328,7 +1328,7 @@ function ht(e, t, n, r, i = e[t], a = "paths", o = !1) {
 				}
 			}
 			return;
-		case 15: return K.design ? kn(e, t, n, r, K.design) : A.includes(t) ? mt(e, t, s, i, k, n, r) : pt(e, t, s, i, k, n, r);
+		case 15: return K.design ? jn(e, t, n, r, K.design) : A.includes(t) ? mt(e, t, s, i, k, n, r) : pt(e, t, s, i, k, n, r);
 		case 12:
 			if (pt(e, t, s, i, k, n, r), K.ogreStep2 && n === "all") for (let [n, i] of k) {
 				let a = M(t, n, i);
@@ -1608,7 +1608,7 @@ function jt(e, t, n, r, i) {
 function Mt(e, t, n) {
 	let r = e[t], i = [];
 	r || (e[t] = S(6, n ^ 1));
-	for (let t = 0; t < 64; t++) (e[t] & 31) === S(15, n) && kn(e, t, "attacks", i, K.design);
+	for (let t = 0; t < 64; t++) (e[t] & 31) === S(15, n) && jn(e, t, "attacks", i, K.design);
 	return e[t] = r, i.some((e) => e.captures[0] === t);
 }
 function Nt(e, t = e.turn) {
@@ -1832,7 +1832,7 @@ function Yt(e, t, n, r, i, a, o, s, c) {
 			return;
 		}
 		case "March": {
-			if (Ie(n)) return;
+			if (Ie(n) && !Sn) return;
 			let e = N(n), r = n === 0 ? 1 : 6, a = n === 0 ? 7 : 0, o = S(1, n);
 			for (let n = 0; n < 64; n++) {
 				if (t[n] !== o || E(n) === r) continue;
@@ -2469,9 +2469,23 @@ function bn(e, t, n, r, i) {
 function xn(e, t = () => mn(e)) {
 	return z(e.board, e.turn) < 0 ? "checkmate" : t().length === 0 ? Nt(e) ? "checkmate" : "stalemate" : K.fiftyMove && e.halfmove >= 100 ? "draw50" : _n(e.board, e.used, e.lost, e.waiting, e.drawn, e.last) ? "drawMaterial" : "playing";
 }
+var Sn = !1;
+function Cn(e, t, n) {
+	if (!Ie(e.turn) || t.power || t.swap || t.shove || t.pushes || t.drop || t.castle || t.pass || t.captures.length) return null;
+	let r = e.board[t.from];
+	if (!r || C(r) !== 1 || w(r) !== e.turn) return null;
+	let i;
+	Sn = !0;
+	try {
+		i = mn(e);
+	} finally {
+		Sn = !1;
+	}
+	return i.find((e) => e.power === "march" && e.from === t.from && e.to === t.to && e.promo === t.promo && e.via === n) ?? null;
+}
 //#endregion
 //#region src/rules/design.ts
-var Sn = {
+var wn = {
 	n: [0, 1],
 	ne: [1, 1],
 	e: [1, 0],
@@ -2480,14 +2494,14 @@ var Sn = {
 	sw: [-1, -1],
 	w: [-1, 0],
 	nw: [-1, 1]
-}, Cn = (e, t) => ({
+}, Tn = (e, t) => ({
 	move: 1,
 	captured: !!(e[t] & 32),
 	card: !1
 }), U = (e, t, n) => {
 	let r = T(e) + t, i = E(e) + n;
 	return r < 0 || r > 7 || i < 0 || i > 7 ? -1 : D(r, i);
-}, wn = [
+}, En = [
 	[0, 1],
 	[1, 1],
 	[1, 0],
@@ -2497,11 +2511,11 @@ var Sn = {
 	[-1, 0],
 	[-1, 1]
 ];
-function Tn(e, t, n, r = Cn(t, n)) {
+function Dn(e, t, n, r = Tn(t, n)) {
 	let i = w(t[n]), a = i === 1 ? 7 - E(n) : E(n);
 	switch (e.on) {
 		case "zone": return e.zone === "startRank" ? a === 1 : e.zone === "ownHalf" ? a <= 3 : e.zone === "enemyHalf" ? a >= 4 : e.zone === "lastRank" ? a === 7 : A.includes(n);
-		case "near": return wn.some(([r, a]) => {
+		case "near": return En.some(([r, a]) => {
 			let o = U(n, r, a), s = o >= 0 ? t[o] : 0;
 			return s ? e.who === "enemy" ? w(s) !== i : w(s) === i && (e.who === "friend" || C(s) === (e.who === "king" ? 6 : " PNBRQKALGMSOCVT".indexOf(e.who))) : !1;
 		});
@@ -2512,7 +2526,7 @@ function Tn(e, t, n, r = Cn(t, n)) {
 		default: return !0;
 	}
 }
-var En = {
+var On = {
 	both: {
 		m: !0,
 		t: !0,
@@ -2539,8 +2553,8 @@ var En = {
 		s: !0
 	}
 };
-function Dn(e, t, n, r) {
-	let i = e.like && e.rules.some((e) => e.does.a === "movesLike" && Tn(e.when, t, n, r)), a = /* @__PURE__ */ new Map(), o = new Set(e.lines);
+function kn(e, t, n, r) {
+	let i = e.like && e.rules.some((e) => e.does.a === "movesLike" && Dn(e.when, t, n, r)), a = /* @__PURE__ */ new Map(), o = new Set(e.lines);
 	for (let t of i ? [e, e.like] : [e]) {
 		for (let e of t.squares) {
 			let t = `${e.x},${e.y}`, n = a.get(t) ?? {
@@ -2549,7 +2563,7 @@ function Dn(e, t, n, r) {
 				m: !1,
 				t: !1,
 				s: !1
-			}, r = En[e.mark];
+			}, r = On[e.mark];
 			a.set(t, {
 				...n,
 				m: n.m || r.m,
@@ -2564,12 +2578,12 @@ function Dn(e, t, n, r) {
 		lines: o
 	};
 }
-function On(e, t, n) {
+function An(e, t, n) {
 	let r = e.rules.find((e) => e.does.a === "cannotBeTaken");
-	return r?.does.a === "cannotBeTaken" && r.when.on !== "always" && Tn(r.when, t, n) ? r.does.by === "pawns" ? 1 : 4 : 0;
+	return r?.does.a === "cannotBeTaken" && r.when.on !== "always" && Dn(r.when, t, n) ? r.does.by === "pawns" ? 1 : 4 : 0;
 }
-function kn(e, t, n, r, i, a, o = Cn(e, t)) {
-	let s = w(e[t]), c = s === 1 ? -1 : 1, l = e[t] & -16 | 15, u = n === "all", d = (n) => i.rules.find((r) => r.does.a === n && Tn(r.when, e, t, o))?.does, f = d("linesPass"), p = d("cannotTake"), m = n !== "attacks" && d("chain"), h = d("removedAfter"), g = i.rules.find((e) => e.does.a === "becomes"), { can: _, lines: ee } = Dn(i, e, t, o), v = (e) => p?.a === "cannotTake" && (p.what === "any" || p.what === "king" && e === 6 || p.what === "pawns" && e === 1) ? "cannotTake" : R(l, e) ? null : "guardImmune", y = (e, t, n = []) => {
+function jn(e, t, n, r, i, a, o = Tn(e, t)) {
+	let s = w(e[t]), c = s === 1 ? -1 : 1, l = e[t] & -16 | 15, u = n === "all", d = (n) => i.rules.find((r) => r.does.a === n && Dn(r.when, e, t, o))?.does, f = d("linesPass"), p = d("cannotTake"), m = n !== "attacks" && d("chain"), h = d("removedAfter"), g = i.rules.find((e) => e.does.a === "becomes"), { can: _, lines: ee } = kn(i, e, t, o), v = (e) => p?.a === "cannotTake" && (p.what === "any" || p.what === "king" && e === 6 || p.what === "pawns" && e === 1) ? "cannotTake" : R(l, e) ? null : "guardImmune", y = (e, t, n = []) => {
 		if (t < 0 || !e[t] || w(e[t]) === s) return !1;
 		let r = v(C(e[t]));
 		return r && a?.push({
@@ -2583,7 +2597,7 @@ function kn(e, t, n, r, i, a, o = Cn(e, t)) {
 			y(e, a, n) && r(a);
 		}
 		for (let i of ee) {
-			let [a, o] = Sn[i];
+			let [a, o] = wn[i];
 			for (let i = U(t, a, o * c); i >= 0; i = U(i, a, o * c)) {
 				let t = e[i];
 				if (t) {
@@ -2635,7 +2649,7 @@ function kn(e, t, n, r, i, a, o = Cn(e, t)) {
 		}));
 	}
 	if (u) for (let n of ee) {
-		let [r, i] = Sn[n];
+		let [r, i] = wn[n];
 		for (let n = U(t, r, i * c); n >= 0; n = U(n, r, i * c)) if (!e[n]) x({
 			from: t,
 			to: n,
@@ -2666,7 +2680,7 @@ function kn(e, t, n, r, i, a, o = Cn(e, t)) {
 		});
 	}
 	let oe = d("swap"), se = d("push");
-	if (u) for (let [n, i] of wn) {
+	if (u) for (let [n, i] of En) {
 		let o = U(t, n, i * c), l = o >= 0 ? e[o] : 0;
 		if (!l) continue;
 		let u = C(l) === 6, d = U(o, n, i * c), f = (e) => C(l) === 1 && (E(e) === 0 || E(e) === 7);
@@ -2708,7 +2722,7 @@ function kn(e, t, n, r, i, a, o = Cn(e, t)) {
 }
 //#endregion
 //#region src/workshop/model.ts
-var An = Object.keys(_), jn = [
+var Mn = Object.keys(_), Nn = [
 	"n",
 	"ne",
 	"e",
@@ -2717,18 +2731,18 @@ var An = Object.keys(_), jn = [
 	"sw",
 	"w",
 	"nw"
-], Mn = [
+], Pn = [
 	"n",
 	"e",
 	"s",
 	"w"
-], Nn = [
+], Fn = [
 	"ne",
 	"se",
 	"sw",
 	"nw"
-], Pn = "3 of 3 rules. Remove one to add another.";
-function Fn(e, t, n) {
+], In = "3 of 3 rules. Remove one to add another.";
+function Ln(e, t, n) {
 	let r = n === "one" ? [[e, t]] : n === "lr" ? [[e, t], [-e, t]] : [
 		[e, t],
 		[-e, t],
@@ -2741,14 +2755,14 @@ function Fn(e, t, n) {
 	];
 	return [...new Map(r.map((e) => [e.join(), e])).values()];
 }
-var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) => ({
+var Rn = (e, t, n = "all") => e.flatMap(([e, t]) => Ln(e, t, n)).map(([e, n]) => ({
 	x: e,
 	y: n,
 	mark: t
-})), Ln = (e) => In([[0, 1], [1, 1]], e), Rn = () => In([[1, 2]], "both"), W = (e, t) => ({
+})), zn = (e) => Rn([[0, 1], [1, 1]], e), Bn = () => Rn([[1, 2]], "both"), W = (e, t) => ({
 	when: e,
 	does: t
-}), zn = { on: "always" }, Bn = [
+}), Vn = { on: "always" }, Hn = [
 	{
 		key: "pawn",
 		name: "Pawn",
@@ -2758,7 +2772,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 			x: 0,
 			y: 1,
 			mark: "move"
-		}, ...In([[1, 1]], "take", "lr")],
+		}, ...Rn([[1, 1]], "take", "lr")],
 		lines: [],
 		rules: [W({
 			on: "zone",
@@ -2776,7 +2790,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		name: "Knight",
 		body: "N",
 		paintOn: "all",
-		squares: Rn(),
+		squares: Bn(),
 		lines: [],
 		rules: []
 	},
@@ -2786,7 +2800,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		body: "B",
 		paintOn: "all",
 		squares: [],
-		lines: [...Nn],
+		lines: [...Fn],
 		rules: []
 	},
 	{
@@ -2795,7 +2809,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		body: "R",
 		paintOn: "all",
 		squares: [],
-		lines: [...Mn],
+		lines: [...Pn],
 		rules: []
 	},
 	{
@@ -2804,7 +2818,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		body: "Q",
 		paintOn: "all",
 		squares: [],
-		lines: [...jn],
+		lines: [...Nn],
 		rules: []
 	},
 	{
@@ -2815,9 +2829,9 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		lines: [],
 		rules: [],
 		squares: [
-			...In([[0, 1]], "move"),
-			...In([[1, 1]], "move"),
-			...In([
+			...Rn([[0, 1]], "move"),
+			...Rn([[1, 1]], "move"),
+			...Rn([
 				[0, 2],
 				[2, 0],
 				[0, -2],
@@ -2831,9 +2845,9 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		body: "L",
 		paintOn: "all",
 		squares: [],
-		lines: [...jn],
+		lines: [...Nn],
 		rules: [
-			W(zn, {
+			W(Vn, {
 				a: "linesPass",
 				over: "own"
 			}),
@@ -2841,7 +2855,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 				a: "removedAfter",
 				what: "piece"
 			}),
-			W(zn, {
+			W(Vn, {
 				a: "cannotTake",
 				what: "king"
 			})
@@ -2852,9 +2866,9 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		name: "Guard",
 		body: "G",
 		paintOn: "all",
-		squares: Ln("move"),
+		squares: zn("move"),
 		lines: [],
-		rules: [W(zn, {
+		rules: [W(Vn, {
 			a: "cannotBeTaken",
 			by: "allButKing"
 		})]
@@ -2864,9 +2878,9 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		name: "Maester",
 		body: "M",
 		paintOn: "all",
-		squares: Ln("both"),
+		squares: zn("both"),
 		lines: [],
-		rules: [W(zn, {
+		rules: [W(Vn, {
 			a: "swap",
 			with: "friend"
 		})],
@@ -2877,7 +2891,7 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		name: "Beast",
 		body: "S",
 		paintOn: "all",
-		squares: Ln("both"),
+		squares: zn("both"),
 		lines: [],
 		rules: [W({ on: "takes" }, { a: "chain" })]
 	},
@@ -2886,30 +2900,30 @@ var In = (e, t, n = "all") => e.flatMap(([e, t]) => Fn(e, t, n)).map(([e, n]) =>
 		name: "Ogre",
 		body: "O",
 		paintOn: "all",
-		squares: Ln("both"),
+		squares: zn("both"),
 		lines: [],
-		rules: [W(zn, {
+		rules: [W(Vn, {
 			a: "push",
 			then: "follow"
 		})]
 	}
-], Vn = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+], Un = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 m.map((e) => e.a);
-function Hn(e) {
-	if (e.rules.length > 3) return Pn;
+function Wn(e) {
+	if (e.rules.length > 3) return In;
 	if (new Set(e.rules.map((e) => e.does.a)).size < e.rules.length) return "Already in this piece.";
 	for (let t of e.rules) if (!re(t)) return "That choice does not fit this rule.";
 	return e.rules.some((e) => e.does.a === "cannotBeTaken" && e.does.by === "allButKing") && c(e) ? "Only a king can take this piece, so it cannot take. Remove that rule first." : null;
 }
-var Un = (e) => !e.squares.length && !e.lines.length && !e.rules.some((e) => e.does.a === "movesLike" || e.does.a === "step2"), Wn = (e) => new TextDecoder().decode(Uint8Array.from(atob(e.replace(/-/g, "+").replace(/_/g, "/")), (e) => e.charCodeAt(0))), Gn = /^[\p{L}\p{N} '()-]{1,18}$/u, Kn = [
+var Gn = (e) => !e.squares.length && !e.lines.length && !e.rules.some((e) => e.does.a === "movesLike" || e.does.a === "step2"), Kn = (e) => new TextDecoder().decode(Uint8Array.from(atob(e.replace(/-/g, "+").replace(/_/g, "/")), (e) => e.charCodeAt(0))), qn = /^[\p{L}\p{N} '()-]{1,18}$/u, Jn = [
 	"Frost",
 	"Flame",
 	"Stratus",
 	"Mud",
 	"Spirit",
 	"Shadow"
-], qn = (e) => Number.isInteger(e) && Math.abs(e) <= 3, Jn = (e) => Gn.test(e) && e.trim() === e;
-function Yn(e) {
+], Yn = (e) => Number.isInteger(e) && Math.abs(e) <= 3, Xn = (e) => qn.test(e) && e.trim() === e;
+function Zn(e) {
 	let { squares: t, lines: n, rules: i, look: a, letter: o } = e;
 	if (typeof o != "string" || o.length !== 1 || !"DFHIJUWXYZ".includes(o) || !(y(a, [
 		"body",
@@ -2922,7 +2936,7 @@ function Yn(e) {
 		"glow",
 		"army",
 		"figure"
-	])) || !An.concat("token").includes(a.body) || a.figure !== void 0 && (typeof a.figure != "string" || !r(a.figure)) || typeof a.auto != "boolean" || !(a.glow === null || Kn.includes(a.glow)) || a.army !== 0 && a.army !== 1 || !Array.isArray(t) || t.length > 48 || !Array.isArray(n) || !Array.isArray(i) || i.length > 3) return !1;
+	])) || !Mn.concat("token").includes(a.body) || a.figure !== void 0 && (typeof a.figure != "string" || !r(a.figure)) || typeof a.auto != "boolean" || !(a.glow === null || Jn.includes(a.glow)) || a.army !== 0 && a.army !== 1 || !Array.isArray(t) || t.length > 48 || !Array.isArray(n) || !Array.isArray(i) || i.length > 3) return !1;
 	let s = [
 		"both",
 		"move",
@@ -2934,13 +2948,13 @@ function Yn(e) {
 		"x",
 		"y",
 		"mark"
-	]) && qn(e.x) && qn(e.y) && (e.x || e.y) && s.includes(e.mark)) || new Set(t.map((e) => `${e.x},${e.y}`)).size !== t.length || !n.every((e) => jn.includes(e)) || new Set(n).size !== n.length ? !1 : i.every((e) => re(e));
+	]) && Yn(e.x) && Yn(e.y) && (e.x || e.y) && s.includes(e.mark)) || new Set(t.map((e) => `${e.x},${e.y}`)).size !== t.length || !n.every((e) => Nn.includes(e)) || new Set(n).size !== n.length ? !1 : i.every((e) => re(e));
 }
-function Xn(e) {
+function Qn(e) {
 	if (e.length > 4e3 || !/^[\w-]+$/.test(e)) return null;
 	let t;
 	try {
-		t = JSON.parse(Wn(e));
+		t = JSON.parse(Kn(e));
 	} catch {
 		return null;
 	}
@@ -2952,11 +2966,11 @@ function Xn(e) {
 		"name",
 		"look",
 		"letter"
-	]) || t.kind !== "piece" || typeof t.name != "string" || !Jn(t.name) || !Yn(t)) return null;
+	]) || t.kind !== "piece" || typeof t.name != "string" || !Xn(t.name) || !Zn(t)) return null;
 	let n = {
 		v: 1,
 		kind: "piece",
-		id: Vn(),
+		id: Un(),
 		name: t.name,
 		named: !0,
 		look: t.look,
@@ -2968,18 +2982,18 @@ function Xn(e) {
 		from: [],
 		updated: Date.now()
 	};
-	return Hn(n) || Un(n) ? null : n;
+	return Wn(n) || Gn(n) ? null : n;
 }
 //#endregion
 //#region src/rules/rules.ts
-var Zn = /* @__PURE__ */ "Mimic.Vault.Curse.SkyLift.Salvation.Rage.RageB.Mirror.MirrorB.Firewall.FirewallB.EarthQuake.EarthQuakeB.Burn.FireStarter.Control.Rescue.Growth.GrowthB.Rally.Morph.MorphB.Spawn.SpawnK.Spawn2.SpawnK2.MorphP.MorphS".split("."), Qn = Object.freeze({
+var $n = /* @__PURE__ */ "Mimic.Vault.Curse.SkyLift.Salvation.Rage.RageB.Mirror.MirrorB.Firewall.FirewallB.EarthQuake.EarthQuakeB.Burn.FireStarter.Control.Rescue.Growth.GrowthB.Rally.Morph.MorphB.Spawn.SpawnK.Spawn2.SpawnK2.MorphP.MorphS".split("."), er = Object.freeze({
 	Frost: ["Freeze", "IceWall"],
 	Flame: ["Strike", "Haste"],
 	Stratus: ["Flight", "Sacrifice"],
 	Mud: ["March", "Leap"],
 	Spirit: ["HolyLight", "Mercy"],
 	Shadow: ["DeathTouch", "Darkness"]
-}), $n = Object.freeze({
+}), tr = Object.freeze({
 	Freeze: "freezeUses",
 	IceWall: "iceWallUses",
 	Strike: "strikeUses",
@@ -2988,22 +3002,22 @@ var Zn = /* @__PURE__ */ "Mimic.Vault.Curse.SkyLift.Salvation.Rage.RageB.Mirror.
 	Sacrifice: "sacrificeUses",
 	March: "marchUses",
 	Leap: "leapUses"
-}), er = [...Object.keys($n), ...Zn];
-function tr(e) {
+}), nr = [...Object.keys(tr), ...$n];
+function rr(e) {
 	let t = e.trim();
 	if (!t || t === "none" || t === "-") return null;
-	let [n = "", r = ""] = t.split(":"), i = Object.keys(Qn).find((e) => e.toLowerCase() === n.toLowerCase());
-	if (!i) throw Error(`unknown king "${n}" (${Object.keys(Qn).join(" | ")} | none)`);
-	let a = Qn[i].find((e) => e.toLowerCase() === r.toLowerCase());
-	if (!a) throw Error(`king ${i} has no power "${r}" (${Qn[i].join(" | ")})`);
+	let [n = "", r = ""] = t.split(":"), i = Object.keys(er).find((e) => e.toLowerCase() === n.toLowerCase());
+	if (!i) throw Error(`unknown king "${n}" (${Object.keys(er).join(" | ")} | none)`);
+	let a = er[i].find((e) => e.toLowerCase() === r.toLowerCase());
+	if (!a) throw Error(`king ${i} has no power "${r}" (${er[i].join(" | ")})`);
 	return {
 		king: i,
 		power: a
 	};
 }
-function nr(e) {
-	let t = e.split(","), n = tr(t[0] ?? "");
-	return [n, t.length > 1 ? tr(t[1]) : n];
+function ir(e) {
+	let t = e.split(","), n = rr(t[0] ?? "");
+	return [n, t.length > 1 ? rr(t[1]) : n];
 }
 var G = Object.freeze({
 	archerChecks: !0,
@@ -3105,7 +3119,7 @@ var G = Object.freeze({
 	threefold: !0,
 	insufficientMaterial: !0,
 	design: null
-}), K = { ...G }, rr = Object.freeze({
+}), K = { ...G }, ar = Object.freeze({
 	...G,
 	archerMove: "ortho",
 	archerShots: "classic",
@@ -3114,13 +3128,13 @@ var G = Object.freeze({
 	paladinKamikaze: "always",
 	guardNextToKing: !1,
 	promotionSet: "anyNonKing"
-}), ir = Object.freeze({
-	...rr,
+}), or = Object.freeze({
+	...ar,
 	archerMove: "fwdBack",
 	archerShots: "forward3",
 	beastMove: "diagFwdBack",
 	beastCapture: "diagForward"
-}), ar = Object.freeze({
+}), sr = Object.freeze({
 	markFree: !0,
 	freezeUses: 1,
 	hasteCaptures: !1,
@@ -3138,42 +3152,42 @@ var G = Object.freeze({
 	deathTouchReach: !0,
 	deathTouchReachOrtho: !0,
 	deathTouchReachForwardBack: !0
-}), or = [
+}), cr = [
 	"fromMove",
 	"beforeMove",
 	"afterCard"
-], sr = ["", null];
-function cr() {
+], lr = ["", null];
+function ur() {
 	let e = K.design?.code ?? "";
-	return sr[0] !== e && (sr = [e, e ? Xn(e) : null]), sr[1];
+	return lr[0] !== e && (lr = [e, e ? Qn(e) : null]), lr[1];
 }
-function lr(e) {
+function dr(e) {
 	Object.assign(K, G, e);
 	for (let e of [0, 1]) {
 		if (K.hands[e].length > 8) throw Error(`side ${e}: a hand holds at most 8 cards, not ${K.hands[e].length}`);
-		let t = K.kings[e]?.power, n = t && $n[t], r = !!n && (t !== "March" && t !== "Leap" || K[n] !== 0);
+		let t = K.kings[e]?.power, n = t && tr[t], r = !!n && (t !== "March" && t !== "Leap" || K[n] !== 0);
 		if (K.hands[e].length && r) throw Error(`side ${e} has a hand and the king power ${t}: card mode plays kings without spendable powers`);
 		if (t && t in K.fromMove && !r) throw Error(`fromMove: ${t} is always on for side ${e}; only a spendable power or a card can wait for a move`);
 	}
-	for (let e of Object.keys(K.fromMove)) if (!er.includes(e)) throw Error(`fromMove: ${e} is always on; only a spendable power or a card can wait for a move`);
-	let t = K.design && Hn(K.design), n = K.design?.rules.find((e) => or.includes(e.when.on));
+	for (let e of Object.keys(K.fromMove)) if (!nr.includes(e)) throw Error(`fromMove: ${e} is always on; only a spendable power or a card can wait for a move`);
+	let t = K.design && Wn(K.design), n = K.design?.rules.find((e) => cr.includes(e.when.on));
 	if (t) throw Error(`design: ${t}`);
 	if (n) throw Error(`design: the When "${n.when.on}" needs the game's history, which version 1 does not keep`);
 	return K;
 }
 //#endregion
 //#region src/rules/setup.ts
-var ur = "QOLRRBBNNAAGMMS", dr = "RNBQKBNR";
-function fr(e, t) {
+var fr = "QOLRRBBNNAAGMMS", pr = "RNBQKBNR";
+function mr(e, t) {
 	for (let n = e.length - 1; n > 0; n--) {
 		let r = Math.floor(t() * (n + 1));
 		[e[n], e[r]] = [e[r], e[n]];
 	}
 	return e;
 }
-function pr(e = Math.random, t = ur, n = K) {
+function hr(e = Math.random, t = fr, n = K) {
 	for (;;) {
-		let r = fr([...fr(t.split(""), e).slice(0, 7), "K"], e), i = r.indexOf("K"), a = r.indexOf("G");
+		let r = mr([...mr(t.split(""), e).slice(0, 7), "K"], e), i = r.indexOf("K"), a = r.indexOf("G");
 		if (n.guardNextToKing && a >= 0 && Math.abs(a - i) !== 1) {
 			let t = [i - 1, i + 1].filter((e) => e >= 0 && e < 8), n = t[t.length > 1 ? Math.floor(e() * 2) : 0];
 			[r[a], r[n]] = [r[n], r[a]];
@@ -3182,15 +3196,15 @@ function pr(e = Math.random, t = ur, n = K) {
 		if (!(n.bishopsOppositeColours && o.length === 2 && (o[0] + o[1]) % 2 == 0)) return r.join("");
 	}
 }
-var mr = (e) => new Set([...e].filter((e) => "ALGMSO".includes(e))).size;
-function hr(e, t = ur, n = G) {
-	let r = mr(t) >= 2, i;
+var gr = (e) => new Set([...e].filter((e) => "ALGMSO".includes(e))).size;
+function _r(e, t = fr, n = G) {
+	let r = gr(t) >= 2, i;
 	do
-		i = pr(e, t, n);
-	while (r && mr(i) < 2);
+		i = hr(e, t, n);
+	while (r && gr(i) < 2);
 	return i;
 }
-function gr(e) {
+function vr(e) {
 	if (K.guardReserve === "off") return e;
 	let t = new Uint8Array(e.board), n = [e.waiting?.[0] ?? 0, e.waiting?.[1] ?? 0];
 	for (let e = 0; e < 8; e++) for (let r of [0, 1]) {
@@ -3203,7 +3217,7 @@ function gr(e) {
 		waiting: n
 	} : e;
 }
-function _r(e = pr()) {
+function yr(e = hr()) {
 	if (!/^[A-Z]{8}$/.test(e) || e.split("K").length !== 2) throw Error(`bad back rank ${e}`);
 	let t = /* @__PURE__ */ new Uint8Array(64);
 	for (let n = 0; n < 8; n++) {
@@ -3218,9 +3232,9 @@ function _r(e = pr()) {
 		ply: 0,
 		move: 1
 	};
-	return K.classicChess && cn(t) && (n.castle = cn(t)), gr(n);
+	return K.classicChess && cn(t) && (n.castle = cn(t)), vr(n);
 }
-function vr(e) {
+function br(e) {
 	let t = [];
 	for (let n = 7; n >= 0; n--) {
 		let r = "", i = 0;
@@ -3236,10 +3250,10 @@ function vr(e) {
 		}
 		i && (r += i), t.push(r);
 	}
-	let n = yr(e), r = "KQkq".split("").filter((t, n) => (e.castle ?? 0) & 1 << n).join("") || "-";
+	let n = xr(e), r = "KQkq".split("").filter((t, n) => (e.castle ?? 0) & 1 << n).join("") || "-";
 	return `${t.join("/")} ${e.turn === 0 ? "w" : "b"} ${r} ${e.ep === void 0 ? "-" : O(e.ep)} ${e.halfmove} ${Ee(e)}${n ? " " + n : ""}`;
 }
-function yr(e) {
+function xr(e) {
 	let t = [];
 	if (e.used && (e.used[0] || e.used[1]) && t.push(`u${e.used[0]}.${e.used[1]}`), e.marks?.forEach((e, n) => {
 		e && t.push(`m${O(e.sq)}${n === 1 ? "b" : "w"}${e.all ? "a" : e.ward ? "i" : ""}${(e.left ?? 1) === 1 ? "" : e.left}`);
@@ -3253,7 +3267,7 @@ function yr(e) {
 	}
 	return e.waiting && (e.waiting[0] || e.waiting[1]) && t.push(`g${e.waiting[0]}.${e.waiting[1]}`), e.last && (e.last[0] || e.last[1]) && t.push(`y${e.last[0] ?? ""}.${e.last[1] ?? ""}`), e.drawn && (e.drawn[0] || e.drawn[1]) && t.push(`d${e.drawn[0]}.${e.drawn[1]}`), e.doubled && e.turn === 1 && Ee(e) === 1 && t.push("s"), t.join("/");
 }
-function br(e, t) {
+function Sr(e, t) {
 	if (e) {
 		if (/^(w|b|wb)$/.test(e)) {
 			t.used = [+!!e.includes("w"), +!!e.includes("b")];
@@ -3280,7 +3294,7 @@ function br(e, t) {
 			} else if (r === "y") {
 				let n = (t) => {
 					if (t) {
-						if (!er.includes(t)) throw Error(`bad card ${t} in ${e}`);
+						if (!nr.includes(t)) throw Error(`bad card ${t} in ${e}`);
 						return t;
 					}
 				}, [r = "", a = ""] = i.split(".");
@@ -3304,20 +3318,20 @@ function br(e, t) {
 		}
 	}
 }
-function xr(e, t, n) {
+function Cr(e, t, n) {
 	if (!/^(-|K?Q?k?q?)$/.test(e)) throw Error(`bad castling field ${e}`);
 	let r = 0;
 	for (let t of e) t !== "-" && (r |= 1 << "KQkq".indexOf(t));
 	if (r &= cn(n.board), r && (n.castle = r), t === "-") return;
 	if (!/^[a-h][36]$/.test(t)) throw Error(`bad en-passant field ${t}`);
-	let i = le(t), a = n.turn ^ 1, o = a === 0 ? 8 : -8;
+	let i = le(t), a = n.doubled && t[1] === "6" ? 1 : n.turn ^ 1, o = a === 0 ? 8 : -8;
 	un(n.board, {
 		from: i - o,
 		to: i + o,
 		captures: []
 	}, a) >= 0 && !n.board[i] && !n.board[i - o] && (n.ep = i);
 }
-function Sr(e) {
+function wr(e) {
 	let [t, n = "w", r = "-", i = "-", a = "0", o = "1", s = ""] = e.trim().split(/\s+/), c = /* @__PURE__ */ new Uint8Array(64), l = t.split("/");
 	if (l.length !== 8) throw Error(`bad FEN ${e}`);
 	l.forEach((t, n) => {
@@ -3339,24 +3353,24 @@ function Sr(e) {
 		ply: (o - 1) * 2 + u,
 		move: +o
 	};
-	return br(s, d), K.classicChess && xr(r, i, d), d;
+	return Sr(s, d), K.classicChess && Cr(r, i, d), d;
 }
-function Cr(e, t) {
-	let n = Tr(e, t);
+function Tr(e, t) {
+	let n = Dr(e, t);
 	return t.via === "mirror" ? n + "!Y" : t.via === "mirrorb" ? n + "!Z" : n;
 }
-var wr = {
+var Er = {
 	salvation: "!R",
 	spawn: "!S",
 	spawnk: "!SK",
 	spawn2: "!S2",
 	spawnk2: "!SK2"
 };
-function Tr(e, t) {
+function Dr(e, t) {
 	let n = C(e.board[t.from]), r = n === 1 ? "" : b[n];
 	if (t.pass) return "--";
 	if (t.castle) return t.castle.from > t.from ? "O-O" : "O-O-O";
-	if (t.drop) return `${b[t.drop]}@${O(t.to)}${t.drop2 === void 0 ? "" : "," + O(t.drop2)}${wr[t.power ?? ""] ?? ""}`;
+	if (t.drop) return `${b[t.drop]}@${O(t.to)}${t.drop2 === void 0 ? "" : "," + O(t.drop2)}${Er[t.power ?? ""] ?? ""}`;
 	if (t.power === "freeze") return `!F:${O(t.to)}`;
 	if (t.power === "ward") return `!W:${O(t.to)}`;
 	if (t.power === "sacrifice") return `!S:${O(t.from)}=${b[t.promo ?? 0]}`;
@@ -3375,109 +3389,113 @@ function Tr(e, t) {
 	let i;
 	return i = t.shove ? `${r}${O(t.from)}>${O(t.shove.from)}-${O(t.shove.to)}` : t.swap ? `${r}${O(t.from)}<>${O(t.to)}` : (n === 14 || t.power === "control") && t.captures.length === 1 && t.to !== t.captures[0] && (n === 14 || t.to !== t.from) ? `${r}${O(t.from)}x${O(t.captures[0])}-${O(t.to)}` : t.to === t.from ? `${r}${O(t.from)}*${O(t.captures[0])}` : t.captures.length > 1 ? `${r}${O(t.from)}${t.captures.map((e) => "x" + O(e)).join("")}` : `${r}${O(t.from)}${t.captures.length ? "x" : "-"}${O(t.to)}`, t.promo && (i += "=" + b[t.promo]), t.power === "strike" ? i += "!" : t.power === "haste" ? i += "!H" : t.power === "march" ? i += "!M" : t.power === "leap" ? i += "!L" : t.power === "mimic" ? i += "!X" : t.power === "vault" ? i += "!V" : t.power === "rage" ? i += "!A" : t.power === "rageb" ? i += "!B" : t.power === "rally" ? i += "!J" : t.power === "burn" ? i += "!N" : t.power === "firestarter" ? i += "!T" : t.power === "control" && (i += "!O"), i;
 }
-function Er(e, t, n) {
-	let r, i;
+function Or(e, t, n) {
+	let r, i, a = /^(.+)!M(!Y|!Z)?$/.exec(t);
+	if (a) {
+		let t = n.find((t) => Tr(e, t) === a[1]);
+		return t ? Cn(e, t, a[2] === "!Y" ? "mirror" : a[2] === "!Z" ? "mirrorb" : void 0) : null;
+	}
 	if (t.endsWith("!!Y")) r = t.slice(0, -3), i = "mirror";
 	else if (t.endsWith("!!Z")) r = t.slice(0, -3), i = "mirrorb";
 	else if (t.endsWith("!") && !t.startsWith("!")) r = t.slice(0, -1);
 	else return null;
-	let a = n.find((t) => Cr(e, t) === r);
-	return a ? hn(e, a, i) : null;
+	let o = n.find((t) => Tr(e, t) === r);
+	return o ? hn(e, o, i) : null;
 }
 //#endregion
 //#region src/rules/position-key.ts
-var Dr = 2654435769, Or = () => (Dr ^= Dr << 13, Dr ^= Dr >>> 17, Dr ^= Dr << 5, Dr >>> 0), kr = 1779033703, Ar = () => {
-	Or();
-	let e = kr = kr + 1831565813 | 0;
+var kr = 2654435769, Ar = () => (kr ^= kr << 13, kr ^= kr >>> 17, kr ^= kr << 5, kr >>> 0), jr = 1779033703, Mr = () => {
+	Ar();
+	let e = jr = jr + 1831565813 | 0;
 	return e = Math.imul(e ^ e >>> 15, 1 | e), e = e + Math.imul(e ^ e >>> 7, 61 | e) ^ e, (e ^ e >>> 14) >>> 0 & 1048575;
-}, jr = 16, Mr = /* @__PURE__ */ new Int32Array(4096), Nr = /* @__PURE__ */ new Int32Array(4096), Pr = (e, t, n) => {
-	let r = (e * 2 + t) * jr + n << 6;
-	for (let e = r; e < r + 64; e++) Mr[e] = Or() | 0, Nr[e] = Ar();
+}, Nr = 16, Pr = /* @__PURE__ */ new Int32Array(4096), Fr = /* @__PURE__ */ new Int32Array(4096), Ir = (e, t, n) => {
+	let r = (e * 2 + t) * Nr + n << 6;
+	for (let e = r; e < r + 64; e++) Pr[e] = Ar() | 0, Fr[e] = Mr();
 };
-for (let e = 0; e < 2; e++) for (let t = 0; t < 12; t++) Pr(0, e, t);
-var Fr = Or() | 0, Ir = Ar();
-for (let e = 0; e < 2; e++) for (let t = 0; t < 12; t++) Pr(1, e, t);
-for (let e = 0; e < 2; e++) for (let t = 0; t < 2; t++) for (let n = 12; n < jr; n++) Pr(e, t, n);
-var Lr = (e, t) => ((e & 32 ? 2 : 0) + w(e)) * jr + C(e) << 6 | t, Rr = (e, t) => t * 4294967296 + (e >>> 0);
-function zr(e, t, n) {
+for (let e = 0; e < 2; e++) for (let t = 0; t < 12; t++) Ir(0, e, t);
+var Lr = Ar() | 0, Rr = Mr();
+for (let e = 0; e < 2; e++) for (let t = 0; t < 12; t++) Ir(1, e, t);
+for (let e = 0; e < 2; e++) for (let t = 0; t < 2; t++) for (let n = 12; n < Nr; n++) Ir(e, t, n);
+var zr = (e, t) => ((e & 32 ? 2 : 0) + w(e)) * Nr + C(e) << 6 | t, Br = (e, t) => t * 4294967296 + (e >>> 0);
+function Vr(e, t, n) {
 	let r = 0, i = 0;
 	for (let t = 0; t < 64; t++) {
 		let n = e[t];
 		if (!n) continue;
-		let a = Lr(n, t);
-		r ^= Mr[a], i ^= Nr[a];
+		let a = zr(n, t);
+		r ^= Pr[a], i ^= Fr[a];
 	}
-	t && (r ^= Fr, i ^= Ir), n[0] = r, n[1] = i;
+	t && (r ^= Lr, i ^= Rr), n[0] = r, n[1] = i;
 }
 var q = (e) => {
 	let t = new Int32Array(e), n = new Int32Array(e);
-	for (let r = 0; r < e; r++) t[r] = Or() | 0, n[r] = Ar();
+	for (let r = 0; r < e; r++) t[r] = Ar() | 0, n[r] = Mr();
 	return [t, n];
-}, [Br, Vr] = q(128), [Hr, Ur] = q(64), [Wr, Gr] = q(16), [Kr, qr] = q(128), [Jr, Yr] = q(4), [Xr, Zr] = q(1), [Qr, $r] = q(2), [ei, ti] = q(4), [ni, ri] = q(8), ii = (e, t) => e * 4 + Math.min(t, 3), ai = (e, t) => e * 8 + Math.min(t, 7), oi = (e, t) => e * 4 + Math.min(t, 3), [si, ci] = q(2), [li, ui] = q(2), [di, fi] = q(64), [pi, mi] = q(16), hi = (e, t) => e * 8 + Math.min(t, 7), [gi, _i] = q(1), vi = Int32Array.of(...li, ...gi), yi = Int32Array.of(...ui, ..._i), [bi, xi] = q(64), Si = Int32Array.of(...di, ...bi), Ci = Int32Array.of(...fi, ...xi), wi = (e, t) => t < 32 ? e * 32 + t : 64 + e * 32 + (t - 32), [Ti, Ei] = q(4), [Di, Oi] = q(8), [ki, Ai] = q(1), ji = /* @__PURE__ */ new Int32Array(2);
-function Mi(e) {
+}, [Hr, Ur] = q(128), [Wr, Gr] = q(64), [Kr, qr] = q(16), [Jr, Yr] = q(128), [Xr, Zr] = q(4), [Qr, $r] = q(1), [ei, ti] = q(2), [ni, ri] = q(4), [ii, ai] = q(8), oi = (e, t) => e * 4 + Math.min(t, 3), si = (e, t) => e * 8 + Math.min(t, 7), ci = (e, t) => e * 4 + Math.min(t, 3), [li, ui] = q(2), [di, fi] = q(2), [pi, mi] = q(64), [hi, gi] = q(16), _i = (e, t) => e * 8 + Math.min(t, 7), [vi, yi] = q(1), bi = Int32Array.of(...di, ...vi), xi = Int32Array.of(...fi, ...yi), [Si, Ci] = q(64), wi = Int32Array.of(...pi, ...Si), Ti = Int32Array.of(...mi, ...Ci), Ei = (e, t) => t < 32 ? e * 32 + t : 64 + e * 32 + (t - 32), [Di, Oi] = q(4), [ki, Ai] = q(8), [ji, Mi] = q(1), Ni = /* @__PURE__ */ new Int32Array(2);
+function Pi(e) {
 	let t = e.ep;
 	return t === void 0 || e.haste !== void 0 ? -1 : mn(e, "captures").some((n) => n.to === t && C(e.board[n.from]) === 1 && n.captures.length === 1 && n.captures[0] !== t) ? t : -1;
 }
-function Ni(e, t = ji) {
-	zr(e.board, e.turn, t);
+function Fi(e, t = Ni) {
+	Vr(e.board, e.turn, t);
 	let n = t[0], r = t[1];
 	for (let t = 0; t < 2; t++) {
 		let i = e.used?.[t] ?? 0;
-		if (I(t).length) for (let e = 0; e < 8; e++) i >> e & 1 && (n ^= Wr[t * 8 + e], r ^= Gr[t * 8 + e]);
+		if (I(t).length) for (let e = 0; e < 8; e++) i >> e & 1 && (n ^= Kr[t * 8 + e], r ^= qr[t * 8 + e]);
 		else if (i > 0 && Oe(t) > 0) {
-			let e = ai(t, i);
-			n ^= Wr[e], r ^= Gr[e];
+			let e = si(t, i);
+			n ^= Kr[e], r ^= qr[e];
 		}
 		if (e.lost && ze(t)) for (let i = 1; i < 16; i++) {
 			let a = e.lost[t * 16 + i];
 			if (a > 0) {
-				let e = oi(t * 16 + i, a);
-				n ^= Kr[e], r ^= qr[e];
+				let e = ci(t * 16 + i, a);
+				n ^= Jr[e], r ^= Yr[e];
 			}
 		}
 		let a = e.waiting?.[t] ?? 0;
 		if (a > 0) {
-			let e = ii(t, a);
-			n ^= ni[e], r ^= ri[e];
+			let e = oi(t, a);
+			n ^= ii[e], r ^= ai[e];
 		}
 		let o = e.last?.[t];
 		if (o && Be()) {
-			let e = wi(t, er.indexOf(o));
-			n ^= Si[e], r ^= Ci[e];
+			let e = Ei(t, nr.indexOf(o));
+			n ^= wi[e], r ^= Ti[e];
 		}
 		let s = e.drawn?.[t] ?? 0;
 		if (s > 0) {
-			let e = hi(t, s);
-			n ^= pi[e], r ^= mi[e];
+			let e = _i(t, s);
+			n ^= hi[e], r ^= gi[e];
 		}
 	}
 	for (let t = 0; t < 2; t++) {
 		let i = e.marks?.[t];
 		if (!i) continue;
 		let a = t * 64 + i.sq, o = i.left ?? 1;
-		n ^= Br[a], r ^= Vr[a], o !== 1 && (n ^= t ? ei[o] : Jr[o], r ^= t ? ti[o] : Yr[o]), i.ward && (n ^= Qr[t], r ^= $r[t]), i.all && (n ^= si[t], r ^= ci[t]);
+		n ^= Hr[a], r ^= Ur[a], o !== 1 && (n ^= t ? ni[o] : Xr[o], r ^= t ? ri[o] : Zr[o]), i.ward && (n ^= ei[t], r ^= ti[t]), i.all && (n ^= li[t], r ^= ui[t]);
 	}
-	e.free && (n ^= Xr[0], r ^= Zr[0]), e.haste !== void 0 && (n ^= Hr[e.haste], r ^= Ur[e.haste]), e.rage && (n ^= vi[e.rage - 1], r ^= yi[e.rage - 1]);
-	for (let t = 0; t < 4; t++) (e.castle ?? 0) & 1 << t && (n ^= Ti[t], r ^= Ei[t]);
-	Ct(e) && (n ^= ki[0], r ^= Ai[0]);
-	let i = Mi(e);
-	return i >= 0 && (n ^= Di[i & 7], r ^= Oi[i & 7]), t[0] = n, t[1] = r, Rr(n, r);
+	e.free && (n ^= Qr[0], r ^= $r[0]), e.haste !== void 0 && (n ^= Wr[e.haste], r ^= Gr[e.haste]), e.rage && (n ^= bi[e.rage - 1], r ^= xi[e.rage - 1]);
+	for (let t = 0; t < 4; t++) (e.castle ?? 0) & 1 << t && (n ^= Di[t], r ^= Oi[t]);
+	Ct(e) && (n ^= ji[0], r ^= Mi[0]);
+	let i = Pi(e);
+	return i >= 0 && (n ^= ki[i & 7], r ^= Ai[i & 7]), t[0] = n, t[1] = r, Br(n, r);
 }
 //#endregion
 //#region src/game-rules.ts
-function Pi(e) {
+function Ii(e) {
 	if (e && typeof e == "object") {
-		for (let t of Object.values(e)) Pi(t);
+		for (let t of Object.values(e)) Ii(t);
 		Object.freeze(e);
 	}
 	return e;
 }
-var Fi = class {
+var Li = class {
 	rules;
 	constructor(e = G) {
 		let t = { ...K };
 		try {
-			this.rules = Pi(structuredClone(lr(structuredClone(e))));
+			this.rules = Ii(structuredClone(dr(structuredClone(e))));
 		} finally {
 			Object.assign(K, t);
 		}
@@ -3493,16 +3511,16 @@ var Fi = class {
 	}
 	startPosition(e) {
 		let t = e ?? this.randomBackRank();
-		return this.#e(() => _r(t));
+		return this.#e(() => yr(t));
 	}
 	fromFen(e) {
-		return this.#e(() => Sr(e));
+		return this.#e(() => wr(e));
 	}
 	randomBackRank(e, t) {
-		return pr(e, t, this.rules);
+		return hr(e, t, this.rules);
 	}
 	positionKey(e) {
-		return this.#e(() => Ni(e));
+		return this.#e(() => Fi(e));
 	}
 	legalMoves(e) {
 		return this.#e(() => mn(e));
@@ -3520,10 +3538,10 @@ var Fi = class {
 		return this.#e(() => St(e, t));
 	}
 	toLan(e, t) {
-		return Cr(e, t);
+		return Tr(e, t);
 	}
 	legacyStrikeForLan(e, t, n) {
-		return this.#e(() => Er(e, t, n));
+		return this.#e(() => Or(e, t, n));
 	}
 	genPiece(e, t, n, r) {
 		return this.#e(() => gt(e, t, n, r));
@@ -3531,7 +3549,7 @@ var Fi = class {
 	designedMoves(e, t, n, r, i) {
 		return this.#e(() => {
 			let a = [];
-			return kn(e, t, "all", a, n, i, r), a;
+			return jn(e, t, "all", a, n, i, r), a;
 		});
 	}
 	nameOf(...e) {
@@ -3545,14 +3563,14 @@ var Fi = class {
 	}
 	playedDesign() {
 		return this.#e(() => {
-			let e = cr();
-			return e ? Pi(structuredClone(e)) : null;
+			let e = ur();
+			return e ? Ii(structuredClone(e)) : null;
 		});
 	}
 	markKind(...e) {
 		return this.#e(() => Re(...e));
 	}
-}, Ii = class {
+}, Ri = class {
 	owned;
 	lifetime = {};
 	get context() {
@@ -3571,10 +3589,10 @@ var Fi = class {
 	cache = null;
 	seen = /* @__PURE__ */ new Map();
 	constructor(e, t = G) {
-		this.owned = new Fi(t), this.newGame(e);
+		this.owned = new Li(t), this.newGame(e);
 	}
 	newGame(e, t) {
-		let n = t ? new Fi(t) : this.owned, r = e ?? n.randomBackRank(), i = n.startPosition(r);
+		let n = t ? new Li(t) : this.owned, r = e ?? n.randomBackRank(), i = n.startPosition(r);
 		this.owned = n, this.lifetime = {}, this.backRank = r, this.pos = i, this.history = [], this.seen.clear(), this.cache = null, this.update();
 	}
 	load(e) {
@@ -3622,25 +3640,25 @@ var Fi = class {
 		}
 		return t;
 	}
-}, Li = { on: "always" }, Ri = (e) => {
+}, zi = { on: "always" }, Bi = (e) => {
 	if (e && typeof e == "object" && !Object.isFrozen(e)) {
 		Object.freeze(e);
-		for (let t of Object.values(e)) Ri(t);
+		for (let t of Object.values(e)) Bi(t);
 	}
 	return e;
 }, J = (e) => {
-	let t = Bn.find((t) => t.key === e);
+	let t = Hn.find((t) => t.key === e);
 	if (!t) throw Error(`registry: no Workshop preset "${e}"`);
 	return Object.freeze({
-		squares: Ri(t.squares),
-		lines: Ri(t.lines),
-		rules: Ri(t.rules)
+		squares: Bi(t.squares),
+		lines: Bi(t.lines),
+		rules: Bi(t.rules)
 	});
-}, zi = (e, t, n = []) => Object.freeze({
-	squares: Ri(e),
+}, Vi = (e, t, n = []) => Object.freeze({
+	squares: Bi(e),
 	lines: Object.freeze([...t]),
-	rules: Ri(n)
-}), Bi = (e) => `ui/icons/${e}.svg`, Vi = (e) => `ui/pieces/${e}-w.webp`, Hi = (e) => e[0].toUpperCase() + e.slice(1), Y = (e) => Object.freeze({
+	rules: Bi(n)
+}), Hi = (e) => `ui/icons/${e}.svg`, Ui = (e) => `ui/pieces/${e}-w.webp`, Wi = (e) => e[0].toUpperCase() + e.slice(1), Y = (e) => Object.freeze({
 	id: e.name,
 	name: e.name,
 	letter: e.letter,
@@ -3651,9 +3669,9 @@ var Fi = class {
 	hooks: Object.freeze([...e.hooks]),
 	ruleKeys: Object.freeze([...e.ruleKeys]),
 	ui: Object.freeze({
-		label: Hi(e.name),
-		icon: e.drawn ? Bi(e.name) : null,
-		art: e.drawn && e.type !== 6 ? Vi(e.name) : null,
+		label: Wi(e.name),
+		icon: e.drawn ? Hi(e.name) : null,
+		art: e.drawn && e.type !== 6 ? Ui(e.name) : null,
 		body: e.body
 	}),
 	canon: Object.freeze({
@@ -3661,7 +3679,7 @@ var Fi = class {
 		...e.canon
 	}),
 	eval: Object.freeze({ ...e.eval })
-}), Ui = ["leapUses"], X = ["capitalSanctuary", "capitalNoCapture"];
+}), Gi = ["leapUses"], X = ["capitalSanctuary", "capitalNoCapture"];
 Object.freeze([
 	Y({
 		name: "pawn",
@@ -3733,7 +3751,7 @@ Object.freeze([
 		atomsCover: "exact",
 		hooks: [],
 		ruleKeys: [
-			...Ui,
+			...Gi,
 			"bishopsOppositeColours",
 			...X
 		],
@@ -3760,7 +3778,7 @@ Object.freeze([
 		atoms: J("rook"),
 		atomsCover: "exact",
 		hooks: [],
-		ruleKeys: [...Ui, ...X],
+		ruleKeys: [...Gi, ...X],
 		canon: {
 			netInput: 3,
 			poolCount: 2,
@@ -3784,7 +3802,7 @@ Object.freeze([
 		atoms: J("queen"),
 		atomsCover: "exact",
 		hooks: [],
-		ruleKeys: [...Ui, ...X],
+		ruleKeys: [...Gi, ...X],
 		canon: {
 			netInput: 4,
 			poolCount: 1,
@@ -3805,7 +3823,7 @@ Object.freeze([
 		status: "chess",
 		body: "token",
 		drawn: !0,
-		atoms: zi(Ln("both"), []),
+		atoms: Vi(zn("both"), []),
 		atomsCover: "partial",
 		hooks: ["royal"],
 		ruleKeys: [
@@ -4043,8 +4061,8 @@ Object.freeze([
 		status: "lab",
 		body: "token",
 		drawn: !1,
-		atoms: zi([], Mn, [{
-			when: Li,
+		atoms: Vi([], Pn, [{
+			when: zi,
 			does: {
 				a: "cannotTake",
 				what: "any"
@@ -4073,7 +4091,7 @@ Object.freeze([
 		status: "lab",
 		body: "token",
 		drawn: !1,
-		atoms: zi(Rn(), []),
+		atoms: Vi(Bn(), []),
 		atomsCover: "partial",
 		hooks: ["afterCaptureStep"],
 		ruleKeys: ["reaverStep", ...X],
@@ -4097,7 +4115,7 @@ Object.freeze([
 		status: "lab",
 		body: "token",
 		drawn: !1,
-		atoms: zi(Ln("both"), [], [{
+		atoms: Vi(zn("both"), [], [{
 			when: {
 				on: "zone",
 				zone: "capital"
@@ -4124,7 +4142,7 @@ Object.freeze([
 		}
 	})
 ]);
-var Wi = [
+var Ki = [
 	[
 		"Frost",
 		"Frost",
@@ -4162,14 +4180,14 @@ var Wi = [
 		"Darkness"
 	]
 ];
-Object.freeze(Wi.map(([e, t, n, r]) => Object.freeze({
+Object.freeze(Ki.map(([e, t, n, r]) => Object.freeze({
 	id: e,
 	label: t,
 	powers: Object.freeze([n, r]),
 	plainSide: e === "Spirit" ? 0 : e === "Shadow" ? 1 : null,
 	art: `ui/pieces/king-${e.toLowerCase()}-w.webp`
 })));
-var Gi = [
+var qi = [
 	"HolyLight",
 	"Mercy",
 	"DeathTouch",
@@ -4353,7 +4371,7 @@ Object.freeze(["markFree"]), Object.freeze([
 		]
 	]
 ].map(([e, t, n, r, i, a, o]) => {
-	let s = Wi.find((t) => t[2] === e || t[3] === e);
+	let s = Ki.find((t) => t[2] === e || t[3] === e);
 	return Object.freeze({
 		id: e,
 		king: s[0],
@@ -4362,12 +4380,12 @@ Object.freeze(["markFree"]), Object.freeze([
 		moveTag: n,
 		usesRule: r,
 		tier1: i,
-		alwaysOn: Gi.includes(e),
+		alwaysOn: qi.includes(e),
 		balanced: Object.freeze(a),
 		ruleKeys: Object.freeze(o)
 	});
 }));
-var Ki = [
+var Ji = [
 	"Freeze",
 	"Strike",
 	"Flight",
@@ -4379,7 +4397,7 @@ var Ki = [
 	"Mimic",
 	"Vault",
 	"SkyLift"
-], qi = [
+], Yi = [
 	"Freeze",
 	"IceWall",
 	"Strike",
@@ -4401,7 +4419,7 @@ var Ki = [
 	"Vault",
 	"Curse",
 	"SkyLift"
-], Ji = [
+], Xi = [
 	[
 		"Freeze",
 		"Freeze",
@@ -4618,7 +4636,7 @@ var Ki = [
 		["morphs"],
 		"Morph"
 	]
-], Yi = [
+], Zi = [
 	"Freeze",
 	"IceWall",
 	"Strike",
@@ -4628,16 +4646,16 @@ var Ki = [
 	"March",
 	"Leap"
 ];
-Object.freeze(Ji.map(([e, t, n, r], i) => {
-	let a = qi.indexOf(e), o = a >= 0;
+Object.freeze(Xi.map(([e, t, n, r], i) => {
+	let a = Yi.indexOf(e), o = a >= 0;
 	return Object.freeze({
 		id: e,
 		name: t,
-		kind: Yi.includes(e) ? "power" : "card",
+		kind: Zi.includes(e) ? "power" : "card",
 		moveTags: Object.freeze(n),
 		hashSlot: i,
 		dealOrder: o ? a : null,
-		fairBand: Ki.includes(e),
+		fairBand: Ji.includes(e),
 		released: o,
 		lab: !o,
 		art: o ? `ui/cards/${e.toLowerCase()}.webp` : null,
@@ -4647,19 +4665,19 @@ Object.freeze(Ji.map(([e, t, n, r], i) => {
 }));
 //#endregion
 //#region src/rules/game-config.ts
-var Xi = Object.freeze({
-	...ar,
+var Qi = Object.freeze({
+	...sr,
 	archerShots: "far2",
 	guardNextToKing: !0
-}), Zi = Object.freeze({
-	pool: ur,
-	classicArmy: dr,
+}), $i = Object.freeze({
+	pool: fr,
+	classicArmy: pr,
 	chessPool: "QRRBBNN",
 	newTypes: "ALGMSO",
 	handSize: 4,
-	fairBand: Ki,
-	releasedDeal: qi,
-	alwaysOn: Gi,
+	fairBand: Ji,
+	releasedDeal: Yi,
+	alwaysOn: qi,
 	seatKings: Object.freeze([Object.freeze({
 		king: "Spirit",
 		power: "Mercy"
@@ -4679,9 +4697,9 @@ var Xi = Object.freeze({
 		"club",
 		"strong"
 	]),
-	baseRules: ar,
-	labRules: Xi
-}), Qi = Object.freeze({
+	baseRules: sr,
+	labRules: Qi
+}), ea = Object.freeze({
 	play: Object.freeze({
 		evaluator: "residual",
 		firstLevel: "beginner",
@@ -4723,84 +4741,84 @@ var Xi = Object.freeze({
 		marchOut: "never",
 		armyRules: Object.freeze({
 			...G,
-			...Xi
+			...Qi
 		}),
 		search: Object.freeze({
 			depth: 3,
 			timeMs: null
 		})
 	})
-}), $i = (e, t) => t && e.length > 4 ? e.filter((e) => e !== "March") : e, ea = (e) => e === "powers" || e === "both", ta = (e) => e === "cards" || e === "both", na = (e, t) => e ? t ? "both" : "powers" : t ? "cards" : "pieces", ra = (e) => e === "2017" ? rr : e === "2021" ? ir : void 0, ia = Gi;
-function aa(e) {
-	let t = Qi[e], n = (e) => t.marchOut === "march-king" ? !!e.kings?.some((e) => e?.power === "March") : t.marchOut === "powers" && !!e.powers, r = (e, t) => $i(e, n(t)), i = (e, t, n) => fr([...r(e, t)], n);
+}), ta = (e, t) => t && e.length > 4 ? e.filter((e) => e !== "March") : e, na = (e) => e === "powers" || e === "both", ra = (e) => e === "cards" || e === "both", ia = (e, t) => e ? t ? "both" : "powers" : t ? "cards" : "pieces", aa = (e) => e === "2017" ? ar : e === "2021" ? or : void 0, oa = qi;
+function sa(e) {
+	let t = ea[e], n = (e) => t.marchOut === "march-king" ? !!e.kings?.some((e) => e?.power === "March") : t.marchOut === "powers" && !!e.powers, r = (e, t) => ta(e, n(t)), i = (e, t, n) => mr([...r(e, t)], n);
 	return Object.freeze({
 		surface: e,
 		profile: t,
-		canon: Zi,
-		modeOf: na,
-		hasPowers: ea,
-		hasCards: ta,
+		canon: $i,
+		modeOf: ia,
+		hasPowers: na,
+		hasCards: ra,
 		rules: (e, t, n) => e === "pieces" ? {
 			kings: [null, null],
 			hands: [[], []]
 		} : {
-			...ar,
-			kings: ea(e) ? t : [null, null],
-			hands: ta(e) ? n : [[], []]
+			...sr,
+			kings: na(e) ? t : [null, null],
+			hands: ra(e) ? n : [[], []]
 		},
 		baseRules: (e, t, n, r = {}) => ({
 			...r.defaults ? G : {},
-			...e?.some(Boolean) || t?.length ? ar : {},
-			...ra(n),
+			...e?.some(Boolean) || t?.length ? sr : {},
+			...aa(n),
 			...e ? { kings: e } : {},
 			...r.classic ? { classicChess: !0 } : {},
 			hands: [t ?? [], t ?? []]
 		}),
-		kingChoices: (e) => ea(e) ? Object.entries(Qn).flatMap(([t, n]) => n.filter((t) => !ta(e) || ia.includes(t)).map((e) => ({
+		kingChoices: (e) => na(e) ? Object.entries(er).flatMap(([t, n]) => n.filter((t) => !ra(e) || oa.includes(t)).map((e) => ({
 			king: t,
 			power: e
 		}))) : [],
 		marchEligible: n,
 		dealPool: r,
 		dealOrder: i,
-		dealHand: (e, t, n) => i(e, t, n).slice(0, Zi.handSize),
-		drawArmy: (e, n = Zi.pool, r = t.armyRules) => t.twoNewTypes ? hr(e, n, r) : pr(e, n, r),
-		seatKing: (e) => ({ ...Zi.seatKings[e] })
+		dealHand: (e, t, n) => i(e, t, n).slice(0, $i.handSize),
+		drawArmy: (e, n = $i.pool, r = t.armyRules) => t.twoNewTypes ? _r(e, n, r) : hr(e, n, r),
+		seatKing: (e) => ({ ...$i.seatKings[e] })
 	});
 }
-var oa = /* @__PURE__ */ new Map();
-function sa(e) {
-	let t = oa.get(e);
-	return t || oa.set(e, t = aa(e)), t;
+var ca = /* @__PURE__ */ new Map();
+function la(e) {
+	let t = ca.get(e);
+	return t || ca.set(e, t = sa(e)), t;
 }
 //#endregion
 //#region src/match/worker.ts
 t("sha256");
-var ca = "sha256:906460c73ac35df3f7c74eba4c60664b0820ddc12d9fa9e2ad278e340c6a307f", la = 1e3, ua = 8e6, da = sa("match"), fa = da.profile.levels, Z, Q, pa = !1, ma = !1;
-function ha(e, t) {
+var ua = "sha256:dba3b9d745569fda21ce599dc402d13b657d541c0eb885640f36a13620ec6085", da = 1e3, fa = 8e6, pa = la("match"), ma = pa.profile.levels, Z, Q, ha = !1, ga = !1;
+function _a(e, t) {
 	if (!e || typeof e != "object" || Array.isArray(e) || Object.keys(e).some((e) => !t.includes(e))) throw Error("Malformed input");
 	return e;
 }
 function $(e) {
 	return Number.isSafeInteger(e) && e >= 0;
 }
-function ga(e) {
+function va(e) {
 	if (typeof e != "string" || e.length > 4096) throw Error("Malformed FEN");
 	let t = e.split(" "), n = t[0].split("/");
 	if (t.length < 6 || t.length > 7 || !["w", "b"].includes(t[1]) || !(K.classicChess ? /^(-|K?Q?k?q?)$/.test(t[2]) && /^(-|[a-h][36])$/.test(t[3]) : t[2] === "-" && t[3] === "-") || !/^\d+$/.test(t[4]) || !/^[1-9]\d*$/.test(t[5]) || n.length !== 8 || n.some((e) => !/^[1-8PNBRQKALGMSOCVTHpnbrqkalgmsocvth]+$/.test(e) || [...e].reduce((e, t) => e + (/\d/.test(t) ? +t : 1), 0) !== 8) || (t[0].match(/K/g) ?? []).length !== 1 || (t[0].match(/k/g) ?? []).length !== 1) throw Error("Malformed FEN");
 	if (t[6] && t[6].split("/").some((e) => !/^([ugd]\d+\.\d+|m[a-h][1-8][wb][ia]?\d*|f|h[a-h][1-8][rto]?|l[PNBRQKALGMSOCVTpnbrqkalgmsocvt]*|y[A-Za-z]*\.[A-Za-z]*)$/.test(e))) throw Error("Unsupported or malformed power state");
-	let r = Sr(e);
+	let r = wr(e);
 	if ([
 		...r.used ?? [],
 		...r.waiting ?? [],
 		...r.lost ?? [],
 		...r.drawn ?? []
 	].some((e) => !$(e) || e > 1e4) || r.marks?.some((e) => e && (!$(e.sq) || e.sq > 63 || e.left !== void 0 && (!$(e.left) || e.left > 2))) || r.haste !== void 0 && (!$(r.haste) || r.haste > 63)) throw Error("Malformed power state");
-	if (!$(r.halfmove) || !$(r.ply) || !$(Ee(r)) || vr(r) !== e) throw Error("Noncanonical FEN");
+	if (!$(r.halfmove) || !$(r.ply) || !$(Ee(r)) || br(r) !== e) throw Error("Noncanonical FEN");
 	return r;
 }
-function _a(e) {
-	let t = ha(e, [
+function ya(e) {
+	let t = _a(e, [
 		"backRank",
 		"fen",
 		"preset",
@@ -4813,36 +4831,36 @@ function _a(e) {
 		"2017",
 		"2021"
 	].includes(t.preset) || t.classic !== void 0 && typeof t.classic != "boolean") throw Error("Malformed setup");
-	if (t.hand !== void 0 && (!Array.isArray(t.hand) || t.hand.length > 8 || new Set(t.hand).size !== t.hand.length || [...t.hand].some((e) => !er.includes(e)))) throw Error("Malformed hand");
-	if (t.kings !== void 0 && (typeof t.kings != "string" || t.kings.length > 100 || t.kings.split(",").length !== 2 || t.kings.split(",").some((e) => e !== "none" && !nr(`${e},none`)[0]))) throw Error("Malformed kings");
-	let n = t.kings === void 0 ? void 0 : nr(t.kings);
+	if (t.hand !== void 0 && (!Array.isArray(t.hand) || t.hand.length > 8 || new Set(t.hand).size !== t.hand.length || [...t.hand].some((e) => !nr.includes(e)))) throw Error("Malformed hand");
+	if (t.kings !== void 0 && (typeof t.kings != "string" || t.kings.length > 100 || t.kings.split(",").length !== 2 || t.kings.split(",").some((e) => e !== "none" && !ir(`${e},none`)[0]))) throw Error("Malformed kings");
+	let n = t.kings === void 0 ? void 0 : ir(t.kings);
 	try {
-		lr(structuredClone(da.baseRules(n, t.hand, t.preset, { classic: t.classic })));
+		dr(structuredClone(pa.baseRules(n, t.hand, t.preset, { classic: t.classic })));
 	} catch (e) {
 		throw Error(`Malformed setup: ${e.message}`);
 	}
 	if (K.piles.some((e) => e.length)) throw Error("Private card data unsupported");
-	Z = new Ii(t.backRank ?? "RNBQKBNR", K), t.fen !== void 0 && Z.load(ga(t.fen)), Q = {
+	Z = new Ri(t.backRank ?? "RNBQKBNR", K), t.fen !== void 0 && Z.load(va(t.fen)), Q = {
 		schema: "kingdown-local-match/1",
-		engine: ca,
+		engine: ua,
 		setup: structuredClone(t),
-		initialFen: vr(Z.pos),
+		initialFen: br(Z.pos),
 		rules: structuredClone(K),
 		revision: 0,
 		commands: []
 	};
 }
-function va() {
-	if (!Z || !ma) throw Error("Match not initialized");
+function ba() {
+	if (!Z || !ga) throw Error("Match not initialized");
 	let { piles: e, ...t } = K, n = Z.status === "playing" ? Z.legal.map((e) => ({
-		lan: Cr(Z.pos, e),
+		lan: Tr(Z.pos, e),
 		move: e
 	})) : [];
 	return {
 		rules: structuredClone(t),
 		moves: structuredClone(n),
 		revision: Q.revision,
-		fen: vr(Z.pos),
+		fen: br(Z.pos),
 		ply: Z.pos.ply,
 		turn: Z.pos.turn,
 		moveNumber: Ee(Z.pos),
@@ -4852,31 +4870,31 @@ function va() {
 		history: Z.history.map((e) => e.lan)
 	};
 }
-function ya(e) {
-	if (!Z || !ma) throw Error("Match not initialized");
+function xa(e) {
+	if (!Z || !ga) throw Error("Match not initialized");
 	if (Z.status !== "playing") throw Error("Match terminal");
-	let t = ha(e, [
+	let t = _a(e, [
 		"level",
 		"maxTimeMs",
 		"maxDepth"
 	]), n = t.level;
-	if (n !== void 0 && !fa.includes(n)) throw Error("Malformed level");
+	if (n !== void 0 && !ma.includes(n)) throw Error("Malformed level");
 	let r = t.maxTimeMs === void 0 ? 250 : t.maxTimeMs, i = t.maxDepth === void 0 ? n ? void 0 : 4 : t.maxDepth;
 	if (!$(r) || r < 1 || r > 5e3 || i !== void 0 && (!$(i) || i < 1 || i > 8)) throw Error("Malformed search bounds");
 	return {
 		kind: "runtime-search",
-		engine: ca,
+		engine: ua,
 		revision: Q.revision,
 		rules: structuredClone(K),
 		pos: structuredClone(Z.pos),
-		history: Z.history.map((e) => Ni(e.pos)),
+		history: Z.history.map((e) => Fi(e.pos)),
 		ply: Z.history.length,
-		legal: Z.legal.map((e) => Cr(Z.pos, e)),
+		legal: Z.legal.map((e) => Tr(Z.pos, e)),
 		options: structuredClone(t)
 	};
 }
-function ba(e) {
-	let t = ha(e, [
+function Sa(e) {
+	let t = _a(e, [
 		"id",
 		"expectedRevision",
 		"lan"
@@ -4884,28 +4902,28 @@ function ba(e) {
 	if (typeof t.id != "string" || !t.id.length || t.id.length > 200 || typeof t.lan != "string" || !t.lan.length || t.lan.length > 1024 || !$(t.expectedRevision)) throw Error("Malformed command");
 	return t;
 }
-function xa(e) {
-	if (!Z || !ma) throw Error("Match not initialized");
-	let t = ba(e), n = Q.commands.find((e) => e.id === t.id);
+function Ca(e) {
+	if (!Z || !ga) throw Error("Match not initialized");
+	let t = Sa(e), n = Q.commands.find((e) => e.id === t.id);
 	if (n) {
 		if (n.lan !== t.lan || n.expectedRevision !== t.expectedRevision) throw Error("Command ID conflict");
-		return va();
+		return ba();
 	}
 	if (t.expectedRevision !== Q.revision) throw Error("Stale revision");
 	if (Z.status !== "playing") throw Error("Match terminal");
-	if (Q.commands.length >= la) throw Error("Match history limit reached");
-	let r = Z.legal.filter((e) => Cr(Z.pos, e) === t.lan);
+	if (Q.commands.length >= da) throw Error("Match history limit reached");
+	let r = Z.legal.filter((e) => Tr(Z.pos, e) === t.lan);
 	if (r.length !== 1) throw Error("Illegal or ambiguous move");
 	return Z.play(r[0]), Q.revision++, Q.commands.push({
 		...t,
-		fen: vr(Z.pos),
+		fen: br(Z.pos),
 		ply: Z.pos.ply,
 		status: Z.status
-	}), va();
+	}), ba();
 }
-function Sa(e) {
-	if (typeof e != "string" || e.length > ua) throw Error("Malformed save");
-	let t = ha(JSON.parse(e), [
+function wa(e) {
+	if (typeof e != "string" || e.length > fa) throw Error("Malformed save");
+	let t = _a(JSON.parse(e), [
 		"schema",
 		"engine",
 		"setup",
@@ -4914,12 +4932,12 @@ function Sa(e) {
 		"revision",
 		"commands"
 	]);
-	if (t.schema !== "kingdown-local-match/1" || t.engine !== ca) throw Object.assign(/* @__PURE__ */ Error("Incompatible save"), { code: "MATCH_INCOMPATIBLE" });
-	if (!$(t.revision) || !Array.isArray(t.commands) || t.commands.length > la || t.commands.length !== t.revision) throw Error("Malformed history");
-	if (_a(t.setup), t.initialFen !== Q.initialFen || JSON.stringify(t.rules) !== JSON.stringify(Q.rules)) throw Error("Incompatible setup or rules");
-	ma = !0;
+	if (t.schema !== "kingdown-local-match/1" || t.engine !== ua) throw Object.assign(/* @__PURE__ */ Error("Incompatible save"), { code: "MATCH_INCOMPATIBLE" });
+	if (!$(t.revision) || !Array.isArray(t.commands) || t.commands.length > da || t.commands.length !== t.revision) throw Error("Malformed history");
+	if (ya(t.setup), t.initialFen !== Q.initialFen || JSON.stringify(t.rules) !== JSON.stringify(Q.rules)) throw Error("Incompatible setup or rules");
+	ga = !0;
 	for (let e of t.commands) {
-		let t = ha(e, [
+		let t = _a(e, [
 			"id",
 			"expectedRevision",
 			"lan",
@@ -4928,7 +4946,7 @@ function Sa(e) {
 			"status"
 		]);
 		if (t.expectedRevision !== Q.revision) throw Error("Invalid replay revision");
-		let n = Q.revision, r = xa({
+		let n = Q.revision, r = Ca({
 			id: t.id,
 			expectedRevision: t.expectedRevision,
 			lan: t.lan
@@ -4937,38 +4955,38 @@ function Sa(e) {
 	}
 }
 e.on("message", ({ id: t, op: n, input: r }) => {
-	let i = ma;
+	let i = ga;
 	try {
-		if (pa) throw Error("Match initialization failed");
+		if (ha) throw Error("Match initialization failed");
 		if ((n === "create" || n === "load") && Z) throw Error("Already initialized");
 		let i;
 		switch (n) {
 			case "create":
-				_a(r);
+				ya(r);
 				break;
 			case "load":
-				Sa(r);
+				wa(r);
 				break;
 			case "snapshot":
-				i = va();
+				i = ba();
 				break;
 			case "chooseMove":
-				i = ya(r);
-				break;
-			case "apply":
 				i = xa(r);
 				break;
+			case "apply":
+				i = Ca(r);
+				break;
 			case "save":
-				va(), i = JSON.stringify(Q);
+				ba(), i = JSON.stringify(Q);
 				break;
 			default: throw Error("Unknown operation");
 		}
-		(n === "create" || n === "load") && (ma = !0), e.postMessage({
+		(n === "create" || n === "load") && (ga = !0), e.postMessage({
 			id: t,
 			value: i
 		});
 	} catch (r) {
-		(n === "create" || n === "load") && !i && (pa = !0, ma = !1, Z = void 0), e.postMessage({
+		(n === "create" || n === "load") && !i && (ha = !0, ga = !1, Z = void 0), e.postMessage({
 			id: t,
 			error: r.message,
 			code: r.code
