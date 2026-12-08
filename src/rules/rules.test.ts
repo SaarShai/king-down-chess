@@ -746,7 +746,7 @@ describe('rule toggles', () => {
       expect(toFen({ ...second!, turn: WHITE })).not.toMatch(/ s$/); // a turn-flipped copy writes no token the reader refuses
     });
 
-    it('never writes s with the rule off, and reads it with no effect on the legal list', () => {
+    it('play never writes s with the rule off; a read s round-trips and changes neither the key, the legal list nor the turn', () => {
       let pos = startPosition(CLASSIC_CHESS);
       for (let i = 0; i < 6; i++) { expect(toFen(pos)).not.toMatch(/ s$/); pos = makeMove(pos, legalMoves(pos)[0]); }
       let second: Position | undefined;

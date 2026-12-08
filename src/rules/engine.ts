@@ -203,8 +203,9 @@ export interface Position {
   castle?: number;
   /** `Rules.classicChess`: the square a pawn passed on its two-square advance, kept only when an enemy pawn stands beside it and may take en passant. FEN field 4. */
   ep?: number;
-  /** `Rules.secondPlayerDoubleFirstTurn`: Black has made the first of its two opening moves and still moves at full move 1. Only `makeMove`
-   * under the rule sets it; `fromFen` reads FEN field 7 `s` whatever the rules, and with the rule off the field has no effect. `positionKey` folds the pending state (`doubleFirstPending`), not this field. */
+  /** `Rules.secondPlayerDoubleFirstTurn`: Black has made the first of its two opening moves and still moves at full move 1. `makeMove`
+   * sets it only under the rule. `fromFen` sets it from FEN field 7 `s` whatever the rules; with the rule off it changes no move, key or turn, `toFen` writes
+   * it back, and the next move drops it. `positionKey` folds the pending state (`doubleFirstPending`), not this field. */
   doubled?: true;
 }
 

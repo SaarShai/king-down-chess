@@ -1540,7 +1540,7 @@ function initPosition(pos: Position): void {
   rootPly = pos.ply;
   classic = RULES.classicChess;
   moveNo = moveNumber(pos);
-  dblDone = !!pos.doubled; dblPend = doubleFirstPending(pos); // positionKey above already folds Z_FIRST
+  dblDone = RULES.secondPlayerDoubleFirstTurn && !!pos.doubled; dblPend = doubleFirstPending(pos); // positionKey above already folds Z_FIRST; with the rule off a read `s` has no effect
   trackLast = tracksLast();
   lapse = lapsing();
   lastName[0] = trackLast ? pos.last?.[0] : undefined; lastName[1] = trackLast ? pos.last?.[1] : undefined;

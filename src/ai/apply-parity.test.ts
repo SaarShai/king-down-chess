@@ -295,6 +295,19 @@ it('follows the double first turn after a held White turn: turn, state bits, key
   expect(legalMoves(seen[2]).some(m => canon(m) === canon(r.move!)), 'a legal move at Black\'s first opening move').toBe(true);
 });
 
+it('keeps no double-turn bit with the rule off when the root FEN holds s, as makeMove does', () => {
+  setRules({});
+  setEvaluator('residual');
+  const start = fromFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 s');
+  expect(start.doubled).toBe(true);
+  const m = legalMoves(start).find(x => toLan(start, x) === 'a7-a6')!;
+  const next = makeMove(start, m), probe = probeLine(start, [m]);
+  expect([next.turn, next.doubled]).toEqual([WHITE, undefined]);
+  expect([probe.root.doubled, probe.root.pending, probe.down[0].doubled, probe.down[0].pending]).toEqual([false, false, false, false]);
+  expectEngine(probe.down[0], next, freshV1, 'after a7-a6');
+  expectSnap(probe.up[0], probe.root, 'undo of a7-a6');
+});
+
 it('books a self-removed mover to its own colour, as the engine does (hand-built move)', () => {
   // Black's paladin on d4, moved by White, captures on e5 and removes itself. Not generated today.
   setRules({ paladinKamikaze: 'always', hands: [['Curse', 'Sacrifice'], ['Curse', 'Sacrifice']] });

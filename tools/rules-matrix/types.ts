@@ -105,8 +105,9 @@ export type MoveJson = {
 };
 
 /**
- * Position fields that FEN drops. `fromFen` rebuilds `ply` from the full-move number (setup.ts). No rule
- * reads `ply` (the double first turn travels as FEN token `s`), so a replay keeps it only for its reports.
+ * Position fields that FEN drops. `fromFen` rebuilds `ply` from the full-move number (setup.ts). No engine
+ * rule reads `ply` (the double first turn travels as FEN token `s`). A replay keeps it for its reports, for the
+ * finding shape term `plyAtMost` and for the `game.transcript` gate.
  */
 export interface ScenarioState { ply?: number }
 
