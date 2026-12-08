@@ -193,7 +193,7 @@ function readChessFields(castling: string, passant: string, pos: Position): void
   if (r) pos.castle = r;
   if (passant === '-') return;
   if (!/^[a-h][36]$/.test(passant)) throw new Error(`bad en-passant field ${passant}`);
-  const ep = parseSq(passant), by = (pos.turn ^ 1) as Color, d = by === WHITE ? 8 : -8;
+  const ep = parseSq(passant), by = (pos.doubled ? BLACK : pos.turn ^ 1) as Color, d = by === WHITE ? 8 : -8; // token s: Black made the step and moves again
   if (epAfter(pos.board, { from: ep - d, to: ep + d, captures: [] }, by) >= 0 && !pos.board[ep] && !pos.board[ep - d]) pos.ep = ep;
 }
 
