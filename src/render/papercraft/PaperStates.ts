@@ -17,13 +17,15 @@ import { createLife } from './lib/paper-life.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { extrudedLayerStack, hinge, makeCard, prismFold } from './lib/paperkit-3d.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
+import { FEEL_PORT, feelEase } from './feel-mix';
 
 /** Prototype units: 1 square = 4. */
 const K = TILE_SIZE / 4;
 const COOL = '#9cc0da', WARM = '#ffcf7a';
 const smooth = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+const frostFold = (u: number) => feelEase(FEEL_PORT.powers.frost.moveEase)(Math.min(1, Math.max(0, u)));
 /** Onset length (s); past it an item is settled. */
-const ONSET = { freeze: 0.9, ward: 0.6, holy: 0.8 } as const;
+const ONSET = { freeze: FEEL_PORT.powers.frost.freezeOnsetS, ward: 0.6, holy: FEEL_PORT.powers.spirit.holyOnsetS } as const;
 /** Release length (s) per kind (states.ts FREEZE_RELEASE_MS / SHELTER_RELEASE_MS / the crest fold). */
 export const RELEASE: Readonly<Record<StateKind, number>> = { freeze: 0.45, ward: 0.35, firewall: 0.35, 'holy-light': 0.32, mercy: 0.32 };
 /** Flakes the thaw sheds. */
@@ -230,7 +232,7 @@ export class PaperStates {
       grp,
       update: (t, u) => {
         const reduced = this.host.reducedMotion;
-        fold = smooth(u / 0.7); pool = 0.5 * smooth(u / 0.4); cool = 0.38 * smooth(u / 0.6);
+        fold = frostFold(u / 0.7); pool = 0.5 * smooth(u / 0.4); cool = FEEL_PORT.cardPlay.frostTint * smooth(u / 0.6);
         follow(fold);
         (frost.material as THREE.MeshLambertMaterial).opacity = pool;
         tint(COOL, cool);

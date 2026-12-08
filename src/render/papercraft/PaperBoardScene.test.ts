@@ -332,8 +332,8 @@ describe('PaperBoardScene.pulseTileDip', () => {
     s.dispose();
   });
 
-  it('defaults to 0.032 and clamps a shallow ask up to 0.01', () => {
-    expect(TILE_DIP.depth).toBe(0.032);
+  it('defaults to FEEL_PORT.tileDip and clamps a shallow ask up to 0.01', () => {
+    expect(TILE_DIP.depth).toBeCloseTo(0.026, 6);
     const s = makeScene();
     s.pulseTileDip(10, 0);
     let min = 0;

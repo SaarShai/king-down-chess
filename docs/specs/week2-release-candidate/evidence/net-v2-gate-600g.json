@@ -1,0 +1,61 @@
+{
+ "withdrawn": "These numbers are withdrawn (2026-12-05). The run used 4 lanes in one referee process. The lanes shared the one rules object, so a game could play with the rules of another mode. The corrected runs are in net-gate-corrected/.",
+ "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
+ "source": "game/.claude/worktrees/week2-release-candidate",
+ "head": "c104d953e",
+ "netChecks": 600,
+ "armNets": {
+  "v2": 2,
+  "v1": 1
+ },
+ "timeMs": 100,
+ "lanes": 4,
+ "totalGames": 600,
+ "elapsedSec": 1172.2,
+ "overall": {
+  "games": 600,
+  "v2ScorePct": 53,
+  "ci95Pp": 3.36,
+  "elo": 20.9
+ },
+ "summary": [
+  {
+   "mode": "cards",
+   "games": 150,
+   "v2ScorePct": 54.33,
+   "ci95Pp": 7.52,
+   "elo": 30.2,
+   "avgDepthV2": 4.95,
+   "avgDepthV1": 4.95
+  },
+  {
+   "mode": "combined",
+   "games": 150,
+   "v2ScorePct": 52,
+   "ci95Pp": 6.01,
+   "elo": 13.9,
+   "avgDepthV2": 4.23,
+   "avgDepthV1": 4.22
+  },
+  {
+   "mode": "powers",
+   "games": 150,
+   "v2ScorePct": 52.33,
+   "ci95Pp": 6.65,
+   "elo": 16.2,
+   "avgDepthV2": 5.38,
+   "avgDepthV1": 5.37
+  },
+  {
+   "mode": "pieces",
+   "games": 150,
+   "v2ScorePct": 53.33,
+   "ci95Pp": 6.73,
+   "elo": 23.2,
+   "avgDepthV2": 5.59,
+   "avgDepthV1": 5.6
+  }
+ ],
+ "modelSha256": "4f6e85ff5cc4e688087fb4b2d358d1f3734cc9edbf4d86c858533e23e95db5b6",
+ "note": "Net v2 arm selected with setEvalParams; each arm reported its net before each game (netChecks)."
+}

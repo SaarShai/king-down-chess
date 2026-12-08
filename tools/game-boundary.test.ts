@@ -8,8 +8,9 @@ const blocked: Record<string, Set<string>> = Object.fromEntries(Object.entries({
   'rules/rules': 'RULES setRules playedDesign ruleDiff',
   'rules/engine': 'RULES setRules playedDesign ruleDiff nameOf theName aName overShots guardMayLand powerOf powerUses handOf heldCount cardAt spend canSpend markKind drawsOnLost tracksLast lapsing holdsTurn keepsLost canCapture genPiece makeMove moverAt isAttacked inCheck genPowerMoves filterMarks filterHeld genHasteFollowUp filterFree genGuardDrops epAfter genClassic freePass pseudoMoves legalMoves insufficientMaterial materialDraw status perft',
   'rules/setup': 'randomBackRank waitGuards startPosition fromFen',
-  'ai/search': 'search searchLegal resetSearchState',
+  'ai/search': 'search searchLegal resetSearchState probeLine probeQuiet searchNet2Ctx probeApply probeLegalAfter',
   'rules/position-key': 'positionKey hashBoard',
+  'rules/rule-context': 'withRules RuleContext registerContextScope activeContext',
   'workshop/powers': 'withRules',
   'workshop/moves': 'tryBoard',
 }).map(([path, names]) => [`src/${path}.ts`, new Set(names.split(' '))]));
@@ -79,6 +80,7 @@ describe('product game boundary', () => {
     expect(violations('src/example.ts', "import type { Rules } from './rules/rules'; import { parseSq, P } from './rules/engine';")).toEqual([]);
     expect(violations('src/example.ts', "import { shortMove } from './move-text'; import { ceremonyMoveLabel } from './ceremony-game'; import { previouslyTurn } from './previously'; import { teachNote, readText, readTap, guideTypes } from './read'; import { describeMove } from './move-text'; import { railsOf } from './marks-model'; import { cursorText } from './cursor-text'; import { frozenPieces } from './render/frost'; import { searchOwned } from './ai/search';")).toEqual([]);
     expect(violations('src/example.ts', "import { positionKey } from './rules/position-key';")).toHaveLength(1);
+    expect(violations('src/example.ts', "import { withRules, RuleContext, registerContextScope, activeContext, ruleSignature, type RuleContextOptions } from './rules/rule-context';")).toHaveLength(4);
     expect(violations('src/example.ts', "import { legalMoves } from './rules/engine.js';")).toHaveLength(1);
     expect(violations('src/render/painted/example.mjs', "import { legalMoves } from '../../rules/engine.ts';")).toHaveLength(1);
     expect(violations('src/render/painted/example.mjs', "import { legalMoves } from '/src/rules/engine.ts';")).toHaveLength(1);

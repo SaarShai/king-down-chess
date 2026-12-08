@@ -15,7 +15,7 @@ export function gameDetail(entry: InboxEntry): string {
   return `${policyLabel(entry.rating_policy, entry.kind)} ·\u00a0${entry.seat === 0 ? 'White' : 'Black'} ·\u00a0${formatDate(entry.created_at, {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}`;
 }
 
-export const gameTitle = (entry: Pick<View, 'opponent' | 'level'>) => entry.opponent?.computer ? entry.level ? `Bot · ${LEVEL_NAMES[entry.level]}` : 'Bot' : entry.opponent?.deleted ? 'Deleted player' : entry.opponent?.handle ?? 'Player';
+export const gameTitle = (entry: Pick<View, 'opponent' | 'level'>) => entry.opponent?.computer ? entry.level ? `Bot Brain · ${LEVEL_NAMES[entry.level]}` : 'Bot Brain' : entry.opponent?.deleted ? 'Deleted player' : entry.opponent?.handle ?? 'Player';
 export function gamesList(target: HTMLElement, entries: InboxEntry[], openGame: (gameId: string) => void, now = Date.now()): Map<string, HTMLButtonElement> {
   const rows = new Map<string, HTMLButtonElement>();
   target.replaceChildren(...entries.map(entry => {

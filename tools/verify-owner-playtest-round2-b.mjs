@@ -493,7 +493,7 @@ for (const engine of [chromium, webkit]) {
       check(tapped.ok&&tapped.before.state==='thinking'&&tapped.before.reading!=='result',`${label}: the tap lands while the mating move plays: ${JSON.stringify(tapped)}`);
       if(name==='result-board-tap') {
        check(/King/.test(tapped.label),`${label}: the tap is on a square with a piece: ${JSON.stringify(tapped)}`);
-       check(tapped.live.some(t=>t.endsWith('The bot wins. Checkmate.')),`${label}: the live region keeps the result after the board tap: ${JSON.stringify(tapped)}`);
+       check(tapped.live.some(t=>t.endsWith('Bot Brain wins. Checkmate.')),`${label}: the live region keeps the result after the board tap: ${JSON.stringify(tapped)}`);
        check(tapped.redEdges===0,`${label}: the board tap ends the red edge of an earlier refusal: ${JSON.stringify(tapped)}`);
       }
       await page.waitForFunction(()=>window.round2Board.pending===0);
@@ -503,7 +503,7 @@ for (const engine of [chromium, webkit]) {
       check(await page.getByRole('button',{name:'Rematch',exact:true}).isVisible(),`${label}: Rematch stays after the tap`);
       if(name==='result-board-tap') {
        const live=await page.evaluate(()=>[...document.querySelectorAll('body > [role=status]')].map(n=>n.textContent));
-       check(live.some(t=>t.endsWith('The bot wins. Checkmate.')),`${label}: no later step replaces the result announcement: ${JSON.stringify(live)}`);
+       check(live.some(t=>t.endsWith('Bot Brain wins. Checkmate.')),`${label}: no later step replaces the result announcement: ${JSON.stringify(live)}`);
        check(kept.focus?.startsWith('Rematch'),`${label}: the focus stays on Rematch: ${JSON.stringify(kept)}`);
       }
      }

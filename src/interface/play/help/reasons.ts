@@ -77,7 +77,15 @@ export function refusalReason(
       ? draft.captures.every((sq, i) => move.captures[i] === sq) && move.captures[draft.captures.length] === square
       : (type === S && move.captures.length ? move.captures[0] : targetOf(move)) === square));
   if (actor != null && (checked() || context.pseudoMoves(pos).some(move => matches(move)
-    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn })))) return reason('in-check');
+    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn })))) {
+    if (checked() && actor === square && !draft.chain && !draft.armed && pos.board[actor]
+      && !context.legalMoves(pos).some(move => move.from === actor)) {
+      return reason('in-check', typeOf(pos.board[actor]) === K
+        ? 'Your king is in check and has no safe square. Block or capture the attacker.'
+        : `Your king is in check. ${context.theName(typeOf(pos.board[actor]), 'This')} cannot stop the check.`);
+    }
+    return reason('in-check');
+  }
   if (enemy) return reason('not-yours');
   return actor != null || draft.armed ? reason('no-moves') : null;
 }

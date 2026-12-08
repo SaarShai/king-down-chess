@@ -347,7 +347,7 @@ export class PaperSound {
    * key: one sound per gesture - every part of one piece (all flaps of a tile, both planes of a tree) passes the same
    * key, and only the first within groupWindow speaks. For "nearest / largest wins", use createFlapCollector().
    */
-  flap({ size = 0.5, up = true, pan = 0, distance = 0, seed = null, key = null } = {}) {
+  flap({ size = 0.5, up = true, pan = 0, distance = 0, gain = 1, seed = null, key = null } = {}) {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return false;
     const now = this.ctx.currentTime + 0.004;
     if (key !== null) { const k = `${key}|${up}`, last = this.keys.get(k); if (last !== undefined && now - last < this.groupWindow) return false; this.keys.set(k, now); if (this.keys.size > 512) this.keys.clear(); }
@@ -363,7 +363,7 @@ export class PaperSound {
     const when = Math.max(now, this.next);
     const r = mulberry32(P.synthSeed ^ 0xabc)();
     this.next = when + this.spacing + (r * 2 - 1) * this.spacingJitter;
-    return this._play(buf, P.level * dist, pan, when);
+    return this._play(buf, P.level * dist * gain, pan, when);
   }
   /** A footstep (very quiet by design: repeated sounds must sit far below single events). */
   step({ surface = 'grass', foot = 0, pan = 0, seed = null } = {}) {

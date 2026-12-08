@@ -209,10 +209,10 @@ describe('the four levels', () => {
       expect(hi.labDepth).toBeGreaterThanOrEqual(lo.labDepth);
       expect(hi.depthCap ?? Infinity).toBeGreaterThanOrEqual(lo.depthCap ?? Infinity);
     }
-    // Club and Strong differ in depth, not in time alone.
+    // Preserve the fixed-depth lab controls.
     expect(FEEL_PROFILES.strong.labDepth).toBeGreaterThan(FEEL_PROFILES.club.labDepth);
     expect(FEEL_PROFILES.strong.depthCap).toBeUndefined();
-    expect(FEEL_PROFILES.club.depthCap).toBeDefined();
+    expect(FEEL_PROFILES.club.depthCap).toBeUndefined();
   });
 });
 
@@ -339,7 +339,7 @@ it('records the Bot evaluator it used when a caller has older weights', async ()
     loadNet(Buffer.alloc(2 * N_WEIGHTS_BOARD).toString('base64'), 'residual');
     const game = new Game('RNBQKBNR');
     game.load(game.context.fromFen('4k3/7p/8/8/8/8/P7/O3K3 w - - 0 1'));
-    const choice = chooseBot(game, 'strong', 100, mulberry32(123));
+    const choice = chooseBot(game, 'strong', { nodes: 100 }, 'fixture');
     expect(choice.effectiveEvaluator).toBe('residual');
     expect(netHasOgre()).toBe(false);
   } finally {

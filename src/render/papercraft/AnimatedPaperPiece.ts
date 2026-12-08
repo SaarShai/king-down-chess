@@ -10,6 +10,7 @@ import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
 import { BOARD_Y, springImpulse, TILE_SIZE, type PaperPieceHandle } from './types';
+import { FEEL_PORT } from './feel-mix';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
@@ -33,9 +34,9 @@ export function leanSpringOf(spring: { stiffness: number; damping: number }): { 
   return { hz: w / (2 * Math.PI), zeta: Math.max(0, spring.damping) / (2 * w) };
 }
 /** The landing settle: the forward lean (rad) at strength 1, and the most strength it takes. */
-export const LANDING_SETTLE = { lean: 0.055, maxStrength: 2 } as const;
+export const LANDING_SETTLE = { lean: FEEL_PORT.landingSettle, maxStrength: 2 } as const;
 /** The skid: the default tilt against the shove (rad), its most, and how long the card holds it (the shove slide, ms). */
-export const SKID_LEAN = { amount: 0.14, max: 0.3, durationMs: 300 } as const;
+export const SKID_LEAN = { amount: FEEL_PORT.ogre.skidLean, max: 0.3, durationMs: FEEL_PORT.ogre.slideMs } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // constants: spike D / sprite bench values, scaled from its 4-unit square to TILE_SIZE
@@ -312,6 +313,49 @@ function cardGeometry(bank: RuntimeBank, upb: number): CardGeometry {
   return { lo: bankPlane(bank, 'lo', false, upb), hi: bankPlane(bank, 'hi', false, upb), loBack: bankPlane(bank, 'lo', true, upb), hiBack: bankPlane(bank, 'hi', true, upb), full: bankPlane(bank, 'full', false, upb) };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// pick mask: where the figure is on its frame. The frame is the whole canvas, far wider and taller than the figure,
+// so the picker asks for the figure, not the frame (a tall card must not take the press of the pawn behind it).
+// ---------------------------------------------------------------------------------------------------------------
+export interface PickMask { w: number; h: number; a: Uint8ClampedArray }
+/** A mask pixel with this alpha or more is figure: the alpha from which the card draws. */
+const MASK_ALPHA = Math.round(ALPHA_TEST * 255);
+/** The longest side of a mask: a rest frame keeps its own size, a sprite sheet is drawn smaller. */
+const MASK_SIDE = 1024;
+const masks = new WeakMap<object, PickMask | null>();
+/** The alpha of a frame image; null where the page cannot read it (no canvas, a foreign image). */
+function pickMask(image: SpriteImage, width: number, height: number): PickMask | null {
+  let mask = masks.get(image);
+  if (mask !== undefined) return mask;
+  mask = null;
+  try {
+    const k = Math.min(1, MASK_SIDE / Math.max(width, height)), w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
+    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(image as unknown as CanvasImageSource, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4 + 3];
+    mask = { w, h, a };
+  } catch { /* The whole frame counts as the figure. */ }
+  masks.set(image, mask);
+  return mask;
+}
+/**
+ * The distance in mask pixels from (x, y) to the drawn card inside the box [x0, x1) × [y0, y1) (one frame of a
+ * sheet), or Infinity when it is more than `reach` pixels away. The drawn card is the figure and its die-cut rim of
+ * `rim` pixels, so a point on the rim is at distance 0.
+ */
+export function maskGap(mask: PickMask, x: number, y: number, reach: number, rim = 0, [x0, y0, x1, y1]: readonly [number, number, number, number] = [0, 0, mask.w, mask.h]): number {
+  const cx = Math.floor(x), cy = Math.floor(y), r = Math.ceil(reach + rim);
+  if (cx >= x0 && cx < x1 && cy >= y0 && cy < y1 && mask.a[cy * mask.w + cx] >= MASK_ALPHA) return 0;
+  let best = Infinity;
+  for (let py = Math.max(y0, cy - r); py < Math.min(y1, cy + r + 1); py++) for (let px = Math.max(x0, cx - r); px < Math.min(x1, cx + r + 1); px++) {
+    if (mask.a[py * mask.w + px] >= MASK_ALPHA) best = Math.min(best, Math.hypot(px - cx, py - cy));
+  }
+  const gap = Math.max(0, best - rim);
+  return gap <= reach ? gap : Infinity;
+}
+
 /** The die-cut margin in canvas texels for a bank: DIE_CUT of the figure's height, at least 2 texels. */
 export const dieCutTexels = (bank: RuntimeBank): number => Math.max(2, DIE_CUT * bank.registrationHeightPx);
 
@@ -534,6 +578,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly cardMats: THREE.MeshLambertMaterial[];
   private readonly depth: THREE.MeshDepthMaterial;
   private readonly pickMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+  /** The card has no die-cut rim: the drawn figure is the painted alpha alone. */
+  private readonly frameless: boolean;
   private readonly blot: THREE.Mesh | null;
   private readonly geos = new Map<string, CardGeometry>();
 
@@ -608,7 +654,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
-    const frameless = o.frameless ?? DEFAULT_FRAMELESS;
+    const frameless = this.frameless = o.frameless ?? DEFAULT_FRAMELESS;
     this.mFront = spriteMaterial('front', t0, this.U, this.nrm, THREE.FrontSide, sh, frameless);
     this.mBack = spriteMaterial('back', t0, this.U, this.nrm, THREE.FrontSide, sh, frameless);
     this.mCore = frameless || mobile ? null : spriteMaterial('core', t0, this.U, this.nrm, THREE.DoubleSide, sh, false);
@@ -652,6 +698,17 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
+  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
+  figureGap(uv: THREE.Vector2, reach: number): number {
+    const image = this.frameUrl ? this.mFront.map?.image as SpriteImage | undefined : undefined;
+    if (!this.bank || !image) return 0;
+    const mask = pickMask(image, image.naturalWidth || image.width, image.naturalHeight || image.height);
+    if (!mask) return 0;
+    // The shown frame's box in the mask (flipY uv: v = 1 is the top row), and one mask pixel in board units.
+    const c = this.U.uCell.value as THREE.Vector4, x0 = c.x * mask.w, x1 = (c.x + c.z) * mask.w, y0 = (1 - c.y - c.w) * mask.h, y1 = (1 - c.y) * mask.h;
+    const unit = this.width / (x1 - x0), rim = this.frameless ? 0 : dieCutTexels(this.bank) * (x1 - x0) / this.bank.canvasSize[0];
+    return maskGap(mask, x0 + uv.x * (x1 - x0), y1 - uv.y * (y1 - y0), reach / unit, rim, [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)]) * unit;
+  }
   /** The checkmate burst starts on the upper part of the card face. */
   crownWorldPosition(): THREE.Vector3 {
     return this.cardMesh.localToWorld(new THREE.Vector3(0, (this.height / this.yScale) * 0.82, 0));

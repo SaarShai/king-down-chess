@@ -44,6 +44,8 @@ export const checks = [
   { name: 'layout-title', script: 'tools/verify-layout.mjs', args: ['title'], limit: 120, channel: 'chromium', byName: true },
   { name: 'layout-zoom', script: 'tools/verify-layout.mjs', args: ['zoom'], limit: 120, channel: 'chromium', byName: true },
   { name: 'layout-result', ci: 'journey', ciSeconds: 4, script: 'tools/verify-layout.mjs', args: ['result'], limit: 120, channel: 'chromium', byName: true },
+  // The What If line on the result card (week 2 release candidate); it asserts reveal times, so it runs alone.
+  { name: 'what-if', script: 'tools/verify-what-if.mjs', limit: 300, channel: 'chromium', byName: true, exclusive: true },
   { name: 'effects-animation', script: 'docs/specs/effects-animation/verify.mjs', limit: 180, channel: 'chromium', byName: true },
   { name: 'effects-concepts', script: 'docs/specs/effects-animation/verify-concepts.mjs', limit: 120, channel: 'chromium', byName: true },
   { name: 'effects-comparisons', script: 'docs/specs/effects-animation/verify-comparisons.mjs', limit: 120, channel: 'chromium', byName: true },
@@ -131,6 +133,13 @@ export const checks = [
   { name: 'learn', ci: 'journey', ciSeconds: 258, script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
   // New Game: the Bot's random king and its picker, and the Cards popup with its intro and the 11-card gallery.
   { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
+  // The play screen at 1280x800 and 390x844 with motion on: the Resign confirm takes a press from its first frame, a
+  // press on a visible figure selects that figure (no clear card frame takes it), the result-card offer starts a game, and
+  // the Bot's cards panel, the own row with History open and the card list of the Field Guide stay whole.
+  { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
+  // Home on a phone with a game in progress, at 320x568, 360x640 and 390x844 with motion on: no top button covers a piece
+  // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.
+  { name: 'home-film-names', script: 'tools/verify-home-film-names.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
   { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];

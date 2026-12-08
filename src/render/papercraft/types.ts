@@ -62,6 +62,11 @@ export interface PaperPieceHandle {
   readonly width: number;
   /** The hinge: 0 lying flat, 1 standing (a flat card does not take taps). */
   readonly hingeP?: number;
+  /**
+   * The gap (board units) from a point of the card frame (a uv of cardMesh) to the drawn figure: 0 on the figure,
+   * Infinity past `reach`. A handle without it has no clear frame: its whole card is the figure.
+   */
+  figureGap?(uv: THREE.Vector2, reach: number): number;
   setFlash(amount: number, color?: string): void;
   setTint(color: string | null, amount?: number): void;
   setLift(worldUnits: number): void;

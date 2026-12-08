@@ -14,7 +14,8 @@ const { outputFiles: [copy] } = await build({
       export { sideText } from './src/interface/play/sides.ts';
       export { SETTING_ORDER } from './src/interface/play/menus.ts';
       export { POWER_NAME } from './src/powers-ui.ts';
-      export { M, N, parseSq } from './src/rules/engine.ts';
+      export { kingDisplayName } from './src/king-label.ts';
+      export { M, parseSq } from './src/rules/engine.ts';
       export { Game } from './src/game.ts';
       export { DraftTurn } from './src/interface/play/turn.ts';
       export { gameJSON } from './src/screen/save.ts';
@@ -22,7 +23,7 @@ const { outputFiles: [copy] } = await build({
   },
   bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text' },
 });
-const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, M, N, parseSq, Game, DraftTurn, gameJSON, rulesOf, snapshot } =
+const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, kingDisplayName, M, parseSq, Game, DraftTurn, gameJSON, rulesOf, snapshot } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
 
 const browser = await launch(), out = env('PLAYABLE_OUT');
@@ -43,16 +44,6 @@ const shot = async (page, name) => {
   await page.waitForTimeout(650); // Capture the settled page, after the sheet and dialog departure.
   return page.screenshot({ path: join(out, `${page.viewportSize().width}x${page.viewportSize().height}-${name}.png`) });
 };
-// Each rendered line, from actual character rectangles. A ch value alone does not set the character count.
-const lines = (page, selector) => page.locator(selector).evaluateAll(nodes => nodes.flatMap(node => {
-  const rows = new Map(), walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) { const text = walker.currentNode; for (let i = 0; i < text.length; i++) {
-    const range = document.createRange(); range.setStart(text, i); range.setEnd(text, i + 1);
-    const r = range.getBoundingClientRect(); if (!r.height) continue;
-    const y = Math.round(r.top); rows.set(y, (rows.get(y) || '') + text.textContent[i]);
-  } }
-  return [...rows.values()].map(line => line.trim().length);
-}));
 // An empty set fails: a stale selector must not pass.
 const unbroken = (page, target) => (typeof target === 'string' ? page.locator(target) : target).evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -83,7 +74,14 @@ async function signedIn(context, invites, redeem, polls = {}) {
 // the app has handled the late invite reply: only that reply can remove the invite row. The route must wait for the
 // Back. `preload` starts a local game first, so a faulty local start fails at once instead of after a slow import.
 // `reopen` presses New game again while the Back is held: the panel waits, and the game route goes first.
-const openSetup = page => page.locator('.home-summary:visible, .home-side-new:visible').first();
+// The New Game control of Home (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in player.
+const NEW_GAME = '.home-hero-new, .home-side-new';
+const openSetup = page => page.locator('.play-home').locator(NEW_GAME).locator('visible=true').first();
+// A new player finds Powers and Cards inside "More" (progress.ts): one press shows both.
+const unfold = async setup => { const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) await fold.click(); };
+// The static check site has no /api: this is the answer of the status read of a guest (src/online/client.ts, `status`) when the service is closed.
+const statusClosed = route => route.fulfill({ json: { account_access: 'closed', valid_for_ms: 0, guest_join: false, guest_counts: false } });
+const BOOK = '.field-guide:not(.shell-departing)';
 const backHome = () => text.backTo(text.homeLabel);
 // The house tint of each seat (own, opponent), and the feet line: both figure boxes end on the same line.
 const seatTints = setup => setup.locator('.setup-figures').evaluate(node => `${node.dataset.own ?? ''},${node.dataset.opponent ?? ''}`);
@@ -218,6 +216,8 @@ const cases = {
     await signedIn(context, []);
     let release; const held = new Promise(done => { release = done; });
     await page.route('**/api/me/settings', async route => { await held; return route.fulfill({ json: { settings: {}, me: { handle: 'tester', icon: null } } }); });
+    // The join page reads the service state for guest links (/api/status?guest=1).
+    await page.route(url => url.pathname === '/api/status', statusClosed);
     // The stand-in has no invite: the preview read gets a 404, and the console gives the line that the runner accepts for this case.
     const missing = []; page.on('response', r => { if (r.status() === 404) missing.push(new URL(r.url()).pathname); });
     await page.goto(`${NEXT}#join=${'k'.repeat(43)}`);
@@ -259,8 +259,10 @@ const cases = {
     check(await page.title() === 'King Down', 'the document title names the page on load');
     await page.keyboard.press('Tab');
     check(await page.locator('.shell-skip').evaluate(node => node === document.activeElement && node.matches(':focus-visible') && getComputedStyle(node).transform === 'none'), 'the first Tab on Home focuses and shows the skip link');
-    // A route change in the app still moves the focus to the title. The shown skip link covers Guide on a phone: blur it first.
-    await page.evaluate(() => document.activeElement?.blur()); await page.locator('.home-guide-btn').click(); await page.waitForSelector('.guide-page');
+    // A route change in the app still moves the focus to the title. The Field Guide opens from Account & settings
+    // (owner, 2026-12-04). The shown skip link covers the top bar on a phone: blur it first.
+    await page.evaluate(() => document.activeElement?.blur()); await page.locator('.home-settings-btn').click();
+    await page.locator('dialog.settings-sheet[open]').getByRole('button', { name: 'Field Guide', exact: true }).click(); await page.waitForSelector('.field-guide');
     await page.goBack(); await page.waitForSelector('.play-home .home-topbar');
     check(await page.evaluate(() => document.activeElement?.matches('.play-home h1')), 'Back to Home moves the focus to the title');
   },
@@ -279,7 +281,8 @@ const cases = {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(250);
     check(await page.locator('.home-army-block').count() === 0, 'the removed next-army block stays absent');
-    await openSetup(page).click();
+    // The piece pool is a customizer: New Game shows More options only with ?custom=1 (customSetupEnabled, new-game.ts).
+    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
     await page.getByRole('button', { name: panelText.more, exact: true }).click();
     await page.getByRole('radio', { name: panelText.pool, exact: true }).click();
     check(await page.locator('.pool-row').evaluateAll(rows => rows.length === 15 && rows.every(row => row.textContent.trim())), 'each piece option keeps its name when art fails');
@@ -302,13 +305,14 @@ const cases = {
       if (!wide) return false;
       // The painting (16:9) covers the window; the kings end at 30% of its height.
       check(await page.locator('.home-start, .home-topbar').evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().top >= .34 * Math.max(innerHeight, innerWidth * 9 / 16))), `${label}: the actions stay below the kings`);
-      check(await page.locator('.home-start .kd-button, .home-topbar .kd-button:not([hidden])').evaluateAll(nodes => nodes.every(n => {
+      // The folded list keeps its later rows in the page, hidden: only a drawn control counts.
+      check(await page.locator('.home-start .kd-button, .home-topbar .kd-button:not([hidden])').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).every(n => {
         const r = n.getBoundingClientRect();
         return r.height >= 44 && r.width >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
       })), `${label}: each Home control is 44 px or more in width and height and inside the window`);
-      const guide = page.locator('.home-guide-btn');
-      await guide.focus();
-      check(await guide.evaluate(n => {
+      const utility = page.locator('.home-topbar .home-settings-btn');
+      await utility.focus();
+      check(await utility.evaluate(n => {
         const rgb = value => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = value; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
         const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
         const style = getComputedStyle(n), fill = rgb(style.backgroundColor), ring = rgb(style.outlineColor), [a, b] = [lum(fill), lum(ring)].sort((x, y) => y - x);
@@ -504,8 +508,9 @@ const cases = {
   },
   async panel(page, context, check) {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    const before = await saved(page), choices = await page.locator('.home-summary').innerText();
+    const before = await saved(page), summary = page.locator('dialog.new-game-panel[open] .setup-summary');
     await openSetup(page).click();
+    const choices = await summary.textContent();
     // New Game has no side choice and no More options sheet; a first visit folds Powers and Cards into "More".
     check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'New Game has no side choice');
     check(await page.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'New Game has no More options sheet');
@@ -516,15 +521,19 @@ const cases = {
     check(await page.getByRole('switch', { name: 'Powers', exact: true }).count() === 1 && await fold.count() === 0, 'one press on More shows Powers and Cards');
     await page.getByRole('button', { name: backHome(), exact: true }).click();
     await page.waitForFunction(() => !history.state?.layer);
-    check(await saved(page) === before && await page.locator('.home-summary').innerText() === choices, 'Close keeps the save and choices');
+    check(await saved(page) === before, 'Close keeps the save');
     await shot(page, 'panel-closed');
+    // Home shows no line of the next game (owner, 2026-12-04): the panel shows the same choices when it opens again.
+    await openSetup(page).click();
+    check(!!choices && await summary.textContent() === choices, `Close keeps the choices: ${choices}`);
   },
   async friend_side(page, context, check) {
     // A friend game (New game, then Friend): sides are random, so the seats name no side with Powers and Cards off.
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    await page.locator('.play-home .home-summary').click();
+    await openSetup(page).click();
     const setup = page.locator('dialog.new-game-panel[open]');
     await setup.getByRole('radio', { name: 'Friend', exact: true }).click();
+    await unfold(setup);
     for (const name of ['Powers', text.cards]) {
       const toggle = setup.getByRole('switch', { name, exact: true });
       if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click();
@@ -545,24 +554,30 @@ const cases = {
     check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
     check(/^0s/.test(await tintTime(setup)), 'reduced motion: the tint has no transition');
     check(await feetLevel(setup), 'both kings share one ground line');
-    // At 150% text "Random side" wraps in one seat only: the kings still share one ground line. No plinth: a soft contact shadow.
+    // At 150% text "Random side" wraps in one seat only: the kings still share one ground line. The kings stand on the page: no shadow, no plinth (menus.css).
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
     const short = page.viewportSize().height <= 500;
     const grounds = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage.slice(0, 15)));
-    check(grounds.every(image => image === 'radial-gradient'), `the kings stand on a contact shadow, not a plinth: ${grounds}`);
+    check(grounds.length === 2 && grounds.every(image => image === 'none'), `the kings stand on the page, with no shadow and no plinth: ${grounds}`);
     check(short || await feetLevel(setup), 'both kings share one ground line at 150% text');
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await shot(page, 'friend-side');
   },
   async seat_tint(page, context, check) {
-    // A known king has a quiet house tint only with Powers on. The tint changes in 180 ms (friend_side: reduced motion has none).
+    // A known king has a quiet house tint only with Powers on. The Bot seat shows its random king (setup-table.ts), so both
+    // seats have a tint. The tint changes in 180 ms (friend_side: reduced motion has none).
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     await openSetup(page).click();
     const setup = page.locator('dialog.new-game-panel[open]'), powers = setup.getByRole('switch', { name: 'Powers', exact: true });
+    await unfold(setup);
     if (await powers.getAttribute('aria-checked') !== 'true') await powers.click();
-    const own = await setup.locator('#setup-own-king').innerText();
-    check(new RegExp(await seatTints(setup).then(t => t.split(',')[0]), 'i').test(own) && /^\w+,$/.test(await seatTints(setup)), `Powers on tints the known king only: ${await seatTints(setup)} for ${own}`);
-    check(await feetLevel(setup), 'both kings share one ground line');
+    // The tint name is the king ID; the seat shows the display name (king-label.ts).
+    const houseOf = words => ['Frost', 'Flame', 'Stratus', 'Mud', 'Spirit', 'Shadow'].find(king => new RegExp(`^${kingDisplayName(king)} King$`, 'i').test(words.trim()))?.toLowerCase();
+    const own = await setup.locator('#setup-own-king').innerText(), rival = await setup.locator('#setup-opponent-king').innerText();
+    check(!!houseOf(own) && !!houseOf(rival) && await seatTints(setup) === `${houseOf(own)},${houseOf(rival)}`, `Powers on tints each known king: ${await seatTints(setup)} for ${own} and ${rival}`);
+    // A short landscape seat row has no shared rows (menus.css, max-height 500px): a king label of two lines moves its
+    // king there, as "Random side" does in friend_side at 150% text.
+    check(page.viewportSize().height <= 500 || await feetLevel(setup), 'both kings share one ground line');
     check(/^0\.18s/.test(await tintTime(setup)), `the tint changes in 180 ms: ${await tintTime(setup)}`);
     await powers.click();
     check(await seatTints(setup) === ',', 'Powers off removes the tint');
@@ -574,7 +589,7 @@ const cases = {
     await signedIn(context, invites);
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
     const reveal = await page.locator('.home-reveal-video').elementHandle();
-    const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-summary') ? 'home-summary' : 'home-side-new');
+    const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-hero-new') ? 'home-hero-new' : 'home-side-new');
     await opener.click(); await page.waitForSelector('dialog.new-game-panel[open]');
     const level = page.getByRole('radiogroup', { name: text.level, exact: true });
     await level.getByRole('radio', { name: text.club, exact: true }).click();
@@ -594,7 +609,7 @@ const cases = {
     }
   },
   async panel_first_invite(page, context, check) {
-    // No games: Play shows the setup summary. The first invite redraws Play while the panel is open.
+    // No games: Play shows the large Play button. The first invite redraws Play while the panel is open.
     const invites = [];
     await signedIn(context, invites);
     await page.goto(NEXT); await openSetup(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
@@ -602,8 +617,8 @@ const cases = {
     check(await page.waitForSelector('.home-invite-row', { timeout: 15000 }).then(() => true, () => false), 'the first invite redraws Play while the panel is open');
     check(await page.locator('dialog.new-game-panel[open]').count() === 1, 'the panel stays open after the first invite');
     await page.locator('dialog.new-game-panel').getByRole('button', { name: backHome(), exact: true }).click();
-    const back = await page.waitForFunction(() => { const a = document.activeElement; return !!a?.matches('.home-summary, .home-side-new') && a.getClientRects().length > 0; }, null, { timeout: 3000 }).then(() => true, () => false);
-    check(back, 'Close returns the focus to the visible New game when the large New game is gone');
+    const back = await page.waitForFunction(control => { const a = document.activeElement; return !!a?.matches(control) && a.isConnected && a.getClientRects().length > 0; }, NEW_GAME, { timeout: 3000 }).then(() => true, () => false);
+    check(back, 'Close returns the focus to the visible New game on the redrawn Play');
   },
   async panel_accept(page, context, check) {
     // Accept, then open New game before the reply. The reply opens the online game: the panel closes, and its history
@@ -670,8 +685,11 @@ const cases = {
     check(settings === SETTING_ORDER.join(','), `settings keep one order: ${settings}`);
     check(await unbroken(page, '[data-setting="motion"] [role="radio"]'), 'Motion speed keeps each word on one line');
     check(await page.locator('[role="switch"]').evaluateAll(nodes => nodes.every(n => !n.hasAttribute('aria-describedby') && n.querySelectorAll('.kd-switch-copy > span').length === 0)), 'an empty switch description creates no empty note');
-    const sound = page.getByRole('switch', { name: text.sound, exact: true }); await sound.click();
-    check(await sound.getAttribute('aria-checked') === 'true' && await sound.locator('.kd-switch-state').innerText() === text.on, 'the switch state word follows its value');
+    // Sound is on by default (54ff36db6): each press changes the value, and the state word follows it.
+    const sound = page.getByRole('switch', { name: text.sound, exact: true });
+    const state = async () => `${await sound.getAttribute('aria-checked')} ${await sound.locator('.kd-switch-state').innerText()}`;
+    const first = await state(); await sound.click(); const second = await state(); await sound.click();
+    check(first === `true ${text.on}` && second === `false ${text.off}` && await state() === first, `the switch state word follows its value: ${first}, then ${second}, then ${await state()}`);
     // Decision 35: a touch screen gets no hover style. One known rule is open (the help tip in help.css).
     const loose = await page.evaluate(() => {
       const found = [], scan = (rules, hover = false) => { for (const rule of rules) {
@@ -684,53 +702,55 @@ const cases = {
     check(loose.every(rule => rule === '.daylight-help-info:is(:hover, :focus-visible)::before'), `hover rules require a hover pointer: ${loose.join(' | ')}`);
     await shot(page, 'you');
   },
+  // The Field Guide (owner, 2026-12-04) is a book of three sections. It fills the window: its panes scroll, the page does not.
   async guide(page, context, check, size) {
-    const w = Number(size.split('x')[0]);
-    await page.goto(`${NEXT}#guide`); await page.waitForSelector('.guide-page'); await page.evaluate(() => document.fonts.ready);
-    const width = await page.locator('.guide-page').evaluate(n => { const cs = getComputedStyle(n); return n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); });
-    check(width <= (w >= 900 ? 1120 : 640), 'the Guide content stays within its width class');
-    await page.getByRole('tab', { name: text.rules, exact: true }).click(); await page.waitForTimeout(800);
-    check(Math.max(...await lines(page, '.turn-steps p')) <= 70, 'turn text has at most 70 characters per line');
-    await page.getByRole('tab', { name: text.pieces, exact: true }).click();
-    await page.waitForSelector('nav.guide-list-pane[aria-label="Pieces"]');
-    await page.locator('.guide-row', { hasText: pieces[N].name }).click();
-    if (w >= 900) {
-      check(await page.locator('.guide-page:not(.shell-departing) nav.guide-list-pane[aria-label="Pieces"]').count() === 1, 'the named entry list is navigation');
-      check(await page.locator('.guide-page:not(.shell-departing) .guide-list-pane h2').count() === 2, 'the entry list groups new and chess pieces');
-    } else {
-      await page.getByRole('button', { name: text.backTo(text.pieces), exact: true }).click();
-      await page.waitForTimeout(800);
-      check(await page.locator('.guide-row', { hasText: pieces[N].name }).evaluate(n => { const r = n.getBoundingClientRect(); return document.activeElement === n && r.top >= 0 && r.bottom <= innerHeight; }), 'Back restores the Knight row and its focus in view');
-      await shot(page, 'guide-back');
-    }
-    await page.getByRole('tab', { name: text.cards, exact: true }).click(); await page.locator('.guide-card').first().click(); await page.waitForTimeout(800);
-    const measure = Math.max(...await lines(page, '.guide-entry-pane .learn-rule, .guide-entry-pane .learn-limits, .guide-entry-pane .learn-against'));
-    check(measure <= 75, `entry text has at most 75 characters per line (${measure})`);
+    const w = Number(size.split('x')[0]), narrow = w <= 736; // page.css: at 46em and below, the Cards section shows its list or one card
+    await page.goto(`${NEXT}#guide`); await page.waitForSelector('.field-guide'); await page.evaluate(() => document.fonts.ready);
+    // A section or entry change draws a new book; the old one leaves with .shell-departing.
+    const book = page.locator(BOOK), sections = book.locator('nav.fg-tabs button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio');
+    const bar = (await sections.evaluateAll(nodes => nodes.map(n => `${n.getAttribute('aria-label')}${n.getAttribute('aria-current') === 'page' ? '*' : ''}`))).join();
+    check(bar === 'New pieces*,The six Kings,Live cards', `the Field Guide opens on New pieces, with three sections: ${bar}`);
+    const fills = () => book.evaluate(node => { const r = node.getBoundingClientRect(), root = document.documentElement; return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && root.scrollWidth <= innerWidth && root.scrollHeight <= innerHeight; });
+    check(await fills(), 'the book fills the window, and the page does not scroll');
+    await rail.getByRole('button', { name: pieces[M].name, exact: true }).click();
+    await book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true }).waitFor();
+    check(await book.locator('nav.fg-rail[aria-label="New pieces"]').count() === 1, 'the named entry list is navigation');
+    check(await rail.locator('button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the entry list marks the open entry');
+    check(await unbroken(page, book.locator('.fg-folio').locator('h2, .fg-headline, .fg-notes dt, .fg-notes dd, .fg-watch p')), 'entry text keeps each word on one line');
+    await sections.nth(2).click(); await book.locator('nav.fg-rail[data-section="card"]').waitFor();
+    check(await rail.isVisible() && await folio.isVisible() === !narrow, narrow ? 'a narrow window shows the card list alone' : 'a wide window shows the card list and a card');
+    const card = rail.getByRole('button').first(), name = await card.getAttribute('aria-label');
+    await card.click(); await book.getByRole('heading', { level: 2, name, exact: true }).waitFor();
+    check(await folio.isVisible() && await rail.isVisible() === !narrow, narrow ? 'a narrow window shows the open card alone' : 'a wide window keeps the card list beside the open card');
+    // The page has its size when the old book has left.
+    await page.waitForFunction(() => !document.querySelector('.shell-departing'));
+    check(await fills(), 'the book fills the window with a card open');
     await shot(page, 'guide-entry');
+    await book.getByRole('button', { name: 'All cards', exact: true }).click();
+    await book.locator('.fg-spread[data-card="list"]').waitFor();
+    check(await rail.isVisible() && await folio.isVisible() === !narrow, 'All cards shows the card list again');
+    if (narrow) await shot(page, 'guide-back');
   },
+  // A reload keeps the open section and entry of the Field Guide.
   async guide_reload(page, context, check) {
     await page.goto(`${NEXT}#guide`);
-    await page.getByRole('tab', { name: text.pieces, exact: true }).click();
-    await page.locator('.guide-row', { hasText: pieces[M].name }).click();
-    const heading = page.getByRole('heading', { name: new RegExp(pieces[M].name) });
+    const book = page.locator(BOOK);
+    await book.locator('nav.fg-rail').getByRole('button', { name: pieces[M].name, exact: true }).click();
+    const heading = book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true });
     await heading.waitFor();
-    const before = await page.evaluate(async () => {
-      await document.fonts.ready;
-      for (let i = 0; i < 4; i++) await new Promise(done => requestAnimationFrame(done));
-      scrollTo(0, document.body.scrollHeight);
-      return scrollY;
-    });
-    const canScroll = await page.evaluate(() => document.body.scrollHeight > innerHeight);
     await page.reload();
-    await heading.waitFor();
-    const restored = await page.waitForFunction(y => Math.abs(scrollY - y) <= 2, before, { timeout: 4000 }).then(() => true, () => false);
-    check((!canScroll || before > 0) && restored, 'the Maester entry keeps its reading position after reload');
+    check(await heading.waitFor().then(() => true, () => false), 'the Maester entry stays open after a reload');
+    check(await book.locator('nav.fg-tabs button[aria-current="page"]').getAttribute('aria-label') === 'New pieces' && await book.locator('nav.fg-rail button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the section bar and the entry list mark the open entry after a reload');
   },
   async home_piece_close(page, context, check) {
-    await page.goto(NEXT); await openSetup(page).click();
+    // The card pool editor is a customizer (?custom=1); the default New Game shows the card gallery.
+    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
     const preview = page.getByRole('button', { name: text.cards, exact: true });
     await preview.press('Enter');
+    // Cards are off at first, and the pool is then the fair band. The popup switch turns cards on with the full deal pool.
+    await page.locator('dialog.new-game-panel[open] [data-focus="cards-sheet-switch"]').press('Space');
     const card = page.getByRole('button', { name: POWER_NAME.IceWall, exact: true });
+    check(await card.getAttribute('aria-pressed') === 'true', 'the card is in the pool at first');
     await card.press('Space');
     check(await card.getAttribute('aria-pressed') === 'false', 'Space removes the card from the pool');
     const box = await card.boundingBox(); check(box.width >= 44 && box.height >= 44, 'The card is a 44 px target');
@@ -828,10 +848,10 @@ const cases = {
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'The bot wins', 'Checkmate.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Bot Brain wins', 'Checkmate.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Insufficient material.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'The bot wins', 'You resign.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'The bot wins', 'You resign.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {
@@ -844,7 +864,8 @@ const cases = {
       const set = Storage.prototype.setItem, animate = Element.prototype.animate, start = AudioBufferSourceNode.prototype.start;
       Storage.prototype.setItem = function (key, value) { if (this === localStorage) window.kdSeen.writes.push(key); return set.call(this, key, value); };
       Element.prototype.animate = function (...args) { window.kdSeen.moments.push(`animate ${this.className}`); return animate.apply(this, args); };
-      AudioBufferSourceNode.prototype.start = function (...args) { window.kdSeen.moments.push('sound'); return start.apply(this, args); };
+      // With Sound on, the page starts one silent sample on load to unlock audio (unlockSharedAudioContext, audio-context.ts): no sound.
+      AudioBufferSourceNode.prototype.start = function (...args) { if (this.buffer?.length !== 1) window.kdSeen.moments.push('sound'); return start.apply(this, args); };
       new MutationObserver(records => { for (const { addedNodes } of records) for (const node of addedNodes) if (node instanceof Element && (node.matches('.play-sequence-skip, .play-versus, .play-home') || node.querySelector('.play-sequence-skip, .play-versus, .play-home'))) window.kdSeen.moments.push(node.className); }).observe(document, { childList: true, subtree: true });
     });
     const seed = (save, mark) => page.evaluate(([save, mark, key]) => {
@@ -854,6 +875,8 @@ const cases = {
     const card = () => page.locator('.play-game:not([style*="hidden"]) .play-result').waitFor({ state: 'attached' });
     const home = async label => check(await page.waitForFunction(key => document.body.dataset.page === 'home' && document.querySelector('.play-home h1') && !document.querySelector('.play-result') && sessionStorage.getItem(key) === null, KEY, { timeout: 6000 }).then(() => true, () => false), label);
     const press = control => control.evaluate(node => node.click()); // the short result layout can hide a control
+    // The invite link at the end of this case reads the service state for guest links (/api/status?guest=1).
+    await context.route(url => url.pathname === '/api/status', statusClosed);
     await page.goto(NEXT); await page.waitForSelector('.play-home h1');
     for (const [name, save, title, cause] of ends) {
       await seed(save, markOf(save)); await page.reload(); await card(); await page.waitForTimeout(800);
@@ -937,17 +960,19 @@ const cases = {
     letGo(); check(await page.waitForFunction(() => document.body.dataset.page === 'join' && !document.querySelector('.people-loading, .play-home, .play-result')).then(() => true, () => false), 'the invite page opens after the load');
   },
   async rematch_art(page, context, check) {
-    // Rematch must request a king still that the first game does not use.
+    // Rematch must request a king still that the first game does not use. A rematch keeps both kings and changes sides
+    // (main.ts), so it needs the other still of each king. Two equal kings have both stills from the first game, and
+    // then no request is sure: the Bot gets a king that is not the player's king.
     await context.addInitScript(() => localStorage.setItem('kingdown.setup', 'powers'));
-    await page.goto(NEXT); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await page.goto(NEXT); await page.locator(MAIN).click();
+    const setup = page.locator('dialog.new-game-panel[open]');
+    await setup.locator('.setup-seat[data-focus="opponent"]').click();
+    const own = await setup.locator('.setup-figures').getAttribute('data-own');
+    await setup.locator(`.king-choice[data-king="${own === 'shadow' ? 'Frost' : 'Shadow'}"]`).click();
+    await setup.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
     await page.waitForSelector('.play-result', { state: 'attached' });
-    await page.evaluate(() => {
-      const used = JSON.parse(localStorage.getItem('kingdown.save')).rules.kings.map(k => k.king);
-      const index = ['Frost', 'Flame', 'Stratus', 'Mud'].findIndex(king => !used.includes(king));
-      Math.random = () => (index + .1) / 6;
-    });
     let failed = 0; await context.route('**/ui/pieces/*.webp', r => { failed++; return r.abort(); });
     // The base result layout has no height at 667x375. This case tests the retained board callback only.
     const rematch = page.locator('.play-result-actions button').first();
@@ -965,8 +990,10 @@ try {
     ? ['320x568', '360x640', '390x844', '667x375'] : sizes;
   for (const size of list) for (const [name, run] of Object.entries(cases)) {
     if (only && !only.includes(name)) continue;
-    // These cases hold or fail the board code; the launch worker (src/interface/platform.ts:46) would answer it from its cache.
-    const workers = ['code_fault', 'result_reload'].includes(name) ? 'block' : 'allow';
+    // These cases hold or fail the board code or the piece art. The launch worker (src/interface/platform.ts:46) takes
+    // control of the page some time after the first load; from then on it answers these requests, and a route of the
+    // check does not see a request that a worker answers.
+    const workers = ['code_fault', 'result_reload', 'home_art', 'rematch_art'].includes(name) ? 'block' : 'allow';
     const [width, height] = size.split('x').map(Number), context = await browser.newContext({ viewport: { width, height }, reducedMotion: ['guide', 'home_art', 'seat_tint', 'result_reload'].includes(name) ? 'no-preference' : 'reduce', serviceWorkers: workers });
     // The launch page shows a notice to a returning player and waits for Continue (src/interface/platform.ts). These cases test
     // the menus, so each one starts past the notice.

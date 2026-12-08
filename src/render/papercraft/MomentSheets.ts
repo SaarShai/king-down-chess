@@ -7,6 +7,7 @@
 // Pure but for the index fetch: no three, no DOM.
 import type { FramePack } from '../../interface/moments/art';
 import { bankScale, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
+import { FEEL_PORT } from './feel-mix';
 
 export type { FramePack };
 export type Army = 'white' | 'black';
@@ -22,7 +23,7 @@ export const MOMENT_KEYS: readonly string[] = [
 ];
 
 /** A collapse plays in COLLAPSE_MS (normal pace; the pack's own 1100 ms is slow for play), holds, then fades. */
-export const COLLAPSE_MS = 800, COLLAPSE_HOLD_MS = 120, COLLAPSE_FADE_MS = 220;
+export const COLLAPSE_MS = FEEL_PORT.collapseMs, COLLAPSE_HOLD_MS = 120, COLLAPSE_FADE_MS = 220;
 /** The collapsing figure meets the floor at this part of its play (the Knight's cells 15 and 16: the dust puff). */
 export const COLLAPSE_FLOOR = 0.6;
 /** The bow's knee touches the floor at this part of the pack's length (the Spirit King: cells 8 and 9, 583 to 604 of 1400 ms). */

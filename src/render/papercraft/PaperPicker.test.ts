@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { PLAIN as C, type PlainMarks } from '../plain-marks';
+import { PaperMarks } from './PaperMarks';
 import { PaperPicker, type PickContext } from './PaperPicker';
 import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
 
@@ -92,6 +94,123 @@ describe('PaperPicker', () => {
     const { host: h, camera, pieces } = host(false, [['e2', TILE_SIZE], ['e3', TILE_SIZE * 1.7]]), picker = new PaperPicker(h);
     const [nx, ny] = cardNdc(camera, pieces.get(sq('e2'))!, 0.5);
     expect(picker.pickNdc(nx, ny, { selected: sq('e2'), marked: new Set([sq('e3')]) })).toEqual({ square: sq('e2'), via: 'selected' });
+  });
+
+  describe('a selected tall piece standing over the square behind it', () => {
+    const covers = (camera: THREE.Camera, card: THREE.Object3D, w: THREE.Vector3) =>
+      new THREE.Raycaster(camera.position, w.clone().sub(camera.position).normalize()).intersectObject(card).length > 0;
+
+    it('tapping the selected body over its own square still deselects', () => {
+      const { camera, pieces, host: h } = host(false, [['e1', TILE_SIZE * 1.7]]), picker = new PaperPicker(h);
+      const { x, z } = squareToWorld(sq('e2'), false);
+      const ctx: PickContext = { selected: sq('e1'), marked: new Set([sq('e2')]), anchors: new Map([[sq('e2'), [x, z]]]) };
+      const [nx, ny] = cardNdc(camera, pieces.get(sq('e1'))!, 0.15);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e1'), via: 'selected' });
+    });
+
+    it('tapping a target pin behind the selected card captures', () => {
+      const { camera, pieces, host: h } = host(false, [['e7', TILE_SIZE * 1.7], ['e8', TILE_SIZE * 0.4]]), picker = new PaperPicker(h);
+      const e8 = pieces.get(sq('e8'))!, pin = new THREE.Mesh(new THREE.CircleGeometry(0.4, 12), new THREE.MeshBasicMaterial());
+      pin.position.set(0, e8.height + 0.45, 0.08); pin.userData.square = sq('e8'); e8.hingeGroup.add(pin);
+      h.scene.updateMatrixWorld(true);
+      const w = pin.getWorldPosition(new THREE.Vector3());
+      expect(covers(camera, pieces.get(sq('e7'))!.cardMesh, w)).toBe(true);
+      const { x, z } = squareToWorld(sq('e8'), false);
+      const ctx: PickContext = { selected: sq('e7'), marked: new Set([sq('e8')]), anchors: new Map([[sq('e8'), [x, z]]]), pins: [pin] };
+      const [nx, ny] = toNdc(camera, w.x, w.y, w.z);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e8'), via: 'pin' });
+    });
+  });
+
+  describe('the move dot of the square in front of the selected piece', () => {
+    // In the game a card's pick mesh is its whole frame canvas: wider and taller than the painted figure, and leaned
+    // back to face the camera. So the selected card stands over the dot of the next square, also where the dot
+    // shows beside the figure's head. Frame heights in tiles, chosen so that the frame hides the same part of the
+    // next square as in the smoke-01 playtest repro (1280x800): [when the marks are planned, when the tap comes].
+    // The Pawn's frame is larger when it is selected: its dot is planned clear of the smaller frame, close to the
+    // middle of the square.
+    const LEAN = THREE.MathUtils.degToRad(56), WIDE = 0.9;
+    const CASES = [['King', 'e1', 'e2', 1.48, 1.48], ['Guard', 'b1', 'b2', 1.24, 1.24], ['Pawn', 'e4', 'e5', 0.76, 1.12]] as const;
+    const createCanvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true }) }) as unknown as HTMLCanvasElement;
+    const dotRing = (name: string) => ({ square: sq(name), color: C.move, role: 'target' as const, shape: 'dot' as const });
+    const setup = (from: string, planned: number, tapped: number, rings: PlainMarks['rings'], isPhone = false) => {
+      const s = host(false), card = s.add(sq(from), TILE_SIZE * tapped);
+      (s.host as { isPhone: boolean }).isPhone = isPhone;
+      const frame = (h: number) => {
+        card.cardMesh.geometry = new THREE.PlaneGeometry(TILE_SIZE * WIDE, TILE_SIZE * h).translate(0, TILE_SIZE * h / 2, 0);
+        s.host.scene.updateMatrixWorld(true);
+      };
+      card.hingeGroup.rotation.x = -LEAN;
+      frame(planned);
+      const marks = new PaperMarks(s.host, { createCanvas });
+      marks.setMarks({ rings: [{ square: sq(from), color: C.actor, role: 'actor' }, ...rings], paths: [], steps: [] });
+      frame(tapped);
+      // the context that PapercraftView gives the picker
+      const ctx: PickContext = { selected: sq(from), marked: marks.markedSquares, anchors: marks.anchors, dotRadius: marks.dotRadius, pins: marks.pins };
+      const picker = new PaperPicker(s.host);
+      const covers = (w3: THREE.Vector3) => new THREE.Raycaster(s.camera.position, w3.clone().sub(s.camera.position).normalize()).intersectObject(card.cardMesh).length > 0;
+      /** Pick at a ground point (board x, z): whether the selected card stands over it, the pick, and the pick with no selection. */
+      const tapGround = (x: number, z: number) => {
+        const [nx, ny] = toNdc(s.camera, x, BOARD_Y, z);
+        return { covered: covers(new THREE.Vector3(x, BOARD_Y, z)), hit: picker.pickNdc(nx, ny, ctx), free: picker.pickNdc(nx, ny, { selected: null }) };
+      };
+      /** Pick at a point of the card face: u across (-0.5..0.5 of the width), v up (0..1 of the height). */
+      const tapCard = (u: number, v: number) => {
+        const p = card.cardMesh.localToWorld(new THREE.Vector3(u * TILE_SIZE * WIDE, v * TILE_SIZE * tapped, 0)), [nx, ny] = toNdc(s.camera, p.x, p.y, p.z);
+        return picker.pickNdc(nx, ny, ctx);
+      };
+      return { ...s, card, marks, ctx, picker, covers, tapGround, tapCard, plan: marks.currentPlan! };
+    };
+
+    for (const [name, from, to, planned, tapped] of CASES) {
+      it(`a tap on the drawn dot in front of the selected ${name} makes the move (${from} to ${to})`, () => {
+        const { plan, tapGround } = setup(from, planned, tapped, [dotRing(to)]), dot = plan.dots[0];
+        expect(dot.nudged).toBe(true);                               // the card hides the middle of the square: the dot sits to the side
+        // the dot's centre: the selected card stands over it, and with no selection the same tap selects the piece
+        const centre = tapGround(dot.x, dot.z);
+        expect(centre).toEqual({ covered: true, hit: { square: sq(to), via: 'mark' }, free: { square: sq(from), via: 'piece' } });
+        // points most of the way to the dot's edge
+        const k = dot.r * 0.8;
+        for (const [dx, dz] of [[k, 0], [-k, 0], [0, k]]) expect(tapGround(dot.x + dx, dot.z + dz).hit, `${dx} ${dz}`).toEqual({ square: sq(to), via: 'mark' });
+        expect(tapGround(dot.x - k, dot.z).covered).toBe(true);
+      });
+
+      it(`a tap on the body of the selected ${name}, off the dot, still deselects`, () => {
+        const { tapCard, tapGround, plan } = setup(from, planned, tapped, [dotRing(to)]), dot = plan.dots[0];
+        // up the middle of the figure (feet to head), and the sides of the frame
+        for (const [u, v] of [[0, 0.1], [0, 0.3], [0, 0.5], [0, 0.6], [0, 0.7], [0, 0.8], [0, 0.9], [-0.3, 0.7], [-0.3, 0.9], [0.3, 0.2]]) {
+          expect(tapCard(u, v), `u ${u} v ${v}`).toEqual({ square: sq(from), via: 'selected' });
+        }
+        // the middle of the file, level with the dot: the figure's head stands there when the dot sits beside it
+        const head = tapGround(squareToWorld(sq(to), false).x, dot.z);
+        expect(head.covered).toBe(true);
+        expect(head.hit).toEqual({ square: sq(from), via: 'selected' });
+      });
+    }
+
+    it('on a phone the dot is drawn larger, and its tap area grows with it', () => {
+      const desk = setup('e1', 1.48, 1.48, [dotRing('e2')]), phone = setup('e1', 1.48, 1.48, [dotRing('e2')], true);
+      const d = desk.plan.dots[0], p = phone.plan.dots[0], reach = p.r * 1.25;
+      expect(p.r).toBeGreaterThan(d.r);
+      expect(desk.tapGround(d.x, d.z + reach)).toMatchObject({ covered: true, hit: { square: sq('e1'), via: 'selected' } });
+      expect(phone.tapGround(p.x, p.z + reach)).toMatchObject({ covered: true, hit: { square: sq('e2'), via: 'mark' } });
+    });
+
+    it('a mark that is not a move dot does not take a tap from the selected body', () => {
+      // a plain ring (a last-move or hint mark) and a capture ring on the square in front: the body deselects, as before
+      for (const ring of [{ square: sq('e2'), color: C.friend, role: 'landing' as const }, { square: sq('e2'), color: C.enemy, role: 'target' as const, shape: 'capture' as const }]) {
+        const { marks, tapGround } = setup('e1', 1.48, 1.48, [ring]), [ax, az] = marks.anchors.get(sq('e2'))!;
+        expect(tapGround(ax, az)).toMatchObject({ covered: true, hit: { square: sq('e1'), via: 'selected' } });
+      }
+    });
+
+    it('the ground of the next square that shows past the selected card takes the tap, near the dot or not', () => {
+      const { tapGround, plan } = setup('b1', 1.24, 1.24, [dotRing('b2')]), c = squareToWorld(sq('b2'), false), dot = plan.dots[0];
+      const x = c.x - TILE_SIZE * 0.3, z = c.z - TILE_SIZE * 0.45, t = tapGround(x, z);
+      expect(Math.hypot(x - dot.x, z - dot.z)).toBeGreaterThan(dot.r * 2);
+      expect(t.covered).toBe(false);
+      expect(t.hit.square).toBe(sq('b2'));
+    });
   });
 
   describe('capture behind a tall piece (Pawn f7 behind Knight f6)', () => {
@@ -219,5 +338,53 @@ describe('PaperPicker', () => {
     expect(picker.tap({ clientX: tx, clientY: ty, pointerType: 'touch' }, { clientX: tx, clientY: ty, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toEqual({ square: sq('c1'), via: 'target' });
     expect(picker.tap({ clientX: px, clientY: py, pointerType: 'touch' }, { clientX: px, clientY: py, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toEqual({ square: sq('c1'), via: 'pin' });
     expect(picker.tap({ clientX: tx, clientY: ty, pointerType: 'touch' }, { clientX: tx + 24, clientY: ty, pointerType: 'touch' }, { ...ctx, selected: sq('b1') }, rect)).toBeNull();
+  });
+
+  describe('a card says where its figure is on its frame (figureGap)', () => {
+    // A tall card on e1 stands over the foot of the pawn on e2. The test cards are plain planes; figureGap tells the
+    // picker that a point of the frame is clear (Infinity), beside the figure (a gap) or on it (0).
+    const covers = (camera: THREE.Camera, card: THREE.Object3D, w: THREE.Vector3) =>
+      new THREE.Raycaster(camera.position, w.clone().sub(camera.position).normalize()).intersectObject(card).length > 0;
+    const setup = () => {
+      const s = host(false, [['e1', TILE_SIZE * 2.4], ['e2', TILE_SIZE]]), tall = s.pieces.get(sq('e1'))!, pawn = s.pieces.get(sq('e2'))!;
+      const at = new THREE.Vector3(pawn.root.position.x, pawn.height * 0.1, pawn.root.position.z);
+      expect(covers(s.camera, tall.cardMesh, at)).toBe(true);
+      const gap = (card: PaperPieceHandle, value: number) => { (card as { figureGap?: PaperPieceHandle['figureGap'] }).figureGap = () => value; };
+      return { ...s, tall, pawn, gap, point: toNdc(s.camera, at.x, at.y, at.z), picker: new PaperPicker(s.host) };
+    };
+
+    it('the clear frame of a tall card in front does not take the press of the pawn behind it', () => {
+      const { picker, tall, gap, point: [nx, ny] } = setup();
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e1'), via: 'piece' });      // a card with no figureGap is all figure
+      gap(tall, Infinity);
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e2'), via: 'piece' });
+      gap(tall, TILE_SIZE * 0.1);                                                       // beside the tall figure, on the pawn
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e2'), via: 'piece' });
+    });
+
+    it('with the tall piece selected, a press on the pawn through its clear frame takes the pawn', () => {
+      const { picker, tall, gap, point: [nx, ny] } = setup(), ctx: PickContext = { selected: sq('e1') };
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e1'), via: 'selected' });
+      gap(tall, Infinity);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e2'), via: 'piece' });
+    });
+
+    it('a marked target takes a press on its clear frame only where no other figure is under the pointer', () => {
+      const { picker, tall, pawn, gap, point: [nx, ny] } = setup(), ctx: PickContext = { selected: sq('a8'), marked: new Set([sq('e1')]) };
+      gap(tall, Infinity);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e2'), via: 'piece' });
+      gap(pawn, Infinity);
+      expect(picker.pickNdc(nx, ny, ctx)).toEqual({ square: sq('e1'), via: 'target' });
+    });
+
+    it('beside figures only, the closest figure takes the press; on clear frames alone, the ground does', () => {
+      const { picker, tall, pawn, gap, point: [nx, ny] } = setup();
+      gap(tall, TILE_SIZE * 0.2); gap(pawn, TILE_SIZE * 0.1);
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e2'), via: 'piece' });
+      gap(pawn, TILE_SIZE * 0.25);
+      expect(picker.pickNdc(nx, ny)).toEqual({ square: sq('e1'), via: 'piece' });
+      gap(tall, Infinity); gap(pawn, Infinity);
+      expect(picker.pickNdc(nx, ny).via).toBe('ground');
+    });
   });
 });

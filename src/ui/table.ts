@@ -181,7 +181,7 @@ export function refreshTable(s: TableState): void {
     const strip = $(id), king = s.rules.kings[c]?.king.toLowerCase() ?? (c ? 'shadow' : 'spirit');
     const img = strip.querySelector('img')!;
     img.src = `${import.meta.env.BASE_URL}ui/kings/${king}${c ? '-b' : ''}.webp`;
-    const name = s.sides[c] === 'ai' ? 'Bot' : s.linkSide != null ? c === s.linkSide ? 'You' : 'Your friend'
+    const name = s.sides[c] === 'ai' ? 'Bot Brain' : s.linkSide != null ? c === s.linkSide ? 'You' : 'Your friend'
       : s.sides.includes('ai') ? 'You' : c ? 'Black' : 'White';
     strip.querySelector('b')!.textContent = name;
     strip.querySelector('small')!.textContent = s.thinking && liveSide === c && performance.now() - thinkingAt >= 1000

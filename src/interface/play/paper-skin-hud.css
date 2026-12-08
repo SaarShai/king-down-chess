@@ -211,6 +211,15 @@
   }
 }
 
+/* A landscape phone bar (under 300 px) takes the phone name size too, with plain letters: "Bot Brain" shows whole beside
+   the power, the cards and a capture count. */
+@container (max-width: 299px) {
+  :root[data-skin='paper'] .play-game .play-opponent-group > strong {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+
 :root[data-skin='paper'] .play-game .play-opponent-group > strong small,
 :root[data-skin='paper'] .play-game .play-opponent-group .opponent-clock {
   font: 400 14px/1.18 var(--font-reading);
@@ -337,18 +346,19 @@
 }
 
 /* ================================================================== 3. READING AREA, NARRATOR & HISTORY */
-/* Normal reader: Hybrid brass-pin deckled cardstock ledger on --kd-page-2 (non-interactive .kd-paper-ledger-deco) */
+/* Owner, 2026-12-04: Frameless turns log directly on the game background — no paper card box, no brass pin. */
 :root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) {
   position: absolute;
-  border-radius: var(--radius-control);
-  background:
-    repeating-linear-gradient(to bottom, rgb(92 70 50 / .56) 0 4px, transparent 4px 8px) 22px 8px / 1.2px calc(100% - 16px) no-repeat,
-    linear-gradient(rgb(155 51 36 / .34), rgb(155 51 36 / .34)) 26px 0 / 1px 100% no-repeat,
-    repeating-linear-gradient(to bottom, transparent 0 21px, rgb(92 70 50 / .085) 21px 22px) 0 6px / 100% 22px,
-    var(--paper-page2),
-    var(--kd-page-2);
-  box-shadow: var(--kd-cut), 1px 2px 0 var(--kd-edge), var(--kd-contact), var(--kd-cast-small);
-  padding: 7px 10px 6px 32px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 2px 0;
+}
+
+:root[data-skin='paper'] .play-game .kd-paper-ledger-deco,
+:root[data-skin='paper'] .play-game .kd-paper-pin {
+  display: none;
 }
 
 /* When the deckled decoration layer is attached, hand off surface & shadow to .kd-paper-ledger-deco */
@@ -459,7 +469,7 @@
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
-  padding: 1px 8px 1px 20px;
+  padding: 0 2px;
 }
 
 /* A compact reader shows three whole lines under the title (the Knight's rule at 568x320). */
@@ -481,7 +491,7 @@
 }
 
 :root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
-  padding: 9px 12px 8px 34px;
+  padding: 2px 2px 0;
 }
 
 /* Online action offers (draw offer, claim win) & Manual arrangement: let the torn ledger clear full 44px controls and all 3 lines. */
@@ -642,6 +652,11 @@
   box-shadow: var(--kd-lvl1);
 }
 
+/* The edge of a tile is its shadow: the rows keep room for it inside the scroll box, so no edge is cut on the right or below. */
+:root[data-skin='paper'] .play-game .play-b .play-rival-rows {
+  padding: 1px 3px 4px 1px;
+}
+
 /* Choices: crisp cardstock chits (>= 44px) */
 :root[data-skin='paper'] .play-game .play-choices .kd-button {
   min-height: 44px;
@@ -666,37 +681,46 @@
   transition-timing-function: linear;
 }
 
-/* Wide History row: kraft/page ledger strip between crisp gilt/ink hairlines */
-:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-strip {
-  padding-inline: 12px;
-  border-block: 1px solid rgb(163 125 53 / .76);
-  border-radius: var(--radius-chip);
-  background: var(--hud-page-bg);
-  box-shadow: var(--kd-cut), 1px 1px 0 var(--kd-edge), var(--kd-contact), var(--kd-cast-small);
+/* Frameless turns log strip (owner, 2026-12-04): sits directly on the game background with zero card chrome. */
+:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-strip,
+:root[data-skin='paper'] .play-game[data-layout='portrait'] .play-history-strip {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-toggle.kd-button {
+:root[data-skin='paper'] .play-game .play-history-toggle.kd-button {
   background: transparent;
   border: 0;
   box-shadow: none;
   color: var(--kd-ink-2);
 }
 
-:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-name {
+:root[data-skin='paper'] .play-game .play-history-name {
   font: 600 12px/1 var(--font-title);
   letter-spacing: .1em;
   text-transform: uppercase;
   color: var(--kd-ink-2);
 }
 
-:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-record {
-  font: 400 14px/1.2 var(--font-reading);
+:root[data-skin='paper'] .play-game .play-history-record {
+  font: 500 14px/1.3 var(--font-reading);
   color: var(--kd-ink);
 }
 
-/* Floating reader & open History scroll panel: level-3/4 --kd-page cardstock sheets with gilt neatline */
-:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'],
-:root[data-skin='paper'] .play-game .play-scroll-panel {
+:root[data-skin='paper'] .play-game .play-history-record[data-depth='1'],
+:root[data-skin='paper'] .play-game .play-history-record[data-depth='2'],
+:root[data-skin='paper'] .play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='0'],
+:root[data-skin='paper'] .play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='1'] {
+  font-weight: 400;
+  color: var(--kd-ink-2);
+}
+
+/* Floating reader (rival cards): level-3/4 --kd-page cardstock sheet with gilt neatline.
+   Open History panel sits framelessly directly below Undo & End turn on the game background. */
+:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'] {
   border: 0;
   border-radius: var(--radius-surface);
   background: var(--hud-page-bg);
@@ -710,8 +734,17 @@
   padding: 18px 20px;
 }
 
-:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true']::before,
-:root[data-skin='paper'] .play-game .play-scroll-panel::before {
+:root[data-skin='paper'] .play-game .play-scroll-panel {
+  border: 0;
+  border-top: 1px solid rgb(163 125 53 / .55);
+  border-radius: 0;
+  background: transparent;
+  color: var(--kd-ink);
+  box-shadow: none;
+  padding: 8px 2px 4px;
+}
+
+:root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true']::before {
   content: '';
   position: absolute;
   inset: 6px;
@@ -724,8 +757,16 @@
   z-index: 3;
 }
 
+:root[data-skin='paper'] .play-game .play-scroll-panel::before,
 :root[data-skin='paper'] .play-game .play-scroll-panel[data-kind='history']::after {
   display: none;
+}
+
+:root[data-skin='paper'] .play-game .play-scroll-collapse.kd-button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--kd-ink-2);
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'] :is(.learn-top, .play-head, .play-bhead) {
@@ -1630,6 +1671,11 @@
   color: var(--kd-ink-2);
 }
 
+/* The What If line: the ink of the players line, under the cause. */
+:root[data-skin='paper'] .play-game .play-result-whatif {
+  color: var(--kd-ink-3);
+}
+
 :root[data-skin='paper'] .play-game .play-result-players,
 :root[data-skin='paper'] .play-game .play-result-facts {
   color: var(--kd-ink-3);
@@ -2137,3 +2183,10 @@
     outline: 2px solid Highlight;
   }
 }
+
+/* Speed Play: the clock is paper ink on the table, with no plate of its own. */
+:root[data-skin='paper'] .play-game .play-clock { color: var(--kd-ink); }
+:root[data-skin='paper'] .play-game .play-clock-time { font-family: var(--font-reading); font-weight: 700; }
+:root[data-skin='paper'] .play-game .play-clock-cap { color: var(--kd-ink-soft, var(--text-muted)); font-family: var(--font-reading); }
+:root[data-skin='paper'] .play-game .play-clock[data-low='true'] { color: var(--kd-wax); }
+:root[data-skin='paper'] .play-game .play-clock[data-low='true'] .play-clock-time { font-weight: 800; }

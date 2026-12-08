@@ -784,3 +784,26 @@ describe('one-time game time upgrade', () => {
     expect(again.getItem('kingdown.save')).toBe(after);
   });
 });
+
+describe('Speed Play clock and the account copy', () => {
+  const clock = { initialMs: 300_000, incrementMs: 5_000, leftMs: 123_000, started: true };
+  it('never sends the clock, and keeps it on this device', async () => {
+    const c = cloud(), d = device({ 'kingdown.save': { ...save(['e2-e4']), gameAt: 400, clock } }, c);
+    await d.sync.pull();
+    d.sync.changed();
+    await d.sync.flush();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(c.row?.saved_game?.v).toBeTruthy();
+    expect(c.row?.saved_game?.v).not.toHaveProperty('clock');
+    expect(JSON.parse(d.st.getItem('kingdown.save')!).clock).toEqual(clock);
+    d.sync.stop();
+  });
+  it('a game that comes down from the account has no clock of an older game', async () => {
+    const c = cloud({ saved_game: { at: 2_000_000, v: save(['d2-d4']) } }), d = device({ 'kingdown.save': { ...save(['e2-e4']), gameAt: 400, clock } }, c);
+    await d.sync.pull();
+    const now = JSON.parse(d.st.getItem('kingdown.save')!);
+    expect(now.moves).toEqual(['d2-d4']);
+    expect(now).not.toHaveProperty('clock');
+    d.sync.stop();
+  });
+});

@@ -12,6 +12,29 @@ export function revealVariant(width: number, height: number): RevealVariant {
 /** The wide Home layout of menus.css: the painting fills a desktop window. */
 export const WIDE_HOME = '(min-width: 1200px) and (min-aspect-ratio: 3/2) and (hover: hover) and (pointer: fine)';
 
+/**
+ * The square film paints the name of each piece along its top edge: the ink starts at this part of the frame height.
+ * The last name is gone at `NAMES_GONE` s, and the painting has the whole frame at `FRAME_FULL` s.
+ */
+const NAME_TOP = 39 / 1080, NAMES_GONE = 21, FRAME_FULL = 21.45;
+
+/**
+ * The size of the film while it shows the names (1: the whole art box). A phone with a game in progress has a square
+ * art box, and its top buttons lie over the top edge of the film, where the names are. There the film sits smaller on
+ * the foot of the art box, so that the top of a name is `clear` px below the top of the box. `clear` 0: no button.
+ */
+export function nameFit(variant: RevealVariant, width: number, height: number, clear: number) {
+  if (variant !== 'square' || !(height > 0)) return 1;
+  const top = NAME_TOP * Math.max(width, height); // `object-fit: cover` from the top edge
+  return clear <= top ? 1 : Math.max(.5, (height - clear) / (height - top));
+}
+
+/** The size of the film at `time` s: `small` while a name shows, then it grows to 1 with the painting. No jump at the still. */
+export function filmFit(small: number, time: number) {
+  const part = Math.min(1, Math.max(0, (time - NAMES_GONE) / (FRAME_FULL - NAMES_GONE)));
+  return small + (1 - small) * part * part * (3 - 2 * part);
+}
+
 export const revealVideo = (variant: RevealVariant, codec: 'av1' | 'hevc' | 'h264' = 'h264') => `/interface/reveal/${variant}${codec === 'h264' ? '' : `-${codec}`}.mp4`;
 export const revealPoster = (variant: RevealVariant) => `/interface/reveal/hero-${variant}.webp`;
 
@@ -28,8 +51,9 @@ const logoQa = () => { try { return new URLSearchParams(location.search ?? '').g
 /**
  * `art.dataset.frame`: the shape that the picture and the film are framed for. `framed`: a resize changed it.
  * `ended`: the film ended and gave way to the still (`home-art-settled`), once; the title enters then.
+ * `nameClear`: how far below the top of the art a piece name must start (see `nameFit`); the still never moves.
  */
-export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => void) {
+export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => void, nameClear?: () => number) {
   const replay = played, skipFilm = !replay && logoQa();
   let still = document.createElement('img');
   still.className = 'home-reveal-still';
@@ -56,6 +80,19 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
   let wasWide = false; // The window left the wide layout, with its picture.
   let visible = false, pageHidden = false, failed = false, settled = false;
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  let small = 1, drawn = 1, frame = 0; // The film size for the names, the size on the screen, and the pending frame.
+
+  /** Each frame while the film is small: the size follows the film time, also when a seek or a stall moves it. */
+  function fit() {
+    frame = 0;
+    const size = small < 1 && video.hasAttribute('src') && !signal.aborted ? filmFit(small, video.currentTime) : 1;
+    if (size !== drawn) video.style.scale = (drawn = size) < 1 ? String(size) : '';
+    if (size < 1) frame = requestAnimationFrame(fit);
+  }
+  function measure() {
+    small = nameClear && variant && !art.classList.contains('home-art-whole') ? nameFit(variant, art.clientWidth, art.clientHeight, nameClear()) : 1;
+    if (!frame) fit();
+  }
 
   function release() {
     clearTimeout(releaseTimer);
@@ -64,6 +101,7 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     video.pause();
     video.removeAttribute('src');
     video.load();
+    if (!frame) fit();
   }
 
   /** The film gives way to the still: a picture of another shape takes the one of this shape. */
@@ -113,6 +151,7 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     if (signal.aborted || !variant) return;
     const shape = layoutShape(), due = () => wide.matches || wasWide || settled || stillOnly();
     art.classList.toggle('home-art-whole', shape !== variant);
+    measure();
     if (shape === variant || !due()) { loading = undefined; settle(); return; }
     if (shape === loading?.shape) return;
     const own = loading = { shape }, picture = still.cloneNode() as HTMLImageElement;
@@ -150,11 +189,16 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
       video.src = revealVideo(variant, codecs[source]);
       played = true;
     }
+    measure();
     if (!visible || pageHidden || document.hidden) { video.pause(); return; }
     if (video.paused) play();
   }
 
   video.addEventListener('playing', () => { video.dataset.ready = ''; }, { signal });
+  video.addEventListener('seeked', () => { if (!frame) fit(); }, { signal });
+  // The art box follows the height of the Home card.
+  const sized = nameClear && new ResizeObserver(measure);
+  if (sized) sized.observe(art);
   video.addEventListener('error', () => nextFilm(), { signal });
   video.addEventListener('ended', () => {
     settled = true;
@@ -183,6 +227,8 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     dispose() {
       events.abort();
       intersection.disconnect();
+      if (sized) sized.disconnect();
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
       art.classList.add('home-art-still');
       release();
     },

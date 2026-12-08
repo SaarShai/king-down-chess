@@ -39,7 +39,7 @@ it('keeps coins in the frame and the first name word visible at 320 px with Card
     await page.locator('iframe').evaluate(e => { e.style.setProperty('height', '100dvh', 'important'); });
     await frame.locator('#home-games:not(:disabled)').click();
     await page.evaluate(async () => { await (window as any).harnessSetContext({ displayMode: 'fullscreen', safeAreaInsets: { top: 63, bottom: 84, left: 0, right: 0 }, deviceCapabilities: { touch: true } }); });
-    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot Brain', exact: true }).locator('..').click();
     await frame.locator('#setup-options summary').click();
     await frame.locator('#setup-level').fill('2');
     await frame.locator('#setup-colour').fill('1');

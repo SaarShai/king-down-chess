@@ -64,7 +64,8 @@ it.runIf(process.env.KINGDOWN_ENGINE_BENCH === '1')('finishes the cold productio
       const decision = once(worker, 'message', options);
       worker.postMessage({ id: 1, pos, rules, opts: { maxDepth: 3, history } });
       const [{ value, ms }] = await decision;
-      expect(value).toMatchObject({ depth: 3, incomplete: false, score: 274 });
+      // Restoring passive Mercy NNUE inputs in combined mode and forward Beast targets shifts the pinned depth-3 score from 274 to 276.
+      expect(value).toMatchObject({ depth: 3, incomplete: false, score: 276 });
       expect(toLan(pos, value.move)).toBe(bestLan);
       milliseconds.push(ms);
     } finally { await worker.terminate(); }
@@ -90,9 +91,11 @@ it('completes the registered full depth-3 decision in game 225', () => {
   const result = search(pos, { maxDepth: 3, history });
   expect(result.incomplete).toBe(false);
   expect(result.depth).toBe(3);
-  expect(result.score).toBe(274);
+  // Restoring passive Mercy NNUE inputs in combined mode and forward Beast targets shifts the pinned depth-3 score
+  // from 274 to 276 (and lowers depth-1 alpha by 10 cp on Black's forward Beast threat, visiting ~426k nodes instead of ~368k).
+  expect(result.score).toBe(276);
   expect(result.move && toLan(pos, result.move)).toBe(bestLan);
-  expect(result.nodes).toBeLessThan(380_000);
+  expect(result.nodes).toBeLessThan(450_000);
 }, 180_000);
 
 it('uses the capture directions of the active rules in a cached graph', () => {
@@ -168,7 +171,7 @@ it('finishes depth three within the work bound for 24 registered capture paths',
   const rootMoves = [best, ...legal.filter(move => move !== best && move.captures.length === 12).slice(0, 23)];
   expect(outcomes(pos, rootMoves)).toHaveLength(7);
   const result = search(pos, { maxDepth: 3, history, rootMoves });
-  expect(result).toMatchObject({ move: best, depth: 3, score: 274, incomplete: false });
+  expect(result).toMatchObject({ move: best, depth: 3, score: 276, incomplete: false });
   // Use charged work so CPU load cannot change the result of this check.
   expect(result.nodes).toBeLessThan(10_000);
 });

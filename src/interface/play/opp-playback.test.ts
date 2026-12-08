@@ -90,7 +90,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     refuse: (error: string) => { throw new Error(error); },
     cells: Array.from({ length: 64 }, (_, square) => ({ square, getBoundingClientRect: () => ({}), classList: { remove: noop } })), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop,
     cue: noop, freezeArmed: () => false, typeOf: () => 1, colorOf: () => previous.view!.seat,
-    PLAIN_KINGS: [], learningEntry: () => ({ short: '' }), nameOf: () => 'Pawn', sqName, text: {},
+    PLAIN_KINGS: [], learningEntry: () => ({ short: '' }), nameOf: () => 'Pawn', sqName, text: {}, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   const hide = () => { document.hidden = true; listeners.forEach(run => run()); };

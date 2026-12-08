@@ -20,6 +20,9 @@
 #profile-open .when b { padding: 2px 6px; text-align: center; }
 #profile-sheet .rows .pi { width: 18px; height: 18px; flex: none; }
 #profile-sheet .rows b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); line-height: 1.2; }
+/* The name of a game row wraps at a space when it does not fit (large text): an ellipsis hid the Bot Brain level.
+   A handle is one word, so a handle that is too long for the row still ends in an ellipsis. */
+#profile-sheet .rows .grow > b { white-space: normal; }
 #profile-sheet .rows small { display: block; font-size: var(--fs-xs); color: var(--ink-soft); }
 #profile-sheet .rows .feats { flex: none; gap: 2px; }
 #profile-history .feats > span { display: inline-flex; }

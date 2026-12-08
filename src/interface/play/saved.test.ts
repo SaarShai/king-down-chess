@@ -14,6 +14,8 @@ import { ARRANGE_KEY, Arrangement } from './arrange';
 import { answerOffer, beforeNewGame, continueLine, gameKeyOf, gameType, keepCopy, KEPT_KEY, keptOffer, levelOf, OFFERED_KEY, readStored, rulesOf, SaveWriter, SKILLS, savedPlayTime, snapshot, storedChoice, storedGameType, storedVibration, storeVibration, GAME_KEY, type Prefs } from './saved';
 import { text } from './texts';
 import { readOptions } from './new-game';
+import { timedOut } from './saved';
+import { SoloClock, newClock } from './solo-clock';
 
 const store = new Map<string, string>();
 let failRead = false, failWrite: string | null = null;
@@ -139,7 +141,7 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.pos.turn).toBe(1); expect(resume!.draft.length).toBe(0);
-    expect(continueLine(resume!.draft, 'clever')).toBe('Focused bot · Pieces · Bot is thinking…');
+    expect(continueLine(resume!.draft, 'clever')).toBe('Focused Bot Brain · Pieces · Bot Brain is thinking…');
   });
   it('a save that ends on a handed-over Haste step resumes with the linked pass played', () => {
     const draft = draftOf('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', HASTE); draft.arm('haste'); step(draft, 'b1', 'c3');
@@ -154,8 +156,8 @@ describe('decisions 2 and 3: staged steps and resume', () => {
   });
   it('Continue names the level, the game type and whose turn', () => {
     const draft = draftOf(null, powers([{ king: 'Frost', power: 'Freeze' }, null]));
-    expect(continueLine(draft, 'club')).toBe(`Fierce bot · ${text.withPowers} · ${text.ready}`);
-    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly bot · ${text.withPowers} · ${text.draft}`);
+    expect(continueLine(draft, 'club')).toBe(`Fierce Bot Brain · ${text.withPowers} · ${text.ready}`);
+    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly Bot Brain · ${text.withPowers} · ${text.draft}`);
   });
   it('a FEN save resumes, and the rules this page builds read as the same rules after a merge', () => {
     const s = handedOver(powers([{ king: 'Frost', power: 'Freeze' }, null]));
@@ -376,11 +378,11 @@ describe('launch decision 10: a Dark game resumes', () => {
   it('opens it now: the player is Dark, on the player turn and on the bot turn', () => {
     store.set(SAVE_KEY, JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }));
     const mine = readStored(); expect(mine.kind).toBe('resume'); expect(mine.resume!.player).toBe(1);
-    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce bot · Pieces · ${text.ready}`);
+    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.ready}`);
     const draft = darkGame(); step(draft, 'e7', 'e5'); draft.commit();
     store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game), null, 1), ...prefs }));
     const theirs = readStored(); expect(theirs.kind).toBe('resume'); expect(theirs.resume!.game.pos.turn).toBe(0);
-    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce bot · Pieces · ${text.thinking}`);
+    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.thinking}`);
     expect(keepCopy(JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }))).toBe('copied'); // the copy rule itself is unchanged
   });
   it('restores staged Dark steps: a move, a Haste turn and a card', () => {
@@ -606,4 +608,57 @@ it('keeps Vibration on for old saves and stores the choice for this device', () 
   expect(saved()).toEqual(oldGame);
   storeVibration({ vibration: true });
   expect(storedVibration()).toBe(true);
+});
+
+describe('Speed Play: the clock in the save', () => {
+  const CLOCK = { initialMs: 300_000, incrementMs: 5_000, leftMs: 123_456, started: true };
+  /** A game that the player has played one turn of and Bot Brain answered: the player is to move. */
+  function playedTurn() {
+    const draft = draftOf(null); step(draft, 'e2', 'e4'); draft.commit();
+    const game = draft.game; game.play(game.legal.find(m => game.context.toLan(game.pos, m) === 'e7-e5')!);
+    return new DraftTurn(game);
+  }
+  it('writes the clock with the game and gives it back on Continue', () => {
+    const { w } = writer(); w.replace();
+    expect(w.game(snapshot(playedTurn(), null, 0, undefined, undefined, CLOCK), prefs, true)).toBe(true);
+    expect(saved().clock).toEqual(CLOCK);
+    const stored = readStored();
+    expect(stored.kind).toBe('resume');
+    expect(stored.resume!.clock).toEqual(CLOCK);
+    expect(new SoloClock(stored.resume!.clock!).leftAt(0)).toBe(123_456);
+  });
+  it('writes no clock field for a game with no clock, and none comes back', () => {
+    started(playedTurn());
+    expect('clock' in saved()).toBe(false);
+    expect(readStored().resume!.clock).toBeUndefined();
+  });
+  it('drops a clock that is not valid', () => {
+    store.set(SAVE_KEY, JSON.stringify({ ...snapshot(playedTurn()), ...prefs, gameAt: 500, clock: { initialMs: 'x', incrementMs: 1, leftMs: 1, started: true } }));
+    expect(readStored().kind).toBe('resume');
+    expect(readStored().resume!.clock).toBeUndefined();
+  });
+  it('a clock write is no change of the game: its identity stays and another tab is not blamed', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn();
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, CLOCK), prefs, true)).toBe(true);
+    const identity = gameKeyOf(readStored());
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, { ...CLOCK, leftMs: 100_000 }), prefs)).toBe(true);
+    expect(saved().clock!.leftMs).toBe(100_000);
+    expect(gameKeyOf(readStored())).toBe(identity);
+    expect(w.blocked).toBe(false);
+  });
+  it('a timeout is a loss by resignation with no time left: finished, and "Out of time."', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn();
+    expect(w.game(snapshot(draft, 0, 0, undefined, undefined, { ...CLOCK, leftMs: 0 }), prefs, true)).toBe(true);
+    expect(readStored().kind).toBe('finished');
+    expect(timedOut(saved())).toBe(true);
+    // A plain resignation keeps time on the clock.
+    expect(w.game(snapshot(draft, 0, 0, undefined, undefined, CLOCK), prefs, true)).toBe(true);
+    expect(timedOut(saved())).toBe(false);
+    expect(timedOut(null)).toBe(false);
+  });
+  it('a new clock of each preset starts not started with all its time', () => {
+    for (const preset of ['fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
+  });
 });

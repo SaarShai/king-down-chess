@@ -1,6 +1,8 @@
 // Rule text on the new page (rules-round page item 3): the New game power preview with Powers off shows the rules
-// that the game uses, and the Guide entries of Death Touch, Freeze and Flight show the repaired lines at a phone
-// and a desktop size, with no cut word and no sideways overflow. Unit tests hold the words; this check holds the page.
+// that the game uses, and the Field Guide entries of Death Touch, Freeze and Flight show at a phone and a desktop
+// size, with no cut word and no sideways overflow. The Field Guide (owner, 2026-12-04) has its own approved words
+// (tools/field-guide/scenes.json): Death Touch and Flight keep a line for the repaired rule. Unit tests hold the
+// words; this check holds the page.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -52,22 +54,28 @@ try {
   }
   for (const [width, height] of [[390, 844], [1280, 800]]) {
     const { page, context } = await open(width, height);
-    for (const [name, line] of [['Death Touch', 'The reach can give check.'], ['Freeze', 'If the piece moves, the mark moves with it.'], ['Flight', 'Move any of your pieces except the king']]) {
+    // The six Kings opens one king; the king's two powers are tabs. A change draws a new book, and the old one leaves
+    // with .shell-departing.
+    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'These squares give check.'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
       await page.goto(NEXT + '#guide');
-      await page.locator('[data-section="Kings and powers"]').click();
-      await page.locator('.guide-page button', { hasText: name }).first().click();
-      const panel = page.locator('.learn-panel');
-      await panel.waitFor();
-      assert.match(await panel.innerText(), new RegExp(line), `${name}: the Guide gives the repaired line`);
+      const book = page.locator('.field-guide:not(.shell-departing)');
+      await book.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name: 'The six Kings', exact: true }).click();
+      await book.locator('nav.fg-rail').getByRole('button', { name: king, exact: true }).click();
+      const power = book.locator('nav.fg-power-tabs').getByRole('button', { name, exact: true });
+      if (await power.getAttribute('aria-pressed') !== 'true') await power.click();
+      await book.getByRole('heading', { level: 2, name, exact: true }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('.shell-departing'));
+      const panel = book.locator('.fg-folio');
+      if (line) assert.match(await panel.innerText(), new RegExp(line), `${name}: the Field Guide gives the line of the rule`);
       await page.waitForTimeout(300);
-      assert.equal(await whole(panel), true, `${name} at ${width}: words stay whole and the panel fits`);
-      await panel.locator('.learn-limits').scrollIntoViewIfNeeded();
+      assert.equal(await whole(panel), true, `${name} at ${width}: words stay whole and the entry fits`);
+      await panel.locator('.fg-watch').scrollIntoViewIfNeeded();
       await shot(page, `guide-${name.toLowerCase().replace(' ', '-')}-${width}`);
     }
     await context.close();
   }
   assertNoErrors();
-  console.log('ok next-rule-text: the Powers-off preview gives the rules of the game; Death Touch, Freeze and Flight Guide entries give the repaired lines with whole words at 390 and 1280');
+  console.log('ok next-rule-text: the Powers-off preview gives the rules of the game; the Death Touch, Freeze and Flight entries of the Field Guide keep whole words at 390 and 1280');
 } finally {
   await browser.close();
 }

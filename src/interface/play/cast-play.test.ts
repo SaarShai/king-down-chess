@@ -32,7 +32,7 @@ function screen({ hidden = false } = {}) {
     endSeal: noop, beat: undefined, rewind: undefined, boardReplay: { cancel: noop }, endCardFlight: noop, endReply: null, drawMarks: noop, refuse: noop,
     gameDialog: undefined, resignDialog: undefined, draft, thinking: false, ended: false, onlineActive: false, writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gameHelp: undefined,
     clearChoice: noop, shown: null, resources: [], selected: null, inspected: null, notice: '', lastActions: [], save: noop, update: noop, announce: noop,
-    text: {}, cue: noop, pulse: noop, edgeLight: noop, controls: { undo: { querySelector: () => null } }, tween: noop, ease: {}, reducedMotion: () => true, colorOf: () => 0,
+    text: {}, cue: noop, pulse: noop, edgeLight: noop, holdCoach: noop, coach: null, controls: { undo: { querySelector: () => null } }, tween: noop, ease: {}, reducedMotion: () => true, colorOf: () => 0,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   const animate = (m: Move, from = before) => { void (scope.animate as (b: Position, m: Move, a: Position) => Promise<unknown>)(from, m, rules.makeMove(from, m)); };
@@ -107,7 +107,7 @@ it('a bot Haste followed by a pass clears the Haste beat at the pass', async () 
     play(m: Move) { game.history.push({ pos: game.pos, move: m }); game.pos = m.pass ? { ...game.pos, turn: 1 } : rules.makeMove(game.pos, m); },
   };
   Object.assign(scope, {
-    game, cpu: () => 0, generation: 1, engine: { think: async () => ({ move: plan.shift() }) }, skillPlan: () => ({ blunder: 0 }), SKILLS: [{}], gameLevel: 0,
+    game, cpu: () => 0, generation: 1, engine: { think: async () => ({ move: plan.shift() }) }, gameBotOptions: () => ({}), gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0,
     calm: () => true, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], player: 1,
     DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, replyText: () => '', acting: '', fault: null,
     board: { ...(scope.board as object), play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return Promise.resolve(); } },
@@ -115,4 +115,28 @@ it('a bot Haste followed by a pass clears the Haste beat at the pass', async () 
   await (scope.reply as () => Promise<void>)();
   expect(castIn).toHaveBeenCalledOnce();
   expect(cancel).toHaveBeenCalled();
+});
+
+it('drops a reply for a held action when a different game takes the page', async () => {
+  const { scope } = screen();
+  let answer!: (r: { move: Move }) => void, searches = 0;
+  const original = {
+    pos: before, status: 'playing', history: [] as unknown[],
+    play(m: Move) { this.history.push({ pos: this.pos, move: m }); this.pos = rules.makeMove(this.pos, m); },
+  };
+  const next = { ...original, history: [] };
+  Object.assign(scope, {
+    game: original, cpu: () => 0, generation: 1, SKILLS: [{}], gameLevel: 0, gauntletPolicy: undefined,
+    gameBotOptions: () => ({}), legalBotMove: (_game: unknown, move: Move) => move,
+    engine: { think: () => ++searches === 1 ? Promise.resolve({ move: haste }) : new Promise(resolve => { answer = resolve; }) },
+    calm: () => true, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], player: 1,
+  });
+  const reply = (scope.reply as () => Promise<void>)();
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+  expect(original.history).toHaveLength(1);
+  scope.generation = 2; scope.game = next;
+  answer({ move: { from: 0, to: 0, captures: [], pass: true } });
+  await reply;
+  expect(original.history).toHaveLength(1);
+  expect(next.history).toHaveLength(0);
 });

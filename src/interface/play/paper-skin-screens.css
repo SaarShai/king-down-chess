@@ -499,6 +499,13 @@
     background: none;
     box-shadow: none;
   }
+  :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-strip-card {
+    padding: 8px;
+    border: 1px solid rgb(163 125 53 / .45);
+    border-radius: var(--radius-chip);
+    background: var(--kds-bg-page2);
+    box-shadow: var(--kds-lvl1);
+  }
   :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-card::before,
   :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-card::after {
     content: none;
@@ -607,7 +614,8 @@
   filter: drop-shadow(0 0 .6px rgb(251 246 234 / .8)) drop-shadow(.5px 1px 0 rgb(var(--kd-shadow, 70 48 28) / .55));
 }
 
-:root[data-skin='paper'] .home-seat {
+:root[data-skin='paper'] .home-seat,
+:root[data-skin='paper'] .home-strip:not([data-count='1']) > .home-strip-card .home-seat {
   border-top-color: rgb(92 70 50 / .24);
 }
 
@@ -1156,6 +1164,11 @@
   border-radius: var(--radius-surface);
   transform-origin: 18% 100%;
   animation: kd-paper-sheet-in var(--kd-dur-sheet-enter, 540ms) var(--kd-ease-sheet-enter, var(--paper-sheet)) both;
+}
+
+/* A confirm dialog fades in at its place: its final action takes a press from the first frame. */
+:root[data-skin='paper'] .kd-dialog.kd-confirm:not(.sheet-dialog) {
+  animation: kd-paper-fade var(--dur-reduced-in, 120ms) linear both;
 }
 
 :root[data-skin='paper'] .setup-sheet {

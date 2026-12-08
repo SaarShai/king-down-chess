@@ -36,6 +36,8 @@ The owner: "park all of these outside the build. we'll return to them later."
 | Code typing and code tiles in `/play/` | "Join with a code" in New game, the code field on the Join screen, the six code tiles on the friend screen and the code in the Your games row | `src/plugin/screens/join.ts` keeps the preview and join; the server still makes and checks codes |
 | Named invitations and the invitation inbox on the old pages | Old pages (`index.html`, `/play/`, ChatGPT tools) call no named invitation or inbox route (`src/parked.test.ts`). The new page (`next.html`) un-parks them (lead decision 73). | The server tables (migration 0022), `GET /api/friends`, `POST /api/invites/:id/decline`, `GET /api/me/games?invitations=1`, and the new page host (`src/interface/people/host/index.ts`) |
 
+Key moments, 2026-12-05: the What If line on the result card of the new page (`next.html`, `src/interface/play/what-if.ts`) is in the week 2 release candidate at the owner's request. The old key-moment search stays parked.
+
 A friend joins an online game by the invite link only. The friend screen shows and sends the link (`/j#<key>`); the key is the token or the code. The link join path (`/j`, `/g/<id>` and the invite flow) works as before.
 
 ### How old data loads

@@ -11,6 +11,7 @@ import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, typeOf, type Move, type Pi
 import { facingOf } from '../painted/character-runtime.mjs';
 import { DEFAULT_CARD_LEAN, flatBack } from './CardPose';
 import { squareToWorld } from './types';
+import { FEEL_PORT } from './feel-mix';
 
 export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn' | 'archer' | 'beast' | 'paladin' | 'ogre' | 'maester' | 'guard';
 export const PIECE_NAMES: readonly PieceName[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn', 'archer', 'beast', 'paladin', 'ogre', 'maester', 'guard'];
@@ -39,35 +40,47 @@ export interface PieceChoreography {
   hitStopMs: number;
   /** The camera thump on contact (PaperBoardScene.kickCamera strength, 0..1.5). */
   cameraThump: number;
+  /** Its own leap time (ms; default TIMING.leap). */
+  leapMs?: number;
+  /** Its own step onto the taken square after a strike (ms; default the travel x TIMING.settleHop). */
+  stepInMs?: number;
+  /** Its own follow-through after contact (ms, before the held frame; default the rest of its attack bank). */
+  followMs?: number;
+  /** The strength of its landing settle (AnimatedPaperPiece.triggerLandingSettle; default 1). */
+  settleStrength?: number;
+  /** Subtle walk arc height (TILE_SIZE units) for a non-leaping walker. */
+  walkHop?: number;
 }
 
+const { knight: KN, archer: AR, ogre: OG, paladin: PA } = FEEL_PORT;
+
 export const PIECE_CHOREOGRAPHY: Readonly<Record<PieceName, Readonly<PieceChoreography>>> = {
-  king:    { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'king-strike',   landingDust: false, recoilKick: 0.06, hitStopMs: 85, cameraThump: 0.9 },
+  king:    { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'king-strike',   landingDust: false, recoilKick: 0.06, hitStopMs: FEEL_PORT.king.hitStopMs, cameraThump: 0.9 },
   queen:   { hopRatio: 0,    strideScale: 1.15, stopShortRatio: 0.95, strikeVfx: 'queen-sweep',   landingDust: false, recoilKick: 0.07, hitStopMs: 60, cameraThump: 0.55 },
-  rook:    { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'rook-ram',      landingDust: false, recoilKick: 0.12, hitStopMs: 60, cameraThump: 0.6 },
+  rook:    { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'rook-ram',      landingDust: false, recoilKick: 0.12, hitStopMs: 60, cameraThump: 0.6, walkHop: FEEL_PORT.rookWalkHop },
   bishop:  { hopRatio: 0,    strideScale: 1.05, stopShortRatio: 0.95, strikeVfx: 'bishop-arc',    landingDust: false, recoilKick: 0.05, hitStopMs: 40, cameraThump: 0.3 },
-  knight:  { hopRatio: 0.78, strideScale: 1,    stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true,  recoilKick: 0.08, hitStopMs: 45, cameraThump: 0.35 },
+  knight:  { hopRatio: KN.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true, recoilKick: 0.08, hitStopMs: KN.hitStopMs, cameraThump: KN.cameraThump,
+    stepInMs: KN.stepInMs, followMs: KN.followMs, settleStrength: KN.settleStrength },
   pawn:    { hopRatio: 0,    strideScale: 0.85, stopShortRatio: 0.95, strikeVfx: 'paper-lunge',   landingDust: false, recoilKick: 0.03, hitStopMs: 0,  cameraThump: 0.15 },
-  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: 45, cameraThump: 0.25, ranged: true },
+  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true },
   beast:   { hopRatio: 0.48, strideScale: 1.2,  stopShortRatio: 0.9,  strikeVfx: 'beast-maul',    landingDust: true,  recoilKick: 0.07, hitStopMs: 55, cameraThump: 0.55 },
-  paladin: { hopRatio: 0.62, strideScale: 1,    stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true,  recoilKick: 0.1,  hitStopMs: 65, cameraThump: 0.65 },
-  ogre:    { hopRatio: 0,    strideScale: 0.75, stopShortRatio: 0.85, strikeVfx: 'ogre-slam',     landingDust: true,  recoilKick: 0.18, hitStopMs: 75, cameraThump: 0.85 },
+  paladin: { hopRatio: PA.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true, recoilKick: 0.1, hitStopMs: PA.hitStopMs, cameraThump: PA.cameraThump,
+    leapMs: PA.leapMs, followMs: PA.followMs },
+  ogre:    { hopRatio: 0,    strideScale: 0.75, stopShortRatio: 0.85, strikeVfx: 'ogre-slam',     landingDust: true,  recoilKick: 0.18, hitStopMs: OG.hitStopMs, cameraThump: OG.cameraThump,
+    stepInMs: OG.stepInMs, followMs: OG.followMs, settleStrength: OG.settleStrength },
   maester: { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'maester-chime', landingDust: false, recoilKick: 0.03, hitStopMs: 35, cameraThump: 0.25 },
   guard:   { hopRatio: 0,    strideScale: 0.9,  stopShortRatio: 0.95, strikeVfx: 'guard-bash',    landingDust: true,  recoilKick: 0.06, hitStopMs: 50, cameraThump: 0.45 },
 };
 
 export interface BeastCombo {
   vfx: BeastMaulVfx;
-  hitStopMs: 45 | 65 | 90;
-  cameraThump: 0.45 | 0.7 | 1.0;
+  hitStopMs: number;
+  cameraThump: number;
   /** Scales the board recoil and the victim's knock-back on this hit. */
   recoilScale: 1.0 | 1.3 | 1.65;
 }
-const BEAST_COMBO: readonly BeastCombo[] = [
-  { vfx: 'beast-maul', hitStopMs: 45, cameraThump: 0.45, recoilScale: 1.0 },
-  { vfx: 'beast-maul-2', hitStopMs: 65, cameraThump: 0.7, recoilScale: 1.3 },
-  { vfx: 'beast-maul-3', hitStopMs: 90, cameraThump: 1.0, recoilScale: 1.65 },
-];
+const BEAST_COMBO: readonly BeastCombo[] = ([['beast-maul', 1.0], ['beast-maul-2', 1.3], ['beast-maul-3', 1.65]] as const).map(([vfx, recoilScale], i) =>
+  ({ vfx, hitStopMs: FEEL_PORT.beast.hitStopMs[i], cameraThump: FEEL_PORT.beast.cameraThump[i], recoilScale }));
 /** The Beast chain's tier for its comboIndex-th victim (0 = the first); index 2 and up stay at the peak tier. */
 export function beastComboChoreography(comboIndex: number): BeastCombo {
   const i = Number.isFinite(comboIndex) ? Math.min(2, Math.max(0, Math.floor(comboIndex))) : 0;
@@ -93,11 +106,11 @@ export function resolveStrikeVfx(piece: PieceName, available: Iterable<string> |
 // ---------------------------------------------------------------------------------------------------------------
 /** Normal-pace timings (ms), the values PapercraftView plays. */
 export const TIMING = {
-  turn: 260, leap: 560, walkBase: 260, walkPerSquare: 260, walkMin: 320, walkMax: 1500,
-  castle: 620, swap: 620, push: 360, pushStagger: 70, shoveSlide: 300, chainGlide: 300,
+  turn: 260, leap: 560, walkBase: 260, walkPerSquare: 260, walkMin: 320, walkMax: FEEL_PORT.walkMaxMs,
+  castle: 620, swap: 620, push: 360, pushStagger: 70, shoveSlide: FEEL_PORT.ogre.slideMs, chainGlide: FEEL_PORT.beast.glideMs,
   windUp: 300, recover: 220, fall: 700, dust: 380, settleHop: 0.6,
   drop: 520, promoteFold: 160, promoteSwap: 120, promotePop: 300, starBurst: 600,
-  sacrificeFlash: 260, sacrificeFold: 420, burst: 650,
+  sacrificeFlash: FEEL_PORT.paladin.sacFlashMs, sacrificeFold: 420, burst: 650,
 } as const;
 /** Swap arcs (TILE_SIZE units): the mover rides the high arc, the other the low one, bowed to opposite sides. */
 export const SWAP_ARC = { high: 0.7, low: 0.35, bow: 0.18 } as const;
@@ -177,7 +190,7 @@ export function facingFor(from: number, to: number, flipped: boolean): string {
 /** ms of a travel: a leap for a jumper, else a walk at the piece's stride (PapercraftView.travel). */
 export function travelMs(piece: PieceName, from: number, to: number): number {
   const c = PIECE_CHOREOGRAPHY[piece];
-  const ms = c.hopRatio > 0 ? TIMING.leap : (TIMING.walkBase + TIMING.walkPerSquare * dist(from, to)) / c.strideScale;
+  const ms = c.hopRatio > 0 ? c.leapMs ?? TIMING.leap : (TIMING.walkBase + TIMING.walkPerSquare * dist(from, to)) / c.strideScale;
   return Math.min(TIMING.walkMax, Math.max(TIMING.walkMin, ms));
 }
 
@@ -335,7 +348,7 @@ function meleeStep(t: number, move: Move, piece: PieceName, flipped: boolean): B
   strike(k, piece, move.from, victim, flipped);
   // A strike that takes without moving (Strike's capture mode) stays home.
   if (move.to !== move.from) {
-    k.add('step-in', travelMs(piece, victim, move.to) * TIMING.settleHop, { square: move.to, hop: c.hopRatio * TIMING.settleHop, dir: dirOf(move.from, move.to, flipped) });
+    k.add('step-in', c.stepInMs ?? travelMs(piece, victim, move.to) * TIMING.settleHop, { square: move.to, hop: c.hopRatio * TIMING.settleHop, dir: dirOf(move.from, move.to, flipped) });
     k.add('land', 0, { square: move.to });
     if (c.landingDust) k.side('dust', TIMING.dust, { square: move.to });
   }
@@ -433,5 +446,5 @@ export function planCheckmateBow(kingDesign: string, lean = DEFAULT_CARD_LEAN): 
   if (design === 'mud') return { design, bowAngle: 0.22, bowMs: 360, fallAngle, fallMs: KING_FALL_MS * 1.15, spring: { stiffness: 38, damping: 11 }, roll: 0.02, crownFlutter: null, dust: true };
   const colors = CROWN[design] ?? CROWN.spirit;
   return { design, bowAngle: 0.36, bowMs: 280, fallAngle, fallMs: KING_FALL_MS, spring: { stiffness: 62, damping: 7.5 }, roll: 0.04,
-    crownFlutter: { pieces: design in CROWN ? 6 : 4, colors, driftMs: 1100 }, dust: true };
+    crownFlutter: { pieces: design in CROWN ? FEEL_PORT.crownPieces : 4, colors, driftMs: 1100 }, dust: true };
 }

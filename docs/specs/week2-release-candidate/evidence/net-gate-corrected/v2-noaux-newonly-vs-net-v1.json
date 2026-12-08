@@ -1,0 +1,2508 @@
+{
+ "firstArm": "v2-noaux-newonly",
+ "secondArm": "net v1",
+ "fields": "Field names come from the first script. \"V2\" fields (v2ScorePct, avgDepthV2, dV2, nV2) are the first arm: v2-noaux-newonly. \"V1\" fields (avgDepthV1, dV1, nV1) are the second arm: net v1. pairScore is the score of the first arm in one pair of two games (0 to 2).",
+ "scope": "One referee process for each shard, one lane for each referee, a clean archive copy of fe14bdb64, 100 ms for each move, best-move search. The cards mode deals cards without POWERS_BALANCED, so its rows do not use the rules of the product.",
+ "label": "noaux-newonly",
+ "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
+ "head": "fe14bdb64",
+ "shards": 4,
+ "netChecks": 600,
+ "timeMs": 100,
+ "refereeProcesses": 4,
+ "lanesPerReferee": 1,
+ "overall": {
+  "games": 600,
+  "v2ScorePct": 58.08,
+  "ci95Pp": 3.07,
+  "elo": 56.7,
+  "pairsWon": 107,
+  "pairsLost": 54,
+  "avgDepthV2": 5.19,
+  "avgDepthV1": 5.17
+ },
+ "byMode": {
+  "cards": {
+   "games": 150,
+   "v2ScorePct": 60.33,
+   "ci95Pp": 5.51,
+   "elo": 72.9,
+   "pairsWon": 26,
+   "pairsLost": 9,
+   "avgDepthV2": 5.19,
+   "avgDepthV1": 5.2
+  },
+  "combined": {
+   "games": 150,
+   "v2ScorePct": 60.67,
+   "ci95Pp": 6.59,
+   "elo": 75.3,
+   "pairsWon": 30,
+   "pairsLost": 12,
+   "avgDepthV2": 4.88,
+   "avgDepthV1": 4.87
+  },
+  "powers": {
+   "games": 150,
+   "v2ScorePct": 57,
+   "ci95Pp": 5.47,
+   "elo": 49,
+   "pairsWon": 23,
+   "pairsLost": 13,
+   "avgDepthV2": 5.27,
+   "avgDepthV1": 5.25
+  },
+  "pieces": {
+   "games": 150,
+   "v2ScorePct": 54.33,
+   "ci95Pp": 6.86,
+   "elo": 30.2,
+   "pairsWon": 28,
+   "pairsLost": 20,
+   "avgDepthV2": 5.33,
+   "avgDepthV1": 5.29
+  }
+ },
+ "shardResults": [
+  {
+   "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
+   "head": "fe14bdb64",
+   "shard": "0/4",
+   "netChecks": 150,
+   "timeMs": 100,
+   "lanes": 1,
+   "results": [
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 523,
+     "nV2": 117,
+     "dV1": 495,
+     "nV1": 116
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 592,
+     "nV2": 122,
+     "dV1": 556,
+     "nV1": 122
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 334,
+     "nV2": 72,
+     "dV1": 324,
+     "nV1": 72
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 657,
+     "nV2": 126,
+     "dV1": 650,
+     "nV1": 126
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 337,
+     "nV2": 71,
+     "dV1": 333,
+     "nV1": 71
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 635,
+     "nV2": 129,
+     "dV1": 621,
+     "nV1": 129
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 14,
+     "nV2": 3,
+     "dV1": 15,
+     "nV1": 3
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 282,
+     "nV2": 61,
+     "dV1": 272,
+     "nV1": 61
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 375,
+     "nV2": 78,
+     "dV1": 388,
+     "nV1": 79
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 392,
+     "nV2": 91,
+     "dV1": 388,
+     "nV1": 91
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 568,
+     "nV2": 112,
+     "dV1": 557,
+     "nV1": 111
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 670,
+     "nV2": 138,
+     "dV1": 667,
+     "nV1": 137
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 865,
+     "nV2": 149,
+     "dV1": 880,
+     "nV1": 148
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 430,
+     "nV2": 89,
+     "dV1": 447,
+     "nV1": 90
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 423,
+     "nV2": 78,
+     "dV1": 402,
+     "nV1": 77
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 409,
+     "nV2": 80,
+     "dV1": 418,
+     "nV1": 81
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 479,
+     "nV2": 102,
+     "dV1": 480,
+     "nV1": 102
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 356,
+     "nV2": 72,
+     "dV1": 352,
+     "nV1": 72
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 433,
+     "nV2": 88,
+     "dV1": 427,
+     "nV1": 87
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 302,
+     "nV2": 87,
+     "dV1": 340,
+     "nV1": 88
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 777,
+     "nV2": 150,
+     "dV1": 741,
+     "nV1": 149
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 272,
+     "nV2": 62,
+     "dV1": 267,
+     "nV1": 63
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 288,
+     "nV2": 63,
+     "dV1": 276,
+     "nV1": 62
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 467,
+     "nV2": 109,
+     "dV1": 478,
+     "nV1": 109
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 112,
+     "nV2": 28,
+     "dV1": 119,
+     "nV1": 28
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 12,
+     "nV2": 3,
+     "dV1": 12,
+     "nV1": 3
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 297,
+     "nV2": 75,
+     "dV1": 303,
+     "nV1": 75
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0,
+     "dV2": 252,
+     "nV2": 59,
+     "dV1": 239,
+     "nV1": 59
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 363,
+     "nV2": 81,
+     "dV1": 379,
+     "nV1": 81
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 257,
+     "nV2": 65,
+     "dV1": 238,
+     "nV1": 63
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 212,
+     "nV2": 45,
+     "dV1": 217,
+     "nV1": 46
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0,
+     "dV2": 350,
+     "nV2": 77,
+     "dV1": 353,
+     "nV1": 77
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 427,
+     "nV2": 97,
+     "dV1": 436,
+     "nV1": 97
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 140,
+     "nV2": 31,
+     "dV1": 120,
+     "nV1": 30
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 449,
+     "nV2": 102,
+     "dV1": 451,
+     "nV1": 102
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 587,
+     "nV2": 122,
+     "dV1": 568,
+     "nV1": 121
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 1181,
+     "nV2": 154,
+     "dV1": 1206,
+     "nV1": 153
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 752,
+     "nV2": 143,
+     "dV1": 744,
+     "nV1": 142
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 828,
+     "nV2": 158,
+     "dV1": 823,
+     "nV1": 158
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 355,
+     "nV2": 66,
+     "dV1": 341,
+     "nV1": 67
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 218,
+     "nV2": 50,
+     "dV1": 198,
+     "nV1": 50
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 732,
+     "nV2": 136,
+     "dV1": 715,
+     "nV1": 135
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 815,
+     "nV2": 117,
+     "dV1": 864,
+     "nV1": 118
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 663,
+     "nV2": 116,
+     "dV1": 657,
+     "nV1": 116
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 259,
+     "nV2": 67,
+     "dV1": 233,
+     "nV1": 67
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 792,
+     "nV2": 138,
+     "dV1": 781,
+     "nV1": 139
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 686,
+     "nV2": 139,
+     "dV1": 702,
+     "nV1": 140
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 452,
+     "nV2": 96,
+     "dV1": 445,
+     "nV1": 96
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 786,
+     "nV2": 141,
+     "dV1": 767,
+     "nV1": 141
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 361,
+     "nV2": 71,
+     "dV1": 359,
+     "nV1": 70
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 137,
+     "nV2": 33,
+     "dV1": 138,
+     "nV1": 32
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 1090,
+     "nV2": 189,
+     "dV1": 1070,
+     "nV1": 190
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 746,
+     "nV2": 139,
+     "dV1": 747,
+     "nV1": 139
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 336,
+     "nV2": 72,
+     "dV1": 312,
+     "nV1": 71
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 761,
+     "nV2": 141,
+     "dV1": 773,
+     "nV1": 140
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 418,
+     "nV2": 99,
+     "dV1": 405,
+     "nV1": 99
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 720,
+     "nV2": 138,
+     "dV1": 717,
+     "nV1": 139
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 331,
+     "nV2": 68,
+     "dV1": 336,
+     "nV1": 68
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 1142,
+     "nV2": 200,
+     "dV1": 1146,
+     "nV1": 200
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 589,
+     "nV2": 117,
+     "dV1": 575,
+     "nV1": 116
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 781,
+     "nV2": 129,
+     "dV1": 781,
+     "nV1": 129
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 839,
+     "nV2": 151,
+     "dV1": 843,
+     "nV1": 150
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 377,
+     "nV2": 74,
+     "dV1": 369,
+     "nV1": 75
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 842,
+     "nV2": 157,
+     "dV1": 805,
+     "nV1": 157
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 834,
+     "nV2": 111,
+     "dV1": 828,
+     "nV1": 111
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 505,
+     "nV2": 100,
+     "dV1": 515,
+     "nV1": 100
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 250,
+     "nV2": 49,
+     "dV1": 247,
+     "nV1": 49
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 439,
+     "nV2": 100,
+     "dV1": 440,
+     "nV1": 100
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 562,
+     "nV2": 114,
+     "dV1": 563,
+     "nV1": 114
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 817,
+     "nV2": 136,
+     "dV1": 824,
+     "nV1": 135
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 458,
+     "nV2": 89,
+     "dV1": 469,
+     "nV1": 90
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 170,
+     "nV2": 44,
+     "dV1": 176,
+     "nV1": 45
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 582,
+     "nV2": 119,
+     "dV1": 582,
+     "nV1": 118
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 369,
+     "nV2": 81,
+     "dV1": 355,
+     "nV1": 81
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 647,
+     "nV2": 118,
+     "dV1": 607,
+     "nV1": 117
+    }
+   ]
+  },
+  {
+   "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
+   "head": "fe14bdb64",
+   "shard": "1/4",
+   "netChecks": 150,
+   "timeMs": 100,
+   "lanes": 1,
+   "results": [
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 445,
+     "nV2": 89,
+     "dV1": 435,
+     "nV1": 88
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 580,
+     "nV2": 117,
+     "dV1": 579,
+     "nV1": 118
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 508,
+     "nV2": 100,
+     "dV1": 507,
+     "nV1": 100
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 367,
+     "nV2": 76,
+     "dV1": 362,
+     "nV1": 75
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 721,
+     "nV2": 104,
+     "dV1": 654,
+     "nV1": 103
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 371,
+     "nV2": 91,
+     "dV1": 405,
+     "nV1": 90
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 1228,
+     "nV2": 170,
+     "dV1": 1284,
+     "nV1": 171
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 18,
+     "nV2": 4,
+     "dV1": 18,
+     "nV1": 4
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 76,
+     "nV2": 20,
+     "dV1": 71,
+     "nV1": 20
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 350,
+     "nV2": 83,
+     "dV1": 346,
+     "nV1": 83
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 508,
+     "nV2": 102,
+     "dV1": 502,
+     "nV1": 102
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 15,
+     "nV2": 3,
+     "dV1": 14,
+     "nV1": 3
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 550,
+     "nV2": 103,
+     "dV1": 565,
+     "nV1": 104
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 465,
+     "nV2": 97,
+     "dV1": 479,
+     "nV1": 97
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 127,
+     "nV2": 26,
+     "dV1": 132,
+     "nV1": 27
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0,
+     "dV2": 329,
+     "nV2": 72,
+     "dV1": 323,
+     "nV1": 71
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 284,
+     "nV2": 60,
+     "dV1": 283,
+     "nV1": 60
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 637,
+     "nV2": 136,
+     "dV1": 614,
+     "nV1": 136
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 749,
+     "nV2": 140,
+     "dV1": 743,
+     "nV1": 141
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 729,
+     "nV2": 145,
+     "dV1": 676,
+     "nV1": 145
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 389,
+     "nV2": 88,
+     "dV1": 370,
+     "nV1": 89
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 90,
+     "nV2": 28,
+     "dV1": 90,
+     "nV1": 28
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 496,
+     "nV2": 106,
+     "dV1": 499,
+     "nV1": 107
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 330,
+     "nV2": 76,
+     "dV1": 340,
+     "nV1": 76
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 370,
+     "nV2": 88,
+     "dV1": 361,
+     "nV1": 87
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 183,
+     "nV2": 48,
+     "dV1": 182,
+     "nV1": 49
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 141,
+     "nV2": 37,
+     "dV1": 162,
+     "nV1": 38
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 870,
+     "nV2": 200,
+     "dV1": 841,
+     "nV1": 200
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 407,
+     "nV2": 92,
+     "dV1": 414,
+     "nV1": 92
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 410,
+     "nV2": 88,
+     "dV1": 422,
+     "nV1": 89
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 994,
+     "nV2": 146,
+     "dV1": 982,
+     "nV1": 146
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 365,
+     "nV2": 80,
+     "dV1": 371,
+     "nV1": 80
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 2,
+     "nV2": 2,
+     "dV1": 2,
+     "nV1": 2
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 948,
+     "nV2": 144,
+     "dV1": 963,
+     "nV1": 144
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 228,
+     "nV2": 56,
+     "dV1": 215,
+     "nV1": 55
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 358,
+     "nV2": 78,
+     "dV1": 349,
+     "nV1": 77
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0,
+     "dV2": 127,
+     "nV2": 36,
+     "dV1": 120,
+     "nV1": 35
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 292,
+     "nV2": 65,
+     "dV1": 285,
+     "nV1": 64
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 754,
+     "nV2": 132,
+     "dV1": 756,
+     "nV1": 131
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 834,
+     "nV2": 171,
+     "dV1": 800,
+     "nV1": 170
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 382,
+     "nV2": 75,
+     "dV1": 390,
+     "nV1": 75
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 752,
+     "nV2": 142,
+     "dV1": 751,
+     "nV1": 142
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 716,
+     "nV2": 147,
+     "dV1": 713,
+     "nV1": 147
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 659,
+     "nV2": 126,
+     "dV1": 650,
+     "nV1": 125
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 557,
+     "nV2": 102,
+     "dV1": 543,
+     "nV1": 102
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 953,
+     "nV2": 184,
+     "dV1": 941,
+     "nV1": 185
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 461,
+     "nV2": 85,
+     "dV1": 442,
+     "nV1": 85
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 521,
+     "nV2": 94,
+     "dV1": 496,
+     "nV1": 93
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 825,
+     "nV2": 160,
+     "dV1": 831,
+     "nV1": 160
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 710,
+     "nV2": 141,
+     "dV1": 712,
+     "nV1": 142
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 784,
+     "nV2": 154,
+     "dV1": 795,
+     "nV1": 154
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 666,
+     "nV2": 120,
+     "dV1": 644,
+     "nV1": 119
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 543,
+     "nV2": 109,
+     "dV1": 531,
+     "nV1": 108
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 548,
+     "nV2": 110,
+     "dV1": 535,
+     "nV1": 109
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 550,
+     "nV2": 108,
+     "dV1": 539,
+     "nV1": 109
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 867,
+     "nV2": 121,
+     "dV1": 930,
+     "nV1": 121
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 708,
+     "nV2": 125,
+     "dV1": 728,
+     "nV1": 126
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 488,
+     "nV2": 97,
+     "dV1": 483,
+     "nV1": 97
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 766,
+     "nV2": 138,
+     "dV1": 744,
+     "nV1": 137
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 630,
+     "nV2": 108,
+     "dV1": 613,
+     "nV1": 108
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 921,
+     "nV2": 139,
+     "dV1": 910,
+     "nV1": 138
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 462,
+     "nV2": 97,
+     "dV1": 465,
+     "nV1": 96
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 515,
+     "nV2": 93,
+     "dV1": 495,
+     "nV1": 92
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 563,
+     "nV2": 114,
+     "dV1": 556,
+     "nV1": 113
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 521,
+     "nV2": 96,
+     "dV1": 495,
+     "nV1": 95
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 678,
+     "nV2": 131,
+     "dV1": 656,
+     "nV1": 131
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 276,
+     "nV2": 62,
+     "dV1": 269,
+     "nV1": 61
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 503,
+     "nV2": 98,
+     "dV1": 531,
+     "nV1": 99
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 852,
+     "nV2": 163,
+     "dV1": 844,
+     "nV1": 163
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 554,
+     "nV2": 118,
+     "dV1": 560,
+     "nV1": 118
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 668,
+     "nV2": 130,
+     "dV1": 685,
+     "nV1": 130
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 732,
+     "nV2": 159,
+     "dV1": 725,
+     "nV1": 159
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 596,
+     "nV2": 119,
+     "dV1": 594,
+     "nV1": 118
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 885,
+     "nV2": 172,
+     "dV1": 877,
+     "nV1": 173
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 537,
+     "nV2": 103,
+     "dV1": 531,
+     "nV1": 102
+    }
+   ]
+  },
+  {
+   "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
+   "head": "fe14bdb64",
+   "shard": "2/4",
+   "netChecks": 150,
+   "timeMs": 100,
+   "lanes": 1,
+   "results": [
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 517,
+     "nV2": 110,
+     "dV1": 557,
+     "nV1": 111
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 332,
+     "nV2": 86,
+     "dV1": 350,
+     "nV1": 87
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 309,
+     "nV2": 75,
+     "dV1": 295,
+     "nV1": 75
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 312,
+     "nV2": 71,
+     "dV1": 309,
+     "nV1": 71
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 878,
+     "nV2": 149,
+     "dV1": 896,
+     "nV1": 148
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 307,
+     "nV2": 72,
+     "dV1": 302,
+     "nV1": 72
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 1133,
+     "nV2": 200,
+     "dV1": 1157,
+     "nV1": 200
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 712,
+     "nV2": 129,
+     "dV1": 744,
+     "nV1": 130
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 11,
+     "nV2": 3,
+     "dV1": 11,
+     "nV1": 3
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 757,
+     "nV2": 145,
+     "dV1": 730,
+     "nV1": 144
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 478,
+     "nV2": 96,
+     "dV1": 472,
+     "nV1": 96
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 426,
+     "nV2": 93,
+     "dV1": 414,
+     "nV1": 92
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 598,
+     "nV2": 114,
+     "dV1": 606,
+     "nV1": 115
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 761,
+     "nV2": 138,
+     "dV1": 760,
+     "nV1": 137
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 1023,
+     "nV2": 200,
+     "dV1": 1027,
+     "nV1": 200
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 497,
+     "nV2": 108,
+     "dV1": 501,
+     "nV1": 107
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 1365,
+     "nV2": 148,
+     "dV1": 1374,
+     "nV1": 148
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 448,
+     "nV2": 94,
+     "dV1": 444,
+     "nV1": 94
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 524,
+     "nV2": 98,
+     "dV1": 533,
+     "nV1": 99
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 596,
+     "nV2": 97,
+     "dV1": 603,
+     "nV1": 97
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 86,
+     "nV2": 26,
+     "dV1": 97,
+     "nV1": 27
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 12,
+     "nV2": 3,
+     "dV1": 12,
+     "nV1": 3
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 218,
+     "nV2": 61,
+     "dV1": 222,
+     "nV1": 60
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 632,
+     "nV2": 113,
+     "dV1": 672,
+     "nV1": 113
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 267,
+     "nV2": 54,
+     "dV1": 248,
+     "nV1": 53
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 715,
+     "nV2": 150,
+     "dV1": 712,
+     "nV1": 149
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 186,
+     "nV2": 50,
+     "dV1": 188,
+     "nV1": 50
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 464,
+     "nV2": 99,
+     "dV1": 461,
+     "nV1": 100
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 151,
+     "nV2": 33,
+     "dV1": 159,
+     "nV1": 33
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 556,
+     "nV2": 116,
+     "dV1": 543,
+     "nV1": 115
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 70,
+     "nV2": 14,
+     "dV1": 73,
+     "nV1": 14
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 711,
+     "nV2": 154,
+     "dV1": 702,
+     "nV1": 154
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 526,
+     "nV2": 112,
+     "dV1": 533,
+     "nV1": 113
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 189,
+     "nV2": 41,
+     "dV1": 188,
+     "nV1": 41
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0,
+     "dV2": 530,
+     "nV2": 110,
+     "dV1": 508,
+     "nV1": 109
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 173,
+     "nV2": 40,
+     "dV1": 171,
+     "nV1": 42
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 383,
+     "nV2": 84,
+     "dV1": 382,
+     "nV1": 84
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 614,
+     "nV2": 117,
+     "dV1": 640,
+     "nV1": 118
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 333,
+     "nV2": 70,
+     "dV1": 347,
+     "nV1": 70
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 593,
+     "nV2": 115,
+     "dV1": 580,
+     "nV1": 116
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 345,
+     "nV2": 74,
+     "dV1": 339,
+     "nV1": 74
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 622,
+     "nV2": 104,
+     "dV1": 647,
+     "nV1": 105
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 16,
+     "nV2": 3,
+     "dV1": 15,
+     "nV1": 3
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 1047,
+     "nV2": 151,
+     "dV1": 988,
+     "nV1": 150
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 315,
+     "nV2": 65,
+     "dV1": 319,
+     "nV1": 64
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 769,
+     "nV2": 135,
+     "dV1": 774,
+     "nV1": 134
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 451,
+     "nV2": 94,
+     "dV1": 465,
+     "nV1": 94
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 499,
+     "nV2": 98,
+     "dV1": 497,
+     "nV1": 97
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 498,
+     "nV2": 95,
+     "dV1": 535,
+     "nV1": 96
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 659,
+     "nV2": 121,
+     "dV1": 646,
+     "nV1": 121
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 405,
+     "nV2": 98,
+     "dV1": 413,
+     "nV1": 97
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 792,
+     "nV2": 147,
+     "dV1": 799,
+     "nV1": 147
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 487,
+     "nV2": 104,
+     "dV1": 510,
+     "nV1": 104
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 848,
+     "nV2": 142,
+     "dV1": 878,
+     "nV1": 143
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 160,
+     "nV2": 38,
+     "dV1": 159,
+     "nV1": 38
+    },
+    {
+     "mode": "powers",
+     "pairScore": 2,
+     "dV2": 393,
+     "nV2": 84,
+     "dV1": 388,
+     "nV1": 83
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 1066,
+     "nV2": 181,
+     "dV1": 1088,
+     "nV1": 181
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 690,
+     "nV2": 112,
+     "dV1": 696,
+     "nV1": 112
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 732,
+     "nV2": 132,
+     "dV1": 722,
+     "nV1": 131
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 631,
+     "nV2": 114,
+     "dV1": 632,
+     "nV1": 114
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 738,
+     "nV2": 125,
+     "dV1": 720,
+     "nV1": 125
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 597,
+     "nV2": 103,
+     "dV1": 581,
+     "nV1": 103
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 1032,
+     "nV2": 162,
+     "dV1": 1020,
+     "nV1": 162
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 461,
+     "nV2": 92,
+     "dV1": 480,
+     "nV1": 93
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 685,
+     "nV2": 126,
+     "dV1": 675,
+     "nV1": 125
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 612,
+     "nV2": 105,
+     "dV1": 611,
+     "nV1": 104
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 586,
+     "nV2": 110,
+     "dV1": 595,
+     "nV1": 111
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 804,
+     "nV2": 164,
+     "dV1": 797,
+     "nV1": 164
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 1100,
+     "nV2": 163,
+     "dV1": 1079,
+     "nV1": 162
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 489,
+     "nV2": 100,
+     "dV1": 496,
+     "nV1": 99
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 474,
+     "nV2": 107,
+     "dV1": 462,
+     "nV1": 107
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 407,
+     "nV2": 87,
+     "dV1": 407,
+     "nV1": 87
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 842,
+     "nV2": 149,
+     "dV1": 832,
+     "nV1": 149
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 455,
+     "nV2": 95,
+     "dV1": 412,
+     "nV1": 95
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 500,
+     "nV2": 104,
+     "dV1": 503,
+     "nV1": 104
+    }
+   ]
+  },
+  {
+   "model": "runs/tools/nnue-v2/out/v2-noaux-newonly.b64",
+   "head": "fe14bdb64",
+   "shard": "3/4",
+   "netChecks": 150,
+   "timeMs": 100,
+   "lanes": 1,
+   "results": [
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 1034,
+     "nV2": 178,
+     "dV1": 971,
+     "nV1": 179
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 241,
+     "nV2": 56,
+     "dV1": 245,
+     "nV1": 56
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 272,
+     "nV2": 66,
+     "dV1": 266,
+     "nV1": 65
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 200,
+     "nV2": 45,
+     "dV1": 205,
+     "nV1": 45
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 358,
+     "nV2": 80,
+     "dV1": 354,
+     "nV1": 79
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 365,
+     "nV2": 84,
+     "dV1": 363,
+     "nV1": 84
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 979,
+     "nV2": 177,
+     "dV1": 992,
+     "nV1": 177
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 710,
+     "nV2": 149,
+     "dV1": 715,
+     "nV1": 149
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 422,
+     "nV2": 89,
+     "dV1": 445,
+     "nV1": 90
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 593,
+     "nV2": 113,
+     "dV1": 617,
+     "nV1": 114
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 313,
+     "nV2": 66,
+     "dV1": 305,
+     "nV1": 66
+    },
+    {
+     "mode": "cards",
+     "pairScore": 2,
+     "dV2": 1023,
+     "nV2": 157,
+     "dV1": 1015,
+     "nV1": 157
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 891,
+     "nV2": 145,
+     "dV1": 864,
+     "nV1": 145
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 388,
+     "nV2": 76,
+     "dV1": 483,
+     "nV1": 76
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 34,
+     "nV2": 7,
+     "dV1": 32,
+     "nV1": 7
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1.5,
+     "dV2": 645,
+     "nV2": 121,
+     "dV1": 627,
+     "nV1": 122
+    },
+    {
+     "mode": "cards",
+     "pairScore": 0.5,
+     "dV2": 768,
+     "nV2": 156,
+     "dV1": 811,
+     "nV1": 155
+    },
+    {
+     "mode": "cards",
+     "pairScore": 1,
+     "dV2": 479,
+     "nV2": 90,
+     "dV1": 472,
+     "nV1": 89
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 573,
+     "nV2": 130,
+     "dV1": 583,
+     "nV1": 131
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 504,
+     "nV2": 118,
+     "dV1": 507,
+     "nV1": 118
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 256,
+     "nV2": 55,
+     "dV1": 252,
+     "nV1": 55
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 234,
+     "nV2": 56,
+     "dV1": 230,
+     "nV1": 56
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 370,
+     "nV2": 81,
+     "dV1": 400,
+     "nV1": 80
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 628,
+     "nV2": 107,
+     "dV1": 608,
+     "nV1": 108
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 689,
+     "nV2": 129,
+     "dV1": 714,
+     "nV1": 130
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 715,
+     "nV2": 136,
+     "dV1": 698,
+     "nV1": 135
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 245,
+     "nV2": 57,
+     "dV1": 261,
+     "nV1": 58
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 193,
+     "nV2": 44,
+     "dV1": 194,
+     "nV1": 44
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0.5,
+     "dV2": 173,
+     "nV2": 43,
+     "dV1": 191,
+     "nV1": 43
+    },
+    {
+     "mode": "combined",
+     "pairScore": 0,
+     "dV2": 610,
+     "nV2": 128,
+     "dV1": 611,
+     "nV1": 129
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 943,
+     "nV2": 147,
+     "dV1": 911,
+     "nV1": 147
+    },
+    {
+     "mode": "combined",
+     "pairScore": 2,
+     "dV2": 300,
+     "nV2": 62,
+     "dV1": 290,
+     "nV1": 64
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 234,
+     "nV2": 59,
+     "dV1": 218,
+     "nV1": 58
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 1130,
+     "nV2": 200,
+     "dV1": 1122,
+     "nV1": 200
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 470,
+     "nV2": 98,
+     "dV1": 480,
+     "nV1": 98
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1,
+     "dV2": 612,
+     "nV2": 135,
+     "dV1": 582,
+     "nV1": 134
+    },
+    {
+     "mode": "combined",
+     "pairScore": 1.5,
+     "dV2": 835,
+     "nV2": 133,
+     "dV1": 864,
+     "nV1": 133
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 415,
+     "nV2": 78,
+     "dV1": 421,
+     "nV1": 77
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 579,
+     "nV2": 104,
+     "dV1": 591,
+     "nV1": 105
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 595,
+     "nV2": 107,
+     "dV1": 574,
+     "nV1": 107
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 321,
+     "nV2": 69,
+     "dV1": 305,
+     "nV1": 68
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 615,
+     "nV2": 128,
+     "dV1": 630,
+     "nV1": 129
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 773,
+     "nV2": 140,
+     "dV1": 781,
+     "nV1": 141
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 204,
+     "nV2": 48,
+     "dV1": 212,
+     "nV1": 48
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 923,
+     "nV2": 186,
+     "dV1": 939,
+     "nV1": 185
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 985,
+     "nV2": 167,
+     "dV1": 993,
+     "nV1": 167
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 829,
+     "nV2": 168,
+     "dV1": 824,
+     "nV1": 169
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 825,
+     "nV2": 149,
+     "dV1": 798,
+     "nV1": 148
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 1136,
+     "nV2": 200,
+     "dV1": 1148,
+     "nV1": 200
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 536,
+     "nV2": 128,
+     "dV1": 567,
+     "nV1": 129
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 617,
+     "nV2": 130,
+     "dV1": 594,
+     "nV1": 129
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0.5,
+     "dV2": 630,
+     "nV2": 129,
+     "dV1": 628,
+     "nV1": 129
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 697,
+     "nV2": 131,
+     "dV1": 667,
+     "nV1": 130
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1,
+     "dV2": 605,
+     "nV2": 128,
+     "dV1": 598,
+     "nV1": 128
+    },
+    {
+     "mode": "powers",
+     "pairScore": 0,
+     "dV2": 720,
+     "nV2": 140,
+     "dV1": 702,
+     "nV1": 139
+    },
+    {
+     "mode": "powers",
+     "pairScore": 1.5,
+     "dV2": 777,
+     "nV2": 139,
+     "dV1": 785,
+     "nV1": 139
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 805,
+     "nV2": 150,
+     "dV1": 811,
+     "nV1": 150
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 497,
+     "nV2": 95,
+     "dV1": 490,
+     "nV1": 94
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 841,
+     "nV2": 141,
+     "dV1": 811,
+     "nV1": 140
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 570,
+     "nV2": 102,
+     "dV1": 588,
+     "nV1": 103
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 420,
+     "nV2": 84,
+     "dV1": 397,
+     "nV1": 84
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 523,
+     "nV2": 100,
+     "dV1": 519,
+     "nV1": 99
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 733,
+     "nV2": 135,
+     "dV1": 734,
+     "nV1": 135
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 278,
+     "nV2": 72,
+     "dV1": 272,
+     "nV1": 72
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 206,
+     "nV2": 50,
+     "dV1": 198,
+     "nV1": 49
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 718,
+     "nV2": 150,
+     "dV1": 710,
+     "nV1": 150
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 336,
+     "nV2": 86,
+     "dV1": 326,
+     "nV1": 86
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 503,
+     "nV2": 109,
+     "dV1": 481,
+     "nV1": 108
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0,
+     "dV2": 609,
+     "nV2": 130,
+     "dV1": 622,
+     "nV1": 130
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 705,
+     "nV2": 141,
+     "dV1": 709,
+     "nV1": 141
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 0.5,
+     "dV2": 930,
+     "nV2": 135,
+     "dV1": 884,
+     "nV1": 136
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1.5,
+     "dV2": 952,
+     "nV2": 188,
+     "dV1": 961,
+     "nV1": 189
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 265,
+     "nV2": 63,
+     "dV1": 265,
+     "nV1": 64
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 2,
+     "dV2": 422,
+     "nV2": 81,
+     "dV1": 408,
+     "nV1": 81
+    },
+    {
+     "mode": "pieces",
+     "pairScore": 1,
+     "dV2": 417,
+     "nV2": 76,
+     "dV1": 416,
+     "nV1": 76
+    }
+   ]
+  }
+ ]
+}

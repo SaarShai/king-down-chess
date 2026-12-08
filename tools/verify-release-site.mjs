@@ -38,8 +38,8 @@ await withReleaseSite(origin, async url => {
         ok('Account & settings opens', await driver.openSettings());
         await picture('3-settings');
         await driver.closeSettings();
-        ok('Guide has four tabs', await driver.openGuide());
-        for (const tab of driver.guideTabs) ok(`Guide tab ${tab}`, await driver.selectGuideTab(tab));
+        ok('Field Guide has three sections', await driver.openGuide());
+        for (const tab of driver.guideTabs) ok(`Field Guide section ${tab}`, await driver.selectGuideTab(tab));
         await picture('4-guide');
         await driver.backToHome();
         ok('Friend setup has both invite actions', await driver.openFriendSetup());

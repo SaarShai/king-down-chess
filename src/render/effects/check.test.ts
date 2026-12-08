@@ -44,8 +44,8 @@ it('presses the wash in, flashes the real checker edge once, then gives way to t
   expect(at(CHECK_ONSET_MS + CHECK_SETTLE_MS, 'under')).toEqual([]);
 });
 
-it('lands the seal in the king row after 175 ms, and fades it as the ring comes', () => {
-  expect(at(150, 'over', 7).filter(d => d.op === 'fill')).toEqual([]);
+it('lands the seal in the king row after tagDelayMs (60 ms), and fades it as the ring comes', () => {
+  expect(at(50, 'over', 7).filter(d => d.op === 'fill')).toEqual([]);
   const settled = at(CHECK_ONSET_MS, 'over', 7);
   expect(settled.filter(d => d.op === 'drawImage')).toEqual([{ op: 'drawImage', alpha: 1 }]);
   expect(settled.filter(d => d.op === 'fill').length).toBeGreaterThan(0);

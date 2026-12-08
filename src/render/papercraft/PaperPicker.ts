@@ -1,5 +1,6 @@
 // Pointer to square on the papercraft board: one ray against the ground plane and the standee cards.
-// A die-cut card's geometry is its silhouette, so a triangle hit is exact; no alpha sampling is needed.
+// A card's pick mesh is its whole frame, wider and taller than the figure. The card says where its figure is
+// (figureGap), so the clear part of a tall card does not take the press of the piece that shows through it.
 import * as THREE from 'three';
 import { pastTap } from '../tap';
 import { BOARD_Y, TILE_SIZE, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
@@ -15,6 +16,8 @@ export interface PickContext {
   marked?: ReadonlySet<number>;
   /** Where each mark sits (board x, z); a ground tap within `near` of it wins for that square. */
   anchors?: ReadonlyMap<number, Pt>;
+  /** The drawn radius of each move dot (board units), by square: a tap on a dot wins over the selected piece's own card. */
+  dotRadius?: ReadonlyMap<number, number>;
   /** Target pins on cards (userData.square). */
   pins?: readonly THREE.Object3D[];
 }
@@ -27,6 +30,10 @@ export interface PickHit {
 
 /** A ground tap this close to a mark (world units) counts as the mark. */
 export const NEAR_MARK = TILE_SIZE * 0.45;
+/** Under the selected piece's own card, a tap this close to the edge of a drawn move dot (world units) counts as the dot. */
+export const DOT_MARGIN = TILE_SIZE * 0.06;
+/** A press this close beside a drawn figure (world units) still takes its piece: a fingertip beside a small head. */
+export const NEAR_FIGURE = TILE_SIZE * 0.3;
 
 export class PaperPicker {
   private readonly ray = new THREE.Raycaster();
@@ -63,27 +70,45 @@ export class PaperPicker {
     const byMesh = new Map<THREE.Object3D, PaperPieceHandle>();
     for (const p of pieces) p.cardMesh.traverse(o => byMesh.set(o, p));
     const cardHits = this.ray.intersectObjects(pieces.map(p => p.cardMesh), true);
-    const cards: PaperPieceHandle[] = [];
-    for (const h of cardHits) { const p = byMesh.get(h.object); if (p && !cards.includes(p)) cards.push(p); }
+    // `cards`: each frame under the ray. `solid`: those with the figure under it. `near`: the figure closest beside it.
+    const cards: PaperPieceHandle[] = [], solid: PaperPieceHandle[] = [];
+    let near: PaperPieceHandle | null = null, nearGap = Infinity;
+    for (const h of cardHits) {
+      const p = byMesh.get(h.object);
+      if (!p || cards.includes(p)) continue;
+      cards.push(p);
+      const gap = h.uv && p.figureGap ? p.figureGap(h.uv, NEAR_FIGURE) : 0;
+      if (gap === 0) solid.push(p);
+      else if (gap < nearGap) { near = p; nearGap = gap; }
+    }
 
     const sel = ctx.selected, marked = ctx.marked ?? new Set<number>();
-    // 1. the selected piece's body: its own square (the caller deselects)
-    if (sel != null && cards.some(p => p.square === sel)) return { square: sel, via: 'selected' };
     if (sel != null) {
-      // 2. a target pin, then a ground mark near where it sits, then a marked target's card body
+      // The selected piece's card is its whole frame, wider and taller than the figure: it stands over the move dot
+      // of the square in front, also where that dot shows beside the figure's head.
+      const onSelected = cards.some(p => p.square === sel);
+      // 1. a target pin, then a ground mark near where it sits. Under the selected card only a tap on a drawn move
+      //    dot counts as the mark.
       const pins = (ctx.pins ?? []).filter(visible);
       const pin = pins.length ? this.ray.intersectObjects([...pins], true)[0] : undefined;
       if (pin) { const sq = squareOf(pin.object); if (sq != null) return { square: sq, via: 'pin' }; }
       if (groundSq != null && marked.has(groundSq) && local) {
-        const a = ctx.anchors?.get(groundSq);
-        if (!a || Math.hypot(local.x - a[0], local.z - a[1]) <= NEAR_MARK) return { square: groundSq, via: 'mark' };
+        const a = ctx.anchors?.get(groundSq), far = a ? Math.hypot(local.x - a[0], local.z - a[1]) : 0;
+        const dot = ctx.dotRadius?.get(groundSq);
+        if (onSelected ? a != null && dot != null && far <= dot + DOT_MARGIN : far <= NEAR_MARK) return { square: groundSq, via: 'mark' };
       }
-      const target = cards.find(p => marked.has(p.square));
+      // 2. the selected piece's body: its own square (the caller deselects). Another figure that shows through the
+      //    clear part of the selected card is not that body: rules 3 and 4 take it.
+      if (onSelected && (!solid.length || solid.some(p => p.square === sel))) return { square: sel, via: 'selected' };
+      // 3. a marked target's card body: its figure, or its frame where no other figure is under the pointer
+      const target = cards.find(p => marked.has(p.square) && (!solid.length || solid.includes(p)));
       if (target) return { square: target.square, via: 'target' };
     }
-    // 3. a piece's card body selects it, even where its head stands over the square behind
-    if (cards.length) return { square: cards[0].square, via: 'piece' };
-    // 4. the ground
+    // 4. a piece's figure selects it, even where its head stands over the square behind: the nearest figure under
+    //    the pointer, else the figure closest beside it. The clear part of a frame alone takes nothing.
+    const piece = solid[0] ?? near;
+    if (piece) return { square: piece.square, via: 'piece' };
+    // 5. the ground
     return groundSq != null ? { square: groundSq, via: 'ground' } : { square: null, via: 'none' };
   }
 

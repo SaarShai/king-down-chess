@@ -92,6 +92,65 @@ describe('Engine for the new page (decision 44)', () => {
     expect(ReadyWorker.made[0].terminated).toBe(true);
   }));
 
+  it('option inline false: a search with no worker rejects and never runs on the page thread', () => withWorkers(async () => {
+    // Each case below gives the search to the page thread in the default engine (the tests above): that search answers with a move.
+    {
+      const engine = new Engine({ waitReady: true, workClock: true, inline: false }), game = new Game(CLASSIC_CHESS);
+      // The worker fails before it is ready: the old engine would search on the page thread at once.
+      const failed = engine.think(game, { timeMs: 1 });
+      ReadyWorker.made[0].fail();
+      await expect(failed).rejects.toThrow(/inline/);
+      // The worker misses its deadline (move time plus 8,000 ms). A new game spawns a second worker and arms that deadline.
+      const late = engine.think(new Game(CLASSIC_CHESS), { timeMs: 1 });
+      let state = 'pending';
+      const settled = late.then(() => (state = 'resolved'), () => (state = 'rejected'));
+      vi.advanceTimersByTime(1 + 7999);
+      await Promise.resolve();
+      expect(state).toBe('pending');
+      expect(ReadyWorker.made[1].terminated).toBe(false);
+      vi.advanceTimersByTime(1);
+      await settled;
+      expect(state).toBe('rejected');
+      expect(ReadyWorker.made[1].terminated).toBe(true);
+      // No worker starts at all (a sandbox).
+      (globalThis as Record<string, unknown>).Worker = class { constructor() { throw new Error('no workers here'); } };
+      const none = engine.think(new Game(CLASSIC_CHESS), { timeMs: 1 });
+      const noneSettled = none.then(() => 'resolved', () => 'rejected');
+      vi.advanceTimersByTime(30);
+      expect(await noneSettled).toBe('rejected');
+    }
+  }));
+
+  it('dispose removes the page listeners of a waitReady Engine and stops its worker', () => withWorkers(() => {
+    const listeners = new Map<string, Set<unknown>>();
+    vi.stubGlobal('addEventListener', (type: string, fn: unknown) => { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type)!.add(fn); });
+    vi.stubGlobal('removeEventListener', (type: string, fn: unknown) => { listeners.get(type)?.delete(fn); });
+    const count = () => [...listeners.values()].reduce((n, set) => n + set.size, 0);
+    const engine = new Engine({ waitReady: true, workClock: true, inline: false });
+    expect([...listeners.keys()].sort()).toEqual(['beforeunload', 'pagehide', 'pageshow']);
+    expect(count()).toBe(3);
+    engine.prepare(new Game(CLASSIC_CHESS));
+    engine.dispose();
+    expect(ReadyWorker.made[0].terminated).toBe(true);
+    expect(count()).toBe(0);
+    engine.dispose(); // a second dispose changes nothing
+    expect(count()).toBe(0);
+  }));
+
+  it('cancelling one Engine leaves the request of a second Engine alive (the coach beside Bot Brain)', () => withWorkers(async () => {
+    const bot = new Engine({ waitReady: true, workClock: true }), coach = new Engine({ waitReady: true, workClock: true, inline: false });
+    const game = new Game(CLASSIC_CHESS);
+    void bot.think(game, { timeMs: 50 });
+    const graded = coach.think(game, { timeMs: 60 }, game.pos);
+    const [botWorker, coachWorker] = ReadyWorker.made;
+    bot.cancel();
+    expect(botWorker.terminated).toBe(true);
+    expect(coachWorker.terminated).toBe(false);
+    const { id } = coachWorker.posted[0] as { id: number };
+    coachWorker.dispatchEvent(new MessageEvent('message', { data: { id, move: null, score: 7, depth: 1, nodes: 1 } }));
+    expect((await graded).score).toBe(7);
+  }));
+
   it('sends workClock with each search when the option is on', () => withWorkers(() => {
     const engine = new Engine({ workClock: true }), game = new Game(CLASSIC_CHESS);
     void engine.think(game, { timeMs: 800 });
@@ -156,5 +215,34 @@ describe('search option workClock (decision 44)', () => {
     lateClock();
     const result = search(fromFen(crowded), { timeMs: 800 });
     expect(result.nodes).toBe(128);
+  });
+});
+
+it('uses the same frozen choice in the worker and after worker startup fails', async () => {
+  const { gameBotOptions } = await import('./ai/bot-policy');
+  await withWorkers(async () => {
+    vi.resetModules();
+    const game = new Game(CLASSIC_CHESS);
+    game.load(game.context.fromFen('7k/8/8/8/4p3/8/3P4/6K1 w - - 0 20'));
+    const options = { ...gameBotOptions(game, 'beginner'), timeMs: undefined, maxDepth: 2 };
+    const engine = new Engine({ waitReady: true, workClock: true });
+    const workerResult = engine.think(game, options);
+    const worker = ReadyWorker.made.at(-1)!;
+    const self = {
+      onmessage: (_message: MessageEvent) => {},
+      postMessage: (data: object) => worker.dispatchEvent(new MessageEvent('message', { data })),
+    };
+    vi.stubGlobal('self', self);
+    try {
+      await import('./ai/worker');
+      self.onmessage(new MessageEvent('message', { data: structuredClone(worker.posted[0]) }));
+      const fromWorker = await workerResult;
+      const inline = new Engine({ waitReady: true, workClock: true }).think(game, options);
+      ReadyWorker.made.at(-1)!.fail();
+      const fallback = await inline;
+      const receipt = (r: typeof fallback) => [game.context.toLan(game.pos, r.move!), r.score, r.shortlist?.reason];
+      expect(receipt(fallback)).toEqual(receipt(fromWorker));
+      expect(fallback.shortlist?.depth).toBe(2);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

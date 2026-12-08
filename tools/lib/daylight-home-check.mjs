@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { minTarget, noSidewaysScroll, trapErrors, assertNoErrors } from './checks.mjs';
 
-export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-summary, .home-side-new)');
+// The New Game control of Home (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in
+// player. A guest with a saved game has only the Continue card.
+export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-hero-new, .home-side-new)');
 export const setupTable = page => page.locator('dialog.new-game-panel[open]');
 /** Home has one New game control (owner, 2026-11-29): a friend game starts there, with Friend in the Opponent switch. */
 export async function openFriendSetup(page) {
@@ -39,7 +41,7 @@ export async function checkDaylightSetup(browser, origin) {
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await setup.locator('input[type="checkbox"]').count(), 0);
-    const level = setup.getByRole('radiogroup', { name: 'Bot level' });
+    const level = setup.getByRole('radiogroup', { name: 'Bot Brain level' });
     await level.getByRole('radio', { checked: true }).press('End');
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
@@ -102,6 +104,19 @@ export async function checkDaylightSave(browser, origin) {
     // The launch page greets a returning player once; this check starts after that notice.
     await page.addInitScript(save => { localStorage.setItem('kingdown.solo-launch-seen', '1'); if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save); }, save);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    // Home shows "+ New game" beside a saved game only to a signed-in player, so the save guard needs a session: a
+    // stored one, and a stand-in for the account service. The last route goes first: no request reaches a real /api.
+    await page.addInitScript(() => {
+      const now = Math.floor(Date.now() / 1000);
+      localStorage.setItem('kingdown.auth', JSON.stringify({ access_token: 'local-check', token_type: 'bearer', expires_in: 86400, expires_at: now + 86400, refresh_token: 'local-check', user: { id: 'u-tester', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } }));
+    });
+    await page.route(address => address.origin === origin && address.pathname.startsWith('/api/'), route => {
+      const path = new URL(route.request().url()).pathname, json = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      if (path === '/api/me/settings') return json({ settings: {}, me: { handle: 'tester', icon: null } });
+      if (path === '/api/me/games') return json({ games: [], invitations: [] });
+      if (path === '/api/me/record') return json({ handle: 'tester', icon: null, record: {}, blocks: [], history: [], next_before: null, next_blocks_after: null });
+      return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    });
     await page.goto(origin + '/next.html');
     await page.locator('.home-resume').waitFor();
     await newGame(page).click();

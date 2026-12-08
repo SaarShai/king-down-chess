@@ -1,0 +1,3235 @@
+{
+  "schema": "king-down-feel-mix/1",
+  "name": "Selected mix",
+  "locked": "2026-12-03",
+  "note": "The owner picked one feel direction for each of the 13 moments. Each beat keeps the slider values, sound cues and game addresses of its picked direction. Moments 10 to 13 use the new warm Storybook Drama endings (see \"endingAudio\").",
+  "moments": [
+    {
+      "moment": 1,
+      "label": "Pick up and land",
+      "direction": {
+        "id": "wood",
+        "name": "Wood & Paper"
+      },
+      "beats": [
+        "pickup"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 2,
+      "label": "Capture",
+      "direction": {
+        "id": "crisp",
+        "name": "Crisp Tabletop"
+      },
+      "beats": [
+        "capture"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 3,
+      "label": "Archer shot",
+      "direction": {
+        "id": "crisp",
+        "name": "Crisp Tabletop"
+      },
+      "beats": [
+        "archer"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 4,
+      "label": "Beast chain",
+      "direction": {
+        "id": "crisp",
+        "name": "Crisp Tabletop"
+      },
+      "beats": [
+        "beast"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 5,
+      "label": "Ogre shove",
+      "direction": {
+        "id": "crisp",
+        "name": "Crisp Tabletop"
+      },
+      "beats": [
+        "ogre"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 6,
+      "label": "Paladin sacrifice",
+      "direction": {
+        "id": "story",
+        "name": "Storybook Drama"
+      },
+      "beats": [
+        "paladin"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 7,
+      "label": "King powers (all six)",
+      "direction": {
+        "id": "story",
+        "name": "Storybook Drama"
+      },
+      "beats": [
+        "power-spirit",
+        "power-shadow",
+        "power-flame",
+        "power-frost",
+        "power-earth",
+        "power-sky"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 8,
+      "label": "Cards (deal and play)",
+      "direction": {
+        "id": "crisp",
+        "name": "Crisp Tabletop"
+      },
+      "beats": [
+        "card-deal",
+        "card-play"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 9,
+      "label": "Check",
+      "direction": {
+        "id": "crisp",
+        "name": "Crisp Tabletop"
+      },
+      "beats": [
+        "check"
+      ],
+      "newEndingAudio": false
+    },
+    {
+      "moment": 10,
+      "label": "Checkmate: King Down",
+      "direction": {
+        "id": "story",
+        "name": "Storybook Drama"
+      },
+      "beats": [
+        "checkmate"
+      ],
+      "newEndingAudio": true
+    },
+    {
+      "moment": 11,
+      "label": "Daily Puzzle streak",
+      "direction": {
+        "id": "story",
+        "name": "Storybook Drama"
+      },
+      "beats": [
+        "daily-streak"
+      ],
+      "newEndingAudio": true
+    },
+    {
+      "moment": 12,
+      "label": "Gauntlet boss intro",
+      "direction": {
+        "id": "story",
+        "name": "Storybook Drama"
+      },
+      "beats": [
+        "boss-intro"
+      ],
+      "newEndingAudio": true
+    },
+    {
+      "moment": 13,
+      "label": "Gauntlet boss defeat",
+      "direction": {
+        "id": "story",
+        "name": "Storybook Drama"
+      },
+      "beats": [
+        "boss-defeat"
+      ],
+      "newEndingAudio": true
+    }
+  ],
+  "all": {
+    "wood": {
+      "volume": 1,
+      "density": 0.7
+    },
+    "crisp": {
+      "volume": 1,
+      "density": 0.85
+    },
+    "story": {
+      "volume": 1,
+      "density": 1.4
+    }
+  },
+  "beats": {
+    "pickup": {
+      "moment": 1,
+      "direction": "wood",
+      "beat": 1,
+      "label": "Pick up and land",
+      "params": {
+        "tellMs": 220,
+        "dotStaggerMs": 24,
+        "travelMs": 900,
+        "marksMs": 420,
+        "landHitStopMs": 0,
+        "dip": 0.01,
+        "tileLift": 0.12,
+        "tellLift": 0.1,
+        "travelEase": "inOutCubic",
+        "hop": 0.06,
+        "settle": 0.05,
+        "dust": 9,
+        "paperVol": 1,
+        "tickVol": 0.4,
+        "landVol": 0.8
+      },
+      "cues": [
+        "lift",
+        "uiTick",
+        "step",
+        "whoosh",
+        "land",
+        "place"
+      ]
+    },
+    "capture": {
+      "moment": 2,
+      "direction": "crisp",
+      "beat": 2,
+      "label": "Capture",
+      "params": {
+        "windMs": 90,
+        "leadMs": 340,
+        "followMs": 60,
+        "stepInMs": 190,
+        "victimMs": 420,
+        "hitStopMs": 75,
+        "thump": 0.45,
+        "flash": 1.2,
+        "windLean": 0.06,
+        "hop": 0.42,
+        "travelEase": "snap",
+        "settle": 0.015,
+        "hitVol": 1,
+        "paperVol": 0.4,
+        "landVol": 0.8,
+        "pitch": 1.1
+      },
+      "cues": [
+        "lift",
+        "whoosh",
+        "step",
+        "capture",
+        "fall",
+        "land",
+        "place"
+      ]
+    },
+    "archer": {
+      "moment": 3,
+      "direction": "crisp",
+      "beat": 3,
+      "label": "Archer shot",
+      "params": {
+        "drawMs": 200,
+        "leadMs": 460,
+        "flightMs": 120,
+        "victimMs": 420,
+        "hitStopMs": 90,
+        "thump": 0.3,
+        "flash": 1.2,
+        "recoil": 0.2,
+        "drawLean": 0.07,
+        "arc": 0,
+        "flightEase": "snap",
+        "trail": 0.12,
+        "burst": 1,
+        "bowVol": 1,
+        "hitVol": 1,
+        "pitch": 1.12
+      },
+      "cues": [
+        "lift",
+        "bowDraw",
+        "bowRelease",
+        "whoosh",
+        "arrowHit",
+        "fall",
+        "place"
+      ]
+    },
+    "beast": {
+      "moment": 4,
+      "direction": "crisp",
+      "beat": 4,
+      "label": "Beast chain",
+      "params": {
+        "leadMs": 320,
+        "gapMs": 560,
+        "shrink": 0.28,
+        "glideMs": 200,
+        "firstHitStopMs": 50,
+        "hitStopGrowMs": 25,
+        "thump": 0.4,
+        "thumpGrow": 0.25,
+        "travelEase": "snap",
+        "hop": 0.24,
+        "claws": 3,
+        "clawGrow": 2,
+        "biteVol": 1,
+        "gainGrow": 0.12,
+        "pitchStep": 5,
+        "snarlVol": 0.6
+      },
+      "cues": [
+        "snarl",
+        "lift",
+        "whoosh",
+        "bite",
+        "fall",
+        "step",
+        "place",
+        "land"
+      ]
+    },
+    "ogre": {
+      "moment": 5,
+      "direction": "crisp",
+      "beat": 5,
+      "label": "Ogre shove",
+      "params": {
+        "windMs": 150,
+        "slideMs": 220,
+        "followMs": 60,
+        "stepInMs": 380,
+        "hitStopMs": 100,
+        "thump": 0.75,
+        "recoil": 0.6,
+        "windLean": 0.05,
+        "skidLean": 0.08,
+        "slideEase": "snap",
+        "settle": 0.02,
+        "burst": 1.2,
+        "dust": 6,
+        "crunchVol": 1,
+        "shoveVol": 0.7,
+        "landVol": 0.8
+      },
+      "cues": [
+        "lift",
+        "whoosh",
+        "crunch",
+        "shove",
+        "place",
+        "step",
+        "land"
+      ]
+    },
+    "paladin": {
+      "moment": 6,
+      "direction": "story",
+      "beat": 6,
+      "label": "Paladin sacrifice",
+      "params": {
+        "windMs": 360,
+        "leapMs": 680,
+        "followMs": 340,
+        "sacFlashMs": 420,
+        "leaveMs": 1300,
+        "hitStopMs": 65,
+        "sacHitStopMs": 40,
+        "thump": 0.85,
+        "flash": 1,
+        "hop": 1.1,
+        "travelEase": "inCubic",
+        "rise": 1.3,
+        "glow": 0.9,
+        "hitVol": 1,
+        "sacVol": 1.1,
+        "paperVol": 0.9
+      },
+      "cues": [
+        "lift",
+        "whoosh",
+        "step",
+        "capture",
+        "fall",
+        "land",
+        "sacrifice"
+      ]
+    },
+    "power-spirit": {
+      "moment": 7,
+      "direction": "story",
+      "beat": 7,
+      "label": "Spirit",
+      "params": {
+        "poseMs": 340,
+        "impactMs": 320,
+        "burstMs": 560,
+        "resultMs": 1040,
+        "ringOutMs": 1050,
+        "hitStopMs": 50,
+        "kick": 0.14,
+        "flash": 0.8,
+        "moveEase": "softBack",
+        "poseUp": 0.2,
+        "fxScale": 1.6,
+        "bitsK": 1.4,
+        "gatherVol": 1,
+        "hitVol": 1.1,
+        "pieceVol": 0.9,
+        "pitch": 1
+      },
+      "cues": [
+        "lift",
+        "elemGather",
+        "elemHit",
+        "land"
+      ]
+    },
+    "power-shadow": {
+      "moment": 7,
+      "direction": "story",
+      "beat": 7,
+      "label": "Shadow",
+      "params": {
+        "poseMs": 340,
+        "impactMs": 320,
+        "burstMs": 500,
+        "resultMs": 1040,
+        "ringOutMs": 1050,
+        "hitStopMs": 50,
+        "kick": 0.14,
+        "flash": 1.05,
+        "moveEase": "softBack",
+        "poseUp": 0.2,
+        "fxScale": 1.6,
+        "bitsK": 1.4,
+        "gatherVol": 1,
+        "hitVol": 1.1,
+        "pieceVol": 0.9,
+        "pitch": 1
+      },
+      "cues": [
+        "lift",
+        "elemGather",
+        "elemHit",
+        "fall",
+        "place"
+      ]
+    },
+    "power-flame": {
+      "moment": 7,
+      "direction": "story",
+      "beat": 7,
+      "label": "Flame",
+      "params": {
+        "poseMs": 340,
+        "impactMs": 320,
+        "burstMs": 530,
+        "resultMs": 550,
+        "ringOutMs": 1050,
+        "hitStopMs": 50,
+        "kick": 0.3,
+        "flash": 0.95,
+        "moveEase": "softBack",
+        "poseUp": 0.2,
+        "fxScale": 1.6,
+        "bitsK": 1.4,
+        "gatherVol": 1,
+        "hitVol": 1.1,
+        "pieceVol": 0.9,
+        "pitch": 1
+      },
+      "cues": [
+        "lift",
+        "elemGather",
+        "elemHit",
+        "land",
+        "place"
+      ]
+    },
+    "power-frost": {
+      "moment": 7,
+      "direction": "story",
+      "beat": 7,
+      "label": "Frost",
+      "params": {
+        "poseMs": 340,
+        "impactMs": 320,
+        "burstMs": 590,
+        "resultMs": 1100,
+        "ringOutMs": 1050,
+        "hitStopMs": 50,
+        "kick": 0.14,
+        "flash": 0.75,
+        "moveEase": "softBack",
+        "poseUp": 0.2,
+        "fxScale": 1.6,
+        "bitsK": 1.4,
+        "gatherVol": 1,
+        "hitVol": 1.1,
+        "pieceVol": 0.9,
+        "pitch": 1
+      },
+      "cues": [
+        "lift",
+        "elemGather",
+        "elemHit",
+        "place"
+      ]
+    },
+    "power-earth": {
+      "moment": 7,
+      "direction": "story",
+      "beat": 7,
+      "label": "Earth",
+      "params": {
+        "poseMs": 340,
+        "impactMs": 320,
+        "burstMs": 450,
+        "resultMs": 680,
+        "ringOutMs": 1050,
+        "hitStopMs": 50,
+        "kick": 0.5,
+        "flash": 0.6,
+        "moveEase": "softBack",
+        "poseUp": 0.2,
+        "fxScale": 1.6,
+        "bitsK": 1.4,
+        "gatherVol": 1,
+        "hitVol": 1.1,
+        "pieceVol": 0.9,
+        "pitch": 1
+      },
+      "cues": [
+        "lift",
+        "elemGather",
+        "whoosh",
+        "elemHit",
+        "land",
+        "place"
+      ]
+    },
+    "power-sky": {
+      "moment": 7,
+      "direction": "story",
+      "beat": 7,
+      "label": "Sky",
+      "params": {
+        "poseMs": 340,
+        "impactMs": 320,
+        "burstMs": 480,
+        "resultMs": 600,
+        "ringOutMs": 1050,
+        "hitStopMs": 50,
+        "kick": 0.14,
+        "flash": 0.5,
+        "moveEase": "softBack",
+        "poseUp": 0.2,
+        "fxScale": 1.6,
+        "bitsK": 1.4,
+        "gatherVol": 1,
+        "hitVol": 1.1,
+        "pieceVol": 0.9,
+        "pitch": 1
+      },
+      "cues": [
+        "lift",
+        "elemGather",
+        "whoosh",
+        "elemHit",
+        "land",
+        "place"
+      ]
+    },
+    "card-deal": {
+      "moment": 8,
+      "direction": "crisp",
+      "beat": 8,
+      "label": "Card deal",
+      "params": {
+        "staggerMs": 190,
+        "flickMs": 230,
+        "settleMs": 200,
+        "fanMs": 180,
+        "landHitStopMs": 35,
+        "landSquash": 0.08,
+        "arc": 0.05,
+        "spin": 0,
+        "settleRot": 0.02,
+        "dealEase": "snap",
+        "cardW": 52,
+        "bits": 2,
+        "flickVol": 1,
+        "tickVol": 0.9,
+        "pitchStep": 0.06
+      },
+      "cues": [
+        "cardFlick",
+        "uiTick"
+      ]
+    },
+    "card-play": {
+      "moment": 8,
+      "direction": "crisp",
+      "beat": 8,
+      "label": "Card play",
+      "params": {
+        "liftMs": 200,
+        "holdMs": 90,
+        "travelMs": 260,
+        "sealToHitMs": 200,
+        "onsetMs": 600,
+        "stampHitStopMs": 80,
+        "sealSize": 1.6,
+        "flash": 0.75,
+        "armLift": 14,
+        "arc": 0,
+        "travelEase": "snap",
+        "frostTint": 0.38,
+        "shards": 8,
+        "liftVol": 0.9,
+        "sealVol": 1,
+        "hitVol": 0.9
+      },
+      "cues": [
+        "cardLift",
+        "uiTick",
+        "whoosh",
+        "cardSeal",
+        "elemHit"
+      ]
+    },
+    "check": {
+      "moment": 9,
+      "direction": "crisp",
+      "beat": 9,
+      "label": "Check",
+      "params": {
+        "stepMs": 380,
+        "gapMs": 40,
+        "markInMs": 120,
+        "tagDelayMs": 60,
+        "holdMs": 320,
+        "hitStopMs": 70,
+        "thump": 0.2,
+        "tagPop": 1.24,
+        "flinch": 0.12,
+        "shiver": 0.035,
+        "tagDrop": 4,
+        "tagEase": "snap",
+        "lineAlpha": 0.95,
+        "checkVol": 1.35,
+        "boardVol": 0.6,
+        "pitch": 1.12
+      },
+      "cues": [
+        "step",
+        "land",
+        "check",
+        "uiTick"
+      ]
+    },
+    "checkmate": {
+      "moment": 10,
+      "direction": "story",
+      "beat": 10,
+      "label": "Checkmate: King Down",
+      "params": {
+        "liftMs": 320,
+        "moveMs": 900,
+        "pauseMs": 560,
+        "revealMs": 1250,
+        "riseMs": 640,
+        "lineMs": 480,
+        "mateHitStopMs": 90,
+        "thump": 0.95,
+        "fallRate": 1.5,
+        "riseEase": "softBack",
+        "scrim": 0.55,
+        "bits": 1.4,
+        "hitVol": 1,
+        "toppleVol": 1,
+        "swellVol": 1.1,
+        "swellMs": 1600
+      },
+      "cues": [
+        "lift",
+        "step",
+        "whoosh",
+        "land",
+        "mateImpact",
+        "kingTopple",
+        "kingDown"
+      ]
+    },
+    "daily-streak": {
+      "moment": 11,
+      "direction": "story",
+      "beat": 11,
+      "label": "Daily Puzzle streak",
+      "params": {
+        "moveMs": 520,
+        "pauseMs": 520,
+        "panelMs": 380,
+        "stampGapMs": 460,
+        "stampMs": 300,
+        "tickGapMs": 80,
+        "stampHitStopMs": 50,
+        "stampScale": 1.9,
+        "stampEase": "outBack",
+        "flourish": 1.2,
+        "moveVol": 1,
+        "stampVol": 1,
+        "tickVol": 0.8,
+        "clearVol": 1.1,
+        "pitchStep": 1.06
+      },
+      "cues": [
+        "uiTick",
+        "land",
+        "sealStamp",
+        "streakTick",
+        "streakClear"
+      ]
+    },
+    "boss-intro": {
+      "moment": 12,
+      "direction": "story",
+      "beat": 12,
+      "label": "Gauntlet boss intro",
+      "params": {
+        "riseMs": 820,
+        "pauseMs": 240,
+        "unfoldMs": 700,
+        "staggerMs": 110,
+        "crestDelayMs": 360,
+        "crestMs": 480,
+        "stompHitStopMs": 60,
+        "stompThump": 0.85,
+        "scrim": 0.5,
+        "riseH": 0.6,
+        "unfoldEase": "softBack",
+        "bits": 16,
+        "introVol": 1,
+        "landVol": 1,
+        "tickVol": 0.6
+      },
+      "cues": [
+        "whoosh",
+        "land",
+        "bossIntro",
+        "elemGather",
+        "uiTick"
+      ]
+    },
+    "boss-defeat": {
+      "moment": 13,
+      "direction": "story",
+      "beat": 12,
+      "label": "Gauntlet boss defeat",
+      "params": {
+        "liftMs": 280,
+        "moveMs": 760,
+        "beatMs": 380,
+        "bowMs": 420,
+        "plateDelayMs": 420,
+        "plateMs": 520,
+        "pipMs": 190,
+        "mateHitStopMs": 75,
+        "mateThump": 0.8,
+        "landThump": 0.95,
+        "bowAngle": 0.5,
+        "moveEase": "softBack",
+        "crownBits": 12,
+        "hitVol": 1,
+        "toppleVol": 1,
+        "fanfareVol": 1
+      },
+      "cues": [
+        "uiTick",
+        "check",
+        "mateImpact",
+        "kingTopple",
+        "bossDefeat"
+      ]
+    }
+  },
+  "ports": {
+    "pickup.tellMs": {
+      "label": "Hold before the move",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 220,
+      "gameToday": 0,
+      "port": "game/src/move-moments.ts:45 setTimeout(done, 200) (old /play page only; the main board has no tell)"
+    },
+    "pickup.dotStaggerMs": {
+      "label": "Gap between move dots",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 24,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "pickup.travelMs": {
+      "label": "Travel time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 900,
+      "gameToday": 1500,
+      "port": "game/src/render/papercraft/PapercraftView.ts:768 walk-bank travel (3 sq / strideSquares x 800 ms / 1.05, capped by TIMING.walkMax 1500 at PaperCombat.ts:96)"
+    },
+    "pickup.marksMs": {
+      "label": "Last-move marks fade in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 420,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "pickup.landHitStopMs": {
+      "label": "Landing hold",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 0,
+      "gameToday": 0,
+      "port": "new value: no home in game/ yet"
+    },
+    "pickup.dip": {
+      "label": "Tile dip on landing",
+      "group": "Hit-stop and impact",
+      "unit": "sq",
+      "start": 0.01,
+      "gameToday": 0.0123,
+      "port": "game/src/render/papercraft/PaperBoardScene.ts:47 TILE_DIP depth 0.032 world units"
+    },
+    "pickup.tileLift": {
+      "label": "Tile lift",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.12,
+      "gameToday": 0.135,
+      "port": "game/src/render/papercraft/PaperBoardScene.ts:38 MAX_TILE_LIFT 0.35 world units"
+    },
+    "pickup.tellLift": {
+      "label": "Piece rise when picked up",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.1,
+      "gameToday": 0,
+      "port": "game/src/render/papercraft/PapercraftView.ts:322 HOVER_LIFT 0.045 sq is the desktop hover only; the card does not rise on pick-up"
+    },
+    "pickup.travelEase": {
+      "label": "Travel easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "inOutCubic",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (in-out cubic)"
+    },
+    "pickup.hop": {
+      "label": "Travel arc",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.06,
+      "gameToday": 0,
+      "port": "game/src/render/papercraft/PaperCombat.ts:47 rook hopRatio"
+    },
+    "pickup.settle": {
+      "label": "Landing settle",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.05,
+      "gameToday": 0.055,
+      "port": "game/src/render/papercraft/AnimatedPaperPiece.ts:36 LANDING_SETTLE lean"
+    },
+    "pickup.dust": {
+      "label": "Landing bits",
+      "group": "Effects",
+      "unit": "",
+      "start": 9,
+      "gameToday": 10,
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:248 landing-dust puffs count 10 (the Rook is heavy: PapercraftView.ts:210)"
+    },
+    "pickup.paperVol": {
+      "label": "Paper volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 0.85,
+      "port": "game/src/render/papercraft/PaperFoley.ts:48 PAPER_FOLEY_GAIN"
+    },
+    "pickup.tickVol": {
+      "label": "Move dot tick volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.4,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "pickup.landVol": {
+      "label": "Landing volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.8,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:568 signature.landThump (land-thump cue)"
+    },
+    "capture.windMs": {
+      "label": "Wind-up time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 90,
+      "gameToday": 300,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:10 windup fromMs -300 (300 of the 550 ms lead)"
+    },
+    "capture.leadMs": {
+      "label": "Contact at",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": 550,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:8 contact 250 + :10 windup -300 (Knight: knight-impact extends it, paper-king-powers.ts:237)"
+    },
+    "capture.followMs": {
+      "label": "Pause after contact",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 60,
+      "gameToday": 550,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1012 follow = attack length - contactMs + held (Knight NW bank 900/350; + 45 held)"
+    },
+    "capture.stepInMs": {
+      "label": "Step onto the square",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 190,
+      "gameToday": 560,
+      "port": "game/src/render/papercraft/PapercraftView.ts:767 travel ms = TIMING.leap 560 (step-in call at :1020; settleHop scales only the hop)"
+    },
+    "capture.victimMs": {
+      "label": "Captured piece leaves in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 420,
+      "gameToday": 800,
+      "port": "game/src/render/papercraft/MomentSheets.ts:25 COLLAPSE_MS (then hold 120, fade 220; impale 620 is the fallback)"
+    },
+    "capture.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 75,
+      "gameToday": 45,
+      "port": "game/src/render/papercraft/PaperCombat.ts:49 PIECE_CHOREOGRAPHY.knight.hitStopMs (max 100 in PaperBoardScene.ts:40)"
+    },
+    "capture.thump": {
+      "label": "Camera thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.45,
+      "gameToday": 0.35,
+      "port": "game/src/render/papercraft/PaperCombat.ts:49 PIECE_CHOREOGRAPHY.knight.cameraThump"
+    },
+    "capture.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 1.2,
+      "gameToday": 1.1,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:13 hitflash flash"
+    },
+    "capture.windLean": {
+      "label": "Wind-up lean",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.06,
+      "gameToday": 0,
+      "port": "new value: no home in game/ yet"
+    },
+    "capture.hop": {
+      "label": "Leap height",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.42,
+      "gameToday": 0.78,
+      "port": "game/src/render/papercraft/PaperCombat.ts:49 PIECE_CHOREOGRAPHY.knight.hopRatio"
+    },
+    "capture.travelEase": {
+      "label": "Leap easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (in-out cubic)"
+    },
+    "capture.settle": {
+      "label": "Landing settle",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.015,
+      "gameToday": 0.055,
+      "port": "game/src/render/papercraft/AnimatedPaperPiece.ts:36 landing settle lean"
+    },
+    "capture.hitVol": {
+      "label": "Hit volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:417 capture cue (capture-heavy-a, capture-heavy-b)"
+    },
+    "capture.paperVol": {
+      "label": "Paper volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.4,
+      "gameToday": 0.85,
+      "port": "game/src/render/papercraft/PaperFoley.ts:48 PAPER_FOLEY_GAIN"
+    },
+    "capture.landVol": {
+      "label": "Landing volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.8,
+      "gameToday": 1,
+      "port": "game/src/render/sounds.ts:73 knightLand armour sample (land-thump skipped for the Knight, PapercraftView.ts:846)"
+    },
+    "capture.pitch": {
+      "label": "Hit pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:383 rate = pitch x cents(70)"
+    },
+    "archer.drawMs": {
+      "label": "Bow draw time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 200,
+      "gameToday": 420,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:14 draw fromMs -420"
+    },
+    "archer.leadMs": {
+      "label": "Contact at",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 460,
+      "gameToday": 650,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:14 draw fromMs -420 + :11 contact 230 (lead computed at PapercraftView.ts:190)"
+    },
+    "archer.flightMs": {
+      "label": "Arrow flight",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 120,
+      "gameToday": 230,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:11 beats contact 230"
+    },
+    "archer.victimMs": {
+      "label": "Knight leaves in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 420,
+      "gameToday": 800,
+      "port": "game/src/render/papercraft/MomentSheets.ts:25 COLLAPSE_MS (hold 120, fade 220; impale 620 is the fallback)"
+    },
+    "archer.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 90,
+      "gameToday": 45,
+      "port": "game/src/render/papercraft/PaperCombat.ts:51 PIECE_CHOREOGRAPHY.archer.hitStopMs (max 100 in PaperBoardScene.ts:40)"
+    },
+    "archer.thump": {
+      "label": "Camera thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.3,
+      "gameToday": 0.25,
+      "port": "game/src/render/papercraft/PaperCombat.ts:51 PIECE_CHOREOGRAPHY.archer.cameraThump"
+    },
+    "archer.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 1.2,
+      "gameToday": 1.15,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:21 hitflash flash 1.15"
+    },
+    "archer.recoil": {
+      "label": "Board recoil",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.2,
+      "gameToday": 0.32,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:22 recoil kick 0.32"
+    },
+    "archer.drawLean": {
+      "label": "Bow pull-back lean",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.07,
+      "gameToday": 0.2,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:14 draw lean angle 0.2"
+    },
+    "archer.arc": {
+      "label": "Arrow arc height",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0,
+      "gameToday": 0.175,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:12 arc 0.7 lab units = 0.175 sq peak"
+    },
+    "archer.flightEase": {
+      "label": "Arrow easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": "linear",
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:495 bolt path lerp(b, u)"
+    },
+    "archer.trail": {
+      "label": "Trail width",
+      "group": "Effects",
+      "unit": "",
+      "start": 0.12,
+      "gameToday": 0.45,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:17 ribbon width 0.45"
+    },
+    "archer.burst": {
+      "label": "Hit effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1.55,
+      "port": "game/src/render/papercraft/vfx/paper-shot.ts:18 burst stack scale 1.55"
+    },
+    "archer.bowVol": {
+      "label": "Bow volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:562 archerDraw foley gain"
+    },
+    "archer.hitVol": {
+      "label": "Hit volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:564 archerHit foley gain"
+    },
+    "archer.pitch": {
+      "label": "Hit pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.12,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "beast.leadMs": {
+      "label": "First contact at",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 550,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:8 contact 250 + :10 windup -300 (beast-maul extends it, vfx/PaperVfx.ts:171)"
+    },
+    "beast.gapMs": {
+      "label": "Gap between bites",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 560,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "beast.shrink": {
+      "label": "Gap shrink per bite",
+      "group": "Timing",
+      "unit": "×",
+      "start": 0.28,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "beast.glideMs": {
+      "label": "Hop onto the square",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 200,
+      "gameToday": 300,
+      "port": "game/src/render/papercraft/PaperCombat.ts:97 TIMING.chainGlide"
+    },
+    "beast.firstHitStopMs": {
+      "label": "First hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": 45,
+      "port": "game/src/render/papercraft/PaperCombat.ts:67 beast-maul hitStopMs"
+    },
+    "beast.hitStopGrowMs": {
+      "label": "Hit-stop growth per bite",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 25,
+      "gameToday": 20,
+      "port": "game/src/render/papercraft/PaperCombat.ts:68 beast-maul-2 hitStopMs 65 (minus 45 at :67; tiers 45, 65, 90)"
+    },
+    "beast.thump": {
+      "label": "First thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.4,
+      "gameToday": 0.45,
+      "port": "game/src/render/papercraft/PaperCombat.ts:67 beast-maul cameraThump"
+    },
+    "beast.thumpGrow": {
+      "label": "Thump growth per bite",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.25,
+      "gameToday": 0.25,
+      "port": "game/src/render/papercraft/PaperCombat.ts:68 beast-maul-2 cameraThump 0.7 (minus 0.45 at :67; tiers 0.45, 0.7, 1.0)"
+    },
+    "beast.travelEase": {
+      "label": "Hop easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 glide easing"
+    },
+    "beast.hop": {
+      "label": "Hop height",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.24,
+      "gameToday": 0.29,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1015 chain glide hop = hopRatio 0.48 x settleHop 0.6"
+    },
+    "beast.claws": {
+      "label": "Claw marks, first bite",
+      "group": "Effects",
+      "unit": "",
+      "start": 3,
+      "gameToday": 3,
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:176 claws count"
+    },
+    "beast.clawGrow": {
+      "label": "More claw marks per bite",
+      "group": "Effects",
+      "unit": "",
+      "start": 2,
+      "gameToday": 2,
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:188 claws count 5 (3, 5, 7)"
+    },
+    "beast.biteVol": {
+      "label": "Bite volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:576 playChainHit volume"
+    },
+    "beast.gainGrow": {
+      "label": "Bite louder per step",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.12,
+      "gameToday": 0.12,
+      "port": "game/src/render/sfx.ts:576 volume 1 + step x .12"
+    },
+    "beast.pitchStep": {
+      "label": "Pitch step per bite",
+      "group": "Sound",
+      "unit": "st",
+      "start": 5,
+      "gameToday": 2,
+      "port": "game/src/render/sfx.ts:576 2 ** (step x 2 / 12)"
+    },
+    "beast.snarlVol": {
+      "label": "Snarl volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.6,
+      "gameToday": 0.8,
+      "port": "game/src/render/sfx.ts:566 beastSnarl volume"
+    },
+    "ogre.windMs": {
+      "label": "Wind-up time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 150,
+      "gameToday": 550,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:8 beats.contact 250 + :10 windup lead 300 (contact at PapercraftView.ts:983)"
+    },
+    "ogre.slideMs": {
+      "label": "Knight slide time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 220,
+      "gameToday": 300,
+      "port": "game/src/render/papercraft/PaperCombat.ts:97 TIMING.shoveSlide"
+    },
+    "ogre.followMs": {
+      "label": "Pause before the step",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 60,
+      "gameToday": 335,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1012 follow = attack 850 - contactMs 290 + hit-stop, minus the 300 ms slide"
+    },
+    "ogre.stepInMs": {
+      "label": "Ogre step-in time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 380,
+      "gameToday": 1125,
+      "port": "game/src/render/papercraft/PapercraftView.ts:768 walk-bank travel (ogre walk-N 720 ms, stride 1) / PaperCombat.ts:54 ogre strideScale 0.75"
+    },
+    "ogre.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 100,
+      "gameToday": 75,
+      "port": "game/src/render/papercraft/PaperCombat.ts:54 PIECE_CHOREOGRAPHY.ogre.hitStopMs (max 100 in PaperBoardScene.ts:40)"
+    },
+    "ogre.thump": {
+      "label": "Camera thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.75,
+      "gameToday": 0.85,
+      "port": "game/src/render/papercraft/PaperCombat.ts:54 PIECE_CHOREOGRAPHY.ogre.cameraThump"
+    },
+    "ogre.recoil": {
+      "label": "Board recoil",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.6,
+      "gameToday": 0.7,
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:223 ogre-shove recoil kick 0.7 and vfx/paper-king-powers.ts:209 ogre-slam recoil 0.65"
+    },
+    "ogre.windLean": {
+      "label": "Wind-up lean",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.05,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "ogre.skidLean": {
+      "label": "Knight skid lean",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.08,
+      "gameToday": 0.14,
+      "port": "game/src/render/papercraft/AnimatedPaperPiece.ts:38 SKID_LEAN.amount"
+    },
+    "ogre.slideEase": {
+      "label": "Slide easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 glide easing"
+    },
+    "ogre.settle": {
+      "label": "Ogre landing settle",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.02,
+      "gameToday": 0.055,
+      "port": "game/src/render/papercraft/AnimatedPaperPiece.ts:36 LANDING_SETTLE.lean"
+    },
+    "ogre.burst": {
+      "label": "Crunch burst size",
+      "group": "Effects",
+      "unit": "",
+      "start": 1.2,
+      "gameToday": 1.3,
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:216 ogre-shove wedge stack scale"
+    },
+    "ogre.dust": {
+      "label": "Dust puffs",
+      "group": "Effects",
+      "unit": "",
+      "start": 6,
+      "gameToday": 18,
+      "port": "game/src/render/papercraft/vfx/PaperVfx.ts:218 ogre-shove dust count 18 and vfx/paper-king-powers.ts:206 ogre-slam dust 20"
+    },
+    "ogre.crunchVol": {
+      "label": "Crunch volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:565 ogreShove (ogre-slam sample)"
+    },
+    "ogre.shoveVol": {
+      "label": "Grind volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.7,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "ogre.landVol": {
+      "label": "Landing volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.8,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:568 landThump"
+    },
+    "paladin.windMs": {
+      "label": "Wind-up time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 360,
+      "gameToday": 550,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:8 beats.contact 250 + :10 windup lead 300"
+    },
+    "paladin.leapMs": {
+      "label": "Charge time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 680,
+      "gameToday": 560,
+      "port": "game/src/render/papercraft/PaperCombat.ts:96 TIMING.leap"
+    },
+    "paladin.followMs": {
+      "label": "Pause after contact",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": 430,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1012 attack 840 - contactMs 410 (+ hit-stop)"
+    },
+    "paladin.sacFlashMs": {
+      "label": "Light before it leaves",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 420,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/PaperCombat.ts:100 TIMING.sacrificeFlash"
+    },
+    "paladin.leaveMs": {
+      "label": "Leaves the board in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1300,
+      "gameToday": 1140,
+      "port": "game/src/render/papercraft/MomentSheets.ts:25 COLLAPSE_MS 800 + COLLAPSE_HOLD_MS 120 + COLLAPSE_FADE_MS 220 (PaperDefeat.ts:97 is the fallback)"
+    },
+    "paladin.hitStopMs": {
+      "label": "Hit-stop on the Rook",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 65,
+      "gameToday": 65,
+      "port": "game/src/render/papercraft/PaperCombat.ts:53 PIECE_CHOREOGRAPHY.paladin.hitStopMs (max 100)"
+    },
+    "paladin.sacHitStopMs": {
+      "label": "Hit-stop on the sacrifice",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 40,
+      "gameToday": 30,
+      "port": "game/src/render/papercraft/PapercraftView.ts:267 SACRIFICE_HIT.hitStopMs"
+    },
+    "paladin.thump": {
+      "label": "Camera thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.85,
+      "gameToday": 0.65,
+      "port": "game/src/render/papercraft/PaperCombat.ts:53 PIECE_CHOREOGRAPHY.paladin.cameraThump"
+    },
+    "paladin.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 1,
+      "gameToday": 1.1,
+      "port": "game/src/render/papercraft/vfx/paper-lunge.ts:13 hitflash flash (paladin-lance extends paper-lunge)"
+    },
+    "paladin.hop": {
+      "label": "Jump height",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 1.1,
+      "gameToday": 0.62,
+      "port": "game/src/render/papercraft/PaperCombat.ts:53 PIECE_CHOREOGRAPHY.paladin.hopRatio"
+    },
+    "paladin.travelEase": {
+      "label": "Charge easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "inCubic",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 glide easing"
+    },
+    "paladin.rise": {
+      "label": "Lift as it leaves",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 1.3,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "paladin.glow": {
+      "label": "Sacrifice light",
+      "group": "Effects",
+      "unit": "",
+      "start": 0.9,
+      "gameToday": 0.8,
+      "port": "game/src/render/papercraft/PapercraftView.ts:816 setFlash(0.8, #e6b24c)"
+    },
+    "paladin.hitVol": {
+      "label": "Hit volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:417 capture cue (capture-heavy-a, capture-heavy-b)"
+    },
+    "paladin.sacVol": {
+      "label": "Sacrifice volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:552 sacrifice cue paladin-sacrifice"
+    },
+    "paladin.paperVol": {
+      "label": "Paper volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": 0.85,
+      "port": "game/src/render/papercraft/PaperFoley.ts:48 PAPER_FOLEY_GAIN"
+    },
+    "power-spirit.poseMs": {
+      "label": "King wind-up before the power",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-spirit.impactMs": {
+      "label": "Impact after the gather",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:81 beats impact: 260"
+    },
+    "power-spirit.burstMs": {
+      "label": "Burst length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 560,
+      "gameToday": 400,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:84 burst toMs 400"
+    },
+    "power-spirit.resultMs": {
+      "label": "Result settles in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1040,
+      "gameToday": 800,
+      "port": "game/src/render/papercraft/PaperStates.ts:26 ONSET.holy 0.8 s (mercy light)"
+    },
+    "power-spirit.ringOutMs": {
+      "label": "Glow fades after the result",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1050,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-spirit.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-spirit.kick": {
+      "label": "Board kick",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.14,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-spirit.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.8,
+      "gameToday": 0.8,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:88 hitflash flash 0.8"
+    },
+    "power-spirit.moveEase": {
+      "label": "Pose and result easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (glide)"
+    },
+    "power-spirit.poseUp": {
+      "label": "King rise (and the arc of a moved piece)",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-spirit.fxScale": {
+      "label": "Effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:84 burst scale 1.6"
+    },
+    "power-spirit.bitsK": {
+      "label": "Paper bits",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:85 streaks count 12"
+    },
+    "power-spirit.gatherVol": {
+      "label": "Gather volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-spirit.hitVol": {
+      "label": "Power volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:544 element cue"
+    },
+    "power-spirit.pieceVol": {
+      "label": "Piece volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:568 landThump"
+    },
+    "power-spirit.pitch": {
+      "label": "Power pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:544 add pitch: to the element cue (applied at sfx.ts:383)"
+    },
+    "power-shadow.poseMs": {
+      "label": "King wind-up before the power",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-shadow.impactMs": {
+      "label": "Impact after the gather",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:67 beats impact: 260"
+    },
+    "power-shadow.burstMs": {
+      "label": "Burst length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 500,
+      "gameToday": 360,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:70 rift toMs 360"
+    },
+    "power-shadow.resultMs": {
+      "label": "Result settles in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1040,
+      "gameToday": 800,
+      "port": "game/src/render/papercraft/MomentSheets.ts:25 COLLAPSE_MS (painted collapse; DEFEAT_LIFE_MS.cut 600 is the fallback)"
+    },
+    "power-shadow.ringOutMs": {
+      "label": "Glow fades after the result",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1050,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-shadow.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": 85,
+      "port": "game/src/render/papercraft/PaperCombat.ts:45 PIECE_CHOREOGRAPHY.king.hitStopMs (a King capture)"
+    },
+    "power-shadow.kick": {
+      "label": "Board kick",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.14,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-shadow.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 1.05,
+      "gameToday": 1.05,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:145 hitflash flash 1.05"
+    },
+    "power-shadow.moveEase": {
+      "label": "Pose and result easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-shadow.poseUp": {
+      "label": "King rise (and the arc of a moved piece)",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-shadow.fxScale": {
+      "label": "Effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:70 rift radius 1.7"
+    },
+    "power-shadow.bitsK": {
+      "label": "Paper bits",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:71 motes count 14"
+    },
+    "power-shadow.gatherVol": {
+      "label": "Gather volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-shadow.hitVol": {
+      "label": "Power volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:545 element cue"
+    },
+    "power-shadow.pieceVol": {
+      "label": "Piece volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:527 impact (capture-heavy, :417)"
+    },
+    "power-shadow.pitch": {
+      "label": "Power pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:545 add pitch: to the element cue (applied at sfx.ts:383)"
+    },
+    "power-flame.poseMs": {
+      "label": "King wind-up before the power",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-flame.impactMs": {
+      "label": "Impact after the gather",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:22 beats impact: 260"
+    },
+    "power-flame.burstMs": {
+      "label": "Burst length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 530,
+      "gameToday": 380,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:25 tongues toMs 380"
+    },
+    "power-flame.resultMs": {
+      "label": "Result settles in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 550,
+      "gameToday": 420,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:28 scorch toMs 420"
+    },
+    "power-flame.ringOutMs": {
+      "label": "Glow fades after the result",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1050,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-flame.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-flame.kick": {
+      "label": "Board kick",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.3,
+      "gameToday": 0.22,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:30 recoil kick 0.22"
+    },
+    "power-flame.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.95,
+      "gameToday": 0.95,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:29 hitflash flash 0.95"
+    },
+    "power-flame.moveEase": {
+      "label": "Pose and result easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (glide)"
+    },
+    "power-flame.poseUp": {
+      "label": "King rise (and the arc of a moved piece)",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-flame.fxScale": {
+      "label": "Effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:25 tongues scale 1.5"
+    },
+    "power-flame.bitsK": {
+      "label": "Paper bits",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:26 petals count 12"
+    },
+    "power-flame.gatherVol": {
+      "label": "Gather volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-flame.hitVol": {
+      "label": "Power volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:540 element cue"
+    },
+    "power-flame.pieceVol": {
+      "label": "Piece volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:568 landThump"
+    },
+    "power-flame.pitch": {
+      "label": "Power pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:540 add pitch: to the element cue (applied at sfx.ts:383)"
+    },
+    "power-frost.poseMs": {
+      "label": "King wind-up before the power",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.impactMs": {
+      "label": "Impact after the gather",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:37 beats impact: 260"
+    },
+    "power-frost.burstMs": {
+      "label": "Burst length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 590,
+      "gameToday": 420,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:40 crystal toMs 420"
+    },
+    "power-frost.resultMs": {
+      "label": "Result settles in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1100,
+      "gameToday": 900,
+      "port": "game/src/render/papercraft/PaperStates.ts:26 ONSET.freeze 0.9 s"
+    },
+    "power-frost.ringOutMs": {
+      "label": "Glow fades after the result",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1050,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.kick": {
+      "label": "Board kick",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.14,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.75,
+      "gameToday": 0.75,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:44 hitflash flash 0.75"
+    },
+    "power-frost.moveEase": {
+      "label": "Pose and result easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "smooth",
+      "port": "game/src/render/papercraft/PaperStates.ts:24 smooth (the ice case folds up)"
+    },
+    "power-frost.poseUp": {
+      "label": "King rise (and the arc of a moved piece)",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.fxScale": {
+      "label": "Effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:40 crystal scale 1.4"
+    },
+    "power-frost.bitsK": {
+      "label": "Paper bits",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-cards.ts:29 card-freeze shards count 14"
+    },
+    "power-frost.gatherVol": {
+      "label": "Gather volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.hitVol": {
+      "label": "Power volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:541 element cue"
+    },
+    "power-frost.pieceVol": {
+      "label": "Piece volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-frost.pitch": {
+      "label": "Power pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:541 add pitch: to the element cue (applied at sfx.ts:383)"
+    },
+    "power-earth.poseMs": {
+      "label": "King wind-up before the power",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-earth.impactMs": {
+      "label": "Impact after the gather",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:51 beats impact: 260"
+    },
+    "power-earth.burstMs": {
+      "label": "Burst length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 450,
+      "gameToday": 320,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:54 clod toMs 320"
+    },
+    "power-earth.resultMs": {
+      "label": "Result settles in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 680,
+      "gameToday": 520,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:58 crack toMs 520"
+    },
+    "power-earth.ringOutMs": {
+      "label": "Glow fades after the result",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1050,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-earth.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-earth.kick": {
+      "label": "Board kick",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.5,
+      "gameToday": 0.38,
+      "port": "game/src/render/papercraft/vfx/paper-cards.ts:97 card-leap recoil kick 0.38"
+    },
+    "power-earth.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.6,
+      "gameToday": 0.6,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:59 hitflash flash 0.6"
+    },
+    "power-earth.moveEase": {
+      "label": "Pose and result easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (glide)"
+    },
+    "power-earth.poseUp": {
+      "label": "King rise (and the arc of a moved piece)",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-earth.fxScale": {
+      "label": "Effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:54 clod scale 1.3"
+    },
+    "power-earth.bitsK": {
+      "label": "Paper bits",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:55 wedges count 12"
+    },
+    "power-earth.gatherVol": {
+      "label": "Gather volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-earth.hitVol": {
+      "label": "Power volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:543 element cue"
+    },
+    "power-earth.pieceVol": {
+      "label": "Piece volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:568 landThump"
+    },
+    "power-earth.pitch": {
+      "label": "Power pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:543 add pitch: to the element cue (applied at sfx.ts:383)"
+    },
+    "power-sky.poseMs": {
+      "label": "King wind-up before the power",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 340,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.impactMs": {
+      "label": "Impact after the gather",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:95 beats impact: 260"
+    },
+    "power-sky.burstMs": {
+      "label": "Burst length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 480,
+      "gameToday": 340,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:100 wind toMs 340"
+    },
+    "power-sky.resultMs": {
+      "label": "Result settles in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 600,
+      "gameToday": 460,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:103 ring toMs 460"
+    },
+    "power-sky.ringOutMs": {
+      "label": "Glow fades after the result",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1050,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.kick": {
+      "label": "Board kick",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.14,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.flash": {
+      "label": "Hit flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.5,
+      "gameToday": 0.5,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:104 hitflash flash 0.5"
+    },
+    "power-sky.moveEase": {
+      "label": "Pose and result easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (glide)"
+    },
+    "power-sky.poseUp": {
+      "label": "King rise (and the arc of a moved piece)",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.fxScale": {
+      "label": "Effect size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:100 wind radius 2.0"
+    },
+    "power-sky.bitsK": {
+      "label": "Paper bits",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:101 clouds count 14"
+    },
+    "power-sky.gatherVol": {
+      "label": "Gather volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.hitVol": {
+      "label": "Power volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:542 element cue"
+    },
+    "power-sky.pieceVol": {
+      "label": "Piece volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "power-sky.pitch": {
+      "label": "Power pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:542 add pitch: to the element cue (applied at sfx.ts:383)"
+    },
+    "card-deal.staggerMs": {
+      "label": "Time between cards",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 190,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.flickMs": {
+      "label": "Card flight",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 230,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.settleMs": {
+      "label": "Landing settle",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 200,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.fanMs": {
+      "label": "Hand opens in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 180,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.landHitStopMs": {
+      "label": "Hit-stop on each landing",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 35,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.landSquash": {
+      "label": "Landing squash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.08,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.arc": {
+      "label": "Flight arc",
+      "group": "Motion",
+      "unit": "cards",
+      "start": 0.05,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.spin": {
+      "label": "Spin in flight",
+      "group": "Motion",
+      "unit": "turns",
+      "start": 0,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.settleRot": {
+      "label": "Settle wobble",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.02,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.dealEase": {
+      "label": "Flight easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.cardW": {
+      "label": "Card width",
+      "group": "Motion",
+      "unit": "px",
+      "start": 52,
+      "gameToday": 81,
+      "port": "game/src/interface/play/paper-skin-hud.css:1007 --card-width clamp(68px, own*.74, 94px) (tall phone; wide 88 at :1012)"
+    },
+    "card-deal.bits": {
+      "label": "Bits on each landing",
+      "group": "Effects",
+      "unit": "",
+      "start": 2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.flickVol": {
+      "label": "Flick volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.tickVol": {
+      "label": "Hand ready volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-deal.pitchStep": {
+      "label": "Pitch climb per card",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.06,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.liftMs": {
+      "label": "Card lifts in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 200,
+      "gameToday": 500,
+      "port": "game/src/interface/play/paper-skin-tokens.css:86 --kd-dur-card-arm 500ms"
+    },
+    "card-play.holdMs": {
+      "label": "Hold before it flies",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 90,
+      "gameToday": 0,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.travelMs": {
+      "label": "Flight to the board",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 260,
+      "gameToday": 320,
+      "port": "game/src/interface/play/motion.ts:158 cardFly tween(320)"
+    },
+    "card-play.sealToHitMs": {
+      "label": "Seal to frost",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 200,
+      "gameToday": 260,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:37 kingFrost beats impact 260"
+    },
+    "card-play.onsetMs": {
+      "label": "Ice forms in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 600,
+      "gameToday": 900,
+      "port": "game/src/render/papercraft/PaperStates.ts:26 ONSET freeze 0.9 s"
+    },
+    "card-play.stampHitStopMs": {
+      "label": "Hit-stop on the stamp",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 80,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.sealSize": {
+      "label": "Seal size before the stamp",
+      "group": "Hit-stop and impact",
+      "unit": "×",
+      "start": 1.6,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.flash": {
+      "label": "Piece flash",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.75,
+      "gameToday": 0.75,
+      "port": "game/src/render/papercraft/vfx/paper-king-powers.ts:44 hitflash flash 0.75"
+    },
+    "card-play.armLift": {
+      "label": "Card lift",
+      "group": "Motion",
+      "unit": "px",
+      "start": 14,
+      "gameToday": 14,
+      "port": "game/src/interface/play/paper-skin-hud.css:1003 --arm-lift: 14px (tall; wide 16 at :1011)"
+    },
+    "card-play.arc": {
+      "label": "Flight arc",
+      "group": "Motion",
+      "unit": "cards",
+      "start": 0,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.travelEase": {
+      "label": "Flight easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.frostTint": {
+      "label": "Frost on the piece",
+      "group": "Effects",
+      "unit": "",
+      "start": 0.38,
+      "gameToday": 0.38,
+      "port": "game/src/render/papercraft/PaperStates.ts:233 cool = 0.38"
+    },
+    "card-play.shards": {
+      "label": "Ice shards",
+      "group": "Effects",
+      "unit": "",
+      "start": 8,
+      "gameToday": 14,
+      "port": "game/src/render/papercraft/vfx/paper-cards.ts:29 Freeze shards count 14"
+    },
+    "card-play.liftVol": {
+      "label": "Lift and flight volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.sealVol": {
+      "label": "Seal volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "card-play.hitVol": {
+      "label": "Frost volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.9,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.stepMs": {
+      "label": "Archer step time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 380,
+      "gameToday": 660,
+      "port": "game/src/render/papercraft/PaperCombat.ts:96 TIMING.walkBase + walkPerSquare (÷ archer stride 0.95)"
+    },
+    "check.gapMs": {
+      "label": "Alert after landing",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 40,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.markInMs": {
+      "label": "Check mark draws in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 120,
+      "gameToday": 200,
+      "port": "game/src/interface/play/main.ts:1590 drawCheckIn tween(200) (painted classic board only; the paper board shows check at once, PaperMarks.ts:384)"
+    },
+    "check.tagDelayMs": {
+      "label": "Tag lands after",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 60,
+      "gameToday": 175,
+      "port": "game/src/render/effects/check.ts:56 seal impression (ms - 175) (painted classic board only; the paper board shows check at once, PaperMarks.ts:384)"
+    },
+    "check.holdMs": {
+      "label": "Alert onset length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": 440,
+      "port": "game/src/render/effects/check.ts:10 CHECK_ONSET_MS (painted classic board only; the paper board shows check at once, PaperMarks.ts:384)"
+    },
+    "check.hitStopMs": {
+      "label": "Hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 70,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.thump": {
+      "label": "Camera thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.tagPop": {
+      "label": "Tag start size",
+      "group": "Hit-stop and impact",
+      "unit": "×",
+      "start": 1.24,
+      "gameToday": 1.12,
+      "port": "game/src/render/effects/check.ts:58 seal scale 1.12 - .12 * impression (painted classic board only; the paper board shows check at once, PaperMarks.ts:384)"
+    },
+    "check.flinch": {
+      "label": "King flinch",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.12,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.shiver": {
+      "label": "King shiver",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.035,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.tagDrop": {
+      "label": "Tag drop",
+      "group": "Motion",
+      "unit": "px",
+      "start": 4,
+      "gameToday": 12,
+      "port": "game/src/render/effects/check.ts:60 seal drop (1 - impression) * 12 (scene units: 960 = board width, about 5 px on a phone board) (painted classic board only; the paper board shows check at once, PaperMarks.ts:384)"
+    },
+    "check.tagEase": {
+      "label": "Tag easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "snap",
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.lineAlpha": {
+      "label": "Attack line strength",
+      "group": "Effects",
+      "unit": "",
+      "start": 0.95,
+      "gameToday": 0.9,
+      "port": "game/src/render/effects/check.ts:117 cause lines .9 * smooth(ms / 85) (painted classic board only; the paper board shows check at once, PaperMarks.ts:384)"
+    },
+    "check.checkVol": {
+      "label": "Alert volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.35,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:418 check: check-horn"
+    },
+    "check.boardVol": {
+      "label": "Step volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.6,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "check.pitch": {
+      "label": "Alert pitch",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.12,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:418 check: check-horn sample, rate 1 (sfx.ts:257 is the fallback synth)"
+    },
+    "checkmate.liftMs": {
+      "label": "Lift before the move",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 320,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "checkmate.moveMs": {
+      "label": "Rook slide",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 900,
+      "gameToday": 1500,
+      "port": "game/src/render/papercraft/PaperCombat.ts:96 TIMING.walkMax"
+    },
+    "checkmate.pauseMs": {
+      "label": "Pause before the fall",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 560,
+      "gameToday": 600,
+      "port": "game/src/interface/play/main.ts:1602 holdMate 600 ms"
+    },
+    "checkmate.revealMs": {
+      "label": "Words after the fall starts",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 1250,
+      "gameToday": 650,
+      "port": "classic /play screen only: game/src/ceremony.ts:147 wait(650)"
+    },
+    "checkmate.riseMs": {
+      "label": "Word rise time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 640,
+      "gameToday": 480,
+      "port": "classic /play screen only: game/src/ceremony.css:14 king-down-settle 480ms"
+    },
+    "checkmate.lineMs": {
+      "label": "Result line after the words",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 480,
+      "gameToday": 300,
+      "port": "classic /play screen only: game/src/ui/motion.ts:80 h2 delay 750 (title delay 450)"
+    },
+    "checkmate.mateHitStopMs": {
+      "label": "Hit-stop as the King falls",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 90,
+      "gameToday": 90,
+      "port": "game/src/interface/play/main.ts:1670 hold(90) (scene max 100)"
+    },
+    "checkmate.thump": {
+      "label": "Camera thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.95,
+      "gameToday": 0.45,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1123 KING_LAND.thump * 0.6 (bow)"
+    },
+    "checkmate.fallRate": {
+      "label": "Fall length",
+      "group": "Motion",
+      "unit": "×",
+      "start": 1.5,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1109 painted.durationMs * factor()"
+    },
+    "checkmate.riseEase": {
+      "label": "Word easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "outQuint",
+      "port": "classic /play screen only: game/src/ceremony.css:14 cubic-bezier(.2, .8, .2, 1)"
+    },
+    "checkmate.scrim": {
+      "label": "Board dim",
+      "group": "Effects",
+      "unit": "",
+      "start": 0.55,
+      "gameToday": 0.76,
+      "port": "classic /play screen only: game/src/ceremony.css:7 rgba(20, 14, 8, .76)"
+    },
+    "checkmate.bits": {
+      "label": "Paper bits at the fall",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.4,
+      "gameToday": 1,
+      "port": "game/src/render/papercraft/PaperCombat.ts:436 crownFlutter pieces 6"
+    },
+    "checkmate.hitVol": {
+      "label": "Impact volume at the fall",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/interface/play/main.ts:1670 cue(impact)"
+    },
+    "checkmate.toppleVol": {
+      "label": "King fall volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:549 kingTopple"
+    },
+    "checkmate.swellVol": {
+      "label": "Win swell volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": 1,
+      "port": "game/src/render/sfx.ts:550 victory-fanfare"
+    },
+    "checkmate.swellMs": {
+      "label": "Swell length",
+      "group": "Sound",
+      "unit": "ms",
+      "start": 1600,
+      "gameToday": 1776,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.moveMs": {
+      "label": "Winning move time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 520,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.pauseMs": {
+      "label": "Pause before the folio",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 520,
+      "gameToday": 900,
+      "port": "game/src/interface/daily-puzzles/controller.ts:60 SOLVED_PAUSE_MS"
+    },
+    "daily-streak.panelMs": {
+      "label": "Folio opens in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 380,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.stampGapMs": {
+      "label": "Gap between seals",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 460,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.stampMs": {
+      "label": "Seal press time",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 300,
+      "gameToday": 240,
+      "port": "game/src/interface/play/paper-skin-tokens.css:91 --kd-dur-wax-stamp"
+    },
+    "daily-streak.tickGapMs": {
+      "label": "Gap between streak ticks",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 80,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.stampHitStopMs": {
+      "label": "Stamp hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 50,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.stampScale": {
+      "label": "Seal start size",
+      "group": "Motion",
+      "unit": "×",
+      "start": 1.9,
+      "gameToday": 1.3,
+      "port": "game/src/interface/gauntlet/gauntlet.css:456 kd-gauntlet-stamp scale(1.3)"
+    },
+    "daily-streak.stampEase": {
+      "label": "Seal press easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "outBack",
+      "gameToday": "softBack",
+      "port": "game/src/interface/play/paper-skin-tokens.css:78 --kd-ease-wax-stamp cubic-bezier(0.22, 1.1, 0.36, 1), nearest key"
+    },
+    "daily-streak.flourish": {
+      "label": "Flourish size",
+      "group": "Effects",
+      "unit": "×",
+      "start": 1.2,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.moveVol": {
+      "label": "Move volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.stampVol": {
+      "label": "Seal volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.tickVol": {
+      "label": "Tick volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.8,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.clearVol": {
+      "label": "Celebration volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "daily-streak.pitchStep": {
+      "label": "Pitch lift",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1.06,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.riseMs": {
+      "label": "Boss rises for",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 820,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.pauseMs": {
+      "label": "Pause before the banner",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 240,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.unfoldMs": {
+      "label": "Banner unfolds in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 700,
+      "gameToday": 680,
+      "port": "game/src/interface/play/paper-skin-tokens.css:95 --kd-dur-versus-unfold"
+    },
+    "boss-intro.staggerMs": {
+      "label": "Gap between lines",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 110,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.crestDelayMs": {
+      "label": "Portrait comes after",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 360,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.crestMs": {
+      "label": "Portrait and Fight land in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 480,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.stompHitStopMs": {
+      "label": "Boss landing hit-stop",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 60,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.stompThump": {
+      "label": "Boss landing thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.85,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.scrim": {
+      "label": "Board dim",
+      "group": "Effects",
+      "unit": "",
+      "start": 0.5,
+      "gameToday": 0.38,
+      "port": "game/src/interface/play/paper-skin-tokens.css:150 --scrim (shared by all sheets)"
+    },
+    "boss-intro.riseH": {
+      "label": "Boss rise height",
+      "group": "Motion",
+      "unit": "sq",
+      "start": 0.6,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.unfoldEase": {
+      "label": "Banner easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "outBack",
+      "port": "game/src/interface/play/paper-skin-tokens.css:81 --kd-ease-versus-unfold"
+    },
+    "boss-intro.bits": {
+      "label": "Paper bits at the landing",
+      "group": "Effects",
+      "unit": "",
+      "start": 16,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.introVol": {
+      "label": "Banner volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.landVol": {
+      "label": "Boss landing volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-intro.tickVol": {
+      "label": "Click volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 0.6,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-defeat.liftMs": {
+      "label": "Lift before the move",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 280,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-defeat.moveMs": {
+      "label": "Rook travel",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 760,
+      "gameToday": 990,
+      "port": "game/src/render/papercraft/PaperCombat.ts:180 travelMs (walkBase + walkPerSquare x 3) / strideScale"
+    },
+    "boss-defeat.beatMs": {
+      "label": "Pause before the bow",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 380,
+      "gameToday": 600,
+      "port": "game/src/interface/play/main.ts:1602 holdMate 600"
+    },
+    "boss-defeat.bowMs": {
+      "label": "Bow length",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 420,
+      "gameToday": 588,
+      "port": "game/src/render/papercraft/MomentSheets.ts:29 BOW_KNEEL 0.42 x bow sheet 1400 ms (public/moments/painted.json)"
+    },
+    "boss-defeat.plateDelayMs": {
+      "label": "Plate after the fall",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 420,
+      "gameToday": 900,
+      "port": "game/src/interface/gauntlet/controller.ts:60 END_PAUSE_MS"
+    },
+    "boss-defeat.plateMs": {
+      "label": "Plate lands in",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 520,
+      "gameToday": 540,
+      "port": "game/src/interface/play/paper-skin-tokens.css:92 --kd-dur-sheet-enter (gauntlet.css:444)"
+    },
+    "boss-defeat.pipMs": {
+      "label": "Battle count step",
+      "group": "Timing",
+      "unit": "ms",
+      "start": 190,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-defeat.mateHitStopMs": {
+      "label": "Hit-stop at the fall",
+      "group": "Hit-stop and impact",
+      "unit": "ms",
+      "start": 75,
+      "gameToday": 90,
+      "port": "game/src/interface/play/main.ts:1670 hold(90)"
+    },
+    "boss-defeat.mateThump": {
+      "label": "Checkmate thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.8,
+      "gameToday": 0,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-defeat.landThump": {
+      "label": "Fall thump",
+      "group": "Hit-stop and impact",
+      "unit": "",
+      "start": 0.95,
+      "gameToday": 0.45,
+      "port": "game/src/render/papercraft/PapercraftView.ts:1123 KING_LAND.thump * 0.6"
+    },
+    "boss-defeat.bowAngle": {
+      "label": "Bow angle",
+      "group": "Motion",
+      "unit": "rad",
+      "start": 0.5,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-defeat.moveEase": {
+      "label": "Rook easing",
+      "group": "Motion",
+      "unit": "easing name",
+      "start": "softBack",
+      "gameToday": "inOutCubic",
+      "port": "game/src/render/papercraft/PapercraftView.ts:290 ease (glide)"
+    },
+    "boss-defeat.crownBits": {
+      "label": "Crown pieces",
+      "group": "Effects",
+      "unit": "",
+      "start": 12,
+      "gameToday": 6,
+      "port": "game/src/render/papercraft/PaperCombat.ts:436 crownFlutter pieces"
+    },
+    "boss-defeat.hitVol": {
+      "label": "Impact volume at the fall",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": 1,
+      "port": "game/src/interface/play/main.ts:1670 cue impact"
+    },
+    "boss-defeat.toppleVol": {
+      "label": "Fall volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    },
+    "boss-defeat.fanfareVol": {
+      "label": "Fanfare and count volume",
+      "group": "Sound",
+      "unit": "×",
+      "start": 1,
+      "gameToday": null,
+      "port": "new value: no home in game/ yet"
+    }
+  },
+  "easings": {
+    "inOutCubic": {
+      "label": "Smooth start and stop",
+      "formula": "u < 0.5 ? 4u^3 : 1 - (-2u + 2)^3 / 2"
+    },
+    "snap": {
+      "label": "Short hold, then snap",
+      "formula": "u < 0.18 ? 0.06 (u / 0.18)^2 : 0.06 + 0.94 (1 - (1 - (u - 0.18) / 0.82)^4)"
+    },
+    "linear": {
+      "label": "Even speed",
+      "formula": "u"
+    },
+    "inCubic": {
+      "label": "Slow start, hard stop",
+      "formula": "u^3"
+    },
+    "softBack": {
+      "label": "Small overshoot",
+      "formula": "1 + (s + 1)(u - 1)^3 + s(u - 1)^2, s = 1.1"
+    },
+    "smooth": {
+      "label": "Gentle start and stop",
+      "formula": "u^2 (3 - 2u)"
+    },
+    "outQuint": {
+      "label": "Very fast start, long stop",
+      "formula": "1 - (1 - u)^5"
+    },
+    "outBack": {
+      "label": "Overshoot, then settle",
+      "formula": "1 + (s + 1)(u - 1)^3 + s(u - 1)^2, s = 1.9"
+    }
+  },
+  "endingAudio": {
+    "moments": [
+      10,
+      11,
+      12,
+      13
+    ],
+    "kit": "story",
+    "voices": "warm",
+    "cues": [
+      "mateImpact",
+      "kingDown",
+      "streakClear",
+      "bossIntro",
+      "bossDefeat"
+    ],
+    "note": "The new endings replace the sawtooth and square brass and the bare sine chimes of the original kit. They use harmonic tables (PeriodicWave), natural attack and release curves, low-pass warmth, a small ensemble detune, delayed vibrato, marimba and celesta accents, tuned timpani and a generated damped hall. The checkmate blow (mateImpact) is shared by moments 10 and 13 and uses the same warm voice. The code is the saar-mix-audio script in game-feel-saar-mix.html."
+  }
+}

@@ -14,7 +14,7 @@
 
 /* Positions. Stack: play.css places the parts from --col, --opp, --own, --fin, --head and --board. Rail: the rail has its own top and height. */
 .play-game[data-layout] .play-board { left: var(--board-x); top: var(--board-y); }
-.play-game[data-layout='wide'] :is(.play-opp, .play-history-strip, .play-reader, .play-own, .play-turn) { left: calc(var(--board-x) + var(--board) + var(--gap)); width: var(--rail); }
+.play-game[data-layout='wide'] :is(.play-opp, .play-reader, .play-own, .play-turn) { left: calc(var(--board-x) + var(--board) + var(--gap)); width: var(--rail); }
 .play-game[data-layout='wide'] .play-opp { top: var(--rail-top); height: var(--opp); }
 .play-game[data-layout='wide'] .play-reader { top: calc(var(--rail-top) + var(--opp) + var(--scroll)); height: var(--reader); }
 .play-game[data-layout='wide'] .play-own { top: calc(var(--rail-top) + var(--opp) + var(--scroll) + var(--reader)); height: var(--own); padding-block: 0; }
@@ -210,8 +210,8 @@
 .play-game .play-b .play-choice-summary .play-summary-toggle { width: auto; flex: none; }
 .play-b .play-primary:has(.play-choice-summary) { gap: 0; }
 
-/* The closed paper scroll follows the board; the reader never borrows its row. */
-.play-history-strip { position: absolute; left: var(--col); right: var(--col); top: calc(var(--board-y) + var(--board)); height: var(--scroll); z-index: 2; }
+/* The frameless turns log sits in normal flow inside .play-reader, directly below live turn info. */
+.play-history-strip { position: static; width: 100%; height: auto; z-index: 2; }
 .play-history-toggle.kd-button { width: 100%; height: 100%; min-height: 44px; padding: 2px 14px; gap: 8px; justify-content: space-between; border: 0; border-radius: 0; background: var(--surface-raised); box-shadow: 0 2px 5px #17282026; font: 14px/18px var(--font-reading); }
 .play-history-strip::before, .play-history-strip::after { content: ''; position: absolute; top: -2px; bottom: -2px; width: 9px; border: 1px solid var(--divider); border-radius: 50% / 9px; background: linear-gradient(90deg, var(--surface-muted), var(--surface-raised) 55%, var(--divider)); box-shadow: 1px 2px 3px #17282026; pointer-events: none; }
 .play-history-strip::before { left: 0; }
@@ -223,7 +223,6 @@
 /* The result follows the board and the scroll, as every reading does (decision 124), and takes the idle hand and finish rows.
    The top line (opponent and Menu) stays; the card ends at the bottom of the screen. */
 .play-game[data-layout='portrait'][data-reading='result'] .play-reader:not([data-floating='true']) { height: calc(var(--reader) + var(--own) + var(--fin)); background: var(--surface-page); }
-.play-game[data-layout='wide'] .play-history-strip { top: calc(var(--rail-top) + var(--opp)); }
 .play-game[data-layout='wide'] .play-reader:not([data-floating='true']) { top: calc(var(--rail-top) + var(--opp) + var(--scroll)); height: var(--reader); padding: 8px 5px 0; }
 .play-game .play-b[data-form='tall'] { grid-template-rows: 24px auto minmax(0, 1fr); }
 .play-game .play-b[data-form='wide'] { grid-template-rows: 28px auto minmax(0, 1fr); }
@@ -309,31 +308,71 @@
 /* Daylight fixes all vertical positions before the turn state is read. */
 .play-game[data-layout] { background: var(--paper-tint, none) var(--surface-page); }
 .play-game[data-layout] .play-opp { top: var(--rail-top); height: var(--opp); border: 0; }
-.play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px); padding: 0; }
+.play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px); padding: 0; gap: 4px; }
+.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 8px); min-height: 0; max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 12px); }
+.play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) > .play-detail { flex: 0 1 auto; padding: 0; }
+.play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator { min-height: 0; }
+.play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator h2 { font: 600 12px/1.2 var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--soft, var(--text-muted)); margin: 0 0 2px; }
 .play-game[data-layout] .play-own { top: var(--hand-y); height: var(--own); display: flex; padding: 0; }
 .play-game[data-layout] .play-turn { top: var(--action-y); bottom: auto; height: var(--fin); padding: 0; gap: 8px; }
 /* A stone slab: a hard edge, a lit top-left face, a darker front lip, a soft ground shadow. */
 .play-game[data-layout] .play-board { outline: 0; border-radius: 4px; box-shadow: 0 0 0 1px #6f6656, -1px -1px 0 1px #fffaf0, 1px 3px 0 1px #8b8170, 0 12px 20px -8px #3c280a66; }
 .play-game [data-file]::after, .play-game [data-rank]::before { font-size: 12px; }
-.play-game[data-layout='portrait'] .play-history-strip, .play-game[data-layout='wide'][data-form='compact'] .play-history-strip { display: none; }
-/* The wide rail is one group from the board top (layout.ts). History is one 48 px row between two gilt hairlines; the hand
-   follows 18 px later. The open History has a cap and scrolls (main.ts), so the tray stays in view. */
-.play-game[data-layout='wide'] .play-history-strip { top: calc(var(--reader-y) + var(--reader) + 32px); height: 48px; border-block: 1px solid color-mix(in srgb, var(--gilt, var(--divider)) 50%, transparent); }
-.play-game[data-layout='wide'] .play-history-toggle [data-button-label] { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; }
-/* The newest record is a one-line preview with an ellipsis (line 219); the open History and the button's name hold it in full. */
-.play-game[data-layout='wide'] .play-history-record { text-align: end; color: var(--ink, var(--text)); }
-.play-game[data-layout='wide'] .play-history-name { flex: none; color: var(--ink, var(--text)); }
-.play-game[data-layout='wide'] .play-history-toggle svg { display: block; width: 14px; rotate: -90deg; transition: rotate 160ms ease-out; }
-.play-game[data-layout='wide'] .play-history-toggle[aria-expanded='true'] svg { rotate: 0deg; }
-:root[data-motion='reduce'] .play-game[data-layout='wide'] .play-history-toggle svg { transition: none; }
+/* Frameless turns log (owner, 2026-12-04): sits directly inside the frameless reader on both wide and portrait screens,
+   newest move on top, previous below, third half-faded out, with a down arrow that expands below Undo and End turn. */
+.play-game .play-history-strip { position: static; left: auto; right: auto; top: auto; height: auto; width: 100%; border: 0; background: transparent; box-shadow: none; pointer-events: auto; }
+.play-game .play-history-strip[hidden],
+.play-game[data-reading='result'] .play-history-strip,
+.play-game[data-state='arrange'] .play-history-strip,
+.play-game .play-reader[data-floating='true'] .play-history-strip { display: none; }
+.play-game .play-history-strip::before, .play-game .play-history-strip::after { display: none; }
+.play-game .play-history-toggle.kd-button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; width: 100%; height: auto; min-height: 44px; padding: 2px 0 0; border: 0; background: transparent; box-shadow: none; color: var(--soft, var(--text-muted)); text-align: start; }
+.play-game .play-history-toggle [data-button-label] { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; min-width: 0; text-align: start; }
+/* The newest record is crisp on top; the next is quieter; the third is half-faded out. */
+.play-game .play-history-record { text-align: start; font: 500 14px/1.3 var(--font-reading); color: var(--ink, var(--text)); }
+.play-game .play-history-record[data-depth='0'] { opacity: 1; font-weight: 600; color: var(--ink, var(--text)); }
+.play-game .play-history-record[data-depth='1'] { opacity: .74; font-weight: 400; color: var(--soft, var(--text-muted)); }
+.play-game .play-history-record[data-depth='2'] { opacity: .42; font-weight: 400; color: var(--soft, var(--text-muted)); -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / .95) 20%, transparent 100%); mask-image: linear-gradient(to bottom, rgb(0 0 0 / .95) 20%, transparent 100%); }
+/* Any new live info on top pushes older moves down one slot. */
+.play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='0'] { opacity: .74; font-weight: 400; color: var(--soft, var(--text-muted)); }
+.play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='1'] { opacity: .42; font-weight: 400; color: var(--soft, var(--text-muted)); -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / .95) 20%, transparent 100%); mask-image: linear-gradient(to bottom, rgb(0 0 0 / .95) 20%, transparent 100%); }
+.play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='2'] { display: none; }
+.play-game .play-history-toggle svg { display: block; align-self: center; width: 18px; height: 18px; margin-top: 1px; color: var(--soft, var(--text-muted)); rotate: 0deg; transition: rotate 160ms ease-out; }
+.play-game .play-history-toggle[aria-expanded='true'] svg { rotate: 180deg; }
+:root[data-motion='reduce'] .play-game .play-history-toggle svg { transition: none; }
+.play-history-compact { display: none; }
+/* A compact phone and a short rail have one live line in the reader (layout.ts: 60 px, and a 44 px board square at 360x640
+   leaves no more). The live words keep their room: the closed log shows its newest record right under the turn line, and it
+   steps aside while the reader holds more than that line (a piece, card or power, a staged move, check, the online status,
+   the guest keep line). The idle turn brings it back; Menu keeps History. The first rule has low weight (:where): the online
+   action row above and the open turns list below keep their own reader heights. */
+.play-game[data-layout='portrait'][data-form='compact']:where(:not([data-reading='result'])) .play-reader:not([data-floating='true']) { max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 8px); }
+.play-game[data-layout='portrait'][data-form='compact'] .play-reader[data-has-live-info='false']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
+.play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
+.play-game[data-layout='portrait'][data-form='compact'] .play-history-record:not([data-depth='0']),
+.play-game[data-layout='portrait'][data-form='compact'] .play-reader:is([data-has-live-info='true'], :has(.online-status, > .guest-keep)) .play-history-strip { display: none; }
+@media (max-height: 369px) {
+  .play-game[data-layout='wide'][data-form='compact'] .play-history-record:not([data-depth='0']),
+  .play-game[data-layout='wide'][data-form='compact'] .play-reader:is([data-has-live-info='true'], :has(.online-status, > .guest-keep)) .play-history-strip { display: none; }
+}
+/* Expanded full turns list: frameless below Undo and End turn, with a clear Collapse button. */
+.play-game .play-scroll-panel[data-kind='history'] { border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: transparent; box-shadow: none; padding: 8px 2px 4px; z-index: 6; }
+.play-game .play-scroll-panel[data-kind='history']::before, .play-game .play-scroll-panel[data-kind='history']::after { display: none; }
+.play-game .play-scroll-collapse.kd-button { display: inline-flex; align-items: center; gap: 4px; width: auto; min-width: 44px; min-height: 36px; padding: 4px 10px; font: 600 13px/1 var(--font-reading); color: var(--soft, var(--text-muted)); }
+.play-game .play-scroll-collapse svg { width: 14px; height: 14px; rotate: 180deg; }
+/* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below.
+   The own row is 50 px high here, so its parts tuck into it: a card shows its name and a strip of its art, the power shows
+   its coin, and the cards do not fan. Thus the turn row covers no name, and the list keeps its place on a small phone. */
+.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 6px); max-height: 42px; overflow: hidden; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-history-strip { display: none; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--board-y) + var(--board) + 52px); height: 50px; align-items: center; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power { min-width: 44px; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.play-game[data-layout='portrait'][data-history-open='true'][data-hand='hand'] .play-own .play-card { height: 46px; --fan-angle: 0deg !important; --fan-drop: 0px !important; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--board-y) + var(--board) + 106px); }
 /* The result keeps its full rail height: its bottom is the board's bottom, not the raised tray. */
 .play-game[data-layout='wide'][data-form='wide'][data-reading='result'] .play-reader { --action-y: calc(var(--rail-top) + var(--rail-h) - var(--fin)); }
-.play-game[data-layout='wide'][data-form='wide'] .play-reader:not([data-floating='true']):not(:has(.play-result)) { max-height: calc(var(--reader) + 28px); }
-.play-game .play-history-strip::before, .play-game .play-history-strip::after { display: none; }
-.play-game .play-history-toggle.kd-button { background: transparent; border: 0; box-shadow: none; justify-content: flex-start; padding-inline: 0; color: var(--soft, var(--text-muted)); }
-.play-history-compact { display: none; }
-.play-game[data-form='compact'] .play-history-toggle.kd-button { display: none; }
-.play-game .play-history-toggle svg { display: none; }
 .play-game[data-layout] .play-reader:not([data-floating='true']):has(.play-b, .online-status) {
   height: max(var(--reader), calc(var(--hand-y) - var(--reader-y) + 30px)); z-index: 2;
 }
@@ -494,6 +533,8 @@
 .play-result-winner { white-space: nowrap; font-size: min(1em, 100cqi / var(--name, 1)); }
 .play-game .play-result-body :is(.play-result-cause, .play-result-facts) { font: 400 15px/1.1 var(--sans, var(--font-reading)); margin: 0; }
 .play-game .play-result-facts { color: var(--soft, var(--text-muted)); }
+/* The What If line (what-if.ts): an optional line after the cause, at most about three lines; fitResult takes it first. */
+.play-game .play-result-body .play-result-whatif { font: 400 14px/1.25 var(--sans, var(--font-reading)); margin: 0; color: var(--soft, var(--text-muted)); text-wrap: pretty; }
 .play-game .play-result .play-result-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
 .play-game .play-result .play-result-actions:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .play-game .play-result-actions .kd-button { min-width: 44px; min-height: 44px; padding: 0 4px; text-align: center; }
@@ -528,12 +569,14 @@
 .play-game[data-form='wide'] .play-result-body { gap: 10px; }
 .play-game[data-form='wide'] .play-result-seal { width: 68px; height: 68px; margin-bottom: 12px; }
 .play-game[data-form='wide'] .play-result-cause { font-size: 18px; }
+.play-game[data-form='wide'] .play-result-whatif { font-size: 15px; }
 .play-game[data-form='wide'] .play-result-players { font-size: 14px; margin-top: 8px; }
 .play-game[data-form='wide'] .play-result-numbers { padding-block: 14px; margin-top: 8px; }
 .play-game[data-form='wide'] .play-result-numbers strong { font-size: 26px; }
 .play-game[data-form='wide'] .play-result-numbers small { font-size: 14px; }
 /* A short reader leaves out the numbers, then the players line, then takes a small seal (fitResult in main.ts). */
 .play-result[data-fit~='numbers'] .play-result-numbers, .play-result[data-fit~='players'] .play-result-players { display: none; }
+.play-result[data-fit~='whatif'] .play-result-whatif { display: none; }
 .play-game .play-result[data-fit~='seal'] .play-result-seal { width: 28px; height: 28px; margin-bottom: 0; }
 .play-game[data-moment='win'] .play-board::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--brass-1, var(--brass)); mix-blend-mode: screen; opacity: var(--result-light, 0); }
 .play-game[data-moment='loss'] .play-board { filter: saturate(var(--result-saturation, 1)) brightness(calc(1 - var(--result-light, 0))); }
@@ -566,12 +609,22 @@
 .play-game .play-opp, .play-game .play-own { container-type: inline-size; }
 @container (max-width: 335px) { .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @container (max-width: 239px) { .play-game .play-opp .play-seat-ring { display: none; } }
-/* A capture count takes 28 px of the bar. Under 340 px (a phone, a 1024 px tablet) the seat ring gives its place to it,
-   so "Computer" shows whole. Under 240 px the ring is already gone: the gaps and the count get smaller. */
+/* A capture count takes 28 px of the bar. Under 340 px (a small phone, a 1024 px tablet), or up to 359 px in portrait
+   (a 375 px phone), the seat ring gives its place to it, so "Computer" shows whole and Menu stays clear. Under 240 px
+   the ring is already gone: the gaps and the count get smaller. */
 @container (max-width: 339px) { .play-game .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; } }
+@container (max-width: 359px) { .play-game[data-layout='portrait'] .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; } }
 @container (max-width: 239px) {
   .play-game .play-opponent-group:has(> .play-store[data-empty='false']) { gap: 0; margin-inline-end: -8px; }
   .play-game .play-opp .play-store { min-width: 20px; height: 20px; margin-inline-start: 2px; }
+}
+/* "Bot Brain" needs 80 px. A bar under 300 px (a landscape phone) gives it 2 px gaps, and the paper skin its phone letters
+   (paper-skin-hud.css). In a rail of 340 px or more (desktop) the count stands on the seat ring's corner: the name keeps the
+   28 px that the count took beside a long power name. Larger portrait bars keep both inline. */
+@container (max-width: 299px) { .play-game .play-opponent-group { gap: 2px; } }
+@container (min-width: 340px) {
+  .play-game[data-layout='wide'] .play-opponent-group:has(> .play-seat-ring) { position: relative; }
+  .play-game[data-layout='wide'] .play-opponent-group > .play-seat-ring ~ .play-store { position: absolute; top: -4px; left: -6px; }
 }
 /* A hand row under 260 px (a landscape phone) gives each card its whole width: the power shows its coin, and the cards
    do not fan or overlap. Under 240 px the names take 12 px tight letters, so "Salvation" fits. */
@@ -628,3 +681,9 @@
 /* The commit seal owns the plate: brass in each state, then the stone shade at 300-420 ms (main.ts passTurn). */
 .play-game .play-turn .kd-button[data-sealed] { position: relative; overflow: hidden; background: var(--main-fill); border-color: var(--main-edge); color: var(--main-ink); box-shadow: none; }
 .play-turn [data-sealed]::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--stone); opacity: var(--wait-shade, 0); }
+
+/* Speed Play: the clock takes its own width between Undo and End turn; End turn gives it the room. */
+.play-game[data-clock] .play-turn .play-clock { min-width: 64px; height: 100%; }
+.play-game[data-clock][data-form='compact'] .play-turn .play-clock { min-width: 58px; padding: 0 2px; }
+.play-game[data-clock] .play-turn .kd-button:last-child { min-width: 0; }
+.play-game[data-state='result'] .play-clock { visibility: hidden; }

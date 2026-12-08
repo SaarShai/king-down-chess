@@ -1819,6 +1819,30 @@ it.each([undefined, 500])('R4: a computer reply after recovery keeps the newer c
   expect((c.row.saved_game!.v as Save).moves).toEqual(newer.moves);
   expect(readSave().save?.moves).toEqual(newer.moves);
 });
+it.each(['missing', 'illegal', 'duplicate'])('offers a retry for a %s computer move', async fault => {
+  const saved: Save = { ...original, moves: ['e2-e4'], black: 'ai' };
+  stored.set(SAVE_KEY, JSON.stringify(saved));
+  const { play, engine } = page();
+  play.seat(saved.white, saved.black);
+  play.restore(saved, request);
+  const game = play.game(), legal = game.legal;
+  const reply = legal.find(m => game.context.toLan(game.pos, m) === 'e7-e5')!;
+  if (fault === 'duplicate') legal.push(reply);
+  engine.think.mockResolvedValueOnce({ move: fault === 'missing' ? null : fault === 'illegal' ? game.history[0].move : reply });
+  await play.maybeAi();
+  const retry = document.getElementById('retry-computer') as HTMLButtonElement;
+  expect(retry.hidden).toBe(false);
+  expect(retry.focus).toHaveBeenCalled();
+  expect(game.history.map(h => h.lan)).toEqual(saved.moves);
+  expect(readSave().save?.moves).toEqual(saved.moves);
+  if (fault === 'duplicate') legal.pop();
+  engine.think.mockResolvedValueOnce({ move: reply });
+  retry.onclick!.call(retry, {} as PointerEvent);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(game.history.map(h => h.lan)).toEqual(['e2-e4', 'e7-e5']);
+  expect(retry.hidden).toBe(true);
+});
+
 it('R4: a computer reply at startup keeps the newer cloud game; a player move then gets a new time', async () => {
   vi.setSystemTime(1_000_000);
   const source: Save = { ...original, moves: ['e2-e4'], black: 'ai', gameAt: 500 };

@@ -946,7 +946,7 @@ it('keeps the normal piece rule for a player above beginner level', async () => 
   try {
     await frame.locator('#board[aria-busy="false"]').waitFor();
     await frame.locator('html').evaluate(() => (window as any).testBoard.onSquareClick(27));
-    expect(await frame.locator('#context-note').innerText()).toBe('Only a king can take it.');
+    expect(await frame.locator('#context-note').innerText()).toBe('Only a king can capture it.');
   } finally { await page.close(); }
 });
 
@@ -1003,7 +1003,7 @@ it('F-011: All rules shows the full rules of the selected piece and the other pi
     expect(await sheet.isVisible()).toBe(true);
     const cards = sheet.locator('.piece-card');
     expect(await cards.first().locator('h3').textContent()).toBe('Guard');
-    expect(await cards.first().locator('dd').allTextContents()).toEqual(['Steps to empty squares beside it.', 'Cannot take.', 'Only a king can take it.']);
+    expect(await cards.first().locator('dd').allTextContents()).toEqual(['Steps to empty squares beside it.', 'Cannot capture.', 'Only a king can capture it.']);
     expect(await cards.first().locator('dt').allTextContents()).toEqual(['Moves', 'Takes', 'Special']);
     const names = await cards.locator('h3').allTextContents();
     expect(names).toContain('Knight'); expect(names).toContain('King'); expect(names.filter(name => name === 'Guard')).toHaveLength(1);

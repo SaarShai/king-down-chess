@@ -95,8 +95,9 @@ describe('the 21 released cards', () => {
     const tl = resolve(tlId);
     expectSound(tl);
     expect(tl.tracks.some((t) => t.id === 'deal')).toBe(true);
-    expect(timelineLeadMs(tl)).toBeCloseTo(0);              // the view plays a power burst contactMs - 260 early
-    expect(tl.beats.impact).toBe(260);
+    expect(timelineLeadMs(tl)).toBeCloseTo(0);              // the view plays a power burst contactMs - impact early
+    const spec = PAPER_CARD_TIMELINES.find(s => s.id === tlId)!;
+    expect(tl.beats.impact).toBe(id === 'Freeze' ? 200 : spec.extends === 'paper-burst' ? 260 : 320);
   });
 
   it.each(RELEASED_CARDS.map((c) => c.id))('%s plays to rest from a toSquare alone, under both motion settings', (id) => {
@@ -143,11 +144,11 @@ describe('the six King powers, the power moments and the piece captures', () => 
     }
   });
 
-  it.each(PIECE_SKINS)('%s keeps the lunge clock and lands the actor on the victim square', (id) => {
+  it.each(PIECE_SKINS)('%s lands the actor on the victim square', (id) => {
     const tl = resolve(id), lunge = resolve('paper-lunge');
     expectSound(tl);
-    expect(tl.beats).toEqual(lunge.beats);
-    expect(timelineLeadMs(tl)).toBe(timelineLeadMs(lunge));   // the view plays the lunge contactMs - 550 early
+    if (id !== 'ogre-slam') expect(tl.beats).toEqual(lunge.beats);
+    if (id !== 'ogre-slam' && id !== 'paladin-lance') expect(timelineLeadMs(tl)).toBe(timelineLeadMs(lunge));
     for (const reduced of [false, true]) {
       const host = mockHost(reduced), actor = mockPiece(18, -2, 2), victim = mockPiece(27, 4, -1);
       const vfx = new PaperVfx(host, { primitives: stubs().primitives });

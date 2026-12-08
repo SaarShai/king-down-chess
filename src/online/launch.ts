@@ -4,7 +4,8 @@ import { readSave, savedGame, writeSave, type Save } from '../screen/save';
 import { inApp } from '../platform';
 import { localAccess } from '../account/local';
 import { toFen } from '../rules/setup';
-import { DEFAULT_RULES, POWERS_BALANCED, RULES_2017, RULES_2021, parseKings, type KingChoice } from '../rules/rules';
+import { DEFAULT_RULES, parseKings, type KingChoice } from '../rules/rules';
+import { gameConfig } from '../rules/game-config';
 import { buildSetup, defaultChoice, draw } from '../match/setup';
 import type { PlayerSettings } from '../plugin/settings';
 import type { CreateOptions, View } from '../match/protocol';
@@ -22,8 +23,8 @@ function fresh(input: CreateOptions, previous?: View, king?: KingChoice | null):
   if (choices && options?.kingPowers && king) choices[seat] = { ...choices[seat], king };
   const setup: import('../match/index').MatchSetup = options && deal && choices ? buildSetup(options, deal, [choices[0], choices[1]]) : input.setup ?? {};
   const kings = parseKings(setup.kings ?? 'none,none');
-  const rules = { ...DEFAULT_RULES, ...(kings.some(Boolean) || setup.hand?.length ? POWERS_BALANCED : {}), ...(setup.preset === '2017' ? RULES_2017 : setup.preset === '2021' ? RULES_2021 : {}), kings,
-    ...(setup.classic && { classicChess: true }), hands: [setup.hand ?? [], setup.hand ?? []] as const };
+  // The match composition (src/rules/game-config.ts), over the default rules.
+  const rules = gameConfig('match').baseRules(kings, setup.hand, setup.preset, { classic: setup.classic, defaults: true });
   const game = new Game(setup.backRank, rules);
   if (setup.fen) game.load(game.context.fromFen(setup.fen));
   return { back: '', fen: toFen(game.pos), moves: [], white: seat === 0 ? 'human' : 'ai', black: seat === 1 ? 'human' : 'ai', coords: true, resigned: null, skill: input.level ?? 'casual', rules: game.rules };
