@@ -15,7 +15,7 @@ try {
   assert.ok((await marks()).moves.includes(36));
   await tap(40);
   assert.equal((await marks()).selected, 28, 'a read keeps selection');
-  assert.match(await contextText(page), /cannot take the knight/);
+  assert.match(await contextText(page), /cannot capture the knight/);
   await openPieceRules(page);
   assert.equal(await page.locator('#rules').isVisible(), true);
   assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-piece]')?.dataset.piece), 'knight');

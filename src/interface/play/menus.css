@@ -471,9 +471,15 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .play-home .home-topbar-modes { top: calc(18px + var(--safe-top)); left: max(24px, var(--safe-left)); }
 }
 /* Signed in: the running games scroll sideways in one strip. Each card opens its game. */
-.home-strip { display: flex; gap: 10px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 2px; padding: 4px 2px 10px; scrollbar-width: thin; }
-.home-strip > .home-strip-card { --preview: 112px; flex: 0 0 min(168px, 44%); width: auto; min-width: 0; gap: 8px; padding: 10px; scroll-snap-align: start; }
+.home-strip { display: flex; gap: 10px; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 2px; padding: 4px 2px 10px; scrollbar-width: thin; }
+/* A card is never narrower than its portrait and the longest word of a name (MIDNIGHT- of midnight-rook-42) with the
+   folio padding; in rem, so the card grows with the text size. The desktop plate has narrow padding (--strip-min below). */
+.home-strip > .home-strip-card { --preview: 112px; flex: 0 0 max(min(168px, 44%), var(--strip-min, 9.75rem)); width: auto; min-width: 0; gap: 8px; padding: 10px; scroll-snap-align: start; }
 .home-strip[data-count='1'] > .home-strip-card { flex-basis: 100%; }
+/* A strip card always stands its board above the seat: the narrow and short Home rules below put the board beside
+   the seat of the one wide card, which left a strip card a seat column a few px wide. */
+.home-start .home-strip:not([data-count='1']) > .home-strip-card.home-card { grid-template-columns: minmax(0, 1fr); }
+.home-start .home-strip:not([data-count='1']) > .home-strip-card .home-seat { border-top: 1px solid var(--divider); padding-top: 8px; }
 .home-strip-card .home-seat { flex-wrap: wrap; gap: 6px; }
 .home-strip-card .home-seat .profile-portrait { width: 28px; height: 28px; }
 .home-strip-card .home-state { width: 100%; margin: 0; padding-top: 6px; border-top: 1px solid var(--divider); text-align: start; }
@@ -493,6 +499,8 @@ body > .kd-sr { inset: 0 auto auto 0; }
   letter-spacing: .12em;
   text-transform: uppercase;
 }
+/* The Continue words take the whole card width also when the board stands beside the seat (narrow or short window). */
+.home-resume-wide > .home-resume-cta { grid-column: 1 / -1; }
 /* Account & settings: the Learn section (Learn the pieces, Field Guide). */
 .settings-learn { display: grid; gap: 8px; }
 .settings-learn h3 { margin: 0; }
@@ -601,7 +609,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   }
   .play-home:not(.home-split) .home-brand, .play-home.play-home:not(.home-split)[data-state='saved'] .home-brand { --logo-h: clamp(295px, 44dvh, 395px); padding-top: calc(14px + var(--safe-top)); }
   .play-home:not(.home-split) .home-start .home-card { padding: 0; border: 0; background: none; box-shadow: none; }
-  .play-home:not(.home-split) .home-start .home-strip-card { padding: 8px; border: 1px solid var(--divider); border-radius: var(--radius-chip); background: var(--surface-raised); }
+  .play-home:not(.home-split) .home-start .home-strip-card { --strip-min: 8.5rem; padding: 8px; border: 1px solid var(--divider); border-radius: var(--radius-chip); background: var(--surface-raised); }
   .play-home:not(.home-split) :is(.home-topbar, .home-start) { justify-self: end; width: clamp(300px, 28vw, 390px); margin-inline-end: max(24px, var(--safe-right)); }
   /* The card sits above the utility buttons, and the buttons sit on the floor tiles at the bottom edge: no button covers a figure's arm. */
   .play-home:not(.home-split) .home-start { grid-area: 2 / 1; z-index: 1; padding: 14px; }
@@ -645,7 +653,8 @@ body > .kd-sr { inset: 0 auto auto 0; }
 }
 .setup-head h2 { grid-column: 2; font: 650 clamp(23px, 4vw, 34px)/1.15 var(--font-title); letter-spacing: .05em; text-align: center; }
 .setup-head h2:focus, .panel-head h2:focus { outline: none; }
-.setup-head > .kd-button { grid-column: 1; grid-row: 1 / span 2; justify-self: start; }
+/* The back button keeps its 48 px at any text size: its icon grows inside it, and it stays in the first column. */
+.setup-head > .kd-button { grid-column: 1; grid-row: 1 / span 2; justify-self: start; inline-size: 48px; block-size: 48px; padding: 0; }
 .setup-head > .kd-button, .panel-head > .kd-button:not(.kd-x), .setup-links > .kd-button {
   border-color: transparent;
   background: transparent;
@@ -891,6 +900,10 @@ body > .kd-sr { inset: 0 auto auto 0; }
 @media (min-aspect-ratio: 5/4) and (max-height: 420px) and (max-width: 799px) {
   .setup-body { grid-template-columns: minmax(0, 1fr) minmax(300px, .68fr); }
   .setup-controls { align-content: safe center; }
+  /* At 150% text BOT BRAIN and FRIEND fit the 232 px mode column with narrow side padding. */
+  .setup-mode .kd-segment { padding-inline: 4px; }
+  /* A friend game has no level: the seats take that room, so "RANDOM SIDE" does not break at 150% text. */
+  .setup-body:has(.level-pill[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, .68fr); }
 }
 @media (max-height: 500px) {
   .kd-dialog.new-game-panel { --setup-gap: 4px; }
@@ -900,7 +913,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .setup-head h2 { font-size: 23px; }
   .setup-body { padding-top: 4px; }
   .setup-foot { padding-block: 4px calc(4px + var(--safe-bottom)); }
-  .setup-foot > .kd-button { min-height: 44px; }
+  .setup-foot > .kd-button { min-height: 44px; padding-block: 0; }
+  /* Each control of the short controls column shows at rest: More takes 44 px, as the other short controls. */
+  .setup-more.kd-button { min-height: 44px; padding-block: 0; }
   .setup-friend-foot { grid-template-columns: 1fr 1fr; }
   .setup-friend-foot .kd-button[data-kind='main'] { font-size: .875rem; }
   .setup-seat-copy { gap: 0; }
@@ -936,5 +951,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .setup-speed { display: grid; gap: 2px; }
 .setup-speed .kd-group { margin: 0; }
 .setup-speed .kd-group > legend { padding: 0 2px 4px; font: 650 .8125rem/1.2 var(--font-title); }
+/* Equal segments while the words fit; at large text a long word ("Standard") takes its width and does not break. */
+.setup-speed .kd-segment { min-inline-size: max-content; padding-inline: 4px; }
 .speed-line { min-height: 1.1em; margin: 0; padding-top: 3px; text-align: center !important; color: var(--text-muted); font-size: .8125rem; }
-@media (max-height: 640px) { .setup-speed .kd-group > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-height: 640px) { .setup-speed .kd-group > legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }

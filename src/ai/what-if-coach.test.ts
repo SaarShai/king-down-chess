@@ -325,14 +325,16 @@ describe('verdict taxonomy: Proven mate, Clear blunder, Turning Stretch, and Hon
         if (!found.move) break;
         game.play(found.move);
       }
-      const report = coach.reveal(game, 0, 5000);
+      // A wide reveal budget: each grade stops on its depth and its node budget, not on the speed of the machine.
+      const report = coach.reveal(game, 0, 60_000);
+      expect(report.complete).toBe(true);
       nonBestMoves += report.grades.filter(g => g.bestLan !== g.lan).length;
       if (report.verdict.kind !== 'clean') falseAlarms++;
       coach.dispose();
     }
     expect(nonBestMoves).toBeGreaterThan(20);
     expect(falseAlarms / armies.length).toBeLessThanOrEqual(0.05);
-  }, 20_000);
+  }, 120_000);
 });
 
 describe('zero-wait <100 ms cached reveal, cache keys, and preemption safety', () => {

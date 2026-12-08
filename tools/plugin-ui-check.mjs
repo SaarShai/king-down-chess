@@ -539,7 +539,7 @@ try {
         assert.equal(await li.locator('time').getAttribute('datetime'),row.finished_at);
         assert((await li.locator('time').textContent()).trim());
         assert.equal(await li.locator('img').getAttribute('alt'),`${row.colour} king`);
-        assert.equal(await li.locator('b').textContent(),op.computer?`Bot${op.level?' · '+op.level[0].toUpperCase()+op.level.slice(1):''}`:op.deleted?'Deleted player':op.handle??'A player');
+        assert.equal(await li.locator('b').textContent(),op.computer?`Bot Brain${op.level?' · '+op.level[0].toUpperCase()+op.level.slice(1):''}`:op.deleted?'Deleted player':op.handle??'A player');
         assert.equal(await li.locator('.res').textContent(),{won:'W',drawn:'D',lost:'L'}[row.result]);
         assert(['legacy','casual','ranked-v1'].includes(row.rating_policy),'History retains its stored rating policy');
         assert.equal(await li.locator('small').textContent(),`${policyLabel(row.rating_policy,row.kind)} · ${WHY[row.reason]}`);

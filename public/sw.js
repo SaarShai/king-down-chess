@@ -1,6 +1,7 @@
 /* The build sets the content version and exact public file lists.
  * The local page uses the network first, then the cache when offline or slow.
- * Installation must cache all game files before the worker can take over. A character sound is optional:
+ * Installation must cache all game files before the worker can take over, except the Field Guide book, which the
+ * asset handler loads and keeps on its first use. A character sound is optional:
  * install tries it once, and the asset handler loads and keeps a missing one later.
  */
 const VERSION = 'dev';

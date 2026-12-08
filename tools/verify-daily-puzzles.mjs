@@ -442,6 +442,8 @@ try {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
     await page.goto(`${origin}/`);
     await page.locator('.home-hero-new').click();
+    // Play opens New Game; Start game there starts the solo game.
+    await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
     await gameReady(page);
     await move(page, 'e2', 'e4');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length > 0);
