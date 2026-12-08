@@ -1,6 +1,6 @@
 # Co-evolution balance solver
 
-Status: ready-for-agent (branch `lab/coev-balance-solver`; not pushed; proposals only)
+Status: done (integrated for Milestone 2 tooling on branch `feat/m2-coev-solver`; not pushed; proposals only, no rule default changes)
 
 ## Goal
 
