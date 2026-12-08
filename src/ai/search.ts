@@ -21,7 +21,7 @@ import {
   beastCaptureGraph, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
+import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, tracingLeaves, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
 import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
 import { newNet3Out, nnue3Card, nnue3Charges, nnue3Out, nnue3Power, type Net3Out } from './nnue/net-v3';
@@ -36,7 +36,7 @@ import { ACCESS_SIZE, STOCK_BASE, boardKey128, boardWords, markAccess, readWire,
 import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { rootFeatures, rootResource } from './bot-features';
-import { BOSS_STYLES, KING_HOLD_MULTIPLIERS, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
+import { BOSS_STYLES, Cue, KING_HOLD_MULTIPLIERS, KING_SIGNATURE, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
 import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
 import { moveMotif, perceive, threatMotif, type Motif } from './perception';
 import type { SkillName } from './skill';
@@ -594,7 +594,8 @@ function ctxDelta(c: Color, used: number, drawn: number): void {
 function evaluateNode(c: Color): number {
   // The key holds the side to move; `c` joins it, so a caller that asks for the other side gets its own entry.
   const key = combine(hLo, hHi) * 2 + c, idx = (hLo ^ c) & EVAL_MASK;
-  if (evalKey[idx] === key) return evalScore[idx];
+  // No cache read while a leaf trace runs (`withEvaluatorTrace`): the trace counts every leaf.
+  if (evalKey[idx] === key && !tracingLeaves()) return evalScore[idx];
   const score = evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc, nnOut) + powerTerm(c) - powerTerm((c ^ 1) as Color)
     // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
     + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
@@ -1688,10 +1689,17 @@ export type CandidateRequest = Readonly<{
   archetype?: BossArchetypeId;
   /** The King persona: the style of near-equal choices. It never changes strength. */
   king?: KingName;
+  /**
+   * The King's signature prior, in centipawns (`KING_PRIOR_CP`; needs `king`). The search itself
+   * proves which moves with the King's signature cue lose less than this against its best move, and
+   * plays the best of them (`searchCore`). It has no stage of its own after the search: its scouts
+   * and its mate proofs run inside the search clock.
+   */
+  prior?: number;
 }>;
 
 export type ExactRoot = ScoredCandidate<Move> & { bound: 'exact'; depth: number; features: number; cashIn: boolean };
-export type BotChoiceReason = FeelReason | 'terminal' | 'noDepth' | 'principalOnly' | 'scoreConflict' | 'cashIn' | 'safetyFallback';
+export type BotChoiceReason = FeelReason | 'terminal' | 'noDepth' | 'principalOnly' | 'scoreConflict' | 'cashIn' | 'safetyFallback' | 'kingPrior';
 
 interface Shortlist {
   principalMove: Move | null;
@@ -1707,6 +1715,8 @@ interface Shortlist {
   safety?: 'safe' | 'mate' | 'unknown';
   /** Perception of Friendly and Focused, one entry for each challenger row that reached the choice. */
   perception?: { motif: Motif | null; threat: Motif | null; hidden: boolean; trap: boolean }[];
+  /** The King's signature prior: the signature moves proved inside the budget, and those the mate proof dropped. */
+  prior?: { inBudget: number; unsafe: number };
 }
 
 /** Salt of the perception stream: a stream apart from the choice stream, so `feelSelect` stays in step. */
@@ -2184,6 +2194,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     !Number.isInteger(request.seed) || request.seed < 0 || request.seed > 0xffffffff ||
     (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
     (request.king !== undefined && !isKingName(request.king)) ||
+    (request.prior !== undefined && (!Number.isInteger(request.prior) || request.prior < 1 || request.prior > 200 || request.king === undefined)) ||
     opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');
   nodeBudget = limit ?? Infinity;
   const timeMs = opts.timeMs ?? (opts.maxDepth !== undefined || limit !== undefined ? Infinity : 1000);
@@ -2231,6 +2242,18 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   const forced = rootMoves.length === 1 && Number.isFinite(timeMs) && !opts.rootMoves && opts.multiPv !== 2 && limit === undefined;
 
   const cash = new Set(rootMoves.filter(cashesIn));
+  // The King's signature prior: the root moves with the King's signature cue. Card, power and pass
+  // moves never count, so the prior spends nothing.
+  const signature = new Set<Move>();
+  const priorCp = request?.prior && request.king && !multi && !broad && !forced && !opts.rootMoves ? request.prior : 0;
+  if (priorCp) {
+    const cue = Cue[KING_SIGNATURE[request!.king!]], features = rootFeatures(pos);
+    for (const m of rootMoves) if (!m.power && !m.pass && !holdsSearchTurn(m) && features(m, false) & cue) signature.add(m);
+  }
+  const proofs = new Map<Move, MateProof>();
+  // Rows of the pass in progress, of the last full pass, and of a stopped pass that gave the result.
+  let passRows: PriorRow[] = [], doneRows: PriorRow[] = [], cutRows: PriorRow[] | undefined;
+  let doneBest = 0, doneMove: Move | null = null;
   let prevElapsed = 0;
   let principalNodes = 0;
   let lastScores: Grade[] = [], nextScores: Grade[] = [], attemptedScores = lastScores, attemptedDepth = 0;
@@ -2242,13 +2265,22 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     let count = 0;
     attemptedScores = scores;
     attemptedDepth = depth;
+    passRows = [];
     for (let i = 0; i < rootMoves.length; i++) {
       if (nodes >= nodeBudget) { stop = true; break; }
       const m = rootMoves[i];
       const before = nodes;
+      const styled = depth > 1 && signature.has(m);
+      priorLow = -INF;
       const traced = multi ? withEvaluatorTrace(() => scoreRoot(pos, m, depth, -INF, true, true, false)) : undefined;
-      const v = traced?.value ?? scoreRoot(pos, m, depth, alpha, false, i === 0, cash.has(m));
+      const v = traced?.value ?? (styled && i > 0 && Math.abs(alpha) < MATE_BOUND
+        ? scorePriorRoot(pos, m, depth, alpha, priorCp) : scoreRoot(pos, m, depth, alpha, false, i === 0, cash.has(m)));
       if (stop) break;
+      if (styled && i === 0) priorLow = v; // the first move has the full window: its score is exact
+      if (priorLow > -INF && Math.abs(priorLow) < MATE_BOUND) {
+        passRows.push({ move: m, low: priorLow });
+        if (!proofs.has(m)) proofs.set(m, priorProof(pos, m, historyKeys));
+      }
       const grade = scores[count++] ??= { move: m, score: v };
       grade.move = m;
       grade.score = v;
@@ -2266,6 +2298,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       if (opts.multiPv === 2 && secondScore > -INF) result.second = secondScore;
       nextScores = lastScores;
       lastScores = scores;
+      doneRows = passRows; doneBest = bestScore; doneMove = result.move;
       if (broadRoot) {
         // Preserve the current principal first, then try stronger previous grades sooner.
         const oldBest = rootMoves[bestIdx];
@@ -2290,6 +2323,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       result.move = rootMoves[bestIdx];
       result.score = bestScore;
       if (!multi) lastScores = scores;
+      cutRows = passRows;
     }
     if (stop || forced || Math.abs(bestScore) >= MATE_BOUND) break;
     const elapsed = performance.now() - start;
@@ -2311,7 +2345,23 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     if (stop) result.incomplete = true;
     if (cardTakes) result.cardTakes = true;
     const phaseStart = opts.measureCandidateTime ? performance.now() : undefined;
+    const prior = priorCp ? priorPick(result, priorCp, signature, proofs, cutRows, cutRows ? lastScores : undefined, doneRows, doneBest, doneMove) : undefined;
+    // The candidate stage comes first, as for a Bot with no prior: its cash-in, its mate and its
+    // score check keep their rights. The prior acts only when that stage kept the search's own move.
+    const principal = result.move;
     finishCandidates(pos, result, request, lastScores, cash, historyKeys, historyIds, timeMs, start, principalNodes);
+    const receipt = result.shortlist;
+    if (prior && receipt) {
+      receipt.prior = { inBudget: prior.inBudget, unsafe: prior.unsafe };
+      if (prior.move && result.move === principal && (receipt.reason === 'principalOnly' || receipt.reason === 'best')) {
+        // The receipt keeps the search's own best move and score; the result is the King's move.
+        receipt.proposedMove = prior.move;
+        receipt.safety = 'safe';
+        receipt.reason = 'kingPrior';
+        result.move = prior.move;
+        result.score -= prior.loss;
+      }
+    }
     if (phaseStart !== undefined) result.verifyMs = performance.now() - phaseStart;
     return result;
   }
@@ -2374,6 +2424,81 @@ function scoreRoot(pos: Position, m: Move, depth: number, alpha: number, multi: 
   } finally {
     while (fsp > rootFrame) undo(fBase[fsp - 1]);
   }
+}
+
+type PriorRow = { move: Move; low: number };
+/** The lower bound that the last `scorePriorRoot` proved for its move; -INF: none. */
+let priorLow = -INF;
+
+/**
+ * Score a root move that carries the King's signature cue (`CandidateRequest.prior`). A null-window
+ * search first decides whether the move scores more than `alpha - budget`. No: the value is an upper
+ * bound, as from a plain scout that fails low. Yes: `priorLow` keeps the proved lower bound, and the
+ * move then takes the plain scout at `alpha`, as any other move. So a signature move outside the
+ * budget costs one scout, as before, and one inside the budget costs one more.
+ */
+function scorePriorRoot(pos: Position, m: Move, depth: number, alpha: number, budget: number): number {
+  const hm = nextHalfmove(board, m, pos.halfmove);
+  const rootFrame = fsp;
+  apply(m, pos.turn);
+  try {
+    sideAt[1] = pos.turn ^ 1;
+    const floor = alpha - budget + 1; // the lowest score inside the budget
+    let value = -negamax(depth - 1, -floor, 1 - floor, 1, hm);
+    if (stop || value < floor) return value;
+    priorLow = value;
+    if (value <= alpha) {
+      value = -negamax(depth - 1, -alpha - 1, -alpha, 1, hm);
+      if (stop || value <= alpha) return value;
+    }
+    value = -negamax(depth - 1, -INF, -alpha, 1, hm);
+    if (!stop && value > alpha) priorLow = value;
+    return value;
+  } finally {
+    while (fsp > rootFrame) undo(fBase[fsp - 1]);
+  }
+}
+
+/**
+ * The immediate-mate proof of one signature move, once for each move of a search, inside the search
+ * clock. A proof that the deadline cuts reads `unknown`, and the move is not played. The power gate is restored.
+ */
+function priorProof(pos: Position, m: Move, history: readonly number[]): MateProof {
+  const gate = powerPlyMax;
+  try {
+    return immediateMateProof(pos, m, history, () => performance.now() >= hardDeadline);
+  } finally {
+    powerPlyMax = gate;
+  }
+}
+
+/**
+ * The move of the King's signature prior, or none. The floor: the search's best move is no card,
+ * power or pass move and no mate score; the signature move has a proved score less than `budget`
+ * below it; and the immediate-mate proof calls it safe. Rows come from the pass that gave the result.
+ * When the clock stopped that pass (`cutRows`), a move it did not score again keeps its row from the
+ * last full pass, but only if that pass had the same best move.
+ */
+function priorPick(result: SearchResult, budget: number, signature: Set<Move>, proofs: Map<Move, MateProof>,
+  cutRows: PriorRow[] | undefined, cutScores: Grade[] | undefined, doneRows: PriorRow[], doneBest: number,
+  doneMove: Move | null): { move?: Move; loss: number; inBudget: number; unsafe: number } | undefined {
+  const principal = result.move;
+  if (!principal || result.depth < 2 || principal.power || principal.pass || Math.abs(result.score) >= MATE_BOUND) return;
+  const out: { move?: Move; loss: number; inBudget: number; unsafe: number } = { loss: budget, inBudget: 0, unsafe: 0 };
+  if (signature.has(principal)) return out;
+  const rescored = new Set(cutScores?.map(grade => grade.move));
+  const consider = (rows: PriorRow[], best: number, old: boolean) => {
+    for (const row of rows) {
+      const loss = Math.max(0, best - row.low);
+      if (loss >= budget || row.move === principal || (old && rescored.has(row.move))) continue;
+      out.inBudget++;
+      if (proofs.get(row.move) !== 'safe') { out.unsafe++; continue; }
+      if (loss < out.loss) { out.loss = loss; out.move = row.move; }
+    }
+  };
+  if (cutRows) consider(cutRows, result.score, false);
+  if (!cutRows || doneMove === principal) consider(doneRows, doneBest, !!cutRows);
+  return out;
 }
 
 function newShortlist(result: SearchResult): Shortlist {

@@ -4,7 +4,7 @@ import { RULES, setRules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
 import { resetSearchState, search } from '../ai/search';
 import { PRODUCT_EVALUATORS, setDesignValue, setEvaluator } from '../ai/eval';
-import { botPersona, botSearchOptions, botSeed } from '../ai/bot-policy';
+import { botPersona, botSearchOptions, botSeed, matchSearchOptions } from '../ai/bot-policy';
 import { positionKey, repetitionIdentity } from '../rules/position-key';
 import type { RuntimeSearch } from './index';
 
@@ -30,8 +30,8 @@ function choose(context: RuntimeSearch & { askedAt?: number; historyFens?: strin
   // A slow worker start cannot take more than half the search budget.
   if (typeof context.askedAt === 'number') timeMs = Math.max(timeMs / 2, timeMs - (performance.timeOrigin + performance.now() - context.askedAt));
   resetSearchState();
-  // No card takes here: the gate measured them with the `residual` evaluator, and a match plays `linear`.
-  const result = search(pos, { ...plan, cardTakes: false, timeMs, history, historyIds });
+  // No card takes and no King prior here: the gates measured them with the browser evaluators, and a match plays `linear`.
+  const result = search(pos, { ...matchSearchOptions(plan), timeMs, history, historyIds });
   // The stored engine can still have a legal turn when current search rules call it a draw.
   if (!result.move) return legal[0];
   const lan = toLan(pos, result.move);

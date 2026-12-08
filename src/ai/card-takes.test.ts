@@ -85,7 +85,7 @@ describe('the card-takes switch', () => {
 
   // A source check: the match worker answers with a move only, so a test cannot read its switch.
   it('stays off on the match surface, whose evaluator the gate did not measure', () => {
-    for (const file of ['src/match/search-worker.ts', 'src/sim/study-decision.ts']) expect(readFileSync(file, 'utf8'), file).toMatch(/cardTakes: false/);
+    for (const file of ['src/match/search-worker.ts', 'src/sim/study-decision.ts']) expect(readFileSync(file, 'utf8'), file).toMatch(/matchSearchOptions\(plan\)/);
   });
 
   it('echoes the switch in the budget of the result', () => {

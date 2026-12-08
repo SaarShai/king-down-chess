@@ -1,5 +1,5 @@
 import {
-  BOSS_STYLES, KING_STYLES, STYLE_BUDGET_CP, STYLE_CP, botPersona, botSearchOptions, botSeed, legalBotMove, type BotSalt,
+  BOSS_STYLES, KING_STYLES, STYLE_BUDGET_CP, STYLE_CP, botPersona, botSearchOptions, botSeed, legalBotMove, matchSearchOptions, type BotSalt,
 } from '../ai/bot-policy';
 import type { KingName } from '../rules/rules';
 import type { BossArchetypeId } from '../gauntlet/types';
@@ -92,9 +92,8 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
       owner = surface === 'match' ? undefined : game.identity;
     }
     const options: SearchOptions = {
-      ...plan, history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)), timeMs: budget === undefined ? plan.timeMs : undefined,
-      nodeBudget: budget, workClock: surface === 'browser',
-      ...(surface === 'match' ? { cardTakes: false } : {}), // as `match/search-worker.ts`
+      ...(surface === 'match' ? matchSearchOptions(plan) : plan), history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)), timeMs: budget === undefined ? plan.timeMs : undefined,
+      nodeBudget: budget, workClock: surface === 'browser', // the match surface: as `match/search-worker.ts`
     };
     const found = search(game.pos, options), effectiveEvaluator = evaluatorFor(game.pos);
     return { found, effectiveEvaluator, net: effectiveEvaluator === 'linear' ? null : activeNet() };

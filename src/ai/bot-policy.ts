@@ -46,6 +46,23 @@ export const KING_SIGNATURE: Readonly<Record<KingName, CueName>> = Object.freeze
 });
 
 /**
+ * The signature prior of each King, in centipawns: a Fierce Bot Brain plays a move with its King's
+ * signature cue when the search proves that it loses less than this (`CandidateRequest.prior`). The
+ * proof runs in the search's own root loop, inside the clock: one more scout and one mate proof for
+ * a move inside the budget, and no stage after the search. It acts only at a Level with no depth
+ * cap; a capped Level has its style from the candidate stage.
+ *
+ * The values come from a fit of 3,600 live games at 800 ms (three budgets for each King) and
+ * 4,000 held-out confirm and refit games (seed bases 0xce5000 and 0xdf6000, 0 strict hung mates).
+ * Spirit (7, 1.72x lift, 50.4%) and Stratus/Sky (13, 1.62x lift, 47.6%) cleared both bars;
+ * Shadow (8, 1.49x, 50.9%) and Mud/Earth (7, 1.39x, 48.6%) take their held-out refit values;
+ * Flame (4) and Frost (12) keep their confirm values per the registered choice rule.
+ */
+export const KING_PRIOR_CP: Readonly<Record<KingName, number>> = Object.freeze({
+  Spirit: 7, Shadow: 8, Flame: 4, Frost: 12, Mud: 7, Stratus: 13,
+});
+
+/**
  * Power-timing hold multipliers of each King persona: Flame spends early (0.6x), Frost saves for a
  * sharper moment (Freeze 1.4x, IceWall 1.3x), Stratus (Sky) nudges Flight earlier (0.8x). Always-on
  * powers and default-1.0 powers have no override.
@@ -127,7 +144,9 @@ export function botSearchOptions(savedSkill: string, seed: number,
   const margin = skill === 'strong' && (limits.ply ?? Infinity) >= profile.openingPlies
     ? 0 : Math.max(profile.maxLoss, profile.slip > 0 ? profile.slipMax : 0);
   const depth = Math.min(limits.maxDepth ?? Infinity, profile.depthCap ?? Infinity);
-  const candidates = { k: 6, margin, skill, seed, ...(archetype ? { archetype } : {}), ...(king ? { king } : {}) };
+  // The signature prior: Fierce with no depth cap (live play), an ordinary Bot Brain with a King.
+  const prior = king && !archetype && skill === 'club' && depth === Infinity ? KING_PRIOR_CP[king] : 0;
+  const candidates = { k: 6, margin, skill, seed, ...(archetype ? { archetype } : {}), ...(king ? { king } : {}), ...(prior ? { prior } : {}) };
   const timeMs = Math.min(limits.timeMs ?? Infinity, profile.timeCapMs);
   return {
     timeMs,
@@ -137,6 +156,17 @@ export function botSearchOptions(savedSkill: string, seed: number,
     // with the `residual` evaluator. The match worker plays `linear` and turns them off.
     ...(skill === 'club' && timeMs >= profile.timeCapMs ? { cardTakes: true } : {}),
   };
+}
+
+/**
+ * The search options of a match (`match/search-worker.ts`, and the study tool's `match` surface). A
+ * match plays the `linear` evaluator. The gates measured the card takes and the King prior
+ * (`KING_PRIOR_CP`) with the browser evaluators, so a match turns both off.
+ */
+export function matchSearchOptions<T extends SearchOptions>(plan: T): T & { cardTakes: false } {
+  if (!plan.candidates) return { ...plan, cardTakes: false };
+  const { prior: _prior, ...candidates } = plan.candidates;
+  return { ...plan, cardTakes: false, candidates: Object.freeze(candidates) };
 }
 
 /**
