@@ -24,6 +24,9 @@ const HASTE_REFUND = {
   to: `  if (pos.haste !== undefined && m.pass && used) { const u = [...used]; u[c] = u[c] & (u[c] - 1); used = u as [number,number]; }\n${CHARGE}`,
 };
 
+/** The double first turn before its repair: the turn holds at ply 1, also after a held White first turn (finding B1). */
+const PLY_ONE = { file: 'src/rules/engine.ts', from: 'const hold = pending || holdsTurn(m);', to: 'const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);' };
+
 /** Play a line by LAN (each LAN must be unique where it is used) and return the move objects. */
 function lineByLan(api: Api, s: Pick<Scenario, 'rules' | 'fen'>, lans: readonly string[]): MoveJson[] {
   api.setRules(JSON.parse(JSON.stringify(s.rules)));
@@ -86,7 +89,8 @@ describe('rules matrix shrinker', () => {
   }, 60_000);
 
   it('never grows a case: each removal lowers the size, and the counts add up', async () => {
-    const { api } = await loadEngine();
+    // The clean lab walk has no violation since the double first turn repair, so the cases come from the old ply 1 rule as a mutant.
+    const { api } = await loadEngine(W, { mutations: [PLY_ONE] });
     const r = walk(api, { seed: 2, plies: 5000, lab: true });
     expect(r.violations.length).toBeGreaterThan(0);
     for (const v of r.violations.slice(0, 6)) {

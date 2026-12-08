@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
-import { FINDINGS, isKnown, useCleanEngine } from './findings';
+import { FINDINGS, isKnown, shapeHolds, useCleanEngine } from './findings';
 import { runInvariants } from './invariants';
 import { walk, walkVerdict } from './walk';
 import type { Api, Rules, SourceMutation } from './types';
@@ -95,14 +95,14 @@ describe('rules matrix walk families and floors', () => {
     // Each message passes the finding's message match, so only the shape can refuse it.
     const other: Record<string, string> = {
       'G2-castle': 'LAN O-O twice (tags haste, rage)',
-      // The read-back FEN is not Black's at full move 1, so the missing ply is not the cause.
-      'G1-held': 'missing 1 [{"captures":[],"from":60,"to":4}], extra 0 [] (4r2k/8/8/8/8/8/2O5/7K b - - 1 2)',
     };
-    // A dropped ply only removes moves: a read-back list with an extra move is another defect.
-    const held = FINDINGS.find(x => x.id === 'G1-held')!;
-    const extra = { invariant: held.shrunk.invariant, message: 'missing 0 [], extra 1 [{"captures":[],"from":60,"to":4}] (4r2k/8/8/8/8/8/2O5/7K b - - 1 1)', scenario: { id: 'G1-held', rules: held.shrunk.rules, fen: held.shrunk.fen, moves: [held.shrunk.move] }, oneMove: { fen: held.shrunk.fen, state: held.shrunk.state ?? {}, move: held.shrunk.move, lan: held.shrunk.lan } };
-    expect(isKnown(extra, null), 'G1-held with an extra move').toBeNull();
-    expect(isKnown({ ...extra, message: held.shrunk.message }, null), 'G1-held with its own message').toBe('G1-held');
+    // No open finding uses the shape terms plyAtMost and cause now (B1, G1 and G1-held are repaired), so a literal shape holds them to their meaning.
+    const one = (fen: string, ply?: number) => ({ fen, state: ply === undefined ? {} : { ply }, move: { captures: [], from: 48, to: 40 }, lan: 'a7-a6' });
+    expect(shapeHolds({ shape: { plyAtMost: 2 } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 1')), 'ply 1 from the FEN').toBe(true);
+    expect(shapeHolds({ shape: { plyAtMost: 2 } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 2')), 'ply 3 from the FEN').toBe(false);
+    expect(shapeHolds({ shape: { plyAtMost: 2 } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 1', 3)), 'a stored ply wins over the FEN').toBe(false);
+    expect(shapeHolds({ shape: { cause: '^missing [1-9]' } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 1'), 'missing 1 [], extra 0 []')).toBe(true);
+    expect(shapeHolds({ shape: { cause: '^missing [1-9]' } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 1'), 'missing 0 [], extra 1 []')).toBe(false);
     for (const id of Object.keys(other)) {
       const f = FINDINGS.find(x => x.id === id)!;
       const v = { invariant: f.shrunk.invariant, message: other[id], scenario: { id, rules: f.shrunk.rules, fen: f.shrunk.fen, moves: [f.shrunk.move] }, oneMove: { fen: f.shrunk.fen, state: f.shrunk.state ?? {}, move: f.shrunk.move, lan: f.shrunk.lan } };

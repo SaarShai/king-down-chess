@@ -95,8 +95,8 @@ describe('rules matrix known findings', () => {
         for (const k of s.fields) delete move[k];
         expect(isKnown({ ...v, oneMove: { ...v.oneMove, move: move as typeof v.oneMove.move } }), `${f.id} without ${s.fields.join(', ')}`).toBeNull();
       }
-      // A later ply is outside the shape. G1 at a later ply still reads back as Black at ply 1: that is the carrier G1-held.
-      if (s.plyAtMost !== undefined) expect(isKnown({ ...v, oneMove: { ...v.oneMove, state: { ...v.oneMove.state, ply: s.plyAtMost + 1 } } }), `${f.id} at a later ply`).toBe(f.id === 'G1' ? 'G1-held' : null);
+      // A later ply is outside the shape.
+      if (s.plyAtMost !== undefined) expect(isKnown({ ...v, oneMove: { ...v.oneMove, state: { ...v.oneMove.state, ply: s.plyAtMost + 1 } } }), `${f.id} at a later ply`).toBeNull();
     }
   }, 30_000);
 });

@@ -30,7 +30,7 @@ export interface ShrunkCase {
   message: string;
   rules: Partial<Rules>;
   fen: string;
-  /** Present only when FEN alone gives another ply (scout gap G1). */
+  /** Present only when FEN alone gives another ply (after a held turn). No rule reads ply since the G1 repair. */
   state?: ScenarioState;
   move: MoveJson;
   /** The LAN of the move, for people only; a replay finds the move by its object. */

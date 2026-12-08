@@ -655,6 +655,105 @@ describe('rule toggles', () => {
     expect(checks(second).length).toBeGreaterThan(0);
   });
 
+  describe('secondPlayerDoubleFirstTurn: Black gets its two moves after White\'s whole first turn', () => {
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
+    const FLAME = { king: 'Flame', power: 'Haste' } as const, FROST = { king: 'Frost', power: 'Freeze' } as const;
+    /** Play the LANs from `fen` and return the side of each mover ('W' or 'B'), then the side to move; a LAN that is not legal ends the list. */
+    const movers = (rules: Partial<Rules>, lans: string[], fen = START): string[] => {
+      setRules({ secondPlayerDoubleFirstTurn: true, ...rules });
+      let pos = fromFen(fen);
+      const out: string[] = [];
+      for (const lan of lans) {
+        const m = legalMoves(pos).find(x => toLan(pos, x) === lan);
+        if (!m) { out.push(`${'WB'[pos.turn]} has no ${lan}`); return out; }
+        out.push('WB'[pos.turn]);
+        pos = makeMove(pos, m);
+      }
+      out.push('WB'[pos.turn]);
+      return out;
+    };
+
+    it('a White Haste and its follow-up are one turn: then Black moves twice (T2)', () => {
+      expect(movers({ kings: [FLAME, null] }, ['Nb1-a3!H', 'Na3-b1', 'Nb8-a6', 'Na6-b4', 'Nb1-a3'])).toEqual(['W', 'W', 'B', 'B', 'W', 'B']);
+    });
+
+    it('a free White mark and the ordinary move are one turn: then Black moves twice (T8)', () => {
+      expect(movers({ kings: [FROST, null], markFree: true }, ['!F:a7', 'Nb1-a3', 'Nb8-a6', 'Na6-b4', 'Na3-b1'])).toEqual(['W', 'W', 'B', 'B', 'W', 'B']);
+    });
+
+    it('free marks on both sides: White one turn, Black two moves, then normal alternation (T14)', () => {
+      expect(movers({ kings: [FROST, FROST], markFree: true }, ['!F:a7', 'Nb1-a3', '!F:a1', 'Nb8-a6', 'Na3-b1', 'Na6-b4'])).toEqual(['W', 'W', 'B', 'B', 'W', 'B', 'W']);
+    });
+
+    it('a Black first move that holds the turn by itself: that move and its follow-up are the two moves (T9, as before)', () => {
+      expect(movers({ kings: [null, FLAME] }, ['Nb1-a3', 'Nb8-a6!H', 'Na6-b4', 'Na3-b1'])).toEqual(['W', 'B', 'B', 'W', 'B']);
+    });
+
+    it('a Haste as Black\'s second move adds its follow-up to the same turn (T11, as before)', () => {
+      expect(movers({ kings: [null, FLAME] }, ['Nb1-a3', 'Nb8-a6', 'Na6-b4!H', 'Nb4-a6', 'Na3-b1'])).toEqual(['W', 'B', 'B', 'B', 'W', 'B']);
+    });
+
+    it('after a held White turn, Black\'s first move may not give check and its second may', () => {
+      setRules({ secondPlayerDoubleFirstTurn: true, kings: [FLAME, null] });
+      const at = (pos: Position, lan: string): Move => {
+        const m = legalMoves(pos).find(x => toLan(pos, x) === lan);
+        expect(m, `${lan} at ${toFen(pos)}`).toBeDefined();
+        return m!;
+      };
+      const checks = (pos: Position) => legalMoves(pos).filter(m => inCheck(makeMove(pos, m), WHITE)).length;
+      let pos = fromFen('3qk3/8/8/8/8/8/8/3K4 w - - 0 1');
+      pos = makeMove(pos, at(pos, 'Kd1-c2!H'));
+      pos = makeMove(pos, at(pos, 'Kc2-b2'));
+      expect([pos.turn, pos.ply, pos.doubled]).toEqual([BLACK, 2, undefined]);
+      expect(checks(pos), 'checks on Black\'s first move').toBe(0);
+      pos = makeMove(pos, at(pos, 'Ke8-f7'));
+      expect([pos.turn, pos.doubled]).toEqual([BLACK, true]);
+      expect(checks(pos), 'checks on Black\'s second move').toBeGreaterThan(0);
+      pos = makeMove(pos, at(pos, 'Kf7-e7'));
+      expect([pos.turn, pos.move, pos.doubled]).toEqual([WHITE, 2, undefined]);
+    });
+  });
+
+  describe('secondPlayerDoubleFirstTurn in FEN: token s', () => {
+    const PENDING = '4k3/p7/8/8/8/8/q7/6K1 b - - 0 1', SECOND = `${PENDING} s`;
+
+    it('reads s as Position.doubled and writes it back: toFen(fromFen(x)) is x for each state', () => {
+      setRules({ secondPlayerDoubleFirstTurn: true });
+      expect(() => fromFen(SECOND)).not.toThrow();
+      expect(fromFen(SECOND).doubled).toBe(true);
+      expect(fromFen(PENDING).doubled).toBeUndefined();
+      for (const fen of [PENDING, SECOND, '4k3/p7/8/8/8/8/q7/6K1 b - - 0 2', '4k3/p7/8/8/8/8/q7/6K1 w - - 0 1']) expect(toFen(fromFen(fen))).toBe(fen);
+      // The second move may give check (no filter), so its list is longer than the first move's.
+      expect(legalMoves(fromFen(SECOND)).length).toBeGreaterThan(legalMoves(fromFen(PENDING)).length);
+    });
+
+    it('writes s after Black\'s first opening move, and the round trip keeps the legal list', () => {
+      setRules({ secondPlayerDoubleFirstTurn: true });
+      const pending = fromFen(PENDING), m = legalMoves(pending).find(x => toLan(pending, x) === 'a7-a6')!;
+      const second = makeMove(pending, m);
+      expect(toFen(second)).toBe('4k3/8/p7/8/8/8/q7/6K1 b - - 0 1 s');
+      let back: Position | undefined;
+      expect(() => { back = fromFen(toFen(second)); }).not.toThrow();
+      expect(legalMoves(back!).map(x => toLan(back!, x)).sort()).toEqual(legalMoves(second).map(x => toLan(second, x)).sort());
+    });
+
+    it('refuses s for White, after move 1, with an argument, and writes it for Black at move 1 only', () => {
+      for (const fen of ['4k3/p7/8/8/8/8/q7/6K1 w - - 0 1 s', '4k3/p7/8/8/8/8/q7/6K1 b - - 0 2 s', `${PENDING} s1`]) expect(() => fromFen(fen), fen).toThrow(/bad power field/);
+      setRules({ secondPlayerDoubleFirstTurn: true });
+      let second: Position | undefined;
+      expect(() => { second = fromFen(SECOND); }).not.toThrow();
+      expect(toFen({ ...second!, turn: WHITE })).not.toMatch(/ s$/); // a turn-flipped copy writes no token the reader refuses
+    });
+
+    it('never writes s with the rule off, and reads it with no effect on the legal list', () => {
+      let pos = startPosition(CLASSIC_CHESS);
+      for (let i = 0; i < 6; i++) { expect(toFen(pos)).not.toMatch(/ s$/); pos = makeMove(pos, legalMoves(pos)[0]); }
+      let second: Position | undefined;
+      expect(() => { second = fromFen(SECOND); }).not.toThrow();
+      expect(legalMoves(second!).length).toBe(legalMoves(fromFen(PENDING)).length);
+    });
+  });
+
   it('guardNoSecondRank=true: a guard may not finish a move on its own second rank, swaps included', () => {
     const pos = fromFen('7k/8/8/8/8/3G4/8/K7 w - - 0 1'); // a white guard on d3; d2 is its second rank
     expect(lan(pos, movesFrom(pos, 'd3'))).toContain('Gd3-d2');

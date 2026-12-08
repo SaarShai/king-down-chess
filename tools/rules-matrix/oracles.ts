@@ -16,6 +16,13 @@ export const stillMove = (m: Move): boolean => m.pass === true || MARK_TAGS.has(
 export const tagHolds = (r: Readonly<Rules>, m: Move): boolean =>
   ['haste', 'rage', 'rageb', 'rally', 'growthb'].includes(m.power ?? '') || (r.markFree && MARK_TAGS.has(m.power ?? ''));
 
+/**
+ * `secondPlayerDoubleFirstTurn` from the rule text: Black is to move at full move 1 and has not made the
+ * first of its two opening moves (`Position.doubled` absent). That move holds the turn and may not give check.
+ */
+export const doubleFirstOracle = (api: Pick<Api, 'RULES' | 'moveNumber'>, pos: Position): boolean =>
+  !!api.RULES.secondPlayerDoubleFirstTurn && pos.turn === 1 && api.moveNumber(pos) === 1 && !pos.doubled;
+
 /** The union of `genPiece(..., 'attacks')` of side `by` on the bare board hits `target`. */
 export function attackOracle(api: Api, board: Uint8Array, target: number, by: Color): boolean {
   const out: Move[] = [];

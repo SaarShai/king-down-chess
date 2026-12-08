@@ -201,11 +201,11 @@ export interface Position {
   waiting?: readonly [number, number];
   /** `Rules.classicChess`: the castling rights left, bits `CASTLE_RIGHTS` order (K Q k q). FEN field 3. Absent = none. */
   castle?: number;
-  /**
-   * `Rules.classicChess`: the square a pawn passed on its two-square advance, kept only when an enemy
-   * pawn stands beside it and may take en passant. FEN field 4.
-   */
+  /** `Rules.classicChess`: the square a pawn passed on its two-square advance, kept only when an enemy pawn stands beside it and may take en passant. FEN field 4. */
   ep?: number;
+  /** `Rules.secondPlayerDoubleFirstTurn`: Black has made the first of its two opening moves and still moves at full move 1 (absent otherwise,
+   * and always absent with the rule off). FEN field 7 `s`. `positionKey` folds the pending state (`doubleFirstPending`), not this field. */
+  doubled?: true;
 }
 
 export interface Mark { sq: number; left?: number; ward?: boolean; all?: boolean }
@@ -1230,12 +1230,12 @@ export function makeMove(pos: Position, m: Move): Position {
     }
   }
   const halfmove = nextHalfmove(pos.board, m, pos.halfmove);
-  // The turn holds after Black's first move under `secondPlayerDoubleFirstTurn` (see the rule's
-  // comment in ./rules.ts for why that is a ply check), after the first move of a Haste or a Rage,
-  // after a free mark and after a GrowthB.
-  const isMark = isMarkTag(m.power);
-  const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);
+  // The turn holds on the first of Black's two opening moves under `secondPlayerDoubleFirstTurn` (`doubleFirstPending`; `doubled`
+  // then lasts while Black still moves at full move 1), after the first move of a Haste or a Rage, after a free mark and after a GrowthB.
+  const isMark = isMarkTag(m.power), pending = doubleFirstPending(pos);
+  const hold = pending || holdsTurn(m);
   const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
+  if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pending || pos.doubled)) next.doubled = true;
   let used = pos.used;
   const drawnBefore = pos.drawn?.[c] ?? 0;
   if (m.power) {
@@ -1293,18 +1293,18 @@ export function makeMove(pos: Position, m: Move): Position {
   return next;
 }
 
+/** `Rules.secondPlayerDoubleFirstTurn`: Black is to move at full move 1 and has not begun its two opening moves (no `Position.doubled`). */
+export const doubleFirstPending = (pos: Position): boolean => RULES.secondPlayerDoubleFirstTurn && pos.turn === BLACK && moveNumber(pos) === 1 && !pos.doubled;
 /**
- * Whose move ply `i` is (0-based: `i` = 0 is White's first move, and `GameRecord.moves[i]`).
+ * Whose move ply `i` is (0-based: `i` = 0 is White's first move, and `GameRecord.moves[i]`), by ply parity: a reader of stored records.
  *
- * The one source of truth for "who moved at this index". `makeMove` above is the only other place
- * that decides it, and it decides it the same way: `secondPlayerDoubleFirstTurn` hands Black plies
- * 1 **and** 2, so from ply 2 on the parity is shifted by one for the rest of the game. Plain
- * `i % 2` is therefore inverted under that rule, which is how `killerMove` and `interest` came out
- * invalid in the two `dt-*` experiments (LESSONS.md 2026-09-14).
+ * `secondPlayerDoubleFirstTurn` hands Black plies 1 **and** 2 of a line with no held turn, so from ply 2 on the parity is
+ * shifted by one for the rest of the game. Plain `i % 2` is inverted under that rule, which is how `killerMove` and `interest`
+ * came out invalid in the two `dt-*` experiments (LESSONS.md 2026-09-14). `makeMove` decides the turn from the position
+ * instead (`holdsTurn`, `doubleFirstPending`), so a line with a held turn (a Haste, a free mark) breaks this parity guess.
  *
- * `rules` defaults to the live rule set, which is what the engine and the browser want. A reader of
- * *stored* games passes that run's rules instead: the per-game stamp (`Stamp` in src/sim/run.ts),
- * else the run summary, else `{}`. `{}` is safe as a last resort because a rule diff omits every
+ * `rules` defaults to the live rule set. A reader of *stored* games passes that run's rules instead: the per-game stamp
+ * (`Stamp` in src/sim/run.ts), else the run summary, else `{}`. `{}` is safe as a last resort because a rule diff omits every
  * rule sitting at its default, so an absent key already means "the default".
  */
 export function moverAt(ply: number, rules: Partial<Rules> = RULES): Color {
@@ -2253,7 +2253,7 @@ export function pseudoMoves(pos: Position, mode: GenMode = 'all'): Move[] {
 export function legalMoves(pos: Position, mode: GenMode = 'all'): Move[] {
   // The first of Black's two opening moves may not give check: White has no turn in between, so a
   // check there could otherwise be answered by capturing the king.
-  const noCheck = RULES.secondPlayerDoubleFirstTurn && pos.ply === 1;
+  const noCheck = doubleFirstPending(pos);
   return pseudoMoves(pos, mode).filter(m => {
     const next = makeMove(pos, m);
     return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));

@@ -96,7 +96,7 @@ export const STEPS: readonly Step[] = [
   step('M8', 'L3', 'apply', 'The second Spawn pawn', 'if (m.drop2 !== undefined) board[m.drop2] = mover;'),
   step('M9', 'L3', 'apply', 'The castling rook', 'if (m.castle) { board[m.castle.to] = board[m.castle.from]; board[m.castle.from] = 0; }'),
   step('M10', 'L4', 'apply', 'The fifty-move clock from the old board', 'const halfmove = nextHalfmove(pos.board, m, pos.halfmove);'),
-  step('M11', 'L4', 'apply', 'The turn hold, ply and move number', 'const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);'),
+  step('M11', 'L4', 'apply', 'The turn hold, ply and move number', 'const hold = pending || holdsTurn(m);'),
   step('M12', 'L4', 'apply', 'Spend one use or the first unplayed card bit', 'u[c] = spend(c, u[c], m.power, drawnBefore, m.via);'),
   step('M13', 'L4', 'apply', 'Marks follow their pieces; a mark whose piece leaves ends', 'const s = followSq(m, k.sq);'),
   step('M14', 'L4', 'apply', "The opponent's mark loses one turn when the turn passes", 'marks[o] = left > 1 ? { ...rest, left } : left === 1 ? rest : left === 0 && lapsing() ? { ...rest, left: 0 } : undefined;'),

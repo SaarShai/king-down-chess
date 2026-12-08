@@ -8,7 +8,7 @@
  *
  * The generator is a fixed-seed xorshift, so keys are identical in every worker and every test run.
  */
-import { Color, P, SPENT, colorOf, drawsOnLost, handOf, legalMoves, powerUses, tracksLast, typeOf, type Position } from './engine';
+import { Color, P, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, legalMoves, powerUses, tracksLast, typeOf, type Position } from './engine';
 import { ALL_CARDS } from './rules';
 
 let seed = 0x9e3779b9;
@@ -140,6 +140,8 @@ export const lastIndex = (c: number, k: number): number => (k < 32 ? c * 32 + k 
 /** Classic chess (`Rules.classicChess`, 2026-10-11), appended: one key per castling right (K Q k q) and one per en-passant file. */
 export const [Z_CASTLE_LO, Z_CASTLE_HI] = draw(4);
 export const [Z_EP_LO, Z_EP_HI] = draw(8);
+/** `Rules.secondPlayerDoubleFirstTurn` (2026-12-08), appended: Black's two opening moves are still to come (`doubleFirstPending`). */
+export const [Z_FIRST_LO, Z_FIRST_HI] = draw(1);
 
 const hashOut = new Int32Array(2);
 
@@ -157,7 +159,8 @@ export function epForKey(pos: Position): number {
  * a Freeze/Ice Wall mark, a pending Haste, the reserve of a side that plays Sacrifice or holds a
  * Sacrifice or Salvation card, and the guards waiting beside the board; in card mode also a
  * Firewall, an ended mark a Rescue may renew, a Rage's second move, the cards drawn and (while a
- * hand holds a Mirror) each side's last card. The
+ * hand holds a Mirror) each side's last card; under `secondPlayerDoubleFirstTurn` whether Black's two
+ * opening moves are still to come (they lift the check filter and hold the turn). The
  * search keeps the same key incrementally (`apply`/`undo`), so the two are one definition.
  */
 export function positionKey(pos: Position, out = hashOut): number {
@@ -193,6 +196,7 @@ export function positionKey(pos: Position, out = hashOut): number {
   if (pos.haste !== undefined) { lo ^= Z_HASTE_LO[pos.haste]; hi ^= Z_HASTE_HI[pos.haste]; }
   if (pos.rage) { lo ^= Z_RAGE_LO[pos.rage - 1]; hi ^= Z_RAGE_HI[pos.rage - 1]; }
   for (let i = 0; i < 4; i++) if ((pos.castle ?? 0) & (1 << i)) { lo ^= Z_CASTLE_LO[i]; hi ^= Z_CASTLE_HI[i]; }
+  if (doubleFirstPending(pos)) { lo ^= Z_FIRST_LO[0]; hi ^= Z_FIRST_HI[0]; }
   const ep = epForKey(pos);
   if (ep >= 0) { lo ^= Z_EP_LO[ep & 7]; hi ^= Z_EP_HI[ep & 7]; }
   out[0] = lo;

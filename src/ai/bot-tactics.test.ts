@@ -230,19 +230,24 @@ it('vetoes quiet mates across a held Haste turn and preserves a safe alternative
   }
 });
 
-it('keeps the principal on White’s double first turn after a free mark', () => {
+it('keeps the principal on Black’s second opening move after a free White mark', () => {
   setRules({ ...powers('Freeze'), secondPlayerDoubleFirstTurn: true });
   setEvaluator('residual');
   const start = startPosition('RNBQKBNR');
   const moveAt = (pos: Position, lan: string) => legalMoves(pos).find(m => toLan(pos, m) === lan)!;
   const marked = makeMove(start, moveAt(start, '!F:b8'));
-  const held = makeMove(marked, moveAt(marked, 'Ng1-f3'));
-  expect(held).toMatchObject({ turn: 0, ply: 2 });
-  const pawn = moveAt(held, 'a2-a3');
+  // The free mark and the ordinary move are White's whole first turn; then Black moves twice.
+  const passed = makeMove(marked, moveAt(marked, 'Ng1-f3'));
+  expect(passed).toMatchObject({ turn: 1, ply: 2 });
+  const held = makeMove(passed, moveAt(passed, 'Ng8-f6'));
+  expect(held).toMatchObject({ turn: 1, ply: 3, doubled: true });
+  const pawn = moveAt(held, 'c7-c6');
+  // Black has acted this turn already, so the mate proof does not judge the move; the same board at move 2 it does.
   expect(probeImmediateMate(held, pawn)).toBe('unknown');
+  expect(probeImmediateMate({ ...held, doubled: undefined, move: 2 }, pawn)).toBe('safe');
   const plan = botSearchOptions('beginner', 572156925, { ply: held.ply });
   const result = search(held, { ...plan, timeMs: undefined });
-  expect(toLan(held, result.move!)).toBe('Nb1-c3');
+  expect(toLan(held, result.move!)).toBe('b7-b6');
   expect(result.shortlist).toMatchObject({ proposedMove: pawn, reason: 'safetyFallback', safety: 'unknown' });
 });
 

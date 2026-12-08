@@ -58,64 +58,23 @@ export const PENDING_CHECKS: readonly Invariant[] = [
 
 /** The stored 1-move case of each finding, by id. findings.test.ts proves that shrinkToOneMove still gives each one. */
 const SHRUNK: Record<string, ShrunkCase> = {
-  "B1": {"kind":"one-move","invariant":"term.hold","message":"turn 0 after 0 at ply 1, hold expected false","rules":{"secondPlayerDoubleFirstTurn":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/8/8/8/8/2N5/8/4K3 w - - 0 1","state":{"ply":1},"move":{"captures":[],"from":18,"to":35},"lan":"Nc3-d5","plies":1,"removed":{"pieces":29,"cards":0,"ruleKeys":0,"statusFields":3},"size":{"before":36,"after":4},"evaluations":39},
-  "G1": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 6 [{\"captures\":[],\"from\":8,\"to\":0} {\"captures\":[],\"from\":8,\"to\":13} {\"captures\":[],\"from\":8,\"to\":14}], extra 0 [] (4k3/8/p7/8/8/8/q7/6K1 b - - 0 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4k3/p7/8/8/8/8/q7/6K1 b - - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":1},"size":{"before":4,"after":3},"evaluations":9},
-  "G1-held": {"kind":"one-move","invariant":"key.fen-legal","message":"missing 1 [{\"captures\":[],\"from\":60,\"to\":4}], extra 0 [] (4r2k/8/8/8/8/8/2O5/7K b - - 1 1)","rules":{"secondPlayerDoubleFirstTurn":true},"fen":"4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2","state":{"ply":3},"move":{"captures":[],"from":10,"to":10,"pass":true},"lan":"--","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":6},
   "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice (tags none, haste)","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
   "cards-a-4-leap": {"kind":"one-move","invariant":"pending.no-twin-move","message":"Ra1-a3!L gives the position of the plain move Ra1-a3; only the spent bits differ","rules":{"hands":[["Leap"],[]],"kings":[{"king":"Mud","power":"Leap"},null],"leapUses":0},"fen":"4k3/8/8/8/8/8/P7/R3K3 w - - 0 1","move":{"captures":[],"from":0,"to":16,"power":"leap"},"lan":"Ra1-a3!L","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":6,"after":6},"evaluations":5},
 };
 
 // --- The findings ---------------------------------------------------------------------------------
 
-const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
 const HASTE_KING = [{ king: 'Flame', power: 'Haste' }, null] as Rules['kings'];
 const mv = (from: number, to: number, extra: Partial<MoveJson> = {}): MoveJson => ({ captures: [], from, to, ...extra });
 const line = (id: string, rules: Partial<Rules>, fen: string, moves: MoveJson[], state?: Scenario['state']): { scenario: Scenario; plyIndex: number } =>
   ({ scenario: { id, rules, fen, ...(state ? { state } : {}), moves }, plyIndex: moves.length - 1 });
 
-const SPDFT: ScopeTerm ={ key: 'secondPlayerDoubleFirstTurn', off: false };
-
+/*
+ * B1, G1 and G1-held are repaired (secondPlayerDoubleFirstTurn): the rule reads Black to move at full move 1 with no
+ * `Position.doubled`, not `pos.ply === 1`, and FEN token `s` carries `doubled` (regressions/fixed-B1.test.ts,
+ * fixed-G1.test.ts, fixed-G1-held.test.ts).
+ */
 export const FINDINGS: readonly Finding[] = [
-  /*
-   * B1. Smallest repair (read from the cause in scout/statuses.md B1, not run): make the rule at
-   * engine.ts:1237 and :2256 test Black's first turn instead of `pos.ply === 1`, from a field that
-   * FEN keeps. The stored case has no haste field: White to move at ply 1 with no follow-up is a state
-   * no game reaches; the 2-move `source` line (Haste, then a plain move) is the reachable proof.
-   */
-  {
-    id: 'B1', title: 'secondPlayerDoubleFirstTurn gives White the extra move after a held first turn', class: 'invariant violation',
-    where: ['src/rules/engine.ts:1237', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md B1',
-    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'term.hold', alsoInvariants: ['term.chain-bound'], shape: { plyAtMost: 2 },
-    source: line('B1', { secondPlayerDoubleFirstTurn: true, kings: HASTE_KING }, START, [mv(1, 18, { power: 'haste' }), mv(18, 35)]),
-    shrunk: SHRUNK['B1'], status: 'open',
-  },
-  /*
-   * G1. Smallest repair (read from the cause in scout/statuses.md G1, not run): the same repair as B1 removes the need for ply; or
-   * write ply into FEN field 7 when it differs from (fullmove - 1) * 2 + colour (setup.ts:105, :214).
-   */
-  {
-    id: 'G1', title: 'FEN drops Position.ply, so a round trip changes the legal list under secondPlayerDoubleFirstTurn', class: 'invariant violation',
-    where: ['src/rules/setup.ts:214', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md G1',
-    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [], shape: { plyAtMost: 2 },
-    source: line('G1', { secondPlayerDoubleFirstTurn: true }, '4k3/p7/8/8/8/8/q7/7K w - - 0 1', [mv(7, 6), mv(48, 40)]),
-    shrunk: SHRUNK['G1'], status: 'open',
-  },
-  /*
-   * G1-held. The same defect as G1 with another carrier: White holds the turn for some plies (a Haste,
-   * Rage or Rally chain), so Black's first move comes at a ply above 2 while the FEN still reads as
-   * Black at full move 1 (ply 1). The cause term takes that read-back FEN with moves missing and none
-   * extra: the ply 1 rule only removes moves (engine.ts noCheck), so an extra move is another defect.
-   * The reachable proof is the
-   * lab walk of seed 20261206, game 131: Rage, the swap back, Rage B with a shove, then the pass.
-   * The same repair as G1 removes it.
-   */
-  {
-    id: 'G1-held', title: 'FEN drops Position.ply: after held turns the position reads back as Black at ply 1', class: 'invariant violation',
-    where: ['src/rules/setup.ts:214', 'src/rules/engine.ts:2256'], scout: 'scout/statuses.md G1',
-    scope: { lab: true, anyOf: [SPDFT] }, invariant: 'key.fen-legal', alsoInvariants: [], shape: { cause: '^missing [1-9]\\d* .*, extra 0 \\[\\] \\(\\S+ b \\S+ \\S+ \\d+ 1(?: [^)]*)?\\)$' },
-    source: line('G1-held', { secondPlayerDoubleFirstTurn: true }, '4r2k/8/8/8/8/8/2O5/7K w - - 0 1 hc2', [mv(10, 10, { pass: true })], { ply: 3 }),
-    shrunk: SHRUNK['G1-held'], status: 'open',
-  },
   /*
    * G2-castle. Smallest repair (read from the cause in scout/statuses.md G2 and
    * scout/cards-a.md defect 2, not run): append

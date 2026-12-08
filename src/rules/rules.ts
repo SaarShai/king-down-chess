@@ -364,9 +364,9 @@ export interface Rules {
   /**
    * Compensation for the first move: **Black's first turn is two moves**, then normal alternation.
    * The first of the two may not give check, so White never loses a king while it has no turn in
-   * between. Implemented as a ply check (`pos.ply === 1`), not a flag on `Position`: the position
-   * already carries `ply`, so a FEN round-trip, the search's scratch board and the repetition key
-   * need nothing new and no extra state can drift out of step.
+   * between. A ply check (`pos.ply === 1`) is not enough: a held White turn (a Haste, a free mark) moves
+   * Black's first move to a later ply. So the position carries the state: `doubleFirstPending` (Black to
+   * move at full move 1, no `Position.doubled`), FEN token `s`, and the pending state in the key.
    */
   secondPlayerDoubleFirstTurn: boolean;
   /**

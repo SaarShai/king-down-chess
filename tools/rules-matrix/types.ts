@@ -105,8 +105,8 @@ export type MoveJson = {
 };
 
 /**
- * Position fields that FEN drops. `fromFen` rebuilds `ply` from the full-move number (setup.ts), so a
- * one-move test after a held turn must set `ply` by hand (scout/statuses.md B1, G1).
+ * Position fields that FEN drops. `fromFen` rebuilds `ply` from the full-move number (setup.ts). No rule
+ * reads `ply` (the double first turn travels as FEN token `s`), so a replay keeps it only for its reports.
  */
 export interface ScenarioState { ply?: number }
 

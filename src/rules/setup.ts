@@ -99,8 +99,9 @@ export function startPosition(backRank: string = randomBackRank()): Position {
  * board [white.black] (`Rules.guardReserve`). Card mode: a mark's `i` is an Ice Wall, `a` a Firewall
  * (every piece), and turns left `0` a mark just ended that a Rescue may renew (`me5wi0`); `hd4r` /
  * `hd4t` / `hd4o` a Rage's / a RageB's / a Rally's pending second move; `yHaste.Freeze` the card each side played last
- * (Mirror; empty for none); `d1.0` cards drawn (Growth). The pre-2026-10-02 field `w` / `b` / `wb`
- * (a spent Strike) still reads, as one use spent.
+ * (Mirror; empty for none); `d1.0` cards drawn (Growth). `s` (Black to move at full move 1 only):
+ * Black has made the first of its two opening moves (`Position.doubled`, `secondPlayerDoubleFirstTurn`).
+ * The pre-2026-10-02 field `w` / `b` / `wb` (a spent Strike) still reads, as one use spent.
  */
 export function toFen(pos: Position): string {
   const rows: string[] = [];
@@ -140,6 +141,7 @@ function powerField(pos: Position): string {
   if (pos.waiting && (pos.waiting[0] || pos.waiting[1])) parts.push(`g${pos.waiting[0]}.${pos.waiting[1]}`);
   if (pos.last && (pos.last[0] || pos.last[1])) parts.push(`y${pos.last[0] ?? ''}.${pos.last[1] ?? ''}`);
   if (pos.drawn && (pos.drawn[0] || pos.drawn[1])) parts.push(`d${pos.drawn[0]}.${pos.drawn[1]}`);
+  if (pos.doubled && pos.turn === BLACK && moveNumber(pos) === 1) parts.push('s');
   return parts.join('/');
 }
 
@@ -174,6 +176,7 @@ function readPowerField(field: string, pos: Position): void {
       }
       pos.lost = lost;
     } else if (kind === 'g') { const [w = '0', b = '0'] = rest.split('.'); pos.waiting = [+w, +b]; }
+    else if (kind === 's' && !rest && pos.turn === BLACK && pos.move === 1) pos.doubled = true;
     else throw new Error(`bad power field ${field}`);
   }
 }

@@ -5,7 +5,7 @@
  * invariant fuzzer and the status scout (scout/statuses.md part 3, scout/tooling.md section 1).
  */
 import {
-  attackOracle, badFields, countSide, edgePawns, expectedBoard, expectedHalfmove, expectedUsed, gateReason, heldCards,
+  attackOracle, badFields, countSide, doubleFirstOracle, edgePawns, expectedBoard, expectedHalfmove, expectedUsed, gateReason, heldCards,
   markKindOracle, moveSetDiff, diffText, other, pieceTransfer, predictedStatus, pseudoOracle, stillMove, tagHolds, transferAgrees, usesOf,
 } from './oracles';
 import { probeAfterDiff, probeKeys, searchLegalDiff } from './zobrist';
@@ -274,7 +274,7 @@ export const INVARIANTS: readonly Invariant[] = [
     const keys = [...new Set([...Object.keys(rt), ...Object.keys(p.after)])].filter(k => canon((rt as never)[k]) !== canon((p.after as never)[k]));
     return keys.length ? `fields ${keys.join(',')} differ (${api.toFen(p.after)})` : null;
   }),
-  inv('key.fen-legal', 'key', 'L2', 'fast', 'The legal list survives the raw FEN round trip (ply not restored: under secondPlayerDoubleFirstTurn this shows scout gap G1)', (api, p, ctx) => {
+  inv('key.fen-legal', 'key', 'L2', 'fast', 'The legal list survives the raw FEN round trip (ply not restored; the double first turn travels as FEN token s)', (api, p, ctx) => {
     const d = diffText(moveSetDiff(ctx.legalAfter, movesOf(api, api.fromFen(api.toFen(p.after)))));
     return d ? `${d} (${api.toFen(p.after)})` : null;
   }),
@@ -332,7 +332,7 @@ export const INVARIANTS: readonly Invariant[] = [
       if (n > 0) { left.set(key, n - 1); continue; }
       const a = api.makeMove(p.before, m), k = api.findKing(a.board, c);
       const unsafe = k < 0 || attackOracle(api, a.board, k, other(c))
-        || (api.RULES.secondPlayerDoubleFirstTurn && p.before.ply === 1 && api.inCheck(a, other(c)));
+        || (doubleFirstOracle(api, p.before) && api.inCheck(a, other(c)));
       if (!unsafe) return `${api.toLan(p.before, m)} dropped but safe`;
     }
     return null;
@@ -366,8 +366,8 @@ export const INVARIANTS: readonly Invariant[] = [
     const want = expectedHalfmove(api, p.before, p.move);
     return p.after.halfmove === want ? null : `halfmove ${p.after.halfmove}, want ${want}`;
   }),
-  inv('term.hold', 'termination', 'L4', 'fast', 'The mover keeps the turn exactly when the move holds it (Haste, Rage, RageB, Rally, GrowthB, a free mark) or it is Black on ply 1 under secondPlayerDoubleFirstTurn', (api, p) => {
-    const c = p.before.turn, want = tagHolds(api.RULES, p.move) || (api.RULES.secondPlayerDoubleFirstTurn && p.before.ply === 1 && c === BLACK);
+  inv('term.hold', 'termination', 'L4', 'fast', 'The mover keeps the turn exactly when the move holds it (Haste, Rage, RageB, Rally, GrowthB, a free mark) or it is the first of Black\'s two opening moves under secondPlayerDoubleFirstTurn (Black at full move 1, no doubled)', (api, p) => {
+    const c = p.before.turn, want = tagHolds(api.RULES, p.move) || doubleFirstOracle(api, p.before);
     return (p.after.turn === c) === want ? null : `turn ${p.after.turn} after ${c} at ply ${p.before.ply}, hold expected ${want}`;
   }),
   inv('term.held-exit', 'termination', 'L2', 'fast', 'A held follow-up (haste or free) offers a pass, offers no power move, and every reply ends the follow-up', (api, p, ctx) => {
@@ -583,12 +583,12 @@ export const EXCLUSIONS: Readonly<Record<string, string>> = Object.freeze({
   'key.lost-slots': 'Reserve counts of 3 and more share one key slot (position-key.ts lostIndex); the formal fuzzer reported this as stock-alias.',
   'key.from-move-gate': 'The full-move number is not keyed, so two positions on either side of a Rules.fromMove gate share a key; the formal fuzzer reported this as gate-alias.',
   'key.ep-no-capture': 'An en passant square with no legal capture is not keyed (epForKey).',
-  'fen.ply': 'FEN has no ply field: fromFen rebuilds it as (fullmove - 1) * 2 + colour (setup.ts). key.fen-fields restores ply before it compares fields; the formal fuzzer reported this as checkpoint-ply. key.fen-legal and key.fen-status use the raw round trip, so scout gap G1 shows there under secondPlayerDoubleFirstTurn. Replays carry ply in Scenario.state.',
+  'fen.ply': 'FEN has no ply field: fromFen rebuilds it as (fullmove - 1) * 2 + colour (setup.ts). key.fen-fields restores ply before it compares fields; the formal fuzzer reported this as checkpoint-ply. key.fen-legal and key.fen-status use the raw round trip. No rule reads ply: the double first turn reads the full-move number and Position.doubled (FEN token s), so the round trip keeps it. Replays carry ply in Scenario.state.',
   'state.empty-optional-slot': 'marks and last are pairs that may hold an undefined slot by design; the formal fuzzer reported this as empty-optional-slot.',
   'check.pseudo-oracle.capital-rules': 'capitalSanctuary and capitalNoCapture drop captures from move generation, but check detection stays standard (engine.ts genPiece returns in attacks mode first). check.pseudo-oracle does not apply under them; check.attack-oracle still runs.',
   'check.pseudo-oracle.marks': 'Marks bind moves, not attacks: a frozen piece still gives check. The pseudo-move oracle clears marks, haste and free state before it generates.',
   'check.pseudo-oracle.power-moves': 'No power move captures a king (engine.ts Move.power), so the pseudo-move oracle reads ordinary moves only.',
-  'turn.double-first-history': 'term.hold reads the engine rule text: Black at ply 1 under secondPlayerDoubleFirstTurn. A Black first turn that opens with a held move then gets no extra move; the check does not judge that design.',
+  'turn.double-first-history': 'term.hold reads the rule text: the first of Black\'s two opening moves holds the turn. When that move holds the turn by itself (a Haste, a free mark), it and its follow-up are the two moves, with no third; the check does not judge that design.',
   'board-pair-alias': 'The formal fuzzer compared one fixture against a fixed peer FEN. That check names one fixture, not a law, so it is not ported.',
   'geometry.lab-pieces': 'geometry.move-shape does not judge the lab pieces C, V and T: a design piece moves by its own design rules, which have no fixed shape.',
   'geometry.file-reflection.classic': 'Under classicChess castling and the castle rights are not symmetric under a file reflection (the king starts on e, not d), so geometry.file-reflection does not apply.',

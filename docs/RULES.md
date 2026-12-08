@@ -330,9 +330,11 @@ Reduced runs at depth 3: `docs/research/sim-results-2026-09-13.md`. The error ba
 
 12. **Compensation for the first move, in the lab only (2026-09-13).** `secondPlayerDoubleFirstTurn` (default off):
     Black's first turn is two moves, then normal alternation; the first of the two may not give check, so White
-    never loses a king while it has no turn in between. Implemented as a ply check on `pos.ply === 1`, not as a flag
-    on `Position`, so a FEN round-trip and the repetition key need nothing new. **Not yet measured** — see the
-    report's "not run" list.
+    never loses a king while it has no turn in between. Black's two moves come after White's whole first turn,
+    also when White holds that turn (a Haste, a free mark). A ply check on `pos.ply === 1` cannot see that, so the
+    position carries the state (2026-12-08): `Position.doubled` after the first of the two moves, FEN token `s`, and
+    the key folds "the two moves are still to come". When Black's first move holds the turn by itself (a Haste, a free
+    mark), that move and its follow-up are the two moves. **Not yet measured** — see the report's "not run" list.
 
 13. **Promotion is the chess set (designer, 2026-09-17).** `promotionSet` defaults to `standard` (Q R B N). The
     earlier `anyNonKingNoGuard` reading (Q R B N A L M S, never G) measured **null on every outcome metric** and the

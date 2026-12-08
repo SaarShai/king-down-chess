@@ -5,13 +5,14 @@
  *
  * `direct` is true when the ply sets or reads the status as the map's "set by" and "read by" columns
  * say. Four statuses are written by every `makeMove` (`sideToMove`, `halfmoveClock`, `plyCount`,
- * `moveNumber`: engine.ts:1232, :1238), so their detector is true on every ply (`CONSTANT`). They are
+ * `moveNumber`: engine.ts:1232, :1237), so their detector is true on every ply (`CONSTANT`). They are
  * bookkeeping (SPEC 9 note 4): each of their detectors has `bookkeeping: true`.
  * `off` clears the field and keeps the rules. It returns null for a derived status (no field) and for
  * `sideToMove` (a turn has no neutral value). The cleared value of each field is in `STATUS_OFF`.
  */
 import type { Mark } from '../../src/rules/engine';
 import type { Rules } from '../../src/rules/rules';
+import { doubleFirstOracle } from './oracles';
 import type { Api, Color, Detector, Ply, Position, SideContext } from './types';
 
 /** Every status id of the map, in map order. */
@@ -201,7 +202,7 @@ const SPECS: Record<StatusId, Spec> = {
     direct: (api, p) => { const by = (p.before.turn ^ 1) as Color, k = p.before.marks?.[by]; return !!k && k.left !== 0 && kindOf(api, by, k) !== ''; },
     off: null,
   },
-  holdsTurn: { direct: (api, p) => api.holdsTurn(p.move) || (api.RULES.secondPlayerDoubleFirstTurn && p.before.ply === 1), off: null },
+  holdsTurn: { direct: (api, p) => api.holdsTurn(p.move) || doubleFirstOracle(api, p.before), off: null },
 };
 
 /** One detector per status id. */
