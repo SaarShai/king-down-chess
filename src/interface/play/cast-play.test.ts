@@ -107,7 +107,7 @@ it('a bot Haste followed by a pass clears the Haste beat at the pass', async () 
     play(m: Move) { game.history.push({ pos: game.pos, move: m }); game.pos = m.pass ? { ...game.pos, turn: 1 } : rules.makeMove(game.pos, m); },
   };
   Object.assign(scope, {
-    game, cpu: () => 0, generation: 1, engine: { think: async () => ({ move: plan.shift() }) }, gameBotOptions: () => ({}), gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0,
+    game, cpu: () => 0, generation: 1, engine: { think: async () => ({ move: plan.shift() }) }, gameBotOptions: () => ({}), pacedReplies: () => false, performance: { now: () => 0 }, gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0,
     calm: () => true, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], player: 1,
     DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, replyText: () => '', acting: '', fault: null,
     board: { ...(scope.board as object), play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return Promise.resolve(); } },
@@ -127,7 +127,7 @@ it('drops a reply for a held action when a different game takes the page', async
   const next = { ...original, history: [] };
   Object.assign(scope, {
     game: original, cpu: () => 0, generation: 1, SKILLS: [{}], gameLevel: 0, gauntletPolicy: undefined,
-    gameBotOptions: () => ({}), legalBotMove: (_game: unknown, move: Move) => move,
+    gameBotOptions: () => ({}), pacedReplies: () => false, performance: { now: () => 0 }, legalBotMove: (_game: unknown, move: Move) => move,
     engine: { think: () => ++searches === 1 ? Promise.resolve({ move: haste }) : new Promise(resolve => { answer = resolve; }) },
     calm: () => true, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], player: 1,
   });

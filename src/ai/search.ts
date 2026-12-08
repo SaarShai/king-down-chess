@@ -36,6 +36,7 @@ import type { BossArchetypeId } from '../gauntlet/types';
 import { rootFeatures, rootResource } from './bot-features';
 import { BOSS_STYLES, KING_HOLD_MULTIPLIERS, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
 import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
+import { moveMotif, perceive, threatMotif, type Motif } from './perception';
 import type { SkillName } from './skill';
 
 export { VALUES, evaluate, evaluatorName, setEvaluator } from './eval';
@@ -1421,7 +1422,14 @@ interface Shortlist {
   reason: BotChoiceReason;
   proposedMove?: Move;
   safety?: 'safe' | 'mate' | 'unknown';
+  /** Perception of Friendly and Focused, one entry for each challenger row that reached the choice. */
+  perception?: { motif: Motif | null; threat: Motif | null; hidden: boolean; trap: boolean }[];
 }
+
+/** Salt of the perception stream: a stream apart from the choice stream, so `feelSelect` stays in step. */
+const PERCEPTION_SALT = 0x2545f491;
+/** Nominate at most this many slip-band moves for a check of the enemy reply. */
+const TRAP_CHECKS = 8;
 
 export interface SearchOptions {
   candidates?: CandidateRequest;
@@ -2025,6 +2033,7 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   };
   const ordinary: Nomination[] = [], paidRows: Nomination[] = [], groups = new Map<string, Nomination>();
   let bestCash: Nomination | undefined, bestSlip: Nomination | undefined, bestStyled: Nomination | undefined;
+  let bestTrap: Nomination | undefined, trapChecks = 0;
   const styled = !zeroTemp && (request.king !== undefined || request.archetype !== undefined);
   let featureFn: ((move: Move, spends?: boolean) => number) | undefined;
   function rank(row: Nomination) {
@@ -2037,6 +2046,13 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     const loss = best - row.score;
     if (!row.spends && loss > profile.slipMin && loss < profile.slipMax &&
         (!bestSlip || rankNomination(row, bestSlip) < 0)) bestSlip = row;
+    // Perception: a slip-band move whose refutation is a hard kind of enemy reply.
+    if (profile.attention && !bestTrap && !row.spends && !row.pass && loss > profile.slipMin && loss < profile.slipMax &&
+        trapChecks < TRAP_CHECKS) {
+      trapChecks++;
+      // A slow clock skips the check: nominate() returns no rows once the time is up.
+      if (!expired() && threatMotif(pos, row.move)) bestTrap = row;
+    }
     // Guarantee at least one near-equal (+2 or +1) styled move enters the shortlist without pulling
     // in deep-losing moves (strictly <= 20 cp fail-soft loss).
     if (styled && !row.spends && loss <= 20) {
@@ -2080,6 +2096,7 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   add(bestStyled);
   add(bestCash);
   if (profile.slip > 0) add(bestSlip);
+  add(bestTrap);
   for (const row of [...ordinary, ...paidRows].sort(rankNomination)) {
     if (selected.length >= request.k) break;
     add(row);
@@ -2160,8 +2177,24 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       }
 
       const profile = FEEL_PROFILES[request.skill];
-      const available = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply));
-      const cashIn = available.reduce<ExactRoot | undefined>((best, row) => row.cashIn && row.move !== principal &&
+      const eligible = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply));
+      // Perception (Friendly and Focused): roll, for each row, whether the mover sees its own hard move and
+      // the hard enemy reply that it allows. Fierce and Sovereign Boss have no attention: no roll, no change.
+      let available: ExactRoot[] = eligible;
+      if (profile.attention && eligible.length >= 2) {
+        // Each motif check runs legalMoves; stop at the time cap. A fixed-node search has no deadline,
+        // so expired() is always false there and its choice stays the same.
+        const motifs: { motif?: Motif; threat?: Motif }[] = [];
+        for (const row of eligible) {
+          if (expired()) return;
+          motifs.push({ motif: moveMotif(pos, row.move, row.spends), threat: threatMotif(pos, row.move) });
+        }
+        const seen = perceive(profile.attention, motifs, mulberry32((request.seed ^ PERCEPTION_SALT) >>> 0));
+        if (expired()) return;
+        receipt.perception = seen.map(p => ({ motif: p.motif ?? null, threat: p.threat ?? null, hidden: p.hidden, trap: p.trap }));
+        available = eligible.map((row, i) => seen[i].hidden || seen[i].trap ? { ...row, hidden: seen[i].hidden, trap: seen[i].trap } : row);
+      }
+      const cashIn = available.reduce<ExactRoot | undefined>((best, row) => row.cashIn && !row.hidden && row.move !== principal &&
         result.score - row.score <= profile.cardMargin && (!best || row.score > best.score) &&
         (!rows[0].cashIn || row.score > rows[0].score) ? row : best, undefined);
 

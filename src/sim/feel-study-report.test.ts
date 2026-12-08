@@ -38,7 +38,7 @@ function registeredRows() {
         depth: 2, reason: 'best', attempted: 0, rows: [], random: false, nodes: 200, budget: undefined, timeMs: 700, maxDepth: 2,
         incomplete: false, effectiveEvaluator: 'residual', requestedEvaluator: 'residual', archetype: undefined, king: null, ply: by,
         score: 0, principalScore: 0, seed: 0, salt: 'test', principal: 'e2-e4', proposed: null,
-        coreNodes: 200, rescoreNodes: 0, safetyNodes: 0, safety: undefined,
+        coreNodes: 200, rescoreNodes: 0, safetyNodes: 0, safety: undefined, perception: null,
       };
       const loss = { beginner: 60, casual: 40, club: 20, strong: 0 }[tier];
       return { by, tier, lan: 'e2-e4', chooser, grade: grade(by === winner ? -400 : 400, loss) };
