@@ -243,8 +243,9 @@ img { display: block; }
 .play-versus .vs-stage { --fig: min(400px, 32dvh, calc((100vw - 108px) * .75)); }
 
 /* Speed Play: the player's clock sits between Undo and End turn. It is no control: it takes no tap. */
-.play-clock { flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 64px; padding: 0 4px; color: var(--text); pointer-events: none; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; transition: color .15s linear; }
-.play-clock-row { display: inline-flex; align-items: center; gap: 4px; }
+.play-clock { flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 64px; padding: 0 4px; color: var(--text); pointer-events: none; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
+/* The row holds the colour change of pause, resume and low time (the paused colour is set here, the low colour comes from .play-clock). */
+.play-clock-row { display: inline-flex; align-items: center; gap: 4px; transition: color .15s linear; }
 .play-clock-time { font: 700 1.0625rem/1.1 var(--font-title); letter-spacing: .02em; white-space: nowrap; }
 .play-clock-cap { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 .625rem/1.1 var(--font-title); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 .play-clock-icon { display: none; width: 14px; height: 14px; flex: none; }
@@ -255,6 +256,10 @@ img { display: block; }
 .play-clock[data-low='true'] { color: var(--danger, #9b3324); }
 .play-clock[data-low='true'] .play-clock-time { font-weight: 800; }
 .play-clock[data-low='true'] .play-clock-icon { display: block; }
+/* Low time, paused (the Bot's turn): the icon stays, the digits go quiet to a brown red and a lighter weight. The colour
+   keeps 4.5:1 on both skins (5.0:1 on the darkest paper table under the clock); paper-skin-hud.css repeats the weight. */
+.play-clock[data-low='true'][data-running='false'] .play-clock-row { color: #804a38; }
+.play-clock[data-low='true'][data-running='false'] .play-clock-time { font-weight: 700; }
 .play-clock[data-gain='true'] .play-clock-cap { color: var(--text); font-weight: 800; font-size: .75rem; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .play-clock[data-low='true'] .play-clock-icon { animation: play-clock-pop .5s ease-out 1; }
@@ -264,4 +269,6 @@ img { display: block; }
   .play-clock[data-low='true'] { color: Mark; }
   /* Forced colours make each text colour the same: a paused clock keeps a quiet cue with the system's grey text. */
   .play-clock[data-running='false']:not([data-low='true']) .play-clock-row { color: GrayText; }
+  /* Low time, paused: the system's grey text, not Mark; the icon keeps the low cue. */
+  .play-clock[data-low='true'][data-running='false'] .play-clock-row { color: GrayText; }
 }

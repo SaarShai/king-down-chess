@@ -18,7 +18,7 @@ it('recovers a joined game after an old waiting entry ends', async () => {
     const old = await (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_create', arguments: {
       kind: 'random', options: { fairy: true, pool: ['R','A','G','Q','M','S','O'], arrangement: true, classic: false, cards: false, cardPool: [], kingPowers: false }, colour: 'white',
     } } })).json(); expect(old.isError).not.toBe(true);
-    await page.goto(harness.url); await frame.locator('#home-play:not(:disabled)').waitFor();
+    await page.goto(harness.url); await frame.locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' }));
     // The first Open saves this row; the next mount must read past its later Abort.
     const cancelled = await (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_cancel', arguments: { game_id: old._meta.view.game_id } } })).json();

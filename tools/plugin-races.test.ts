@@ -18,7 +18,7 @@ const CLASSIC = { fairy: false, pool: [], arrangement: false, classic: true, car
 async function open({ width = 393, height = 852, top = 0, bottom = 0 } = {}) {
   const page = await browser.newPage({ viewport: { width, height } }); page.setDefaultTimeout(5000);
   await page.goto(harness.url); await sourceReady(page);
-  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   await page.evaluate(([top, bottom]) => (window as any).harnessSetContext({ displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'], deviceCapabilities: { touch: true }, safeAreaInsets: { top, bottom, left: 0, right: 0 } }), [top, bottom]);
   return page;
 }

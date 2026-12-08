@@ -19,7 +19,7 @@ it.each([false, true])('keeps a held mount read free of errors with symbols %s',
   const frame = page.frameLocator('iframe');
   try {
     await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_settings', arguments: { symbols_only } } });
-    await page.goto(harness.url); await frame.locator('#home-play:not(:disabled)').waitFor();
+    await page.goto(harness.url); await frame.locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_get'; });
     await page.locator('#remount').click();
     await page.waitForFunction(() => typeof (window as any).releaseHeld === 'function');

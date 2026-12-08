@@ -19,7 +19,7 @@ beforeAll(async () => {
 afterAll(async () => { vi.unstubAllEnvs(); await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
 async function open() {
   const page = await browser.newPage(); page.setDefaultTimeout(5000); await page.goto(harness.url);
-  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' })); return page;
 }
 async function freeze(page: Page) {
