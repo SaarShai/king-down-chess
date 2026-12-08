@@ -67,3 +67,6 @@ height rule turns the large-text test red, and the `sheets` part is green at thr
 the build before the repair.
 
 ## Comments
+
+- 2026-12-08, owner decision: keep the empty row. When the service reports fewer ways than the host can offer, the
+  sheet keeps its height and shows one empty row above "Not now".
