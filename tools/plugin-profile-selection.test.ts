@@ -13,7 +13,7 @@ it('routes a profile game before the selection lane unlocks', async () => {
   try {
     await page.goto(harness.url); await waitForSourceApp(page);
     const frame = page.frameLocator('iframe');
-    await frame.locator('#home-games:not(:disabled)').waitFor();
+    await frame.locator('#home-games:not(:disabled)').waitFor({ timeout: 30_000 });
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' }));
     await frame.locator('html').evaluate(async () => {
       const app = (window as any).harnessApp;

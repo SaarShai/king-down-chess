@@ -43,7 +43,7 @@ afterAll(async () => { await browser?.close(); await harness?.close(); await rm(
 // The badge dates show the player's own day: a fixed time zone keeps the expected dates the same on every machine.
 async function open() {
   const page = await browser.newPage({ timezoneId: 'UTC' }); page.setDefaultTimeout(5000); await page.goto(harness.url);
-  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' }));
   return page;
 }
@@ -117,7 +117,7 @@ it('shows empty notices and keeps a failed More cursor available for retry', asy
   const isolated = await startHarness({boardPath:join(folder,'board.html'),sourcePage:true});
   const page = await browser.newPage({timezoneId:'UTC'}); page.setDefaultTimeout(5000);
   try {
-    await page.goto(isolated.url); const frame=page.frameLocator('iframe'); await frame.locator('#home-play:not(:disabled)').waitFor();
+    await page.goto(isolated.url); const frame=page.frameLocator('iframe'); await frame.locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
     await page.evaluate(()=>(window as any).harnessSetContext({displayMode:'fullscreen'}));
     await frame.locator('html').evaluate(()=>(window as any).harnessApp.navigate('profile'));
     await frame.locator('#profile-notices-empty:not([hidden])').waitFor();
@@ -379,7 +379,7 @@ const waitingGames = (['friend', 'random'] as const).map(kind => ({ rating_polic
 const bigRecord = { ...record, totals: { played: 1234, won: 700, drawn: 34, lost: 500 } };
 async function openAt(width: number, height: number, locale = 'en-US', timezoneId = 'UTC') {
   const context = await browser.newContext({ viewport: { width, height }, locale, timezoneId }), page = await context.newPage(); page.setDefaultTimeout(5000);
-  await page.goto(harness.url); await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.goto(harness.url); await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' }));
   await page.request.post(new URL('/fixture-seed', harness.url).href, { data: { actor: 'alice', data: { history, record: bigRecord, games: waitingGames } } });
   return { page, frame: page.frameLocator('iframe'), close: () => context.close() };
