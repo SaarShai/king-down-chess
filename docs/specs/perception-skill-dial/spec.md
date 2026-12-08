@@ -127,6 +127,12 @@ Values are score of the higher level, with the tool's 95% interval of score - 0.
 - Selection runs: 352 games each, seed 9100. The weights 0.55 / 0.60 / 0.45 / 0.50 gave a pooled Focused gap of
   +0.042 [-0.018, +0.099], which does not clear zero. The weights 0.50 / 0.55 / 0.40 / 0.45 gave +0.125 [+0.067, +0.182].
 
+## Owner decisions
+
+- 2026-12-07: the owner accepts the Focused weights 0.50 / 0.55 / 0.40 / 0.45 for Vanguard and Champion in the
+  Gauntlet too. Both battles use the Focused level (`src/gauntlet/encounters.ts`), so they play with these weights.
+  No second weight table and no change in `src/ai/search.ts` follow. Outpost, Warden and Sovereign do not change.
+
 ## Open points for the owner
 
 - The attention weights and the pace values are taste choices. Each Focused weight is now 0.05 above the Friendly
@@ -134,8 +140,6 @@ Values are score of the higher level, with the tool's 95% interval of score - 0.
 - The Focused gap depends on the think time and on the load of the machine. After a time-out the Bot Brain plays the
   search's best move, and perception does not act. That was the case for 14% to 24% of the Focused hard-kind rows.
 - Each caller of the Focused level gets the new weights: the Play page, online and plugin solo games, and the muse tool.
-- Vanguard and Champion in the Gauntlet use the Focused level (`src/gauntlet/encounters.ts`), so they play with the new
-  weights. Their own weights would need a second table and a change in `src/ai/search.ts`, where the search reads the weights.
 - With the think pause on and Motion speed Off, the pause does not run (see Think pace).
 - The grader flags many card plays that are the search's own best move as burns. In Milestone 1 it also flagged 3.6%
   of the Friendly and Focused card plays that are not the best move. The control had 4.5% (difference -1.0 points [-3.5, +1.3]).
