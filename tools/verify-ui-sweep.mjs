@@ -42,7 +42,7 @@
 //    is over. Each read waits for its state and for the end of every animation on the clock (no fixed sleep). The ratio
 //    is the computed text colour composed with each opacity of the text and its ancestors, over their ground. The paused
 //    digits stay quieter than the running digits. Then low time, on the real clock: the save of that game opens with
-//    19.5 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
+//    21 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
 //    less, the clock is paused and low in the Bot's turn, its face stays still, its text keeps 4.5:1, and its digits
 //    differ from the running low digits by colour and weight. Not covered: the classic skin, states under a modal scrim.
 // 9. History, in a game with powers and cards, also on the small phone: after one turn History opens below the turn row,
@@ -817,27 +817,31 @@ async function sheetsPart(size) {
  * animation (the paper open fade would run again on the copy), and its opacity only falls on each frame until removal.
  */
 async function ruleGhost(page, size, openRule) {
-  await openRule(); await page.locator('.daylight-help-sheet').waitFor();
-  await page.locator('.daylight-help-sheet').evaluate(sheet => Promise.all(sheet.getAnimations().map(a => a.finished.catch(() => {}))));
-  const watch = page.evaluate(() => new Promise(resolve => {
-    const frames = []; let ghost = null;
-    const seen = new MutationObserver(records => { for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement && n.matches('.daylight-help-sheet[aria-hidden="true"]')) ghost = n; });
+  // The recorder starts before the open, so a copy that comes early is seen too. Its first read is in the observer, at
+  // insertion: a slow renderer can give the 180 ms close only one frame.
+  await page.evaluate(() => {
+    const rec = globalThis.__kdRuleGhost = { frames: [], born: null, gone: false, at: [] };
+    let ghost = null;
+    const seen = new MutationObserver(records => { for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement && n.matches('.daylight-help-sheet[aria-hidden="true"]') && !ghost) { ghost = n; rec.born = getComputedStyle(n).animationName; rec.at.push(performance.now()); } });
     seen.observe(document.body, { childList: true });
-    const started = performance.now();
     const step = () => {
-      if (ghost && !ghost.isConnected) { seen.disconnect(); return resolve({ frames }); }
-      if (performance.now() - started > 3000) { seen.disconnect(); return resolve({ frames, late: true }); }
-      if (ghost) { const css = getComputedStyle(ghost); frames.push({ animation: css.animationName, opacity: Number(css.opacity) }); }
+      if (ghost && !ghost.isConnected) { rec.gone = true; seen.disconnect(); return; }
+      if (ghost) { const css = getComputedStyle(ghost); rec.frames.push({ animation: css.animationName, opacity: Number(css.opacity) }); }
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-  }));
+  });
+  await openRule(); await page.locator('.daylight-help-sheet').waitFor();
+  await page.locator('.daylight-help-sheet').evaluate(sheet => Promise.all(sheet.getAnimations().map(a => a.finished.catch(() => {}))));
+  const before = await page.evaluate(() => ({ open: !!document.querySelector('.daylight-help-sheet:not([aria-hidden="true"])'), born: globalThis.__kdRuleGhost.born, at: performance.now() }));
   await page.keyboard.press('Escape');
-  const { frames, late } = await watch, name = `${size.name} sheets: the Rule close ghost`;
+  await page.waitForFunction(() => globalThis.__kdRuleGhost.gone, null, { timeout: 3000 }).catch(() => {});
+  const { frames, born, gone } = await page.evaluate(() => globalThis.__kdRuleGhost), name = `${size.name} sheets: the Rule close ghost`;
   const rises = frames.filter((f, i) => i && f.opacity > frames[i - 1].opacity + .01).length, played = frames.filter(f => f.animation !== 'none').length;
-  if (late || frames.length < 3) fault(`${name} gives no read (${frames.length} frames${late ? ', not removed in 3 s' : ''})`);
-  else if (played || rises) fault(`${name} plays a CSS animation on ${played} of ${frames.length} frames, or its opacity rises on ${rises} frames: ${JSON.stringify(frames)}`);
-  else say(`ok ${name}: no CSS animation, and the opacity falls on each of ${frames.length} frames (${frames[0].opacity.toFixed(2)} to ${frames.at(-1).opacity.toFixed(2)})`);
+  if (!before.open || before.born !== null) fault(`${name}: the sheet is not open at the Escape press (open ${before.open}, copy before ${before.born !== null}), so the case proves nothing`);
+  else if (born === null || !gone) fault(`${name} gives no read (${born === null ? 'no copy seen' : 'not removed in 3 s'}, ${frames.length} frames)`);
+  else if (born !== 'none' || played || rises) fault(`${name} plays a CSS animation (${born} at insertion, on ${played} of ${frames.length} frames), or its opacity rises on ${rises} frames: ${JSON.stringify(frames)}`);
+  else say(`ok ${name}: no CSS animation at insertion or on ${frames.length} frames${frames.length > 1 ? `, and the opacity falls (${frames[0].opacity.toFixed(2)} to ${frames.at(-1).opacity.toFixed(2)})` : ''}`);
   await page.waitForTimeout(400);
 }
 
@@ -1127,13 +1131,14 @@ async function clockPart(size) {
 /** The time of a clock face in ms: m:ss, or 0:ss.t under 10 s. */
 const faceMs = face => { const [m, s] = face.split(':'); return Math.round((Number(m) * 60 + Number(s)) * 1000); };
 const clockNow = page => page.evaluate(() => { const c = document.querySelector('.play-clock'); return { face: c.querySelector('.play-clock-time').textContent, running: c.dataset.running, low: c.dataset.low, at: performance.now() }; });
-/** Fast 3+3: low time starts at 18 s. The seed gives about 1.5 s of play before it, and 10 s or more after it. */
-const LOW_SEED_MS = 19_500, LOW_AT_END_TURN = 14_000;
+/** Fast 3+3: low time starts at 18 s. The seed gives about 3 s of play before it (a slow first read still sees the
+ *  clock not low), and 10 s or more after it. */
+const LOW_SEED_MS = 21_000, LOW_AT_END_TURN = 14_000;
 /**
- * 8b. Low time, on the real clock: the save of part 8, with 19.5 s left, opens with Continue. On the player's turn the
+ * 8b. Low time, on the real clock: the save of part 8, with 21 s left, opens with Continue. On the player's turn the
  * clock runs down by the elapsed time and turns low. A move, then End turn at 14 s or less (so the +3 keeps it low): in
  * the Bot's turn the clock is paused and low, its digits keep 4.5:1, and they differ from the running low digits by
- * colour and weight. The paused face does not move for 1 s. Each wait is for a state, never a fixed time.
+ * colour and weight. The paused face does not move for 1 s (a read under 300 ms, when the Bot ends first, faults). Each wait is for a state, never a fixed time.
  */
 async function lowClockPart(size, save) {
   const name = `${size.name} low clock`;
@@ -1168,7 +1173,8 @@ async function lowClockPart(size, save) {
     const step = () => { const ms = performance.now() - at; if (c.dataset.running !== 'false' || ms >= 1000) return resolve({ first, last: face(), ms: Math.round(ms) }); requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }));
-  if (still.first !== still.last) fault(`${name}: the paused face moves from ${still.first} to ${still.last} in ${still.ms} ms`);
+  if (still.ms < 300) fault(`${name}: the Bot's turn ended ${still.ms} ms after the paused read, so the still face proves nothing`);
+  else if (still.first !== still.last) fault(`${name}: the paused face moves from ${still.first} to ${still.last} in ${still.ms} ms`);
   else say(`ok ${name}: the paused face stays at ${still.first} for ${still.ms} ms`);
   if (running && paused) {
     for (const part of ['cap', 'time']) {

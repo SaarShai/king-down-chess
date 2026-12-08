@@ -26,7 +26,7 @@ follow-up list. The owner has not yet seen the pictures: no fault here is approv
   `solo-clock-wiring.test.ts` (the row transition, the paused low rules in each skin and in forced colours, 4.5:1),
   `solo-clock.test.ts` (the low-time case of the browser check on a fake clock). Each new test fails on the base code.
 - `npm run check:browser ui-sweep`: part 5 reads the Rule close copy on each frame (no CSS animation, the opacity only
-  falls). Part 8 opens the save of its game with 19.5 s left: on the real clock the time runs down by the elapsed
+  falls). Part 8 opens the save of its game with 21 s left: on the real clock the time runs down by the elapsed
   time and turns low, then in the Bot's turn the clock is paused and low, the face stays still for 1 s, the text keeps
   4.5:1, and the digits differ from the running low digits by colour and weight. Both new checks fault on the base build.
 
@@ -35,5 +35,10 @@ follow-up list. The owner has not yet seen the pictures: no fault here is approv
 - Forced colours: the paper rule for running low time (`--kd-wax`) has more weight than the `Mark` rule, so paper shows
   the forced text colour there. The paused low cue is not affected (`GrayText` on the row).
 - Under a sheet scrim the clock contrast is below 4.5:1 (ticket 01).
+- `ui-sweep` part `pick`: "phone forced: the pawn of d7 shows no point behind the Rook at rest" faulted in 1 of 3
+  runs on this branch (the other 2 passed). The part has no clock or sheet code.
+- With `PLAYABLE_SOFTWARE_GL=1`, the older part 8 read "gain" (the "+3" flash) timed out once on desktop (1 run).
+  The new low-time case passed in that run on both sizes.
+- `ui-sweep` runs by name only, not in CI. In CI the unit tests guard these repairs.
 
 ## Comments
