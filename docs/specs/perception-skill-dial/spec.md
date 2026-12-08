@@ -1,6 +1,6 @@
 # Perception skill dial: human blind spots and think pace for Friendly and Focused
 
-Status: needs-triage (branch `feat/perception-dial-m2`; the owner decides on the merge)
+Status: integrated for Milestone 2 (branch `feat/m2-perception`; approved for Vanguard and Champion)
 
 ## Problem
 
