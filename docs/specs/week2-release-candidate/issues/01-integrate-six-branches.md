@@ -707,3 +707,11 @@ Final checks at `c55792dd0`. The commit after it changes this file only.
   them at `ff6df5aac`.
 
 ## Comments
+
+## Reconcile after `acc1b7ac8` (PRs #503-#507)
+
+After `c55792dd0`, the candidate added PR #503 (`feat/ui-bug-sweep`), PR #506 (`fix/rc-ci-green` @ `4d1d2bd21`), PR #505 (`fix/ui-sweep-stale-press-point` @ `7637fd0d1`), PR #504 (`fix/home-film-names-phone` @ `95e8c6b4b`), and the offline Field Guide Back repair (`guide-host.ts` and `.home-settings-btn` focus return in `main.ts`).
+
+- PRs #504, #505, and #506 each passed 19/19 Linux CI checks before merging into `feat/week2-release-candidate`.
+- Independent review of `feat/week2-release-candidate` (`ed8276347..d9cd0b6d4`) identified the missing Back control in `guide-host.ts` when `./field-guide/page` is still loading or fails offline, plus stale `.home-guide-btn` focus in `closeHomeGuide()`; both are fixed and covered by `src/interface/play/guide-host.test.ts`.
+- Verified before PR #507 CI and `tools/release/release.sh` (staging deploy, staging checks, merge on green, production deploy, and live check).

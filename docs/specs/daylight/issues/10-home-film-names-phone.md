@@ -1,6 +1,6 @@
 # Keep the piece names of the Home film clear of the top buttons on a phone
 
-Status: claimed
+Status: ready-for-review
 
 ## Fault
 

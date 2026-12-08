@@ -763,7 +763,7 @@ function home(newArmy = false) {
   const active = document.activeElement as HTMLElement | null;
   let focused: string | undefined;
   if (!enteringHome && active && root.contains(active)) {
-    const name = ['home-side-new', 'home-hero-new', 'home-summary', 'home-guide-btn', 'home-sign-in', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
+    const name = ['home-side-new', 'home-hero-new', 'home-summary', 'home-sign-in', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
     focused = active.dataset.game ? `[data-game="${active.dataset.game}"]` : active.dataset.saved === 'computer' ? '[data-saved="computer"]' : name ? `.${name}` : undefined;
   }
   onlineActive = false; onlineState = undefined; people?.stopGame();
@@ -2813,7 +2813,7 @@ function openGameHistory() {
 
 function closeHomeGuide() {
   shell.go({ place: 'play' });
-  root.querySelector<HTMLElement>('.home-guide-btn')?.focus({ preventScroll: true });
+  homeSettingsButton()?.focus({ preventScroll: true });
 }
 
 /** A reload on the open result card: the board code loads, then one more read of the save. No code or another game: Home. Another route: the restore gives way. */
