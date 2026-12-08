@@ -181,7 +181,7 @@ Every card is one use; "Uses (king)" is the official count of a king power (`POW
 a special move here: it moves a piece already on the board (A.1 lists it under 1b, arriving, by its zone).
 
 The default deal uses the eleven cards in `DEFAULT_DEAL` in `src/content/cards.ts`. Each side gets the same four cards. The custom pool permits all 21 released cards.
-A deal skips March when a king can use March and four other cards remain. The March card requires a pawn off its start rank and two empty squares ahead. A side whose king has the always-on March gets no move from a March card: its pawns already make these steps.
+A deal skips March when a king can use March and four other cards remain. The March card requires a pawn off its start rank and two empty squares ahead. A side whose king has the always-on March gets no move from a March card: its pawns already make these steps. The same holds for a Leap card beside an always-on Leap king (lab).
 
 A push or swap cannot put a pawn on rank 1 or 8. A Guard obeys its landing rule when it swaps, is pushed or uses Strike.
 A Paladin that captures a non-pawn leaves the board. This includes card captures and captures with a king power. A pawn capture keeps the Paladin on the board under the stock rules.

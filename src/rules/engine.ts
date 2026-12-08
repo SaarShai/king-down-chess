@@ -1748,7 +1748,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // The Vault card: past exactly one piece of either side (a king included, which it does not
       // touch), to an empty square or onto the first piece beyond, if it may take that piece; a
       // second piece always stops it. A square its own moves reach (always-on Leap) is not offered.
-      const vault = power === 'Vault', tag: PowerTag = vault ? 'vault' : 'leap';
+      const vault = power === 'Vault', tag: PowerTag = vault ? 'vault' : 'leap'; if (!vault && leapAlways(c)) return; // The always-on Leap king gives each Leap card move as a plain move (slider).
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c) continue;
