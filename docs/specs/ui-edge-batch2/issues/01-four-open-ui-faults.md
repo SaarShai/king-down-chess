@@ -53,3 +53,6 @@ in the picker test, the guard for the `placeFloating` call, the forced-colours c
 shared helpers in the check (clean-up only). One timed full run of the check took 298 s of the 600 s limit.
 
 ## Comments
+
+- 2026-12-08, owner decision: keep the picker as it is. A press follows the picture, so a press on the lifted Rook
+  goes to the Rook. The rule change (the press goes to the pawn that showed at rest) is not taken.
