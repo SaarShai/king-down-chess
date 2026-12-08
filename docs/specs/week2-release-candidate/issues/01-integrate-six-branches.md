@@ -541,6 +541,15 @@ games).
   in 21 and 22 of 60 positions at Focused, and in 30 and 30 of 60 at Friendly.
 - So a King style changes the play of Friendly and Focused, and not of Fierce. Sovereign is not
   measured. The owner decides if this is the wanted behaviour.
+- Note 2026-12-08 (`feat/m2-king-prior`): Fierce now has the King signature prior
+  (`KING_PRIOR_CP` in `src/ai/bot-policy.ts`; Spirit 7, Shadow 8, Flame 4, Frost 12, Mud 7,
+  Stratus 13). It acts only for an ordinary Bot with a King at Fierce with no depth cap. The
+  search proves in its own root loop that a signature move loses less than the budget, and plays
+  it (receipt reason `kingPrior`). The match worker and the study tool's match surface turn it off
+  with the card takes (`matchSearchOptions`): a match plays `linear`, which the fit did not
+  measure. With the prior off, 558 boss choices, 1,652 fixed-node self-play moves and 331
+  match-path searches give the same bytes as `d334bedde`. Not measured yet: Mud 7 on the
+  hands-only card-takes tree, and Fierce with a King and a hand at 800 ms.
 
 ## Daylight, Guide and scene checks repair (`fix/rc-stale-daylight-checks`)
 
