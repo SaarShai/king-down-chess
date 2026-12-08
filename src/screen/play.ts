@@ -10,7 +10,8 @@ import { boardFoot } from './board-foot';
  * replaces the game (New game, a lesson, Return to game, a saved game, Undo, Resign, the start-up restore).
  * main.ts connects it; other modules ask it for the current game at call time and keep no copy.
  */
-import { skillPlan, type SkillName } from '../ai/skill';
+import type { SkillName } from '../ai/skill';
+import { gameBotOptions, legalBotMove } from '../ai/bot-policy';
 import { Game, resigningSide, type Engine, type Side } from '../game';
 import { GameRules } from '../game-rules';
 import type { BoardView } from '../render/PaintedView';
@@ -124,6 +125,7 @@ export function connectPlay(view: BoardView, c: {
   let replaying = false;
   /** Why the last tap did nothing ("Not allowed: the rook cannot reach b2."); shown in the help line until the next action. */
   let notice = '';
+  let computerFailed = false;
   const unsaved = new Set<'game' | 'settings' | `lesson:${string}`>();
   const unsavedNotice = 'Changes not saved. Keep this tab open.';
   let saveBlocked = false;
@@ -273,7 +275,10 @@ export function connectPlay(view: BoardView, c: {
     armed = coins.armed;
     drawMarks();
     $('recover-save').hidden = $('recovery-new-game').hidden = recoverySource === undefined;
-    refreshTable({ game, sides, skill, rules: game.rules, flipped, thinking, viewing, lesson, lessonDone, notice: saveBlocked ? '' : notice, saveNotice: saveWarning(), armed, selected, pending, linkSide, reviewNote: moments.reviewNote(), turn: currentTurn(), mode: turnMode(), power: coins.context, previously: previously.state() });
+    const retry = computerFailed && !saveBlocked && !finished() && viewing == null;
+    $('retry-computer').hidden = !retry;
+    const turnNotice = saveBlocked ? '' : retry ? 'Bot Brain cannot play. Your game stays saved.' : notice;
+    refreshTable({ game, sides, skill, rules: game.rules, flipped, thinking, viewing, lesson, lessonDone, notice: turnNotice, saveNotice: saveWarning(), armed, selected, pending, linkSide, reviewNote: moments.reviewNote(), turn: currentTurn(), mode: turnMode(), power: coins.context, previously: previously.state() });
     home?.refresh();
     const current = document.querySelector<HTMLElement>('.player-strip.is-turn .portrait');
     if (current) handoff(uiMotion, $('game-table'), current, handoffAt);
@@ -418,23 +423,37 @@ export function connectPlay(view: BoardView, c: {
   const thinkMs = Number(params.get('think')) || undefined;
 
   async function maybeAi(): Promise<void> {
-    if (saveBlocked || home?.visible || busy || finished() || currentTurn().staged > 0 || sides[game.pos.turn] !== 'ai') return;
+    if (saveBlocked || home?.visible || busy || computerFailed || finished() || currentTurn().staged > 0 || sides[game.pos.turn] !== 'ai') return;
     busy = thinking = true;
     refresh();
-    const g = gen;
-    const plan = skillPlan(skill, game.history.length, thinkMs);
-    const res = await engine.think(game, { timeMs: plan.timeMs, temperature: plan.temperature, history: game.history.map(h => game.context.positionKey(h.pos)) });
-    if (g !== gen) return;
+    const g = gen, current = game, before = game.pos;
+    let move: Move | undefined;
+    try {
+      const res = await engine.think(current, gameBotOptions(current, skill, thinkMs));
+      if (g !== gen || game !== current || game.pos !== before) return;
+      move = legalBotMove(current, res.move);
+    } catch {
+      if (g !== gen || game !== current || game.pos !== before) return;
+    }
     thinking = false;
-    const choices = game.legal;
-    const blunder = plan.blunder > 0 && choices.length > 0 && Math.random() < plan.blunder
-      ? choices[Math.floor(Math.random() * choices.length)]
-      : null;
-    const move = blunder ?? res.move;
-    if (move && !await moveMoments.tell(move)) return;
+    if (!move) {
+      busy = false;
+      computerFailed = true;
+      refresh();
+      $('retry-computer').focus({ preventScroll: true });
+      return;
+    }
+    if (!await moveMoments.tell(move)) return;
+    if (g !== gen || game !== current || game.pos !== before) return;
     busy = false;
-    if (move) await commit(move);
+    await commit(move);
   }
+  $('retry-computer').onclick = () => {
+    if ($('retry-computer').hidden) return;
+    computerFailed = false;
+    notice = '';
+    void maybeAi();
+  };
 
   /** A modal beside the board, so a phone player sees it. Resolves with the choice, or null on Cancel/Escape or reset(). */
   function pickPromotion(options: Move[]): Promise<Move | null> {
@@ -563,13 +582,13 @@ export function connectPlay(view: BoardView, c: {
     if (saveBlocked) return refuse(recoveryNotice, sq);
     if (home?.visible) home.resume();
     clearCoinRead();
-    if (busy) { if (thinking) refuse('The bot is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
+    if (busy) { if (thinking) refuse('Bot Brain is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
     if (viewing != null) { refuse('', sq); return; }
     if (ended()) return refuse(lesson != null ? '' : 'The game is over. Start a new game.', sq);
     if (lesson == null && currentTurn().waits) return readWaiting(sq);
     if (!myTurn()) {
       return refuse(lessonDone ? 'Lesson done. Select Return to game.'
-        : sides[game.pos.turn] === 'ai' ? "It is the bot's move." : '', sq);
+        : sides[game.pos.turn] === 'ai' ? "It is Bot Brain's move." : '', sq);
     }
     hintSquares = [];
     notice = '';
@@ -669,6 +688,7 @@ export function connectPlay(view: BoardView, c: {
     closeMoveChoice?.();
     closePromo?.(); // drop an open promotion picker instead of leaving its promise hanging
     busy = sending = false;
+    computerFailed = false;
     selected = null; pending = []; armed = false; inspected = null;
     notice = '';
   }

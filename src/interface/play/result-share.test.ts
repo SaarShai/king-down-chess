@@ -27,7 +27,7 @@ describe('buildResultShareText', () => {
     expect(text).toContain('My army: Archer, Beast and Guard, with classic pieces');
   });
   it('resignations, draws and online games', () => {
-    expect(resultLine({ outcome: 'win', ending: 'resign', turns: 12 })).toBe('I won in 12 turns. The bot resigned.');
+    expect(resultLine({ outcome: 'win', ending: 'resign', turns: 12 })).toBe('I won in 12 turns. Bot Brain resigned.');
     expect(resultLine({ outcome: 'win', ending: 'resign', turns: 1, opponent: 'person' })).toBe('I won in 1 turn. My opponent resigned.');
     expect(resultLine({ outcome: 'loss', ending: 'resign', turns: 0 })).toBe('I resigned after 1 turn.');
     expect(resultLine({ outcome: 'draw', ending: 'stalemate', turns: 40 })).toBe('Draw by stalemate after 40 turns.');
@@ -177,5 +177,15 @@ describe('shareMatchResult', () => {
   it('reports failed and never throws when the copy is refused', async () => {
     expect(await shareMatchResult(loss, { copy: async () => false })).toBe('failed');
     expect(await shareMatchResult(loss, { copy: async () => { throw new Error('refused'); } })).toBe('failed');
+  });
+});
+
+describe('a loss on the clock', () => {
+  it('reads as a timeout, not a resignation', () => {
+    const game = new Game('RNBQKBNR');
+    const s = summaryOfGame(game, 0, { resigned: 0, timedOut: true })!;
+    expect(s).toMatchObject({ outcome: 'loss', ending: 'timeout' });
+    expect(resultLine(s)).toBe('I ran out of time after 1 turn.');
+    expect(summaryOfGame(game, 0, { resigned: 0 })!.ending).toBe('resign');
   });
 });

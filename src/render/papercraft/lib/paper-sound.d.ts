@@ -6,7 +6,7 @@ export const SURFACES: Record<'grass' | 'path' | 'wood' | 'water', Record<string
 export function flapParams(opts?: Record<string, any>, voicing?: Record<string, any>): { st: number; pitch: number; dur: number; level: number; synthSeed: number };
 export function synthFlap(opts?: Record<string, any>, voicing?: Record<string, any>): Float32Array;
 export function synthStep(opts?: Record<string, any>): { buf: Float32Array; level: number };
-export interface PaperFlapEvent { size?: number; up?: boolean; pan?: number; distance?: number; seed?: number | null; key?: string | null }
+export interface PaperFlapEvent { size?: number; up?: boolean; pan?: number; distance?: number; gain?: number; seed?: number | null; key?: string | null }
 export interface PaperStepEvent { surface?: 'grass' | 'path' | 'wood' | 'water'; foot?: number; pan?: number; seed?: number | null }
 export class PaperSound {
   ctx: AudioContext | null;

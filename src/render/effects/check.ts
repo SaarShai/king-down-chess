@@ -2,12 +2,13 @@ import type { PaintedScene } from '../painted/scene.mjs';
 import type { Checker } from '../../move-text';
 import kingIcon from '../../../public/ui/icons/king.svg?raw';
 import { checkRing, link } from './indications';
+import { FEEL_PORT } from '../papercraft/feel-mix';
 
 // Check (motion concepts, ticket 86): a warm edge marks each real checker, a rust wash presses in under the king and a
-// seal lands beside him, all in one 440 ms onset. The cause lines stay still. The wash and seal then give way to the
-// held ring over 240 ms, with no cut. The result holds with no idle motion.
+// seal lands beside him, all in one CHECK_ONSET_MS onset. The cause lines stay still. The wash and seal then give way
+// to the held ring over 240 ms, with no cut. The result holds with no idle motion.
 // A legal move that ends check fades the ring and cause lines in 220 ms.
-export const CHECK_ONSET_MS = 440, CHECK_SETTLE_MS = 240, CHECK_WITHDRAW_MS = 220;
+export const CHECK_ONSET_MS = FEEL_PORT.check.holdMs, CHECK_SETTLE_MS = 240, CHECK_WITHDRAW_MS = 220;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => 1 - (1 - clamp(n)) ** 4;
 const smooth = (n: number) => { n = clamp(n); return n * n * (3 - 2 * n); };
@@ -53,11 +54,11 @@ export function drawWash(ctx: CanvasRenderingContext2D, foot: { x: number; y: nu
 }
 
 function drawSeal(ctx: CanvasRenderingContext2D, foot: { x: number; y: number }, ms: number, pixel: number) {
-  const impression = ease((ms - 175) / 150);
+  const impression = ease((ms - FEEL_PORT.check.tagDelayMs) / 150);
   if (impression <= 0) return;
-  const size = Math.max(42, 23 * pixel), scale = 1.12 - .12 * impression;
+  const size = Math.max(42, 23 * pixel), pop = FEEL_PORT.check.tagPop, scale = pop - (pop - 1) * impression;
   ctx.save();
-  ctx.translate(foot.x + 33, foot.y - 34 - (1 - impression) * 12); ctx.scale(scale, scale); ctx.globalAlpha *= impression;
+  ctx.translate(foot.x + 33, foot.y - 34 - (1 - impression) * FEEL_PORT.check.tagDrop); ctx.scale(scale, scale); ctx.globalAlpha *= impression;
   ctx.drawImage(paint(), -size * .75, -size * .84, size * 1.5, size * 1.72);
   ctx.scale(size / 48, size / 48); ctx.translate(-24, -24); ctx.fillStyle = '#f9e7bf';
   for (const path of king()) ctx.fill(path, 'evenodd');
@@ -114,7 +115,7 @@ export function drawCheck(ctx: CanvasRenderingContext2D, scene: PaintedScene, la
     ctx.save(); ctx.globalAlpha *= settling; drawSeal(ctx, foot, ms, check.pixel); ctx.restore();
   }
   if (row === 7 && ms < CHECK_ONSET_MS) {
-    ctx.save(); ctx.globalAlpha *= .9 * smooth(ms / 85);
+    ctx.save(); ctx.globalAlpha *= FEEL_PORT.check.lineAlpha * smooth(ms / 85);
     // The full cause stays still: no travelling attack or growing path.
     for (const checker of check.checkers) link(ctx, scene, checker.sq, checker.king, '#b84d25', checker.path === 'arc');
     ctx.restore();

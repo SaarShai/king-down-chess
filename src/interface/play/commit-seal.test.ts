@@ -10,7 +10,7 @@ const declarations = parseSync(filename.pathname, source).program.body
 // Run the play screen's real End turn and turn hand-off with stub collaborators.
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
 
-function screen({ online = false, free = false, end = 'playing' } = {}) {
+function screen({ online = false, free = false, end = 'playing', clock = null as unknown, timeOut = (() => {}) as () => void, flashGain = (() => {}) as (ms: number) => void } = {}) {
   const cancel = vi.fn(), seal = vi.fn(() => ({ cancel, finish: () => {} })), edgeLight = vi.fn(), noop = () => {};
   const plate = { dataset: {} as Record<string, string>, style: new Map<string, string>() };
   const style = { setProperty: (key: string, value: string) => plate.style.set(key, value), removeProperty: (key: string) => plate.style.delete(key) };
@@ -21,10 +21,11 @@ function screen({ online = false, free = false, end = 'playing' } = {}) {
     screen: { dataset: {} }, beat: undefined, casting: undefined, generation: 0, boardReplay: { play: () => Promise.resolve() }, gameDialog: undefined, resignDialog: undefined, seatRings: [{}, {}], nodes: { state: {}, title: {} },
     onlineActive: online, people: { controller: { send: async () => true } },
     gameHelp: undefined, arrangement: undefined, ended: false, thinking: false, choice: [], writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, playingAction: null, fault: null,
+    clock, timeOut, flashGain, performance: { now: () => 1000 },
     freeText: () => free ? 'Haste is spent. Move again, or End turn.' : '',
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     game, board: undefined, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,
-    showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' },
+    showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   return { scope, seal, cancel, plate, edgeLight, finish: scope.finish as () => Promise<void>, passTurn: scope.passTurn as (out: boolean, sealed?: boolean) => void };
@@ -88,4 +89,20 @@ it('an online Send clears the card beat and the landing that has not come yet: t
   expect(cast).toHaveBeenCalledOnce();
   // The landing starts a beat only while its action plays (main.ts animate).
   expect(scope.playingAction).toBeNull();
+});
+
+it('Speed Play: End turn ends the clock turn once, after the commit; a spent clock ends the game instead', async () => {
+  const order: string[] = [];
+  const clock = { expired: () => false, turnEnd: vi.fn(() => { order.push('turnEnd'); return { gainedMs: 3000 }; }) };
+  const flashGain = vi.fn();
+  const { finish } = screen({ clock, flashGain });
+  await finish();
+  expect(clock.turnEnd).toHaveBeenCalledExactlyOnceWith(1000);
+  expect(flashGain).toHaveBeenCalledExactlyOnceWith(3000);
+  const timeOut = vi.fn(), turnEnd = vi.fn();
+  const spent = screen({ clock: { expired: () => true, turnEnd }, timeOut });
+  await spent.finish();
+  expect(timeOut).toHaveBeenCalledOnce();
+  expect(turnEnd).not.toHaveBeenCalled();
+  expect(spent.seal).not.toHaveBeenCalled();
 });

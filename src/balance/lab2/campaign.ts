@@ -8,6 +8,8 @@ import { mulberry32 } from '../../sim/rng';
 import { BASE_RULES, drawProductArmy, evaluatorDigests, fileHash, LAB_ROOT, REGISTERED_HOLD } from './contexts';
 import { ALWAYS_ON, FAIR_BAND, SHIPPED_POOL } from './types';
 import type { EvaluatorName, LabJob, ScheduleColor, ScheduledKey, Stratum } from './types';
+import { validateSprt, type SprtConfig } from './pentanomial-sprt';
+import type { Band } from './adaptive-matchmaker';
 
 export type ExitCode = 0 | 1 | 2 | 3;
 export class LabError extends Error {
@@ -345,4 +347,42 @@ export function loadCampaign(path: string, machine: string): CampaignRun {
     bank = readJson(bankFile);
   }
   return { manifest: m, registration: r, jobs, ...split, bank, baselineSha256: ref.baselineSha256 };
+}
+
+/**
+ * The stopping rule of every registered campaign. A registered campaign is a fixed holdout: it plays
+ * every scheduled game and never stops early. The study options `--sprt` and `--adaptive` do not apply to it.
+ */
+export const REGISTERED_STOPPING = 'registered-fixed-holdout';
+
+const DECIMAL = /^-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
+const decimal = (text: string, label: string): number => {
+  const t = text.trim();
+  requireLab(DECIMAL.test(t) && Number.isFinite(Number(t)), `Invalid number for ${label}: ${text}`);
+  return Number(t);
+};
+
+/**
+ * An SPRT config from `--sprt elo0,elo1` (normalized Elo) and the optional alpha and beta (default 0.05).
+ * Refuses non-finite numbers, elo0 >= elo1, and alpha or beta outside (0, 0.5).
+ */
+export function parseSprt(spec: string, alpha = '0.05', beta = '0.05'): SprtConfig {
+  const parts = spec.split(',');
+  requireLab(parts.length === 2, 'Use --sprt elo0,elo1 (normalized Elo)');
+  const cfg = { elo0: decimal(parts[0], '--sprt'), elo1: decimal(parts[1], '--sprt'), alpha: decimal(alpha, '--sprt-alpha'), beta: decimal(beta, '--sprt-beta') };
+  try { return validateSprt(cfg); }
+  catch (e) { throw new LabError(e instanceof Error ? e.message : String(e)); }
+}
+
+/**
+ * A matchmaker band from `--band lo,hi`: the fair band of the mean pair score, in [0, 1]. Refuses
+ * non-finite numbers, lo >= hi, bounds outside [0, 1], and the whole of [0, 1] (it clears every arm at once).
+ */
+export function parseBand(spec: string): Band {
+  const parts = spec.split(',');
+  requireLab(parts.length === 2, 'Use --band lo,hi (the mean pair score, 0 to 1)');
+  const lo = decimal(parts[0], '--band'), hi = decimal(parts[1], '--band');
+  requireLab(lo >= 0 && lo < hi && hi <= 1, `Use --band lo,hi with 0 <= lo < hi <= 1 (the mean pair score): ${spec}`);
+  requireLab(lo > 0 || hi < 1, 'A --band of 0,1 clears every arm at once');
+  return { lo: lo + 0, hi };
 }

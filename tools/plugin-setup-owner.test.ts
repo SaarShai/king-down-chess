@@ -137,12 +137,12 @@ it('F-113 closes the options by default and starts with the defaults', async () 
   try {
     await frame.locator('#home-games:not(:disabled)').click(); await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     expect(await frame.locator('#setup-options').evaluate(e => (e as HTMLDetailsElement).open)).toBe(false);
-    for (const name of ['Bot','A friend','Random']) expect(await frame.getByRole('radio', {name,exact:true}).isVisible()).toBe(true);
+    for (const name of ['Bot Brain','A friend','Random']) expect(await frame.getByRole('radio', {name,exact:true}).isVisible()).toBe(true);
     expect(await frame.locator('.new-game-panel #new-game-head').textContent()).toBe('New game');
     await frame.locator('#setup-options summary').click();
     await frame.getByRole('radio', {name:'A friend',exact:true}).locator('..').click();
     expect(await frame.locator('#setup-options').evaluate(e => (e as HTMLDetailsElement).open)).toBe(true);
-    await frame.getByRole('radio', {name:'Bot',exact:true}).locator('..').click();
+    await frame.getByRole('radio', {name:'Bot Brain',exact:true}).locator('..').click();
     await frame.locator('#setup-options summary').click();
     const calls = await sent(page, 'kingdown_create');
     await frame.locator('#setup-start').click();
@@ -159,7 +159,7 @@ it.each([[1280, 'light'], [390, 'light'], [1280, 'dark'], [390, 'dark']] as cons
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     const modes = frame.locator('#setup-body .modes');
     expect(await modes.locator('img').count()).toBe(0);
-    for (const [value, name, symbol] of [['solo', 'Bot', 'brain'], ['friend', 'A friend', 'smiling-pawn'], ['random', 'Random', 'die']]) {
+    for (const [value, name, symbol] of [['solo', 'Bot Brain', 'brain'], ['friend', 'A friend', 'smiling-pawn'], ['random', 'Random', 'die']]) {
       const radio = modes.getByRole('radio', { name, exact: true }), label = radio.locator('..');
       expect(await radio.inputValue()).toBe(value);
       expect(await label.locator('b').textContent()).toBe(name);
@@ -169,7 +169,7 @@ it.each([[1280, 'light'], [390, 'light'], [1280, 'dark'], [390, 'dark']] as cons
       expect(box.width).toBeGreaterThanOrEqual(48); expect(box.height).toBeGreaterThanOrEqual(48);
       await label.click(); expect(await radio.isChecked()).toBe(true);
     }
-    await modes.getByRole('radio', { name: 'Bot', exact: true }).focus();
+    await modes.getByRole('radio', { name: 'Bot Brain', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
     expect(await modes.getByRole('radio', { name: 'A friend', exact: true }).isChecked()).toBe(true);
     expect(await modes.locator('label:has(input:focus-visible)').evaluate(e => getComputedStyle(e).outlineStyle)).toBe('solid');

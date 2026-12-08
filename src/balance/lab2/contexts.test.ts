@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
 import { ALL_CARDS, POWERS_BALANCED, parseKing, setRules } from '../../rules/rules';
-import { POOL } from '../../rules/setup';
 import { ALWAYS_ON, FAIR_BAND, LAB_MODES, SHIPPED_POOL } from './types';
 import type { LabMode, ModeOptions } from './types';
 import { BASE_RULES, HOLD_DEFAULT, armKey, armsFor, cardPairs, checkArm, gameSpec, pairDraw, schedule, shardJobs } from './contexts';
@@ -19,7 +18,7 @@ describe('the shipped context', () => {
     expect(new Set(FAIR_BAND).size).toBe(11);
     for (const c of FAIR_BAND) expect(ALL_CARDS).toContain(c);
     expect(ALWAYS_ON.map(k => parseKing(k)?.power)).toEqual(['HolyLight', 'Mercy', 'DeathTouch', 'Darkness', 'March']);
-    expect(SHIPPED_POOL).toBe(POOL);
+    expect(SHIPPED_POOL).toBe('QOLRRBBNNAAGMMS');
   });
 
   it('plays every balanced power reading, far2 and the Guard next to its king', () => {

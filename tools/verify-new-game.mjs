@@ -258,14 +258,14 @@ try {
     await page.context().close();
   }
   assert.deepEqual(labels.map(({ board, home }) => [board, home]), [
-    ['Casual', 'vs Bot · Casual'], ['Clever', 'vs Bot · Clever'],
+    ['Casual', 'vs Bot Brain · Casual'], ['Clever', 'vs Bot Brain · Clever'],
   ], 'the board and Home use the selected level names');
   ok('Casual and Clever: Start keeps each engine level; the board and Home show the selected name');
   {
     const page = await open({ save: { back: 'RNBQKBNR', fen: '', moves: [], white: 'human', black: 'ai', skill: 'strong', sound: false } });
     assert.equal(await page.locator('#strip-them small').innerText(), 'Strong', 'an old game keeps its Strong board name');
     await page.evaluate(() => window.home.open());
-    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot · Strong', 'an old game keeps its Strong Home name');
+    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot Brain · Strong', 'an old game keeps its Strong Home name');
     assert.equal((await saved(page)).skill, 'strong', 'the old game keeps its engine level');
     await page.context().close();
     ok('an old Strong game keeps its board name, Home name and engine level');
@@ -303,7 +303,7 @@ try {
   assert.equal(await powerLine(page, 0), 'Holy Light (always on). Enemy pawns cannot take your king. Your pieces beside, in front of or behind it cannot be taken.');
   assert.equal(await powerLine(page, 1), 'Death Touch (always on). Your king takes an enemy next to it, or two squares away straight forward or back over an empty square, without moving. It can only take this way.');
   assert.match(await page.textContent('#pick-0 h3'), /you/);
-  assert.match(await page.textContent('#pick-1 h3'), /bot/);
+  assert.match(await page.textContent('#pick-1 h3'), /· Bot Brain$/);
   await shot(page, 'desktop-powers.jpg', jpeg);
   // Every king's two powers, with the official count and line; No power names a plain king.
   const lines = [];

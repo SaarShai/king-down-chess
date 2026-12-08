@@ -92,7 +92,7 @@ describe('the old page resumes a save made here', () => {
     expect(toFen(play.game().pos)).toBe(toFen(draft.now)); expect(play.homeInput().staged).toBe(true);
     expect(play.skill()).toBe('casual'); expect(play.sides()).toEqual(['human', 'ai']);
   });
-  it('a cards game loads with no error, and the bot’s card move replays (the player has no card controls there: a known limit)', () => {
+  it('a cards game loads with no error, and Bot Brain’s card move replays (the player has no card controls there: a known limit)', () => {
     const kings: Rules['kings'] = [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Shadow', power: 'DeathTouch' }];
     const game = new Game('RNBQKBNR', rulesOf('cards', kings, [['Curse'], ['Curse']]));
     game.load(game.context.fromFen('7k/7p/8/3n4/8/8/7P/K7 w - - 0 1'));

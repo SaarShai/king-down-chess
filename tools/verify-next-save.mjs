@@ -82,6 +82,20 @@ try {
     assert.deepEqual(resumed.moves.slice(0, 1), ['e2-e4'], 'the saved first turn stays');
     assert.deepEqual(resumed.rules.kings, [null, null], 'Continue keeps Pieces only');
     assert.deepEqual(resumed.rules.hands, [[], []], 'Continue keeps no cards');
+    // The move dot of the square in front of the selected King: the King's card stands over that dot, and a tap on
+    // the dot makes the move (smoke-01 playtest, friction 1). A cell button takes a click on its exact centre past
+    // the board's picker, so this taps the point where the board draws the dot.
+    await page.getByRole('gridcell', { name: /^e1 / }).click();
+    const dot = await page.evaluate(() => {
+      const { scene, marks, picker } = globalThis.__kdPaperBoard, d = marks.currentPlan.dots.find(d => d.square === 12);
+      const v = scene.boardGroup.localToWorld(scene.camera.position.clone().set(d.x, 0, d.z)).project(scene.camera), r = scene.canvas.getBoundingClientRect();
+      const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height;
+      return { x, y, under: picker.pickClient(x, y).square };
+    });
+    assert.equal(dot.under, 4, 'the card of the King on e1 stands over the e2 dot');
+    await page.mouse.click(dot.x, dot.y);
+    await page.waitForFunction(() => window.writes.at(-1).staged === 1, null, { timeout: 5000 }).catch(() => {});
+    assert.deepEqual((await writes(page)).slice(-1).map(w => [w.moves, w.staged]), [[3, 1]], 'a tap on the drawn dot in front of the selected King makes the move');
     await context.close();
   }
   {
@@ -112,7 +126,7 @@ try {
     }
   }
   assertNoErrors();
-  console.log('ok next-save: writes after a step, Undo, End turn and the reply; the game type; Continue of a Strong save as Fierce with its settings; the kept line for an older engine and a game of two people played on');
+  console.log('ok next-save: writes after a step, Undo, End turn and the reply; the game type; Continue of a Strong save as Fierce with its settings; a tap on the move dot under the card of the selected King makes the move; the kept line for an older engine and a game of two people played on');
 } finally {
   await browser.close();
 }

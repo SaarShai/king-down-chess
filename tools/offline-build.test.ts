@@ -68,6 +68,19 @@ it('leaves the Guide clip code and what only it needs out of the install', () =>
   expect(offlineCacheFiles(bundle, root, files).precache).toContain('assets/clip-data.js');
 });
 
+it('caches the Field Guide on first use and keeps it out of the Home install', () => {
+  const { bundle, files } = fixture();
+  const guide = chunk('assets/guide.js', join(root, 'src/interface/play/field-guide/page.ts'), [], [], ['assets/guide.css']);
+  bundle[guide.fileName] = guide;
+  bundle['assets/guide.css'] = asset('assets/guide.css');
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(guide.fileName);
+  const selected = offlineCacheFiles(bundle, root, [...files, guide.fileName, 'assets/guide.css']);
+  for (const file of [guide.fileName, 'assets/guide.css']) {
+    expect(selected.allowlist).toContain(file);
+    expect(selected.precache).not.toContain(file);
+  }
+});
+
 it('excludes other entries, account-only output, maps, metadata, auth and legal files', () => {
   const { bundle, files } = fixture();
   const { allowlist } = offlineCacheFiles(bundle, root, files);
@@ -563,9 +576,10 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
     for (const file of ['index.html', 'next.html', 'solo-launch.json', ...stills, film]) writeFileSync(join(web, file), '');
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 3, routes: vercelRoutes(web) }));
 
-    const check = (files: string[]) => {
-      const list = JSON.stringify(['./', 'index.html', 'next.html', ...files]);
-      writeFileSync(join(web, 'sw.js'), `const VERSION = '0123456789ab';\nconst POLICY = 'public-build-v1';\nconst ALLOWLIST = ${list};\nconst PRECACHE = ${list};\n`);
+    const check = (files: string[], firstUse: string[] = []) => {
+      const all = ['./', 'index.html', 'next.html', ...files];
+      const [list, install] = [all, all.filter(file => !firstUse.includes(file))].map(value => JSON.stringify(value));
+      writeFileSync(join(web, 'sw.js'), `const VERSION = '0123456789ab';\nconst POLICY = 'public-build-v1';\nconst ALLOWLIST = ${list};\nconst PRECACHE = ${install};\n`);
       return spawnSync(process.execPath, [resolve('tools/vercel-check.mjs'), dir], {
         encoding: 'utf8', env: { ...process.env, PLUGIN_TEST_DATABASE_URL: 'postgresql://127.0.0.1:55432/fixture_test' },
       });
@@ -573,8 +587,19 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
     // The empty index fails the next check after all worker files pass.
     expect(check(stills).stderr).toContain('The local page has a build entry');
     expect(check([...stills, film]).stderr).toContain(`Public build file: ${film}`);
+    // Only the Field Guide book (one chunk, one CSS file) can stay out of the install list.
+    const book = ['assets/page-Bk1.js', 'assets/page-Bk1.css'], other = 'assets/page-Ot2.js';
+    mkdirSync(join(web, 'assets'));
+    for (const file of book) writeFileSync(join(web, file), '/* field-guide */');
+    writeFileSync(join(web, other), '/* glossary */');
+    expect(check([...stills, ...book, other], book).stderr).toContain('The local page has a build entry');
+    expect(check([...stills, ...book, other], [other]).stderr).toContain(`${other} is the Field Guide book`);
+    expect(check([...stills, ...book, other], [book[0], other]).stderr).toContain('Only the Field Guide book waits for its first use');
+    expect(check([...stills, ...book, other], [stills[0]]).stderr).toContain('Only the Field Guide book waits for its first use');
+    writeFileSync(join(web, 'assets/page-Bk3.css'), '/* field-guide */');
+    expect(check([...stills, ...book, 'assets/page-Bk3.css'], [book[1], 'assets/page-Bk3.css']).stderr).toContain('Only the Field Guide book waits for its first use');
   } finally { rmSync(dir, { recursive: true, force: true }); }
-});
+}, 60_000);
 
 it('precaches all Home stills and leaves films on the network', () => {
   const { bundle, files } = fixture();

@@ -125,7 +125,14 @@ export interface EngineOptions {
   waitReady?: boolean;
   /** Each search also reads the clock after long move lists (`SearchOptions.workClock`). */
   workClock?: boolean;
+  /**
+   * Default true. False: a search that has no worker (none starts, it fails, or it misses its deadline) rejects
+   * and never runs on the page thread. The background coach of the new page uses it (src/interface/play/what-if.ts).
+   */
+  inline?: boolean;
 }
+
+const PAGE_EVENTS = ['beforeunload', 'pagehide', 'pageshow'] as const;
 
 export class Engine {
   private worker: Worker | null = null;
@@ -135,14 +142,22 @@ export class Engine {
   private readonly options: EngineOptions;
   /** Option `waitReady`: the page unloads. WebKit fails a worker that still loads then; that is no fault to report. */
   private leaving = false;
+  /** Option `waitReady`: the one page listener of this Engine, which `dispose()` removes. */
+  private onPage: ((event: Event) => void) | undefined;
 
   constructor(options: EngineOptions = {}) {
     this.options = options;
     if (options.waitReady) {
-      globalThis.addEventListener?.('beforeunload', () => { this.leaving = true; });
-      globalThis.addEventListener?.('pagehide', () => { this.leaving = true; });
-      globalThis.addEventListener?.('pageshow', () => { this.leaving = false; });
+      this.onPage = event => { this.leaving = event.type !== 'pageshow'; };
+      for (const type of PAGE_EVENTS) globalThis.addEventListener?.(type, this.onPage);
     }
+  }
+
+  /** Cancel and remove the page listeners: for an Engine made for one game (the coach), not for a module one. */
+  dispose(): void {
+    this.cancel();
+    if (this.onPage) for (const type of PAGE_EVENTS) globalThis.removeEventListener?.(type, this.onPage);
+    this.onPage = undefined;
   }
 
   /** Start the worker of `game` now, so its code loads before the first search (decision 44: when the game opens). */
@@ -186,10 +201,12 @@ export class Engine {
     const worker = this.worker;
     const live = (): boolean => id === this.id && game.identity === owner;
     const inline = (resolve: (result: SearchResult) => void, reject: (error: unknown) => void): void => {
-      // The adopted Q6 residual net, as in the worker (src/ai/worker.ts). It loads with the search, not the page.
-      import('./ai/search').then(({ searchOwned }) => import('./ai/eval').then(({ PRODUCT_EVALUATORS, setEvaluator }) => {
+      if (this.options.inline === false) { if (live()) reject(new Error('Engine: no worker, and option inline is off')); return; }
+      // The browser residual net (net v2, net v1 as the fallback; src/ai/browser-net.ts), as in the
+      // worker (src/ai/worker.ts). It loads with the search, not the page.
+      import('./ai/search').then(({ searchOwned }) => import('./ai/browser-net').then(({ useBrowserNet }) => {
         if (!live()) return;
-        setEvaluator(PRODUCT_EVALUATORS.browser);
+        useBrowserNet();
         resolve(searchOwned(owner, context.rules, pos, options));
       })).catch(error => { if (live()) reject(error); });
     };

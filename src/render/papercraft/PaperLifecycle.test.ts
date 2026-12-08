@@ -330,8 +330,8 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     expect(b.after.board[43]).toBe(0);
     expect(b.scene.pieces.size).toBe(occupied(b.after));
     expect([...b.scene.pieces].some(p => p.square === -1)).toBe(false);
-    // the strike holds its frame (paladin 65 ms, thump 0.65), then the sacrifice (30 ms, 0.3); the screen hears the hit once
-    expect([b.scene.hitStops, b.scene.kicks]).toEqual([[65, 30], [0.65, 0.3]]);
+    // the strike holds its frame (paladin 65 ms, thump 0.85), then the sacrifice (40 ms, 0.3); the screen hears the hit once
+    expect([b.scene.hitStops, b.scene.kicks]).toEqual([[65, 40], [0.85, 0.3]]);
     expect(onCaptureContact.mock.calls).toEqual([[43, true, false]]);
     b.board.dispose();
     expect(vi.getTimerCount()).toBe(0);
@@ -709,7 +709,7 @@ describe('painted collapses and bows (mounted, the real painted.json)', () => {
     const fall = vi.spyOn(AnimatedPaperPiece.prototype, 'driveFall');
     let tick = 0, impactTick = -1, maxLean = 0;
     const played = board.play({ kind: 'fall', square: 4 });
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 160; i++) {
       scene.tick(1 / 60); tick++; await vi.advanceTimersByTimeAsync(17);
       maxLean = Math.max(maxLean, Math.abs(king.leanAngle));
       if (king.currentBank?.id.startsWith(idOf(key))) expect(king.height).toBeCloseTo(height, 9);
@@ -718,8 +718,8 @@ describe('painted collapses and bows (mounted, the real painted.json)', () => {
     await played; await settle(scene);
     expect(fall).not.toHaveBeenCalled();                                    // no fall on the lean curve
     expect(maxLean).toBe(0);                                                // the painting kneels, the card stands
-    expect(impactTick).toBeGreaterThan(30);                                 // the knee: BOW_KNEEL of 1400 ms
-    expect(impactTick).toBeLessThan(42);
+    expect(impactTick).toBeGreaterThan(45);                                 // the knee: BOW_KNEEL of 1400 * 1.5 ms
+    expect(impactTick).toBeLessThan(65);
     expect(onKingImpact.mock.calls).toEqual([[4, true]]);
     const kneels = () => { expect(king.currentBank!.id).toBe(`${idOf(key)}:end`); expect(king.currentCell).toBe(last_cell); expect(king.leanAngle).toBe(0); };
     kneels();

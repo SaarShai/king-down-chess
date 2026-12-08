@@ -11,7 +11,8 @@ export type Point = { x: number; y: number };
 export type SoundName = 'tick' | 'press' | 'ting' | 'clink' | 'knock' | 'impact' | 'whoosh' | 'pass'
   | 'arrive' | 'ice' | 'fire' | 'wind' | 'rewind' | 'no' | 'lift' | 'mark' | 'check'
   | 'swordDraw' | 'swordWhoosh' | 'swordCleave' | 'kingTopple' | 'victory' | 'defeat' | 'sacrifice' | 'shove'
-  | 'shotDraw' | 'shotHit' | 'chain' | 'swap' | 'mud' | 'shadow' | 'spirit';
+  | 'shotDraw' | 'shotHit' | 'chain' | 'swap' | 'mud' | 'shadow' | 'spirit'
+  | 'mateImpact' | 'kingDown' | 'streakClear' | 'bossIntro' | 'bossDefeat';
 export type SoundOptions = { piece?: number; king?: import('../../../rules/engine').KingName; volume?: number; pitch?: number };
 export type PulseKind = 'tick' | 'light' | 'medium' | 'heavy' | 'success' | 'warn' | 'error' | 'refuse';
 export type Effect = { cancel(): void; finish(): void };

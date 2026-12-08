@@ -1,10 +1,14 @@
 // The bot's tactics and levels: the puzzle suite of the bot bench, the cash-in rule, mates under a
 // score band, the level order and the think-time bound.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Game } from '../game';
+import { positionKey } from '../rules/position-key';
 import { legalMoves, makeMove, status, type Position, type Move } from '../rules/engine';
 import { POWERS_BALANCED, setRules, type CardName, type PowerName, type Rules, KINGS, type KingName } from '../rules/rules';
-import { fromFen, toLan } from '../rules/setup';
-import { MATE, resetSearchState, search } from './search';
+import { fromFen, startPosition, toLan } from '../rules/setup';
+import { MATE, probeImmediateMate, resetSearchState, search } from './search';
+import { BOSS_STYLES, botSearchOptions } from './bot-policy';
+import type { BossArchetypeId } from '../gauntlet/types';
 import { setEvaluator } from './eval';
 import { skillPlan, type SkillName } from './skill';
 import { mulberry32 } from '../sim/rng';
@@ -202,3 +206,107 @@ describe('think time', () => {
     expect(performance.now() - t).toBeLessThan(1500);
   });
 });
+
+it('vetoes quiet mates across a held Haste turn and preserves a safe alternative', () => {
+  setRules(powers('Haste'));
+  const pos = fromFen('5r1k/6pp/8/8/2N5/8/8/K7 b - - 0 19');
+  const look = (p: Position, lan: string) => legalMoves(p).find(m => toLan(p, m) === lan)!;
+  const rook = look(pos, 'Rf8-g8'), pawn = look(pos, 'g7-g6');
+  const afterRook = makeMove(pos, rook);
+  const afterHaste = makeMove(afterRook, look(afterRook, 'Nc4-d6!H'));
+  expect(afterHaste.turn).toBe(0);
+  expect(status(makeMove(afterHaste, look(afterHaste, 'Nd6-f7')))).toBe('checkmate');
+  expect(probeImmediateMate(pos, rook)).toBe('mate');
+  expect(probeImmediateMate(pos, pawn)).toBe('safe');
+  expect(probeImmediateMate(pos, rook, [], 1)).toBe('unknown');
+  expect(probeImmediateMate(afterHaste, look(afterHaste, 'Nd6-f7'))).toBe('unknown');
+  const options = { maxDepth: 1, rootMoves: [pawn, rook], candidates: { k: 6, skill: 'beginner', seed: 5, margin: 300 } as const };
+  for (const nodeBudget of [undefined, 9]) {
+    resetSearchState();
+    const found = search(pos, { ...options, nodeBudget });
+    expect(found.move).toBe(pawn);
+    expect(found.shortlist).toMatchObject({ proposedMove: rook, reason: 'safetyFallback', safety: nodeBudget ? 'unknown' : 'mate' });
+    if (nodeBudget) expect(found.nodes).toBe(nodeBudget);
+  }
+});
+
+it('keeps the principal on White’s double first turn after a free mark', () => {
+  setRules({ ...powers('Freeze'), secondPlayerDoubleFirstTurn: true });
+  setEvaluator('residual');
+  const start = startPosition('RNBQKBNR');
+  const moveAt = (pos: Position, lan: string) => legalMoves(pos).find(m => toLan(pos, m) === lan)!;
+  const marked = makeMove(start, moveAt(start, '!F:b8'));
+  const held = makeMove(marked, moveAt(marked, 'Ng1-f3'));
+  expect(held).toMatchObject({ turn: 0, ply: 2 });
+  const pawn = moveAt(held, 'a2-a3');
+  expect(probeImmediateMate(held, pawn)).toBe('unknown');
+  const plan = botSearchOptions('beginner', 572156925, { ply: held.ply });
+  const result = search(held, { ...plan, timeMs: undefined });
+  expect(toLan(held, result.move!)).toBe('Nb1-c3');
+  expect(result.shortlist).toMatchObject({ proposedMove: pawn, reason: 'safetyFallback', safety: 'unknown' });
+});
+
+it('keeps the primary mate and only defense under each Level, each King and each boss overlay', () => {
+  const profiles: [SkillName, BossArchetypeId?, KingName?][] = ['beginner', 'casual', 'club', 'strong'].map(skill => [skill as SkillName]);
+  profiles.push(...(Object.keys(BOSS_STYLES) as BossArchetypeId[]).map((id): [SkillName, BossArchetypeId] => ['club', id]));
+  for (const skill of ['beginner', 'casual', 'club'] as const) {
+    profiles.push(...(Object.keys(KINGS) as KingName[]).map((k): [SkillName, undefined, KingName] => [skill, undefined, k]));
+  }
+  const cases: readonly [string, Partial<Rules>, number][] = [
+    ['7k/8/6K1/8/8/8/8/1Q6 w - - 0 20', PIECES, 1],
+    ['7k/8/6K1/8/8/8/8/6Q1 w - - 0 20', PIECES, 3],
+    ['6rk/6pp/8/8/2N5/8/8/K7 w - - 0 20', powers('Haste'), 2],
+    ['5r1k/6pp/4n3/8/6Q1/8/1B6/6K1 w - - 0 20', powers('Freeze'), 2],
+    ['8/8/8/8/8/2k5/7r/K7 w - - 0 1', { secondPlayerDoubleFirstTurn: true }, 2],
+  ];
+  for (const [fen, rules, maxDepth] of cases) {
+    setRules(rules);
+    const pos = fromFen(fen);
+    for (const evaluator of ['linear', 'residual'] as const) {
+      setEvaluator(evaluator);
+      for (const [skill, id, persona] of profiles) {
+        resetSearchState();
+        const options = { ...botSearchOptions(skill, 91, { ply: pos.ply }, id, persona), maxDepth, timeMs: undefined };
+        const baseline = search(pos, { ...options, candidates: { ...options.candidates!, k: 1 } });
+        resetSearchState();
+        const result = search(pos, options);
+        expect(Math.abs(baseline.score)).toBeGreaterThan(MATE - 1000);
+        expect(result.shortlist?.reason).toBe('forcedMate');
+        expect([toLan(pos, result.move!), result.score]).toEqual([toLan(pos, baseline.move!), baseline.score]);
+      }
+    }
+  }
+});
+
+it('the mate guard reads every reply when it starts after the rescore deadline', () => {
+  // Beasts give the opponent hundreds of replies, and the rescore leaves the work count over its
+  // read mark. The clock reads 22 ms inside the proof: past the rescore deadline (20), before the
+  // proof's own deadline (24). A list cut there would read as "no reply" and pass the move as safe.
+  const game = new Game('SOABBRNK', {
+    ...POWERS_BALANCED, bishopsOppositeColours: true,
+    kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Spirit', power: 'Mercy' }],
+    hands: [['Salvation', 'SkyLift', 'Burn', 'Mimic'], ['Salvation', 'SkyLift', 'Burn', 'Mimic']],
+  });
+  const prefix = ['b2-b3', 'Ng8-f6', 'Ng1-f3', 'b7-b6', 'Sa1-b2', 'Sa8-b7', 'Sb2-c3', 'Sb7-c6', 'Sc3-c4', 'Ac8-b7', 'Sc4-a6!X', 'Sc6-b4!X'];
+  expect(game.playLan(prefix)).toBe(prefix.length);
+  setRules(game.rules);
+  const history = [...game.history.map(e => positionKey(e.pos)), positionKey(game.pos)];
+  const t0 = performance.now(), limit = Error.stackTraceLimit;
+  let inProof = 0;
+  Error.stackTraceLimit = 100;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() =>
+    new Error().stack!.includes('immediateMateProof') ? (inProof++, t0 + 22) : t0);
+  let result;
+  try {
+    result = search(game.pos, { maxDepth: 1, timeMs: 1000, workClock: true, history, candidates: { k: 6, skill: 'beginner', seed: 5, margin: 300 } });
+  } finally {
+    clock.mockRestore();
+    Error.stackTraceLimit = limit;
+  }
+  const s = result.shortlist!;
+  expect(inProof).toBeGreaterThan(0);
+  expect(s.proposedMove).toBeDefined();
+  expect(s.proposedMove).not.toBe(s.principalMove);
+  if (s.safety === 'safe') expect(s.safetyNodes).toBeGreaterThan(100);
+  else expect(s.reason).toBe('safetyFallback');
+}, 30_000);

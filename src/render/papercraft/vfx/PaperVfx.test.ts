@@ -104,20 +104,20 @@ describe('resolvePaperTimeline', () => {
 describe('scheduling', () => {
   it('starts wind-ups at play() and gives beat delays', () => {
     const shot = resolvePaperTimeline('paper-shot', registry);
-    expect(timelineLeadMs(shot)).toBe(420);
-    expect(timelineDurationMs(shot)).toBeCloseTo(420 + 560 + 800);
+    expect(timelineLeadMs(shot)).toBe(340);
+    expect(timelineDurationMs(shot)).toBeCloseTo(340 + 450 + 800);
     const { log, primitives } = stubs();
     const host = mockHost();
     const vfx = new PaperVfx(host, { primitives });
     const archer = mockPiece(0, -5, 5), victim = mockPiece(36, 2, -2);
     const h = vfx.play('paper-shot', { actor: archer, victim });
-    expect(h.beatDelayMs('release')).toBeCloseTo(420);
-    expect(h.beatDelayMs('contact')).toBeCloseTo(650);
+    expect(h.beatDelayMs('release')).toBeCloseTo(340);
+    expect(h.beatDelayMs('contact')).toBeCloseTo(460);
     runUntilRest(vfx, 10, 0.01);
-    expect(log.starts.get('charge')).toBeCloseTo(0.1, 1);
-    expect(log.starts.get('bolt')).toBeCloseTo(0.42, 1);
-    expect(log.starts.get('burst')).toBeCloseTo(0.65, 1);
-    expect(log.starts.get('dust')).toBeCloseTo(0.98, 1);
+    expect(log.starts.get('charge')).toBeCloseTo(0.0, 1);
+    expect(log.starts.get('bolt')).toBeCloseTo(0.34, 1);
+    expect(log.starts.get('burst')).toBeCloseTo(0.46, 1);
+    expect(log.starts.get('dust')).toBeCloseTo(0.79, 1);
   });
 
   it('fires onBeat in order and resolves finished', async () => {
@@ -326,7 +326,7 @@ describe('signature-move juice', () => {
     const track = (tl: (typeof tiers)[number], id: string) => tl.tracks.find((t) => t.id === id);
     for (const tl of tiers) {
       expect(tl.beats).toEqual(lunge.beats);
-      expect(timelineLeadMs(tl)).toBe(timelineLeadMs(lunge));
+      expect(timelineLeadMs(tl)).toBe(70);
       expect(track(tl, 'hop')?.type).toBe('hop');
       const shreds = track(tl, 'shreds')!;
       expect(shreds.cut).toBe('shred');

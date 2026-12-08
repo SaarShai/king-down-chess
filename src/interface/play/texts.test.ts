@@ -5,7 +5,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence } from './texts';
+import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
 it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-29)', () => {
   expect(kingLabel(undefined, 0)).toBe('Spirit King');
@@ -20,9 +20,9 @@ it('names a power use and its active effect with the turn that ends it', () => {
   const [freeze] = draft.at(parseSq('a6'), parseSq('a6')); draft.stage(freeze);
   expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a6 cannot move on its next turn; it still attacks.');
   expect(sentence(game.pos, freeze, true, true)).toMatch(/^The opponent plays Freeze\. Your Knight on a6/);
-  expect(effectLines(draft.position, game.context)).toEqual(['Frozen: the bot’s Knight on a6 cannot move on the bot’s next turn.']);
+  expect(effectLines(draft.position, game.context)).toEqual(['Frozen: Bot Brain’s Knight on a6 cannot move on Bot Brain’s next turn.']);
   draft.commit();
-  expect(effectLines(game.pos, game.context)).toEqual(['Frozen: the bot’s Knight on a6 cannot move on this turn.']);
+  expect(effectLines(game.pos, game.context)).toEqual(['Frozen: Bot Brain’s Knight on a6 cannot move on this turn.']);
 });
 
 it('uses the approved opponent form and correct articles for changed types', () => {
@@ -50,7 +50,7 @@ it('names every Holy Light square and the king that protects it in text and squa
 it('names the check source and king on both squares, then clears the text when safe', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null] });
   game.load(game.context.fromFen('7k/7p/8/8/8/8/r7/K7 w - - 0 1'));
-  expect(stateDescriptions(game.context, game.pos)).toEqual([{ squares: [parseSq('a2'), parseSq('a1')], line: 'Check: the bot’s Rook on a2 attacks your King on a1.' }]);
+  expect(stateDescriptions(game.context, game.pos)).toEqual([{ squares: [parseSq('a2'), parseSq('a1')], line: 'Check: Bot Brain’s Rook on a2 attacks your King on a1.' }]);
   const move = game.legal.find(m => m.from === parseSq('a1') && m.to === parseSq('b1'))!;
   expect(effectLines(game.context.makeMove(game.pos, move), game.context)).toEqual([]);
 });
@@ -151,14 +151,17 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   const draft = new DraftTurn(game); draft.arm('freeze');
   const [freeze] = draft.at(parseSq('a3'), parseSq('a3')); draft.stage(freeze);
   expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a3 cannot move on its next turn; it still attacks.');
-  expect(effectLines(draft.position, game.context, 1)).toEqual(['Frozen: the bot’s Knight on a3 cannot move on the bot’s next turn.']);
+  expect(effectLines(draft.position, game.context, 1)).toEqual(['Frozen: Bot Brain’s Knight on a3 cannot move on Bot Brain’s next turn.']);
   expect(effectLines(draft.position, game.context)).toEqual(['Frozen: your Knight on a3 cannot move on your next turn.']);
   const check = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null] });
   check.load(check.context.fromFen('k7/R7/8/8/8/8/8/7K b - - 0 1'));
-  expect(stateDescriptions(check.context, check.pos, 1)).toEqual([{ squares: [parseSq('a7'), parseSq('a8')], line: 'Check: the bot’s Rook on a7 attacks your King on a8.' }]);
+  expect(stateDescriptions(check.context, check.pos, 1)).toEqual([{ squares: [parseSq('a7'), parseSq('a8')], line: 'Check: Bot Brain’s Rook on a7 attacks your King on a8.' }]);
   expect(resultText('checkmate', false, 0, 1).title).toBe('You win');
-  expect(resultText('checkmate', false, 1, 1).title).toBe('The bot wins');
-  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'The bot wins', cause: 'You resign.' });
+  expect(resultText('checkmate', false, 1, 1).title).toBe('Bot Brain wins');
+  expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot Brain wins', cause: 'Out of time.' });
+  expect(resultText('playing', true, 0, 0).cause).toBe('You resign.');
+  expect(text.outOfTime).toBe('Bot Brain wins. Out of time.');
+  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
   expect(resultText('checkmate', false, 1).title).toBe('You win');
 });
 
@@ -172,7 +175,7 @@ it('the New game card line names the shown cards in pool order at four', async (
 
 it('announces Versus when the kings have no powers', async () => {
   const { versusLine } = await import('./texts');
-  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King has no power. The bot’s Shadow King has no power.');
+  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King has no power. Bot Brain’s Shadow King has no power.');
 });
 
 it('names the next side of a rematch and replies to a decline', () => {

@@ -41,9 +41,9 @@ function screen({ reduce = false, hidden = false, taken = false, start = true } 
     setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (timer: number) => clearTimeout(timer),
     update: noop, focusResult: noop, announce: noop, replyText: () => '', endResult: undefined, mateHold: undefined, drawMarks: noop,
     // The computer's mating reply: its playback waits for frames (a hidden page gives none).
-    generation: 1, engine: { think: async () => ({ move: { from: 0, to: 8 } }) }, skillPlan: () => ({ blunder: 0 }), SKILLS: [{}], gameLevel: 0, resigned: null,
+    generation: 1, engine: { think: async () => ({ move: { from: 0, to: 8 } }) }, gameBotOptions: () => ({}), gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0, resigned: null,
     calm: () => true, pieceView: 'figures', save: noop, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [],
-    animate: () => new Promise<void>(() => {}), endReply: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop,
+    animate: () => new Promise<void>(() => {}), endReply: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, holdCoach: noop,
     // Motion settings: the system setting follows the same switch as the app setting here.
     matchMedia: () => ({ matches: motion.reduce }), setInterfaceMotion: noop, setFxMotion: noop, homeView: undefined, motion: 'normal', boardReplay: { cancel: noop },
   };
@@ -58,7 +58,7 @@ interface Model { title: string; primary: string[]; secondary: string[] }
 const model = ({ ended, length, canFinish }: { ended: unknown; length: number; canFinish: boolean }) => ({
   ended, thinking: false, arrangement: undefined, choice: [], playingAction: null, notice: '', selected: null, inspected: null, shown: null, form: 'tall', onlineActive: false, last: 'Your Rook moves from a3 to a8.',
   draft: { length, canFinish, position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
-  checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks the bot’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
+  checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks Bot Brain’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
   line: (_: string, words: string) => words, text: { win: 'You win', loss: 'You lose', finish: 'End turn', ready: 'Your turn.' },
 });
 

@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../sim/rng';
 import { expect, it } from 'vitest';
-import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, type Choices } from './new-game';
+import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, gauntletEnabled, customSetupEnabled, type Choices } from './new-game';
 import { gameType } from './saved';
 import { DEAL_CARDS } from '../../match/setup';
 import { A, G, K, M, N, O, P, R, colorOf } from '../../rules/engine';
@@ -376,4 +376,39 @@ it('keeps the reviewed ordered web hands and omits a redundant March', () => {
   const options = { cardPool: ['March','Freeze','Burn','Control','Strike'], king: { king: 'Mud', power: 'March' } } as const;
   expect(rulesFor('both', () => 0.999999, options).hands?.[0]).toEqual(options.cardPool.slice(1));
   expect(rulesFor('cards', () => 0.999999, options).hands?.[0]).toEqual(options.cardPool.slice(0, 4));
+});
+
+it('Gauntlet is hidden on Home unless the link says ?gauntlet=1, like ?custom=1', () => {
+  expect(gauntletEnabled('')).toBe(false);
+  expect(gauntletEnabled('?gauntlet=0')).toBe(false);
+  expect(gauntletEnabled('?gauntlet=true')).toBe(false);
+  expect(gauntletEnabled('?daily=1')).toBe(false);
+  expect(gauntletEnabled('?gauntlet=1')).toBe(true);
+  expect(gauntletEnabled('?custom=1&gauntlet=1')).toBe(true);
+  expect(customSetupEnabled('?gauntlet=1')).toBe(false);
+});
+
+it('Speed Play: the preset is a stored option; Off is the default and is not stored', () => {
+  expect(readOptions({}).speed).toBeUndefined();
+  expect(readOptions({ speed: 'off' }).speed).toBeUndefined();
+  expect(readOptions({ speed: 'daily' }).speed).toBeUndefined();
+  for (const speed of ['fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
+  expect('speed' in DEFAULT_OPTIONS).toBe(false);
+});
+
+it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the preset, and the deal does not change', () => {
+  expect(mvpOptions({ ...DEFAULT_OPTIONS, speed: 'long' }, false).speed).toBe('long');
+  expect('speed' in mvpOptions({ ...DEFAULT_OPTIONS }, false)).toBe(false);
+  const draft = createDraft(choices({ options: { ...DEFAULT_OPTIONS, speed: 'fast' } }), mulberry32(7));
+  const changed = changeDraft(draft, { options: { ...draft.options, speed: 'standard' } }, mulberry32(8));
+  expect(changed.back).toBe(draft.back);
+  expect(changed.rules).toEqual(draft.rules);
+  expect(changed.game).toBe(draft.game);
+  const memory = readPanel(JSON.parse(JSON.stringify({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, speed: 'standard' }, opponent: 'computer', section: null })));
+  expect(memory!.options.speed).toBe('standard');
+  expect(mvpPanel(memory)!.options.speed).toBe('standard');
+});
+
+it('Speed Play: an online invite never carries the solo clock', () => {
+  expect('speed' in onlinePanelOptions({ ...DEFAULT_OPTIONS, speed: 'fast' })).toBe(false);
 });

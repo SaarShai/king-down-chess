@@ -16,7 +16,7 @@ export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 
 export type ShareOutcome = 'win' | 'loss' | 'draw';
-export type ShareEnding = 'checkmate' | 'resign' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
+export type ShareEnding = 'checkmate' | 'resign' | 'timeout' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
 
 export interface ResultShareSummary {
   /** The result for the person who shares. */
@@ -61,7 +61,7 @@ export function armyLine(army: string): string {
 }
 
 const turnsWord = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
-const DRAW_REASON: Readonly<Record<Exclude<ShareEnding, 'checkmate' | 'resign'>, string>> = {
+const DRAW_REASON: Readonly<Record<Exclude<ShareEnding, 'checkmate' | 'resign' | 'timeout'>, string>> = {
   stalemate: 'by stalemate', draw50: 'with no progress', drawRepetition: 'by repetition', drawMaterial: 'with too few pieces',
 };
 
@@ -71,8 +71,9 @@ export const headlineOf = (s: Pick<ResultShareSummary, 'outcome'>): string => s.
 /** One sentence: how the game ended, from the view of the person who shares. No moves, so no spoiler. */
 export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 'turns' | 'opponent'>): string {
   const turns = turnsWord(Math.max(1, Math.round(s.turns)));
-  const them = s.opponent === 'person' ? 'My opponent' : 'The bot';
-  if (s.outcome === 'draw') return `Draw ${s.ending === 'checkmate' || s.ending === 'resign' ? '' : DRAW_REASON[s.ending] + ' '}after ${turns}.`;
+  const them = s.opponent === 'person' ? 'My opponent' : 'Bot Brain';
+  if (s.outcome === 'draw') return `Draw ${s.ending === 'checkmate' || s.ending === 'resign' || s.ending === 'timeout' ? '' : DRAW_REASON[s.ending] + ' '}after ${turns}.`;
+  if (s.ending === 'timeout') return `I ran out of time after ${turns}.`;
   if (s.ending === 'resign') return s.outcome === 'win' ? `I won in ${turns}. ${them} resigned.` : `I resigned after ${turns}.`;
   return s.outcome === 'win' ? `I won by checkmate in ${turns}.` : `I lost by checkmate in ${turns}.`;
 }
@@ -115,13 +116,13 @@ export function signatureOf(history: FinishedGame['history'], player: Color): Pi
  * The summary of a finished game for the player. `resigned` is the side that resigned (Stored save.resigned).
  * Null for a game that is still in play.
  */
-export function summaryOfGame(game: FinishedGame, player: Color, extra: { resigned?: Color | null; level?: Level; king?: KingChoice | null; opponent?: 'computer' | 'person' } = {}): ResultShareSummary | null {
+export function summaryOfGame(game: FinishedGame, player: Color, extra: { resigned?: Color | null; level?: Level; king?: KingChoice | null; opponent?: 'computer' | 'person'; timedOut?: boolean } = {}): ResultShareSummary | null {
   const resigned = extra.resigned ?? null;
   if (resigned === null && game.status === 'playing') return null;
   const last = game.history[game.history.length - 1]?.pos ?? game.pos;
   const army = game.backRank || game.history[0] && backOf(game.history[0].pos) || backOf(game.pos);
   const base = { turns: moveNumber(last), army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
-  if (resigned !== null) return { ...base, outcome: resigned === player ? 'loss' : 'win', ending: 'resign' };
+  if (resigned !== null) return { ...base, outcome: resigned === player ? 'loss' : 'win', ending: extra.timedOut && resigned === player ? 'timeout' : 'resign' };
   if (game.status === 'checkmate') return { ...base, outcome: game.pos.turn === player ? 'loss' : 'win', ending: 'checkmate' };
   const ending = (['stalemate', 'draw50', 'drawRepetition', 'drawMaterial'] as const).find(e => e === game.status) ?? 'stalemate';
   return { ...base, outcome: 'draw', ending };

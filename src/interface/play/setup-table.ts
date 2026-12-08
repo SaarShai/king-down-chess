@@ -17,6 +17,7 @@ import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, t
 import { cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, typeName, typeOfFlags, type GameType } from './saved';
 import { kingPortrait } from './king-portrait';
+import { SPEED_TIMES, SPEED_PRESETS, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
 import { folded, loadProgress, noteSetup } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
 
@@ -127,7 +128,21 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   panelHead.append(back, panelTitle, closeX(text.close, closeChoice)); panel.append(panelHead, panelBody); overlay.append(scrim, panel);
   overlay.hidden = true; table.append(overlay); dialog.append(table);
   const level = levelPill(draft.level, value => homeText.levels[value], value => { edit({ level: value }); draw(); });
-  controls.prepend(level);
+  // Speed Play: the player's clock in a game against Bot Brain. Off is the default; a Friend game has no clock.
+  const speedLine = el('p', 'speed-line'); speedLine.setAttribute('aria-live', 'polite');
+  const speedWords = (value: SpeedPreset) => value === 'off' ? panelText.speedOff : speedSentence(value);
+  const speedChoices = choiceGroup(panelText.speed, SPEED_PRESETS.map(value => ({ value, label: value === 'off' ? text.off : SPEED_TIMES[value].label })), draft.options.speed ?? 'off');
+  speedChoices.classList.add('speed-choices');
+  speedChoices.addEventListener('kd-change', event => {
+    const value = (event as CustomEvent<{ value: unknown }>).detail.value;
+    if (!isSpeedPreset(value)) return;
+    setOptions({ speed: value === 'off' ? undefined : value });
+    speedLine.textContent = speedWords(value);
+  });
+  speedChoices.querySelectorAll<HTMLElement>('[role="radio"]').forEach((radio, i) => keyed(radio, `speed-${SPEED_PRESETS[i]}`));
+  speedLine.textContent = speedWords(draft.options.speed ?? 'off');
+  const speed = el('div', 'setup-speed'); speed.append(speedChoices, speedLine);
+  controls.prepend(level, speed);
 
   function openControl(label: string, name: Choice, className = '') {
     const node = keyed(button(label, { onPress: () => openChoice(name, node) }), name);
@@ -236,7 +251,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       swap.id = 'setup-king-change';
       match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
     }
-    level.hidden = start.hidden = friend;
+    level.hidden = start.hidden = speed.hidden = friend;
     friendFoot.hidden = !friend;
     const inMore = unfolded ? [] : fold;
     features.replaceChildren(...(['powers', 'cards'] as const).filter(name => !inMore.includes(name)).map(name => feature(name, name === 'powers' ? hasPowers(draft.setup) : hasCards(draft.setup))));
@@ -575,7 +590,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function confirmation() {
     const box = el('div', 'panel-section setup-confirm');
-    box.append(el('p', '', 'Your saved game against the bot ends.'), button('Start a new game', { kind: 'main', onPress: () => {
+    box.append(el('p', '', 'Your saved game against Bot Brain ends.'), button('Start a new game', { kind: 'main', onPress: () => {
       const current = d.replacement();
       if (!current || current === replacement) void begin(current);
       else { replacement = current; panelTitle.focus(); }

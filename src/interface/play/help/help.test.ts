@@ -114,12 +114,14 @@ describe('Refused taps', () => {
   it('leaves a legal check reply alone and refuses Freeze and unsafe moves', () => {
     const draft = draftAt('k3r3/8/8/8/8/8/P7/4K3 w - - 0 5', { ...POWERS_BALANCED, hands: [['Freeze'], []] });
     expect(draft.game.inCheck).toBe(true);
-    expect(board(draft, 'a2')?.code).toBe('in-check');
+    expect(board(draft, 'a2')).toMatchObject({ code: 'in-check', line: 'Your king is in check. This pawn cannot stop the check.' });
     expect(board(draft, 'd1', 'e1')).toBeNull();
     expect(card(draft)).toMatchObject({ code: 'in-check', line: 'Freeze cannot stop a check.' });
+    const boxedKing = draftAt('k3r3/3r1r2/8/8/8/8/1R6/4K3 w - - 0 5');
+    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king is in check and has no safe square. Block or capture the attacker.' });
     const pinned = draftAt('k3r3/8/8/8/8/8/4R3/4K3 w - - 0 5');
     expect(pinned.game.inCheck).toBe(false);
-    expect(board(pinned, 'd2', 'e2')?.code).toBe('in-check');
+    expect(board(pinned, 'd2', 'e2')).toMatchObject({ code: 'in-check', line: 'Choose a move that keeps your king safe.' });
   });
 
   it('refuses a Guard capture by a Rook and allows a King capture', () => {

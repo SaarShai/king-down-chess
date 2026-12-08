@@ -9,7 +9,8 @@ import { stamp } from '../../account/sync';
 import { canon, canWriteLocal, gameTime, localAccess, KEPT_KEY, OFFERED_KEY } from '../../account/local';
 import { gameJSON, readSave, savedGame, storedSettings, writeSave, SAVE_KEY, type Save as SharedSave } from '../../screen/save';
 import { finishLinkedTurn, stagedPlies, turnEnded } from '../../turn';
-import { POWERS_BALANCED, type Rules } from '../../rules/rules';
+import type { Rules } from '../../rules/rules';
+import { gameConfig, type GameMode } from '../../rules/game-config';
 import { KINGS, colorOf, typeOf, type Color } from '../../rules/engine';
 import { RELEASED_CARDS } from '../../content/cards';
 import { POWER_NAME } from '../../powers-ui';
@@ -18,15 +19,18 @@ import type { Pace } from '../../render/PaintedView';
 import { DraftTurn } from './turn';
 import { savedArrangement, type Arrangement, type ArrangementRecord } from './arrange';
 import { pieces, text } from './texts';
+import { readClock, type SoloClockState } from './solo-clock';
 
 type Save = SharedSave & { arrangement?: ArrangementRecord };
 
 export type Level = 'casual' | 'clever' | 'club';
 /** The four games: the base game (Pieces) with or without king powers and with or without cards (owner playtest 2026-11-15). */
-export type GameType = 'pieces' | 'powers' | 'cards' | 'both';
-export const hasPowers = (type: GameType) => type === 'powers' || type === 'both';
-export const hasCards = (type: GameType) => type === 'cards' || type === 'both';
-export const typeOfFlags = (powers: boolean, cards: boolean): GameType => powers ? cards ? 'both' : 'powers' : cards ? 'cards' : 'pieces';
+export type GameType = GameMode;
+/** The modes, the deals and the kings of this page come from one source (src/rules/game-config.ts). */
+export const PLAY_CONFIG = gameConfig('play');
+export const hasPowers = (type: GameType) => PLAY_CONFIG.hasPowers(type);
+export const hasCards = (type: GameType) => PLAY_CONFIG.hasCards(type);
+export const typeOfFlags = (powers: boolean, cards: boolean): GameType => PLAY_CONFIG.modeOf(powers, cards);
 /** The page's levels and the engine's skills (docs/DECISIONS.md). */
 export const SKILLS: Record<Level, SkillName> = { casual: 'beginner', clever: 'casual', club: 'club' };
 /** Strong, no skill and any other value show and play as Club. */
@@ -34,8 +38,7 @@ export const levelOf = (skill: unknown): Level => skill === 'beginner' ? 'casual
 export const gameType = (rules: Pick<Rules, 'kings' | 'hands'>): GameType =>
   typeOfFlags(!!(rules.kings[0] || rules.kings[1]), rules.hands.some(hand => hand.length));
 /** The rules this page builds for a game type, its kings and its hands. */
-export const rulesOf = (type: GameType, kings: Rules['kings'], hands: Rules['hands']): Partial<Rules> =>
-  type === 'pieces' ? { kings: [null, null], hands: [[], []] } : { ...POWERS_BALANCED, kings: hasPowers(type) ? kings : [null, null], hands: hasCards(type) ? hands : [[], []] };
+export const rulesOf = (type: GameType, kings: Rules['kings'], hands: Rules['hands']): Partial<Rules> => PLAY_CONFIG.rules(type, kings, hands);
 
 /** A stored choice of this page: the first value is the default. Private mode keeps the choice for this page only. */
 /** The short name of each game, as Play and the game list show it. */
@@ -69,7 +72,7 @@ export interface Stored {
   /** The readable settings fields. */
   settings: Partial<Save>;
   /** The replayed game, its staged steps and the player's side (kind resume). */
-  resume?: { game: Game; draft: DraftTurn; player: Color; arrangement?: Arrangement };
+  resume?: { game: Game; draft: DraftTurn; player: Color; arrangement?: Arrangement; clock?: SoloClockState };
 }
 /** The player's side of a solo save: Light when the person plays White, Dark when the person plays Black; else null. */
 export const playerOf = (save: Pick<Save, 'white' | 'black'>): Color | null =>
@@ -128,8 +131,14 @@ function sortSave(save: Save, raw: string | undefined, partial: boolean): Stored
   const staged = stagedPlies(game, save.staged);
   if (turnEnded(game, game.history.length - staged, save.resigned ?? null)) return { kind: 'finished', save, settings: save };
   if (player === null || !opens(save, game)) return save.moves.length ? kept : empty;
-  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft } }; } catch { return kept; }
+  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft, ...clockOf(save) } }; } catch { return kept; }
 }
+
+/** The stored solo clock of a save, when it has a good one. */
+const clockOf = (save: Save): { clock?: SoloClockState } => { const clock = readClock(save.clock); return clock ? { clock } : {}; };
+/** A save that ended on the player's clock: the player resigned with no time left. The result then reads "Out of time." */
+export const timedOut = (save: Pick<Save, 'resigned' | 'white' | 'black' | 'clock'> | null | undefined): boolean =>
+  !!save && save.resigned != null && save.resigned === playerOf(save) && readClock(save.clock)?.leftMs === 0;
 
 /** The identity of a game that can continue ('' for none): the New game panel names the game that a start ends. */
 export const gameKeyOf = (stored: Stored): string => stored.kind === 'resume' ? gameJSON(stored.save) : '';
@@ -169,7 +178,7 @@ export function keepCopy(raw: string | undefined): 'copied' | 'already' | 'full'
 export function continueLine(draft: DraftTurn, level: Level, player: Color = 0): string {
   const type = typeName[gameType(draft.game.rules)];
   const turn = draft.game.pos.turn !== player ? text.thinking : draft.length ? text.draft : text.ready;
-  return `${text[level]} ${text.computer.toLowerCase()} · ${type} · ${turn}`;
+  return `${text[level]} ${text.computer} · ${type} · ${turn}`;
 }
 
 export function gameFacts(game: Game, playedMs: number): NonNullable<Save['summary']> {
@@ -187,7 +196,7 @@ export function savedPlayTime(save: Save | null): number {
 }
 
 /** The game fields of the old page's snapshot() (screen/play.ts), in its order. The staged steps follow the handed-over plies. */
-export function snapshot(draft: DraftTurn, resigned: Color | null = null, player: Color = 0, playedMs?: number, arrangement?: Arrangement): Save {
+export function snapshot(draft: DraftTurn, resigned: Color | null = null, player: Color = 0, playedMs?: number, arrangement?: Arrangement, clock?: SoloClockState | null): Save {
   const game = draft.game, staged = draft.steps.map(step => game.context.toLan(step.before, step.move));
   const fen = toFen(game.history[0]?.pos ?? game.pos);
   return {
@@ -197,6 +206,7 @@ export function snapshot(draft: DraftTurn, resigned: Color | null = null, player
     ...(arrangement && { arrangement: { army: arrangement.army, side: arrangement.side, order: arrangement.order, fen } }),
     rules: { ...game.rules },
     ...(playedMs !== undefined && { summary: gameFacts(game, playedMs) }),
+    ...(clock && { clock }),
   };
 }
 

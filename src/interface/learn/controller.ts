@@ -74,7 +74,7 @@ export interface LearnEnv {
 
 export const WRONG_MOVE = 'Not the winning move — try again';
 export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
-export const BOT_REPLIES = 'The Bot replies. Your turn.';
+export const BOT_REPLIES = 'Bot Brain replies. Your turn.';
 export const LINK_KEY = 'learn';
 /** The pause after a solve, so the board shows the win first. */
 export const SOLVED_PAUSE_MS = 900;
@@ -176,7 +176,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     stripOn(index);
     // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
-    await host.play({ game: board, prompt, boss: { title: 'Bot', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } }, replaceRoute);
+    await host.play({ game: board, prompt, boss: { title: 'Bot Brain', tier: `Puzzle ${index + 1}`, portrait: bossPortrait(0) } }, replaceRoute);
     if (closed) return;
     if (notice && line) host.notice(line);
     else host.announce(line ?? goalLine(puzzle));

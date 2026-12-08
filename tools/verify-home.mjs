@@ -23,7 +23,7 @@ try {
     const { page, context } = await open();
     assert.equal(await page.locator('#home-head').isVisible(), true, 'Home shows for a save');
     assert.equal(await page.locator('#home-progress').innerText(), 'Move 2');
-    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot · Club');
+    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot Brain · Club');
     assert.equal(await page.locator('#home-main .label').innerText(), 'Continue');
     assert.equal(await page.locator('#last-move').innerText(), 'Black pawn e7 to e5.');
     assert.deepEqual(await lanMoves(page), SAVE.moves);

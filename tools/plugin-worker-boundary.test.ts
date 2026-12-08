@@ -67,7 +67,7 @@ await writeFile(process.argv[2] + '.json', JSON.stringify({ engine }));
 
     for (const [path, before, after] of [
       ['src/cursor-text.ts', ', can go here', ', may go here'],
-      ['src/read.ts', "return 'Only a king can take a guard.';", "return 'A guard can only be taken by a king.';"],
+      ['src/read.ts', "return 'Only a king can capture a guard.';", "return 'A guard can only be captured by a king.';"],
       ['src/move-text.ts', 'uses Firewall to protect all its pieces until its next turn.', 'uses Firewall to protect each of its pieces until its next turn.'],
     ] as const) {
       const file = join(copy, path), source = await readFile(file, 'utf8');
@@ -91,7 +91,7 @@ await writeFile(process.argv[2] + '.json', JSON.stringify({ engine }));
     await writeFile(catalog, original);
     for (const [path, mutate] of [
       ['src/ai/eval.ts', (source: string) => source.replace('PAWN_V = 100,', 'PAWN_V = 101,')],
-      ['src/ai/skill.ts', (source: string) => source.replace('const STRONG_MS = 2500;', 'const STRONG_MS = 2499;')],
+      ['src/ai/feel.ts', (source: string) => source.replace('timeCapMs: 2500,', 'timeCapMs: 2499,')],
       ['src/ai/nnue/weights.ts', (source: string) => source.replace(/(NET_B64: string = ')(.)/, (_match, prefix, first) => prefix + (first === 'A' ? 'B' : 'A'))],
     ] as const) {
       const file = join(copy, path), source = await readFile(file, 'utf8');

@@ -26,8 +26,11 @@ for (const [name, type] of [['chromium', chromium], ['webkit', webkit]]) {
       await context.addInitScript(() => localStorage.setItem('kingdown.solo-launch-seen', '1'));
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.goto(next); await page.locator('.home-summary').click();
+      // Play on a fresh Home opens New Game (owner, 2026-12-04).
+      await page.goto(next); await page.locator('.home-hero-new').click();
       const panel = page.locator('dialog.new-game-panel[open]'); await panel.waitFor();
+      // A new player finds Powers and Cards inside "More" (progress.ts): one press shows both.
+      const more = panel.locator('[data-focus="fold"]'); if (await more.count()) await more.click();
       await panel.getByRole('switch', { name: 'Powers', exact: true }).click();
       await panel.getByRole('button', { name: 'Powers', exact: true }).click();
       assert.deepEqual(await panel.locator('.king-choice').allTextContents(), ['Frost', 'Flame', 'Sky', 'Earth', 'Spirit', 'Shadow']);
@@ -37,20 +40,30 @@ for (const [name, type] of [['chromium', chromium], ['webkit', webkit]]) {
       await panel.locator('.king-grid').scrollIntoViewIfNeeded(); await cleanWords(page); await shot(page, name, 'powers');
       await panel.getByRole('button', { name: 'Close', exact: true }).click();
       await page.getByRole('button', { name: 'Start game', exact: true }).click();
-      await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.state === 'ready' && !document.querySelector('.play-versus'));
+      // The game screen stays hidden until the new board can draw (main.ts: progressive art); hidden text reads empty.
+      await page.waitForFunction(() => { const game = document.querySelector('.play-game'); return game?.dataset.state === 'ready' && getComputedStyle(game).visibility === 'visible' && !document.querySelector('.play-versus'); });
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
       assert.deepEqual(saved.rules.kings[0], { king: 'Stratus', power: 'Flight' });
       assert.equal(await page.locator('.play-own .play-power-coin img').getAttribute('src'), '/ui/powers/flight.webp');
-      assert.match(await page.locator('.play-own .play-power').innerText(), /Flight/);
+      // The paper skin draws the power name in capitals (paper-skin-hud.css).
+      assert.match(await page.locator('.play-own .play-power').innerText(), /Flight/i);
       await cleanWords(page); await shot(page, name, 'sky-game');
+      // The Field Guide (owner, 2026-12-04): The six Kings lists each king by its shown name and opens one king at a time.
+      // A section or king change draws a new book; the old one leaves with .shell-departing.
       await page.goto(next + '#guide');
-      await page.locator('[data-section="Kings and powers"]').click();
-      assert.equal(await page.getByRole('heading', { name: 'Sky King', exact: true }).count(), 1);
-      assert.equal(await page.getByRole('heading', { name: 'Earth King', exact: true }).count(), 1);
+      const book = page.locator('.field-guide:not(.shell-departing)');
+      await book.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name: 'The six Kings', exact: true }).click();
+      const kings = book.locator('nav.fg-rail[aria-label="The six Kings"]');
+      for (const king of ['Earth King', 'Sky King']) {
+        assert.equal(await kings.getByRole('button', { name: king, exact: true }).count(), 1);
+        await kings.getByRole('button', { name: king, exact: true }).click();
+        await book.getByRole('heading', { level: 2, name: king, exact: true }).waitFor();
+        assert.equal(await book.getByRole('heading', { name: king, exact: true }).count(), 1);
+        await cleanWords(page);
+      }
       await page.waitForTimeout(700);
       await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map(img => img.decode().catch(() => {}))); });
-      await page.locator('.king-block[aria-label="Sky King"]').evaluate(block => block.scrollIntoView({ block: 'start', behavior: 'instant' }));
-      const skyBox = await page.getByRole('heading', { name: 'Sky King', exact: true }).boundingBox();
+      const skyBox = await book.getByRole('heading', { name: 'Sky King', exact: true }).boundingBox();
       assert(skyBox && skyBox.y >= 0 && skyBox.y + skyBox.height < height - 56, 'The Sky label is in the guide capture.');
       await cleanWords(page); await shot(page, name, 'guide-kings');
       assert.deepEqual(errors, []);

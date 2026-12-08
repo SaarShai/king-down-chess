@@ -7,11 +7,11 @@ const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), body =
 const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };
 
 /** fitResult on a stub card: the action row moves up `step` px for each part that the fit takes away. */
-function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30 }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number }) {
+function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = false }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number; line?: boolean }) {
   const card = { dataset: { fit: '' } as Record<string, string>,
     // A card with no fixed height grows with its row.
     getBoundingClientRect: () => ({ bottom: cardBottom ?? row.getBoundingClientRect().bottom + padding }),
-    querySelector: (selector: string) => selector === '.play-result-actions' ? row : null };
+    querySelector: (selector: string) => selector === '.play-result-actions' ? row : selector === '.play-result-whatif' && line ? {} : null };
   const row = { getBoundingClientRect: () => ({ bottom: rowBottom - step * card.dataset.fit.trim().split(' ').filter(Boolean).length }) };
   const detail = { querySelector: () => card, getBoundingClientRect: () => ({ bottom: detailBottom }) };
   const scope: Record<string, unknown> = { detail, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: `${padding}px` }) };
@@ -32,4 +32,12 @@ it('a card of fixed height (the paper skin) keeps its actions above its bottom p
 it('a card that grows with its row (the classic skin) still fits to the reader edge', () => {
   expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 655 })).toBe('');
   expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 700 })).toBe('numbers players');
+});
+
+it('the What If line goes first: the card without it is the card as it was', () => {
+  // The same reader as above with the optional line, which the fit counts as one more part.
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 840, line: true })).toBe('whatif');
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 858, line: true })).toBe('whatif numbers');
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 810, line: true })).toBe('');
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 930, line: true })).toBe('whatif numbers players seal');
 });

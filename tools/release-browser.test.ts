@@ -11,7 +11,7 @@ it.each([true, false])('opens Home only when its action is visible (action prese
     await page.route('**/poster.webp', () => {}); // Leave the image request pending.
     await page.route(url, route => route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><img src="/poster.webp">${showAction ? '<div class="play-home"><button class="home-summary">Friendly · Pieces · Light</button></div>' : ''}`,
+      body: `<!doctype html><img src="/poster.webp">${showAction ? '<div class="play-home"><button class="home-hero-new">Play</button></div>' : ''}`,
     }));
 
     const opened = releaseDriver(page, url).openHome();
@@ -33,7 +33,7 @@ it('reports a film network failure when Home opens', async () => {
     await page.route(`**${film}`, route => route.abort('connectionreset'));
     await page.route(url, route => route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><video src="${film}"></video><div class="play-home"><button class="home-summary">Friendly · Pieces · Light</button></div>`,
+      body: `<!doctype html><video src="${film}"></video><div class="play-home"><button class="home-hero-new">Play</button></div>`,
     }));
 
     await Promise.all([

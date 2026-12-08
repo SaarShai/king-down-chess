@@ -13,7 +13,7 @@ it('shows the saved board turn and the last move in words', () => {
   const game = new Game('RNBQKBNR');
   expect(game.playLan(['e2-e4', 'e7-e5'])).toBe(2);
   expect(homeState({ game, sides: ['human', 'ai'], level: 'club', linkSide: null, staged: false, result: '' })).toEqual({
-    opponent: 'vs Bot · Club',
+    opponent: 'vs Bot Brain · Club',
     progress: 'Move 2',
     action: 'Continue',
     detail: 'Your move.',

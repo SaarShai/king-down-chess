@@ -81,7 +81,7 @@ export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
   dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
 }
 
-export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void }): HTMLDialogElement {
+export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void; onLearn?(): void; onGuide?(): void }): HTMLDialogElement {
   const dialog = el('dialog', 'kd-dialog sheet-dialog settings-sheet'), head = el('header', 'sheet-head');
   const title = el('h2', '', text.settings); title.id = 'account-settings-title'; title.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', title.id);
@@ -96,7 +96,16 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
     about.append(link);
   }
   o.account.classList.add('settings-account');
-  body.append(o.account, group, about); dialog.append(head, body);
+  // Learn: Home keeps Daily and Gauntlet at the top left, so Learn the pieces and the Field Guide open from here.
+  const learn = el('section', 'settings-learn');
+  if (o.onLearn || o.onGuide) {
+    learn.append(el('h3', '', 'Learn'));
+    const row = el('div', 'settings-learn-row');
+    if (o.onLearn) row.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }));
+    if (o.onGuide) row.append(button('Field Guide', { icon: 'learn', onPress: o.onGuide }));
+    learn.append(row);
+  }
+  body.append(o.account, ...learn.childElementCount ? [learn] : [], group, about); dialog.append(head, body);
   dismissSheet(dialog, o.onClose);
   return dialog;
 }

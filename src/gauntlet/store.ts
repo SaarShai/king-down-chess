@@ -3,8 +3,10 @@
  * writes the game save (`kingdown.save`). A value that is not valid JSON, has another version or has a
  * bad shape reads as null: the Gauntlet starts clean and the rest of the game sees no change.
  */
-import { ALWAYS_ON, DEAL_CARDS, sameKing } from './cards';
-import { ENCOUNTERS, warbandFault } from './encounters';
+import { ALWAYS_ON, DEAL_CARDS, isAlwaysOn, sameKing } from './cards';
+import { BOSS_STYLES, botSkill, isBotSkill } from '../ai/bot-policy';
+import { ALL_CARDS, KINGS } from '../rules/rules';
+import { armyFault, HAND_CAP, warbandFault } from './encounters';
 import { addDays, daysBetween, isDateKey, todayKey } from './rng';
 import type { BattleSpec, CardName, DraftOption, GauntletMode, GauntletRunState, GauntletStats, KingChoice } from './types';
 
@@ -35,10 +37,12 @@ const isKing = (x: unknown): x is KingChoice => isObj(x) && typeof x.king === 's
 
 function isBattle(x: unknown, i: number): x is BattleSpec {
   if (!isObj(x) || x.index !== i || typeof x.title !== 'string' || typeof x.subtitle !== 'string' || typeof x.tierLabel !== 'string') return false;
-  const e = ENCOUNTERS.find(a => a.archetype === x.archetype);
-  if (!e || e.tier !== i || x.bossBack !== e.bossBack || typeof x.skill !== 'string') return false;
-  if (!(x.bossKing === null ? e.bossKings.includes(null) : isKing(x.bossKing) && e.bossKings.some(k => sameKing(k, x.bossKing as KingChoice)))) return false;
-  return strings(x.bossHand) && x.bossHand.length === e.bossHand.length && x.bossHand.every((c, k) => c === e.bossHand[k]);
+  if (typeof x.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, x.archetype) || !isBotSkill(x.skill)) return false;
+  if (typeof x.bossBack !== 'string' || armyFault(x.bossBack)) return false;
+  const king = x.bossKing;
+  if (king !== null && (!isKing(king) || !Object.hasOwn(KINGS, king.king) || !KINGS[king.king].includes(king.power))) return false;
+  return strings(x.bossHand) && x.bossHand.length <= HAND_CAP && new Set(x.bossHand).size === x.bossHand.length &&
+    (!x.bossHand.length || king === null || isAlwaysOn(king)) && x.bossHand.every(card => ALL_CARDS.includes(card as CardName));
 }
 
 const isOption = (x: unknown): x is DraftOption => isObj(x) && typeof x.id === 'string' && ['card', 'piece', 'king', 'arrange'].includes(x.kind as string)
@@ -80,8 +84,12 @@ function writeJson(storage: GauntletStorage | null, key: string, value: unknown)
 function readRunFile(storage: GauntletStorage | null): RunFile {
   const x = readJson(storage, RUN_KEY);
   const slot = (m: GauntletMode): GauntletRunState | null => {
-    const s = isObj(x) && x.version === 1 ? x[m] : null;
-    return isRunState(s) && s.mode === m ? s : null;
+    const saved = isObj(x) && x.version === 1 ? x[m] : null;
+    if (!isObj(saved) || !Array.isArray(saved.battles) || saved.battles.length !== 5) return null;
+    const battles = saved.battles.map(b => isObj(b) && typeof b.skill === 'string' && !isBotSkill(b.skill)
+      ? { ...b, skill: botSkill(b.skill) } : b);
+    const run = { ...saved, battles };
+    return isRunState(run) && run.mode === m ? run : null;
   };
   return { version: 1, daily: slot('daily'), practice: slot('practice') };
 }

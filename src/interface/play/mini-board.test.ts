@@ -24,7 +24,7 @@ it('launch decision 25: the saved preview uses the staged position and the perso
   expect(preview.last?.computer).toBe(false); expect(lastSquares(preview.last!.move)).toEqual([SQ('d2'), SQ('d4')]);
   // A Dark person: the computer is to move after the person's turn.
   const dark = savedPreview(new DraftTurn(game), 1);
-  expect(dark.state).toBe('computer'); expect(stateText.computer).toBe('Bot to move');
+  expect(dark.state).toBe('computer'); expect(stateText.computer).toBe('Bot Brain to move');
   expect(dark.last?.computer).toBe(false);
 });
 it('launch decision 25: the last squares follow the actual action, and a pass is no action', () => {

@@ -1,0 +1,49 @@
+{
+ "head": "c104d953e",
+ "depth": 4,
+ "position": "start position, back rank RNBQKBNR",
+ "cases": [
+  {
+   "label": "cards",
+   "v1": {
+    "net": 1,
+    "evaluator": "residual",
+    "leaf": 10,
+    "move": "g2-g3",
+    "score": 49,
+    "nodes": 452320,
+    "depth": 4
+   },
+   "v2": {
+    "net": 2,
+    "evaluator": "residual",
+    "leaf": 9,
+    "move": "b2-b3",
+    "score": 51,
+    "nodes": 393244,
+    "depth": 4
+   }
+  },
+  {
+   "label": "pieces",
+   "v1": {
+    "net": 1,
+    "evaluator": "residual",
+    "leaf": 10,
+    "move": "Ng1-f3",
+    "score": 8,
+    "nodes": 3320,
+    "depth": 4
+   },
+   "v2": {
+    "net": 2,
+    "evaluator": "residual",
+    "leaf": 9,
+    "move": "Nb1-c3",
+    "score": 7,
+    "nodes": 3533,
+    "depth": 4
+   }
+  }
+ ]
+}

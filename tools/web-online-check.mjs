@@ -109,7 +109,11 @@ export async function recoveryOutput(path) {
   assert.doesNotMatch(worker, /const VERSION = 'dev';|const ALLOWLIST = \[\];|const PRECACHE = \[\];/, 'Recovery has built worker lists');
   const allowlist = JSON.parse(worker.match(/const ALLOWLIST = (.+);/)[1]);
   const precache = JSON.parse(worker.match(/const PRECACHE = (.+);/)[1]);
-  assert.ok(allowlist.every(file => file === 'index.html' || precache.includes(file)), 'Recovery precaches every public asset before the first offline visit');
+  // Only the Field Guide book (one chunk and its CSS) loads on its first use (vite.config.ts offlineCacheFiles); every other public asset is in the install.
+  const firstUse = allowlist.filter(file => file !== 'index.html' && !precache.includes(file));
+  assert.ok(firstUse.filter(file => file.endsWith('.js')).length <= 1 && firstUse.filter(file => file.endsWith('.css')).length <= 1
+    && firstUse.every(file => /^assets\/page-[\w-]+\.(?:js|css)$/.test(file)), 'Recovery precaches every public asset before the first offline visit');
+  for (const file of firstUse) assert.match(await readFile(join(root, 'static', file), 'utf8'), /\bfield-guide\b/, 'Recovery precaches every public asset before the first offline visit');
   assert.ok(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
   for (const file of allowlist) {
     assert.ok(file === './' || /^[\w./-]+$/.test(file) && !file.includes('..'), 'Recovery public paths stay in the static tree');

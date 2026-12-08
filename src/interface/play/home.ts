@@ -3,7 +3,7 @@ import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import { panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
-import type { NewGameDraft } from './new-game';
+import { gauntletEnabled, type NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
 import { homeLogo } from './home-logo';
 import { ease, reducedMotion, tween } from './fx';
@@ -38,7 +38,7 @@ export const homeText = {
 } as const;
 export { typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
-export const levelName = (level: Level) => `${text[level]} ${text.computer.toLowerCase()}`;
+export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
 /** The setup line on Play: level, game type and side choice. */
 /** The Home line of the next game. New Game has no side choice, so the line names no side. */
 export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${typeName[c.setup]}`;
@@ -64,9 +64,10 @@ export interface PlayData {
   onDismissInvite?(id: string): void;
   offer(fallback: HTMLButtonElement): HTMLElement | null;
   onContinue(source: HTMLButtonElement): void;
-  onPlay(source: HTMLButtonElement): void;
   onChange(source: HTMLButtonElement): void;
-  onGuide(source: HTMLButtonElement): void;
+  /** Daily Puzzles and the Gauntlet sit at the top left of Home (owner, 2026-12-04). Learn moves to Account & settings. */
+  onDaily(source: HTMLButtonElement): void;
+  onGauntlet(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
   onSignIn(source: HTMLButtonElement): void;
   showSignIn: boolean;
@@ -85,8 +86,15 @@ function createHome() {
   brand.append(title);
   const artwork = el('div', 'home-art');
   hero.append(artwork, brand); home.append(hero);
-  const reveal = homeReveal(artwork, () => fitHome(home), logo.play), fit = new ResizeObserver(() => fitHome(home));
+  const reveal = homeReveal(artwork, () => fitHome(home), logo.play, () => nameClear(home, artwork)), fit = new ResizeObserver(() => fitHome(home));
   return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); logo.dispose(); reveal.dispose(); } }, fit };
+}
+/** The phone layout of menus.css: the top buttons lie over the top edge of the painting. */
+const BAR_ON_ART = '(max-width: 599px) and (max-aspect-ratio: 5/4)';
+/** A piece name of the Home film starts this far below the top of the art: 8 px under the top buttons. 0: no button lies over the art. */
+function nameClear(home: HTMLElement, art: HTMLElement) {
+  const bar = matchMedia(BAR_ON_ART).matches && home.querySelector('.home-topbar');
+  return bar ? bar.getBoundingClientRect().bottom + 8 - art.getBoundingClientRect().top : 0;
 }
 /** The wide layout keeps the kings clear: it has the wide picture, and the actions start below the kings and end inside the window. Else Home splits. */
 function fitHome(home: HTMLElement) {
@@ -97,18 +105,29 @@ function fitHome(home: HTMLElement) {
   // The 16:9 painting covers the window; the kings end at 30% of its height.
   const kings = .34 * Math.max(innerHeight, innerWidth * 9 / 16);
   const bar = home.querySelector('.home-topbar')?.getBoundingClientRect(), start = home.querySelector('.home-start')?.getBoundingClientRect();
-  if (bar && start && (bar.top < kings || start.bottom > innerHeight)) home.classList.add('home-split');
+  // The card sits above the utility buttons (menus.css): the card is the first of the actions and the buttons are the last.
+  // The order is a CSS decision, so each of the two is tested.
+  if (bar && start && (Math.min(bar.top, start.top) < kings || Math.max(bar.bottom, start.bottom) > innerHeight)) home.classList.add('home-split');
 }
 
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
   const games = [...d.people].sort(gameOrder);
-  const primary = d.resume ? undefined : games.find(game => game.state === 'playing' && game.preview);
-  const hasGame = !!(d.resume || primary);
+  const signedIn = !!d.account?.signedIn;
+  const running = games.filter(game => game.state === 'playing' && game.preview);
+  // Owner, 2026-12-04: a signed-in player sees every running game as a card in one scrolling strip, then + New Game.
+  // A player who is not signed in has one game at most: one wide Play or Continue button, and nothing below it.
+  const strip = signedIn && (!!d.resume || running.length > 0);
+  const primary = strip || d.resume ? undefined : running[0];
   const view = previous ?? createHome(), home = view.element;
   const topbar = el('nav', 'home-topbar'), end = el('div', 'home-topbar-end');
   topbar.setAttribute('aria-label', 'Utilities');
-  const guideBtn = button(text.guide, { icon: 'learn', onPress: () => d.onGuide(guideBtn) });
-  guideBtn.classList.add('home-top-btn', 'home-guide-btn');
+  const modes = el('div', 'home-topbar-modes');
+  const dailyBtn = button('Daily', { onPress: () => d.onDaily(dailyBtn) });
+  dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
+  const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
+  gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
+  gauntletBtn.hidden = !gauntletEnabled();
+  modes.append(dailyBtn, gauntletBtn);
   const signIn: HTMLButtonElement = button(text.signIn, { kind: 'quiet', onPress: () => d.onSignIn(signIn) });
   signIn.classList.add('home-top-btn', 'home-sign-in');
   signIn.setAttribute('aria-haspopup', 'dialog');
@@ -121,15 +140,17 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   sliders.removeAttribute('data-icon');
   sliders.querySelector('path')!.setAttribute('d', 'M4 7h5m4 0h7M11 4v6M4 17h9m4 0h3M15 14v6');
   settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.avatar ?? null) : sliders);
-  end.append(signIn, settingsBtn); topbar.append(guideBtn, end);
+  end.append(signIn, settingsBtn); topbar.append(modes, end);
   home.querySelector('.home-topbar')?.remove();
   // After the hero: the first Tab from the title goes to the utilities.
   home.querySelector('.home-hero')!.after(topbar);
 
+
   const start = el('div', 'home-start');
+  const inStrip = new Set(strip ? running.map(game => game.id) : []);
   const rows: { mine: boolean; deadline: string | null; state: PersonGame['state']; invite?: boolean; row: HTMLElement }[] = [];
   for (const game of games) {
-    if (game === primary) continue;
+    if (game === primary || inStrip.has(game.id)) continue;
     const row = el('button', 'home-game-row'); row.type = 'button'; row.dataset.game = game.id; row.dataset.mine = String(game.mine);
     const left = game.state === 'playing' ? deadlineLine(game.deadline) : '';
     const name = el('strong', '', game.name); name.title = game.name;
@@ -152,22 +173,24 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     row.append(profilePortrait(invite.name, invite.avatar), copy, actions);
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
-  const newGame = button(hasGame ? text.newGame : text.play, { kind: hasGame ? 'quiet' : 'main', onPress: () => hasGame ? d.onChange(newGame) : d.onPlay(newGame) });
-  newGame.classList.add(hasGame ? 'home-side-new' : 'home-hero-new');
+  // Play opens the New Game screen, where the player chooses the opponent and the army (owner, 2026-12-04).
+  const newGame = button(strip ? `+ ${text.newGame}` : text.play, { kind: 'main', onPress: () => d.onChange(newGame) });
+  newGame.classList.add(strip ? 'home-side-new' : 'home-hero-new');
+  newGame.setAttribute('aria-haspopup', 'dialog');
   let main = newGame;
-  if (d.resume || primary) {
-    const local = d.resume, preview = local ? savedPreview(local.draft, local.player) : primary!.preview!;
-    const name = local ? text.computer : primary!.name;
-    const face = local ? el('img', 'profile-portrait') : profilePortrait(name, primary!.avatar);
+  /** One running game as a card. The card is the Continue control: a button holds phrasing content only, so the parts are spans. */
+  const gameCard = (game: PersonGame | undefined, wide: boolean) => {
+    const local = game ? null : d.resume!, preview = local ? savedPreview(local.draft, local.player) : game!.preview!;
+    const name = local ? text.computer : game!.name;
+    const face = local ? el('img', 'profile-portrait') : profilePortrait(name, game!.avatar);
     if (face instanceof HTMLImageElement && local) { face.src = computerPortrait(local.level); face.alt = ''; }
-    // The card is the Continue control: a button holds phrasing content only, so the parts are spans.
     const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
     copy.append(el('strong', 'home-seat-name', name));
     if (local) copy.append(el('span', '', text[local.level]));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).
-    const statusText = local ? stateText[preview.state] : primary!.status;
+    const statusText = local ? stateText[preview.state] : game!.status;
     const status = local ? el('strong', '', statusText) : statusParts(el('strong'), [statusText]);
-    status.dataset.mine = String(local ? preview.state !== 'computer' : primary!.mine);
+    status.dataset.mine = String(local ? preview.state !== 'computer' : game!.mine);
     // The chevron after the state says that the card opens the game, as on the game rows.
     const line = el('span', 'home-state-line'); line.append(status, icon('next'));
     state.append(line, el('span', '', `${homeText.turn} ${preview.turn}`));
@@ -177,20 +200,30 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const resume = el('button', 'home-card home-resume'); resume.type = 'button';
     resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.turn));
     if (local) resume.dataset.saved = 'computer';
-    else resume.dataset.game = primary!.id;
+    else resume.dataset.game = game!.id;
     resume.addEventListener('click', () => {
       expandCard(resume);
-      if (local) d.onContinue(resume); else d.onPersonGame(primary!.id);
+      if (local) d.onContinue(resume); else d.onPersonGame(game!.id);
     });
-    resume.append(board, seat); start.append(resume);
-    main = resume;
-    rememberMove(d.previews, local ? 'computer' : primary!.id, preview, board);
+    resume.append(board, seat);
+    // The wide card says its action in large words: it is the one Play or Continue control of a guest Home.
+    if (wide) resume.append(el('span', 'home-resume-cta', text.resume));
+    rememberMove(d.previews, local ? 'computer' : game!.id, preview, board);
+    return resume;
+  };
+  if (strip) {
+    const shelf = el('div', 'home-strip');
+    shelf.setAttribute('role', 'group'); shelf.setAttribute('aria-label', text.yourGames);
+    const cards = [...d.resume ? [gameCard(undefined, false)] : [], ...running.map(game => gameCard(game, false))];
+    for (const card of cards) card.classList.add('home-strip-card');
+    shelf.dataset.count = String(cards.length);
+    shelf.append(...cards); start.append(shelf);
+    main = cards[0];
+  } else if (d.resume || primary) {
+    main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
     const card = el('article', 'home-card home-welcome');
-    const summary = button(summaryLine(d.next), { icon: 'next', onPress: () => d.onChange(summary) });
-    summary.classList.add('home-summary');
-    summary.setAttribute('aria-haspopup', 'dialog');
-    card.append(newGame, summary, el('p', 'home-intro', text.intro)); start.append(card);
+    card.append(newGame, el('p', 'home-intro', text.intro)); start.append(card);
   }
   if (rows.length) {
     rows.sort(gameOrder);
@@ -211,9 +244,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       all.classList.add('all-games'); all.setAttribute('aria-controls', list.id); start.append(all);
     }
   }
-  if (hasGame) {
+  // A signed-in player starts a new game from the clean button under the strip. A guest Home has no second button.
+  if (strip) {
     const secondary = el('div', 'home-secondary-actions');
-    newGame.setAttribute('aria-haspopup', 'dialog');
     secondary.append(newGame); start.append(secondary);
   }
   if (d.status) start.append(el('p', 'home-note', d.status));
@@ -245,6 +278,8 @@ function expandCard(card: HTMLElement): void {
   copy.classList.remove('home-resume'); delete copy.dataset.saved; delete copy.dataset.game; copy.removeAttribute('aria-label');
   // Outside the panel the copy would take the default card padding: keep the source's, so the content does not jump.
   copy.style.padding = getComputedStyle(card).padding;
+  // A strip card stands its board above its seat only inside the strip: the copy keeps that one column.
+  if (card.matches(".home-strip:not([data-count='1']) > .home-strip-card")) copy.style.gridTemplateColumns = 'minmax(0, 1fr)';
   document.body.append(copy);
   const draw = (k: number) => {
     Object.assign(copy.style, {

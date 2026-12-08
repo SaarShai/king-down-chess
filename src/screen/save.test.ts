@@ -266,5 +266,6 @@ describe('atomic game time', () => {
 
   it('does not count game time or recovery status as a player change', () => {
     expect(gameJSON(game)).toBe(gameJSON({ ...game, gameAt: 600, recovery: 500 }));
+    expect(gameJSON(game)).toBe(gameJSON({ ...game, clock: { initialMs: 180_000, incrementMs: 3_000, leftMs: 90_000, started: true } }));
   });
 });
