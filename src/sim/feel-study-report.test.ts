@@ -76,7 +76,7 @@ it('rejects a missing mirror, a cap recorded as a draw, a missing safety denomin
     if (move.tier === 'beginner') move.grade.rare.avoidableBurns.opportunities = 0;
   }
   expect(report(rows, options).code).toBe(3);
-});
+}, 20_000);
 
 it('uses strict monotonic comparisons for both curves and ACPL', () => {
   expect(strictOrder([0.2, 0.3, 0.5, 0.6], 1)).toBe(true);

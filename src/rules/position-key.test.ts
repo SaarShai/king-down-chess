@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { parseSq, Q, type Position } from './engine';
+import { legalMoves, parseSq, Q, type Position } from './engine';
 import { fromFen, startPosition } from './setup';
 import { parseKings, setRules } from './rules';
 import { combine, positionKey } from './position-key';
@@ -34,4 +34,19 @@ it('writes the complete key into caller-owned scratch without changing another b
   expect(positionKey({ ...pos, turn: 1 }, second)).not.toBe(key);
   expect(combine(second[0], second[1])).toBe(positionKey({ ...pos, turn: 1 }));
   expect(first).toEqual(saved);
+});
+
+it('keys the pending double first turn: Black at move 1 before its two moves differs from its second move and from move 2', () => {
+  // The same board, Black to move: pending (no token) offers 20 moves, the second move (token s) and move 2 offer 26.
+  const board = '4k3/p7/8/8/8/8/q7/6K1 b - - 0';
+  const read = (fen: string): Position | undefined => { let pos: Position | undefined; expect(() => { pos = fromFen(fen); }, fen).not.toThrow(); return pos; };
+  setRules({ secondPlayerDoubleFirstTurn: true });
+  const pending = read(`${board} 1`)!, second = read(`${board} 1 s`)!, later = read(`${board} 2`)!;
+  expect([legalMoves(pending).length, legalMoves(second).length, legalMoves(later).length]).toEqual([20, 26, 26]);
+  expect(positionKey(pending)).not.toBe(positionKey(second));
+  expect(positionKey(pending)).not.toBe(positionKey(later));
+  expect(positionKey(second)).toBe(positionKey(later));
+  // With the rule off nothing is pending: the three keys are one, as before the fold.
+  setRules();
+  expect(new Set([positionKey(pending), positionKey(second), positionKey(later)]).size).toBe(1);
 });

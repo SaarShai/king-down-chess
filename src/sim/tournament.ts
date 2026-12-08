@@ -9,7 +9,7 @@
  * `report` gives intervals that resample the armies next to the per-game ones.
  *
  *   tsx src/sim/tournament.ts run --id kp2-a --pairs 40 --depth 3 --workers 4 [--powers Freeze,Haste,...]
- *       [--rule freezeUses=3 ...] [--hold Freeze=60,...] [--powerPlies 2] [--mirror] [--none] [--armies perPair]
+ *       [--rule freezeUses=3 ...] [--ruleBase defaults] [--hold Freeze=60,...] [--powerPlies 2] [--mirror] [--none] [--armies perPair]
  *   tsx src/sim/tournament.ts report --id kp2-a [--id kp2-b ...]
  *
  * `--shard i/n` plays only the colour-swapped pairs with `pairId % n === i`, into
@@ -24,6 +24,10 @@
  *
  * `--none` adds a plain king as a reference entrant. `run` resumes by game id; a changed rule,
  * entrant list, seed or depth must use a new id (the header line records them and is checked).
+ *
+ * Rules: each game plays gameConfig('play').rules of the mode that its kings and hands imply (`ruleBase: 'product'`,
+ * src/sim/rule-base.ts), and each `--rule` flag overrides one key. `--ruleBase defaults` plays the old base,
+ * DEFAULT_RULES under the flags, and writes no `ruleBase` key: add it to resume or repeat a round recorded before it.
  */
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -31,11 +35,12 @@ import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { Worker } from 'node:worker_threads';
-import { CardName, KINGS, KingChoice, KingName, PowerName, Rules, parseRule, ruleDiff, setRules } from '../rules/rules';
+import { CardName, DEFAULT_RULES, KINGS, KingChoice, KingName, PowerName, Rules, parseRule, ruleDiff, setRules } from '../rules/rules';
 import { POOL, POOL_2BEASTS, randomBackRank } from '../rules/setup';
 import { mulberry32 } from './rng';
 import { OUT_DIR, RunSpec, parseFlags, parseRuleFlags } from './spec';
 import { tsWorker } from './ts-worker';
+import { RULE_BASES, resolvedPatch, type RuleBase } from './rule-base';
 import { type GameRecord, playGame } from './game';
 
 export const ALL_POWERS: readonly PowerName[] = Object.values(KINGS).flat();
@@ -161,8 +166,10 @@ export interface TournamentSpec {
    * earlier round, whose armies were drawn without it, so `schedule` draws them with it off.
    */
   guardNextToKing?: true;
-  /** Rules for every game; `kings` is set per game. */
+  /** Rules for every game, on top of `ruleBase`; `kings` is set per game. */
   rules: Partial<Rules>;
+  /** What `rules` goes on top of (`src/sim/rule-base.ts`). Absent: a round recorded before the field, or `--ruleBase defaults`. */
+  ruleBase?: RuleBase;
   /** Named rule variants for `Power~v<name>` entrants (each sets rules of that power only). */
   variants?: Record<string, Partial<Rules>>;
   powerHold?: Partial<Record<string, number>>;
@@ -300,7 +307,9 @@ export function gameSpec(t: TournamentSpec, job: TJob): RunSpec {
   const piles = [...hw, ...hb].some(x => x === 'Growth' || x === 'GrowthB') ? { piles: [pileFor(t, hw, job.seed), pileFor(t, hb, job.seed)] as const } : {};
   return {
     id: t.id, games: 1, seed: t.seed, ai: { depth: t.depth, ...(t.powerPlies === undefined ? {} : { powerPlies: t.powerPlies }) },
-    rules: { ...gameRules(t, job.white, job.black), ...(dealt(job.white) || dealt(job.black) ? { hands: [hw, hb] } : {}), ...piles },
+    // Resolved here, so a reader that replays `rules` with setRules plays what the game played.
+    rules: resolvedPatch({ ...gameRules(t, job.white, job.black), ...(dealt(job.white) || dealt(job.black) ? { hands: [hw, hb] } : {}), ...piles }, t.ruleBase),
+    ruleBase: t.ruleBase ?? 'defaults',
     ...(t.powerHold ? { powerHold: t.powerHold } : {}),
     ...(sides[0] || sides[1] ? { powerHoldSides: sides } : {}),
     maxPlies: t.maxPlies, openingRandomPlies: t.openingRandomPlies,
@@ -361,7 +370,7 @@ export async function runTournament(t: TournamentSpec, nWorkers: number, shard?:
   const done = new Set(recorded.map(r => r.gameId));
   const jobs = all.filter(j => !done.has(j.gameId));
   console.log(`[${t.id}] ${t.entrants.length} entrants, ${all.length} games (${done.size} done), depth ${t.depth}, armies ${t.armies ?? 'shared'}, ${nWorkers} workers`);
-  console.log(`[${t.id}] rules ${JSON.stringify(ruleDiff(t.rules))}${t.powerHold ? `, hold ${JSON.stringify(t.powerHold)}` : ''}${t.powerPlies !== undefined ? `, powerPlies ${t.powerPlies}` : ''}`);
+  console.log(`[${t.id}] ruleBase ${t.ruleBase ?? 'legacy defaults'}, rules ${JSON.stringify(ruleDiff(t.rules))}${t.powerHold ? `, hold ${JSON.stringify(t.powerHold)}` : ''}${t.powerPlies !== undefined ? `, powerPlies ${t.powerPlies}` : ''}`);
   if (!jobs.length) return;
   const out = createWriteStream(f.jsonl, { flags: 'a' });
   const t0 = Date.now();
@@ -681,11 +690,13 @@ export function reportText(specs: readonly TournamentSpec[], rounds: readonly (r
   const ids = specs.map(s => s.id);
   const recs = poolRounds(rounds);
   const scheduled = specs.reduce((a, s) => a + schedule(s).length, 0);
-  // Two rounds with the same seed replay the same games (same entrants, army, opening, rules and hands).
+  // Two rounds with the same seed replay the same games (same entrants, army, opening, rules and hands). The rules are
+  // the full rules the game played (gameSpec resolves the round's rule base), so rounds on two bases repeat no game.
   const seen = new Map<string, number>();
   let repeats = 0;
   rounds.forEach((rs, k) => rs.forEach(r => {
-    const key = `${r.white}|${r.black}|${drawOf(r)}|${JSON.stringify(gameRules(specs[k], r.white as Entrant, r.black as Entrant))}|${handFor(specs[k], r.white as Entrant, r.seed)}`;
+    const played = { ...DEFAULT_RULES, ...gameSpec(specs[k], r).rules };
+    const key = `${r.white}|${r.black}|${drawOf(r)}|${JSON.stringify(played)}|${handFor(specs[k], r.white as Entrant, r.seed)}`;
     const first = seen.get(key);
     if (first === undefined) seen.set(key, k); else if (first !== k) repeats++;
   }));
@@ -694,10 +705,12 @@ export function reportText(specs: readonly TournamentSpec[], rounds: readonly (r
   ratings.sort((x, y) => y.elo - x.elo);
   const lines: string[] = [];
   lines.push(`# Kings' powers tournament: ${ids.join(' + ')}`, '');
-  lines.push(`${recs.length} of ${scheduled} games, depth ${[...new Set(specs.map(s => s.depth))].join('/')}, ${entrants.length} entrants. Rules: \`${JSON.stringify(ruleDiff(specs[0].rules))}\`${specs[0].powerHold ? `, hold \`${JSON.stringify(specs[0].powerHold)}\`` : ''}.`, '');
+  lines.push(`${recs.length} of ${scheduled} games, depth ${[...new Set(specs.map(s => s.depth))].join('/')}, ${entrants.length} entrants. Rule base: ${specs[0].ruleBase ?? 'legacy defaults'}. Rules: \`${JSON.stringify(ruleDiff(specs[0].rules))}\`${specs[0].powerHold ? `, hold \`${JSON.stringify(specs[0].powerHold)}\`` : ''}.`, '');
   if (recs.length < scheduled) lines.push(`**Partial:** ${scheduled - recs.length} games still to play; every number below is provisional.`, '');
   const pools = new Set(specs.filter(sp => sp.entrants.some(e => e.startsWith('cards'))).map(sp => (sp.cardPool ?? CARD_POOL).join(',')));
   if (pools.size > 1) lines.push('**Different card pools:** these rounds deal `cards<k>` hands from different pools, but an entrant name pools them as one; report each pool on its own.', '');
+  const bases = new Set(specs.map(sp => sp.ruleBase ?? 'defaults'));
+  if (bases.size > 1) lines.push(`**Different rule bases:** these rounds play on different rule bases (${[...bases].join(', ')}), but an entrant name pools them as one, and the Rule base above is the first round's only; report each base on its own.`, '');
   if (repeats) lines.push(`**Repeated games:** ${repeats} games of a later round replay a game of an earlier one (same entrants, army, opening and rules); the pooled intervals count them twice. Pool rounds with different seeds.`, '');
   const variants = Object.assign({}, ...specs.map(s => s.variants ?? {})) as Record<string, Partial<Rules>>;
   if (Object.keys(variants).length) lines.push(`Variants: ${Object.entries(variants).map(([k, v]) => `\`~v${k}\` = \`${JSON.stringify(v)}\``).join(', ')}. A variant does not meet an entrant whose power its rules would change.`, '');
@@ -925,6 +938,63 @@ function parseHold(text: string | true | undefined): Partial<Record<string, numb
   return Object.fromEntries(text.split(',').map(kv => { const [k2, v] = kv.split('='); return [k2, Number(v)]; }));
 }
 
+/** The spec of `tournament.ts run <argv>`: the command line and the tests build it here. */
+export function tournamentSpecOf(argv: readonly string[]): TournamentSpec {
+  const f = parseFlags(argv);
+  const num = (k2: string, d: number): number => (typeof f[k2] === 'string' ? Number(f[k2]) : d);
+  if (f.ruleBase === true) throw new Error(`--ruleBase needs a value: use ${RULE_BASES.join(' or ')}`);
+  const ruleBase = typeof f.ruleBase === 'string' ? f.ruleBase : 'product';
+  if (!RULE_BASES.includes(ruleBase as RuleBase)) throw new Error(`--ruleBase ${ruleBase}: use ${RULE_BASES.join(' or ')}`);
+  const entrants = parseEntrants(f.powers, !!f.none);
+  // `--evalParams a.json,,b.json`: one file per entrant of `--powers` (in order; empty = the shipped
+  // evaluation). A tagged entrant is renamed `<entrant>@<file name>`, so two `none` can meet.
+  let evalParams: Record<string, string> | undefined;
+  if (typeof f.evalParams === 'string') {
+    const list = f.evalParams.split(',').map(s => s.trim());
+    if (list.length > entrants.length) throw new Error(`--evalParams names ${list.length} files for ${entrants.length} entrants`);
+    evalParams = {};
+    list.forEach((file, i) => {
+      if (!file) return;
+      if (!existsSync(file)) throw new Error(`--evalParams: ${file} not found`);
+      entrants[i] = `${entrants[i]}@${file.replace(/^.*\//, '').replace(/\.json$/, '')}` as Entrant;
+      evalParams![entrants[i]] = file;
+    });
+    if (new Set(entrants).size !== entrants.length) throw new Error(`entrants must differ: ${entrants.join(', ')}`);
+  }
+  if (typeof f.fens === 'string' && !existsSync(f.fens)) throw new Error(`--fens: ${f.fens} not found`);
+  const variants = parseVariants(argv, entrants);
+  if (f.armies !== undefined && f.armies !== 'perPair' && f.armies !== 'shared') throw new Error(`--armies ${f.armies}: perPair or shared`);
+  if (typeof f.anchor === 'string' && !entrants.includes(parseEntrants(f.anchor, false)[0])) throw new Error(`--anchor ${f.anchor} is not an entrant`);
+  // The same check as `hands=`: one-use powers only.
+  const cardPool = typeof f.cardPool === 'string' ? parseRule(`hands=${f.cardPool.split(',').join('+')}`).hands![0] as CardName[] : undefined;
+  for (const e of entrants) {
+    const k = e.startsWith('cards') ? Number(e.slice(5)) : 0;
+    if (k > Math.min(8, (cardPool ?? CARD_POOL).length)) throw new Error(`${e}: a hand holds at most ${Math.min(8, (cardPool ?? CARD_POOL).length)} cards from this pool`);
+  }
+  return {
+    id: typeof f.id === 'string' ? f.id : 'kp2',
+    entrants,
+    pairs: num('pairs', 20),
+    // Left out when shared, so the specs of rounds 1–12 still match and resume.
+    ...(f.armies === 'perPair' ? { armies: 'perPair' as const } : {}),
+    ...(typeof f.anchor === 'string' ? { anchor: parseEntrants(f.anchor, false)[0] } : {}),
+    ...(f.mirrorOnly ? { mirrorOnly: true } : {}),
+    ...(cardPool ? { cardPool } : {}),
+    depth: num('depth', 3), seed: num('seed', 101),
+    pool: POOL, guardNextToKing: true,
+    rules: parseRuleFlags(argv),
+    // Left out for `--ruleBase defaults`, so an earlier round's spec still matches and resumes.
+    ...(ruleBase === 'product' ? { ruleBase } : {}),
+    ...(variants ? { variants } : {}),
+    ...(parseHold(f.hold) ? { powerHold: parseHold(f.hold) } : {}),
+    ...(typeof f.powerPlies === 'string' ? { powerPlies: Number(f.powerPlies) } : {}),
+    mirror: !!f.mirror || !!f.mirrorOnly, maxPlies: num('maxPlies', 300), openingRandomPlies: num('openingRandomPlies', 4),
+    // Left out when absent, so every earlier round's spec still matches and resumes.
+    ...(evalParams && Object.keys(evalParams).length ? { evalParams } : {}),
+    ...(typeof f.fens === 'string' ? { fens: f.fens } : {}),
+  };
+}
+
 if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === resolvePath(process.argv[1])) {
   const argv = process.argv.slice(2);
   const cmd = argv[0] && !argv[0].startsWith('--') ? argv[0] : 'run';
@@ -937,52 +1007,7 @@ if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === resolv
     writeFileSync(`${OUT_DIR}/${ids.join('+')}.report.md`, text);
     console.log(text);
   } else {
-    const entrants = parseEntrants(f.powers, !!f.none);
-    // `--evalParams a.json,,b.json`: one file per entrant of `--powers` (in order; empty = the shipped
-    // evaluation). A tagged entrant is renamed `<entrant>@<file name>`, so two `none` can meet.
-    let evalParams: Record<string, string> | undefined;
-    if (typeof f.evalParams === 'string') {
-      const list = f.evalParams.split(',').map(s => s.trim());
-      if (list.length > entrants.length) throw new Error(`--evalParams names ${list.length} files for ${entrants.length} entrants`);
-      evalParams = {};
-      list.forEach((file, i) => {
-        if (!file) return;
-        if (!existsSync(file)) throw new Error(`--evalParams: ${file} not found`);
-        entrants[i] = `${entrants[i]}@${file.replace(/^.*\//, '').replace(/\.json$/, '')}` as Entrant;
-        evalParams![entrants[i]] = file;
-      });
-      if (new Set(entrants).size !== entrants.length) throw new Error(`entrants must differ: ${entrants.join(', ')}`);
-    }
-    if (typeof f.fens === 'string' && !existsSync(f.fens)) throw new Error(`--fens: ${f.fens} not found`);
-    const variants = parseVariants(argv, entrants);
-    if (f.armies !== undefined && f.armies !== 'perPair' && f.armies !== 'shared') throw new Error(`--armies ${f.armies}: perPair or shared`);
-    if (typeof f.anchor === 'string' && !entrants.includes(parseEntrants(f.anchor, false)[0])) throw new Error(`--anchor ${f.anchor} is not an entrant`);
-    // The same check as `hands=`: one-use powers only.
-    const cardPool = typeof f.cardPool === 'string' ? parseRule(`hands=${f.cardPool.split(',').join('+')}`).hands![0] as CardName[] : undefined;
-    for (const e of entrants) {
-      const k = e.startsWith('cards') ? Number(e.slice(5)) : 0;
-      if (k > Math.min(8, (cardPool ?? CARD_POOL).length)) throw new Error(`${e}: a hand holds at most ${Math.min(8, (cardPool ?? CARD_POOL).length)} cards from this pool`);
-    }
-    const t: TournamentSpec = {
-      id: typeof f.id === 'string' ? f.id : 'kp2',
-      entrants,
-      pairs: num('pairs', 20),
-      // Left out when shared, so the specs of rounds 1–12 still match and resume.
-      ...(f.armies === 'perPair' ? { armies: 'perPair' as const } : {}),
-      ...(typeof f.anchor === 'string' ? { anchor: parseEntrants(f.anchor, false)[0] } : {}),
-      ...(f.mirrorOnly ? { mirrorOnly: true } : {}),
-      ...(cardPool ? { cardPool } : {}),
-      depth: num('depth', 3), seed: num('seed', 101),
-      pool: POOL, guardNextToKing: true,
-      rules: parseRuleFlags(argv),
-      ...(variants ? { variants } : {}),
-      ...(parseHold(f.hold) ? { powerHold: parseHold(f.hold) } : {}),
-      ...(typeof f.powerPlies === 'string' ? { powerPlies: Number(f.powerPlies) } : {}),
-      mirror: !!f.mirror || !!f.mirrorOnly, maxPlies: num('maxPlies', 300), openingRandomPlies: num('openingRandomPlies', 4),
-      // Left out when absent, so every earlier round's spec still matches and resumes.
-      ...(evalParams && Object.keys(evalParams).length ? { evalParams } : {}),
-      ...(typeof f.fens === 'string' ? { fens: f.fens } : {}),
-    };
+    const t = tournamentSpecOf(argv);
     const shard = typeof f.shard === 'string' ? (([i, n]) => ({ i: +i, n: +n }))(f.shard.split('/')) : undefined;
     runTournament(t, num('workers', availableParallelism()), shard).catch(fail);
   }

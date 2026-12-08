@@ -197,7 +197,8 @@ beast chain end the Haste?
 
 **Seam.** The turn flip in `makeMove`. The precedent is `secondPlayerDoubleFirstTurn`, which does
 exactly this with `pos.ply === 1` and therefore needs no state. Haste is chosen, so it needs state:
-a flag plus the square the piece now stands on.
+a flag plus the square the piece now stands on. Update 2026-12-08: the double first turn now keeps state too
+(`Position.doubled`, FEN token `s` and a key term), so a held White turn no longer shifts it.
 
 **State.** Per side: one charge bit, plus `hasteSquare` (−1 = not mid-haste).
 

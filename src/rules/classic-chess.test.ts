@@ -224,6 +224,30 @@ describe('classic chess: en passant', () => {
     expect(makeMove(after, find(after, '--')).ep).toBeUndefined(); // the right ends with the turn
   });
 
+  it('keeps the square of Black\'s first double-turn move through FEN token s; a FEN without s reads as before', () => {
+    // After a held White first turn, Black's first opening move is a double step beside a white pawn: Black moves again.
+    classic({ secondPlayerDoubleFirstTurn: true, kings: [{ king: 'Flame', power: 'Haste' }, null] });
+    const pos = play(startPosition(CLASSIC_CHESS), 'e2-e4!H', 'e4-e5', 'd7-d5');
+    const FEN = 'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq d6 0 1 u1.0/s';
+    expect(toFen(pos)).toBe(FEN);
+    const back = fromFen(FEN);
+    expect([back.ep, back.doubled]).toEqual([parseSq('d6'), true]);
+    expect(toFen(back)).toBe(FEN);
+    expect(lans(back)).toEqual(lans(pos));
+    expect(positionKey(back)).toBe(positionKey(pos));
+    const plain = toFen(play(fromFen('4k3/4p3/8/5P2/8/8/8/4K3 b - - 0 1'), 'e7-e5')); // no held White turn before it
+    expect([plain, toFen(fromFen(plain))]).toEqual(['4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 s', '4k3/8/8/4pP2/8/8/8/4K3 b - e6 0 1 s']);
+    // A square White made stays White's with s: a free mark held Black's first move and keeps the right.
+    classic({ ...POWERS_BALANCED, secondPlayerDoubleFirstTurn: true, kings: [null, { king: 'Frost', power: 'Freeze' }] });
+    const marked = play(fromFen('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1'), '!F:a1'), held = toFen(marked);
+    expect(held).toBe('4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1 u0.1/ma1b/f/s');
+    expect([toFen(fromFen(held)), lans(fromFen(held))]).toEqual([held, lans(marked)]);
+    expect(lans(marked)).toContain('d4xe3');
+    // Without s the side that made the double step is the side not to move, as before.
+    expect(fromFen(FEN.replace('/s', '')).ep).toBeUndefined();
+    for (const fen of ['rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3', '4k3/8/8/8/3pP3/8/8/R3K3 b - e3 0 1']) expect(toFen(fromFen(fen))).toBe(fen);
+  });
+
   it('positions that differ only in the en-passant square are not the same position', () => {
     classic();
     expect(positionKey(fromFen('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'))).not.toBe(positionKey(fromFen('4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1')));

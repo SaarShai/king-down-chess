@@ -24,7 +24,8 @@ export function measuredVersions(measurements: Measurement[]) {
       else fits = !!value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([card, move]) => (ALL_CARDS as readonly string[]).includes(card) && Number.isSafeInteger(move) && (move as number) > 0);
       if (!fits) findings.push(`Rule value does not fit ${key}: ${stable(value)}.`);
     }
-    if (row.context.flagsKind !== 'full') findings.push('Only a rule diff is known. The unstated dimensions remain unknown.');
+    if (row.context.flagsKind === 'unknown') findings.push('The flags sit on a base that is not the defaults (a product round or pooled bases). The unstated dimensions remain unknown.');
+    else if (row.context.flagsKind !== 'full') findings.push('Only a rule diff is known. The unstated dimensions remain unknown.');
     versions.set(key, { id: `tested:${createHash('sha256').update(key).digest('hex').slice(0, 16)}`, element: row.element, version: row.version, measurementId: row.id, runs: [row.run], findings });
   }
   return [...versions.values()].sort((a, b) => a.id.localeCompare(b.id));

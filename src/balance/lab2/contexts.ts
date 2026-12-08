@@ -245,7 +245,7 @@ export function gameSpec(j: LabJob, evalFiles?: EvalFiles): { spec: RunSpec; job
   const spec: RunSpec = {
     id: `lab2-${j.mode}`, games: 1, seed: j.seed,
     ai: { ...(j.search.depth !== undefined ? { depth: j.search.depth } : {}), ...(j.search.timeMs !== undefined ? { timeMs: j.search.timeMs } : {}) },
-    rules: gameRules(j.kings, j.hands),
+    rules: gameRules(j.kings, j.hands), ruleBase: 'product',
     ...(j.holds[0] || j.holds[1] ? { powerHoldSides: [j.holds[0] ?? undefined, j.holds[1] ?? undefined] } : {}),
     ...(differ ? { evalParams: { white: evalFiles![j.evaluators[0]], black: evalFiles![j.evaluators[1]] } } : {}),
     ...(j.multiPv ? { multiPv: true } : {}),

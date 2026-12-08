@@ -5,12 +5,14 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { BLACK, K, Move, N, Position, Q, R, WHITE, inCheck, legalMoves, makeMove, materialDraw, parseSq, status, typeOf } from './engine';
-import { fromFen, randomBackRank, toFen, toLan } from './setup';
-import { CardName, parseRule, setRules } from './rules';
+import { fromFen, legacyStrikeForLan, randomBackRank, toFen, toLan } from './setup';
+import { CardName, RULES, parseRule, setRules } from './rules';
+import { gameConfig } from './game-config';
 import { probeApply, resetSearchState, search, searchLegal } from '../ai/search';
 import { positionKey } from './position-key';
 import { mulberry32 } from '../sim/rng';
 import { replayRecord } from '../sim/replay';
+import { Game } from '../game';
 
 const hands = (white: CardName[], black: CardName[], more = {}): void => { setRules({ hands: [white, black], markFree: true, ...more }); };
 const lans = (pos: Position, ms: readonly Move[] = legalMoves(pos)): string[] => ms.map(m => toLan(pos, m)).sort();
@@ -404,5 +406,92 @@ describe('the Salvation card', () => {
     expect(typeOf(end.board[parseSq('d7')])).toBe(Q);
     expect(events.powers.salvation).toEqual([1, 0]);
     expect(() => replayRecord({ gameId: 2, startFen, moves: [{ lan: 'R@d1!R' }] })).toThrow(/parsed nothing/);
+  });
+});
+
+describe('the March card beside an always-on March king (Play and Match)', () => {
+  // A pool of 4 keeps March in the deal (withoutMarch), and the March king reads marchUses 0 (POWERS_BALANCED).
+  const POOL: CardName[] = ['March', 'Freeze', 'Haste', 'Strike'];
+  const MUD = { king: 'Mud', power: 'March' } as const;
+  // a3, b4, c5 and g6 stand off the start rank with both squares ahead empty; h2 stands on it.
+  const FEN = '4k3/8/6P1/2P5/1P6/P7/7P/4K3 w - - 0 1';
+  const DOUBLE = ['a3-a5', 'b4-b6', 'c5-c7', 'g6-g8=Q', 'g6-g8=R', 'g6-g8=B', 'g6-g8=N', 'h2-h4'];
+  const cases = [
+    ['play', (cfg: ReturnType<typeof gameConfig>, hand: CardName[]) => cfg.rules('both', [MUD, { king: 'Spirit', power: 'Mercy' }], [hand, [...hand]])],
+    ['match', (cfg: ReturnType<typeof gameConfig>, hand: CardName[]) => cfg.baseRules([MUD, null], hand)],
+  ] as const;
+
+  it.each(cases)('%s: the deal holds March, no move is a March card move, and each plain double step is legal', (surface, rulesOf) => {
+    const cfg = gameConfig(surface);
+    const hand = cfg.dealHand(POOL, surface === 'play' ? { kings: [MUD, null] } : { powers: true }, mulberry32(1));
+    expect(hand).toContain('March');
+    setRules(rulesOf(cfg, hand));
+    expect(RULES.marchUses).toBe(0);
+    expect(RULES.kings[0]?.power).toBe('March');
+    expect(RULES.hands[0]).toContain('March');
+    const pos = fromFen(FEN);
+    const legal = legalMoves(pos);
+    expect(legal.filter(m => m.power === 'march').map(m => toLan(pos, m))).toEqual([]);
+    const plain = legal.filter(m => !m.power).map(m => toLan(pos, m));
+    for (const lan of DOUBLE) expect(plain, lan).toContain(lan);
+  });
+});
+
+describe('an old save with a March card move beside an always-on March king', () => {
+  // Before 2026-12-08 the engine also offered the March card's twin of the March king's double step (`e3-e5!M`, and through a
+  // Mirror card `!M!Y` or `!M!Z`). The live list no longer does; the replay readers still accept the saved move. The FENs are
+  // the ones the engine before that change gave for each line.
+  const MUD = { king: 'Mud', power: 'March' } as const;
+  const HAND: CardName[] = ['March', 'Freeze', 'Haste', 'Strike'];
+  const BACK = 'RNBQKBNR';
+  const MAIN = gameConfig('play').rules('both', [MUD, null], [HAND, [...HAND]]);
+  const OPEN = ['rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR b - - 0 1', 'rnbqkbnr/pppp1ppp/4p3/8/8/4P3/PPPP1PPP/RNBQKBNR w - - 0 2'];
+  const cases: [string, Partial<typeof RULES>, string[], string[]][] = [
+    ['the March card', MAIN, ['e2-e3', 'e7-e6', 'e3-e5!M', 'd7-d6'], [...OPEN,
+      'rnbqkbnr/pppp1ppp/4p3/4P3/8/8/PPPP1PPP/RNBQKBNR b - - 0 2 u1.0', 'rnbqkbnr/ppp2ppp/3pp3/4P3/8/8/PPPP1PPP/RNBQKBNR w - - 0 3 u1.0']],
+    ['a MirrorB copy of the March card', { ...MAIN, hands: [['Freeze', 'MirrorB', 'March', 'Haste'], [...HAND]] }, ['e2-e3', 'e7-e6', 'e3-e5!M!Z', 'd7-d6'], [...OPEN,
+      'rnbqkbnr/pppp1ppp/4p3/4P3/8/8/PPPP1PPP/RNBQKBNR b - - 0 2 u2.0', 'rnbqkbnr/ppp2ppp/3pp3/4P3/8/8/PPPP1PPP/RNBQKBNR w - - 0 3 u2.0']],
+    ['a Mirror copy of the March card Black played', { ...MAIN, hands: [['Mirror', 'Freeze', 'Haste', 'Strike'], [...HAND]] }, ['d2-d3', 'e7-e6', 'a2-a3', 'e6-e4!M', 'd3-d5!M!Y', 'b7-b6'], [
+      'rnbqkbnr/pppppppp/8/8/8/3P4/PPP1PPPP/RNBQKBNR b - - 0 1', 'rnbqkbnr/pppp1ppp/4p3/8/8/3P4/PPP1PPPP/RNBQKBNR w - - 0 2',
+      'rnbqkbnr/pppp1ppp/4p3/8/8/P2P4/1PP1PPPP/RNBQKBNR b - - 0 2', 'rnbqkbnr/pppp1ppp/8/8/4p3/P2P4/1PP1PPPP/RNBQKBNR w - - 0 3 u0.1/y.March',
+      'rnbqkbnr/pppp1ppp/8/3P4/4p3/P7/1PP1PPPP/RNBQKBNR b - - 0 3 u1.1/yMarch.March', 'rnbqkbnr/p1pp1ppp/1p6/3P4/4p3/P7/1PP1PPPP/RNBQKBNR w - - 0 4 u1.1/yMarch.March']],
+  ];
+
+  it.each(cases)('%s: Game.playLan and replayRecord replay the whole line to the old positions', (_, rules, moves, fens) => {
+    expect(new Game(BACK, rules).playLan(moves)).toBe(moves.length);
+    const g = new Game(BACK, rules), seen: string[] = [];
+    for (const lan of moves) {
+      // The live list never offers the old move of the March king's side (White): only the replay reader does.
+      if (g.pos.turn === WHITE && lan.includes('!M')) expect(g.legal.map(m => g.context.toLan(g.pos, m))).not.toContain(lan);
+      if (g.playLan([lan]) !== 1) break;
+      seen.push(toFen(g.pos));
+    }
+    expect(seen).toEqual(fens);
+    setRules(rules);
+    const startFen = toFen(new Game(BACK, rules).pos);
+    expect(() => replayRecord({ gameId: 1, startFen, moves: moves.map(lan => ({ lan })) })).not.toThrow();
+  });
+
+  it('the live list and the search still offer no March card move there, and the reader serves only the always-on side', () => {
+    setRules(MAIN);
+    const pos = fromFen(OPEN[1]);
+    const noMarch = (p: Position): void => {
+      expect(lans(p).filter(l => l.endsWith('!M'))).toEqual([]);
+      expect(lans(p, searchLegal(p))).toEqual(lans(p));
+    };
+    noMarch(pos);
+    const legal = legalMoves(pos);
+    // The exact move the old engine generated, so makeMove spends the card as it did.
+    expect(legacyStrikeForLan(pos, 'e3-e5!M', legal)).toEqual({ from: parseSq('e3'), to: parseSq('e5'), captures: [], power: 'march' });
+    noMarch(pos);
+    // The old engine never offered the card from the start rank either.
+    expect(legacyStrikeForLan(pos, 'd2-d4!M', legal)).toBeNull();
+    noMarch(pos);
+    // Black has no March king: its plain e7-e5 twin does not make an old card move, and its counted March card stays in the live list.
+    const black = fromFen(OPEN[0]);
+    expect(legacyStrikeForLan(black, 'e7-e5!M', legalMoves(black))).toBeNull();
+    const counted = fromFen('rnbqkbnr/pppp1ppp/4p3/8/8/P2P4/1PP1PPPP/RNBQKBNR b - - 0 2');
+    expect(lans(counted)).toContain('e6-e4!M');
+    expect(legacyStrikeForLan(counted, 'e6-e4!M', legalMoves(counted))).toBeNull();
   });
 });

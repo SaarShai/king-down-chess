@@ -83,6 +83,8 @@ function context(spec: Json, rec?: Json): MeasurementContext {
     c.flags = { ...c.flags, ...variant(rec.white), ...variant(rec.black) };
     c.flagsKind = 'diff';
   }
+  // A 'product' spec's flags go on top of gameConfig('play').rules of each game's mode, not on DEFAULT_RULES: not a diff.
+  if (spec.ruleBase === 'product' && c.flagsKind === 'diff') c.flagsKind = 'unknown';
   return c;
 }
 export function expectedGames(spec: Json): number | null {
@@ -346,15 +348,19 @@ function importReports(reports: Map<string, { file: File; data: Json | string }>
     let c = meta?.context ?? unknownContext();
     let sample: number | null = null, target = meta?.expected ?? null;
     let mixedDepth = false;
+    // A report prints ruleDiff of the round's rule keys, so it leaves out a key equal to DEFAULT_RULES. A product round plays
+    // those keys over the Play rules: its printed keys are no diff over the defaults (context() above), only a subset of its keys.
+    // A pooled report of rounds on different bases prints the first round's base only: not a diff either.
+    const product = meta?.spec.ruleBase === 'product' || (typeof data === 'string' && /Rule base: product\b|\*\*Different rule bases:\*\*/.test(data));
     if (typeof data === 'string') {
       const counts = /(\d[\d,]*) of (\d[\d,]*) games, depth (\d+)/.exec(data);
       if (counts) { sample = +counts[1].replace(/,/g, ''); target = +counts[2].replace(/,/g, ''); c = { ...c, depth: +counts[3] }; }
       const rules = /Rules: `(\{[^\n]+\})`/.exec(data);
-      if (rules) { try { c = { ...c, flags: JSON.parse(rules[1]), flagsKind: 'diff' }; } catch { /* The report is still covered; no rules are inferred. */ } }
+      if (rules) { try { c = { ...c, flags: JSON.parse(rules[1]), flagsKind: product ? 'unknown' : 'diff' }; } catch { /* The report is still covered; no rules are inferred. */ } }
       const depths = /\bdepths?\s+(\d+(?:\s*\/\s*\d+)+)/i.exec(data);
       if (depths) { mixedDepth = true; c = { ...c, depth: null, settings: { ...c.settings, depths: depths[1].split('/').map(x => +x.trim()) } }; }
       if (c.depth === null && !mixedDepth) { const depth = /\bDepth (\d+)/i.exec(data); if (depth) c = { ...c, depth: +depth[1] }; }
-    } else { sample = finite(data.games) ? data.games : null; if (object(data.rules) && !c.flags) c = { ...c, flags: data.rules, flagsKind: 'diff' }; }
+    } else { sample = finite(data.games) ? data.games : null; if (object(data.rules) && !c.flags) c = { ...c, flags: data.rules, flagsKind: product ? 'unknown' : 'diff' }; }
     const override = overrides.get(file.id);
     if (override?.commit) c = { ...c, commit: override.commit };
     if (override?.machine) c = { ...c, machine: override.machine };
@@ -386,7 +392,7 @@ function importReports(reports: Map<string, { file: File; data: Json | string }>
       if (cell.value === null) return;
       const blocked = !['valid', 'unverified'].includes(validity);
       const sourceIds = [file.id, ...(meta?.sources ?? [])];
-      const existing = raw.find(m => m.sample === n && m.sources.some(source => dirname(source) === dirname(file.id)) && m.context.commit === c.commit && m.context.sourceHash === c.sourceHash && m.context.specKey === c.specKey && m.context.pool === c.pool && stable(m.context.settings) === stable(c.settings) && m.context.variantScope !== 'matchup' && m.element === element && m.measure === measure && (m.context.depth === c.depth || c.depth === null) && (stable(m.context.flags) === stable(c.flags) || c.flagsKind === 'diff' && Object.entries(c.flags ?? {}).every(([k, v]) => stable(m.context.flags?.[k]) === stable(v))));
+      const existing = raw.find(m => m.sample === n && m.sources.some(source => dirname(source) === dirname(file.id)) && m.context.commit === c.commit && m.context.sourceHash === c.sourceHash && m.context.specKey === c.specKey && m.context.pool === c.pool && stable(m.context.settings) === stable(c.settings) && m.context.variantScope !== 'matchup' && m.element === element && m.measure === measure && (m.context.depth === c.depth || c.depth === null) && (stable(m.context.flags) === stable(c.flags) || (c.flagsKind === 'diff' || product) && Object.entries(c.flags ?? {}).every(([k, v]) => stable(m.context.flags?.[k]) === stable(v))));
       // Reports are views of the same games. Use a report interval, never a second sample.
       if (existing && !reference) {
         existing.sources = [...new Set([...existing.sources, ...sourceIds])];

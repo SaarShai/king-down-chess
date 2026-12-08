@@ -1,0 +1,825 @@
+[
+ {
+  "name": "rules pieces leapUses 1",
+  "rules": {
+   "leapUses": 1
+  },
+  "back": "RGKQMBNA",
+  "moves": [],
+  "code": "AQMIUkdLUU1CTkEAAAAACmxlYXBVc2VzPTEAc1vH",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"pieces\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[Rules \"leapUses=1\"]\n[BackRank \"RGKQMBNA\"]\n[StartFEN \"rgkqmbna/pppppppp/8/8/8/8/PPPPPPPP/RGKQMBNA w - - 0 1\"]\n[PlyCount \"0\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n*\n"
+ },
+ {
+  "name": "rules pieces 2017",
+  "rules": {
+   "archerChecks": true,
+   "beastChains": true,
+   "guardImmune": true,
+   "guardCaptures": "none",
+   "guardStep": 1,
+   "guardDoubleFirst": "off",
+   "guardNoSecondRank": false,
+   "guardNoCapital": false,
+   "guardReserve": "off",
+   "capitalSanctuary": false,
+   "capitalNoCapture": false,
+   "guardCapitalStep": false,
+   "guardNextToKing": false,
+   "pawnCapitalCapture": false,
+   "guardCaptureLimit": 0,
+   "archerMove": "ortho",
+   "archerShots": "classic",
+   "beastMove": "forward",
+   "beastCapture": "adjacent",
+   "beastCaptureForward": false,
+   "maesterLongSwap": true,
+   "maesterKingSwapAnywhere": false,
+   "maesterSwapAny": false,
+   "maesterSwapEnemy": false,
+   "maesterStep": 1,
+   "paladinKamikaze": "always",
+   "paladinChecks": false,
+   "deathTouchMoves": false,
+   "paladinReturn": false,
+   "paladinJumpsFriends": true,
+   "paladinBlockedByEnemies": true,
+   "secondPlayerDoubleFirstTurn": false,
+   "ogreHop": false,
+   "ogreStep2": false,
+   "ogreMode": "push",
+   "ogreNoCapture": false,
+   "ogreShoveFriends": "both",
+   "strikeMode": "move",
+   "strikeCaptures": true,
+   "freezeUses": 2,
+   "iceWallUses": 2,
+   "hasteSecond": "any",
+   "hasteCaptures": true,
+   "hasteApart": false,
+   "hasteNoThreat": false,
+   "hasteNoForward": false,
+   "hasteNoCheck": false,
+   "markFree": false,
+   "freezeQuiet": false,
+   "markTurns": 1,
+   "mercyCaptures": false,
+   "mercyAura": false,
+   "strikePawns": true,
+   "sacrificeBehind": false,
+   "holyLightTakesPawns": false,
+   "holyLightAura": false,
+   "darknessKeep": false,
+   "holyLightKnights": false,
+   "holyLightShelter": false,
+   "holyLightShelterOrtho": false,
+   "mercyAuraOrtho": false,
+   "mercyAuraPawns": false,
+   "mercyAuraPawnsTake": false,
+   "mercyTakesPawns": false,
+   "mercyNoJump": false,
+   "darknessMoves": false,
+   "darknessTakeAhead": false,
+   "darknessStepDiag": false,
+   "darknessShelter": false,
+   "darknessShelterPawnsTake": false,
+   "darknessPawnArmor": false,
+   "darknessAuraPawns": false,
+   "darknessKingStep2": false,
+   "darknessKingStepSafe": false,
+   "darknessKingStepTakes": false,
+   "deathTouchReach": false,
+   "deathTouchReachOrtho": false,
+   "deathTouchReachNoBack": false,
+   "deathTouchReachForwardBack": false,
+   "deathTouchReachPieces": false,
+   "strikeUses": 1,
+   "hasteUses": 1,
+   "flightUses": 1,
+   "sacrificeUses": 1,
+   "marchUses": 3,
+   "leapUses": 3,
+   "reaverStep": "ortho",
+   "catapultCapture": "stay",
+   "kings": [
+    null,
+    null
+   ],
+   "hands": [
+    [],
+    []
+   ],
+   "piles": [
+    [],
+    []
+   ],
+   "fromMove": {},
+   "bishopsOppositeColours": true,
+   "classicChess": false,
+   "promotionSet": "anyNonKing",
+   "fiftyMove": true,
+   "threefold": true,
+   "insufficientMaterial": true,
+   "design": null
+  },
+  "back": "AAKOLMMN",
+  "moves": [],
+  "code": "AQMIQUFLT0xNTU4AAAAAlQFndWFyZE5leHRUb0tpbmc9ZmFsc2UgYXJjaGVyTW92ZT1vcnRobyBhcmNoZXJTaG90cz1jbGFzc2ljIGJlYXN0TW92ZT1mb3J3YXJkIGJlYXN0Q2FwdHVyZUZvcndhcmQ9ZmFsc2UgcGFsYWRpbkthbWlrYXplPWFsd2F5cyBwcm9tb3Rpb25TZXQ9YW55Tm9uS2luZwAIy3Q",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"pieces\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[Rules \"guardNextToKing=false archerMove=ortho archerShots=classic beastMove=forward beastCaptureForward=false paladinKamikaze=always promotionSet=anyNonKing\"]\n[BackRank \"AAKOLMMN\"]\n[StartFEN \"aakolmmn/pppppppp/8/8/8/8/PPPPPPPP/AAKOLMMN w - - 0 1\"]\n[PlyCount \"0\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n*\n"
+ },
+ {
+  "name": "rules powers Leap king leapUses 5",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Mud",
+     "power": "Leap"
+    },
+    null
+   ],
+   "leapUses": 5
+  },
+  "back": "KAMBRQBS",
+  "moves": [],
+  "code": "AQMIS0FNQlJRQlMIAAAACmxlYXBVc2VzPTUARJtL",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"powers\"]\n[WhiteKing \"Earth:Leap\"]\n[BlackKing \"none\"]\n[Rules \"leapUses=5\"]\n[BackRank \"KAMBRQBS\"]\n[StartFEN \"kambrqbs/pppppppp/8/8/8/8/PPPPPPPP/KAMBRQBS w - - 0 1\"]\n[PlyCount \"0\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n*\n"
+ },
+ {
+  "name": "rules powers March king marchUses 2",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 2,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Mud",
+     "power": "March"
+    },
+    {
+     "king": "Frost",
+     "power": "Freeze"
+    }
+   ]
+  },
+  "back": "LBMGKABR",
+  "moves": [],
+  "code": "AQMITEJNR0tBQlIHAQAAC21hcmNoVXNlcz0yAOru7w",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"powers\"]\n[WhiteKing \"Earth:March\"]\n[BlackKing \"Frost:Freeze\"]\n[Rules \"marchUses=2\"]\n[BackRank \"LBMGKABR\"]\n[StartFEN \"lbmgkabr/pppppppp/8/8/8/8/PPPPPPPP/LBMGKABR w - - 0 1\"]\n[PlyCount \"0\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n*\n"
+ },
+ {
+  "name": "rules cards fromMove and piles",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "hands": [
+    [
+     "Haste",
+     "Rage",
+     "Mirror"
+    ],
+    [
+     "Rally",
+     "Freeze"
+    ]
+   ],
+   "piles": [
+    [
+     "Leap"
+    ],
+    []
+   ],
+   "fromMove": {
+    "Haste": 3
+   },
+   "markTurns": 2
+  },
+  "back": "MSRMORKG",
+  "moves": [],
+  "code": "AQcITVNSTU9SS0cAAAMDDQ8CGwABBwAcbWFya1R1cm5zPTIgZnJvbU1vdmU9SGFzdGU6MwBq2n0",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"Haste Rage Mirror\"]\n[BlackHand \"Rally Freeze\"]\n[WhitePile \"Leap\"]\n[Rules \"markTurns=2 fromMove=Haste:3\"]\n[BackRank \"MSRMORKG\"]\n[StartFEN \"msrmorkg/pppppppp/8/8/8/8/PPPPPPPP/MSRMORKG w - - 0 1\"]\n[PlyCount \"0\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n*\n"
+ },
+ {
+  "name": "rules both March king beside a hand",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Mud",
+     "power": "March"
+    },
+    null
+   ],
+   "hands": [
+    [
+     "Haste",
+     "Freeze"
+    ],
+    [
+     "Strike"
+    ]
+   ]
+  },
+  "back": "BQRMKRAM",
+  "moves": [],
+  "code": "AQEIQlFSTUtSQU0HAAIDAAECADCGFg",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"both\"]\n[WhiteKing \"Earth:March\"]\n[BlackKing \"none\"]\n[WhiteHand \"Haste Freeze\"]\n[BlackHand \"Strike\"]\n[BackRank \"BQRMKRAM\"]\n[StartFEN \"bqrmkram/pppppppp/8/8/8/8/PPPPPPPP/BQRMKRAM w - - 0 1\"]\n[PlyCount \"0\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n*\n"
+ },
+ {
+  "name": "pieces 0",
+  "rules": {
+   "kings": [
+    null,
+    null
+   ],
+   "hands": [
+    [],
+    []
+   ]
+  },
+  "back": "RAOAKRBN",
+  "moves": [
+   "f2-f4",
+   "e7-e6",
+   "b2-b4",
+   "g7-g6",
+   "Nh1-f2",
+   "c7-c5",
+   "Oc1-b2",
+   "e6-e5",
+   "f4-f5",
+   "d7-d5",
+   "Nf2-g4",
+   "Ad8-c7",
+   "b4xc5",
+   "Oc8-d7",
+   "d2-d3",
+   "Ac7*c5",
+   "Ob2-a3",
+   "b7-b6",
+   "Ab1-c1",
+   "h7-h5",
+   "f5-f6",
+   "b6-b5",
+   "g2-g3",
+   "a7-a6"
+  ],
+  "code": "AQEIUkFPQUtSQk4AAAAAGA8NEREICAYOFQ0EARYJFwEQEQEYHRIeEpszoA",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"pieces\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[BackRank \"RAOAKRBN\"]\n[StartFEN \"raoakrbn/pppppppp/8/8/8/8/PPPPPPPP/RAOAKRBN w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. f2-f4 e7-e6\n2. b2-b4 g7-g6\n3. Nh1-f2 c7-c5\n4. Oc1-b2 e6-e5\n5. f4-f5 d7-d5\n6. Nf2-g4 Ad8-c7\n7. b4xc5 Oc8-d7\n8. d2-d3 Ac7*c5\n9. Ob2-a3 b7-b6\n10. Ab1-c1 h7-h5\n11. f5-f6 b6-b5\n12. g2-g3 a7-a6 *\n"
+ },
+ {
+  "name": "pieces 1",
+  "rules": {
+   "kings": [
+    null,
+    null
+   ],
+   "hands": [
+    [],
+    []
+   ]
+  },
+  "back": "ARANQKSL",
+  "moves": [
+   "Lh1-c6",
+   "d7-d6",
+   "Lc6-h1",
+   "a7-a6",
+   "d2-d4",
+   "d6-d5",
+   "f2-f4",
+   "Qe8-a4",
+   "e2-e4",
+   "Lh8xd4",
+   "e4-e5",
+   "Ld4xe5",
+   "Lh1-e4",
+   "Le5-c3",
+   "Aa1*c3",
+   "Ac8-d7",
+   "Le4xh7",
+   "Sg8-h8",
+   "Nd1-c3",
+   "Ad7-c8",
+   "Qe1-d1",
+   "Qa4-c6",
+   "Lh7-h3",
+   "Qc6-c4"
+  ],
+  "code": "AQEIQVJBTlFLU0wAAAAAGAAUCxITFRgMGwocEgMFAAEUFg8CFgwKCIXTzQ",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"pieces\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[BackRank \"ARANQKSL\"]\n[StartFEN \"aranqksl/pppppppp/8/8/8/8/PPPPPPPP/ARANQKSL w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Lh1-c6 d7-d6\n2. Lc6-h1 a7-a6\n3. d2-d4 d6-d5\n4. f2-f4 Qe8-a4\n5. e2-e4 Lh8xd4\n6. e4-e5 Ld4xe5\n7. Lh1-e4 Le5-c3\n8. Aa1*c3 Ac8-d7\n9. Le4xh7 Sg8-h8\n10. Nd1-c3 Ad7-c8\n11. Qe1-d1 Qa4-c6\n12. Lh7-h3 Qc6-c4 *\n"
+ },
+ {
+  "name": "powers 0",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Frost",
+     "power": "IceWall"
+    },
+    {
+     "king": "Shadow",
+     "power": "DeathTouch"
+    }
+   ]
+  },
+  "back": "RROMKGAL",
+  "moves": [
+   "!W:g2",
+   "e2-e3",
+   "a7-a5",
+   "Oc1>c2-c3",
+   "Lh8-h4",
+   "f2-f4",
+   "c7-c5",
+   "Md1<>e1",
+   "b7-b5",
+   "Oc2-c1",
+   "c5-c4",
+   "!W:b2",
+   "b2-b3",
+   "Lh4-f6",
+   "f4-f5",
+   "Md8-c7",
+   "a2-a4",
+   "Oc8>c7-c6",
+   "Me1<>f1",
+   "c4xb3",
+   "Mf1-f2",
+   "Lf6xf5",
+   "Mf2-g3",
+   "Lf5-d5"
+  ],
+  "code": "AQEIUlJPTUtHQUwCCwAAGAwYDx8ELBYfFiIZAxYCHg8YGxEmDg8RBhVd5Q",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"powers\"]\n[WhiteKing \"Frost:IceWall\"]\n[BlackKing \"Shadow:DeathTouch\"]\n[BackRank \"RROMKGAL\"]\n[StartFEN \"rromkgal/pppppppp/8/8/8/8/PPPPPPPP/RROMKGAL w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. !W:g2&e2-e3 {Ice Wall} a7-a5\n2. Oc1>c2-c3 Lh8-h4\n3. f2-f4 c7-c5\n4. Md1<>e1 b7-b5\n5. Oc2-c1 c5-c4\n6. !W:b2&b2-b3 {Ice Wall} Lh4-f6\n7. f4-f5 Md8-c7\n8. a2-a4 Oc8>c7-c6\n9. Me1<>f1 c4xb3\n10. Mf1-f2 Lf6xf5\n11. Mf2-g3 Lf5-d5 *\n"
+ },
+ {
+  "name": "powers 1",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Shadow",
+     "power": "DeathTouch"
+    },
+    {
+     "king": "Mud",
+     "power": "Leap"
+    }
+   ]
+  },
+  "back": "ASMGKNOQ",
+  "moves": [
+   "h2-h4",
+   "f7-f5",
+   "c2-c4",
+   "d7-d6",
+   "e2-e4",
+   "c7-c5",
+   "Sb1-c2",
+   "g7-g6",
+   "Mc1<>e1",
+   "d6-d5",
+   "Me1<>f1",
+   "d5xc4",
+   "h4-h5",
+   "Qh8xb2",
+   "Kc1*b2",
+   "Og8-f7",
+   "Gd1-e2",
+   "Of7-g7",
+   "Og1>f2-e3",
+   "e7-e6",
+   "Mf1<>e1",
+   "b7-b6",
+   "Sc2-d3",
+   "Og7-g8"
+  ],
+  "code": "AQEIQVNNR0tOT1ELCAAAGBYZEBcWGA8hBhsGHB4TAAsCDBAYChYdEFF6iQ",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"powers\"]\n[WhiteKing \"Shadow:DeathTouch\"]\n[BlackKing \"Earth:Leap\"]\n[BackRank \"ASMGKNOQ\"]\n[StartFEN \"asmgknoq/pppppppp/8/8/8/8/PPPPPPPP/ASMGKNOQ w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. h2-h4 f7-f5\n2. c2-c4 d7-d6\n3. e2-e4 c7-c5\n4. Sb1-c2 g7-g6\n5. Mc1<>e1 d6-d5\n6. Me1<>f1 d5xc4\n7. h4-h5 Qh8xb2\n8. Kc1*b2 Og8-f7\n9. Gd1-e2 Of7-g7\n10. Og1>f2-e3 e7-e6\n11. Mf1<>e1 b7-b6\n12. Sc2-d3 Og7-g8 *\n"
+ },
+ {
+  "name": "cards 0",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "hands": [
+    [
+     "March",
+     "Morph",
+     "RageB",
+     "SkyLift"
+    ],
+    [
+     "MorphB",
+     "Sacrifice",
+     "Strike"
+    ]
+   ]
+  },
+  "back": "KGANAMLN",
+  "moves": [
+   "Mf1<>g1!B",
+   "--",
+   "!I+:e8=B",
+   "h2-h3",
+   "a7-a5",
+   "!I:e1=N",
+   "Lg8xa2",
+   "Mg1<>h1",
+   "d7-d5",
+   "!K:c1<>g1",
+   "Nd8-d6!",
+   "h3-h5!M",
+   "g7-g5",
+   "d2-d3",
+   "Ka8-a7",
+   "Nd1-c3",
+   "La2-a6",
+   "Nc1-a2",
+   "Be8-a4",
+   "Lf1xf7",
+   "Ba4-b5",
+   "Lf7-f4",
+   "Nh8-f7",
+   "Lf4-h4"
+  ],
+  "code": "AQEIS0dBTkFNTE4AAAQGHA4LAx0FAhhlABZqEBwKHxgJFyIjGgcQDBACDAMHIBNbStY",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"March Morph RageB SkyLift\"]\n[BlackHand \"MorphB Sacrifice Strike\"]\n[BackRank \"KGANAMLN\"]\n[StartFEN \"kganamln/pppppppp/8/8/8/8/PPPPPPPP/KGANAMLN w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Mf1<>g1!B&-- {Rage B} !I+:e8=B {Morph B (lab)}\n2. h2-h3 a7-a5\n3. !I:e1=N {Morph (lab)} Lg8xa2\n4. Mg1<>h1 d7-d5\n5. !K:c1<>g1 {Sky Lift} Nd8-d6! {Strike}\n6. h3-h5!M {March} g7-g5\n7. d2-d3 Ka8-a7\n8. Nd1-c3 La2-a6\n9. Nc1-a2 Be8-a4\n10. Lf1xf7 Ba4-b5\n11. Lf7-f4 Nh8-f7\n12. Lf4-h4 *\n"
+ },
+ {
+  "name": "cards 1",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "hands": [
+    [
+     "Haste",
+     "Salvation",
+     "Flight",
+     "MorphB"
+    ],
+    [
+     "MirrorB",
+     "GrowthB",
+     "SkyLift"
+    ]
+   ]
+  },
+  "back": "AQMKGROR",
+  "moves": [
+   "g2~e4",
+   "!K:c8<>h8!Z",
+   "Mc1<>b1!H",
+   "Mb1<>c1",
+   "b7-b6",
+   "!I+:f1=A",
+   "!K:a8<>b8",
+   "Mc1<>d1",
+   "f7-f6",
+   "c2-c4",
+   "e7-e5",
+   "d2-d3",
+   "Kd8-e7",
+   "a2-a4",
+   "b6-b5",
+   "Og1>f2-e3",
+   "Ge8-f7",
+   "Md1-d2",
+   "g7-g6",
+   "Aa1-a2",
+   "Rc8-e8",
+   "d3-d4",
+   "Ke7-d8",
+   "h2-h4"
+  ],
+  "code": "AQEIQVFNS0dST1IAAAQDDAQdAxAaCxgBMB00AhseAAITChIOAwwSCgIHHwASHgUhS036",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"Haste Salvation Flight MorphB\"]\n[BlackHand \"MirrorB GrowthB SkyLift\"]\n[BackRank \"AQMKGROR\"]\n[StartFEN \"aqmkgror/pppppppp/8/8/8/8/PPPPPPPP/AQMKGROR w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. g2~e4 {Flight} !K:c8<>h8!Z {Mirror: Sky Lift}\n2. Mc1<>b1!H&Mb1<>c1 {Haste} b7-b6\n3. !I+:f1=A {Morph B (lab)} !K:a8<>b8 {Sky Lift}\n4. Mc1<>d1 f7-f6\n5. c2-c4 e7-e5\n6. d2-d3 Kd8-e7\n7. a2-a4 b6-b5\n8. Og1>f2-e3 Ge8-f7\n9. Md1-d2 g7-g6\n10. Aa1-a2 Rc8-e8\n11. d3-d4 Ke7-d8\n12. h2-h4 *\n"
+ },
+ {
+  "name": "both 0",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Shadow",
+     "power": "DeathTouch"
+    },
+    {
+     "king": "Spirit",
+     "power": "Mercy"
+    }
+   ],
+   "hands": [
+    [
+     "FirewallB",
+     "Curse",
+     "Vault",
+     "Mimic"
+    ],
+    [
+     "Vault",
+     "March",
+     "SkyLift",
+     "Rage"
+    ]
+   ]
+  },
+  "back": "BMRKGLAQ",
+  "moves": [
+   "Ge1-g3!X",
+   "!K:c8<>g8",
+   "Lf1-b5",
+   "Mb8<>c8",
+   "Qh1-e4!V",
+   "Lf8xf2!A",
+   "Lf2-f3",
+   "Lb5-f1",
+   "Qh8-f8!V",
+   "Lf1-d3",
+   "b7-b6",
+   "Qe4-e3",
+   "d7-d6",
+   "!C:a7-a6",
+   "b6-b4!M",
+   "!E:e2<>f3",
+   "f7-f6",
+   "Ld3-c3",
+   "Mc8<>b8",
+   "Qe3-b6",
+   "Ba8-c6",
+   "Lc3xb4",
+   "Rg8-h8",
+   "Kd1-e1"
+  ],
+  "code": "AQEIQk1SS0dMQVELCgQSCgkIBAkGCw0YMg0iITkcBzUeKhVHIAAeAB8NFhoDFB8J-ep8",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"both\"]\n[WhiteKing \"Shadow:DeathTouch\"]\n[BlackKing \"Spirit:Mercy\"]\n[WhiteHand \"FirewallB Curse Hop Mimic\"]\n[BlackHand \"Hop March SkyLift Rage\"]\n[BackRank \"BMRKGLAQ\"]\n[StartFEN \"bmrkglaq/pppppppp/8/8/8/8/PPPPPPPP/BMRKGLAQ w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Ge1-g3!X {Mimic} !K:c8<>g8 {Sky Lift}\n2. Lf1-b5 Mb8<>c8\n3. Qh1-e4!V {Hop} Lf8xf2!A&Lf2-f3 {Rage}\n4. Lb5-f1 Qh8-f8!V {Hop}\n5. Lf1-d3 b7-b6\n6. Qe4-e3 d7-d6\n7. !C:a7-a6 {Curse} b6-b4!M {March}\n8. !E:e2<>f3 {Firewall B} f7-f6\n9. Ld3-c3 Mc8<>b8\n10. Qe3-b6 Ba8-c6\n11. Lc3xb4 Rg8-h8\n12. Kd1-e1 *\n"
+ },
+ {
+  "name": "both 1",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Spirit",
+     "power": "Mercy"
+    },
+    {
+     "king": "Shadow",
+     "power": "Darkness"
+    }
+   ],
+   "hands": [
+    [
+     "MorphB",
+     "Mirror",
+     "Spawn",
+     "Strike"
+    ],
+    [
+     "Mimic",
+     "Leap",
+     "Curse",
+     "MirrorB"
+    ]
+   ]
+  },
+  "back": "BMNSOMKL",
+  "moves": [
+   "!I+:f1=B",
+   "Mf8-d6!X!Z",
+   "Nc1-g5!X!Y",
+   "!C:b1-c1",
+   "Ng5-f5!",
+   "b7-b6",
+   "f2-f4",
+   "Mb8-f8!X",
+   "P@f2!S",
+   "Lh8-f6",
+   "b2-b3",
+   "Lf6-g6",
+   "Kg1-e3",
+   "Ba8-d5",
+   "Nf5-d4",
+   "Bd5-e4",
+   "Ke3-c3",
+   "a7-a6",
+   "g2-g4",
+   "Lg6-e6",
+   "Kc3-c4",
+   "g7-g6",
+   "a2-a3",
+   "b6-c5"
+  ],
+  "code": "AQEIQk1OU09NS0wKDAQdDx4CBAgHChAYJW83AhtkJx0dCR4OBgIZBAIiIgwGMR0m_O07",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"both\"]\n[WhiteKing \"Spirit:Mercy\"]\n[BlackKing \"Shadow:Darkness\"]\n[WhiteHand \"MorphB Mirror Spawn Strike\"]\n[BlackHand \"Mimic Leap Curse MirrorB\"]\n[BackRank \"BMNSOMKL\"]\n[StartFEN \"bmnsomkl/pppppppp/8/8/8/8/PPPPPPPP/BMNSOMKL w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. !I+:f1=B {Morph B (lab)} Mf8-d6!X!Z {Mirror: Mimic}\n2. Nc1-g5!X!Y {Mirror: Mimic} !C:b1-c1 {Curse}\n3. Ng5-f5! {Strike} b7-b6\n4. f2-f4 Mb8-f8!X {Mimic}\n5. P@f2!S {Spawn} Lh8-f6\n6. b2-b3 Lf6-g6\n7. Kg1-e3 Ba8-d5\n8. Nf5-d4 Bd5-e4\n9. Ke3-c3 a7-a6\n10. g2-g4 Lg6-e6\n11. Kc3-c4 g7-g6\n12. a2-a3 b6-c5 *\n"
+ },
+ {
+  "name": "powers endgame FEN",
+  "rules": {
+   "markFree": true,
+   "freezeUses": 1,
+   "hasteCaptures": false,
+   "strikePawns": false,
+   "strikeCaptures": false,
+   "mercyAura": true,
+   "mercyAuraPawnsTake": true,
+   "mercyTakesPawns": true,
+   "marchUses": 0,
+   "holyLightTakesPawns": true,
+   "holyLightShelter": true,
+   "holyLightShelterOrtho": true,
+   "darknessMoves": true,
+   "darknessKingStep2": true,
+   "deathTouchReach": true,
+   "deathTouchReachOrtho": true,
+   "deathTouchReachForwardBack": true,
+   "kings": [
+    {
+     "king": "Mud",
+     "power": "Leap"
+    },
+    {
+     "king": "Frost",
+     "power": "Freeze"
+    }
+   ]
+  },
+  "fen": "7k/8/8/2p5/2Pp4/2A5/8/K7 w - - 0 1",
+  "moves": [
+   "Ac3-d2",
+   "!F:d2",
+   "--",
+   "Ka1-b1",
+   "d4-d3",
+   "Ad2-d1",
+   "Kh8-h7",
+   "Kb1-a1",
+   "d3-d2",
+   "Ka1-b1",
+   "Kh7-g7",
+   "Ad1-e1",
+   "d2-d1=R",
+   "Kb1-b2",
+   "Kg7-g8",
+   "Ae1-e2"
+  ],
+  "code": "AQAiN2svOC84LzJwNS8yUHA0LzJBNS84L0s3IHcgLSAtIDAgMQgBAAAQBQEAAQMDAgYFBQECCwEEAY5trw",
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"powers\"]\n[WhiteKing \"Earth:Leap\"]\n[BlackKing \"Frost:Freeze\"]\n[StartFEN \"7k/8/8/2p5/2Pp4/2A5/8/K7 w - - 0 1\"]\n[PlyCount \"16\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Ac3-d2 !F:d2&-- {Freeze}\n2. Ka1-b1 d4-d3\n3. Ad2-d1 Kh8-h7\n4. Kb1-a1 d3-d2\n5. Ka1-b1 Kh7-g7\n6. Ad1-e1 d2-d1=R\n7. Kb1-b2 Kg7-g8\n8. Ae1-e2 *\n"
+ }
+]

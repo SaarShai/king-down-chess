@@ -9,6 +9,7 @@ import { writeFileSync } from 'node:fs';
 import { INTEREST_TERMS, MatchStats, PieceRow, Sprt, matchStats, pentanomial, readRecords, residualiseInterest, sprt, writeReport } from './analyze';
 import { GameRecord } from './game';
 import { run } from './run';
+import { refuseUndeclaredBase } from './rule-base';
 import { OUT_DIR, RunSpec, paths, sampleBackRank } from './spec';
 import { mulberry32 } from './rng';
 import { CLASSIC_CHESS } from '../rules/setup';
@@ -162,7 +163,7 @@ classic arrangement \`${CLASSIC_CHESS}\` with one fairy piece, on one side only,
 colour-reversed pairs. The last arm gives White pawn odds; it converts Elo into pawns.
 
 Depth ${base.ai.depth ?? '-'}, ${base.games} games per arm, ${base.openingRandomPlies ?? 0} random opening plies.
-Rules: ${Object.keys(ruleDiff(base.rules ?? {})).length ? `\`${JSON.stringify(ruleDiff(base.rules ?? {}))}\`` : 'defaults'}.
+Rule base: ${base.ruleBase ?? 'legacy defaults'}. Rules: ${Object.keys(ruleDiff(base.rules ?? {})).length ? `\`${JSON.stringify(ruleDiff(base.rules ?? {}))}\`` : 'defaults'}.
 Engine values: ${Object.keys(base.values ?? {}).length ? `\`${Object.entries(base.values!).map(([k, v]) => `${k}=${v}`).join(' ')}\` (the rest keep \`src/ai/eval.ts\`)` : 'the shipped constants'}.
 
 ## Arms (scores are the fairy army's, folded over the colour swap)
@@ -302,7 +303,8 @@ export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules
   const baseRules = base.baseRules ?? {}, baseValues = base.baseValues ?? {};
   const a: RunSpec = { ...shared, id: base.baseId ?? `${base.id}.base`, rules: baseRules, values: baseValues };
   const b: RunSpec = { ...shared, id: `${base.id}.var`, rules: { ...baseRules, ...rules }, values: { ...baseValues, ...(base.values ?? {}) } };
-  if (replay) { await run(a, workers); await run(b, workers); }
+  // Both arms before the first: otherwise the whole control arm plays before the variant arm refuses.
+  if (replay) { refuseUndeclaredBase(a); refuseUndeclaredBase(b); await run(a, workers); await run(b, workers); }
   const [ra, rb] = [writeReport(a.id), writeReport(b.id)];
   // One draw-rate line fitted over both pools, so the two arms' residuals live on the same scale.
   const pool = [...ra.byConfig, ...rb.byConfig];
@@ -345,10 +347,10 @@ export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules
   });
 
   const flags = (r: Partial<Rules>): string => Object.entries(ruleDiff(r)).map(([k, v]) => `${k}=${v}`).join(' ');
-  const baseLabel = flags(baseRules) ? `the base \`${flags(baseRules)}\`` : "today's defaults";
+  const baseLabel = flags(baseRules) ? `the base \`${flags(baseRules)}\`` : base.ruleBase === 'product' ? 'the Play rules of the mode' : "today's defaults";
   const md = `# Rule A/B — ${base.id}
 
-\`${flags(rules)}\` against ${baseLabel}${Object.keys(baseValues).length ? `, both arms at \`--values ${Object.entries(baseValues).map(([k, v]) => `${k}=${v}`).join(',')}\`` : ''}.
+\`${flags(rules)}\` against ${baseLabel}${Object.keys(baseValues).length ? `, both arms at \`--values ${Object.entries(baseValues).map(([k, v]) => `${k}=${v}`).join(',')}\`` : ''}. Rule base: ${base.ruleBase ?? 'legacy defaults'}.
 ${base.games} games per population, depth ${base.ai.depth ?? '-'}, the same ${pairs.length} arrangements and the same
 opening seeds in both (common random numbers). Control arm: \`${a.id}\`.
 
