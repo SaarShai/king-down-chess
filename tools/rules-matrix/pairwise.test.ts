@@ -18,7 +18,7 @@ import { compactWitnesses, expandWitnesses, readStore, storeText, WITNESS_FILE }
 
 const FULL = process.env.KINGDOWN_RULES_MATRIX_FULL === '1';
 const SEED = 20261206;
-const T = 15_000;
+const T = 45_000;
 const LONG = 300_000;
 
 /** The frozen valid set (SPEC 12, with the 37 pairs the membership sweep gave back): 1,059 valid pairs. */

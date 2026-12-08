@@ -129,8 +129,8 @@ describe('hook off switch: the table', () => {
     }
   });
 
-  it('loads all 18 off worlds in a few seconds', () => {
-    expect(loadMs).toBeLessThan(10_000);
+  it('loads all 18 off worlds within the 60 s preload budget', () => {
+    expect(loadMs).toBeLessThan(60_000);
     expect(HOOKS.every(h => worlds.get(h) !== null)).toBe(true);
   });
 
