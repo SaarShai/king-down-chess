@@ -13,7 +13,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion'] as const;
+export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -44,6 +44,8 @@ export interface Settings {
   /** 'paper' (Papercraft, the default) or 'classic' (the painted board). Home settings only: a running game keeps its board. */
   boardStyle: string;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
+  /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
+  thinkPause: boolean; setThinkPause(on: boolean): void;
   setBoardStyle(value: string): void; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
@@ -55,6 +57,7 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
     sound: switchSetting(text.sound, s.sound, s.setSound),
     vibration: switchSetting('Vibration', s.vibration, s.setVibration),
     motion: changed(segmented(text.motion, speeds(), s.motion, true), s.setMotion),
+    pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause),
   };
   return SETTING_ORDER.map(name => {
     const row = all[name]; row.dataset.setting = name;

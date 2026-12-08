@@ -17,6 +17,7 @@ import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
 import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
+import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
@@ -96,6 +97,7 @@ let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) 
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : true;
 let vibration = storedVibration();
+let thinkPause = stored(PACE_KEY, ['off', 'on']) === 'on';
 let paperSkinHandle: PaperSkinHandle | null = null;
 let paperSkinSound = sound;
 let paperSkinReduced = motion === 'off' || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1578,11 +1580,18 @@ async function reply() {
   let played: Promise<unknown> = Promise.resolve();
   try {
     while (game.pos.turn === cpu() && game.status === 'playing' && own === generation) {
-      const current = game, before = game.pos;
-      const result = await engine.think(current, gameBotOptions(current, gauntletSkill ?? SKILLS[gameLevel], undefined, gauntletPolicy));
+      const current = game, before = game.pos, thinkStart = performance.now();
+      const options = gameBotOptions(current, gauntletSkill ?? SKILLS[gameLevel], undefined, gauntletPolicy);
+      const result = await engine.think(current, options);
       if (own !== generation || game !== current || game.pos !== before) return;
       const m = legalBotMove(current, result.move);
       if (!m) throw new Error(text.computerFailed);
+      // Friendly and Focused take a human think pause before the first action of a reply (ai/pace.ts).
+      if (!gauntletSkill && game.history.length === start && pacedReplies()) {
+        const due = paceWaitMs(botPaceMs(SKILLS[gameLevel], current.legal.length, options.candidates?.seed ?? 0), performance.now() - thinkStart);
+        if (due) await new Promise<void>(resolve => { later(due, resolve); });
+        if (own !== generation || game !== current || game.pos !== before) return;
+      }
       // A second move of the reply waits until the board has shown the first.
       await played; if (own !== generation) return;
       if (game.history.length > start && !calm() && pieceView !== 'symbols') await new Promise<void>(resolve => { later(260, resolve); });
@@ -2607,13 +2616,14 @@ function settings(): Settings {
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
-    pieceView, coords, sound, vibration, motion, boardStyle: paperBoard ? 'paper' : 'classic',
+    pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: paperBoard ? 'paper' : 'classic',
     setBoardStyle: value => setBoardStyle(value === 'classic' ? 'classic' : 'paper'),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); },
     setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
     setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
+    setThinkPause: on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); },
   };
 }
 
@@ -2872,6 +2882,8 @@ function renderPlace(route: Route) {
 }
 const gauntletLink = () => /[?&](?:daily|gauntlet|gauntletTest|puzzles)=(?!0?(?:&|#|$))/.test(location.search);
 // ?daily=1 and ?puzzles=1 open the Daily Puzzles; ?daily=<date> stays the five-battle Daily Gauntlet.
+// The think pause is off by default. The Think pause setting turns it on; `?pace=1` and `?pace=0` set it for the visit.
+function pacedReplies() { return thinkPauseOn(new URLSearchParams(location.search).get('pace'), thinkPause); }
 const puzzleLink = () => { const q = new URLSearchParams(location.search); return q.get('daily') === '1' || q.get('puzzles') === '1'; };
 // ?learn=1 opens Learn the pieces (its map); ?learn=2 to ?learn=20 open that puzzle when it is open.
 const learnLink = () => /^(?:[1-9]|1\d|20)$/.test(new URLSearchParams(location.search).get('learn') ?? '');
