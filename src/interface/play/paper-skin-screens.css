@@ -1368,6 +1368,15 @@
   padding-block: 6px;
 }
 
+/* A compact phone (320x568, 375x667): the menu holds its setting rows and Resign without a scroll. Each control keeps 44 px. */
+@media (max-width: 599px) and (max-height: 700px) {
+  :root[data-skin='paper'] .sheet-dialog .sheet-body { padding-block: 4px calc(8px + var(--safe-bottom)); }
+  :root[data-skin='paper'] .menu-exit { gap: 8px; padding-block: 2px 8px; }
+  :root[data-skin='paper'] .segment-row { padding-block: 2px; }
+  :root[data-skin='paper'] .switch-setting.kd-switch { min-height: 44px; padding-block: 0; }
+  :root[data-skin='paper'] .game-menu .sheet-body > .kd-button[data-kind='danger'] { margin-top: 8px; }
+}
+
 :root[data-skin='paper'] .segment-name,
 :root[data-skin='paper'] .switch-setting .kd-switch-copy strong {
   font-weight: 700;

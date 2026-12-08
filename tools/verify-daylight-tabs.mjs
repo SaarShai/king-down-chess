@@ -248,6 +248,14 @@ for (const channel of ['webkit', 'chromium']) {
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
       assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
       await capture(page, 'game-menu');
+      // A compact phone: the menu shows each setting row and Resign without a scroll.
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.waitForFunction(() => {
+        const body = document.querySelector('dialog.game-menu-dialog[open] .sheet-body');
+        const resign = body?.querySelector('.kd-button[data-kind="danger"]')?.getBoundingClientRect();
+        return body && resign && body.scrollHeight <= body.clientHeight + 1 && resign.bottom <= innerHeight;
+      }, null, { timeout: 3000 }).catch(() => assert.fail('the game menu fits 320x568 without a scroll'));
+      await page.setViewportSize(viewport);
       await button(menu(page), 'Guide').click();
       const guide = page.locator('dialog.guide-dialog[open]');
       await oneDialog(page, guide);

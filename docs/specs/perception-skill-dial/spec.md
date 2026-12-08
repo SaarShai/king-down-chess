@@ -131,7 +131,8 @@ Values are score of the higher level, with the tool's 95% interval of score - 0.
 
 - 2026-12-07: the owner accepts the Focused weights 0.50 / 0.55 / 0.40 / 0.45 for Vanguard and Champion in the
   Gauntlet too. Both battles use the Focused level (`src/gauntlet/encounters.ts`), so they play with these weights.
-  No second weight table and no change in `src/ai/search.ts` follow. Outpost, Warden and Sovereign do not change.
+  No second weight table and no change in `src/ai/search.ts` follow. Outpost uses the Friendly level, whose weights did
+  not change in Milestone 2. Warden (Fierce) and Sovereign (Sovereign Boss) have no attention.
 
 ## Open points for the owner
 
