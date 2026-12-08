@@ -46,13 +46,20 @@ export const KING_SIGNATURE: Readonly<Record<KingName, CueName>> = Object.freeze
 });
 
 /**
- * The signature prior of each King, in centipawns: how much a Fierce Bot Brain may give up, at most,
- * to play a move with its King's signature cue (`CandidateRequest.prior`). The search proves the
- * loss inside its own tree, so the prior takes no share of the clock. It acts only at a Level with
- * no depth cap; a capped Level has its style from the candidate stage.
+ * The signature prior of each King, in centipawns: a Fierce Bot Brain plays a move with its King's
+ * signature cue when the search proves that it loses less than this (`CandidateRequest.prior`). The
+ * proof runs in the search's own root loop, inside the clock: one more scout and one mate proof for
+ * a move inside the budget, and no stage after the search. It acts only at a Level with no depth
+ * cap; a capped Level has its style from the candidate stage.
+ *
+ * The values come from a fit of 3,600 live games at 800 ms (three budgets for each King) and
+ * 4,000 held-out confirm and refit games (seed bases 0xce5000 and 0xdf6000, 0 strict hung mates).
+ * Spirit (7, 1.72x lift, 50.4%) and Stratus/Sky (13, 1.62x lift, 47.6%) cleared both bars;
+ * Shadow (8, 1.49x, 50.9%) and Mud/Earth (7, 1.39x, 48.6%) take their held-out refit values;
+ * Flame (4) and Frost (12) keep their confirm values per the registered choice rule.
  */
 export const KING_PRIOR_CP: Readonly<Record<KingName, number>> = Object.freeze({
-  Spirit: 6, Shadow: 25, Flame: 9, Frost: 10, Mud: 8, Stratus: 15,
+  Spirit: 7, Shadow: 8, Flame: 4, Frost: 12, Mud: 7, Stratus: 13,
 });
 
 /**

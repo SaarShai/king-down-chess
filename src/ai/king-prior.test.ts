@@ -1,7 +1,7 @@
 // The signature prior of a King (`CandidateRequest.prior`): the search proves, in its own tree, which
 // moves with the King's signature cue lose less than the budget, and plays the best of them.
 import { describe, expect, it } from 'vitest';
-import { legalMoves, setRules } from '../rules/engine';
+import { POWERS_BALANCED, legalMoves, setRules } from '../rules/engine';
 import type { KingName } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
 import { rootFeatures } from './bot-features';
@@ -85,6 +85,25 @@ describe('the signature prior of a King', () => {
     expect(full).toBeGreaterThan(10);
     expect(cut).toBeGreaterThan(5);
   }, 120_000);
+
+  it('lets the candidate stage go first: its cash-in is played, not the signature move', () => {
+    // White can take a piece with Vault (a cash-in) a little below its best move. Three pawn-march
+    // moves sit inside a wide budget; the Bot still cashes in, as a Bot with no prior does.
+    setRules({ ...POWERS_BALANCED, kings: [null, null], hands: [['Burn', 'Salvation', 'Vault', 'Strike'], ['Burn', 'Salvation', 'Vault', 'Strike']] } as Parameters<typeof setRules>[0]);
+    setEvaluator('residual');
+    const pos = fromFen('kg4ma/ppp2p1p/3a2p1/8/3PP3/6P1/PP3P2/nGRN2KA w - - 2 17 u10.14/lPPALMpprl');
+    const wide: CandidateRequest = { k: 6, margin: 40, skill: 'club', seed: 5, king: 'Mud', prior: 40 };
+    resetSearchState();
+    // Live Fierce with a hand searches the card takes (`botSearchOptions`); without them the search's
+    // own best move here is a pawn march, which leaves the prior nothing to do.
+    const armed = search(pos, { maxDepth: 3, cardTakes: true, candidates: wide });
+    expect([toLan(pos, armed.move!), armed.shortlist!.reason]).toEqual(['Rc1xa1!V', 'cashIn']);
+    expect(armed.shortlist!.prior).toEqual({ inBudget: 3, unsafe: 0 });
+    const { prior: _none, ...plain } = wide;
+    resetSearchState();
+    const unarmed = search(pos, { maxDepth: 3, cardTakes: true, candidates: plain });
+    expect([toLan(pos, unarmed.move!), unarmed.shortlist!.reason]).toEqual(['Rc1xa1!V', 'cashIn']);
+  });
 
   it('never overrides a mate, and plays the mate as found', () => {
     ready();

@@ -742,6 +742,9 @@ export function withEvaluatorTrace<T>(run: () => T): LeafCounts & { value: T } {
   }
 }
 
+/** Does a leaf trace run now? The search's leaf cache stays out of it, so the trace counts every leaf. */
+export const tracingLeaves = (): boolean => leafCounts !== undefined;
+
 function countLeaf(net: boolean): void {
   if (leafCounts) {
     leafCounts.leafCalls++;

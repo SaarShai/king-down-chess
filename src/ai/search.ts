@@ -21,7 +21,7 @@ import {
   beastCaptureGraph, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
-import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
+import { VALUES, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, tracingLeaves, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
 import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
 import { newNet3Out, nnue3Card, nnue3Charges, nnue3Out, nnue3Power, type Net3Out } from './nnue/net-v3';
@@ -594,7 +594,8 @@ function ctxDelta(c: Color, used: number, drawn: number): void {
 function evaluateNode(c: Color): number {
   // The key holds the side to move; `c` joins it, so a caller that asks for the other side gets its own entry.
   const key = combine(hLo, hHi) * 2 + c, idx = (hLo ^ c) & EVAL_MASK;
-  if (evalKey[idx] === key) return evalScore[idx];
+  // No cache read while a leaf trace runs (`withEvaluatorTrace`): the trace counts every leaf.
+  if (evalKey[idx] === key && !tracingLeaves()) return evalScore[idx];
   const score = evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc, nnOut) + powerTerm(c) - powerTerm((c ^ 1) as Color)
     // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
     + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
@@ -1691,7 +1692,8 @@ export type CandidateRequest = Readonly<{
   /**
    * The King's signature prior, in centipawns (`KING_PRIOR_CP`; needs `king`). The search itself
    * proves which moves with the King's signature cue lose less than this against its best move, and
-   * plays the best of them (`searchCore`). No stage after the search and no share of the clock.
+   * plays the best of them (`searchCore`). It has no stage of its own after the search: its scouts
+   * and its mate proofs run inside the search clock.
    */
   prior?: number;
 }>;
@@ -2457,7 +2459,10 @@ function scorePriorRoot(pos: Position, m: Move, depth: number, alpha: number, bu
   }
 }
 
-/** The immediate-mate proof of one signature move, inside the search clock. The power gate is restored. */
+/**
+ * The immediate-mate proof of one signature move, once for each move of a search, inside the search
+ * clock. A proof that the deadline cuts reads `unknown`, and the move is not played. The power gate is restored.
+ */
 function priorProof(pos: Position, m: Move, history: readonly number[]): MateProof {
   const gate = powerPlyMax;
   try {

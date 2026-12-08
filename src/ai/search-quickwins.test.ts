@@ -6,7 +6,7 @@ import {
 import { ALWAYS_ON } from '../match/setup';
 import { fromFen, startPosition, toLan } from '../rules/setup';
 import { positionKey } from '../rules/position-key';
-import { evaluate, setEvaluator } from './eval';
+import { evaluate, setEvaluator, withEvaluatorTrace } from './eval';
 import { NET_POWERS } from './nnue/net';
 import { HOLD_DEFAULT, MATE, horizonScore, leafPowers, probeRootScore, quiesceScore, resetSearchState, search, searchLegal, setFastLegality } from './search';
 
@@ -223,6 +223,20 @@ describe('F10 / E03 / E02 — capture-search bug fixes', () => {
     expect(live.depth).toBeGreaterThanOrEqual(2);
     expect(live.move).not.toBeNull();
   }, 120_000);
+});
+
+describe('leaf trace with the leaf cache', () => {
+  it('counts every leaf, as before the cache', () => {
+    // 14,544 and 110,712 are the counts of the search with no leaf cache (the release candidate).
+    setEvaluator('residual');
+    const pos = fromFen(MID);
+    setRules();
+    resetSearchState();
+    expect(withEvaluatorTrace(() => search(pos, { maxDepth: 4 })).leafCalls).toBe(14_544);
+    setRules({ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') });
+    resetSearchState();
+    expect(withEvaluatorTrace(() => search(pos, { maxDepth: 4 })).leafCalls).toBe(110_712);
+  });
 });
 
 describe('S6 / F11 — transposition table carry-over and power-gate TT key', () => {
