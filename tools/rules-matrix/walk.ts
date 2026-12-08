@@ -262,9 +262,9 @@ export const DEFAULT_PLIES = 20_000;
  * and card tag that the product deal reaches. `lab` adds the lab keys of the lab walk.
  * The rule of a floor: half the lowest count of the five seeds (at least 1), with the fullEvery 4 run of the
  * fault suite. The table comes from an older engine, so most floors do not equal the rule on today's engine
- * (44 of the 54 lab floors differ); each of them still holds on the seeds 20261206 and 1 to 5. Two lab floors follow
- * the rule on the engine of the double first turn repair (2026-12-08): `card.Morph` 2 and `kingPower.Strike` 3.
- * That repair moves the lab walk onto other games, and seed 5 met only 2 Morph cards. The lab card Rescue stays
+ * (45 of the 54 lab floors differ); each of them still holds on the seeds 20261206 and 1 to 5. Only `card.Morph`
+ * changed in the double first turn repair (2026-12-08): from 4 to 2, the rule on that engine. The repair moves the lab
+ * walk onto other games, and seed 5 met only 2 Morph cards, below the old floor 4. The lab card Rescue stays
  * ungated: seeds 20261206 and 4 play it 0 times.
  */
 export const WALK_FLOORS: { product: Readonly<Record<string, number>>; lab: Readonly<Record<string, number>> } = {
@@ -285,7 +285,7 @@ export const WALK_FLOORS: { product: Readonly<Record<string, number>>; lab: Read
     'card.RageB': 3, 'card.Rally': 10, 'card.Sacrifice': 15, 'card.Salvation': 16, 'card.SkyLift': 16,
     'card.Spawn': 6, 'card.Spawn2': 3, 'card.SpawnK': 2, 'card.SpawnK2': 3, 'card.Strike': 18,
     'card.Vault': 18, 'kingPower.Flight': 4, 'kingPower.Freeze': 4, 'kingPower.Haste': 4,
-    'kingPower.IceWall': 10, 'kingPower.Leap': 3, 'kingPower.Sacrifice': 4, 'kingPower.Strike': 3,
+    'kingPower.IceWall': 10, 'kingPower.Leap': 3, 'kingPower.Sacrifice': 4, 'kingPower.Strike': 4,
     'lab.classicChess': 16, 'lab.guardReserve': 41, 'lab.labHand': 25, 'lab.labHands2': 14,
     'lab.labKing': 14, 'lab.labPieces': 41, 'lab.maesterSwapEnemy': 26, 'lab.markTurns': 33,
     'lab.secondPlayerDoubleFirstTurn': 36, 'lab.strikeMode': 32, 'mode.both': 36, 'mode.cards': 36,
