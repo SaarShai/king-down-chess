@@ -5,7 +5,8 @@
  * Part 1: one table row per displacement rule and key, a 1-move position where the displaced guard
  * would land on a banned square. The move is absent with the key on and present with the key off.
  * Part 2: a seeded sweep of random lab positions with both keys on; the matrix oracle of the landing
- * law (tools/rules-matrix/oracles.ts guardLanding) names no legal move.
+ * law (tools/rules-matrix/oracles.ts guardLanding) names no legal move, and no board after a legal move
+ * holds a guard on a banned square where no guard of its colour stood before (a check apart from the Move fields).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import * as engine from './engine';
@@ -103,6 +104,17 @@ describe('a displaced guard obeys the guard landing rules', () => {
   });
 });
 
+/** The squares of `after` where a guard stands on a banned square (both keys) and no guard of its colour stood in `before`. */
+function bannedArrivals(before: Uint8Array, after: Uint8Array): string[] {
+  const out: string[] = [];
+  for (let s = 0; s < 64; s++) {
+    const a = after[s], b = before[s];
+    if (!a || engine.typeOf(a) !== engine.G || (b && engine.typeOf(b) === engine.G && engine.colorOf(b) === engine.colorOf(a))) continue;
+    if (engine.CAPITAL.includes(s) || engine.rank(s) === (engine.colorOf(a) === engine.WHITE ? 1 : 6)) out.push(engine.sqName(s));
+  }
+  return out;
+}
+
 /** The engine as the matrix oracle reads it: the live modules, so `RULES` is the one that setRules changes. */
 const api = { ...engine, ...rulesModule, ...setup } as unknown as Api;
 
@@ -113,7 +125,7 @@ describe('seeded sweep: no legal move breaks the guard landing law', () => {
     const pick = <X,>(xs: readonly X[]): X => xs[Math.floor(rng() * xs.length)];
     // Squares next to the capital or next to a second rank: a displacement lands a guard there often.
     const NEAR = [18, 19, 20, 21, 26, 29, 34, 37, 42, 43, 44, 45, 16, 17, 22, 23, 40, 41, 46, 47, 24, 32, 31, 39];
-    let positions = 0, moves = 0, displacedOff = 0;
+    let positions = 0, moves = 0, displacedOff = 0, arrivalsOff = 0;
     const breaches: string[] = [];
     for (let i = 0; i < 400; i++) {
       const board: string[] = new Array(64).fill('');
@@ -152,12 +164,16 @@ describe('seeded sweep: no legal move breaks the guard landing law', () => {
           const judge = keysOn ? api : { ...api, RULES: { ...rulesModule.RULES, guardNoCapital: true, guardNoSecondRank: true } } as Api;
           const visit = (p: Position, depth: number): void => {
             for (const m of legalMoves(p)) {
-              const why = guardLanding(judge, p, m);
+              const next = makeMove(p, m), why = guardLanding(judge, p, m), arrived = bannedArrivals(p.board, next.board);
               if (keysOn) {
                 moves++;
                 if (why) breaches.push(`${setup.toFen(p)} ${setup.toLan(p, m)}: ${why}`);
-              } else if (why && (m.shove || m.pushes)) displacedOff++;
-              if (depth === 0 && ['haste', 'rage', 'rageb', 'rally'].includes(m.power ?? '') && !m.pass) visit(makeMove(p, m), 1);
+                if (arrived.length) breaches.push(`${setup.toFen(p)} ${setup.toLan(p, m)}: board diff, a guard arrives on ${arrived.join(' ')}`);
+              } else {
+                if (why && (m.shove || m.pushes)) displacedOff++;
+                if (arrived.length) arrivalsOff++;
+              }
+              if (depth === 0 && ['haste', 'rage', 'rageb', 'rally'].includes(m.power ?? '') && !m.pass) visit(next, 1);
             }
           };
           visit(pos, 0);
@@ -167,6 +183,7 @@ describe('seeded sweep: no legal move breaks the guard landing law', () => {
     }
     expect(positions, 'positions judged').toBeGreaterThan(300);
     expect(displacedOff, 'with the keys off, shoves and pushes land a guard on a banned square').toBeGreaterThan(0);
+    expect(arrivalsOff, 'with the keys off, the board diff sees guards arrive on banned squares').toBeGreaterThan(0);
     expect(breaches.slice(0, 5), `${breaches.length} breaches in ${moves} legal moves`).toEqual([]);
   }, 120_000);
 });
