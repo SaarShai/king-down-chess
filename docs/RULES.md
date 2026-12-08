@@ -43,6 +43,7 @@ Classic chess on 8×8 (check, checkmate, stalemate) with these deltas:
 Letters (FEN-style, uppercase = white): `P N B R Q K` standard, `A` archer, `L` paladin, `G` guard, `M` maester, `S` beast, `O` ogre.
 The Paladin is back in the random pool (§6 decision 23). Catapult (`C`), Reaver (`V`) and Templar (`T`) remain lab pieces. The archived Squire/reserve experiment is not part of this engine.
 Lab only: under `guardCaptures` + `guardCaptureLimit` (§6.9, never in a shipped game) a guard that has spent its one capture is written `H` (white) / `h` (black), so a position keeps that state through a FEN round-trip. Under `guardReserve` (§6.9) a guard waiting beside the board is FEN field 7 `g1.0` ([white.black]) and enters as `G@b1`.
+A held action (a Haste, a Rage, a free mark, a GrowthB) adds an action to the turn. When the action count no longer follows from the move number and the side to move, FEN field 7 stores it as `p<N>` (2026-12-08). Server FENs and the v1 replay checksum omit `p<N>` so that older clients can read them; the server keeps the full FEN.
 King Down card-game names for the standard pieces: Pike = pawn, Steed = knight, Cross = bishop, Rock = rook, Thorn = queen.
 
 | Piece | Move | Capture | Special |
@@ -333,8 +334,9 @@ Reduced runs at depth 3: `docs/research/sim-results-2026-09-13.md`. The error ba
     never loses a king while it has no turn in between. Black's two moves come after White's whole first turn,
     also when White holds that turn (a Haste, a free mark). A ply check on `pos.ply === 1` cannot see that, so the
     position carries the state (2026-12-08): `Position.doubled` after the first of the two moves, FEN token `s`, and
-    the key folds "the two moves are still to come". When Black's first move holds the turn by itself (a Haste, a free
-    mark), that move and its follow-up are the two moves. **Not yet measured** — see the report's "not run" list.
+    the repetition identity keeps the opening phase (before Black's first move, during the two moves, or after them).
+    When Black's first move holds the turn by itself (a Haste, a free mark), that move and its follow-up are the two
+    moves. **Not yet measured** — see the report's "not run" list.
 
 13. **Promotion is the chess set (designer, 2026-09-17).** `promotionSet` defaults to `standard` (Q R B N). The
     earlier `anyNonKingNoGuard` reading (Q R B N A L M S, never G) measured **null on every outcome metric** and the

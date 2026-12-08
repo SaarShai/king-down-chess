@@ -6,7 +6,6 @@ import { boardWords, repetitionIdentity } from '../rules/repetition';
 import { setRules, type Rules } from '../rules/rules';
 import { fromFen, toFen, toLan } from '../rules/setup';
 import { replayRecord } from '../sim/replay';
-import { edgeCertificate } from './repetition-cache';
 import { resetSearchState, search } from './search';
 
 const BACK_RANK = 'RNBQKBNR';
@@ -149,7 +148,8 @@ it('checks a matching fingerprint against the actual board delta and side', () =
   }
 });
 
-it('keeps the same decision when all transposition slots collide', () => {
+// The table still keys on the numeric position key: zero board words make every frame a repetition candidate, so `repeated` must compare boards.
+it('keeps the same decision when every repetition word collides', () => {
   setRules({ classicChess: true });
   const pos = fromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
   const opts = { maxDepth: 4 };
@@ -163,21 +163,6 @@ it('keeps the same decision when all transposition slots collide', () => {
   } finally {
     boardWords.set(salts);
   }
-});
-
-it('verifies the same long board delta through different write orders', () => {
-  const board = new Uint8Array(64);
-  board[3] = 8;
-  board[61] = 6;
-  const first = Int32Array.of(3, 32, 15, 61, 32, 9);
-  const second = Int32Array.of(32, 61, 3, 9, 15);
-  const beforeFirst = Uint8Array.of(0, 1, 0, 0, 0, 0);
-  const beforeSecond = Uint8Array.of(1, 0, 0, 0, 0);
-  const certificate = edgeCertificate(board, first, beforeFirst, 0, first.length);
-  expect(certificate).toBeLessThan(0);
-  expect(edgeCertificate(board, second, beforeSecond, 0, second.length, certificate)).toBe(certificate);
-  board[61] = 5;
-  expect(edgeCertificate(board, second, beforeSecond, 0, second.length, certificate)).toBe(0);
 });
 
 it('separates the three opening states of Black’s double first turn', () => {

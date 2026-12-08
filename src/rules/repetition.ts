@@ -40,6 +40,12 @@ export const stateFlags = (castle: number, ep: number, haste: number, free: bool
 const MARK_BASE = 8;
 export const STOCK_BASE = 12;
 export const ACCESS_SIZE = STOCK_BASE + 32;
+/** Two rows of resource access (`sideAccess`, `markAccess`) are equal. */
+export function sameAccess(a: Float64Array, b: Float64Array): boolean {
+  if (a === b) return true;
+  for (let i = 0; i < ACCESS_SIZE; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 const cardNumber = (name?: CardName): number => name ? ALL_CARDS.indexOf(name) + 1 : 0;
 export function markAccess(row: Float64Array, side: number, square: number, left: number, ward: boolean, all: boolean): void {
   row[MARK_BASE + side * 2] = square < 0 ? 0 : square + 1 + 64 * Number(ward) + 128 * Number(all);

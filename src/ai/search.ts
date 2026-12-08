@@ -30,8 +30,7 @@ import {
   Z_TURN_HI, Z_TURN_LO, Z_USED_HI, Z_USED_LO, Z_WAIT_HI, Z_WAIT_LO, Z_WARD_HI, Z_WARD_LO,
   combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
 } from '../rules/position-key';
-import { ACCESS_SIZE, STOCK_BASE, boardKey128, boardWords, markAccess, readWire, repetitionIdentity, sideAccess, stateFlags, turnOffset, toggleWords, unlockMove, wireKey } from '../rules/repetition';
-import { sameAccess } from './repetition-cache';
+import { ACCESS_SIZE, STOCK_BASE, boardKey128, boardWords, markAccess, readWire, repetitionIdentity, sameAccess, sideAccess, stateFlags, turnOffset, toggleWords, unlockMove, wireKey } from '../rules/repetition';
 
 import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
