@@ -397,7 +397,7 @@ export function probeAdmissionMeets(api: Api, power: string, cards: readonly str
           }
         }
       }
-      // A Mirror never plays against a handless side (engine.ts:1284): never active is its claim, not a vacuous family.
+      // A Mirror never plays against a handless side (engine.ts:1285): never active is its claim, not a vacuous family.
       if (!cardActive && card !== 'Mirror') return `vacuous probe: ${card} is never active`;
     }
     if (!plies || !powerActive) return `vacuous probe: ${plies} plies, ${powerActive} with the power active`;
@@ -560,7 +560,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     id: 'admission.strike-haste-flight',
     cause: 'admission',
     applies: (p: Pair) => p.kind === 'CxP' && QUIET_POWERS.includes(powerOf(p)!) && !CHANNEL_CARDS.includes(cardOf(p) as CardName),
-    reason: 'setRules refuses the card beside the power on one side, so the power sits with the handless opponent. Outside their own side, Strike, Haste and Flight are read only by the game status (the Flight bishop-colour test at engine.ts:2346 and the handless Strike test in liveCard at engine.ts:2375, through materialDraw at 2370 and status at 2403). SPEC 3.3 leaves status out of activity, so they never change the card side\'s legal set or result position; and a card outside the channel cards never changes the handless side\'s legal set or result position. So the two are never active on one ply.',
+    reason: 'setRules refuses the card beside the power on one side, so the power sits with the handless opponent. Outside their own side, Strike, Haste and Flight are read only by the game status (the Flight bishop-colour test at engine.ts:2347 and the handless Strike test in liveCard at engine.ts:2376, through materialDraw at 2370 and status at 2403). SPEC 3.3 leaves status out of activity, so they never change the card side\'s legal set or result position; and a card outside the channel cards never changes the handless side\'s legal set or result position. So the two are never active on one ply.',
     evidence: [...ADMISSION_EVIDENCE, `${E}:1640-1700`, `${E}:2346`, `${E}:2375`],
     probe: (api: Api) => probeAdmission(api, QUIET_POWERS, api.CARDS_LIST.map(c => c.id).filter(c => !CHANNEL_CARDS.includes(c)), true, 8),
   },
@@ -674,7 +674,7 @@ function itemDetector(api: Api, factor: 'hook' | 'card' | 'power', id: string): 
  * The patches of a pair for the meet probe: the product patch of its family's mode (`cards`, `powers`,
  * `both`), with the card in White's hand and the power on White and on Black, each where `setRules`
  * admits it. A Growth card gets a pile with a
- * Freeze, because Growth has no move without a pile (engine.ts:1834). A reserve goes to the side whose
+ * Freeze, because Growth has no move without a pile (engine.ts:1835). A reserve goes to the side whose
  * deck draws on it (exclusions.md section 2).
  */
 function meetPatches(api: Api, pair: Pair): { patch: Partial<Rules>; reserve: Color[] }[] {
@@ -896,7 +896,7 @@ const START_PAWNS = (api: Api): [number, number, Color][] => [[12, api.P, api.WH
 const PROOF = (file: string): string => `proofs/${file}`;
 const STATE_RULE = 'exclusions.md section 2 (states are reachable from a start: a FEN seeds no mark, drawn, free, haste or last that no history gives)';
 /** The second hand reader (exclusions-amended A1): an emptied dealt hand stops the drawn pile cards from being read. */
-const DRAWN_READER = 'A second hand reader is genPowerMoves (engine.ts:1531-1535): it branches on hand.length, so a removal that empties the dealt hand falls back to the king power and stops reading the drawn pile cards (a drawn Haste, for example). That route needs a drawn count above 0 for a side whose dealt hand holds only the removed card; drawn rises only through a Growth or GrowthB move (engine.ts:1280, 1836), so a FEN d token for that side is unreachable.';
+const DRAWN_READER = 'A second hand reader is genPowerMoves (engine.ts:1532-1536): it branches on hand.length, so a removal that empties the dealt hand falls back to the king power and stops reading the drawn pile cards (a drawn Haste, for example). That route needs a drawn count above 0 for a side whose dealt hand holds only the removed card; drawn rises only through a Growth or GrowthB move (engine.ts:1281, 1837), so a FEN d token for that side is unreachable.';
 
 /**
  * The amended list (SPEC 12 note 4): the residual pairs of round 3 that a prover showed empty and an

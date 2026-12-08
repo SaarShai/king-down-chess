@@ -78,12 +78,12 @@ export const FINDINGS: readonly Finding[] = [
   /*
    * G2-castle. Smallest repair (read from the cause in scout/statuses.md G2 and
    * scout/cards-a.md defect 2, not run): append
-   * the power suffix in lanOf for a tagged castle (setup.ts:255), as it does for other copies.
+   * the power suffix in lanOf for a tagged castle (setup.ts:258), as it does for other copies.
    * G2-drop is repaired with B2: no power move copies a guard drop (regressions/fixed-G2-drop.test.ts).
    */
   {
     id: 'G2-castle', title: 'a power-tagged castle prints the same LAN as the plain castle', class: 'notation gap',
-    where: ['src/rules/setup.ts:255'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
+    where: ['src/rules/setup.ts:258'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
     scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' }, shape: { twin: true },
     source: line('G2-castle', { classicChess: true, kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K2R b K - 0 1', [mv(48, 40)]),
     shrunk: SHRUNK['G2-castle'], status: 'open',
@@ -92,13 +92,13 @@ export const FINDINGS: readonly Finding[] = [
    * cards-a-4-leap. Every registry invariant holds: the twin spends a card for the position of a plain
    * move. Smallest repair (read from scout/cards-a.md defect 4, not run), if the owner wants one: skip a
    * Leap card move that the always-on reading already gives, as Vault does with `ownReach`
-   * (engine.ts:1591-1598); or refuse the card beside the always-on Leap king in setRules. The case is lab
+   * (engine.ts:1592-1599); or refuse the card beside the always-on Leap king in setRules. The case is lab
    * only: no product king holds Leap. The March case is repaired: the engine offers no March card move
    * beside an always-on March king (regressions/fixed-cards-a-4-march.test.ts).
    */
   {
     id: 'cards-a-4-leap', title: 'a Leap card beside an always-on Leap king duplicates a plain leap', class: 'design question',
-    where: ['src/rules/engine.ts:1744', 'src/rules/engine.ts:385'], scout: 'scout/cards-a.md defect 4',
+    where: ['src/rules/engine.ts:1745', 'src/rules/engine.ts:386'], scout: 'scout/cards-a.md defect 4',
     scope: { lab: true, anyOf: [{ card: 'Leap', power: 'Leap' }] }, invariant: 'pending.no-twin-move', alsoInvariants: [], shape: { tag: 'leap' },
     source: line('cards-a-4-leap', { hands: [['Leap'], []], kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0 }, '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1', [mv(0, 16, { power: 'leap' })]),
     shrunk: SHRUNK['cards-a-4-leap'], status: 'open',

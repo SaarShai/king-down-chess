@@ -5,7 +5,7 @@
  *
  * `direct` is true when the ply sets or reads the status as the map's "set by" and "read by" columns
  * say. Four statuses are written by every `makeMove` (`sideToMove`, `halfmoveClock`, `plyCount`,
- * `moveNumber`: engine.ts:1232, :1237), so their detector is true on every ply (`CONSTANT`). They are
+ * `moveNumber`: engine.ts:1233, :1237), so their detector is true on every ply (`CONSTANT`). They are
  * bookkeeping (SPEC 9 note 4): each of their detectors has `bookkeeping: true`.
  * `off` clears the field and keeps the rules. It returns null for a derived status (no field) and for
  * `sideToMove` (a turn has no neutral value). The cleared value of each field is in `STATUS_OFF`.

@@ -1,6 +1,6 @@
 /**
  * Known finding G2-castle: a power-tagged castle prints the same LAN as the plain castle.
- * Engine defect at src/rules/setup.ts:255.
+ * Engine defect at src/rules/setup.ts:258.
  * The test expects the violation of state.lan-unique on the clean engine.
  * It must flip when the engine is repaired: then emit the case again as clean-must-pass.
  * Emitted by tools/rules-matrix/emit-test.ts from tools/rules-matrix/findings.ts; do not edit by hand.

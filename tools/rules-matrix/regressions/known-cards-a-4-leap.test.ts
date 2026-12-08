@@ -1,6 +1,6 @@
 /**
  * Known finding cards-a-4-leap: a Leap card beside an always-on Leap king duplicates a plain leap.
- * Engine defect at src/rules/engine.ts:1744, src/rules/engine.ts:385.
+ * Engine defect at src/rules/engine.ts:1745, src/rules/engine.ts:386.
  * The test expects the violation of pending.no-twin-move (a pending check of findings.ts, not yet a registry entry) on the clean engine.
  * It must flip when the engine is repaired: then emit the case again as clean-must-pass.
  * Emitted by tools/rules-matrix/emit-test.ts from tools/rules-matrix/findings.ts; do not edit by hand.
