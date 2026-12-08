@@ -1,18 +1,25 @@
 /** One match's Node search state. Enforcement and save replay stay in its stored engine. */
 import { parentPort } from 'node:worker_threads';
 import { RULES, setRules } from '../rules/rules';
-import { toLan } from '../rules/setup';
+import { fromFen, toLan } from '../rules/setup';
 import { resetSearchState, search } from '../ai/search';
 import { PRODUCT_EVALUATORS, setDesignValue, setEvaluator } from '../ai/eval';
 import { botPersona, botSearchOptions, botSeed } from '../ai/bot-policy';
-import { positionKey } from '../rules/position-key';
+import { positionKey, repetitionIdentity } from '../rules/position-key';
 import type { RuntimeSearch } from './index';
 
 setEvaluator(PRODUCT_EVALUATORS.match);
 /** `askedAt` (epoch ms, `performance.timeOrigin` based) is when the caller asked; the cap includes the time since then. */
-function choose(context: RuntimeSearch & { askedAt?: number }): string {
+function choose(context: RuntimeSearch & { askedAt?: number; historyFens?: string[] }): string {
   setRules(context.rules);
   setDesignValue(RULES.design);
+  if (context.historyFens && context.historyFens.length !== context.history.length) throw new Error('Mismatched search history');
+  const historyIds = context.historyIds ?? context.historyFens?.map((fen, i) => {
+    const pos = fromFen(fen);
+    // An archived FEN omits the action count (`p<N>`) during and after a held turn.
+    pos.ply = context.pos.ply - context.history.length + i;
+    return repetitionIdentity(pos);
+  });
   const { level, maxTimeMs, maxDepth } = context.options;
   const { pos, rules, history, legal } = context;
   const king = level ? botPersona(rules, pos.turn) : null;
@@ -23,7 +30,7 @@ function choose(context: RuntimeSearch & { askedAt?: number }): string {
   // A slow worker start cannot take more than half the search budget.
   if (typeof context.askedAt === 'number') timeMs = Math.max(timeMs / 2, timeMs - (performance.timeOrigin + performance.now() - context.askedAt));
   resetSearchState();
-  const result = search(pos, { ...plan, timeMs, history });
+  const result = search(pos, { ...plan, timeMs, history, historyIds });
   // The stored engine can still have a legal turn when current search rules call it a draw.
   if (!result.move) return legal[0];
   const lan = toLan(pos, result.move);

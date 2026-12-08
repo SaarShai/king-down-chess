@@ -7,6 +7,7 @@ import { MatchServiceError, PostgresMatchStore, type Game, type Log, type Player
 import { INVITE_NOTICES } from './invite-notices';
 import { inviteSchema, friendsSchema, invitationsSchema, type InvitationRow, type InvitationPage, type FriendsPage } from './protocol';
 import { diagnostic } from '../plugin/diagnostics';
+import { wireFen } from '../rules/wire-fen';
 import { buildSetup, RANKED_OPTIONS, defaultChoice, draw, seatChoicesNeeded, switches, setupAdmission, validateChoice } from './setup';
 import type { HistoryPage, PlayerRecord } from './protocol';
 import { gameHistory, gameOutcome, opponentRating, playerRecord, recordResult } from './results';
@@ -302,7 +303,7 @@ export class GameService {
   try {
    let snapshot = await match.snapshot();
    const positions: DraftPosition[] = [];
-   const keep = () => positions.push({ fen: snapshot.fen, status: snapshot.status, turn: snapshot.turn, in_check: snapshot.inCheck, moves: snapshot.moves });
+   const keep = () => positions.push({ fen: wireFen(snapshot.fen), status: snapshot.status, turn: snapshot.turn, in_check: snapshot.inCheck, moves: snapshot.moves });
    keep();
    for (const lan of actions) {
     if (snapshot.status !== 'playing' || snapshot.turn !== seat) fail('INVALID_MOVE', 400, 'This turn is already complete');
@@ -883,7 +884,7 @@ export class GameService {
    created_at: game.created_at.toISOString(), abort_open: game.status === 'waiting' || game.status === 'setup' || playing && (game.players.some(p => p.turns_played === 0) || game.kind === 'solo' && !!me.user_id && await this.store.canSwitch(me.user_id, game.created_at, db)),
    ...(outcome && { outcome }), level: game.level,
    game_id: game.id, rating_policy: game.rating_policy, revision: game.revision, engine_fingerprint: game.engine_fingerprint, seat, kind: game.kind, speed: game.speed, days_per_move: game.days_per_move, status: game.status, turn: game.turn, action: actionOf(game, seat),
-   fen: game.snapshot?.fen ?? '', in_check: game.snapshot?.inCheck ?? false, legal: playing && game.turn === seat ? game.snapshot!.legal : [],
+   fen: wireFen(game.snapshot?.fen ?? ''), in_check: game.snapshot?.inCheck ?? false, legal: playing && game.turn === seat ? game.snapshot!.legal : [],
    last_commands: commands.map(entry => entry.seat === opponent.seat && (entry.action.type === 'choose' && !game.players.every(p => p.ready) || entry.action.type === 'say' && !sees.presets) ? { ...entry, action: { type: 'hidden' as const } } : entry),
    opponent: vacant ? null : { handle: opponent.handle, icon: opponent.icon ?? null, avatar: sees.avatar ?? null, ...(rating && { rating }), computer: opponent.computer, deleted: !opponent.user_id && !opponent.computer && !opponent.guest_id, ...(opponent.guest_id && { guest: true as const }), last_seen_ms: sees.online ? opponent.last_seen_ms : null },
    rematch_allowed: sees.unblocked && !guests, draw_offer: game.draw_offer, rematch_offer: game.rematch_offer, rematch_game_id: game.rematch_game_id,
@@ -894,7 +895,7 @@ export class GameService {
    ...(game.end_reason && { result: { winner: game.result === 'white' ? 0 : game.result === 'black' ? 1 : null, reason: game.end_reason } }),
    deadline_at: game.deadline_at?.toISOString() ?? null, server_now: now.toISOString(),
    ...(rules && game.rules && { rules: game.rules }),
-   ...(rules && game.state && game.snapshot && { history: { initial_fen: JSON.parse(game.state).initialFen, actions: game.snapshot.history } }),
+   ...(rules && game.state && game.snapshot && { history: { initial_fen: wireFen(JSON.parse(game.state).initialFen), actions: game.snapshot.history } }),
   };
  }
 }

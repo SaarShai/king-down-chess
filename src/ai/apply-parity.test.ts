@@ -8,7 +8,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { ALWAYS_ON, DEFAULT_OPTIONS, draw } from '../match/setup';
 import { BLACK, G, O, P, WHITE, legalMoves, makeMove, moveNumber, parseSq, status, typeOf, type Move, type Position } from '../rules/engine';
-import { positionKey } from '../rules/position-key';
+import { positionKey, repetitionIdentity } from '../rules/position-key';
 import { KINGS, POWERS_BALANCED, RULES, setRules, type CardName, type KingChoice, type KingName, type Rules } from '../rules/rules';
 import { CLASSIC_CHESS, fromFen, startPosition, toFen, toLan } from '../rules/setup';
 import { mulberry32 } from '../sim/rng';
@@ -115,7 +115,7 @@ const keptOf = (pos: Position, lost: boolean): string => JSON.stringify({
 });
 
 function expectSnap(got: ProbeSnapshot, want: ProbeSnapshot, where: string): void {
-  if (got.key !== want.key || got.turn !== want.turn || got.eval !== want.eval || !same(got.board, want.board) || (got.acc === null) !== (want.acc === null) || (got.acc && !same(got.acc, want.acc!)) || kept(got) !== kept(want)) {
+  if (got.key !== want.key || got.id !== want.id || got.turn !== want.turn || got.eval !== want.eval || !same(got.board, want.board) || (got.acc === null) !== (want.acc === null) || (got.acc && !same(got.acc, want.acc!)) || kept(got) !== kept(want)) {
     expect({ ...got, board: Array.from(got.board), acc: got.acc && Array.from(got.acc) }, where).toEqual({ ...want, board: Array.from(want.board), acc: want.acc && Array.from(want.acc) });
   }
 }
@@ -132,6 +132,9 @@ function expectEngine(snap: ProbeSnapshot, pos: Position, fresh: ((pos: Position
   if (snap.key !== positionKey(pos)) expect(snap.key, `key ${w}`).toBe(positionKey(pos));
   if (!same(snap.board, pos.board)) expect(Array.from(snap.board), `board ${w}`).toEqual(Array.from(pos.board));
   if (snap.turn !== pos.turn) expect(snap.turn, `turn ${w}`).toBe(pos.turn);
+  // The exact repetition identity the search keeps per frame equals the engine's (`repetitionIdentity`).
+  const id = repetitionIdentity(pos);
+  if (snap.id !== id) expect(snap.id, `identity ${w}`).toBe(id);
   const want = keptOf(pos, snap.lost !== null);
   if (kept(snap) !== want) expect(kept(snap), `kept state ${w}`).toBe(want);
   if (fresh) {
@@ -152,6 +155,7 @@ function expectEngine(snap: ProbeSnapshot, pos: Position, fresh: ((pos: Position
 function checkSegment(start: Position, moves: Move[], after: Position[], where: (i: number) => string,
   fresh: ((pos: Position, out: Int32Array) => void) | null = freshV1, upToo = false): void {
   const line = probeLine(start, moves);
+  if (line.root.id !== repetitionIdentity(start)) expect(line.root.id, `identity ${where(-1)}`).toBe(repetitionIdentity(start));
   if (line.root.key !== positionKey(start) || !same(line.root.board, start.board)) {
     expect({ key: line.root.key, board: Array.from(line.root.board) }, where(-1)).toEqual({ key: positionKey(start), board: Array.from(start.board) });
   }

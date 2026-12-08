@@ -3,7 +3,7 @@ import { railsOf, marksModel } from '../../marks-model';
 import { checkCause, checkersOf, describeMove, threatsIn, shortMove } from '../../move-text';
 import { guideTypes, pieceGuide, pieceTitle, reachOf, readText, teachNote } from '../../read';
 import { GameRules } from '../../game-rules';
-import { needsServerPreview } from '../../account-game/engine-identity';
+import { matchesReplayedFen, needsServerPreview } from '../../account-game/engine-identity';
 import { toFen } from '../../rules/setup';
 import { colorOf, findKing, K, moveNumber, NAMES, LETTERS, piece, PLAIN_KINGS, T, typeOf, type Color, type Move, type PieceType, type Position, type PowerName } from '../../rules/engine';
 import { cardName, cardText, coinState, coinWords, needsArming, offered, POWER_TAG, powerText, ruleLine } from '../../powers-ui';
@@ -836,7 +836,7 @@ export function boardScreen(store: Store) {
     else if (replayed) { history.push(...replayed); if (replayed.length) lastMove = replayed.at(-1); }
     else if (verified) { history.push(...verified); lastMove = verified.at(-1); }
     else if (same && before?.revision !== next.revision) {
-      if (local.length && toFen(local.at(-1)!.pos) === next.fen) { history.push(...local); lastMove = local.at(-1); } else lastMove = undefined;
+      if (local.length && matchesReplayedFen(local.at(-1)!.pos, next.fen)) { history.push(...local); lastMove = local.at(-1); } else lastMove = undefined;
     }
     // Restore only a draft of this authoritative base and a legal replay.
     const savedDraft = client.state.draft, draftRules = view.rules;

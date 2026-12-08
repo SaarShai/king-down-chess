@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../game';
 import { RELEASED_CARDS } from '../content/cards';
+import haste from '../match/fixtures/legacy-haste.json';
 import { mulberry32 } from '../sim/rng';
 import { ALL_CARDS, KINGS, POWERS_BALANCED, RULES_2017, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from './rules';
 import { toFen } from './setup';
@@ -13,6 +14,16 @@ import {
 } from './transcript';
 
 const URL_SAFE = /^[A-Za-z0-9_-]+$/;
+
+// `haste.code` hashes the FEN without `p<N>` (archived engine `1dce4e85`); the second code hashes the full FEN.
+it.each([haste.code, 'AQEIUk5CUUtCTlIAAAEDAQMCBQBIFTs'])('reads the Haste v1 code %s', code => {
+  const data = decodeReplayCode(code);
+  expect(data.moves).toEqual(haste.actions);
+  const game = replayTranscript(data);
+  expect(game.pos.ply).toBe(2);
+  expect(toFen(game.pos)).toBe(haste.fens[1].replace('u1.0', 'p2/u1.0'));
+  expect(encodeReplayCode(game)).toBe(haste.code);
+});
 const POWERS: KingChoice[] = (Object.keys(KINGS) as KingName[]).flatMap(king => KINGS[king].map(power => ({ king, power })));
 /** The always-on powers under the balanced rules: the only kings that card mode allows. */
 const ALWAYS_ON: PowerName[] = ['HolyLight', 'Mercy', 'DeathTouch', 'Darkness', 'March'];
@@ -280,13 +291,13 @@ describe('KDGN hostile input', () => {
 describe('v1 replay codes inside the double opening turn', () => {
   const plain = { secondPlayerDoubleFirstTurn: true };
   const haste = { secondPlayerDoubleFirstTurn: true, kings: [null, { king: 'Flame', power: 'Haste' }] as [null, KingChoice] };
-  // Codes written by origin/main 6c1e6d65c, before the `s` token: each game stops with Black's second opening move still to come.
+  // Codes written by origin/main 6c1e6d65c, before the `s` and `p<N>` tokens: each game stops with Black's second opening move still to come.
   const MAIN = [
-    { rules: plain, lans: ['Ng1-f3', 'Ng8-f6'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 s',
+    { rules: plain, lans: ['Ng1-f3', 'Ng8-f6'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 p2/s',
       code: 'AQMIUk5CUUtCTlIAAAAAIHNlY29uZFBsYXllckRvdWJsZUZpcnN0VHVybj10cnVlAgICqD4d' },
-    { rules: plain, lans: ['e2-e4', 'e7-e5'], fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 s',
+    { rules: plain, lans: ['e2-e4', 'e7-e5'], fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 p2/s',
       code: 'AQMIUk5CUUtCTlIAAAAAIHNlY29uZFBsYXllckRvdWJsZUZpcnN0VHVybj10cnVlAg0M95Sc' },
-    { rules: haste, lans: ['Ng1-f3', 'Ng8-f6!H'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 u0.1/hf6/s',
+    { rules: haste, lans: ['Ng1-f3', 'Ng8-f6!H'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 p2/u0.1/hf6/s',
       code: 'AQMIUk5CUUtCTlIABAAAigNzZWNvbmRQbGF5ZXJEb3VibGVGaXJzdFR1cm49dHJ1ZSBzdHJpa2VDYXB0dXJlcz10cnVlIGZyZWV6ZVVzZXM9MiBoYXN0ZUNhcHR1cmVzPXRydWUgbWFya0ZyZWU9ZmFsc2UgbWVyY3lBdXJhPWZhbHNlIHN0cmlrZVBhd25zPXRydWUgaG9seUxpZ2h0VGFrZXNQYXducz1mYWxzZSBob2x5TGlnaHRTaGVsdGVyPWZhbHNlIGhvbHlMaWdodFNoZWx0ZXJPcnRobz1mYWxzZSBtZXJjeUF1cmFQYXduc1Rha2U9ZmFsc2UgbWVyY3lUYWtlc1Bhd25zPWZhbHNlIGRhcmtuZXNzTW92ZXM9ZmFsc2UgZGFya25lc3NLaW5nU3RlcDI9ZmFsc2UgZGVhdGhUb3VjaFJlYWNoPWZhbHNlIGRlYXRoVG91Y2hSZWFjaE9ydGhvPWZhbHNlIGRlYXRoVG91Y2hSZWFjaEZvcndhcmRCYWNrPWZhbHNlIG1hcmNoVXNlcz0zAgIFbO-m' },
   ];
 
@@ -302,9 +313,17 @@ describe('v1 replay codes inside the double opening turn', () => {
     }
   });
 
-  it('still reads a code whose check covers the full FEN', () => {
-    // Unreleased builds hashed `toFen` (with the `s` token): here the last three bytes of `JUSc` hold that checksum.
-    const full = MAIN[0].code.slice(0, -4) + 'JUSc';
+  it('still reads a code whose check covers the FEN with `s`, with or without `p<N>`', () => {
+    // Unreleased builds hashed the FEN with the `s` token and no `p<N>`: here the last three bytes of `JUSc` hold that checksum.
+    const withS = MAIN[0].code.slice(0, -4) + 'JUSc';
+    expect(toFen(replayTranscript(decodeReplayCode(withS)).pos)).toBe(MAIN[0].fen);
+    // A checksum over the full FEN (`p2/s`) also reads.
+    const bytes = [...Buffer.from(MAIN[0].code, 'base64url')], body = bytes.slice(0, -3);
+    let h = 0x811c9dc5;
+    for (const b of body) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    for (const ch of MAIN[0].fen) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    const full = Buffer.from([...body, (h >>> 16) & 255, (h >>> 8) & 255, h & 255]).toString('base64url');
+    expect(full).not.toBe(MAIN[0].code);
     expect(toFen(replayTranscript(decodeReplayCode(full)).pos)).toBe(MAIN[0].fen);
   });
 });

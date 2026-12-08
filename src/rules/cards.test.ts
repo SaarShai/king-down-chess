@@ -50,7 +50,7 @@ describe('card mode', () => {
     p = play(p, '!W:a3');
     expect(p.used).toEqual([0b011, 0]);
     expect(p.marks?.[WHITE]?.ward).toBe(true);
-    expect(toFen(p).split(' ')[6]).toBe('u3.0/ma3wi/f');
+    expect(toFen(p).split(' ')[6]).toBe('p4/u3.0/ma3wi/f');
     expect(fromFen(toFen(p)).marks?.[WHITE]?.ward).toBe(true);
   });
 
@@ -82,7 +82,7 @@ describe('card mode', () => {
     let p = play(play(fromFen('4k3/8/8/3n4/8/8/P6P/4K3 w - - 0 1'), '!F:d5'), 'a2-a3');
     p = play(p, '!F:a3'); // Black freezes White's pawn: the knight stays frozen this turn
     expect(lans(p).some(l => l.startsWith('Nd5'))).toBe(false);
-    expect(toFen(p).split(' ')[6]).toBe('u1.1/md5w/ma3b/f');
+    expect(toFen(p).split(' ')[6]).toBe('p3/u1.1/md5w/ma3b/f');
     p = play(p, 'Ke8-f8');
     expect(lans(p).some(l => l.startsWith('a3'))).toBe(false); // and White's pawn is frozen now
     hands(['IceWall'], ['IceWall']);

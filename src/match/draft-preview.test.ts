@@ -5,7 +5,7 @@ import { GameRules } from '../game-rules';
 import { toFen } from '../rules/setup';
 import { applyLan, committedPreview, draftChoices, draftTurn, previewSteps, sendActions } from '../plugin/screens/board-model';
 import { needsServerPreview } from '../account-game/engine-identity';
-import { LocalMatch } from './index';
+import { LocalMatch, createMatch } from './index';
 import { GameService } from './service';
 import type { View } from './protocol';
 import type { PostgresMatchStore } from './store';
@@ -54,6 +54,52 @@ it('previews an archived Haste prefix when the page calculator deliberately diff
     expect(game).toEqual(before);
     expect(transaction).not.toHaveBeenCalled(); expect(seen).not.toHaveBeenCalled(); expect(receipt).not.toHaveBeenCalled();
     expect(await match.exportSave()).toBe(state);
+  } finally { await match.close(); }
+});
+
+it('keeps the action count in the stored state and strips it from every preview FEN (iOS 1.0 (8))', async () => {
+  const match = await createMatch({ kings: 'Flame:Haste,none', fen: '7k/p7/8/8/8/8/8/R5K1 w - - 0 1' });
+  try {
+    const held = await match.apply({ id: 'held', expectedRevision: 0, lan: 'Ra1-a4!H' });
+    expect(held.fen).toBe('7k/p7/8/8/R7/8/8/6K1 w - - 1 1 p1/u1.0/ha4');
+    const snapshot = await match.snapshot(), state = await match.exportSave(), engine = JSON.parse(state).engine as string;
+    expect(JSON.parse(state).commands[0].fen).toContain(' p1/');
+    const game = { id: gameId, revision: 1, engine_fingerprint: engine, status: 'playing', turn: 0, snapshot, state, deadline_at: null, players: [{ seat: 0, user_id: actor }, { seat: 1, user_id: null, computer: true }] };
+    const service = new GameService({ load: vi.fn(async () => game), transaction: vi.fn(), seen: vi.fn(), receipt: vi.fn() } as unknown as PostgresMatchStore);
+    const preview = await service.previewDraft(actor, gameId, { expected_revision: 1, engine_fingerprint: engine, actions: ['Ra4-e4'] });
+    expect(preview.positions.map(position => position.fen)).toEqual(['7k/p7/8/8/R7/8/8/6K1 w - - 1 1 u1.0/ha4', '7k/p7/8/8/4R3/8/8/6K1 b - - 2 1 u1.0']);
+    for (const position of preview.positions) expect(position.fen.split(' ')[6] ?? '').not.toMatch(/(^|\/)p\d/);
+  } finally { await match.close(); }
+});
+
+it('strips the action count from view().fen and history.initial_fen', async () => {
+  const match = await createMatch({ kings: 'Flame:Haste,none', fen: '7k/p7/8/8/8/8/8/R5K1 w - - 0 1' });
+  try {
+    await match.apply({ id: 'held', expectedRevision: 0, lan: 'Ra1-a4!H' });
+    const snapshot = await match.snapshot(), parsed = JSON.parse(await match.exportSave());
+    expect(snapshot.fen).toContain(' p1/');
+    const state = JSON.stringify({ ...parsed, initialFen: snapshot.fen }), engine = parsed.engine as string;
+    const now = new Date('2026-10-20T00:00:00Z');
+    const game = {
+      id: gameId, revision: 1, engine_fingerprint: engine, kind: 'solo', speed: 'daily', days_per_move: 3, level: 'club',
+      rating_policy: 'casual', status: 'playing', turn: 0, snapshot, state, rules: snapshot.rules,
+      draw_offer: null, rematch_offer: null, rematch_game_id: null, end_reason: null, deadline_at: null, created_at: now,
+      players: [
+        { seat: 0, user_id: actor, handle: 'white', computer: false, said: [], turns_played: 1, last_seen_ms: 0 },
+        { seat: 1, user_id: null, handle: 'computer', computer: true, said: [], turns_played: 0, last_seen_ms: null },
+      ],
+    };
+    const store = {
+      load: vi.fn(async () => game),
+      commands: vi.fn(async () => []),
+      hasJoined: vi.fn(async () => true),
+      canSwitch: vi.fn(async () => false),
+    } as unknown as PostgresMatchStore;
+    const view = await new GameService(store).view(actor, gameId);
+    expect(view.fen).toBe('7k/p7/8/8/R7/8/8/6K1 w - - 1 1 u1.0/ha4');
+    expect(view.history?.initial_fen).toBe('7k/p7/8/8/R7/8/8/6K1 w - - 1 1 u1.0/ha4');
+    expect(view.fen.split(' ')[6] ?? '').not.toMatch(/(^|\/)p\d/);
+    expect(view.history?.initial_fen.split(' ')[6] ?? '').not.toMatch(/(^|\/)p\d/);
   } finally { await match.close(); }
 });
 

@@ -7,7 +7,7 @@ import { P, TAG_POWER, isMarkTag, typeOf, type CardName, type Color, type Move, 
 import { toFen, toLan } from '../../rules/setup';
 import { turnLine, turnOf, type Mode } from '../../turn';
 import { pendingHere, staleRead, type Page } from '../../account-game/state';
-import { needsServerPreview } from '../../account-game/engine-identity';
+import { matchesReplayedFen, needsServerPreview } from '../../account-game/engine-identity';
 import type { ReportCategory } from '../../account/profile';
 import type { ToolResult } from '../queue';
 
@@ -158,7 +158,7 @@ function replayActions(initial: string, actions: readonly string[], next: View, 
         if ((oldPush && pushesPawn) || (oldSwap && swapsPawn) || (oldMark && marks)) step.pos.halfmove = pos.halfmove + 1;
         steps.push(step); pos = step.pos;
       }
-      return toFen(pos) === next.fen ? steps : undefined;
+      return matchesReplayedFen(pos, next.fen) ? steps : undefined;
     };
     const current = replay(false);
     if (current || !next.engine_fingerprint || !needsServerPreview(next.engine_fingerprint)) return current;
@@ -192,7 +192,7 @@ export function replayHistory(next: View, rules: Partial<Rules>): BoardMove[] | 
 /** Take the last complete turn of the opponent from history that reaches the current view. */
 export function lastOpponentTurn(history: readonly BoardMove[], view: Pick<View, 'fen' | 'seat'>): BoardMove[] {
   const last = history.at(-1);
-  if (!last || toFen(last.pos) !== view.fen) return [];
+  if (!last || !matchesReplayedFen(last.pos, view.fen)) return [];
   let end = history.length;
   while (end && history[end - 1].pre.turn === view.seat) {
     if (end > 1 && toFen(history[end - 2].pos) !== toFen(history[end - 1].pre)) return [];

@@ -14,7 +14,7 @@ export interface ChooseMoveOptions { level?: SkillName; maxTimeMs?: number; maxD
 /** Private Node worker transport, never a save or account projection. */
 export interface RuntimeSearch {
   kind: 'runtime-search'; engine: string; revision: number; rules: Rules; pos: Position;
-  history: number[]; ply: number; legal: string[]; options: ChooseMoveOptions;
+  history: number[]; historyIds?: string[]; ply: number; legal: string[]; options: ChooseMoveOptions;
 }
 export class MatchError extends Error { constructor(message: string, public code?: 'MATCH_INCOMPATIBLE') { super(message); } }
 declare const __KINGDOWN_COMPILED__: boolean;
@@ -34,10 +34,11 @@ function searchContext(value: unknown): RuntimeSearch {
   const v = value as RuntimeSearch | undefined;
   const count = (n: unknown, max = Number.MAX_SAFE_INTEGER): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= max;
   const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-  if (!object(v) || Object.keys(v).some(k => !['kind', 'engine', 'revision', 'rules', 'pos', 'history', 'ply', 'legal', 'options'].includes(k)) ||
+  if (!object(v) || Object.keys(v).some(k => !['kind', 'engine', 'revision', 'rules', 'pos', 'history', 'historyIds', 'ply', 'legal', 'options'].includes(k)) ||
     v.kind !== 'runtime-search' || typeof v.engine !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(v.engine) || !count(v.revision, 1000) ||
     !object(v.rules) || Object.keys(v.rules).length !== Object.keys(DEFAULT_RULES).length || !Object.keys(DEFAULT_RULES).every(k => Object.hasOwn(v.rules, k)) || !object(v.pos) || !(v.pos.board instanceof Uint8Array) || v.pos.board.length !== 64 || ![0, 1].includes(v.pos.turn) ||
     !count(v.pos.ply) || !count(v.pos.halfmove) || !count(v.ply, 1000) || !Array.isArray(v.history) || v.history.length !== v.ply || !v.history.every(n => count(n)) ||
+    (v.historyIds !== undefined && (!Array.isArray(v.historyIds) || v.historyIds.length !== v.history.length || !v.historyIds.every(id => typeof id === 'string' && id.length <= 4096))) ||
     !Array.isArray(v.legal) || !v.legal.length || !v.legal.every(lan => typeof lan === 'string' && lan.length > 0 && lan.length <= 1024) ||
     !object(v.options) || Object.keys(v.options).some(k => !['level', 'maxTimeMs', 'maxDepth'].includes(k)) ||
     v.options.level !== undefined && (typeof v.options.level !== 'string' || !['beginner', 'casual', 'club', 'strong'].includes(v.options.level)) ||
@@ -111,9 +112,17 @@ export class LocalMatch {
     const value = await this.call<unknown>('chooseMove', input, this.worker, deadline);
     if (typeof value === 'string') return value;
     const context = searchContext(value);
+    let historyFens: string[] | undefined;
+    if (!context.historyIds && context.history.length) {
+      // An archived worker gives numeric keys only. It generated the saved FENs and checked them on load.
+      const saved: MatchSave = JSON.parse(await this.call<string>('save', undefined, this.worker, deadline));
+      if (saved.revision !== context.revision) throw new MatchError('Stale search revision');
+      if (saved.engine !== context.engine || saved.commands.length !== context.ply) throw new MatchError('Mismatched search history');
+      historyFens = [saved.initialFen, ...saved.commands.slice(0, -1).map(command => command.fen)];
+    }
     if (this.closed) throw new Error('Match closed');
     this.searchWorker ??= this.watch(compiled ? new NodeWorker(new URL('./search-worker.mjs', import.meta.url)) : tsWorker(new URL('./search-worker.ts', import.meta.url)), 'Search');
-    const lan = await this.call<unknown>('search', { ...context, askedAt }, this.searchWorker, deadline);
+    const lan = await this.call<unknown>('search', { ...context, historyFens, askedAt }, this.searchWorker, deadline);
     if (typeof lan !== 'string' || context.legal.filter(move => move === lan).length !== 1) throw new MatchError('Search returned illegal or ambiguous move');
     const current = await this.call<MatchSnapshot>('snapshot', undefined, this.worker, deadline);
     if (current.revision !== context.revision) throw new MatchError('Stale search revision');

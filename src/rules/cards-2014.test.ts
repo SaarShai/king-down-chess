@@ -36,7 +36,7 @@ describe('Rage and RageB', () => {
     expect(card(pos, '!A')).toContain('Ra1xa6!A'); // the first move may take
     const p = play(pos, 'Ra1-a5!A');
     expect([p.turn, p.haste, p.rage, p.used]).toEqual([WHITE, parseSq('a5'), 1, [1, 0]]);
-    expect(toFen(p).split(' ')[6]).toBe('u1.0/ha5r');
+    expect(toFen(p).split(' ')[6]).toBe('p1/u1.0/ha5r');
     fenSame(p);
     expect(lans(p)).toEqual(expect.arrayContaining(['Ra5xa6', '--'])); // the second may take too, or the turn ends
     expect(lans(p).every(l => l.startsWith('Ra5') || l === '--')).toBe(true); // only the raged piece moves
@@ -49,7 +49,7 @@ describe('Rage and RageB', () => {
   it('RageB: the second move must take, or the turn ends', () => {
     hands(['RageB'], []);
     const p = play(fromFen('4k3/8/p7/8/8/8/8/R3K3 w - - 0 1'), 'Ra1-a5!B');
-    expect([p.rage, toFen(p).split(' ')[6]]).toEqual([2, 'u1.0/ha5t']);
+    expect([p.rage, toFen(p).split(' ')[6]]).toEqual([2, 'p1/u1.0/ha5t']);
     expect(lans(p)).toEqual(['--', 'Ra5xa6']);
     legalSame(p);
   });
@@ -88,7 +88,7 @@ describe('Mirror and MirrorB', () => {
     expect(tags(play(p, 'Ke8-f8'))).toEqual([]); // nothing played yet: nothing to copy
     p = play(play(p, 'Ke8-d8!H'), '--');
     expect(p.last).toEqual([undefined, 'Haste']);
-    expect(toFen(p).split(' ')[6]).toBe('u0.1/y.Haste');
+    expect(toFen(p).split(' ')[6]).toBe('p3/u0.1/y.Haste');
     expect(card(p, '!Y').every(l => l.endsWith('!H!Y'))).toBe(true);
     const q = play(p, 'Ra1-a5!H!Y');
     expect([q.turn, q.haste, q.used, q.last]).toEqual([WHITE, parseSq('a5'), [1, 1], ['Haste', 'Haste']]);
@@ -132,7 +132,7 @@ describe('Firewall and FirewallB', () => {
     expect([takes(open).length > 0, card(open, '!C:').length > 0, card(open, '!E:').length > 0]).toEqual([true, true, true]);
     let p = play(pos, '!P');
     expect([p.turn, p.free, p.marks?.[WHITE]]).toEqual([WHITE, true, { sq: parseSq('e1'), ward: true, all: true }]);
-    expect(toFen(p).split(' ')[6]).toBe('u1.0/me1wa/f');
+    expect(toFen(p).split(' ')[6]).toBe('p1/u1.0/me1wa/f');
     fenSame(p);
     p = play(p, 'Ra2-d2'); // into the rook's file: it cannot be taken
     expect([takes(p), card(p, '!C:'), card(p, '!E:')]).toEqual([[], [], []]);
@@ -306,7 +306,7 @@ describe('Rescue', () => {
     expect(card(p, '!D:')).toEqual([]); // not on the frozen turn: it is Black's
     p = play(p, 'Ke8-f8');
     expect(p.marks?.[WHITE]).toEqual({ sq: parseSq('d6'), left: 0 }); // ended: binds nothing, waits for a Rescue
-    expect(toFen(p).split(' ')[6]).toBe('u1.0/md6w0');
+    expect(toFen(p).split(' ')[6]).toBe('p3/u1.0/md6w0');
     fenSame(p);
     expect(card(p, '!D:')).toEqual(['!D:d6']);
     p = play(p, '!D:d6');

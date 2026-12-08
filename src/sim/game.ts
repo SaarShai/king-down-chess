@@ -191,6 +191,7 @@ export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
   const events = emptyEvents();
   const moves: PlyRecord[] = [];
   const history: number[] = [];
+  const historyIds: string[] = [];
   const touched = new Uint8Array(64);
   let firstCapturePly: number | null = null;
 
@@ -203,6 +204,7 @@ export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
       if (moves.length >= maxPlies) { reason = 'plyCap'; break; }
       const pos = game.pos, legal = game.legal, c = pos.turn;
       history.push(positionKey(pos));
+      historyIds.push(game.context.repetitionIdentity(pos));
       const t = performance.now();
       let move: Move | null, cp: number | undefined, nodes: number | undefined, depth: number | undefined;
       let gap: number | undefined;
@@ -218,7 +220,7 @@ export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
         // Two evaluations in one process: swap the tables, and drop the transposition table with
         // them — an entry stored by one side's evaluation is not a score the other side may read.
         if (evals) { setEvalParams(evals[c]); resetSearchState(); }
-        const trace = withEvaluatorTrace(() => search(pos, { ...opts[c], history, ...(spec.multiPv ? { multiPv: 2 as const } : {}) }));
+        const trace = withEvaluatorTrace(() => search(pos, { ...opts[c], history, historyIds, ...(spec.multiPv ? { multiPv: 2 as const } : {}) }));
         const r = trace.value as Partial<SearchResult>;
         evaluation = { requestedEvaluator: evaluatorName(), effectiveEvaluator: effectiveEvaluator(pos),
           leafCalls: trace.leafCalls, fallbackLeaves: trace.fallbackLeaves };
