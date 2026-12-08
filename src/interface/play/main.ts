@@ -2247,7 +2247,8 @@ function closeFloating(focus = true) {
   const target = scrollOpen ? historyButton : floatingSource;
   scrollOpen = null; gameHelp?.close(); shown = null;
   update();
-  if (focus && target?.isConnected) target.focus({ preventScroll: true });
+  // A compact phone hides the closed log while the reader holds live words: Menu, which keeps History, takes the focus.
+  if (focus && target?.isConnected) (target.checkVisibility?.() === false ? menuButton : target).focus({ preventScroll: true });
 }
 function toggleScroll(kind: 'history', source: HTMLElement) {
   const open = scrollOpen !== kind; closeFloating(false); scrollOpen = open ? kind : null;

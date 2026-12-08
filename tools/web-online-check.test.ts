@@ -186,6 +186,18 @@ describe('recovery output', () => {
   it.each(["const POLICY = 'old';", "const POLICY = 'public-build-v1';\nconst VERSION = 'dev';\nconst ALLOWLIST = [];\nconst PRECACHE = [];"])('refuses an unsafe or unbuilt worker', async worker => {
     await complete(); await writeFile(join(root, 'static/sw.js'), worker); await expect(recoveryOutput(root)).rejects.toThrow();
   });
+  it('lets only the Field Guide book wait for its first use', async () => {
+    await complete();
+    const path = join(root, 'static/sw.js'), worker = await readFile(path, 'utf8');
+    await writeFile(join(root, 'static/assets/page-x1.js'), '// Another page');
+    await writeFile(path, worker.replace('const ALLOWLIST = ["./","assets/local.js"];', 'const ALLOWLIST = ["./","assets/local.js","assets/page-x1.js"];'));
+    await expect(recoveryOutput(root)).rejects.toThrow('precaches every public asset');
+    await writeFile(join(root, 'static/assets/page-x1.js'), 'const book = "field-guide";');
+    await expect(recoveryOutput(root)).resolves.toHaveProperty('root', root);
+    await writeFile(join(root, 'static/assets/page-x2.js'), 'const book = "field-guide";');
+    await writeFile(path, (await readFile(path, 'utf8')).replace('"assets/page-x1.js"];', '"assets/page-x1.js","assets/page-x2.js"];'));
+    await expect(recoveryOutput(root)).rejects.toThrow('precaches every public asset');
+  });
   it('refuses a Workshop chunk that is allowed but absent from precache', async () => {
     await complete();
     const path = join(root, 'static/sw.js'), worker = await readFile(path, 'utf8');
