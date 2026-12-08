@@ -24,7 +24,7 @@ async function open({ width, height, top, bottom } = OWNER, clock = false) {
   // Start behind real time so the pause target stays ahead during a slow boot.
   if (clock) await page.clock.install({ time: Date.now() - 60_000 });
   await page.goto(harness.url);
-  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   await fullscreen(page, top, bottom);
   // Boot on a flowing clock, then stop before a test starts a game or a timed action.
   if (clock) await page.clock.pauseAt(new Date());

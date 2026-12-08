@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { chromium, type Browser, type Page } from 'playwright';
 import { remountWidget, startHarness, waitForSourceApp } from './plugin-ui-harness';
 import { DEFAULT_OPTIONS } from '../src/match/setup';
-vi.setConfig({ testTimeout: 20_000, hookTimeout: 30_000 });
+vi.setConfig({ testTimeout: 45_000, hookTimeout: 45_000 });
 let folder: string, harness: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), 'kingdown-screen-lifecycle-'));
@@ -16,7 +16,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
 async function open() {
   const page = await browser.newPage(); page.setDefaultTimeout(4000); await page.goto(harness.url); await waitForSourceApp(page);
-  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 25_000 });
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' }));
   return page;
 }

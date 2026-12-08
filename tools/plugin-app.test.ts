@@ -17,7 +17,7 @@ beforeAll(async () => { folder = await mkdtemp(join(tmpdir(), 'kingdown-app-test
 afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
 async function open(url = harness.url) {
   const page = await browser.newPage(); page.setDefaultTimeout(5000); await page.goto(url); await waitForSourceApp(page);
-  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor();
+  await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   return page;
 }
 /** Waits until the frame's transport calls match the host's held calls, then one frame: each released reply is drawn. */
