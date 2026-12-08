@@ -1,10 +1,11 @@
 # Review follow-ups: close copy of the Rule sheet, paused low clock, clock colour change
 
-Status: ready-for-review
+Status: approved-for-release
 Type: task
 
 Base: `origin/main` at `2b0bc716b`. Branch: `feat/m2-polish`. The review of PR #509 put Minors 1, 2 and 4 on the
-follow-up list. The owner has not yet seen the pictures: no fault here is approved.
+follow-up list. Owner visual approval recorded on `2026-12-08`: `#804a38` at weight `700` approved cleanly alongside
+Minor 3 sweep hardening and cold `#home-play` test boot timeouts (`30_000 ms`) on `tools/plugin-*.test.ts`.
 
 ## Faults, causes and repairs
 
@@ -42,3 +43,6 @@ follow-up list. The owner has not yet seen the pictures: no fault here is approv
 - `ui-sweep` runs by name only, not in CI. In CI the unit tests guard these repairs.
 
 ## Comments
+
+- **2026-12-08 (Independent review on `2e40387f3`):** **Approve** (`0` Blockers, `0` Majors; `5` non-blocking Minors: uncommitted `34a142faf` hardening, `19.5s -> 21s` low-clock seed, Minor 3 still-face first read vs `shot`, part 5 3-frame threshold, pre-existing forced-colors paper running-low `--kd-wax` override).
+- **2026-12-08 (Owner review & repair batch):** Owner inspected and approved `#804a38` at weight `700` on the before/after visual proofs. Committed `34a142faf`, seeded Minor 3's `still` face directly from `clockAt('low-paused')`, and raised initial cold `#home-play` / `#home-games` `waitFor` timeouts to `30_000 ms` (`25_000 ms` in `plugin-screen-lifecycle.test.ts`) across flaky `tools/plugin-*.test.ts` suites.

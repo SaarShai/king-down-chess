@@ -1079,8 +1079,8 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
     if (performance.now() - started > 30000) { watch.disconnect(); return reject(new Error(`the clock state "${want}" does not come (${JSON.stringify({ ...clock.dataset, state: document.querySelector('.play-game')?.dataset.state, fades: fades().length })})`)); }
     if (!holds() || fades().length) return setTimeout(step, 16);
     watch.disconnect();
-    const digits = getComputedStyle(clock.querySelector('.play-clock-time'));
-    try { resolve({ ...clock.dataset, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), cap: contrast(clock.querySelector('.play-clock-cap')), time: contrast(clock.querySelector('.play-clock-time')) }); } catch (error) { reject(error); }
+    const faceNode = clock.querySelector('.play-clock-time'), digits = getComputedStyle(faceNode);
+    try { resolve({ ...clock.dataset, face: faceNode.textContent, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), cap: contrast(clock.querySelector('.play-clock-cap')), time: contrast(faceNode) }); } catch (error) { reject(error); }
   };
   step();
 }), want);
@@ -1168,11 +1168,11 @@ async function lowClockPart(size, save) {
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
   const paused = await reads[0].catch(error => { fault(`${name}: the paused low state gives no read: ${error.message.split('\n')[0]}`); });
   await shot(page, `${size.name}-clock-low-paused`);
-  const still = await page.evaluate(() => new Promise(resolve => {
-    const c = document.querySelector('.play-clock'), face = () => c.querySelector('.play-clock-time').textContent, first = face(), at = performance.now();
+  const still = await page.evaluate(seed => new Promise(resolve => {
+    const c = document.querySelector('.play-clock'), face = () => c.querySelector('.play-clock-time').textContent, first = seed ?? face(), at = performance.now();
     const step = () => { const ms = performance.now() - at; if (c.dataset.running !== 'false' || ms >= 1000) return resolve({ first, last: face(), ms: Math.round(ms) }); requestAnimationFrame(step); };
     requestAnimationFrame(step);
-  }));
+  }), paused?.face ?? null);
   if (still.ms < 300) fault(`${name}: the Bot's turn ended ${still.ms} ms after the paused read, so the still face proves nothing`);
   else if (still.first !== still.last) fault(`${name}: the paused face moves from ${still.first} to ${still.last} in ${still.ms} ms`);
   else say(`ok ${name}: the paused face stays at ${still.first} for ${still.ms} ms`);
