@@ -1,8 +1,10 @@
 /**
  * Co-evolution loop of the balance solver (contract: docs/specs/coev-balance-solver/spec.md).
  *
- * The claim: a design is robust when, for every persona, the subject's mean pair score at the subject's
- * best hold is inside the band. Two kinds of adversary exist:
+ * The claim: a design is robust when, for every persona, the subject's mean pair score at the climbed
+ * hold is inside the band, and for each neighbour persona the score at each grid neighbour of that hold
+ * is at most band.hi. Only the held-out stage of `confirmFinalists` makes this claim. Two kinds of
+ * adversary exist:
  *
  * - A persona is a playing style on both sides of a game. Each persona is its own arm; the loop never
  *   pools personas. One flagged persona arm flags the design.
@@ -17,7 +19,7 @@
  */
 import { mulberry32 } from '../../sim/rng';
 import type { ArmState, Band } from './adaptive-matchmaker';
-import { holdoutStage, raceStage, type HoldoutRow, type Judge, type JudgeDrop, type PairRequest, type PairSampler, type StageConfig, type StageResult } from './multi-fidelity';
+import { checkSdFloor, holdoutStage, raceStage, type HoldoutRow, type Judge, type JudgeDrop, type PairRequest, type PairSampler, type StageConfig, type StageResult } from './multi-fidelity';
 import { pentanomialOf, SprtTracker, validateSprt, type Pentanomial, type SprtVerdict } from './pentanomial-sprt';
 
 /** One adversary of a persona arm: the persona on both sides and the subject's hold. */
@@ -92,6 +94,8 @@ export interface CoevResult<D> {
   /** The race cap; a held-out stage must start at or after it. */
   raceCapPairs: number;
   fidelity: string;
+  /** The ordered hold grid of the run; the confirmation reads the grid neighbours of each best hold here. */
+  holds: string[];
   pairs: number; games: number; cost: number;
 }
 
@@ -298,7 +302,7 @@ export async function coevolve<D>(options: CoevOptions<D>, sampler: PairSampler)
   return {
     designs, personas, adversaries: [...advKeys.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     generations: gens, finalists: finalists(), stopReason, alphaPerGeneration: alphaG, band: { ...o.band },
-    raceCapPairs: o.race.capPairs, fidelity: o.race.fidelity, pairs, games: 2 * pairs, cost: pairs * cost,
+    raceCapPairs: o.race.capPairs, fidelity: o.race.fidelity, holds: [...o.holds], pairs, games: 2 * pairs, cost: pairs * cost,
   };
 
   /** Climbs the hold grid from the live value. Only a duel win (H1_PASS of the challenger) moves it. */
@@ -347,49 +351,139 @@ export async function coevolve<D>(options: CoevOptions<D>, sampler: PairSampler)
   }
 }
 
+/* ------------------------------------------------------------ confirmation */
+
 export interface ConfirmOptions {
-  /** Fixed held-out pairs of each persona arm. */
+  /** Fixed held-out pairs of each arm. */
   capPairs: number;
   /** First held-out pair index; must be at least the race cap of the run. */
   pairOffset: number;
   /** Default: the band of the run. A caller may narrow it, never widen it. */
   band?: Band;
+  /** Family level of this confirmation call (default 0.95). The finalists share its error. */
   level?: number;
+  /**
+   * Personas that also play at each grid neighbour of the best hold (one below, one above, when they
+   * exist). Default: the first persona of the run (the baseline bot). It must name at least one persona.
+   */
+  neighbourPersonas?: readonly string[];
+  /** Floor of the pair sd; at least 0.5 / sqrt 2 (the default). */
   sdFloor?: number;
   batch?: number;
   costPerPair?: number;
   name?: string;
 }
 
-export interface ConfirmedDesign { key: string; confirmed: boolean; rows: HoldoutRow[] }
-export interface ConfirmResult { stage: StageResult; designs: ConfirmedDesign[]; confirmed: string[] }
+/** `persona`: a persona arm at the best hold. `neighbour`: a neighbour persona at a grid neighbour of the best hold. */
+export type ConfirmRole = 'persona' | 'neighbour';
+/**
+ * How one arm reads for its role.
+ * - persona: `pass` when the interval is inside the band, `fail` when it is wholly outside, else `open`.
+ * - neighbour: `pass` when the upper bound is at most band.hi, `fail` when the lower bound is above
+ *   band.hi, else `open`. A neighbour below the band is a pass: only a stronger hold can break the claim,
+ *   and a stronger hold only pushes the subject up.
+ */
+export type ConfirmArmOutcome = 'pass' | 'fail' | 'open';
+export type ConfirmVerdict = 'confirmed-robust' | 'refuted' | 'unresolved';
+
+/** One held-out arm. The id is `<design>|<persona>|<hold>`; the HoldoutRow fields give its interval and pairs. */
+export interface ConfirmArmRow extends HoldoutRow { role: ConfirmRole; persona: string; hold: string; outcome: ConfirmArmOutcome }
+
+export interface ConfirmedDesign {
+  key: string; bestHold: string;
+  /** `confirmed-robust`: every arm passes. `refuted`: some arm fails. Else `unresolved`. */
+  verdict: ConfirmVerdict;
+  /** True only for `confirmed-robust`. */
+  confirmed: boolean;
+  rows: ConfirmArmRow[];
+}
+
+export interface ConfirmResult {
+  stage: StageResult;
+  designs: ConfirmedDesign[];
+  confirmed: string[]; refuted: string[]; unresolved: string[];
+  /** The family level of this call. */
+  level: number;
+  /** The level of each arm interval: 1 - (1 - level) / designsSharingLevel. */
+  armLevel: number;
+  /** The designs (finalists) that share the error of this call. */
+  designsSharingLevel: number;
+  neighbourPersonas: string[];
+  band: Band;
+  /** The held-out stream of every arm: pairs pairOffset .. pairOffset + capPairs - 1. */
+  pairOffset: number; capPairs: number;
+}
+
+function armOutcome(role: ConfirmRole, row: HoldoutRow, band: Band): ConfirmArmOutcome {
+  if (role === 'persona') return row.verdict === 'IN_BAND' ? 'pass' : row.verdict === 'OUT_OF_BAND' ? 'fail' : 'open';
+  return row.hi <= band.hi ? 'pass' : row.lo > band.hi ? 'fail' : 'open';
+}
 
 /**
- * One held-out stage over every persona arm of each finalist (Bonferroni m = all those arms). A
- * finalist is confirmed robust only when every one of its persona arms is IN_BAND.
+ * One held-out stage that confirms or refutes each finalist. For each finalist it plays every persona at
+ * the best hold, and each neighbour persona at each grid neighbour of the best hold. All arms take the
+ * same fresh pairs pairOffset .. pairOffset + capPairs - 1.
+ *
+ * Level: "confirmed-robust" needs every arm of a design to pass, so it is an intersection-union test.
+ * When some arm hypothesis of a design is false, the design is confirmed only if that arm passes, and
+ * that has chance at most the error of one arm interval. So the arms of one design need no split; only
+ * the D finalists share the error, and each arm interval is at level 1 - (1 - level) / D. The `refuted`
+ * verdict is a union over arms and has no family control; it is a reading, not a claim.
+ *
+ * A run makes one confirmation call on one held-out stream. A second call on fresh pairs would get the
+ * full level again; the caller must not shop for a passing call.
  */
 export async function confirmFinalists<D>(result: CoevResult<D>, o: ConfirmOptions, sampler: PairSampler): Promise<ConfirmResult> {
   if (!(Number.isSafeInteger(o.pairOffset) && o.pairOffset >= result.raceCapPairs)) throw new Error(`confirmFinalists: pairOffset ${o.pairOffset} is below the race cap ${result.raceCapPairs}`);
   const band = o.band ?? result.band;
   if (band.lo < result.band.lo || band.hi > result.band.hi) throw new Error('confirmFinalists: the band is wider than the band of the run');
+  const level = o.level ?? 0.95;
+  if (!(level > 0 && level < 1)) throw new Error(`confirmFinalists: level ${level} is not in (0, 1)`);
+  if (o.sdFloor !== undefined) checkSdFloor('confirmFinalists', o.sdFloor);
+  const personaIds = result.personas.map(p => p.id);
+  const neighbours = [...(o.neighbourPersonas ?? personaIds.slice(0, 1))];
+  if (!neighbours.length) throw new Error('confirmFinalists: neighbourPersonas names no persona');
+  if (new Set(neighbours).size !== neighbours.length) throw new Error('confirmFinalists: neighbourPersonas are not unique');
+  for (const p of neighbours) if (!personaIds.includes(p)) throw new Error(`confirmFinalists: neighbour persona ${p} is not a persona of the run`);
+
   const byKey = new Map(result.designs.map(d => [d.key, d]));
+  const plan = new Map<string, { role: ConfirmRole; persona: string; hold: string }>();
   const armsOf = new Map<string, string[]>();
   const arms: string[] = [];
   for (const k of result.finalists) {
     const d = byKey.get(k);
     if (!d) throw new Error(`confirmFinalists: finalist ${k} has no record`);
-    const ids = d.arms.filter(a => a.state !== 'dropped').map(a => a.arm);
+    const at = result.holds.indexOf(d.bestHold);
+    if (at < 0) throw new Error(`confirmFinalists: best hold ${d.bestHold} of ${k} is not in the hold grid`);
+    const ids: string[] = [];
+    const add = (role: ConfirmRole, persona: string, hold: string): void => {
+      const id = raceArmId(k, persona, hold);
+      plan.set(id, { role, persona, hold });
+      ids.push(id);
+    };
+    for (const p of personaIds) add('persona', p, d.bestHold);
+    for (const p of neighbours) for (const nb of [at - 1, at + 1]) if (nb >= 0 && nb < result.holds.length) add('neighbour', p, result.holds[nb]);
     armsOf.set(k, ids);
     arms.push(...ids);
   }
+  const D = result.finalists.length;
   const stage = await holdoutStage(arms, {
     name: o.name ?? 'confirm', kind: 'holdout', fidelity: result.fidelity, band, alpha: 0.05, floor: 0, batch: o.batch ?? 100,
-    capPairs: o.capPairs, pairOffset: o.pairOffset, costPerPair: o.costPerPair, seed: 0, level: o.level, sdFloor: o.sdFloor,
+    capPairs: o.capPairs, pairOffset: o.pairOffset, costPerPair: o.costPerPair, seed: 0, level, split: Math.max(1, D), sdFloor: o.sdFloor,
   }, sampler);
   const rowOf = new Map((stage.rows ?? []).map(r => [r.id, r]));
-  const designs = result.finalists.map(k => {
-    const rows = armsOf.get(k)!.map(id => rowOf.get(id)!);
-    return { key: k, confirmed: rows.length > 0 && rows.every(r => r.verdict === 'IN_BAND'), rows };
+  const designs: ConfirmedDesign[] = result.finalists.map(k => {
+    const rows = armsOf.get(k)!.map(id => {
+      const row = rowOf.get(id)!, p = plan.get(id)!;
+      return { ...row, role: p.role, persona: p.persona, hold: p.hold, outcome: armOutcome(p.role, row, band) };
+    });
+    const verdict: ConfirmVerdict = rows.some(r => r.outcome === 'fail') ? 'refuted' : rows.every(r => r.outcome === 'pass') ? 'confirmed-robust' : 'unresolved';
+    return { key: k, bestHold: byKey.get(k)!.bestHold, verdict, confirmed: verdict === 'confirmed-robust', rows };
   });
-  return { stage, designs, confirmed: designs.filter(d => d.confirmed).map(d => d.key) };
+  const keysWith = (v: ConfirmVerdict): string[] => designs.filter(d => d.verdict === v).map(d => d.key);
+  return {
+    stage, designs, confirmed: keysWith('confirmed-robust'), refuted: keysWith('refuted'), unresolved: keysWith('unresolved'),
+    level, armLevel: 1 - (1 - level) / Math.max(1, D), designsSharingLevel: D, neighbourPersonas: neighbours, band: { ...band },
+    pairOffset: o.pairOffset, capPairs: o.capPairs,
+  };
 }

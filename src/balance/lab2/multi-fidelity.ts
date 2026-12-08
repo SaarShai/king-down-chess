@@ -45,7 +45,13 @@ export interface StageConfig {
   seed: number;
   /** Holdout: confidence level of each interval before the Bonferroni split (default 0.95). */
   level?: number;
-  /** Holdout: floor of the pair sd (default 0.5 / sqrt 2). */
+  /**
+   * Holdout: the Bonferroni divisor of the level (default: the number of arms). Each interval is at
+   * level 1 - (1 - level) / split. A caller passes a smaller divisor only when its claim needs every arm
+   * of a group to pass (an intersection-union test), so that only the groups share the error.
+   */
+  split?: number;
+  /** Holdout: floor of the pair sd (default and minimum 0.5 / sqrt 2). */
   sdFloor?: number;
 }
 
@@ -88,6 +94,9 @@ export interface StageResult {
   survivors: string[];
   /** Holdout only: one row for each arm, in arm order. */
   rows?: HoldoutRow[];
+  /** Race only: the family level of the stage, and the level of each confidence sequence (alpha / K). */
+  alpha?: number;
+  alphaPerArm?: number;
 }
 
 export interface MultiFidelityResult {
@@ -180,15 +189,24 @@ export function studentTQuantile(p: number, df: number): number {
 /* --------------------------------------------------------------- held-out */
 
 /**
+ * Throws when `sdFloor` is below `PAIR_SD_FLOOR`. A lower floor lets a short stream of equal pair scores
+ * (for example all draws) give a near-zero width and a false IN_BAND. A caller may raise the floor.
+ */
+export function checkSdFloor(what: string, sdFloor: number): void {
+  if (!(Number.isFinite(sdFloor) && sdFloor >= PAIR_SD_FLOOR)) throw new Error(`${what}: sdFloor ${sdFloor} is below the minimum ${PAIR_SD_FLOOR} (0.5 / sqrt 2)`);
+}
+
+/**
  * The pair-blocked t-interval of the mean pair score at confidence `level` (two-sided), with the pair sd
- * floored at `sdFloor`. The bounds are clipped to [0, 1]. Needs at least two pair scores.
+ * floored at `sdFloor` (at least `PAIR_SD_FLOOR`). The bounds are clipped to [0, 1]. Needs at least two
+ * pair scores.
  */
 export function holdoutInterval(pairScores: readonly number[], level: number, sdFloor = PAIR_SD_FLOOR):
   { n: number; mean: number; sd: number; sdUsed: number; df: number; t: number; half: number; lo: number; hi: number; level: number } {
   const n = pairScores.length;
   if (n < 2) throw new Error(`holdoutInterval: needs at least 2 pair scores, got ${n}`);
   if (!(level > 0 && level < 1)) throw new Error(`holdoutInterval: level ${level} is not in (0, 1)`);
-  if (!(sdFloor >= 0)) throw new Error(`holdoutInterval: sdFloor ${sdFloor} must be >= 0`);
+  checkSdFloor('holdoutInterval', sdFloor);
   let s = 0;
   for (const x of pairScores) s += x;
   const mean = s / n;
@@ -241,7 +259,8 @@ function checkStage(cfg: StageConfig, holdout: boolean): void {
   if (cfg.keep !== undefined) wholeAtLeast(what, 'keep', cfg.keep, 0);
   if (cfg.costPerPair !== undefined && !(cfg.costPerPair >= 0 && Number.isFinite(cfg.costPerPair))) throw new Error(`${what}: costPerPair ${cfg.costPerPair} must be a finite number >= 0`);
   if (cfg.level !== undefined && !(cfg.level > 0 && cfg.level < 1)) throw new Error(`${what}: level ${cfg.level} is not in (0, 1)`);
-  if (cfg.sdFloor !== undefined && !(cfg.sdFloor >= 0)) throw new Error(`${what}: sdFloor ${cfg.sdFloor} must be >= 0`);
+  if (cfg.sdFloor !== undefined) checkSdFloor(what, cfg.sdFloor);
+  if (cfg.split !== undefined) wholeAtLeast(what, 'split', cfg.split, 1);
   if (!Number.isFinite(cfg.seed)) throw new Error(`${what}: seed is not a number`);
 }
 
@@ -282,7 +301,7 @@ export async function raceStage(arms: readonly string[], cfg: StageConfig, sampl
   checkArms(`stage ${cfg.name}`, arms);
   const cost = cfg.costPerPair ?? 1, what = `stage ${cfg.name}`;
   const base = { name: cfg.name, kind: cfg.kind, fidelity: cfg.fidelity };
-  if (!arms.length) return { ...base, pairs: 0, games: 0, rounds: 0, cost: 0, stopReason: 'no-open-arm', arms: [], survivors: [] };
+  if (!arms.length) return { ...base, pairs: 0, games: 0, rounds: 0, cost: 0, stopReason: 'no-open-arm', arms: [], survivors: [], alpha: cfg.alpha, alphaPerArm: cfg.alpha };
   const mm = new AdaptiveMatchmaker({ ids: arms, seed: cfg.seed, band: cfg.band, floor: cfg.floor, alpha: cfg.alpha, policy: 'adaptive' });
   const requested = new Map<string, number>(arms.map(id => [id, 0]));
   const decidedAt = new Map<string, number>();
@@ -339,7 +358,10 @@ export async function raceStage(arms: readonly string[], cfg: StageConfig, sampl
     if (reason !== undefined) o.reason = reason;
     return o;
   });
-  return { ...base, pairs: total, games: 2 * total, rounds, cost: total * cost, stopReason, arms: outcomes, survivors: survivorOrder(outcomes, cfg.keep) };
+  return {
+    ...base, pairs: total, games: 2 * total, rounds, cost: total * cost, stopReason, arms: outcomes, survivors: survivorOrder(outcomes, cfg.keep),
+    alpha: mm.alpha, alphaPerArm: mm.alpha / arms.length,
+  };
 }
 
 /* --------------------------------------------------------------- holdout */
@@ -347,7 +369,7 @@ export async function raceStage(arms: readonly string[], cfg: StageConfig, sampl
 /**
  * The held-out stage. Each arm plays exactly `capPairs` pairs from `pairOffset`; no arm stops early.
  * Each round asks for up to `batch` pairs of every arm in one sampler batch. Each interval is the
- * pair-blocked t-interval at level 1 - (1 - level) / m, m = the number of arms (Bonferroni).
+ * pair-blocked t-interval at level 1 - (1 - level) / m, m = `split` or else the number of arms (Bonferroni).
  */
 export async function holdoutStage(arms: readonly string[], cfg: StageConfig, sampler: PairSampler): Promise<StageResult> {
   checkStage(cfg, true);
@@ -364,7 +386,7 @@ export async function holdoutStage(arms: readonly string[], cfg: StageConfig, sa
     batch.forEach((r, i) => scores.get(r.arm)!.push(out[i]));
     rounds++;
   }
-  const band = cfg.band, level = 1 - (1 - (cfg.level ?? 0.95)) / m, sdFloor = cfg.sdFloor ?? PAIR_SD_FLOOR;
+  const band = cfg.band, level = 1 - (1 - (cfg.level ?? 0.95)) / (cfg.split ?? m), sdFloor = cfg.sdFloor ?? PAIR_SD_FLOOR;
   const rows: HoldoutRow[] = arms.map(id => {
     const iv = holdoutInterval(scores.get(id)!, level, sdFloor);
     return { id, pairs: iv.n, mean: iv.mean, sd: iv.sd, sdUsed: iv.sdUsed, df: iv.df, t: iv.t, half: iv.half, lo: iv.lo, hi: iv.hi, level, verdict: bandVerdict(iv.lo, iv.hi, band) };
@@ -380,14 +402,20 @@ export async function holdoutStage(arms: readonly string[], cfg: StageConfig, sa
 /* -------------------------------------------------------------- pipeline */
 
 /**
- * Throws when two stages can share a pair index of one arm at one fidelity. A race stage may use pairs
+ * Throws when two stages can share a pair index of one arm. A race stage may use pairs
  * pairOffset .. pairOffset + capPairs - 1 (or up to its budget); a holdout stage uses exactly that range.
+ * Two race stages may share indices only at different fidelities (a race is a filter). A holdout stage
+ * may share no index with any other stage at any fidelity: a sampler may seed the opening and the army of
+ * a pair from the arm and the pair index alone, so pair i at a cheap fidelity and pair i at the target
+ * fidelity can be correlated. The held-out claim needs pairs that the search never saw.
  */
-function checkStreams(stages: readonly StageConfig[]): void {
-  const ranges = stages.map(s => ({ name: s.name, fid: s.fidelity, lo: s.pairOffset, hi: s.pairOffset + Math.min(s.capPairs, s.budgetPairs ?? Infinity) }));
+export function checkStreams(stages: readonly StageConfig[]): void {
+  const ranges = stages.map(s => ({ name: s.name, fid: s.fidelity, holdout: s.kind === 'holdout', lo: s.pairOffset, hi: s.pairOffset + Math.min(s.capPairs, s.budgetPairs ?? Infinity) }));
   for (let i = 0; i < ranges.length; i++) for (let j = i + 1; j < ranges.length; j++) {
     const a = ranges[i], b = ranges[j];
-    if (a.fid === b.fid && a.lo < b.hi && b.lo < a.hi) throw new Error(`multiFidelity: stages ${a.name} and ${b.name} share pair indices ${Math.max(a.lo, b.lo)}.. at fidelity ${a.fid}`);
+    if (!(a.lo < b.hi && b.lo < a.hi)) continue;
+    if (a.fid === b.fid) throw new Error(`multiFidelity: stages ${a.name} and ${b.name} share pair indices ${Math.max(a.lo, b.lo)}.. at fidelity ${a.fid}`);
+    if (a.holdout || b.holdout) throw new Error(`multiFidelity: stages ${a.name} and ${b.name} share pair indices ${Math.max(a.lo, b.lo)}.. across fidelities ${a.fid} and ${b.fid}; a holdout stage needs pair indices that no other stage uses`);
   }
 }
 
@@ -486,27 +514,44 @@ export interface RacingJudgeOptions {
   sd?: number;
   /** Arms with fewer pairs are not judged yet (default 1). */
   minPairs?: number;
+  /** Extra width early / pairs in score units, so a few noisy pairs do not drop a good arm (default 0). */
+  early?: number;
+  /** The stop waits until each left arm has this many pairs, or is capped or cleared (default 0). */
+  stopPairs?: number;
 }
 
 /**
  * A racing judge for a filter stage. The distance of an arm is |mean - 0.5|, and its interval is the
- * distance +- z sd / sqrt(pairs). The judge drops each arm whose lower distance bound is above the
- * smallest upper distance bound (reason `racing`), and stops the stage when at most `stopAt` arms are
- * left. Its intervals are not anytime-valid, so it can drop a good arm (a miss). It can never make a
- * false claim, because each claim rests on the held-out stage.
+ * distance +- (z sd / sqrt(pairs) + early / pairs). The judge drops each arm whose lower distance bound is
+ * above the smallest upper distance bound (reason `racing`). It stops the stage when at most `stopAt` arms
+ * are left and each of them has `stopPairs` pairs (or is capped or cleared). Its intervals are not
+ * anytime-valid, so it can drop a good arm (a miss). It can never make a false claim, because each claim
+ * rests on the held-out stage. With `early` and `stopPairs` at 0 it is the judge of the first audit.
  */
 export function racingJudge(o: RacingJudgeOptions): Judge {
   if (!(o.z >= 0 && Number.isFinite(o.z))) throw new Error(`racingJudge: z ${o.z} must be a finite number >= 0`);
   wholeAtLeast('racingJudge', 'stopAt', o.stopAt, 1);
-  const sd = o.sd ?? PAIR_SD_FLOOR, minPairs = o.minPairs ?? 1;
+  const sd = o.sd ?? PAIR_SD_FLOOR, minPairs = o.minPairs ?? 1, early = o.early ?? 0, stopPairs = o.stopPairs ?? 0;
   if (!(sd > 0)) throw new Error(`racingJudge: sd ${sd} must be > 0`);
+  if (!(early >= 0 && Number.isFinite(early))) throw new Error(`racingJudge: early ${early} must be a finite number >= 0`);
   wholeAtLeast('racingJudge', 'minPairs', minPairs, 1);
+  wholeAtLeast('racingJudge', 'stopPairs', stopPairs, 0);
+  const width = (n: number): number => (o.z * sd) / Math.sqrt(n) + early / n;
   return views => {
     const left = views.filter(v => !v.dropped && v.state !== 'flagged-high' && v.state !== 'flagged-low');
     const judged = left.filter(v => v.pairs >= minPairs);
     let best = Infinity;
-    for (const v of judged) best = Math.min(best, distance(v.mean) + (o.z * sd) / Math.sqrt(v.pairs));
-    const drop = judged.filter(v => distance(v.mean) - (o.z * sd) / Math.sqrt(v.pairs) > best).map(v => ({ id: v.id, reason: 'racing' }));
-    return left.length - drop.length <= o.stopAt ? { drop, stop: `${left.length - drop.length} arms left` } : { drop };
+    for (const v of judged) best = Math.min(best, distance(v.mean) + width(v.pairs));
+    const dropped = new Set(judged.filter(v => distance(v.mean) - width(v.pairs) > best).map(v => v.id));
+    const drop = [...dropped].map(id => ({ id, reason: 'racing' }));
+    const rest = left.filter(v => !dropped.has(v.id));
+    const ready = rest.every(v => v.pairs >= stopPairs || v.capped || v.state === 'cleared');
+    return rest.length <= o.stopAt && ready ? { drop, stop: `${rest.length} arms left` } : { drop };
   };
 }
+
+/**
+ * The racing judge of the matched benchmark, frozen before its final run. It won among 11 settings on
+ * development seeds. The `early` term and the wait for 1000 pairs keep early noise from dropping a core arm.
+ */
+export const BENCHMARK_RACING_JUDGE: Readonly<Required<Omit<RacingJudgeOptions, 'sd'>>> = Object.freeze({ z: 1, early: 0.75, minPairs: 20, stopAt: 2, stopPairs: 1000 });
