@@ -1731,7 +1731,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       return;
     }
     case 'March': {
-      if (marchAlways(c)) return; // The always-on March king gives each of these double steps as a plain move (:791-797). Counted reading: the double step from a rank other than the start rank, both squares empty.
+      if (marchAlways(c) && !LEGACY_MARCH) return; // The always-on March king gives each of these double steps as a plain move (:791-797). Counted reading: the double step from a rank other than the start rank, both squares empty.
       const dr = fwd(c), startRank = c === WHITE ? 1 : 6, lastRank = c === WHITE ? 7 : 0, pawn = piece(P, c);
       for (let s = 0; s < 64; s++) {
         if (board[s] !== pawn || rank(s) === startRank) continue;
@@ -2412,4 +2412,22 @@ export function perft(pos: Position, depth: number): number {
   let n = 0;
   for (const m of moves) n += perft(makeMove(pos, m), depth - 1);
   return n;
+}
+
+/** Set only inside `legacyMarchMove`: the March card branch then offers the twins the always-on March king's side had before 2026-12-08. */
+let LEGACY_MARCH = false;
+/**
+ * Accept a saved March card move (`e3-e5!M`, through a Mirror card `!M!Y` or `!M!Z`) during replay beside an always-on March king.
+ * Before 2026-12-08 the engine offered that card twin of the king's plain double step; `twin` is the plain move. The result is the
+ * move the old engine generated, so `makeMove` spends the card as it did. The live list and the search never offer it.
+ */
+export function legacyMarchMove(pos: Position, twin: Move, via?: 'mirror' | 'mirrorb'): Move | null {
+  if (!marchAlways(pos.turn)) return null;
+  if (twin.power || twin.swap || twin.shove || twin.pushes || twin.drop || twin.castle || twin.pass || twin.captures.length) return null;
+  const p = pos.board[twin.from];
+  if (!p || typeOf(p) !== P || colorOf(p) !== pos.turn) return null;
+  let legal: Move[];
+  LEGACY_MARCH = true;
+  try { legal = legalMoves(pos); } finally { LEGACY_MARCH = false; }
+  return legal.find(m => m.power === 'march' && m.from === twin.from && m.to === twin.to && m.promo === twin.promo && m.via === via) ?? null;
 }
