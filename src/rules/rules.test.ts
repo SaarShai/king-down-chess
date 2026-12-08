@@ -4,6 +4,7 @@ import {
   parseSq, perft, piece, status, typeOf, Move, PieceType, Position, file, sqName,
 } from './engine';
 import { parseLan } from '../sim/tune';
+import { positionKey } from './position-key';
 import { CLASSIC_CHESS, POOL, fromFen, randomBackRank, startPosition, toFen, toLan } from './setup';
 import { DEFAULT_RULES, POWERS_BALANCED, RULES, RULES_2017, RULES_2021, Rules, parseKing, parseKings, parseRule, ruleDiff, setRules } from './rules';
 import { Game } from '../game';
@@ -751,6 +752,13 @@ describe('rule toggles', () => {
       let second: Position | undefined;
       expect(() => { second = fromFen(SECOND); }).not.toThrow();
       expect(legalMoves(second!).length).toBe(legalMoves(fromFen(PENDING)).length);
+      // The reader takes s whatever the rules (Position.doubled is not always absent with the rule off): the field
+      // round-trips and changes neither the key nor the turn order.
+      expect(second!.doubled).toBe(true);
+      expect(toFen(second!)).toBe(SECOND);
+      expect(positionKey(second!)).toBe(positionKey(fromFen(PENDING)));
+      const m = legalMoves(second!).find(x => toLan(second!, x) === 'a7-a6')!;
+      expect([makeMove(second!, m).turn, makeMove(second!, m).doubled]).toEqual([WHITE, undefined]);
     });
   });
 
