@@ -77,12 +77,12 @@ export const STEPS: readonly Step[] = [
   step('G4', 'L3', 'generation', 'Waiting guard drops', "if (mode === 'all' && pos.waiting?.[c]) genGuardDrops(pos.board, c, out);"),
   step('G5', 'L2', 'filter', 'After a free mark or a GrowthB: filterFree and a pass, no power move', "if (pos.free) { filterFree(c, true, out); if (mode === 'all') out.push(freePass(pos.board, c)); }"),
   step('G6', 'L3', 'generation', 'Power moves: a king power or the held cards (copies of out[n0..n1) for Haste, Rage, RageB, Rally)', "else if (mode === 'all') genPowerMoves(pos.board, c, pos.used?.[c] ?? 0, pos.lost, out, 0, out.length, cardCtx(pos, c));"),
-  step('G6.mirror', 'L3', 'generation', "Mirror copies the opponent's last card", "if (p === 'Mirror') { if (ctx.last) genCopy("),
+  step('G6.mirror', 'L3', 'generation', "Mirror copies the opponent's last card", "if (p === 'Mirror') { if (ctx.last && wanted(ctx.last)) genCopy("),
   step('G6.one-per-army', 'L2', 'generation', 'A morph refuses a second beast or a second guard', '(t === S && beast) || (t === G && guard)'),
   step('G7', 'L2', 'filter', "The opponent's live mark: frozen and warded pieces (filterMarks)", 'if (theirs && theirs.left !== 0) filterMarks('),
   step('G8', 'L2', 'filter', "The side's own live Freeze: no Curse or FirewallB of that piece, no Quake push (filterHeld)", 'if (mine && mine.left !== 0) filterHeld('),
   step('LEGAL', 'L2', 'legality', "The king-safety filter (and no check on Black's first of two moves under secondPlayerDoubleFirstTurn)", 'return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));'),
-  step('MIRROR.isAttacked', 'L1', 'mirror', 'The attack mirror: shelters first, then each attacker through canCapture', 'export function isAttacked(board: Uint8Array, target: number, by: Color): boolean {'),
+  step('MIRROR.isAttacked', 'L1', 'mirror', 'The attack mirror: shelters first, then each attacker through canCapture', 'export function isAttacked(board: Uint8Array, target: number, by: Color, lobber = -1): boolean {'),
   step('MIRROR.touch', 'L1', 'mirror', 'The Death Touch reach in the attack mirror', "const touch = RULES.deathTouchReach && powerOf(by) === 'DeathTouch'"),
   step('MIRROR.light', 'L1', 'mirror', 'The Holy Light aura: no enemy pawn takes a piece next to the king', "if (!RULES.holyLightAura || powerOf(side as Color) !== 'HolyLight') return false;"),
   step('MIRROR.inCheck', 'L2', 'mirror', 'inCheck reads isAttacked on the king square after the full makeMove', 'return k >= 0 && isAttacked(pos.board, k, (c ^ 1) as Color);'),
@@ -209,7 +209,7 @@ const ITEM_STEPS_OWN: Readonly<Record<string, readonly string[]>> = {
 
 /**
  * A Mirror or MirrorB move is the copied card's move, made by the Mirror card (genCopy, engine.ts
- * `if (p === 'Mirror') { if (ctx.last) genCopy(`; SPEC 10 decision 4). So each states its own steps
+ * `if (p === 'Mirror') { if (ctx.last && wanted(ctx.last)) genCopy(`; SPEC 10 decision 4). So each states its own steps
  * plus the steps of every card it can copy (all cards but Mirror and MirrorB).
  */
 const COPYABLE = Object.keys(ITEM_STEPS_OWN).filter(k => k.startsWith('card:') && k !== 'card:Mirror' && k !== 'card:MirrorB');

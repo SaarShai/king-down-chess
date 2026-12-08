@@ -365,7 +365,7 @@ function defaultSearch(owner: object, req: CoachSearchRequest): SearchResult {
 }
 
 /**
- * Load the browser net on this thread now (net v2 parses its blob once), then restore the evaluation state, so the
+ * Load the browser net on this thread now (the net parses its blob once), then restore the evaluation state, so the
  * first page-thread grade of a reveal does not pay that load inside its time budget.
  */
 export function warmCoachSearch(): void {

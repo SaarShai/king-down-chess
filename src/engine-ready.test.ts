@@ -206,15 +206,17 @@ describe('search option workClock (decision 44)', () => {
     resetSearchState();
     lateClock();
     const result = search(fromFen(crowded), { timeMs: 800, workClock: true });
-    expect(result.nodes).toBeLessThan(128);
+    expect(result.charged).toBeLessThan(128);
   });
 
   it('without the option, reads the clock each 128 nodes only (the old page and the tools)', () => {
     setRules();
     resetSearchState();
     lateClock();
+    // The clock cadence counts the tick (`charged`): a node at the search horizon ticks twice.
     const result = search(fromFen(crowded), { timeMs: 800 });
-    expect(result.nodes).toBe(128);
+    expect(result.charged).toBe(128);
+    expect(result.nodes).toBeLessThanOrEqual(128);
   });
 });
 

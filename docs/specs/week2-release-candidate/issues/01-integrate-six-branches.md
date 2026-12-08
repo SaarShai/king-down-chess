@@ -244,11 +244,15 @@ Files and faults:
   named weights, restore the two files of that commit from `fe14bdb64`.
 - `src/ai/browser-net.ts` holds one switch, `BROWSER_NET = 2`. The value 1 returns the browser to
   net v1. Only this module imports the v2 weights.
+  Note 2026-12-08: the switch is now `BROWSER_NET = 3`. The browser plays net v3
+  (`src/ai/nnue/weights-v3.ts`, `docs/specs/nnue-v3/spec.md`), and net v1 stays the fallback. No source
+  imports `weights-v2.ts`; `tools/nnue-v2-export.ts` reads it as text.
 - `useBrowserNet()` selects net v2 with `setEvalParams`. A blob that is not a v2 blob, or a throw
   while it loads, gives net v1 and one console warning. It does not throw to the page.
 - Three callers: the Bot worker (`src/ai/worker.ts`), the page-thread fallback of `Engine`
   (`src/game.ts`) and the page-thread search of the coach (`src/ai/what-if-coach.ts`).
-- Not changed: the match server, the plugin runtime and the Node tools play net v1. `SHIPPED`,
+- Since 2026-12-07 a fourth caller: the browser surface of the Bot study (`src/sim/study-decision.ts`).
+- Not changed: the match server, the plugin runtime and the other Node tools play net v1. `SHIPPED`,
   `shippedEvalParams()` and a bare `setEvalParams()` give net v1.
 - `tools/nnue-v2-export.test.ts`, `src/ai/nnue/net-v2.test.ts` and `src/ai/browser-net.test.ts`
   pass. The last one checks the v1 fallback from the shipped state and from an active net v2.
@@ -602,7 +606,8 @@ Not repaired here: `tools/verify-next-panel.mjs` asks for a slider with the name
   `fix/rc-stale-daylight-checks` is still in flight in its own worktree.
 - The line "This knight has no legal move." is not exact when only an armed power can move the
   piece. Main shows the same line. A line that names the power is a copy decision.
-- The `browser` surface of `src/sim/study-decision.ts` plays net v1, and the browser plays net v2.
+- Closed 2026-12-07: the `browser` surface of `src/sim/study-decision.ts` played net v1 while the
+  browser played net v2. It now loads the browser net with `useBrowserNet()`.
 - `setEvalParams` leaves the Day-0 override replaced when `setEvaluator` throws (rule registry
   branch; not changed).
 - `tools/plugin-lobby.test.ts` fails when a `dist/` folder is in the worktree. Run `npm test`

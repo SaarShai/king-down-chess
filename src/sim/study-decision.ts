@@ -5,8 +5,10 @@ import type { KingName } from '../rules/rules';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { digest, sourceId } from './identity';
 import { Game } from '../game';
-import { captureEvalState, effectiveEvaluator as evaluatorFor, evalBoard, evalParams, PRODUCT_EVALUATORS, setDesignValue, setEvalParams, setEvaluator, shippedEvalParams, VALUES } from '../ai/eval';
+import { activeNetB64, captureEvalState, effectiveEvaluator as evaluatorFor, evalBoard, evalBoardCtx, evalParams, netVersion, PRODUCT_EVALUATORS, setDesignValue, setEvalParams, setEvaluator, VALUES } from '../ai/eval';
+import { BROWSER_NET, useBrowserNet } from '../ai/browser-net';
 import { NET_POWERS } from '../ai/nnue/net';
+import { net2CtxOf } from '../ai/nnue/net-v2';
 import { HOLD_DEFAULT, MATE, resetSearchState, search, withPowerHold, type SearchOptions } from '../ai/search';
 import type { SkillName } from '../ai/skill';
 import { FEEL_PROFILES, MATE_BOUND } from '../ai/feel';
@@ -34,12 +36,37 @@ function withStudyRules<T>(game: Game, run: () => T, surface: StudySurface = 'br
   try {
     Object.assign(RULES, game.rules);
     setEvalParams();
+    if (surface === 'browser') useStudyNet();
     setDesignValue(game.rules.design);
     setEvaluator(PRODUCT_EVALUATORS[surface]);
     return withPowerHold(HOLD_DEFAULT, run);
   } finally {
     Object.assign(RULES, prior);
     setEvalParams(evaluation);
+  }
+}
+
+/** Make the net of the browser Bot active (src/ai/browser-net.ts). A fallback to another net fails the study. */
+function useStudyNet(): void {
+  if (useBrowserNet() !== BROWSER_NET) throw new Error('The study could not load the browser net');
+}
+
+let netId: { b64: string | null; id: { version: 1 | 2 | 3; weightsDigest: string } } | undefined;
+/** The version and the weights digest of the active net, cached by its blob. */
+function activeNet() {
+  const b64 = activeNetB64();
+  if (!netId || netId.b64 !== b64) netId = { b64, id: { version: netVersion(), weightsDigest: digest(captureEvalState().net ?? null) } };
+  return netId.id;
+}
+
+/** The net of the browser surface, for the registration. The evaluation state is restored. */
+function browserNet() {
+  const prior = captureEvalState();
+  try {
+    useStudyNet();
+    return activeNet();
+  } finally {
+    setEvalParams(prior);
   }
 }
 
@@ -59,7 +86,7 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
   const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), salt, archetype, king);
   const plan = botSearchOptions(skill, seed, { timeMs: limits.thinkMs, ply: game.pos.ply }, archetype, king);
   const budget = limits.nodes === undefined ? undefined : Math.max(1, Math.floor(limits.nodes * plan.timeMs / 2500));
-  const { found, effectiveEvaluator } = withStudyRules(game, () => {
+  const { found, effectiveEvaluator, net } = withStudyRules(game, () => {
     if (surface === 'match' || owner !== game.identity) {
       resetSearchState();
       owner = surface === 'match' ? undefined : game.identity;
@@ -67,10 +94,12 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
     const options: SearchOptions = {
       ...plan, history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)), timeMs: budget === undefined ? plan.timeMs : undefined,
       nodeBudget: budget, workClock: surface === 'browser',
+      ...(surface === 'match' ? { cardTakes: false } : {}), // as `match/search-worker.ts`
     };
-    return { found: search(game.pos, options), effectiveEvaluator: evaluatorFor(game.pos) };
+    const found = search(game.pos, options), effectiveEvaluator = evaluatorFor(game.pos);
+    return { found, effectiveEvaluator, net: effectiveEvaluator === 'linear' ? null : activeNet() };
   }, surface);
-  if (budget !== undefined && found.nodes > budget) throw new Error('The search exceeded its node budget');
+  if (budget !== undefined && (found.charged ?? found.nodes) > budget) throw new Error('The search exceeded its node budget');
   const move = legalBotMove(game, found.move);
   if (!move) throw new Error('The Bot did not return a legal move');
   const lan = (m: Move | null | undefined) => m ? game.context.toLan(game.pos, m) : null;
@@ -79,7 +108,7 @@ export function chooseBot(game: Game, skill: SkillName, limits: StudyBudget,
     move, random: false, score: found.depth > 0 ? found.score : null, seed, salt, archetype, king, ply: game.pos.ply,
     depth: found.depth, nodes: found.nodes, budget, timeMs: budget === undefined ? plan.timeMs : undefined,
     maxDepth: plan.maxDepth, incomplete: found.incomplete ?? false,
-    requestedEvaluator: PRODUCT_EVALUATORS[surface], effectiveEvaluator,
+    requestedEvaluator: PRODUCT_EVALUATORS[surface], effectiveEvaluator, net,
     principal: lan(receipt.principalMove), proposed: lan(receipt.proposedMove), principalScore: receipt.principalScore,
     coreNodes: receipt.coreNodes, rescoreNodes: receipt.rescoreNodes, safetyNodes: receipt.safetyNodes,
     attempted: receipt.attempted, safety: receipt.safety, reason: receipt.reason, perception: receipt.perception ?? null,
@@ -120,15 +149,15 @@ function resourceCp(pos: Position, side: Color) {
   return total + doubles * best;
 }
 
-const weightsDigest = digest(shippedEvalParams().net ?? null);
-
 export const GRADER = { formulaVersion: 'turn-minimax-v1', horizonTurns: 2, maxActions: 6, resourceModel: 'side-owned-search-holds' } as const;
 type Unknown = 'budget' | 'action-limit' | 'evaluator-change';
 export const rareEvents = ['burns', 'avoidableBurns', 'passWastes', 'mateHangs', 'missedMates'] as const;
 export function studyRegistration() {
+  const net = browserNet();
   return {
     base: 'ed8276347395156e5ab150956417bc513230a5e3', source: sourceId(), chooser: CHOOSER, grader: GRADER,
-    profiles: FEEL_PROFILES, styles: BOSS_STYLES, kingStyles: KING_STYLES, styleCp: STYLE_CP, styleBudgetCp: STYLE_BUDGET_CP, evaluators: PRODUCT_EVALUATORS, weightsDigest,
+    profiles: FEEL_PROFILES, styles: BOSS_STYLES, kingStyles: KING_STYLES, styleCp: STYLE_CP, styleBudgetCp: STYLE_BUDGET_CP, evaluators: PRODUCT_EVALUATORS,
+    weightsDigest: net.weightsDigest, netVersion: net.version,
     holds: HOLD, shares: [0.5, 0.5], candidateCap: 6, extraNodes: 8192, extraMs: 40,
   };
 }
@@ -138,10 +167,13 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
     const { pos, context } = game, mover = pos.turn, other = (mover ^ 1) as Color;
     const history = historyOf(game), seen = new Map<string, number>();
     for (const key of [...game.history.map(h => context.repetitionIdentity(h.pos)), context.repetitionIdentity(pos)]) seen.set(key, (seen.get(key) ?? 0) + 1);
-    const requested = { evaluator: 'residual' } as const;
+    // One grader for the games of both surfaces: residual with the browser net (`withStudyRules`), not
+    // net v1. Without `net` the check reads the v1 tables.
+    const requested = { evaluator: 'residual', net: captureEvalState().net } as const;
     const effectiveEvaluator = evaluatorFor(pos, requested);
     setEvaluator(effectiveEvaluator);
-    const evaluatorDigest = digest({ ...evalParams(), effectiveEvaluator, weightsDigest: effectiveEvaluator === 'residual' ? weightsDigest : null, hold: HOLD, shares: [0.5, 0.5] });
+    const net = effectiveEvaluator === 'residual' ? activeNet() : null;
+    const evaluatorDigest = digest({ ...evalParams(), effectiveEvaluator, weightsDigest: net?.weightsDigest ?? null, hold: HOLD, shares: [0.5, 0.5] });
     const playedLan = context.toLan(pos, played);
     const receipts = game.legal.map(move => {
       let nodes = 0, reason: Unknown | null = null;
@@ -160,7 +192,9 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
             return game.rules.hands[side].length || (uses > 0 && (p.used?.[side] ?? 0) >= uses)
               ? -1 : NET_POWERS.findIndex(c => c === name);
           };
-          const board = evalBoard(p.board, p.turn, row(0), row(1)) * (p.turn === mover ? 1 : -1);
+          // A v2 or v3 net reads the hand and the charges of the position, as the leaf of the search does.
+          const leaf = netVersion() === 1 ? evalBoard(p.board, p.turn, row(0), row(1)) : evalBoardCtx(p.board, p.turn, net2CtxOf(p));
+          const board = leaf * (p.turn === mover ? 1 : -1);
           return board + resourceCp(p, mover) - resourceCp(p, other);
         }
         if (!actions) { reason = 'action-limit'; return null; }
@@ -223,7 +257,7 @@ export function gradeDecision(game: Game, played: Move, budget: number, cardMarg
     };
     return {
       ...GRADER, stateDigest: digest([pos, game.rules]), historyDigest: digest({ history, lans: game.history.map(h => h.lan) }),
-      fen: toFen(pos), requestedEvaluator: 'residual' as const, effectiveEvaluator, evaluatorDigest,
+      fen: toFen(pos), requestedEvaluator: 'residual' as const, effectiveEvaluator, evaluatorDigest, net,
       budget, complete: complete && witnessComplete, best, played: playedLan, spend: picked.spend, lossCp,
       forcedMateLoss: witnessComplete && receipts.every(r => r.immediate === 'loss'),
       alternatives: receipts.map(({ score: _score, ...row }) => row),

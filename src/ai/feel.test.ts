@@ -317,14 +317,17 @@ it('grades a repeated position from the actual move history', async () => {
   expect(game.status).toBe('drawRepetition');
 });
 
-it('uses one linear fallback for every alternative on an unsupported board', async () => {
+// The browser net (v2 or v3) has a row for each piece type, so a Catapult needs no fallback; net v1 has none.
+it('grades every alternative of a Catapult board with the browser net (src/sim/study-decision.v1.test.ts: the v1 fallback)', async () => {
   const { Game } = await import('../game');
   const { evaluatorName } = await import('./eval');
+  const { BROWSER_NET } = await import('./browser-net');
   const { gradeDecision } = await import('../sim/study-decision');
   const game = new Game('RNBQKBNR');
   game.load(game.context.fromFen('4k3/7p/8/8/8/8/P7/1C2K3 w - - 0 1'));
   const prior = evaluatorName(), grade = gradeDecision(game, game.legal[0], 2000);
-  expect(grade).toMatchObject({ complete: true, requestedEvaluator: 'residual', effectiveEvaluator: 'linear' });
+  expect(grade).toMatchObject({ complete: true, requestedEvaluator: 'residual', effectiveEvaluator: BROWSER_NET === 1 ? 'linear' : 'residual' });
+  expect(grade.net?.version ?? 1).toBe(BROWSER_NET);
   expect(grade.alternatives).toHaveLength(game.legal.length);
   expect(evaluatorName()).toBe(prior);
 });

@@ -378,10 +378,10 @@ describe('Engine.cancel', () => {
 
   // The page does not load the evaluation (and its net) at start, so the inline search sets the
   // browser net itself, in both entries: no worker at all, and a worker that stops replying.
-  // Since net v2 became the browser net the call is `useBrowserNet` (src/ai/browser-net.ts), not `setEvaluator`.
+  // The call is `useBrowserNet` (src/ai/browser-net.ts), not `setEvaluator`: it selects the browser net (net v3).
   it('sets the browser net before each inline search', async () => {
     const calls: string[] = [];
-    const useBrowserNet = vi.fn(() => { calls.push('useBrowserNet'); return 2 as const; });
+    const useBrowserNet = vi.fn(() => { calls.push('useBrowserNet'); return 3 as const; });
     const searchOwned = vi.fn(() => { calls.push('searchOwned'); return { move: null, score: 0, depth: 0, nodes: 0 }; });
     vi.doMock('./ai/search', () => ({ searchOwned }));
     vi.doMock('./ai/browser-net', () => ({ useBrowserNet }));
@@ -415,7 +415,7 @@ describe('Engine.cancel', () => {
       const result = await engine.think(game, { maxDepth: 1 });
       expect(result.move).toBeTruthy();
       expect(evaluatorName()).toBe('residual');
-      expect(netVersion()).toBe(2); // the browser net (src/ai/browser-net.ts)
+      expect(netVersion()).toBe(3); // the browser net (src/ai/browser-net.ts)
     } finally { setEvalParams(); } // the shipped state: net v1, linear
   });
 

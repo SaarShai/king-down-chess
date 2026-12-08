@@ -16,6 +16,7 @@ import { SURFACES } from '../rules/game-config';
 import { registerContextScope } from '../rules/rule-context';
 import { autoPst } from './auto-priors';
 import { NET2_CARDS, isNet2, loadNet2, loadedNet2B64, net2Kind, net2Loaded, nnue2Eval, nnue2EvalAcc, type Net2Ctx } from './nnue/net-v2';
+import { hasNet3Magic, loadNet3, loadedNet3B64, net3Kind, net3Loaded, net3Ready, nnue3Eval, nnue3EvalAcc, type Net3Out } from './nnue/net-v3';
 
 /*
  * Material values (centipawns). **Every number in this file is fitted, not reasoned** — and every
@@ -400,14 +401,21 @@ const step = (s: number, df: number, dr: number): number => {
   return f < 0 || f > 7 || r < 0 || r > 7 ? -1 : (r << 3) | f;
 };
 
+/** The squares of each ray, outward: `from * 8 + d`, with `d` the index into `DIRS`. Computed once. */
+const RAYS: Int8Array[] = Array.from({ length: 64 * 8 }, (_, i) => {
+  const [df, dr] = DIRS[i & 7], out: number[] = [];
+  for (let to = step(i >> 3, df, dr); to >= 0; to = step(to, df, dr)) out.push(to);
+  return Int8Array.from(out);
+});
+
 /** Pseudo-legal destinations for a slider, x its weight. The paladin slides through friends. */
 function mobility(board: Uint8Array, from: number, t: PieceType, c: Color): number {
   const lo = t === B ? 4 : 0, hi = t === R ? 4 : 8;
   let n = 0;
   for (let d = lo; d < hi; d++) {
-    const [df, dr] = DIRS[d];
-    for (let to = step(from, df, dr); to >= 0; to = step(to, df, dr)) {
-      const v = board[to];
+    const ray = RAYS[from * 8 + d];
+    for (let i = 0; i < ray.length; i++) {
+      const v = board[ray[i]];
       if (!v) { n++; continue; }
       if (t === L) { if (colorOf(v) === c) continue; n++; break; } // jumps friends, stopped by enemies
       if (colorOf(v) !== c) n++;
@@ -667,13 +675,13 @@ export type Evaluator = 'linear' | 'nnue' | 'residual';
 /** The evaluator of each product Bot; the one source is `SURFACES` (src/rules/game-config.ts). */
 export const PRODUCT_EVALUATORS = { browser: SURFACES.play.evaluator, match: SURFACES.match.evaluator } as const;
 let EVALUATOR: Evaluator = 'linear';
-/** The net the evaluator reads: 1 (`./nnue/net`, the default) or 2 (`./nnue/net-v2`). Only `setEvalParams` changes it, by the blob's header. */
-let NET_VERSION: 1 | 2 = 1;
+/** The net the evaluator reads: 1 (`./nnue/net`, the default), 2 (`./nnue/net-v2`) or 3 (`./nnue/net-v3`). Only `setEvalParams` changes it, by the blob's header. */
+let NET_VERSION: 1 | 2 | 3 = 1;
 
 export const evaluatorName = (): Evaluator => EVALUATOR;
-export const netVersion = (): 1 | 2 => NET_VERSION;
+export const netVersion = (): 1 | 2 | 3 => NET_VERSION;
 /** The blob of the active net, or null: what a transposition table filled under it depends on. */
-export const activeNetB64 = (): string | null => (NET_VERSION === 2 ? loadedNet2B64() : loadedNetB64());
+export const activeNetB64 = (): string | null => (NET_VERSION === 2 ? loadedNet2B64() : NET_VERSION === 3 ? loadedNet3B64() : loadedNetB64());
 
 /**
  * Throws rather than play a blank net (an unpacked `weights.ts` evaluates every position as 0) or
@@ -683,8 +691,8 @@ export const activeNetB64 = (): string | null => (NET_VERSION === 2 ? loadedNet2
  */
 export function setEvaluator(e: Evaluator = 'nnue'): void {
   if (e !== 'linear') {
-    if (NET_VERSION === 2 ? !net2Loaded() : !netLoaded) throw new Error(`setEvaluator("${e}"): src/ai/nnue/weights.ts holds no net`);
-    const want: NetKind = e === 'residual' ? 'residual' : 'full', kind = NET_VERSION === 2 ? net2Kind() : netKind();
+    if (NET_VERSION === 2 ? !net2Loaded() : NET_VERSION === 3 ? !net3Loaded() : !netLoaded) throw new Error(`setEvaluator("${e}"): src/ai/nnue/weights.ts holds no net`);
+    const want: NetKind = e === 'residual' ? 'residual' : 'full', kind = NET_VERSION === 2 ? net2Kind() : NET_VERSION === 3 ? net3Kind() : netKind();
     if (kind !== want) throw new Error(`setEvaluator("${e}") wants a ${want} net; the loaded one is ${kind}`);
   }
   EVALUATOR = e;
@@ -706,13 +714,13 @@ const hasNetTypes = (board: Uint8Array, b64?: string): boolean => {
 };
 
 /**
- * The loaded net handles a state only if it has an input for each piece on the board. A v2 net has
- * one for each type (its role rows), so it never falls back. The net is `params.net` when `params`
+ * The loaded net handles a state only if it has an input for each piece on the board. A v2 or v3 net
+ * has one for each type (its role rows), so it never falls back. The net is `params.net` when `params`
  * is given (absent: v1, as `setEvalParams` loads it), else the active one.
  */
 export function effectiveEvaluator(pos: Pick<Position, 'board'>, params?: Pick<EvalParams, 'evaluator' | 'net'>): Evaluator {
   const requested = params ? params.evaluator ?? 'linear' : EVALUATOR;
-  const v2 = params ? params.net !== undefined && isNet2(params.net.b64) : NET_VERSION === 2;
+  const v2 = params ? params.net !== undefined && (isNet2(params.net.b64) || hasNet3Magic(params.net.b64)) : NET_VERSION !== 1;
   return requested !== 'linear' && !v2 && hasNetTypes(pos.board, params?.net?.b64) ? 'linear' : requested;
 }
 
@@ -762,6 +770,10 @@ export const evalBoard = (board: Uint8Array, turn: Color, pw = -1, pb = -1): num
     powerCtx.power[0] = pw; powerCtx.power[1] = pb;
     return leafV2(board, turn, nnue2Eval(board, turn, powerCtx));
   }
+  if (NET_VERSION === 3 && EVALUATOR !== 'linear') {
+    powerCtx.power[0] = pw; powerCtx.power[1] = pb;
+    return leafV2(board, turn, nnue3Eval(board, turn, powerCtx));
+  }
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
   countLeaf(net);
   if (!net) return boardScore(board, turn);
@@ -772,12 +784,25 @@ export const evalBoard = (board: Uint8Array, turn: Color, pw = -1, pb = -1): num
 };
 
 /**
+ * `evalBoard` for a caller that has the whole position: a v2 or v3 net reads the cards, the charges and
+ * the powers of `ctx` (`net2CtxOf`), as the leaf of the search does. Net v1 and the linear evaluation
+ * read only the two powers.
+ */
+export const evalBoardCtx = (board: Uint8Array, turn: Color, ctx: Net2Ctx): number => {
+  if (NET_VERSION === 1 || EVALUATOR === 'linear') return evalBoard(board, turn, ctx.power[0], ctx.power[1]);
+  if (hasAutoPiece(board)) syncAutoTables();
+  return leafV2(board, turn, NET_VERSION === 2 ? nnue2Eval(board, turn, ctx) : nnue3Eval(board, turn, ctx));
+};
+
+/**
  * `evalBoard` with the net's accumulators kept by the caller (`nnueEvalAcc`); the same number. The
  * leaf of a running search: it does not sync the auto tables, the search did so at its entry. A v2
- * net keeps the power, card and charge rows in `acc`, so it does not read `pw` / `pb`.
+ * net keeps the power, card and charge rows in `acc`, so it does not read `pw` / `pb`. A v3 net also
+ * reads the output vectors of the context in `out`, which the search keeps.
  */
-export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array): number => {
+export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array, out?: Net3Out): number => {
   if (NET_VERSION === 2 && EVALUATOR !== 'linear') return leafV2(board, turn, nnue2EvalAcc(acc, turn));
+  if (NET_VERSION === 3 && EVALUATOR !== 'linear') return leafV2(board, turn, nnue3EvalAcc(acc, out!, turn));
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
   countLeaf(net);
   if (!net) return boardScore(board, turn);
@@ -819,7 +844,7 @@ export interface EvalParams {
    * The net the evaluator needs, by value. A match arm that names a file **and** the blob it was
    * scored with can be reproduced anywhere; without this, `--tuned eval-residual.json` silently
    * played whatever `src/ai/nnue/weights.ts` happened to hold (docs/TAKEOVER-PLAN.md §2/§3).
-   * The blob's header picks the net: a v2 blob makes v2 the active net. Absent means the v1 tables as
+   * The blob's header picks the net: a v2 blob makes v2 the active net, a v3 blob v3. Absent means the v1 tables as
    * they are loaded, and v1 becomes the active net (a v2 net stays active only while the arm names its
    * blob). Every file written before this field existed thus plays the v1 net it always played.
    */
@@ -861,8 +886,8 @@ const AUTO_LETTERS = ['O', 'C', 'V', 'T'];
 
 /** The constants above, read once at module load, so `setEvalParams()` restores the shipped eval. The net is the active one (v1 at load). */
 export function captureEvalState(): EvalParams {
-  const v2 = NET_VERSION === 2 ? loadedNet2B64() : null;
-  return { ...evalParams(), net: v2 ? { b64: v2, kind: net2Kind() } : netBlob() ?? undefined };
+  const v2 = NET_VERSION === 2 ? loadedNet2B64() : null, v3 = NET_VERSION === 3 ? loadedNet3B64() : null;
+  return { ...evalParams(), net: v2 ? { b64: v2, kind: net2Kind() } : v3 ? { b64: v3, kind: net3Kind() } : netBlob() ?? undefined };
 }
 const SHIPPED: EvalParams = captureEvalState();
 
@@ -903,10 +928,14 @@ export function setEvalParams(p: EvalParams = SHIPPED): void {
     autoOver[TYPE_BY_LETTER[l]] = Int16Array.from(tab);
   }
   // The blob is a string compare away from already loaded: swapping arms between plies must not
-  // re-parse it each time. Its header picks the net: a v2 blob makes v2 active; a v1 blob, or none
+  // re-parse it each time. Its header picks the net: a v3 or v2 blob makes that net active; a v1 blob, or none
   // (the v1 tables as they are), makes v1 active. So `setEvalParams()` always returns to v1.
   const was = NET_VERSION;
-  if (p.net && isNet2(p.net.b64)) {
+  // A blob with the v3 magic loads as v3 or throws; it never falls back to v1 or v2.
+  if (p.net && hasNet3Magic(p.net.b64)) {
+    if (!net3Ready(p.net.b64, p.net.kind)) loadNet3(p.net.b64, p.net.kind);
+    NET_VERSION = 3;
+  } else if (p.net && isNet2(p.net.b64)) {
     if (p.net.b64 !== loadedNet2B64() || p.net.kind !== net2Kind()) loadNet2(p.net.b64, p.net.kind);
     NET_VERSION = 2;
   } else {
@@ -918,6 +947,9 @@ export function setEvalParams(p: EvalParams = SHIPPED): void {
   } catch (e) {
     // The evaluator and the active net stay as they were; the new blob may stay loaded in its tables.
     NET_VERSION = was;
+    // A v2 blob that failed here may hold the v2 tables; v3 needs its embedded net back in them.
+    const v3 = loadedNet3B64();
+    if (was === 3 && v3 !== null && !net3Ready(v3, net3Kind())) loadNet3(v3, net3Kind());
     throw e;
   }
 }

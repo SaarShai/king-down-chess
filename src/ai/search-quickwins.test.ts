@@ -8,7 +8,7 @@ import { fromFen, startPosition, toLan } from '../rules/setup';
 import { positionKey } from '../rules/position-key';
 import { evaluate, setEvaluator } from './eval';
 import { NET_POWERS } from './nnue/net';
-import { HOLD_DEFAULT, MATE, leafPowers, quiesceScore, resetSearchState, search, setFastLegality } from './search';
+import { HOLD_DEFAULT, MATE, horizonScore, leafPowers, probeRootScore, quiesceScore, resetSearchState, search, searchLegal, setFastLegality } from './search';
 
 const MID = '1sakg1l1/1p1pppq1/3b4/r1p3p1/p1PPB1Pp/4P2P/PP1GQP2/RSAKL3 w - - 0 13';
 
@@ -426,24 +426,75 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
     expect(pieces.nodes).toBeLessThan(60_000);
 
     // Powers, cards, and combined fixtures at depth 4 keep exact moves and legal results with selective search active.
+    // Cards: with the card takes on, the search lists card takes past the power gate, and plays Ac1-c2
+    // (an open-gate depth-4 search scores it 54) where the gated search played !F:c5 (35; 33 with the gate open).
+    const cardHands = { ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] };
     const fixtures = [
-      [{ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') }, '!F:c5', -4],
-      [{ ...POWERS_BALANCED, kings: [null, null] as [null, null], hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, '!F:c5', 35],
-      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 89],
+      [{ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') }, '!F:c5', -4, false],
+      [{ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') }, '!F:c5', -4, true],
+      [cardHands, '!F:c5', 35, false],
+      [cardHands, 'Ac1-c2', 28, true],
+      [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 89, true],
     ] as const;
-    for (const [rules, move, score] of fixtures) {
+    for (const [rules, move, score, cardTakes] of fixtures) {
       setRules(rules as Parameters<typeof setRules>[0]);
       resetSearchState();
-      const res = search(pos, { maxDepth: 4 });
+      const res = search(pos, { maxDepth: 4, cardTakes });
       expect([toLan(pos, res.move!), res.score]).toEqual([move, score]);
       expect(res.depth).toBe(4);
     }
 
-    // Hold values stay locked to measured power defaults plus unverified card holds.
+    // Hold values stay locked to the measured power defaults and the card holds of the clean gate (2026-12-07).
     expect(HOLD_DEFAULT).toMatchObject({
-      SkyLift: 100, Control: 100, Firewall: 90, IceWall: 30, Freeze: 40, Leap: 20,
+      SkyLift: 60, Control: 100, Firewall: 90, IceWall: 30, Freeze: 40, Leap: 20,
       Haste: 150, Strike: 120, Flight: 60, March: 15, Vault: 30, Burn: 30, Mimic: 60, Curse: 40,
     });
     // Fixed depths, no clock: the limit is only the time a shared CI core may take (42.7 s there).
   }, 120_000);
+});
+
+describe('card takes past the power gate', () => {
+  const cards = (hand: string[]) => ({ ...POWERS_BALANCED, kings: [null, null], hands: [hand, [...hand]] }) as Parameters<typeof setRules>[0];
+
+  it('opens the gate when the pieces have no legal move, also when a card take is listed', () => {
+    // Black's king and pawn cannot move, and its knight is pinned by the bishop on d5. Burn takes that
+    // bishop; Freeze is the other legal action. A node past the gate lists both, as the rules do.
+    setRules({ ...POWERS_BALANCED, kings: [null, null], hands: [[], ['Burn', 'Freeze']] } as Parameters<typeof setRules>[0]);
+    const pos = fromFen('k7/pnK5/P7/3B4/8/8/8/8 b - - 0 1');
+    const rule = legalMoves(pos).map(m => toLan(pos, m)).sort();
+    expect(rule).toEqual(['!F:a6', '!F:d5', 'Nb7xd5!N']);
+    for (const takes of [false, true]) {
+      for (const ply of [1, 3, 6]) expect(searchLegal(pos, ply, takes).map(m => toLan(pos, m)).sort(), `ply ${ply}, card takes ${takes}`).toEqual(rule);
+    }
+  });
+
+  it('the capture search at the horizon lists a sound card take', () => {
+    // White's queen can vault its own pawn on d2 and take the ogre on d5 (Qd1xd5!V).
+    const fen = 'rqm1kbm1/1p1pppp1/pp4np/3o4/8/PPM2PNP/2PPOPP1/R2QKBM1 w - - 1 11';
+    setRules(cards(['Burn', 'Mimic', 'Strike', 'Vault']));
+    const pos = fromFen(fen);
+    expect(legalMoves(pos).filter(m => m.power && m.captures.length).map(m => toLan(pos, m))).toContain('Qd1xd5!V');
+    expect(horizonScore(pos) - quiesceScore(pos)).toBeGreaterThan(200);
+    // No card of this hand takes a piece under these rules (Strike moves to empty squares): the step adds nothing.
+    setRules(cards(['Flight', 'Mimic', 'Strike', 'Freeze']));
+    expect(horizonScore(fromFen(fen))).toBe(quiesceScore(fromFen(fen)));
+  });
+
+  it('the full search lists card takes at every ply', () => {
+    // After Ad6-e5 White wins material with a Burn three plies on. A search that lists no card move
+    // past ply 2 scored the move 144; with the power gate open at every ply it scores 19.
+    setRules(cards(['Firewall', 'Salvation', 'Strike', 'Burn']));
+    setEvaluator('residual');
+    const pos = fromFen('1kb2b1s/ppnp1app/2papo2/6p1/4A3/1N1BP1O1/1PPPA1PP/1KB4S b - - 1 13 u0.3/mb8ba/f/lPP');
+    const move = legalMoves(pos).find(m => toLan(pos, m) === 'Ad6-e5')!;
+    resetSearchState();
+    const gated = probeRootScore(pos, move, 4, { cardTakes: true });
+    resetSearchState();
+    const open = probeRootScore(pos, move, 4, { powerPlies: 99 });
+    expect(open).toBeLessThan(60);
+    expect(Math.abs(gated - open)).toBeLessThanOrEqual(30);
+    // With the card takes off, the gated search does not see the Burn.
+    resetSearchState();
+    expect(probeRootScore(pos, move, 4) - open).toBeGreaterThan(60);
+  });
 });

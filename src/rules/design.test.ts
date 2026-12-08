@@ -78,6 +78,34 @@ describe('the design in the slot T', () => {
     }
   });
 
+  it('a proven "no catapult" hint gives the answer of the full look', () => {
+    // The search passes 0 when no catapult stands on the board, and -1 (look) otherwise. Here: none of the attacker's.
+    const r = rng(1700);
+    const all: PieceType[] = [1, 1, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 13, 14];
+    setRules();
+    let withLobber = 0, hits = 0;
+    for (let trial = 0; trial < 600; trial++) {
+      const b = new Uint8Array(64);
+      for (let s = 0; s < 64; s++) {
+        if (r() < 0.7) continue;
+        const t = pick(r, trial % 2 ? all : all.filter(x => x !== 13));
+        if (t === P && (s < 8 || s >= 56)) continue;
+        b[s] = piece(t, r() < 0.5 ? WHITE : BLACK);
+      }
+      for (const by of [WHITE, BLACK] as const) {
+        const lobber = b.some(v => v === piece(13, by));
+        if (lobber) withLobber++;
+        for (let s = 0; s < 64; s++) {
+          const want = isAttacked(b, s, by);
+          if (want) hits++;
+          expect(isAttacked(b, s, by, lobber ? -1 : 0), `trial ${trial} ${sqName(s)} by ${by}`).toBe(want);
+        }
+      }
+    }
+    expect(withLobber).toBeGreaterThan(100);
+    expect(hits).toBeGreaterThan(1000);
+  });
+
   it('isAttacked agrees with genPiece("attacks") under seeded random designs', () => {
     const r = rng(1600);
     let shelters = 0;

@@ -30,7 +30,8 @@ function choose(context: RuntimeSearch & { askedAt?: number; historyFens?: strin
   // A slow worker start cannot take more than half the search budget.
   if (typeof context.askedAt === 'number') timeMs = Math.max(timeMs / 2, timeMs - (performance.timeOrigin + performance.now() - context.askedAt));
   resetSearchState();
-  const result = search(pos, { ...plan, timeMs, history, historyIds });
+  // No card takes here: the gate measured them with the `residual` evaluator, and a match plays `linear`.
+  const result = search(pos, { ...plan, cardTakes: false, timeMs, history, historyIds });
   // The stored engine can still have a legal turn when current search rules call it a draw.
   if (!result.move) return legal[0];
   const lan = toLan(pos, result.move);

@@ -8,23 +8,26 @@
  *   data     self-play positions with the search as the teacher
  *              tsx tools/nnue-v2-export.ts data --out DIR/smoke --games 12 --seed 1 --preset pieces,powers-cards,lab
  *              [--full-nodes 50000 --fast-nodes 8000 --full-share 0.25 --max-plies 200 --game-base 0]
+ *              [--teacher-net shipped-v2|FILE.b64 --deal product --card-takes on|off]
  *
  * Neither `src/sim/gen.ts` nor `src/sim/powers-net.ts` is imported: both load `src/sim/spec.ts`, which
  * reads the results volume at import time. The game loop is small and kept here.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { G, WHITE, inCheck, isAttacked, type Color, type Move, type Position } from '../src/rules/engine';
-import { KINGS, POWERS_BALANCED, RULES, ruleDiff, setRules, type CardName, type KingChoice, type KingName, type Rules } from '../src/rules/rules';
+import { DEFAULT_RULES, KINGS, POWERS_BALANCED, RULES, ruleDiff, setRules, type CardName, type KingChoice, type KingName, type Rules } from '../src/rules/rules';
 import { POOL, randomBackRank, shuffle, toLan } from '../src/rules/setup';
 import { positionKey } from '../src/rules/position-key';
 import { Game } from '../src/game';
-import { VALUES, captureEvalState, evaluateBoard, netLinearBoard, setDesignValue, setEvalParams, setEvaluator, shippedEvalParams } from '../src/ai/eval';
+import { VALUES, activeNetB64, captureEvalState, evaluateBoard, evaluatorName, netLinearBoard, netVersion, setDesignValue, setEvalParams, setEvaluator, shippedEvalParams } from '../src/ai/eval';
 import { leafPowers, quiesceScore, resetSearchState, search, setPowerHold } from '../src/ai/search';
 import { NET_POWERS, QA, QB, RESIDUAL_MAX, SCALE } from '../src/ai/nnue/net';
-import { N2_WEIGHTS, NET2_CARDS, ROLES, loadNet2, loadedNet2B64, net2CtxOf, net2Kind, net2View, nnue2Eval, nnue2Refresh, packNet2, typeSignature, type Net2Ctx } from '../src/ai/nnue/net-v2';
+import { N2_WEIGHTS, NET2_CARDS, ROLES, isNet2, loadNet2, loadedNet2B64, net2CtxOf, net2Kind, net2View, nnue2Eval, nnue2Refresh, packNet2, typeSignature, type Net2Ctx } from '../src/ai/nnue/net-v2';
+import { gameConfig, type GameMode } from '../src/rules/game-config';
+import { FAIR_BAND_CARDS } from '../src/content/cards';
 import type { DesignSpec } from '../src/rules/design';
 import { mulberry32 } from '../src/sim/rng';
 
@@ -361,11 +364,65 @@ export function presetGame(p: Preset, rng: () => number): { rules: Partial<Rules
   }
 }
 
+const PLAY = gameConfig('play');
+/** The product mode of each preset with a hand or a King. */
+const PRODUCT_MODE: Partial<Record<Preset, GameMode>> = { cards: 'cards', 'powers-cards': 'both', powers: 'powers' };
+
+/**
+ * One game of the Play page for a preset with a hand or a King; null for the other presets. It copies
+ * `randomKing`, `rulesFor` and `createDraft` of src/interface/play/new-game.ts, which does not load in Node.
+ * Both Kings are random (the Play page lets the player choose one). One shared hand from the default card pool.
+ */
+export function productGame(p: Preset, rng: () => number): { mode: GameMode; rules: Partial<Rules>; back: string } | null {
+  const mode = PRODUCT_MODE[p];
+  if (!mode) return null;
+  const randomKing = (): KingChoice => {
+    const legal = PLAY.kingChoices(PLAY.hasCards(mode) ? 'both' : 'powers'), kings = [...new Set(legal.map(c => c.king))];
+    const k = kings[Math.floor(rng() * kings.length)], powers = legal.filter(c => c.king === k);
+    return powers[Math.floor(rng() * powers.length)];
+  };
+  const kings: [KingChoice | null, KingChoice | null] = PLAY.hasPowers(mode) ? [randomKing(), randomKing()] : [null, null];
+  const hand = PLAY.hasCards(mode) ? PLAY.dealHand(FAIR_BAND_CARDS, { kings }, rng) : [];
+  const rules = PLAY.rules(mode, kings, [hand, hand]);
+  return { mode, rules, back: PLAY.drawArmy(rng) };
+}
+
+/** Stop when a live rule key differs from the product rules of the game. */
+function checkProductRules(g: { mode: GameMode; rules: Partial<Rules> }, gameNo: number): void {
+  const want: Record<string, unknown> = { ...DEFAULT_RULES, ...PLAY.rules(g.mode, g.rules.kings!, g.rules.hands!) };
+  const live = RULES as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(want), ...Object.keys(live)])) {
+    if (JSON.stringify(live[k]) !== JSON.stringify(want[k])) throw new Error(`data: game ${gameNo}: live rule ${k} is not the product rule`);
+  }
+}
+
+/**
+ * The v2 blob of `--teacher-net`: `shipped-v2` or the text of a `.b64` file. `shipped-v2` reads the
+ * weights file as text: no source file may import it (src/ai/browser-net.test.ts).
+ */
+export function teacherB64(name: string): string {
+  if (name !== 'shipped-v2') return readFileSync(name, 'utf8').trim();
+  const b64 = /NET2_B64: string = '([A-Za-z0-9+/=]+)'/.exec(readFileSync(new URL('../src/ai/nnue/weights-v2.ts', import.meta.url), 'utf8'))?.[1];
+  if (!b64 || !isNet2(b64)) throw new Error('data: --teacher-net shipped-v2: src/ai/nnue/weights-v2.ts holds no v2 blob');
+  return b64;
+}
+
+/** What the teacher search ran with in each game: the evaluator, the net version and the sha256 of the active blob. */
+export interface TeacherMeta { net: string; evaluator: string; netVersion: number; sha256: string }
+
 /**
  * The search budgets and the share of full-budget moves (playout-cap randomisation). `gameBase` (default
  * 0) is added to each game number, so two runs with different bases can merge with no equal game numbers.
  */
-export interface DataOpts { games: number; seed: number; presets: Preset[]; fullNodes: number; fastNodes: number; fullShare: number; maxPlies: number; openingPlies: number; gameBase?: number }
+export interface DataOpts {
+  games: number; seed: number; presets: Preset[]; fullNodes: number; fastNodes: number; fullShare: number; maxPlies: number; openingPlies: number; gameBase?: number;
+  /** `--teacher-net`: the name of the v2 teacher blob. Absent: the residual search with the net that Node loads (v1). */
+  teacherNet?: string;
+  /** `--deal product`: the presets with a hand or a King play the product rules and deal. */
+  deal?: 'product';
+  /** `--card-takes`: passed to each teacher search. Absent: the search default. */
+  cardTakes?: boolean;
+}
 
 /**
  * Game number `n` plays preset `presets[n % presets.length]`. It is a validation game when its block of
@@ -465,17 +522,24 @@ function resolveMove(pos: Position, legal: readonly Move[], m: Move | null): Mov
 }
 
 /** Play one game and return its records, result filled in. Rules and evaluation are left set; the caller restores them. */
-function dataGame(o: DataOpts, gameNo: number, table: ViewTable, st: DataStats): Uint8Array[] {
+function dataGame(o: DataOpts, gameNo: number, table: ViewTable, st: DataStats, teacher?: { b64: string; meta?: TeacherMeta }): Uint8Array[] {
   const { preset, val } = gamePlan(gameNo, o.presets);
   const rng = mulberry32((o.seed * 1_000_003 + gameNo * 7919) >>> 0);
-  const { rules, pool } = presetGame(preset, rng);
-  setRules(rules);
+  const product = o.deal === 'product' ? productGame(preset, rng) : null;
+  const setup = product ?? presetGame(preset, rng);
+  setRules(setup.rules);
+  if (product) checkProductRules(product, gameNo);
   // As `playGame` of src/sim/game.ts: the shipped evaluation, the residual net as the teacher.
-  setEvalParams({ ...shippedEvalParams(), evaluator: 'residual' });
+  setEvalParams({ ...shippedEvalParams(), evaluator: 'residual', ...(teacher ? { net: { b64: teacher.b64, kind: 'residual' as const } } : {}) });
+  if (teacher) {
+    const active = activeNetB64();
+    teacher.meta = { net: o.teacherNet ?? '', evaluator: evaluatorName(), netVersion: netVersion(), sha256: active === null ? '' : sha256(active) };
+    if (teacher.meta.evaluator !== 'residual' || teacher.meta.sha256 !== sha256(teacher.b64)) throw new Error(`data: game ${gameNo}: the teacher is not the residual search with the --teacher-net blob`);
+  }
   setDesignValue(RULES.design);
   setPowerHold();
   resetSearchState();
-  const game = new Game(randomBackRank(rng, pool), RULES);
+  const game = new Game('back' in setup ? setup.back : randomBackRank(rng, setup.pool), RULES);
   const history: number[] = [];
   const searched: { pos: Position; score: number; depth: number; full: boolean }[] = [];
   let plies = 0;
@@ -489,7 +553,7 @@ function dataGame(o: DataOpts, gameNo: number, table: ViewTable, st: DataStats):
       st.skipped.opening++;
     } else {
       const full = rng() < o.fullShare;
-      const r = search(pos, { nodeBudget: full ? o.fullNodes : o.fastNodes, history });
+      const r = search(pos, { nodeBudget: full ? o.fullNodes : o.fastNodes, history, ...(o.cardTakes === undefined ? {} : { cardTakes: o.cardTakes }) });
       move = resolveMove(pos, legal, r.move) ?? legal[0] ?? null;
       searched.push({ pos, score: r.score, depth: r.depth, full });
     }
@@ -528,14 +592,21 @@ function dataGame(o: DataOpts, gameNo: number, table: ViewTable, st: DataStats):
  * Self-play data: game numbers `gameBase .. gameBase + games - 1`, each planned by `gamePlan`. The meta
  * holds no clock, so the same options give the same bytes in both files.
  */
-export function buildData(o: DataOpts, onGame?: (gameNo: number, records: number) => void): { bin: Uint8Array; meta: Meta2; stats: DataStats } {
+export function buildData(o: DataOpts, onGame?: (gameNo: number, records: number) => void, teacherNetB64?: string): { bin: Uint8Array; meta: Meta2; stats: DataStats } {
   const st: DataStats = { games: 0, records: 0, full: 0, fast: 0, searched: 0, skipped: { opening: 0, depth0: 0, decided: 0, inCheck: 0, midTurn: 0, noisy: 0 }, results: {} };
+  if ((o.teacherNet === undefined) !== (teacherNetB64 === undefined)) throw new Error('data: teacherNet and its blob go together');
   return guarded(() => {
     const home = defaultSignatures();
+    const teacher = teacherNetB64 === undefined ? undefined : { b64: teacherNetB64, meta: undefined as TeacherMeta | undefined };
+    if (teacher) {
+      if (!isNet2(teacher.b64)) throw new Error('data: the --teacher-net blob is not a net v2 blob');
+      // The view table reads `typed` against the loaded v2 blob: the teacher must store the default signatures.
+      if (blobInts(teacher.b64).slice(OFF_SIG, OFF_SIG + 16).join() !== home.join()) throw new Error('data: the --teacher-net blob does not store the default type signatures');
+    }
     loadNet2(signatureBlob(), 'residual');
     const table = new ViewTable(), recs: Uint8Array[] = [];
     for (let g = 0; g < o.games; g++) {
-      const n = (o.gameBase ?? 0) + g, got = dataGame(o, n, table, st);
+      const n = (o.gameBase ?? 0) + g, got = dataGame(o, n, table, st, teacher);
       recs.push(...got);
       st.games++;
       onGame?.(n, got.length);
@@ -543,7 +614,7 @@ export function buildData(o: DataOpts, onGame?: (gameNo: number, records: number
     const bin = new Uint8Array(recs.length * RECORD_BYTES);
     recs.forEach((r, i) => bin.set(r, i * RECORD_BYTES));
     st.records = recs.length;
-    const meta: Meta2 = { ...baseMeta(recs.length, table.views, home), source: 'data', options: o, stats: st };
+    const meta: Meta2 = { ...baseMeta(recs.length, table.views, home), source: 'data', options: o, stats: st, ...(teacher?.meta ? { teacher: teacher.meta } : {}) };
     return { bin, meta, stats: st };
   }, true);
 }
@@ -608,14 +679,21 @@ function main(argv: readonly string[]): void {
       maxPlies: num(argv, 'max-plies', 200), openingPlies: num(argv, 'opening-plies', 4), gameBase: num(argv, 'game-base', 0),
     };
     if (!Number.isSafeInteger(o.gameBase) || o.gameBase! < 0) throw new Error(`--game-base: not a whole number from 0: ${o.gameBase}`);
+    // A new flag with no value must stop the run: else a lost teacher name gives v1 data with no error.
+    for (const f of ['teacher-net', 'deal', 'card-takes']) if (argv.includes(`--${f}`) && (arg(argv, f) ?? '--').startsWith('--')) throw new Error(`--${f} needs a value`);
+    const teacherNet = arg(argv, 'teacher-net'), deal = arg(argv, 'deal'), takes = arg(argv, 'card-takes');
+    if (teacherNet !== undefined) o.teacherNet = teacherNet;
+    if (deal !== undefined) { if (deal !== 'product') throw new Error(`--deal: ${deal} is not product`); o.deal = deal; }
+    if (takes !== undefined) { if (takes !== 'on' && takes !== 'off') throw new Error(`--card-takes: ${takes} is not on or off`); o.cardTakes = takes === 'on'; }
     const t0 = performance.now();
-    const d = buildData(o, (g, n) => { const p = gamePlan(g, o.presets); console.log(`game ${g} (${p.preset}${p.val ? ', validation' : ''}): ${n} records`); });
+    const d = buildData(o, (g, n) => { const p = gamePlan(g, o.presets); console.log(`game ${g} (${p.preset}${p.val ? ', validation' : ''}): ${n} records`); }, teacherNet === undefined ? undefined : teacherB64(teacherNet));
     writeSet(out!, d.bin, d.meta);
     // The time goes to the console only: the meta file stays byte-deterministic.
     console.log(JSON.stringify({ out, ...d.stats, views: d.meta.views.length, ranges: fieldRanges(d.bin), seconds: +((performance.now() - t0) / 1000).toFixed(1) }, null, 1));
   } else {
     console.log('usage: tsx tools/nnue-v2-export.ts fixture --out NAME [--count 10000 --seed 20261204]\n'
-      + '       tsx tools/nnue-v2-export.ts data --out NAME --games N --seed S --preset P[,P...] [--full-nodes A --fast-nodes B --full-share 0.25 --max-plies 200 --game-base 0]');
+      + '       tsx tools/nnue-v2-export.ts data --out NAME --games N --seed S --preset P[,P...] [--full-nodes A --fast-nodes B --full-share 0.25 --max-plies 200 --game-base 0]\n'
+      + '         [--teacher-net shipped-v2|FILE.b64 --deal product --card-takes on|off]');
   }
 }
 

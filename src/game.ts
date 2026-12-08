@@ -211,7 +211,7 @@ export class Engine {
     const live = (): boolean => id === this.id && game.identity === owner;
     const inline = (resolve: (result: SearchResult) => void, reject: (error: unknown) => void): void => {
       if (this.options.inline === false) { if (live()) reject(new Error('Engine: no worker, and option inline is off')); return; }
-      // The browser residual net (net v2, net v1 as the fallback; src/ai/browser-net.ts), as in the
+      // The browser residual net (net v3, net v1 as the fallback; src/ai/browser-net.ts), as in the
       // worker (src/ai/worker.ts). It loads with the search, not the page.
       import('./ai/search').then(({ searchOwned }) => import('./ai/browser-net').then(({ useBrowserNet }) => {
         if (!live()) return;

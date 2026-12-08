@@ -405,13 +405,13 @@ it('keeps the last full depth, stamps the attempted grades and leaves warm table
   resetSearchState();
   const full = search(pos, opts);
   resetSearchState();
-  const capped = search(pos, { ...opts, maxDepth: 2, nodeBudget: full.nodes + 1 });
+  const capped = search(pos, { ...opts, maxDepth: 2, nodeBudget: full.charged! + 1 });
   expect(capped).toMatchObject({ move: full.move, score: full.score, depth: 1, second: full.second,
-    nodes: full.nodes + 1, incomplete: true });
+    nodes: full.nodes + 1, charged: full.charged! + 1, incomplete: true });
   expect(capped.alternatives?.some(row => row.score === null)).toBe(true);
   for (const row of capped.alternatives ?? []) {
     expect(row).toMatchObject({ history, position: positionKey(pos), halfmove: pos.halfmove,
-      ply: pos.ply, budget: { maxDepth: 2, nodeBudget: full.nodes + 1, powerPlies: 2 }, evaluator: 'linear' });
+      ply: pos.ply, budget: { maxDepth: 2, nodeBudget: full.charged! + 1, powerPlies: 2 }, evaluator: 'linear' });
   }
   expect(pos).toEqual(before);
   expect(search(pos, opts)).toEqual(full);
@@ -468,7 +468,10 @@ describe('bounded exact roots', () => {
     expect(rootMoves.every(Boolean)).toBe(true);
     resetSearchState();
     const control = search(pos, { maxDepth: 2, candidates: { ...candidates, k: 1 } });
-    expect([control.nodes, control.score, toLan(pos, control.move!)]).toEqual([8071, 0, lans[0]]);
+    expect([control.nodes, control.score, toLan(pos, control.move!)]).toEqual([5112, 0, lans[0]]);
+    resetSearchState();
+    const takes = search(pos, { maxDepth: 2, candidates: { ...candidates, k: 1 }, cardTakes: true });
+    expect([takes.nodes, takes.score, toLan(pos, takes.move!)]).toEqual([6294, 0, lans[0]]);
     expect(rootMoves.map(m => probeRootScore(pos, m, 2))).toEqual([0, -40, -112]);
     for (const seed of [0, 1, 10, 99]) {
       resetSearchState();
