@@ -77,6 +77,7 @@ function cases(): Case[] {
   out.push({ name: 'lab cards from move 3', rules: { ...POWERS_BALANCED, hands: [['Haste', 'Rage', 'Mirror'], ['Rally', 'Freeze', 'MirrorB']], fromMove: { Haste: 3 }, markTurns: 2 }, plies: 80 });
   out.push({ name: 'lab Ogre push', rules: { ogreMode: 'push', ogreHop: true }, back: 'ROSLKGAO', plies: 80 });
   out.push({ name: 'endgame FEN', rules: { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, { king: 'Frost', power: 'Freeze' }] }, fen: '7k/8/8/2p5/2Pp4/2A5/8/K7 w - - 0 1', plies: 80 });
+  out.push({ name: 'lab Leap king beside a hand', rules: { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, null], hands: [['Haste', 'Leap', 'Flight'], ['Freeze']], leapUses: 0 }, plies: 60 });
   return out;
 }
 
@@ -118,6 +119,7 @@ describe('KDGN round trip', () => {
   });
 
   it.each(games.map(g => [g.c.name, g] as const))('%s: text and code rebuild the exact game', (_name, { game }) => {
+    expect(() => formatTranscript(game), 'the encoder writes the game').not.toThrow();
     const text = formatTranscript(game);
     const data = parseTranscript(text);
     expectSame(game, replayTranscript(data));
@@ -273,4 +275,36 @@ describe('KDGN hostile input', () => {
     for (const bad of ['', '   ', 'abc$', 'a', 'AQ', '+/+/', null, 7, 'A'.repeat(70_000)]) expect(clean(() => decodeReplayCode(bad as unknown as string))).toBeInstanceOf(TranscriptError);
     expect((clean(() => decodeReplayCode('Ag' + code.slice(2))) as TranscriptError).code).toBe('version');
   }, 60_000);
+});
+
+describe('v1 replay codes inside the double opening turn', () => {
+  const plain = { secondPlayerDoubleFirstTurn: true };
+  const haste = { secondPlayerDoubleFirstTurn: true, kings: [null, { king: 'Flame', power: 'Haste' }] as [null, KingChoice] };
+  // Codes written by origin/main 6c1e6d65c, before the `s` token: each game stops with Black's second opening move still to come.
+  const MAIN = [
+    { rules: plain, lans: ['Ng1-f3', 'Ng8-f6'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 s',
+      code: 'AQMIUk5CUUtCTlIAAAAAIHNlY29uZFBsYXllckRvdWJsZUZpcnN0VHVybj10cnVlAgICqD4d' },
+    { rules: plain, lans: ['e2-e4', 'e7-e5'], fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 s',
+      code: 'AQMIUk5CUUtCTlIAAAAAIHNlY29uZFBsYXllckRvdWJsZUZpcnN0VHVybj10cnVlAg0M95Sc' },
+    { rules: haste, lans: ['Ng1-f3', 'Ng8-f6!H'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 u0.1/hf6/s',
+      code: 'AQMIUk5CUUtCTlIABAAAigNzZWNvbmRQbGF5ZXJEb3VibGVGaXJzdFR1cm49dHJ1ZSBzdHJpa2VDYXB0dXJlcz10cnVlIGZyZWV6ZVVzZXM9MiBoYXN0ZUNhcHR1cmVzPXRydWUgbWFya0ZyZWU9ZmFsc2UgbWVyY3lBdXJhPWZhbHNlIHN0cmlrZVBhd25zPXRydWUgaG9seUxpZ2h0VGFrZXNQYXducz1mYWxzZSBob2x5TGlnaHRTaGVsdGVyPWZhbHNlIGhvbHlMaWdodFNoZWx0ZXJPcnRobz1mYWxzZSBtZXJjeUF1cmFQYXduc1Rha2U9ZmFsc2UgbWVyY3lUYWtlc1Bhd25zPWZhbHNlIGRhcmtuZXNzTW92ZXM9ZmFsc2UgZGFya25lc3NLaW5nU3RlcDI9ZmFsc2UgZGVhdGhUb3VjaFJlYWNoPWZhbHNlIGRlYXRoVG91Y2hSZWFjaE9ydGhvPWZhbHNlIGRlYXRoVG91Y2hSZWFjaEZvcndhcmRCYWNrPWZhbHNlIG1hcmNoVXNlcz0zAgIFbO-m' },
+  ];
+
+  it('writes the same code as main and reads main\'s code', () => {
+    for (const c of MAIN) {
+      const game = new Game('RNBQKBNR', c.rules);
+      expect(game.playLan(c.lans)).toBe(c.lans.length);
+      expect(toFen(game.pos)).toBe(c.fen);
+      expect(encodeReplayCode(game)).toBe(c.code);
+      const back = replayTranscript(decodeReplayCode(c.code));
+      expect(toFen(back.pos)).toBe(c.fen);
+      expect(legalLans(back)).toEqual(legalLans(game));
+    }
+  });
+
+  it('still reads a code whose check covers the full FEN', () => {
+    // Unreleased builds hashed `toFen` (with the `s` token): here the last three bytes of `JUSc` hold that checksum.
+    const full = MAIN[0].code.slice(0, -4) + 'JUSc';
+    expect(toFen(replayTranscript(decodeReplayCode(full)).pos)).toBe(MAIN[0].fen);
+  });
 });

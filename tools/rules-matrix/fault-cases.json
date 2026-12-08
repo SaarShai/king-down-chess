@@ -1,0 +1,506 @@
+{
+ "schemaVersion": 1,
+ "engine": {
+  "sourceDigest": "9df742aa53a09c9ab33987ced7f550f2c91d2071f8b4801c931de1962b1fd9f0"
+ },
+ "rate": {
+  "caught": 16,
+  "faults": 16,
+  "escaped": []
+ },
+ "cases": [
+  {
+   "fault": "mark-shove",
+   "oracle": "invariant",
+   "check": "state.marks",
+   "rules": {
+    "hands": [
+     [
+      "Freeze"
+     ],
+     []
+    ]
+   },
+   "fen": "4k3/8/3n4/3O4/8/8/8/4K3 w - - 0 1 md6w",
+   "move": {
+    "captures": [],
+    "from": 35,
+    "shove": {
+     "from": 43,
+     "to": 51
+    },
+    "to": 43
+   },
+   "lan": "Od5>d6-d7",
+   "first": {
+    "oracle": "invariant state.marks",
+    "where": "status witness status:frozen|hook:shove (corpus entry 1092, ply 1)"
+   }
+  },
+  {
+   "fault": "mark-quake",
+   "oracle": "invariant",
+   "check": "state.marks",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Frost",
+      "power": "IceWall"
+     }
+    ],
+    "hands": [
+     [
+      "EarthQuake"
+     ],
+     []
+    ]
+   },
+   "fen": "4k3/8/8/3n4/8/8/8/4K3 w - - 0 1 md5b2",
+   "move": {
+    "captures": [],
+    "from": 27,
+    "power": "quake",
+    "pushes": [
+     {
+      "from": 35,
+      "to": 43
+     }
+    ],
+    "to": 27
+   },
+   "lan": "!Q:d4",
+   "first": {
+    "oracle": "invariant state.marks",
+    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1252, ply 1)"
+   }
+  },
+  {
+   "fault": "search-mark-swap",
+   "oracle": "invariant",
+   "check": "key.probe-played",
+   "rules": {},
+   "fen": "4k3/3N4/3M4/8/8/8/8/4K3 w - - 0 1 md6wi",
+   "move": {
+    "captures": [],
+    "from": 43,
+    "swap": true,
+    "to": 51
+   },
+   "lan": "Md6<>d7",
+   "first": {
+    "oracle": "invariant key.probe-played",
+    "where": "pair witness hook:swap|card:Rescue (corpus entry 297, ply 2)"
+   }
+  },
+  {
+   "fault": "ward-shot",
+   "oracle": "invariant",
+   "check": "state.warded-safe",
+   "rules": {
+    "hands": [
+     [],
+     [
+      "IceWall"
+     ]
+    ],
+    "kings": [
+     {
+      "king": "Shadow",
+      "power": "DeathTouch"
+     },
+     null
+    ]
+   },
+   "fen": "4k3/8/1K6/r7/8/8/8/8 b - - 0 1 ma5bi",
+   "move": {
+    "captures": [],
+    "from": 32,
+    "to": 33
+   },
+   "lan": "Ra5-b5",
+   "first": {
+    "oracle": "invariant state.warded-safe",
+    "where": "pair witness card:IceWall|power:DeathTouch (corpus entry 674, ply 2)"
+   }
+  },
+  {
+   "fault": "rally-frozen",
+   "oracle": "invariant",
+   "check": "key.probe-after",
+   "rules": {
+    "hands": [
+     [
+      "Rally"
+     ],
+     []
+    ],
+    "kings": [
+     null,
+     {
+      "king": "Frost",
+      "power": "Freeze"
+     }
+    ]
+   },
+   "fen": "5k2/8/8/8/8/8/8/1R2K3 w - - 0 1 mb1b",
+   "move": {
+    "captures": [],
+    "from": 4,
+    "power": "rally",
+    "to": 5
+   },
+   "lan": "Ke1-f1!J",
+   "first": {
+    "oracle": "invariant key.probe-after",
+    "where": "pair witness card:Rally|power:Freeze (corpus entry 872, ply 4)"
+   }
+  },
+  {
+   "fault": "rally-swap",
+   "oracle": "status-digest",
+   "clean": {
+    "legalBefore": "168b3a64284d99bbc3a4dbfcf48e988407716abbbdc793212ebfb6208a2d5f6e",
+    "after": "6cbd0e8f3effd4022955bb7f443874c801192aed6cbf175f3097e2dcf78f57c4",
+    "legalAfter": "e9d419ac17b40e14edc4d4de5d5c52ce3cb128a2ffe76c405a65a4f47e450149"
+   },
+   "digest": {
+    "witness": "status:rallying|hook:swap",
+    "what": "the legal set before the witness ply differs"
+   },
+   "rules": {},
+   "fen": "k7/8/8/8/8/8/3N4/K2M4 w - - 0 1 hd2o",
+   "move": {
+    "captures": [],
+    "from": 3,
+    "swap": true,
+    "to": 0
+   },
+   "lan": "Md1<>a1",
+   "first": {
+    "oracle": "status witness digest (the legal set before the witness ply differs)",
+    "where": "status witness status:rallying|hook:swap (corpus entry 1529, ply witness)"
+   }
+  },
+  {
+   "fault": "ward-lapse-rally",
+   "oracle": "invariant",
+   "check": "key.probe-played",
+   "rules": {
+    "hands": [
+     [
+      "Rally"
+     ],
+     []
+    ],
+    "kings": [
+     null,
+     {
+      "king": "Frost",
+      "power": "Freeze"
+     }
+    ]
+   },
+   "fen": "5k2/8/8/8/8/8/8/1R2K3 w - - 0 1 mb1b",
+   "move": {
+    "captures": [],
+    "from": 4,
+    "power": "rally",
+    "to": 5
+   },
+   "lan": "Ke1-f1!J",
+   "first": {
+    "oracle": "invariant key.probe-played",
+    "where": "pair witness card:Rally|power:Freeze (corpus entry 872, ply 4)"
+   }
+  },
+  {
+   "fault": "mercy-chain",
+   "oracle": "pair-digest",
+   "clean": {
+    "legalBefore": "3348acd7f76947aabfe154877123224b5794b7749f529f17f0b6b9807ab50c82",
+    "after": "579dca0f6af87454697b55171f71c0f9b8e17342df1305c0b51c501551a5ee20",
+    "legalAfter": "200c1ffad2e3277520d8a9954c395ce8b0cd194b2916de67a6cf0a30e14a8d64"
+   },
+   "digest": {
+    "witness": "hook:chain|power:HolyLight",
+    "what": "the legal set before the witness ply differs"
+   },
+   "rules": {
+    "holyLightShelter": true,
+    "holyLightShelterOrtho": true,
+    "kings": [
+     {
+      "king": "Spirit",
+      "power": "HolyLight"
+     },
+     null
+    ]
+   },
+   "fen": "4k3/8/8/8/8/4s3/4N3/4NK2 b - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 20,
+    "to": 21
+   },
+   "lan": "Se3-f3",
+   "first": {
+    "oracle": "pair witness digest (the legal set before the witness ply differs)",
+    "where": "pair witness hook:chain|power:HolyLight (corpus entry 606, ply witness)"
+   }
+  },
+  {
+   "fault": "march-promo",
+   "oracle": "pair-digest",
+   "clean": {
+    "legalBefore": "94437b84139f10b318fec3525679ec998cd2feb3c8360dbf20ddca823399d0c0",
+    "after": "41950fdf34ba5bce40213644ad52db81e18c626b08d8a97e600b778640779945",
+    "legalAfter": "8d36f1717880f40f5b70921cbc635b12330c720570f068224baac5c70b31e2d6"
+   },
+   "digest": {
+    "witness": "hook:promotes|power:March",
+    "what": "move 3 (e3-e1=Q) is not legal"
+   },
+   "rules": {
+    "marchUses": 0,
+    "kings": [
+     null,
+     {
+      "king": "Mud",
+      "power": "March"
+     }
+    ]
+   },
+   "fen": "4k3/8/8/8/8/4p3/8/5K2 w - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 5,
+    "to": 14
+   },
+   "lan": "Kf1-g2",
+   "first": {
+    "oracle": "pair witness digest (move 3 (e3-e1=Q) is not legal)",
+    "where": "pair witness hook:promotes|power:March (corpus entry 495, ply witness)"
+   }
+  },
+  {
+   "fault": "paladin-reserve",
+   "oracle": "invariant",
+   "check": "key.probe-all",
+   "rules": {
+    "marchUses": 0,
+    "kings": [
+     {
+      "king": "Mud",
+      "power": "March"
+     },
+     {
+      "king": "Spirit",
+      "power": "Mercy"
+     }
+    ],
+    "hands": [
+     [
+      "Sacrifice",
+      "Control"
+     ],
+     []
+    ]
+   },
+   "fen": "6k1/8/8/8/8/3m4/8/2MNL1K1 w - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 2,
+    "swap": true,
+    "to": 3
+   },
+   "lan": "Mc1<>d1",
+   "first": {
+    "oracle": "invariant key.probe-all",
+    "where": "product walk ply 16949"
+   }
+  },
+  {
+   "fault": "burn-guard",
+   "oracle": "pair-digest",
+   "clean": {
+    "legalBefore": "bb523b9578faaf49ace1a4379633358a7ef6ece883dfb886eca00ff88127e5c8",
+    "after": "dba384be314da17f22fa564c3b8f140c5aa945af2fd049de62bb35a539d38a67",
+    "legalAfter": "65725396ad5f3c1ee5bb815bcc4077060cc64160accc002fa04024416f12f3f3"
+   },
+   "digest": {
+    "witness": "hook:immune|card:FireStarter",
+    "what": "the legal set before the witness ply differs"
+   },
+   "rules": {
+    "hands": [
+     [],
+     [
+      "FireStarter"
+     ]
+    ]
+   },
+   "fen": "4k3/8/8/8/8/2r5/8/N1G1K3 b - - 0 1",
+   "move": {
+    "captures": [
+     0
+    ],
+    "from": 18,
+    "power": "firestarter",
+    "to": 0
+   },
+   "lan": "Rc3xa1!T",
+   "first": {
+    "oracle": "pair witness digest (the legal set before the witness ply differs)",
+    "where": "pair witness hook:immune|card:FireStarter (corpus entry 223, ply witness)"
+   }
+  },
+  {
+   "fault": "deathtouch-mirror",
+   "oracle": "invariant",
+   "check": "check.rejected-unsafe",
+   "rules": {
+    "deathTouchReach": true,
+    "deathTouchReachForwardBack": true,
+    "kings": [
+     {
+      "king": "Shadow",
+      "power": "DeathTouch"
+     },
+     {
+      "king": "Flame",
+      "power": "Haste"
+     }
+    ]
+   },
+   "fen": "8/8/6g1/8/6k1/4K3/8/8 b - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 46,
+    "to": 54
+   },
+   "lan": "Gg6-g7",
+   "first": {
+    "oracle": "invariant check.rejected-unsafe",
+    "where": "product walk ply 8233"
+   }
+  },
+  {
+   "fault": "leap-mirror",
+   "oracle": "invariant",
+   "check": "check.legal-all-safe",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Mud",
+      "power": "Leap"
+     }
+    ],
+    "leapUses": 0
+   },
+   "fen": "4k3/4r3/4p3/8/8/8/8/4K3 w - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 4,
+    "to": 5
+   },
+   "lan": "Ke1-f1",
+   "first": {
+    "oracle": "invariant check.legal-all-safe",
+    "where": "pair witness hook:promotes|power:Leap (corpus entry 496, ply 1)"
+   }
+  },
+  {
+   "fault": "search-swap-legality",
+   "oracle": "invariant",
+   "check": "key.probe-after",
+   "rules": {
+    "kings": [
+     {
+      "king": "Mud",
+      "power": "March"
+     },
+     {
+      "king": "Flame",
+      "power": "Strike"
+     }
+    ],
+    "maesterSwapEnemy": true
+   },
+   "fen": "8/2k5/3m4/8/2P5/8/8/2K5 w - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 26,
+    "to": 34
+   },
+   "lan": "c4-c5",
+   "first": {
+    "oracle": "invariant key.probe-after",
+    "where": "lab walk ply 7037"
+   }
+  },
+  {
+   "fault": "search-salvation-reserve",
+   "oracle": "invariant",
+   "check": "key.probe-played",
+   "rules": {
+    "hands": [
+     [],
+     [
+      "Salvation"
+     ]
+    ]
+   },
+   "fen": "3k4/8/8/8/8/8/8/4K3 b - - 0 1 ln",
+   "move": {
+    "captures": [],
+    "drop": 2,
+    "from": 56,
+    "power": "salvation",
+    "to": 56
+   },
+   "lan": "N@a8!R",
+   "first": {
+    "oracle": "invariant key.probe-played",
+    "where": "pair witness hook:royal|card:Salvation (corpus entry 13, ply 1)"
+   }
+  },
+  {
+   "fault": "darkness-ep",
+   "oracle": "status-digest",
+   "clean": {
+    "legalBefore": "0a81274c36965770294a9114e4db49a801bff00657dc3ab22e9d8e502cdbe343",
+    "after": "7858c24256a93e44f02d5e7c90b9e528d2f75035f606ad1948837c3254061ae7",
+    "legalAfter": "d535d2e6d05058ac6db555448ddbedbfd3d1d83d456ab960fbbbf296dcf13746"
+   },
+   "digest": {
+    "witness": "status:enPassant|power:Darkness",
+    "what": "the legal set after the witness ply differs"
+   },
+   "rules": {
+    "darknessMoves": true,
+    "classicChess": true,
+    "kings": [
+     null,
+     {
+      "king": "Shadow",
+      "power": "Darkness"
+     }
+    ]
+   },
+   "fen": "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1",
+   "move": {
+    "captures": [],
+    "from": 51,
+    "to": 35
+   },
+   "lan": "d7-d5",
+   "first": {
+    "oracle": "status witness digest (the legal set after the witness ply differs)",
+    "where": "status witness status:enPassant|power:Darkness (corpus entry 1743, ply witness)"
+   }
+  }
+ ],
+ "shared": []
+}

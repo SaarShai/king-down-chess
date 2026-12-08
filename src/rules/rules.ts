@@ -364,9 +364,9 @@ export interface Rules {
   /**
    * Compensation for the first move: **Black's first turn is two moves**, then normal alternation.
    * The first of the two may not give check, so White never loses a king while it has no turn in
-   * between. Implemented as a ply check (`pos.ply === 1`), not a flag on `Position`: the position
-   * already carries `ply`, so a FEN round-trip, the search's scratch board and the repetition key
-   * need nothing new and no extra state can drift out of step.
+   * between. A ply check (`pos.ply === 1`) is not enough: a held White turn (a Haste, a free mark) moves
+   * Black's first move to a later ply. So the position carries the state: `doubleFirstPending` (Black to
+   * move at full move 1, no `Position.doubled`), FEN token `s`, and the pending state in the key.
    */
   secondPlayerDoubleFirstTurn: boolean;
   /**
@@ -847,6 +847,8 @@ export function setRules(over?: Partial<Rules>): Rules {
   Object.assign(RULES, DEFAULT_RULES, over);
   // A hand replaces its side's spendable king power, which would vanish unnoticed: refuse the mix.
   for (const c of [0, 1] as const) {
+    // 8 is HAND_MAX of engine.ts (one key bit per card), which this file cannot import.
+    if (RULES.hands[c].length > 8) throw new Error(`side ${c}: a hand holds at most 8 cards, not ${RULES.hands[c].length}`);
     const p = RULES.kings[c]?.power, key = p && USES_RULE[p];
     const spendable = !!key && !((p === 'March' || p === 'Leap') && RULES[key] === 0);
     if (RULES.hands[c].length && spendable) throw new Error(`side ${c} has a hand and the king power ${p}: card mode plays kings without spendable powers`);

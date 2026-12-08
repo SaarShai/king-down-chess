@@ -1,10 +1,10 @@
 /**
  * The locked game-feel mix (schema king-down-feel-mix/1, locked 2026-12-03): one feel direction for each of the 13
  * moments, with the picked slider values and sound cues of each beat. feel-mix.preset.json is the exported preset;
- * feel-mix.test.ts checks that this module matches it value for value.
+ * feel-mix.test.ts checks that each value here matches it.
  *
- * The board code reads its tuned numbers from here (FEEL and FEEL_PORT), so one file holds the whole mix. A value
- * with no home in the game stays here as data (see FEEL_UNPORTED) until a feature reads it.
+ * The board code reads its tuned numbers from here (FEEL and FEEL_PORT). A slider value that no game code reads is not
+ * here: feel-mix.preset.json keeps the full mix, and tools/feel-mix-audit.test.ts fails on an unread value.
  *
  * Units: ms for times, squares (sq) for lengths, rad for lean angles, x for volume, pitch and scale factors.
  */
@@ -44,61 +44,61 @@ export const FEEL_KITS = {
 /** Every beat: its moment, its picked direction, its slider values and its sound cues in order. */
 export const FEEL_BEATS = {
   'pickup': { moment: 1, direction: 'wood', label: 'Pick up and land',
-    params: { tellMs: 220, dotStaggerMs: 24, travelMs: 900, marksMs: 420, landHitStopMs: 0, dip: 0.01, tileLift: 0.12, tellLift: 0.1, travelEase: 'inOutCubic', hop: 0.06, settle: 0.05, dust: 9, paperVol: 1, tickVol: 0.4, landVol: 0.8 },
+    params: { travelMs: 900, dip: 0.01, tileLift: 0.12, tellLift: 0.1, travelEase: 'inOutCubic', hop: 0.06, settle: 0.05, dust: 9, paperVol: 1, landVol: 0.8 },
     cues: ['lift', 'uiTick', 'step', 'whoosh', 'land', 'place'] },
   'capture': { moment: 2, direction: 'crisp', label: 'Capture',
-    params: { windMs: 90, leadMs: 340, followMs: 60, stepInMs: 190, victimMs: 420, hitStopMs: 75, thump: 0.45, flash: 1.2, windLean: 0.06, hop: 0.42, travelEase: 'snap', settle: 0.015, hitVol: 1, paperVol: 0.4, landVol: 0.8, pitch: 1.1 },
+    params: { windMs: 90, leadMs: 340, followMs: 60, stepInMs: 190, victimMs: 420, hitStopMs: 75, thump: 0.45, flash: 1.2, hop: 0.42, travelEase: 'snap', settle: 0.015, hitVol: 1, paperVol: 0.4, landVol: 0.8, pitch: 1.1 },
     cues: ['lift', 'whoosh', 'step', 'capture', 'fall', 'land', 'place'] },
   'archer': { moment: 3, direction: 'crisp', label: 'Archer shot',
-    params: { drawMs: 200, leadMs: 460, flightMs: 120, victimMs: 420, hitStopMs: 90, thump: 0.3, flash: 1.2, recoil: 0.2, drawLean: 0.07, arc: 0, flightEase: 'snap', trail: 0.12, burst: 1, bowVol: 1, hitVol: 1, pitch: 1.12 },
+    params: { drawMs: 200, leadMs: 460, flightMs: 120, hitStopMs: 90, thump: 0.3, flash: 1.2, recoil: 0.2, drawLean: 0.07, arc: 0, flightEase: 'snap', trail: 0.12, burst: 1, bowVol: 1, hitVol: 1 },
     cues: ['lift', 'bowDraw', 'bowRelease', 'whoosh', 'arrowHit', 'fall', 'place'] },
   'beast': { moment: 4, direction: 'crisp', label: 'Beast chain',
-    params: { leadMs: 320, gapMs: 560, shrink: 0.28, glideMs: 200, firstHitStopMs: 50, hitStopGrowMs: 25, thump: 0.4, thumpGrow: 0.25, travelEase: 'snap', hop: 0.24, claws: 3, clawGrow: 2, biteVol: 1, gainGrow: 0.12, pitchStep: 5, snarlVol: 0.6 },
+    params: { leadMs: 320, glideMs: 200, firstHitStopMs: 50, hitStopGrowMs: 25, thump: 0.4, thumpGrow: 0.25, travelEase: 'snap', hop: 0.24, claws: 3, clawGrow: 2, biteVol: 1, gainGrow: 0.12, pitchStep: 5, snarlVol: 0.6 },
     cues: ['snarl', 'lift', 'whoosh', 'bite', 'fall', 'step', 'place', 'land'] },
   'ogre': { moment: 5, direction: 'crisp', label: 'Ogre shove',
-    params: { windMs: 150, slideMs: 220, followMs: 60, stepInMs: 380, hitStopMs: 100, thump: 0.75, recoil: 0.6, windLean: 0.05, skidLean: 0.08, slideEase: 'snap', settle: 0.02, burst: 1.2, dust: 6, crunchVol: 1, shoveVol: 0.7, landVol: 0.8 },
+    params: { windMs: 150, slideMs: 220, followMs: 60, stepInMs: 380, hitStopMs: 100, thump: 0.75, recoil: 0.6, skidLean: 0.08, slideEase: 'snap', settle: 0.02, burst: 1.2, dust: 6, crunchVol: 1 },
     cues: ['lift', 'whoosh', 'crunch', 'shove', 'place', 'step', 'land'] },
   'paladin': { moment: 6, direction: 'story', label: 'Paladin sacrifice',
-    params: { windMs: 360, leapMs: 680, followMs: 340, sacFlashMs: 420, leaveMs: 1300, hitStopMs: 65, sacHitStopMs: 40, thump: 0.85, flash: 1, hop: 1.1, travelEase: 'inCubic', rise: 1.3, glow: 0.9, hitVol: 1, sacVol: 1.1, paperVol: 0.9 },
+    params: { windMs: 360, leapMs: 680, followMs: 340, sacFlashMs: 420, leaveMs: 1300, hitStopMs: 65, sacHitStopMs: 40, thump: 0.85, flash: 1, hop: 1.1, travelEase: 'inCubic', glow: 0.9, sacVol: 1.1 },
     cues: ['lift', 'whoosh', 'step', 'capture', 'fall', 'land', 'sacrifice'] },
   'power-spirit': { moment: 7, direction: 'story', label: 'Spirit',
-    params: { poseMs: 340, impactMs: 320, burstMs: 560, resultMs: 1040, ringOutMs: 1050, hitStopMs: 50, kick: 0.14, flash: 0.8, moveEase: 'softBack', poseUp: 0.2, fxScale: 1.6, bitsK: 1.4, gatherVol: 1, hitVol: 1.1, pieceVol: 0.9, pitch: 1 },
+    params: { impactMs: 320, burstMs: 560, resultMs: 1040, flash: 0.8, moveEase: 'softBack', fxScale: 1.6, bitsK: 1.4, hitVol: 1.1, pitch: 1 },
     cues: ['lift', 'elemGather', 'elemHit', 'land'] },
   'power-shadow': { moment: 7, direction: 'story', label: 'Shadow',
-    params: { poseMs: 340, impactMs: 320, burstMs: 500, resultMs: 1040, ringOutMs: 1050, hitStopMs: 50, kick: 0.14, flash: 1.05, moveEase: 'softBack', poseUp: 0.2, fxScale: 1.6, bitsK: 1.4, gatherVol: 1, hitVol: 1.1, pieceVol: 0.9, pitch: 1 },
+    params: { impactMs: 320, burstMs: 500, hitStopMs: 50, flash: 1.05, fxScale: 1.6, bitsK: 1.4, hitVol: 1.1, pitch: 1 },
     cues: ['lift', 'elemGather', 'elemHit', 'fall', 'place'] },
   'power-flame': { moment: 7, direction: 'story', label: 'Flame',
-    params: { poseMs: 340, impactMs: 320, burstMs: 530, resultMs: 550, ringOutMs: 1050, hitStopMs: 50, kick: 0.3, flash: 0.95, moveEase: 'softBack', poseUp: 0.2, fxScale: 1.6, bitsK: 1.4, gatherVol: 1, hitVol: 1.1, pieceVol: 0.9, pitch: 1 },
+    params: { impactMs: 320, burstMs: 530, resultMs: 550, kick: 0.3, flash: 0.95, fxScale: 1.6, bitsK: 1.4, hitVol: 1.1, pitch: 1 },
     cues: ['lift', 'elemGather', 'elemHit', 'land', 'place'] },
   'power-frost': { moment: 7, direction: 'story', label: 'Frost',
-    params: { poseMs: 340, impactMs: 320, burstMs: 590, resultMs: 1100, ringOutMs: 1050, hitStopMs: 50, kick: 0.14, flash: 0.75, moveEase: 'softBack', poseUp: 0.2, fxScale: 1.6, bitsK: 1.4, gatherVol: 1, hitVol: 1.1, pieceVol: 0.9, pitch: 1 },
+    params: { impactMs: 320, burstMs: 590, resultMs: 1100, flash: 0.75, moveEase: 'softBack', fxScale: 1.6, bitsK: 1.4, hitVol: 1.1, pitch: 1 },
     cues: ['lift', 'elemGather', 'elemHit', 'place'] },
   'power-earth': { moment: 7, direction: 'story', label: 'Earth',
-    params: { poseMs: 340, impactMs: 320, burstMs: 450, resultMs: 680, ringOutMs: 1050, hitStopMs: 50, kick: 0.5, flash: 0.6, moveEase: 'softBack', poseUp: 0.2, fxScale: 1.6, bitsK: 1.4, gatherVol: 1, hitVol: 1.1, pieceVol: 0.9, pitch: 1 },
+    params: { impactMs: 320, burstMs: 450, resultMs: 680, kick: 0.5, flash: 0.6, fxScale: 1.6, bitsK: 1.4, hitVol: 1.1, pitch: 1 },
     cues: ['lift', 'elemGather', 'whoosh', 'elemHit', 'land', 'place'] },
   'power-sky': { moment: 7, direction: 'story', label: 'Sky',
-    params: { poseMs: 340, impactMs: 320, burstMs: 480, resultMs: 600, ringOutMs: 1050, hitStopMs: 50, kick: 0.14, flash: 0.5, moveEase: 'softBack', poseUp: 0.2, fxScale: 1.6, bitsK: 1.4, gatherVol: 1, hitVol: 1.1, pieceVol: 0.9, pitch: 1 },
+    params: { impactMs: 320, burstMs: 480, resultMs: 600, flash: 0.5, fxScale: 1.6, bitsK: 1.4, hitVol: 1.1, pitch: 1 },
     cues: ['lift', 'elemGather', 'whoosh', 'elemHit', 'land', 'place'] },
   'card-deal': { moment: 8, direction: 'crisp', label: 'Card deal',
-    params: { staggerMs: 190, flickMs: 230, settleMs: 200, fanMs: 180, landHitStopMs: 35, landSquash: 0.08, arc: 0.05, spin: 0, settleRot: 0.02, dealEase: 'snap', cardW: 52, bits: 2, flickVol: 1, tickVol: 0.9, pitchStep: 0.06 },
+    params: {},
     cues: ['cardFlick', 'uiTick'] },
   'card-play': { moment: 8, direction: 'crisp', label: 'Card play',
-    params: { liftMs: 200, holdMs: 90, travelMs: 260, sealToHitMs: 200, onsetMs: 600, stampHitStopMs: 80, sealSize: 1.6, flash: 0.75, armLift: 14, arc: 0, travelEase: 'snap', frostTint: 0.38, shards: 8, liftVol: 0.9, sealVol: 1, hitVol: 0.9 },
+    params: { sealToHitMs: 200, flash: 0.75, frostTint: 0.38, shards: 8 },
     cues: ['cardLift', 'uiTick', 'whoosh', 'cardSeal', 'elemHit'] },
   'check': { moment: 9, direction: 'crisp', label: 'Check',
-    params: { stepMs: 380, gapMs: 40, markInMs: 120, tagDelayMs: 60, holdMs: 320, hitStopMs: 70, thump: 0.2, tagPop: 1.24, flinch: 0.12, shiver: 0.035, tagDrop: 4, tagEase: 'snap', lineAlpha: 0.95, checkVol: 1.35, boardVol: 0.6, pitch: 1.12 },
+    params: { tagDelayMs: 60, holdMs: 320, tagPop: 1.24, tagDrop: 4, lineAlpha: 0.95, checkVol: 1.35, pitch: 1.12 },
     cues: ['step', 'land', 'check', 'uiTick'] },
   'checkmate': { moment: 10, direction: 'story', label: 'Checkmate: King Down',
-    params: { liftMs: 320, moveMs: 900, pauseMs: 560, revealMs: 1250, riseMs: 640, lineMs: 480, mateHitStopMs: 90, thump: 0.95, fallRate: 1.5, riseEase: 'softBack', scrim: 0.55, bits: 1.4, hitVol: 1, toppleVol: 1, swellVol: 1.1, swellMs: 1600 },
+    params: { thump: 0.95, fallRate: 1.5, bits: 1.4, hitVol: 1, toppleVol: 1, swellVol: 1.1, swellMs: 1600 },
     cues: ['lift', 'step', 'whoosh', 'land', 'mateImpact', 'kingTopple', 'kingDown'] },
   'daily-streak': { moment: 11, direction: 'story', label: 'Daily Puzzle streak',
-    params: { moveMs: 520, pauseMs: 520, panelMs: 380, stampGapMs: 460, stampMs: 300, tickGapMs: 80, stampHitStopMs: 50, stampScale: 1.9, stampEase: 'outBack', flourish: 1.2, moveVol: 1, stampVol: 1, tickVol: 0.8, clearVol: 1.1, pitchStep: 1.06 },
+    params: { clearVol: 1.1, pitchStep: 1.06 },
     cues: ['uiTick', 'land', 'sealStamp', 'streakTick', 'streakClear'] },
   'boss-intro': { moment: 12, direction: 'story', label: 'Gauntlet boss intro',
-    params: { riseMs: 820, pauseMs: 240, unfoldMs: 700, staggerMs: 110, crestDelayMs: 360, crestMs: 480, stompHitStopMs: 60, stompThump: 0.85, scrim: 0.5, riseH: 0.6, unfoldEase: 'softBack', bits: 16, introVol: 1, landVol: 1, tickVol: 0.6 },
+    params: { unfoldMs: 700, introVol: 1 },
     cues: ['whoosh', 'land', 'bossIntro', 'elemGather', 'uiTick'] },
   'boss-defeat': { moment: 13, direction: 'story', label: 'Gauntlet boss defeat',
-    params: { liftMs: 280, moveMs: 760, beatMs: 380, bowMs: 420, plateDelayMs: 420, plateMs: 520, pipMs: 190, mateHitStopMs: 75, mateThump: 0.8, landThump: 0.95, bowAngle: 0.5, moveEase: 'softBack', crownBits: 12, hitVol: 1, toppleVol: 1, fanfareVol: 1 },
+    params: { plateMs: 520, pipMs: 190, fanfareVol: 1 },
     cues: ['uiTick', 'check', 'mateImpact', 'kingTopple', 'bossDefeat'] },
 } as const;
 
@@ -145,7 +145,7 @@ const round = (n: number) => Math.round(n);
  */
 export const FEEL_PORT = {
   // Moment 1, pick up and land (Wood & Paper).
-  /** TIMING.walkMax: the longest walk (checkmate.moveMs is the same 900 ms). */
+  /** TIMING.walkMax: the longest walk. */
   walkMaxMs: pickup.travelMs,
   /** PaperBoardScene.MAX_TILE_LIFT (world units). */
   tileLift: sq(pickup.tileLift),
@@ -161,7 +161,7 @@ export const FEEL_PORT = {
   landingDust: pickup.dust,
   /** PaperFoley gain. */
   paperFoleyGain: pickup.paperVol,
-  /** The land-thump cue volume (ogre.landVol is the same 0.8). */
+  /** The land-thump cue volume. */
   landThumpVolume: pickup.landVol,
 
   // Moment 2, capture (Crisp Tabletop): the Knight.
@@ -173,7 +173,7 @@ export const FEEL_PORT = {
     settleStrength: capture.settle / pickup.settle,
     landVolume: capture.landVol,
   },
-  /** The painted collapse of a captured piece (COLLAPSE_MS; archer.victimMs is the same 420 ms). */
+  /** The painted collapse of a captured piece (COLLAPSE_MS). */
   collapseMs: capture.victimMs,
   /** The capture cue's volume and pitch. */
   captureVolume: capture.hitVol,
@@ -227,17 +227,17 @@ export const FEEL_PORT = {
     spirit: {
       impactMs: powerSpirit.impactMs, burstMs: powerSpirit.burstMs, holyOnsetS: powerSpirit.resultMs / 1000,
       flash: powerSpirit.flash, burstScale: +(1.6 * powerSpirit.fxScale).toFixed(2), streaks: round(12 * powerSpirit.bitsK),
-      hitVol: powerSpirit.hitVol, pieceVol: powerSpirit.pieceVol, pitch: powerSpirit.pitch, moveEase: powerSpirit.moveEase,
+      hitVol: powerSpirit.hitVol, pitch: powerSpirit.pitch,
     },
     shadow: {
       impactMs: powerShadow.impactMs, burstMs: powerShadow.burstMs,
       flash: powerShadow.flash, riftRadius: +(1.7 * powerShadow.fxScale).toFixed(2), motes: round(14 * powerShadow.bitsK),
-      hitVol: powerShadow.hitVol, pieceVol: powerShadow.pieceVol, pitch: powerShadow.pitch,
+      hitVol: powerShadow.hitVol, pitch: powerShadow.pitch,
     },
     flame: {
       impactMs: powerFlame.impactMs, burstMs: powerFlame.burstMs, scorchMs: powerFlame.resultMs,
       kick: powerFlame.kick, flash: powerFlame.flash, tonguesScale: +(1.5 * powerFlame.fxScale).toFixed(2), petals: round(12 * powerFlame.bitsK),
-      hitVol: powerFlame.hitVol, pieceVol: powerFlame.pieceVol, pitch: powerFlame.pitch, moveEase: powerFlame.moveEase,
+      hitVol: powerFlame.hitVol, pitch: powerFlame.pitch,
     },
     frost: {
       impactMs: powerFrost.impactMs, burstMs: powerFrost.burstMs, freezeOnsetS: powerFrost.resultMs / 1000,
@@ -247,19 +247,18 @@ export const FEEL_PORT = {
     earth: {
       impactMs: powerEarth.impactMs, burstMs: powerEarth.burstMs, crackMs: powerEarth.resultMs,
       kick: powerEarth.kick, flash: powerEarth.flash, clodScale: +(1.3 * powerEarth.fxScale).toFixed(2), wedges: round(12 * powerEarth.bitsK),
-      hitVol: powerEarth.hitVol, pieceVol: powerEarth.pieceVol, pitch: powerEarth.pitch, moveEase: powerEarth.moveEase,
+      hitVol: powerEarth.hitVol, pitch: powerEarth.pitch,
     },
     sky: {
       impactMs: powerSky.impactMs, burstMs: powerSky.burstMs, ringMs: powerSky.resultMs,
       flash: powerSky.flash, windRadius: +(2.0 * powerSky.fxScale).toFixed(2), clouds: round(14 * powerSky.bitsK),
-      hitVol: powerSky.hitVol, pitch: powerSky.pitch, moveEase: powerSky.moveEase,
+      hitVol: powerSky.hitVol, pitch: powerSky.pitch,
     },
   },
 
   // Moment 8, Cards (Crisp Tabletop).
   cardPlay: {
     sealToHitMs: cardPlay.sealToHitMs,
-    onsetS: cardPlay.onsetMs / 1000,
     flash: cardPlay.flash,
     frostTint: cardPlay.frostTint,
     shards: cardPlay.shards,
@@ -277,11 +276,11 @@ export const FEEL_PORT = {
   },
 
   // Moments 10 to 13, Endings (Storybook Drama + warm voices).
-  /** The bow's camera thump at the knee (boss-defeat.landThump is the same 0.95). */
+  /** The bow's camera thump at the knee. */
   bowThump: checkmate.thump,
   /** The painted bow's fall length multiplier (1.5x for Storybook Drama). */
   bowLengthScale: checkmate.fallRate,
-  /** The crown flutter: 6 pieces x bits (boss-defeat.crownBits 12 is the boss's; the shared site takes moment 10). */
+  /** The crown flutter: 6 pieces x bits (the shared site takes moment 10). */
   crownPieces: round(6 * checkmate.bits),
   endings: {
     mateImpact: { volume: checkmate.hitVol, weight: 1 },

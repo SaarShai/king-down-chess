@@ -73,6 +73,13 @@ describe('Refused taps', () => {
     expect(card(draftAt('4k3/8/8/8/8/P7/8/4K3 w - - 0 5', rules), 0, 'march')).toBeNull();
   });
 
+  it('names the always-on March king when the March card has no move of its own', () => {
+    const rules: Partial<Rules> = { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'March' }, null], hands: [['March'], ['March']] };
+    for (const fen of ['4k3/8/8/8/8/P7/8/4K3 w - - 0 5', '4k3/8/8/8/8/8/P7/4K3 w - - 0 5']) {
+      expect(card(draftAt(fen, rules), 0, 'march')?.line, fen).toBe('Your king’s March already makes this move.');
+    }
+  });
+
   it('checks the turn and the preview before a move', () => {
     const draft = draftAt('4k3/8/8/8/8/8/P7/4K3 w - - 0 5');
     const tap = { kind: 'board', square: sq('a2'), source: null } as const;

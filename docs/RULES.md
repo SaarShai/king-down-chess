@@ -102,8 +102,8 @@ Engine limits in the build since 2026-10-02 (no owner word):
 - **Free mark follow-up:** a free Freeze, Ice Wall or Firewall can be followed by an ordinary move or by the end of the turn (when the king is not in check).
 - **Stalemate with a free card:** a free action is not legal in check. A side that has no move and is not in check, but can play a free action, is not in stalemate: it plays the card, then ends the turn.
 - **Flight and a pawn's first rank:** a pawn cannot use Flight to land on its own first rank (rank 1 for White, rank 8 for Black).
-- A March card moves a pawn two squares forward only when it starts off its start rank. Both squares must be empty. A deal omits March when a king can use March and four other cards remain.
-- An Ogre push or a Maester swap cannot put a pawn on rank 1 or 8. A Guard must obey its landing rule after a swap or moving Strike.
+- A March card moves a pawn two squares forward only when it starts off its start rank. Both squares must be empty. A side whose king has the always-on March gets no move from a March card: its pawns already make these steps. An old saved line that holds such a card move still replays to the position it gave before. A side whose king has the always-on Leap (a lab reading) gets no move from a Leap card for the same reason. A deal omits March when a king can use March and four other cards remain.
+- An Ogre push or a Maester swap cannot put a pawn on rank 1 or 8. A Guard must obey its landing rule after a swap, a push or moving Strike.
 - Under the stock rules, a Paladin that captures a non-pawn leaves the board. This rule also applies to a card or king power. Strike offers a paid move only if its board effect differs from an ordinary move.
 - **What Sacrifice can return:** Sacrifice (and Salvation) can return a lost piece of the side except a pawn, a Guard or a king; a Paladin that removed itself after a capture counts as lost and can return.
 
@@ -330,9 +330,11 @@ Reduced runs at depth 3: `docs/research/sim-results-2026-09-13.md`. The error ba
 
 12. **Compensation for the first move, in the lab only (2026-09-13).** `secondPlayerDoubleFirstTurn` (default off):
     Black's first turn is two moves, then normal alternation; the first of the two may not give check, so White
-    never loses a king while it has no turn in between. Implemented as a ply check on `pos.ply === 1`, not as a flag
-    on `Position`, so a FEN round-trip and the repetition key need nothing new. **Not yet measured** — see the
-    report's "not run" list.
+    never loses a king while it has no turn in between. Black's two moves come after White's whole first turn,
+    also when White holds that turn (a Haste, a free mark). A ply check on `pos.ply === 1` cannot see that, so the
+    position carries the state (2026-12-08): `Position.doubled` after the first of the two moves, FEN token `s`, and
+    the key folds "the two moves are still to come". When Black's first move holds the turn by itself (a Haste, a free
+    mark), that move and its follow-up are the two moves. **Not yet measured** — see the report's "not run" list.
 
 13. **Promotion is the chess set (designer, 2026-09-17).** `promotionSet` defaults to `standard` (Q R B N). The
     earlier `anyNonKingNoGuard` reading (Q R B N A L M S, never G) measured **null on every outcome metric** and the

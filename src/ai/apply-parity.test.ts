@@ -7,7 +7,7 @@
  */
 import { afterEach, expect, it } from 'vitest';
 import { ALWAYS_ON, DEFAULT_OPTIONS, draw } from '../match/setup';
-import { G, O, P, legalMoves, makeMove, moveNumber, parseSq, status, typeOf, type Move, type Position } from '../rules/engine';
+import { BLACK, G, O, P, WHITE, legalMoves, makeMove, moveNumber, parseSq, status, typeOf, type Move, type Position } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
 import { KINGS, POWERS_BALANCED, RULES, setRules, type CardName, type KingChoice, type KingName, type Rules } from '../rules/rules';
 import { CLASSIC_CHESS, fromFen, startPosition, toFen, toLan } from '../rules/setup';
@@ -75,6 +75,8 @@ const MODES: Mode[] = [
   { name: 'double', group: 'double', games: 2, plies: LONG, setup: rng => ({ rules: { secondPlayerDoubleFirstTurn: true }, army: army(rng) }) },
   { name: 'double/freeze', group: 'double', games: 2, plies: LONG, setup: rng => ({ rules: { secondPlayerDoubleFirstTurn: true, kings: [{ king: 'Frost', power: 'Freeze' }, { king: 'Frost', power: 'IceWall' }] }, army: army(rng) }) },
   { name: 'double/classic', group: 'double', games: 4, plies: LONG, setup: () => ({ rules: { secondPlayerDoubleFirstTurn: true, classicChess: true }, army: CLASSIC_CHESS }) },
+  // White often holds its first turn (a Haste, a free mark), so Black's two opening moves come after a held turn.
+  { name: 'double/white-haste', group: 'double', games: 4, plies: LONG, setup: rng => ({ rules: { secondPlayerDoubleFirstTurn: true, kings: [{ king: 'Flame', power: 'Haste' }, { king: 'Frost', power: 'Freeze' }], markFree: true }, army: army(rng) }), prefer: m => !!m.power },
 ];
 
 type Cov = ReturnType<typeof newCov>;
@@ -102,11 +104,14 @@ function choose(pos: Position, moves: Move[], rng: () => number, prefer?: (m: Mo
 }
 
 /** The state the search keeps beside the key, in one comparable text. */
-const kept = (s: ProbeSnapshot): string => JSON.stringify({ moveNo: s.moveNo, ep: s.ep, wait: s.wait, used: s.used, drawn: s.drawn, lost: s.lost });
+const kept = (s: ProbeSnapshot): string => JSON.stringify({ moveNo: s.moveNo, ep: s.ep, wait: s.wait, used: s.used, drawn: s.drawn, lost: s.lost, doubled: s.doubled, pending: s.pending });
+/** `secondPlayerDoubleFirstTurn` restated from the rule text: Black to move at full move 1, the first of its two opening moves still to come. */
+const pendingOf = (pos: Position): boolean => RULES.secondPlayerDoubleFirstTurn && pos.turn === BLACK && moveNumber(pos) === 1 && !pos.doubled;
 /** The same facts of an engine position, in the search's form: -1 for no en-passant square, 0 for an absent count. */
 const keptOf = (pos: Position, lost: boolean): string => JSON.stringify({
   moveNo: moveNumber(pos), ep: pos.ep ?? -1, wait: [pos.waiting?.[0] ?? 0, pos.waiting?.[1] ?? 0], used: [pos.used?.[0] ?? 0, pos.used?.[1] ?? 0],
   drawn: [pos.drawn?.[0] ?? 0, pos.drawn?.[1] ?? 0], lost: lost ? Array.from({ length: 32 }, (_, i) => pos.lost?.[i] ?? 0) : null,
+  doubled: !!pos.doubled, pending: pendingOf(pos),
 });
 
 function expectSnap(got: ProbeSnapshot, want: ProbeSnapshot, where: string): void {
@@ -257,6 +262,50 @@ it('drops the en-passant right after a still move on the doubled first ply, as m
     expect(line.down[0].key).toBe(positionKey(next));
     expect(line.down[0].turn).toBe(next.turn);
   }
+});
+
+it('follows the double first turn after a held White turn: turn, state bits, key and legal list', () => {
+  setRules({ secondPlayerDoubleFirstTurn: true, kings: [{ king: 'Flame', power: 'Haste' }, null] });
+  setEvaluator('residual');
+  const start = fromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1');
+  const line: Move[] = [], seen: Position[] = [start];
+  for (const lan of ['Nb1-a3!H', 'Na3-b1', 'Nb8-a6', 'Na6-b4']) {
+    const pos = seen[seen.length - 1], m = legalMoves(pos).find(x => toLan(pos, x) === lan);
+    expect(m, `${lan} at ${toFen(pos)}`).toBeDefined();
+    line.push(m!); seen.push(makeMove(pos, m!));
+  }
+  // White's Haste and its follow-up, then Black's two moves: the search keeps the same turns and bits as the engine.
+  const probe = probeLine(start, line);
+  expect(probe.down.map(s => [s.turn, s.doubled, s.pending])).toEqual([[WHITE, false, false], [BLACK, false, true], [BLACK, true, false], [WHITE, false, false]]);
+  for (let i = 0; i < line.length; i++) expectEngine(probe.down[i], seen[i + 1], freshV1, `after ${toLan(seen[i], line[i])}`);
+  for (let i = 0; i < line.length; i++) expectSnap(probe.up[i], i ? probe.down[i - 1] : probe.root, `undo of ${toLan(seen[i], line[i])}`);
+  // At White's follow-up and at Black's pending first move: each move's key and list after it, and the search's own list.
+  for (const pos of [seen[1], seen[2]]) {
+    expect(searchLegal(pos).map(canon).sort(), toFen(pos)).toEqual(legalMoves(pos).map(canon).sort());
+    for (const m of legalMoves(pos)) {
+      const next = makeMove(pos, m);
+      expect(probeApply(pos, m), toLan(pos, m)).toEqual({ after: positionKey(next), back: positionKey(pos) });
+      expect(probeLegalAfter(pos, m).map(canon).sort(), toLan(pos, m)).toEqual(legalMoves(next).map(canon).sort());
+    }
+  }
+  // At Black's pending first move the search plays a legal Black move.
+  resetSearchState();
+  setEvaluator('linear');
+  const r = search(seen[2], { maxDepth: 2 });
+  expect(legalMoves(seen[2]).some(m => canon(m) === canon(r.move!)), 'a legal move at Black\'s first opening move').toBe(true);
+});
+
+it('keeps no double-turn bit with the rule off when the root FEN holds s, as makeMove does', () => {
+  setRules({});
+  setEvaluator('residual');
+  const start = fromFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 s');
+  expect(start.doubled).toBe(true);
+  const m = legalMoves(start).find(x => toLan(start, x) === 'a7-a6')!;
+  const next = makeMove(start, m), probe = probeLine(start, [m]);
+  expect([next.turn, next.doubled]).toEqual([WHITE, undefined]);
+  expect([probe.root.doubled, probe.root.pending, probe.down[0].doubled, probe.down[0].pending]).toEqual([false, false, false, false]);
+  expectEngine(probe.down[0], next, freshV1, 'after a7-a6');
+  expectSnap(probe.up[0], probe.root, 'undo of a7-a6');
 });
 
 it('books a self-removed mover to its own colour, as the engine does (hand-built move)', () => {

@@ -13,6 +13,7 @@ import { G, TAG_POWER } from '../../rules/engine';
 import { RULES, setRules } from '../../rules/rules';
 import type { CardName } from '../../rules/rules';
 import { playGame } from '../../sim/game';
+import { resolvedPatch } from '../../sim/rule-base';
 import type { GameRecord } from '../../sim/game';
 import { leadMetrics } from '../../sim/metrics';
 import { replayRecord } from '../../sim/replay';
@@ -73,9 +74,10 @@ export function neutralGrades(j: LabJob, rec: Pick<GameRecord, 'startFen' | 'mov
   const { spec } = gameSpec(j, { linear: '', residual: '' });
   const prior = { ...RULES }, evaluation = captureEvalState();
   try {
-    setRules(spec.rules);
+    const played = resolvedPatch(spec.rules, spec.ruleBase); // the patch that playGame set for this game
+    setRules(played);
     setEvalParams(evaluatorTables('linear'));
-    const game = new Game(j.backRank, spec.rules);
+    const game = new Game(j.backRank, played);
     game.load(game.context.fromFen(rec.startFen));
     return withPowerHold(REGISTERED_HOLD, () => rec.moves.map(({ lan }) => {
       const { pos } = game;
