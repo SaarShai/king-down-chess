@@ -271,6 +271,8 @@ function expandCard(card: HTMLElement): void {
   copy.classList.remove('home-resume'); delete copy.dataset.saved; delete copy.dataset.game; copy.removeAttribute('aria-label');
   // Outside the panel the copy would take the default card padding: keep the source's, so the content does not jump.
   copy.style.padding = getComputedStyle(card).padding;
+  // A strip card stands its board above its seat only inside the strip: the copy keeps that one column.
+  if (card.matches(".home-strip:not([data-count='1']) > .home-strip-card")) copy.style.gridTemplateColumns = 'minmax(0, 1fr)';
   document.body.append(copy);
   const draw = (k: number) => {
     Object.assign(copy.style, {

@@ -101,7 +101,12 @@ try {
   const allowlist = workerList('ALLOWLIST'), precache = workerList('PRECACHE');
   assert(!allowlist.includes('muse-connector.html'), 'The public Muse page bypasses the service worker');
   assert.deepEqual(allowlist.slice(0, 2), ['./', 'index.html']);
-  assert.deepEqual(precache, allowlist);
+  // The Field Guide book is public but loads on its first use (vite.config.ts offlineCacheFiles): only its chunk and its CSS stay out of the install.
+  const firstUse = allowlist.filter(file => !precache.includes(file));
+  assert.deepEqual(precache, allowlist.filter(file => !firstUse.includes(file)), 'The install list is the public list in order');
+  assert(firstUse.filter(file => file.endsWith('.js')).length <= 1 && firstUse.filter(file => file.endsWith('.css')).length <= 1
+    && firstUse.every(file => /^assets\/page-[\w-]+\.(?:js|css)$/.test(file)), `Only the Field Guide book waits for its first use: ${firstUse.join(', ')}`);
+  for (const file of firstUse) assert.match(await readFile(join(tree, 'static', file), 'utf8'), /\bfield-guide\b/, `${file} is the Field Guide book`);
   assert(allowlist.includes('next.html'));
   assert(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
   for (const file of await readdir(runtimeDir, { recursive: true }).catch(() => [])) {
