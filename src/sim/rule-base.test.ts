@@ -189,6 +189,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/nnue-v2-export.ts': { sites: 8, reason: 'a net export fixture: feature views and sample positions (ratchet BYPASS)' },
   'tools/plugin-ui-check.mjs': { sites: 11, reason: 'a browser check of the plugin; no simulator game' },
   'tools/q6-audit.ts': { sites: 2, reason: 'recorded-stamp replay of an unstamped legacy run with pinned rules' },
+  'tools/skill-ladder.ts': { sites: 1, reason: 'identity check only: reads POWERS_BALANCED to confirm bot-feel-lab games matched it; plays no game directly' },
   'tools/verify-motion-concepts.mjs': { sites: 3, reason: 'a browser check fixture: POWERS_BALANCED when a king or a hand is set (ratchet BYPASS)' },
   'tools/verify-next-rule-text.mjs': { sites: 6, reason: 'rule text under the balanced readings (ratchet BYPASS)' },
   'tools/verify-next-skylift.mjs': { sites: 3, reason: 'a Sky Lift browser fixture (ratchet BYPASS)' },

@@ -1,4 +1,5 @@
 import type { SkillName } from './skill';
+import { ATTENTION, type Attention } from './perception';
 
 /**
  * Scores at or beyond this are mate scores: `MATE - 1000`, with `MATE` (100 000) as in search.ts. A local
@@ -31,6 +32,10 @@ export interface ScoredCandidate<M = unknown> {
    */
   group?: string;
   style?: number;
+  /** Perception (`perception.ts`): the mover does not see this move. Only Friendly and Focused set it. */
+  hidden?: boolean;
+  /** Perception: the mover does not see the enemy reply that refutes this move, so it looks as good as the best. */
+  trap?: boolean;
 }
 
 export interface FeelProfile {
@@ -56,6 +61,8 @@ export interface FeelProfile {
   slipMax: number;
   /** A card or spendable power that is not the best is allowed only within this loss, in cp. */
   cardMargin: number;
+  /** Perception: the chance to notice each hard kind of move (`perception.ts`). Undefined: the level sees every move. */
+  attention?: Attention;
 }
 
 /**
@@ -66,12 +73,12 @@ export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> =
   beginner: Object.freeze({
     label: 'Friendly', labDepth: 2, depthCap: 2, timeCapMs: 700,
     temperature: 60, openingTemperature: 60, openingPlies: 6, maxLoss: 180,
-    slip: 0.15, slipMin: 75, slipMax: 300, cardMargin: 10,
+    slip: 0.15, slipMin: 75, slipMax: 300, cardMargin: 10, attention: ATTENTION.beginner,
   }),
   casual: Object.freeze({
     label: 'Focused', labDepth: 2, depthCap: 2, timeCapMs: 800,
     temperature: 30, openingTemperature: 30, openingPlies: 6, maxLoss: 100,
-    slip: 0.08, slipMin: 40, slipMax: 150, cardMargin: 10,
+    slip: 0.08, slipMin: 40, slipMax: 150, cardMargin: 10, attention: ATTENTION.casual,
   }),
   club: Object.freeze({
     label: 'Fierce', labDepth: 2, timeCapMs: 800,
@@ -85,7 +92,7 @@ export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> =
   }),
 });
 
-export type FeelReason = 'best' | 'forcedMate' | 'softmax' | 'slip' | 'styleTie';
+export type FeelReason = 'best' | 'forcedMate' | 'softmax' | 'slip' | 'styleTie' | 'blindSpot';
 
 export interface FeelChoice<M = unknown> {
   /** Index into the candidates given. */
@@ -131,15 +138,23 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
     return { index: bestIdx, candidate: candidates[bestIdx], loss: 0, reason: 'best' };
   }
   const best = candidates[bestIdx].score;
-  const pick = (index: number, reason: FeelReason): FeelChoice<M> => ({ index, candidate: candidates[index], loss: best - candidates[index].score, reason });
   // Never throw away a found forced mate.
-  if (best >= MATE_BOUND) return pick(bestIdx, 'forcedMate');
+  if (best >= MATE_BOUND) return { index: bestIdx, candidate: candidates[bestIdx], loss: 0, reason: 'forcedMate' };
+  // Perception: a hidden best move gives way to the best move the mover sees. Losses for the card, pass
+  // and mate rules stay against the true best; the softmax and the slip band read the perceived loss.
+  const seenBest = perceivedBest(candidates, bestIdx, profile.cardMargin);
+  const trueBest = bestIdx;
+  bestIdx = seenBest;
+  const perceived = candidates[seenBest].score;
+  const blind = seenBest !== trueBest;
+  const pick = (index: number, reason: FeelReason): FeelChoice<M> => ({ index, candidate: candidates[index], loss: best - candidates[index].score,
+    reason: (blind || candidates[index].trap) && index !== trueBest && reason !== 'styleTie' ? 'blindSpot' : reason });
 
   const allowed: number[] = [];
   for (let i = 0; i < candidates.length; i++) {
     if (i === bestIdx) { allowed.push(i); continue; }
     const c = candidates[i], loss = best - c.score;
-    if (c.bound !== 'exact') continue;
+    if (c.bound !== 'exact' || c.hidden) continue;
     if (c.score <= -MATE_BOUND && best > -MATE_BOUND) continue; // walks into a mate
     if (c.pass) continue; // a pass only when it is the best
     if (c.spends && loss > profile.cardMargin) continue;
@@ -147,10 +162,12 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
   }
 
   if (profile.slip > 0 && slipRoll < profile.slip) {
-    const band = allowed.filter(i => {
+    const all = allowed.filter(i => {
       const loss = best - candidates[i].score;
       return !candidates[i].spends && loss > profile.slipMin && loss < profile.slipMax;
     });
+    // A slip falls on a move whose refutation the mover does not see, when there is one.
+    const traps = all.filter(i => candidates[i].trap), band = traps.length ? traps : all;
     if (band.length) return pick(band[Math.min(band.length - 1, Math.floor(drawRoll * band.length))], 'slip');
   }
 
@@ -159,17 +176,20 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
   if (t <= 0) {
     let styled = bestIdx;
     if (ordinary(bestIdx)) for (const i of allowed) {
-      if (ordinary(i) && candidates[i].score === best && (candidates[i].style ?? 0) > (candidates[styled].style ?? 0)) styled = i;
+      if (ordinary(i) && candidates[i].score === perceived && (candidates[i].style ?? 0) > (candidates[styled].style ?? 0)) styled = i;
     }
     return pick(styled, styled === bestIdx ? 'best' : 'styleTie');
   }
-  const pool = allowed.filter(i => best - candidates[i].score <= profile.maxLoss);
+  // A trap looks as good as the best move it can see (perceived loss 0), within the slip band only.
+  const seenLoss = (i: number) => candidates[i].trap && !candidates[i].spends && best - candidates[i].score < profile.slipMax
+    ? 0 : Math.max(0, perceived - candidates[i].score);
+  const pool = allowed.filter(i => seenLoss(i) <= profile.maxLoss);
   // At low temperatures (Fierce, t = 10), tighten the style budget to 30 cp, bound the slope, and
   // reward positive cues only (no -1 deadweight penalty pushing away from the best move into a plain move).
   const styleBudget = t <= 15 ? Math.min(styleBudgetCp, 30) : Math.min(styleBudgetCp, profile.maxLoss);
   const effectiveStyleCp = t <= 15 ? Math.min(styleCp, 18) : styleCp;
   const weight = pool.map(i => {
-    const loss = best - candidates[i].score;
+    const loss = seenLoss(i);
     const raw = ordinary(i) && loss <= styleBudget ? candidates[i].style ?? 0 : 0;
     const points = t <= 15 ? Math.max(0, raw) : raw;
     return Math.exp(-(loss - effectiveStyleCp * points) / t);
@@ -193,6 +213,23 @@ export function feelSelect<M>(candidates: readonly ScoredCandidate<M>[], profile
     if (r < 0) return pick(pool[k], pool[k] === bestIdx ? 'best' : 'softmax');
   }
   return pick(pool[pool.length - 1], pool[pool.length - 1] === bestIdx ? 'best' : 'softmax');
+}
+
+/**
+ * The best exact candidate that the mover sees: `bestIdx` unless it is hidden. With every exact candidate
+ * hidden, the mover keeps `bestIdx` (a person plays something they see).
+ */
+function perceivedBest(candidates: readonly ScoredCandidate[], bestIdx: number, cardMargin: number): number {
+  if (!candidates[bestIdx].hidden) return bestIdx;
+  const best = candidates[bestIdx].score;
+  let seen = -1;
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    // The card rule stays against the true best: a card that loses more than the margin is a burn.
+    if (c.bound !== 'exact' || c.hidden || c.pass || c.score <= -MATE_BOUND || (c.spends && best - c.score > cardMargin)) continue;
+    if (seen < 0 || c.score > candidates[seen].score) seen = i;
+  }
+  return seen < 0 ? bestIdx : seen;
 }
 
 export type MoveDrop = 'exact' | 'inaccuracy' | 'mistake' | 'blunder' | 'cardWaste' | 'mateHang';
