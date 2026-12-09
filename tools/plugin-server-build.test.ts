@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,41 @@ import { siteRoute } from './lib/site-route.mjs';
 import { buildPluginServer, JOIN_PAGE, vercelRoutes } from './plugin-server-build.mjs';
 import { CHATGPT_PLUGIN } from './chatgpt-plugin.mjs';
 import { MUSE_CONNECTOR } from './muse-connector.mjs';
+import { PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL } from './staging-config.mjs';
+
+it.each([false, true])('adds security headers to site responses and preserves function routes (staging=%s)', staging => {
+  const site = mkdtempSync(join(tmpdir(), 'kingdown-page-headers-'));
+  try {
+    const script = 'document.body.dataset.ready = "true";';
+    writeFileSync(join(site, 'next.html'), `<script>${script}</script>`);
+    writeFileSync(join(site, 'solo-launch.json'), '{}');
+    const config = { routes: vercelRoutes(site, { chatgpt: true, muse: true, staging }) };
+    const pages = ['/', '/next.html', '/index.html', '/play/account', '/g/game', '/j', '/join.html',
+      '/privacy.html', '/terms.html', '/support.html', '/delete-data.html', '/missing'];
+    for (const page of pages) {
+      const { headers } = siteRoute(config, page, page.endsWith('.html'));
+      expect(headers, page).toMatchObject({
+        'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+        'X-Frame-Options': 'DENY',
+      });
+      const policy = headers['Content-Security-Policy-Report-Only'];
+      expect(policy).toContain(`connect-src 'self' ${staging ? STAGING_SUPABASE_URL : PRODUCTION_SUPABASE_URL}`);
+      expect(policy).toContain(`'sha256-${createHash('sha256').update(script).digest('base64')}'`);
+      const joinScript = /<script>(.*?)<\/script>/.exec(JOIN_PAGE)![1];
+      expect(policy).toContain(`'sha256-${createHash('sha256').update(joinScript).digest('base64')}'`);
+      expect(headers).not.toHaveProperty('Content-Security-Policy');
+    }
+    expect(siteRoute(config, '/sw.js', true).headers['X-Content-Type-Options']).toBe('nosniff');
+    for (const path of ['/api/status', '/mcp', '/muse/mcp', '/authorize', '/consent.mjs', '/oauth/token', '/plugin-art/board.webp']) {
+      const { headers } = siteRoute(config, path, true);
+      expect(headers, path).not.toHaveProperty('X-Frame-Options');
+      expect(headers, path).not.toHaveProperty('Content-Security-Policy-Report-Only');
+    }
+  } finally { rmSync(site, { recursive: true, force: true }); }
+});
 
 it('routes only the site API boundary to the one MCP function for every method', () => {
   const site = mkdtempSync(join(tmpdir(), 'kingdown-api-routes-'));
@@ -135,9 +171,12 @@ it('gives the host routes of the time before the page route table, with and with
   const online = { src: '^/(?:play(?:/.*)?|g/[^/]+/?|j/?)$', dest: '/index.html' };
   const site = mkdtempSync(join(tmpdir(), 'route-table-'));
   try {
-    expect(vercelRoutes(site, { chatgpt: true, muse: true })).toEqual([...plain, online]);
+    const routing = () => vercelRoutes(site, { chatgpt: true, muse: true })
+      .filter(route => !route.headers?.['Strict-Transport-Security'] || route.dest)
+      .map(route => route.status === 404 ? { src: route.src, dest: route.dest, status: route.status } : route);
+    expect(routing()).toEqual([...plain, online]);
     writeFileSync(join(site, 'solo-launch.json'), '{}');
-    expect(vercelRoutes(site, { chatgpt: true, muse: true })).toEqual([...plain, { src: '^/j/?$', dest: '/join.html' }, online,
+    expect(routing()).toEqual([...plain, { src: '^/j/?$', dest: '/join.html' }, online,
       { src: '^/$', dest: '/next.html' }, { handle: 'filesystem' }, { src: '^/.*$', dest: '/next.html', status: 404 }]);
   } finally { rmSync(site, { recursive: true, force: true }); }
 });

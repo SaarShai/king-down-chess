@@ -120,14 +120,15 @@ end $first$;
 create or replace trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Row Level Security: signed-in players read profiles and change only their own display name;
+-- Row Level Security: signed-in players read their own profile and change only their own display name;
 -- saved data is visible and writable only by its owner. Signed-out visitors (anon) get nothing.
 alter table public.profiles enable row level security;
 alter table public.user_data enable row level security;
 
 drop policy if exists "Signed-in players read profiles" on public.profiles;
-create policy "Signed-in players read profiles" on public.profiles
-  for select to authenticated using (true);
+drop policy if exists "Players read their own profile" on public.profiles;
+create policy "Players read their own profile" on public.profiles
+  for select to authenticated using ((select auth.uid()) = id);
 drop policy if exists "Players rename themselves" on public.profiles;
 create policy "Players rename themselves" on public.profiles
   for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));

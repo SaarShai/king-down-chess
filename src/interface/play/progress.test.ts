@@ -76,9 +76,8 @@ it('the result card puts the offer beside Rematch and ends it on the press; each
   const main = source('main.ts');
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
   expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...tryAll(), resultNewGame()], button('Home'");
-  // The card has no "See the game" and no "Share result".
   expect(main).not.toContain("'See the game'");
-  expect(main).not.toContain("'Share result'");
+  expect(main).toContain('if (summary && !gauntletActive) actions.append(resultShareControl(summary, announce));');
   expect(main).toMatch(/notePlayed\(setup\);/);
   expect(main).toMatch(/onPress: \(\) => \{\n\s*markTried\(\);/);
   // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count, nor a puzzle or Gauntlet battle.

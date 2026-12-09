@@ -2,7 +2,7 @@
 // A card's pick mesh is its whole frame, wider and taller than the figure. The card says where its figure is
 // (figureGap), so the clear part of a tall card does not take the press of the piece that shows through it.
 import * as THREE from 'three';
-import { pastTap } from '../tap';
+import { listenBoardPointer, pastTap, type PreparePieceDrag } from '../tap';
 import { BOARD_Y, TILE_SIZE, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 type Press = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
@@ -39,8 +39,7 @@ export class PaperPicker {
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BOARD_Y);
-  private down: PointerEvent | null = null;
-  private off: (() => void) | null = null;
+  private pointer?: ReturnType<typeof listenBoardPointer>;
   private offHover: (() => void) | null = null;
 
   constructor(private readonly host: PaperSceneHost) {}
@@ -115,7 +114,7 @@ export class PaperPicker {
   /** Pick at client (CSS px) coords; rect defaults to the renderer's canvas. */
   pickClient(clientX: number, clientY: number, ctx?: PickContext, rect?: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): PickHit {
     const r = rect ?? this.host.renderer.domElement.getBoundingClientRect();
-    if (!r.width || !r.height) return { square: null, via: 'none' };
+    if (!r.width || !r.height || clientX < r.left || clientX >= r.left + r.width || clientY < r.top || clientY >= r.top + r.height) return { square: null, via: 'none' };
     return this.pickNdc(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1, ctx);
   }
 
@@ -124,34 +123,34 @@ export class PaperPicker {
     return pastTap(down, up) ? null : this.pickClient(up.clientX, up.clientY, ctx, rect);
   }
 
-  /** Listen for taps on an element (default: the renderer's canvas). dispose() removes the listeners. */
-  listen(onPick: (hit: PickHit, up?: PointerEvent, down?: PointerEvent) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
-    this.off?.();
-    const onDown = (e: PointerEvent) => { if (e.isPrimary && (e.pointerType !== 'mouse' || e.button == null || e.button === 0)) this.down = e; };
-    const onUp = (e: PointerEvent) => {
-      const d = this.down; this.down = null;
-      if (!d || !e.isPrimary) return;
-      const hit = this.tap(d, e, context(), this.canvasRect(el));
-      if (hit) onPick(hit, e, d);
-    };
-    const onCancel = () => { this.down = null; };
-    el.addEventListener('pointerdown', onDown); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onCancel);
-    this.off = () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', onCancel); };
+  /** Listen for taps and optional piece drags on the overlay or canvas. */
+  listen(onPick: (hit: PickHit, up?: PointerEvent, down?: PointerEvent) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement, prepare?: PreparePieceDrag): void {
+    this.pointer?.dispose();
+    const pick = (event: PointerEvent) => this.pickClient(event.clientX, event.clientY, context(), this.canvasRect(el));
+    this.pointer = listenBoardPointer(el, {
+      prepare, pick: event => pick(event).square,
+      pickStart(event) {
+        const hit = pick(event);
+        return hit.via === 'pin' || hit.via === 'mark' || hit.via === 'target' ? null : hit.square;
+      },
+      tap: (up, down) => onPick(pick(up), up, down),
+    });
   }
+  cancelDrag(): void { this.pointer?.cancel(); }
 
   /** Listen for desktop pointer hover on an element (touch and phone viewports are ignored). dispose() removes the listeners. */
   listenHover(onHover: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {
     this.offHover?.();
     const leave = () => onHover({ square: null, via: 'none' });
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' || this.host.isPhone || this.down) return;
+      if (e.pointerType === 'touch' || this.host.isPhone || this.pointer?.pressed()) return;
       onHover(this.pickClient(e.clientX, e.clientY, context(), this.canvasRect(el)));
     };
     el.addEventListener('pointermove', onMove); el.addEventListener('pointerleave', leave); el.addEventListener('pointercancel', leave);
     this.offHover = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerleave', leave); el.removeEventListener('pointercancel', leave); };
   }
 
-  dispose(): void { this.off?.(); this.off = null; this.offHover?.(); this.offHover = null; this.down = null; }
+  dispose(): void { this.pointer?.dispose(); this.pointer = undefined; this.offHover?.(); this.offHover = null; }
 }
 
 function visible(o: THREE.Object3D): boolean {

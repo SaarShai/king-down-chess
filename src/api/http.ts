@@ -6,6 +6,7 @@ import { inviteSchema, friendsSchema, invitationsSchema } from '../match/protoco
 import { waitUntil } from '@vercel/functions';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
 import { parse, MatchServiceError, SEAT_KEY, type GameService, type GuestActor } from '../match/service';
@@ -53,6 +54,19 @@ function minuteLimit(limit: number) {
   counts.set(key, (counts.get(key) ?? 0) + 1);
   return true;
  }, { full });
+}
+
+function peerIp(value: string | string[] | undefined): string | undefined {
+ const ip = (Array.isArray(value) ? value[0] : value)?.split(',', 1)[0].trim();
+ if (!ip) return;
+ const version = isIP(ip);
+ if (version === 4) return ip;
+ if (version !== 6 || ip.includes('%')) return;
+ const canonical = new URL(`http://[${ip}]`).hostname.slice(1, -1);
+ const mapped = /^::ffff:([\da-f]+):([\da-f]+)$/.exec(canonical);
+ if (!mapped) return canonical;
+ const high = parseInt(mapped[1], 16), low = parseInt(mapped[2], 16);
+ return [high >> 8, high & 255, low >> 8, low & 255].join('.');
 }
 
 /** A website session token (Supabase Auth, 1 hour) gives its user ID. Refused: another audience, an OAuth access
@@ -145,6 +159,7 @@ const redeemSchema = z.union([z.strictObject({ invite_id: z.string().regex(/^[a-
 
 export function createApiHandler({ games, accounts, safety, players, publicOrigin, verify, operations, webAccountAccess, admit, currentUser, funnel, localSolo = false, muse = false }: ApiOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
  const origin = pluginOrigin(publicOrigin);
+ const behindVercel = process.env.VERCEL === '1';
  const readAccess = async (fresh = false) => {
   try {
    const access = await webAccountAccess?.(fresh);
@@ -317,7 +332,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   let body: unknown, read = false, held = false, release: (() => void) | undefined;
   let guestSlot = false;
   const admitGuest = () => {
-   if (guestActive >= MAX_ACTIVE_ENGINE - 1 || !guestPeer(req.socket?.remoteAddress ?? 'local') || !guestInstance('all')) {
+   // Only Vercel supplies these headers. A standalone server trusts the socket.
+   const proxy = behindVercel ? peerIp(req.headers['x-vercel-forwarded-for']) ?? peerIp(req.headers['x-real-ip']) : undefined;
+   if (guestActive >= MAX_ACTIVE_ENGINE - 1 || !guestPeer(proxy ?? peerIp(req.socket?.remoteAddress) ?? 'local') || !guestInstance('all')) {
     res.setHeader('Retry-After', guestActive >= MAX_ACTIVE_ENGINE - 1 ? '1' : '60');
     throw failure('RATE_LIMITED', 429, 'Too many guest requests. Retry later.');
    }

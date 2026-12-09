@@ -5,6 +5,7 @@ import type { Highlights } from '../render/marks';
 import type { PlainMarks } from '../render/plain-marks';
 import type { DaylightSceneHooks } from '../render/painted/scene.mjs';
 import { deferBoard } from './deferred-board';
+import type { PreparePieceDrag } from '../render/tap';
 
 export type { Move, Position, Pace, DaylightSceneHooks };
 export { GameRules };
@@ -51,7 +52,7 @@ export interface Board {
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
 /** `engine: 'papercraft'` (the default board style): the paper board loads as a lazy chunk; without WebGL2 the painted board draws and `onEngineFallback` runs.
  *  A WebGL context that stays lost goes to `onArtError` ('webgl-context-lost') when the host gives one; else the painted board takes over in the same way. */
-export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft'; onEngineFallback?: (error: unknown) => void }
+export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options));
   if (options.engine !== 'papercraft') return deferBoard(painted, undefined, 'painted');

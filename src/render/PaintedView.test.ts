@@ -129,6 +129,22 @@ describe('PaintedView touch input', () => {
     expect(view.onSquareClick).toHaveBeenCalledExactlyOnceWith(12, false);
     expect(view.onDragSelect).not.toHaveBeenCalled();
   });
+  it('leaves grid taps to the grid and sends only a drag to the move controller', async () => {
+    const view = await board(), start = vi.fn(() => true), move = vi.fn(), finish = vi.fn();
+    const grid = { addEventListener: (name: string, listener: EventListener) => listeners.set(name, listener),
+      removeEventListener: (name: string) => listeners.delete(name) };
+    view.bindGridDrag(grid as unknown as HTMLElement, from => from === 12 ? { start, move, finish } : undefined);
+    const press = { ...down, isPrimary: true, timeStamp: 1 };
+    pickedSquare = 12; fire('pointerdown', press); fire('pointerup', { ...press, clientY: 3 });
+    expect(start).not.toHaveBeenCalled();
+    fire('pointerdown', press);
+    pickedSquare = 28; fire('pointermove', { ...press, clientY: 40 }); fire('pointerup', { ...press, clientY: 40 });
+    expect(start).toHaveBeenCalledOnce();
+    expect(finish).toHaveBeenCalledExactlyOnceWith(28);
+    pickedSquare = 12; fire('pointerdown', press);
+    pickedSquare = null; fire('pointermove', { ...press, clientY: 50 }); fire('pointercancel', press);
+    expect(finish.mock.calls).toEqual([[28], [null]]);
+  });
   it.each([20, 63])('allows scroll from square %i and clears a cancelled touch', async square => {
     const view = await board(), preventDefault = vi.fn(); pickedSquare = square;
     fire('pointerdown', down); fire('touchstart', { preventDefault });

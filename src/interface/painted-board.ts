@@ -49,12 +49,15 @@ export function mountPaintedBoard(element: HTMLElement, onSquare: (square: numbe
     if (options.liveInput && busy) { generation++; busy = false; if (position && !falling) syncEffects(); falling = false; applySelection(); }
   }
   view.onSquareClick = square => { if (options.liveInput && busy) finish(); if (!busy) onSquare(square); };
+  // Other board hosts have no move controller. The play screen receives drags through its grid.
   view.canDrag = () => false;
+  let dragGrid: HTMLElement | null | undefined;
   view.onSkipAnimation = () => { if (options.liveInput) finish(); else { interrupt(); skipped = true; } };
   function syncEffects(): void {
     if (!position) return;
     const shown = structuredClone(position);
     for (const [square, effect] of effects) {
+      if (!shown.board[square]) continue;
       const by = effect.kind === 'frozen' ? (colorOf(shown.board[square]) ^ 1) : colorOf(shown.board[square]);
       const marks: NonNullable<Position['marks']> = [
         by === 0 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[0],
@@ -68,6 +71,8 @@ export function mountPaintedBoard(element: HTMLElement, onSquare: (square: numbe
     async ready() { await view.ready(); if (loadError) throw loadError; },
     setSkin(url) { return view.setSkin(url); },
     setPosition(next, context = rules) {
+      const grid = options.prepareDrag && element.parentElement?.querySelector<HTMLElement>('.play-grid');
+      if (grid && grid !== dragGrid) { dragGrid = grid; view.bindGridDrag(grid, options.prepareDrag!); }
       if (moments && (!position || next.ply < position.ply || context !== rules || position.board.some((value, square) => value !== next.board[square]))) moments.skipCaptures();
       moments?.clearBow();
       if (context !== rules) moments?.resetArt();
