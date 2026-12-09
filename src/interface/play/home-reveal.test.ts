@@ -65,14 +65,16 @@ function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false, search
   const node = (tag = 'div') => {
     const classes = new Set<string>(), attributes = new Map<string, string>();
     const listeners = new Map<string, (event: { propertyName?: string }) => void>();
+    let paused = true;
     return {
-      tag, dataset: {} as Record<string, string>, isConnected: true, clientWidth: 1440, clientHeight: 900, paused: true,
+      tag, textContent: '', dataset: {} as Record<string, string>, isConnected: true, clientWidth: 1440, clientHeight: 900, currentTime: 0,
+      get paused() { return paused; },
       classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name), contains: (name: string) => classes.has(name), toggle: (name: string, on: boolean) => on ? classes.add(name) : classes.delete(name) },
       setAttribute: (name: string, value: string) => attributes.set(name, value), hasAttribute: (name: string) => attributes.has(name),
       removeAttribute: (name: string) => attributes.delete(name), get src() { return attributes.get('src'); }, set src(value) { attributes.set('src', value!); },
       append() {}, addEventListener: (type: string, listener: (event: { propertyName?: string }) => void) => listeners.set(type, listener),
       emit: (type: string, propertyName?: string) => listeners.get(type)?.({ propertyName }),
-      decode: () => Promise.resolve(), play: vi.fn(() => Promise.resolve()), pause() {}, load() {},
+      decode: () => Promise.resolve(), play: vi.fn(() => { paused = false; return Promise.resolve(); }), pause: vi.fn(() => { paused = true; }), load() {},
       canPlayType: (type: string) => {
         codecChecks.push(type);
         return type.includes('av01') ? av1Answer : type.includes('hvc1') ? hevcAnswer : '';
@@ -80,7 +82,16 @@ function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false, search
     };
   };
   const observers: ((entries: { intersectionRatio: number }[]) => void)[] = [];
-  vi.stubGlobal('document', { createElement: node, addEventListener() {}, hidden: false });
+  let overlays = 0;
+  const mutations = new Set<() => void>();
+  vi.stubGlobal('MutationObserver', class {
+    constructor(private changed: () => void) {}
+    observe() { mutations.add(this.changed); }
+    disconnect() { mutations.delete(this.changed); }
+  });
+  vi.stubGlobal('document', { body: {}, createElement: node, addEventListener() {}, hidden: false,
+    querySelectorAll: () => Array.from({ length: overlays }, () => ({ closest: () => null })),
+  });
   const resized: (() => void)[] = [], heard = new Map<string, () => void>();
   vi.stubGlobal('window', { addEventListener(type: string, listener: () => void) { if (type === 'resize') resized.push(listener); else heard.set(type, listener); }, innerWidth: 1440, innerHeight: 900 });
   vi.stubGlobal('navigator', { onLine: true });
@@ -90,17 +101,63 @@ function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false, search
   vi.stubGlobal('IntersectionObserver', class { constructor(seen: typeof observers[number]) { observers.push(seen); } observe() {} disconnect() {} });
   return {
     codecChecks, media, resized, heard,
+    cover(count: number) { overlays = count; mutations.forEach(changed => changed()); },
+    intersect(ratio: number) { observers.at(-1)!([{ intersectionRatio: ratio }]); },
     async show(playError?: DOMException, [clientWidth, clientHeight] = [1440, 900], framed = () => {}, ended = () => {}) {
       const { homeReveal } = await import('./home-reveal');
-      const art = node(), videos: ReturnType<typeof node>[] = [], stills: ReturnType<typeof node>[] = [];
-      Object.assign(art, { clientWidth, clientHeight, append: (...children: ReturnType<typeof node>[]) => { videos.push(...children.filter(child => child.tag === 'video')); stills.push(...children.filter(child => child.tag === 'img')); } });
+      const art = node(), children: ReturnType<typeof node>[] = [];
+      Object.assign(art, { clientWidth, clientHeight, append: (...nodes: typeof children) => children.push(...nodes) });
       const reveal = homeReveal(art as unknown as HTMLElement, framed, ended);
-      if (playError) videos[0].play.mockRejectedValue(playError);
+      const [still, video, caption] = children;
+      if (playError) video.play.mockRejectedValue(playError);
       observers.at(-1)!([{ intersectionRatio: 1 }]);
-      return { art, video: videos[0], still: stills[0], reveal };
+      return { art, video, still, caption, reveal };
     },
   };
 }
+
+it.each([[1440, 900, 'right'], [390, 390, 'top']] as const)('shows the current piece by its media cue at %i × %i', async (w, h, lettering) => {
+  const { video, caption, art, reveal } = await fakePage('probably').show(undefined, [w, h]);
+  class Cue {
+    id = '';
+    constructor(readonly startTime: number, readonly endTime: number, readonly text: string) {}
+  }
+  vi.stubGlobal('VTTCue', Cue);
+  const cues: Cue[] = [];
+  const track = Object.assign(new EventTarget(), { activeCues: [] as Cue[], addCue: (cue: Cue) => cues.push(cue) });
+  Object.assign(video, { addTextTrack: () => track });
+  video.emit('loadedmetadata');
+  const seek = (seconds: number) => {
+    track.activeCues = cues.filter(cue => seconds >= cue.startTime && seconds < cue.endTime);
+    track.dispatchEvent(new Event('cuechange'));
+    return [caption.textContent, art.dataset.lettering];
+  };
+  expect(seek(2)).toEqual(['Knight', lettering]);
+  expect(seek(20.9)).toEqual(['Kings', 'top']);
+  expect(seek(21)).toEqual(['', undefined]);
+  reveal.dispose();
+});
+
+it('holds the current frame through nested sheets and resumes when Home is visible again', async () => {
+  const page = fakePage('probably');
+  page.cover(1);
+  const { video, reveal } = await page.show();
+  expect(video.play).not.toHaveBeenCalled();
+  page.cover(0);
+  expect(video.paused).toBe(false);
+  video.currentTime = 8.25;
+  const source = video.src;
+  page.cover(1); page.cover(2); page.cover(1);
+  expect(video.paused).toBe(true);
+  expect(video.play).toHaveBeenCalledTimes(1);
+  page.intersect(0); page.cover(0);
+  expect(video.paused).toBe(true);
+  page.intersect(1);
+  expect([video.paused, video.src, video.currentTime]).toEqual([false, source, 8.25]);
+  reveal.dispose();
+  page.cover(1); page.cover(0);
+  expect(video.play).toHaveBeenCalledTimes(2);
+});
 
 it('plays the film once in each page session and shows the still on later Home views', async () => {
   const page = fakePage('probably');
@@ -631,7 +688,7 @@ it('a still that failed to load comes when the connection returns', async () => 
 });
 
 it('draws the film small while it shows the names, follows the film time, and frees the size at the full painting', async () => {
-  fakePage('probably');
+  const page = fakePage('probably');
   const frames: (() => void)[] = [];
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
   vi.stubGlobal('cancelAnimationFrame', () => {});
@@ -646,6 +703,8 @@ it('draws the film small while it shows the names, follows the film time, and fr
   reveal.sync();
   const small = nameFit('square', 390, 462, 60);
   expect(Number(video.style.scale)).toBe(small);
+  expect(frames).toHaveLength(0);
+  page.intersect(1); video.emit('playing');
   expect(frames).toHaveLength(1);
   video.currentTime = 12; frame();
   expect(Number(video.style.scale)).toBe(small);

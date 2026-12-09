@@ -18,6 +18,14 @@ export const WIDE_HOME = '(min-width: 1200px) and (min-aspect-ratio: 3/2) and (h
  */
 const NAME_TOP = 39 / 1080, NAMES_GONE = 21, FRAME_FULL = 21.45;
 
+// The three edits share 1.5-second cuts. Kings holds until the closing tableau.
+// The second column locates the lettering baked into the wide film.
+const shots = [
+  ['Pawn', 'left'], ['Knight', 'right'], ['Bishop', 'right'], ['Rook', 'left'],
+  ['Archer', 'right'], ['Beast', 'left'], ['Maester', 'right'], ['Ogre', 'left'],
+  ['Guard', 'right'], ['Paladin', 'left'], ['Queens', 'right'], ['Kings', 'top'],
+] as const;
+
 /**
  * The size of the film while it shows the names (1: the whole art box). A phone with a game in progress has a square
  * art box, and its top buttons lie over the top edge of the film, where the names are. There the film sits smaller on
@@ -66,12 +74,13 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
   video.playsInline = true;
   video.setAttribute('playsinline', '');
   video.setAttribute('webkit-playsinline', '');
-  video.autoplay = true;
   video.loop = false;
   video.preload = 'auto';
   video.disableRemotePlayback = true;
   video.setAttribute('aria-hidden', 'true');
-  art.append(still, video);
+  const caption = document.createElement('span');
+  caption.className = 'home-piece-name';
+  art.append(still, video, caption);
 
   const events = new AbortController(), { signal } = events;
   const wide = matchMedia(WIDE_HOME);
@@ -79,6 +88,10 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
   let source = -1;
   let wasWide = false; // The window left the wide layout, with its picture.
   let visible = false, pageHidden = false, failed = false, settled = false;
+  const hasOverlay = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"], .kd-gauntlet-scrim, .shell-dialog-scrim')]
+    .some(node => !node.closest('[hidden], dialog:not([open]), [aria-hidden="true"]:not(.shell-dialog-scrim)'));
+  let covered = hasOverlay();
+  const mayPlay = () => visible && !covered && !pageHidden && !document.hidden;
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
   let small = 1, drawn = 1, frame = 0; // The film size for the names, the size on the screen, and the pending frame.
 
@@ -87,7 +100,7 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     frame = 0;
     const size = small < 1 && video.hasAttribute('src') && !signal.aborted ? filmFit(small, video.currentTime) : 1;
     if (size !== drawn) video.style.scale = (drawn = size) < 1 ? String(size) : '';
-    if (size < 1) frame = requestAnimationFrame(fit);
+    if (size < 1 && !video.paused && mayPlay()) frame = requestAnimationFrame(fit);
   }
   function measure() {
     small = nameClear && variant && !art.classList.contains('home-art-whole') ? nameFit(variant, art.clientWidth, art.clientHeight, nameClear()) : 1;
@@ -126,6 +139,7 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
   }
 
   function play() {
+    if (!mayPlay()) return;
     const attempt = source;
     void video.play().catch((error: DOMException) => {
       if (attempt === source && error.name !== 'AbortError') nextFilm(error.name);
@@ -197,11 +211,28 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
       played = true;
     }
     measure();
-    if (!visible || pageHidden || document.hidden) { video.pause(); return; }
+    if (!mayPlay()) { video.pause(); return; }
     if (video.paused) play();
   }
 
-  video.addEventListener('playing', () => { video.dataset.ready = ''; }, { signal });
+  // Native media cues follow pauses and seeks without polling the playback clock.
+  video.addEventListener('loadedmetadata', () => {
+    const track = video.addTextTrack('metadata');
+    track.mode = 'hidden';
+    const labelShot = () => {
+      const cue = track.activeCues?.[0] as VTTCue | undefined;
+      caption.textContent = cue?.text ?? '';
+      if (cue) art.dataset.lettering = variant === 'wide' ? cue.id : 'top';
+      else delete art.dataset.lettering;
+    };
+    shots.forEach(([name, side], i) => {
+      const cue = new VTTCue(i * 1.5, i === shots.length - 1 ? NAMES_GONE : (i + 1) * 1.5, name);
+      cue.id = side; track.addCue(cue);
+    });
+    track.addEventListener('cuechange', labelShot, { signal });
+    labelShot();
+  }, { once: true, signal });
+  video.addEventListener('playing', () => { video.dataset.ready = ''; if (!frame) fit(); }, { signal });
   video.addEventListener('seeked', () => { if (!frame) fit(); }, { signal });
   // The art box follows the height of the Home card.
   const sized = nameClear && new ResizeObserver(measure);
@@ -228,12 +259,18 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     sync();
   }, { threshold: 0.1 });
   intersection.observe(art);
+  const overlays = new MutationObserver(() => {
+    const open = hasOverlay();
+    if (covered !== open) { covered = open; sync(); }
+  });
+  overlays.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'hidden', 'aria-hidden', 'aria-modal'] });
 
   return {
     sync,
     dispose() {
       events.abort();
       intersection.disconnect();
+      overlays.disconnect();
       if (sized) sized.disconnect();
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
       art.classList.add('home-art-still');
