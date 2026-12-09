@@ -31,6 +31,8 @@ export function listenBoardPointer(element: HTMLElement, {
     return running;
   }
   const cancel = () => clear()?.finish(null);
+  const doc = element.ownerDocument;
+  const onVisibility = () => { if (doc.hidden) cancel(); };
   const onDown = (event: PointerEvent) => {
     if (!event.isPrimary || (event.button ?? 0) !== 0) return;
     cancel();
@@ -82,8 +84,12 @@ export function listenBoardPointer(element: HTMLElement, {
   element.addEventListener('pointercancel', onCancel);
   element.addEventListener('lostpointercapture', onLostCapture);
   element.addEventListener('click', onClick, true);
+  doc?.defaultView?.addEventListener('blur', cancel);
+  doc?.addEventListener('visibilitychange', onVisibility);
   return { pressed: () => !!down, cancel, dispose() {
     cancel();
+    doc?.defaultView?.removeEventListener('blur', cancel);
+    doc?.removeEventListener('visibilitychange', onVisibility);
     element.removeEventListener('pointerdown', onDown);
     element.removeEventListener('pointermove', onMove);
     element.removeEventListener('pointerup', onUp);

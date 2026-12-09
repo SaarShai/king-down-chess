@@ -482,7 +482,7 @@
 /* Nothing to end: a slot carved in the stone, not a plate. */
 .play-game .play-turn .kd-button[data-turn-state='dormant'] { background: var(--stone); border-color: #8b765259; box-shadow: var(--stone-in); }
 .play-turn [data-turn-state='ready']::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 32%, white 51%, transparent 68%) var(--sheen-x, 0%) 0 / 240% 100%; opacity: var(--sheen-opacity, 0); }
-.play-game .play-rewind { position: fixed; pointer-events: none; z-index: 5; transform: translate(-50%, -66%); object-fit: contain; }
+.play-game .play-rewind { position: fixed; pointer-events: none; z-index: 5; translate: -50% -66%; object-fit: contain; }
 .play-game .kd-card-fly { position: absolute; pointer-events: none; z-index: 8; padding: 0; overflow: hidden; }
 .play-game .kd-card-fly img { width: 100%; height: 100%; object-fit: cover; }
 .play-game[data-hand='hand'] .play-own .play-card { transition: none; }
@@ -608,10 +608,12 @@
 .play-wait-dots[data-step='0'] i:nth-child(1), .play-wait-dots[data-step='1'] i:nth-child(2), .play-wait-dots[data-step='2'] i:nth-child(3) { opacity: 1; }
 .play-game .play-opp .play-power { flex: none; }
 .play-game .play-opp .play-power [data-button-label] { white-space: nowrap; overflow: visible; text-overflow: clip; }
-/* A bar under 336 px (320 px portrait, a landscape phone) has no room for the opponent's name beside the power name: the chip
-   shows its coin, and screen readers still read the name. Under 240 px the seat ring goes too, so "Their move" shows whole. */
+/* On narrow bars the power keeps its name. Its ornament and the solo difficulty yield first. */
 .play-game .play-opp, .play-game .play-own { container-type: inline-size; }
-@container (max-width: 335px) { .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@container (max-width: 335px) {
+  .play-game .play-opp .play-power-coin { display: none; }
+  .play-game:not([data-online]) .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
+}
 @container (max-width: 239px) { .play-game .play-opp .play-seat-ring { display: none; } }
 /* A capture count takes 28 px of the bar. Under 340 px (a small phone, a 1024 px tablet), or up to 359 px in portrait
    (a 375 px phone), the seat ring gives its place to it, so "Computer" shows whole and Menu stays clear. Under 240 px
@@ -691,3 +693,42 @@
 .play-game[data-clock][data-form='compact'] .play-turn .play-clock { min-width: 58px; padding: 0 2px; }
 .play-game[data-clock] .play-turn .kd-button:last-child { min-width: 0; }
 .play-game[data-state='result'] .play-clock { visibility: hidden; }
+
+/* The angled paper board ends above its square canvas. Keep the tablet reader close to the near rim. */
+@media (min-width: 501px) {
+  .play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']):not([data-reading='result'], [data-history-open='true']) .play-reader:not([data-floating='true']) {
+    top: calc(var(--reader-y) - var(--board) * .145);
+  }
+}
+
+.play-game:has(.play-square:focus-visible) .play-turn [data-turn-state='ready'] [data-commit-key]::after {
+  content: attr(data-commit-key) / ''; display: block; margin-top: 2px;
+  font: 600 11px/1 var(--font-reading); letter-spacing: normal; text-transform: none;
+}
+.play-game:has(.play-square:focus-visible) .play-turn [data-kind='main'][data-turn-state='ready']::before { display: none; }
+
+body[data-page='game'] .play-home[hidden] { display: none; }
+.kd-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.game-menu-dialog .game-menu .sheet-body > .menu-resign[data-kind='danger'] {
+  width: fit-content; min-height: 44px; margin-inline: 0; padding-inline: 12px;
+  border: 0; background: transparent; box-shadow: none; color: var(--danger); font: 600 1rem/1.2 var(--font-reading);
+  letter-spacing: normal; text-transform: none; text-shadow: none;
+}
+.game-menu-dialog .game-menu .menu-resign[data-kind='danger']:is(:active, :focus-visible) { background: var(--danger-soft); }
+.play-game[data-reading='result'] .play-result:has(.play-result-copy) { max-height: 100%; }
+.play-game .play-result-body:has(.play-result-copy) { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) :is(.play-result-players, .play-result-whatif, .play-result-numbers) { display: none; }
+.play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) {
+  --result-title-size: 16px;
+  grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: 6px;
+}
+.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) .play-result-seal { display: none; }
+.play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) h3 { font-size: var(--result-title-size); }
+.play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) .play-result-cause {
+  grid-column: auto; text-align: end;
+}
+.play-result-copy {
+  width: 100%; min-width: 0; box-sizing: border-box; resize: none; height: 48px; padding: 3px 8px;
+  border: 1px solid var(--divider); border-radius: 4px; color: var(--text); background: var(--surface-raised);
+  font: 400 16px/1.25 var(--font-reading); user-select: text;
+}

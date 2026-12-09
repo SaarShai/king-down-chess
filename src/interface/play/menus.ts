@@ -51,7 +51,7 @@ export interface Settings {
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
 function controls(s: Settings, inGame = false): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.classic }], s.boardStyle, true), s.setBoardStyle),
+    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }], s.boardStyle, true), s.setBoardStyle),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),
@@ -141,6 +141,7 @@ export function gameMenu(s: Settings, o: {
   const rows = el('div', 'menu-settings'); rows.append(...controls(s, true)); body.append(rows);
   if (o.showResign !== false) {
     const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
+    resign.classList.add('menu-resign');
     body.append(resign);
   }
   menu.append(head, body);
