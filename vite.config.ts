@@ -11,6 +11,7 @@ import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { OutputBundle } from 'rolldown';
@@ -251,8 +252,8 @@ export default defineConfig(({ command }) => {
     return { define: { __KINGDOWN_PAGE_ENGINE__: JSON.stringify((await buildWorker()).engine) } };
   } }],
   // Vitest collects the source, tools and Claude hook tests. Painted .mjs tests use node:test (npm test).
-  // Chromium needs headroom beside its test workers. Unit workers can use the available cores.
-  test: { ...(!unit && { maxWorkers: 4 }), environment: 'node', fsModuleCache: true,
+  // Chromium needs headroom beside its test workers. Unit workers leave headroom for child processes (esbuild/git/perl).
+  test: { maxWorkers: unit ? Math.min(8, Math.max(4, availableParallelism() - 2)) : 4, environment: 'node', fsModuleCache: true,
     globalSetup: ['tools/test-lock-guard.ts', 'tools/test-board-setup.ts'],
     // Collect the shard in the runner. Do not pass its file filter to test workers or their children.
     env: { KINGDOWN_TEST_FILE: '', KINGDOWN_TEST_ALL: '', KINGDOWN_TEST_BROWSER: '', KINGDOWN_INTERNAL_SECRET: 'kingdown-test-internal-secret-not-for-live-use' },

@@ -14,7 +14,7 @@ afterEach(async () => {
       const ended = new Promise(done => child.once('exit', done));
       try { process.kill(-child.pid!, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
       const force = setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* ended */ } }, 1500);
-      await ended;
+      await Promise.race([ended, new Promise(done => setTimeout(done, 4000))]);
       clearTimeout(force);
     }
     try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* ended */ }
