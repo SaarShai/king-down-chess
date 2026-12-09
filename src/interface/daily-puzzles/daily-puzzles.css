@@ -47,10 +47,10 @@
 
 /* The explanation can grow into the empty hand row. Next puzzle sits in the turn controls' slot. */
 .play-game[data-layout][data-puzzle-cheer='true']:not([data-form='wide']) .play-reader:not([data-floating='true']) { max-height: none; }
-.play-game[data-layout] .kd-daily-next-puzzle {
+:root .play-game[data-layout] > button.kd-daily-next-puzzle {
   position: absolute;
   z-index: 2;
-  top: var(--action-y);
+  top: var(--turn-top, var(--commit-y));
   height: var(--fin);
   min-height: 44px;
   padding-block: 4px;

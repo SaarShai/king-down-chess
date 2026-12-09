@@ -136,6 +136,15 @@ describe('PaperStates kinds', () => {
     expect(pieces.get(sq('f6'))!.setTint).toHaveBeenLastCalledWith('#ffcf7a', expect.any(Number));
   });
 
+  it.each(['mercy', 'holy-light'] as const)('keeps the %s light at tile depth', kind => {
+    const { states } = makeHost();
+    states.sync([state(kind, 'c1')], { animate: false });
+    const disc = meshes(states.root)[0], material = disc.material as THREE.Material;
+    expect(disc.position.y).toBeGreaterThan(BOARD_Y);
+    expect(material.depthTest).toBe(true);
+    expect(material.polygonOffset && material.polygonOffsetFactor < 0).toBe(false);
+  });
+
   it("draws mercy's pawn exception as a pip on the front arc of its disc", () => {
     const { states } = makeHost();
     states.sync([state('mercy', 'b2', { exception: 'pawn' }), state('mercy', 'd4')], { animate: false });

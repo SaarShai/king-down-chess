@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { expect, test } from 'vitest';
 
-test('the Field Guide puts Play one Tab after Watch the limit and gives the grid one roving stop', async () => {
+test('the Field Guide separates its axes and tabs from Watch the limit to Play to one grid square', async () => {
   const server = await createServer({
     logLevel: 'error', server: { port: 0, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -28,6 +28,13 @@ test('the Field Guide puts Play one Tab after Watch the limit and gives the grid
       const grid = page.getByRole('grid');
       const squares = grid.getByRole('button');
       const tabStop = grid.locator('button[tabindex="0"]');
+      const corner = grid.getByRole('button', { name: /^c3,/ });
+      const rank = corner.locator('.fg-rank'), file = corner.locator('.fg-file');
+      expect(await rank.textContent()).toBe('3');
+      expect(await file.textContent()).toBe('c');
+      const rankBox = (await rank.boundingBox())!, fileBox = (await file.boundingBox())!;
+      expect(rankBox.y + rankBox.height).toBeLessThan(fileBox.y);
+
       await limit.focus();
       await page.keyboard.press('Enter');
       await page.keyboard.press('Tab');

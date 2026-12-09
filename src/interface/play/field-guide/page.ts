@@ -90,7 +90,8 @@ function demoBook(e: Entry) {
       if (mark) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? 'Tap' : '×'));
       if (cell.marks.length) b.append(node('span', 'fg-seal', ({ ward: 'Ward', freeze: 'Ice', firewall: 'Wall' })[cell.marks[0]]));
       const firstColumn = i % width === 0, lastRow = i >= width * (width - 1);
-      if (firstColumn || lastRow) b.append(node('small', 'fg-coord', (firstColumn ? sq[1] : '') + (lastRow ? sq[0] : '')));
+      if (firstColumn) b.append(node('small', 'fg-coord fg-rank', sq[1]));
+      if (lastRow) b.append(node('small', 'fg-coord fg-file', sq[0]));
       b.onclick = () => {
         setTabStop(i);
         stop();

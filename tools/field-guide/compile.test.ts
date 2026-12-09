@@ -6,6 +6,10 @@ it('compiles all live entries, both examples and their one-change comparisons', 
   const guide = compileGuide();
   expect(guide.format).toBe('field-guide/1');
   expect(guide.entries).toHaveLength(29);
+  const archer = guide.entries.find(e => e.id === 'piece/A')!;
+  const shootingRule = 'It stays on its square when it shoots.';
+  expect(archer.headline).toContain(shootingRule);
+  expect(archer.facts.find(f => f.label === 'Captures')?.text).toContain(shootingRule);
   const demos = guide.entries.flatMap(e => e.demos);
   expect(demos).toHaveLength(58);
   expect(demos.flatMap(d => d.frames)).toHaveLength(150);

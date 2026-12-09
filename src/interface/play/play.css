@@ -216,11 +216,11 @@ img { display: block; }
   --own: var(--tray-height);
   --action-y: var(--commit-y);
 }
-.play-turn-buttons { display: flex; align-items: center; gap: inherit; width: 100%; height: 100%; }
+.play-turn-buttons { grid-row: 2; display: flex; align-items: center; gap: var(--button-gap, 8px); width: 100%; height: 100%; }
 .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:first-child { flex-direction: column; gap: 0; width: var(--fin); padding: 0; }
 .play-turn-action-label { font: 700 .75rem/1 var(--font-reading); text-transform: none; }
 .play-turn-slip {
-  position: absolute; inset: auto 0 calc(100% + 2px); height: var(--slip-size);
+  grid-row: 1; height: 100%; min-width: 0; box-sizing: border-box;
   display: flex; align-items: center; gap: 6px; padding-inline: 10px 4px;
   background: var(--surface-raised); color: var(--text);
   border-block: 1px solid var(--divider); font: 500 .9375rem/1.1 var(--font-reading);
@@ -236,9 +236,6 @@ img { display: block; }
   font: 700 .875rem/1 var(--font-reading); letter-spacing: normal; text-transform: none;
   text-decoration: underline; text-underline-offset: 3px;
 }
-/* Expanded History already shows the turn. Use the preview line for the hand when the slip has an entry. */
-.play-game[data-layout='portrait'][data-history-open='true']:has(.play-turn-slip:not([hidden])) .play-reader:not([data-floating='true']) { visibility: hidden; }
-.play-game[data-layout='portrait'][data-history-open='true']:has(.play-turn-slip:not([hidden])) .play-own { top: calc(var(--board-y) + var(--board) + 8px); }
 .play-card-unavailable { display: none; }
 .play-card[data-not-now='true'] .play-card-unavailable {
   position: absolute; top: 5px; right: 5px; z-index: 3; display: grid; place-items: center;

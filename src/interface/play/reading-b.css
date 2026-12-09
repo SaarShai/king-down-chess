@@ -308,7 +308,11 @@
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator { min-height: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator h2 { font: 600 12px/1.2 var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--soft, var(--text-muted)); margin: 0 0 2px; }
 .play-game[data-layout] .play-own { top: var(--hand-y); height: var(--own); display: flex; padding: 0; }
-.play-game[data-layout] .play-turn { top: var(--action-y); bottom: auto; height: var(--fin); padding: 0; gap: 8px; }
+.play-game[data-layout] .play-turn {
+  display: grid; grid-template: var(--slip-size) var(--fin) / minmax(0, 1fr); row-gap: 2px;
+  top: calc(var(--turn-top, var(--action-y)) - var(--slip-size) - 2px); bottom: auto;
+  height: auto; padding: 0;
+}
 /* A stone slab: a hard edge, a lit top-left face, a darker front lip, a soft ground shadow. */
 .play-game[data-layout] .play-board { outline: 0; border-radius: 4px; box-shadow: 0 0 0 1px #6f6656, -1px -1px 0 1px #fffaf0, 1px 3px 0 1px #8b8170, 0 12px 20px -8px #3c280a66; }
 .play-game [data-file]::after, .play-game [data-rank]::before { font-size: 12px; }
@@ -357,14 +361,14 @@
 /* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below.
    The own row is 50 px high here, so its parts tuck into it: a card shows its name and a strip of its art, the power shows
    its coin, and the cards do not fan. Thus the turn row covers no name, and the list keeps its place on a small phone. */
-.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; }
-.play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 6px); max-height: 42px; overflow: hidden; }
+.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; --history-start: calc(var(--board-y) + var(--board) - var(--paper-tail, 0px)); }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--history-start) + 6px); max-height: 42px; overflow: hidden; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-history-strip { display: none; }
-.play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--board-y) + var(--board) + 52px); height: 50px; align-items: center; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--history-start) + 52px); height: 50px; align-items: center; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power { min-width: 44px; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .play-game[data-layout='portrait'][data-history-open='true'][data-hand='hand'] .play-own .play-card { height: 46px; --fan-angle: 0deg !important; --fan-drop: 0px !important; }
-.play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--board-y) + var(--board) + 106px); }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--history-start) + 108px); }
 /* The result keeps its full rail height: its bottom is the board's bottom, not the raised tray. */
 .play-game[data-layout='wide'][data-form='wide'][data-reading='result'] .play-reader { --action-y: calc(var(--rail-top) + var(--rail-h) - var(--fin)); }
 .play-game[data-layout] .play-reader:not([data-floating='true']):has(.play-b, .online-status) {
@@ -481,7 +485,7 @@
 .play-game[data-hand='hand'] .play-own .play-card { transition: none; }
 .play-game .play-turn { border: 0; background: transparent; }
 .play-game .play-turn .kd-button:last-child { font: 700 15px/1 var(--cinzel, var(--font-title)); letter-spacing: .06em; text-transform: uppercase; }
-.play-game .play-toast { position: absolute; grid-row: 3 / 4; bottom: var(--opening-toast-bottom, calc(var(--usable-height) - var(--action-y) + 6px)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); z-index: 9; animation: none; }
+.play-game .play-toast { position: absolute; bottom: calc(var(--usable-height) - var(--turn-top, var(--action-y)) + 6px); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); z-index: 9; animation: none; }
 .play-game .play-opp .play-power { gap: 6px; padding: 0 8px; border: 1px solid var(--line, var(--divider)); background: var(--raised, var(--surface-raised)); }
 .play-power-copy { display: grid; gap: 0; min-width: 0; }
 .play-game .play-opp .play-power small { font-size: 12px; color: var(--soft, var(--text-muted)); }
@@ -696,19 +700,25 @@
   }
 }
 
-/* An empty log takes no row. The hand and actions follow the reader's actual text height. */
-.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true'], [data-online-action='true']):has(> .play-reader:not([data-floating='true'])) {
-  display: grid;
-  grid-template: fit-content(var(--reader)) var(--own) var(--fin) / var(--col) minmax(0, 1fr) var(--col);
-  align-content: start;
-  row-gap: 12px;
-  padding-top: calc(var(--reader-y) - var(--paper-tail, 0px));
-  --opening-toast-bottom: calc(100% + 6px);
+/* The reader and hand share the space above the fixed footer. The lower gutter clears the fanned card corners. */
+.play-game[data-layout='portrait'][data-form='tall'] {
+  --reader-start: calc(var(--board-y) + var(--board) + 12px - var(--paper-tail, 0px));
+  --hand-clearance: 14px;
+  --turn-top: min(var(--commit-y), calc(var(--reader-start) + var(--reader) - 24px + 12px + var(--tray-height) + var(--hand-clearance) + var(--slip-size) + 2px));
+  --hand-bottom: calc(var(--turn-top) - var(--slip-size) - 2px - var(--hand-clearance));
 }
-.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true'], [data-online-action='true']):has(> .play-reader:not([data-floating='true'])) > :is(.play-reader, .play-own, .play-turn) {
-  position: relative;
-  inset: auto;
-  grid-column: 2;
+.play-game[data-layout='portrait'][data-form='tall'] .play-own {
+  --hand-y: min(var(--tray-y), calc(var(--hand-bottom) - var(--tray-height)));
+}
+.play-game[data-layout='portrait'][data-form='tall'][data-reading='normal']:not([data-state='result'], [data-history-open='true'], [data-online-action='true']):has(> .play-reader:not([data-floating='true'])) {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / var(--col) minmax(0, 1fr) var(--col);
+  row-gap: 12px;
+  padding-block: var(--reader-start) calc(var(--usable-height) - var(--hand-bottom));
+  & > :is(.play-reader, .play-own) { position: relative; inset: auto; grid-column: 2; }
+  & > .play-reader { min-height: 0; max-height: calc(var(--hand-bottom) - var(--reader-start) - 72px); }
+  & > .play-own { height: min(100%, var(--own)); align-self: start; }
+  & .play-hand .play-card { max-height: 100%; }
 }
 
 .play-game:has(.play-square:focus-visible) .play-turn [data-turn-state='ready'] [data-commit-key]::after {

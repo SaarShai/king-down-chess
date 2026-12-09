@@ -336,7 +336,8 @@ export class PaperStates {
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshLambertMaterial({ color: look.color, map: tex, emissive: look.glow, emissiveMap: tex, emissiveIntensity: 0, opacity: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    // The light sits above the tile and below the printed base. A slope bias pulls it through the base on small canvases.
+    const mat = new THREE.MeshLambertMaterial({ color: look.color, map: tex, emissive: look.glow, emissiveMap: tex, emissiveIntensity: 0, opacity: 0, transparent: true, depthWrite: false });
     const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 40), mat);
     disc.rotation.x = -Math.PI / 2; disc.position.y = BOARD_Y + 0.008; disc.receiveShadow = true; disc.renderOrder = 1;
     const rimMat = new THREE.MeshLambertMaterial({ color: look.rim, transparent: true, opacity: 0, depthWrite: false });

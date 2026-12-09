@@ -222,7 +222,8 @@ async function scanBoard(page, size, side) {
       assert.ok(turn < 20, `${size.name} pick as ${side}: the board comes to rest for the piece on ${name(square)}`);
       await page.waitForTimeout(250);
     }
-    const points = inside(before, after, clip); visible.set(square, points); total += points.length;
+    const points = inside(before, after, clip, size.touch ? 2 : 4);
+    visible.set(square, points); total += points.length;
     const hits = await page.evaluate(points => points.map(([x, y]) => globalThis.__kdPaperBoard.picker.pickClient(x, y, { selected: null }).square), points);
     const stolen = hits.map((hit, i) => [hit, points[i]]).filter(([hit]) => hit !== square);
     wrong += stolen.length;
@@ -237,16 +238,19 @@ async function scanBoard(page, size, side) {
 const middle = points => { const cx = points.reduce((s, p) => s + p[0], 0) / points.length, cy = points.reduce((s, p) => s + p[1], 0) / points.length; return points.reduce((best, p) => Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(best[0] - cx, best[1] - cy) ? p : best); };
 const selected = page => page.locator('.play-square[aria-selected="true"]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.square)));
 /**
- * The board calls picker.tap on each real press. The wrap keeps the last tap: the point, the selection that the picker
- * saw, its hit, and each card under the ray at that moment (square, uv, gap to the figure, bank, lift). It always
- * returns the picker's own hit. A new board (Rematch) gets a new wrap.
+ * Record the board pick during a real pointer release, including the selection and each card under the ray.
+ * Hover and drag preparation also call pickClient. Only the release supplies evidence for a tap.
  */
 const watchTaps = page => page.evaluate(() => {
   const pk = globalThis.__kdPaperBoard.picker;
   if (pk.kdSweepTap) return;
-  const tap = pk.tap.bind(pk), sq = s => s == null ? null : 'abcdefgh'[s % 8] + (1 + (s >> 3));
-  pk.kdSweepTap = pk.tap = (down, up, ctx, rect) => {
-    const hit = tap(down, up, ctx, rect), last = { at: [up.clientX, up.clientY], sel: sq(ctx?.selected ?? null), hit: hit && { square: sq(hit.square), via: hit.via } };
+  let release;
+  document.addEventListener('pointerup', event => { release = event; }, true);
+  const pick = pk.pickClient.bind(pk), sq = s => s == null ? null : 'abcdefgh'[s % 8] + (1 + (s >> 3));
+  pk.kdSweepTap = pk.pickClient = (x, y, ctx, rect) => {
+    const hit = pick(x, y, ctx, rect);
+    if (!release?.eventPhase || release.clientX !== x || release.clientY !== y) return hit;
+    const last = { at: [x, y], sel: sq(ctx?.selected ?? null), hit: { square: sq(hit.square), via: hit.via } };
     try {
       const pieces = [...globalThis.__kdPaperBoard.scene.allPieces()].filter(p => p.square >= 0 && p.square < 64), seen = new Set();
       last.cards = [];
@@ -292,7 +296,9 @@ async function pressPawns(page, size, side, visible) {
   // farthest from the card. With no such point, or too little room, the next pawn is tried.
   for (const pawn of pawns) {
     const front = flipped ? pawn + 8 : pawn - 8;
-    await page.locator(`.play-square[data-square="${front}"]`).click();
+    const figure = visible.get(front);
+    if (!figure?.length) continue;
+    await press(page, size, ...middle(figure));
     await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(120);
     const marks = await page.evaluate(() => globalThis.__kdPaperBoard.marks.markedSquares.size);
     if ((await selected(page))[0] !== front || marks) { await page.keyboard.press('Escape'); await page.waitForTimeout(80); continue; }
@@ -334,7 +340,10 @@ async function forcedPick(size) {
     assert.ok(fronts.every(url => /rook-b\./.test(url)), `${size.name} forced: the stone Rook stands in front of each pawn (${fronts})`);
     await watchTaps(page);
     for (const { pawn, front } of DARK_ROOK_CASES) {
-      const choose = async () => { await page.locator(`.play-square[data-square="${front}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(600); return selected(page); };
+      const rookPixels = await seenNow(page, front, 1, 1, 1);
+      assert.ok(rookPixels.length, `${size.name} forced: the Rook at ${name(front)} has a visible point to press`);
+      const rookPoint = middle(rookPixels);
+      const choose = async () => { await press(page, size, ...rookPoint); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(600); return selected(page); };
       const clear = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]')); };
       // The points of the pawn on a 1 px grid (3x3 inside the figure), so that a cover of a few px shows.
       const rest = await seenNow(page, pawn, 1, 1, 1);
@@ -348,7 +357,7 @@ async function forcedPick(size) {
       // b. The Rook selected: it lifts over a part of the pawn that showed at rest. A press on that part is on the
       //    Rook's own figure (picker rule 2, 'selected'), so it deselects the Rook. At 1280x800 the lift covers such a
       //    part; with touch (390x844) the lift is smaller on the screen and can cover none.
-      assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the cell of ${name(front)} selects the Rook`);
+      assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the figure at ${name(front)} selects the Rook`);
       const pose = await poseOf(page, front), key = ([x, y]) => `${x},${y}`;
       const rook = new Set((await seenNow(page, front, 3, 1, 1)).map(key)), shows = await seenNow(page, pawn, 3, 1, 1), still = new Set(shows.map(key));
       const covered = rest.filter(point => rook.has(key(point)) && !still.has(key(point)));
@@ -360,7 +369,7 @@ async function forcedPick(size) {
         if (!now.length && hitIs(tap, front, 'selected')) say(`ok ${size.name} forced: with ${name(front)} selected (${pose}), a press on its lifted figure over the pawn of ${name(pawn)} at ${under.map(Math.round)} (${covered.length} covered points) deselects it (hit ${tap.hit.square}/${tap.hit.via})`);
         else fault(`${size.name} forced: with ${name(front)} selected (${pose}), a press on its lifted figure over the pawn of ${name(pawn)} at ${under.map(Math.round)} (${covered.length} covered points) selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
         if (now.length) await clear();
-        assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the cell of ${name(front)} selects the Rook again`);
+        assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the figure at ${name(front)} selects the Rook again`);
       }
       // c. A press on the part of the pawn that still shows selects the pawn, by its figure.
       if (!shows.length) { fault(`${size.name} forced: with ${name(front)} selected (${pose}), the pawn of ${name(pawn)} shows no point`); await clear(); continue; }

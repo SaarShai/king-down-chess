@@ -46,10 +46,11 @@ export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 
   const free = W - board - gap - col, boardX = Math.max(16, Math.round(free / 2));
   const boardY = compact ? Math.max(12, Math.floor((H - board) / 2)) : (H - board) / 2;
   const readerY = compact ? boardY + opp + 10 : boardY + opp + 26;
-  // The wide rail reserves the history row only after the first turn enters the log.
+  // The reader already holds two lines. The last record and its arrow need one more line of room.
+  const historyRoom = 32, openingHand = readerY + reader + 18;
   const bottomHand = boardY + board - fin - (compact ? 10 : 18) - own;
-  const handY = compact ? bottomHand : Math.min(bottomHand, readerY + reader + (hasHistory ? 80 : 0) + 18);
-  const actionY = compact ? boardY + board - fin : Math.min(boardY + board - fin, handY + own + 16);
+  const handY = compact ? bottomHand : Math.min(bottomHand, openingHand + (hasHistory ? historyRoom : 0));
+  const actionY = compact ? boardY + board - fin : Math.min(boardY + board - fin, openingHand + historyRoom + own + 16);
   return { kind: 'rail', form: compact ? 'compact' : 'wide', W, H, board, col, gap, opp, reader, own, fin,
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };
 }

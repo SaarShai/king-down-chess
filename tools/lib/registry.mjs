@@ -140,6 +140,7 @@ export const checks = [
   // pictures held, the contrast of the paused clock, and the History list after Collapse at 320x568. The People sheet
   // also gets its sign-in ways late (all, one of two, or a failed request): Close and "Not now" keep their places.
   { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
+  { name: 'turn-slip', ci: 'journey', script: 'tools/verify-turn-slip.mjs', limit: 180, channel: 'chromium', byName: true },
   // Home on a phone with a game in progress, at 320x568, 360x640 and 390x844 with motion on: no top button covers a piece
   // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.
   { name: 'home-film-names', script: 'tools/verify-home-film-names.mjs', limit: 300, channel: 'chromium', byName: true },

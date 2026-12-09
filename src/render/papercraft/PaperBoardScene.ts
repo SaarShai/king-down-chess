@@ -1,7 +1,7 @@
 // The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
 // light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
 import * as THREE from 'three';
-import { P, colorOf, typeOf } from '../../rules/engine';
+import { O, P, R, colorOf, typeOf } from '../../rules/engine';
 import { bankScale } from '../painted/character-runtime.mjs';
 import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
@@ -239,6 +239,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private flipAnim: { t: number; dur: number } | null = null;
   private arriveAnim: { t: number; dur: number; delays: Float32Array; resolve: () => void } | null = null;
   private readonly pieces = new Set<ScenePiece>();
+  private readonly compactWidthScales = new WeakMap<ScenePiece, number>();
   private readonly pieceTicks = new Map<ScenePiece, () => void>();
   private readonly ticks = new Set<Tick>();
   private tickSnapshot?: readonly Tick[];
@@ -474,6 +475,14 @@ export class PaperBoardScene implements PaperSceneHost {
     if (this.pieces.has(p)) return;
     this.pieces.add(p);
     this.boardGroup.add(p.root);
+    const type = typeOf(p.pieceCode);
+    if (type === R || type === O) {
+      // Measure the resting art once. A moving frame can be wider, and a piece symbol can be smaller.
+      const frame = p.cardMesh.geometry;
+      if (!frame.boundingBox) frame.computeBoundingBox();
+      const bounds = frame.boundingBox!, reach = Math.max(-bounds.min.x, bounds.max.x);
+      if (reach > 0) this.compactWidthScales.set(p, Math.min(COMPACT_STANDEE_WIDTH, TILE_SIZE * 0.46 / reach));
+    }
     if (this.compact) this.scaleStandee(p, true);
     p.setReducedMotion?.(this._reducedMotion);
     if (place) { const { x, z } = squareToWorld(p.square, this._flipped); p.setWorldPos(x, BOARD_Y, z); }
@@ -590,7 +599,8 @@ export class PaperBoardScene implements PaperSceneHost {
     // Limit how far the card leans over the rank behind it. Art, hit mesh and pin share this foot.
     piece.root.scale.z *= compact ? COMPACT_DEPTH : 1 / COMPACT_DEPTH;
     if (typeOf(piece.pieceCode) !== P) {
-      piece.hingeGroup.scale.x *= compact ? COMPACT_STANDEE_WIDTH : 1 / COMPACT_STANDEE_WIDTH;
+      const width = this.compactWidthScales.get(piece) ?? COMPACT_STANDEE_WIDTH;
+      piece.hingeGroup.scale.x *= compact ? width : 1 / width;
       piece.hingeGroup.scale.y *= compact ? COMPACT_STANDEE_HEIGHT : 1 / COMPACT_STANDEE_HEIGHT;
     }
   }
@@ -890,7 +900,7 @@ export class PaperBoardScene implements PaperSceneHost {
       const n = i & 7, file = i < 8, x = file ? (n - 3.5) * TILE_SIZE : -offset;
       // On the end ranks a rook overhangs the midpoint. Put the digit near the lower edge of its own row.
       const endRank = !file && (n === 0 || n === 7);
-      const z = file ? offset : (n - 3.5 + (compactRim && endRank ? 0.46 : 0)) * TILE_SIZE;
+      const z = file ? offset : (n - 3.5 + (endRank ? 0.46 : 0)) * TILE_SIZE;
       const hw = rim * 0.48, hh = rim * (compactRim && !file ? 0.57 : 0.48);
       pos.push(x - hw, y, z + hh, x + hw, y, z + hh, x + hw, y, z - hh, x - hw, y, z - hh);
       uv.push(0, 0, 0, 0, 0, 0, 0, 0);
@@ -1038,7 +1048,7 @@ export class PaperBoardScene implements PaperSceneHost {
         this.baseSquares[baseCount] = p.square;
         o.position.copy(p.root.position);
         o.position.y += 0.012;
-        o.scale.set(TILE_SIZE * 0.32 * stand, 1, TILE_SIZE * 0.10 * stand);
+        o.scale.set(TILE_SIZE * 0.32 * stand, 1, TILE_SIZE * 0.12 * stand);
         o.updateMatrix(); bases.setMatrixAt(baseCount * 2, o.matrix); bases.setColorAt(baseCount * 2, ink.edge);
         o.position.y += TILE_SIZE * 0.018;
         o.scale.x *= 0.91; o.scale.z *= 0.78;

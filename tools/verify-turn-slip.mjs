@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
+
+// Restore the same opening deal through Setup so Burn is unavailable and Freeze and Flight can both be inspected.
+const cards = ['Strike', 'Flight', 'Burn', 'Freeze'];
+const deal = { back: 'MRRKAGNO', player: 0, rules: {
+  kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Mud', power: 'March' }], hands: [cards, cards],
+} };
+const sizes = [[320, 568], [390, 844], [768, 1024], [1440, 900]];
+const browser = await launch();
+try {
+  for (const [width, height] of sizes) {
+    const touch = width <= 768;
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'no-preference', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const errors = trapErrors(page);
+    await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+    await page.evaluate(deal => sessionStorage.setItem('kingdown.new-game-return', JSON.stringify({
+      setup: 'both', level: 'casual', sideChoice: 'light', opponent: 'computer', options: { speed: 'fast' }, deal,
+    })), deal);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: 'Start game', exact: true }).click();
+    const screen = page.locator('.play-game'), buttons = screen.locator('.play-turn-buttons');
+    const slip = screen.locator('.play-turn-slip');
+    const square = name => screen.getByRole('gridcell', { name: new RegExp('^' + name + ' ') });
+    const ready = () => page.waitForFunction(() => {
+      const board = globalThis.__kdPaperBoard;
+      return board && !board.intro.running() && !board.busy() && document.querySelector('.play-game')?.dataset.state === 'ready';
+    }, null, { timeout: 60000 });
+    await ready();
+    await page.evaluate(() => document.fonts.ready);
+    const readings = [];
+    async function measure(state) {
+      const sample = await screen.evaluate(game => {
+        const box = selector => game.querySelector(selector).getBoundingClientRect();
+        const footer = box('.play-turn'), slip = box('.play-turn-slip');
+        const undo = box('.play-turn-buttons > button:first-child'), end = box('.play-turn-buttons > button:last-child');
+        const cards = [...game.querySelectorAll('.play-hand .play-card')];
+        const boxes = cards.flatMap(card => [card, card.querySelector('[data-button-label]')].map(node => node.getBoundingClientRect()));
+        const hitTitles = cards.filter(card => {
+          const r = card.querySelector('[data-button-label]').getBoundingClientRect();
+          return card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }).length;
+        const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
+          Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
+        return { undo: undo.y, end: end.y, actionWidth: Math.min(undo.width, end.width), actionHeight: Math.min(undo.height, end.height),
+          actionBottom: Math.max(undo.bottom, end.bottom), board: box('.play-board').width,
+          overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, game.scrollWidth - game.clientWidth),
+          cards: cards.length, hitTitles, reserved: undo.top - footer.top, slipHeight: slip.height,
+          slipGap: slip.height ? undo.top - slip.bottom : null,
+          cardGap: (slip.height ? slip.top : footer.top) - Math.max(...boxes.map(r => r.bottom)),
+          overlap: Math.max(...boxes.map(overlap)), readerGap: box('.play-own').top - box('.play-reader').bottom };
+      });
+      readings.push({ state, ...sample });
+      console.log(width, state, JSON.stringify(sample));
+      const at = width + 'px ' + state;
+      assert.equal(sample.cards, 4, at);
+      assert.equal(sample.overlap, 0, at + ' slip/card or title intersection in square pixels');
+      assert.equal(sample.hitTitles, 4, at + ' tappable card titles');
+      assert.equal(sample.overflow, 0, at + ' horizontal overflow');
+      assert.equal(sample.reserved, 46, at + ' permanent 44px slip row and 2px gap');
+      assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
+      assert.ok(sample.actionWidth >= 48 && sample.actionHeight >= 48 && sample.actionBottom <= height, at + ' action targets');
+      if (width === 320) assert.equal(sample.board, 304, at + ' board width');
+      if (sample.slipHeight) {
+        assert.equal(sample.slipHeight, 44, at + ' slip height');
+        assert.equal(sample.slipGap, 2, at + ' clearance below the slip');
+      }
+    }
+    await slip.waitFor({ state: 'hidden' });
+    await measure('idle');
+    if (width === 1440) assert.equal(readings[0].readerGap, 18, 'no opening History allowance in the wide rail');
+    const hand = screen.locator('.play-hand');
+    await hand.getByRole('button', { name: 'Burn', exact: true }).click();
+    await slip.filter({ hasText: 'Needs a new capture on d4, e4, d5 or e5.' }).waitFor();
+    await measure('Burn');
+    await square('e2').click();
+    await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();
+    await measure('piece selected');
+    await square('e4').click();
+    await slip.filter({ hasText: /e2.*e4.*Staged/ }).waitFor();
+    await measure('e2–e4');
+    await buttons.getByRole('button', { name: 'Undo', exact: true }).click();
+    await ready();
+    await slip.waitFor({ state: 'hidden' });
+    await measure('undo');
+    for (const [card, cost] of [['Freeze', 'Free + move'], ['Flight', 'Uses turn']]) {
+      await hand.getByRole('button', { name: card, exact: true }).click();
+      await slip.filter({ hasText: cost }).waitFor();
+      await measure(card);
+      await slip.getByRole('button', { name: /Cancel/ }).click();
+    }
+    await square('e2').click();
+    await square('e4').click();
+    await buttons.getByRole('button', { name: 'End turn', exact: true }).click();
+    await buttons.getByRole('button', { name: 'Replay', exact: true }).waitFor();
+    await screen.locator('.play-history-record[data-depth="1"]').first().waitFor({ state: 'attached' });
+    await ready();
+    await measure('first reply');
+    for (const control of ['undo', 'end']) {
+      const positions = readings.map(row => row[control]);
+      assert.ok(Math.max(...positions) - Math.min(...positions) <= 1, width + 'px ' + control + ' vertical travel');
+    }
+    assertNoErrors(errors);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+}

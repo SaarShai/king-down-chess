@@ -3,7 +3,7 @@
 // manual requestAnimationFrame clock drives the loop, so each test counts the draws exactly.
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BLACK, P, R, WHITE, piece } from '../../rules/engine';
+import { BLACK, NAMES, O, P, R, WHITE, piece } from '../../rules/engine';
 import type { PaperBoardSceneOptions } from './PaperBoardScene';
 import { PaperPicker } from './PaperPicker';
 import { BOARD_HALF, TILE_SIZE, squareToWorld, type DeviceProfile } from './types';
@@ -151,13 +151,61 @@ describe('PaperBoardScene.setCoordinates', () => {
   });
 });
 
-describe('compact phone geometry', () => {
-  function standee(s: Scene, square: number, type: typeof P | typeof R, black = false) {
-    const bank = stillBankOf(type === P ? 'pawn' : 'rook', black ? 'black' : 'white');
+describe('board geometry', () => {
+  function standee(s: Scene, square: number, type: typeof P | typeof R | typeof O, black = false) {
+    const bank = stillBankOf(NAMES[type], black ? 'black' : 'white');
     const p = new AnimatedPaperPiece({ ...s.pieceOptions(), square, pieceCode: piece(type, black ? BLACK : WHITE), bank });
     s.addPiece(p);
     return p;
   }
+
+  function cardCorners(p: ReturnType<typeof standee>, s: Scene) {
+    const vertices = p.cardMesh.geometry.getAttribute('position');
+    return Array.from({ length: vertices.count }, (_, i) =>
+      p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera));
+  }
+
+  it.each([[320, 304, 326], [390, 386, 414]])('leaves a gap between adjacent rooks and ogres at %i px', (viewport, w, h) => {
+    const s = makeScene({ fit: 2 }, viewport);
+    s.resize(w, h);
+    const types = [O, R, R, O, O, R, O, R] as const;
+    const ranks = [0, 56].map(rank => types.map((type, file) => standee(s, rank + file, type, rank === 56)));
+    for (const flipped of [false, true]) {
+      s.flip(flipped, false);
+      for (const rank of ranks) {
+        const bounds = rank.map(p => {
+          const x = cardCorners(p, s).map(v => v.x * w / 2);
+          return { left: Math.min(...x), right: Math.max(...x) };
+        }).sort((a, b) => a.left - b.left);
+        for (let i = 1; i < bounds.length; i++) expect(bounds[i].left - bounds[i - 1].right).toBeGreaterThan(1);
+      }
+    }
+    s.dispose();
+  });
+
+  it('keeps both tablet end-rank labels below the a-file rook feet', () => {
+    const s = makeScene({ fit: 2 }, 768);
+    s.resize(614, 658);
+    const labels = s.boardGroup.getObjectByName('kd-board-coords') as THREE.Mesh;
+    const points = labels.geometry.getAttribute('position');
+    for (const [slot, square] of [[8, 56], [15, 0]]) {
+      const rook = standee(s, square, R, square === 56);
+      const foot = Math.min(...cardCorners(rook, s).map(v => v.y));
+      const labelTop = Math.max(...[0, 1, 2, 3].map(i =>
+        new THREE.Vector3().fromBufferAttribute(points, slot * 4 + i).project(s.camera).y));
+      expect((foot - labelTop) * s.size.height / 2).toBeGreaterThan(1);
+    }
+    s.dispose();
+  });
+
+  it('keeps a narrow rook symbol at the usual compact width', () => {
+    const s = makeScene({ fit: 2 }, 320);
+    const bank = { ...stillBankOf('rook', 'white'), character: 'symbol', boardScale: 0.1 };
+    const symbol = new AnimatedPaperPiece({ ...s.pieceOptions(), square: 2, pieceCode: R, bank });
+    s.addPiece(symbol);
+    expect(symbol.hingeGroup.scale.x).toBe(0.92);
+    s.dispose();
+  });
 
   it.each([[320, 304, 326], [390, 386, 414]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
     const s = makeScene({ fit: 2 }, viewport);
@@ -209,13 +257,8 @@ describe('compact phone geometry', () => {
       }
       for (const black of [false, true]) {
         const rook = standee(s, black ? 60 : 3, R, black), pawn = standee(s, rook.square ^ 8, P, black);
-        const bounds = (p: typeof pawn) => {
-          const vertices = p.cardMesh.geometry.getAttribute('position');
-          return Array.from({ length: vertices.count }, (_, i) =>
-            p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera).y);
-        };
         const [near, far] = black === flipped ? [rook, pawn] : [pawn, rook];
-        expect((Math.min(...bounds(far)) - Math.max(...bounds(near))) * h / 2).toBeGreaterThan(1);
+        expect((Math.min(...cardCorners(far, s).map(v => v.y)) - Math.max(...cardCorners(near, s).map(v => v.y))) * h / 2).toBeGreaterThan(1);
         const head = pawn.crownWorldPosition().project(s.camera);
         expect(picker.pickNdc(head.x, head.y)).toEqual({ square: pawn.square, via: 'piece' });
         for (const p of [rook, pawn]) {
@@ -250,7 +293,8 @@ describe('compact phone geometry', () => {
     const slimGeo = tile.geometry, phone = pose(s);
     s.setCoordinates(false);
     cross(390);
-    expect(rook.hingeGroup.scale.toArray()).toEqual([0.92, 0.736, 1]);
+    expect(rook.hingeGroup.scale.x).toBeLessThan(0.92);
+    expect(rook.hingeGroup.scale.y).toBe(0.736);
     expect(pawn.hingeGroup.scale.y).toBe(1);
     expect(reach() / wideReach).toBeCloseTo(0.76 / 3.2, 8);
     expect(s.boardGroup.getObjectByName('kd-board-coords')?.visible).toBe(false);
@@ -259,6 +303,7 @@ describe('compact phone geometry', () => {
     cross(320);
     expect(rook.hingeGroup.scale.y).toBe(0.736);
     cross(391);
+    expect(rook.hingeGroup.scale.x).toBeCloseTo(1);
     expect(rook.hingeGroup.scale.y).toBe(1);
     expect(s.camera.position.equals(phone.p)).toBe(true);
     expect(s.boardGroup.getObjectByName('kd-board-corner-coords')?.visible).toBe(false);

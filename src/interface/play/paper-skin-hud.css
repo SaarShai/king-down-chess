@@ -1154,7 +1154,7 @@
 :root[data-skin='paper'] .play-game .play-turn {
   background: transparent;
   border: 0;
-  gap: 10px;
+  --button-gap: 10px;
 }
 
 /* Undo / Replay: pressed kraft chit */

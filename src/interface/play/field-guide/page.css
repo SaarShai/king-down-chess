@@ -90,7 +90,9 @@
 .fg-marker, .fg-seal { position: absolute; z-index: 1; right: 2%; top: 2%; padding: 0 .22em; color: #231b0d; background: #edc16c; border: 1px solid #77521c; font-size: .82rem; font-weight: bold; }
 .fg-marker.cross { color: white; background: var(--wax, #9b3324); }
 .fg-seal { inset: auto 0 0 auto; background: #285f67; color: white; }
-.fg-coord { position: absolute; bottom: 0; left: 2px; font-size: .7rem; color: #30261b; }
+.fg-coord { position: absolute; left: 2px; font-size: .7rem; color: #30261b; }
+.fg-rank { top: 0; }
+.fg-file { bottom: 0; }
 .fg-note { display: grid; gap: .55rem; padding: .8rem; border: 1px solid #cfbb97; background: var(--texture), #f3ead8; }
 .fg-caption { font-weight: bold; }
 .fg-meta { color: #624e35; }
