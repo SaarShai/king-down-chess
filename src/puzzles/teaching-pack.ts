@@ -5,8 +5,10 @@
  */
 import type { TacticPuzzle } from './types';
 
+export const ARCHER_RULE = 'The Archer stays on its square when it shoots.';
+
 export const TEACHING_PACK: readonly TacticPuzzle[] = [
-  { id: 'tc-a1-archer-arrow-over-the-wall', title: 'Arrow Over the Wall', category: 'archer', difficulty: 1, prompt: 'Mate in 1. The Archer shoots. It does not move.', fen: '6rk/6p1/7n/6p1/5A2/8/8/1K5R w - - 0 1', rules: {}, base: 'balanced', turns: 1, solutionLans: ['Af4*h6'], goal: 'mate-in-1', explanation: 'The shot went over the pawn!' },
+  { id: 'tc-a1-archer-arrow-over-the-wall', title: 'Arrow Over the Wall', category: 'archer', difficulty: 1, prompt: 'Mate in 1. The Archer shoots from its square.', fen: '6rk/6p1/7n/6p1/5A2/8/8/1K5R w - - 0 1', rules: {}, base: 'balanced', turns: 1, solutionLans: ['Af4*h6'], goal: 'mate-in-1', explanation: 'The shot went over the pawn!' },
   { id: 'tc-a2-beast-three-in-a-row', title: 'Three in a Row', category: 'beast', difficulty: 1, prompt: 'Mate in 1. The Beast can capture again and again.', fen: '7k/6b1/5n2/4p3/3S4/8/8/B5K1 w - - 0 1', rules: {}, base: 'balanced', turns: 1, solutionLans: ['Sd4xe5xf6xg7'], goal: 'mate-in-1', explanation: 'Three captures in one turn!' },
   { id: 'tc-a3-ogre-the-push', title: 'The Push', category: 'ogre', difficulty: 1, prompt: 'Mate in 1. The Ogre can push a Guard.', fen: '1r5k/5Og1/8/8/8/8/1B6/6K1 w - - 0 1', rules: {}, base: 'balanced', turns: 1, solutionLans: ['Of7>g7-h7'], goal: 'mate-in-1', explanation: 'The Guard now blocks its own King!' },
   { id: 'tc-a4-paladin-the-last-ride', title: 'The Last Ride', category: 'paladin', difficulty: 2, prompt: 'Mate in 1. The Paladin jumps over its friends.', fen: 'LR2nk2/4ppp1/8/8/8/8/8/6K1 w - - 0 1', rules: {}, base: 'balanced', turns: 1, solutionLans: ['La8xe8'], goal: 'mate-in-1', explanation: 'The Paladin gave itself for the win!' },

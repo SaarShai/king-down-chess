@@ -108,7 +108,7 @@ export function renderPuzzleNext(onNext: () => void): GauntletView<never> {
 // ---------------------------------------------------------------- the Start folio
 
 export interface PuzzleStartModel { state: DailyPuzzleState; puzzles: readonly TacticPuzzle[] }
-export interface PuzzleStartView { heading: string; tag: string; lead: string; action: string; stops: { seal: string; element: string; status: BattleStatus }[] }
+export interface PuzzleStartView { heading: string; tag: string; lead: string; guidance: string; action: string; stops: { seal: string; element: string; status: BattleStatus }[] }
 
 export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleStartView {
   const begun = state.puzzleIndex > 0 || state.missed;
@@ -116,7 +116,8 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
   return {
     heading: 'Daily Puzzles',
     tag: `Daily #${state.activeSetNumber}`,
-    lead: `${begun ? 'Your run stays until you complete it. ' : ''}Hearts track accuracy. A wrong move costs a heart. ${RETRY_AT_ZERO}`,
+    lead: 'Solve three puzzles: Warm-up, Tactic, Crown.',
+    guidance: `Hearts track accuracy. A wrong move costs a heart. ${RETRY_AT_ZERO}${begun ? ' Your run stays until you complete it.' : ''}`,
     action: begun ? `Resume Puzzle ${state.puzzleIndex + 1}` : 'Begin Puzzles',
     stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), status: nodes[i].status })),
   };
@@ -171,7 +172,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
     first.classList.add('kd-gauntlet-primary');
     controls = [...picks, first, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() })];
     foot.append(first, controls[controls.length - 1]);
-    root.replaceChildren(head, el('p', 'kd-gauntlet-lead', view.lead), trail, hearts, foot);
+    root.replaceChildren(head, el('p', 'kd-gauntlet-lead', view.lead), trail, hearts, el('p', 'kd-gauntlet-lead', view.guidance), foot);
   };
   // Escape goes back to Home, as Back to Home does; Tab stays on the two actions.
   const stopKeys = sheetKeys(scrim, () => controls, actions.onBack);
