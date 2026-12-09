@@ -5,28 +5,33 @@
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.setConfig({ testTimeout: 60_000 }); // each case runs real git and node processes; under load one takes more than vitest's 5 s
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+vi.setConfig({ testTimeout: 60_000, maxConcurrency: 3 }); // each case runs real git and node processes; under load one takes more than vitest's 5 s
+import { runAsync } from './lib/test-process';
 import { tempRepo } from './lib/temp-repo.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const script = join(repoRoot, 'tools', 'wt.sh');
-const vitest = join(repoRoot, 'node_modules', '.bin', 'vitest');
 const packages = ['alpha', 'beta', '.bin'];
 
 type Repo = ReturnType<typeof tempRepo>;
 const repos: Repo[] = [];
-afterEach(() => { while (repos.length) repos.pop()!.cleanup(); });
+afterAll(() => { while (repos.length) repos.pop()!.cleanup(); });
 
 /** A main checkout with the real ignore file, a committed lock file and a fake package folder. */
+let seed: Repo;
+beforeAll(() => {
+  seed = tempRepo({ hooks: false });
+  cpSync(join(repoRoot, '.gitignore'), join(seed.dir, '.gitignore'));
+  seed.write('package-lock.json', '{ "lock": 1 }\n');
+  for (const name of packages) mkdirSync(join(seed.dir, 'node_modules', name), { recursive: true });
+  seed.git('add', '.gitignore', 'package-lock.json');
+  seed.git('commit', '-q', '-m', 'start');
+});
+afterAll(() => seed?.cleanup());
 function setup() {
-  const repo = tempRepo({ hooks: false });
+  const repo = tempRepo({ template: seed.root });
   repos.push(repo);
-  cpSync(join(repoRoot, '.gitignore'), join(repo.dir, '.gitignore'));
-  repo.write('package-lock.json', '{ "lock": 1 }\n');
-  for (const name of packages) mkdirSync(join(repo.dir, 'node_modules', name), { recursive: true });
-  repo.git('add', '.gitignore', 'package-lock.json');
-  repo.git('commit', '-q', '-m', 'start');
   const bin = join(repo.root, 'bin');
   const log = join(repo.root, 'npm.log');
   mkdirSync(bin);
@@ -40,9 +45,9 @@ function setup() {
     '',
   ].join('\n'));
   chmodSync(join(bin, 'npm'), 0o755);
-  const env = { PATH: `${bin}:${repo.env.PATH}` };
+  const env = { ...repo.env, PATH: `${bin}:${repo.env.PATH}` };
   /** Runs the worktree script; `cwd` defaults to the main checkout. */
-  const wt = (args: string[], cwd = repo.dir) => repo.run(script, args, { cwd, env });
+  const wt = (args: string[], cwd = repo.dir) => runAsync(script, args, { cwd, env });
   const npmCalls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
   const mainPackages = () => readdirSync(join(repo.dir, 'node_modules')).sort();
   const worktrees = join(repo.dir, '.claude', 'worktrees');
@@ -51,10 +56,10 @@ function setup() {
 
 const isLink = (path: string) => lstatSync(path).isSymbolicLink();
 
-describe('wt add <branch>', () => {
-  it('makes a worktree on a new branch from main, links the packages, and git status stays empty', () => {
+describe.concurrent('wt add <branch>', () => {
+  it('makes a worktree on a new branch from main, links the packages, and git status stays empty', async () => {
     const { repo, wt, npmCalls, worktrees } = setup();
-    const result = wt(['add', 'feature/one']);
+    const result = await wt(['add', 'feature/one']);
     expect(result.status, result.stderr).toBe(0);
     const path = join(worktrees, 'one');
     expect(result.stdout).toBe(`${path}\tfeature/one\tlinked\n`);
@@ -67,8 +72,8 @@ describe('wt add <branch>', () => {
   });
 });
 
-describe('wt add with a changed lock file', () => {
-  it('warns once when the main checkout is off main or its lock differs from origin/main', () => {
+describe.concurrent('wt add with a changed lock file', () => {
+  it('warns once when the main checkout is off main or its lock differs from origin/main', async () => {
     const { repo, wt, npmCalls } = setup();
     const original = repo.git('rev-parse', 'HEAD').stdout.trim();
     repo.git('switch', '-q', '-c', 'deps');
@@ -76,9 +81,9 @@ describe('wt add with a changed lock file', () => {
     repo.git('commit', '-q', '-am', 'new dependency');
     repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
 
-    const otherBranch = wt(['add', 'off-main', 'main']);
+    const otherBranch = await wt(['add', 'off-main', 'main']);
     repo.git('switch', '-q', 'main');
-    const staleLock = wt(['add', 'stale-lock', 'origin/main']);
+    const staleLock = await wt(['add', 'stale-lock', 'origin/main']);
     for (const result of [otherBranch, staleLock]) {
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toContain('\tinstalled\n');
@@ -86,17 +91,17 @@ describe('wt add with a changed lock file', () => {
     }
     expect(npmCalls()).toEqual(['ci', 'ci']);
     repo.git('update-ref', 'refs/remotes/origin/main', original);
-    expect(wt(['add', 'current-main']).stderr).toBe('');
+    expect((await wt(['add', 'current-main'])).stderr).toBe('');
   });
 
-  it('installs with npm ci on a branch whose lock file differs, and the main package folder keeps every entry', () => {
+  it('installs with npm ci on a branch whose lock file differs, and the main package folder keeps every entry', async () => {
     const { repo, wt, npmCalls, mainPackages, worktrees } = setup();
     const before = mainPackages();
     repo.git('switch', '-q', '-c', 'deps');
     repo.write('package-lock.json', '{ "lock": 2 }\n');
     repo.git('commit', '-q', '-am', 'new dependency');
     repo.git('switch', '-q', 'main');
-    const result = wt(['add', 'deps']);
+    const result = await wt(['add', 'deps']);
     expect(result.status, result.stderr).toBe(0);
     const path = join(worktrees, 'deps');
     expect(result.stdout).toBe(`${path}\tdeps\tinstalled\n`);
@@ -106,13 +111,13 @@ describe('wt add with a changed lock file', () => {
     expect(mainPackages()).toEqual(before);
   });
 
-  it('removes the link before npm ci when the lock file of a linked worktree changes', () => {
+  it('removes the link before npm ci when the lock file of a linked worktree changes', async () => {
     const { repo, wt, npmCalls, mainPackages, worktrees } = setup();
     const before = mainPackages();
-    expect(wt(['add', 'feature/two']).stdout).toContain('\tlinked\n');
+    expect((await wt(['add', 'feature/two'])).stdout).toContain('\tlinked\n');
     const path = join(worktrees, 'two');
     writeFileSync(join(path, 'package-lock.json'), '{ "lock": 3 }\n');
-    const result = wt(['add', path]);
+    const result = await wt(['add', path]);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe(`${path}\tfeature/two\tinstalled\n`);
     expect(npmCalls()).toEqual(['ci']);
@@ -122,17 +127,17 @@ describe('wt add with a changed lock file', () => {
   });
 });
 
-describe('wt add <path>', () => {
-  it('sets up the packages of an existing worktree and of a detached worktree', () => {
+describe.concurrent('wt add <path>', () => {
+  it('sets up the packages of an existing worktree and of a detached worktree', async () => {
     const { repo, wt, npmCalls } = setup();
     const plain = join(repo.root, 'plain');
     const detached = join(repo.root, 'detached');
     repo.git('worktree', 'add', '-q', '-b', 'plain', plain);
     repo.git('worktree', 'add', '-q', '--detach', detached);
-    const first = wt(['add', plain]);
+    const first = await wt(['add', plain]);
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).toBe(`${plain}\tplain\tlinked\n`);
-    const second = wt(['add', detached]);
+    const second = await wt(['add', detached]);
     expect(second.status, second.stderr).toBe(0);
     expect(second.stdout).toBe(`${detached}\t(detached)\tlinked\n`);
     for (const path of [plain, detached]) {
@@ -142,18 +147,18 @@ describe('wt add <path>', () => {
     expect(npmCalls()).toEqual([]);
   });
 
-  it('uses an existing branch, starts a new one from <start>, and finds the main checkout from a worktree', () => {
+  it('uses an existing branch, starts a new one from <start>, and finds the main checkout from a worktree', async () => {
     const { repo, wt, worktrees } = setup();
     repo.git('branch', 'old');
     repo.write('a.txt', 'a\n');
     repo.git('add', 'a.txt');
     repo.git('commit', '-q', '-m', 'a');
-    const old = wt(['add', 'old']);
+    const old = await wt(['add', 'old']);
     expect(old.status, old.stderr).toBe(0);
     const oldPath = join(worktrees, 'old');
     expect(existsSync(join(oldPath, 'a.txt'))).toBe(false);
     // From inside a worktree: the new one goes to the main checkout's folder and links its packages.
-    const started = wt(['add', 'team/new', 'old'], oldPath);
+    const started = await wt(['add', 'team/new', 'old'], oldPath);
     expect(started.status, started.stderr).toBe(0);
     const newPath = join(worktrees, 'new');
     expect(started.stdout).toBe(`${newPath}\tteam/new\tlinked\n`);
@@ -162,7 +167,7 @@ describe('wt add <path>', () => {
   });
 });
 
-describe('wt prune', () => {
+describe.concurrent('wt prune', () => {
   const guards = ['current', 'locked', 'changed', 'ignored', 'unmerged', 'recent'] as const;
 
   /**
@@ -170,7 +175,7 @@ describe('wt prune', () => {
    * package link), plus one worktree whose folder is gone. The index and HEAD of each worktree
    * but `recent` are two days old.
    */
-  function pruneSetup() {
+  async function pruneSetup() {
     const s = setup();
     const { repo, wt, worktrees } = s;
     repo.write('readme.txt', 'one\n');
@@ -178,7 +183,7 @@ describe('wt prune', () => {
     repo.git('commit', '-q', '-m', 'readme');
     const path: Record<string, string> = {};
     for (const name of [...guards, 'safe', 'gone']) {
-      const result = wt(['add', `prune/${name}`]);
+      const result = await wt(['add', `prune/${name}`]);
       expect(result.status, result.stderr).toBe(0);
       path[name] = join(worktrees, name);
     }
@@ -208,10 +213,10 @@ describe('wt prune', () => {
     return { ...s, path, prune, verdicts, listed, branches };
   }
 
-  it('lists each worktree with a verdict and the reason, prunes the gone one, and removes nothing', () => {
-    const { repo, path, prune, verdicts, listed } = pruneSetup();
+  it('lists each worktree with a verdict and the reason, prunes the gone one, and removes nothing', async () => {
+    const { repo, path, prune, verdicts, listed } = await pruneSetup();
     expect(listed()).toContain(path.gone);
-    const result = prune();
+    const result = await prune();
     expect(result.status, result.stderr).toBe(0);
     const v = verdicts(result.stdout);
     expect(Object.keys(v).sort()).toEqual([repo.dir, ...guards.map(n => path[n]), path.safe].sort());
@@ -227,26 +232,26 @@ describe('wt prune', () => {
     expect(listed()).not.toContain(path.gone);
     for (const name of [...guards, 'safe']) expect(existsSync(path[name]), name).toBe(true);
     // A second dry run gives the same verdicts: the first one wrote no index.
-    expect(verdicts(prune().stdout)).toEqual(v);
+    expect(verdicts((await prune()).stdout)).toEqual(v);
   });
 
-  it('compares with origin/main when that ref exists, in both directions', () => {
-    const { repo, path, prune, verdicts } = pruneSetup();
+  it('compares with origin/main when that ref exists, in both directions', async () => {
+    const { repo, path, prune, verdicts } = await pruneSetup();
     // Work that only the local main holds is not on the remote: it stays.
     repo.git('update-ref', 'refs/remotes/origin/main', repo.git('rev-parse', 'main~1').stdout.trim());
-    expect(verdicts(prune().stdout)[path.safe]).toEqual(['keep', 'commits not on main']);
+    expect(verdicts((await prune()).stdout)[path.safe]).toEqual(['keep', 'commits not on main']);
     const head = repo.run('git', ['rev-parse', 'HEAD'], { cwd: path.unmerged }).stdout.trim();
     repo.git('update-ref', 'refs/remotes/origin/main', head);
-    const v = verdicts(prune().stdout);
+    const v = verdicts((await prune()).stdout);
     expect(v[path.unmerged][0]).toBe('safe');
     expect(v[path.safe][0]).toBe('safe');
   });
 
-  it('with --apply removes only the safe worktree and its link, and keeps every branch and the main packages', () => {
-    const { repo, path, prune, verdicts, listed, branches, mainPackages } = pruneSetup();
+  it('with --apply removes only the safe worktree and its link, and keeps every branch and the main packages', async () => {
+    const { repo, path, prune, verdicts, listed, branches, mainPackages } = await pruneSetup();
     const branchesBefore = branches();
     const packagesBefore = mainPackages();
-    const result = prune(['--apply']);
+    const result = await prune(['--apply']);
     expect(result.status, result.stderr).toBe(0);
     const v = verdicts(result.stdout);
     expect(v[path.safe][0]).toBe('removed');
@@ -264,37 +269,37 @@ describe('wt prune', () => {
   });
 });
 
-describe('installation guard', () => {
-  /** Runs tools/install-guard.test.ts against `checkout` in a separate vitest. */
+describe.concurrent('installation guard', () => {
+  /** Exercise the normal test entry point in a second process with this fixture as its checkout. */
   const guard = (repo: Repo, checkout: string) =>
-    repo.run(vitest, ['run', 'tools/install-guard.test.ts'], { cwd: repoRoot, env: { INSTALL_GUARD_CHECKOUT: checkout, KINGDOWN_TEST_FILE: 'tools/install-guard.test.ts' } }); // a shard's file filter must not hide the guard
+    runAsync('npm', ['test'], { cwd: repoRoot, env: { ...repo.env, KINGDOWN_TEST_NO_TYPECHECK: '1', INSTALL_GUARD_CHECKOUT: checkout, KINGDOWN_TEST_FILE: 'tools/install-guard.test.ts' } }); // a shard's file filter must not hide the guard
 
-  it('fails in a linked worktree with a changed lock file and names wt add <path>', () => {
+  it('fails in a linked worktree with a changed lock file and names wt add <path>', async () => {
     const { repo, wt, worktrees } = setup();
-    wt(['add', 'feature/three']);
+    await wt(['add', 'feature/three']);
     const path = join(worktrees, 'three');
     writeFileSync(join(path, 'package-lock.json'), '{ "lock": 4 }\n');
-    const result = guard(repo, path);
+    const result = await guard(repo, path);
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain(`wt add ${path}`);
   });
 
-  it('passes in the main checkout and in a linked worktree with an equal lock file', () => {
+  it('passes in the main checkout and in a linked worktree with an equal lock file', async () => {
     const { repo, wt, worktrees } = setup();
-    wt(['add', 'feature/four']);
+    await wt(['add', 'feature/four']);
     for (const checkout of [repo.dir, join(worktrees, 'four')]) {
-      const result = guard(repo, checkout);
+      const result = await guard(repo, checkout);
       expect(result.status, result.stdout + result.stderr).toBe(0);
     }
   });
 });
 
-describe('wt serve', () => {
+describe.concurrent('wt serve', () => {
   const target = (repo: Repo) => join(repo.dir, '.claude', 'preview-target');
 
-  it('stops with a reason when the target file is missing', () => {
+  it('stops with a reason when the target file is missing', async () => {
     const { repo, wt } = setup();
-    const result = wt(['serve']);
+    const result = await wt(['serve']);
     expect(result.status).not.toBe(0);
     expect(result.stderr).toBe(`wt: no target file: ${target(repo)}\n`);
   });
@@ -308,10 +313,10 @@ describe('wt serve', () => {
     return () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
   }
 
-  it('runs the named worktree\'s own Vite on 127.0.0.1, by name and by absolute path, on PORT', () => {
+  it('runs the named worktree\'s own Vite on 127.0.0.1, by name and by absolute path, on PORT', async () => {
     const { repo, wt, worktrees } = setup();
     const viteCalls = stubVite(repo);
-    wt(['add', 'feature/five']);
+    await wt(['add', 'feature/five']);
     const path = join(worktrees, 'five');
     repo.write('.claude/preview-target', 'five\n');
     const byName = repo.run(script, ['serve'], { env: { PATH: `${join(repo.root, 'bin')}:${repo.env.PATH}`, PORT: '' } });
@@ -319,7 +324,7 @@ describe('wt serve', () => {
     // Paths in this repository hold spaces.
     const spaced = join(repo.root, 'a worktree');
     repo.git('worktree', 'add', '-q', '-b', 'spaced', spaced);
-    wt(['add', spaced]);
+    await wt(['add', spaced]);
     writeFileSync(target(repo), `  ${spaced}  \n`);
     const byPath = repo.run(script, ['serve'], { env: { PATH: `${join(repo.root, 'bin')}:${repo.env.PATH}`, PORT: '5199' } });
     expect(byPath.status, byPath.stderr).toBe(0);
@@ -329,7 +334,7 @@ describe('wt serve', () => {
     ]);
   });
 
-  it('stops with a reason when the target names no worktree of this repository', () => {
+  it('stops with a reason when the target names no worktree of this repository', async () => {
     const { repo, wt, worktrees } = setup();
     const other = tempRepo({ hooks: false });
     repos.push(other);
@@ -340,18 +345,18 @@ describe('wt serve', () => {
     ];
     for (const [name, reason] of cases) {
       repo.write('.claude/preview-target', `${name}\n`);
-      const result = wt(['serve']);
+      const result = await wt(['serve']);
       expect(result.status).not.toBe(0);
       expect(result.stderr).toBe(`wt: ${reason}\n`);
     }
   });
 
-  it('stops with a reason when the named worktree has no node_modules', () => {
+  it('stops with a reason when the named worktree has no node_modules', async () => {
     const { repo, wt } = setup();
     const bare = join(repo.root, 'bare');
     repo.git('worktree', 'add', '-q', '-b', 'bare', bare);
     repo.write('.claude/preview-target', `${bare}\n`);
-    const result = wt(['serve']);
+    const result = await wt(['serve']);
     expect(result.status).not.toBe(0);
     expect(result.stderr).toBe(`wt: ${bare} has no node_modules; run: wt add "${bare}"\n`);
   });

@@ -4,6 +4,8 @@
  * a mutant guard drop is not a known finding; every finding shape names at least one term.
  * findings-floors-clean.test.ts and findings-floors-nocard.test.ts hold the walk floors.
  */
+import { workerResult } from '../lib/test-process';
+import type { WalkResult } from './walk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
 import { FINDINGS, isKnown, shapeHolds, useCleanEngine } from './findings';
@@ -50,12 +52,13 @@ describe('rules matrix walk families and floors', () => {
     expect(r0.error).toBeUndefined();
     for (const id of FAMILY_CHECKS) expect(r0.unknown[id] ?? 0, `clean ${id}`).toBe(0);
     for (const id of FAMILY_CHECKS) expect(r0.tally[id]?.checks ?? 0, `clean ${id} runs`).toBeGreaterThan(0);
-    for (const [mutant, check] of FAMILY) {
-      const { api } = await loadEngine(W, { mutations: MUTANTS[mutant] });
-      const r = walk(api, { seed: 20261206, plies: 2000, fullEvery: 4 });
+    await Promise.all(FAMILY.map(async ([mutant, check]) => {
+      const r = await workerResult<WalkResult>(new URL('./walk-fixture-worker.ts', import.meta.url), {
+        mutations: MUTANTS[mutant], options: { seed: 20261206, plies: 2000, fullEvery: 4, stopOnUnknown: check },
+      });
       expect(r.unknown[check] ?? 0, `${mutant} fails ${check}`).toBeGreaterThan(0);
       expect(walkVerdict(r, false).verdict, mutant).toBe('FAIL');
-    }
+    }));
   }, 120_000);
 
   it('catches the paladin-reserve fault in both copies with cons.reserve on the paladin case', async () => {
@@ -80,7 +83,7 @@ describe('rules matrix walk families and floors', () => {
 
   it('reports a mutant rank-1 guard drop as FAIL, not as a known finding', async () => {
     const { api } = await loadEngine(W, { mutations: MUTANTS['rank12-rank1-twice'] });
-    const r = walk(api, { seed: 20261206, plies: 2000, lab: true, fullEvery: 0, classify: (v, labKeys) => (labKeys.length ? isKnown(v) : null) });
+    const r = walk(api, { seed: 20261206, plies: 2000, lab: true, fullEvery: 0, stopOnUnknown: 'state.lan-unique', classify: (v, labKeys) => (labKeys.length ? isKnown(v) : null) });
     expect(r.unknown['state.lan-unique'] ?? 0).toBeGreaterThan(0);
     for (const v of r.violations.filter(x => x.invariant === 'state.lan-unique')) expect(isKnown(v), v.message).toBeNull();
     expect(walkVerdict(r, true).verdict).toBe('FAIL');

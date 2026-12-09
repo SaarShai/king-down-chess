@@ -1,8 +1,5 @@
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { inject, afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import type { Browser } from 'playwright';
 import { launch, STEP } from './lib/checks.mjs';
 import { startHarness } from './plugin-ui-harness';
@@ -10,13 +7,11 @@ import { startHarness } from './plugin-ui-harness';
 vi.setConfig({ testTimeout: 120_000 * STEP, hookTimeout: 120_000 * STEP, expect: { poll: { timeout: 1000 * STEP } } });
 let folder: string, harness: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
 beforeAll(async () => {
-  folder = await mkdtemp(join(tmpdir(), 'kingdown-preview-size-'));
-  // Normal shared build: at most 601 ms in the M1 style test.
-  execFileSync(process.execPath, ['tools/plugin-ui-build.mjs', folder], { stdio: 'pipe', timeout: 30_000 });
+  folder = inject('boardFolder');
   harness = await startHarness({ boardPath: join(folder, 'board.html') });
   browser = await launch({ headless: true, channel: process.env.PLAYABLE_BROWSER || 'chromium' });
 });
-afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
+afterAll(async () => { await browser?.close(); await harness?.close(); });
 
 it('shows both home button labels in full at 320 px', async () => {
   const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }), frame = page.frameLocator('iframe');

@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tools.json",
     "test": "bash tools/test-lock.sh bash tools/test-unlocked.sh",
+    "test:browser": "KINGDOWN_TEST_BROWSER=1 bash tools/test-lock.sh bash tools/test-unlocked.sh",
+    "test:all": "KINGDOWN_TEST_ALL=1 bash tools/test-lock.sh bash tools/test-unlocked.sh",
     "test:unlocked": "bash tools/test-unlocked.sh",
     "test:docs": "KINGDOWN_TEST_DOCS=1 vitest run --passWithNoTests",
     "prepare": "git config core.hooksPath .githooks || true",

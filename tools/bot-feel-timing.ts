@@ -30,7 +30,7 @@ const ORDERS: Arm[][] = [
 const TIME_MS = 800;
 const EVALUATORS = ['linear', 'residual'] as const;
 const COVERAGE_SKILLS = ['beginner', 'casual', 'club'] as const;
-const source = () => ({ source: sourceId(), timingTool: digest(readFileSync(new URL(import.meta.url), 'utf8')) });
+const source = () => ({ source: sourceId(undefined, { fresh: true }), timingTool: digest(readFileSync(new URL(import.meta.url), 'utf8')) });
 
 function choiceCoverage(out: string) {
   const cells = EVALUATORS.flatMap(evaluator => {

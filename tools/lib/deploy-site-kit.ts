@@ -1,7 +1,10 @@
 // Local live sites for the deploy tests (secrets-and-public-gates/10). A local server stands in for the
 // live site. It serves a set of files and records each request; a request with a cookie header gets a 400
 // and is recorded. Each test file that uses it calls `afterEach(closeSites)`.
-import { spawn } from 'node:child_process';
+import { runLiveCheck } from '../deploy-live-check.mjs';
+import { runKeepAssets } from '../deploy-keep-assets.mjs';
+import { runAsync } from './test-process';
+export { runAsync } from './test-process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -129,20 +132,20 @@ export async function site(files: () => Record<string, string>, challengeReply: 
   return { url, requests, get peak() { return peak; } };
 }
 
-/** Runs a command without a block on the event loop, so that the local site can answer. */
-export function runAsync(command: string, args: string[], options: { cwd?: string; env: Record<string, string | undefined> }) {
-  return new Promise<{ status: number | null; stdout: string; stderr: string; seconds: number }>(done => {
-    const start = Date.now();
-    const child = spawn(command, args, { cwd: options.cwd, env: options.env });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', chunk => { stdout += chunk; });
-    child.stderr.on('data', chunk => { stderr += chunk; });
-    child.on('close', status => done({ status, stdout, stderr, seconds: (Date.now() - start) / 1000 }));
+export const checkCLI = (folder: string, url: string, timeoutMs = 1500) =>
+  runAsync(process.execPath, [liveCheck, folder], { env: { ...process.env, DEPLOY_LIVE_URL: url, DEPLOY_LIVE_TIMEOUT_MS: String(timeoutMs) } });
+
+export async function runProbe(tool: typeof runLiveCheck | typeof runKeepAssets, folder: string, url: string, timeoutMs: number, requestMs?: string) {
+  const started = performance.now(), out: string[] = [], err: string[] = [];
+  const status = await tool([folder], {
+    env: { DEPLOY_LIVE_URL: url, DEPLOY_LIVE_TIMEOUT_MS: String(timeoutMs), DEPLOY_REQUEST_TIMEOUT_MS: requestMs },
+    output: { log: (line: string) => out.push(line), error: (line: string) => err.push(line) },
+    retryDelay: 5, pollDelay: 20,
   });
+  return { status, stdout: out.join('\n'), stderr: err.join('\n'), seconds: (performance.now() - started) / 1000 };
 }
 
-export const check = (folder: string, url: string, timeoutMs = 1500) =>
-  runAsync(process.execPath, [liveCheck, folder], { env: { ...process.env, DEPLOY_LIVE_URL: url, DEPLOY_LIVE_TIMEOUT_MS: String(timeoutMs) } });
+export const check = (folder: string, url: string, timeoutMs = 1500) => runProbe(runLiveCheck, folder, url, timeoutMs);
 
 export const keep = (folder: string, url: string) => runAsync(process.execPath, [keepAssets, folder], { env: { ...process.env, DEPLOY_LIVE_URL: url } });
 

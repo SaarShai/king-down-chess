@@ -592,10 +592,12 @@ describe('experiment identity', () => {
       expect(sourceId(root)).toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
       mkdirSync(join(root, 'tools'));
       writeFileSync(join(root, 'tools/bot-feel-timing.ts'), 'timing receipt');
-      expect(sourceId(root)).toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
+      expect(sourceId(root, { fresh: true })).toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
       rmSync(join(root, 'src/a.ts'));
       writeFileSync(join(root, 'src/ab.ts'), 'c');
-      expect(sourceId(root)).not.toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
+      const updated = sourceId(root, { fresh: true });
+      expect(updated).not.toBe('kd-source-v1:e15a9b3de0981d3da686eddb1958166437a5ef0f137d09e02dd11582dcc546fb');
+      expect(sourceId(root + '/.')).toBe(updated);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
   it('pins ordered deals, both holds and evaluator bytes', () => {

@@ -1,18 +1,27 @@
 import { DEFAULT_RULES, POWERS_BALANCED, RULES_2017, parseKings } from '../rules/rules';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { cp, appendFile, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createMatch, createPinnedMatch, loadMatch, LocalMatch } from './index';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as source from './index';
+import type { LocalMatch } from './index';
 import { fromFen, toFen } from '../rules/setup';
 import type { Position } from '../rules/engine';
+// Use the shipped worker entry points for the integration matrix. Each match still owns a real worker.
+let runtime: typeof source, folder: string;
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'kingdown-match-test-'));
+  await promisify(execFile)(process.execPath, ['tools/plugin-runtime-build.mjs', folder], { timeout: 30_000 });
+  runtime = await import(/* @vite-ignore */ pathToFileURL(join(folder, 'index.mjs')).href);
+}, 60_000);
+afterAll(async () => { if (folder) await rm(folder, { recursive: true, force: true }); });
 const matches: LocalMatch[] = [];
 afterEach(async () => { await Promise.all(matches.splice(0).map(m => m.close())); });
-async function create(setup = {}) { const m = await createMatch(setup); matches.push(m); return m; }
-async function restart(m: LocalMatch) { const n = await loadMatch(await m.exportSave()); matches.push(n); return n; }
+async function create(setup = {}) { const m = await runtime.createMatch(setup); matches.push(m); return m; }
+async function restart(m: LocalMatch) { const n = await runtime.loadMatch(await m.exportSave()); matches.push(n); return n; }
 async function move(m: LocalMatch, lan: string, id?: string) { const s = await m.snapshot(); return m.apply({ id: id ?? String(s.revision), expectedRevision: s.revision, lan }); }
 describe('isolated local matches', () => {
   it('exposes detached public rules and legal engine moves without private card state', async () => {
@@ -27,11 +36,12 @@ describe('isolated local matches', () => {
     expect((await m.snapshot()).rules.kings).not.toEqual([null, null]);
   });
   it('uses the current worker only when its exact identity is the pending setup pin', async () => {
-    const current = await create(), engine = JSON.parse(await current.exportSave()).engine;
-    const pinned = await createPinnedMatch({}, engine); matches.push(pinned);
+    const current = await source.createMatch(); matches.push(current);
+    const engine = JSON.parse(await current.exportSave()).engine;
+    const pinned = await source.createPinnedMatch({}, engine); matches.push(pinned);
     expect(await pinned.snapshot()).toEqual(await current.snapshot());
     expect(JSON.parse(await pinned.exportSave()).engine).toBe(engine);
-    await expect(createPinnedMatch({}, `sha256:${'f'.repeat(64)}`)).rejects.toMatchObject({ code: 'MATCH_INCOMPATIBLE' });
+    await expect(source.createPinnedMatch({}, `sha256:${'f'.repeat(64)}`)).rejects.toMatchObject({ code: 'MATCH_INCOMPATIBLE' });
   });
   it('selects bounded legal moves repeatedly without mutating or persisting search state', async () => {
     const m = await create(), before = await m.snapshot(), save = await m.exportSave();
@@ -75,8 +85,8 @@ describe('isolated local matches', () => {
     expect(await (await restart(m)).snapshot()).toEqual(current);
   });
   it('refuses the chess castling and en-passant FEN fields without the classic flag', async () => {
-    await expect(createMatch({ fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' })).rejects.toThrow('Malformed FEN');
-    await expect(createMatch({ fen: 'rnbqkbnr/pppp1ppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b - e3 0 3' })).rejects.toThrow('Malformed FEN');
+    await expect(runtime.createMatch({ fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' })).rejects.toThrow('Malformed FEN');
+    await expect(runtime.createMatch({ fen: 'rnbqkbnr/pppp1ppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b - e3 0 3' })).rejects.toThrow('Malformed FEN');
     expect((await (await create({ fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1' })).snapshot()).legal).not.toContain('O-O');
   });
   it.each([0, 1] as const)('roundtrips each mark kind and lifetime written by the engine for side %s', async side => {
@@ -114,7 +124,7 @@ describe('isolated local matches', () => {
     expect(await (await restart(m)).snapshot()).toEqual(await m.snapshot());
   });
   it.each(['ma1wx', 'ma1wia', 'ma1wi3', 'ma1wa3', 'ha2x', 'yUnknown.Freeze', 'yHaste.Unknown', 'd10001.0', 'd1.-1', 'd1.2.3'])('refuses malformed power form %s', async field => {
-    await expect(createMatch({ fen: `7k/8/8/8/8/8/P7/R5K1 w - - 0 1 ${field}` })).rejects.toThrow();
+    await expect(runtime.createMatch({ fen: `7k/8/8/8/8/8/P7/R5K1 w - - 0 1 ${field}` })).rejects.toThrow();
   });
   it('plays a public mirror deal: the computer plays a card, the snapshot shows the hands, a reload replays it', async () => {
     const fen = '7k/6pp/8/2n5/8/2R5/8/6K1 w - - 0 1', m = await create({ fen, hand: ['Haste'] }), plain = await create({ fen });
@@ -138,15 +148,15 @@ describe('isolated local matches', () => {
     await expect(create({ hand } as any).then(() => undefined)).rejects.toThrow('Malformed hand');
   });
   it('refuses a private hand, a pile, an unknown card and a hand with a spendable king power', async () => {
-    for (const setup of [{ hand: ['Nonsense'] }, { hand: ['Haste', 'Haste'] }, { hand: 'Haste' }, { hand: ['Haste'], kings: 'Flame:Strike,none' }]) await expect(createMatch(setup as any)).rejects.toThrow();
+    for (const setup of [{ hand: ['Nonsense'] }, { hand: ['Haste', 'Haste'] }, { hand: 'Haste' }, { hand: ['Haste'], kings: 'Flame:Strike,none' }]) await expect(runtime.createMatch(setup as any)).rejects.toThrow();
     const save = JSON.parse(await (await create({ hand: ['Haste'] })).exportSave());
-    for (const rules of [{ ...save.rules, hands: [['Haste'], []] }, { ...save.rules, piles: [['Freeze'], ['Freeze']] }]) await expect(loadMatch(JSON.stringify({ ...save, rules }))).rejects.toThrow();
+    for (const rules of [{ ...save.rules, hands: [['Haste'], []] }, { ...save.rules, piles: [['Freeze'], ['Freeze']] }]) await expect(runtime.loadMatch(JSON.stringify({ ...save, rules }))).rejects.toThrow();
   });
   it('accepts the castling and en-passant FEN fields with the classic flag', async () => {
     expect((await (await create({ classic: true, fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' })).snapshot()).fen).toContain(' w KQkq - ');
     const ep = await create({ classic: true, fen: 'rnbqkbnr/pppp1ppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b - e3 0 3' });
     expect((await ep.snapshot()).legal).toContain('d4xe3');
-    await expect(createMatch({ classic: 'yes' } as any)).rejects.toThrow('Malformed');
+    await expect(runtime.createMatch({ classic: 'yes' } as any)).rejects.toThrow('Malformed');
   });
   // Only O-O mates: the Mercy king on g1 shelters the knight on g2 (Rh1-f1 allows Kxg2; Ke1-g1 gives no check).
   it('castles O-O with a Mercy king through apply and chooseMove, and replays it', async () => {
@@ -234,7 +244,7 @@ describe('isolated local matches', () => {
     expect(rules.hasteCaptures).toBe(preset === '2017');
   });
   it('never exposes a partly initialized game after invalid FEN', async () => {
-    const m = new LocalMatch(); matches.push(m);
+    const m = new runtime.LocalMatch(); matches.push(m);
     await expect(m.initialize({ fen: 'invalid' })).rejects.toThrow();
     await expect(m.snapshot()).rejects.toThrow('initialization failed');
     await expect(m.exportSave()).rejects.toThrow('initialization failed');
@@ -253,9 +263,9 @@ describe('isolated local matches', () => {
   });
   it('rejects malformed/incompatible saves and illegal replay', async () => {
     const m = await create(); await move(m, 'e2-e4'); const save = JSON.parse(await m.exportSave());
-    for (const changed of [{ ...save, engine: 'caller-version' }, { ...save, revision: 2 }, { ...save, rules: { ...save.rules, hands: [['Haste'], []] } }, { ...save, commands: [{ ...save.commands[0], lan: 'invalid' }] }]) await expect(loadMatch(JSON.stringify(changed))).rejects.toThrow();
-    await expect(createMatch({ fen: '7k/8/8/8/8/8/8/K w - - 0 1' })).rejects.toThrow('FEN');
-    await expect(createMatch({ kings: 'nonsense,none' })).rejects.toThrow('king');
+    for (const changed of [{ ...save, engine: 'caller-version' }, { ...save, revision: 2 }, { ...save, rules: { ...save.rules, hands: [['Haste'], []] } }, { ...save, commands: [{ ...save.commands[0], lan: 'invalid' }] }]) await expect(runtime.loadMatch(JSON.stringify(changed))).rejects.toThrow();
+    await expect(runtime.createMatch({ fen: '7k/8/8/8/8/8/8/K w - - 0 1' })).rejects.toThrow('FEN');
+    await expect(runtime.createMatch({ kings: 'nonsense,none' })).rejects.toThrow('king');
   });
   it('rejects tampered results and duplicate IDs even when the moves themselves are legal', async () => {
     const m = await create(); await move(m, 'e2-e4'); await move(m, 'e7-e5');
@@ -266,9 +276,9 @@ describe('isolated local matches', () => {
     ]) {
       const altered = structuredClone(saved);
       Object.assign(altered.commands[1], patch);
-      await expect(loadMatch(JSON.stringify(altered))).rejects.toThrow();
+      await expect(runtime.loadMatch(JSON.stringify(altered))).rejects.toThrow();
     }
-    const partial = new LocalMatch(); matches.push(partial);
+    const partial = new runtime.LocalMatch(); matches.push(partial);
     saved.commands[1].ply = 999;
     await expect(partial.initialize(JSON.stringify(saved), true)).rejects.toThrow('Invalid replay');
     await expect(partial.snapshot()).rejects.toThrow('initialization failed');

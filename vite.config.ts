@@ -1,4 +1,4 @@
-import { compileGuide } from './tools/field-guide/compile';
+import { browserTests } from './tools/lib/test-tiers.mjs';
 import { sourceErrorForms } from './tools/lib/error-forms.mjs';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './tools/lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './tools/lib/character-runtime-guard.mjs';
@@ -162,6 +162,10 @@ export default defineConfig(({ command }) => {
       throw new Error('Local online stack requires bare loopback HTTP origins for VITE_SUPABASE_URL and KINGDOWN_LOCAL_API_ORIGIN');
     }
   }
+  const selected = process.env.KINGDOWN_TEST_FILE;
+  const all = process.env.KINGDOWN_TEST_ALL === '1';
+  const browser = process.env.KINGDOWN_TEST_BROWSER === '1';
+  const unit = !selected && !browser && !all;
   return {
   // Account routes share the site root; their assets must not resolve below /play/ or /g/.
   base: '/',
@@ -182,7 +186,12 @@ export default defineConfig(({ command }) => {
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
   plugins: [{ name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
-    load(id) { if (id === '\0field-guide') return 'export default ' + JSON.stringify(compileGuide()); },
+    async load(id) {
+      if (id !== '\0field-guide') return;
+      const { tsImport } = await import('tsx/esm/api');
+      const { compileGuide } = await tsImport('./tools/field-guide/compile.ts', import.meta.url);
+      return 'export default ' + JSON.stringify(compileGuide());
+    },
   }, { name: 'interface-home-preload', apply: 'build', transformIndexHtml: { order: 'post', handler(_html, context) {
     if (context.path !== '/next.html' || !context.bundle) return;
     const main = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/play/main.ts'));
@@ -224,14 +233,14 @@ export default defineConfig(({ command }) => {
     return { define: { __KINGDOWN_PAGE_ENGINE__: JSON.stringify((await buildWorker()).engine) } };
   } }],
   // Vitest collects the source, tools and Claude hook tests. Painted .mjs tests use node:test (npm test).
-  // Browser and engine checks share CPU; excess workers cause false timeouts. CI leaves out (KINGDOWN_TEST_SKIP) the
-  // files that it runs in a job of their own.
-  test: { maxWorkers: 4, environment: 'node', globalSetup: ['tools/test-lock-guard.ts'],
+  // Chromium needs headroom beside its test workers. Unit workers can use the available cores.
+  test: { ...(!unit && { maxWorkers: 4 }), environment: 'node', fsModuleCache: true,
+    globalSetup: ['tools/test-lock-guard.ts', 'tools/test-board-setup.ts'],
     // Collect the shard in the runner. Do not pass its file filter to test workers or their children.
-    env: { KINGDOWN_TEST_FILE: '', KINGDOWN_INTERNAL_SECRET: 'kingdown-test-internal-secret-not-for-live-use' },
+    env: { KINGDOWN_TEST_FILE: '', KINGDOWN_TEST_ALL: '', KINGDOWN_TEST_BROWSER: '', KINGDOWN_INTERNAL_SECRET: 'kingdown-test-internal-secret-not-for-live-use' },
     // `npm run test:docs` (KINGDOWN_TEST_DOCS) runs the doc lints only, so the mark cannot open the other tests.
     include: process.env.KINGDOWN_TEST_DOCS ? ['src', 'tools', '.claude/hooks'].map(dir => `${dir}/**/*.docs.test.ts`)
-      : process.env.KINGDOWN_TEST_FILE ? [process.env.KINGDOWN_TEST_FILE] : ['src/**/*.test.ts', 'tools/**/*.test.ts', '.claude/hooks/**/*.test.ts'],
-    exclude: [...configDefaults.exclude, '**/*.test.mjs', ...(process.env.KINGDOWN_TEST_SKIP ? [process.env.KINGDOWN_TEST_SKIP] : [])], ...(process.env.KINGDOWN_TEST_NAME && { testNamePattern: new RegExp(process.env.KINGDOWN_TEST_NAME) }) },
+      : selected ? [selected] : browser && !all ? browserTests : ['src/**/*.test.ts', 'tools/**/*.test.ts', '.claude/hooks/**/*.test.ts'],
+    exclude: [...configDefaults.exclude, '**/*.test.mjs', ...(unit ? browserTests : []), ...(process.env.KINGDOWN_TEST_SKIP ? [process.env.KINGDOWN_TEST_SKIP] : [])], ...(process.env.KINGDOWN_TEST_NAME && { testNamePattern: new RegExp(process.env.KINGDOWN_TEST_NAME) }) },
   };
 });

@@ -2,19 +2,25 @@
 // tools/deploy-live-check.mjs) over a slow link, against a local site (tools/lib/deploy-site-kit.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
-import { buildFolder, closeSites, keepAssets, liveCheck, pages, runAsync, site } from './lib/deploy-site-kit';
+import { buildFolder, closeSites, pages, runProbe, site } from './lib/deploy-site-kit';
 
-afterEach(closeSites);
+import { runKeepAssets } from './deploy-keep-assets.mjs';
+import { runLiveCheck } from './deploy-live-check.mjs';
 
-describe.each([['keep-assets', keepAssets], ['live-check', liveCheck]])('%s over a slow link', (name, tool) => {
+afterEach(() => { closeSites(); vi.restoreAllMocks(); });
+
+describe.each([['keep-assets', runKeepAssets], ['live-check', runLiveCheck]])('%s over a slow link', (name, tool) => {
   const path = '/assets/index-Abc123_x.js';
-  const run = (folder: string, url: string, requestTimeout?: string) => runAsync(process.execPath, [tool, folder], {
-    env: { ...process.env, DEPLOY_LIVE_URL: url, DEPLOY_LIVE_TIMEOUT_MS: '0', DEPLOY_REQUEST_TIMEOUT_MS: requestTimeout },
-  });
+  const run = (folder: string, url: string, requestTimeout?: string) =>
+    runProbe(tool, folder, url, 0, requestTimeout);
 
-  it('passes a slow response after 16 s with the default request limit', async () => {
-    const files = pages(), live = await site(() => files, { path, type: 'text/javascript', delayMs: 16_000 });
-    const result = await run(buildFolder(files), live.url);
+  it('uses a 60 s request limit by default and accepts a slow response inside an explicit limit', async () => {
+    const files = pages(), folder = buildFolder(files), local = await site(() => files);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    expect((await run(folder, local.url)).status).toBe(0);
+    expect(timeout).toHaveBeenCalledWith(60_000);
+    const live = await site(() => files, { path, type: 'text/javascript', delayMs: 80 });
+    const result = await run(buildFolder(files), live.url, '800');
     expect(result.status, result.stderr).toBe(0);
     expect(live.requests.filter(r => r.path === path)).toHaveLength(1);
     expect(result.stderr).not.toContain('repeat');
@@ -30,9 +36,9 @@ describe.each([['keep-assets', keepAssets], ['live-check', liveCheck]])('%s over
   });
 
   it.each(['network fault', 'timeout'])('stops after three attempts on a %s', async fault => {
-    const files = pages(), live = await site(() => files, { path, type: 'text/javascript', ...(fault === 'timeout' ? { delayMs: 3000 } : { drop: 3 }) });
-    // A 1 s limit: a loaded machine must not time out the other files.
-    const result = await run(buildFolder(files), live.url, fault === 'timeout' ? '1000' : undefined);
+    const files = pages(), live = await site(() => files, { path, type: 'text/javascript', ...(fault === 'timeout' ? { delayMs: 240 } : { drop: 3 }) });
+    // Only the selected asset exceeds the request limit.
+    const result = await run(buildFolder(files), live.url, fault === 'timeout' ? '120' : undefined);
     expect(result.status).toBe(1);
     expect(live.requests.filter(r => r.path === path)).toHaveLength(3);
     expect(result.stderr).toContain(`GET ${path}: fetch failed`);

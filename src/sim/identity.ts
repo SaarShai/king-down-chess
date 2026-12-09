@@ -13,9 +13,13 @@ const ENTRY_POINTS = [
 const EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.json']);
 const PRIVATE_NAME = /^(?:\.|.*(?:credential|secret|cookie|password|token|api[-_]?key|private[-_]?key|access[-_]?key)s?(?:[._-]|$))/i;
 
+const sourceIds = new Map<string, string>();
+
 /** Frame the relative name and bytes of each input in the registered source domain. */
-export function sourceId(root = fileURLToPath(new URL('../../', import.meta.url))): string {
+export function sourceId(root = fileURLToPath(new URL('../../', import.meta.url)), { fresh = false } = {}): string {
   const checkout = realpathSync(root);
+  const cached = sourceIds.get(checkout);
+  if (cached && !fresh) return cached;
   const files = ENTRY_POINTS.filter(name => lstatSync(join(checkout, name), { throwIfNoEntry: false }));
   function walk(dir: string): void {
     if (!lstatSync(join(checkout, dir)).isDirectory()) throw new Error('Invalid source directory ' + dir);
@@ -34,7 +38,9 @@ export function sourceId(root = fileURLToPath(new URL('../../', import.meta.url)
     const bytes = readFileSync(path);
     hash.update(name.length + ':').update(name).update(bytes.length + ':').update(bytes);
   }
-  return 'kd-source-v1:' + hash.digest('hex');
+  const id = 'kd-source-v1:' + hash.digest('hex');
+  sourceIds.set(checkout, id);
+  return id;
 }
 
 export function canonical(value: unknown): string {
