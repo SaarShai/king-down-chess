@@ -172,12 +172,12 @@ it('separates the three opening states of Black’s double first turn', () => {
   const held = makeMove(start, lan(start, 'Ng8-f6!H'));
   const spent = makeMove(start, lan(start, 'Ng8-f6'));
   expect([held.turn, spent.turn]).toEqual([BLACK, BLACK]);
-  expect([start.doubled, held.doubled, spent.doubled]).toEqual([undefined, true, true]);
+  expect([start.doubled, held.doubled, spent.doubled]).toEqual([undefined, undefined, true]);
   const ids = [start, held, spent].map(pos => repetitionIdentity(pos));
   expect(new Set(ids).size).toBe(3);
-  // The phase field: 1 before Black's first move, 2 once Black has begun its two opening moves.
+  // The phase field: 1 before Black's first move, 2 after Black completes the first opening action.
   const phase = (id: string) => (Number(id.split('/')[1].split(',')[4]) >> 21) & 3;
-  expect(ids.map(phase)).toEqual([1, 2, 2]);
+  expect(ids.map(phase)).toEqual([1, 1, 2]);
   for (const pos of [start, held, spent]) expect(repetitionIdentity(fromFen(toFen(pos)))).toBe(repetitionIdentity(pos));
   expect(toFen(spent)).toMatch(/ b - - 2 1 p2\/s$/);
   setRules({ secondPlayerDoubleFirstTurn: false, hands: [[], ['Haste']] });

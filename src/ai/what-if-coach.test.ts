@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, Game } from '../game';
 import { type Move, type Position, K, legalMoves, makeMove, parseSq, status, typeOf } from '../rules/engine';
-import { positionKey } from '../rules/position-key';
+import { positionKey, repetitionIdentity } from '../rules/position-key';
 import { DEFAULT_RULES, POWERS_BALANCED, setRules, type Rules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
 import { PRODUCT_EVALUATORS, evaluatorName, netVersion, setEvalParams, setEvaluator } from './eval';
@@ -155,7 +155,7 @@ describe('terminal evaluation, stalemate safety, mate distance and repetition hi
     expect(fresh.playedScore).toBeGreaterThan(300);
 
     // With two prior occurrences of `after` in history, Ra2-a3 triggers a 3-fold draw (score 0).
-    const drawn = gradePly(makePlyInput(pos, ra3, PIECES_ONLY, [repeatKey, repeatKey], 38, 20), { depth: 2 });
+    const drawn = gradePly(makePlyInput(pos, ra3, PIECES_ONLY, [repeatKey, repeatKey], 38, 20, [repetitionIdentity(after), repetitionIdentity(after)]), { depth: 2 });
     expect(drawn.terminal).toBe('drawRepetition');
     expect(drawn.playedScore).toBe(0);
     expect(drawn.playedWin).toBeCloseTo(0.5, 6);
@@ -170,7 +170,7 @@ describe('terminal evaluation, stalemate safety, mate distance and repetition hi
     const kb1 = findMove(pos, 'Ka1-b1');
     const after = makeMove(pos, kb1);
     const repeatKey = positionKey(after);
-    const save = gradePly(makePlyInput(pos, kb1, PIECES_ONLY, [repeatKey, repeatKey], 58, 30), { depth: 2 });
+    const save = gradePly(makePlyInput(pos, kb1, PIECES_ONLY, [repeatKey, repeatKey], 58, 30, [repetitionIdentity(after), repetitionIdentity(after)]), { depth: 2 });
     expect(save.terminal).toBe('drawRepetition');
     expect(save.playedScore).toBe(0);
     expect(save.winDrop).toBe(0);
@@ -1268,7 +1268,7 @@ describe('opponent result reuse', () => {
     if (hint) {
       coach.noteOpponentSearch(PIECES_ONLY, game.pos, {
         score: 250, depth: hint.depth, move: legalMoves(game.pos)[0] ?? null, ...(hint.incomplete ? { incomplete: true } : {}),
-      });
+      }, game.history.map(h => game.context.repetitionIdentity(h.pos)));
     }
     while (coach.stats().queued > 0) await coach.stepOnce();
     const grade = coach.reveal(game, 0).grades[0];
@@ -1492,7 +1492,7 @@ describe('the coach keeps an opponent result only in a plain game', () => {
     const c = hangCase(rules);
     const { runner, reqs } = recordingRunner(c, 40, -10);
     const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, runner, scheduler: noScheduler });
-    coach.noteOpponentSearch(rules, c.step.after, { score: 250, depth: 2, move: c.reply });
+    coach.noteOpponentSearch(rules, c.step.after, { score: 250, depth: 2, move: c.reply }, [repetitionIdentity(c.step.pos)]);
     coach.enqueue(c.step, null);
     while (coach.stats().queued > 0) await coach.stepOnce();
     const grade = coach.getCached(c.step)!;
@@ -1672,7 +1672,7 @@ describe('reveal reuses finished background work', () => {
   it('an opponent result of the right depth replaces the after search of a move not graded yet', () => {
     const game = plainGame('g2-g4');
     const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, scheduler: noScheduler });
-    coach.noteOpponentSearch(PIECES_ONLY, game.pos, { score: 250, depth: 2, move: legalMoves(game.pos)[0] });
+    coach.noteOpponentSearch(PIECES_ONLY, game.pos, { score: 250, depth: 2, move: legalMoves(game.pos)[0] }, game.history.map(h => game.context.repetitionIdentity(h.pos)));
     vi.mocked(searchOwned).mockClear();
     const report = coach.reveal(game, 0, 5000);
     expect(countedSearches()).toHaveLength(1);
@@ -1685,7 +1685,7 @@ describe('reveal reuses finished background work', () => {
   it('a result of another depth is not used at reveal', () => {
     const game = plainGame('g2-g4');
     const coach = new WhatIfCoach({ baseDepth: 3, confirmDepth: 3, scheduler: noScheduler });
-    coach.noteOpponentSearch(PIECES_ONLY, game.pos, { score: 250, depth: 3, move: legalMoves(game.pos)[0] });
+    coach.noteOpponentSearch(PIECES_ONLY, game.pos, { score: 250, depth: 3, move: legalMoves(game.pos)[0] }, game.history.map(h => game.context.repetitionIdentity(h.pos)));
     vi.mocked(searchOwned).mockClear();
     const report = coach.reveal(game, 0, 5000);
     expect(countedSearches()).toHaveLength(2);

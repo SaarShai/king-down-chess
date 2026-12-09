@@ -1196,7 +1196,7 @@ export function followSq(m: Move, s: number): number {
 
 /** The count of the 50-move rule after `m` from `hm`: a reset, or one more action; a free action does not count. */
 export function nextHalfmove(board: Uint8Array, m: Move, hm: number): number {
-  return resetsHalfmove(board, m) ? 0 : isFreeMark(m) ? hm : hm + 1;
+  return resetsHalfmove(board, m) ? 0 : (isFreeMark(m) || m.power === 'growthb' || m.pass) ? hm : hm + 1;
 }
 
 /** Test on the board before the move. A pawn that enters by a drop does not reset the count. */
@@ -1234,9 +1234,9 @@ export function makeMove(pos: Position, m: Move): Position {
   // The turn holds on the first of Black's two opening moves under `secondPlayerDoubleFirstTurn` (`doubleFirstPending`; `doubled`
   // then lasts while Black still moves at full move 1), after the first move of a Haste or a Rage, after a free mark and after a GrowthB.
   const isMark = isMarkTag(m.power), pending = doubleFirstPending(pos);
-  const hold = pending || holdsTurn(m);
+  const freeAction = holdsTurn(m), hold = pending || freeAction;
   const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
-  if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pending || pos.doubled)) next.doubled = true;
+  if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pos.doubled || (pending && !freeAction))) next.doubled = true;
   let used = pos.used;
   const drawnBefore = pos.drawn?.[c] ?? 0;
   if (m.power) {
@@ -1290,7 +1290,7 @@ export function makeMove(pos: Position, m: Move): Position {
   if (waiting && (waiting[0] || waiting[1])) next.waiting = waiting;
   if (pos.castle) { const r = rightsAfter(pos.castle, m); if (r) next.castle = r; }
   // A still move that holds the turn (a free mark) keeps the right for the move that follows it.
-  if (RULES.classicChess) { const e = !still ? epAfter(board, m, c) : holdsTurn(m) ? pos.ep ?? -1 : -1; if (e >= 0) next.ep = e; }
+  if (RULES.classicChess) { const e = !still ? epAfter(board, m, c) : hold ? pos.ep ?? -1 : -1; if (e >= 0) next.ep = e; }
   return next;
 }
 
@@ -2383,29 +2383,53 @@ export function materialDraw(board: Uint8Array, used?: readonly [number, number]
   if (RULES.guardCaptures === 'any' && !!waiting && (waiting[0] > 0 || waiting[1] > 0)) return false;
   // A guard that may still enter can block a king beside a minor, as one on the board can (`insufficientMaterial`).
   if (RULES.guardReserve !== 'off' && !!waiting && (waiting[0] > 0 || waiting[1] > 0) && board.some(p => typeOf(p) === B || typeOf(p) === N || typeOf(p) === V)) return false;
-  return !liveCard(board, WHITE, used?.[0] ?? 0, drawn?.[0] ?? 0, lost, last?.[1]) && !liveCard(board, BLACK, used?.[1] ?? 0, drawn?.[1] ?? 0, lost, last?.[0]);
+  return !liveCard(board, WHITE, used, drawn, lost, waiting, last) && !liveCard(board, BLACK, used, drawn, lost, waiting, last);
 }
 
-/** May side `c` still change what can mate (`materialDraw`): a live Strike, a Salvation with a piece to return, a Morph with a piece to morph, a Spawn. */
-function liveCard(board: Uint8Array, c: Color, u: number, d: number, lost: ArrayLike<number> | undefined, theirLast: CardName | undefined): boolean {
+const growthCard = (card: CardName | undefined): boolean => card === 'Growth' || card === 'GrowthB';
+
+/** Furthest reachable draw, spending copies before the original Growth so that MirrorB keeps its source. */
+function reachableDraws(c: Color, used: number, drawn: number, mirrorGrowth: boolean): number {
+  while (drawn < RULES.piles[c].length && heldCount(c, drawn) < HAND_MAX) {
+    let growth = -1, mirror = -1, copyOwn = -1;
+    for (let i = 0; i < heldCount(c, drawn); i++) {
+      if (used & (1 << i)) continue;
+      const card = cardAt(c, i);
+      if (growthCard(card)) growth = i;
+      else if (card === 'MirrorB') copyOwn = i;
+      else if (card === 'Mirror' && mirrorGrowth) mirror = i;
+    }
+    const spend = growth >= 0 && copyOwn >= 0 ? copyOwn : mirror >= 0 ? mirror : growth;
+    if (spend < 0) break;
+    used |= 1 << spend;
+    drawn++;
+  }
+  return drawn;
+}
+
+/** Cards that can still introduce mating material. A Mirror may also copy a future opposing Growth. */
+function liveCard(board: Uint8Array, c: Color, used?: readonly [number, number], drawn?: ArrayLike<number>,
+  lost?: ArrayLike<number>, waiting?: ArrayLike<number>, last?: readonly (CardName | undefined)[]): boolean {
+  const u = used?.[c] ?? 0, d = drawn?.[c] ?? 0;
   if (!handOf(c).length) return powerOf(c) === 'Strike' && canSpend(c, u);
-  if (mayPlay(c, u, d, theirLast, 'Strike')) return true;
-  if (lost && mayPlay(c, u, d, theirLast, 'Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) return true;
-  if (mayPlay(c, u, d, theirLast, 'Morph') || mayPlay(c, u, d, theirLast, 'MorphB')) for (let s = 0; s < 64; s++) if (board[s] && colorOf(board[s]) === c && typeOf(board[s]) !== K) return true;
-  for (const card of SPAWNS) if (mayPlay(c, u, d, theirLast, card)) return true;
+  const other = (c ^ 1) as Color, theirLast = last?.[other], otherDrawn = drawn?.[other] ?? 0;
+  const canCopyGrowth = growthCard(theirLast) || (RULES.piles[c].length > d && inDeck(c, 'Mirror') &&
+    reachableDraws(other, used?.[other] ?? 0, otherDrawn, growthCard(last?.[c])) > otherDrawn);
+  const reachable = reachableDraws(c, u, d, canCopyGrowth);
+  // MirrorB's copy leaves the original playable. For non-draw faces one use already suffices.
+  const mayPlay = (card: CardName) => holdsCard(c, u, card, reachable) ||
+    (theirLast === card && holdsCard(c, u, 'Mirror', reachable));
+  if (mayPlay('Strike')) return true;
+  if (lost && mayPlay('Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) return true;
+  if (mayPlay('Morph') || mayPlay('MorphB')) {
+    if ((waiting?.[c] ?? 0) > 0 && RULES.guardReserve !== 'off') return true;
+    if (board.some(p => p && colorOf(p) === c && typeOf(p) !== K)) return true;
+  }
+  for (const card of SPAWNS) if (mayPlay(card)) return true;
   return false;
 }
 /** The Spawn cards (`liveCard`). */
 const SPAWNS: readonly CardName[] = ['Spawn', 'SpawnK', 'Spawn2', 'SpawnK2'];
-/**
- * A card side `c` may still play: an unplayed one, the one its Mirror would copy (`theirLast`, the
- * opponent's last card), or one its Growth may yet draw (conservative: any card left in its pile).
- */
-function mayPlay(c: Color, u: number, d: number, theirLast: CardName | undefined, card: CardName): boolean {
-  return holdsCard(c, u, card, d) || (theirLast === card && holdsCard(c, u, 'Mirror', d))
-    || ((holdsCard(c, u, 'Growth', d) || holdsCard(c, u, 'GrowthB', d)) && RULES.piles[c].indexOf(card, d) >= 0);
-}
-
 export type Status = 'playing' | 'checkmate' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
 
 /**

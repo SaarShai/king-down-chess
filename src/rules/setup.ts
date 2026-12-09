@@ -274,8 +274,6 @@ function lanOf(pos: Position, m: Move): string {
   // Ice Wall (`W`), Sacrifice (`S`, the pawn's square and the returned piece) and Flight (`~`); and
   // the Curse card (`C`, an enemy piece's step) and SkyLift (`K`, before the maester swap it looks like).
   if (m.pass) return '--';
-  // Castling (`Rules.classicChess`) reads apart from a Mercy or Darkness king's two-square step.
-  if (m.castle) return m.castle.from > m.from ? 'O-O' : 'O-O-O';
   if (m.drop) return `${LETTERS[m.drop]}@${sqName(m.to)}${m.drop2 !== undefined ? ',' + sqName(m.drop2) : ''}${DROP_TAG[m.power ?? ''] ?? ''}`;
   if (m.power === 'freeze') return `!F:${sqName(m.to)}`;
   if (m.power === 'ward') return `!W:${sqName(m.to)}`;
@@ -293,7 +291,8 @@ function lanOf(pos: Position, m: Move): string {
   if (m.power === 'growth') return '!G';
   if (m.power === 'growthb') return '!G+';
   let s: string;
-  if (m.shove) s = `${letter}${sqName(m.from)}>${sqName(m.shove.from)}-${sqName(m.shove.to)}`;
+  if (m.castle) s = m.castle.from > m.from ? 'O-O' : 'O-O-O';
+  else if (m.shove) s = `${letter}${sqName(m.from)}>${sqName(m.shove.from)}-${sqName(m.shove.to)}`;
   else if (m.swap) s = `${letter}${sqName(m.from)}<>${sqName(m.to)}`;
   // Reaver: one capture, then a step to the landing square (`Vb1xc3-d3`, also when it steps back
   // onto its own square). Checked before the `to === from` shot shape, which a Reaver would

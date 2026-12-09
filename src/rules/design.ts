@@ -185,10 +185,10 @@ export function genDesigned(board: Uint8Array, from: number, mode: GenMode, out:
     const n = step(from, x, y * dy), v = n >= 0 ? board[n] : 0;
     if (!v) continue;
     const king = typeOf(v) === K, beyond = step(n, x, y * dy); // never a king: the sink gets the refusal
-    // A push, or a swap with a friend, never puts a pawn on rank 1 or 8 (it would not promote), nor a guard where it may not land.
+    // A push or swap never puts a pawn on rank 1 or 8 (it would not promote), nor a guard where it may not land.
     const edge = (s: number) => typeOf(v) === P && (rank(s) === 0 || rank(s) === 7);
     if (sw?.a === 'swap' && (colorOf(v) === c) === (sw.with === 'friend')) {
-      if (king) refused?.push({ sq: n, why: 'swap', caps: [] }); else if (guardMayLand(v, from) && !(sw.with === 'friend' && edge(from))) out.push({ from, to: n, captures: [], swap: true });
+      if (king) refused?.push({ sq: n, why: 'swap', caps: [] }); else if (guardMayLand(v, from) && !edge(from)) out.push({ from, to: n, captures: [], swap: true });
     }
     if (pu?.a === 'push' && beyond >= 0 && !board[beyond] && (king || (!edge(beyond) && guardMayLand(v, beyond)))) {
       if (king) refused?.push({ sq: n, why: 'push', caps: [] }); else out.push({ from, to: pu.then === 'follow' ? n : from, captures: [], shove: { from: n, to: beyond } });

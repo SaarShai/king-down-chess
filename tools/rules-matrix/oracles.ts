@@ -46,14 +46,14 @@ export function predictedStatus(api: Api, pos: Position, legal: readonly Move[])
   return 'playing';
 }
 
-/** The fifty-move clock after `m`: 0 after a capture or a pawn move, shove or push (not a drop, not a still move), the same after a free mark, else one more. */
-export function expectedHalfmove(api: Api, pos: Position, m: Move): number {
+/** The fifty-move clock after `m`: 0 after a capture or a pawn move, shove or push (not a drop, not a still move), the same after a pass, free mark or GrowthB, else one more. */
+export function expectedHalfmove(api: Pick<Api, 'RULES' | 'typeOf' | 'P'>, pos: Position, m: Move): number {
   const mark = MARK_TAGS.has(m.power ?? '');
   const isPawn = (s: number): boolean => pos.board[s] !== 0 && api.typeOf(pos.board[s]) === api.P;
   const reset = !stillMove(m) && (m.captures.length > 0 || (!!m.shove && isPawn(m.shove.from))
     || (m.pushes ? m.pushes.some(x => isPawn(x.from)) : !m.drop && (isPawn(m.from) || (m.swap === true && isPawn(m.to)))));
   if (reset) return 0;
-  return api.RULES.markFree && mark ? pos.halfmove : pos.halfmove + 1;
+  return (m.pass || m.power === 'growthb' || (api.RULES.markFree && mark)) ? pos.halfmove : pos.halfmove + 1;
 }
 
 /** The card (or king power) that a power move spends: the Mirror card for a move `via` one. */

@@ -114,6 +114,7 @@ function mountPaintedBoard(element: HTMLElement, onSquare: (square: number) => v
     if (!position) return;
     const shown = structuredClone(position);
     for (const [square, effect] of effects) {
+      if (!shown.board[square]) continue;
       const by = effect.kind === 'frozen' ? (colorOf(shown.board[square]) ^ 1) : colorOf(shown.board[square]);
       const marks: NonNullable<Position['marks']> = [
         by === 0 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[0],

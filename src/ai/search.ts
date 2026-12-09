@@ -26,7 +26,7 @@ import { HIDDEN, NET_POWERS, nnueRefresh, nnueToggle } from './nnue/net';
 import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Power, nnue2Refresh, nnue2Toggle, type Net2Ctx } from './nnue/net-v2';
 import { newNet3Out, nnue3Card, nnue3Charges, nnue3Out, nnue3Power, type Net3Out } from './nnue/net-v3';
 import {
-  Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
+  markLeftIndex, Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_FIRST_HI, Z_FIRST_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
   Z_TURN_HI, Z_TURN_LO, Z_USED_HI, Z_USED_LO, Z_WAIT_HI, Z_WAIT_LO, Z_WARD_HI, Z_WARD_LO,
   combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
@@ -223,7 +223,7 @@ let usedPair: [number, number] = [0, 0];
 /** A pending free-mark move (`Position.free`), and the pending Haste square (-1 = none). */
 let hasteSq = -1;
 /** Freeze/Ice Wall marks, one slot per marking side (`Position.marks`): square (-1 = none), turns left (0: ended, for a Rescue), card-mode Ice Wall, Firewall. */
-let markSq = new Int32Array([-1, -1]), markLeft = new Int32Array([1, 1]), markWard = new Uint8Array(2), markAll = new Uint8Array(2);
+let markSq = new Int32Array([-1, -1]), markLeft = new Float64Array([1, 1]), markWard = new Uint8Array(2), markAll = new Uint8Array(2);
 let free = false;
 /** The pending second move is a Rage's (1), a RageB's (2) or a Rally's (3), else 0 (`Position.rage`). */
 let rageKind = 0;
@@ -241,7 +241,7 @@ let trackLost = false;
 /** Per side, for this search: is the uses count hashed (a counted power), is the reserve hashed (Sacrifice). */
 let usedHashed = [false, false], lostHashed = [false, false];
 /** Guards waiting beside the board per side (`Position.waiting`, `Rules.guardReserve`). */
-let waitN = new Int32Array(2);
+let waitN = new Float64Array(2);
 /** Undo log of reserve changes: index and delta. */
 const LOST_CAP = MAX_PLY * 64;
 let lostLogIdx = new Int32Array(LOST_CAP), lostLogDelta = new Int8Array(LOST_CAP);
@@ -250,9 +250,9 @@ let lostTop = 0;
 const FRAMES = MAX_PLY + QMAX + 8;
 let fBase = new Int32Array(FRAMES), fUsed0 = new Int32Array(FRAMES), fUsed1 = new Int32Array(FRAMES);
 let fMark = new Int32Array(FRAMES), fHaste = new Int32Array(FRAMES), fLostTop = new Int32Array(FRAMES), fFlip = new Uint8Array(FRAMES);
-let fMark1 = new Int32Array(FRAMES), fMarkLeft = new Uint8Array(FRAMES), fMarkLeft1 = new Uint8Array(FRAMES), fFree = new Uint8Array(FRAMES), fWard = new Uint8Array(FRAMES);
-let fWait0 = new Uint8Array(FRAMES), fWait1 = new Uint8Array(FRAMES);
-let fMoveNo = new Int32Array(FRAMES), fRage = new Uint8Array(FRAMES), fDrawn0 = new Uint8Array(FRAMES), fDrawn1 = new Uint8Array(FRAMES), fLast0 = new Int8Array(FRAMES), fLast1 = new Int8Array(FRAMES);
+let fMark1 = new Int32Array(FRAMES), fMarkLeft = new Float64Array(FRAMES), fMarkLeft1 = new Float64Array(FRAMES), fFree = new Uint8Array(FRAMES), fWard = new Uint8Array(FRAMES);
+let fWait0 = new Float64Array(FRAMES), fWait1 = new Float64Array(FRAMES);
+let fMoveNo = new Float64Array(FRAMES), fRage = new Uint8Array(FRAMES), fDrawn0 = new Uint8Array(FRAMES), fDrawn1 = new Uint8Array(FRAMES), fLast0 = new Int8Array(FRAMES), fLast1 = new Int8Array(FRAMES);
 let fCastle = new Uint8Array(FRAMES), fEp = new Int8Array(FRAMES), fEpKey = new Int8Array(FRAMES);
 let fsp = 0;
 /** A superset is sufficient. Captures can leave a bit set. Drops and promotions must add their type. */
@@ -264,6 +264,8 @@ let castleR = 0, epSq = -1, classic = false;
 let epKeySq = -1, rootPly = 0;
 /** `secondPlayerDoubleFirstTurn`: `Position.doubled`, and `doubleFirstPending` of the current frame (keyed by `Z_FIRST`). */
 let dblDone = false, dblPend = false;
+let lastGate = 0;
+let tableKey = combine;
 let fDbl = new Uint8Array(FRAMES);
 /**
  * Power moves are offered only at plies 0…`powerPlyMax` (root, reply, own next move by default);
@@ -360,7 +362,7 @@ function saveScratch() {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
-    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate,
   };
 }
 
@@ -373,8 +375,9 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fFlip, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
-    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate,
   } = saved);
+  tableKey = lastGate ? gatedTableKey : combine;
 }
 
 const emptyScratch = saveScratch();
@@ -412,7 +415,7 @@ function setUsed(c: Color, v: number): void {
 function markKey(by: number, sq: number, left: number, ward: boolean, all: boolean): void {
   const i = by * 64 + sq;
   hLo ^= Z_MARK_LO[i]; hHi ^= Z_MARK_HI[i];
-  if (left !== 1) { hLo ^= by ? Z_LEFTB_LO[left] : Z_LEFT_LO[left]; hHi ^= by ? Z_LEFTB_HI[left] : Z_LEFT_HI[left]; }
+  if (left !== 1) { const i = markLeftIndex(left); hLo ^= by ? Z_LEFTB_LO[i] : Z_LEFT_LO[i]; hHi ^= by ? Z_LEFTB_HI[i] : Z_LEFT_HI[i]; }
   if (ward) { hLo ^= Z_WARD_LO[by]; hHi ^= Z_WARD_HI[by]; }
   if (all) { hLo ^= Z_ALL_LO[by]; hHi ^= Z_ALL_HI[by]; }
 }
@@ -595,12 +598,12 @@ function evaluateNode(c: Color): number {
   // The key holds the side to move; `c` joins it, so a caller that asks for the other side gets its own entry.
   const key = combine(hLo, hHi) * 2 + c, idx = (hLo ^ c) & EVAL_MASK;
   // No cache read while a leaf trace runs (`withEvaluatorTrace`): the trace counts every leaf.
-  if (evalKey[idx] === key && !tracingLeaves()) return evalScore[idx];
+  const cacheable = waitN[0] <= 3 && waitN[1] <= 3;
+  if (cacheable && evalKey[idx] === key && !tracingLeaves()) return evalScore[idx];
   const score = evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc, nnOut) + powerTerm(c) - powerTerm((c ^ 1) as Color)
     // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
     + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
-  evalKey[idx] = key;
-  evalScore[idx] = score;
+  if (cacheable) { evalKey[idx] = key; evalScore[idx] = score; }
   return score;
 }
 
@@ -725,7 +728,7 @@ function apply(m: Move, c: Color): number {
   if (m.power === 'growth' || m.power === 'growthb') setDrawn(c, drawnN[c] + 1);
   if (m.power && trackLast && handAt[c].length) setLast(c, TAG_POWER[m.power]);
   const isMark = !plain && isMarkTag(m.power);
-  const holdTurn = holdsSearchTurn(m);
+  const freeAction = !!m.power && holdsTurn(m), holdTurn = dblPend || freeAction;
   // Mirror of makeMove: the opponent's mark uses up a turn when this move passes the turn (an ended
   // one stays as `left` 0 while a Rescue may renew it); the mover's own ended mark goes when its turn
   // ends; a new mark replaces only the mover's own slot, and a Rescue renews it. A mark follows its piece.
@@ -749,11 +752,11 @@ function apply(m: Move, c: Color): number {
   fFlip[fsp] = holdTurn ? 0 : 1;
   if (!holdTurn) { hLo ^= Z_TURN_LO; hHi ^= Z_TURN_HI; toggleWords(words, at + 4, turnOffset); if (c === BLACK) moveNo++; }
   // As makeMove: `doubled` lasts while Black still moves at full move 1 after its first opening move.
-  if (RULES.secondPlayerDoubleFirstTurn) { const done = c === BLACK && holdTurn && (dblPend || dblDone); setDouble(done, (holdTurn ? c : c ^ 1) === BLACK && moveNo === 1 && !done); }
+  if (RULES.secondPlayerDoubleFirstTurn) { const done = c === BLACK && holdTurn && (dblDone || (dblPend && !freeAction)); setDouble(done, (holdTurn ? c : c ^ 1) === BLACK && moveNo === 1 && !done); }
   if (classic) {
-    // As in makeMove: a still move keeps the right only when the move itself holds the turn (a free
+    // As in makeMove: a still move keeps the right only when the side still has the move (a free
     // mark), not on the doubled first ply. The key below still uses the side that moves next.
-    const ep = !still ? epAfter(board, m, c) : holdsTurn(m) ? epSq : -1;
+    const ep = !still ? epAfter(board, m, c) : holdTurn ? epSq : -1;
     const key = ep < 0 ? -1 : epForKey({
       board, turn: (holdTurn ? c : c ^ 1) as Color, halfmove: 0, ply: rootPly + fsp + 1, move: moveNo, ...(dblDone ? { doubled: true as const } : {}),
       ep, free, haste: hasteSq < 0 ? undefined : hasteSq,
@@ -1270,11 +1273,12 @@ const timeUp = (): boolean => {
 function terminalScore(c: Color, ply: number, hm: number): number | null {
   if (kingSq(c) < 0) return -MATE + ply;
   if (kingSq(c ^ 1) < 0) return MATE - ply;
-  if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply))) {
+  if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply)) ||
+      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) {
     // Mate ends the game before a draw-clock/history condition can claim it.
     return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
   }
-  return materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName) ? 0 : null;
+  return null;
 }
 
 interface RankedCapture { move: Move; gain: number; order: number }
@@ -1541,6 +1545,12 @@ function maxVictimValue(types: number): number {
   return best;
 }
 
+/** Match a saved refutation against captures generated for this board. */
+export function matchPreviousCapture(candidates: Move[], prior: Move): Move | undefined {
+  return candidates.includes(prior) ? prior : candidates.find(m => m.to === prior.to && m.promo === prior.promo &&
+    m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
+}
+
 /** Try a previous capture only after the current board confirms the move and its king safety. */
 function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefined {
   const prior = recentCaptures[ply * 2 + c];
@@ -1550,12 +1560,18 @@ function previousCapture(c: Color, ply: number, inCheck: boolean): Move | undefi
   candidates.length = 0;
   genPiece(board, prior.from, 'captures', candidates, 'successors');
   if (workClock) work += candidates.length;
-  const move = candidates.includes(prior) ? prior : candidates.find(m => m.to === prior.to &&
-    m.captures.length === prior.captures.length && m.captures.every((sq, i) => sq === prior.captures[i]));
+  const move = matchPreviousCapture(candidates, prior);
   if (!move || holdsSearchTurn(move)) return;
   const opponent = (c ^ 1) as Color, king = kingSq(c);
   const lobber = hasLobber(opponent);
   return legalCandidate(move, c, king, inCheck, lobber, doubleFirstMove()) ? move : undefined;
+}
+
+// Within one ruleset the delay to its last gate determines every remaining unlock delay.
+function gatedTableKey(lo: number, hi: number): number {
+  const delay = Math.max(0, lastGate - moveNo);
+  return combine(lo ^ Math.imul(delay, 0x9e3779b1),
+    hi ^ (Math.imul(delay ^ Math.floor(delay / 0x100000000), 0x85ebca77) & 0xfffff));
 }
 
 function negamax(depth: number, alpha: number, beta: number, ply: number, hm: number): number {
@@ -1565,8 +1581,6 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
   if (terminal != null) return terminal;
   if (ply >= MAX_PLY) return evaluateNode(c);
 
-  const key = combine(hLo, hHi);
-
   // Mate-distance pruning: a shorter mate already found elsewhere beats anything below here.
   if (alpha < -MATE + ply) alpha = -MATE + ply;
   if (beta > MATE - ply - 1) beta = MATE - ply - 1;
@@ -1574,9 +1588,8 @@ function negamax(depth: number, alpha: number, beta: number, ply: number, hm: nu
 
   // The table key: the position key and, while powers play, the power plies left below this node.
   const gate = gateKeyed && ply <= powerPlyMax ? Math.min(powerPlyMax + 1 - ply, GATE_KEYS - 1) : 0;
-  const tLo = hLo ^ GATE_LO[gate];
-  const tkey = gate ? combine(tLo, hHi ^ GATE_HI[gate]) : key;
-  const idx = tLo & TT_MASK;
+  const tkey = tableKey(hLo ^ GATE_LO[gate], hHi ^ GATE_HI[gate]);
+  const idx = tkey & TT_MASK;
   let ttEnc = 0;
   if (tables.key[idx] === tkey) {
     ttEnc = tables.move[idx];
@@ -1883,6 +1896,8 @@ function initPosition(pos: Position, takes = false): void {
   rootPly = pos.ply;
   classic = RULES.classicChess;
   moveNo = moveNumber(pos);
+  lastGate = Math.max(0, ...Object.values(RULES.fromMove));
+  tableKey = lastGate ? gatedTableKey : combine;
   dblDone = RULES.secondPlayerDoubleFirstTurn && !!pos.doubled; dblPend = doubleFirstPending(pos); // positionKey above already folds Z_FIRST; with the rule off a read `s` has no effect
   trackLast = tracksLast();
   lapse = lapsing();
@@ -1975,7 +1990,7 @@ export function probeApply(pos: Position, m: Move): { after: number; back: numbe
  * (`doubled`: `Position.doubled`; `pending`: `doubleFirstPending`).
  */
 export interface ProbeSnapshot {
-  key: number; board: Uint8Array; acc: Int32Array | null; eval: number; turn: Color; kings: [number, number];
+  key: number; tableKey: number; board: Uint8Array; acc: Int32Array | null; eval: number; turn: Color; kings: [number, number];
   /** A v3 net: a copy of the output vectors the search keeps (`Net3Out`); else null. */
   out: Int32Array | null;
   moveNo: number; ep: number; wait: [number, number]; used: [number, number]; drawn: [number, number]; lost: number[] | null;
@@ -1999,7 +2014,7 @@ export function probeLine(pos: Position, moves: readonly Move[]): { root: ProbeS
     initPosition(pos);
     const snap = (turn: Color): ProbeSnapshot =>
       ({
-        key: combine(hLo, hHi), board: board.slice(), acc: nnOn ? nnAcc.slice() : null, out: nn3 ? nnOut.slice() : null, eval: evaluateNode(turn), turn, kings: [kingSq(0), kingSq(1)],
+        key: combine(hLo, hHi), tableKey: tableKey(hLo, hHi), board: board.slice(), acc: nnOn ? nnAcc.slice() : null, out: nn3 ? nnOut.slice() : null, eval: evaluateNode(turn), turn, kings: [kingSq(0), kingSq(1)],
         moveNo, ep: epSq, wait: [waitN[0], waitN[1]], used: [usedPair[0], usedPair[1]], drawn: [drawnN[0], drawnN[1]], lost: trackLost ? Array.from(lost) : null,
         doubled: dblDone, pending: dblPend, id: frameIdentity(fsp),
       });
@@ -2279,7 +2294,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       if (styled && i === 0) priorLow = v; // the first move has the full window: its score is exact
       if (priorLow > -INF && Math.abs(priorLow) < MATE_BOUND) {
         passRows.push({ move: m, low: priorLow });
-        if (!proofs.has(m)) proofs.set(m, priorProof(pos, m, historyKeys));
+        if (!proofs.has(m)) proofs.set(m, priorProof(pos, m, historyIds ?? (historyKeys.length ? undefined : [])));
       }
       const grade = scores[count++] ??= { move: m, score: v };
       grade.move = m;
@@ -2463,10 +2478,10 @@ function scorePriorRoot(pos: Position, m: Move, depth: number, alpha: number, bu
  * The immediate-mate proof of one signature move, once for each move of a search, inside the search
  * clock. A proof that the deadline cuts reads `unknown`, and the move is not played. The power gate is restored.
  */
-function priorProof(pos: Position, m: Move, history: readonly number[]): MateProof {
+function priorProof(pos: Position, m: Move, historyIds: readonly string[] | undefined): MateProof {
   const gate = powerPlyMax;
   try {
-    return immediateMateProof(pos, m, history, () => performance.now() >= hardDeadline);
+    return immediateMateProof(pos, m, historyIds, () => performance.now() >= hardDeadline);
   } finally {
     powerPlyMax = gate;
   }
@@ -2708,7 +2723,7 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         nodeBudget = allowance;
         hardDeadline = deadline; // the proof runs to `deadline`: a list cut at `rescoreDeadline` would read as no reply
         work = 0;
-        receipt.safety = immediateMateProof(pos, selected.move, history, expired);
+        receipt.safety = immediateMateProof(pos, selected.move, historyIds ?? (history.length ? undefined : []), expired);
         receipt.safetyNodes = nodes - twice - receipt.rescoreNodes;
         stageCharged = nodes;
         if (receipt.safety !== 'safe' || expired()) { receipt.reason = 'safetyFallback'; return; }
@@ -2727,15 +2742,17 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
 type MateProof = 'safe' | 'mate' | 'unknown';
 
 /** Look for an opponent mate before their turn passes. The proof opens the full rule move list. */
-function immediateMateProof(pos: Position, move: Move, history: readonly number[], expired: () => boolean): MateProof {
+function immediateMateProof(pos: Position, move: Move, historyIds: readonly string[] | undefined, expired: () => boolean): MateProof {
   const mover = pos.turn, enemy = (mover ^ 1) as Color;
   const priorAction = RULES.secondPlayerDoubleFirstTurn && !!pos.doubled;
-  if (pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
+  if ((RULES.threefold && !historyIds) || pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
   powerPlyMax = Infinity;
-  const seen = new Map<number, number>();
-  for (const key of history) seen.set(key, (seen.get(key) ?? 0) + 1);
-  const root = combine(hLo, hHi);
-  seen.set(root, (seen.get(root) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  if (RULES.threefold) {
+    for (const id of historyIds ?? []) seen.set(id, (seen.get(id) ?? 0) + 1);
+    const root = frameIdentity(0);
+    seen.set(root, (seen.get(root) ?? 0) + 1);
+  }
   const visit = () => {
     if (nodes >= nodeBudget || expired()) return false;
     nodes++;
@@ -2752,7 +2769,7 @@ function immediateMateProof(pos: Position, move: Move, history: readonly number[
       if (expired()) return 'unknown';
       return escapes.length ? visit() ? 'safe' : 'unknown' : 'mate';
     }
-    const key = combine(hLo, hHi);
+    const key = RULES.threefold ? frameIdentity(fsp) : '';
     const old = seen.get(key) ?? 0;
     if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && old >= 2) ||
       materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) return 'safe';
@@ -2807,12 +2824,12 @@ export function probeRootScore(pos: Position, move: Move, depth: number, opts: P
 }
 
 /** Test the tactical gate with the same successor budget as the chooser. */
-export function probeImmediateMate(pos: Position, move: Move, history: number[] = [], budget = 8192): MateProof {
+export function probeImmediateMate(pos: Position, move: Move, historyIds: readonly string[] = [], budget = 8192): MateProof {
   return withScratch(() => {
     initPosition(pos);
     nodeBudget = budget;
     clockMask = 127;
     workClock = false;
-    return withBeastChainCache(() => immediateMateProof(pos, move, history, () => false));
+    return withBeastChainCache(() => immediateMateProof(pos, move, historyIds, () => false));
   });
 }

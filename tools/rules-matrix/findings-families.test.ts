@@ -4,6 +4,7 @@
  * a mutant guard drop is not a known finding; every finding shape names at least one term.
  * findings-floors-clean.test.ts and findings-floors-nocard.test.ts hold the walk floors.
  */
+import { CASTLE_FIXTURE } from './castle-fixture';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
 import { FINDINGS, isKnown, shapeHolds, useCleanEngine } from './findings';
@@ -104,7 +105,7 @@ describe('rules matrix walk families and floors', () => {
     expect(shapeHolds({ shape: { cause: '^missing [1-9]' } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 1'), 'missing 1 [], extra 0 []')).toBe(true);
     expect(shapeHolds({ shape: { cause: '^missing [1-9]' } }, one('4k3/p7/8/8/8/8/8/4K3 b - - 0 1'), 'missing 0 [], extra 1 []')).toBe(false);
     for (const id of Object.keys(other)) {
-      const f = FINDINGS.find(x => x.id === id)!;
+      const f = id === CASTLE_FIXTURE.id ? CASTLE_FIXTURE : FINDINGS.find(x => x.id === id)!;
       const v = { invariant: f.shrunk.invariant, message: other[id], scenario: { id, rules: f.shrunk.rules, fen: f.shrunk.fen, moves: [f.shrunk.move] }, oneMove: { fen: f.shrunk.fen, state: f.shrunk.state ?? {}, move: f.shrunk.move, lan: f.shrunk.lan } };
       expect(isKnown(v, null), `${id} with another cause`).toBeNull();
     }

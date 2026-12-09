@@ -266,7 +266,7 @@ test('a half turn cannot send a pass that leaves its king in check', () => {
 test('the lab double first turn has no pass and needs the second move', () => {
   const rules = { secondPlayerDoubleFirstTurn: true };
   const { pos, steps, context } = stage(START.replace(' w ', ' b '), ['e7-e5'], rules);
-  expect(draftTurn(steps, pos, 'computer', 1, context)).toMatchObject({ staged: 1, midWay: false, waits: false, ready: false });
+  expect(draftTurn(steps, pos, 'computer', 1, context)).toMatchObject({ staged: 1, midWay: true, waits: false, ready: false, line: 'Now make your move.' });
   expect(sendActions(steps, pos, 1, context)).toEqual(['e7-e5']);
   const second = applyLan(pos, 'd7-d6', rules)!;
   expect(draftTurn([...steps, second], second.pos, 'computer', 1, context)).toMatchObject({ staged: 2, waits: true, ready: true });

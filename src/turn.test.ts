@@ -69,7 +69,7 @@ describe('turnOf: turns that go on', () => {
 
   it("Black's double first turn (lab rule) goes on: End turn stays off until the second move", () => {
     const g = play(new Game(CLASSIC_CHESS, { secondPlayerDoubleFirstTurn: true }), 'e2-e4', 'e7-e5');
-    expect(turnOf(g, 1)).toMatchObject({ activeSide: 1, staged: 1, midWay: false, ready: false, waits: false });
+    expect(turnOf(g, 1)).toMatchObject({ activeSide: 1, staged: 1, midWay: true, ready: false, waits: false });
     expect(turnOf(play(g, 'd7-d6'), 1)).toMatchObject({ staged: 2, ready: true, waits: true });
   });
 });

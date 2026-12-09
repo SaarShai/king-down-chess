@@ -618,6 +618,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!position) return;
     const shown = structuredClone(position);
     for (const [square, effect] of effects) {
+      if (!shown.board[square]) continue;
       const by = effect.kind === 'frozen' ? (colorOf(shown.board[square]) ^ 1) : colorOf(shown.board[square]);
       shown.marks = [
         by === 0 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[0],

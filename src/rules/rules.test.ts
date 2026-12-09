@@ -683,11 +683,11 @@ describe('rule toggles', () => {
     });
 
     it('free marks on both sides: White one turn, Black two moves, then normal alternation (T14)', () => {
-      expect(movers({ kings: [FROST, FROST], markFree: true }, ['!F:a7', 'Nb1-a3', '!F:a1', 'Nb8-a6', 'Na3-b1', 'Na6-b4'])).toEqual(['W', 'W', 'B', 'B', 'W', 'B', 'W']);
+      expect(movers({ kings: [FROST, FROST], markFree: true }, ['!F:a7', 'Nb1-a3', '!F:a1', 'Nb8-a6', 'Na6-b4', 'Na3-b1', 'Nb4-a6'])).toEqual(['W', 'W', 'B', 'B', 'B', 'W', 'B', 'W']);
     });
 
-    it('a Black first move that holds the turn by itself: that move and its follow-up are the two moves (T9, as before)', () => {
-      expect(movers({ kings: [null, FLAME] }, ['Nb1-a3', 'Nb8-a6!H', 'Na6-b4', 'Na3-b1'])).toEqual(['W', 'B', 'B', 'W', 'B']);
+    it('Black Haste and its follow-up spend one of the two opening actions (T9)', () => {
+      expect(movers({ kings: [null, FLAME] }, ['Nb1-a3', 'Nb8-a6!H', 'Na6-b4', 'Nb4-a6', 'Na3-b1'])).toEqual(['W', 'B', 'B', 'B', 'W', 'B']);
     });
 
     it('a Haste as Black\'s second move adds its follow-up to the same turn (T11, as before)', () => {
