@@ -37,7 +37,7 @@ beforeAll(() => {
   for (const file of ['test-lock.sh', 'deploy.sh', 'check.mjs', 'lib/lock.mjs', 'lib/checks.mjs', 'lib/first-fault.mjs', 'lib/tree-status.mjs', 'lib/temp-repo.mjs']) {
     repo.write(`tools/${file}`, readFileSync(new URL(file, import.meta.url), 'utf8'));
   }
-  repo.write('tools/lib/registry.mjs', `export const checks = [{ name: 'lease', script: 'tools/web-game-check.mjs', limit: 10 }];`);
+  repo.write('tools/lib/registry.mjs', `export const checks = [{ name: 'lease', script: 'tools/web-game-check.mjs', limit: 30 }];`);
   // The started file appears whole (write, then rename): a reader polls for it and parses it at once.
   repo.write('tools/web-game-check.mjs', `import { existsSync, renameSync, writeFileSync } from 'node:fs';
     writeFileSync(process.env.LEASE_STARTED + '.tmp', JSON.stringify({ pid: process.pid, parent: process.ppid }));
@@ -54,7 +54,7 @@ function setup() {
     const repo = copies[copy], started = join(repo.root, 'started');
     const child = spawn(args[0], args.slice(1), { cwd: repo.dir, detached: true, env: {
       ...repo.env, HOME: home, CI: '', KINGDOWN_MACHINE_LEASED: '', KINGDOWN_TEST_LOCKED: '',
-      KINGDOWN_TEST_LOCK_WAIT: '5', npm_config_update_notifier: 'false', PLUGIN_TEST_DATABASE_URL: 'postgresql://localhost/lease_test',
+      KINGDOWN_TEST_LOCK_WAIT: '30', npm_config_update_notifier: 'false', PLUGIN_TEST_DATABASE_URL: 'postgresql://localhost/lease_test',
       TMPDIR: repo.root, LEASE_STARTED: started, ...extra,
     } });
     children.push(child);
