@@ -411,7 +411,8 @@ const cases = {
         calm: async () => check(!(await tab.evaluate(() => window.kdErrors)).length, `${label}: no error in the window: ${await tab.evaluate(() => window.kdErrors)}`),
         settled: () => tab.waitForFunction(() => window.kdFrames.at(-1)?.wide, null, { timeout: 4000 }).then(() => true, () => false) };
     };
-    // Each size in turn, to 500x1000; then the wide layout again.
+    const hasShape = ({ layers }, shape) => layers.length > 0 && layers.every(layer => layer === shape);
+    // At 500x1000 Home uses a square art box below the masthead.
     const wayBack = async (home, label, sizes = []) => {
       for (const [w, h] of sizes) await home.resize(w, h);
       const passed = await home.frames();
@@ -419,7 +420,7 @@ const cases = {
       // Opened wide: the narrow picture is held, so each frame until now has the wide one.
       if (sizes.length) {
         passed.push(...await home.frames());
-        check(home.asked.length > 0 && passed.at(-1).size === '500x1000' && passed.every(f => f.layers.join() === 'wide'), `${label}, back to narrow: the wide picture stays while the narrow one loads: ${home.asked.length} ${JSON.stringify(passed.find(f => f.layers.join() !== 'wide'))}`);
+        check(home.asked.length > 0 && passed.at(-1).size === '500x1000' && passed.every(f => hasShape(f, 'wide')), `${label}, back to narrow: the wide picture stays while the narrow one loads: ${home.asked.length} ${JSON.stringify(passed.find(f => !hasShape(f, 'wide')))}`);
         if (label === 'opened wide, film') await home.tab.screenshot({ path: join(out, 'resize-narrow-held-500.png') });
       }
       if (sizes.length && home.state.fail) {
@@ -427,16 +428,17 @@ const cases = {
         home.release(); await home.tab.waitForTimeout(400);
         await home.tab.context().setOffline(true); await home.resize(501, 1000); await home.resize(500, 1000); await home.tab.waitForTimeout(400);
         passed.push(...await home.frames());
-        check(passed.every(f => f.layers.join() === 'wide') && await home.tab.locator('.home-start').isVisible(), `${label}, back to narrow: the wide picture and the actions stay: ${JSON.stringify(passed.find(f => f.layers.join() !== 'wide'))}`);
+        check(passed.every(f => hasShape(f, 'wide')) && await home.tab.locator('.home-start').isVisible(), `${label}, back to narrow: the wide picture and the actions stay: ${JSON.stringify(passed.find(f => !hasShape(f, 'wide')))}`);
         await home.tab.context().setOffline(false); home.state.fail = false; await home.resize(501, 1000);
       }
       home.release();
-      const came = await home.tab.waitForFunction(() => window.kdFrames.at(-1)?.layers.join() === 'portrait', null, { timeout: 4000 }).then(() => true, () => false);
+      const came = await home.tab.waitForFunction(() => window.kdFrames.at(-1)?.layers.join() === 'square', null, { timeout: 4000 }).then(() => true, () => false);
       if (came) { await home.resize(501, 1000); await home.resize(500, 1000); }
-      const seen = [...passed, ...await home.frames()], own = seen.findIndex(f => f.layers.join() === 'portrait');
-      check(came && own >= 0 && seen.slice(own).every(f => !f.wide && !f.film && f.layers.join() === 'portrait'), `${label}, back to narrow: the portrait still comes and stays, with no film: ${JSON.stringify(seen.at(-1))}`);
-      const blank = seen.find(f => f.layers.length !== 1 || !/^(portrait|square|wide)$/.test(f.layers[0]));
-      check(!blank, `${label}, back to narrow: each frame has one picture: ${JSON.stringify(blank)}`);
+      const seen = [...passed, ...await home.frames()], own = seen.findIndex(f => f.layers.join() === 'square');
+      check(came && own >= 0 && seen.slice(own).every(f => !f.wide && !f.film && f.layers.join() === 'square'), `${label}, back to narrow: the square still comes and stays, with no film: ${JSON.stringify(seen.at(-1))}`);
+      // The film may fade over a still of the same shape.
+      const blank = seen.find(f => !hasShape(f, f.layers[0]) || !/^(portrait|square|wide)$/.test(f.layers[0]));
+      check(!blank, `${label}, back to narrow: each frame shows one picture shape: ${JSON.stringify(blank)}`);
       const cut = seen.find(f => f.cut);
       check(!cut, `${label}, back to narrow: no frame cuts a king: ${JSON.stringify(cut)}`);
       if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-narrow-return-500.png') });
@@ -466,16 +468,16 @@ const cases = {
     const back = await open('resize back');
     await back.resize(1280, 720); await back.resize(500, 1000); back.release(); await back.tab.waitForTimeout(400);
     const stayed = await back.frames();
-    check(stayed.every(f => !f.wide && f.layers.join() === 'portrait') && stayed.at(-1).film, `resize back: the portrait film stays: ${JSON.stringify(stayed.find(f => f.wide || f.layers.join() !== 'portrait'))}`);
+    check(stayed.every(f => !f.wide && f.layers.join() === 'square') && stayed.at(-1).film, `resize back: the square film stays: ${JSON.stringify(stayed.find(f => f.wide || f.layers.join() !== 'square'))}`);
     await back.resize(1280, 720); check(await back.settled(), 'resize back: a later resize is wide'); back.clean(await back.frames()); await back.calm();
     await back.close();
     const failed = await open('load error', { fail: true });
     await failed.resize(1280, 720); failed.release(); await failed.tab.waitForTimeout(400);
-    const bad = (await failed.frames()).find(f => f.wide || f.layers.join() !== 'portrait');
+    const bad = (await failed.frames()).find(f => f.wide || f.layers.join() !== 'square');
     check(!bad, `load error: the split layout stays with its picture: ${JSON.stringify(bad)} ${failed.asked.length}`);
     await failed.close();
     // A touch device turns: its wide film plays on, whole, and the still for its shape comes after the film.
-    for (const [w, h, own] of [[1024, 768, 'square'], [844, 390, 'portrait']]) {
+    for (const [w, h, own] of [[1024, 768, 'square'], [844, 390, 'square']]) {
       const label = `touch turn ${w}x${h}`, home = await open(label, { touch: true, viewport: { width: w, height: h } });
       await home.resize(h, w);
       const film = await home.frames(), bad = film.find(f => f.size === `${h}x${w}` && (f.cut || !f.film || f.layers.join() !== 'wide'));
@@ -591,7 +593,7 @@ const cases = {
     const reveal = await page.locator('.home-reveal-video').elementHandle();
     const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-hero-new') ? 'home-hero-new' : 'home-side-new');
     await opener.click(); await page.waitForSelector('dialog.new-game-panel[open]');
-    const level = page.getByRole('radiogroup', { name: text.level, exact: true });
+    const level = page.getByRole('radiogroup', { name: 'Bot difficulty', exact: true });
     await level.getByRole('radio', { name: text.club, exact: true }).click();
     invites.push(invite('i2', 'bo'));
     const refreshed = await page.waitForFunction(() => document.querySelectorAll('.home-invite-row').length === 2, null, { timeout: 15000 }).then(() => true, () => false);
@@ -745,7 +747,7 @@ const cases = {
   async home_piece_close(page, context, check) {
     // The card pool editor is a customizer (?custom=1); the default New Game shows the card gallery.
     await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
-    const preview = page.getByRole('button', { name: text.cards, exact: true });
+    const preview = page.getByRole('button', { name: 'Edit cards', exact: true });
     await preview.press('Enter');
     // Cards are off at first, and the pool is then the fair band. The popup switch turns cards on with the full deal pool.
     await page.locator('dialog.new-game-panel[open] [data-focus="cards-sheet-switch"]').press('Space');

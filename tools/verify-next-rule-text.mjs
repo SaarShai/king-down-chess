@@ -40,7 +40,7 @@ try {
     const { page, context } = await open(390, 844, 'pieces');
     const driver = releaseDriver(page, NEXT);
     await driver.openHome(); await driver.openSoloSetup();
-    await page.locator('.setup-feature-label', { hasText: 'Powers' }).click();
+    await page.getByRole('button', { name: 'Choose king', exact: true }).click();
     const note = page.locator('dialog[open] .panel-note').last();
     await note.waitFor();
     // New Game says capture, never take (setup-table.ts sentence): the line of the rules with the owner's words.

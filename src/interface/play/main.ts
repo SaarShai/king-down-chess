@@ -193,7 +193,7 @@ let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = nul
 let beforeTry: Choices | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
-// The Solo Gauntlet (a ?daily= or ?gauntlet= link): its code loads only for such a link. A battle in play writes its run, never the saved game.
+// The Solo Gauntlet loads for a Gauntlet link or a saved run. A battle in play writes its run, never the saved game.
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean } | null = null;
@@ -383,6 +383,11 @@ async function loadPeople() {
       home: () => { onlineActive = false; shell.go({ place: 'play' }); if (document.body.dataset.page === 'game') home(); },
       open: (id, line) => { onlineGameNotice = line ? { id, line } : undefined; shell.go({ place: 'online', entry: id }); },
       playBot,
+      playBotBrain: () => {
+        onlineActive = false;
+        shell.go({ place: 'play' });
+        openNewGame(root.querySelector<HTMLElement>('.home-hero-new, .home-side-new') ?? root, { opponent: 'computer' });
+      },
       toast: message => {
         announce(message);
         if (passingNote(message)) {
@@ -776,6 +781,30 @@ function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
 }
+let resumableGauntletRaw: string | null = null;
+let resumableGauntletRun = false;
+let resumableGauntletCheck = 0;
+function refreshResumableGauntlet() {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem('kingdown.gauntlet.run.v1'); } catch { /* storage is unavailable */ }
+  if (!raw) {
+    if (resumableGauntletRaw !== null) resumableGauntletCheck++;
+    resumableGauntletRaw = null;
+    resumableGauntletRun = false;
+  } else if (raw !== resumableGauntletRaw) {
+    resumableGauntletRaw = raw;
+    const check = ++resumableGauntletCheck;
+    void import('../gauntlet/controller').then(({ hasResumableGauntlet }) => {
+      if (check !== resumableGauntletCheck) return;
+      const found = !!hasResumableGauntlet();
+      if (found !== resumableGauntletRun) {
+        resumableGauntletRun = found;
+        if (document.body.dataset.page === 'home' && shell.route.place === 'play') home();
+      }
+    }).catch(() => {});
+  }
+}
+
 function home(newArmy = false) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
   if (gauntletActive) leaveGauntlet();
@@ -803,6 +832,7 @@ function home(newArmy = false) {
   const copy = saved.kind === 'kept' ? keepCopy(saved.raw) : null;
   const status = saved.kind === 'blocked' || copy === 'failed' ? text.cannotSave : copy === 'full' ? text.keptFull : copy === 'copied' || copy === 'already' ? text.kept : '';
   if (enteringHome) void people?.refresh();
+  refreshResumableGauntlet();
   const me = people?.host.me();
   const hadInviteLinkStatus = inviteLinkStatus.isConnected;
   const play = homeView = playScreen({
@@ -822,6 +852,10 @@ function home(newArmy = false) {
     offer: fallback => { const offer = keptOffer(saved); return offer ? keptRow(offer, fallback) : null; },
     onContinue: source => resumeGame(source, memory),
     onChange: source => openNewGame(source, { opponent: 'computer' }),
+    onNewGame: source => openNewGame(source, { opponent: 'computer' }),
+    onLearn: () => location.assign('?learn=1'),
+    resumeGauntlet: resumableGauntletRun,
+    onResumeGauntlet: () => location.assign('?gauntlet=1'),
     // Daily and Gauntlet open their links (owner, 2026-12-04): ?daily=1 is the Daily Puzzles, ?gauntlet=1 the Gauntlet.
     onDaily: () => location.assign('?daily=1'),
     onGauntlet: () => location.assign('?gauntlet=1'),

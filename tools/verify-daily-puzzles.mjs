@@ -148,6 +148,7 @@ const gameReady = page => page.waitForFunction(() => document.body.dataset.page 
   && document.querySelector('.play-board-host')?.style.visibility !== 'hidden', null, { timeout: 30_000 });
 const square = (page, name) => page.locator(`.play-square[aria-label^="${name} "]`);
 const labelOf = (page, name) => square(page, name).getAttribute('aria-label');
+const nextPuzzle = page => page.getByRole('button', { name: 'Next puzzle', exact: true });
 /** The strip seals, puzzle 1 first. */
 const seals = page => page.$$eval('.kd-daily-hud .kd-gauntlet-seal', nodes => nodes.map(n => n.dataset.status));
 /** Wait until puzzle `index` (0-based) is on the board with its prompt in the narrator. */
@@ -303,6 +304,12 @@ try {
     await shot(page, '02-puzzle1-phone-375.png');
     await play(page, SET_ONE[0].steps);
     await page.waitForFunction(() => document.querySelector('.kd-daily-hud .kd-gauntlet-seal')?.dataset.status === 'won-clean', null, { timeout: 10_000 });
+    await nextPuzzle(page).waitFor();
+    await page.waitForTimeout(2500);
+    assert.deepEqual(await seals(page), ['won-clean', 'locked', 'locked'], 'the next puzzle stays locked until Next puzzle is clicked');
+    assert.match(await labelOf(page, 'f3'), /Archer/i, 'the solved board stays in view');
+    assert.equal(await nextPuzzle(page).evaluate(button => button === document.activeElement), true, 'Next puzzle has focus');
+    await nextPuzzle(page).click();
     await puzzleOn(page, 1);
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results]), [1, 1, ['clean']]);
     assert.equal(await flipped(page), false, 'a White puzzle shows White at the bottom');
@@ -362,6 +369,7 @@ try {
     // The cheer shows in the narrator of the solved board, not as a message over the next board.
     await page.waitForFunction(() => /Seal I · Warm-up: solved\./.test(document.querySelector('.play-reader')?.textContent ?? ''), null, { timeout: 10_000 });
     assert.ok((await narratorText(page)).includes(SET_ONE[0].explanation), 'the narrator shows the explanation of puzzle 1');
+    await nextPuzzle(page).click();
     await puzzleOn(page, 1);
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2');
     note('1280x800: the cheer of puzzle 1 shows in the narrator of the solved board; puzzle 2 opens with no message on it');
@@ -373,6 +381,7 @@ try {
     await page.locator('.play-reader', { hasText: 'Seal II · Tactic: solved clean.' }).waitFor({ timeout: 10_000 });
     assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.results]), [2, ['retry', 'clean']]);
     await shot(page, 'review-06-daily-only-save-1280.png');
+    await nextPuzzle(page).click();
     await puzzleOn(page, 2);
     note('1280x800: puzzle 2, the only save, solved (Guard b1 to a2: the 50-move draw): a clean seal');
     await shot(page, '04-puzzle3-crown-1280.png');
@@ -454,7 +463,7 @@ try {
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Begin Puzzles', 'the focus is on Begin Puzzles');
-    assert.match(await page.locator('.kd-daily-start').innerText(), /Three puzzles: Warm-up, Tactic, Crown\./);
+    assert.match(await page.locator('.kd-daily-start').innerText(), /Hearts track accuracy\. A wrong move costs a heart\. You can keep trying at zero hearts\./);
     await shot(page, 'review-01-daily-set1-folio-390.png');
     await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
     await puzzleOn(page, 0);
@@ -478,6 +487,7 @@ try {
     await noFaults(page, 'the pause after a solve at 390');
     await page.waitForFunction(() => /Seal I · Warm-up: solved\./.test(document.querySelector('.play-reader')?.textContent ?? ''), null, { timeout: 10_000 });
     await noFaults(page, 'the cheer in the narrator at 390');
+    await nextPuzzle(page).click();
     await puzzleOn(page, 1);
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2 at 390');
     await noFaults(page, 'puzzle 2 at 390');
@@ -603,6 +613,7 @@ try {
       assert.ok(cheer && cheer.bottom <= cheer.clip + .5, `375x667 text 150%: the cheer of puzzle ${index + 1} ${JSON.stringify(cheer)} is whole in the narrator`);
       const own = await page.evaluate(() => { const r = document.querySelector('.play-reader').getBoundingClientRect(), o = document.querySelector('.play-own'); return { reader: r.bottom, own: o && getComputedStyle(o).visibility !== 'hidden' ? o.getBoundingClientRect().top : null }; });
       assert.ok(own.own === null || own.reader <= own.own + .5, `the grown narrator (bottom ${own.reader}) stays above the own seat (${own.own})`);
+      await nextPuzzle(page).click();
     }
     await shot(page, '12-puzzle3-phone-375-adjust150.png');
     await assertSilent(page, 'step 8, 375x667 at text-size-adjust 150%');

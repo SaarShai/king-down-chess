@@ -8,12 +8,31 @@ const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
 
+it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
+  expect(source).toMatch(/onNewGame: source => openNewGame\(source, \{ opponent: 'computer' \}\)/);
+  expect(source).toContain("onLearn: () => location.assign('?learn=1')");
+  expect(source).toContain('resumeGauntlet: resumableGauntletRun');
+  expect(source).toContain("onResumeGauntlet: () => location.assign('?gauntlet=1')");
+});
+
 // Exercise the play screen's handlers with their live state, without mounting a renderer.
 function bind(names: string[], scope: object) {
   const code = declarations.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? ''))
     .map(node => source.slice(node.start, node.end)).join('\n');
   runInNewContext(transformSync(file.pathname, code).code, scope);
 }
+
+it('clears Gauntlet eligibility and invalidates a pending check when its save disappears', () => {
+  const getItem = vi.fn(() => null);
+  const scope = { localStorage: { getItem }, resumableGauntletRaw: 'saved', resumableGauntletRun: true, resumableGauntletCheck: 1 };
+  bind(['refreshResumableGauntlet'], scope);
+  const page = scope as typeof scope & { refreshResumableGauntlet(): void };
+  page.refreshResumableGauntlet();
+  expect(getItem).toHaveBeenCalledWith('kingdown.gauntlet.run.v1');
+  expect(page).toMatchObject({ resumableGauntletRaw: null, resumableGauntletRun: false, resumableGauntletCheck: 2 });
+  page.refreshResumableGauntlet();
+  expect(page.resumableGauntletCheck).toBe(2);
+});
 
 it('keeps Control and its cancel action visible while reading Mercy, including a partially selected target', () => {
   const noop = () => {};

@@ -324,7 +324,7 @@ for (const channel of ['webkit', 'chromium']) {
       await page.evaluate(save => localStorage.setItem('kingdown.save', save), previous);
       await button(page.locator('.play-result'), 'New game').click();
       await oneDialog(page, setup);
-      const level = setup.getByRole('radiogroup', { name: 'Bot Brain level' });
+      const level = setup.getByRole('radiogroup', { name: 'Bot difficulty' });
       await level.getByRole('radio', { checked: true }).press('End');
       await button(setup, 'Start game').click();
       await page.waitForFunction(() => {
