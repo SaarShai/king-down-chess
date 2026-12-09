@@ -182,15 +182,16 @@ const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--na
 const COMMIT_VALUE_FLAGS = 'mFcCt';
 const COMMIT_VALUE_OPTIONS = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--template', '--author', '--date', '--fixup', '--squash', '--trailer']);
 const NODE_VALUE_OPTIONS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '-C',
-  '--conditions', '--env-file', '--env-file-if-exists', '--inspect-port', '--watch-path']);
-const vitest = name => /^vitest(?:\.mjs|@.+)?$/.test(name);
+  '--conditions', '--env-file', '--env-file-if-exists', '--inspect-port', '--watch-path',
+  '--test-reporter', '--test-reporter-destination', '--test-name-pattern', '--test-skip-pattern', '--test-shard']);
+const vitest = name => /^vitest(?:\.mjs|@.+)?$/.test(name) || /(?:^|\/)vitest\/dist\/cli\.m?js$/.test(name);
 
 function runsNodeTests(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--') return vitest(basename(args[i + 1] ?? ''));
+    if (arg === '--') return vitest(args[i + 1] ?? '') || vitest(basename(args[i + 1] ?? ''));
     if (/^--test(?:=|$)/.test(arg)) return true;
-    if (!arg.startsWith('-')) return vitest(basename(arg));
+    if (!arg.startsWith('-')) return vitest(arg) || vitest(basename(arg));
     if (NODE_VALUE_OPTIONS.has(arg)) i++;
   }
   return false;
@@ -392,7 +393,7 @@ function checkCommand({ words, redirects }, cwd, depth) {
   const inner = innerLine(name, args);
   if (inner !== null) return strongest(decideLine(inner, name === 'ssh' ? null : cwd, depth + 1), porkbunAsk);
 
-  if (vitest(name) || (/^node(?:js)?$/.test(name) && runsNodeTests(args))) {
+  if (vitest(name) || (/^(?:node(?:js)?|tsx)$/.test(name) && runsNodeTests(args))) {
     return deny('Run tests with `npm test`. To select a file, set `KINGDOWN_TEST_FILE=<file>` before that command.');
   }
   if ((name === 'sed' || name === 'perl') && args.some(arg => /^-[a-zA-Z]*i/.test(arg)) &&

@@ -17,8 +17,18 @@ function showRecovery() {
   modal?.addEventListener('close', () => document.body.append(bar), { once: true });
   message.textContent = 'Something went wrong. Reload to return to your saved game.';
 }
-window.addEventListener('error', event => { if (event instanceof ErrorEvent) showRecovery(); });
-window.addEventListener('unhandledrejection', showRecovery);
+const BENIGN_ERROR = /^(?:Script error\.?|ResizeObserver loop.*|AbortError.*)$/i;
+window.addEventListener('error', event => {
+  if (!(event instanceof ErrorEvent)) return;
+  const raw = (event.error instanceof Error ? event.error.message : event.message) || '';
+  if (BENIGN_ERROR.test(raw.trim())) return;
+  showRecovery();
+});
+window.addEventListener('unhandledrejection', event => {
+  const raw = event.reason instanceof Error ? event.reason.message : typeof event.reason === 'string' ? event.reason : '';
+  if (raw && BENIGN_ERROR.test(raw.trim())) return;
+  showRecovery();
+});
 try {
   // public/browser-support.js sets this flag before the page loads its modules.
   if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {

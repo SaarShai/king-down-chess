@@ -66,6 +66,9 @@ export function listenBoardPointer(element: HTMLElement, {
     else if (isTap) tap?.(event, press);
   };
   const onCancel = (event: PointerEvent) => { if (down && down.pointerId === event.pointerId) cancel(); };
+  // Touch pointerdown implicitly captures on the pressed square button; moving capture to `element`
+  // fires a bubbling `lostpointercapture` from that child, which must not cancel the active drag.
+  const onLostCapture = (event: PointerEvent) => { if (event.target === element && down && down.pointerId === event.pointerId) cancel(); };
   // A mouse can still click its original cell when a long swipe ends there.
   const onClick = (event: MouseEvent) => {
     if (event.detail > 0 && event.timeStamp - lastDragEnd < 120) {
@@ -77,7 +80,7 @@ export function listenBoardPointer(element: HTMLElement, {
   element.addEventListener('pointermove', onMove);
   element.addEventListener('pointerup', onUp);
   element.addEventListener('pointercancel', onCancel);
-  element.addEventListener('lostpointercapture', onCancel);
+  element.addEventListener('lostpointercapture', onLostCapture);
   element.addEventListener('click', onClick, true);
   return { pressed: () => !!down, cancel, dispose() {
     cancel();
@@ -85,7 +88,7 @@ export function listenBoardPointer(element: HTMLElement, {
     element.removeEventListener('pointermove', onMove);
     element.removeEventListener('pointerup', onUp);
     element.removeEventListener('pointercancel', onCancel);
-    element.removeEventListener('lostpointercapture', onCancel);
+    element.removeEventListener('lostpointercapture', onLostCapture);
     element.removeEventListener('click', onClick, true);
   } };
 }
