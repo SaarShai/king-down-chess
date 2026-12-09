@@ -21,7 +21,7 @@ it.each([haste.code, 'AQEIUk5CUUtCTlIAAAEDAQMCBQBIFTs'])('reads the Haste v1 cod
   expect(data.moves).toEqual(haste.actions);
   const game = replayTranscript(data);
   expect(game.pos.ply).toBe(2);
-  expect(toFen(game.pos)).toBe(haste.fens[1].replace('2 1 u1.0', '1 1 p2/u1.0'));
+  expect(toFen(game.pos)).toBe(haste.fens[1].replace('u1.0', 'p2/u1.0'));
   expect(encodeReplayCode(game)).toBe(haste.code);
 });
 const POWERS: KingChoice[] = (Object.keys(KINGS) as KingName[]).flatMap(king => KINGS[king].map(power => ({ king, power })));

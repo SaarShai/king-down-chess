@@ -173,6 +173,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'src/sim/feel-timing-roots.ts': { sites: 1, reason: 'lab by design: timing roots carry the 17 keys (modes.md section 3)' },
   'src/sim/gen.ts': { sites: 4, reason: 'recorded-stamp replay: sets the full stamped rules; bare resets give the pieces row' },
   'src/sim/tune.ts': { sites: 3, reason: 'recorded-stamp replay: sets the full stamped rules; bare resets give the pieces row' },
+  'tools/bench-engine.ts': { sites: 2, reason: 'engine microbenchmark harness; reads live rules directly with no simulator game' },
   'tools/bot-feel-lab.ts': { sites: 6, reason: 'product-equal by construction: cards games with POWERS_BALANCED (ratchet BYPASS)' },
   'tools/bot-feel-timing.ts': { sites: 3, reason: 'lab by design: the feel timing roots' },
   'tools/field-guide/compile.ts': { sites: 2, reason: 'product-equal by construction: one power or card on POWERS_BALANCED' },

@@ -16,7 +16,7 @@ import { walk } from './walk';
 const SHOVE = 'if (m.shove) { put(m.shove.to, board[m.shove.from], keyed); put(m.shove.from, 0, keyed); }';
 const ZOBRIST_FAULT = { file: 'src/ai/search.ts', from: SHOVE, to: `${SHOVE.slice(0, -1)} if (keyed) hLo ^= 1; }` };
 /** The rule battery's eval-nan fault: the linear evaluation is NaN while a white Ogre (byte 12) is on the board. */
-const EVAL_RETURN = 'return Math.round(turn === WHITE ? score : -score) + TEMPO;';
+const EVAL_RETURN = 'if (GUARD_ON) score += guardTerms(board);\n  return Math.round(turn === WHITE ? score : -score) + TEMPO;';
 const EVAL_NAN_FAULT = { file: 'src/ai/eval.ts', from: EVAL_RETURN, to: EVAL_RETURN.replace('+ TEMPO;', '+ TEMPO + (board.includes(12) ? NaN : 0);') };
 
 describe('rules matrix core', () => {

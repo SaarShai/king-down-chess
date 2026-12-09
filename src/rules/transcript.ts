@@ -506,13 +506,13 @@ function sortedTokens(game: Game): { names: string[]; moves: Move[] } {
   return { names: order.map(i => names[i]), moves: order.map(i => game.legal[i]) };
 }
 
-/** Version one counted passes and free draws in its checksum and spent Black's opening action on a held move. */
+/** Version one counted free draws in its checksum and spent Black's opening action on a held move. */
 function v1CheckPosition(game: Game): Position {
   let halfmove = game.pos.halfmove;
   for (let i = game.history.length - 1; i >= 0; i--) {
     const { pos, move } = game.history[i];
     if (resetsHalfmove(pos.board, move)) break;
-    if (move.pass || move.power === 'growthb') halfmove++;
+    if (move.power === 'growthb') halfmove++;
   }
   const last = game.history.at(-1);
   const oldOpening = game.rules.secondPlayerDoubleFirstTurn && game.pos.turn === BLACK && moveNumber(game.pos) === 1 &&
