@@ -1,6 +1,7 @@
+import { clamp } from '../../lib/math';
 import { PAD, TILE, type PaintedScene } from '../painted/scene.mjs';
 import type { Point } from './card-types';
-import { clamp, ease, rand } from './travel-material';
+import { ease, rand } from './travel-material';
 
 // March: the tiles crack under the real walk. Each tile on the path has one painted crack pattern, and each
 // footfall opens it in a circle that grows from the foot. The joints between tiles stop the cracks, so they fit the stone.

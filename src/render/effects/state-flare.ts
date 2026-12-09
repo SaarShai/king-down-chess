@@ -1,8 +1,8 @@
+import { clamp, smoothstep } from '../../lib/math';
 type Point = { x: number; y: number };
 type Frame = { progress: number; front: boolean; reduced: boolean };
 const TAU = Math.PI * 2;
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 const rand = (i: number) => { const n = Math.sin(i * 127.1 + 17.7) * 43758.5453; return n - Math.floor(n); };
 
 function glow(ctx: CanvasRenderingContext2D, p: Point, radius: number, colour: string, alpha: number, flat = 1) {

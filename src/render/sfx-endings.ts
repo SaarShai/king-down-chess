@@ -1,3 +1,4 @@
+import { clamp, lerp, mulberry32 } from '../lib/math';
 /**
  * Warm ending voices for moments 10 to 13 of the locked game-feel mix:
  * mateImpact, kingDown, streakClear, bossIntro and bossDefeat.
@@ -42,20 +43,8 @@ export const ENDING_TRIM: Readonly<Record<EndingCue, number>> = {
 
 export const ENDING_CUES: readonly EndingCue[] = ['mateImpact', 'kingDown', 'streakClear', 'bossIntro', 'bossDefeat'];
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const top = (c: BaseAudioContext) => c.sampleRate * 0.45;
 const nyq = (c: BaseAudioContext) => c.sampleRate * 0.49;
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function setTarget(param: AudioParam | undefined, target: number, at: number, tau: number): void {
   if (!param) return;

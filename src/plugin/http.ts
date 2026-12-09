@@ -1,6 +1,6 @@
 /** Stateless, authenticated Streamable HTTP: one actor closure and transport per request. */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, type McpHttpHandler } from '@modelcontextprotocol/server';
 import { ACTOR_UUID, AuthenticationError, AuthenticationUnavailable, isLoopback, pluginOrigin, type PluginAuth } from './auth';
 import { createPluginServer } from './server';
 
@@ -59,7 +59,7 @@ export function trustedRequest(req: IncomingMessage, res: ServerResponse, origin
   if (!req.url?.startsWith('/')) { respond(res, 400, { error: 'Malformed request target' }); return false; }
   return true;
 }
-export function preflight(res: ServerResponse, headers = 'Authorization, Content-Type, MCP-Protocol-Version'): void {
+export function preflight(res: ServerResponse, headers = 'Authorization, Content-Type, MCP-Protocol-Version, Mcp-Method, Mcp-Name'): void {
   res.writeHead(204, { 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': headers, 'Access-Control-Max-Age': '600' }); res.end();
 }
 export type Consent = NonNullable<PluginHttpOptions['consent']>;
@@ -128,23 +128,54 @@ export function createGate({ auth, localDev, metadataUrl }: { auth?: PluginAuth;
     }
   };
 }
+// The Web Request carries a parsed body and has no Node connection.
+const HOP = new Set(['host', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'upgrade', 'expect']);
+export async function serveMcp(mcpFetch: McpHttpHandler['fetch'], url: string, req: IncomingMessage, res: ServerResponse, body: unknown, caller: Record<string, unknown>): Promise<void> {
+  const abort = new AbortController();
+  res.once('close', () => abort.abort());
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) if (value !== undefined && !HOP.has(name)) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
+  try {
+    const response = await mcpFetch(new Request(url, { method: 'POST', headers, signal: abort.signal }),
+      { parsedBody: body, authInfo: { token: '', clientId: '', scopes: [], extra: caller } });
+    if (res.destroyed) return;
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    if (response.body) for await (const chunk of response.body) { if (res.destroyed) break; res.write(chunk); }
+    res.end();
+  } catch { if (!res.headersSent) respond(res, 500, { error: 'Request failed' }); else res.destroy(); }
+}
 export function createPluginHandler(options: PluginHttpOptions): Handler {
   const origin = pluginOrigin(options.publicOrigin);
   checkMode(origin, `${origin}/mcp`, options.auth, options.localDev);
   const allowedOrigins = new Set([origin, 'https://chatgpt.com', 'https://chat.openai.com', 'https://platform.openai.com']);
+  type Caller = { actorId: string; service: PluginHttpOptions['service'] };
+  const makeServer = ({ actorId, service }: Caller) => createPluginServer({ service, actorId, resourceHtml: options.resourceHtml, publicOrigin: origin });
+  const mcp = createMcpHandler(ctx => makeServer(ctx.authInfo!.extra as Caller),
+    { legacy: 'reject', maxRequestBodySize: MAX_MCP_BODY });
+  const fetchMcp: McpHttpHandler['fetch'] = async (request, opts) => {
+    if (!await isLegacyRequest(request, opts?.parsedBody)) return mcp.fetch(request, opts);
+    // The default legacy handler sends SSE. The board's existing clients also expect a JSON response.
+    const server = makeServer(opts!.authInfo!.extra as Caller);
+    const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: MAX_MCP_BODY });
+    let abort!: () => void;
+    const disconnected = new Promise<never>((_, reject) => { abort = () => reject(request.signal.reason); });
+    request.signal.addEventListener('abort', abort, { once: true });
+    const serve = async () => {
+      await server.connect(transport);
+      request.signal.throwIfAborted();
+      return transport.handleRequest(request, opts);
+    };
+    try { return await Promise.race([serve(), disconnected]); }
+    finally {
+      request.signal.removeEventListener('abort', abort);
+      await server.close();
+    }
+  };
   const gate = createGate({ auth: options.auth, localDev: options.localDev, metadataUrl: `${origin}/.well-known/oauth-protected-resource/mcp` }, async (req, res, actorId, body) => {
     // Keep the admission slot until service work settles, even after the client disconnects.
     const service = tracked(options.service);
-    const server = createPluginServer({ service: service.value, actorId, resourceHtml: options.resourceHtml, publicOrigin: origin });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: MAX_MCP_BODY });
-    let closed = false;
-    const close = async () => { if (!closed) { closed = true; await server.close(); } };
-    let disconnected!: () => void;
-    const responseClosed = new Promise<void>(resolve => { disconnected = resolve; });
-    res.once('close', () => { disconnected(); void close().catch(() => {}); });
-    try { await server.connect(transport); await Promise.race([transport.handleRequest(req, res, body), responseClosed]); }
-    catch { if (!res.headersSent) respond(res, 500, { error: 'Request failed' }); else res.destroy(); }
-    finally { try { await close(); } finally { await service.settled(); } }
+    try { await serveMcp(fetchMcp, origin + '/mcp', req, res, body, { actorId, service: service.value }); }
+    finally { await service.settled(); }
   });
   return async (req, res) => {
     if (!trustedRequest(req, res, origin, allowedOrigins, options.localDev)) return;

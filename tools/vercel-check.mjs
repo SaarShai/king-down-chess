@@ -101,31 +101,31 @@ try {
   const allowlist = workerList('ALLOWLIST'), precache = workerList('PRECACHE');
   assert(!allowlist.includes('muse-connector.html'), 'The public Muse page bypasses the service worker');
   assert.deepEqual(allowlist.slice(0, 2), ['./', 'index.html']);
-  // The Field Guide book is public but loads on its first use (vite.config.ts offlineCacheFiles): only its chunk and its CSS stay out of the install.
-  const firstUse = allowlist.filter(file => !precache.includes(file));
-  assert.deepEqual(precache, allowlist.filter(file => !firstUse.includes(file)), 'The install list is the public list in order');
-  assert(firstUse.filter(file => file.endsWith('.js')).length <= 1 && firstUse.filter(file => file.endsWith('.css')).length <= 1
-    && firstUse.every(file => /^assets\/page-[\w-]+\.(?:js|css)$/.test(file)), `Only the Field Guide book waits for its first use: ${firstUse.join(', ')}`);
-  for (const file of firstUse) assert.match(await readFile(join(tree, 'static', file), 'utf8'), /\bfield-guide\b/, `${file} is the Field Guide book`);
-  assert(allowlist.includes('next.html'));
+  assert.deepEqual(precache, allowlist.filter(file => precache.includes(file)), 'The install list is an ordered subset of public files');
+  for (const file of ['./', 'index.html', 'next.html']) assert(precache.includes(file), `The launch shell is offline: ${file}`);
   assert(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
-  for (const file of await readdir(runtimeDir, { recursive: true }).catch(() => [])) {
-    const path = `character-runtime/${file}`;
-    if (isCharacterRuntimeStartup(path)) assert(precache.includes(path), `Runtime startup file is offline: ${file}`);
-  }
+  if (await exists(join(runtimeDir, 'index.json'))) assert(precache.includes('character-runtime/index.json'), 'The character index is offline');
   const fixedPublicFiles = ['./', 'index.html',
     'next.html', 'browser-support.js', 'interface/stone-refined-light.webp', 'interface/king-down-logo.webp',
     'interface/reveal/hero-portrait.webp', 'interface/reveal/hero-square.webp', 'interface/reveal/hero-wide.webp',
     'interface/computer-king-1-96.webp', 'interface/computer-king-2-96.webp', 'interface/computer-king-3-96.webp',
   ];
+  let installBytes = 0;
   for (const file of allowlist) {
     assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/foley\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
-    assert((await exists(join(tree, 'static', file === './' ? home : file)))?.isFile(), `Offline file exists: ${file}`);
+    assert(!file.startsWith('ui/workshop/') || !precache.includes(file), `Custom-piece art loads on first use: ${file}`);
+    const info = await exists(join(tree, 'static', file === './' ? home : file));
+    assert(info?.isFile(), `Offline file exists: ${file}`);
+    if (precache.includes(file)) installBytes += info.size;
   }
+  assert(installBytes < 5_000_000, `The offline install is below 5 MB: ${installBytes} bytes`);
   const index = await readFile(join(tree, 'static/index.html'), 'utf8');
-  const entryFiles = [...index.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^"?]+)"/g)].map(match => match[1]);
-  assert(entryFiles.length > 0, 'The local page has a build entry');
-  for (const file of entryFiles) assert(precache.includes(file), `The local entry is offline: ${file}`);
+  for (const html of [index, await readFile(join(tree, 'static', home), 'utf8')]) {
+    const entryFiles = [...html.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^"?]+)"/g)]
+      .map(match => match[1]).filter(file => /\.(?:js|css)$/.test(file));
+    assert(entryFiles.length > 0, 'The local page has a build entry');
+    for (const file of entryFiles) assert(precache.includes(file), `The local entry is offline: ${file}`);
+  }
   const archive = (await readdir(ENGINES)).filter(file => file.endsWith('.mjs')).sort();
   assert.deepEqual((await readdir(join(fn, 'runtime/engines'))).sort(), archive);
   // Each archived fixture game continues on its own bundle in the compiled runtime.

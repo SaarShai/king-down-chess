@@ -17,7 +17,7 @@ vi.mock('../render/PaintedView', () => ({ PaintedView: class {
   skip = vi.fn(() => mock.end());
   flip = vi.fn();
 } }));
-import { mountBoard } from './board-api';
+import { mountPaintedBoard as mountBoard } from './painted-board';
 import { playArmour, snd, stopSelection } from '../render/sfx';
 /** The position of the last sync. */
 const synced = () => mock.view.sync.mock.lastCall![0];

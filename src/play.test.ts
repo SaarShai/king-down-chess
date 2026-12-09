@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { legalMoves, setRules } from './rules/engine';
-import { fromFen, startPosition, toLan } from './rules/setup';
+import { fromFen, toLan } from './rules/setup';
 import { skillPlan } from './ai/skill';
 import { momentText } from './moment';
-import { TRY_THESE } from './try-these';
 
 beforeEach(() => setRules()); afterEach(() => setRules());
 it('each level is a different opponent; a tool time stays under the caps', () => {
@@ -32,10 +31,4 @@ it.each([
   expect(momentText(pos, move, seen)).toContain(name);
   expect(momentText(pos, move, seen)).toBeNull();
   expect(momentText(pos, move, seen, true)).toBe(preview);
-});
-it('practice rows are valid and label their experimental piece', () => {
-  for (const row of TRY_THESE) {
-    expect(startPosition(row.code).board.filter(Boolean)).toHaveLength(32);
-    if (row.code.includes('C')) expect(row.watch).toContain('Catapult lab');
-  }
 });

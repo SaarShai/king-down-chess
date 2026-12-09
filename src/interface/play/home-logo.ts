@@ -1,3 +1,4 @@
+import { clamp, lerp } from '../../lib/math';
 import { reducedMotion, sound, type SoundName } from './fx';
 
 /** The King Down helmet with the sword through it: the Home title. */
@@ -43,9 +44,7 @@ const SMEAR = { n: 5, dt: .008, alpha: .2 };
 // The canvas reaches past the logo for the hanging sword, the glint and the sparks (shares of the logo width and height).
 const PAD = { x: .9, top: .82, bottom: .06 };
 
-const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const span = (t: number, [a, b]: readonly number[]) => clamp((t - a) / (b - a));
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const out3 = (t: number) => 1 - (1 - t) ** 3, in3 = (t: number) => t ** 3, smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** The sword offset from home at time `t`. */

@@ -1,16 +1,16 @@
+import { clamp, smoothstep } from '../../lib/math';
 import type { GameRules } from '../../game-rules';
-import { TAG_POWER, colorOf, typeOf, K, L, N, P, type Move, type Position, type CardName } from '../../rules/engine';
-import { RELEASED_CARDS } from '../../content/cards';
+import { colorOf, typeOf, K, P, type Move, type Position } from '../../rules/engine';
 import type { PaintedScene, SceneEffect } from '../painted/scene.mjs';
 import { HEROES, drawFreezeCast, drawHero, quakeJolt } from './card-hero';
 import { AIR_IDS, AIR_LANDS, AIR_SETTLED, MOVEMENT_IDS, MOVEMENT_DURATIONS, airPose, drawMovement } from './card-movement';
 import { SPELL_DURATIONS, drawRising, drawSpell } from './card-spell';
 import { DARK_LEAVES, DARK_SINK_MS, drawDarkSink } from './dark-gate';
 import { drawFreeze, drawIceWall, drawFirewall } from './materials';
-import { needsPower } from './special-overlays';
+import { cardAction } from './card-action';
+export { cardAction, keepsLiveStates, walkAction } from './card-action';
 import type { CardFrame, CardLayer } from './card-types';
 
-const released = new Set<CardName>(RELEASED_CARDS.map(card => card.id));
 /**
  * The local release (motion concepts, ticket 86): Freeze and Firewall prepare at their card for CAST_PREPARE_MS, then the
  * approved material grows on the board where it acts. No light crosses the board, so the cast never reads as an attack.
@@ -18,61 +18,7 @@ const released = new Set<CardName>(RELEASED_CARDS.map(card => card.id));
 export const CAST_PREPARE_MS = 125;
 const LOCAL = new Set(['Freeze', 'Firewall']);
 const durations: Record<string, number> = { Burn: 1500, Freeze: 1600, EarthQuake: 1650, ...MOVEMENT_DURATIONS, ...SPELL_DURATIONS, DarkSink: DARK_SINK_MS };
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
-
-/** Tags describe the copied action. Only via describes the card Mirror spends. */
-function actionOf(before: Position, move: Move): { id: string; mirror: boolean; index: number } | null {
-  if (move.pass) return null;
-  if (move.power) {
-    const id = TAG_POWER[move.power];
-    return released.has(id) ? { id, mirror: !!move.via, index: 0 } : null;
-  }
-  if (before.haste !== undefined) {
-    if (before.rage === 3) return { id: 'Rally', mirror: false, index: 1 };
-    if (before.rage === undefined) return { id: 'Haste', mirror: false, index: 1 };
-  }
-  if (before.free && before.marks?.[before.turn]?.all) return { id: 'Firewall', mirror: false, index: 1 };
-  return null;
-}
-
-/** These keep the figure's real walk or attack; the material is an overlay (power-overlays.ts), so the figure never slides. */
-const WALKS = new Set(['Strike', 'FireStarter', 'Haste', 'Rally', 'March']);
-const keepsRealMotion = (before: Position, move: Move, action: { id: string; mirror: boolean }) => !action.mirror
-  && (WALKS.has(action.id) || (action.id === 'Flight' && [N, L].includes(typeOf(before.board[move.from]))));
-
-/** The Mercy king jumps a piece in his two-square path. A walk would cross that figure, so he goes through the air. */
-function mercyHop(context: GameRules, before: Position, move: Move): ReturnType<typeof actionOf> {
-  const value = before.board[move.from];
-  if (move.pass || move.power || move.castle || typeOf(value) !== K || context.rules.kings[colorOf(value)]?.power !== 'Mercy') return null;
-  const dx = (move.to & 7) - (move.from & 7), dy = (move.to >> 3) - (move.from >> 3);
-  if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2 || dx % 2 || dy % 2) return null;
-  return before.board[(move.from + move.to) / 2] ? { id: 'MercyHop', mirror: false, index: 0 } : null;
-}
-
-/** A quiet Darkness step goes through the floor. A capture or a promotion keeps its real motion and has DarkGrip. */
-function darkSink(context: GameRules, before: Position, move: Move): ReturnType<typeof actionOf> {
-  const value = before.board[move.from];
-  if (!value || move.pass || move.power || move.castle || move.promo || move.drop !== undefined || move.pushes || move.shove || move.swap || move.captures.length) return null;
-  if (context.rules.kings[colorOf(value)]?.power !== 'Darkness' || ![K, P].includes(typeOf(value))) return null;
-  return needsPower(context, before, move) ? { id: 'DarkSink', mirror: false, index: 0 } : null;
-}
-
-/** These replace the walk with their own route but keep the live board states, which fade as they do under a walk. */
-export const keepsLiveStates = (id: string) => id === 'MercyHop' || id === 'DarkSink';
-
-export function cardAction(context: GameRules, before: Position, move: Move): ReturnType<typeof actionOf> {
-  const hop = mercyHop(context, before, move);
-  if (hop) return hop;
-  const action = actionOf(before, move);
-  if (action) return keepsRealMotion(before, move, action) ? null : action;
-  return darkSink(context, before, move);
-}
-
-export function walkAction(_context: GameRules, before: Position, move: Move): ReturnType<typeof actionOf> {
-  const action = actionOf(before, move);
-  return action && keepsRealMotion(before, move, action) ? action : null;
-}
+const ease = smoothstep;
 
 interface Unit { from: number; to: number; value: number }
 function movingUnits(before: Position, move: Move): Unit[] {

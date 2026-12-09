@@ -1,3 +1,4 @@
+import { clamp, smoothstep } from '../../lib/math';
 import type { PaintedScene } from '../painted/scene.mjs';
 import type { CardFrame, CardLayer, Point } from './card-types';
 import { drawBurn } from './hero-burn';
@@ -6,8 +7,7 @@ import { frostStamps, rand, stamp } from './hero-stamps';
 export { quakeJolt } from './hero-quake';
 
 const TAU = Math.PI * 2;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 
 // The Freeze cast. The material itself (materials.ts) starts to grow at 125 ms and holds from 575 ms.
 const GATHER_MS = 270, BURST_MS = 235, SHARDS_MS = 560, CAST_MS = BURST_MS + 600;

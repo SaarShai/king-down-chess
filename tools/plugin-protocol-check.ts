@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { createPluginServer } from '../src/plugin/server';
 import { fixtureService } from './plugin-protocol-fixture';
 import type { View } from '../src/match/protocol';

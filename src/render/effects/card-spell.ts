@@ -1,3 +1,4 @@
+import { clamp, lerp, smoothstep } from '../../lib/math';
 import type { PaintedScene } from '../painted/scene.mjs';
 import { windArc } from '../painted/wind-art.mjs';
 import type { CardFrame, CardLayer, Point } from './card-types';
@@ -5,10 +6,9 @@ import { PUFF_H, PUFF_W, PUFFS, puffArt } from './cloud-art';
 
 // Local spell material. The caller owns the figures, board state and persistent wards.
 const TAU = Math.PI * 2;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (n: number) => { n = clamp(n); return n * n * (3 - 2 * n); };
+const ease = smoothstep;
 const hash = (i: number, seed = 0) => { const n = Math.sin(i * 127.1 + seed * 311.7 + .5) * 43758.5453; return n - Math.floor(n); };
-const mix = (a: Point, b: Point, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const mix = (a: Point, b: Point, t: number) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const body = (p: Point) => ({ x: p.x, y: p.y - 69 });
 const life = (t: number, start: number, end: number) => Math.sin(clamp((t - start) / (end - start)) * Math.PI);
 const LILAC = ['#f5e6ffe8', '#cbb3f8ad', '#9461c44d', '#7c3dae00'];

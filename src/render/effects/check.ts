@@ -1,3 +1,4 @@
+import { clamp, smoothstep } from '../../lib/math';
 import type { PaintedScene } from '../painted/scene.mjs';
 import type { Checker } from '../../move-text';
 import kingIcon from '../../../public/ui/icons/king.svg?raw';
@@ -9,9 +10,8 @@ import { FEEL_PORT } from '../papercraft/feel-mix';
 // to the held ring over 240 ms, with no cut. The result holds with no idle motion.
 // A legal move that ends check fades the ring and cause lines in 220 ms.
 export const CHECK_ONSET_MS = FEEL_PORT.check.holdMs, CHECK_SETTLE_MS = 240, CHECK_WITHDRAW_MS = 220;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => 1 - (1 - clamp(n)) ** 4;
-const smooth = (n: number) => { n = clamp(n); return n * n * (3 - 2 * n); };
+const smooth = smoothstep;
 
 // Fixed bristle strokes leave dry gaps. The stamp never changes between frames.
 let wash: HTMLCanvasElement | undefined;

@@ -320,24 +320,23 @@ function cardGeometry(bank: RuntimeBank, upb: number): CardGeometry {
 export interface PickMask { w: number; h: number; a: Uint8ClampedArray }
 /** A mask pixel with this alpha or more is figure: the alpha from which the card draws. */
 const MASK_ALPHA = Math.round(ALPHA_TEST * 255);
-/** The longest side of a mask: a rest frame keeps its own size, a sprite sheet is drawn smaller. */
-const MASK_SIDE = 1024;
-const masks = new WeakMap<object, PickMask | null>();
-/** The alpha of a frame image; null where the page cannot read it (no canvas, a foreign image). */
-function pickMask(image: SpriteImage, width: number, height: number): PickMask | null {
-  let mask = masks.get(image);
-  if (mask !== undefined) return mask;
-  mask = null;
+const MASK_SIDE = 128;
+// Keep the last frame per image. On an atlas, sample only the shown cell so small frames keep their detail.
+const masks = new WeakMap<object, { cell: string; mask: PickMask | null }>();
+function pickMask(image: SpriteImage, x: number, y: number, width: number, height: number): PickMask | null {
+  const cell = `${x},${y},${width},${height}`, cached = masks.get(image);
+  if (cached?.cell === cell) return cached.mask;
+  let mask: PickMask | null = null;
   try {
     const k = Math.min(1, MASK_SIDE / Math.max(width, height)), w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(image as unknown as CanvasImageSource, 0, 0, w, h);
+    ctx.drawImage(image as unknown as CanvasImageSource, x, y, width, height, 0, 0, w, h);
     const rgba = ctx.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h);
     for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4 + 3];
     mask = { w, h, a };
   } catch { /* The whole frame counts as the figure. */ }
-  masks.set(image, mask);
+  masks.set(image, { cell, mask });
   return mask;
 }
 /**
@@ -350,9 +349,12 @@ export function maskGap(mask: PickMask, x: number, y: number, reach: number, rim
   if (cx >= x0 && cx < x1 && cy >= y0 && cy < y1 && mask.a[cy * mask.w + cx] >= MASK_ALPHA) return 0;
   let best = Infinity;
   for (let py = Math.max(y0, cy - r); py < Math.min(y1, cy + r + 1); py++) for (let px = Math.max(x0, cx - r); px < Math.min(x1, cx + r + 1); px++) {
-    if (mask.a[py * mask.w + px] >= MASK_ALPHA) best = Math.min(best, Math.hypot(px - cx, py - cy));
+    if (mask.a[py * mask.w + px] >= MASK_ALPHA) {
+      const dx = px - cx, dy = py - cy;
+      best = Math.min(best, dx * dx + dy * dy);
+    }
   }
-  const gap = Math.max(0, best - rim);
+  const gap = Math.max(0, Math.sqrt(best) - rim);
   return gap <= reach ? gap : Infinity;
 }
 
@@ -702,12 +704,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   figureGap(uv: THREE.Vector2, reach: number): number {
     const image = this.frameUrl ? this.mFront.map?.image as SpriteImage | undefined : undefined;
     if (!this.bank || !image) return 0;
-    const mask = pickMask(image, image.naturalWidth || image.width, image.naturalHeight || image.height);
+    const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+    const c = this.U.uCell.value as THREE.Vector4;
+    const mask = pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
     if (!mask) return 0;
-    // The shown frame's box in the mask (flipY uv: v = 1 is the top row), and one mask pixel in board units.
-    const c = this.U.uCell.value as THREE.Vector4, x0 = c.x * mask.w, x1 = (c.x + c.z) * mask.w, y0 = (1 - c.y - c.w) * mask.h, y1 = (1 - c.y) * mask.h;
-    const unit = this.width / (x1 - x0), rim = this.frameless ? 0 : dieCutTexels(this.bank) * (x1 - x0) / this.bank.canvasSize[0];
-    return maskGap(mask, x0 + uv.x * (x1 - x0), y1 - uv.y * (y1 - y0), reach / unit, rim, [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)]) * unit;
+    const unit = this.width / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
+    return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit, rim) * unit;
   }
   /** The checkmate burst starts on the upper part of the card face. */
   crownWorldPosition(): THREE.Vector3 {

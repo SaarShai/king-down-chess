@@ -109,11 +109,12 @@ export async function recoveryOutput(path) {
   assert.doesNotMatch(worker, /const VERSION = 'dev';|const ALLOWLIST = \[\];|const PRECACHE = \[\];/, 'Recovery has built worker lists');
   const allowlist = JSON.parse(worker.match(/const ALLOWLIST = (.+);/)[1]);
   const precache = JSON.parse(worker.match(/const PRECACHE = (.+);/)[1]);
-  // Only the Field Guide book (one chunk and its CSS) loads on its first use (vite.config.ts offlineCacheFiles); every other public asset is in the install.
-  const firstUse = allowlist.filter(file => file !== 'index.html' && !precache.includes(file));
-  assert.ok(firstUse.filter(file => file.endsWith('.js')).length <= 1 && firstUse.filter(file => file.endsWith('.css')).length <= 1
-    && firstUse.every(file => /^assets\/page-[\w-]+\.(?:js|css)$/.test(file)), 'Recovery precaches every public asset before the first offline visit');
-  for (const file of firstUse) assert.match(await readFile(join(root, 'static', file), 'utf8'), /\bfield-guide\b/, 'Recovery precaches every public asset before the first offline visit');
+  assert.deepEqual(precache, allowlist.filter(file => precache.includes(file)), 'Recovery installs an ordered subset of public files');
+  assert(precache.includes('./'), 'Recovery installs the root page');
+  const index = await readFile(join(root, 'static/index.html'), 'utf8');
+  for (const match of index.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^"?]+\.(?:js|css))"/g)) {
+    assert(precache.includes(match[1]), `Recovery installs local entry code: ${match[1]}`);
+  }
   assert.ok(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
   for (const file of allowlist) {
     assert.ok(file === './' || /^[\w./-]+$/.test(file) && !file.includes('..'), 'Recovery public paths stay in the static tree');
@@ -283,7 +284,7 @@ export async function main() {
           res.removeHeader('Cache-Control'); res.setHeader('Content-Type', 'text/javascript'); res.end('// query variant'); return;
         }
         if (path.startsWith('/api/')) record({ event: 'probe', marker: req.headers.authorization?.replace(/^Bearer /, ''), client: req.headers['x-fixture-tab'], version: old ? 'dev' : workerVersions.get(served), url: req.url });
-        if (slowInstall && path === '/ui/cards/rescue.webp') {
+        if (slowInstall && path === '/ui/pieces/pawn-w.webp') {
           record({ event: 'upgrade-install-held' });
           await new Promise(done => setTimeout(done, 12_000));
         }
@@ -664,8 +665,10 @@ export async function main() {
         if (entry) assert.match(response.headers()['content-type'], /^text\/html/);
       }
       for (const path of ['/api', '/api/status', '/api/games', '/api/me/games', '/api/unknown']) for (const query of ['', '?probe=1']) for (const method of ['GET', 'POST']) await apiClosed(active, path + query, method);
-      const allowlist = JSON.parse((await readFile(join(output, 'static/sw.js'), 'utf8')).match(/const ALLOWLIST = (.+);/)[1]);
-      const asset = allowlist.find(file => file.startsWith('assets/') && file.endsWith('.js'));
+      const worker = await readFile(join(output, 'static/sw.js'), 'utf8');
+      const allowlist = JSON.parse(worker.match(/const ALLOWLIST = (.+);/)[1]);
+      const precache = JSON.parse(worker.match(/const PRECACHE = (.+);/)[1]);
+      const asset = precache.find(file => file.startsWith('assets/') && file.endsWith('.js'));
       const paths = ['/api', '/mcp', '/authorize', '/consent', '/consent.mjs', '/auth', '/oauth', '/login', '/logout', '/signin', '/signout', '/callback', '/internal', '/play', '/play.html', '/g', '/j', '/.well-known/', '/unknown'];
       const queryAfter = events.length;
       const cached = await active.evaluate(async asset => (await caches.match('/' + asset)).text(), asset);
@@ -694,11 +697,15 @@ export async function main() {
       await active.waitForFunction(() => window.view.scene.characterFrames.length > 0);
       const offlineAfter = events.length, offlineErrors=[], failedAssets=[];
       const offlineRequests = new WeakSet();
+      const firstUse = new Set(allowlist.filter(file => !precache.includes(file)).map(file => '/' + file));
       const isOfflineProbe = url => {
         const path = new URL(url, origin);
-        return path.origin === origin && (['/', '/index.html'].includes(path.pathname) || path.pathname === '/sw.js' && !path.search);
+        return path.origin === origin && (['/', '/index.html', '/character-runtime/index.json'].includes(path.pathname)
+          || path.pathname === '/sw.js' && !path.search || firstUse.has(path.pathname));
       };
-      const recordOfflineError=message=>{if(message.type()==='error')offlineErrors.push(message.text());};
+      const recordOfflineError = message => {
+        if (message.type() === 'error' && (!message.location().url || !isOfflineProbe(message.location().url))) offlineErrors.push(message.text());
+      };
       const recordOfflineRequest = request => { if (offline) offlineRequests.add(request); };
       const recordFailedAsset = request => {
         if (offlineRequests.has(request) && !isOfflineProbe(request.url())) failedAssets.push(`${request.url()} ${request.resourceType()} ${request.failure()?.errorText}`); // the reason tells a cancel from a cache miss
@@ -710,8 +717,6 @@ export async function main() {
       if (output === tree && allowlist.includes('character-runtime/index.json')) {
         const index = await active.evaluate(async () => (await fetch('/character-runtime/index.json', { cache: 'reload' })).json());
         assert.ok(index.parts && typeof index.parts === 'object', 'The installed character index is available offline');
-        const part = await active.evaluate(async path => (await fetch(`/character-runtime/${path}`, { cache: 'reload' })).json(), Object.values(index.parts)[0]);
-        assert.ok(Array.isArray(part.banks), 'The installed character parts are available offline');
       }
       await active.goto(origin + '/index.html'); await readyBoard(active); assert.deepEqual(await lanMoves(active), ['e2-e4']);
       const saved = await active.evaluate(() => localStorage.getItem('kingdown.save'));

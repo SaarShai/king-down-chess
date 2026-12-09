@@ -1,27 +1,14 @@
-import { GameRules } from '../../game-rules';
+import { clamp, smoothstep } from '../../lib/math';
+import type { GameRules } from '../../game-rules';
+import { needsPower } from './card-action';
 import { K, P, colorOf, typeOf, type Move, type Position } from '../../rules/engine';
 import type { PaintedScene } from '../painted/scene.mjs';
 import type { CardLayer } from './card-types';
 import { DarkGrip } from './dark-gate';
 import type { MoveOverlay } from './move-overlay';
 
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 type Point = { x: number; y: number };
-
-const plainGames = new WeakMap<GameRules, GameRules>();
-/** The same game with powerless kings: the engine's own answer to what any king or pawn can do. */
-function plainGame(context: GameRules): GameRules {
-  let plain = plainGames.get(context);
-  if (!plain) plainGames.set(context, plain = new GameRules({ ...context.rules, kings: [null, null] }));
-  return plain;
-}
-/** Does this move exist only because of the mover's king power? */
-export function needsPower(context: GameRules, before: Position, move: Move): boolean {
-  const moves: Move[] = [];
-  plainGame(context).genPiece(before.board as Uint8Array, move.from, 'all', moves);
-  return !moves.some(m => m.to === move.to && m.captures.length === move.captures.length && m.captures.every((sq, i) => sq === move.captures[i]));
-}
 
 // Sprites: made once, the first time an overlay draws.
 const ball = (size: number, stops: readonly (readonly [number, string])[], squash = 1) => {

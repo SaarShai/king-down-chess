@@ -207,8 +207,10 @@ for(const [type,name] of Object.entries(courtNames)){
   canvas=document.createElement('canvas');canvas.width=canvas.height=1152;const c=canvas.getContext('2d'),dark=colorOf(value);
   if(fig){const h=1000,w=h*fig.naturalWidth/fig.naturalHeight;c.drawImage(fig,576-w/2,1018-h,w,h);
    // Black's figure no lighter than a mean of 70 a channel, so it reads as dark as the black pieces beside it.
-   if(dark){const px=c.getImageData(0,0,1152,1152),d=px.data;let sum=0,n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>200){sum+=d[i]+d[i+1]+d[i+2];n++;}
-    const k=210*n/sum;if(k<1){for(let i=0;i<d.length;i+=4){d[i]*=k;d[i+1]*=k;d[i+2]*=k;}c.putImageData(px,0,0);}}
+   if(dark){const sample=document.createElement('canvas');sample.width=sample.height=64;
+    const sc=sample.getContext('2d');sc.imageSmoothingQuality='high';sc.drawImage(canvas,0,0,64,64);
+    const d=sc.getImageData(0,0,64,64).data;let sum=0,n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>200){sum+=d[i]+d[i+1]+d[i+2];n++;}
+    const k=210*n/sum;if(k<1){c.save();c.globalCompositeOperation='source-atop';c.globalAlpha=1-k;c.fillStyle='#000';c.fillRect(0,0,1152,1152);c.restore();}}
    idle.set(key,canvas);return canvas;}
   drawLetter(c,value,576,700,260);
   idle.set(key,canvas);return canvas;

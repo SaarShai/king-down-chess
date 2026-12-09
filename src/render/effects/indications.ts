@@ -1,8 +1,8 @@
+import { clamp, smoothstep } from '../../lib/math';
 import type { PaintedScene } from '../painted/scene.mjs';
 
 export const SIGNAL_DURATION_MS = 4800;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const smooth = (n: number) => { n = clamp(n); return n * n * (3 - 2 * n); };
+const smooth = smoothstep;
 
 function stroke(ctx: CanvasRenderingContext2D, color: string, width = 3) {
   ctx.strokeStyle = '#fcf6e6dd'; ctx.lineWidth = width + 3; ctx.stroke(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();

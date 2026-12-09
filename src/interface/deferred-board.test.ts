@@ -82,6 +82,25 @@ describe('deferBoard', () => {
     expect(log.at(-1)).toBe('painted.skip');
   });
 
+  it('replays changes made while the painted fallback chunk loads', async () => {
+    const log: string[] = [];
+    const painted = fake(log, 'painted');
+    let lost!: (error: unknown) => void;
+    let release!: (board: Board) => void;
+    const pending = new Promise<Board>(resolve => { release = resolve; });
+    const board = deferBoard(async onLoss => { lost = onLoss; return fake(log, 'paper'); }, () => pending);
+    await board.ready();
+    lost(new Error('The WebGL context stays lost.'));
+    expect(board.engine).toBe('pending');
+    board.setPosition(startPosition());
+    board.flip(true);
+    const play = board.play({ from: 12, to: 28, captures: [] });
+    release(painted);
+    await play;
+    expect(log).toEqual(['paper.dispose', 'painted.flip:true', 'painted.setPosition:"pos"']);
+    expect(painted.play).toHaveBeenCalledOnce();
+  });
+
   it('a board lost after a move gives way to a painted board that shows the position after that move', async () => {
     const rules = new GameRules(), before = startPosition(), move = rules.legalMoves(before).find(m => m.from === 12 && m.to === 28)!;
     const after = rules.makeMove(before, move);
