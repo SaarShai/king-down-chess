@@ -16,6 +16,7 @@ const ELEMENT: Readonly<Record<PuzzleCategory, string>> = {
 export const elementOf = (p: TacticPuzzle): string => ELEMENT[p.category];
 /** "Seal I · Warm-up". */
 export const sealName = (index: number): string => `Seal ${SEAL_NUMERALS[index]} · ${SEAL_TITLES[index]}`;
+export const RETRY_AT_ZERO = 'You can keep trying at zero hearts.';
 
 export interface SealNode { index: number; status: BattleStatus; label: string }
 /** The three seals: gold for a clean solve, crimson after a retry, a ring for the puzzle in play. */
@@ -46,7 +47,7 @@ function sealList(nodes: readonly SealNode[], className: string): HTMLOListEleme
 function heartRow(left: number): HTMLElement {
   const hearts = el('span', 'kd-gauntlet-hearts');
   hearts.setAttribute('role', 'img');
-  hearts.setAttribute('aria-label', heartsLabel(left, SET_HEARTS));
+  hearts.setAttribute('aria-label', `${heartsLabel(left, SET_HEARTS)}${left === 0 ? `. ${RETRY_AT_ZERO}` : ''}`);
   for (let i = 0; i < SET_HEARTS; i++) {
     const heart = el('span', 'kd-gauntlet-heart');
     heart.dataset.full = String(i < left);
@@ -98,6 +99,12 @@ export function sheetKeys(scrim: HTMLElement, controls: () => readonly HTMLEleme
   return () => document.removeEventListener('keydown', onKey);
 }
 
+export function renderPuzzleNext(onNext: () => void): GauntletView<never> {
+  const next = button('Next puzzle', { kind: 'main', onPress: onNext });
+  next.classList.add('kd-daily-next-puzzle');
+  return { element: next, update() {}, focus: () => next.focus({ preventScroll: true }), dispose: () => next.remove() };
+}
+
 // ---------------------------------------------------------------- the Start folio
 
 export interface PuzzleStartModel { state: DailyPuzzleState; puzzles: readonly TacticPuzzle[] }
@@ -109,9 +116,7 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
   return {
     heading: 'Daily Puzzles',
     tag: `Daily #${state.activeSetNumber}`,
-    lead: begun
-      ? 'Your run waits where you left it. It stays until you complete it.'
-      : 'Three puzzles: Warm-up, Tactic, Crown. A wrong move costs a heart, then you try again.',
+    lead: `${begun ? 'Your run stays until you complete it. ' : ''}Hearts track accuracy. A wrong move costs a heart. ${RETRY_AT_ZERO}`,
     action: begun ? `Resume Puzzle ${state.puzzleIndex + 1}` : 'Begin Puzzles',
     stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), status: nodes[i].status })),
   };
@@ -133,7 +138,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
     title.id = titleId;
     title.tabIndex = -1;
     head.append(title, el('span', 'kd-gauntlet-tag', view.tag));
-    const trail = el('ol', 'kd-gauntlet-trail kd-daily-trail');
+    const trail = el('ol', `kd-gauntlet-trail kd-daily-trail ${actions.onPick ? 'kd-daily-trail-preview' : 'kd-daily-trail-progress'}`);
     trail.setAttribute('aria-label', 'The three puzzles');
     const picks: HTMLButtonElement[] = [];
     view.stops.forEach((stop, i) => {
@@ -143,17 +148,19 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: { onBegin():
       seal.dataset.status = stop.status;
       seal.setAttribute('aria-hidden', 'true');
       seal.append(el('span', 'kd-gauntlet-seal-mark', SEAL_NUMERALS[i]));
+      const tier = el('b', 'kd-gauntlet-trail-tier', stop.seal);
+      const subject = el('span', 'kd-gauntlet-trail-title', stop.element);
       if (actions.onPick) {
         const pick = el('button', 'kd-daily-trail-pick');
         pick.type = 'button';
         pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.element}`);
-        pick.style.cssText = 'all:unset;display:contents;cursor:pointer';
         pick.addEventListener('click', () => actions.onPick!(i as 0 | 1 | 2));
-        pick.append(seal, el('b', 'kd-gauntlet-trail-tier', stop.seal), el('span', 'kd-gauntlet-trail-title', stop.element));
+        pick.append(seal, tier, subject);
         item.append(pick);
         picks.push(pick);
       } else {
-        item.append(seal, el('b', 'kd-gauntlet-trail-tier', stop.seal), el('span', 'kd-gauntlet-trail-title', stop.element));
+        if (stop.status === 'current') item.setAttribute('aria-current', 'step');
+        item.append(seal, tier, subject);
       }
       trail.append(item);
     });

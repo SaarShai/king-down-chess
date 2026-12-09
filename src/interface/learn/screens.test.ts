@@ -1,15 +1,46 @@
 // The Learn screens in Node: the view models of the map, the strip, the solved card and the end screen, and their
 // words. The browser proof of the screens on the page is tools/verify-learn.mjs.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAMPAIGN } from '../../puzzles/campaign';
 import { firstState, recordHint, recordSolve, type LearnState } from '../../puzzles/campaign-store';
-import { TOTAL, cheerView, completeView, isOpen, mapTarget, mapView, solvedCount, stripView } from './screens';
+import { TOTAL, cheerView, completeView, isOpen, mapTarget, mapView, renderCheer, renderMap, solvedCount, stripView } from './screens';
 
 const day = new Date(Date.UTC(2026, 11, 1, 12));
 const solve = (s: LearnState, ...indexes: number[]) => indexes.reduce((at, i) => recordSolve(at, CAMPAIGN[i].puzzle.id, day), s);
 const all = () => solve(firstState(), ...CAMPAIGN.map((_, i) => i));
 const statuses = (s: LearnState) => mapView(s).acts.flatMap(act => act.seals.map(seal => seal.status));
+
+let activeElement: ScreenNode | null;
+class ScreenNode extends EventTarget {
+  className = ''; textContent = ''; dataset: Record<string, string> = {};
+  children: ScreenNode[] = [];
+  attributes = new Map<string, string>();
+  classList = { add: (name: string) => { this.className += ` ${name}`; } };
+  append(...children: ScreenNode[]) { this.children.push(...children); }
+  replaceChildren(...children: ScreenNode[]) { this.children = children; }
+  setAttribute(name: string, value: string) { this.attributes.set(name, value); }
+  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
+  removeAttribute(name: string) { this.attributes.delete(name); }
+  querySelector(selector: string): ScreenNode | null {
+    for (const child of this.children) {
+      if (child.className.split(' ').includes(selector.slice(1))) return child;
+      const match = child.querySelector(selector);
+      if (match) return match;
+    }
+    return null;
+  }
+  focus() { activeElement = this; this.dispatchEvent(new Event('focus')); }
+}
+
+const screenDom = () => {
+  activeElement = null;
+  const dom = { body: new ScreenNode(), createElement: () => new ScreenNode(), get activeElement() { return activeElement; } };
+  vi.stubGlobal('document', dom);
+  return dom;
+};
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('the map', () => {
   it('shows 3 acts and 20 seals: the first is next, the others are locked', () => {
@@ -43,6 +74,23 @@ describe('the map', () => {
     expect(solvedCount(s)).toBe(1);
   });
 
+  it('previews the current lesson and updates the title and rule when an unlocked seal gets focus or is selected', () => {
+    const dom = screenDom(), onPlay = vi.fn();
+    renderMap(solve(firstState(), 0), { onPlay, onBack() {} });
+    const title = dom.body.querySelector('.kd-learn-preview-title')!;
+    const rule = dom.body.querySelector('.kd-learn-preview-rule')!;
+    expect(title.textContent).toBe('Lesson 2 · Three in a Row');
+    expect(rule.textContent).toBe('The Beast can capture again and again.');
+    const seals = dom.body.querySelector('.kd-learn-seals')!.children.map(item => item.children[0]);
+    seals[0].focus();
+    expect(title.textContent).toBe('Lesson 1 · Arrow Over the Wall');
+    expect(rule.textContent).toBe('The Archer shoots. It does not move.');
+    expect(onPlay).not.toHaveBeenCalled();
+    seals[1].dispatchEvent(new Event('click'));
+    expect(title.textContent).toBe('Lesson 2 · Three in a Row');
+    expect(onPlay).toHaveBeenCalledWith(1);
+  });
+
   it('after the last solve: all gold, Play again opens puzzle 1', () => {
     const s = all();
     expect(statuses(s)).toEqual(Array(20).fill('won-clean'));
@@ -65,6 +113,22 @@ describe('the solved card and the end screen', () => {
     expect(cheerView(0, false)).toEqual({ tag: 'Puzzle 1 solved', line: CAMPAIGN[0].cheer, action: 'Next puzzle' });
     expect(cheerView(19, true).action).toBe('See the result');
     for (const [i] of CAMPAIGN.entries()) expect(cheerView(i, false).line.split(/\s+/).length, CAMPAIGN[i].cheer).toBeLessThanOrEqual(10);
+  });
+
+  it('focuses Next puzzle and leaves Tab and Shift+Tab to the browser', () => {
+    const dom = screenDom();
+    const view = renderCheer(cheerView(0, false), { onNext() {}, onMap() {} });
+    view.focus();
+    const card = dom.body.children[0];
+    const [next, map] = card.querySelector('.kd-gauntlet-actions')!.children;
+    expect(dom.activeElement).toBe(next);
+    expect(card.attributes.get('aria-modal')).toBe('false');
+    for (const [control, shiftKey] of [[next, true], [map, false]] as const) {
+      control.focus();
+      const tab = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Tab', shiftKey });
+      expect(card.dispatchEvent(tab)).toBe(true);
+      expect(dom.activeElement).toBe(control);
+    }
   });
 
   it('the end screen shows the three acts done and the hint count', () => {

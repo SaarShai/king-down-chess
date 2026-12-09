@@ -45,14 +45,57 @@
   :root .kd-daily-scrim .kd-gauntlet-actions > .kd-button[data-kind='main'] { letter-spacing: .06em; padding-inline: 10px; }
 }
 
-/* The pause after a solve: the narrator shows the cheer (the seal line and the explanation). The turn controls are
-   hidden then, so on a phone the narrator box grows to the cheer, also at 150% text (main.ts sets the flag). */
+/* The explanation can grow into the empty hand row. Next puzzle sits in the turn controls' slot. */
 .play-game[data-layout][data-puzzle-cheer='true']:not([data-form='wide']) .play-reader:not([data-floating='true']) { max-height: none; }
+.play-game[data-layout] .kd-daily-next-puzzle {
+  position: absolute;
+  z-index: 2;
+  top: var(--action-y);
+  height: var(--fin);
+  min-height: 44px;
+  padding-block: 4px;
+}
+.play-game[data-layout='portrait'] .kd-daily-next-puzzle { left: var(--col); width: calc(100% - 2 * var(--col)); }
+.play-game[data-layout='wide'] .kd-daily-next-puzzle { left: calc(var(--board-x) + var(--board) + var(--gap)); width: var(--rail); }
 
 /* The Start folio: three stops, each with its seal. */
 .kd-daily-start { width: min(560px, calc(100% - 24px)); }
-.kd-daily-trail { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.kd-daily-trail .kd-gauntlet-trail-stop { justify-items: center; gap: 5px; padding: 10px 6px; }
+.kd-daily-trail { --step-gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--step-gap); }
+.kd-daily-trail .kd-gauntlet-trail-stop { position: relative; justify-items: center; gap: 5px; padding: 0; background: none; box-shadow: none; }
+.kd-daily-trail-progress .kd-gauntlet-trail-stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: calc(100% + var(--step-gap));
+  border-top: 1px solid var(--border, #aa9473);
+}
+.kd-daily-trail-progress .kd-daily-trail-seal {
+  z-index: 1;
+  background: var(--kd-page, #f2e9d6);
+  color: var(--kd-ink-2, #5c4632);
+  box-shadow: inset 0 0 0 1px var(--border, #aa9473);
+}
+.kd-daily-trail-progress .kd-daily-trail-seal[data-status='current'] { color: var(--kd-core, #fbf6ea); background: var(--wax, #9b3324); box-shadow: none; }
+.kd-daily-trail-progress .kd-daily-trail-seal[data-status='won-clean'] { color: var(--kd-ink, #33251a); background: var(--kd-brass, #c9973f); box-shadow: none; }
+.kd-daily-trail-progress .kd-daily-trail-seal[data-status='won-retry'] { color: var(--wax, #9b3324); box-shadow: inset 0 0 0 1px currentColor; }
+.kd-daily-trail-pick {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 6px;
+  border: 1px solid var(--border, #aa9473);
+  border-radius: var(--radius-control, 4px);
+  background: var(--surface-raised, #fbf6ea);
+  box-shadow: var(--raise, 0 2px 4px rgb(70 48 28 / .24));
+}
+@media (hover: hover) and (pointer: fine) {
+  .kd-daily-trail-pick:hover { background: var(--kd-page, #f2e9d6); }
+}
+.kd-daily-trail-pick:active { box-shadow: var(--kd-deboss, inset 0 1px 3px rgb(70 48 28 / .3)); }
 .kd-daily-trail .kd-gauntlet-trail-title { display: block; font-size: 14px; }
 .kd-daily-trail-seal { width: 34px; height: 34px; font-size: 13px; }
 .kd-daily-hearts-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--kd-ink-2, #5c4632); font-size: 15px; }

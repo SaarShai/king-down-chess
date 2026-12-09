@@ -29,6 +29,14 @@ export interface MapSeal { index: number; status: BattleStatus; open: boolean; l
 export interface MapAct { n: 1 | 2 | 3; name: string; title: string; seals: MapSeal[] }
 export interface MapView { heading: string; tag: string; action: string; acts: MapAct[] }
 
+function lessonPreview(index: number): { title: string; rule: string } {
+  const { puzzle, goal } = CAMPAIGN[index];
+  return {
+    title: `Lesson ${index + 1} · ${puzzle.title}`,
+    rule: puzzle.category === 'guard' ? 'Only a king can capture a Guard.' : ownerWords(goal.replace(/^Mate in \d(?: turns?)?\. /, '')),
+  };
+}
+
 /** The map: three acts and their seals. Gold for a solved puzzle, a ring for the next one, dim for a locked one. */
 export function mapView(s: LearnState): MapView {
   const next = isComplete(s) ? -1 : nextIndex(s);
@@ -68,6 +76,18 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
     tag.setAttribute('aria-label', `${view.tag.replace('/', ' of ')} solved`);
     head.append(title, tag);
     const acts = el('div', 'kd-learn-acts');
+    const target = mapTarget(state);
+    const preview = el('div', 'kd-learn-preview');
+    preview.id = viewId('kd-learn-preview');
+    const lesson = el('h3', 'kd-learn-preview-title');
+    const rule = el('p', 'kd-learn-preview-rule');
+    preview.append(lesson, rule);
+    const showPreview = (index: number) => {
+      const info = lessonPreview(index);
+      lesson.textContent = info.title;
+      rule.textContent = info.rule;
+    };
+    showPreview(target);
     for (const act of view.acts) {
       const row = el('section', 'kd-learn-act');
       const name = el('h3', 'kd-learn-act-name');
@@ -76,14 +96,19 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
       list.setAttribute('aria-label', `${act.name}: ${act.title}`);
       for (const node of act.seals) {
         const item = el('li', '');
-        const seal = el('button', 'kd-gauntlet-seal kd-learn-seal');
+        const seal = el('button', 'kd-learn-seal');
         seal.type = 'button';
         seal.dataset.status = node.status;
         seal.setAttribute('aria-label', node.label);
         if (node.status === 'current') seal.setAttribute('aria-current', 'step');
-        seal.append(el('span', 'kd-gauntlet-seal-mark', String(node.index + 1)));
-        if (node.open) seal.addEventListener('click', () => actions.onPlay(node.index));
-        else seal.disabled = true;
+        const mark = el('span', 'kd-gauntlet-seal', String(node.index + 1));
+        mark.dataset.status = node.status;
+        mark.setAttribute('aria-hidden', 'true');
+        seal.append(mark);
+        if (node.open) {
+          seal.addEventListener('focus', () => showPreview(node.index));
+          seal.addEventListener('click', () => { showPreview(node.index); actions.onPlay(node.index); });
+        } else seal.disabled = true;
         item.append(seal);
         list.append(item);
       }
@@ -91,10 +116,12 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
       acts.append(row);
     }
     const foot = el('footer', 'kd-gauntlet-actions');
-    main = button(view.action, { kind: 'main', onPress: () => actions.onPlay(mapTarget(state)) });
+    main = button(view.action, { kind: 'main', onPress: () => actions.onPlay(target) });
+    main.setAttribute('aria-describedby', preview.id);
+    main.addEventListener('focus', () => showPreview(target));
     main.classList.add('kd-gauntlet-primary');
     foot.append(main, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() }));
-    root.replaceChildren(head, acts, foot);
+    root.replaceChildren(head, acts, preview, foot);
   };
   scrim.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); actions.onBack(); }
@@ -162,7 +189,6 @@ export function renderCheer(view: CheerView, actions: { onNext(): void; onMap():
   const foot = el('footer', 'kd-gauntlet-actions');
   foot.append(next, map);
   card.append(el('p', 'kd-gauntlet-tag', view.tag), line, foot);
-  card.addEventListener('keydown', (event: KeyboardEvent) => trapTab(event, [next, map]));
   document.body.append(card);
   return { element: card, update() {}, focus: () => next.focus({ preventScroll: true }), dispose: () => card.remove() };
 }

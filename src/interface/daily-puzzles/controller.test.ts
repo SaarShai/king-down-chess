@@ -12,7 +12,7 @@ vi.mock('../play/fx', () => fx);
 // The share card needs a real canvas: the browser check draws it.
 vi.mock('./share', () => ({ renderDailyShareCard: async () => ({ canvas: null, blob: null, text: '', filename: '' }), shareDailyResult: async () => 'copied' }));
 
-const { CHEER_PAUSE_MS, SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
+const { SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
 const { ownerWords } = await import('../gauntlet/view-types');
 const { SHARE_FAILED, renderPuzzleChronicle, sealNodes, shareStatus } = await import('./screens');
 
@@ -159,10 +159,23 @@ describe('the run on the game page', () => {
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
   });
 
-  it('a solve calls the host win moment once with the cheer for the narrator, stamps the seal at once, and the next board opens with no message', async () => {
-    expect(SOLVED_PAUSE_MS).toBeLessThanOrEqual(1000);
-    expect(CHEER_PAUSE_MS).toBeGreaterThanOrEqual(2000);
-    expect(CHEER_PAUSE_MS).toBeLessThanOrEqual(3000);
+  it('zero hearts explains accuracy and leaves the puzzle open for more attempts', async () => {
+    store.set('kingdown.dailyPuzzles.v1', JSON.stringify(recordMiss(firstState())));
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    buttonNamed('Resume Puzzle 1')!.click();
+    const puzzle = setPuzzles(1)[0], board = h.boards[0];
+    board.playLan([puzzle.trap!.lan]);
+    expect(run.turnDone(board)).toBe(true);
+    await flush();
+    expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} You can keep trying at zero hearts.`]);
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, missed: true, puzzleIndex: 0 });
+    expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/keep trying at zero hearts/);
+    solve(h.boards[1], 0);
+    expect(run.turnDone(h.boards[1])).toBe(true);
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, results: ['retry'], puzzleIndex: 1 });
+  });
+
+  it('a solve keeps the board and its explanation until Next puzzle opens the next board once', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
     buttonNamed('Begin Puzzles')!.click();
     await flush();
@@ -179,9 +192,12 @@ describe('the run on the game page', () => {
     const seals = strip.querySelectorAll('.kd-gauntlet-seal');
     expect(seals.map(s => s.dataset.status)).toEqual(['won-clean', 'locked', 'locked']);
     expect('fresh' in seals[0].dataset).toBe(true);
-    vi.advanceTimersByTime(CHEER_PAUSE_MS - 1);
+    const next = buttonNamed('Next puzzle')!;
+    expect(doc.activeElement).toBe(next);
+    vi.advanceTimersByTime(60_000);
     expect(h.boards).toHaveLength(1);
-    vi.advanceTimersByTime(1);
+    next.click();
+    next.click();
     await flush();
     expect(h.boards).toHaveLength(2);
     // No message goes over the next board (it covered squares and the King's power, and stayed with reduced motion).
@@ -312,6 +328,25 @@ describe('the run on the game page', () => {
     await flush();
     expect(h2.play.mock.calls[0][0].prompt).toBe(setPuzzles(12)[1].prompt);
     run2.leave();
+  });
+
+  it('the Daily folio has three static steps, with buttons reserved for previews', () => {
+    const ordinary = mountDailyPuzzles(host(), () => day);
+    const trail = doc.body.querySelector('.kd-daily-trail-progress')!;
+    expect(trail.tagName).toBe('ol');
+    expect(trail.children.map(step => [step.tagName, step.getAttribute('aria-current')])).toEqual([
+      ['li', 'step'], ['li', null], ['li', null],
+    ]);
+    expect(trail.querySelectorAll('button')).toHaveLength(0);
+    ordinary.leave();
+
+    location.href = 'https://kingdown.dev/?daily=1&set=12';
+    const preview = mountDailyPuzzles(host(), () => day);
+    expect(doc.body.querySelector('.kd-daily-trail-preview')!.querySelectorAll('button')).toHaveLength(3);
+    key('Tab');
+    key('Tab');
+    expect(doc.activeElement).toBe(doc.body.querySelector('.kd-daily-trail-pick'));
+    preview.leave();
   });
 
   it('Escape closes a sheet also when the focus is on the page body, and the listener goes with the sheet', () => {
