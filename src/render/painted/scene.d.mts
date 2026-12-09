@@ -15,7 +15,7 @@ export interface ScenePieces {
   sqName(square: number): string;
   LETTERS?: { readonly [index: number]: string };
 }
-export interface SceneMove { from: number; to: number; captures: number[]; swap?: boolean; shove?: { from: number; to: number }; selfRemove?: boolean }
+export interface SceneMove { from: number; to: number; captures: readonly number[]; swap?: boolean; shove?: { from: number; to: number }; selfRemove?: boolean }
 export interface DaylightSceneHooks {
   /** Take over the contact hold (45 ms; 55 ms without this hook). Call the board's pause() now and resume() when the shared hold ends. */
   hold?: (ms: number) => void;

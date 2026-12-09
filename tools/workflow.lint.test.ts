@@ -40,18 +40,20 @@ describe('plugin-checks workflow', () => {
   it('runs the shard plan and keeps the deploy browser gate', () => {
     const shard = job('checks');
     expect(shard).toContain('matrix: ${{ fromJSON(needs.reuse.outputs.matrix) }}');
-    expect(shard).toContain("fetch-depth: ${{ matrix.python && '0' || '1' }}");
+    expect(shard).toContain("fetch-depth: ${{ matrix.history && '0' || '1' }}");
     expect(job('verify')).toContain("fetch-depth: ${{ needs.reuse.outputs.mode == 'full' && '1' || '0' }}");
     expect(shard).toContain('KINGDOWN_TEST_FILE: ${{ matrix.tests }}');
     expect(shard).toContain('KINGDOWN_CI_BROWSER_CHECKS: ${{ matrix.checks }}');
     expect(shard).toContain('KINGDOWN_PLUGIN_UI_PART: ${{ matrix.part }}');
     expect(shard).toContain('KINGDOWN_CHECK_PART: ${{ matrix.part }}');
+    expect(shard).toContain('if: matrix.database\n        run: npm run plugin:db:init-test');
     const browser = '      - run: npm run check:browser -- --no-gpu';
     expect(shard).toContain(browser + '\n');
     expect(read('tools/deploy.sh')).toContain(`grep -qx '${browser}' .github/workflows/plugin-checks.yml`);
     for (const name of ['verify', 'checks']) {
       expect(job(name)).toContain('node-version: 24');
-      expect(job(name)).toContain('image: postgres:17');
+      const when = name === 'verify' ? "needs.reuse.outputs.mode == 'full'" : 'matrix.database';
+      expect(job(name)).toContain(`image: \${{ ${when} && 'postgres:17' || '' }}`);
       expect(job(name)).toContain('PLUGIN_TEST_DATABASE_URL:');
       expect(job(name)).toContain('npm run plugin:db:init-test');
     }

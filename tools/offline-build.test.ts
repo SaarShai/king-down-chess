@@ -40,7 +40,7 @@ function fixture() {
   ];
   const bundle = Object.fromEntries(output.map(file => [file.fileName, file])) as OutputBundle;
   const files = [...Object.keys(bundle), 'index.html', 'sw.js', 'manifest.webmanifest',
-    'ui/pawn.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png',
+    'ui/pieces/pawn-w.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png',
     'privacy.html', 'terms.html', 'support.html', 'delete-data.html',
     'ui/consent.mjs', 'ui/private.html', 'fonts/license.txt', 'icons/account.json',
     '.well-known/openai-apps-challenge', '.well-known/oauth-protected-resource', 'consent.mjs', 'auth/callback.html'];
@@ -53,9 +53,9 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
   expect(precache).toEqual(['./', 'index.html', 'next.html', ...[
     'assets/root.js', 'assets/main.js', 'assets/shared.js', 'assets/workshop.js', 'assets/lesson.js',
     'assets/worker.js', 'assets/main.css', 'assets/font.woff2', 'assets/local.webp',
-    'ui/pawn.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png', 'manifest.webmanifest',
+    'ui/pieces/pawn-w.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png', 'manifest.webmanifest',
   ].sort()]);
-  expect(allowlist).toEqual(precache);
+  expect(allowlist.filter(file => !precache.includes(file))).toEqual(['ui/emblems/frost.webp', 'ui/powers/ice-wall.webp']);
   expect(precache.every(file => allowlist.includes(file))).toBe(true);
 });
 
@@ -108,17 +108,17 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
   expect(precache).toContain('assets/knight-Abcd1234.webp');
 });
 
-it('precaches character sounds and foley files without caching other audio files', () => {
+it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
   const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];
   const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav', 'audio/other.mp3', 'audio/foley/nested/x.mp3', 'audio/foley/move-card-a.wav', 'audio/armour/select.mp3'];
   files.push(...sounds, ...excluded);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const sound of sounds) { expect(allowlist).toContain(sound); expect(precache).toContain(sound); }
+  for (const sound of sounds) { expect(allowlist).toContain(sound); expect(precache).not.toContain(sound); }
   for (const file of excluded) { expect(allowlist).not.toContain(file); expect(precache).not.toContain(file); }
 });
 
-it('precaches the index, the parts and the startup effect modules but no frames, whole manifest or optional runtime files', () => {
+it('installs the runtime index and caches parts, footprints and modules on first use', () => {
   const { bundle, files } = fixture();
   const effect = `character-runtime/effects/${'b'.repeat(64)}`;
   const startup = ['character-runtime/index.json', 'character-runtime/parts/king-frost.white.json', 'character-runtime/footprints.json', `${effect}/effect.js`, `${effect}/smoke.js`];
@@ -126,7 +126,9 @@ it('precaches the index, the parts and the startup effect modules but no frames,
   const excluded = ['character-runtime/assets.json', 'character-runtime/assets/private.json', `${effect}/provenance/source.json`, `${effect}/provenance/source.js`, `${effect}/sources.json`];
   files.push(...startup, ...onDemand, ...excluded);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of startup) { expect(isCharacterRuntimePublic(file)).toBe(true); expect(allowlist).toContain(file); expect(precache).toContain(file); }
+  for (const file of startup) { expect(isCharacterRuntimePublic(file)).toBe(true); expect(allowlist).toContain(file); }
+  expect(precache).toContain(startup[0]);
+  for (const file of startup.slice(1)) expect(precache).not.toContain(file);
   for (const file of onDemand) { expect(isCharacterRuntimePublic(file)).toBe(true); expect(allowlist).not.toContain(file); expect(precache).not.toContain(file); }
   for (const file of excluded) { expect(isCharacterRuntimePublic(file)).toBe(false); expect(allowlist).not.toContain(file); expect(precache).not.toContain(file); }
 });
@@ -174,13 +176,17 @@ function site() {
   // The build writes the King Down name into the web manifest.
   write('public/manifest.webmanifest', '{}');
   write('public/ui/pawn.webp', 'public art');
+  write('public/ui/workshop/rook-w.webp', 'figure for an old custom-piece save');
+  write('public/review/king-down-demo.mp4', 'old demo');
+  write('public/interface/home-hero-wide-640.webp', 'old Home still');
   write('index.html', '<!doctype html><html><head><script type="module" src="/src/entry.ts"></script></head><body><svg><symbol id="piece"><path d="M0 0h1v1z"/></symbol><use href="#piece"/></svg><img src="/ui/pawn.webp"/><a href="/privacy.html">Privacy</a></body></html>');
   write('play.html', '<script type="module" src="/src/private.ts"></script>');
   // The worker installs the new page too; the build needs its home chunk (vite.config.ts).
   write('next.html', '<!doctype html><html><head><script type="module" src="/src/interface/entry.ts"></script></head><body></body></html>');
-  write('src/interface/entry.ts', "await import('./play/main');");
-  write('src/interface/play/main.ts', 'console.log("new page");');
-  write('src/entry.ts', "await import('./main');");
+  write('src/interface/entry.ts', "import './platform'; await import('./play/main');");
+  write('src/interface/platform.ts', 'console.log("shared platform");');
+  write('src/interface/play/main.ts', 'import "../platform"; console.log("new page");');
+  write('src/entry.ts', "import './interface/platform'; await import('./main');");
   write('src/main.ts', "import './local.css'; import './shared'; new Worker(new URL('./ai/worker.ts', import.meta.url), { type: 'module' }); window.publicArt = import.meta.env.BASE_URL + 'ui/pawn.webp'; window.openWorkshop = () => import('./workshop'); window.signIn = () => import('./account/client');");
   write('src/local.css', '@font-face { font-family: Local; src: url(./font.woff2); } body { background-image: url(./art.svg); }');
   write('src/font.woff2', 'font bytes'); write('src/art.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -315,6 +321,15 @@ it('uses real build metadata for the worker, loader, lazy code, CSS and emitted 
     await compile(dir);
     const output = join(dir, 'dist'), worker = readFileSync(join(output, 'sw.js'), 'utf8');
     const { allowlist, precache } = lists(worker);
+    const customFigure = 'ui/workshop/rook-w.webp';
+    expect(existsSync(join(output, customFigure))).toBe(true);
+    expect(allowlist).toContain(customFigure);
+    expect(precache).not.toContain(customFigure);
+    for (const file of ['review/king-down-demo.mp4', 'interface/home-hero-wide-640.webp']) {
+      expect(existsSync(join(output, file)), file).toBe(false);
+      expect(allowlist).not.toContain(file);
+      expect(precache).not.toContain(file);
+    }
     expect(readFileSync(join(output, verification), 'utf8').replace(/\r?\n$/, '')).toBe(`google-site-verification: ${verification}`);
     expect(allowlist).not.toContain(verification);
     expect(precache).not.toContain(verification);
@@ -343,6 +358,10 @@ it('uses real build metadata for the worker, loader, lazy code, CSS and emitted 
     for (const path of ['/play/', '/g/game-id']) {
       for (const url of urls) expect(new URL(url, `https://kingdown.test${path}`).pathname, url).toBe(url);
     }
+    const next = readFileSync(join(output, 'next.html'), 'utf8');
+    const preloads = [...next.matchAll(/<link\b[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map(match => match[1]);
+    expect(preloads).toEqual([...new Set(preloads)]);
+    expect(preloads.length).toBeGreaterThan(1);
     expect(html).toContain('href="#piece"');
     expect(html).not.toContain('<base');
     expect(html).toContain("register('/sw.js', { scope: '/', updateViaCache: 'none' })");
@@ -452,13 +471,17 @@ it('builds the index and one part for each character and army; the whole manifes
     expect(JSON.parse(readFileSync(join(runtime, 'parts/knight.white.json'), 'utf8')).banks.map((b: { id: string }) => b.id)).toEqual(['a', 'c']);
     expect(readdirSync(join(runtime, 'parts')).sort()).toEqual(['king-frost.black.json', 'knight.white.json']);
     const { allowlist, precache } = lists(readFileSync(join(dir, 'dist/sw.js'), 'utf8'));
-    for (const file of ['character-runtime/index.json', 'character-runtime/parts/knight.white.json', 'character-runtime/parts/king-frost.black.json']) expect(precache).toContain(file);
+    expect(precache).toContain('character-runtime/index.json');
+    for (const file of ['character-runtime/parts/knight.white.json', 'character-runtime/parts/king-frost.black.json']) {
+      expect(allowlist).toContain(file);
+      expect(precache).not.toContain(file);
+    }
     expect(allowlist).not.toContain('character-runtime/manifest.json');
     expect(JSON.parse(readFileSync(join(runtime, 'manifest.json'), 'utf8')).banks).toHaveLength(3);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-it('serves the installed index and startup effect module from the cache when offline', async () => {
+it('serves the installed index and a previously used effect module offline', async () => {
   const { dir, write } = site();
   const installedCopy = '{"schemaVersion":1,"effects":{},"banks":[]}', nextDeploy = '{"schemaVersion":3,"effects":{},"parts":{}}';
   const effect = `character-runtime/effects/${'b'.repeat(64)}/smoke.js`, module = 'export class ArrowSmoke {}';
@@ -468,6 +491,9 @@ it('serves the installed index and startup effect module from the cache when off
     await compile(dir);
     const page = worker(dir, readFileSync(join(dir, 'dist/sw.js'), 'utf8'));
     await page.install();
+    expect(page.entries.has(new URL(effect, page.origin).href)).toBe(false);
+    expect(await (await page.request(effect)).text()).toBe(module);
+    page.requests.length = 0;
     // A later deploy must not reach the page while it is offline.
     writeFileSync(join(dir, 'dist/character-runtime/index.json'), nextDeploy);
     page.goOffline();
@@ -587,27 +613,28 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
     // The empty index fails the next check after all worker files pass.
     expect(check(stills).stderr).toContain('The local page has a build entry');
     expect(check([...stills, film]).stderr).toContain(`Public build file: ${film}`);
-    // Only the Field Guide book (one chunk, one CSS file) can stay out of the install list.
-    const book = ['assets/page-Bk1.js', 'assets/page-Bk1.css'], other = 'assets/page-Ot2.js';
+    const book = 'assets/page-Bk1.js', sound = 'audio/foley/move-card-a.mp3';
     mkdirSync(join(web, 'assets'));
-    for (const file of book) writeFileSync(join(web, file), '/* field-guide */');
-    writeFileSync(join(web, other), '/* glossary */');
-    expect(check([...stills, ...book, other], book).stderr).toContain('The local page has a build entry');
-    expect(check([...stills, ...book, other], [other]).stderr).toContain(`${other} is the Field Guide book`);
-    expect(check([...stills, ...book, other], [book[0], other]).stderr).toContain('Only the Field Guide book waits for its first use');
-    expect(check([...stills, ...book, other], [stills[0]]).stderr).toContain('Only the Field Guide book waits for its first use');
-    writeFileSync(join(web, 'assets/page-Bk3.css'), '/* field-guide */');
-    expect(check([...stills, ...book, 'assets/page-Bk3.css'], [book[1], 'assets/page-Bk3.css']).stderr).toContain('Only the Field Guide book waits for its first use');
+    mkdirSync(join(web, 'audio/foley'), { recursive: true });
+    writeFileSync(join(web, book), '/* field-guide */');
+    writeFileSync(join(web, sound), '');
+    expect(check([...stills, book, sound], [book, sound]).stderr).toContain('The local page has a build entry');
+    expect(check(stills, ['next.html']).stderr).toContain('The launch shell is offline: next.html');
+    const legacyArt = 'ui/workshop/old.webp';
+    mkdirSync(join(web, 'ui/workshop'), { recursive: true });
+    writeFileSync(join(web, legacyArt), '');
+    expect(check([...stills, legacyArt], [legacyArt]).stderr).toContain('The local page has a build entry');
+    expect(check([...stills, legacyArt]).stderr).toContain('Custom-piece art loads on first use');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, 60_000);
 
-it('precaches all Home stills and leaves films on the network', () => {
+it('installs the portrait and square Home stills, caches the wide still on first use, and leaves films on the network', () => {
   const { bundle, files } = fixture();
   const variants = ['portrait', 'square', 'wide'];
   const stills = variants.map(variant => `interface/reveal/hero-${variant}.webp`);
   const films = variants.map(variant => `interface/reveal/${variant}.mp4`);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...stills, ...films, 'interface/reveal/wide.webm']);
-  expect(precache.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
+  expect(precache.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills.slice(0, 2));
   expect(allowlist.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
 });
 

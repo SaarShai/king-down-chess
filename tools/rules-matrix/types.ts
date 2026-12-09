@@ -43,7 +43,7 @@ export const API_EXPORTS = {
     'RULES', 'DEFAULT_RULES', 'POWERS_BALANCED', 'setRules', 'parseRule', 'ruleDiff', 'KINGS', 'USES_RULE', 'ALL_CARDS', 'CARD_ONLY',
     'TIER1', 'PLAIN_KINGS', 'kingLabel', 'parseKing', 'parseKings', 'RULES_2017',
   ],
-  'src/rules/position-key': ['positionKey', 'combine', 'epForKey', 'hashBoard', 'zIndex', 'usedIndex', 'lostIndex', 'drawnIndex', 'waitIndex', 'lastIndex'],
+  'src/rules/position-key': ['positionKey', 'repetitionIdentity', 'combine', 'epForKey', 'hashBoard', 'zIndex', 'usedIndex', 'lostIndex', 'drawnIndex', 'waitIndex', 'lastIndex'],
   'src/rules/setup': [
     'fromFen', 'toFen', 'toLan', 'startPosition', 'randomBackRank', 'drawProductBackRank', 'POOL', 'CLASSIC_CHESS', 'waitGuards', 'shuffle', 'legacyStrikeForLan',
   ],

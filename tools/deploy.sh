@@ -293,7 +293,7 @@ if [ "$target" = website ] && node tools/ci-green.mjs "$commit"; then
 else
   # The tests and the browser checks start with no npm layer: npm (Node) closes the machine lease
   # descriptor in its children, so a kill of this shell would free the lease while they run.
-  step 'npm test' bash tools/test-lock.sh bash tools/test-unlocked.sh
+  step 'npm test' env KINGDOWN_TEST_ALL=1 bash tools/test-lock.sh bash tools/test-unlocked.sh
 fi
 if [ "$target" = website ]; then
   . "$script_dir/release/frame-checks.sh"

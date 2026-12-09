@@ -429,7 +429,10 @@ export function connectPlay(view: BoardView, c: {
     const g = gen, current = game, before = game.pos;
     let move: Move | undefined;
     try {
-      const res = await engine.think(current, gameBotOptions(current, skill, thinkMs));
+      const options = gameBotOptions(current, skill, thinkMs);
+      // Strong honors explicit `?think=` durations above its default cap (used by mid-search cancel QA).
+      if (thinkMs && skill === 'strong') options.timeMs = thinkMs;
+      const res = await engine.think(current, options);
       if (g !== gen || game !== current || game.pos !== before) return;
       move = legalBotMove(current, res.move);
     } catch {

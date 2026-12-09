@@ -58,6 +58,7 @@
     <meta name="twitter:description" content="Chess with new pieces, king powers and cards." />
     <meta name="twitter:image" content="https://kingdown.dev/share-1200x630.jpg" />
     <link rel="canonical" href="https://kingdown.dev/" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"King Down","url":"https://kingdown.dev/","image":"https://kingdown.dev/share-1200x630.jpg","description":"Chess with new pieces, king powers and cards.","genre":"Strategy","gamePlatform":"Web browser"}</script>
     <script src="/browser-support.js"></script>
     <script>
       // The board style before the first paint (the same rule as papercraftBoardEnabled in src/interface/play/new-game.ts):
@@ -78,7 +79,10 @@
     </script>
     <style>html { background: #f5f0e4; } body { margin: 0; }
       html[data-skin='paper'] { background: #f2e9d6; }
-      html[data-skin-pending] #app:not(:has(.platform-message)) { opacity: 0; }</style>
+      html[data-skin-pending] #app:not(:has(.platform-message)) { opacity: 0; }
+      .runtime-recovery { position: fixed; z-index: 110; inset: auto 1rem max(1rem, env(safe-area-inset-bottom)); margin-inline: auto; max-width: 32rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .5rem .75rem; border: 1px solid #c9bfac; border-radius: .5rem; background: #f3ead7; color: #2a2622; font: 16px/1.35 system-ui, sans-serif; }
+      .runtime-recovery p { margin: 0; }
+      .runtime-recovery button { min-height: 44px; padding-inline: .75rem; border: 1px solid #8a6139; border-radius: .5rem; background: #fbf6ea; color: inherit; font: inherit; cursor: pointer; }</style>
   </head>
   <body>
     <main id="app"></main>

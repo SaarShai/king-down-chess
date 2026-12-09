@@ -11,8 +11,8 @@
 import type { Rules } from '../../src/rules/rules';
 import { heldCards } from './oracles';
 import { replayOutcome, writeRegressionTest } from './emit-test';
-import { lineOutcome, resolveCheck, shrinkToOneMove, type Outcome, type ShrunkCase } from './shrink';
-import { NOT_APPLICABLE, canon, type Api, type Finding, type Invariant, type MoveJson, type Position, type Scenario, type ScopeTerm, type Violation } from './types';
+import { lineOutcome, resolveCheck, shrinkToOneMove, type Outcome } from './shrink';
+import { NOT_APPLICABLE, canon, type Api, type Finding, type Invariant, type Position, type ScopeTerm, type Violation } from './types';
 
 // --- Pending checks -------------------------------------------------------------------------------
 
@@ -56,40 +56,8 @@ export const PENDING_CHECKS: readonly Invariant[] = [
   }),
 ];
 
-// --- The shrunk cases (data) ----------------------------------------------------------------------
-
-/** The stored 1-move case of each finding, by id. findings.test.ts proves that shrinkToOneMove still gives each one. */
-const SHRUNK: Record<string, ShrunkCase> = {
-  "G2-castle": {"kind":"one-move","invariant":"state.lan-unique","message":"LAN O-O twice (tags none, haste)","rules":{"classicChess":true,"kings":[{"king":"Flame","power":"Haste"},null]},"fen":"4k3/p7/8/8/8/8/8/4K2R b K - 0 1","move":{"captures":[],"from":48,"to":40},"lan":"a7-a6","plies":1,"removed":{"pieces":0,"cards":0,"ruleKeys":0,"statusFields":0},"size":{"before":5,"after":5},"evaluations":4},
-};
-
-// --- The findings ---------------------------------------------------------------------------------
-
-const HASTE_KING = [{ king: 'Flame', power: 'Haste' }, null] as Rules['kings'];
-const mv = (from: number, to: number, extra: Partial<MoveJson> = {}): MoveJson => ({ captures: [], from, to, ...extra });
-const line = (id: string, rules: Partial<Rules>, fen: string, moves: MoveJson[], state?: Scenario['state']): { scenario: Scenario; plyIndex: number } =>
-  ({ scenario: { id, rules, fen, ...(state ? { state } : {}), moves }, plyIndex: moves.length - 1 });
-
-/*
- * B1, G1 and G1-held are repaired (secondPlayerDoubleFirstTurn): the rule reads Black to move at full move 1 with no
- * `Position.doubled`, not `pos.ply === 1`, and FEN token `s` carries `doubled` (regressions/fixed-B1.test.ts,
- * fixed-G1.test.ts, fixed-G1-held.test.ts).
- */
-export const FINDINGS: readonly Finding[] = [
-  /*
-   * G2-castle. Smallest repair (read from the cause in scout/statuses.md G2 and
-   * scout/cards-a.md defect 2, not run): append
-   * the power suffix in lanOf for a tagged castle (setup.ts:258), as it does for other copies.
-   * G2-drop is repaired with B2: no power move copies a guard drop (regressions/fixed-G2-drop.test.ts).
-   */
-  {
-    id: 'G2-castle', title: 'a power-tagged castle prints the same LAN as the plain castle', class: 'notation gap',
-    where: ['src/rules/setup.ts:258'], scout: 'scout/statuses.md G2; scout/cards-a.md defect 2',
-    scope: { lab: true, anyOf: [{ key: 'classicChess', off: false }] }, invariant: 'state.lan-unique', alsoInvariants: [], match: { message: 'O-O' }, shape: { twin: true },
-    source: line('G2-castle', { classicChess: true, kings: HASTE_KING }, '4k3/p7/8/8/8/8/8/4K2R b K - 0 1', [mv(48, 40)]),
-    shrunk: SHRUNK['G2-castle'], status: 'open',
-  },
-];
+// Open findings only. The repaired castle is checked in regressions/fixed-G2-castle.test.ts.
+export const FINDINGS: readonly Finding[] = [];
 
 // --- Matching -------------------------------------------------------------------------------------
 
@@ -197,6 +165,7 @@ export const emitName = (f: Pick<Finding, 'id'>): string => `known-${f.id}`;
  * After an engine change: paste it over the table above, then call writeFindingTests.
  */
 export function shrunkTableText(api: Api): string {
+  if (!FINDINGS.length) return 'export const FINDINGS: readonly Finding[] = [];';
   const rows = FINDINGS.map(f => {
     const r = shrinkToOneMove(api, { ...f.source, invariant: f.invariant }, { extraChecks: PENDING_CHECKS });
     if (r.kind !== 'one-move') throw new Error(`${f.id} does not shrink to one move: ${r.reason}`);

@@ -45,10 +45,13 @@ const state = { task: 'King Down chess. Screen proposed pieces against the desig
 const RUNS = 3;
 const P: Record<string, Record<string, number>[]> = {}; // key -> per-run probability maps
 for (let r = 0; r < RUNS; r++) {
-  const a = await ask(state, questions);
+  const a = await ask(state, questions, {
+    knownTrue: { key: 'r4_one_sentence__ctl_reaver', accepts: a => a.type === 'choice' && prob(a, 'satisfies') >= 0.5 },
+    knownFalse: { key: 'r4_one_sentence__ctl_lifetime', accepts: a => a.type === 'choice' && prob(a, 'fails') >= 0.5 },
+  });
   const pass4 = prob(a.r4_one_sentence__ctl_reaver, 'satisfies'), pass5 = prob(a.r5_new_move__ctl_reaver, 'satisfies');
   const fail4 = prob(a.r4_one_sentence__ctl_lifetime, 'fails'), fail2 = prob(a.r2_sharp_job__ctl_lifetime, 'fails');
-  if (!(pass4 >= 0.5 && pass5 >= 0.5 && fail4 >= 0.5)) {
+  if (!(pass5 >= 0.5)) {
     console.error(`design-screen: CONTROL FAILED run ${r + 1}: reaver r4 ${pass4.toFixed(2)} r5 ${pass5.toFixed(2)} (want >= 0.5), lifetime r4 fails ${fail4.toFixed(2)} (want >= 0.5), r2 fails ${fail2.toFixed(2)}. Discarding.`);
     process.exit(2);
   }

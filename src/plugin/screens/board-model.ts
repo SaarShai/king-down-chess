@@ -141,8 +141,8 @@ export function committedPreview(before: View, next: View, preview: DraftPreview
 function replayActions(initial: string, actions: readonly string[], next: View, rules: Partial<Rules>): BoardMove[] | undefined {
   try {
     const context = new GameRules(rules), start = context.fromFen(initial);
-    let pawnPush = false, pawnSwap = false, freeMark = false;
-    const replay = (oldMark: boolean, oldSwap = false, oldPush = false) => {
+    let pawnPush = false, pawnSwap = false, freeMark = false, freeAction = false;
+    const replay = (oldClock = false, oldMark = false, oldSwap = false, oldPush = false) => {
       let pos = start;
       const steps: BoardMove[] = [];
       for (const lan of actions) {
@@ -155,17 +155,18 @@ function replayActions(initial: string, actions: readonly string[], next: View, 
         if (pushesPawn) pawnPush = true;
         if (swapsPawn) pawnSwap = true;
         if (marks) freeMark = true;
-        if ((oldPush && pushesPawn) || (oldSwap && swapsPawn) || (oldMark && marks)) step.pos.halfmove = pos.halfmove + 1;
+        const passedOrDrew = step.move.pass || power === 'growthb';
+        if (passedOrDrew) freeAction = true;
+        if ((oldPush && pushesPawn) || (oldSwap && swapsPawn) || (oldMark && marks) || (oldClock && passedOrDrew)) step.pos.halfmove = pos.halfmove + 1;
         steps.push(step); pos = step.pos;
       }
       return matchesReplayedFen(pos, next.fen) ? steps : undefined;
     };
-    const current = replay(false);
+    const current = replay();
     if (current || !next.engine_fingerprint || !needsServerPreview(next.engine_fingerprint)) return current;
-    // Each older engine keeps the rules of the newer ones that follow it: Ogre pawn pushes began to
-    // reset the count, then pawn swaps, then a free action stopped to count.
-    const mark = freeMark ? replay(true) : undefined;
-    return mark ?? (pawnSwap ? replay(true, true) : undefined) ?? (pawnPush ? replay(true, true, true) : undefined);
+    // Try only the archived clocks that differ on this line, from newest to oldest.
+    return (freeAction ? replay(true) : undefined) ?? (freeMark ? replay(true, true) : undefined) ??
+      (pawnSwap ? replay(true, true, true) : undefined) ?? (pawnPush ? replay(true, true, true, true) : undefined);
   } catch { return; }
 }
 

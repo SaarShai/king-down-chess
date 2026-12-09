@@ -64,7 +64,7 @@ await denied('anon', null, 'select public.delete_my_account()');
 await denied('anon', null, `insert into public.user_data (user_id) values ('${A}')`);
 
 // authenticated A
-assert.equal((await as('authenticated', A, 'select id, display_name, avatar_url, rating from public.profiles')).rows.length, 5, 'signed-in players read profiles');
+assert.equal((await as('authenticated', A, 'select id, display_name, avatar_url, rating from public.profiles')).rows.length, 1, 'signed-in players read only their own profile');
 await denied('authenticated', A, 'select created_at from public.profiles');
 assert.equal((await as('authenticated', A, `update public.profiles set display_name = 'Ada' where id = '${A}'`)).affectedRows, 1);
 assert.equal((await as('authenticated', A, `update public.profiles set display_name = 'Hacked' where id = '${B}'`)).affectedRows, 0, 'cannot rename another player');

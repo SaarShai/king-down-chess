@@ -1,3 +1,4 @@
+import { runAsync } from './lib/test-process';
 // Repo gate test (secrets-and-public-gates/04 to 07): the size, private and secret rules in
 // `staged` and `push` mode, and the secret scan of `history` mode. Each commit case drives the
 // real pre-commit hook through `git commit`, and each push case drives the real pre-push hook
@@ -5,8 +6,8 @@
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.setConfig({ testTimeout: 60_000 }); // each case runs real git and node processes; under load one takes more than vitest's 5 s
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+vi.setConfig({ testTimeout: 60_000, maxConcurrency: 3 }); // each case runs real git and node processes; under load one takes more than vitest's 5 s
 import { tempRepo } from './lib/temp-repo.mjs';
 
 const gatePath = join(import.meta.dirname, 'gate.mjs');
@@ -14,30 +15,33 @@ const big = 3 * 1024 * 1024;
 type Repo = ReturnType<typeof tempRepo>;
 
 const repos: Repo[] = [];
-afterEach(() => { while (repos.length) repos.pop()!.cleanup(); });
+afterAll(() => { while (repos.length) repos.pop()!.cleanup(); });
 /**
  * A temporary repository whose pre-commit hook starts the real gate. Its own checkout and HOME
  * hold the fake sources, so no case reads the real secrets.
  */
-const make = () => {
-  const repo = tempRepo();
-  repos.push(repo);
+function configureGate(repo: Repo) {
   const pkg = JSON.parse(repo.read('package.json'));
   pkg.scripts.gate = `node "${gatePath}"`;
   repo.write('package.json', JSON.stringify(pkg));
+}
+const make = (template?: string) => {
+  const repo = tempRepo({ template });
+  repos.push(repo);
+  if (!template) configureGate(repo);
   return repo;
 };
 const commit = (repo: Repo, message: string, ...paths: string[]) => {
   repo.git('add', ...paths);
-  return repo.git('commit', '-q', '-m', message);
+  return runAsync('git', ['commit', '-q', '-m', message], { cwd: repo.dir, env: repo.env });
 };
 const lines = (text: string, word: string) => text.split('\n').filter(line => line.includes(word));
 
 describe('size rule through the real pre-commit hook', () => {
-  it('refuses a commit that adds a 3 MB file, with one line that names the rule and the path', () => {
+  it.concurrent('refuses a commit that adds a 3 MB file, with one line that names the rule and the path', async () => {
     const repo = make();
     repo.write('media/big.bin', 'x'.repeat(big));
-    const result = commit(repo, 'add big', 'media/big.bin');
+    const result = await commit(repo, 'add big', 'media/big.bin');
     expect(result.status).not.toBe(0);
     expect(repo.git('rev-parse', '--verify', '-q', 'HEAD').status).not.toBe(0);
     const faults = lines(result.stderr, 'gate: size:');
@@ -48,11 +52,11 @@ describe('size rule through the real pre-commit hook', () => {
 });
 
 describe('size allowlist', () => {
-  it('lets the same commit pass when the allowlist holds the path and a reason', () => {
+  it.concurrent('lets the same commit pass when the allowlist holds the path and a reason', async () => {
     const repo = make();
     repo.write('tools/gate/size-allowlist.txt', '# comment\n\nmedia/big.bin  a test video, approved\n');
     repo.write('media/big.bin', 'x'.repeat(big));
-    const result = commit(repo, 'add big', 'media/big.bin', 'tools/gate/size-allowlist.txt');
+    const result = await commit(repo, 'add big', 'media/big.bin', 'tools/gate/size-allowlist.txt');
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toBe('');
   });
@@ -110,18 +114,18 @@ describe('the gate reads only added and changed files', () => {
     return repo;
   };
 
-  it('passes a commit that changes only a small file while a large file stays in the tree', () => {
+  it.concurrent('passes a commit that changes only a small file while a large file stays in the tree', async () => {
     const repo = withBigFile();
     repo.write('notes.txt', 'small\n');
-    const result = commit(repo, 'small change', 'notes.txt');
+    const result = await commit(repo, 'small change', 'notes.txt');
     expect(result.status, result.stderr).toBe(0);
     expect(repo.git('ls-files', 'media/big.bin').stdout.trim()).toBe('media/big.bin');
   });
 
-  it('refuses a commit that changes a large file that is not on the allowlist', () => {
+  it.concurrent('refuses a commit that changes a large file that is not on the allowlist', async () => {
     const repo = withBigFile();
     repo.write('media/big.bin', 'y'.repeat(big));
-    const result = commit(repo, 'change big', 'media/big.bin');
+    const result = await commit(repo, 'change big', 'media/big.bin');
     expect(result.status).not.toBe(0);
     expect(lines(result.stderr, 'gate: size: index: media/big.bin: ')).toHaveLength(1);
   });
@@ -164,7 +168,7 @@ const commitPast = (repo: Repo, message: string, ...paths: string[]) => {
 };
 /** Pushes through the real pre-push hook. GATE_TRACE collects the paths that the gate reads. */
 const push = (repo: Repo, ...refspecs: string[]) =>
-  repo.run('git', ['push', 'origin', ...refspecs], { env: { GATE_TRACE: join(repo.root, 'trace.txt') } });
+  runAsync('git', ['push', 'origin', ...refspecs], { cwd: repo.dir, env: { ...repo.env, GATE_TRACE: join(repo.root, 'trace.txt') } });
 const traced = (repo: Repo) => {
   const file = join(repo.root, 'trace.txt');
   const paths = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
@@ -176,20 +180,23 @@ const remoteHead = (repo: Repo, branch: string) =>
 /** The commit id as the gate prints it. */
 const short = (sha: string) => sha.slice(0, 12);
 /** A temporary repository whose main holds one commit on the remote. */
-const seeded = () => {
-  const repo = make();
-  repo.write('README.md', 'seed\n');
-  commitPast(repo, 'seed', 'README.md');
-  expect(repo.git('push', '-q', '--no-verify', 'origin', 'main').status).toBe(0);
-  return repo;
-};
+let seed: Repo;
+beforeAll(() => {
+  seed = tempRepo();
+  configureGate(seed);
+  seed.write('README.md', 'seed\n');
+  commitPast(seed, 'seed', 'README.md');
+  expect(seed.git('push', '-q', '--no-verify', 'origin', 'main').status).toBe(0);
+});
+afterAll(() => seed?.cleanup());
+const seeded = () => make(seed.root);
 
 describe('push mode: the size rule through the real pre-push hook', () => {
-  it('refuses a push of a 3 MB file without an allowlist line', () => {
+  it.concurrent('refuses a push of a 3 MB file without an allowlist line', async () => {
     const repo = seeded();
     repo.write('media/big.bin', 'x'.repeat(big));
     const sha = commitPast(repo, 'add big', 'media/big.bin');
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     expect(result.status).not.toBe(0);
     const faults = lines(result.stderr, 'gate: ');
     expect(faults).toHaveLength(1);
@@ -197,12 +204,12 @@ describe('push mode: the size rule through the real pre-push hook', () => {
     expect(remoteHead(repo, 'feature')).toBe('');
   });
 
-  it('passes the same push when the pushed commit holds the allowlist line', () => {
+  it.concurrent('passes the same push when the pushed commit holds the allowlist line', async () => {
     const repo = seeded();
     repo.write('media/big.bin', 'x'.repeat(big));
     repo.write('tools/gate/size-allowlist.txt', 'media/big.bin  a test video, approved\n');
     const sha = commitPast(repo, 'add big', 'media/big.bin', 'tools/gate/size-allowlist.txt');
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     expect(result.status, result.stderr).toBe(0);
     expect(lines(result.stderr, 'gate: ')).toEqual([]);
     expect(remoteHead(repo, 'feature')).toBe(sha);
@@ -210,13 +217,13 @@ describe('push mode: the size rule through the real pre-push hook', () => {
 });
 
 describe('private rule', () => {
-  it('push: a transcript that one commit adds and a later commit deletes refuses the push; the fault names the first commit', () => {
+  it.concurrent('push: a transcript that one commit adds and a later commit deletes refuses the push; the fault names the first commit', async () => {
     const repo = seeded();
     repo.write('docs/claude-recovery/session.md', 'a transcript\n');
     const added = commitPast(repo, 'add transcript', 'docs/claude-recovery/session.md');
     expect(repo.git('rm', '-q', 'docs/claude-recovery/session.md').status).toBe(0);
     const deleted = commitPast(repo, 'delete transcript');
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     expect(result.status).not.toBe(0);
     const faults = lines(result.stderr, 'gate: ');
     expect(faults).toHaveLength(1);
@@ -251,11 +258,11 @@ describe('private rule', () => {
     }
   });
 
-  it('push: a file in the secrets folder and a forced art source file refuse the push', () => {
+  it.concurrent('push: a file in the secrets folder and a forced art source file refuse the push', async () => {
     const repo = withIgnores();
     const secret = commitPast(repo, 'add secret', '.secrets/kaggle.json');
     const art = commitPast(repo, 'add art', 'art-src/workshop/king.png');
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     expect(result.status).not.toBe(0);
     expect(lines(result.stderr, 'gate: ')).toEqual([
       expect.stringContaining(`gate: private: ${short(secret)}: .secrets/kaggle.json: `),
@@ -263,18 +270,18 @@ describe('private rule', () => {
     ]);
   });
 
-  it('passes an edit of the art manifest and a file in a research context-recovery folder, at commit and at push', () => {
+  it.concurrent('passes an edit of the art manifest and a file in a research context-recovery folder, at commit and at push', async () => {
     const repo = withIgnores();
     repo.write('art-src/MANIFEST.md', '# Art sources\n\nOne more line.\n');
     repo.write('docs/research/m1-results/x-context-recovery/notes.md', 'notes\n');
-    const result = commit(repo, 'manifest and research', 'art-src/MANIFEST.md', 'docs/research/m1-results/x-context-recovery/notes.md');
+    const result = await commit(repo, 'manifest and research', 'art-src/MANIFEST.md', 'docs/research/m1-results/x-context-recovery/notes.md');
     expect(result.status, result.stderr).toBe(0);
-    const pushed = push(repo, 'HEAD:refs/heads/feature');
+    const pushed = await push(repo, 'HEAD:refs/heads/feature');
     expect(pushed.status, pushed.stderr).toBe(0);
     expect(remoteHead(repo, 'feature')).toBe(repo.git('rev-parse', 'HEAD').stdout.trim());
   });
 
-  it('passes a commit and a push that delete transcript files', () => {
+  it.concurrent('passes a commit and a push that delete transcript files', async () => {
     const repo = seeded();
     repo.write('docs/claude-recovery/a.md', 'a\n');
     repo.write('docs/cursor-recovery/b.md', 'b\n');
@@ -283,32 +290,32 @@ describe('private rule', () => {
     expect(repo.git('rm', '-q', '-r', 'docs/claude-recovery', 'docs/cursor-recovery').status).toBe(0);
     const result = repo.git('commit', '-q', '-m', 'transcripts leave the tree');
     expect(result.status, result.stderr).toBe(0);
-    const pushed = push(repo, 'HEAD:refs/heads/feature');
+    const pushed = await push(repo, 'HEAD:refs/heads/feature');
     expect(pushed.status, pushed.stderr).toBe(0);
   });
 });
 
 describe('push mode reads only what origin does not reach', () => {
-  it('reads no file of a commit that origin already reaches, and passes a branch deletion in the same push', () => {
+  it.concurrent('reads no file of a commit that origin already reaches, and passes a branch deletion in the same push', async () => {
     const repo = seeded();
     repo.write('a.txt', 'a\n');
     commitPast(repo, 'a', 'a.txt');
-    expect(push(repo, 'HEAD:refs/heads/feature').status).toBe(0);
+    expect((await push(repo, 'HEAD:refs/heads/feature')).status).toBe(0);
     expect(traced(repo)).toEqual(['a.txt']);
 
-    expect(push(repo, 'HEAD:refs/heads/copy').status).toBe(0);
+    expect((await push(repo, 'HEAD:refs/heads/copy')).status).toBe(0);
     expect(traced(repo)).toEqual([]);
 
     repo.write('b.txt', 'b\n');
     const head = commitPast(repo, 'b', 'b.txt');
-    const result = push(repo, 'HEAD:refs/heads/feature', ':refs/heads/copy');
+    const result = await push(repo, 'HEAD:refs/heads/feature', ':refs/heads/copy');
     expect(result.status, result.stderr).toBe(0);
     expect(traced(repo)).toEqual(['b.txt']);
     expect(remoteHead(repo, 'feature')).toBe(head);
     expect(remoteHead(repo, 'copy')).toBe('');
   });
 
-  it('reads no file that a merge takes from a branch that origin holds', () => {
+  it.concurrent('reads no file that a merge takes from a branch that origin holds', async () => {
     const repo = seeded();
     expect(repo.git('switch', '-q', '-c', 'side').status).toBe(0);
     repo.write('c.txt', 'c\n');
@@ -318,7 +325,7 @@ describe('push mode reads only what origin does not reach', () => {
     repo.write('d.txt', 'd\n');
     commitPast(repo, 'd', 'd.txt');
     expect(repo.git('merge', '-q', '--no-edit', '--no-verify', 'side').status).toBe(0);
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     expect(result.status, result.stderr).toBe(0);
     expect(traced(repo)).toEqual(['d.txt']);
   });
@@ -412,7 +419,7 @@ describe('secret rule', () => {
     }
   });
 
-  it('push: a value in a text file, in a binary file and in a commit message each refuse the push', () => {
+  it.concurrent('push: a value in a text file, in a binary file and in a commit message each refuse the push', async () => {
     const repo = seeded();
     const token = fake(), key = fake();
     sources(repo, { kaggle_api_token: `${token}\n` }, `  ${key}\n`);
@@ -423,7 +430,7 @@ describe('secret rule', () => {
     const binary = commitPast(repo, 'binary', 'media/blob.bin');
     repo.write('c.txt', 'c\n');
     const message = commitPast(repo, `a message with ${token}`, 'c.txt');
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     refused(repo, result, [
       `gate: secret: ${short(text)}: notes.txt: .secrets/kaggle_api_token`,
       `gate: secret: ${short(binary)}: media/blob.bin: typesafe key`,
@@ -431,7 +438,7 @@ describe('secret rule', () => {
     ], token, key);
   });
 
-  it('push: a value that one commit adds and a later commit removes refuses the push; the fault names the first commit', () => {
+  it.concurrent('push: a value that one commit adds and a later commit removes refuses the push; the fault names the first commit', async () => {
     const repo = seeded();
     const token = fake();
     sources(repo, { kaggle_api_token: token });
@@ -439,12 +446,12 @@ describe('secret rule', () => {
     const added = commitPast(repo, 'add', 'notes.txt');
     repo.write('notes.txt', 'clean\n');
     const cleaned = commitPast(repo, 'clean', 'notes.txt');
-    const result = push(repo, 'HEAD:refs/heads/feature');
+    const result = await push(repo, 'HEAD:refs/heads/feature');
     refused(repo, result, [`gate: secret: ${short(added)}: notes.txt: .secrets/kaggle_api_token`], token);
     expect(result.stderr).not.toContain(short(cleaned));
   });
 
-  it('push: a JSON value under a key such as username passes; values under secretapikey and token refuse', () => {
+  it.concurrent('push: a JSON value under a key such as username passes; values under secretapikey and token refuse', async () => {
     const repo = seeded();
     const user = fake(), apikey = fake(), token = fake();
     sources(repo, {
@@ -453,7 +460,7 @@ describe('secret rule', () => {
     });
     repo.write('public.txt', `${user}\n`);
     commitPast(repo, 'public', 'public.txt');
-    const pass = push(repo, 'HEAD:refs/heads/feature');
+    const pass = await push(repo, 'HEAD:refs/heads/feature');
     expect(pass.status, pass.stderr).toBe(0);
     expect(lines(pass.stderr, 'gate: ')).toEqual([]);
     silent(pass, user);
@@ -462,7 +469,7 @@ describe('secret rule', () => {
     const a = commitPast(repo, 'a', 'a.txt');
     repo.write('b.txt', `${token}\n`);
     const b = commitPast(repo, 'b', 'b.txt');
-    const result = push(repo, 'HEAD:refs/heads/feature2');
+    const result = await push(repo, 'HEAD:refs/heads/feature2');
     expect(result.status).not.toBe(0);
     expect(lines(result.stderr, 'gate: ')).toEqual([
       expect.stringMatching(new RegExp(`^gate: secret: ${short(a)}: a\\.txt: \\.secrets/porkbun_api\\.json: `)),
@@ -471,12 +478,12 @@ describe('secret rule', () => {
     silent(result, user, apikey, token);
   });
 
-  it('staged: a commit through the real pre-commit hook that stages a value fails', () => {
+  it.concurrent('staged: a commit through the real pre-commit hook that stages a value fails', async () => {
     const repo = seeded();
     const key = fake();
     sources(repo, {}, key);
     repo.write('src/config.ts', `export const key = '${key}';\n`);
-    const result = commit(repo, 'config', 'src/config.ts');
+    const result = await commit(repo, 'config', 'src/config.ts');
     expect(result.status).not.toBe(0);
     expect(lines(result.stderr, 'gate: ')).toEqual([expect.stringMatching(/^gate: secret: index: src\/config\.ts: typesafe key: /)]);
     expect(repo.git('rev-list', '--count', 'HEAD').stdout.trim()).toBe('1');
@@ -498,10 +505,10 @@ describe('secret rule', () => {
     silent(result, token);
   });
 
-  it('passes when both sources are missing', () => {
+  it.concurrent('passes when both sources are missing', async () => {
     const repo = seeded();
     repo.write('notes.txt', 'notes\n');
-    const result = commit(repo, 'notes', 'notes.txt');
+    const result = await commit(repo, 'notes', 'notes.txt');
     expect(result.status, result.stderr).toBe(0);
   });
 

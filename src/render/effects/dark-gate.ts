@@ -1,3 +1,4 @@
+import { clamp, smoothstep } from '../../lib/math';
 import { K, typeOf, type Move } from '../../rules/engine';
 import type { PaintedScene } from '../painted/scene.mjs';
 import type { CardLayer, Point } from './card-types';
@@ -21,8 +22,7 @@ const COLLARS: readonly Rect[] = [[449, 291, 170, 64], [621, 291, 170, 66], [0, 
 const CELL = 192, COLS = 8, WRIST_X = 96, WRIST_Y = 176;
 const OPEN = 0, REACH = 16, CLUTCH = 48;
 
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 const between = (t: number, a: number, b: number) => ease((t - a) / (b - a));
 
 let atlas: HTMLImageElement | null = null, hands: HTMLImageElement | null = null, loading = false;

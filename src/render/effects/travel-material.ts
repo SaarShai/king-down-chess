@@ -1,3 +1,4 @@
+import { clamp } from '../../lib/math';
 import type { CardLayer, Point } from './card-types';
 import { GUSTS, gustArt, PUFFS, puffArt, type CloudTint, type WindTint } from './cloud-art';
 import { paintBurst, paintChar, paintEmber, paintFlame, paintSmoke } from './fire-art';
@@ -6,7 +7,6 @@ export type { CloudTint, WindTint };
 
 // The kings' travel materials: flame, wind and embers, cloud, earth. Every part is a sprite painted once and stamped;
 // each function takes an age in ms, so it grows, travels and fades over many frames at any clock.
-export const clamp = (n: number) => Math.max(0, Math.min(1, n));
 export const ease = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
 export const rand = (i: number, seed = 0) => { const n = Math.sin(i * 127.1 + seed * 311.7 + .5) * 43758.5453; return n - Math.floor(n); };
 const TAU = Math.PI * 2;

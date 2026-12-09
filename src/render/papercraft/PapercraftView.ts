@@ -27,8 +27,7 @@ import type { Board, BoardAction, Playback } from '../../interface/board-api';
 import type { DaylightSceneHooks } from '../painted/scene.mjs';
 import { boardSounds, type ContactOptions } from '../sounds';
 import { isSoundEnabled, onSoundChange, snd } from '../sfx';
-import { cardAction, walkAction } from '../effects/card';
-import { needsPower } from '../effects/special-overlays';
+import { cardAction, needsPower, walkAction } from '../effects/card-action';
 import { boardStates } from '../effects/states';
 import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { createCharacterRuntime, facingOf, restBankOf, reverseRoute, thinTurn, turnRoute, walkStride, type RuntimeBank } from '../painted/character-runtime.mjs';
@@ -50,9 +49,11 @@ import { cardLeanOf, yScaleOf } from './CardPose';
 import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 import { FEEL, FEEL_PORT, feelEase } from './feel-mix';
+import type { PreparePieceDrag } from '../tap';
 
 export interface PapercraftBoardOptions {
   liveInput?: boolean;
+  prepareDrag?: PreparePieceDrag;
   /** The play screen's quiet board: it plays its own move sounds (the paper foley still plays under them). */
   quiet?: boolean;
   plainMarks?: boolean;
@@ -618,6 +619,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!position) return;
     const shown = structuredClone(position);
     for (const [square, effect] of effects) {
+      if (!shown.board[square]) continue;
       const by = effect.kind === 'frozen' ? (colorOf(shown.board[square]) ^ 1) : colorOf(shown.board[square]);
       shown.marks = [
         by === 0 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[0],
@@ -691,7 +693,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (errored || enemyTap) shudderPiece(sq);
         }
       }
-    }, pickContext, target);
+    }, pickContext, target, options.prepareDrag);
     picker.listenHover(hit => setHover(hit.square), pickContext, target);
   };
   syncPickTarget();
@@ -1170,6 +1172,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      picker.cancelDrag();
       syncPickTarget();
       setHover(null);
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear(); scene.clearHitStop();

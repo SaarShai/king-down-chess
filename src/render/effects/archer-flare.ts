@@ -1,6 +1,6 @@
+import { clamp, smoothstep } from '../../lib/math';
 type Point = { x: number; y: number };
-const clamp = (t: number) => Math.max(0, Math.min(1, t));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 
 /** Paired focus feathers gather in place. Nothing travels from the Archer to the victim. */
 export function drawArcherFocus(ctx: CanvasRenderingContext2D, foot: Point, source: Point, progress: number, front: boolean, reduced: boolean, isSource = false) {

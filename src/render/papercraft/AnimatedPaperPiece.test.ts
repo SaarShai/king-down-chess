@@ -957,6 +957,25 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     p.dispose();
   });
 
+  it('samples one 128 px mask for the current atlas cell and reuses it on a second tap', async () => {
+    const { p } = sheetPiece();
+    const k = momentBank('collapse/knight/white', pack, 130, '/moments/');
+    await p.preload([k]);
+    p.play(k, { durationMs: 600 });
+    await run(p, 0.35);
+    const drawImage = vi.fn(), getImageData = vi.fn(() => ({ data: new Uint8ClampedArray(128 * 128 * 4).fill(255) }));
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage, getImageData }) }) });
+    try {
+      const cell = p.currentCell;
+      expect(cell).toBeGreaterThan(0);
+      const uv = new THREE.Vector2(0.5, 0.5);
+      expect(p.figureGap(uv, 0)).toBe(0);
+      expect(p.figureGap(uv, 0)).toBe(0);
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(), (cell % 4) * 384, Math.floor(cell / 4) * 384, 384, 384, 0, 0, 128, 128);
+      expect(getImageData).toHaveBeenCalledExactlyOnceWith(0, 0, 128, 128);
+    } finally { vi.unstubAllGlobals(); p.dispose(); }
+  });
+
   it('a bow ends held on its last cell, with no frames asked at rest; reduced motion shows it at once', async () => {
     const bow = momentBank('bow/spirit/white', { ...pack, image: 'painted/bow-spirit-white.webp', ms: 1400 }, 130, '/moments/');
     const { p } = sheetPiece();

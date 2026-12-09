@@ -165,7 +165,7 @@ describe('recovery output', () => {
   afterEach(async () => { await rm(root, { recursive: true, force: true }); });
   const complete = async () => {
     const files: Record<string, string> = {
-      'config.json': '{"version":3,"routes":[]}', 'static/index.html': '<html></html>',
+      'config.json': '{"version":3,"routes":[]}', 'static/index.html': '<html><script type="module" src="/assets/local.js"></script></html>',
       'static/sw.js': "const VERSION = 'built';\nconst POLICY = 'public-build-v1';\nconst ALLOWLIST = [\"./\",\"assets/local.js\"];\nconst PRECACHE = [\"./\",\"assets/local.js\"];",
       'static/assets/local.js': '// local', 'functions/mcp.func/server.mjs': '// server',
       'functions/mcp.func/.vc-config.json': '{}', 'functions/mcp.func/board.html': '<html></html>',
@@ -186,29 +186,21 @@ describe('recovery output', () => {
   it.each(["const POLICY = 'old';", "const POLICY = 'public-build-v1';\nconst VERSION = 'dev';\nconst ALLOWLIST = [];\nconst PRECACHE = [];"])('refuses an unsafe or unbuilt worker', async worker => {
     await complete(); await writeFile(join(root, 'static/sw.js'), worker); await expect(recoveryOutput(root)).rejects.toThrow();
   });
-  it('lets only the Field Guide book wait for its first use', async () => {
+  it('hashes a secondary asset while requiring the local entry in the install', async () => {
     await complete();
     const path = join(root, 'static/sw.js'), worker = await readFile(path, 'utf8');
-    await writeFile(join(root, 'static/assets/page-x1.js'), '// Another page');
-    await writeFile(path, worker.replace('const ALLOWLIST = ["./","assets/local.js"];', 'const ALLOWLIST = ["./","assets/local.js","assets/page-x1.js"];'));
-    await expect(recoveryOutput(root)).rejects.toThrow('precaches every public asset');
     await writeFile(join(root, 'static/assets/page-x1.js'), 'const book = "field-guide";');
-    await expect(recoveryOutput(root)).resolves.toHaveProperty('root', root);
-    await writeFile(join(root, 'static/assets/page-x2.js'), 'const book = "field-guide";');
-    await writeFile(path, (await readFile(path, 'utf8')).replace('"assets/page-x1.js"];', '"assets/page-x1.js","assets/page-x2.js"];'));
-    await expect(recoveryOutput(root)).rejects.toThrow('precaches every public asset');
+    const lazy = worker.replace('const ALLOWLIST = ["./","assets/local.js"];', 'const ALLOWLIST = ["./","assets/local.js","assets/page-x1.js"];');
+    await writeFile(path, lazy);
+    expect((await recoveryOutput(root)).hashes).toHaveProperty(['static/assets/page-x1.js']);
+    await writeFile(path, lazy.replace('const PRECACHE = ["./","assets/local.js"];', 'const PRECACHE = ["./"];'));
+    await expect(recoveryOutput(root)).rejects.toThrow('Recovery installs local entry code: assets/local.js');
   });
-  it('refuses a Workshop chunk that is allowed but absent from precache', async () => {
+  it('refuses an install URL outside the public list', async () => {
     await complete();
     const path = join(root, 'static/sw.js'), worker = await readFile(path, 'utf8');
-    await writeFile(join(root, 'static/assets/workshop.js'), '// Workshop');
-    await writeFile(path, worker.replace('const ALLOWLIST = ["./","assets/local.js"];', 'const ALLOWLIST = ["./","assets/local.js","assets/workshop.js"];'));
-    await expect(recoveryOutput(root)).rejects.toThrow('precaches every public asset');
-    await writeFile(path, (await readFile(path, 'utf8')).replace('const PRECACHE = ["./","assets/local.js"];', 'const PRECACHE = ["./","assets/local.js","assets/workshop.js"];'));
-    await expect(recoveryOutput(root)).resolves.toHaveProperty('root', root);
-    const driver = await readFile(new URL('./web-online-check.mjs', import.meta.url), 'utf8');
-    const journey = driver.slice(driver.indexOf("// Use unmodified emitted workers"));
-    expect(journey.indexOf("offline = true")).toBeLessThan(journey.indexOf("pressMenu(active, 'Guide')"));
+    await writeFile(path, worker.replace('const PRECACHE = ["./","assets/local.js"];', 'const PRECACHE = ["./","assets/local.js","api/status"];'));
+    await expect(recoveryOutput(root)).rejects.toThrow('ordered subset');
   });
   it('keeps the frozen predecessor byte for byte', async () => {
     const old = await readFile(new URL('./fixtures/web-worker/old-sw.js', import.meta.url));

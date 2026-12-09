@@ -1,4 +1,4 @@
-import { compileGuide } from './tools/field-guide/compile';
+import { browserTests } from './tools/lib/test-tiers.mjs';
 import { sourceErrorForms } from './tools/lib/error-forms.mjs';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './tools/lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './tools/lib/character-runtime-guard.mjs';
@@ -11,6 +11,7 @@ import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { OutputBundle } from 'rolldown';
@@ -23,38 +24,51 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
   return statSync(path).isDirectory() ? walk(path) : [path];
 });
 
-/** Code a player may never need: the Supabase client (only for an account) and the figure clips of the Guide. The papercraft board and skin are the default board style: the install keeps them (they still load lazily). */
+// Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
+const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles|learn)\/controller|interface\/play\/field-guide\/page|ai\/what-if-coach)\.ts$/;
+const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
+const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
+const launchPublic = /^(?:ui\/(?:pieces\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/(?:icon-192|apple-touch-icon)\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+// Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
+const excludedPublic = /^(?:review\/king-down-demo\.mp4$|interface\/home-hero-[\w-]+\.webp$)/;
 
-/** Select the local graph and the public art, fonts and icons that it uses. */
+/** Keep the local game playable from a fresh install. Cache secondary art and feature code on first use. */
 export function offlineCacheFiles(bundle: OutputBundle, root: string, files: string[]) {
   const local = new Set(['src/main.ts', 'src/entry.ts', 'index.html', 'next.html', 'src/interface/entry.ts'].map(file => resolve(root, file).replaceAll('\\', '/')));
-  const graph = new Set<string>();
-  const visit = (name: string) => {
-    if (graph.has(name) || name.endsWith('.map')) return;
-    const file = bundle[name];
-    if (!file) throw new Error(`Missing offline graph file: ${name}`);
-    if (file.type === 'chunk' && onDemand.test(file.facadeModuleId?.replaceAll('\\', '/') ?? '')) return;
-    graph.add(name);
-    if (file.type === 'chunk') for (const next of [...file.imports, ...file.dynamicImports]) visit(next);
-    for (const next of [...(file.viteMetadata?.importedCss ?? []), ...(file.viteMetadata?.importedAssets ?? [])]) visit(next);
-  };
-  for (const file of Object.values(bundle)) {
-    if (file.type === 'chunk' && local.has(file.facadeModuleId?.replaceAll('\\', '/') ?? '')) visit(file.fileName);
-  }
   const emitted = new Set(files);
-  for (const file of graph) {
-    if (!emitted.has(file) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(file)) throw new Error(`Invalid offline graph file: ${file}`);
-  }
-  const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
-  // Optional clips load only with motion; the offline board can use the plain figures.
-  const publicFiles = files.filter(file => !/^assets\/(?:tap|slam)-[\w-]+\.webp$/.test(file)
-    && (graph.has(file) || (file === 'browser-support.js' || launchArt.test(file)) || isCharacterRuntimeStartup(file) || /^(?:audio\/armour\/[\w-]+\.wav|audio\/foley\/[\w-]+\.mp3|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/.test(file))).sort();
-  // Cache the Field Guide on the first visit. An offline install must not fetch its book on Home.
-  const guide = Object.values(bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.replaceAll('\\', '/').endsWith('/interface/play/field-guide/page.ts'));
-  const book = new Set(guide ? [guide.fileName, ...(guide.viteMetadata?.importedCss ?? [])] : []);
-  const allowlist = ['./', 'index.html', 'next.html', ...publicFiles];
-  return { allowlist, precache: allowlist.filter(file => !book.has(file)) };
+  const graph = (install: boolean) => {
+    const selected = new Set<string>();
+    const visit = (name: string, dynamic = false) => {
+      if (selected.has(name) || name.endsWith('.map') || /^assets\/(?:tap|slam)-[\w-]+\.webp$/.test(name)) return;
+      const file = bundle[name];
+      if (!file) throw new Error(`Missing offline graph file: ${name}`);
+      const facade = file.type === 'chunk' ? file.facadeModuleId?.replaceAll('\\', '/') ?? '' : '';
+      if (onDemand.test(facade) || (install && dynamic && firstUse.test(facade))) return;
+      if (install && file.type === 'asset' && file.originalFileNames?.some(path => path.includes('docs/2d-first-pieces/')
+        || path.includes('src/render/effects/') || path.includes('src/render/painted/')) && !/^assets\/stone-board-/.test(name)) return;
+      if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);
+      selected.add(name);
+      if (file.type === 'chunk') {
+        for (const next of file.imports) visit(next);
+        for (const next of file.dynamicImports) visit(next, true);
+      }
+      for (const next of file.viteMetadata?.importedCss ?? []) visit(next);
+      for (const next of file.viteMetadata?.importedAssets ?? []) visit(next);
+    };
+    for (const file of Object.values(bundle)) {
+      if (file.type === 'chunk' && local.has(file.facadeModuleId?.replaceAll('\\', '/') ?? '')) visit(file.fileName);
+    }
+    return selected;
+  };
+  const runtime = graph(false), install = graph(true);
+  const shell = ['./', 'index.html', 'next.html'];
+  const home = (file: string) => file === 'browser-support.js' || launchArt.test(file);
+  return {
+    allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
+      && (runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
+    precache: [...shell, ...files.filter(file => install.has(file) || (home(file) && file !== 'interface/reveal/hero-wide.webp') || launchPublic.test(file)).sort()],
+  };
 }
 
 /** Copy public files and set the exact offline lists and content version. */
@@ -76,6 +90,7 @@ function offlineBuild(): Plugin {
     writeBundle(_options, bundle) {
       cpSync(publicDir, outDir, { recursive: true, filter: path => {
         const file = relative(publicDir, path).split(sep).join('/');
+        if (excludedPublic.test(file)) return false;
         if (file.startsWith('character-runtime/effects/') && /(?:^|\/)provenance(?:\/|$)/.test(file)) return false;
         return !file.startsWith('character-runtime/') || statSync(path).isDirectory() || isCharacterRuntimePublic(file);
       } });
@@ -111,6 +126,8 @@ function offlineBuild(): Plugin {
       for (const f of files.filter(file => !file.startsWith('character-runtime/') || isCharacterRuntimeStartup(file) || file === 'character-runtime/manifest.json')) hash.update(f).update(readFileSync(join(outDir, f)));
       const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
       if (!precache.every(file => allowlist.includes(file))) throw new Error('Offline file is not public');
+      const installBytes = precache.reduce((bytes, file) => bytes + statSync(join(outDir, file === './' ? 'next.html' : file)).size, 0);
+      if (installBytes >= 5_000_000) throw new Error(`Offline install is ${installBytes} bytes (limit: 5 MB)`);
       let sw = template;
       for (const [marker, value] of [["const VERSION = 'dev';", `const VERSION = '${hash.digest('hex').slice(0, 12)}';`], ['const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify(allowlist)};`], ['const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(precache)};`]]) {
         if (sw.split(marker).length !== 2) throw new Error(`sw.js template marker missing or repeated: ${marker}`);
@@ -162,6 +179,10 @@ export default defineConfig(({ command }) => {
       throw new Error('Local online stack requires bare loopback HTTP origins for VITE_SUPABASE_URL and KINGDOWN_LOCAL_API_ORIGIN');
     }
   }
+  const selected = process.env.KINGDOWN_TEST_FILE;
+  const all = process.env.KINGDOWN_TEST_ALL === '1';
+  const browser = process.env.KINGDOWN_TEST_BROWSER === '1';
+  const unit = !selected && !browser && !all;
   return {
   // Account routes share the site root; their assets must not resolve below /play/ or /g/.
   base: '/',
@@ -176,17 +197,24 @@ export default defineConfig(({ command }) => {
   // The old screens and the new interface. The fixture page and the painted moments demo are test pages.
   build: { copyPublicDir: false, target: buildTarget,
     rollupOptions: { output: { manualChunks(id) {
+      if (/\/src\/render\/(?:tap\.ts|painted\/(?:character-runtime|piece-stills|fx-fallen|fx-melee)\.mjs)$/.test(id)) return 'render-shared';
       // These shared state helpers load together on home. Keep the board and search as lazy imports.
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
     } }, input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
   plugins: [{ name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
-    load(id) { if (id === '\0field-guide') return 'export default ' + JSON.stringify(compileGuide()); },
+    async load(id) {
+      if (id !== '\0field-guide') return;
+      const { tsImport } = await import('tsx/esm/api');
+      const { compileGuide } = await tsImport('./tools/field-guide/compile.ts', import.meta.url);
+      return 'export default ' + JSON.stringify(compileGuide());
+    },
   }, { name: 'interface-home-preload', apply: 'build', transformIndexHtml: { order: 'post', handler(_html, context) {
     if (context.path !== '/next.html' || !context.bundle) return;
     const main = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/play/main.ts'));
     if (!main) throw new Error('The interface home chunk is missing');
+    const existing = new Set([..._html.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["']/gi)].map(match => match[1]));
     const files = new Set<string>();
     const visit = (name: string) => {
       if (files.has(name)) return;
@@ -200,9 +228,9 @@ export default defineConfig(({ command }) => {
     // preloads its code and styles only then, so the hidden parchment shows home sooner. Classic does not fetch them.
     const skin = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/play/paper-skin.ts'));
     const skinFiles = new Set<string>();
-    if (skin?.type === 'chunk') for (const name of [skin.fileName, ...skin.imports, ...(skin.viteMetadata?.importedCss ?? [])]) if (!files.has(name)) skinFiles.add('/' + name);
+    if (skin?.type === 'chunk') for (const name of [skin.fileName, ...skin.imports, ...(skin.viteMetadata?.importedCss ?? [])]) if (!files.has(name) && !existing.has('/' + name)) skinFiles.add('/' + name);
     const skinPreload = skinFiles.size ? [{ tag: 'script', injectTo: 'head' as const, children: `if (document.documentElement.getAttribute('data-skin') === 'paper') ${JSON.stringify([...skinFiles])}.forEach(function (href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); });` }] : [];
-    return [...[...files].map(name => ({ tag: 'link', attrs: name.endsWith('.css')
+    return [...[...files].filter(name => !existing.has('/' + name)).map(name => ({ tag: 'link', attrs: name.endsWith('.css')
       ? { rel: 'preload', as: 'style', crossorigin: '', href: '/' + name }
       : { rel: 'modulepreload', crossorigin: '', href: '/' + name }, injectTo: 'head' as const })), ...skinPreload];
   } } }, { name: 'solo-launch-preview', configurePreviewServer(server) {
@@ -224,14 +252,14 @@ export default defineConfig(({ command }) => {
     return { define: { __KINGDOWN_PAGE_ENGINE__: JSON.stringify((await buildWorker()).engine) } };
   } }],
   // Vitest collects the source, tools and Claude hook tests. Painted .mjs tests use node:test (npm test).
-  // Browser and engine checks share CPU; excess workers cause false timeouts. CI leaves out (KINGDOWN_TEST_SKIP) the
-  // files that it runs in a job of their own.
-  test: { maxWorkers: 4, environment: 'node', globalSetup: ['tools/test-lock-guard.ts'],
+  // Chromium needs headroom beside its test workers. Unit workers leave headroom for child processes (esbuild/git/perl).
+  test: { maxWorkers: unit ? Math.min(8, Math.max(4, availableParallelism() - 2)) : 4, environment: 'node', fsModuleCache: true,
+    globalSetup: ['tools/test-lock-guard.ts', 'tools/test-board-setup.ts'],
     // Collect the shard in the runner. Do not pass its file filter to test workers or their children.
-    env: { KINGDOWN_TEST_FILE: '', KINGDOWN_INTERNAL_SECRET: 'kingdown-test-internal-secret-not-for-live-use' },
+    env: { KINGDOWN_TEST_FILE: '', KINGDOWN_TEST_ALL: '', KINGDOWN_TEST_BROWSER: '', KINGDOWN_INTERNAL_SECRET: 'kingdown-test-internal-secret-not-for-live-use' },
     // `npm run test:docs` (KINGDOWN_TEST_DOCS) runs the doc lints only, so the mark cannot open the other tests.
     include: process.env.KINGDOWN_TEST_DOCS ? ['src', 'tools', '.claude/hooks'].map(dir => `${dir}/**/*.docs.test.ts`)
-      : process.env.KINGDOWN_TEST_FILE ? [process.env.KINGDOWN_TEST_FILE] : ['src/**/*.test.ts', 'tools/**/*.test.ts', '.claude/hooks/**/*.test.ts'],
-    exclude: [...configDefaults.exclude, '**/*.test.mjs', ...(process.env.KINGDOWN_TEST_SKIP ? [process.env.KINGDOWN_TEST_SKIP] : [])], ...(process.env.KINGDOWN_TEST_NAME && { testNamePattern: new RegExp(process.env.KINGDOWN_TEST_NAME) }) },
+      : selected ? [selected] : browser && !all ? browserTests : ['src/**/*.test.ts', 'tools/**/*.test.ts', '.claude/hooks/**/*.test.ts'],
+    exclude: [...configDefaults.exclude, '**/*.test.mjs', ...(unit ? browserTests : []), ...(process.env.KINGDOWN_TEST_SKIP ? [process.env.KINGDOWN_TEST_SKIP] : [])], ...(process.env.KINGDOWN_TEST_NAME && { testNamePattern: new RegExp(process.env.KINGDOWN_TEST_NAME) }) },
   };
 });

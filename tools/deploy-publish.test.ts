@@ -1,17 +1,17 @@
 // Deploy script test (secrets-and-public-gates/09 and 10): the --publish runs.
 // Each case runs the real tools/deploy.sh in a temporary repository (tools/lib/deploy-test-kit.ts)
 // with stub npm, npx and node.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
 
 import { cleanRepos, enginesDatabase, expectGone, head, setup, siteProject, worktreeOf } from './lib/deploy-test-kit';
 import { buildFolder, closeSites, liveFolder, oldBuild, pages, pluginSite, site, tree } from './lib/deploy-site-kit';
 
-afterEach(cleanRepos);
-afterEach(closeSites);
+afterAll(cleanRepos);
+afterAll(closeSites);
 
 describe('deploy.sh --target plugin --publish', () => {
-  it('publishes only the tested artifact to the approved project and checks it without a player session', async () => {
+  it.concurrent('publishes only the tested artifact to the approved project and checks it without a player session', async () => {
     const { repo, deployAsync, calls } = setup();
     const live = await pluginSite();
     const result = await deployAsync(['--target', 'plugin', '--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, PLUGIN_TEST_DATABASE_URL: 'postgresql://localhost/plugin_test', STUB_PLUGIN_ORIGIN: live.url });
@@ -26,7 +26,7 @@ describe('deploy.sh --target plugin --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('rejects a different linked project before the production command', () => {
+  it.concurrent('rejects a different linked project before the production command', () => {
     const { deploy, calls } = setup();
     const result = deploy(['--target', 'plugin', '--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, PLUGIN_TEST_DATABASE_URL: 'postgresql://localhost/plugin_test', STUB_PROJECT: JSON.stringify({ projectId: 'prj_Wrong', projectName: 'kingdown-plugin', orgId: 'team_mIlANWWDRbX1NT4jgJn9jAna' }) });
     expect(result.status).not.toBe(0);
@@ -41,7 +41,7 @@ describe('deploy.sh --publish', () => {
   const words = (line: string) => line.replace(/ @ .*/, '');
   const npxCalls = (calls: string[]) => calls.filter(line => line.startsWith('npx '));
 
-  it('with CI passed and the check:browser step in the workflow, the publish runs only the frame-time browser checks, then the engine, artifact, publish and live gates', async () => {
+  it.concurrent('with CI passed and the check:browser step in the workflow, the publish runs only the frame-time browser checks, then the engine, artifact, publish and live gates', async () => {
     const { repo, deployAsync, calls } = setup();
     repo.write('.github/workflows/plugin-checks.yml', 'jobs:\n  browser-default:\n    steps:\n      - run: npm run check:browser -- --no-gpu\n        env:\n          PLAYABLE_BROWSER: chromium\n');
     repo.git('add', '.'); repo.git('commit', '-q', '-m', 'workflow'); repo.git('push', '-q', 'origin', 'main');
@@ -58,7 +58,7 @@ describe('deploy.sh --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('after the checks, publishes the tested build with the pinned Vercel CLI and confirms the live site', async () => {
+  it.concurrent('after the checks, publishes the tested build with the pinned Vercel CLI and confirms the live site', async () => {
     const { repo, deployAsync, calls } = setup();
     const files = pages(), published = liveFolder(files);
     const live = await pluginSite('parked', () => tree(published));
@@ -89,7 +89,7 @@ describe('deploy.sh --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('refuses the wrong site project before publication or an environment write', () => {
+  it.concurrent('refuses the wrong site project before publication or an environment write', () => {
     const { deploy, calls } = setup();
     for (const change of [{ orgId: 'team_wrong' }, { projectName: 'kingdown-plugin' }, { projectId: 'invalid' }]) {
       const result = deploy(['--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, STUB_PROJECT: JSON.stringify({ ...siteProject, ...change }) });
@@ -98,7 +98,7 @@ describe('deploy.sh --publish', () => {
     }
   });
 
-  it('stops on a failed plugin live check after the site check passes', async () => {
+  it.concurrent('stops on a failed plugin live check after the site check passes', async () => {
     const { repo, deployAsync } = setup();
     const files = pages(), published = liveFolder(files), live = await pluginSite('challenge', () => tree(published));
     const result = await deployAsync(['--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, STUB_DIST: buildFolder(files), STUB_PUBLISH_DIR: published, DEPLOY_LIVE_URL: live.url });
@@ -107,7 +107,7 @@ describe('deploy.sh --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('a failed check stops the script before the npx call', async () => {
+  it.concurrent('a failed check stops the script before the npx call', async () => {
     const { repo, deployAsync, calls } = setup();
     for (const fail of ['tools/test-unlocked.sh', 'run']) {
       const result = await deployAsync(['--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, STUB_FAIL: fail, STUB_DIST: buildFolder(pages()) });
@@ -118,7 +118,7 @@ describe('deploy.sh --publish', () => {
     }
   });
 
-  it('a failed Vercel deploy stops the script before the live check', async () => {
+  it.concurrent('a failed Vercel deploy stops the script before the live check', async () => {
     const { repo, deployAsync } = setup();
     const live = await site(() => pages());
     const result = await deployAsync(['--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, STUB_FAIL: 'deploy', STUB_DIST: buildFolder(pages()), DEPLOY_LIVE_URL: live.url });
@@ -128,7 +128,7 @@ describe('deploy.sh --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('fails when the live site does not serve the build, names the difference, and removes its worktree', async () => {
+  it.concurrent('fails when the live site does not serve the build, names the difference, and removes its worktree', async () => {
     const { repo, deployAsync } = setup();
     const live = await site(() => pages(undefined, 'Terms v2'));
     const result = await deployAsync(['--publish'], { KINGDOWN_ENGINES_DATABASE_URL: enginesDatabase, STUB_DIST: buildFolder(pages()), DEPLOY_LIVE_URL: live.url, DEPLOY_LIVE_TIMEOUT_MS: '0' });
@@ -138,7 +138,7 @@ describe('deploy.sh --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('keeps the files of the live build in the publish copy, so an old page loads its lazy chunk after the switch', async () => {
+  it.concurrent('keeps the files of the live build in the publish copy, so an old page loads its lazy chunk after the switch', async () => {
     const { repo, deployAsync } = setup();
     const files = pages(), old = oldBuild(), oldFiles = Object.keys(old).filter(name => name.includes('-Old'));
     // The live site serves the old build until the fake CLI puts the publish copy in its place.
@@ -165,7 +165,7 @@ describe('deploy.sh --publish', () => {
     expectGone(repo, worktreeOf(result.stdout));
   });
 
-  it('stops before publication when a file of the live build cannot be read', async () => {
+  it.concurrent('stops before publication when a file of the live build cannot be read', async () => {
     const { repo, deployAsync, calls } = setup();
     const old = oldBuild();
     delete old['assets/chunk-OldB1234.js'];

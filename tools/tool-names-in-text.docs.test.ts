@@ -5,9 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Client as MuseClient, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { Client, InMemoryTransport, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { createPluginServer } from '../src/plugin/server';
 import { createMuseServer } from '../src/muse/tools';
@@ -27,7 +25,7 @@ async function pluginTools(): Promise<Listed[]> {
 }
 async function museTools(): Promise<Listed[]> {
   const handler = createMcpHandler(() => createMuseServer({ games: {} as never, actorId: 'alice', publicOrigin: 'https://kingdown.test' }));
-  const client = new MuseClient({ name: 'tool-names-in-text', version: '1.0.0' });
+  const client = new Client({ name: 'tool-names-in-text', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL('https://kingdown.test/muse/mcp'), { fetch: (url, init) => handler.fetch(new Request(url, init)) }));
   try { return (await client.listTools()).tools as Listed[]; } finally { await client.close(); }
 }

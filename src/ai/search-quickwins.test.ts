@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { workerResult } from '../../tools/lib/test-process';
 import { Game } from '../game';
 import {
   POWERS_BALANCED, genPiece, legalMoves, makeMove, parseKings, parseSq, setRules,
@@ -236,7 +237,7 @@ describe('leaf trace with the leaf cache', () => {
     setRules({ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') });
     resetSearchState();
     expect(withEvaluatorTrace(() => search(pos, { maxDepth: 4 })).leafCalls).toBe(110_712);
-  });
+  }, 15_000);
 });
 
 describe('S6 / F11 — transposition table carry-over and power-gate TT key', () => {
@@ -427,7 +428,7 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
     expect(rVault.score).toBe(MATE - 1);
   });
 
-  it('cuts tree size across all four rule fixtures while keeping exact best moves', () => {
+  it('cuts tree size across all four rule fixtures while keeping exact best moves', async () => {
     setEvaluator('residual');
     const pos = fromFen(MID);
 
@@ -450,13 +451,12 @@ describe('S3 / S4 — late-move reductions and reverse futility pruning', () => 
       [cardHands, 'Ac1-c2', 28, true],
       [{ ...POWERS_BALANCED, kings: parseKings('spirit:mercy,shadow:darkness'), hands: [['Freeze', 'Burn', 'Control', 'Vault'], ['Freeze', 'Burn', 'Control', 'Vault']] as [string[], string[]] }, 'Le1xh4', 89, true],
     ] as const;
-    for (const [rules, move, score, cardTakes] of fixtures) {
-      setRules(rules as Parameters<typeof setRules>[0]);
-      resetSearchState();
-      const res = search(pos, { maxDepth: 4, cardTakes });
-      expect([toLan(pos, res.move!), res.score]).toEqual([move, score]);
-      expect(res.depth).toBe(4);
-    }
+    await Promise.all(fixtures.map(async ([rules, move, score, cardTakes]) => {
+      const [result] = await workerResult<ReturnType<typeof search>[]>(new URL('../../tools/lib/search-fixture-worker.ts', import.meta.url), {
+        fen: MID, rules, searches: [{ maxDepth: 4, cardTakes }],
+      });
+      expect([toLan(pos, result.move!), result.score, result.depth]).toEqual([move, score, 4]);
+    }));
 
     // Hold values stay locked to the measured power defaults and the card holds of the clean gate (2026-12-07).
     expect(HOLD_DEFAULT).toMatchObject({

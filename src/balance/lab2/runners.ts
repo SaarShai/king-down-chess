@@ -132,7 +132,7 @@ export function readRun(out: string, id: string): LabRecord[] {
   const rows = readStudyRows(names.map(f => join(out, f)), false);
   const saved = readJson(header) as { schema?: string; options?: ModeOptions; src?: string; scheduleDigest?: string };
   if (saved.schema === 'king-down/lab2-study/2') {
-    requireLab(saved.options && saved.src === sourceId(LAB_ROOT), 'Study source differs from this checkout');
+    requireLab(saved.options && saved.src === sourceId(LAB_ROOT, { fresh: true }), 'Study source differs from this checkout');
     const jobs = schedule(saved.options);
     requireLab(saved.scheduleDigest === digest(jobs), 'Study schedule differs from the header');
     for (const row of rows) {
@@ -187,7 +187,7 @@ export interface RunOptions {
 export async function runJobs(jobs: readonly LabJob[], o: RunOptions): Promise<number> {
   const log = o.log ?? console.log;
   const f = runFiles(o.out, o.id, o.shard);
-  const src = sourceId(LAB_ROOT);
+  const src = sourceId(LAB_ROOT, { fresh: true });
   for (const job of jobs) if (job.expected && job.expected.sourceId !== src) throw new Error('Game source differs from the scheduled source');
   let files: EvalFiles | undefined;
   return runShard(f, o.header, jobs, src, async (todo, write) => {
@@ -236,13 +236,13 @@ export async function runJobs(jobs: readonly LabJob[], o: RunOptions): Promise<n
     }
   }, () => {
     verifyEvalFiles(files);
-    if (src !== sourceId(LAB_ROOT)) throw new Error('Game source changed while running the shard');
+    if (src !== sourceId(LAB_ROOT, { fresh: true })) throw new Error('Game source changed while running the shard');
   });
 }
 
 if (!isMainThread && (workerData as { role?: string } | null)?.role === 'lab2') {
   const { files, src } = workerData as { files?: EvalFiles; src: string };
-  if (src !== sourceId(LAB_ROOT)) throw new Error('Worker loaded a different game source');
+  if (src !== sourceId(LAB_ROOT, { fresh: true })) throw new Error('Worker loaded a different game source');
   verifyEvalFiles(files);
   parentPort!.on('message', (j: LabJob) => parentPort!.postMessage(playLabJob(j, files, src)));
 }

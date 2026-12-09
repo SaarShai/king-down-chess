@@ -1,10 +1,7 @@
 // The shared setup and helpers of the board tests (tools/plugin-board.test.ts, tools/plugin-board-input.test.ts and
 // tools/plugin-board-drafts.test.ts).
-// Each test file that imports this module gets its own build, harness and browser.
-import { afterAll, beforeAll, expect, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
+// Each suite opens its own harness and browser against the build shared by this test run.
+import { inject, afterAll, beforeAll, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright';
 import { launch, STEP } from './checks.mjs';
@@ -17,9 +14,7 @@ vi.setConfig({ testTimeout: 60_000 * STEP, hookTimeout: 60_000 * STEP, expect: {
 
 export let folder: string, harness: Awaited<ReturnType<typeof startHarness>>, served: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
 beforeAll(async () => {
-  folder = await mkdtemp(join(tmpdir(), 'kingdown-board-faults-'));
-  // Normal shared build: at most 601 ms in the M1 style test.
-  execFileSync(process.execPath, ['tools/plugin-ui-build.mjs', folder], { stdio: 'pipe', timeout: 30_000 });
+  folder = inject('boardFolder');
   const boardPath = join(folder, 'board.html');
   harness = await startHarness({ boardPath, sourcePage: true, pageEngine: 'test-engine' }); served = await startHarness({ boardPath }); browser = await launch({ headless: true, channel: process.env.PLAYABLE_BROWSER || 'chromium' });
   // The first board page of a new browser pays one-time costs (Vite's transform of the board modules, the first painted
@@ -29,7 +24,7 @@ beforeAll(async () => {
   try { await warm.frameLocator('iframe').locator('html').evaluate(async () => { await (window as any).testBoard.ready(); }); }
   finally { await warm.close(); }
 });
-afterAll(async () => { await browser?.close(); await harness?.close(); await served?.close(); await rm(folder, { recursive: true, force: true }); });
+afterAll(async () => { await browser?.close(); await harness?.close(); await served?.close(); });
 
 export function view(fen: string, rules: Partial<Rules> = {}, fields: Partial<View> = {}): View {
   setRules(rules); const pos = fromFen(fen || '7k/8/8/8/8/8/P7/K7 w - - 0 1');

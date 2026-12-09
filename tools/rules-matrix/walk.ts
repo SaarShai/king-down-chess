@@ -27,6 +27,8 @@ export interface WalkOptions {
   fullEvery?: number;
   /** Violations kept per invariant (the count is always exact). Default 5. */
   keepPerInvariant?: number;
+  /** A planted fault needs only its first unclassified witness. */
+  stopOnUnknown?: string;
   /** Restrict the modes (default: all four, in turn). */
   modes?: readonly GameMode[];
   /** The search check runs on every Nth ply by index (default SEARCH_EVERY of invariants.ts). */
@@ -187,14 +189,14 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
 
   const t0 = performance.now();
   try {
-    while (plies < options.plies) {
+    gamesLoop: while (plies < options.plies) {
       const g = newGame();
       const startFen = api.toFen(g.start);
       const line: MoveJson[] = [];
       let pos = g.start, legal = api.legalMoves(pos);
       let heldBefore = 0, blackTurnsDone = 0;
       // The line of the game for the checks that need history (term.threefold): no rng is drawn here.
-      const played: Move[] = [], seen = new Map<number, number>([[api.positionKey(g.start), 1]]);
+      const played: Move[] = [], seen = new Map<string, number>([[api.repetitionIdentity(g.start), 1]]);
       for (let n = 0; n < g.cap && plies < options.plies; n++) {
         const st = api.status(pos, () => legal);
         if (st !== 'playing') { count(`status.${st}`); break; }
@@ -205,7 +207,7 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
         const full = fullEvery > 0 && plies % fullEvery === 0;
         if (full) fullPlies++;
         const ply = { index: plies, before: pos, move: m, after, legalBefore: legal };
-        const key = api.positionKey(after), visits = (seen.get(key) ?? 0) + 1;
+        const key = api.repetitionIdentity(after), visits = (seen.get(key) ?? 0) + 1;
         seen.set(key, visits);
         const failed = runInvariants(api, ply, { patch: g.patch, legalAfter, heldBefore, blackTurnsDone, searchEvery: options.searchEvery, history: { start: g.start, moves: played }, visits }, { level: full ? 'full' : 'fast', tally });
         for (const f of failed) {
@@ -235,6 +237,7 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
         pos = after;
         legal = legalAfter;
         plies++;
+        if (options.stopOnUnknown && unknown[options.stopOnUnknown]) break gamesLoop;
       }
     }
   } catch (e) {

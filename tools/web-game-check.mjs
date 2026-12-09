@@ -71,7 +71,7 @@ try {
     'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('sb_publishable_local_test'),
   }, build: { outDir: join(work, 'site'), emptyOutDir: true } });
   // The check drives seats through the MCP tools as well as the web page, so its tree keeps the parked plugin.
-  const root = await buildPluginServer(join(work, 'combined'), { site: join(work, 'site'), chatgpt: true });
+  const root = await buildPluginServer(join(work, 'combined'), { site: join(work, 'site'), chatgpt: true, connectOrigins: [accountOrigin] });
   process.env.NODE_ENV = 'test';
   const config = JSON.parse(await readFile(join(root, 'config.json'), 'utf8'));
   let siteRoot = root, siteConfig = config;
@@ -80,7 +80,7 @@ try {
   savedAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0].enabled;
   await pool.query('update public.web_account_access set enabled=true where singleton=true');
   server = createServer((req, res) => { void (async () => {
-    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/cards/rescue.webp') await new Promise(done => setTimeout(done, 12_000));
+    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pieces/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
     await serveSite({ root: siteRoot, config: siteConfig, handler: app.handler }, req, res);
   })().catch(() => res.destroy()); });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');

@@ -74,11 +74,18 @@ it('ships every attack frame as an accepted key or a listed in-between, with tra
  }
  for(const king of ['frost','flame','mud','shadow','spirit','stratus'])expect(attacks.filter((b:any)=>b.character===`king-${king}`)).toHaveLength(16);
  const files=[...new Set<string>(attacks.flatMap((bank:any)=>bank.frames.map((f:any)=>f.url)))];
- for(const file of files){
-  const {data,info}=await sharp(resolve(root,file)).ensureAlpha().extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
-  let clear=true;
-  for(let x=0;x<info.width;x++)if(data[x]||data[(info.height-1)*info.width+x])clear=false;
-  for(let y=0;y<info.height;y++)if(data[y*info.width]||data[y*info.width+info.width-1])clear=false;
-  expect(clear,file).toBe(true);
- }
+ const pending = files.values();
+ const previous = sharp.concurrency();
+ sharp.concurrency(1);
+ try {
+  await Promise.all(Array.from({ length: Math.min(8, files.length) }, async () => {
+   for (const file of pending) {
+    const { data, info } = await sharp(resolve(root, file)).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
+    let clear = true;
+    for (let x = 0; x < info.width; x++) if (data[x] || data[(info.height - 1) * info.width + x]) clear = false;
+    for (let y = 0; y < info.height; y++) if (data[y * info.width] || data[y * info.width + info.width - 1]) clear = false;
+    expect(clear, file).toBe(true);
+   }
+  }));
+ } finally { sharp.concurrency(previous); }
 }, 240_000);

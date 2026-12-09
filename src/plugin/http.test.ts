@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, request, type Server } from 'node:http';
 import { once } from 'node:events';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createLocalJWKSet, decodeJwt, errors, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose';
 import { createTokenVerifier, type PluginAuth } from './auth';
 import { MatchServiceError } from '../match/service';
@@ -129,6 +130,23 @@ describe('stateless authenticated MCP HTTP', () => {
     expect(service.view).toHaveBeenCalledWith(alice, matchId, undefined); expect(service.view).toHaveBeenCalledWith(bob, matchId, undefined);
     const spoof = await post({ ...get, params: { ...get.params, arguments: { game_id: matchId, actorId: bob } } }, await token(alice));
     expect((await spoof.json()).result.isError).toBe(true); expect(service.view).toHaveBeenCalledTimes(2);
+  });
+  it('serves the board to a current MCP client over HTTP', async () => {
+    const client = new Client({ name: 'board-test', version: '1.0.0' });
+    const bearer = await token(bob);
+    const transport = new StreamableHTTPClientTransport(new URL(`${address}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } });
+    try {
+      await client.connect(transport);
+      const { tools } = await client.listTools();
+      const open = tools.find(tool => tool.name === 'kingdown_open');
+      const uri = open?._meta?.['ui/resourceUri'];
+      expect(typeof uri).toBe('string');
+      const board = await client.readResource({ uri: String(uri) });
+      expect(board.contents[0]).toMatchObject({ mimeType: 'text/html;profile=mcp-app', text: '<html>board</html>' });
+      const reply = await client.callTool(get.params);
+      expect(reply).toMatchObject({ structuredContent: { game_id: matchId } });
+      expect(service.view).toHaveBeenCalledExactlyOnceWith(bob, matchId, undefined);
+    } finally { await client.close(); }
   });
   it('rejects untrusted hosts and origins, including null and misleading ChatGPT subdomains', async () => {
     for (const origin of ['https://evil.example', 'null', 'https://chatgpt.com.evil.example']) expect((await post(list, await token(), { Origin: origin })).status).toBe(403);

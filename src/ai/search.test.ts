@@ -241,7 +241,7 @@ describe('self-play', () => {
       let pos = startPosition(randomBackRank(rng));
       const seen: number[] = [positionKey(pos)];
       for (let ply = 0; ply < 120 && status(pos) === 'playing'; ply++) {
-        const res = search(pos, { timeMs: 15, history: seen });
+        const res = search(pos, { maxDepth: 2, nodeBudget: 48, history: seen });
         expect(res.move, `game ${game} ply ${ply}: no move`).not.toBeNull();
         const legal = legalMoves(pos);
         expect(legal.some(m => same(m, res.move!)), `game ${game} ply ${ply}: ${toLan(pos, res.move!)} is not legal`).toBe(true);
@@ -354,7 +354,7 @@ describe('self-play with a design (ticket 17)', () => {
         let pos = startPosition(back.slice(0, i) + 'T' + back.slice(i + 1));
         const seen: number[] = [positionKey(pos)];
         for (let ply = 0; ply < 40 && status(pos) === 'playing'; ply++) {
-          const res = search(pos, { timeMs: 15, history: seen });
+          const res = search(pos, { maxDepth: 2, nodeBudget: 48, history: seen });
           expect(res.move, `game ${game} ply ${ply}: no move`).not.toBeNull();
           expect(legalMoves(pos).some(m => same(m, res.move!)), `game ${game} ply ${ply}: ${toLan(pos, res.move!)} is not legal`).toBe(true);
           pos = makeMove(pos, res.move!);

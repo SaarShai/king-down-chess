@@ -9,6 +9,7 @@ import { kingDisplayName } from '../../king-label';
 import { POWER_NAME } from '../../powers-ui';
 import { A, B, G, K, L, LETTERS, M, N, O, P, Q, R, S, colorOf, moveNumber, typeOf, type Color, type KingChoice, type Move, type PieceType, type Position, type Status } from '../../rules/engine';
 import type { Level } from './saved';
+import type { EndReason } from '../../match/protocol';
 
 export const SHARE_URL = 'https://kingdown.dev/';
 export const SHARE_TAGLINE = 'Chess with new pieces. Checkmate wins.';
@@ -16,7 +17,7 @@ export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 
 export type ShareOutcome = 'win' | 'loss' | 'draw';
-export type ShareEnding = 'checkmate' | 'resign' | 'timeout' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
+export type ShareEnding = 'checkmate' | 'resign' | 'timeout' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial' | 'agreement' | 'other';
 
 export interface ResultShareSummary {
   /** The result for the person who shares. */
@@ -61,8 +62,8 @@ export function armyLine(army: string): string {
 }
 
 const turnsWord = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
-const DRAW_REASON: Readonly<Record<Exclude<ShareEnding, 'checkmate' | 'resign' | 'timeout'>, string>> = {
-  stalemate: 'by stalemate', draw50: 'with no progress', drawRepetition: 'by repetition', drawMaterial: 'with too few pieces',
+const DRAW_REASON: Readonly<Partial<Record<ShareEnding, string>>> = {
+  stalemate: 'by stalemate', draw50: 'with no progress', drawRepetition: 'by repetition', drawMaterial: 'with too few pieces', agreement: 'by agreement',
 };
 
 /** The headline word of the card. */
@@ -72,9 +73,11 @@ export const headlineOf = (s: Pick<ResultShareSummary, 'outcome'>): string => s.
 export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 'turns' | 'opponent'>): string {
   const turns = turnsWord(Math.max(1, Math.round(s.turns)));
   const them = s.opponent === 'person' ? 'My opponent' : 'Bot Brain';
-  if (s.outcome === 'draw') return `Draw ${s.ending === 'checkmate' || s.ending === 'resign' || s.ending === 'timeout' ? '' : DRAW_REASON[s.ending] + ' '}after ${turns}.`;
-  if (s.ending === 'timeout') return `I ran out of time after ${turns}.`;
+  const reason = DRAW_REASON[s.ending];
+  if (s.outcome === 'draw') return `Draw ${reason ? reason + ' ' : ''}after ${turns}.`;
+  if (s.ending === 'timeout') return `${s.outcome === 'win' ? them + ' ran' : 'I ran'} out of time after ${turns}.`;
   if (s.ending === 'resign') return s.outcome === 'win' ? `I won in ${turns}. ${them} resigned.` : `I resigned after ${turns}.`;
+  if (s.ending !== 'checkmate') return `I ${s.outcome === 'win' ? 'won' : 'lost'} in ${turns}.`;
   return s.outcome === 'win' ? `I won by checkmate in ${turns}.` : `I lost by checkmate in ${turns}.`;
 }
 
@@ -116,12 +119,17 @@ export function signatureOf(history: FinishedGame['history'], player: Color): Pi
  * The summary of a finished game for the player. `resigned` is the side that resigned (Stored save.resigned).
  * Null for a game that is still in play.
  */
-export function summaryOfGame(game: FinishedGame, player: Color, extra: { resigned?: Color | null; level?: Level; king?: KingChoice | null; opponent?: 'computer' | 'person'; timedOut?: boolean } = {}): ResultShareSummary | null {
+export function summaryOfGame(game: FinishedGame, player: Color, extra: { resigned?: Color | null; level?: Level; king?: KingChoice | null; opponent?: 'computer' | 'person'; timedOut?: boolean; result?: { winner: Color | null; reason: EndReason } } = {}): ResultShareSummary | null {
   const resigned = extra.resigned ?? null;
-  if (resigned === null && game.status === 'playing') return null;
+  const result = extra.result;
+  if (result?.reason === 'abort' || result?.reason === 'no_start' || !result && resigned === null && game.status === 'playing') return null;
   const last = game.history[game.history.length - 1]?.pos ?? game.pos;
   const army = game.backRank || game.history[0] && backOf(game.history[0].pos) || backOf(game.pos);
   const base = { turns: moveNumber(last), army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
+  if (result) {
+    const ending = result.reason === 'resignation' ? 'resign' : result.reason === 'history' ? 'other' : result.reason;
+    return { ...base, outcome: result.winner == null ? 'draw' : result.winner === player ? 'win' : 'loss', ending };
+  }
   if (resigned !== null) return { ...base, outcome: resigned === player ? 'loss' : 'win', ending: extra.timedOut && resigned === player ? 'timeout' : 'resign' };
   if (game.status === 'checkmate') return { ...base, outcome: game.pos.turn === player ? 'loss' : 'win', ending: 'checkmate' };
   const ending = (['stalemate', 'draw50', 'drawRepetition', 'drawMaterial'] as const).find(e => e === game.status) ?? 'stalemate';
@@ -399,43 +407,59 @@ export async function resultShareBlob(summary: ResultShareSummary, doc: Document
 
 // ---------------------------------------------------------------- sharing
 
-export type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed';
+export type ShareResult = 'shared' | 'downloaded' | 'copied' | 'cancelled' | 'failed';
 export interface ShareEnv {
   share?: (data: ShareData) => Promise<void>;
   canShare?: (data: ShareData) => boolean;
   /** Copy text; true only when the copy happened (src/clipboard.ts copyText). */
   copy?: (text: string) => Promise<boolean>;
+  download?: (blob: Blob, name: string) => boolean;
   /** The card picture, or a promise of it. Start it when the result card opens, so the share stays in the tap. */
   card?: Blob | null | Promise<Blob | null>;
 }
 
-const defaultEnv = (): ShareEnv => {
+export const resultShareEnvironment = (card?: Blob | null): ShareEnv => {
   const nav = globalThis.navigator;
   return {
     share: typeof nav?.share === 'function' ? data => nav.share(data) : undefined,
     canShare: typeof nav?.canShare === 'function' ? data => nav.canShare(data) : undefined,
     copy: text => copyText(text),
+    card,
+    download(blob, name) {
+      const link = document.createElement('a');
+      if (!('download' in link)) return false;
+      const href = URL.createObjectURL(blob);
+      link.href = href; link.download = name;
+      document.body.append(link);
+      try { link.click(); return true; }
+      finally { link.remove(); setTimeout(() => URL.revokeObjectURL(href), 10_000); }
+    },
   };
 };
 
 /**
  * Share the result: the system share sheet with the PNG where files can be shared, else the text alone,
- * else a copy of the text. A closed share sheet is 'cancelled' (no copy then). Never throws.
+ * else download the picture or copy the text. A closed share sheet is 'cancelled'. Never throws.
  */
-export async function shareMatchResult(summary: ResultShareSummary, env: ShareEnv = defaultEnv()): Promise<ShareResult> {
+export async function shareMatchResult(summary: ResultShareSummary, env: ShareEnv = resultShareEnvironment()): Promise<ShareResult> {
   const text = buildResultShareText(summary), title = 'King Down';
+  const name = `king-down-${summary.outcome}.png`;
+  let blob: Blob | null | undefined;
+  try { blob = await env.card; } catch { /* Share without a picture. */ }
   if (env.share) {
     let data: ShareData = { title, text };
     try {
-      const blob = await env.card;
       if (blob && typeof File === 'function') {
-        const file = new File([blob], `king-down-${summary.outcome}.png`, { type: 'image/png' });
+        const file = new File([blob], name, { type: 'image/png' });
         const withFile: ShareData = { title, text, files: [file] };
         if (env.canShare?.(withFile)) data = withFile;
       }
     } catch { /* No picture: share the text. */ }
     try { await env.share(data); return 'shared'; }
     catch (e) { if ((e as { name?: string } | null)?.name === 'AbortError') return 'cancelled'; }
+  }
+  if (blob && env.download) {
+    try { if (env.download(blob, name)) return 'downloaded'; } catch { /* Try the clipboard. */ }
   }
   try { return (await (env.copy ?? copyText)(text)) ? 'copied' : 'failed'; }
   catch { return 'failed'; }

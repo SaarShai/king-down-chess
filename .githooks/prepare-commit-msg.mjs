@@ -2,7 +2,7 @@
 // Git gives the path of the message file as the first argument.
 //
 // Markers: Codex sets CODEX_THREAD_ID in each shell (read in a Codex shell, 2026-10-07); Claude
-// Code sets CLAUDECODE. Codex work needs both tool trailers under the house rule.
+// Code sets CLAUDECODE. External work needs both tool trailers under the house rule.
 // With no marker, the hook adds no trailer.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -10,8 +10,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const file = process.argv[2];
 const codex = 'Co-Authored-By: Codex <noreply@openai.com>';
 const claudeCode = 'Co-Authored-By: Claude Code <noreply@anthropic.com>';
-const trailers = process.env.CODEX_THREAD_ID ? [claudeCode, codex]
-  : process.env.CLAUDECODE ? [claudeCode] : [];
+const openCode = 'Co-Authored-By: OpenCode <noreply@opencode.ai>';
+const antigravity = 'Co-Authored-By: Antigravity <noreply@google.com>';
+const external = process.env.CODEX_THREAD_ID ? codex
+  : process.env.OPENCODE || process.env.OPENCODE_SESSION_ID ? openCode
+  : process.env.ANTIGRAVITY_SESSION_ID ? antigravity : null;
+const trailers = external ? [claudeCode, external] : process.env.CLAUDECODE ? [claudeCode] : [];
 
 const text = readFileSync(file, 'utf8').replace(/^Claude-Session:.*(?:\n|$)/gim, '');
 writeFileSync(file, text);

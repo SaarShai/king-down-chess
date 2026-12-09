@@ -9,7 +9,7 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect } from 'vitest';
+import { afterAll, beforeAll, expect } from 'vitest';
 import { tempRepo } from './temp-repo.mjs';
 import { keepAssets, liveCheck, pluginLiveCheck, runAsync } from './deploy-site-kit';
 
@@ -32,17 +32,16 @@ export const stub = (path: string, lines: string[]) => {
 /** A work tree whose origin/main holds the stub wt script and the real live check, and stub npm and
  *  npx on PATH. The runner stub writes the build (`STUB_DIST`, a folder) into `dist/`, as the real
  *  runner builds the app there. */
-export function setup() {
-  const repo = tempRepo({ hooks: false });
-  repos.push(repo);
-  const log = join(repo.root, 'calls.log');
-  const started = join(repo.root, 'started');
-  const record = `echo "$(basename "$0") $* @ $(git rev-parse HEAD 2>/dev/null) in $(pwd -P) with $(ls | tr '\\n' ' ')" >> "${log}"`;
+let seed: Repo;
+beforeAll(() => {
+  seed = tempRepo({ hooks: false });
+  const repo = seed;
+  const record = `echo "$(basename "$0") $* @ $(git rev-parse HEAD 2>/dev/null) in $(pwd -P) with $(ls | tr '\\n' ' ')" >> "$STUB_ROOT/calls.log"`;
   // STUB_FAIL=<word> makes a call that holds that argument fail; STUB_HANG=<word> makes it wait.
   const holds = (name: string) => `[ -n "$${name}" ] && case " $* " in *" $${name} "*) true;; *) false;; esac`;
   const behave = [
     record,
-    `if ${holds('STUB_HANG')}; then touch "${started}"; sleep 30; fi`,
+    `if ${holds('STUB_HANG')}; then touch "$STUB_ROOT/started"; sleep 30; fi`,
     `if ${holds('STUB_FAIL')}; then exit 1; fi`,
   ];
   mkdirSync(join(repo.dir, 'tools'));
@@ -69,7 +68,7 @@ export function setup() {
   // script's own config and `ls-remote --get-url` checks see no rewrite.
   const realGit = repo.run('sh', ['-c', 'command -v git']).stdout.trim();
   stub(join(bin, 'git'), [
-    `case "$(pwd -P)" in "${repo.root}"/*) if [ "$1" = fetch ]; then url=$("${realGit}" config --get remote.origin.url) && exec "${realGit}" -c "url.${repo.remote}.insteadOf=$url" "$@"; fi ;; esac`,
+    `case "$(pwd -P)" in "$STUB_ROOT"/*) if [ "$1" = fetch ]; then url=$("${realGit}" config --get remote.origin.url) && exec "${realGit}" -c "url.$STUB_ROOT/remote.git.insteadOf=$url" "$@"; fi ;; esac`,
     `exec "${realGit}" "$@"`,
   ]);
   stub(join(bin, 'npm'), [...behave,
@@ -97,7 +96,14 @@ export function setup() {
     'case " $* " in *" deploy --prebuilt --prod "*) if [ -n "$STUB_PUBLISH_DIR" ]; then rm -rf "$STUB_PUBLISH_DIR" && cp -R .vercel/output/static "$STUB_PUBLISH_DIR"; fi ;; esac',
     'case " $* " in *" env add "*) cat > "$STUB_ENV_DIR/$5" ;; esac',
   ]);
-  const env = { PATH: `${bin}:${repo.env.PATH}`, STUB_FAIL: '', STUB_HANG: '', STUB_DIST: '', STUB_PROJECT: '', STUB_NEW_ENGINE: '', STUB_TAMPER_ENGINE: '', STUB_STAGING_MANIFEST: '', STUB_LINK_MODULES: '', STUB_PUBLISH_DIR: '', KINGDOWN_STAGE: '', VITE_KINGDOWN_STAGE: '', VITE_SUPABASE_URL: productionSupabase, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', PLUGIN_TEST_DATABASE_URL: 'postgresql://localhost/plugin_test', KINGDOWN_ENGINES_DATABASE_URL: '', DEPLOY_LIVE_URL: 'http://127.0.0.1:9', DEPLOY_LIVE_TIMEOUT_MS: '1500' };
+});
+afterAll(() => seed?.cleanup());
+
+export function setup() {
+  const repo = tempRepo({ template: seed.root });
+  repos.push(repo);
+  const bin = join(repo.root, 'bin'), log = join(repo.root, 'calls.log'), started = join(repo.root, 'started');
+  const env = { STUB_ROOT: repo.root, PATH: `${bin}:${repo.env.PATH}`, STUB_FAIL: '', STUB_HANG: '', STUB_DIST: '', STUB_PROJECT: '', STUB_NEW_ENGINE: '', STUB_TAMPER_ENGINE: '', STUB_STAGING_MANIFEST: '', STUB_LINK_MODULES: '', STUB_PUBLISH_DIR: '', KINGDOWN_STAGE: '', VITE_KINGDOWN_STAGE: '', VITE_SUPABASE_URL: productionSupabase, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', PLUGIN_TEST_DATABASE_URL: 'postgresql://localhost/plugin_test', KINGDOWN_ENGINES_DATABASE_URL: '', DEPLOY_LIVE_URL: 'http://127.0.0.1:9', DEPLOY_LIVE_TIMEOUT_MS: '1500' };
   const deploy = (args: string[] = [], extra: Record<string, string> = {}) => repo.run(script, args, { env: { ...env, ...extra } });
   const deployAsync = (args: string[] = [], extra: Record<string, string> = {}) => runAsync(script, args, { cwd: repo.dir, env: { ...repo.env, ...env, ...extra } });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);

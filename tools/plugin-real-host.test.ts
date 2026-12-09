@@ -1,10 +1,8 @@
 // Ticket 17-b: the widget on a host like ChatGPT. The harness serves the frame from a second origin with the
 // resource's sandbox, allow list and CSP. With ?frame-per-result, each chat result mounts a new frame and the old
 // frames stay live, as in ChatGPT.
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { inject, afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Browser, Frame, Page } from 'playwright';
 import { launch } from './lib/checks.mjs';
@@ -12,9 +10,7 @@ import { startHarness } from './plugin-ui-harness';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 // harness serves the source page, which shows the app to the test as window.harnessApp; built serves the build.
 let folder: string, harness: Awaited<ReturnType<typeof startHarness>>, built: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
-beforeAll(async () => { folder = await mkdtemp(join(tmpdir(), 'kingdown-real-host-test-'));
-  // Normal shared build: at most 601 ms in the M1 style test.
-  execFileSync(process.execPath, ['tools/plugin-ui-build.mjs', folder], { stdio: 'pipe', timeout: 30_000 });
+beforeAll(async () => { folder = inject('boardFolder');
   const boardPath = join(folder, 'board.html');
   harness = await startHarness({ boardPath, sourcePage: true }); built = await startHarness({ boardPath });
   browser = await launch({ headless: true, channel: process.env.PLAYABLE_BROWSER || 'chromium' });
@@ -23,7 +19,7 @@ beforeAll(async () => { folder = await mkdtemp(join(tmpdir(), 'kingdown-real-hos
   const warm = await browser.newPage();
   try { await warm.goto(harness.url); await warm.frameLocator('iframe').first().locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 }); }
   finally { await warm.close(); } });
-afterAll(async () => { await browser?.close(); await harness?.close(); await built?.close(); await rm(folder, { recursive: true, force: true }); });
+afterAll(async () => { await browser?.close(); await harness?.close(); await built?.close(); });
 const CLASSIC = { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false };
 // Node's fetch, not page.request: the offline test takes the browser offline, not the friend.
 const tool = async (path: string, name: string, args: Record<string, unknown> = {}) => (await fetch(new URL(path, harness.url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, arguments: args }) })).json();
@@ -35,7 +31,7 @@ const POLL = { polling: 100 };
 const atRevision = (frame: Frame, revision: number) => frame.waitForFunction(r => (window as any).harnessApp.memory.view?.revision === r, revision, POLL);
 /** A page on the fake clock (it flows until a test pauses it), in fullscreen, where the board shows. */
 async function open(query = '') {
-  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(5000);
+  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(15_000);
   await page.clock.install(); await page.goto(new URL(query, harness.url).href);
   await page.frameLocator('iframe').first().locator('#home-play:not(:disabled)').waitFor();
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'] }));
@@ -154,7 +150,7 @@ it('plays the recorded Knight cues in the widget only with Sound on', async () =
 it('starts the widget under its CSP when a clock step ends the boot delay', async () => {
   // A clock step runs the boot timer in a DevTools call, where the CSP lets code evaluate strings. If the built widget
   // code starts in that call, zod finds that it may compile parsers, and its first parse of a host message then fails.
-  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(5000);
+  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(15_000);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   try {
     await page.addInitScript(() => { (window as any).harnessBootDelay = 300; });

@@ -1,10 +1,10 @@
+import { clamp, smoothstep } from '../../lib/math';
 import { PAD, TILE, type PaintedScene } from '../painted/scene.mjs';
 import type { CardFrame, CardLayer, Point } from './card-types';
 import { quakeStamps, rand, stamp } from './hero-stamps';
 
 const TAU = Math.PI * 2;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 // Card clock. The shoved figures start to slide at .22, so the ground breaks on that beat.
 const BEAT = .2, SETTLE = .7;
 const SQUASH = .86;

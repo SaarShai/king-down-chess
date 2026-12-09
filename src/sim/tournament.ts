@@ -30,7 +30,6 @@
  * DEFAULT_RULES under the flags, and writes no `ruleBase` key: add it to resume or repeat a round recorded before it.
  */
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -40,6 +39,7 @@ import { POOL, POOL_2BEASTS, randomBackRank } from '../rules/setup';
 import { mulberry32 } from './rng';
 import { OUT_DIR, RunSpec, parseFlags, parseRuleFlags } from './spec';
 import { tsWorker } from './ts-worker';
+import { assertSimulationBudget, defaultSimulationWorkers } from './run';
 import { RULE_BASES, resolvedPatch, type RuleBase } from './rule-base';
 import { type GameRecord, playGame } from './game';
 
@@ -357,16 +357,18 @@ export function readRecords(id: string): TRecord[] {
   return [...seen.values()].sort((a, b) => a.gameId - b.gameId);
 }
 
-export async function runTournament(t: TournamentSpec, nWorkers: number, shard?: Shard): Promise<void> {
+export async function runTournament(t: TournamentSpec, nWorkers: number, shard?: Shard, forceLocal = false): Promise<void> {
+  const sched = schedule(t);
+  const all = sched.filter(j => !shard || j.pairId % shard.n === shard.i);
+  assertSimulationBudget(all.length, nWorkers, forceLocal);
   mkdirSync(OUT_DIR, { recursive: true });
   const f = files(t.id, shard);
   if (existsSync(f.spec)) {
     const old = JSON.parse(readFileSync(f.spec, 'utf8')) as TournamentSpec;
     if (JSON.stringify(old) !== JSON.stringify(t)) throw new Error(`[${t.id}] ${f.spec} holds a different tournament; give this one a new id`);
   } else writeFileSync(f.spec, JSON.stringify(t, null, 2) + '\n');
-  const sched = schedule(t), recorded = readRecords(t.id);
+  const recorded = readRecords(t.id);
   checkResume(t, sched, recorded);
-  const all = sched.filter(j => !shard || j.pairId % shard.n === shard.i);
   const done = new Set(recorded.map(r => r.gameId));
   const jobs = all.filter(j => !done.has(j.gameId));
   console.log(`[${t.id}] ${t.entrants.length} entrants, ${all.length} games (${done.size} done), depth ${t.depth}, armies ${t.armies ?? 'shared'}, ${nWorkers} workers`);
@@ -1009,6 +1011,7 @@ if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === resolv
   } else {
     const t = tournamentSpecOf(argv);
     const shard = typeof f.shard === 'string' ? (([i, n]) => ({ i: +i, n: +n }))(f.shard.split('/')) : undefined;
-    runTournament(t, num('workers', availableParallelism()), shard).catch(fail);
+    const forceLocal = f['force-local'] === true;
+    runTournament(t, num('workers', defaultSimulationWorkers(forceLocal)), shard, forceLocal).catch(fail);
   }
 }

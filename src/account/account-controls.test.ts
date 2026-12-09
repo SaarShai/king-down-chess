@@ -181,14 +181,20 @@ it('keeps an expired offline start safe and accepts its later recovery event', a
     return Response.json(null);
   });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const { startAccount, changed } = await import('./account'); startAccount(() => {}, access);
-  await vi.waitFor(() => expect(harness.events).toContainEqual({event: 'INITIAL_SESSION', user: null}), { timeout: 35000 });
+  const { startAccount, changed } = await import('./account');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  try {
+    startAccount(() => {}, access);
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(harness.events).toContainEqual({event: 'INITIAL_SESSION', user: null});
+    vi.setSystemTime(Date.now() + 61_000);
+    offline = false;
+    expect(store.getItem('kingdown.auth')).toBe(JSON.stringify(expired));
+    expect(harness.syncs).toHaveLength(0);
+    expect((await harness.auth.refreshSession()).error).toBeNull();
+    await vi.advanceTimersByTimeAsync(60);
+  } finally { vi.useRealTimers(); }
   await settle();
-  expect(store.getItem('kingdown.auth')).toBe(JSON.stringify(expired));
-  expect(harness.syncs).toHaveLength(0);
-  // Pass the installed library's one-minute failure cooldown. No race test changes the clock.
-  const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now + 61000); offline = false;
-  expect((await harness.auth.refreshSession()).error).toBeNull(); await settle();
   expect(ui.elements.get('account-body').innerHTML).toContain('data-act="sign-out"');
   expect(harness.syncs).toHaveLength(1); changed(); expect(harness.syncs[0].changes).toBe(1);
   harness.syncs.length = 0;

@@ -71,7 +71,7 @@ export interface Move {
   /** Landing square. Equals `from` for archer shots. For beast chains: the last victim square. */
   to: number;
   /** Squares emptied of enemy pieces, in order (beast chains list every victim). */
-  captures: number[];
+  captures: readonly number[];
   /** Maester: the friendly piece on `to` moves to `from`. */
   swap?: boolean;
   /**
@@ -494,7 +494,8 @@ function inLight(board: Uint8Array, sq: number, side: number): boolean {
 }
 
 /** Is any shelter rule on (`mercyAura`, `holyLightShelter`, `darknessShelter`, `darknessAuraPawns`)? The gate of `sheltered`'s three callers. */
-const shelters = (): boolean => RULES.mercyAura || RULES.holyLightShelter || RULES.darknessShelter || RULES.darknessAuraPawns
+const shelters = (): boolean => (!!RULES.kings[0] || !!RULES.kings[1]) &&
+  (RULES.mercyAura || RULES.holyLightShelter || RULES.darknessShelter || RULES.darknessAuraPawns)
   || !!RULES.design?.rules.some(r => r.does.a === 'cannotBeTaken' && r.when.on !== 'always');
 
 /**
@@ -530,15 +531,18 @@ function shelterBars(level: number, attacker: number): boolean {
 }
 
 function dropSheltered(board: Uint8Array, out: Move[], n0: number): void {
-  for (let i = out.length - 1; i >= n0; i--) {
-    const caps = out[i].captures, t = typeOf(board[out[i].from]);
+  let kept = n0;
+  moves: for (let i = n0; i < out.length; i++) {
+    const m = out[i], caps = m.captures, t = typeOf(board[m.from]);
     for (let j = 0; j < caps.length; j++) {
-      if (shelterBars(sheltered(board, caps[j]), t)) { out.splice(i, 1); break; }
+      if (shelterBars(sheltered(board, caps[j]), t)) continue moves;
     }
+    out[kept++] = m;
   }
+  out.length = kept;
 }
 
-function pawnPush(out: Move[], from: number, to: number, captures: number[], lastRank: number): void {
+function pawnPush(out: Move[], from: number, to: number, captures: readonly number[], lastRank: number): void {
   if (rank(to) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from, to, captures, promo });
   else out.push({ from, to, captures });
 }
@@ -704,12 +708,15 @@ export function compactBeastCaptures(board: Uint8Array, from: number, filterCapt
   return beastCaptureGraph(board, from, filterCaptures).moves;
 }
 
+// Quiet moves share a read-only empty capture list. Move objects still belong to their caller.
+const EMPTY_CAPS: readonly number[] = Object.freeze([]);
+
 function leaper(board: Uint8Array, from: number, c: Color, att: number, deltas: readonly Delta[], mode: GenMode, out: Move[]): void {
-  for (const [df, dr] of deltas) {
-    const to = step(from, df, dr);
-    if (to < 0) continue;
+  const targets = deltas === KNIGHT ? KNIGHT_TO[from] : KING_TO[from];
+  for (let i = 0; i < targets.length; i++) {
+    const to = targets[i];
     const v = board[to];
-    if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); }
+    if (!v) { if (mode === 'all') out.push({ from, to, captures: EMPTY_CAPS }); }
     else if (colorOf(v) !== c && canCapture(att, typeOf(v))) out.push({ from, to, captures: [to] });
   }
 }
@@ -726,10 +733,13 @@ function leaper(board: Uint8Array, from: number, c: Color, att: number, deltas: 
  */
 function slider(board: Uint8Array, from: number, c: Color, att: number, dirs: readonly Delta[], mode: GenMode, out: Move[]): void {
   const leap = leapAlways(c);
-  for (const [df, dr] of dirs) {
-    for (let to = step(from, df, dr); to >= 0; to = step(to, df, dr)) {
+  const start = from * 8 + (dirs === DIAG ? 4 : 0), end = start + dirs.length;
+  for (let d = start; d < end; d++) {
+    const ray = RAY[d];
+    for (let i = 0; i < ray.length; i++) {
+      const to = ray[i];
       const v = board[to];
-      if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); continue; }
+      if (!v) { if (mode === 'all') out.push({ from, to, captures: EMPTY_CAPS }); continue; }
       if (leap && colorOf(v) === c && typeOf(v) === P) continue;
       if (colorOf(v) !== c && canCapture(att, typeOf(v))) out.push({ from, to, captures: [to] });
       break;
@@ -759,7 +769,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         if (RULES.darknessStepDiag) {
           if (mode === 'all') for (const df of [-1, 1]) {
             const to = step(from, df, dr);
-            if (to >= 0 && !board[to]) pawnPush(out, from, to, [], lastRank);
+            if (to >= 0 && !board[to]) pawnPush(out, from, to, EMPTY_CAPS, lastRank);
           }
         } else {
           const ahead = step(from, 0, dr);
@@ -768,7 +778,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       } else if (dark) {
         if (mode === 'all') for (const df of [-1, 1]) {
           const to = step(from, df, dr);
-          if (to >= 0 && !board[to]) pawnPush(out, from, to, [], lastRank);
+          if (to >= 0 && !board[to]) pawnPush(out, from, to, EMPTY_CAPS, lastRank);
         }
         const ahead = step(from, 0, dr);
         if (ahead >= 0 && board[ahead] && colorOf(board[ahead]) !== c && canCapture(p, typeOf(board[ahead])) && !inLight(board, ahead, c ^ 1)) pawnPush(out, from, ahead, [ahead], lastRank);
@@ -778,9 +788,9 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         if (RULES.darknessMoves && !RULES.darknessKeep && mode === 'all') {
           const s1 = step(from, 0, dr);
           if (s1 >= 0 && !board[s1]) {
-            pawnPush(out, from, s1, [], lastRank);
+            pawnPush(out, from, s1, EMPTY_CAPS, lastRank);
             const s2 = step(from, 0, 2 * dr);
-            if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, [], lastRank);
+            if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, EMPTY_CAPS, lastRank);
           }
         }
         if (!RULES.darknessKeep) return;
@@ -788,13 +798,13 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       if (mode === 'all') {
         const s1 = step(from, 0, dr);
         if (s1 >= 0 && !board[s1]) {
-          pawnPush(out, from, s1, [], lastRank);
+          pawnPush(out, from, s1, EMPTY_CAPS, lastRank);
           // Always-on **March** (Mud A, `marchUses: 0`): the double step from *any* rank, both
           // squares empty. Dropping the home-rank test is the whole power — and it is why the second
           // square goes through `pawnPush()` too: from rank 6 a marching pawn lands on the last rank and
           // must promote. Counted March (the default) is a power move (`genPowerMoves`).
           const s2 = step(from, 0, 2 * dr);
-          if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, [], lastRank);
+          if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, EMPTY_CAPS, lastRank);
         }
       }
       // **C4** (`pawnCapitalCapture`, `docs/MATRIX.md` §B.2): a pawn standing in the capital
@@ -840,11 +850,11 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
             // `mercyNoJump` (balance lab) makes it stop the ray too; the Darkness king jumps nothing.
             if (colorOf(v) !== c) { if (canCapture(p, typeOf(v))) out.push({ from, to: one, captures: [one] }); continue; }
             if (!mercy || RULES.mercyNoJump) continue;
-          } else if (mode === 'all') out.push({ from, to: one, captures: [] });
+          } else if (mode === 'all') out.push({ from, to: one, captures: EMPTY_CAPS });
           const two = step(one, df, dr);
           if (two < 0) continue;
           const w = board[two];
-          if (!w) { if (mode === 'all' && !(safe && isAttacked(board, one, (c ^ 1) as Color))) out.push({ from, to: two, captures: [] }); }
+          if (!w) { if (mode === 'all' && !(safe && isAttacked(board, one, (c ^ 1) as Color))) out.push({ from, to: two, captures: EMPTY_CAPS }); }
           else if (takes && colorOf(w) !== c && canCapture(p, typeOf(w))) out.push({ from, to: two, captures: [two] });
         }
         return;
@@ -861,7 +871,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
           const to = step(from, df, dr);
           if (to < 0) continue;
           const v = board[to];
-          if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); }
+          if (!v) { if (mode === 'all') out.push({ from, to, captures: EMPTY_CAPS }); }
           else if (colorOf(v) !== c && canCapture(p, typeOf(v))) {
             out.push({ from, to: from, captures: [to] }); // the shot
             // The second reading (`deathTouchMoves`): keep the displacement capture as well.
@@ -893,10 +903,14 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         const mid = step(from, df, dr);
         if (mid < 0 || (board[mid] && !(fromHome && RULES.guardDoubleFirst === 'leap'))) continue;
         const to = step(mid, df, dr);
-        if (to >= 0 && !board[to]) out.push({ from, to, captures: [] });
+        if (to >= 0 && !board[to]) out.push({ from, to, captures: EMPTY_CAPS });
       }
       // One filter over everything this guard just generated, so no branch above has to know.
-      if (RULES.guardNoSecondRank || RULES.guardNoCapital) for (let i = out.length - 1; i >= n0; i--) if (!guardMayLand(p, out[i].to)) out.splice(i, 1);
+      if (RULES.guardNoSecondRank || RULES.guardNoCapital) {
+        let kept = n0;
+        for (let i = n0; i < out.length; i++) if (guardMayLand(p, out[i].to)) out[kept++] = out[i];
+        out.length = kept;
+      }
       return;
     }
     case B: return slider(board, from, c, p, DIAG, mode, out);
@@ -907,7 +921,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       // orthogonally adjacent enemy is neither a step target nor a shot target), so isAttacked()
       // only needs the shot table.
       const steps = RULES.archerMove === 'any' ? DIRS8 : RULES.archerMove === 'fwdBack' ? VERTICAL : ORTHO;
-      if (mode === 'all') for (const [df, dr] of steps) { const to = step(from, df, dr); if (to >= 0 && !board[to]) out.push({ from, to, captures: [] }); }
+      if (mode === 'all') for (const [df, dr] of steps) { const to = step(from, df, dr); if (to >= 0 && !board[to]) out.push({ from, to, captures: EMPTY_CAPS }); }
       const block = shotBlock();
       for (const [df, dr] of archerShotsFor(c)) {
         const target = step(from, df, dr);
@@ -921,7 +935,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       for (const [df, dr] of DIRS8) {
         for (let to = step(from, df, dr); to >= 0; to = step(to, df, dr)) {
           const v = board[to];
-          if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); continue; }
+          if (!v) { if (mode === 'all') out.push({ from, to, captures: EMPTY_CAPS }); continue; }
           if (colorOf(v) === c) { if (RULES.paladinJumpsFriends) continue; break; }
           if (canCapture(L, typeOf(v))) {
             // "The charge" (`paladinReturn`): it comes home, which on the board is the archer's
@@ -945,27 +959,27 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         const to = step(from, df, dr);
         if (to < 0) continue;
         const v = board[to];
-        if (!v) { if (mode === 'all') out.push({ from, to, captures: [] }); }
+        if (!v) { if (mode === 'all') out.push({ from, to, captures: EMPTY_CAPS }); }
         else if (colorOf(v) !== c) {
           if (canCapture(M, typeOf(v))) out.push({ from, to, captures: [to] });
           // Trading places is not a capture, so it adds no attack and `isAttacked` is untouched.
-          if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });
+          if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K && maySwapTo(v, from)) out.push({ from, to, captures: EMPTY_CAPS, swap: true });
         }
-        else if (mode === 'all' && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });
+        else if (mode === 'all' && maySwapTo(v, from)) out.push({ from, to, captures: EMPTY_CAPS, swap: true });
       }
       // The second square of each ray, move-only and through an empty square, like `guardStep`.
       if (RULES.maesterStep === 2 && mode === 'all') for (const [df, dr] of DIRS8) {
         const mid = step(from, df, dr);
         if (mid < 0 || board[mid]) continue;
         const to = step(mid, df, dr);
-        if (to >= 0 && !board[to]) out.push({ from, to, captures: [] });
+        if (to >= 0 && !board[to]) out.push({ from, to, captures: EMPTY_CAPS });
       }
       if (mode === 'all' && RULES.maesterSwapAny) {
         // The long swap generalised to every friendly piece. The king is not in it: it keeps the
         // `maesterLongSwap` condition below, whatever that condition currently is.
         for (let to = 0; to < 64; to++) {
           const v = board[to];
-          if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from, to) > 1 && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });
+          if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from, to) > 1 && maySwapTo(v, from)) out.push({ from, to, captures: EMPTY_CAPS, swap: true });
         }
       }
       const firstRank = c === WHITE ? 0 : 7;
@@ -973,7 +987,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       if (mode === 'all' && RULES.maesterLongSwap && onRank(from)) {
         const k = findKing(board, c);
         // Chebyshev > 1 is "not already generated above". On one rank that is the old file test.
-        if (k >= 0 && onRank(k) && chebyshev(k, from) > 1) out.push({ from, to: k, captures: [], swap: true });
+        if (k >= 0 && onRank(k) && chebyshev(k, from) > 1) out.push({ from, to: k, captures: EMPTY_CAPS, swap: true });
       }
       return;
     }
@@ -982,7 +996,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       const steps = RULES.beastMove === 'any' ? DIRS8 : RULES.beastMove === 'diagFwdBack' ? DIAG : [[0, dr] as Delta];
       if (mode === 'all') for (const [df, ddr] of steps) {
         const f = step(from, df, ddr);
-        if (f >= 0 && !board[f]) out.push({ from, to: f, captures: [] });
+        if (f >= 0 && !board[f]) out.push({ from, to: f, captures: EMPTY_CAPS });
       }
       // `diagForward` (the 2021 concept) and `diagonal` (lab, 2026-09-17) replace the 8-neighbour
       // maul with the two forward diagonals, or all four. Chaining is untouched: a chain just
@@ -1038,7 +1052,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         const mid = step(from, df, dr);
         if (mid < 0 || board[mid]) continue;
         const to = step(mid, df, dr);
-        if (to >= 0 && !board[to]) out.push({ from, to, captures: [] });
+        if (to >= 0 && !board[to]) out.push({ from, to, captures: EMPTY_CAPS });
       }
       if (mode !== 'all') return; // a shove takes nothing, so it is not an attack
       // `ogreHop` (lab reading, off by default): over exactly one adjacent piece — friend, enemy or
@@ -1048,7 +1062,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         const over = step(from, df, dr);
         if (over < 0 || !board[over]) continue;
         const to = step(over, df, dr);
-        if (to >= 0 && !board[to]) out.push({ from, to, captures: [] });
+        if (to >= 0 && !board[to]) out.push({ from, to, captures: EMPTY_CAPS });
       }
       for (const [df, dr] of DIRS8) {
         const s = step(from, df, dr);
@@ -1061,14 +1075,14 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
         if (to < 0 || board[to] || !guardMayLand(v, to)) continue;
         // As Strike, Flight and Curse: no pawn goes to rank 1 or 8, where it would not promote.
         if (typeOf(v) === P && (rank(to) === 0 || rank(to) === 7)) continue;
-        out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: [], shove: { from: s, to } });
+        out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: EMPTY_CAPS, shove: { from: s, to } });
       }
       return;
     }
     case C: {
       // Rook lines, move-only: the Catapult never captures by displacement.
       if (mode === 'all') for (const [df, dr] of ORTHO) {
-        for (let to = step(from, df, dr); to >= 0 && !board[to]; to = step(to, df, dr)) out.push({ from, to, captures: [] });
+        for (let to = step(from, df, dr); to >= 0 && !board[to]; to = step(to, df, dr)) out.push({ from, to, captures: EMPTY_CAPS });
       }
       // The lob: the first piece on the ray is the screen and must be an **enemy** (a friendly
       // screen is no shot at all), and the first piece beyond it, at any distance, is the target.
@@ -1129,29 +1143,19 @@ export function genPiece(board: Uint8Array, from: number, mode: GenMode, out: Mo
   // The shelters cover every mode: `isAttacked` mirrors them, so the attack sets stay equal.
   if (shelters()) dropSheltered(board, out, n0);
   if (mode === 'attacks') return; // check/mate detection stays standard: see the C2/C5 notes above
-  if (RULES.capitalSanctuary) {
-    for (let i = out.length - 1; i >= n0; i--) {
-      const captures = out[i].captures;
-      for (let j = 0; j < captures.length; j++) {
-        if (CAPITAL.includes(captures[j])) { out.splice(i, 1); break; }
-      }
-    }
+  const noTakes = RULES.capitalNoCapture && CAPITAL.includes(from);
+  const limitShove = RULES.ogreShoveFriends !== 'both' && typeOf(board[from]) === O;
+  if (!RULES.capitalSanctuary && !noTakes && !limitShove) return;
+  const mover = colorOf(board[from]);
+  let kept = n0;
+  moves: for (let i = n0; i < out.length; i++) {
+    const m = out[i];
+    if (noTakes && m.captures.length) continue;
+    if (RULES.capitalSanctuary) for (const sq of m.captures) if (CAPITAL.includes(sq)) continue moves;
+    if (limitShove && m.shove && (colorOf(board[m.shove.from]) === mover) !== (RULES.ogreShoveFriends === 'friends')) continue;
+    out[kept++] = m;
   }
-  // C5: a piece standing in the capital generates no captures; its quiet moves stay.
-  if (RULES.capitalNoCapture && CAPITAL.includes(from)) {
-    for (let i = out.length - 1; i >= n0; i--) if (out[i].captures.length > 0) out.splice(i, 1);
-  }
-  // `ogreShoveFriends`: who an Ogre may shove (a design's push has its own "push" rule). The move
-  // itself names the victim (`shove.from`) — the same one-seam shape as C2/C5, so `case O` keeps a
-  // single shove loop and the attack mirror is not involved at all (a shove was never an attack). A friend shove survives `both` and `friends`, an
-  // enemy shove survives `both` and `enemies`.
-  if (RULES.ogreShoveFriends !== 'both' && typeOf(board[from]) === O) {
-    const mover = colorOf(board[from]);
-    for (let i = out.length - 1; i >= n0; i--) {
-      const sh = out[i].shove;
-      if (sh && (colorOf(board[sh.from]) === mover) !== (RULES.ogreShoveFriends === 'friends')) out.splice(i, 1);
-    }
-  }
+  out.length = kept;
 }
 
 /**
@@ -1196,7 +1200,7 @@ export function followSq(m: Move, s: number): number {
 
 /** The count of the 50-move rule after `m` from `hm`: a reset, or one more action; a free action does not count. */
 export function nextHalfmove(board: Uint8Array, m: Move, hm: number): number {
-  return resetsHalfmove(board, m) ? 0 : isFreeMark(m) ? hm : hm + 1;
+  return resetsHalfmove(board, m) ? 0 : (isFreeMark(m) || m.power === 'growthb') ? hm : hm + 1;
 }
 
 /** Test on the board before the move. A pawn that enters by a drop does not reset the count. */
@@ -1207,36 +1211,48 @@ export function resetsHalfmove(board: Uint8Array, m: Move): boolean {
   return !m.drop && (typeOf(board[m.from]) === P || (m.swap === true && typeOf(board[m.to]) === P));
 }
 
+/** Write a moving action onto an owned board. Legality records the squares to restore from its input. */
+function writeMoveBoard(board: Uint8Array, m: Move, mover: number, touched?: number[]): void {
+  const other = board[m.to];
+  for (const s of m.captures) { if (touched) touched.push(s); board[s] = 0; }
+  if (m.shove) {
+    const {from, to} = m.shove;
+    if (touched) touched.push(from, to);
+    board[to] = board[from]; board[from] = 0;
+  }
+  if (m.pushes) {
+    for (const {from, to} of m.pushes) {
+      if (touched) touched.push(from, to);
+      board[to] = board[from]; board[from] = 0;
+    }
+  } else {
+    if (touched) touched.push(m.from, m.to);
+    board[m.from] = m.swap ? other : 0;
+    board[m.to] = m.selfRemove ? 0 : landed(mover, m);
+    if (m.drop2 !== undefined) { if (touched) touched.push(m.drop2); board[m.drop2] = mover; }
+    if (m.castle) {
+      const {from, to} = m.castle;
+      if (touched) touched.push(from, to);
+      board[to] = board[from]; board[from] = 0;
+    }
+  }
+}
+
 export function makeMove(pos: Position, m: Move): Position {
-  const c = pos.turn;
-  const board = new Uint8Array(pos.board);
-  // Freeze and Ice Wall change no square (the mark is the whole move), and neither does a Haste pass
-  // (nor a Firewall, a Rescue or a Growth card).
-  const still = isStill(m);
-  const mover = moverOf(board, m, c), other = board[m.to];
+  const c = pos.turn, board = new Uint8Array(pos.board);
+  const still = isStill(m), mover = moverOf(board, m, c);
   let lost = pos.lost;
   if (!still) {
     if (keepsLost()) lost = loseInto(lost, board, m, mover);
-    for (const s of m.captures) board[s] = 0;
-    // The shoved piece moves first: under `ogreMode: 'push'` the Ogre lands on the square it just
-    // left, so the two writes below would otherwise undo each other.
-    if (m.shove) { board[m.shove.to] = board[m.shove.from]; board[m.shove.from] = 0; }
-    // An Earth Quake moves only the pushed pieces (each onto an empty square, so in any order).
-    if (m.pushes) for (const p of m.pushes) { board[p.to] = board[p.from]; board[p.from] = 0; }
-    else {
-      board[m.from] = m.swap ? other : 0;
-      board[m.to] = m.selfRemove ? 0 : landed(mover, m);
-      if (m.drop2 !== undefined) board[m.drop2] = mover;
-      if (m.castle) { board[m.castle.to] = board[m.castle.from]; board[m.castle.from] = 0; }
-    }
+    writeMoveBoard(board, m, mover);
   }
   const halfmove = nextHalfmove(pos.board, m, pos.halfmove);
   // The turn holds on the first of Black's two opening moves under `secondPlayerDoubleFirstTurn` (`doubleFirstPending`; `doubled`
   // then lasts while Black still moves at full move 1), after the first move of a Haste or a Rage, after a free mark and after a GrowthB.
   const isMark = isMarkTag(m.power), pending = doubleFirstPending(pos);
-  const hold = pending || holdsTurn(m);
+  const freeAction = holdsTurn(m), hold = pending || freeAction;
   const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
-  if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pending || pos.doubled)) next.doubled = true;
+  if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pos.doubled || (pending && !freeAction))) next.doubled = true;
   let used = pos.used;
   const drawnBefore = pos.drawn?.[c] ?? 0;
   if (m.power) {
@@ -1290,7 +1306,7 @@ export function makeMove(pos: Position, m: Move): Position {
   if (waiting && (waiting[0] || waiting[1])) next.waiting = waiting;
   if (pos.castle) { const r = rightsAfter(pos.castle, m); if (r) next.castle = r; }
   // A still move that holds the turn (a free mark) keeps the right for the move that follows it.
-  if (RULES.classicChess) { const e = !still ? epAfter(board, m, c) : holdsTurn(m) ? pos.ep ?? -1 : -1; if (e >= 0) next.ep = e; }
+  if (RULES.classicChess) { const e = !still ? epAfter(board, m, c) : hold ? pos.ep ?? -1 : -1; if (e >= 0) next.ep = e; }
   return next;
 }
 
@@ -1350,6 +1366,7 @@ function hits(board: Uint8Array, s: number, t: PieceType, by: Color, victim: num
  * Indexed `s * 8 + d` with `d` the index into `DIRS8`.
  */
 const KNIGHT_TO: Int8Array[] = Array.from({ length: 64 }, (_, s) => Int8Array.from(KNIGHT.map(([df, dr]) => step(s, df, dr)).filter(t => t >= 0)));
+const KING_TO: Int8Array[] = Array.from({ length: 64 }, (_, s) => Int8Array.from(DIRS8.map(([df, dr]) => step(s, df, dr)).filter(t => t >= 0)));
 const NEIGHBOUR = Int8Array.from({ length: 64 * 8 }, (_, i) => step(i >> 3, DIRS8[i & 7][0], DIRS8[i & 7][1]));
 const RAY: Int8Array[] = Array.from({ length: 64 * 8 }, (_, i) => {
   const [df, dr] = DIRS8[i & 7], out: number[] = [];
@@ -1647,7 +1664,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       const enemy = power === 'Freeze';
       for (let s = 0; s < 64; s++) {
         const p = board[s];
-        if (p && typeOf(p) !== K && (colorOf(p) !== c) === enemy) out.push({ from: s, to: s, captures: [], power: tag });
+        if (p && typeOf(p) !== K && (colorOf(p) !== c) === enemy) out.push({ from: s, to: s, captures: EMPTY_CAPS, power: tag });
       }
       return;
     }
@@ -1665,7 +1682,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
             const v = board[to], edge = typeOf(p) === P && (rank(to) === 0 || rank(to) === 7);
             const ordinary = STRIKE_REACH[s * 64 + to];
             if (!v) {
-              if (!capture && !takes && !edge && guardMayLand(p, to) && !(ordinary & 1)) out.push({ from: s, to, captures: [], power: 'strike' });
+              if (!capture && !takes && !edge && guardMayLand(p, to) && !(ordinary & 1)) out.push({ from: s, to, captures: EMPTY_CAPS, power: 'strike' });
               continue;
             }
             // The first occupied square stops the walk in both readings; only `move` passes through
@@ -1707,7 +1724,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         const pawn = typeOf(p) === P;
         for (let t = lo; t < lo + 32; t++) {
           if (board[t] || (pawn && rank(t) === back) || !guardMayLand(p, t)) continue;
-          out.push({ from: s, to: t, captures: [], power: 'flight' });
+          out.push({ from: s, to: t, captures: EMPTY_CAPS, power: 'flight' });
         }
       }
       return;
@@ -1729,7 +1746,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) types.push(t as PieceType);
       if (!types.length) return;
       const pawn = piece(P, c);
-      for (let s = 0; s < 64; s++) if (board[s] === pawn) for (const promo of types) out.push({ from: s, to: s, captures: [], promo, power: 'sacrifice' });
+      for (let s = 0; s < 64; s++) if (board[s] === pawn) for (const promo of types) out.push({ from: s, to: s, captures: EMPTY_CAPS, promo, power: 'sacrifice' });
       return;
     }
     case 'Salvation': {
@@ -1739,7 +1756,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       const r0 = c === WHITE ? 0 : 56;
       for (let t = 1; t < 16; t++) {
         if (!returnable(t) || !(lost[c * 16 + t] > 0)) continue;
-        for (let s = r0; s < r0 + 8; s++) if (!board[s]) out.push({ from: s, to: s, captures: [], drop: t as PieceType, power: 'salvation' });
+        for (let s = r0; s < r0 + 8; s++) if (!board[s]) out.push({ from: s, to: s, captures: EMPTY_CAPS, drop: t as PieceType, power: 'salvation' });
       }
       return;
     }
@@ -1750,8 +1767,8 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         if (board[s] !== pawn || rank(s) === startRank) continue;
         const s1 = step(s, 0, dr), s2 = s1 < 0 ? -1 : step(s1, 0, dr);
         if (s2 < 0 || board[s1] || board[s2]) continue;
-        if (rank(s2) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from: s, to: s2, captures: [], promo, power: 'march' });
-        else out.push({ from: s, to: s2, captures: [], power: 'march' });
+        if (rank(s2) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from: s, to: s2, captures: EMPTY_CAPS, promo, power: 'march' });
+        else out.push({ from: s, to: s2, captures: EMPTY_CAPS, power: 'march' });
       }
       return;
     }
@@ -1773,7 +1790,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
           let jumped = false;
           for (let to = step(s, df, dr); to >= 0; to = step(to, df, dr)) {
             const v = board[to];
-            if (!v) { if (jumped && !takes && !(vault && REACH[to])) out.push({ from: s, to, captures: [], power: tag }); continue; }
+            if (!v) { if (jumped && !takes && !(vault && REACH[to])) out.push({ from: s, to, captures: EMPTY_CAPS, power: tag }); continue; }
             if (vault ? !jumped : colorOf(v) === c && typeOf(v) === P) { jumped = true; continue; }
             if (jumped && colorOf(v) !== c && typeOf(v) !== K && canCapture(p, typeOf(v)) && !(vault && REACH[to])) out.push({ from: s, to, captures: [to], power: tag });
             break;
@@ -1805,7 +1822,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
           for (const m of BORROWED) {
             if (m.captures.length || m.swap || m.shove || m.selfRemove || REACH[m.to] || !guardMayLand(p, m.to)) continue;
             REACH[m.to] = 1;
-            out.push({ from: s, to: m.to, captures: [], power: 'mimic' });
+            out.push({ from: s, to: m.to, captures: EMPTY_CAPS, power: 'mimic' });
           }
         }
       }
@@ -1823,7 +1840,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         for (let d = 0; d < 8; d++) {
           const to = NEIGHBOUR[s * 8 + d];
           if (to < 0 || board[to] || (pawn && (rank(to) === 0 || rank(to) === 7)) || !guardMayLand(p, to)) continue;
-          out.push({ from: s, to, captures: [], power: 'curse' });
+          out.push({ from: s, to, captures: EMPTY_CAPS, power: 'curse' });
         }
       }
       return;
@@ -1847,12 +1864,12 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       // while the pile has one and the hand has room (`HAND_MAX`).
       if (power !== 'Firewall' && (ctx.drawn >= RULES.piles[c].length || heldCount(c, ctx.drawn) >= HAND_MAX)) return;
       const k = findKing(board, c);
-      if (k >= 0) out.push({ from: k, to: k, captures: [], power: power === 'Firewall' ? 'firewall' : power === 'Growth' ? 'growth' : 'growthb' });
+      if (k >= 0) out.push({ from: k, to: k, captures: EMPTY_CAPS, power: power === 'Firewall' ? 'firewall' : power === 'Growth' ? 'growth' : 'growthb' });
       return;
     }
     case 'Rescue': {
       // The side's own mark, live (`markTurns: 2`) or just ended (`left: 0`), binds one more turn.
-      if (ctx.rescue >= 0) out.push({ from: ctx.rescue, to: ctx.rescue, captures: [], power: 'rescue' });
+      if (ctx.rescue >= 0) out.push({ from: ctx.rescue, to: ctx.rescue, captures: EMPTY_CAPS, power: 'rescue' });
       return;
     }
     case 'FirewallB': {
@@ -1865,7 +1882,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
           const t = NEIGHBOUR[s * 8 + d], q = t < 0 ? 0 : board[t];
           if (!q || colorOf(q) === c || typeOf(q) === K) continue;
           if ((typeOf(p) === P && (rank(t) === 0 || rank(t) === 7)) || (typeOf(q) === P && (rank(s) === 0 || rank(s) === 7))) continue;
-          if (guardMayLand(p, t) && guardMayLand(q, s)) out.push({ from: s, to: t, captures: [], swap: true, power: 'firewallb' });
+          if (guardMayLand(p, t) && guardMayLand(q, s)) out.push({ from: s, to: t, captures: EMPTY_CAPS, swap: true, power: 'firewallb' });
         }
       }
       return;
@@ -1886,7 +1903,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
           if (t < 0 || board[t] || (typeOf(p) === P && (rank(t) === 0 || rank(t) === 7)) || !guardMayLand(p, t)) continue;
           (pushes ??= []).push({ from: s, to: t });
         }
-        if (pushes) out.push({ from: x, to: x, captures: [], pushes, power: tag });
+        if (pushes) out.push({ from: x, to: x, captures: EMPTY_CAPS, pushes, power: tag });
       }
       return;
     }
@@ -1967,7 +1984,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         if (!p || colorOf(p) !== c || typeOf(p) === K || typeOf(p) === P) continue;
         for (const t of MORPH_TYPES) {
           if (t === typeOf(p) || (t === S && beast) || (t === G && guard) || (t === Q && power === 'MorphB') || !guardMayLand(piece(t, c), s)) continue;
-          out.push({ from: s, to: s, captures: [], promo: t, power: tag });
+          out.push({ from: s, to: s, captures: EMPTY_CAPS, promo: t, power: tag });
         }
       }
       return;
@@ -1992,8 +2009,8 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         const r0 = c === WHITE ? 8 : 48;
         for (let s = r0; s < r0 + 8; s++) if (!board[s]) at.push(s);
       }
-      if (!two) for (const s of at) out.push({ from: s, to: s, captures: [], drop: P, power: tag });
-      else for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) out.push({ from: at[i], to: at[i], captures: [], drop: P, drop2: at[j], power: tag });
+      if (!two) for (const s of at) out.push({ from: s, to: s, captures: EMPTY_CAPS, drop: P, power: tag });
+      else for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) out.push({ from: at[i], to: at[i], captures: EMPTY_CAPS, drop: P, drop2: at[j], power: tag });
       return;
     }
     case 'MorphP': {
@@ -2003,7 +2020,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
       for (let s = 0; s < 64; s++) {
         const p = board[s];
         if (!p || colorOf(p) !== c || typeOf(p) !== P) continue;
-        out.push({ from: s, to: s, captures: [], promo: N, power: 'morphp' }, { from: s, to: s, captures: [], promo: B, power: 'morphp' });
+        out.push({ from: s, to: s, captures: EMPTY_CAPS, promo: N, power: 'morphp' }, { from: s, to: s, captures: EMPTY_CAPS, promo: B, power: 'morphp' });
       }
       return;
     }
@@ -2019,7 +2036,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         for (let b = a + 1; b < 64; b++) {
           const q = board[b];
           if (!q || colorOf(q) !== c || typeOf(q) === K || typeOf(q) === P || typeOf(q) === typeOf(p) || !guardMayLand(p, b) || !guardMayLand(q, a)) continue;
-          out.push({ from: a, to: b, captures: [], swap: true, power: tag });
+          out.push({ from: a, to: b, captures: EMPTY_CAPS, swap: true, power: tag });
         }
       }
       return;
@@ -2098,7 +2115,7 @@ export function genHasteFollowUp(board: Uint8Array, at: number, mode: GenMode, o
     let n = n0;
     for (let i = n0; i < out.length; i++) { const m = out[i]; if (!m.captures.length && !(m.swap && m.to === at) && m.shove?.from !== at) out[n++] = m; }
     out.length = n;
-    if (mode === 'all') out.push({ from: at, to: at, captures: [], pass: true });
+    if (mode === 'all') out.push({ from: at, to: at, captures: EMPTY_CAPS, pass: true });
     return;
   }
   genPiece(board, at, mode, out, beastPaths);
@@ -2113,7 +2130,7 @@ export function genHasteFollowUp(board: Uint8Array, at: number, mode: GenMode, o
     if ((quiet ? m.captures.length === 0 : !m.captures.some(s => typeOf(board[s]) === K)) && (!limits || hasteMayEnd(board, m, c))) out[n++] = m;
   }
   out.length = n;
-  if (mode === 'all') out.push({ from: at, to: at, captures: [], pass: true });
+  if (mode === 'all') out.push({ from: at, to: at, captures: EMPTY_CAPS, pass: true });
 }
 
 /** `board` after `m` by `c`, as a fresh board: `makeMove`'s own writes, so the caller's board is never touched. */
@@ -2156,13 +2173,13 @@ export function genGuardDrops(board: Uint8Array, c: Color, out: Move[]): void {
   if (RULES.guardReserve === 'off') return;
   const g = piece(G, c);
   if (RULES.guardReserve === 'any') {
-    for (let s = 0; s < 64; s++) if (!board[s] && guardMayLand(g, s)) out.push({ from: s, to: s, captures: [], drop: G });
+    for (let s = 0; s < 64; s++) if (!board[s] && guardMayLand(g, s)) out.push({ from: s, to: s, captures: EMPTY_CAPS, drop: G });
     return;
   }
   const ranks = RULES.guardReserve === 'rank12' ? 2 : 1;
   for (let i = 0; i < ranks; i++) {
     const r0 = (c === WHITE ? i : 7 - i) * 8;
-    for (let s = r0; s < r0 + 8; s++) if (!board[s] && guardMayLand(g, s)) out.push({ from: s, to: s, captures: [], drop: G });
+    for (let s = r0; s < r0 + 8; s++) if (!board[s] && guardMayLand(g, s)) out.push({ from: s, to: s, captures: EMPTY_CAPS, drop: G });
   }
 }
 
@@ -2236,14 +2253,14 @@ export function genClassic(board: Uint8Array, c: Color, rights: number, ep: numb
     const k = CASTLES[i];
     if (!(rights & (1 << i)) || board[k.king] !== piece(K, c) || board[k.rook] !== piece(R, c) || k.empty.some(s => board[s])) continue;
     if (isAttacked(board, k.king, them) || isAttacked(board, k.rookTo, them)) continue;
-    out.push({ from: k.king, to: k.to, captures: [], castle: { from: k.rook, to: k.rookTo } });
+    out.push({ from: k.king, to: k.to, captures: EMPTY_CAPS, castle: { from: k.rook, to: k.rookTo } });
   }
 }
 
 /** The `pass` that ends a free-mark turn without an ordinary move, named by the side's king square. */
 export function freePass(board: Uint8Array, c: Color): Move {
   const k = findKing(board, c);
-  return { from: k, to: k, captures: [], pass: true };
+  return { from: k, to: k, captures: EMPTY_CAPS, pass: true };
 }
 
 export function pseudoMoves(pos: Position, mode: GenMode = 'all'): Move[] {
@@ -2258,22 +2275,95 @@ export function pseudoMoves(pos: Position, mode: GenMode = 'all'): Move[] {
     if (pos.free) { filterFree(c, true, out); if (mode === 'all') out.push(freePass(pos.board, c)); }
     else if (mode === 'all') genPowerMoves(pos.board, c, pos.used?.[c] ?? 0, pos.lost, out, 0, out.length, cardCtx(pos, c));
   }
+  filterPositionMarks(pos, out);
+  return out;
+}
+
+function filterPositionMarks(pos: Position, out: Move[]): void {
+  const c = pos.turn;
   // Only the opponent's mark binds the side to move; its own Freeze only keeps a Curse off its piece.
   // A mark that has ended (`left: 0`, waiting for a Rescue) binds nothing.
   const theirs = pos.marks?.[c ^ 1], mine = pos.marks?.[c];
   if (theirs && theirs.left !== 0) filterMarks(c, theirs.sq, (c ^ 1) as Color, out, 0, theirs.ward, theirs.all, pos.board);
   if (mine && mine.left !== 0) filterHeld(c, mine.sq, mine.ward, out, pos.board);
-  return out;
+}
+
+export function onlyRayAttacksCanOpen(c: Color): boolean {
+  const other = (c ^ 1) as Color;
+  return RULES.archerShots !== 'plusDiagFwd2Clear' && !overShots() &&
+    !(RULES.deathTouchReach && powerOf(other) === 'DeathTouch') &&
+    !(RULES.darknessKingStepTakes && RULES.darknessKingStep2 && powerOf(other) === 'Darkness');
+}
+
+/** Own one scratch board for the list. Restoring from the original handles repeated writes to the same square. */
+function legalProbe(pos: Position, count: number): (m: Move) => boolean {
+  const c = pos.turn, by = (c ^ 1) as Color, noCheck = doubleFirstPending(pos);
+  const board = pos.board.slice(), king = findKing(board, c);
+  const safe = (count === 0 || count > 2) && !noCheck && !RULES.design && king >= 0 && !isAttacked(board, king, by);
+  const rayOnly = safe && onlyRayAttacksCanOpen(c);
+  const mask = rayOnly && count >= 8 ? possibleKingAttackRays(board, king, by) : 255;
+  const lob = safe && (squareOf(board, piece(C, by)) >= 0 || (overShots() && squareOf(board, piece(A, by)) >= 0));
+  const touched: number[] = [];
+  return m => {
+    let rays = -1;
+    if (safe) {
+      if (isStill(m)) return true;
+      // Only simple moves of our own non-king can use the fixed king's ray certificate.
+      const own = board[m.from];
+      if (own && colorOf(own) === c && typeOf(own) !== K && !m.swap && !m.shove && !m.pushes && !m.castle && !m.drop) {
+        const line = king * 64;
+        rays = KING_RAY[line + m.from] | (lob ? KING_RAY[line + m.to] : 0);
+        for (const square of m.captures) rays |= KING_RAY[line + square];
+        rays &= mask;
+        if (rays === 0) return true;
+      }
+    }
+    if (!isStill(m)) writeMoveBoard(board, m, moverOf(board, m, c), touched);
+    let ok: boolean;
+    if (rays > 0 && rayOnly) ok = !attackedOnRays(board, king, by, rays, K, lob ? -1 : 0);
+    else {
+      const k = findKing(board, c);
+      ok = k < 0 || !isAttacked(board, k, by);
+      if (ok && noCheck) {
+        const other = findKing(board, by);
+        ok = other < 0 || !isAttacked(board, other, c);
+      }
+    }
+    for (let i = 0; i < touched.length; i++) board[touched[i]] = pos.board[touched[i]];
+    touched.length = 0;
+    return ok;
+  };
 }
 
 export function legalMoves(pos: Position, mode: GenMode = 'all'): Move[] {
-  // The first of Black's two opening moves may not give check: White has no turn in between, so a
-  // check there could otherwise be answered by capturing the king.
-  const noCheck = doubleFirstPending(pos);
-  return pseudoMoves(pos, mode).filter(m => {
-    const next = makeMove(pos, m);
-    return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));
-  });
+  const moves = pseudoMoves(pos, mode), legal = legalProbe(pos, moves.length);
+  let kept = 0;
+  for (const m of moves) if (legal(m)) moves[kept++] = m;
+  moves.length = kept;
+  return moves;
+}
+
+export function hasLegalMove(pos: Position): boolean {
+  const legal = legalProbe(pos, 0), c = pos.turn;
+  if (pos.haste === undefined && !pos.free && !pos.marks) {
+    const moves: Move[] = [];
+    for (let s = 0; s < 64; s++) if (pos.board[s] && colorOf(pos.board[s]) === c) {
+      moves.length = 0;
+      genPiece(pos.board, s, 'all', moves, 'single');
+      if (moves.some(legal)) return true;
+    }
+  }
+  return pseudoMoves(pos).some(legal);
+}
+
+/** Classic capture generation with castling off emits only the two adjacent en-passant probes. */
+export function hasLegalEnPassant(pos: Position): boolean {
+  if (!RULES.classicChess || pos.ep === undefined || pos.ep < 0 || pos.haste !== undefined) return false;
+  const moves: Move[] = [];
+  genClassic(pos.board, pos.turn, 0, pos.ep, 'captures', moves);
+  if (pos.free) filterFree(pos.turn, true, moves);
+  filterPositionMarks(pos, moves);
+  return moves.length > 0 && moves.some(legalProbe(pos, moves.length));
 }
 
 /** Accept a saved duplicate Strike move during replay when its ordinary twin is legal. */
@@ -2383,38 +2473,62 @@ export function materialDraw(board: Uint8Array, used?: readonly [number, number]
   if (RULES.guardCaptures === 'any' && !!waiting && (waiting[0] > 0 || waiting[1] > 0)) return false;
   // A guard that may still enter can block a king beside a minor, as one on the board can (`insufficientMaterial`).
   if (RULES.guardReserve !== 'off' && !!waiting && (waiting[0] > 0 || waiting[1] > 0) && board.some(p => typeOf(p) === B || typeOf(p) === N || typeOf(p) === V)) return false;
-  return !liveCard(board, WHITE, used?.[0] ?? 0, drawn?.[0] ?? 0, lost, last?.[1]) && !liveCard(board, BLACK, used?.[1] ?? 0, drawn?.[1] ?? 0, lost, last?.[0]);
+  return !liveCard(board, WHITE, used, drawn, lost, waiting, last) && !liveCard(board, BLACK, used, drawn, lost, waiting, last);
 }
 
-/** May side `c` still change what can mate (`materialDraw`): a live Strike, a Salvation with a piece to return, a Morph with a piece to morph, a Spawn. */
-function liveCard(board: Uint8Array, c: Color, u: number, d: number, lost: ArrayLike<number> | undefined, theirLast: CardName | undefined): boolean {
+const growthCard = (card: CardName | undefined): boolean => card === 'Growth' || card === 'GrowthB';
+
+/** Furthest reachable draw, spending copies before the original Growth so that MirrorB keeps its source. */
+function reachableDraws(c: Color, used: number, drawn: number, mirrorGrowth: boolean): number {
+  while (drawn < RULES.piles[c].length && heldCount(c, drawn) < HAND_MAX) {
+    let growth = -1, mirror = -1, copyOwn = -1;
+    for (let i = 0; i < heldCount(c, drawn); i++) {
+      if (used & (1 << i)) continue;
+      const card = cardAt(c, i);
+      if (growthCard(card)) growth = i;
+      else if (card === 'MirrorB') copyOwn = i;
+      else if (card === 'Mirror' && mirrorGrowth) mirror = i;
+    }
+    const spend = growth >= 0 && copyOwn >= 0 ? copyOwn : mirror >= 0 ? mirror : growth;
+    if (spend < 0) break;
+    used |= 1 << spend;
+    drawn++;
+  }
+  return drawn;
+}
+
+/** Cards that can still introduce mating material. A Mirror may also copy a future opposing Growth. */
+function liveCard(board: Uint8Array, c: Color, used?: readonly [number, number], drawn?: ArrayLike<number>,
+  lost?: ArrayLike<number>, waiting?: ArrayLike<number>, last?: readonly (CardName | undefined)[]): boolean {
+  const u = used?.[c] ?? 0, d = drawn?.[c] ?? 0;
   if (!handOf(c).length) return powerOf(c) === 'Strike' && canSpend(c, u);
-  if (mayPlay(c, u, d, theirLast, 'Strike')) return true;
-  if (lost && mayPlay(c, u, d, theirLast, 'Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) return true;
-  if (mayPlay(c, u, d, theirLast, 'Morph') || mayPlay(c, u, d, theirLast, 'MorphB')) for (let s = 0; s < 64; s++) if (board[s] && colorOf(board[s]) === c && typeOf(board[s]) !== K) return true;
-  for (const card of SPAWNS) if (mayPlay(c, u, d, theirLast, card)) return true;
+  const other = (c ^ 1) as Color, theirLast = last?.[other], otherDrawn = drawn?.[other] ?? 0;
+  const canCopyGrowth = growthCard(theirLast) || (RULES.piles[c].length > d && inDeck(c, 'Mirror') &&
+    reachableDraws(other, used?.[other] ?? 0, otherDrawn, growthCard(last?.[c])) > otherDrawn);
+  const reachable = reachableDraws(c, u, d, canCopyGrowth);
+  // MirrorB's copy leaves the original playable. For non-draw faces one use already suffices.
+  const mayPlay = (card: CardName) => holdsCard(c, u, card, reachable) ||
+    (theirLast === card && holdsCard(c, u, 'Mirror', reachable));
+  if (mayPlay('Strike')) return true;
+  if (lost && mayPlay('Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) return true;
+  if (mayPlay('Morph') || mayPlay('MorphB')) {
+    if ((waiting?.[c] ?? 0) > 0 && RULES.guardReserve !== 'off') return true;
+    if (board.some(p => p && colorOf(p) === c && typeOf(p) !== K)) return true;
+  }
+  for (const card of SPAWNS) if (mayPlay(card)) return true;
   return false;
 }
 /** The Spawn cards (`liveCard`). */
 const SPAWNS: readonly CardName[] = ['Spawn', 'SpawnK', 'Spawn2', 'SpawnK2'];
-/**
- * A card side `c` may still play: an unplayed one, the one its Mirror would copy (`theirLast`, the
- * opponent's last card), or one its Growth may yet draw (conservative: any card left in its pile).
- */
-function mayPlay(c: Color, u: number, d: number, theirLast: CardName | undefined, card: CardName): boolean {
-  return holdsCard(c, u, card, d) || (theirLast === card && holdsCard(c, u, 'Mirror', d))
-    || ((holdsCard(c, u, 'Growth', d) || holdsCard(c, u, 'GrowthB', d)) && RULES.piles[c].indexOf(card, d) >= 0);
-}
-
 export type Status = 'playing' | 'checkmate' | 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial';
 
 /**
  * Pure: repetition needs move history, so only `Game.status` can report 'drawRepetition'.
  * `legal` gives the legal list of `pos` when the caller keeps it; it is asked only when a list is necessary.
  */
-export function status(pos: Position, legal: () => Move[] = () => legalMoves(pos)): Status {
+export function status(pos: Position, legal?: () => Move[]): Status {
   if (findKing(pos.board, pos.turn) < 0) return 'checkmate';
-  if (legal().length === 0) return inCheck(pos) ? 'checkmate' : 'stalemate';
+  if (legal ? legal().length === 0 : !hasLegalMove(pos)) return inCheck(pos) ? 'checkmate' : 'stalemate';
   if (RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';
   if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';
   return 'playing';

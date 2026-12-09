@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BROWSER_NET, useBrowserNet } from './browser-net';
-import { activeNetB64, evaluatorName, netVersion, setEvalParams, shippedEvalParams } from './eval';
+import { activeNetB64, evalBoard, evaluatorName, netVersion, setEvalParams, shippedEvalParams, withEvaluatorTrace } from './eval';
 import { BOARD_INPUTS, HIDDEN, INPUTS, NET_POWERS, N_WEIGHTS, OGRE_INPUTS } from './nnue/net';
 import { CARD_ROW0, CHARGE_ROW0, N2_HEADER, N2_WEIGHTS, NET2_CARDS, NET2_SOURCE_MAX, isNet2, loadNet2, net2Source, nnue2Eval, type Net2Ctx } from './nnue/net-v2';
 import { F_CARD0, F_CHARGE0, N3_HEADER, N3_WEIGHTS, NET3_SOURCE_MAX, NF, O3_OC, O3_OCB, hasNet3Magic, loadNet3, net3Source, nnue3Eval } from './nnue/net-v3';
@@ -12,7 +12,7 @@ import { NET3_B64, NET3_KIND } from './nnue/weights-v3';
 import { resetSearchState, search } from './search';
 import { legalMoves, makeMove, setRules, status, type Position } from '../rules/engine';
 import { POWERS_BALANCED, type KingChoice } from '../rules/rules';
-import { fromFen, startPosition, toLan } from '../rules/setup';
+import { POOL, fromFen, startPosition, toLan } from '../rules/setup';
 import { mulberry32 } from '../sim/rng';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -168,6 +168,14 @@ describe('useBrowserNet', () => {
     expect(netVersion()).toBe(3);
     expect(evaluatorName()).toBe('residual');
     expect(activeNetB64()).toBe(NET3_B64);
+  });
+
+  it.each([...new Set(POOL)])('uses the residual net for a board with a %s', letter => {
+    setRules();
+    useBrowserNet();
+    const { board, turn } = fromFen(`7k/8/8/8/3${letter}4/8/8/K7 w - - 0 1`);
+    const { leafCalls, fallbackLeaves } = withEvaluatorTrace(() => evalBoard(board, turn));
+    expect({ leafCalls, fallbackLeaves }).toEqual({ leafCalls: 1, fallbackLeaves: 0 });
   });
 
   // A bad header keeps the v3 magic, so it passes `hasNet3Magic` and fails in `loadNet3`; a wrong

@@ -278,6 +278,31 @@ describe('PaperPicker', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('keeps taps and sends a drag to the picked destination, or cancels outside the canvas', () => {
+    const { host: h, camera } = host(false, []), picker = new PaperPicker(h);
+    const rect = { left: 0, top: 0, width: 700, height: 700 };
+    const listeners = new Map<string, EventListener>();
+    const el = { addEventListener: (name: string, fn: EventListener) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name), getBoundingClientRect: () => rect } as unknown as HTMLElement;
+    const point = (square: string) => {
+      const [x, y] = groundNdc(camera, sq(square), false);
+      return { clientX: (x + 1) * rect.width / 2, clientY: (1 - y) * rect.height / 2 };
+    };
+    const fire = (name: string, at: { clientX: number; clientY: number }) =>
+      listeners.get(name)!({ ...at, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0 } as unknown as Event);
+    const hits: (number | null)[] = [], drops: (number | null)[] = [];
+    picker.listen(hit => hits.push(hit.square), () => ({ selected: null }), el,
+      from => from === sq('e2') ? { start: () => true, move() {}, finish: to => drops.push(to) } : undefined);
+    fire('pointerdown', point('e2')); fire('pointerup', point('e2'));
+    fire('pointerdown', point('e4')); fire('pointerup', point('e4'));
+    expect(hits).toEqual([sq('e2'), sq('e4')]);
+    fire('pointerdown', point('e2')); fire('pointermove', point('e4')); fire('pointerup', point('e4'));
+    fire('pointerdown', point('e2')); fire('pointerup', { clientX: 701, clientY: 500 });
+    expect(drops).toEqual([sq('e4'), null]);
+    expect(hits).toHaveLength(2);
+    picker.dispose();
+  });
+
   it('tracks desktop hover, ignores touch and phone viewports, and skips dying pieces', () => {
     const { host: h, camera, pieces } = host(false, [['e2', TILE_SIZE], ['e4', TILE_SIZE]]), picker = new PaperPicker(h);
     const e4 = pieces.get(sq('e4'))!;

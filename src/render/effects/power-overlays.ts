@@ -1,3 +1,4 @@
+import { clamp } from '../../lib/math';
 import type { GameRules } from '../../game-rules';
 import { P, colorOf, typeOf, type Move, type Position } from '../../rules/engine';
 import type { PaintedScene } from '../painted/scene.mjs';
@@ -6,7 +7,7 @@ import type { CardLayer, Point } from './card-types';
 import type { MoveOverlay } from './move-overlay';
 import { paintStreak } from './fire-art';
 import { MarchCracks } from './march-cracks';
-import { clamp, cloudAt, cloudRing, dustAt, ease, emberRise, fireBurst, flameAt, ignite, rand, scorchAt, smokeAt, windAt } from './travel-material';
+import { cloudAt, cloudRing, dustAt, ease, emberRise, fireBurst, flameAt, ignite, rand, scorchAt, smokeAt, windAt } from './travel-material';
 
 /** An overlay whose landing outlives the move. PaintedView keeps drawing it for this many ms after the arrival. */
 export interface TailedOverlay extends MoveOverlay { readonly tailMs: number }

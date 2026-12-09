@@ -2,7 +2,7 @@
 // score band, the level order and the think-time bound.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Game } from '../game';
-import { positionKey } from '../rules/position-key';
+import { positionKey, repetitionIdentity } from '../rules/position-key';
 import { legalMoves, makeMove, status, type Position, type Move } from '../rules/engine';
 import { POWERS_BALANCED, setRules, type CardName, type PowerName, type Rules, KINGS, type KingName } from '../rules/rules';
 import { fromFen, startPosition, toLan } from '../rules/setup';
@@ -295,7 +295,8 @@ it('the mate guard reads every reply when it starts after the rescore deadline',
   const prefix = ['b2-b3', 'Ng8-f6', 'Ng1-f3', 'b7-b6', 'Sa1-b2', 'Sa8-b7', 'Sb2-c3', 'Sb7-c6', 'Sc3-c4', 'Ac8-b7', 'Sc4-a6!X', 'Sc6-b4!X'];
   expect(game.playLan(prefix)).toBe(prefix.length);
   setRules(game.rules);
-  const history = [...game.history.map(e => positionKey(e.pos)), positionKey(game.pos)];
+  const positions = [...game.history.map(e => e.pos), game.pos];
+  const history = positions.map(pos => positionKey(pos)), historyIds = positions.map(repetitionIdentity);
   const t0 = performance.now(), limit = Error.stackTraceLimit;
   let inProof = 0;
   Error.stackTraceLimit = 100;
@@ -303,7 +304,7 @@ it('the mate guard reads every reply when it starts after the rescore deadline',
     new Error().stack!.includes('immediateMateProof') ? (inProof++, t0 + 22) : t0);
   let result;
   try {
-    result = search(game.pos, { maxDepth: 1, timeMs: 1000, workClock: true, history, candidates: { k: 6, skill: 'beginner', seed: 5, margin: 300 } });
+    result = search(game.pos, { maxDepth: 1, timeMs: 1000, workClock: true, history, historyIds, candidates: { k: 6, skill: 'beginner', seed: 5, margin: 300 } });
   } finally {
     clock.mockRestore();
     Error.stackTraceLimit = limit;

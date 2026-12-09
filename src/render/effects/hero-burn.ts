@@ -1,3 +1,4 @@
+import { clamp, smoothstep } from '../../lib/math';
 import type { PaintedScene } from '../painted/scene.mjs';
 import type { CardFrame, CardLayer, Point } from './card-types';
 import { paintBall, paintBurst, paintChar, paintEmber, paintFlame, paintSmoke } from './fire-art';
@@ -5,8 +6,7 @@ import { rand } from './hero-stamps';
 import { groundShade } from './travel-material';
 
 const TAU = Math.PI * 2;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = smoothstep;
 // Card clock. The actor slides .22 to .62 and the board changes at .62, which is also the scene's contact beat.
 const LAUNCH = .2, HIT = .4, ERUPT = .62, DURATION = 1500;
 const body = (foot: Point) => ({ x: foot.x, y: foot.y - 66 });

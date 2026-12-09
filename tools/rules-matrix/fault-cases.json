@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "engine": {
-  "sourceDigest": "8d01bf2493a027b4741c8b2fe857e585f0d9360b20370ef196b3cce46e60e6b0"
+  "sourceDigest": "045cf1529ea918c34ff6930a6ddec18312142dfd564ccf3b1ccf9b134d9fcc70"
  },
  "rate": {
   "caught": 16,
@@ -286,38 +286,30 @@
   {
    "fault": "paladin-reserve",
    "oracle": "invariant",
-   "check": "key.probe-all",
+   "check": "cons.self-removal-reserve",
    "rules": {
-    "marchUses": 0,
-    "kings": [
-     {
-      "king": "Mud",
-      "power": "March"
-     },
-     {
-      "king": "Spirit",
-      "power": "Mercy"
-     }
-    ],
     "hands": [
      [
-      "Sacrifice",
-      "Control"
+      "Strike"
      ],
      []
-    ]
+    ],
+    "strikeMode": "capture"
    },
-   "fen": "6k1/8/8/8/8/3m4/8/2MNL1K1 w - - 0 1",
+   "fen": "4k3/8/8/8/8/n7/8/L3K3 w - - 0 1",
    "move": {
-    "captures": [],
-    "from": 2,
-    "swap": true,
-    "to": 3
+    "captures": [
+     16
+    ],
+    "from": 0,
+    "power": "strike",
+    "selfRemove": true,
+    "to": 0
    },
-   "lan": "Mc1<>d1",
+   "lan": "La1*a3!",
    "first": {
-    "oracle": "invariant key.probe-all",
-    "where": "product walk ply 16949"
+    "oracle": "invariant cons.self-removal-reserve",
+    "where": "pair witness hook:selfRemove|card:Strike (corpus entry 139, ply 1)"
    }
   },
   {
@@ -422,22 +414,22 @@
       "power": "March"
      },
      {
-      "king": "Flame",
-      "power": "Strike"
+      "king": "Stratus",
+      "power": "Sacrifice"
      }
     ],
     "maesterSwapEnemy": true
    },
-   "fen": "8/2k5/3m4/8/2P5/8/8/2K5 w - - 0 1",
+   "fen": "1k6/m7/8/8/8/4B3/8/K7 w - - 0 1",
    "move": {
     "captures": [],
-    "from": 26,
-    "to": 34
+    "from": 20,
+    "to": 41
    },
-   "lan": "c4-c5",
+   "lan": "Be3-b6",
    "first": {
     "oracle": "invariant key.probe-after",
-    "where": "lab walk ply 7037"
+    "where": "lab walk ply 2617"
    }
   },
   {

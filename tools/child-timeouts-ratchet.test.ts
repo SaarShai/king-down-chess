@@ -36,7 +36,6 @@ const UNBOUNDED: Record<string, number> = {
   'tools/offline-build.test.ts': 3,
   'tools/plugin-server-build.test.ts': 2,
   'tools/save-secret.test.ts': 2,
-  'tools/steering.docs.test.ts': 1,
   'tools/test-lock.test.ts': 4,
 };
 

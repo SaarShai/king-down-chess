@@ -41,14 +41,14 @@
  * starts with a step that keeps the turn, the limit falls on another turn in that line. A plain
  * turning point with a deeper grade is `Clear` also when its drop is small, so "probably" shows there
  * only for a move with no deeper grade; a mate verdict keeps the label of its grade, which is `Likely`
- * when the shallow or the deeper drop is below 0.14. `noteOpponentSearch` keys a result by position,
- * not by repetition history; it serves only games with no king and no card. A stretch can hold a cut
+ * when the shallow or the deeper drop is below 0.14. `noteOpponentSearch` keys a result by rules, position and repetition history; it serves only games with no king and no card. A stretch can hold a cut
  * grade (`findBestStretch` counts its drop), so a stretch can rest on it. After a tap, a complete answer of the stopped slice is dropped and searched again.
  * The trap clause names the kind of the opponent's best reply at the deeper depth; when the shallow best
  * move was the played move, the coach does not know which reply the shallow search expected. When the
  * coach worker fails (not: is stopped), the Engine starts no new worker, and the game gets no line.
  */
-import { fnv1a } from '../gauntlet/rng';
+import { contentKey } from '../rules/rule-context';
+import { repetitionIdentity } from '../rules/repetition';
 import type { Engine, Game } from '../game';
 import {
   type Color, type Move, type Position, type Status, K, legalMoves, makeMove, status,
@@ -168,6 +168,7 @@ export interface CoachPlyInput {
   after: Position;
   rules: Rules;
   history: readonly number[];
+  historyIds?: readonly string[];
 }
 
 export interface PlyGrade {
@@ -418,7 +419,7 @@ export function terminalEval(
   after: Position,
   mover: Color,
   rules: Rules,
-  seenBeforeAfter: readonly number[] = [],
+  seenBeforeAfter: readonly string[] = [],
 ): { score: number; status: Status } | null {
   return withCoachRules(rules, () => {
     const s = status(after);
@@ -429,7 +430,7 @@ export function terminalEval(
       return { score: 0, status: s };
     }
     if (rules.threefold) {
-      const key = positionKey(after);
+      const key = repetitionIdentity(after);
       let priorHits = 0;
       for (let i = 0; i < seenBeforeAfter.length; i++) {
         if (seenBeforeAfter[i] === key) priorHits++;
@@ -446,25 +447,23 @@ export function terminalEval(
 export function coachCacheKey(
   rules: Rules,
   pos: Position,
-  history: readonly number[],
+  history: readonly number[] | readonly string[],
   lan: string,
   depth: number,
 ): string {
-  const key = withCoachRules(rules, () => positionKey(pos));
-  const h1 = fnv1a(JSON.stringify([
-    'whatif/v1', depth, key, pos.ply, pos.turn, pos.halfmove, lan, history,
-    rules.kings, rules.hands, rules.piles, rules.threefold, rules.fiftyMove,
-    rules.secondPlayerDoubleFirstTurn, rules.design ?? null,
-  ]));
-  const h2 = fnv1a(JSON.stringify([
-    lan, key, pos.ply, history.length, rules.kings, rules.hands, depth,
-  ]));
-  return `${depth}:${key.toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
+  return contentKey([rules, pos, history, lan, depth]);
+}
+
+/** The exact history supplied to a search of the position after the graded move. */
+function afterHistoryIds(step: CoachPlyInput): string[] | undefined {
+  if (!step.historyIds && step.history.length) return undefined;
+  return [...step.historyIds ?? [], withCoachRules(step.rules, () => repetitionIdentity(step.pos))];
 }
 
 /** Extract committed ply inputs for `side` (or both sides when `side` is undefined) with exact history. */
 export function extractGamePlies(game: Game, side?: Color): CoachPlyInput[] {
   const keys = game.history.map(h => game.context.positionKey(h.pos));
+  const ids = game.history.map(h => game.context.repetitionIdentity(h.pos));
   const rules = structuredClone(game.rules);
   const plies: CoachPlyInput[] = [];
   let turnNumber = 1;
@@ -482,6 +481,7 @@ export function extractGamePlies(game: Game, side?: Color): CoachPlyInput[] {
         after: structuredClone(after),
         rules,
         history: keys.slice(0, k),
+        historyIds: ids.slice(0, k),
       });
     }
   }
@@ -496,6 +496,7 @@ export function makePlyInput(
   history: readonly number[] = [],
   ply = pos.ply,
   moveNumber = pos.move ?? Math.floor(ply / 2) + 1,
+  historyIds?: readonly string[],
 ): CoachPlyInput {
   const { lan, after } = withCoachRules(rules, () => ({
     lan: toLan(pos, move),
@@ -510,6 +511,7 @@ export function makePlyInput(
     after,
     rules: structuredClone(rules),
     history: [...history],
+    historyIds: historyIds?.slice() ?? (history.length ? undefined : []),
   };
 }
 
@@ -561,6 +563,7 @@ export function mateIsProof(
   rules: Pick<Rules, 'kings' | 'hands'>,
   g: Pick<PlyGrade, 'mateKind' | 'winDrop' | 'bestMateIn' | 'playedMateIn' | 'terminal' | 'confirmedDepth'> & { incomplete?: boolean },
   depth: number,
+  changesTurn = true,
 ): boolean {
   // A cut search is no proof: the mate it found is real, but the other line (the best move of an
   // allowed mate, the played move of a missed mate) comes from a search that did not finish, so the
@@ -568,7 +571,8 @@ export function mateIsProof(
   if (g.incomplete || !isLiveMateSwing(g)) return false;
   const limit = isPlainGame(rules) ? depth : Math.min(depth, PROOF_GATE_PLIES);
   if (g.mateKind === 'missedMate') return g.bestMateIn !== null && g.bestMateIn <= limit;
-  return g.playedMateIn !== null && g.playedMateIn < depth && g.playedMateIn <= limit;
+  const afterDepth = Math.max(1, changesTurn ? depth - 1 : depth);
+  return g.playedMateIn !== null && g.playedMateIn <= afterDepth && g.playedMateIn <= limit;
 }
 
 function buildPlyGrade(
@@ -597,14 +601,14 @@ function buildPlyGrade(
   const stalemateBlunder = terminal === 'stalemate' && bestWin >= COACH_DEFAULTS.stalemateBlunderMinWin;
   const incomplete = !!bestRes.incomplete || afterIncomplete;
 
-  const provenMate = mateIsProof(step.rules, { mateKind, winDrop, bestMateIn, playedMateIn, terminal, confirmedDepth, incomplete }, depth);
+  const provenMate = mateIsProof(step.rules, { mateKind, winDrop, bestMateIn, playedMateIn, terminal, confirmedDepth, incomplete }, depth, step.pos.turn !== step.after.turn);
   const confidence: CoachConfidence =
     provenMate ? 'Proven' // a cut deeper grade never comes here: commitJob drops it first
       : confirmedDepth !== null || stalemateBlunder ? 'Clear'
         : 'Likely';
 
   return {
-    cacheKey: coachCacheKey(step.rules, step.pos, step.history, step.lan, depth),
+    cacheKey: coachCacheKey(step.rules, step.pos, step.historyIds ?? step.history, step.lan, depth),
     ply: step.ply,
     moveNumber: step.moveNumber,
     side: step.pos.turn,
@@ -643,22 +647,22 @@ export function gradePly(step: CoachPlyInput, opts: GradePlyOptions = {}): PlyGr
     }
     return res;
   };
-  const baseOpts = (maxDepth: number, history: readonly number[], sliceMs?: number): Omit<SearchOptions, 'rng'> => ({
+  const baseOpts = (maxDepth: number, history: readonly number[], historyIds: readonly string[] | undefined, sliceMs?: number): Omit<SearchOptions, 'rng'> => ({
     maxDepth,
     ...(sliceMs !== undefined ? { timeMs: sliceMs } : {}),
     ...(opts.nodeBudget !== undefined ? { nodeBudget: opts.nodeBudget } : {}),
     ...(opts.workClock !== undefined ? { workClock: opts.workClock } : {}),
-    history: [...history],
+    history: [...history], historyIds: historyIds?.slice(),
   });
 
   const posKey = withCoachRules(step.rules, () => positionKey(step.pos));
-  const seenAfter = [...step.history, posKey];
+  const seenAfter = [...step.history, posKey], idsAfter = afterHistoryIds(step);
   const bestShare = opts.afterScore !== undefined ? 1 : 0.55;
   const bestBudget = opts.timeMs !== undefined ? Math.max(4, Math.floor(opts.timeMs * bestShare)) : undefined;
-  const bestRes = opts.best ?? run(step.pos, baseOpts(depth, step.history, bestBudget));
+  const bestRes = opts.best ?? run(step.pos, baseOpts(depth, step.history, step.historyIds, bestBudget));
   const bestLan = bestRes.move ? withCoachRules(step.rules, () => toLan(step.pos, bestRes.move!)) : null;
 
-  const term = terminalEval(step.after, step.pos.turn, step.rules, seenAfter);
+  const term = terminalEval(step.after, step.pos.turn, step.rules, idsAfter);
   if (term) {
     return buildPlyGrade(step, depth, bestRes, term.score, term.status, false);
   }
@@ -669,7 +673,7 @@ export function gradePly(step: CoachPlyInput, opts: GradePlyOptions = {}): PlyGr
   if (changesTurn && opts.afterScore !== undefined) return buildPlyGrade(step, depth, bestRes, -opts.afterScore, null, false);
   const afterDepth = Math.max(1, changesTurn ? depth - 1 : depth);
   const afterBudget = opts.timeMs !== undefined ? Math.max(4, Math.floor(deadline - performance.now())) : undefined;
-  const afterRes = run(step.after, { ...baseOpts(afterDepth, seenAfter, afterBudget), ...afterSearchOptions(step.rules) });
+  const afterRes = run(step.after, { ...baseOpts(afterDepth, seenAfter, idsAfter, afterBudget), ...afterSearchOptions(step.rules) });
   const playedScore = changesTurn ? -afterRes.score : afterRes.score;
   return buildPlyGrade(step, depth, bestRes, playedScore, null, !!afterRes.incomplete);
 }
@@ -689,7 +693,7 @@ export function confirmPlyGrade(
   if (deeper.incomplete) return base;
   const bothDrop = base.winDrop >= 0.14 && deeper.winDrop >= 0.14;
   const confidence: CoachConfidence =
-    mateIsProof(step.rules, { ...deeper, confirmedDepth: confirmDepth }, confirmDepth) ? 'Proven'
+    mateIsProof(step.rules, { ...deeper, confirmedDepth: confirmDepth }, confirmDepth, step.pos.turn !== step.after.turn) ? 'Proven'
       : bothDrop || deeper.stalemateBlunder ? 'Clear'
         : 'Likely';
   return {
@@ -1068,6 +1072,7 @@ interface PendingJob {
   phase: 'best' | 'after';
   bestRes?: SearchResult;
   seenAfter?: number[];
+  idsAfter?: string[];
   baseGrade?: PlyGrade;
   /** Reruns of the current slice after a cut, and the depth the last one completed. */
   tries: number;
@@ -1176,7 +1181,7 @@ export class WhatIfCoach {
   }
 
   getCached(step: CoachPlyInput, depth = this.baseDepth): PlyGrade | undefined {
-    const key = coachCacheKey(step.rules, step.pos, step.history, step.lan, depth);
+    const key = coachCacheKey(step.rules, step.pos, step.historyIds ?? step.history, step.lan, depth);
     const hit = this.cache.get(key);
     if (hit) {
       this.cacheHits++;
@@ -1201,7 +1206,7 @@ export class WhatIfCoach {
   /** Queue one committed move for background low-priority grading (no-op if already cached or queued). */
   enqueue(step: CoachPlyInput, gameId: object | null = this.activeGameId): boolean {
     if (this.disposed) return false;
-    const key = coachCacheKey(step.rules, step.pos, step.history, step.lan, this.baseDepth);
+    const key = coachCacheKey(step.rules, step.pos, step.historyIds ?? step.history, step.lan, this.baseDepth);
     this.steps.set(key, step);
     if (this.cache.has(key)) return false;
     if (this.inFlight?.job.cacheKey === key && this.inFlight.job.kind === 'grade') return false;
@@ -1235,7 +1240,7 @@ export class WhatIfCoach {
     if (this.disposed) return 0;
     const id = game.identity;
     const plies = extractGamePlies(game, viewerSide);
-    const validKeys = new Set(plies.map(s => coachCacheKey(s.rules, s.pos, s.history, s.lan, this.baseDepth)));
+    const validKeys = new Set(plies.map(s => coachCacheKey(s.rules, s.pos, s.historyIds ?? s.history, s.lan, this.baseDepth)));
 
     if (this.activeGameId !== id) {
       this.activeGameId = id;
@@ -1275,12 +1280,12 @@ export class WhatIfCoach {
    * best score (not a softened choice), with the same rules and net as the coach and no persona hold.
    * The coach keeps a result only in a game with no king and no card (`isPlainGame`).
    */
-  noteOpponentSearch(rules: Rules, pos: Position, result: Pick<SearchResult, 'score' | 'depth' | 'move' | 'incomplete'>): void {
+  noteOpponentSearch(rules: Rules, pos: Position, result: Pick<SearchResult, 'score' | 'depth' | 'move' | 'incomplete'>, historyIds: readonly string[]): void {
     if (this.disposed || result.incomplete || result.depth < 1 || !Number.isFinite(result.score)) return;
     // With kings or cards the coach searches this position with a lower power limit than the opponent
     // did (`AFTER_POWER_PLIES`), so the two scores are not the same search.
     if (!isPlainGame(rules)) return;
-    const key = this.hintKey(rules, pos);
+    const key = this.hintKey(rules, pos, historyIds);
     const prior = this.hints.get(key);
     if (prior && prior.depth >= result.depth) return;
     this.hints.set(key, { score: result.score, depth: result.depth, move: result.move ? structuredClone(result.move) : null });
@@ -1291,8 +1296,8 @@ export class WhatIfCoach {
     }
   }
 
-  private hintKey(rules: Rules, pos: Position): string {
-    return `${pos.ply}:${pos.halfmove}:${withCoachRules(rules, () => positionKey(pos)).toString(16)}`;
+  private hintKey(rules: Rules, pos: Position, historyIds: readonly string[]): string {
+    return coachCacheKey(rules, pos, historyIds, '', 0);
   }
 
   /**
@@ -1365,12 +1370,12 @@ export class WhatIfCoach {
     if (this.sliceTimeMs !== undefined) {
       this.longestSliceMs = Math.max(this.longestSliceMs, Math.min(this.maxSliceTimeMs, this.sliceTimeMs * 2 ** job.boost));
     }
-    const sliceOpts = (maxDepth: number, history: readonly number[]): Omit<SearchOptions, 'rng'> => ({
+    const sliceOpts = (maxDepth: number, history: readonly number[], historyIds?: readonly string[]): Omit<SearchOptions, 'rng'> => ({
       maxDepth,
       ...(this.sliceTimeMs !== undefined ? { timeMs: Math.min(this.maxSliceTimeMs, this.sliceTimeMs * 2 ** job.boost) } : {}),
       ...(this.sliceNodeBudget !== undefined ? { nodeBudget: this.sliceNodeBudget } : {}),
       ...(this.workClock ? { workClock: true } : {}),
-      history: [...history],
+      history: [...history], historyIds: historyIds?.slice(),
     });
 
     try {
@@ -1378,10 +1383,11 @@ export class WhatIfCoach {
       if (job.phase === 'best') {
         const posKey = withCoachRules(step.rules, () => positionKey(step.pos));
         job.seenAfter = [...step.history, posKey];
+        job.idsAfter = afterHistoryIds(step);
         const bestRes = await this.runner.search({
           rules: step.rules,
           pos: step.pos,
-          opts: sliceOpts(job.depth, step.history),
+          opts: sliceOpts(job.depth, step.history, step.historyIds),
           signal: abort.signal,
         });
         this.slicesRun++; this.nodesRun += bestRes.nodes;
@@ -1395,7 +1401,7 @@ export class WhatIfCoach {
           return true;
         }
         const bestLan = bestRes.move ? withCoachRules(step.rules, () => toLan(step.pos, bestRes.move!)) : null;
-        const term = terminalEval(step.after, step.pos.turn, step.rules, job.seenAfter);
+        const term = terminalEval(step.after, step.pos.turn, step.rules, job.idsAfter);
         if (term || bestLan === step.lan) {
           const playedScore = term ? term.score : bestRes.score;
           this.commitJob(job, bestRes, playedScore, term?.status ?? null, false, null);
@@ -1410,7 +1416,7 @@ export class WhatIfCoach {
         const changesTurn = step.after.turn !== step.pos.turn;
         const afterDepth = Math.max(1, changesTurn ? job.depth - 1 : job.depth);
         // The opponent searched this position to the same depth: take its result, run no search.
-        const hint = changesTurn ? this.hints.get(this.hintKey(step.rules, step.after)) : undefined;
+        const hint = changesTurn && job.idsAfter ? this.hints.get(this.hintKey(step.rules, step.after, job.idsAfter)) : undefined;
         if (hint && hint.depth === afterDepth) {
           this.reusedAfter++;
           this.commitJob(job, job.bestRes!, -hint.score, null, false, hint.move);
@@ -1419,7 +1425,7 @@ export class WhatIfCoach {
         const afterRes = await this.runner.search({
           rules: step.rules,
           pos: step.after,
-          opts: { ...sliceOpts(afterDepth, job.seenAfter ?? step.history), ...afterSearchOptions(step.rules) },
+          opts: { ...sliceOpts(afterDepth, job.seenAfter ?? step.history, job.idsAfter), ...afterSearchOptions(step.rules) },
           signal: abort.signal,
         });
         this.slicesRun++; this.nodesRun += afterRes.nodes;
@@ -1482,10 +1488,11 @@ export class WhatIfCoach {
       if (remaining < 6) break;
       // The worker may have finished half of this grade, and the opponent may have searched the
       // position after the move: the reveal takes both and searches only what is left.
-      const key = coachCacheKey(step.rules, step.pos, step.history, step.lan, this.baseDepth);
+      const key = coachCacheKey(step.rules, step.pos, step.historyIds ?? step.history, step.lan, this.baseDepth);
       const job = this.queue.find(j => j.kind === 'grade' && j.cacheKey === key);
       const best = job && job.phase === 'after' && job.bestRes && !job.bestRes.incomplete ? job.bestRes : undefined;
-      const hint = step.after.turn !== step.pos.turn ? this.hints.get(this.hintKey(step.rules, step.after)) : undefined;
+      const ids = step.after.turn !== step.pos.turn && afterHistoryIds(step);
+      const hint = ids ? this.hints.get(this.hintKey(step.rules, step.after, ids)) : undefined;
       const g = gradePly(step, {
         depth: this.baseDepth,
         timeMs: Math.min(remaining, this.sliceTimeMs ?? remaining),
@@ -1801,7 +1808,8 @@ export function createBrowserCoachSeam(
       return coach.syncGame(game, viewerSide);
     },
     onBotThink(game, pos, result) {
-      coach.noteOpponentSearch(game.rules, pos, result);
+      const end = pos === game.pos ? game.history.length : game.history.findIndex(h => h.pos === pos);
+      if (end >= 0) coach.noteOpponentSearch(game.rules, pos, result, game.history.slice(0, end).map(h => game.context.repetitionIdentity(h.pos)));
     },
     reveal(game, viewerSide) {
       return coach.reveal(game, viewerSide);

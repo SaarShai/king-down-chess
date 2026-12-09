@@ -18,12 +18,17 @@ it('the site build keeps the domain challenge dot folder and exact bytes', async
     // The build writes the King Down name into the web manifest.
     writeFileSync(join(root, 'public/manifest.webmanifest'), '{}');
     writeFileSync(join(root, 'index.html'), '<!doctype html><title>Build check</title>');
-    // The fixture page replaces the config's page inputs, which point into the repository.
-    await build({ configFile: resolve('vite.config.ts'), root, logLevel: 'silent', envFile: false, build: { rollupOptions: { input: join(root, 'index.html') } } });
+    writeFileSync(join(root, 'next.html'), '<!doctype html><head><script type="module" src="/src/interface/entry.ts"></script></head>');
+    mkdirSync(join(root, 'src/interface/play'), { recursive: true });
+    writeFileSync(join(root, 'src/interface/entry.ts'), "void import('./play/main');");
+    writeFileSync(join(root, 'src/interface/play/main.ts'), 'console.log("Home");');
+    // The fixture pages replace the config's inputs, which point into the repository.
+    const input = { index: join(root, 'index.html'), next: join(root, 'next.html') };
+    await build({ configFile: resolve('vite.config.ts'), root, logLevel: 'silent', envFile: false, build: { rollupOptions: { input } } });
     expect(readFileSync(join(root, 'dist', challenge))).toEqual(token);
     const worker = readFileSync(join(root, 'dist/sw.js'), 'utf8');
     const precache = JSON.parse(/const PRECACHE = (\[.*\]);/.exec(worker)![1]);
-    expect(precache).toEqual(['./', 'index.html', 'next.html', 'manifest.webmanifest']);
+    expect(precache.filter((file: string) => !file.startsWith('assets/'))).toEqual(['./', 'index.html', 'next.html', 'manifest.webmanifest']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

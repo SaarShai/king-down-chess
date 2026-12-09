@@ -1,3 +1,4 @@
+import { clamp, lerp } from '../../lib/math';
 import type { PaintedScene } from '../painted/scene.mjs';
 import type { CardFrame, CardLayer, Point } from './card-types';
 import { fireBurst, flameAt, ignite } from './travel-material';
@@ -5,10 +6,9 @@ import { cloudAt, cloudRing, clodFall, dustAt, earthPush, groundShade, stomp, wi
 
 // Material follows the same intact figure motion as the study player.
 const TAU = Math.PI * 2;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
 const rand = (i: number, seed = 0) => { const n = Math.sin(i * 127.1 + seed * 311.7 + .5) * 43758.5453; return n - Math.floor(n); };
-const mix = (a: Point, b: Point, u: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+const mix = (a: Point, b: Point, u: number) => ({ x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u) });
 const pulse = (t: number, start: number, span: number) => Math.sin(clamp((t - start) / span) * Math.PI);
 const GOLD = ['#fff4cce8', '#f8cf7b91', '#dba44136', '#dba44100'];
 const DUST = ['#c3a88494', '#a0846385', '#785b3e49', '#785b3e00'];

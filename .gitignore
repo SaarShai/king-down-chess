@@ -49,3 +49,7 @@ docs/trailer/assets/
 
 # Local online stack state, Postgres data, logs and PID file.
 /.local-online/
+
+# Python bytecode
+**/__pycache__/
+*.pyc

@@ -60,7 +60,7 @@ Install the audience hook and runtime-role blocks 1–2 once, through the privat
 ## Online games: 0005 to 0014
 
 Apply only missing files in order, after 0001–0004, through the approved privileged SQL Editor path.
-`npm run plugin:db:migrate` applies 0002–0028. Use it only for a disposable test database. Do not run its
+`npm run plugin:db:migrate` applies 0002–0029. Use it only for a disposable test database. Do not run its
 `tsx` entry against a live database. For the 0014 MVP, apply the third to the eleventh blocks of
 `plugin-deploy/runtime-role.sql` to the existing runtime role. The web section below adds block 12.
 The migrations are safe to run again.
@@ -128,7 +128,7 @@ in one short window:
 
 - `0014_plugin_tool_tries.sql`: one counter for each user and tool. Role block 11 grants the server access. Browser roles have no access.
 
-`npm run plugin:db:init-test` applies 0001–0028 twice to a disposable loopback database, and
+`npm run plugin:db:init-test` applies 0001–0029 twice to a disposable loopback database, and
 `src/match/service.db.test.ts`, `src/match/setup.db.test.ts`, `src/match/matchmaking.db.test.ts`,
 `src/match/results.db.test.ts`, `src/online/jobs.db.test.ts`, `src/online/accounts.db.test.ts` and
 `src/api/http.db.test.ts` check them.
@@ -141,7 +141,7 @@ in one short window:
 
 ## Web account access: 0016
 
-For a new database after 0001–0004, apply 0005–0028, then blocks 3–17 of `plugin-deploy/runtime-role.sql`.
+For a new database after 0001–0004, apply 0005–0029, then blocks 3–17 of `plugin-deploy/runtime-role.sql`.
 An existing database needs only the missing files and blocks, under the authority below.
 
 Apply only missing migrations in order through `0016_web_account_access.sql`, then block 12 of
@@ -309,3 +309,9 @@ select g.status, count(*) from public.game_players p
 join public.games g on g.id=p.game_id
 where p.guest_id is not null group by g.status;
 ```
+
+## Profile reads: 0029
+
+- `0029_profile_reads.sql`: signed-in sessions can read their own profile. The game server uses its existing runtime policy.
+  Apply 0029 on staging before a deploy that depends on it.
+  Apply 0029 on production before the release that carries it.

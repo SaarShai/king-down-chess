@@ -184,7 +184,7 @@ export function sceneOf(design: D, board: Uint8Array, from: number, st: TryState
   const effects = new Map<string, Scene['effects'][number]>();
   // Hover-only (decision 37), on a chain's first take: each next take with its order pip and its hop from the take
   // before it, both from the first route to it; the refused next take (below) gets its pip too.
-  const onOf = (caps: number[]): string | undefined => (caps.length ? sqName(caps[0]) : undefined);
+  const onOf = (caps: readonly number[]): string | undefined => (caps.length ? sqName(caps[0]) : undefined);
   const pip = (sq: string, n: number, on: string): void => { if (!effects.has(`pip ${on} ${sq}`)) effects.set(`pip ${on} ${sq}`, { k: 'pip', sq, n, on }); };
   for (const m of now.moves) {
     const on = onOf(m.captures)!;

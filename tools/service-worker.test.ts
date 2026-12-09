@@ -63,7 +63,7 @@ function worker(caches = storage(), build = version, buildFiles = files, registr
 }, source = template) {
   const script = source.replace("const VERSION = 'dev';", `const VERSION = '${build}';`)
     .replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify(buildFiles)};`)
-    .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(buildFiles.filter(file => file !== 'index.html'))};`);
+    .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(buildFiles.filter(file => file !== 'index.html' && !file.startsWith('audio/')))};`);
   const listeners = new Map<string, (event: any) => void>();
   const fetch = vi.fn(async (request: Request) => response(request.url));
   const claim = vi.fn(async () => {}), skipWaiting = vi.fn(async () => {});
@@ -378,7 +378,7 @@ describe('cache writes', () => {
     a.registration.installing = null;
     const policy = a.message(); await policy.done(); expect(policy.postMessage).toHaveBeenCalledOnce();
     a.fetch.mockRejectedValue(new Error('offline'));
-    for (const file of files.filter(file => file !== 'index.html')) {
+    for (const file of files.filter(file => file !== 'index.html' && !file.startsWith('audio/'))) {
       const offline = a.request(file); await offline.done();
       expect(await (await offline.response)!.text()).toBe(file === './' ? shellA : 'A asset');
     }
@@ -469,7 +469,7 @@ describe('purge and policy proof', () => {
     replacement.state = 'redundant'; a.registration.installing = null;
     const retained = a.message(); await retained.done(); expect(retained.postMessage).toHaveBeenCalledOnce();
     a.fetch.mockRejectedValue(new Error('offline'));
-    for (const file of files.filter(file => file !== 'index.html')) {
+    for (const file of files.filter(file => file !== 'index.html' && !file.startsWith('audio/'))) {
       const offline = a.request(file); await offline.done();
       expect(await (await offline.response)!.text()).toBe('A bytes');
     }
@@ -487,7 +487,7 @@ describe('purge and policy proof', () => {
     const proof = next.message(); await proof.done();
     expect(proof.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'kingdown-cache-policy', requestId: 'fresh-request', policy: 'public-build-v1', version: 'next-build' });
     next.fetch.mockRejectedValue(new Error('offline'));
-    for (const file of nextFiles.filter(file => file !== 'index.html')) {
+    for (const file of nextFiles.filter(file => file !== 'index.html' && !file.startsWith('audio/'))) {
       const offline = next.request(file); await offline.done();
       expect(await (await offline.response)!.text()).toBe('B bytes');
     }
@@ -537,7 +537,7 @@ describe('purge and policy proof', () => {
     expect(policy.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'kingdown-cache-policy', requestId: 'fresh-request', policy: 'public-build-v1', version: 'next-build' });
     expect(a.caches.entries.has(current)).toBe(false);
     b.fetch.mockRejectedValue(new Error('offline'));
-    for (const file of nextFiles.filter(file => file !== 'index.html')) {
+    for (const file of nextFiles.filter(file => file !== 'index.html' && !file.startsWith('audio/'))) {
       const offline = b.request(file); await offline.done();
       expect(await (await offline.response)!.text()).toBe('public bytes');
     }
@@ -794,6 +794,8 @@ it('fault 6: a failed character sound does not stop the install, the activation 
   const cache = w.caches.entries.get(current)!;
   expect(w.skipWaiting).toHaveBeenCalledOnce(); expect(w.claim).toHaveBeenCalledOnce();
   expect(cache.entries.has(url('/assets/main.js'))).toBe(true); expect(cache.entries.has(url('/audio/armour/a.wav'))).toBe(false);
+  expect(w.fetch.mock.calls.map(([request]) => request.url)).not.toContain(url('/audio/armour/a.wav'));
+  expect(w.fetch.mock.calls.map(([request]) => request.url)).not.toContain(url('/audio/armour/b.wav'));
   // The asset handler loads and keeps the missing sound later.
   w.fetch.mockImplementation(async (request: Request) => response(request.url));
   const later = w.request('audio/armour/a.wav'); await later.done();

@@ -5,6 +5,7 @@ import {
   CARD_HEIGHT, CARD_WIDTH, SHARE_TAGLINE, SHARE_URL, armyLine, buildResultShareText, headlineOf, kingLine, newPiecesOf, renderResultShareCard, resultLine,
   shareMatchResult, signatureOf, summaryOfGame, type CardContext, type ResultShareSummary,
 } from './result-share';
+import { resultShareControl } from './result-share-control';
 
 const win: ResultShareSummary = { outcome: 'win', ending: 'checkmate', turns: 24, army: 'RNBOKGLR', king: { king: 'Spirit', power: 'Mercy' }, signature: O, level: 'clever' };
 const loss: ResultShareSummary = { outcome: 'loss', ending: 'checkmate', turns: 31, army: 'RNAQKGSR', signature: A, level: 'club' };
@@ -188,4 +189,46 @@ describe('a loss on the clock', () => {
     expect(resultLine(s)).toBe('I ran out of time after 1 turn.');
     expect(summaryOfGame(game, 0, { resigned: 0 })!.ending).toBe('resign');
   });
+});
+
+it('offers the image download before falling back to the clipboard', async () => {
+  const blob = new Blob(['card'], { type: 'image/png' });
+  const download = vi.fn(() => true), copy = vi.fn(async () => true);
+  expect(await shareMatchResult(win, { card: blob, download, copy })).toBe('downloaded');
+  expect(download).toHaveBeenCalledWith(blob, 'king-down-win.png');
+  expect(copy).not.toHaveBeenCalled();
+  download.mockReturnValue(false);
+  expect(await shareMatchResult(win, { card: blob, download, copy })).toBe('copied');
+});
+
+it.each(['solo', 'online'] as const)('renders and activates the share control for a finished %s game', async kind => {
+  class Node extends EventTarget {
+    type = '';
+    textContent = '';
+    dataset: Record<string, string> = {};
+    isConnected = true;
+    classList = { add() {} };
+    child?: Node;
+    setAttribute() {}
+    getAttribute() { return null; }
+    removeAttribute() {}
+    toggleAttribute() {}
+    append(child: Node) { this.child = child; }
+    querySelector(selector: string) { return selector === '[data-button-label]' ? this.child : null; }
+  }
+  vi.stubGlobal('document', { createElement: () => new Node() });
+  try {
+    const game = new Game('RNBQKBNR');
+    const summary = summaryOfGame(game, 0, kind === 'solo' ? { resigned: 0 }
+      : { opponent: 'person', result: { winner: 0, reason: 'timeout' } })!;
+    expect(summary.outcome).toBe(kind === 'solo' ? 'loss' : 'win');
+    if (kind === 'online') expect(resultLine(summary)).toBe('My opponent ran out of time after 1 turn.');
+    const share = vi.fn(async () => 'copied' as const), announce = vi.fn();
+    const control = resultShareControl(summary, announce, async () => null, share);
+    expect(control.querySelector('[data-button-label]')?.textContent).toBe('Share result');
+    control.dispatchEvent(new Event('click'));
+    await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('Result copied.'));
+    expect(share).toHaveBeenCalledOnce();
+    expect(control.querySelector('[data-button-label]')?.textContent).toBe('Copied');
+  } finally { vi.unstubAllGlobals(); }
 });

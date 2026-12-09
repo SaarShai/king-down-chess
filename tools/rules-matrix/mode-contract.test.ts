@@ -267,7 +267,7 @@ const BYPASS: readonly { file: string; sites: readonly string[]; reason: string 
   { file: 'src/plugin/screens/setup.ts', sites: ['pb:dc3320944fd1'], reason: 'kingRules for text only' },
   { file: 'src/powers-ui.ts', sites: ['pb:5b793aa9f140'], reason: 'powersRules for text only' },
   { file: 'src/puzzles/index.ts', sites: ['pb:3069bd97a9d9'], reason: 'per-puzzle data with base balanced' },
-  { file: 'src/render/effects/special-overlays.ts', sites: ['lit:64c2ab1eedea'], reason: 'a copy of a live context with no kings, to draw the plain moves; no mode is built' },
+  { file: 'src/render/effects/card-action.ts', sites: ['lit:64c2ab1eedea'], reason: 'a copy of a live context with no kings, to draw the plain moves; no mode is built' },
   { file: 'src/rules/game-config.ts', sites: ['pb:a134a4ab03d7', 'pb:a13bc02829b4'], reason: 'the source itself: LAB_RULES and rules()' },
   { file: 'src/rules/transcript.ts', sites: ['pb:d6a3bffb0050', 'lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: a copy of rulesOf. The reader (rulesFrom) builds on it and the contract test runs the reader; the writer (setOf) uses it only to pick the extras and checks each set through rulesFrom; transcript.golden.test.ts pins the writer' },
   { file: 'src/screen/play.ts', sites: ['pb:e41fcb032b21', 'lit:4d47e462eb4e'], reason: 'old page rematch (:710) and new game (:713); the contract test pins and runs both' },

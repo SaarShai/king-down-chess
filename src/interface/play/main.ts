@@ -6,12 +6,16 @@ import './sides.css';
 import './menus.css';
 import './reading-b.css';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
-import { historyGroups, newLine } from './history';
+import { historyGroups, moveTranscript, newLine } from './history';
+import { summaryOfGame } from './result-share';
+import { resultShareControl } from './result-share-control';
+import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
 import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
 import type { Board, Move, Pace, Position } from '../board-api';
+import type { PreparePieceDrag } from '../../render/tap';
 import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
@@ -158,12 +162,22 @@ let skinLoad: HTMLImageElement | undefined;
 // cache across a reload (the boot fault of next.html does the same).
 let codeFailed = false;
 const refetchCode = () => Promise.race([Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].map(link => fetch(link.href, { cache: 'reload' }).catch(() => {}))), new Promise(done => setTimeout(done, 4000))]);
-let soundBound = false;
+let soundBound = false, boardDrawn = false, armourWarmed = false;
+const warmArmourIdle = () => {
+  if (armourWarmed || !sound || !sfx) return;
+  armourWarmed = true;
+  const run = () => { if (sound && sfx) sfx.preloadArmour(); };
+  setTimeout(() => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 });
+    else run();
+  }, 4000);
+};
 const loadBoardCode = () => { if (!skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
-  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); if (sound) s.preloadArmour(); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
+  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
-const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) sfx.unlockSound(); };
+// Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
+const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) sfx.unlockSound(boardDrawn); };
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
@@ -285,10 +299,10 @@ function announce(message: string) {
   if (live.element.textContent === message) { live.clear(); liveTimer = setTimeout(() => live.announce(message), 60); } else live.announce(message);
 }
 /**
- * A message over the board. `puzzle` (Learn and Daily): no cue and no pulse of its own (the run plays the refusal cue
- * of a wrong move). With reduced motion each message closes after REDUCED_MESSAGE_MS.
+ * A message over the board. Quiet notices have no sound or vibration.
+ * With reduced motion each message closes after REDUCED_MESSAGE_MS.
  */
-function showGameMessage(message: string, { puzzle = false } = {}) {
+function showGameMessage(message: string, { quiet = false } = {}) {
   screen.querySelector('.play-toast')?.remove();
   const notice = el('div', 'kd-toast play-toast');
   let stay: Effect | undefined;
@@ -298,7 +312,7 @@ function showGameMessage(message: string, { puzzle = false } = {}) {
   };
   notice.append(el('p', '', message), closeX('Close notice', close)); screen.append(notice); announce(message);
   notice.addEventListener('click', event => { if (!(event.target as Element).closest('button')) close(); });
-  if (!puzzle) { cue('ting'); pulse('light'); }
+  if (!quiet) { cue('ting'); pulse('light'); }
   tween(240, t => { notice.style.transform = `translateY(${14 * (1 - t)}px)`; }, { curve: ease.OVER });
   if (!reducedMotion()) stay = later(1800, close);
   // The fx clock ends each effect at once with reduced motion, so this timer is a plain timeout.
@@ -1127,7 +1141,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   else root.replaceChildren(screen);
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const view = keep ?? boardCode!.mountBoard(host, tap, {
-    liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt,
+    liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt, prepareDrag: preparePieceDrag,
     engine: paperBoard ? 'papercraft' : 'painted', onEngineFallback: paperBoardFailed,
     onArtError: progressiveArt ? undefined : onArtError,
     sceneHooks: {
@@ -1171,6 +1185,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => {
+    boardDrawn = true;
+    warmArmourIdle();
     if (own !== generation || onlineActive) return;
     engine.prepare(game);
     // The coach loads after the board can draw too, with its own worker; a reply that already thinks holds it at once.
@@ -1292,20 +1308,28 @@ function skipBoard() { beat?.cancel(); casting?.cancel(); rewind?.finish(); boar
 function moveCursor(square: number) { cells[cursor].tabIndex = -1; cursor = square; cells[cursor].tabIndex = 0; cells[cursor].focus({ preventScroll: true }); }
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented) return;
+  const targetNode = event.target;
   if (event.key === 'Escape' && shell.route.place === 'guide') {
     event.preventDefault(); closeHomeGuide(); return;
   }
   if (document.body.dataset.page !== 'game') return;
   const openDialog = document.querySelector<HTMLDialogElement>('dialog[open]');
   if (openDialog) {
-    if (event.key === 'Escape' && !(event.target as Element).closest('dialog')) {
+    if (event.key === 'Escape' && !(targetNode instanceof Element && targetNode.closest('dialog'))) {
       event.preventDefault();
       openDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     }
     return;
   }
-  if ((event.target as Element).closest('dialog, input, textarea, select, [contenteditable="true"]')) return;
-  if (event.key.toLowerCase() === 'z' && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); undoOrReplay(); return; }
+  if (targetNode instanceof Element && (targetNode.closest('dialog, input, textarea, select') || targetNode instanceof HTMLElement && targetNode.isContentEditable)) return;
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
+    if (event.key.toLowerCase() === 'z') { event.preventDefault(); undoOrReplay(); return; }
+    if (event.key.toLowerCase() === 'm') {
+      event.preventDefault();
+      if (!event.repeat) { settings().setSound(!sound); showGameMessage(sound ? 'Sound on.' : 'Sound off.', { quiet: true }); }
+      return;
+    }
+  }
   if (event.key !== 'Escape') return;
   if (scrollOpen || reader?.dataset.floating === 'true') { event.preventDefault(); closeFloating(); return; }
   const target = (shown ?? armedResource())?.control ?? cells[cursor], cancelled = armedResource();
@@ -1346,6 +1370,46 @@ function fitResult() {
   if (body.scrollHeight > body.clientHeight + 1) body.tabIndex = 0;
   else body.removeAttribute('tabindex');
 }
+const preparePieceDrag: PreparePieceDrag = from => {
+  const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
+  const usable = () => board === view && draft === turn && draft.now === position && draft.armed === armed && draft.length === count
+    && !arrangement && !ended && !thinking && !playingAction && !fault && !choice.length && !saveBlocked() && !lockedLine();
+  if (!usable()) return;
+  const source = draft.chain ? draft.previewMove!.from : from, code = draft.position.board[from];
+  if (!code || colorOf(code) !== player || draft.chain && draft.captures.at(-1) !== from) return;
+  const targets = draft.targets(source).filter(square => square !== from);
+  if (!targets.length) return;
+  let prior: { selected: number | null; inspected: number | null; focus: typeof markFocus } | undefined;
+  let ghost: HTMLImageElement | undefined;
+  return {
+    start() {
+      if (!usable()) return false;
+      prior = { selected, inspected, focus: markFocus };
+      selected = source; inspected = from; markFocus = undefined;
+      drawMarks();
+      return true;
+    },
+    move(to, event) {
+      if (!usable()) { ghost?.remove(); return; }
+      if (!ghost) {
+        ghost = image(code); ghost.className = 'play-drag-piece'; ghost.draggable = false;
+        ghost.style.width = `${cells[from].getBoundingClientRect().width * .8}px`;
+        document.body.append(ghost);
+      }
+      ghost.style.translate = `${event.clientX}px ${event.clientY}px`;
+      const focus = to != null && targets.includes(to) ? to : undefined;
+      if (focus !== markFocus) { markFocus = focus; drawMarks(); }
+    },
+    finish(to) {
+      ghost?.remove();
+      if (!prior || !usable() || selected !== source) return;
+      markFocus = prior.focus;
+      if (to != null && targets.includes(to)) { tap(to); return; }
+      selected = prior.selected; inspected = prior.inspected;
+      drawMarks();
+    },
+  };
+};
 function tap(square: number) {
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
   coach?.interact();
@@ -1658,10 +1722,10 @@ function flashGain(ms: number) {
   cap.textContent = incrementFlash(ms); node.dataset.gain = 'true';
   setTimeout(() => { if (node.dataset.gain) { delete node.dataset.gain; cap.textContent = text.clockCap; } }, 500);
 }
-const HOURGLASS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3.5L12 12l-5 5.5V21M17 3v3.5L12 12l5 5.5V21"/></svg>';
 function buildClock(): HTMLElement {
   const node = el('div', 'play-clock'), row = el('span', 'play-clock-row'), icon = el('span', 'play-clock-icon'), say = el('span', 'play-clock-say kd-sr');
-  icon.setAttribute('aria-hidden', 'true'); icon.innerHTML = HOURGLASS;
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3.5L12 12l-5 5.5V21M17 3v3.5L12 12l5 5.5V21"/></svg>';
   say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite');
   const cap = el('span', 'play-clock-cap', text.clockCap); cap.setAttribute('aria-hidden', 'true');
   row.append(icon, el('span', 'play-clock-time'));
@@ -1724,7 +1788,10 @@ function armResult(open = () => {}) {
 const SEAL = { win: 'm4 8 4 4 4-7 4 7 4-4-2 11H6L4 8ZM7 22h10', loss: 'm5 7 4 4 3-6 3 6 4-4-2 10H7L5 7ZM7 21h10M4 4l16 19', draw: 'M5 9h14M5 16h14' };
 function sealOf(outcome: keyof typeof SEAL) {
   const seal = el('span', 'play-result-seal');
-  seal.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${SEAL[outcome]}"/></svg>`;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  for (const [key, value] of Object.entries({ 'aria-hidden': 'true', viewBox: '0 0 24 26', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(key, value);
+  path.setAttribute('d', SEAL[outcome]); svg.append(path); seal.append(svg);
   return seal;
 }
 const focusResult = () => detail.querySelector<HTMLButtonElement>('.play-result-actions .kd-button')?.focus({ preventScroll: true });
@@ -2055,6 +2122,11 @@ function renderReader(actions?: HTMLElement) {
       case 'new-game': actions.append(resultNewGame()); break;
       case 'home': actions.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) })); break;
     }
+    if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
+      const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
+        king: game.rules.kings[state.view.seat], result: state.view.result });
+      if (summary) actions.append(resultShareControl(summary, announce));
+    }
     block.append(body, actions); detail.append(block); return;
   }
   if (reading === 'result') {
@@ -2080,6 +2152,8 @@ function renderReader(actions?: HTMLElement) {
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id);
     actions.append(...gauntletActive ? [] : [rematch, ...tryAll(), resultNewGame()], button('Home', { onPress: () => home() }));
+    const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
+    if (summary && !gauntletActive) actions.append(resultShareControl(summary, announce));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion()) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
@@ -2267,11 +2341,28 @@ function closeFloating(focus = true) {
 function toggleScroll(kind: 'history', source: HTMLElement) {
   const open = scrollOpen !== kind; closeFloating(false); scrollOpen = open ? kind : null;
   renderHistory(); placeFloating();
-  (open ? scrollPanel.querySelector<HTMLButtonElement>('button') : source)?.focus({ preventScroll: true });
+  (open ? scrollPanel.querySelector<HTMLButtonElement>('.play-scroll-collapse') : source)?.focus({ preventScroll: true });
 }
 function currentHistory() {
   return historyGroups(game.history, [], (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
     (turn, side) => `${Math.ceil(turn / 2)} · ${side === player ? text.you : onlineActive ? 'Opponent' : text.computer}`, text.stagedTurn);
+}
+function copyMovesButton() {
+  const control = button('Copy moves', { onPress: async () => {
+    try {
+      const result = onlineActive ? onlineState?.view?.result : timedOutGame ? { winner: cpu(), reason: 'timeout' as const } : undefined;
+      const transcript = moveTranscript(game, onlineActive || timedOutGame ? null : resigned, result);
+      if (await copyText(transcript)) {
+        control.querySelector('[data-button-label]')!.textContent = 'Moves copied';
+        control.setAttribute('aria-label', 'Copy moves');
+        announce('Moves copied.'); return;
+      }
+    } catch { /* The clipboard or transcript is unavailable. */ }
+    control.querySelector('[data-button-label]')!.textContent = 'Try again';
+    control.setAttribute('aria-label', 'Copy moves');
+    announce('Could not copy moves.');
+  } });
+  return control;
 }
 function historyRows(groups: ReturnType<typeof currentHistory>, ink?: (node: HTMLElement, key: string) => void): HTMLElement[] {
   if (!groups.length) return [line('', text.noHistory)];
@@ -2320,11 +2411,11 @@ function renderHistory() {
   const collapse = closeX('Collapse turns', () => closeFloating());
   collapse.classList?.add('play-scroll-collapse');
   collapse.replaceChildren(icon('down'), el('span', '', 'Collapse'));
-  head.append(heading, collapse);
+  head.append(heading, ...(groups.length ? [copyMovesButton()] : []), collapse);
   const body = el('div', 'play-panel-body');
   body.append(...historyRows(groups, inkIn(scrollPanel)));
   scrollPanel.replaceChildren(head, body);
-  if (focused) scrollPanel.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  if (focused) collapse.focus({ preventScroll: true });
   if (was !== scrollOpen && !calm() && !matchMedia('(prefers-reduced-motion: reduce)').matches) sheetMotion(scrollPanel, true);
 }
 function placeFloating() {
@@ -2819,7 +2910,7 @@ function openGameHistory() {
   const head = el('header', 'sheet-head'), title = el('h3', '', text.history);
   title.id = 'game-history-title'; title.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', title.id);
-  head.append(title, closeX('Close history', closeGameDialog));
+  head.append(title, ...(game.history.length ? [copyMovesButton()] : []), closeX('Close history', closeGameDialog));
   const body = el('div', 'sheet-body');
   body.append(...historyRows(currentHistory()));
   dialog.append(head, body);
@@ -2904,7 +2995,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     if (!stillHere()) return;
     gauntletRun = mountDailyPuzzles({
       play: playPuzzle,
-      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => { ended = true; resultCause = line; puzzleCheer = more ?? ''; selected = inspected = null; update(); puzzleWin(); },
       home: endGauntletAtHome,
@@ -2915,7 +3006,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     if (!stillHere()) return;
     gauntletRun = mountLearn({
       play: playPuzzle,
-      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { puzzle: true }); else announce(line); },
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
       solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
       home: endGauntletAtHome,
       announce,

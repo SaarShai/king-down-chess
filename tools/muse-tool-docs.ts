@@ -228,6 +228,7 @@ export async function publicToolDocs(): Promise<string> {
   }).join('\n\n');
   const head = readFileSync('public/support.html', 'utf8').split('<main>')[0]
     .replace('<title>Support · King Down</title>', '<title>Muse tool documentation · King Down</title>')
+    .replace(/^<link rel="canonical"[^>]*>\r?\n/m, '')
     .replace('</style>', `  h3 { font-size: 20px; margin: 24px 0 8px; }
   code { font-size: .85em; overflow-wrap: anywhere; }
   p, li { overflow-wrap: anywhere; }

@@ -2,8 +2,7 @@
  *  its four hints (report part 03, section 4.5), and the written counter decision. The key sets are Record<PluginTool, ...>,
  *  so a new name in src/plugin/tool-names.ts fails typecheck here until each table has its row. */
 import { expect, it } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { createPluginServer } from '../src/plugin/server';
 import { TOOL_LIMITS } from '../src/plugin/service';
 import type { PluginTool } from '../src/plugin/tool-names';

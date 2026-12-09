@@ -1,8 +1,7 @@
 import { nextGame } from '../account-game/next-game';
 import { createHash, randomUUID } from 'node:crypto';
 import { diagnostic } from './diagnostics';
-import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate, type StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 import { MatchServiceError } from '../match/service';
@@ -48,28 +47,23 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
   server.registerResource('King Down board', new ResourceTemplate('ui://kingdown/board-{hash}.html', { list: async () => ({ resources: [{ uri: boardResource, name: 'King Down board', mimeType: RESOURCE_MIME_TYPE }] }) }), { mimeType: RESOURCE_MIME_TYPE }, async uri => ({ contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: html, _meta: { ui: { domain: origin, permissions: { clipboardWrite: {} }, csp: { resourceDomains: [origin], connectDomains: [] } }, 'openai/widgetCSP': { resource_domains: [origin], connect_domains: [] }, 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } }] }));
   const gameId = z.string().uuid();
   const boardId = z.string().uuid().optional();
-  const inputs = new Map<string, z.ZodType>();
-  const setHandler = server.server.setRequestHandler.bind(server.server);
-  server.server.setRequestHandler = (schema, handler) => setHandler(schema, (request, extra) => {
-    if (Object.is(schema, CallToolRequestSchema)) {
-      const { name, arguments: args } = CallToolRequestSchema.parse(request).params;
-      const parsed = inputs.get(name)?.safeParse(args ?? {});
-      if (parsed?.success === false) {
+  const command = { game_id: gameId, command_id: z.string().min(1).max(200), expected_revision: z.number().int().min(0).max(MAX_REVISION) };
+  function register<T extends z.ZodRawShape>(name: PluginTool, description: string, shape: T, { visibility, readOnly = false, openWorld = false, destructive = false, idempotent = true, meta, output }: Hints, run: (args: z.infer<z.ZodObject<T>>) => Promise<Reply>) {
+    const input = z.object(shape).strict();
+    // Pass the parse result to the tool so validation errors keep the board's refusal code and safe text.
+    const inputSchema: StandardSchemaWithJSON<unknown, ReturnType<typeof input.safeParse>> = {
+      '~standard': { version: 1, vendor: 'zod', jsonSchema: input['~standard'].jsonSchema, validate: value => ({ value: input.safeParse(value) }) },
+    };
+    // Only kingdown_open carries the board: a template on every tool makes ChatGPT redraw the board too often.
+    registerAppTool<StandardSchemaWithJSON, typeof inputSchema>(server, name, { description, inputSchema, ...(output && { outputSchema: z.object(output).strict() }), annotations: { readOnlyHint: readOnly, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: openWorld },
+      _meta: { ...meta, ui: { ...(name === 'kingdown_open' && { resourceUri: boardResource }), visibility } } }, async parsed => {
+      if (!parsed.success) {
         const issue = parsed.error.issues[0], field = issue?.path.join('.');
         // Our own refine messages are fixed text (setup.ts), so they never echo input.
         const reason = issue?.code === 'custom' ? ` ${issue.message}` : '';
         return { isError: true, content: text(field ? `Invalid input: check ${field}.${reason}` : 'Invalid input: check the tool fields.'), _meta: { code: 'INVALID_INPUT' } };
       }
-    }
-    return handler(request, extra);
-  });
-  const command = { game_id: gameId, command_id: z.string().min(1).max(200), expected_revision: z.number().int().min(0).max(MAX_REVISION) };
-  function register<T extends z.ZodRawShape>(name: PluginTool, description: string, shape: T, { visibility, readOnly = false, openWorld = false, destructive = false, idempotent = true, meta, output }: Hints, run: (args: z.infer<z.ZodObject<T>>) => Promise<Reply>) {
-    const inputSchema = z.object(shape).strict(); inputs.set(name, inputSchema);
-    // Only kingdown_open carries the board: a template on every tool makes ChatGPT redraw the board too often.
-    // The Muse connector installs the v2 MCP SDK, so ext-apps types now name v2's server; this plugin stays on v1 and runs the same.
-    registerAppTool(server as unknown as Parameters<typeof registerAppTool>[0], name, { description, inputSchema, ...(output && { outputSchema: z.object(output).strict() }), annotations: { readOnlyHint: readOnly, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: openWorld },
-      _meta: { ...meta, ui: { ...(name === 'kingdown_open' && { resourceUri: boardResource }), visibility } } }, async (args: z.infer<z.ZodObject<T>>) => {
+      const args = parsed.data;
       try {
         // Every tool that can make a game shares the Create counter: Find can open a new table, and a rematch can make the next game.
         const limit = name === 'kingdown_find' ? 'kingdown_create' : name === 'kingdown_rematch' ? commandLimit({ type: 'rematch', choice: (args as { choice?: unknown }).choice }) : name;

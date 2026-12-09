@@ -1,3 +1,4 @@
+import { clamp, smoothstep } from '../../lib/math';
 import { drawFreeze, iceScale } from './materials';
 
 // A thaw has three beats over one approved material. The held ice cracks, whole. Then it breaks into pieces of the same
@@ -5,8 +6,7 @@ import { drawFreeze, iceScale } from './materials';
 // use the held image, so the first frame matches the held frame. Everything is cut once; a frame only moves sprites.
 export const FREEZE_RELEASE_MS = 1100;
 const CRACK_END = .22, CRACK_FADE = .1, SHED_START = .22, SHED_SPAN = .4, MELT_START = .52;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const smooth = (n: number) => { n = clamp(n); return n * n * (3 - 2 * n); };
+const smooth = smoothstep;
 const hash = (n: number) => { const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
 const SCALE = 2, W = 240, H = 220, X = 120, Y = 165;
 const COLS = [-78, -44, -12, 20, 50, 78], ROWS = { back: [-118, -84, -52, -20], front: [-62, -28, 8] };

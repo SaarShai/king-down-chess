@@ -14,7 +14,7 @@ import { A, B, G, K, L, LETTERS, M, N, O, P, PLAIN_KINGS, Q, R, S, T, colorOf, s
 import { figureUrl, selectedFigure } from '../workshop/figures';
 import { drawMarks, type Highlights } from './marks';
 import { boardInk, coordInk } from './board-ink';
-import { pastTap } from './tap';
+import { listenBoardPointer, pastTap, type PreparePieceDrag } from './tap';
 import { drawPlainMarks, emptyMarks, type PlainMarks, type PlainRing } from './plain-marks';
 
 declare const __KINGDOWN_CHARACTER_RUNTIME__: boolean;
@@ -104,6 +104,7 @@ export class PaintedView implements BoardView {
   private moveSquares?: ReadonlySet<number>;
   private undoPending = false;
   private events = new AbortController();
+  private gridPointer?: ReturnType<typeof listenBoardPointer>;
   private resize: ResizeObserver;
   private pos: Position | null = null;
   private symbols?: (piece: number) => HTMLImageElement;
@@ -214,12 +215,13 @@ export class PaintedView implements BoardView {
     if (this.disposed) return;
     this.disposed = true;
     this.card = null;
-    this.events.abort(); this.resize.disconnect(); this.clearPointer(); this.scene.dispose();
+    this.gridPointer?.dispose(); this.events.abort(); this.resize.disconnect(); this.clearPointer(); this.scene.dispose();
     this.pos = null; this.marks = {}; this.symbols = undefined; this.stateEffects.dispose(); this.cardStates.dispose(); this.moveSquares = undefined; this.skippedMark = undefined;
   }
 
   sync(pos: Position): void {
     if (this.disposed) return;
+    this.gridPointer?.cancel();
     this.card = null;
     this.moveSquares = undefined;
     this.stateEffects.sync(this.context, pos, this.time, this.motion() && !document.hidden);
@@ -596,6 +598,12 @@ export class PaintedView implements BoardView {
   private pick(e: PointerEvent): number | null {
     const r = this.canvas.getBoundingClientRect();
     return this.scene.squareAt((e.clientX - r.left) * 960 / r.width, (e.clientY - r.top) * 960 / r.width);
+  }
+
+  /** The web game's accessible grid sits above the canvas and still handles ordinary clicks. */
+  bindGridDrag(grid: HTMLElement, prepare: PreparePieceDrag): void {
+    this.gridPointer?.dispose();
+    this.gridPointer = listenBoardPointer(grid, { prepare, pick: event => this.pick(event) });
   }
 
   private ownPieceAt(sq: number): boolean {

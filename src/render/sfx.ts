@@ -32,12 +32,12 @@ function audio(): AudioContext | null {
 const hidden = () => typeof document !== 'undefined' && document.hidden;
 
 /** Unlock audio in a page gesture. The old screens keep their sound path. */
-export function unlockSound(): void {
+export function unlockSound(preload = true): void {
   if (!enabled) return;
   const c = unlockSharedAudioContext();
   if (c) {
     if (c.state === undefined && typeof c.resume === 'function') void Promise.resolve(c.resume()).catch(() => {});
-    preloadArmour();
+    if (preload) preloadArmour();
   }
 }
 
@@ -136,8 +136,20 @@ const LOAD_MS = 15_000, CUE_MS = 150;
 /** Reject after `ms`. The caller clears the timer. */
 const deadline = (ms: number, set: (timer: ReturnType<typeof setTimeout>) => void) =>
   new Promise<never>((_, reject) => set(setTimeout(() => reject(new Error('Sound: late')), ms)));
-/** Load before play starts; a suspended context does not make sound. The foley files load after them. */
+/** Load after the board can draw; skip bulk eager downloads on Save-Data or constrained mobile links (samples still load on demand). */
 export function preloadArmour(): void {
+  const conn = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number } }).connection
+    : undefined;
+  if (
+    !armourModule && (
+      conn?.saveData ||
+      conn?.effectiveType === 'slow-2g' ||
+      conn?.effectiveType === '2g' ||
+      conn?.effectiveType === '3g' ||
+      (typeof conn?.downlink === 'number' && conn.downlink > 0 && conn.downlink < 3)
+    )
+  ) return;
   const c = audio();
   if (c) for (const name of Object.keys(samples) as Sample[]) void loadSample(c, name).catch(() => {});
   preloadFoley();

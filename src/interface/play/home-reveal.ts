@@ -171,8 +171,15 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
     if (!variant) {
       variant = art.dataset.frame = layoutShape();
       if (stillOnly() || skipFilm) still.fetchPriority = 'high';
-      still.src = revealPoster(variant);
-      void still.decode().catch(() => {});
+      const initial = variant;
+      still.src = revealPoster(initial);
+      void still.decode().catch(() => {
+        if (initial !== 'wide' || variant !== initial || navigator.onLine || signal.aborted) return;
+        variant = art.dataset.frame = 'square';
+        art.classList.add('home-art-whole');
+        still.src = revealPoster(variant);
+        framed();
+      });
     }
     if (skipFilm && !settled && !stillOnly()) {
       played = settled = true;

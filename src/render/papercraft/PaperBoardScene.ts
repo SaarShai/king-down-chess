@@ -220,6 +220,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly pieces = new Set<ScenePiece>();
   private readonly pieceTicks = new Map<ScenePiece, () => void>();
   private readonly ticks = new Set<Tick>();
+  private tickSnapshot?: readonly Tick[];
   private readonly resizeObserver: ResizeObserver | null = null;
   private raf = 0;
   private inFrame = false;
@@ -468,8 +469,9 @@ export class PaperBoardScene implements PaperSceneHost {
   /** Run fn(dt) every loop frame. While it returns true the loop keeps running; call requestRender() to draw. */
   registerTick(fn: Tick): () => void {
     this.ticks.add(fn);
+    this.tickSnapshot = undefined;
     this.requestRender();
-    return () => { this.ticks.delete(fn); };
+    return () => { if (this.ticks.delete(fn)) this.tickSnapshot = undefined; };
   }
 
   // ----- board state -----------------------------------------------------------------------------------------------
@@ -574,6 +576,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.arriveAnim?.resolve(); this.arriveAnim = null;
     for (const p of [...this.pieces]) { this.removePiece(p); p.dispose(); }
     this.ticks.clear();
+    this.tickSnapshot = undefined;
     const textures = new Set<THREE.Texture>([...this.tileMaps, this.paper.map, this.paper.normalMap]);
     if (this.skin) textures.add(this.skin);
     this.scene.traverse((obj) => {
@@ -622,7 +625,7 @@ export class PaperBoardScene implements PaperSceneHost {
           let moving = false;
           // the board first: ticks (marks, glides) then read this frame's tile lift
           if (this.stepBoard(step)) { moving = true; this.dirty = true; this.shadowsDirty = true; }
-          for (const t of [...this.ticks]) if (t(step)) moving = true;
+          for (const t of this.tickSnapshot ??= [...this.ticks]) if (t(step)) moving = true;
           return moving;
         });
       }

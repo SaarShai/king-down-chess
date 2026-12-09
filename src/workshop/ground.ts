@@ -83,7 +83,7 @@ const ACT: Record<Act, string> = { move: 'Move here', take: 'Move here', shot: '
 /** Try with: the board, the piece's square (where it was, once a move removed it: `gone`), the move state, a chain in
  *  progress (its takes so far and the longer moves of its turn), the piece that a "becomes" made it, and the game: the uses
  *  of each power, the Freeze marks, and the laid card played (1). */
-interface Try { board: Uint8Array; from: number; st: TryState; gone: boolean; chain: { caps: number[]; more: Move[] } | null; became: PieceType | 0; game: { uses?: Partial<Record<PowerName, number>>; marks?: Position['marks']; played?: number } }
+interface Try { board: Uint8Array; from: number; st: TryState; gone: boolean; chain: { caps: readonly number[]; more: Move[] } | null; became: PieceType | 0; game: { uses?: Partial<Record<PowerName, number>>; marks?: Position['marks']; played?: number } }
 const MEDAL = '<svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><path d="M16 2l8 14 8-14" fill="none" stroke="#842c21" stroke-width="5"/><circle cx="24" cy="30" r="15" fill="#e9c071" stroke="#7a5712" stroke-width="2"/>'
   + '<circle cx="24" cy="30" r="10" fill="none" stroke="#7a5712" stroke-width="1.2"/><path d="M24 23l2 4.5 5 .5-3.8 3.3 1.1 4.9L24 33.7l-4.3 2.5 1.1-4.9L17 28l5-.5z" fill="#7a5712"/></svg>';
 /** The NEW tile: a dashed figure outline with a quill (GHOST_FIG, proving-ground.html:1439). */

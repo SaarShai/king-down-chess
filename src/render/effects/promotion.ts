@@ -1,3 +1,4 @@
+import { clamp } from '../../lib/math';
 import type { PaintedScene, SceneEffect } from '../painted/scene.mjs';
 import type { Move, Position } from '../../rules/engine';
 
@@ -7,7 +8,6 @@ import type { Move, Position } from '../../rules/engine';
 export const ASCENSION_MS = 740;
 /** The fraction of ASCENSION_MS at which the figures change, behind the opaque burst. */
 export const ASCENSION_SWAP = .36;
-const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const ease = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t); };
 
 /** The reveal at `t` (0..1 of ASCENSION_MS). Exactly one figure shows; the change happens at the opaque peak. */

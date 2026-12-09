@@ -89,6 +89,33 @@ const raw = (path: string, headers: Record<string, string>, body?: string) => ne
 });
 
 describe('website API boundary', () => {
+ it('uses separate Vercel client buckets, with normalised and socket fallbacks', async () => {
+  vi.stubEnv('VERCEL', '1');
+  useApi({ webAccountAccess: async () => ({ enabled: false, expiresAt: performance.now() + 5000 }) });
+  const status = (headers: Record<string, string> = {}) => call('/api/status?guest=1', { headers }).then(async reply => {
+   await reply.json();
+   return reply.status;
+  });
+  for (let count = 0; count < 180; count++) {
+   expect(await status({ 'x-vercel-forwarded-for': '192.0.2.1', 'x-real-ip': '192.0.2.2' })).toBe(200);
+  }
+  expect(await status({ 'x-vercel-forwarded-for': '::ffff:192.0.2.1' })).toBe(429);
+  expect(await status({ 'x-vercel-forwarded-for': '192.0.2.2' })).toBe(200);
+  expect(await status({ 'x-vercel-forwarded-for': 'invalid', 'x-real-ip': '192.0.2.1, 192.0.2.2' })).toBe(429);
+  for (let count = 0; count < 180; count++) expect(await status()).toBe(200);
+  expect(await status({ 'x-real-ip': 'invalid' })).toBe(429);
+ });
+
+ it('ignores forwarded address headers on the standalone server', async () => {
+  vi.stubEnv('VERCEL', '0');
+  useApi({ webAccountAccess: async () => ({ enabled: false, expiresAt: performance.now() + 5000 }) });
+  const probe = (i: number) => call('/api/status?guest=1', { headers: { 'x-vercel-forwarded-for': `192.0.2.${i}` } });
+  for (let i = 1; i <= 180; i++) { const answer = await probe(i); expect(answer.status).toBe(200); await answer.json(); }
+  const refused = await probe(181);
+  expect(refused.status).toBe(429);
+  await refused.json();
+ });
+
  it.each([false, true])('keeps the shipped iOS status bytes with Muse on and account access=%s', async enabled => {
   vi.spyOn(performance, 'now').mockReturnValue(100);
   useApi({ muse: true, webAccountAccess: async () => ({ enabled, expiresAt: 1100 }) });

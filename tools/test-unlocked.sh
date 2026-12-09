@@ -6,6 +6,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
+export PYTHONDONTWRITEBYTECODE=1
 PATH="$root/node_modules/.bin:$PATH"
 # The package.json "typecheck" commands, one per line; tools/machine-lease.test.ts checks that they match.
 if [ "${KINGDOWN_TEST_NO_TYPECHECK:-}" != 1 ]; then
@@ -17,6 +18,7 @@ while IFS= read -r file; do
   node_tests+=("$file")
 done < <(node --input-type=module <<'NODE'
 import { globSync } from 'node:fs';
+if (process.env.KINGDOWN_TEST_BROWSER === '1' && process.env.KINGDOWN_TEST_ALL !== '1' && !process.env.KINGDOWN_TEST_FILE) process.exit(0);
 const pattern = process.env.KINGDOWN_TEST_FILE || '{docs/2d-first-pieces,src/render/painted}/**/*.test.mjs';
 for (const file of globSync(pattern)) if (file.endsWith('.test.mjs')) console.log(file);
 NODE

@@ -42,7 +42,8 @@ pending_job() {
     on_term() { sleep .1; [ ! -d "$lock" ] || touch "$evidence/stopped"; exit 143; }
     trap on_term TERM
     touch "$1/pending"
-    sleep 2
+    # Yield for cancellation in short intervals. A missing signal still reaches finished.
+    for ((tick = 0; tick < 40; tick++)); do sleep .05; done
     touch "$1/finished"
   ' fixture "$run" "$lock" >&3
 }

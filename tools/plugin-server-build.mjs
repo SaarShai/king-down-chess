@@ -2,16 +2,17 @@
  *  built website), the tree is the whole of kingdown.dev: the static site plus the one function. */
 import { build } from 'vite';
 import { builtinModules } from 'node:module';
+import { createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { cp, mkdir, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRuntime } from './plugin-runtime-build.mjs';
 import { sourceErrorForms } from './lib/error-forms.mjs';
 import { ART_HEADERS, ART_TYPES } from './plugin-art-headers.mjs';
-import { STAGING_ORIGIN, STAGING_PROJECT_ID, STAGING_SUPABASE_URL } from './staging-config.mjs';
+import { PRODUCTION_SUPABASE_URL, STAGING_ORIGIN, STAGING_PROJECT_ID, STAGING_SUPABASE_URL } from './staging-config.mjs';
 import { CHATGPT_PLUGIN } from './chatgpt-plugin.mjs';
 import { MUSE_CONNECTOR, MUSE_PATHS } from './muse-connector.mjs';
 
@@ -30,22 +31,57 @@ const SHARE_TAGS = '<meta name="description" content="Chess with new pieces, kin
 /** The page for `/j` on a launch tree: the invite token stays in the fragment. The Vite preview serves it too. */
 export const JOIN_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Join King Down</title>' + SHARE_TAGS + '<script>location.replace("/next.html#join=" + location.hash.slice(1));</script></html>';
 
+const SITE_HEADERS = {
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+};
+
+function pageHeaders(site, staging, connectOrigins = []) {
+  const pages = existsSync(site) ? readdirSync(site, { withFileTypes: true }).filter(entry => entry.isFile() && entry.name.endsWith('.html')) : [];
+  const scripts = [JOIN_PAGE, ...pages.map(entry => readFileSync(resolve(site, entry.name), 'utf8'))]
+    .flatMap(html => [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)])
+    .filter(([, attrs, body]) => body.trim() && !/\bsrc\s*=/i.test(attrs));
+  const hashes = new Set(scripts.map(([, , body]) => `'sha256-${createHash('sha256').update(body.replace(/\r\n?/g, '\n')).digest('base64')}'`));
+  const connect = [...new Set([staging ? STAGING_SUPABASE_URL : PRODUCTION_SUPABASE_URL, ...connectOrigins].filter(Boolean))];
+  return {
+    ...SITE_HEADERS,
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': [
+      "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
+      ["script-src 'self'", ...hashes].join(' '), "style-src 'self' 'unsafe-inline'",
+      // Sign-in providers supply the HTTPS profile pictures. Canvas and audio can use local data and blob URLs.
+      "img-src 'self' https: data: blob:", "media-src 'self' data: blob:", "worker-src 'self' blob:",
+      `connect-src 'self' ${connect.join(' ')}`, "form-action 'self'",
+    ].join('; '),
+  };
+}
+
 /** Site routes keep the domain challenge separate from the plugin function. While the ChatGPT plugin is parked
  *  (tools/chatgpt-plugin.mjs), the tree has no board art and no domain challenge, so it has no route for them. The Muse
  *  connector (tools/muse-connector.mjs) routes its paths, and the consent page when the plugin does not serve it, to the
  *  function; Vercel keeps the request path. */
-export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, staging = false } = {}) {
+export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, staging = false, connectOrigins = [] } = {}) {
   const routes = [];
+  const headers = site ? pageHeaders(site, staging, connectOrigins) : undefined;
   // Search engines (hand-over D10). Production: www.kingdown.dev sends its pages to kingdown.dev.
   // The list holds pages and search files only, so the API, the functions, OAuth, .well-known and sw.js stay on the host.
   // A staging build has no such route and no noindex header: with that header on each answer, the host put its
   // feedback script into next.html, and the alias check of tools/release/staging.py failed. Staging closes robots.txt (searchFiles).
   if (site && !staging) routes.push({ src: '^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
     has: [{ type: 'host', value: 'www.kingdown.dev' }], methods: ['GET', 'HEAD'], status: 308, headers: { Location: 'https://kingdown.dev/$1' } });
+  if (site) {
+    // Put the page rule before page rewrites. Connector documents come from functions.
+    routes.push({ src: '^/(?:|play(?:/.*)?|g/[^/]+/?|j/?|[^/]+\\.html)$', headers, continue: true });
+    routes.push({ src: '^/(?:assets|audio|character-runtime|fonts|icons|interface|ui)/|^/[^/]+\\.(?:js|css|webmanifest|txt|xml|jpg|png|svg|ico)$',
+      headers: SITE_HEADERS, continue: true });
+  }
   if (chatgpt) routes.push(...Object.entries(ART_TYPES).map(([type, contentType]) => ({ src: `^/plugin-art/[\\w-]+\\.${type}$`, headers: { ...ART_HEADERS, 'Content-Type': contentType }, continue: true })));
   if (muse) for (const path of [...MUSE_PATHS, ...chatgpt ? [] : ['/authorize', '/consent.mjs']]) routes.push({ src: `^${path.replace(/[.]/g, '\\.')}$`, dest: '/mcp' });
   if (site) {
     if (existsSync(resolve(site, '.well-known/apple-app-site-association'))) routes.push({ src: '^/\\.well-known/apple-app-site-association$', headers: { 'Content-Type': 'application/json' }, continue: true });
+    routes.push({ src: '^/assets/.+$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true });
     routes.push({ src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true });
     routes.push({ src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true });
     // The character sounds and the foley files: one type each, which tools/deploy-live-check.mjs expects. The plugin
@@ -68,7 +104,7 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
   if (site && existsSync(resolve(site, 'solo-launch.json'))) {
     routes.push({ src: '^/$', dest: '/next.html' });
     routes.push({ handle: 'filesystem' });
-    routes.push({ src: '^/.*$', dest: '/next.html', status: 404 });
+    routes.push({ src: '^/.*$', dest: '/next.html', status: 404, headers });
   }
   return routes;
 }
@@ -100,10 +136,10 @@ export function museConsent(html, { chatgpt = false } = {}) {
 /** `chatgpt` (default: the switch in tools/chatgpt-plugin.mjs) adds the plugin surface: the board widget and its art,
  *  the consent page and the OAuth function paths. The checks of the parked plugin source pass `chatgpt: true`.
  *  `muse` (default: tools/muse-connector.mjs) adds the Muse handler, the consent page and the Muse routes. */
-export async function buildPluginServer(outDir = resolve('plugin-server-dist'), { vercel = false, site, chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR } = {}) {
+export async function buildPluginServer(outDir = resolve('plugin-server-dist'), { vercel = false, site, chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, connectOrigins = [] } = {}) {
   vercel ||= Boolean(site);
   const staging = process.env.KINGDOWN_STAGE === 'staging';
-  const routes = vercel ? vercelRoutes(site, { chatgpt, muse, staging }) : [];
+  const routes = vercel ? vercelRoutes(site, { chatgpt, muse, staging, connectOrigins }) : [];
   if (staging && (!site || process.env.VITE_KINGDOWN_STAGE !== 'staging' || process.env.VITE_SUPABASE_URL !== STAGING_SUPABASE_URL || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''))) throw new Error('Staging build requires explicit isolated browser settings and the combined site');
   const root = fileURLToPath(new URL('../', import.meta.url));
   const output = vercel ? resolve(outDir, '.vercel/output') : outDir;

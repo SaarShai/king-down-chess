@@ -1,4 +1,4 @@
-// A Board whose renderer loads later (the papercraft board, a lazy chunk). mountBoard() stays synchronous: until the
+// A Board whose renderer loads later. mountBoard() stays synchronous: until the
 // real board is there, this keeps the last state of each call and replays it, in a fixed order, on the board that
 // loads, or on the fallback board when the load or its first frame fails. A loaded board that loses its renderer for
 // good (`lost`, a WebGL context that does not come back) gives way to the fallback board in the same way.
@@ -14,7 +14,7 @@ export interface DeferredBoard extends Board {
   readonly engine: 'pending' | 'papercraft' | 'painted';
 }
 
-export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Board>, fallback: (error: unknown) => Board): DeferredBoard {
+export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Board>, fallback?: (error: unknown) => Board | Promise<Board>, renderer: 'papercraft' | 'painted' = 'papercraft'): DeferredBoard {
   let inner: Board | undefined, engine: DeferredBoard['engine'] = 'pending', disposed = false;
   let motion: [Pace, boolean | null | undefined] | undefined, flipped: boolean | undefined, skin: string | undefined;
   let position: [Position, GameRules | undefined] | undefined, rules: GameRules | undefined;
@@ -37,22 +37,29 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     if (arrival) b.arrive(...arrival);
     if (paused) b.pause();
   }
-  async function fallBack(error: unknown): Promise<Board> {
-    const fb = fallback(error);
+  async function fallBack(error: unknown, replacing = false): Promise<Board> {
+    if (!fallback) throw error;
+    const candidate = fallback(error);
+    const fb = candidate instanceof Promise ? await candidate : candidate;
     if (disposed) { fb.dispose(); throw error; }
     replay(fb);
-    await fb.ready();
-    if (disposed) { fb.dispose(); throw error; }
+    if (replacing) { inner = fb; engine = 'painted'; }
+    try {
+      await fb.ready();
+      if (disposed) throw error;
+    } catch (failure) {
+      if (!disposed || !replacing) fb.dispose();
+      inner = undefined; engine = 'pending';
+      throw failure;
+    }
     inner = fb; engine = 'painted';
     return fb;
   }
   function lost(error: unknown) {
     if (disposed || engine !== 'papercraft' || !inner) return;   // before the first frame the load path falls back itself
     inner.dispose();
-    const fb = fallback(error);
-    replay(fb);
-    inner = fb; engine = 'painted';                              // a painted board takes calls before its first frame
-    current = fb.ready().then(() => fb);
+    inner = undefined; engine = 'pending';
+    current = fallBack(error, true);
     current.catch(() => {});
   }
   const loaded: Promise<Board> = (async () => {
@@ -64,7 +71,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
       replay(made);
       await made.ready();
       if (disposed) { made.dispose(); throw new Error('The board is disposed.'); }
-      inner = made; engine = 'papercraft';
+      inner = made; engine = renderer;
       return made;
     } catch (error) {
       b?.dispose(); inner = undefined; engine = 'pending';
