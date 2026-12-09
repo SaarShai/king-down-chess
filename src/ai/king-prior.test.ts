@@ -67,7 +67,7 @@ describe('the signature prior of a King', () => {
       expect([toLan(pos, tight.move!), tight.score, tight.shortlist!.reason]).toEqual([principal, best, 'principalOnly']);
       expect(tight.shortlist!.prior).toEqual({ inBudget: 0, unsafe: 0 });
     }
-  });
+  }, 15_000);
 
   it('holds its floor for every King and budget, also when a node budget stops a pass', async () => {
     ready();

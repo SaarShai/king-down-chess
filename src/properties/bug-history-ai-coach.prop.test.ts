@@ -5,7 +5,7 @@ import { newNet3Out, nnue3Out } from '../ai/nnue/net-v3';
 import { NET_B64 } from '../ai/nnue/weights';
 import { NET3_B64 } from '../ai/nnue/weights-v3';
 import { mulberry32 } from '../sim/rng';
-import { propertySeed } from './witness';
+import { propertySeed } from '../../tools/lib/property-witness';
 import { afterEach, expect, it } from 'vitest';
 import { Game } from '../game';
 import { legalMoves, makeMove, status, type Position, type Rules, type Move } from '../rules/engine';

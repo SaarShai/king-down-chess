@@ -9,7 +9,7 @@ import { repetitionIdentity } from '../rules/repetition';
 import { decodeReplayCode, encodeReplayCode, formatTranscript, parseTranscript, replayTranscript } from '../rules/transcript';
 import { mulberry32 } from '../sim/rng';
 import { designCode, fromPreset, presetOf, specOf } from '../workshop/model';
-import { propertySeed } from './witness';
+import { propertySeed } from '../../tools/lib/property-witness';
 import { afterEach, expect, it } from 'vitest';
 import { ALL_CARDS, KINGS, L, P, R, status, typeOf, legalMoves, makeMove, materialDraw, parseSq, type Color, type KingName, type Move, type Position, type Rules } from '../rules/engine';
 import { fromFen, toFen, toLan, wireFen } from '../rules/setup';
@@ -104,12 +104,12 @@ it('can draw a Mirror and then copy the last Spawn', () => {
   expect(dead(p)).toBe(false);
 });
 
-it('does not claim a 50-move draw during a free GrowthB or its closing pass', () => {
+it('does not claim a 50-move draw during a free GrowthB while its closing pass advances the clock', () => {
   setRules({hands:[['GrowthB'],[]],piles:[['Freeze'],[]]});
   const p = fromFen('7k/8/8/8/8/8/P7/K7 w - - 99 5');
   const q = makeMove(p, legalMoves(p).find(m => m.power === 'growthb')!);
   const end = makeMove(q, legalMoves(q).find(m => m.pass)!);
-  expect([q.halfmove, end.halfmove, status(end)]).toEqual([99,99,'playing']);
+  expect([q.halfmove, status(q), end.halfmove, status(end)]).toEqual([99, 'playing', 100, 'draw50']);
 });
 
 it('preserves both mark slots and follows a warded piece across the board', () => {

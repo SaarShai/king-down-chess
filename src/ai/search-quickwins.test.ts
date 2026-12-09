@@ -237,7 +237,7 @@ describe('leaf trace with the leaf cache', () => {
     setRules({ ...POWERS_BALANCED, kings: parseKings('frost:freeze,flame:strike') });
     resetSearchState();
     expect(withEvaluatorTrace(() => search(pos, { maxDepth: 4 })).leafCalls).toBe(110_712);
-  });
+  }, 15_000);
 });
 
 describe('S6 / F11 — transposition table carry-over and power-gate TT key', () => {

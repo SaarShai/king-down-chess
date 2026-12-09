@@ -1196,7 +1196,7 @@ export function followSq(m: Move, s: number): number {
 
 /** The count of the 50-move rule after `m` from `hm`: a reset, or one more action; a free action does not count. */
 export function nextHalfmove(board: Uint8Array, m: Move, hm: number): number {
-  return resetsHalfmove(board, m) ? 0 : (isFreeMark(m) || m.power === 'growthb' || m.pass) ? hm : hm + 1;
+  return resetsHalfmove(board, m) ? 0 : (isFreeMark(m) || m.power === 'growthb') ? hm : hm + 1;
 }
 
 /** Test on the board before the move. A pawn that enters by a drop does not reset the count. */

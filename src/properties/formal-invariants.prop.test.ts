@@ -6,7 +6,7 @@ import {
 import { fromFen, toLan } from '../rules/setup';
 import { RULES, setRules, type CardName } from '../rules/rules';
 import { tagHolds } from '../../tools/rules-matrix/oracles';
-import { counterexample, shrinkMoveSequence } from './witness';
+import { counterexample, shrinkMoveSequence } from '../../tools/lib/property-witness';
 
 afterEach(() => { setRules(); });
 const sides = [0,1] as const;

@@ -1,5 +1,5 @@
-import { legalMoves, makeMove, ruleDiff, RULES, type Move, type Position } from '../rules/engine';
-import { toFen, toLan } from '../rules/setup';
+import { legalMoves, makeMove, ruleDiff, RULES, type Move, type Position } from '../../src/rules/engine';
+import { toFen, toLan } from '../../src/rules/setup';
 
 export const propertySeed = Number(process.env.PROP_SEED ?? 0x4b444348);
 if (!Number.isSafeInteger(propertySeed)) throw new Error('PROP_SEED must be an integer');
