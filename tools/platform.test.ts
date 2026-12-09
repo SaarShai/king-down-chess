@@ -27,6 +27,7 @@ it('requires revalidation for the runtime index and parts, with immutable hashed
   for (const path of ['/character-runtime/index.json', '/character-runtime/parts/king-frost.white.json']) {
     expect(siteRoute(config, path, true).headers['Cache-Control']).toBe('no-cache');
   }
+  expect(siteRoute(config, '/assets/main-abc123.js', true).headers['Cache-Control']).toBe('public, max-age=31536000, immutable');
   expect(siteRoute(config, '/character-runtime/assets/' + 'a'.repeat(64) + '.webp', true).headers['Cache-Control']).toBe('public, max-age=31536000, immutable');
 });
 const support = readFileSync('public/browser-support.js', 'utf8');

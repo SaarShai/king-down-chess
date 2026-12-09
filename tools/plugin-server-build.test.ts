@@ -162,6 +162,7 @@ it('gives the host routes of the time before the page route table, with and with
   }));
   const plain = [www, ...art,
     { src: '^/muse/mcp$', dest: '/mcp' }, { src: '^/\\.well-known/oauth-protected-resource/muse/mcp$', dest: '/mcp' },
+    { src: '^/assets/.+$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true },
     { src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true },

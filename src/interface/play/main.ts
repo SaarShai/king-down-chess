@@ -162,12 +162,20 @@ let skinLoad: HTMLImageElement | undefined;
 // cache across a reload (the boot fault of next.html does the same).
 let codeFailed = false;
 const refetchCode = () => Promise.race([Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].map(link => fetch(link.href, { cache: 'reload' }).catch(() => {}))), new Promise(done => setTimeout(done, 4000))]);
-let soundBound = false;
+let soundBound = false, boardDrawn = false, armourWarmed = false;
+const warmArmourIdle = () => {
+  if (armourWarmed || !sound || !sfx) return;
+  armourWarmed = true;
+  const run = () => { if (sound && sfx) sfx.preloadArmour(); };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1500 });
+  else setTimeout(run, 300);
+};
 const loadBoardCode = () => { if (!skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
-  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); if (sound) s.preloadArmour(); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
+  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
-const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) sfx.unlockSound(); };
+// Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
+const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) sfx.unlockSound(boardDrawn); };
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
@@ -1175,6 +1183,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => {
+    boardDrawn = true;
+    warmArmourIdle();
     if (own !== generation || onlineActive) return;
     engine.prepare(game);
     // The coach loads after the board can draw too, with its own worker; a reply that already thinks holds it at once.
