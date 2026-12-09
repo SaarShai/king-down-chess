@@ -199,13 +199,13 @@ try {
       'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
       'x-frame-options': 'DENY',
     })) assert.equal(response.headers.get(name), value, `${path}: ${name}`);
-    assert.match(response.headers.get('content-security-policy-report-only') ?? '', /script-src 'self' 'sha256-/);
-    assert.equal(response.headers.get('content-security-policy'), null, path);
+    assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self' 'sha256-/);
+    assert.equal(response.headers.get('content-security-policy-report-only'), null, path);
     await response.text();
   }
   const apiStatus = await fetch(origin + '/api/status');
   assert.equal(apiStatus.headers.get('x-frame-options'), null);
-  assert.equal(apiStatus.headers.get('content-security-policy-report-only'), null);
+  assert.equal(apiStatus.headers.get('content-security-policy'), null);
   await apiStatus.text();
   for (const path of ['/', '/sw.js']) {
     const head = await fetch(origin + path, { method: 'HEAD' }); assert.equal(head.status, 200); assert.equal(await head.text(), '');

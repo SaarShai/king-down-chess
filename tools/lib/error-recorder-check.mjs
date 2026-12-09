@@ -143,6 +143,15 @@ async function checkNativeLocations({ context, origin, pool, asset, build, brows
  const privateValues = ['12345678', '87654321', '76543210', 'account123456789', 'account987654321', 'private-query', 'private-fragment'];
  for (const item of cases) {
   const page = await context.newPage(), sent = [];
+  // Synthetic eval and inline-script test faults need CSP relaxed on this test page only; production CSP stays strict.
+  if (item.label.includes('eval') || item.label === 'async') {
+   await page.route(url => url.origin === origin && url.pathname === '/' && url.search === '?private-query', async route => {
+    const res = await route.fetch();
+    const headers = { ...res.headers() };
+    delete headers['content-security-policy'];
+    await route.fulfill({ response: res, headers });
+   });
+  }
   await page.goto(origin + '/?private-query#private-fragment');
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => {

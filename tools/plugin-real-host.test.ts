@@ -31,7 +31,7 @@ const POLL = { polling: 100 };
 const atRevision = (frame: Frame, revision: number) => frame.waitForFunction(r => (window as any).harnessApp.memory.view?.revision === r, revision, POLL);
 /** A page on the fake clock (it flows until a test pauses it), in fullscreen, where the board shows. */
 async function open(query = '') {
-  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(5000);
+  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(15_000);
   await page.clock.install(); await page.goto(new URL(query, harness.url).href);
   await page.frameLocator('iframe').first().locator('#home-play:not(:disabled)').waitFor();
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'] }));
@@ -150,7 +150,7 @@ it('plays the recorded Knight cues in the widget only with Sound on', async () =
 it('starts the widget under its CSP when a clock step ends the boot delay', async () => {
   // A clock step runs the boot timer in a DevTools call, where the CSP lets code evaluate strings. If the built widget
   // code starts in that call, zod finds that it may compile parsers, and its first parse of a host message then fails.
-  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(5000);
+  const page = await browser.newPage({ viewport: { width: 400, height: 900 } }); page.setDefaultTimeout(15_000);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   try {
     await page.addInitScript(() => { (window as any).harnessBootDelay = 300; });

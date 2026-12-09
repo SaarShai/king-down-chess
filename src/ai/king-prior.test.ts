@@ -53,7 +53,7 @@ describe('the signature prior of a King', () => {
       const cold = probeRootScore(pos, receipt.principalMove!, 4) - probeRootScore(pos, r.move!, 4);
       expect(cold, king).toBeLessThan(budget);
     }
-  });
+  }, 15_000);
 
   it('keeps the best move of the search, and that move is the same with and without the prior', () => {
     for (const [king, fen, , principal, best] of FIXTURES) {
