@@ -96,6 +96,7 @@ img { display: block; }
 .play-grid { display: grid; grid-template-columns: repeat(8,1fr); grid-template-rows: repeat(8,1fr); touch-action: none; }
 .play-drag-piece { position: fixed; left: 0; top: 0; z-index: 9; transform: translate(-50%, -60%); pointer-events: none; opacity: .88; }
 .play-square { position: relative; border: 0; padding: 0; border-radius: 0; background: transparent; touch-action: none; min-width: 44px; min-height: 44px; }
+.play-game .play-grid .play-square { touch-action: none; }
 [data-file]::after, [data-rank]::before { position: absolute; z-index: 1; font: 700 12px/1 var(--font-title); color: var(--text); text-shadow: 0 0 2px var(--surface-raised), 0 0 3px var(--surface-raised); letter-spacing: .08em; pointer-events: none; }
 [data-file]::after { content: attr(data-file); right: 1px; bottom: 1px; }
 [data-rank]::before { content: attr(data-rank); left: 1px; top: 1px; }
