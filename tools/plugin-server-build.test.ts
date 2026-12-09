@@ -30,18 +30,18 @@ it.each([false, true])('adds security headers to site responses and preserves fu
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
         'X-Frame-Options': 'DENY',
       });
-      const policy = headers['Content-Security-Policy-Report-Only'];
+      const policy = headers['Content-Security-Policy'];
       expect(policy).toContain(`connect-src 'self' ${staging ? STAGING_SUPABASE_URL : PRODUCTION_SUPABASE_URL}`);
       expect(policy).toContain(`'sha256-${createHash('sha256').update(script).digest('base64')}'`);
       const joinScript = /<script>(.*?)<\/script>/.exec(JOIN_PAGE)![1];
       expect(policy).toContain(`'sha256-${createHash('sha256').update(joinScript).digest('base64')}'`);
-      expect(headers).not.toHaveProperty('Content-Security-Policy');
+      expect(headers).not.toHaveProperty('Content-Security-Policy-Report-Only');
     }
     expect(siteRoute(config, '/sw.js', true).headers['X-Content-Type-Options']).toBe('nosniff');
     for (const path of ['/api/status', '/mcp', '/muse/mcp', '/authorize', '/consent.mjs', '/oauth/token', '/plugin-art/board.webp']) {
       const { headers } = siteRoute(config, path, true);
       expect(headers, path).not.toHaveProperty('X-Frame-Options');
-      expect(headers, path).not.toHaveProperty('Content-Security-Policy-Report-Only');
+      expect(headers, path).not.toHaveProperty('Content-Security-Policy');
     }
   } finally { rmSync(site, { recursive: true, force: true }); }
 });

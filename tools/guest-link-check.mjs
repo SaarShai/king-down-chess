@@ -82,7 +82,7 @@ try {
     'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('sb_publishable_local_test'),
   }, build: { outDir: join(work, 'site'), emptyOutDir: true } });
   // The MCP tools set the handles, so the tree keeps the parked plugin.
-  const root = await buildPluginServer(join(work, 'combined'), { site: join(work, 'site'), chatgpt: true });
+  const root = await buildPluginServer(join(work, 'combined'), { site: join(work, 'site'), chatgpt: true, connectOrigins: [accountOrigin] });
   process.env.NODE_ENV = 'test';
   const config = JSON.parse(await readFile(join(root, 'config.json'), 'utf8'));
   const { configurePlugin } = await import(pathToFileURL(join(root, 'functions/mcp.func/server.mjs')).href);

@@ -38,21 +38,22 @@ const SITE_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
 };
 
-function pageHeaders(site, staging) {
+function pageHeaders(site, staging, connectOrigins = []) {
   const pages = existsSync(site) ? readdirSync(site, { withFileTypes: true }).filter(entry => entry.isFile() && entry.name.endsWith('.html')) : [];
   const scripts = [JOIN_PAGE, ...pages.map(entry => readFileSync(resolve(site, entry.name), 'utf8'))]
     .flatMap(html => [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)])
     .filter(([, attrs, body]) => body.trim() && !/\bsrc\s*=/i.test(attrs));
   const hashes = new Set(scripts.map(([, , body]) => `'sha256-${createHash('sha256').update(body.replace(/\r\n?/g, '\n')).digest('base64')}'`));
+  const connect = [...new Set([staging ? STAGING_SUPABASE_URL : PRODUCTION_SUPABASE_URL, ...connectOrigins].filter(Boolean))];
   return {
     ...SITE_HEADERS,
     'X-Frame-Options': 'DENY',
-    'Content-Security-Policy-Report-Only': [
+    'Content-Security-Policy': [
       "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
       ["script-src 'self'", ...hashes].join(' '), "style-src 'self' 'unsafe-inline'",
       // Sign-in providers supply the HTTPS profile pictures. Canvas and audio can use local data and blob URLs.
       "img-src 'self' https: data: blob:", "media-src 'self' data: blob:", "worker-src 'self' blob:",
-      `connect-src 'self' ${staging ? STAGING_SUPABASE_URL : PRODUCTION_SUPABASE_URL}`, "form-action 'self'",
+      `connect-src 'self' ${connect.join(' ')}`, "form-action 'self'",
     ].join('; '),
   };
 }
@@ -61,9 +62,9 @@ function pageHeaders(site, staging) {
  *  (tools/chatgpt-plugin.mjs), the tree has no board art and no domain challenge, so it has no route for them. The Muse
  *  connector (tools/muse-connector.mjs) routes its paths, and the consent page when the plugin does not serve it, to the
  *  function; Vercel keeps the request path. */
-export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, staging = false } = {}) {
+export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, staging = false, connectOrigins = [] } = {}) {
   const routes = [];
-  const headers = site ? pageHeaders(site, staging) : undefined;
+  const headers = site ? pageHeaders(site, staging, connectOrigins) : undefined;
   // Search engines (hand-over D10). Production: www.kingdown.dev sends its pages to kingdown.dev.
   // The list holds pages and search files only, so the API, the functions, OAuth, .well-known and sw.js stay on the host.
   // A staging build has no such route and no noindex header: with that header on each answer, the host put its
@@ -135,10 +136,10 @@ export function museConsent(html, { chatgpt = false } = {}) {
 /** `chatgpt` (default: the switch in tools/chatgpt-plugin.mjs) adds the plugin surface: the board widget and its art,
  *  the consent page and the OAuth function paths. The checks of the parked plugin source pass `chatgpt: true`.
  *  `muse` (default: tools/muse-connector.mjs) adds the Muse handler, the consent page and the Muse routes. */
-export async function buildPluginServer(outDir = resolve('plugin-server-dist'), { vercel = false, site, chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR } = {}) {
+export async function buildPluginServer(outDir = resolve('plugin-server-dist'), { vercel = false, site, chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, connectOrigins = [] } = {}) {
   vercel ||= Boolean(site);
   const staging = process.env.KINGDOWN_STAGE === 'staging';
-  const routes = vercel ? vercelRoutes(site, { chatgpt, muse, staging }) : [];
+  const routes = vercel ? vercelRoutes(site, { chatgpt, muse, staging, connectOrigins }) : [];
   if (staging && (!site || process.env.VITE_KINGDOWN_STAGE !== 'staging' || process.env.VITE_SUPABASE_URL !== STAGING_SUPABASE_URL || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''))) throw new Error('Staging build requires explicit isolated browser settings and the combined site');
   const root = fileURLToPath(new URL('../', import.meta.url));
   const output = vercel ? resolve(outDir, '.vercel/output') : outDir;

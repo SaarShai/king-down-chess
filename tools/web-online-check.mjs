@@ -676,7 +676,7 @@ export async function main() {
         for (const path of paths) for (const query of ['', '?variant=one', '?variant=two']) await fetch(path + query);
         const variants = [];
         for (const query of ['one', 'two']) variants.push(await (await fetch('/' + asset + '?variant=' + query)).text());
-        const authorized = await (await fetch('/' + asset, { headers: { Authorization: 'Bearer PRIVATE-CANARY' } })).text();
+        const authorized = await (await fetch('/' + asset, { cache: 'no-store', headers: { Authorization: 'Bearer PRIVATE-CANARY' } })).text();
         return { variants, authorized };
       }, { paths, asset });
       assert.deepEqual(variants, { variants: ['// query variant', '// query variant'], authorized: '// private canary' }, 'Query and Authorization requests reach the server');

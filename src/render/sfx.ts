@@ -142,11 +142,13 @@ export function preloadArmour(): void {
     ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number } }).connection
     : undefined;
   if (
-    conn?.saveData ||
-    conn?.effectiveType === 'slow-2g' ||
-    conn?.effectiveType === '2g' ||
-    conn?.effectiveType === '3g' ||
-    (typeof conn?.downlink === 'number' && conn.downlink > 0 && conn.downlink < 3)
+    !armourModule && (
+      conn?.saveData ||
+      conn?.effectiveType === 'slow-2g' ||
+      conn?.effectiveType === '2g' ||
+      conn?.effectiveType === '3g' ||
+      (typeof conn?.downlink === 'number' && conn.downlink > 0 && conn.downlink < 3)
+    )
   ) return;
   const c = audio();
   if (c) for (const name of Object.keys(samples) as Sample[]) void loadSample(c, name).catch(() => {});

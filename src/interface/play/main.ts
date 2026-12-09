@@ -2122,7 +2122,7 @@ function renderReader(actions?: HTMLElement) {
       case 'new-game': actions.append(resultNewGame()); break;
       case 'home': actions.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) })); break;
     }
-    if (state.view?.status === 'finished' && state.view.result) {
+    if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
       const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
         king: game.rules.kings[state.view.seat], result: state.view.result });
       if (summary) actions.append(resultShareControl(summary, announce));
