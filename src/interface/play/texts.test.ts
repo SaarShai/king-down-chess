@@ -5,7 +5,14 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+import { effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+
+it('omits empty result stats and shows elapsed time for short played games', () => {
+  const facts = (moves: number, playedMs: number) => resultSheet({ moves, captures: 0, playedMs }, 0, 'Friendly').facts;
+  expect(facts(0, 65_000)).toEqual([]);
+  for (const ms of [0, 59_999]) expect(facts(1, ms).at(-1)).toEqual(['< 1', 'min']);
+  expect(facts(2, 60_000).at(-1)).toEqual(['1', 'Minute']);
+});
 
 it('uses the public names for pieces, captures, the bot and difficulty levels', () => {
   expect(text.intro).toMatch(/\bnew pieces\b/i);

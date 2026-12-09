@@ -103,7 +103,7 @@
 }
 
 /* Tactile kraft chit base button (excludes specialized HUD & inline text controls) */
-:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-label, .panel-card, .daylight-help-info)) {
+:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card, .daylight-help-info)) {
   border: 0;
   border-radius: var(--radius-control);
   background: var(--kds-bg-kraft);
@@ -113,7 +113,7 @@
   transition: transform 260ms var(--paper-up), box-shadow 260ms var(--paper-up);
 }
 
-:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-label, .panel-card, .daylight-help-info)):not(:disabled, [aria-disabled='true']):active {
+:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card, .daylight-help-info)):not(:disabled, [aria-disabled='true']):active {
   transform: translate(1px, 2px);
   box-shadow: var(--kds-pressed);
   transition-duration: 80ms;
@@ -463,6 +463,10 @@
   min-width: 44px;
   padding: 0;
 }
+@media (max-width: 375px) {
+  :root[data-skin='paper'] .home-top-btn:not(.home-settings-btn) { padding-inline: 8px; }
+  .home-topbar-modes, .home-topbar-end { gap: 4px; }
+}
 
 /* Frameless hero: the painting lies on the paper tabletop with the soft feathered edges of menus.css, printed into the
    paper (multiply). The logo floats in its sky; no card, plate or border holds either. */
@@ -492,6 +496,9 @@
       inset 0 0 0 9px rgb(163 125 53 / .36),
       var(--kds-lvl2-page);
     padding: 20px;
+  }
+  :root[data-skin='paper'] .play-home:not(.home-split)[data-state='new'] .home-start {
+    box-shadow: var(--kds-lvl1);
   }
   :root[data-skin='paper'] .play-home:not(.home-split) .home-start .home-card {
     margin-top: 0;
@@ -562,7 +569,7 @@
   transition: filter .15s, box-shadow .15s, translate .1s;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   :root[data-skin='paper'] .home-resume:hover {
     filter: brightness(1.03);
   }
@@ -680,27 +687,23 @@
   color: var(--kd-ink, #33251a);
 }
 
-/* Home secondary actions: pressed kraft chits */
+/* Text actions share the ink of the caption, with one clear line beneath each action. */
 :root[data-skin='paper'] .home-secondary-actions {
   gap: 10px;
   margin-top: 2px;
 }
 
-:root[data-skin='paper'] .home-secondary-actions .kd-button,
-:root[data-skin='paper'] .home-side-new.kd-button {
+:root[data-skin='paper'] .home-secondary-actions .kd-button {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-chip);
-  background: var(--kds-bg-kraft);
-  color: var(--kd-ink, #33251a);
-  font-weight: 700;
-  font-size: .9375rem;
-  box-shadow: var(--kds-lvl2-kraft-sm);
+  background: transparent;
+  color: var(--kd-ink-2, #5c4632);
+  box-shadow: none;
 }
 
-:root[data-skin='paper'] .home-welcome {
-  gap: 10px;
+:root[data-skin='paper'] .home-welcome .home-intro {
+  color: var(--kd-ink-2, #5c4632);
 }
 
 :root[data-skin='paper'] .home-summary.kd-button,
@@ -780,6 +783,12 @@
   box-shadow: none;
   transform: none;
 }
+@container setup-controls (max-width: 15rem) {
+  :root[data-skin='paper'] .level-pill .kd-segment[aria-checked='true'] {
+    background: var(--kds-bg-page);
+    box-shadow: var(--kds-lvl1);
+  }
+}
 
 :root[data-skin='paper'] .level-thumb {
   inset: 3px auto 3px 3px;
@@ -857,16 +866,15 @@
   }
 }
 
-/* Feature cards (Powers / Cards switches) */
-:root[data-skin='paper'] .setup-feature {
+/* Each switch owns its whole paper row. The picker sits on the table beside it. */
+:root[data-skin='paper'] .setup-feature .kd-switch {
   border: 0;
   border-radius: var(--radius-control);
   background: var(--kds-bg-page);
   box-shadow: var(--kds-lvl1);
-  padding: 5px 8px;
 }
 
-:root[data-skin='paper'] .setup-feature-label.kd-button {
+:root[data-skin='paper'] .setup-feature-edit.kd-button {
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -898,20 +906,6 @@
 }
 
 @media (max-width: 420px) {
-  :root[data-skin='paper'] .setup-feature {
-    padding: 4px 5px;
-    gap: 2px;
-  }
-
-  :root[data-skin='paper'] .setup-feature-label.kd-button {
-    flex-wrap: nowrap;
-    word-break: keep-all;
-    gap: 4px;
-    padding: 4px 2px;
-    font-size: .75rem;
-    letter-spacing: .02em;
-  }
-
   :root[data-skin='paper'] .setup-emblem img {
     width: 18px;
     height: 18px;
@@ -942,11 +936,6 @@
 
 /* A short landscape phone (568x320): the small switch fits beside the name, so More options shows without a scroll. */
 @media (max-height: 500px) {
-  :root[data-skin='paper'] .setup-feature {
-    padding: 3px 5px;
-    gap: 2px;
-  }
-
   :root[data-skin='paper'] .setup-feature .kd-switch-indicator {
     gap: 3px;
   }
@@ -1818,10 +1807,10 @@
 }
 
 /* ============================================================================
-   6. Pointer Hover (strictly gated inside @media (hover: hover))
+   6. Hover feedback for a fine pointer
    ============================================================================ */
-@media (hover: hover) {
-  :root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-label, .daylight-help-info)):not([aria-disabled='true'], :disabled):hover,
+@media (hover: hover) and (pointer: fine) {
+  :root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .daylight-help-info)):not([aria-disabled='true'], :disabled):hover,
   :root[data-skin='paper'] .kd-choice:hover,
   :root[data-skin='paper'] .guide-card:hover {
     filter: none;

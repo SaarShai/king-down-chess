@@ -583,6 +583,11 @@
   border-radius: 50%;
   color: var(--kd-ink);
 }
+:root[data-skin='paper'] .play-game .play-narr-tools .play-cancel-armed {
+  margin-inline: 2px; padding-inline: 8px;
+  border: 1px solid var(--kd-ink-3); border-radius: var(--radius-chip);
+  background: transparent; box-shadow: none;
+}
 
 :root[data-skin='paper'] .play-game .play-narr-tools .kd-button:active {
   background: var(--hud-kraft-bg);
@@ -1080,8 +1085,13 @@
 
 @media (max-width: 400px) {
   :root[data-skin='paper'] .play-game .play-hand {
-    gap: 1px;
-    padding: 3px 9px;
+    gap: 3px;
+    padding: 3px;
+  }
+  :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card {
+    grid-template-rows: minmax(0, 1fr) 30px;
+    --fan-angle: 0deg !important;
+    --fan-drop: 0px !important;
   }
 }
 
@@ -1161,24 +1171,8 @@
 
 :root[data-skin='paper'] .play-game[data-hand='hand'][data-form='compact'] .play-own .play-card [data-button-label] {
   padding: 1px 2px 2px;
-  font: 600 10.5px/1.05 var(--font-title);
-  letter-spacing: -.01em;
-}
-
-@media (max-width: 375px) {
-  :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own .play-card [data-button-label] {
-    padding: 1px 2px 2px;
-    font: 600 10.5px/1.05 var(--font-title);
-    letter-spacing: -.01em;
-  }
-}
-
-@media (max-width: 359px) {
-  :root[data-skin='paper'] .play-game[data-hand='hand'][data-form] .play-own .play-card [data-button-label] {
-    padding: 1px 2px 2px;
-    font: 700 9.5px/1.06 var(--font-reading);
-    letter-spacing: -.01em;
-  }
+  font-size: 11px;
+  letter-spacing: 0;
 }
 
 /* A card under 66 px (a landscape phone, large text, a counter beside the hand) has no room for the engraved name:
@@ -1189,15 +1183,10 @@
 
 @container kd-card (width < 66px) {
   :root[data-skin='paper'] .play-game[data-hand='hand'][data-form] .play-own .play-card [data-button-label] {
-    padding: 1px 2px 2px;
-    font: 700 10.5px/1.06 var(--font-reading);
+    flex-flow: column nowrap;
+    padding: 1px 1px 2px;
+    font: 700 11px/1.12 var(--font-reading);
     letter-spacing: -.01em;
-  }
-}
-
-@container kd-card (width < 50px) {
-  :root[data-skin='paper'] .play-game[data-hand='hand'][data-form] .play-own .play-card [data-button-label] {
-    font-size: 9.5px;
   }
 }
 
@@ -1371,6 +1360,13 @@
   gap: 6px;
   padding-inline: 8px;
   letter-spacing: .06em;
+}
+
+@media (max-width: 340px) {
+  :root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']::before { display: none; }
+  :root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main'] {
+    min-height: 44px; padding-inline: 6px; letter-spacing: .04em; white-space: nowrap;
+  }
 }
 
 /* Ready & Sealed: Hybrid stitched flat ochre brass cardstock (no glossy gradient) */
@@ -1701,7 +1697,7 @@
     gap: 2px;
   }
   :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-body h3 {
-    font-size: 26px;
+    font-size: var(--result-title-size, 26px);
   }
   :root[data-skin='paper'] .play-game .play-result:not([data-fit~='seal']) .play-result-numbers {
     padding-block: 2px;
@@ -1990,7 +1986,7 @@
 }
 
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-result:has(.play-result-actions > :nth-child(5)) .play-result-body h3 {
-  font-size: 19px;
+  font-size: var(--result-title-size, 19px);
   line-height: 1.05;
 }
 

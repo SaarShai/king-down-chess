@@ -131,16 +131,17 @@ export function shake(node: HTMLElement) {
 /** Screen change home to game, and back. The game fades at its final position so its squares take input at once. */
 export async function screenChange(from: HTMLElement, to: HTMLElement, back = false): Promise<void> {
   window.scrollTo(0, 0);
-  const s = S(), down = `translateY(${8 * s}px) scale(${1 - .05 * s})`;
+  // The game's fade starts over the opaque page ground, after the Home artwork has left.
+  if (!back) from.hidden = true;
   if (calm()) {
     const fade = ms('--dur-reduced-in');
     if (back) from.animate([{ opacity: 0 }], { duration: fade, fill: 'forwards' }); else to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade });
     await new Promise(r => setTimeout(r, fade)); return;
   }
   if (!back) {
-    from.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: down, filter: 'brightness(.5)' }], { duration: ms('--dur-screen-back'), easing: token('--ease-io3'), fill: 'forwards' });
     await to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time(120), easing: 'linear' }).finished;
   } else {
+    const s = S(), down = `translateY(${8 * s}px) scale(${1 - .05 * s})`;
     to.animate([{ transform: down, filter: 'brightness(.5)' }, { transform: 'none', filter: 'brightness(1)' }], { duration: ms('--dur-screen-back'), easing: token('--ease-io3') });
     await from.animate([{ transform: 'none' }, { transform: `translateY(${innerHeight}px)` }], { duration: ms('--dur-screen-out'), easing: token('--ease-in3'), fill: 'forwards' }).finished;
   }
@@ -224,12 +225,13 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
       if (menu && !menu.closest('[inert]')) menu.click();
     });
   }
-  if (reducedMotion()) return;
   if (!open) {
+    if (reducedMotion()) return;
     const box = bounds ?? panel.getBoundingClientRect(), ghost = panel.cloneNode(true) as HTMLElement;
     ghost.hidden = false; ghost.inert = true; ghost.setAttribute('aria-hidden', 'true'); ghost.removeAttribute('id'); delete ghost.dataset.placement;
     // The copy keeps the sheet's classes: with no CSS animation it does not play the open fade or rise again (as .shell-dialog-ghost).
     ghost.style.animation = 'none';
+    if (!bounds) ghost.style.translate = 'none'; // A live box already includes the pull. The stored box starts at rest.
     Object.assign(ghost.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, bottom: 'auto', right: 'auto', margin: '0', zIndex: '40', overflow: 'hidden' });
     document.body.append(ghost);
     tween(180, t => { ghost.style.transform = `translateY(${t * innerHeight}px)`; ghost.style.opacity = String(1 - t); }, { curve: ease.in2, done: () => ghost.remove() });
@@ -237,24 +239,35 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
   }
   const handle = panel.querySelector<HTMLElement>('.kd-sheet-head, .menu-head, .play-panel-head');
   if (handle && close) {
-    let start: number | undefined, offset = 0;
+    let owner: number | null = null, start = 0, grabbedAt = 0, offset = 0, returning: Effect | undefined;
     handle.style.touchAction = 'none';
     handle.onpointerdown = event => {
-      if ((event.target as Element).closest('button')) return;
-      sheetEffects.get(panel)?.finish(); start = event.clientY; offset = 0;
+      if (owner !== null || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return;
+      if (returning) { returning.cancel(); returning = undefined; sheetEffects.delete(panel); }
+      else sheetEffects.get(panel)?.finish();
+      owner = event.pointerId; start = event.clientY; grabbedAt = offset;
       handle.setPointerCapture(event.pointerId);
     };
     handle.onpointermove = event => {
-      if (start === undefined) return;
-      offset = Math.max(0, event.clientY - start); panel.style.translate = `0 ${offset}px`;
+      if (event.pointerId !== owner || reducedMotion()) return;
+      offset = Math.max(0, grabbedAt + event.clientY - start);
+      panel.style.translate = `0 ${offset}px`;
     };
-    handle.onlostpointercapture = () => {
-      if (start === undefined) return;
-      start = undefined;
-      if (offset > 70) { panel.style.translate = ''; close(); }
-      else tween(160, t => { panel.style.translate = `0 ${offset * (1 - t)}px`; }, { curve: ease.out3, done: () => { panel.style.translate = ''; } });
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== owner) return;
+      owner = null;
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+      if (event.type === 'pointerup' && grabbedAt + event.clientY - start > 70) { close(); return; }
+      if (!offset || reducedMotion()) { offset = 0; panel.style.translate = ''; return; }
+      const from = offset;
+      returning = tween(160, t => {
+        offset = from * (1 - t); panel.style.translate = `0 ${offset}px`;
+      }, { curve: ease.out3, done: () => { panel.style.translate = ''; offset = 0; returning = undefined; sheetEffects.delete(panel); } });
+      sheetEffects.set(panel, returning);
     };
+    handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = release;
   }
+  if (reducedMotion()) return;
   // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first frame.
   const draw = (shown: number) => { panel.style.opacity = String(shown); if (scrim) scrim.style.opacity = panel.style.opacity; };
   draw(0);

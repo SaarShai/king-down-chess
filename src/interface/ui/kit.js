@@ -264,10 +264,14 @@ export function confirmDialog(options) {
   const text = el('p', '', required(options.consequence, 'Consequence')); text.id = id('consequence');
   element.setAttribute('aria-labelledby', heading.id); element.setAttribute('aria-describedby', text.id);
   /** @type {HTMLElement|null} */ let opener = null;
-  const cancel = closeX(`Cancel ${options.title.replace(/\?$/, '').toLowerCase()}`, () => close('cancel'));
+  const cancel = options.cancel ? button(options.cancel, { onPress: () => close('cancel') })
+    : closeX(`Cancel ${options.title.replace(/\?$/, '').toLowerCase()}`, () => close('cancel'));
   const confirm = button(required(options.action, 'Final action'), { kind: 'danger', onPress: () => close('confirm') });
-  const header = el('div', 'kd-sheet-head'); header.append(heading, cancel);
-  const actions = el('div', 'kd-row'); actions.append(confirm); form.append(header, text, actions); element.append(form);
+  const header = el('div', 'kd-sheet-head'); header.append(heading);
+  const actions = el('div', 'kd-row'); actions.append(confirm);
+  const footer = el('div', 'kd-confirm-actions');
+  if (options.cancel) footer.append(cancel); else header.append(cancel);
+  footer.append(actions); form.append(header, text, footer); element.append(form);
   const close = (/** @type {string} */ value) => { emit(element, 'kd-before-close', {}); element.close(value); };
   element.addEventListener('cancel', () => emit(element, 'kd-before-close', {}));
   // showModal() makes the page behind inert, so Tab stays in the dialog with no manual trap.
@@ -275,7 +279,9 @@ export function confirmDialog(options) {
     restoreFocus(opener, options.fallback);
     if (element.returnValue === 'confirm') options.onConfirm();
   });
-  return { element, open(/** @type {HTMLElement} */ source) { opener = source; element.returnValue = ''; element.showModal(); cancel.focus(); } };
+  return { element, open(/** @type {HTMLElement} */ source) {
+    opener = source; text.textContent = options.consequence; element.returnValue = ''; element.showModal(); cancel.focus();
+  } };
 }
 /** @typedef {'ready'|'armed'|'spent'|'opponent'|'always-on'|'read'} ResourceState */
 /** @typedef {{name: string, rule: string, state?: ResourceState, uses?: number, art?: string, canArm?: boolean}} ResourceData */

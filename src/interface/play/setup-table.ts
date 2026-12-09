@@ -36,6 +36,15 @@ const sentence = (rule: string) => {
 const portrait = (level: NewGameDraft['level']) => {
   const img = el('img', 'profile-portrait'); img.src = computerPortrait(level); img.alt = ''; return img;
 };
+// One distinguishing effect per seat. The picker gives the full rule and its exceptions.
+const seatEffect: Record<PowerName, string> = {
+  Mercy: 'King steps 1–2 squares.', Darkness: 'Pawns capture forward.',
+  March: 'Double-step any pawn.', Leap: 'Jump your own pawns.',
+  HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
+  Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
+  Strike: 'Borrow a queen’s move.', Haste: 'Move one piece twice.',
+  Flight: 'Fly to your half.', Sacrifice: 'A pawn revives a piece.',
+};
 
 export interface PanelData {
   next: NewGameDraft;
@@ -139,7 +148,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     setOptions({ speed: value === 'off' ? undefined : value });
     speedLine.textContent = speedWords(value);
   });
-  speedChoices.querySelectorAll<HTMLElement>('[role="radio"]').forEach((radio, i) => keyed(radio, `speed-${SPEED_PRESETS[i]}`));
+  speedChoices.querySelectorAll<HTMLElement>('[role="radio"]').forEach((radio, i) => {
+    const preset = SPEED_PRESETS[i];
+    keyed(radio, `speed-${preset}`);
+    if (preset === 'off') return;
+    const { initialMs, incrementMs } = SPEED_TIMES[preset];
+    radio.append(' ', el('span', 'speed-time', `${initialMs / 60_000}+${incrementMs / 1_000}`));
+  });
   speedLine.textContent = speedWords(draft.options.speed ?? 'off');
   const speed = el('div', 'setup-speed'); speed.append(speedChoices, speedLine);
   controls.prepend(level, speed);
@@ -167,6 +182,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const copy = el('span', 'setup-seat-copy'), power = el('span', 'setup-seat-power');
     if (king) power.append(emblem(king.king));
     power.append(king ? POWER_NAME[king.power] : friend || hasPowers(draft.setup) && !own ? '' : 'No power');
+    if (king) power.append(el('span', 'setup-seat-effect', seatEffect[king.power]));
     const caption = el('span', 'setup-seat-edit');
     if (!own && opponent === 'computer') caption.append(portrait(draft.level));
     caption.append(friend ? 'A friend' : name);
@@ -217,23 +233,20 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const cards = draft.game.context.rules.hands[draft.player];
       picture.append(...(cards.length ? cards.slice(0, 2).map(card => RELEASED_CARDS.findIndex(c => c.id === card)) : [0, 1]).map(art.card));
     }
-    // The box opens its popup; only the switch turns the feature on or off.
-    const artwork = keyed(button(label, { onPress: () => openChoice(powers ? 'king' : 'cards', artwork) }), name);
-    artwork.classList.add('setup-feature-label');
-    artwork.setAttribute('aria-haspopup', 'dialog');
-    artwork.prepend(picture);
     const toggle = keyed(switchRow(label, '', on), `${name}-switch`);
-    toggle.querySelector('.kd-switch-copy')!.remove();
-    toggle.removeAttribute('aria-labelledby');
-    toggle.setAttribute('aria-label', label);
+    toggle.prepend(picture);
     toggle.addEventListener('kd-change', event => setFeature(name, (event as CustomEvent<{ checked: boolean }>).detail.checked));
-    box.append(artwork, toggle);
+    const editLabel = powers ? 'Choose king' : custom ? 'Edit cards' : 'View cards';
+    const picker = keyed(button(editLabel, { onPress: () => openChoice(powers ? 'king' : 'cards', picker) }), name);
+    picker.classList.add('setup-feature-edit');
+    picker.setAttribute('aria-haspopup', 'dialog');
+    box.append(toggle, picker);
     return box;
   }
   function moreToggle(inside: readonly ('powers' | 'cards')[]) {
     const toggle = keyed(button(panelText.fold, { icon: 'down', onPress: () => {
       unfolded = true; draw();
-      table.querySelector<HTMLElement>(`[data-focus="${inside[0]}"]`)?.focus({ preventScroll: true });
+      table.querySelector<HTMLElement>(`[data-focus="${inside[0]}-switch"]`)?.focus({ preventScroll: true });
     } }), 'fold');
     toggle.classList.add('setup-more');
     toggle.setAttribute('aria-expanded', 'false');

@@ -205,6 +205,11 @@
   display: grid;
   gap: 14px;
 }
+.kd-gauntlet-scrim,
+.kd-gauntlet-entry::backdrop {
+  background: rgb(28 19 15 / .88);
+  backdrop-filter: blur(6px);
+}
 .kd-gauntlet-scrim {
   position: fixed;
   inset: 0;
@@ -212,9 +217,33 @@
   display: grid;
   place-items: center;
   padding: calc(var(--safe-top, 0px) + 12px) 12px calc(var(--safe-bottom, 0px) + 12px);
-  background: var(--scrim, rgb(42 26 18 / .38));
   overflow-y: auto;
 }
+.kd-gauntlet-start.kd-gauntlet-entry {
+  inset: calc(var(--safe-top, 0px) + 12px) calc(var(--safe-right, 0px) + 12px)
+    calc(var(--safe-bottom, 0px) + 12px) calc(var(--safe-left, 0px) + 12px);
+  width: min(880px, calc(100% - 24px - var(--safe-left, 0px) - var(--safe-right, 0px)));
+  max-height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+  margin: auto;
+  border: 0;
+  overflow: hidden;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.kd-gauntlet-entry:not([open]) { display: none; }
+.kd-gauntlet-entry-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  padding: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 5px;
+}
+.kd-gauntlet-entry .kd-gauntlet-actions { padding-inline: 5px; }
+.kd-gauntlet-entry .kd-gauntlet-starters,
+.kd-gauntlet-entry .kd-gauntlet-starter { grid-template-columns: minmax(0, 1fr); }
+.kd-gauntlet-entry .kd-gauntlet-piece { min-width: 0; }
 .kd-gauntlet-draft,
 .kd-gauntlet-chronicle,
 .kd-gauntlet-intro {
@@ -244,7 +273,7 @@
   font: 600 12px/1.2 var(--font-title, Cinzel, Georgia, serif);
   letter-spacing: .08em;
 }
-.kd-gauntlet-seed { font-variant-numeric: tabular-nums; }
+.kd-gauntlet-seed { font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .kd-gauntlet-lead, .kd-gauntlet-hint, .kd-gauntlet-status { margin: 0; color: var(--kd-ink-3, #6e5a45); font-size: 15px; }
 .kd-gauntlet-status:empty { display: none; }
 .kd-gauntlet-muted { color: var(--kd-ink-3, #6e5a45); }
@@ -271,11 +300,30 @@
 .kd-gauntlet-trail-step { font-size: 11px; color: var(--kd-ink-3, #6e5a45); }
 .kd-gauntlet-trail-tier { font: 600 11px/1.1 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .04em; text-transform: uppercase; }
 .kd-gauntlet-trail-title { font-size: 12px; line-height: 1.15; overflow-wrap: anywhere; }
-/* A phone: the five stops are about 60 px wide, so the tier and the title get smaller and keep each word whole. */
+.kd-gauntlet-trail-stop[aria-current='step'] {
+  background: var(--selection-fill, #e8d6b0);
+  box-shadow: inset 0 0 0 1px var(--kd-gilt, #a37d35);
+}
 @media (max-width: 500px) {
-  .kd-gauntlet-trail-stop { padding: 6px 2px; }
-  .kd-gauntlet-trail-tier { font-size: 8.5px; letter-spacing: 0; }
-  .kd-gauntlet-trail-title { font-size: 10.5px; overflow-wrap: normal; hyphens: none; }
+  .kd-gauntlet-entry .kd-gauntlet-trail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kd-gauntlet-entry .kd-gauntlet-trail-stop[aria-current='step'] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 4px;
+    text-align: left;
+    padding: 8px 10px;
+  }
+  .kd-gauntlet-entry .kd-gauntlet-trail-step { font-size: 13px; }
+  .kd-gauntlet-entry .kd-gauntlet-trail-tier { font-size: 12px; }
+  .kd-gauntlet-entry .kd-gauntlet-trail-title { grid-column: 1 / -1; font-size: 16px; font-weight: 600; }
+  .kd-gauntlet-entry .kd-gauntlet-trail-stop:not([aria-current]) :is(.kd-gauntlet-trail-tier, .kd-gauntlet-trail-title) { display: none; }
+  .kd-gauntlet-entry .kd-gauntlet-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd-gauntlet-entry .kd-gauntlet-actions > .kd-button { padding-inline: 8px; }
+  .kd-gauntlet-entry .kd-button:is(:only-child, [data-kind='main']),
+  .kd-gauntlet-entry .kd-button[data-kind='main'] + .kd-button:last-child,
+  .kd-gauntlet-entry[aria-describedby] .kd-button { grid-column: 1 / -1; }
 }
 
 /* Warband strip */
@@ -415,7 +463,6 @@
   .kd-gauntlet-start { margin: 8px auto; padding: 16px 14px 14px; gap: 10px; }
   .kd-gauntlet-draft, .kd-gauntlet-chronicle, .kd-gauntlet-intro { padding: 16px 14px 14px; gap: 9px; }
   .kd-gauntlet-title { font-size: 18px; }
-  .kd-gauntlet-trail-title { display: none; }
   .kd-gauntlet-piece { width: 26px; height: 26px; }
   .kd-gauntlet-spoils { grid-template-columns: 1fr; gap: 6px; }
   .kd-gauntlet-spoil { grid-template-columns: 44px 1fr; justify-items: start; align-items: center; column-gap: 10px; text-align: left; padding: 8px 10px 8px 22px; }

@@ -26,7 +26,7 @@ type Listener = { fn: (event: StubEvent) => void; capture: boolean };
 interface StubEvent { type: string; key?: string; shiftKey?: boolean; target?: StubNode; defaultPrevented: boolean; stopped: boolean; preventDefault(): void; stopPropagation(): void; stopImmediatePropagation(): void }
 class StubNode {
   children: StubNode[] = []; parent: StubNode | null = null; attributes = new Map<string, string>(); dataset: Record<string, string> = {};
-  listeners = new Map<string, Listener[]>(); className = ''; id = ''; type = ''; src = ''; alt = ''; title = ''; decoding = ''; draggable = true; tabIndex = 0;
+  listeners = new Map<string, Listener[]>(); className = ''; id = ''; type = ''; src = ''; alt = ''; title = ''; decoding = ''; draggable = true; tabIndex = 0; open = false;
   private text = '';
   constructor(public tagName: string) {}
   get classList() {
@@ -39,10 +39,10 @@ class StubNode {
   }
   get textContent(): string { return this.text + this.children.map(child => child.textContent).join(''); }
   set textContent(value: string) { this.text = value; this.children = []; }
-  get isConnected() { return true; }
+  get isConnected(): boolean { return this === asNode(document.body) || !!this.parent?.isConnected; }
   append(...nodes: StubNode[]) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
   prepend(...nodes: StubNode[]) { for (const node of nodes) node.parent = this; this.children.unshift(...nodes); }
-  replaceChildren(...nodes: StubNode[]) { this.children = []; this.text = ''; this.append(...nodes); }
+  replaceChildren(...nodes: StubNode[]) { for (const child of [...this.children]) child.remove(); this.text = ''; this.append(...nodes); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); this.parent = null; }
   setAttribute(name: string, value: string) { this.attributes.set(name, String(value)); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
@@ -50,6 +50,8 @@ class StubNode {
   removeAttribute(name: string) { this.attributes.delete(name); }
   addEventListener(type: string, fn: (event: StubEvent) => void, capture = false) { this.listeners.set(type, [...this.listeners.get(type) ?? [], { fn, capture: Boolean(capture) }]); }
   focus() { (globalThis.document as unknown as { activeElement: StubNode }).activeElement = this; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   /** Fires an event at this node and bubbles it up; capture listeners on the target run first. */
   emit(type: string, init: Partial<StubEvent> = {}): StubEvent {
     const event: StubEvent = {
@@ -78,7 +80,7 @@ class StubNode {
   querySelectorAll(selector: string): StubNode[] { return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]); }
   querySelector(selector: string): StubNode | null { return this.querySelectorAll(selector)[0] ?? null; }
 }
-const stubDocument = () => ({ activeElement: null as StubNode | null, createElement: (tag: string) => new StubNode(tag), createElementNS: (_ns: string, tag: string) => new StubNode(tag) });
+const stubDocument = () => ({ activeElement: null as StubNode | null, querySelector: () => null, createElement: (tag: string) => new StubNode(tag), createElementNS: (_ns: string, tag: string) => new StubNode(tag) });
 beforeEach(() => { vi.stubGlobal('document', stubDocument()); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -234,11 +236,14 @@ describe('Start folio', () => {
     expect(one(played, '.kd-gauntlet-lead').textContent).toBe('This device played this Daily. A new Daily opens at 00:00 UTC.');
     expect(onBegin).not.toHaveBeenCalled();
   });
-  it('Practice: three warband choices with aria-pressed, arrow keys, a seed tag and Begin Gauntlet', () => {
+  it('Practice: three warband choices with aria-pressed, arrow keys, a seed note and Begin Gauntlet', () => {
     const onBegin = vi.fn(), onSelect = vi.fn();
     const sheet = renderStartSheet(practice, { onBegin, onBack: vi.fn(), onSelect });
     const root = asNode(sheet.element);
     expect(one(root, '.kd-gauntlet-seed').textContent).toBe('Seed k7q2');
+    expect(one(root, '.kd-gauntlet-head').textContent).toBe('Gauntlet');
+    expect(one(root, '.kd-gauntlet-lead').textContent).toContain('Win five battles.');
+    expect(one(root, '[aria-current="step"]').textContent).toContain('Border Patrol');
     const group = one(root, '[role="group"]');
     expect(group.getAttribute('aria-label')).toBe('Choose a starting warband');
     const choices = root.querySelectorAll('.kd-gauntlet-choice');
@@ -253,7 +258,7 @@ describe('Start folio', () => {
     expect(onSelect).toHaveBeenLastCalledWith(2);
     byLabel(root, 'Begin Gauntlet')!.click();
     expect(onBegin).toHaveBeenCalledWith(2);
-    expect(choices[1].getAttribute('aria-label')).toBe('Ogre Wall. Ogres push forward. Earth King · March. 1 card: Hop.');
+    expect(choices[1].getAttribute('aria-label')).toBe('Ogre Wall. Ogres push forward. Earth King · March. 1 card: Hop. Rook, Knight, Bishop, Ogre, King, Bishop, Knight, Rook.');
   });
 });
 
@@ -420,23 +425,55 @@ describe('owner vocabulary', () => {
 describe('the controller', () => {
   const DAY = '2026-12-05', NEXT = '2026-12-06', at = (key: string) => new Date(`${key}T12:00:00Z`);
   /** A page with the stub DOM, a link, an in-memory storage and a recording host. */
-  function page(search: string, now: Date, setup: (storage: GauntletStorage) => void = () => {}) {
+  function page(search: string, now: Date, setup: (storage: GauntletStorage) => void = () => {}, opener?: StubNode) {
     const data = new Map<string, string>();
     const storage: GauntletStorage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); }, removeItem: k => { data.delete(k); } };
     setup(storage);
     const body = new StubNode('body');
     Object.assign(document, { body, documentElement: new StubNode('html') });
+    if (opener) { body.append(opener); opener.focus(); }
     const location = { href: `https://kingdown.dev/${search}`, get search() { return new URL(this.href).search; } };
     vi.stubGlobal('location', location);
     vi.stubGlobal('history', { state: null, replaceState: (_state: unknown, _title: string, url: URL) => { location.href = String(url); } });
     vi.stubGlobal('window', {});
     vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { queueMicrotask(() => frame(0)); return 1; });
     const host = { play: vi.fn(async () => {}), stop: vi.fn(), home: vi.fn(), announce: vi.fn() } satisfies GauntletHost;
     const run = mountGauntlet(host, search, now);
     const labels = () => buttonsOf(body).map(b => b.querySelector('[data-button-label]')?.textContent).filter(Boolean);
     return { body, host, run, storage, location, labels, saved: (mode: 'daily' | 'practice') => loadRun(mode, storage) };
   }
   const open = (day: string) => pickStarter(createDailyRun(day), 0);
+
+  it('wraps Tab both ways, keeps both arrow selections focused, and restores the opener on Escape', async () => {
+    const opener = new StubNode('button');
+    const p = page('?gauntlet=1', at(DAY), undefined, opener);
+    const sheet = one(p.body, '.kd-gauntlet-entry');
+    const choices = sheet.querySelectorAll('.kd-gauntlet-choice');
+    const start = byLabel(sheet, 'Begin Gauntlet')!, back = byLabel(sheet, 'Back to Home')!;
+    expect(sheet.open).toBe(true);
+    expect(sheet.getAttribute('aria-labelledby')).toBe(one(sheet, '.kd-gauntlet-title').id);
+    back.focus();
+    expect(back.emit('keydown', { key: 'Tab' }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(choices[0]);
+    choices[0].emit('keydown', { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(choices[1]);
+    choices[1].emit('keydown', { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(choices[2]);
+    expect(choices[2].isConnected).toBe(true);
+    expect(choices[2].getAttribute('aria-pressed')).toBe('true');
+    choices[2].emit('keydown', { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(back);
+    back.emit('keydown', { key: 'Tab' });
+    expect(document.activeElement).toBe(choices[2]);
+    choices[2].emit('keydown', { key: 'Tab' });
+    expect(document.activeElement).toBe(start);
+    expect(start.emit('keydown', { key: 'Escape' }).defaultPrevented).toBe(true);
+    expect(p.host.home).toHaveBeenCalledOnce();
+    expect(sheet.open).toBe(false);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(opener);
+  });
 
   it('a Daily with a saved run gives Resume Run and no Begin, so the hearts never come back', () => {
     const lost1 = resolveBattle(open(DAY), 'loss');
@@ -466,12 +503,43 @@ describe('the controller', () => {
     expect(old.saved('daily')).toBeNull();
     expect(readStats(old.storage)).toBeNull();
   });
-  it('Practice: Begin starts the seed that the folio shows', () => {
-    const p = page('?gauntlet=1', at(DAY), st => { saveRun(pickStarter(createPracticeRun('abc12345'), 0), st); });
-    expect(one(p.body, '.kd-gauntlet-seed').textContent).toBe('Seed abc12345');
-    expect(p.labels()).toContain('Begin Gauntlet');
-    byLabel(p.body, 'Begin Gauntlet')!.click();
-    expect(p.saved('practice')).toMatchObject({ seed: 'abc12345', status: 'playing', activeMoves: [] });
+  it('requires naming and confirming a saved run before overwriting it, including from another seed link', () => {
+    const saved = startBattle({ ...createPracticeRun('old'), playerBack: 'ROBQKBNR', battleIndex: 2 });
+    const p = page('?gauntlet=seed:new', at(DAY), st => { saveRun(saved, st); });
+    expect(one(p.body, '.kd-gauntlet-seed').textContent).toBe('Seed new');
+    expect(p.labels()).toEqual(['Restart run', 'Back to Home']);
+    byLabel(p.body, 'Restart run')!.click();
+    expect(p.body.textContent).toContain('Ogre Host run is saved at Battle 3');
+    expect(document.activeElement).toBe(byLabel(p.body, 'Keep saved run'));
+    expect(p.saved('practice')).toEqual(saved);
+    one(p.body, '.kd-gauntlet-entry').emit('cancel');
+    expect(document.activeElement).toBe(byLabel(p.body, 'Restart run'));
+    expect(p.saved('practice')).toEqual(saved);
+    byLabel(p.body, 'Restart run')!.click();
+    const newer = startBattle({ ...saved, playerBack: 'RNBGKBNR', battleIndex: 3 });
+    saveRun(newer, p.storage);
+    byLabel(p.body, 'Replace saved run')!.click();
+    expect(p.body.textContent).toContain('Guard Host run is saved at Battle 4');
+    expect(p.saved('practice')).toEqual(newer);
+    byLabel(p.body, 'Replace saved run')!.click();
+    expect(p.saved('practice')).toMatchObject({ seed: 'new', battleIndex: 0, status: 'playing', activeMoves: [] });
+  });
+  it('keeps the Home preview entry after leaving and resumes the same battle after a reload', () => {
+    const saved = startBattle({ ...createPracticeRun('abc12345'), battleIndex: 2 });
+    const p = page('?gauntlet=seed:abc12345&pace=1', at(DAY), st => { saveRun(saved, st); });
+    expect(p.labels()).toEqual(['Resume Run', 'Restart run', 'Back to Home']);
+    expect(one(p.body, '[aria-current="step"]').textContent).toContain('Battle 3');
+    byLabel(p.body, 'Resume Run')!.click();
+    one(p.body, '.kd-gauntlet-leave').click();
+    expect(p.host.home).toHaveBeenCalledOnce();
+    expect(new URLSearchParams(p.location.search).get('gauntlet')).toBe('1');
+    expect(new URLSearchParams(p.location.search).get('pace')).toBe('1');
+    expect(p.saved('practice')).toEqual(saved);
+    const reloaded = page(p.location.search, at(DAY), st => { saveRun(saved, st); });
+    byLabel(reloaded.body, 'Resume Run')!.click();
+    expect(reloaded.host.play).toHaveBeenCalledWith(expect.objectContaining({
+      boss: expect.objectContaining({ title: ownerWords(saved.battles[2].title) }),
+    }));
   });
   it('Resume of a battle whose saved moves end it takes the result and opens no board', () => {
     const shuffle = ['Nb1-c3', 'Nb8-c6', 'Nc3-b1', 'Nc6-b8'];

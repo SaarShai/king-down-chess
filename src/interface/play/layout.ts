@@ -16,7 +16,7 @@ export interface GameLayout {
 const PHONE_EDGE = 4;
 
 /** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first. */
-export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 0): GameLayout {
+export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 0, hasHistory = true): GameLayout {
   if (W < H * 1.25) {
     const compact = H < 760, form = compact ? 'compact' : 'tall';
     const scale = compact ? 1 : Math.min(1.2, Math.max(1, Math.min(W / 390, H / 844)));
@@ -31,9 +31,9 @@ export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 
     const spare = Math.max(0, H - fixed - board);
     const railTop = top + Math.round(spare / 2), boardY = railTop + opp + toBoard;
     const actionY = H - bottom - fin;
-    const col = Math.min(W - 24, Math.max(0, board - 16));
+    const col = W <= 340 ? W - 16 : Math.min(W - 24, Math.max(0, board - 16));
     return { kind: 'stack', form, W, H, board, col, gap: 0, opp, reader, own, fin, railTop, railH: H,
-      boardX: (W - board) / 2, boardY, readerY: boardY + board + toReader + Math.floor(spare / 2),
+      boardX: (W - board) / 2, boardY, readerY: boardY + board + toReader + (W <= 500 ? Math.floor(spare / 2) : 0),
       handY: actionY - toActions - own, actionY };
   }
   const compact = H < 640;
@@ -44,10 +44,9 @@ export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 
   const free = W - board - gap - col, boardX = Math.max(16, Math.round(free / 2));
   const boardY = compact ? Math.max(12, Math.floor((H - board) / 2)) : (H - board) / 2;
   const readerY = compact ? boardY + opp + 10 : boardY + opp + 26;
-  // Wide: one group from the board top. The History row (reading-b.css: 32 px after the reader, 48 px high), the hand 18 px
-  // later, the tray 16 px below the hand; spare space stays below. A board too short for the group keeps the bottom places.
+  // The wide rail reserves the history row only after the first turn enters the log.
   const bottomHand = boardY + board - fin - (compact ? 10 : 18) - own;
-  const handY = compact ? bottomHand : Math.min(bottomHand, readerY + reader + 32 + 48 + 18);
+  const handY = compact ? bottomHand : Math.min(bottomHand, readerY + reader + (hasHistory ? 80 : 0) + 18);
   const actionY = compact ? boardY + board - fin : Math.min(boardY + board - fin, handY + own + 16);
   return { kind: 'rail', form: compact ? 'compact' : 'wide', W, H, board, col, gap, opp, reader, own, fin,
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };

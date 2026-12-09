@@ -249,7 +249,7 @@ img { display: block; }
 /* The row holds the colour change of pause, resume and low time (the paused colour is set here, the low colour comes from .play-clock). */
 .play-clock-row { display: inline-flex; align-items: center; gap: 4px; transition: color .15s linear; }
 .play-clock-time { font: 700 1.0625rem/1.1 var(--font-title); letter-spacing: .02em; white-space: nowrap; }
-.play-clock-cap { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 .625rem/1.1 var(--font-title); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.play-clock-cap { max-width: 76px; text-align: center; text-wrap: balance; font: 600 .6875rem/1.1 var(--font-reading); color: var(--text-muted); }
 .play-clock-icon { display: none; width: 14px; height: 14px; flex: none; }
 .play-clock-icon svg { display: block; width: 100%; height: 100%; }
 /* Paused: the digits go quiet by colour, not by opacity, so the caption and the digits keep 4.5:1. */

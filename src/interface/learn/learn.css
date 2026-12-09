@@ -14,16 +14,15 @@
 .kd-learn-act { display: grid; gap: 6px; }
 .kd-learn-act-name { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 400 15px/1.1 var(--font-reading, Alegreya, Georgia, serif); color: var(--kd-ink-2, #5c4632); }
 .kd-learn-act-name b { font: 600 11px/1 var(--font-title, Cinzel, Georgia, serif); letter-spacing: .1em; text-transform: uppercase; color: var(--kd-ink, #33251a); }
-.kd-learn-seals { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.kd-learn-seals li { display: block; }
-.kd-learn-map .kd-learn-seal { width: 34px; height: 34px; padding: 0; font-size: 13px; cursor: pointer; }
+.kd-learn-seals { display: grid; grid-template-columns: repeat(auto-fit, 44px); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.kd-learn-map .kd-learn-seal { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
+.kd-learn-map .kd-learn-seal .kd-gauntlet-seal { width: 34px; height: 34px; font-size: 13px; }
 .kd-learn-map .kd-learn-seal:disabled { cursor: default; opacity: .55; }
-/* A 44 px hit area round each open seal (the seal keeps its look). The ::before box starts inside the 2 px border,
-   so the inset is 2 px more than the 5 px of room round the seal. A locked seal takes no tap, so it has no hit area.
-   Eight seals fill a phone row: the hit areas of two open seals (two solved ones) share the gap between them. */
-.kd-learn-map .kd-learn-seal::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
-.kd-learn-map .kd-learn-seal:disabled::before { content: none; }
-.kd-learn-map .kd-learn-seal:focus-visible { outline: 2px solid var(--kd-focus, #1f5f8b); outline-offset: 2px; }
+.kd-learn-map .kd-learn-seal:enabled:active .kd-gauntlet-seal { filter: brightness(.78); }
+.kd-learn-map .kd-learn-seal:focus-visible { outline: 2px solid var(--focus-ring, var(--focus, #2b2621)); outline-offset: 0; }
+.kd-learn-preview { display: grid; gap: 3px; padding-top: 10px; border-top: 1px solid var(--border, #aa9473); }
+.kd-learn-preview-title { margin: 0; font: 600 1rem/1.25 var(--font-title, Cinzel, Georgia, serif); }
+.kd-learn-preview-rule { margin: 0; font-size: 1rem; line-height: 1.3; color: var(--kd-ink-2, #5c4632); }
 
 /* ---------------------------------------------------------------- the strip */
 .kd-learn-hud-step { flex: none; font-variant-numeric: tabular-nums; }
@@ -84,9 +83,6 @@
 @media (max-width: 380px), (max-height: 700px) and (max-aspect-ratio: 5/4) {
   .kd-learn-map { padding: 14px 12px 12px; gap: 10px; }
   .kd-learn-acts { gap: 8px; }
-  .kd-learn-map .kd-learn-seal { width: 32px; height: 32px; }
-  .kd-learn-map .kd-learn-seal::before { inset: -8px; }
-  .kd-learn-seals { gap: 6px; }
   .kd-learn-done { gap: 10px; }
   .kd-learn-complete .kd-learn-done-act .kd-gauntlet-seal { width: 44px; height: 44px; }
   .kd-learn-cheer { padding: 10px 12px; gap: 6px; }
@@ -99,5 +95,6 @@
 @keyframes kd-learn-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
 @media (forced-colors: active) {
   .kd-learn-cheer { border: 1px solid CanvasText; }
+  .kd-learn-map .kd-learn-seal:enabled:active .kd-gauntlet-seal { outline: 2px solid Highlight; outline-offset: -4px; }
   :root[data-gauntlet='on'] [data-learn-hint='true'] { outline-color: Highlight; }
 }
