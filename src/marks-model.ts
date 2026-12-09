@@ -38,7 +38,7 @@ export function landingMoves(moves: readonly Move[], sq: number): Move[] {
 }
 
 /** Squares that identify a move, in tap order. */
-export const clickPath = (m: Move): number[] => (m.shove
+export const clickPath = (m: Move): readonly number[] => (m.shove
   ? [m.shove.from] // click the neighbour to shove, under both `repel` (to === from) and `push`
   // A mark, a sacrifice and a Haste pass change no square: the square itself is the click.
   : m.pass || m.power === 'freeze' || m.power === 'ward' || m.power === 'sacrifice' ? [m.to]

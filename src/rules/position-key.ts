@@ -10,7 +10,7 @@
  *
  * The generator is a fixed-seed xorshift, so keys are identical in every worker and every test run.
  */
-import { Color, HAND_MAX, P, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, legalMoves, powerUses, tracksLast, typeOf, type Position } from './engine';
+import { Color, HAND_MAX, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, hasLegalEnPassant, powerUses, tracksLast, typeOf, type Position } from './engine';
 import { ALL_CARDS } from './rules';
 
 let seed = 0x9e3779b9;
@@ -156,10 +156,7 @@ const hashOut = new Int32Array(2);
 
 /** Keep the stored right for free actions; count it in the key only when a legal capture exists. */
 export function epForKey(pos: Position): number {
-  const ep = pos.ep;
-  if (ep === undefined || pos.haste !== undefined) return -1;
-  return legalMoves(pos, 'captures').some(m => m.to === ep && typeOf(pos.board[m.from]) === P
-    && m.captures.length === 1 && m.captures[0] !== ep) ? ep : -1;
+  return hasLegalEnPassant(pos) ? pos.ep! : -1;
 }
 
 /**

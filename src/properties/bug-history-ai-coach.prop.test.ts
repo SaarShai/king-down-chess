@@ -1,4 +1,4 @@
-import { setEvalParams, shippedEvalParams } from '../ai/eval';
+import { evalBoard, evalBoardAcc, evalBoardCtx, evaluateBoard, setEvalParams, shippedEvalParams } from '../ai/eval';
 import { HIDDEN, nnueRefresh } from '../ai/nnue/net';
 import { net2CtxOf, nnue2Refresh } from '../ai/nnue/net-v2';
 import { newNet3Out, nnue3Out } from '../ai/nnue/net-v3';
@@ -8,7 +8,7 @@ import { mulberry32 } from '../sim/rng';
 import { propertySeed } from '../../tools/lib/property-witness';
 import { afterEach, expect, it } from 'vitest';
 import { Game } from '../game';
-import { legalMoves, makeMove, status, type Position, type Rules, type Move } from '../rules/engine';
+import { doubleFirstPending, hasLegalMove, inCheck, legalMoves, makeMove, pseudoMoves, status, type Position, type Rules, type Move } from '../rules/engine';
 import { positionKey } from '../rules/position-key';
 import { repetitionIdentity } from '../rules/repetition';
 import { DEFAULT_RULES, setRules } from '../rules/rules';
@@ -140,6 +140,52 @@ it('rebuilds both neural nets after every action and restores every search frame
         }
         expect(snap.acc).toEqual(acc);
         if (i) expect(trace.up[i-1]).toEqual(i === 1 ? trace.root : trace.down[i-2]);
+      }
+    }
+  }
+});
+
+it('matches full move objects and uncached static scores at every make and unmake', () => {
+  const starts = [
+    { fen: 'r3k2r/1P3ppp/8/2PpP3/8/8/1p3PPP/R3K2R w KQkq d6 0 12', rules: {classicChess: true} },
+    { fen: '4k2m/2pp2rp/1o1s4/2Nn4/2SL4/1G1A1M2/PPP1p1PP/OR2K2Q w - - 0 9',
+      rules: {hands: [['EarthQuake', 'MorphB', 'Spawn2'], ['Haste', 'Salvation', 'Rage']]} },
+    { fen: '4k3/1q4pp/8/2n5/2TN4/8/PP1C2PP/4K2R b - - 0 1',
+      rules: {markFree: true, secondPlayerDoubleFirstTurn: true, hands: [['Strike', 'Morph'], ['Freeze', 'GrowthB']]} },
+  ] satisfies { fen: string; rules: Partial<Rules> }[];
+  for (const evaluator of ['linear', 'residual'] as const) {
+    setEvalParams({...shippedEvalParams(), evaluator, net: {b64: NET3_B64, kind: 'residual'}});
+    const rng = mulberry32(propertySeed);
+    for (const {fen, rules} of starts) {
+      setRules(rules);
+      const states = [fromFen(fen)], moves: Move[] = [];
+      for (let ply = 0; ply < 18; ply++) {
+        const p = states[ply], before = p.board.slice();
+        const legal = pseudoMoves(p).filter(m => {
+          const after = makeMove(p, m);
+          return !inCheck(after, p.turn) && (!doubleFirstPending(p) || !inCheck(after, p.turn === 0 ? 1 : 0));
+        });
+        expect(legalMoves(p)).toEqual(legal);
+        expect(hasLegalMove(p)).toBe(legal.length > 0);
+        expect(p.board).toEqual(before);
+        if (!legal.length) break;
+        const special = legal.filter(m => m.power || m.castle || m.promo || m.captures.length);
+        const pool = special.length && ply % 3 !== 2 ? special : legal;
+        const m = pool[Math.floor(rng() * pool.length)];
+        moves.push(m); states.push(makeMove(p, m));
+      }
+      const trace = probeLine(states[0], moves);
+      for (const [i, snap] of [trace.root, ...trace.down].entries()) {
+        const p = states[i], ctx = net2CtxOf(p);
+        const expected = evalBoardCtx(p.board, p.turn, ctx);
+        expect(snap.staticEval).toBe(expected);
+        if (i < moves.length) expect(trace.up[i].staticEval).toBe(expected);
+        if (evaluator === 'linear') {
+          expect(expected).toBe(evaluateBoard(p.board, p.turn));
+          expect(expected).toBe(evalBoard(p.board, p.turn));
+        } else {
+          expect(snap.staticEval).toBe(evalBoardAcc(p.board, p.turn, ctx.power[0], ctx.power[1], snap.acc!, snap.out!));
+        }
       }
     }
   }

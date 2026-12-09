@@ -62,7 +62,7 @@ const replace = (file: string, from: string, find: string, put: string): SourceM
 
 const MARCH_ANCHOR = 'must promote. Counted March (the default) is a power move (`genPowerMoves`).\n'
   + '          const s2 = step(from, 0, 2 * dr);\n'
-  + '          if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, [], lastRank);';
+  + '          if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, EMPTY_CAPS, lastRank);';
 
 export const FAULTS: readonly PlantedFault[] = [
   {
@@ -112,14 +112,14 @@ export const FAULTS: readonly PlantedFault[] = [
     id: 'mercy-chain',
     mechanics: [hook('chain'), power('Mercy'), power('HolyLight')],
     what: 'A king shelter (Mercy, Holy Light, Darkness) stops only the first capture of a beast chain, so the chain may take a sheltered piece later.',
-    mutation: replace(E, 'for (let j = 0; j < caps.length; j++) {\n      if (shelterBars(sheltered(board, caps[j]), t)) { out.splice(i, 1); break; }',
+    mutation: replace(E, 'for (let j = 0; j < caps.length; j++) {\n      if (shelterBars(sheltered(board, caps[j]), t)) continue moves;',
       'j < caps.length', 'j < Math.min(1, caps.length)'),
   },
   {
     id: 'march-promo',
     mechanics: [power('March'), hook('promotes')],
     what: 'An always-on March double step that reaches the last rank does not promote.',
-    mutation: replace(E, MARCH_ANCHOR, 'pawnPush(out, from, s2, [], lastRank);', 'out.push({ from, to: s2, captures: [] });'),
+    mutation: replace(E, MARCH_ANCHOR, 'pawnPush(out, from, s2, EMPTY_CAPS, lastRank);', 'out.push({ from, to: s2, captures: [] });'),
   },
   {
     id: 'paladin-reserve',

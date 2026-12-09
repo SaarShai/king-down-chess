@@ -173,7 +173,7 @@ export const HOLDOUT_FAULTS: readonly HoldoutFault[] = [
     what: 'The pawn double step skips pawnPush: an always-on March double step from the sixth rank reaches the last rank unpromoted.',
     mutation: {
       file: ENGINE,
-      from: 'pawnPush(out, from, s2, [], lastRank);\n        }\n      }\n      // **C4**',
+      from: 'pawnPush(out, from, s2, EMPTY_CAPS, lastRank);\n        }\n      }\n      // **C4**',
       to: 'out.push({ from, to: s2, captures: [] });\n        }\n      }\n      // **C4**',
     },
     probe: {

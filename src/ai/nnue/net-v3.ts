@@ -14,7 +14,7 @@
  *
  * Integers only: Int16 weights, Int32 sums, one integer output step. No clock, no randomness.
  */
-import { WHITE, type Color, type Position } from '../../rules/engine';
+import { type Color, type Position } from '../../rules/engine';
 import { HIDDEN, INPUTS, NET_POWERS, N_WEIGHTS, N_WEIGHTS_BOARD, QA, type NetKind } from './net';
 import { CHARGE_BUCKETS, N2_HEADER, N2_WEIGHTS, NET2_CARDS, isNet2, loadNet2, loadedNet2B64, net2CtxOf, net2Kind, nnue2Refresh, type Net2Ctx } from './net-v2';
 
@@ -205,14 +205,20 @@ export function nnue3Out(ctx: Net2Ctx, out: Net3Out): void {
   }
 }
 
+const clipped = (v: number): number => Math.min(QA, Math.max(0, v));
+
 /** Centipawns from `turn`'s point of view, from the v2 views in `acc` and the output vectors in `out`. */
 export function nnue3EvalAcc(acc: Int32Array, out: Net3Out, turn: Color): number {
-  const mine = turn === WHITE ? 0 : HIDDEN, theirs = HIDDEN - mine, o = turn * OUT3;
+  const o = turn * OUT3;
   let sum = out[o + 2 * HIDDEN] * QA;
-  for (let i = 0; i < HIDDEN; i++) {
-    const a = acc[mine + i] < 0 ? 0 : acc[mine + i] > QA ? QA : acc[mine + i];
-    const b = acc[theirs + i] < 0 ? 0 : acc[theirs + i] > QA ? QA : acc[theirs + i];
-    sum += a * out[o + i] + b * out[o + HIDDEN + i];
+  for (let side = 0; side < 2; side++) {
+    const view = (side ^ turn) * HIDDEN, weights = o + side * HIDDEN;
+    for (let i = 0; i < HIDDEN; i += 4) {
+      sum += clipped(acc[view + i]) * out[weights + i]
+        + clipped(acc[view + i + 1]) * out[weights + i + 1]
+        + clipped(acc[view + i + 2]) * out[weights + i + 2]
+        + clipped(acc[view + i + 3]) * out[weights + i + 3];
+    }
   }
   // As net v2: Math.round(sum * SCALE / (QA * QB)) in exact integer steps, halves round up.
   return Math.floor((sum * 25 + 2097152) / 4194304);
