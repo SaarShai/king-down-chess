@@ -336,3 +336,15 @@ it('announces a standing attacker after travel and never after a skip', async ()
   await second;
   expect(stood).toHaveBeenCalledOnce();
 });
+
+it.each(['frozen', 'protected'] as const)('keeps the real mark when a %s effect outlives its piece', async kind => {
+  const board = mountBoard(element()), p = pos();
+  board.setPosition(p, rules);
+  board.showEffect(kind, 8);
+  const m = { from: 8, to: 16, captures: [] };
+  const after = rules.makeMove(p, m);
+  after.marks = [{ sq: 63 }, { sq: 16 }];
+  await board.play(m, after);
+  expect(synced().marks).toEqual(after.marks);
+  board.dispose();
+});

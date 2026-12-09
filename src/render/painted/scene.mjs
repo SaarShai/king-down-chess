@@ -189,9 +189,8 @@ for(const [type,name] of Object.entries(courtNames)){
  const cell=s=>({col:flipped?7-(s&7):s&7,row:flipped?s>>3:7-(s>>3)});
  const foot=s=>{const c=cell(s);return {x:PAD+(c.col+.5)*TILE,y:PAD+(c.row+.5)*TILE+40};};
  const sideFacing=value=>colorOf(value)?-1:1;
- // A victim thrown up keeps its pool on the floor (pose.ground). (Atmosphere off, its old oval rises with it
- // as it always did: the trial and the trailer draw as before.)
- const onFloor=point=>lively.atmosphere?{ground:point}:{};
+ // Depth and the shadow use the ground contact while a victim rises.
+ const onFloor=point=>({ground:point});
  const poseFor=(value,square)=>({foot:foot(square),scale:specs[typeOf(value)].scale,facing:sideFacing(value),angle:0});
  function drawLetter(out,value,x,y,radius){
   const dark=colorOf(value),scale=radius/260;
@@ -327,8 +326,8 @@ function drawPiece(out,value,pose,opacity=1,extension=0,fx=null,shadow=true) {
  if(fx?.frozen){
   const g=fxCanvas.getContext('2d');g.save();g.setTransform(res,0,0,res,0,headroom*res);
   g.globalCompositeOperation='source-over';g.globalAlpha=1;
-  g.clearRect(0,-headroom,SIZE,SIZE+headroom);g.filter='saturate(.55) brightness(1.06)';
-  drawPiece(g,value,pose,1,extension,null,null);g.filter='none';
+  g.clearRect(0,-headroom,SIZE,SIZE+headroom);
+  drawPiece(g,value,pose,1,extension,null,null);
   g.globalCompositeOperation='source-atop';g.fillStyle='rgba(127,183,217,.55)';g.fillRect(0,-headroom,SIZE,SIZE+headroom);g.restore();
   out.drawImage(fxCanvas,0,-headroom,SIZE,SIZE+headroom);out.restore();return;
  }
@@ -768,7 +767,7 @@ function vortex(out,foot,phase,strength) {
  if(fallen?.painted)poses.delete(fallen.sq);
  else if(fallen&&poses.has(fallen.sq)){const u=poses.get(fallen.sq),ms=fallMs(time);if(ms<DEMISE&&typeOf(u.value)===K)fall=demiseState(u,ms);u.pose=fallPose(u.pose,fallen.rotation,ms);if(!fallen.plain&&ms>=SWAP&&typeOf(u.value)===K){const lying=lyingArt(kings[colorOf(u.value)]);if(lying){u.pose={...u.pose,fall:null,rotation:fallen.rotation,lying};drawnKings[colorOf(u.value)]=kings[colorOf(u.value)];}}}
  let shot=null,hit=null;const effects=[];
- if(animation&&!animation.effect&&!animation.preparing){
+ if(animation&&!animation.effect&&!animation.preparing&&poses.has(animation.move.from)){
   const a=animation,duration=a.legacyDuration??a.duration,at=a.rewind?.kind==='move'?Math.max(a.start,Math.min(a.rewind.at,a.rewind.at-(time-a.rewind.start))):time,elapsed=clamp((at-a.start)/a.speed-(a.runtime?.beforeMs??0),0,a.actionDuration??duration),t=effectTimeAt(a,elapsed),actor=poses.get(a.move.from),victim=poses.get(a.move.swap?a.move.to:a.move.shove?.from??a.move.captures[0]);
   const bankBody=a.runtime?bodyRuntime.action(a.runtime,a.runtime.ranged?heldClock(elapsed,a.runtime.ranged.hold):elapsed,a.actionDuration,a.contactTime):null;
   const bankAnchor=(ids,fallback)=>{for(const id of ids){const p=anchorAt(a.runtime?.attack,id,bankBody?.time??elapsed);if(p&&bankBody)return bankPointToWorld(bankBody,actor.pose.foot,p,actor.pose.scale/specs[typeOf(a.value)].scale);}return fallback;};
@@ -1020,10 +1019,8 @@ function vortex(out,foot,phase,strength) {
  // A figure at rest with no runtime frame yet: its still picture.
  if(characterRuntime)for(const [sq,u] of poses)if(!u.pose.bank&&!u.pose.clip&&!u.fx){const bare=lazySheets&&sheetless(u.value);if(bare||!u.extension&&!u.pose.angle&&!(animation&&!animation.effect&&animation.move.from===sq)){const still=bare?stillImage(u.value)?.body:stillBody(u.value);if(still)u.pose.still=still;}}
  bodyFrames=[...poses].filter(([,u])=>u.pose.bank).map(([square,u])=>({square,bank:u.pose.bank.bank,sourceSha256:u.pose.bank.sourceSha256,sourceBankSha256:u.pose.bank.sourceBankSha256,opacity:u.opacity,struck:!!u.fx?.ranged,time:u.pose.bank.time,foot:{...u.pose.foot},pivot:[...u.pose.bank.pivot],scale:u.pose.bank.scale}));
- const ordered=[...poses].sort((a,b)=>a[1].pose.foot.y-b[1].pose.foot.y);
- if(animation&&!animation.effect){const i=ordered.findIndex(([sq])=>sq===animation.move.from);ordered.push(...ordered.splice(i,1));}
- // Castling: a rook passing on the near side of the king stands in front of him.
- if(animation?.rookFrom){const i=ordered.findIndex(([sq])=>sq===animation.move.castle.from);if(i>=0&&ordered[i][1].pose.foot.y>ordered.at(-1)[1].pose.foot.y)ordered.push(...ordered.splice(i,1));}
+ const groundY=pose=>(pose.ground??pose.foot).y;
+ const ordered=[...poses].sort((a,b)=>groundY(a[1].pose)-groundY(b[1].pose)||a[1].pose.foot.x-b[1].pose.foot.x);
  // 'over' markers are drawn one screen row at a time, after that row's figures: a marker sits on its
  // own square's figure, and a tall figure standing in front of it (a lower row) covers it.
  let overRow=0;
@@ -1040,7 +1037,7 @@ function vortex(out,foot,phase,strength) {
  if(fall)demise.floor(ctx,fall);
  if(lively.atmosphere)for(const [sq,unit] of ordered){const fade=fxFade(unit.fx);if(fade>0)contactShadow(ctx,unit.value,kingFxOf.get(sq)?.pose??unit.pose,unit.opacity*fade,sq);}
  for(const [sq,unit] of ordered){
-  if(!animation||animation.effect)over(Math.floor((unit.pose.foot.y-40-PAD)/TILE)-1);
+  over(Math.min(7,Math.floor((groundY(unit.pose)-40-PAD)/TILE)-1));
   const fx=kingFxOf.get(sq);
   if(fx){kingFx.back(ctx,fx);fxDrawn.push(fx.design);}
   // (above: a time, or a test of the death's own state: the piece is clear of the king or over his head.)
@@ -1492,6 +1489,8 @@ function drawEncounter(a,t) {
   play(move,{speed=1,onContact=null,onStart=null,gait=null,effect=null,targetMs,finishSwapOnArrival=false}={}){
    if(disposed)return Promise.resolve(false);
    landed=null;lifted=null;
+   // A drop has no figure at its source. The caller syncs the arriving piece after playback.
+   if(!effect&&!position.board[move.from]){if(animation)endMove();onStart?.();onContact?.();return Promise.resolve(true);}
    if(animation)cancelAnimation(animation);
    const {base,verb}=effect?{base:{type:'effect',move,start:sceneTime(),speed,duration:effect.duration,effect},verb:'Playing card…'}:plan(move,speed,gait);
    return new Promise(resolve=>{

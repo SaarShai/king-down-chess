@@ -165,13 +165,13 @@ function sane(api: Api, pos: Position): boolean {
  */
 function firstFailure(api: Api, check: Invariant, s: Pick<Scenario, 'rules' | 'fen' | 'state'>, moves: readonly MoveJson[]): { at: number; message: string } | -1 | null {
   if (!admit(api, s.rules)) return null;
-  const start = scenarioStart(api, s), played: Move[] = [], seen = new Map<number, number>([[api.positionKey(start), 1]]);
+  const start = scenarioStart(api, s), played: Move[] = [], seen = new Map<string, number>([[api.repetitionIdentity(start), 1]]);
   let pos = start, heldBefore = 0, blackTurnsDone = 0;
   for (let i = 0; i < moves.length; i++) {
     const legal = api.legalMoves(pos);
     const m = findLegal(legal, moves[i]);
     if (!m) return null;
-    const after = api.makeMove(pos, m), legalAfter = api.legalMoves(after), key = api.positionKey(after);
+    const after = api.makeMove(pos, m), legalAfter = api.legalMoves(after), key = api.repetitionIdentity(after);
     seen.set(key, (seen.get(key) ?? 0) + 1);
     let r;
     try {
@@ -207,12 +207,12 @@ export function lineOutcome(api: Api, check: Invariant, s: Pick<Scenario, 'rules
 /** The position before ply `index` of a line, and the run context there. */
 function lineState(api: Api, s: Pick<Scenario, 'rules' | 'fen' | 'state'>, moves: readonly MoveJson[], index: number): { pos: Position; ctx: LineContext } {
   if (!admit(api, s.rules)) throw new Error('setRules refuses the scenario patch');
-  const start = scenarioStart(api, s), played: Move[] = [], seen = new Map<number, number>([[api.positionKey(start), 1]]);
+  const start = scenarioStart(api, s), played: Move[] = [], seen = new Map<string, number>([[api.repetitionIdentity(start), 1]]);
   let pos = start, heldBefore = 0, blackTurnsDone = 0;
   for (let i = 0; i < index; i++) {
     const m = findLegal(api.legalMoves(pos), moves[i]);
     if (!m) throw new Error(`move ${i} of the scenario is not legal`);
-    const after = api.makeMove(pos, m), key = api.positionKey(after);
+    const after = api.makeMove(pos, m), key = api.repetitionIdentity(after);
     seen.set(key, (seen.get(key) ?? 0) + 1);
     heldBefore = after.turn === pos.turn ? heldBefore + 1 : 0;
     if (pos.turn === 1 && after.turn !== 1) blackTurnsDone++;
@@ -221,7 +221,7 @@ function lineState(api: Api, s: Pick<Scenario, 'rules' | 'fen' | 'state'>, moves
   }
   // The visits of the position after the ply: runOneMove plays the move, so count it here.
   const next = index < moves.length ? findLegal(api.legalMoves(pos), moves[index]) : undefined;
-  const visits = next ? (seen.get(api.positionKey(api.makeMove(pos, next))) ?? 0) + 1 : undefined;
+  const visits = next ? (seen.get(api.repetitionIdentity(api.makeMove(pos, next))) ?? 0) + 1 : undefined;
   return { pos, ctx: { heldBefore, blackTurnsDone, history: { start, moves: played }, ...(visits !== undefined ? { visits } : {}) } };
 }
 

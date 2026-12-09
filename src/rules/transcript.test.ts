@@ -21,7 +21,7 @@ it.each([haste.code, 'AQEIUk5CUUtCTlIAAAEDAQMCBQBIFTs'])('reads the Haste v1 cod
   expect(data.moves).toEqual(haste.actions);
   const game = replayTranscript(data);
   expect(game.pos.ply).toBe(2);
-  expect(toFen(game.pos)).toBe(haste.fens[1].replace('u1.0', 'p2/u1.0'));
+  expect(toFen(game.pos)).toBe(haste.fens[1].replace('2 1 u1.0', '1 1 p2/u1.0'));
   expect(encodeReplayCode(game)).toBe(haste.code);
 });
 const POWERS: KingChoice[] = (Object.keys(KINGS) as KingName[]).flatMap(king => KINGS[king].map(power => ({ king, power })));
@@ -297,7 +297,7 @@ describe('v1 replay codes inside the double opening turn', () => {
       code: 'AQMIUk5CUUtCTlIAAAAAIHNlY29uZFBsYXllckRvdWJsZUZpcnN0VHVybj10cnVlAgICqD4d' },
     { rules: plain, lans: ['e2-e4', 'e7-e5'], fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 p2/s',
       code: 'AQMIUk5CUUtCTlIAAAAAIHNlY29uZFBsYXllckRvdWJsZUZpcnN0VHVybj10cnVlAg0M95Sc' },
-    { rules: haste, lans: ['Ng1-f3', 'Ng8-f6!H'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 p2/u0.1/hf6/s',
+    { rules: haste, lans: ['Ng1-f3', 'Ng8-f6!H'], fen: 'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R b - - 2 1 p2/u0.1/hf6',
       code: 'AQMIUk5CUUtCTlIABAAAigNzZWNvbmRQbGF5ZXJEb3VibGVGaXJzdFR1cm49dHJ1ZSBzdHJpa2VDYXB0dXJlcz10cnVlIGZyZWV6ZVVzZXM9MiBoYXN0ZUNhcHR1cmVzPXRydWUgbWFya0ZyZWU9ZmFsc2UgbWVyY3lBdXJhPWZhbHNlIHN0cmlrZVBhd25zPXRydWUgaG9seUxpZ2h0VGFrZXNQYXducz1mYWxzZSBob2x5TGlnaHRTaGVsdGVyPWZhbHNlIGhvbHlMaWdodFNoZWx0ZXJPcnRobz1mYWxzZSBtZXJjeUF1cmFQYXduc1Rha2U9ZmFsc2UgbWVyY3lUYWtlc1Bhd25zPWZhbHNlIGRhcmtuZXNzTW92ZXM9ZmFsc2UgZGFya25lc3NLaW5nU3RlcDI9ZmFsc2UgZGVhdGhUb3VjaFJlYWNoPWZhbHNlIGRlYXRoVG91Y2hSZWFjaE9ydGhvPWZhbHNlIGRlYXRoVG91Y2hSZWFjaEZvcndhcmRCYWNrPWZhbHNlIG1hcmNoVXNlcz0zAgIFbO-m' },
   ];
 

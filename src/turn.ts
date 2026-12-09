@@ -15,7 +15,7 @@ const SIDE = ['White', 'Black'] as const;
 /** What the turn rule reads of a game (`Game` gives all of it). */
 export interface TurnGame {
   readonly history: readonly { readonly pos: Pick<Position, 'turn'> }[];
-  readonly pos: Pick<Position, 'turn' | 'haste' | 'free' | 'rage'>;
+  readonly pos: Pick<Position, 'turn' | 'haste' | 'free' | 'rage' | 'doubled' | 'move'>;
   readonly status: Status;
   readonly legal: readonly Pick<Move, 'pass'>[];
   readonly inCheck: boolean;
@@ -26,7 +26,7 @@ export interface Turn {
   activeSide: Color;
   /** Plies after the turn start: Undo takes them back, one for each press. */
   staged: number;
-  /** The side still has its follow-up move or the pass (Haste, Rage, Rally, a free mark, GrowthB). */
+  /** The side still has its follow-up move or the pass (Haste, Rage, Rally, a free mark, GrowthB or Black’s second opening action). */
   midWay: boolean;
   /** End turn is on. */
   ready: boolean;
@@ -41,7 +41,8 @@ export interface Turn {
 export function turnOf(game: TurnGame, turnStart: number, open = false): Turn {
   const staged = game.history.length - turnStart;
   const activeSide = staged > 0 ? game.history[turnStart].pos.turn : game.pos.turn;
-  const midWay = game.pos.haste !== undefined || !!game.pos.free;
+  const midWay = game.pos.haste !== undefined || !!game.pos.free ||
+    (game.pos.doubled === true && game.pos.turn === 1 && game.pos.move === 1);
   const waits = staged > 0 && (game.pos.turn !== activeSide || game.status !== 'playing');
   const ready = staged > 0 && !open && (waits || (midWay && game.legal.some(m => m.pass)));
   return { activeSide, staged, midWay, ready, waits };

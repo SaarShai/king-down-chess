@@ -9,7 +9,7 @@ import { isKnown } from './findings';
 import { walk } from './walk';
 
 /** The rule before the B1 repair: the turn holds at ply 1, also after a held White first turn. */
-const PLY_ONE = [{ file: 'src/rules/engine.ts', from: 'const hold = pending || holdsTurn(m);', to: 'const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);' }];
+const PLY_ONE = [{ file: 'src/rules/engine.ts', from: 'const freeAction = holdsTurn(m), hold = pending || freeAction;', to: 'const freeAction = holdsTurn(m), hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || freeAction;' }];
 
 describe('rules matrix: the double first turn on lab walks', () => {
   it('finds no violation on two short lab walks; the walk runs the checks that B1, G1 and G1-held broke', async () => {

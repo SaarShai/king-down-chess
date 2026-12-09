@@ -3,12 +3,13 @@
  * fault and pass on the clean engine; board minimisation never grows a case; a line that needs its
  * history keeps a proven minimum; the emitted test text replays.
  */
+import { CASTLE_FIXTURE, castleEmission } from './castle-fixture';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { W, loadEngine } from './bundle';
 import { cleanEngineNote, emitRegressionTest, replayShrunk } from './emit-test';
-import { FINDINGS, emitName } from './findings';
+import { emitName } from './findings';
 import { runInvariants } from './invariants';
 import { shrinkToOneMove, type ShrunkCase } from './shrink';
 import { NOT_APPLICABLE, findLegal, moveToJson, scenarioStart, type Api, type Invariant, type MoveJson, type Scenario } from './types';
@@ -25,7 +26,7 @@ const HASTE_REFUND = {
 };
 
 /** The double first turn before its repair: the turn holds at ply 1, also after a held White first turn (finding B1). */
-const PLY_ONE = { file: 'src/rules/engine.ts', from: 'const hold = pending || holdsTurn(m);', to: 'const hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || holdsTurn(m);' };
+const PLY_ONE = { file: 'src/rules/engine.ts', from: 'const freeAction = holdsTurn(m), hold = pending || freeAction;', to: 'const freeAction = holdsTurn(m), hold = (RULES.secondPlayerDoubleFirstTurn && pos.ply === 1) || freeAction;' };
 
 /** Play a line by LAN (each LAN must be unique where it is used) and return the move objects. */
 function lineByLan(api: Api, s: Pick<Scenario, 'rules' | 'fen'>, lans: readonly string[]): MoveJson[] {
@@ -122,9 +123,9 @@ describe('rules matrix shrinker', () => {
     expect(r.reason).toMatch(/run context/);
   }, 30_000);
 
-  it('emits a clean-must-pass test that fails when its check does not apply, takes witness moves, and the stored known-finding file matches a fresh emission', async () => {
+  it('emits a clean-must-pass test that fails when its check does not apply, takes witness moves, and the stored repaired file matches a fresh emission', async () => {
     const { api } = await loadEngine();
-    const g2 = FINDINGS.find(f => f.id === 'G2-castle')!;
+    const g2 = CASTLE_FIXTURE;
     const text = emitRegressionTest(g2.shrunk, { name: 'g2-castle-repaired', engine: 'clean-must-pass' });
     expect(text).toContain("import { NOT_APPLICABLE, findLegal, scenarioStart } from '../types';");
     expect(text).toContain(`"lan": ${JSON.stringify(g2.shrunk.lan)}`);
@@ -143,9 +144,9 @@ describe('rules matrix shrinker', () => {
     // The origin line names what the clean engine gave; a case it cannot play fails there as well.
     expect(cleanEngineNote({ kind: 'unplayable', reason: 'the move is not legal' })).toBe('The clean engine of the repository could not play the case when it was emitted (the move is not legal), so the test fails there as well: replace the case with one that engine plays.');
     expect(cleanEngineNote({ kind: 'holds' })).toMatch(/gave holds when it was emitted: the test passes there/);
-    // The case of the text still fails on the clean engine: a clean-must-pass test of it flips today.
-    expect(replayShrunk(api, g2.shrunk)).toEqual(expect.any(String));
-    const file = join(W, 'tools/rules-matrix/regressions', `${emitName(g2)}.test.ts`);
-    expect(readFileSync(file, 'utf8')).toBe(emitRegressionTest(g2.shrunk, { name: emitName(g2), engine: 'known-finding', finding: g2 }));
+    // The repaired engine passes the stored case.
+    expect(replayShrunk(api, g2.shrunk)).toBeNull();
+    const file = join(W, 'tools/rules-matrix/regressions', `${castleEmission.name}.test.ts`);
+    expect(readFileSync(file, 'utf8')).toBe(emitRegressionTest(g2.shrunk, castleEmission));
   }, 30_000);
 });

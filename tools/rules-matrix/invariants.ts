@@ -23,7 +23,7 @@ const sqn = (api: Api, s: number): string => (s >= 0 && s < 64 ? api.sqName(s) :
 /** The FEN round trip of `pos` with `ply` restored: FEN has no ply field by design (see `key.fen-fields`). */
 const roundTrip = (api: Api, pos: Position): Position => ({ ...api.fromFen(api.toFen(pos)), ply: pos.ply });
 const movesOf = (api: Api, pos: Position): Move[] => api.legalMoves(pos);
-/** A deterministic sample of `n` indices below `len`, from the ply index (never from the walk rng). */
+/** Sample by position so that replaying a one-move witness tests the same neighbours. */
 function sample(index: number, len: number, n: number): number[] {
   const out = new Set<number>();
   for (let k = 0; out.size < Math.min(n, len) && k < 4 * n; k++) out.add((index * 7919 + k * 104729) % len);
@@ -56,7 +56,7 @@ function withEvaluator<X>(api: Api, e: 'linear' | 'residual', fn: () => X): X {
 export const TRANSCRIPT_EVERY = 32;
 
 /** The repetition counts of a Game (a private field: the formal fuzzer compared it the same way). */
-const seenOf = (g: object): Map<number, number> => (g as { seen: Map<number, number> }).seen;
+const seenOf = (g: object): Map<string, number> => (g as { seen: Map<string, number> }).seen;
 
 /** The top-level keys where two canonical texts of an object differ. */
 function diffKeys(a: string, b: string): string {
@@ -239,6 +239,20 @@ export const INVARIANTS: readonly Invariant[] = [
     return bad.length ? `reserve: ${bad.slice(0, 4).join('; ')}` : null;
   }),
 
+  inv('cons.self-removal-reserve', 'conservation', 'L4', 'full', 'Every legal self-removal credits the mover when a reserve is in use', (api, p) => {
+    const moves = p.legalBefore.filter(m => m.selfRemove);
+    if (!moves.length) return NOT_APPLICABLE;
+    // A future Salvation enables reserve accounting without changing any piece or spending a card.
+    const rules = api.RULES;
+    const game = reserveKept(api) ? null : new api.GameRules({ ...rules, piles: [[...rules.piles[0], 'Salvation'], rules.piles[1]] });
+    for (const m of moves) {
+      const index = p.before.turn * 16 + api.typeOf(p.before.board[m.from]);
+      const after = game ? game.makeMove(p.before, m) : api.makeMove(p.before, m);
+      if (after.lost?.[index] !== (p.before.lost?.[index] ?? 0) + 1) return `${api.toLan(p.before, m)} omits the mover from reserve`;
+    }
+    return null;
+  }),
+
   // --- key integrity -------------------------------------------------------------------------------
   inv('key.probe-played', 'key', 'L4', 'fast', "The search's incremental key equals positionKey after the played move and after its undo (probeApply)", (api, p) =>
     probeKeys(api, p.before, p.move, p.after)),
@@ -248,10 +262,12 @@ export const INVARIANTS: readonly Invariant[] = [
     return null;
   }),
   inv('key.search-legal', 'key', 'L2', 'fast', 'searchLegal(before) equals legalMoves(before) as a multiset of move objects', (api, p) => searchLegalDiff(api, p.before, p.legalBefore)),
-  inv('key.probe-after', 'key', 'L2', 'full', 'probeLegalAfter(before, m) equals legalMoves(makeMove(before, m)) for the played move and two sampled legal moves', (api, p, ctx) => {
+  inv('key.probe-after', 'key', 'L2', 'full', 'Search agrees on the replies to the played move, all moves on small branches, and two stable neighbours on wider branches', (api, p, ctx) => {
     const r = probeAfterDiff(api, p.before, p.move, ctx.legalAfter);
     if (r) return `${api.toLan(p.before, p.move)}: ${r}`;
-    for (const i of sample(p.index, p.legalBefore.length, 2)) {
+    const n = p.legalBefore.length;
+    const neighbours = n <= 8 ? p.legalBefore.keys() : sample(api.positionKey(p.before) % n, n, 2);
+    for (const i of neighbours) {
       const m = p.legalBefore[i], d = probeAfterDiff(api, p.before, m, movesOf(api, api.makeMove(p.before, m)));
       if (d) return `${api.toLan(p.before, m)}: ${d}`;
     }
@@ -362,7 +378,7 @@ export const INVARIANTS: readonly Invariant[] = [
     const r = api.search(p.after, { maxDepth: 1, nodeBudget: 200_000 });
     return r.move ? `search plays ${api.toLan(p.after, r.move)} at ${st}` : null;
   }),
-  inv('term.halfmove', 'termination', 'L4', 'fast', 'The fifty-move clock: 0 after a capture or a pawn move, shove or push (not a drop, not a still move), the same after a free mark, else one more', (api, p) => {
+  inv('term.halfmove', 'termination', 'L4', 'fast', 'The fifty-move clock: 0 after a capture or a pawn move, shove or push (not a drop, not a still move), the same after a pass, free mark or GrowthB, else one more', (api, p) => {
     const want = expectedHalfmove(api, p.before, p.move);
     return p.after.halfmove === want ? null : `halfmove ${p.after.halfmove}, want ${want}`;
   }),
@@ -378,10 +394,10 @@ export const INVARIANTS: readonly Invariant[] = [
     for (const x of ctx.legalAfter) { const n = api.makeMove(a, x); if (n.free || n.haste !== undefined) return `${api.toLan(a, x)} keeps the follow-up`; }
     return null;
   }),
-  inv('term.chain-bound', 'termination', 'L4', 'fast', 'A turn holds for at most 1 ply in a row, 2 under secondPlayerDoubleFirstTurn (needs the held count of the walk)', (api, p, ctx) => {
+  inv('term.chain-bound', 'termination', 'L4', 'fast', 'A turn holds for at most one ply in a row, or three during the doubled Black opening (needs the held count of the walk)', (api, p, ctx) => {
     if (ctx.heldBefore === undefined) return NOT_APPLICABLE;
     if (p.after.turn !== p.before.turn) return null;
-    const held = ctx.heldBefore + 1, bound = api.RULES.secondPlayerDoubleFirstTurn ? 2 : 1;
+    const held = ctx.heldBefore + 1, bound = api.RULES.secondPlayerDoubleFirstTurn && p.before.turn === 1 && api.moveNumber(p.before) === 1 ? 3 : 1;
     return held <= bound ? null : `${held} held plies in a row, bound ${bound}`;
   }),
 

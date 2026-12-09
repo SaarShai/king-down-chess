@@ -43,8 +43,19 @@ export function countMove(events: Events, pos: Position, move: Move, post: Posit
   if (inCheck(post)) { events.checks[c]++; if (mt === C && move.power !== 'curse' && !move.pushes) events.catapultChecks[c]++; }
 }
 
+function legalLan(pos: Position, lan: string): Move | null {
+  const legal = legalMoves(pos);
+  return legal.find(m => toLan(pos, m) === lan) ?? legacyStrikeForLan(pos, lan, legal);
+}
+
 /** `Sd4xe5xf6`, `Ae4*d5`, `Ma1<>e1`, `Oe4>f5-f6` (shove), `d7xe8=Q` -> the move the recorder made. */
-export function parseLan(board: Uint8Array, lan: string): Move {
+export function parseLan(source: Position | Uint8Array, lan: string): Move {
+  if (!(source instanceof Uint8Array)) {
+    const match = legalLan(source, lan);
+    if (!match) throw new Error(`No legal move for ${lan}`);
+    return match;
+  }
+  const board = source;
   const sq = (n: string): number => ((n.charCodeAt(1) - 49) << 3) | (n.charCodeAt(0) - 97);
   let text = lan;
   let promo: PieceType | undefined;
@@ -82,8 +93,7 @@ export function parseLan(board: Uint8Array, lan: string): Move {
 /** Classic moves use the live castling rights and en passant square. Powers and drops also need the full position. */
 export function recordMove(pos: Position, lan: string, gameId?: number, ply?: number): Move {
   if (RULES.classicChess || /[!~@]|^--$/.test(lan)) {
-    const legal = legalMoves(pos);
-    const move = legal.find(m => toLan(pos, m) === lan) ?? legacyStrikeForLan(pos, lan, legal);
+    const move = legalLan(pos, lan);
     if (!move) throw new Error(`game ${gameId ?? '?'} ply ${ply ?? '?'}: parsed nothing from ${lan}`);
     return move;
   }

@@ -10,7 +10,7 @@
  *
  * The generator is a fixed-seed xorshift, so keys are identical in every worker and every test run.
  */
-import { Color, P, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, legalMoves, powerUses, tracksLast, typeOf, type Position } from './engine';
+import { Color, HAND_MAX, P, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, legalMoves, powerUses, tracksLast, typeOf, type Position } from './engine';
 import { ALL_CARDS } from './rules';
 
 let seed = 0x9e3779b9;
@@ -101,12 +101,12 @@ export const [Z_MARK_LO, Z_MARK_HI] = draw(2 * 64);
 export const [Z_HASTE_LO, Z_HASTE_HI] = draw(64);
 export const [Z_USED_LO, Z_USED_HI] = draw(2 * 8);
 export const [Z_LOST_LO, Z_LOST_HI] = draw(2 * 16 * 4);
-export const [Z_LEFT_LO, Z_LEFT_HI] = draw(4);
+const [leftLo, leftHi] = draw(4);
 export const [Z_FREE_LO, Z_FREE_HI] = draw(1);
 /** Card mode: a side's mark is an Ice Wall (a hand can hold Freeze and Ice Wall both); one key per marking side. */
 export const [Z_WARD_LO, Z_WARD_HI] = draw(2);
 /** Turns left above 1 on Black's mark (White's use `Z_LEFT`), so two live marks never cancel. */
-export const [Z_LEFTB_LO, Z_LEFTB_HI] = draw(4);
+const [leftBLo, leftBHi] = draw(4);
 /** `guardReserve` (2026-10-04): guards waiting beside the board per side at counts 1…3 (`waitIndex`). */
 export const [Z_WAIT_LO, Z_WAIT_HI] = draw(2 * 4);
 /** Slot of "side `c` has `n` guards waiting" (n ≥ 1, capped at 3). */
@@ -144,6 +144,13 @@ export const [Z_CASTLE_LO, Z_CASTLE_HI] = draw(4);
 export const [Z_EP_LO, Z_EP_HI] = draw(8);
 /** `Rules.secondPlayerDoubleFirstTurn` (2026-12-08), appended: Black's two opening moves are still to come (`doubleFirstPending`). */
 export const [Z_FIRST_LO, Z_FIRST_HI] = draw(1);
+
+// A side can spend up to HAND_MAX slots extending a two-turn mark. Append keys to preserve old hashes.
+const [extraLo, extraHi] = draw(HAND_MAX), [extraBLo, extraBHi] = draw(HAND_MAX);
+export const Z_LEFT_LO = Int32Array.of(...leftLo, ...extraLo), Z_LEFT_HI = Int32Array.of(...leftHi, ...extraHi);
+export const Z_LEFTB_LO = Int32Array.of(...leftBLo, ...extraBLo), Z_LEFTB_HI = Int32Array.of(...leftBHi, ...extraBHi);
+/** Saturate imported durations outside the reachable range. Exact repetition keeps the duration itself. */
+export const markLeftIndex = (left: number): number => Math.max(0, Math.min(Z_LEFT_LO.length - 1, left)) | 0;
 
 const hashOut = new Int32Array(2);
 
@@ -190,7 +197,7 @@ export function positionKey(pos: Position, out = hashOut): number {
     if (!k) continue;
     const i = by * 64 + k.sq, left = k.left ?? 1;
     lo ^= Z_MARK_LO[i]; hi ^= Z_MARK_HI[i];
-    if (left !== 1) { lo ^= by ? Z_LEFTB_LO[left] : Z_LEFT_LO[left]; hi ^= by ? Z_LEFTB_HI[left] : Z_LEFT_HI[left]; }
+    if (left !== 1) { const i = markLeftIndex(left); lo ^= by ? Z_LEFTB_LO[i] : Z_LEFT_LO[i]; hi ^= by ? Z_LEFTB_HI[i] : Z_LEFT_HI[i]; }
     if (k.ward) { lo ^= Z_WARD_LO[by]; hi ^= Z_WARD_HI[by]; }
     if (k.all) { lo ^= Z_ALL_LO[by]; hi ^= Z_ALL_HI[by]; }
   }

@@ -381,9 +381,9 @@ function comparePosition(snapshot: MatchSnapshot, pos: Position) {
   const legal = snapshot.status === 'playing' ? legalMoves(pos).map(move => toLan(pos, move)) : [];
   expect(legal.sort()).toEqual([...snapshot.legal].sort());
 }
-/** Under `markCounts` the archived engine counts a free action for the 50-move rule; the source does not. */
+/** These archives counted passes and free draws. The oldest archives also counted free marks. */
 function archived(step: BoardMove | undefined, pre: Position, markCounts: boolean): BoardMove | undefined {
-  if (step && markCounts && isFreeMark(step.move)) step.pos.halfmove = pre.halfmove + 1;
+  if (step && (step.move.pass || step.move.power === 'growthb' || (markCounts && isFreeMark(step.move)))) step.pos.halfmove = pre.halfmove + 1;
   return step;
 }
 function historyView(snapshot: MatchSnapshot, initialFen: string, hex: string): View {

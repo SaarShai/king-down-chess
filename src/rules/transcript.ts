@@ -28,7 +28,7 @@
 import { Game } from '../game';
 import { GameRules } from '../game-rules';
 import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_BALANCED, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
-import { K, colorOf, moveNumber, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
+import { BLACK, K, colorOf, moveNumber, resetsHalfmove, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
 import { toFen, toFenWithImplicitPly, toLegacyReplayFen } from './setup';
 
 export type TranscriptResult = '1-0' | '0-1' | '1/2-1/2' | '*';
@@ -174,8 +174,12 @@ const fullRules = (rules: Partial<Rules>): Rules => wrap('rules', 'the rules are
 // Moves: one token per ply.
 
 /** The token of each legal move, in the engine's order: its notation, with `#k` when two moves share it. */
-function tokens(context: GameRules, pos: Position, legal: readonly Move[]): string[] {
-  const lans = legal.map(m => context.toLan(pos, m)), seen = new Map<string, number>(), count = new Map<string, number>();
+function tokens(context: GameRules, pos: Position, legal: readonly Move[], legacyCastles = false): string[] {
+  const lans = legal.map(m => {
+    const lan = context.toLan(pos, m);
+    return legacyCastles && m.castle ? lan.replace(/![HABJ](?=!|$)/, '') : lan;
+  });
+  const seen = new Map<string, number>(), count = new Map<string, number>();
   for (const l of lans) count.set(l, (count.get(l) ?? 0) + 1);
   return lans.map(l => {
     if (count.get(l)! === 1) return l;
@@ -183,6 +187,12 @@ function tokens(context: GameRules, pos: Position, legal: readonly Move[]): stri
     seen.set(l, k);
     return `${l}#${k}`;
   });
+}
+
+// Before powered castles carried suffixes, KDGN used their ordinal in the legal list.
+function legacyCastle(game: Game, token: string): Move | undefined {
+  if (!/^O-O(?:-O)?(?:![YZ])?(?:#[1-9]\d*)?$/.test(token)) return undefined;
+  return game.legal[tokens(game.context, game.pos, game.legal, true).indexOf(token)];
 }
 
 /** The token of a played move. */
@@ -234,9 +244,10 @@ export function replayTranscript(data: TranscriptData): Game {
     if (typeof token !== 'string' || !PLY.test(token)) throw new TranscriptError('move', `ply ${ply}: "${String(token).slice(0, 40)}" is not a move`, { ply });
     if (game.status !== 'playing') throw new TranscriptError('illegal', `ply ${ply}: ${token} comes after the end of the game (${game.status})`, { ply });
     wrap('illegal', `ply ${ply}: the position cannot be played`, () => {
-      const legal = game.legal, at = tokens(game.context, game.pos, legal).indexOf(token);
-      if (at < 0) throw new TranscriptError('illegal', `ply ${ply}: ${token} is not a legal move`, { ply });
-      game.play(legal[at]);
+      const legal = game.legal;
+      const move = legal[tokens(game.context, game.pos, legal).indexOf(token)] ?? legacyCastle(game, token);
+      if (!move) throw new TranscriptError('illegal', `ply ${ply}: ${token} is not a legal move`, { ply });
+      game.play(move);
     }, { ply });
   });
   if (resigned !== null && game.status !== 'playing') throw new TranscriptError('result', `a side resigned after the end of the game (${game.status})`);
@@ -488,8 +499,25 @@ const widthOf = (count: number): number => count <= 256 ? 1 : count <= 65536 ? 2
 
 /** The legal moves of a position as sorted tokens: a ply's code is its index here. */
 function sortedTokens(game: Game): { names: string[]; moves: Move[] } {
-  const names = tokens(game.context, game.pos, game.legal), order = names.map((_, i) => i).sort((a, b) => names[a] < names[b] ? -1 : names[a] > names[b] ? 1 : 0);
+  const names = tokens(game.context, game.pos, game.legal);
+  // Version 1 encodes an index in the original notation order, including numbered castles.
+  const wire = game.legal.some(m => m.castle && m.power) ? tokens(game.context, game.pos, game.legal, true) : names;
+  const order = wire.map((_, i) => i).sort((a, b) => wire[a] < wire[b] ? -1 : wire[a] > wire[b] ? 1 : 0);
   return { names: order.map(i => names[i]), moves: order.map(i => game.legal[i]) };
+}
+
+/** Version one counted passes and free draws in its checksum and spent Black's opening action on a held move. */
+function v1CheckPosition(game: Game): Position {
+  let halfmove = game.pos.halfmove;
+  for (let i = game.history.length - 1; i >= 0; i--) {
+    const { pos, move } = game.history[i];
+    if (resetsHalfmove(pos.board, move)) break;
+    if (move.pass || move.power === 'growthb') halfmove++;
+  }
+  const last = game.history.at(-1);
+  const oldOpening = game.rules.secondPlayerDoubleFirstTurn && game.pos.turn === BLACK && moveNumber(game.pos) === 1 &&
+    last?.pos.turn === BLACK;
+  return { ...game.pos, halfmove, doubled: game.pos.doubled || oldOpening || undefined };
 }
 
 /** The game as a short URL-safe code (base64url): the start, the rules and each ply. Free-text tags stay out. */
@@ -508,12 +536,14 @@ export function encodeReplayCode(input: TranscriptInput): string {
   w.varint(data.moves.length);
   data.moves.forEach((token, i) => {
     if (game.status !== 'playing') throw new TranscriptError('illegal', `ply ${i + 1}: ${token} comes after the end of the game`, { ply: i + 1 });
-    const { names, moves } = sortedTokens(game), at = names.indexOf(token);
+    const { names, moves } = sortedTokens(game);
+    let at = names.indexOf(token);
+    if (at < 0) { const old = legacyCastle(game, token); if (old) at = moves.indexOf(old); }
     if (at < 0) throw new TranscriptError('illegal', `ply ${i + 1}: ${token} is not a legal move`, { ply: i + 1 });
     w.index(at, names.length);
     game.play(moves[at]);
   });
-  const h = fnv(w.bytes, toLegacyReplayFen(game.pos));
+  const h = fnv(w.bytes, toLegacyReplayFen(v1CheckPosition(game)));
   w.u8(h >>> 16); w.u8(h >>> 8); w.u8(h);
   return toBase64url(w.bytes);
 }
@@ -570,9 +600,10 @@ export function decodeReplayCode(code: string): TranscriptData {
   // A code hashes the legacy FEN (no `s`, no `p<N>` token). Also accept the full FEN and, inside Black's
   // double opening turn, the FEN with `s` but no `p<N>`: unreleased builds hashed those.
   const body = bytes.slice(0, r.at), sum = r.left === 3 ? (r.u8() << 16) | (r.u8() << 8) | r.u8() : -1;
-  if (sum !== (fnv(body, toLegacyReplayFen(game.pos)) & 0xffffff) &&
-      !(game.pos.doubled && sum === (fnv(body, toFenWithImplicitPly(game.pos)) & 0xffffff)) &&
-      sum !== (fnv(body, toFen(game.pos)) & 0xffffff)) {
+  const checkPos = v1CheckPosition(game);
+  if (sum !== (fnv(body, toLegacyReplayFen(checkPos)) & 0xffffff) &&
+      !(checkPos.doubled && sum === (fnv(body, toFenWithImplicitPly(checkPos)) & 0xffffff)) &&
+      sum !== (fnv(body, toFen(checkPos)) & 0xffffff)) {
     throw new TranscriptError('checksum', 'the code check fails: the code is damaged, or it comes from another version of the game');
   }
   if (resigned !== null && game.status !== 'playing') throw new TranscriptError('code', 'a side resigned after the end of the game');

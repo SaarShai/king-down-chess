@@ -79,6 +79,9 @@ function refuseUnknown(over: Partial<Rules> | undefined): void {
   for (const k of Object.keys(over ?? {})) if (!Object.hasOwn(DEFAULT_RULES, k)) throw new Error(`unknown rule "${k}": it is not a key of DEFAULT_RULES`);
 }
 
+/** A browser-safe digest of nested rule and cache data, independent of object key order. */
+export function contentKey(value: unknown): string { return digest(canonical(value)); }
+
 /**
  * Runs `fn` under the defaults plus `over` (what `setRules` means) and puts the prior rules back,
  * also when `setRules` refuses `over` half-way through its writes. Calls nest.
@@ -105,7 +108,7 @@ export class RuleContext {
     refuseUnknown(over);
     this.rules = new GameRules(over).rules;
     this.options = freeze(structuredClone(options));
-    this.id = digest(canonical({ rules: ruleDiff(this.rules), options: this.options }));
+    this.id = contentKey({ rules: ruleDiff(this.rules), options: this.options });
     Object.freeze(this);
   }
 
