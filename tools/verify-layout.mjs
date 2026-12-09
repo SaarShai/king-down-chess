@@ -37,7 +37,10 @@ try {
     if (mode !== 'title') await page.addInitScript(mode => {
       sessionStorage.setItem('kingdown.title-seen', '1');
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
-      if (mode === 'result') localStorage.setItem('kingdown.solo-launch-seen', '1');
+      if (mode === 'result') {
+        localStorage.setItem('kingdown.solo-launch-seen', '1');
+        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; } });
+      }
       localStorage.setItem('kingdown.save', JSON.stringify({ back: mode === 'result' ? '' : 'RNBQKBNR', fen, moves: [], white: 'human', black: mode === 'result' ? 'ai' : 'human', sound: false, pace: 'off' }));
     }, mode);
     if (mode === 'result') {
@@ -64,12 +67,15 @@ try {
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
-      check(/^Rematch( \| Try Powers \+ Cards)? \| New game \| Home$/.test(names.join(' | ')), `${width}×${height}: the result actions show: ${names.join(' | ')}`);
+      check(/^Rematch( \| Try Powers \+ Cards)? \| New game \| Home \| Share result$/.test(names.join(' | ')), `${width}×${height}: the result actions show: ${names.join(' | ')}`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
       await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .play-result-actions button)');
       await insideViewport(page, '.play-result');
       await noSidewaysScroll(page);
+      await button(card, 'Share result').click();
+      await card.getByText('Shared', { exact: true }).waitFor();
+      assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });
       await context.close();

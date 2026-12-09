@@ -1,7 +1,24 @@
-import type { Move, Position } from '../../rules/engine';
+import type { Color, Move, Position } from '../../rules/engine';
+import type { Game } from '../../game';
+import type { EndReason } from '../../match/protocol';
+import { toFen } from '../../rules/setup';
+import { formatTranscript } from '../../rules/transcript';
 
 export interface HistoryLine { key: string; line: string }
 export interface HistoryGroup { key: string; title: string; lines: HistoryLine[] }
+
+/** Export accepted moves only. Keep server and clock results in tags that KDGN can round-trip. */
+export function moveTranscript(game: Game, resigned: Color | null, result?: { winner: Color | null; reason: EndReason }): string {
+  const tags: Record<string, string> = { CurrentFEN: toFen(game.pos) };
+  if (result) {
+    tags.GameEnding = result.reason;
+    if (result.reason !== 'abort' && result.reason !== 'no_start') {
+      tags.GameOutcome = result.winner === null ? '1/2-1/2' : result.winner === 0 ? '1-0' : '0-1';
+    }
+  }
+  const surrender = result?.reason === 'resignation' && result.winner != null ? (1 - result.winner) as Color : resigned;
+  return formatTranscript({ game, tags, resigned: game.status === 'playing' ? surrender : null });
+}
 /** Staged steps precede completed turns. Each turn and its steps read newest first. */
 export function historyGroups(history: readonly { pos: Position; move: Move }[], staged: readonly string[], say: (before: Position, move: Move) => string, title: (turn: number, side: number) => string, stagedTitle: string): HistoryGroup[] {
   const groups: HistoryGroup[] = [];

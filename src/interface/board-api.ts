@@ -9,6 +9,7 @@ import type { PlainMarks } from '../render/plain-marks';
 import type { DaylightSceneHooks } from '../render/painted/scene.mjs';
 import { boardMoments } from './moments/board-moments';
 import { deferBoard } from './deferred-board';
+import type { PreparePieceDrag } from '../render/tap';
 
 export type { Move, Position, Pace, DaylightSceneHooks };
 export { GameRules };
@@ -57,7 +58,7 @@ const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
 /** `engine: 'papercraft'` (the default board style): the paper board loads as a lazy chunk; without WebGL2 the painted board draws and `onEngineFallback` runs.
  *  A WebGL context that stays lost goes to `onArtError` ('webgl-context-lost') when the host gives one; else the painted board takes over in the same way. */
-export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft'; onEngineFallback?: (error: unknown) => void }
+export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   if (options.engine !== 'papercraft') return mountPaintedBoard(element, onSquare, options);
   return deferBoard(
@@ -108,12 +109,15 @@ function mountPaintedBoard(element: HTMLElement, onSquare: (square: number) => v
     if (options.liveInput && busy) { generation++; busy = false; if (position && !falling) syncEffects(); falling = false; applySelection(); }
   }
   view.onSquareClick = square => { if (options.liveInput && busy) finish(); if (!busy) onSquare(square); };
+  // Other board hosts have no move controller. The play screen receives drags through its grid.
   view.canDrag = () => false;
+  let dragGrid: HTMLElement | null | undefined;
   view.onSkipAnimation = () => { if (options.liveInput) finish(); else { interrupt(); skipped = true; } };
   function syncEffects(): void {
     if (!position) return;
     const shown = structuredClone(position);
     for (const [square, effect] of effects) {
+      if (!shown.board[square]) continue;
       const by = effect.kind === 'frozen' ? (colorOf(shown.board[square]) ^ 1) : colorOf(shown.board[square]);
       const marks: NonNullable<Position['marks']> = [
         by === 0 ? { sq: square, left: effect.turns, ward: effect.kind === 'protected' } : shown.marks?.[0],
@@ -127,6 +131,8 @@ function mountPaintedBoard(element: HTMLElement, onSquare: (square: number) => v
     async ready() { await view.ready(); if (loadError) throw loadError; },
     setSkin(url) { return view.setSkin(url); },
     setPosition(next, context = rules) {
+      const grid = options.prepareDrag && element.parentElement?.querySelector<HTMLElement>('.play-grid');
+      if (grid && grid !== dragGrid) { dragGrid = grid; view.bindGridDrag(grid, options.prepareDrag!); }
       if (moments && (!position || next.ply < position.ply || context !== rules || position.board.some((value, square) => value !== next.board[square]))) moments.skipCaptures();
       moments?.clearBow();
       if (context !== rules) moments?.resetArt();

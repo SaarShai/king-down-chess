@@ -77,7 +77,11 @@ it('opens in the app the links that the association file names, and the host ser
   try {
     writeFileSync(join(site, 'solo-launch.json'), '{"soloLaunch":true}');
     const config = { routes: vercelRoutes(site) };
-    for (const path of accepted) expect(siteRoute(config, path), path).toEqual({ dest: expect.stringMatching(/^\/(?:index|join)\.html$/), headers: {} });
+    for (const path of accepted) {
+      const page = siteRoute(config, path);
+      expect(page, path).toMatchObject({ dest: expect.stringMatching(/^\/(?:index|join)\.html$/), headers: { 'X-Frame-Options': 'DENY' } });
+      expect(page.status, path).toBeUndefined();
+    }
   } finally { rmSync(site, { recursive: true, force: true }); }
 });
 

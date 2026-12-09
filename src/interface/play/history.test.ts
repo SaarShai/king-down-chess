@@ -3,13 +3,23 @@ import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
-import { historyGroups, historyPreview, newLine, removedHistoryLine } from './history';
+import { historyGroups, historyPreview, moveTranscript, newLine, removedHistoryLine } from './history';
+import { parseTranscript, replayTranscript } from '../../rules/transcript';
+import { toFen } from '../../rules/setup';
 import { gameLayout, panelBox } from './layout';
 import { sentence } from './texts';
 const game = new Game('RNBQKBNR', { kings: [null, null] });
 const pos = game.pos, move = game.legal.find(m => m.from === 12 && m.to === 28)!;
 const history = [{ pos, move }, { pos, move }, { pos: { ...pos, turn: 1 as const }, move }];
 const groups = (steps: string[]) => historyGroups(history, steps, sentence, (n, side) => `${n}:${side}`, 'This turn');
+it('round-trips Copy moves with the current FEN and a server result', () => {
+  const played = new Game('RNBQKBNR', { kings: [null, null] });
+  expect(played.playLan(['e2-e4', 'e7-e5'])).toBe(2);
+  const data = parseTranscript(moveTranscript(played, null, { winner: 0, reason: 'timeout' }));
+  expect(data.tags).toMatchObject({ CurrentFEN: toFen(played.pos), GameEnding: 'timeout', GameOutcome: '1-0' });
+  expect(data.moves).toHaveLength(2);
+  expect(toFen(replayTranscript(data).pos)).toBe(toFen(played.pos));
+});
 it('puts staged steps first and reverses actions within each completed turn', () => {
   const out = groups(['first', 'last']);
   expect(out.map(g => g.key)).toEqual(['draft', 't2', 't1']);
@@ -62,7 +72,7 @@ function historyScreen({ reduce = false } = {}) {
     document: { querySelector: (selector: string) => selector === '.history-dialog .sheet-body' ? dialog.body : null, activeElement: null }, performance, historyStrip: node(), historyButton: node(), historyCompact: node(), scrollPanel: node(), scrollOpen: null,
     game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
     currentHistory: () => game.history.map((words, i) => ({ key: `t${i}`, title: `Turn ${i}`, lines: [{ key: `h${i}`, line: words }] })).reverse(),
-    reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), placeFloating() {}, showGameDialog() {}, closeGameDialog() {},
+    reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), placeFloating() {}, copyMovesButton: node, showGameDialog() {}, closeGameDialog() {},
     screen: { scrollTop: 0 }, floatingSource: null, gameHelp: null, shown: null, update() {},
   };
   runInNewContext(page, scope);

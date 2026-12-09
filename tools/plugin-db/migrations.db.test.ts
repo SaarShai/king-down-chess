@@ -27,7 +27,7 @@ suite('migrations run again on a database in use', () => {
    await admin.query('insert into auth.users(id) values($1)', [users[0]]);
    const store = new PostgresMatchStore(admin), game = await new GameService(store).create(users[0], { kind: 'solo', colour: 'white' });
    const board = await new PluginService(store).openBoard(users[0], game.game_id);
-   // The owner's two paths: npm run plugin:db:migrate (0002-0016), then 0001 in the SQL editor.
+   // The owner's two paths: npm run plugin:db:migrate, then 0001 in the SQL editor.
    await withRoleLock(own.href, async () => {
     // Normal migration: 384 ms on the M1 through the test database tunnel.
     execFileSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./migrate.ts', import.meta.url))], { env: { ...process.env, PLUGIN_DATABASE_URL: own.href }, timeout: 60_000 });
@@ -41,7 +41,16 @@ suite('migrations run again on a database in use', () => {
    await admin.query(`insert into auth.users(id,raw_user_meta_data) values($1,'{"full_name":"Ada Lovelace","avatar_url":"https://avatars.githubusercontent.com/u/1"}')`, [users[1]]);
    expect(await rows('select display_name,avatar_url from public.profiles where id=$1', [users[1]])).toEqual([{ display_name: null, avatar_url: null }]);
    const client = await admin.connect();
-   try { await client.query('begin'); await client.query("select set_config('request.jwt.claim.sub',$1,true)", [users[1]]); await client.query('select public.delete_my_account()'); await client.query('commit'); }
+   try {
+    await client.query('begin');
+    await client.query("select set_config('request.jwt.claim.sub',$1,true)", [users[1]]);
+    await client.query('set local role authenticated');
+    expect((await client.query('select id from public.profiles')).rows).toEqual([{ id: users[1] }]);
+    await client.query('reset role');
+    await client.query('select public.delete_my_account()');
+    await client.query('commit');
+   }
+   catch (error) { await client.query('rollback'); throw error; }
    finally { client.release(); }
    expect(await rows(`select (select count(*)::int from auth.users where id=$1) as accounts,(select count(*)::int from public.account_deletions where user_id=$1 and run_after>now()+interval '6 days') as requests`, [users[1]])).toEqual([{ accounts: 1, requests: 1 }]);
   } finally {

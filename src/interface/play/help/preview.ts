@@ -86,7 +86,10 @@ for (let row = 7; row >= 0; row--) for (let col = 0; col < 8; col++) {
 const hand = document.querySelector('.hand')!;
 const emblem = document.createElement('span');
 emblem.className = 'emblem';
-emblem.innerHTML = '<img src="/ui/emblems/spirit.webp" alt=""><b>Mercy</b>Always on';
+const emblemArt = document.createElement('img'), emblemName = document.createElement('b');
+emblemArt.src = '/ui/emblems/spirit.webp'; emblemArt.alt = '';
+emblemName.textContent = 'Mercy';
+emblem.append(emblemArt, emblemName, 'Always on');
 hand.append(emblem);
 if (promotion) document.querySelector('.opponent .power')?.remove();
 else for (const id of ['Flight', 'Firewall', 'Haste', 'Freeze']) {

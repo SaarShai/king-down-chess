@@ -447,12 +447,14 @@ try {
       const actions = page.locator('.play-result .play-result-actions');
       await actions.waitFor();
       await page.locator('.play-result-actions [data-guest="challenge"]').waitFor();
-      const plates = await actions.evaluate(node => [...node.children].filter(child => child.matches('button, .kd-button')).map(child => (child.textContent ?? '').trim()));
+      const labels = await actions.evaluate(node => [...node.children].filter(child => child.matches('button, .kd-button')).map(child => (child.textContent ?? '').trim()));
+      assert.equal(labels.at(-1), 'Share result', 'The finished game has a share control');
+      const plates = labels.slice(0, -1);
       const first = plates.slice(0, plates.indexOf('Player options'));
       assert([[], ['Rematch'], ['Accept rematch', 'Decline'], ['Open rematch']].some(list => JSON.stringify(list) === JSON.stringify(first)), `Main's first plates: ${plates}`);
       assert.deepEqual(plates.slice(first.length), ['Player options', 'Challenge a friend', 'Back to home'], 'The person card keeps main\'s plate count');
       assert(!plates.includes('New game'));
-      row.result_plates = plates;
+      row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
       // Challenge a friend for an account: the present send-link flow makes a link at once.
       const made = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');

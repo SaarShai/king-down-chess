@@ -189,7 +189,24 @@ try {
     assert.equal(queries, 0); assert.equal(connections, 0);
   } finally { app.pool.query = query; app.pool.connect = connect; }
 
-  for (const path of ['/', '/sw.js', '/privacy.html']) assert.equal((await fetch(origin + path)).status, 200, path);
+  for (const [path, status] of [['/', 200], ['/j', 200], ['/play', 200], ['/privacy.html', 200], ['/unrelated-path', 404]]) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, status, path);
+    for (const [name, value] of Object.entries({
+      'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+      'x-frame-options': 'DENY',
+    })) assert.equal(response.headers.get(name), value, `${path}: ${name}`);
+    assert.match(response.headers.get('content-security-policy-report-only') ?? '', /script-src 'self' 'sha256-/);
+    assert.equal(response.headers.get('content-security-policy'), null, path);
+    await response.text();
+  }
+  const apiStatus = await fetch(origin + '/api/status');
+  assert.equal(apiStatus.headers.get('x-frame-options'), null);
+  assert.equal(apiStatus.headers.get('content-security-policy-report-only'), null);
+  await apiStatus.text();
   for (const path of ['/', '/sw.js']) {
     const head = await fetch(origin + path, { method: 'HEAD' }); assert.equal(head.status, 200); assert.equal(await head.text(), '');
     assert.equal((await fetch(origin + path, { method: 'POST' })).status, 404);

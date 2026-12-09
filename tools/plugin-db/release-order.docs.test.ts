@@ -57,5 +57,5 @@ it('keeps the migration lists ordered with one number per migration', () => {
   const listed = (file: string) => [...read(file).matchAll(/'(\d{4}_\w+\.sql)'/g)].map(match => match[1]);
   expect(listed('tools/plugin-db/bootstrap-test.mjs')).toEqual(files);
   expect(listed('tools/plugin-db/migrate.ts')).toEqual(files.slice(1));
-  expect(files.slice(-2)).toEqual(['0027_funnel_counts.sql', '0028_guest_seats.sql']);
+  expect(files.slice(-3)).toEqual(['0027_funnel_counts.sql', '0028_guest_seats.sql', '0029_profile_reads.sql']);
 });

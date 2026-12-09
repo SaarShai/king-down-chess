@@ -18,15 +18,16 @@ it('gives the new page at / only for a tree with the launch marker', () => {
       expect(routes.find(route => route.src && new RegExp(route.src).test(path) && route.dest)?.dest, path).toBe('/index.html');
     }
     for (const path of ['/j', '/j/']) expect(routes.find(route => route.src && new RegExp(route.src).test(path) && route.dest)?.dest, path).toBe('/join.html');
-    expect(routes.slice(-2)).toEqual([{ handle: 'filesystem' }, { src: '^/.*$', dest: '/next.html', status: 404 }]);
+    expect(routes.at(-2)).toEqual({ handle: 'filesystem' });
+    expect(routes.at(-1)).toMatchObject({ src: '^/.*$', dest: '/next.html', status: 404, headers: { 'X-Frame-Options': 'DENY' } });
   } finally { rmSync(site, { recursive: true, force: true }); }
 });
 it('requires revalidation for the runtime index and parts, with immutable hashed frames', () => {
-  const routes = vercelRoutes('/missing/site');
+  const config = { routes: vercelRoutes('/missing/site') };
   for (const path of ['/character-runtime/index.json', '/character-runtime/parts/king-frost.white.json']) {
-    expect(routes.filter(route => new RegExp(route.src).test(path)).map(route => route.headers?.['Cache-Control'])).toEqual(['no-cache']);
+    expect(siteRoute(config, path, true).headers['Cache-Control']).toBe('no-cache');
   }
-  expect(routes.find(route => new RegExp(route.src).test('/character-runtime/assets/' + 'a'.repeat(64) + '.webp'))?.headers?.['Cache-Control']).toBe('public, max-age=31536000, immutable');
+  expect(siteRoute(config, '/character-runtime/assets/' + 'a'.repeat(64) + '.webp', true).headers['Cache-Control']).toBe('public, max-age=31536000, immutable');
 });
 const support = readFileSync('public/browser-support.js', 'utf8');
 /** The shipped legal pages (vite.config.ts copies privacy and support from tools/solo-launch/). */

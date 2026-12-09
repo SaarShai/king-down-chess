@@ -543,6 +543,10 @@
 /* The solo card: Rematch across the card, then New game | Home. "Try Powers + Cards" (progress.ts) shares the Rematch
    row: each takes half, and the side of Rematch goes on a second line. */
 .play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.play-game .play-result .play-result-solo:has(.play-result-share) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.play-game .play-result .play-result-solo:has(.play-result-try):has(.play-result-share) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > .kd-button { grid-column: span 2; }
+.play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 3; }
 .play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: auto; margin-inline-end: 0; line-height: 1.15; }
 .play-game .play-result-solo:has(> .play-result-try) .play-result-side { display: block; }
 .play-game .play-result-solo:has(> .play-result-try) .play-result-dot { display: none; }

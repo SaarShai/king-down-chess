@@ -3,3 +3,89 @@ type Press = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
 /** True when a press moved too far for a tap, so it is a drag: past 6 px for a mouse, past 12 px for a finger or a pen. */
 export const pastTap = (down: Press, e: Press): boolean =>
   Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > (down.pointerType === 'mouse' ? 6 : 12);
+
+/** The game owns move legality. The renderer supplies the square below the pointer. */
+export interface PieceDrag {
+  start(): boolean;
+  move(to: number | null, event: PointerEvent): void;
+  finish(to: number | null): void;
+}
+export type PreparePieceDrag = (from: number) => PieceDrag | undefined;
+
+/** One gesture for the Painted grid and the Papercraft picker. A drag never produces a tap. */
+export function listenBoardPointer(element: HTMLElement, {
+  prepare, pick, pickStart = pick, tap,
+}: {
+  prepare?: PreparePieceDrag;
+  pick?: (event: PointerEvent) => number | null;
+  pickStart?: (event: PointerEvent) => number | null;
+  tap?: (up: PointerEvent, down: PointerEvent) => void;
+}) {
+  let down: PointerEvent | undefined, drag: PieceDrag | undefined, active = false, moved = false;
+  let lastDragEnd = -Infinity;
+  function clear(): PieceDrag | undefined {
+    const running = active ? drag : undefined;
+    const id = down?.pointerId;
+    down = drag = undefined; active = moved = false;
+    if (id !== undefined && element.hasPointerCapture?.(id)) element.releasePointerCapture(id);
+    return running;
+  }
+  const cancel = () => clear()?.finish(null);
+  const onDown = (event: PointerEvent) => {
+    if (!event.isPrimary || (event.button ?? 0) !== 0) return;
+    cancel();
+    lastDragEnd = -Infinity;
+    down = event;
+    const square = prepare && pickStart?.(event);
+    if (square != null) drag = prepare?.(square);
+  };
+  function tryStart(event: PointerEvent) {
+    if (moved || !down || !pastTap(down, event)) return;
+    moved = true;
+    active = drag?.start() === true;
+  }
+  const onMove = (event: PointerEvent) => {
+    if (!down || down.pointerId !== event.pointerId) return;
+    if (event.pointerType === 'mouse' && event.buttons === 0) { cancel(); return; }
+    const wasActive = active;
+    tryStart(event);
+    if (active) {
+      if (!wasActive) element.setPointerCapture?.(event.pointerId);
+      drag?.move(pick?.(event) ?? null, event);
+    }
+  };
+  const onUp = (event: PointerEvent) => {
+    const press = down;
+    if (!press || press.pointerId !== event.pointerId || !event.isPrimary) return;
+    tryStart(event);
+    const dropped = active ? pick?.(event) ?? null : null;
+    const isTap = !moved;
+    if (!isTap) lastDragEnd = event.timeStamp;
+    const running = clear();
+    if (running) running.finish(dropped);
+    else if (isTap) tap?.(event, press);
+  };
+  const onCancel = (event: PointerEvent) => { if (down && down.pointerId === event.pointerId) cancel(); };
+  // A mouse can still click its original cell when a long swipe ends there.
+  const onClick = (event: MouseEvent) => {
+    if (event.detail > 0 && event.timeStamp - lastDragEnd < 120) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      lastDragEnd = -Infinity;
+    }
+  };
+  element.addEventListener('pointerdown', onDown);
+  element.addEventListener('pointermove', onMove);
+  element.addEventListener('pointerup', onUp);
+  element.addEventListener('pointercancel', onCancel);
+  element.addEventListener('lostpointercapture', onCancel);
+  element.addEventListener('click', onClick, true);
+  return { pressed: () => !!down, cancel, dispose() {
+    cancel();
+    element.removeEventListener('pointerdown', onDown);
+    element.removeEventListener('pointermove', onMove);
+    element.removeEventListener('pointerup', onUp);
+    element.removeEventListener('pointercancel', onCancel);
+    element.removeEventListener('lostpointercapture', onCancel);
+    element.removeEventListener('click', onClick, true);
+  } };
+}
