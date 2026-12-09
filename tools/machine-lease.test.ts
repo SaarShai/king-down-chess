@@ -12,8 +12,8 @@ afterEach(async () => {
   for (const child of children.splice(0)) {
     if (child.exitCode === null && child.signalCode === null) {
       const ended = new Promise(done => child.once('exit', done));
-      child.kill('SIGTERM');
-      const force = setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* ended */ } }, 3000);
+      try { process.kill(-child.pid!, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
+      const force = setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* ended */ } }, 1500);
       await ended;
       clearTimeout(force);
     }
