@@ -304,7 +304,7 @@ export function loadCampaign(path: string, machine: string): CampaignRun {
   exactKeys(r, ['manifestDigest', 'minBlocks', 'jointPower', 'execution', ...('evidenceDigest' in r ? ['evidenceDigest'] : [])], 'campaign registration');
   requireLab(r.manifestDigest === digest(m), 'Campaign manifest differs from its registration');
   requireLab(r.evidenceDigest === undefined || sha256(r.evidenceDigest), 'Invalid independent evidence receipt');
-  requireLab(m.commitSha === git(LAB_ROOT, 'rev-parse', '--verify', 'HEAD') && m.sourceId === sourceId(LAB_ROOT) &&
+  requireLab(m.commitSha === git(LAB_ROOT, 'rev-parse', '--verify', 'HEAD') && m.sourceId === sourceId(LAB_ROOT, { fresh: true }) &&
     !git(LAB_ROOT, 'status', '--porcelain=v1', '--untracked-files=all'), 'Foreign or dirty game checkout');
   requireLab(m.targetDigest === ref.targetsSha256 && fileHash(inside(root, 'baselines/targets.json')) === ref.targetsSha256 &&
     fileHash(inside(root, 'baselines/live-1.0.json')) === ref.baselineSha256 &&

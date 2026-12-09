@@ -2,7 +2,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, closeSync, existsSync, fstatSync, openSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { tempRepo } from './lib/temp-repo.mjs';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -23,28 +23,33 @@ afterEach(async () => {
 });
 const tick = () => new Promise(done => setTimeout(done, 20));
 
+let seed: ReturnType<typeof tempRepo>;
+beforeAll(() => {
+  seed = tempRepo({ hooks: false });
+  const repo = seed;
+  repo.git('remote', 'remove', 'origin');
+  repo.write('node_modules/.gitignore', '*\n');
+  symlinkSync(new URL('../node_modules/playwright', import.meta.url), join(repo.dir, 'node_modules/playwright'), 'dir');
+  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  const pick = Object.fromEntries(['test', 'test:all', 'test:browser', 'test:unlocked', 'typecheck', 'check:browser'].map(name => [name, scripts[name]]));
+  repo.write('package.json', JSON.stringify({ name: 'lease-test', private: true, type: 'module', scripts: pick }));
+  if (existsSync(new URL('test-unlocked.sh', import.meta.url))) repo.write('tools/test-unlocked.sh', readFileSync(new URL('test-unlocked.sh', import.meta.url), 'utf8'));
+  for (const file of ['test-lock.sh', 'deploy.sh', 'check.mjs', 'lib/lock.mjs', 'lib/checks.mjs', 'lib/first-fault.mjs', 'lib/tree-status.mjs', 'lib/temp-repo.mjs']) {
+    repo.write(`tools/${file}`, readFileSync(new URL(file, import.meta.url), 'utf8'));
+  }
+  repo.write('tools/lib/registry.mjs', `export const checks = [{ name: 'lease', script: 'tools/web-game-check.mjs', limit: 10 }];`);
+  // The started file appears whole (write, then rename): a reader polls for it and parses it at once.
+  repo.write('tools/web-game-check.mjs', `import { existsSync, renameSync, writeFileSync } from 'node:fs';
+    writeFileSync(process.env.LEASE_STARTED + '.tmp', JSON.stringify({ pid: process.pid, parent: process.ppid }));
+    renameSync(process.env.LEASE_STARTED + '.tmp', process.env.LEASE_STARTED);
+    while (process.env.LEASE_RELEASE && !existsSync(process.env.LEASE_RELEASE)) await new Promise(r => setTimeout(r, 20));`);
+});
+afterAll(() => seed?.cleanup());
+
 function setup() {
-  const copies = [tempRepo({ hooks: false }), tempRepo({ hooks: false })];
+  const copies = [tempRepo({ template: seed.root }), tempRepo({ template: seed.root })];
   repos.push(...copies);
   const home = join(copies[0].root, 'home');
-  for (const repo of copies) {
-    repo.git('remote', 'remove', 'origin');
-    repo.write('node_modules/.gitignore', '*\n');
-    symlinkSync(new URL('../node_modules/playwright', import.meta.url), join(repo.dir, 'node_modules/playwright'), 'dir');
-    const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-    const pick = Object.fromEntries(['test', 'test:unlocked', 'typecheck', 'check:browser'].map(name => [name, scripts[name]]));
-    repo.write('package.json', JSON.stringify({ name: 'lease-test', private: true, type: 'module', scripts: pick }));
-    if (existsSync(new URL('test-unlocked.sh', import.meta.url))) repo.write('tools/test-unlocked.sh', readFileSync(new URL('test-unlocked.sh', import.meta.url), 'utf8'));
-    for (const file of ['test-lock.sh', 'deploy.sh', 'check.mjs', 'lib/lock.mjs', 'lib/checks.mjs', 'lib/first-fault.mjs', 'lib/tree-status.mjs', 'lib/temp-repo.mjs']) {
-      repo.write(`tools/${file}`, readFileSync(new URL(file, import.meta.url), 'utf8'));
-    }
-    repo.write('tools/lib/registry.mjs', `export const checks = [{ name: 'lease', script: 'tools/web-game-check.mjs', limit: 10 }];`);
-    // The started file appears whole (write, then rename): a reader polls for it and parses it at once.
-    repo.write('tools/web-game-check.mjs', `import { existsSync, renameSync, writeFileSync } from 'node:fs';
-      writeFileSync(process.env.LEASE_STARTED + '.tmp', JSON.stringify({ pid: process.pid, parent: process.ppid }));
-      renameSync(process.env.LEASE_STARTED + '.tmp', process.env.LEASE_STARTED);
-      while (process.env.LEASE_RELEASE && !existsSync(process.env.LEASE_RELEASE)) await new Promise(r => setTimeout(r, 20));`);
-  }
   function run(copy: number, args: string[], extra: Record<string, string> = {}) {
     const repo = copies[copy], started = join(repo.root, 'started');
     const child = spawn(args[0], args.slice(1), { cwd: repo.dir, detached: true, env: {
@@ -289,9 +294,11 @@ it('passes the machine lease descriptor at its own number only while it is the l
 });
 
 it('tools/test-unlocked.sh runs the package.json typecheck commands', () => {
-  const { typecheck } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  expect(scripts['test:browser']).toBe('KINGDOWN_TEST_BROWSER=1 ' + scripts.test);
+  expect(scripts['test:all']).toBe('KINGDOWN_TEST_ALL=1 ' + scripts.test);
   const lines = readFileSync(new URL('test-unlocked.sh', import.meta.url), 'utf8').split('\n');
-  const commands = typecheck.split(' && ');
+  const commands = scripts.typecheck.split(' && ');
   expect(commands.length).toBeGreaterThan(0);
   for (const command of commands) expect(lines, command).toContain(command);
 });

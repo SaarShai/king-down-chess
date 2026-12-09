@@ -2,6 +2,7 @@
 // moves with the King's signature cue lose less than the budget, and plays the best of them.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { workerResult } from '../../tools/lib/test-process';
 import { POWERS_BALANCED, legalMoves, setRules } from '../rules/engine';
 import type { KingName } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
@@ -68,21 +69,29 @@ describe('the signature prior of a King', () => {
     }
   });
 
-  it('holds its floor for every King and budget, also when a node budget stops a pass', () => {
+  it('holds its floor for every King and budget, also when a node budget stops a pass', async () => {
+    ready();
     let full = 0, cut = 0;
-    for (const [, fen] of FIXTURES) for (const king of Object.keys(KING_SIGNATURE) as KingName[]) for (const budget of [5, 15, 40]) {
-      ready();
-      const r = search(fromFen(fen), { maxDepth: 3, candidates: request(king, budget) });
-      if (r.shortlist!.reason === 'kingPrior') { full++; expectFloor(fen, king, budget, r); }
-      for (const nodeBudget of [6000, 14000]) {
-        resetSearchState();
-        const stopped = search(fromFen(fen), { nodeBudget, candidates: request(king, budget) });
-        expect(stopped.move).not.toBeNull();
-        if (stopped.shortlist!.reason !== 'kingPrior') continue;
-        if (stopped.incomplete) cut++;
-        expectFloor(fen, king, budget, stopped);
+    const positions = [...new Set(FIXTURES.map(([, fen]) => fen))];
+    const kings = Object.keys(KING_SIGNATURE) as KingName[];
+    const cases = kings.flatMap(king => [5, 15, 40].flatMap(budget =>
+      [{ maxDepth: 3 }, { nodeBudget: 6000 }, { nodeBudget: 14000 }].map(limit =>
+        ({ king, budget, options: { ...limit, candidates: request(king, budget) } }))));
+    // Two kings use the same board. Search each distinct input once, with a cold table for every case.
+    await Promise.all(positions.map(async fen => {
+      const results = await workerResult<ReturnType<typeof search>[]>(new URL('../../tools/lib/search-fixture-worker.ts', import.meta.url), {
+        fen, searches: cases.map(test => test.options),
+      });
+      expect(results).toHaveLength(cases.length);
+      for (const [index, r] of results.entries()) {
+        const { king, budget, options } = cases[index];
+        if ('nodeBudget' in options) expect(r.move).not.toBeNull();
+        if (r.shortlist!.reason !== 'kingPrior') continue;
+        if ('maxDepth' in options) full++;
+        else if (r.incomplete) cut++;
+        expectFloor(fen, king, budget, r);
       }
-    }
+    }));
     expect(full).toBeGreaterThan(10);
     expect(cut).toBeGreaterThan(5);
   }, 120_000);

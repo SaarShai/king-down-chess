@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
-import { randomUUID } from 'node:crypto';
-import { createServer as createHttpServer } from 'node:http';
+import { createHash, randomUUID } from 'node:crypto';
+import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { Duplex } from 'node:stream';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'vite';
 import { readFile } from 'node:fs/promises';
@@ -12,6 +13,7 @@ import type { MatchSetup } from '../src/match';
 import { fixtureService, type FixtureEngine } from './plugin-protocol-fixture';
 import { ART_HEADERS, artType } from './plugin-art-headers.mjs';
 import { pluginSymbols } from './lib/plugin-symbols.mjs';
+import { harnessAssetTables } from './lib/harness-asset-tables';
 type UiMeta = { ui?: { csp?: { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }; permissions?: Record<string, unknown> } };
 /** The frame rules of a real host, from the resource's _meta.ui. The MCP Apps spec (2026-01-26, apps.mdx,
  * https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx) says: "Host MUST
@@ -78,23 +80,43 @@ async function board(client: Client) {
   console.log(`Read board resource through MCP: ${Buffer.byteLength(JSON.stringify(result))} JSON bytes`);
   return { html: resource.text, meta: (resource._meta ?? {}) as UiMeta };
 }
-export async function startHarness({ boardPath = 'plugin-server-dist/board.html', endpoint, actor, friendActor, laterFriendActor, seedPosition, deleteMatch, sourcePage = false, pageEngine, engine }: { engine?: FixtureEngine; pageEngine?: string; sourcePage?: boolean; boardPath?: string; endpoint?: URL; actor?: string; friendActor?: string; laterFriendActor?: string; seedPosition?: (setup: MatchSetup, black: boolean) => Promise<string>; deleteMatch?: (id: string) => Promise<void> } = {}) {
+// HTTP hosts have independent origins and fixture state. Concurrent hosts can serve the same source graph.
+export async function createHarnessAssets(cacheDir: string, pageEngine?: string, live = false) {
+  const vite = await createServer({
+    configFile: false, logLevel: 'error', cacheDir,
+    define: pageEngine ? { __KINGDOWN_PAGE_ENGINE__: JSON.stringify(pageEngine) } : {},
+    server: { host: '127.0.0.1', port: 0, strictPort: true, ...(!live && { watch: null }) },
+    optimizeDeps: { entries: [], include: ['@modelcontextprotocol/ext-apps', '@modelcontextprotocol/ext-apps/app-bridge'] },
+    plugins: [pluginSymbols(), !live && harnessAssetTables()],
+  });
+  try { await vite.listen(); return vite; }
+  catch (error) { await vite.close(); throw error; }
+}
+
+export async function startHarness({ boardPath = 'plugin-server-dist/board.html', endpoint, actor, friendActor, laterFriendActor, seedPosition, deleteMatch, sourcePage = false, pageEngine, engine, assets }: { assets?: Awaited<ReturnType<typeof createHarnessAssets>>; engine?: FixtureEngine; pageEngine?: string; sourcePage?: boolean; boardPath?: string; endpoint?: URL; actor?: string; friendActor?: string; laterFriendActor?: string; seedPosition?: (setup: MatchSetup, black: boolean) => Promise<string>; deleteMatch?: (id: string) => Promise<void> } = {}) {
   if (endpoint && (endpoint.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname) || endpoint.username || endpoint.password)) throw new Error('The HTTP harness accepts only a loopback development endpoint');
   let buddy: Client | undefined, laterBuddy: Client | undefined;
   const client = new Client({ name: 'local-browser-host', version: '1' });
   const service = endpoint ? undefined : fixtureService(engine);
   let server: ReturnType<typeof createPluginServer> | undefined, buddyServer: ReturnType<typeof createPluginServer> | undefined, laterBuddyServer: ReturnType<typeof createPluginServer> | undefined;
   let resource: Awaited<ReturnType<typeof board>>;
-  let vite: Awaited<ReturnType<typeof createServer>> | undefined;
-  // The widget's own origin: a second loopback port with the same routes as Vite, as ChatGPT serves a widget from its sandbox origin.
-  const frameServer = createHttpServer((req, res) => vite!.middlewares(req, res));
-  frameServer.on('upgrade', (req, socket, head) => vite!.httpServer!.emit('upgrade', req, socket, head));
+  let vite = assets;
+  let route: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+  const serve = (req: IncomingMessage, res: ServerResponse) => {
+    route(req, res).catch(error => { res.statusCode = 500; res.end(String(error)); });
+  };
+  const hostServer = createHttpServer(serve), frameServer = createHttpServer(serve);
+  hostServer.keepAliveTimeout = frameServer.keepAliveTimeout = 0;
+  const sockets = new Set<Duplex>();
   let closed = false;
   async function close() {
     if (closed) return;
     closed = true;
-    frameServer.closeAllConnections();
-    const results = await Promise.allSettled([new Promise<void>(resolve => frameServer.close(() => resolve())), vite?.close(), client.close(), buddy?.close(), laterBuddy?.close(), server?.close(), buddyServer?.close(), laterBuddyServer?.close(), service?.close()]);
+    for (const socket of sockets) socket.destroy();
+    const closeHttp = (http: typeof hostServer) => new Promise<void>(done => {
+      http.close(() => done()); http.closeAllConnections();
+    });
+    const results = await Promise.allSettled([closeHttp(frameServer), closeHttp(hostServer), assets ? undefined : vite?.close(), client.close(), buddy?.close(), laterBuddy?.close(), server?.close(), buddyServer?.close(), laterBuddyServer?.close(), service?.close()]);
     const failures = results.filter(result => result.status === 'rejected');
     if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'Could not close the plugin harness');
   }
@@ -109,11 +131,20 @@ export async function startHarness({ boardPath = 'plugin-server-dist/board.html'
     await client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit: { headers: { 'X-Kingdown-Dev-Actor': actor }, redirect: 'error' } }));
     resource = await board(client);
   }
-  frameServer.listen(0, '127.0.0.1'); await new Promise(resolve => frameServer.once('listening', resolve));
+  await new Promise<void>((done, reject) => { frameServer.once('error', reject); frameServer.listen(0, '127.0.0.1', done); });
   const frameHost = `127.0.0.1:${(frameServer.address() as AddressInfo).port}`;
   const body = async (req: AsyncIterable<Buffer>) => { const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk); return JSON.parse(Buffer.concat(chunks).toString()); };
-  vite = await createServer({ define: sourcePage && pageEngine ? { __KINGDOWN_PAGE_ENGINE__: JSON.stringify(pageEngine) } : {}, configFile: false, logLevel: 'error', cacheDir: resolve(dirname(boardPath), '.harness-cache'), optimizeDeps: { include: ['@modelcontextprotocol/ext-apps/app-bridge'] }, server: { host: '127.0.0.1', port: 0, strictPort: true }, plugins: [pluginSymbols(), { name: 'mcp-app-harness', configureServer(vite) {
-    vite.middlewares.use(async (req, res, next) => {
+  if (!vite) {
+    const stamp = sourcePage ? pageEngine : undefined;
+    const cacheName = process.env.VITEST ? `.harness-cache-${process.pid}-${createHash('sha256').update(sourcePage ? 'source:' + (stamp ?? '') : 'built').digest('hex').slice(0, 12)}` : '.harness-cache';
+    vite = await createHarnessAssets(resolve(dirname(boardPath), cacheName), stamp, !process.env.VITEST);
+  }
+  for (const http of [hostServer, frameServer]) http.on('upgrade', (req, socket, head) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    vite!.httpServer!.emit('upgrade', req, socket, head);
+  });
+  route = async (req, res) => {
       // The frame origin serves the widget page and the files it loads; the host page and its routes stay on the host origin.
       const path = req.url?.split('?')[0] ?? '';
       if (req.headers.host === frameHost ? path === '/' || /^\/(fixture-|harness-)/.test(path) : path === '/board-resource') { res.statusCode = 404; res.end(); }
@@ -162,14 +193,10 @@ export async function startHarness({ boardPath = 'plugin-server-dist/board.html'
         const { sandbox, allow } = framePolicy(resource.meta);
         res.setHeader('Content-Type', 'text/html'); res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><style>body{margin:0}#remount{height:24px}iframe{height:calc(100dvh - 24px)!important}</style><button id="remount">Remount board</button><iframe title="King Down" sandbox="${sandbox}" allow="${allow}" data-src="http://${frameHost}/board-resource" style="display:block;width:100%;height:100vh;border:0"></iframe><script type="module" src="/tools/plugin-ui-host.ts"></script>`);
       }
-      else next();
-    });
-  } }] });
-  await vite.listen();
-  // Playwright's page.request keeps its sockets open with no idle limit. A server that closes an idle socket after 5 s can
-  // close it as the next fixture call starts on it ("socket hang up", CI run 39163839294). vite.close() ends each socket.
-  (vite.httpServer as import('node:http').Server).keepAliveTimeout = 0;
-  const url = vite.resolvedUrls!.local[0];
+      else vite!.middlewares(req, res);
+  };
+  await new Promise<void>((done, reject) => { hostServer.once('error', reject); hostServer.listen(0, '127.0.0.1', done); });
+  const url = `http://127.0.0.1:${(hostServer.address() as AddressInfo).port}/`;
   if (!endpoint) {
     // The fixture server's public origin is this host, which serves the board art as the plugin origin does.
     const html = await readFile(boardPath, 'utf8'), publicOrigin = new URL(url).origin;

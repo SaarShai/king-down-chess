@@ -27,6 +27,8 @@ export interface WalkOptions {
   fullEvery?: number;
   /** Violations kept per invariant (the count is always exact). Default 5. */
   keepPerInvariant?: number;
+  /** A planted fault needs only its first unclassified witness. */
+  stopOnUnknown?: string;
   /** Restrict the modes (default: all four, in turn). */
   modes?: readonly GameMode[];
   /** The search check runs on every Nth ply by index (default SEARCH_EVERY of invariants.ts). */
@@ -187,7 +189,7 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
 
   const t0 = performance.now();
   try {
-    while (plies < options.plies) {
+    gamesLoop: while (plies < options.plies) {
       const g = newGame();
       const startFen = api.toFen(g.start);
       const line: MoveJson[] = [];
@@ -235,6 +237,7 @@ export function walk(api: Api, options: WalkOptions): WalkResult {
         pos = after;
         legal = legalAfter;
         plies++;
+        if (options.stopOnUnknown && unknown[options.stopOnUnknown]) break gamesLoop;
       }
     }
   } catch (e) {

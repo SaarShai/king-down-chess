@@ -11,14 +11,13 @@ import {
 /** Draw share of one game. The two games of a pair are independent. */
 const DRAW = 0.2;
 
-function hash32(xs: readonly number[]): number {
-  let h = 0x811c9dc5;
-  for (const x of xs) {
-    h = Math.imul(h ^ (x >>> 0), 0x01000193);
-    h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13;
-  }
-  return h >>> 0;
+function mix(h: number, x: number): number {
+  h = Math.imul(h ^ (x >>> 0), 0x01000193);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x85ebca6b);
+  return h ^ (h >>> 13);
 }
+const streamKey = (seed: number, arm: number, fid: number) => mix(mix(mix(0x811c9dc5, seed), arm), fid);
 
 /** One game: win 1 with P = m - DRAW/2, draw 0.5 with P = DRAW, loss 0 otherwise. Needs m in [0.1, 0.9]. */
 const game = (u: number, m: number): number => (u < m - DRAW / 2 ? 1 : u < m + DRAW / 2 ? 0.5 : 0);
@@ -27,22 +26,22 @@ const game = (u: number, m: number): number => (u < m - DRAW / 2 ? 1 : u < m + D
  * A pure keyed pair score: a function of (seed, arm, fidelity, pair) alone, so a stream gives the same
  * pair to every method that asks for it. The pair score is a multiple of 0.25.
  */
-function keyedScore(seed: number, arm: number, fid: number, pair: number, m: number): number {
-  const r = mulberry32(hash32([seed, arm, fid, pair, pair / 4294967296]));
+function keyedScore(stream: number, pair: number, m: number): number {
+  const r = mulberry32(mix(mix(stream, pair), pair / 4294967296));
   return (game(r(), m) + game(r(), m)) / 2;
 }
 
 const FIDS = ['full', 'cheap'];
 /** A planted landscape. `atFidelity` maps the target mean to the mean at a fidelity (default: the same). */
 function landscape(seed: number, means: ReadonlyMap<string, number>, atFidelity: (fid: string, m: number) => number = (_f, m) => m) {
-  const index = new Map([...means.keys()].map((id, i) => [id, i]));
+  const streams = new Map([...means.keys()].map((id, i) => [id, FIDS.map((_, f) => streamKey(seed, i, f))]));
   const log: PairRequest[][] = [];
   const sampler: PairSampler = batch => {
     log.push([...batch]);
     return batch.map(r => {
-      const k = index.get(r.arm), f = FIDS.indexOf(r.fidelity);
-      if (k === undefined || f < 0) throw new Error(`unknown arm ${r.arm} or fidelity ${r.fidelity}`);
-      return keyedScore(seed, k, f, r.pair, atFidelity(r.fidelity, means.get(r.arm)!));
+      const keys = streams.get(r.arm), f = FIDS.indexOf(r.fidelity);
+      if (!keys || f < 0) throw new Error(`unknown arm ${r.arm} or fidelity ${r.fidelity}`);
+      return keyedScore(keys[f], r.pair, atFidelity(r.fidelity, means.get(r.arm)!));
     });
   };
   return { sampler, log };
@@ -331,21 +330,23 @@ const comparatorGames = (pairsPerArm: number): number => 2 * (LANDSCAPE.length *
  * stage. A test below checks the picks and the claims against `fixedSampleOptimizer`.
  */
 async function comparatorCurve(seed: number, means: ReadonlyMap<string, number>): Promise<{ pick: string; claims: string[] }[]> {
-  const ids = [...means.keys()], L = GRID[GRID.length - 1], { sampler } = landscape(seed, means);
-  const batch: PairRequest[] = [];
-  for (const id of ids) for (let i = 0; i < L; i++) batch.push({ arm: id, stage: 'fixed', fidelity: 'full', pair: i });
-  const out = await sampler(batch);
-  const prefix = ids.map((_, k) => {
-    const p = new Float64Array(L + 1);
-    for (let i = 0; i < L; i++) p[i + 1] = p[i] + out[k * L + i];
-    return p;
+  const ids = [...means.keys()], { sampler } = landscape(seed, means);
+  // Sum the same keyed samples directly. The 2,000-seed benchmark used to allocate
+  // a request object, a logged copy and a separate score for every arm and pair.
+  const prefix = ids.map((id, arm) => {
+    const mean = means.get(id)!, key = streamKey(seed, arm, 0);
+    let total = 0, pair = 0;
+    return GRID.map(limit => {
+      for (; pair < limit; pair++) total += keyedScore(key, pair, mean);
+      return Math.abs(total / limit - 0.5);
+    });
   });
   const held = new Map<string, string[]>();
   const rows = [];
-  for (const ppa of GRID) {
+  for (const index of GRID.keys()) {
     let best = 0;
     for (let k = 1; k < ids.length; k++) {
-      const d = Math.abs(prefix[k][ppa] / ppa - 0.5), b = Math.abs(prefix[best][ppa] / ppa - 0.5);
+      const d = prefix[k][index], b = prefix[best][index];
       if (d < b || (d === b && ids[k] < ids[best])) best = k;
     }
     const pick = ids[best];

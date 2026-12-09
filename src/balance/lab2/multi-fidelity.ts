@@ -188,6 +188,15 @@ export function studentTQuantile(p: number, df: number): number {
 
 /* --------------------------------------------------------------- held-out */
 
+// All arms at one holdout stage use the same confidence level and sample size.
+let lastCritical: { df: number; level: number; t: number } | undefined;
+function criticalValue(df: number, level: number): number {
+  if (!lastCritical || lastCritical.df !== df || lastCritical.level !== level) {
+    lastCritical = { df, level, t: studentTQuantile(1 - (1 - level) / 2, df) };
+  }
+  return lastCritical.t;
+}
+
 /**
  * Throws when `sdFloor` is below `PAIR_SD_FLOOR`. A lower floor lets a short stream of equal pair scores
  * (for example all draws) give a near-zero width and a false IN_BAND. A caller may raise the floor.
@@ -213,7 +222,7 @@ export function holdoutInterval(pairScores: readonly number[], level: number, sd
   let ss = 0;
   for (const x of pairScores) ss += (x - mean) * (x - mean);
   const sd = Math.sqrt(ss / (n - 1)), sdUsed = Math.max(sd, sdFloor), df = n - 1;
-  const t = studentTQuantile(1 - (1 - level) / 2, df), half = (t * sdUsed) / Math.sqrt(n);
+  const t = criticalValue(df, level), half = (t * sdUsed) / Math.sqrt(n);
   return { n, mean, sd, sdUsed, df, t, half, lo: Math.max(0, mean - half), hi: Math.min(1, mean + half), level };
 }
 

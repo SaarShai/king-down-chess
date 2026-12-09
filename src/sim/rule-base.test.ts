@@ -186,6 +186,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/lib/card-detail-check.mjs': { sites: 2, reason: 'a browser check fixture under printed readings' },
   'tools/lib/shared-mechanics-check.mjs': { sites: 1, reason: 'a browser check: reads the full rules of the live view; no simulator game' },
   'tools/lib/plugin-board-fixture.ts': { sites: 1, reason: 'a plugin board fixture; no simulator game' },
+  'tools/lib/search-fixture-worker.ts': { sites: 1, reason: 'an isolated search of one fixed position with the rule patch from the test' },
   'tools/nnue-v2-export.ts': { sites: 9, reason: 'a net export fixture: feature views and sample positions (ratchet BYPASS)' },
   'tools/nnue-v3-parity.ts': { sites: 2, reason: 'a net parity fixture: sets the rules of each exported feature view, then restores them; no simulator game' },
   'tools/plugin-ui-check.mjs': { sites: 11, reason: 'a browser check of the plugin; no simulator game' },

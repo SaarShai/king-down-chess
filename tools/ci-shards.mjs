@@ -23,8 +23,16 @@ testSeconds.set('tools/painted-attack-package.test.ts', 88);
 testSeconds.set('src/ai/search.test.ts', 84);
 testSeconds.set('src/interface/people/screens/pages.test.ts', 79);
 
-function balance(items, count, seconds) {
+const needsPython = file => file.startsWith('tools/anim/') || [
+  'animation-consolidation', 'animation-coverage', 'animation-replacement', 'animation-review-publication',
+  'board-grain', 'lib/python-modules', 'release/release', 'results-store', 'stone-control',
+].some(name => file === `tools/${name}.test.ts`);
+const needsDatabase = file => file.endsWith('.db.test.ts') || file === 'tools/engines.test.ts';
+
+function balance(items, count, seconds, first = []) {
   const bins = Array.from({ length: count }, () => ({ items: [], total: 0 }));
+  bins[0].items.push(...first);
+  bins[0].total = first.reduce((sum, item) => sum + seconds(item), 0);
   for (const item of [...items].sort((a, b) => seconds(b) - seconds(a))) {
     const bin = bins.reduce((lightest, candidate) => candidate.total < lightest.total ? candidate : lightest);
     bin.items.push(item);
@@ -44,7 +52,9 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
     if (picked.length || entries.length) {
       const browsers = [...new Set([...entries.flatMap(check => check.ciBrowsers ?? []), browser])];
       const testPages = entries.some(check => check.ciTestPages);
-      jobs.push({ name, browser, browsers, tests: picked, checks: entries.map(check => check.name), part, testPages });
+      const database = picked.some(needsDatabase) || entries.some(check => check.db);
+      const python = picked.some(needsPython);
+      jobs.push({ name, browser, browsers, database, python, tests: picked, checks: entries.map(check => check.name), part, testPages });
     }
   };
   if (selection.mode === 'docs') {
@@ -57,7 +67,9 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   const app = 'tools/plugin-app.test.ts';
   add('test (app)', 'chromium', [app]);
   const ordinary = files.filter(file => file !== app && !boardFiles.includes(file));
-  balance(ordinary, 2, file => testSeconds.get(file) ?? 3)
+  // Pay for the test database and Python installation only once across these two shards.
+  const provisioned = ordinary.filter(file => needsPython(file) || needsDatabase(file));
+  balance(ordinary.filter(file => !provisioned.includes(file)), 2, file => testSeconds.get(file) ?? 3, provisioned)
     .forEach((group, i) => add(`test (${i + 1})`, 'chromium', group));
   add('verify', 'chromium', [boardFiles[0], boardFiles[2]]);
 

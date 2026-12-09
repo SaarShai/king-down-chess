@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { pythonModules } from './lib/python-modules';
 
 const ASSET = 'src/plugin/assets/stone-control.webp';
-// The export needs numpy and Pillow, which the CI runners do not install. Only a missing module skips.
+// The source export needs both NumPy and Pillow on the Python test shard.
 const canExport = pythonModules('numpy', 'PIL');
 
 it('ships stone with two pixels per CSS pixel at the widest 528 px control', async () => {

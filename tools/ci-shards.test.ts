@@ -1,15 +1,26 @@
 import { spawnSync } from 'node:child_process';
-import { globSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { checkShards, filePattern } from './ci-shards.mjs';
 import { localPlan, pathPlan, riskyPaths } from './lib/ci-paths.mjs';
 import { checks } from './lib/registry.mjs';
+import { browserTests } from './lib/test-tiers.mjs';
 
 const stable = (list: string[]) => list.sort();
 const webkitFiles = [
   'tools/plugin-board.test.ts', 'tools/plugin-board-input.test.ts', 'tools/plugin-board-drafts.test.ts',
   'tools/plugin-ios-size.test.ts', 'tools/plugin-preview-size.test.ts',
 ];
+
+it('assigns every Playwright and plugin browser harness import to the browser tier', () => {
+  const files = globSync(['src/**/*.test.ts', 'tools/**/*.test.ts', '.claude/hooks/**/*.test.ts']);
+  const browser = new Set(globSync(browserTests));
+  const importsBrowser = /^import\b[^;]*?\bfrom\s*['"](?:playwright|[^'"]*\/(?:plugin-board-fixture|plugin-ui-harness))['"]/m;
+  for (const file of files) {
+    if (importsBrowser.test(readFileSync(file, 'utf8'))) expect(browser.has(file), file).toBe(true);
+  }
+  expect(browser.has('tools/animation-playback-qa.test.ts')).toBe(true);
+});
 
 it('assigns every test file once and keeps the five extra WebKit test files', () => {
   const shards = checkShards();
@@ -25,6 +36,17 @@ it('assigns every test file once and keeps the five extra WebKit test files', ()
   const chromiumBoardJobs = shards.filter(job => job.browser === 'chromium' &&
     job.tests.some(file => /^tools\/plugin-board(?:-input|-drafts)?\.test\.ts$/.test(file)));
   expect(chromiumBoardJobs).toHaveLength(2);
+});
+
+it('provisions each DB check and groups Python and database test files on one ordinary shard', () => {
+  const jobs = checkShards();
+  const provisioned = jobs.filter(job => job.python);
+  expect(provisioned).toHaveLength(1);
+  expect(provisioned[0].tests).toEqual(expect.arrayContaining(['tools/animation-consolidation.test.ts', 'tools/results-store.test.ts', 'tools/engines.test.ts']));
+  for (const job of jobs) {
+    expect(job.database, job.name).toBe(job.tests.some(file => file.endsWith('.db.test.ts') || file === 'tools/engines.test.ts')
+      || job.checks.some(name => checks.find(check => check.name === name)?.db === true));
+  }
 });
 
 it('places each baseline browser check once per browser with both fixture parts', () => {

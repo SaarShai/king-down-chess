@@ -31,17 +31,34 @@ const fixturePackage = join(repoRoot, 'tools', 'git-hooks', 'fixtures', 'package
 const hookModules = ['tools/lib/model-names.mjs', 'tools/lib/removed-checks.mjs', 'tools/lib/registry.mjs', 'tools/lib/checks.mjs', 'tools/lib/changed-files.mjs'];
 const excluded = ['/.githooks/', '/node_modules/', '/package.json', '/fixture.mjs', '/.fixture/', ...hookModules.map(path => `/${path}`)];
 
-/**
- * @param {{ hooks?: boolean }} [options]
- */
-export function tempRepo({ hooks = true } = {}) {
+const templates = new Map();
+
+/** A clean, independent copy of an empty or seeded Git fixture. */
+export function tempRepo({ hooks = true, template = '' } = {}) {
+  let source = template || templates.get(hooks);
+  if (!source) {
+    const seed = repoAtNewRoot();
+    try { initialize(seed, hooks); } catch (error) { seed.cleanup(); throw error; }
+    source = seed.root;
+    templates.set(hooks, source);
+    process.once('exit', seed.cleanup);
+  }
+  const repo = repoAtNewRoot();
+  try {
+    cpSync(source, repo.root, { recursive: true, verbatimSymlinks: true });
+    // Git stores the absolute local push URL. Never let a test push into the template.
+    const config = join(repo.dir, '.git/config');
+    writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(source, 'remote.git'), repo.remote));
+    return repo;
+  } catch (error) { repo.cleanup(); throw error; }
+}
+
+function repoAtNewRoot() {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'temp-repo-'));
   const dir = join(root, 'work');
   const remote = join(root, 'remote.git');
   const globalConfig = join(root, 'gitconfig');
-  writeFileSync(globalConfig, '');
   const home = join(root, 'home');
-  mkdirSync(home);
 
   /** @type {Record<string, string>} */
   const env = {};
@@ -64,25 +81,6 @@ export function tempRepo({ hooks = true } = {}) {
   };
   /** @param {string[]} args */
   const git = (...args) => run('git', args);
-  const must = (/** @type {ReturnType<typeof run>} */ result) => {
-    if (result.status !== 0) throw new Error(`tempRepo: git failed: ${result.stderr}`);
-    return result;
-  };
-
-  must(run('git', ['init', '-q', '--bare', '-b', 'main', remote], { cwd: root }));
-  must(run('git', ['init', '-q', '-b', 'main', dir], { cwd: root }));
-  must(git('config', 'user.name', 'Temp Repo'));
-  must(git('config', 'user.email', 'temp-repo@example.invalid'));
-  must(git('remote', 'add', 'origin', remote));
-  if (hooks) {
-    cpSync(hooksFolder, join(dir, '.githooks'), { recursive: true });
-    cpSync(fixturePackage, dir, { recursive: true });
-    for (const path of hookModules) cpSync(join(repoRoot, path), join(dir, path));
-    mkdirSync(join(dir, 'node_modules'));
-    writeFileSync(join(dir, '.git', 'info', 'exclude'), excluded.join('\n') + '\n', { flag: 'a' });
-    must(git('config', 'core.hooksPath', '.githooks'));
-  }
-
   return {
     root, dir, remote, env, run, git,
     /** @param {string} path relative to the work tree */
@@ -95,4 +93,29 @@ export function tempRepo({ hooks = true } = {}) {
     remove: path => rmSync(join(dir, path), { recursive: true, force: true }),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
+}
+
+function initialize(repo, hooks) {
+  const { root, dir, remote, env, run, git } = repo;
+  writeFileSync(env.GIT_CONFIG_GLOBAL, '');
+  mkdirSync(env.HOME);
+  const must = (/** @type {ReturnType<typeof run>} */ result) => {
+    if (result.status !== 0) throw new Error(`tempRepo: git failed: ${result.stderr}`);
+    return result;
+  };
+
+  must(run('git', ['init', '-q', '--template=', '--bare', '-b', 'main', remote], { cwd: root }));
+  must(run('git', ['init', '-q', '--template=', '-b', 'main', dir], { cwd: root }));
+  must(git('config', 'user.name', 'Temp Repo'));
+  must(git('config', 'user.email', 'temp-repo@example.invalid'));
+  must(git('remote', 'add', 'origin', remote));
+  if (hooks) {
+    cpSync(hooksFolder, join(dir, '.githooks'), { recursive: true });
+    cpSync(fixturePackage, dir, { recursive: true });
+    for (const path of hookModules) cpSync(join(repoRoot, path), join(dir, path));
+    mkdirSync(join(dir, 'node_modules'));
+    mkdirSync(join(dir, '.git/info'), { recursive: true });
+    writeFileSync(join(dir, '.git/info/exclude'), excluded.join('\n') + '\n', { flag: 'a' });
+    must(git('config', 'core.hooksPath', '.githooks'));
+  }
 }

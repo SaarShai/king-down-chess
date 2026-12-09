@@ -1,11 +1,11 @@
-// The tool gate, tested at its seam: hook JSON on stdin to the exact command in the settings.
-import { spawn, spawnSync } from 'node:child_process';
+// The decision matrix uses the hook directly. Six cases run the commands from the settings through the shell.
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it, vi } from 'vitest';
-vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
+import { hook } from './tool-gate.mjs';
+import { afterAll, describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
@@ -28,7 +28,7 @@ symlinkSync(join(tmp, 'shared-node-modules'), join(linked, 'node_modules'));
 mkdirSync(join(real, 'node_modules'));
 
 /** Runs the hook command from the settings with `stdin` as its input. */
-function runGate(stdin: string, command = gateCommand) {
+function runCLI(stdin: string, command = gateCommand) {
   const run = spawnSync('/bin/sh', ['-c', command], {
     input: stdin, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root },
   });
@@ -36,17 +36,9 @@ function runGate(stdin: string, command = gateCommand) {
   return { status: run.status, stdout: run.stdout, stderr: run.stderr, out };
 }
 
-/** The same as runGate, but it does not block, so rows can run in parallel. */
-function runGateAsync(stdin: string, command = gateCommand): Promise<{ status: number | null; stderr: string; out: any }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', command], { env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
-    child.on('error', reject);
-    child.on('close', status => resolve({ status, stderr, out: stdout.trim() ? JSON.parse(stdout).hookSpecificOutput : undefined }));
-    child.stdin.end(stdin);
-  });
+function runGate(stdin: string) {
+  const stdout = hook(stdin);
+  return { stdout, out: stdout ? JSON.parse(stdout).hookSpecificOutput : undefined };
 }
 
 const bash = (command: unknown, cwd = root, mode = 'default') => JSON.stringify({
@@ -138,8 +130,8 @@ const nestedRows: [string, string][] = [
 
 const verdict = (command: string, cwd = root) => {
   const run = runGate(bash(command, cwd));
-  expect(run.status).toBe(0);
-  expect(run.stderr).toBe('');
+
+
   return run;
 };
 
@@ -235,11 +227,9 @@ const NO_PROMPT_MODES = ['bypassPermissions', 'dontAsk'];
 const PROMPT_MODES = ['default', 'acceptEdits', 'plan', 'auto'];
 
 describe('tool gate turns an ask into a deny where no prompt shows', () => {
-  it.each([...askRows, ...nestedAskRows])('%s: deny in bypassPermissions and dontAsk, ask in the other modes', async (command, action) => {
-    const runs = await Promise.all([...NO_PROMPT_MODES, ...PROMPT_MODES].map(mode => runGateAsync(bash(command, root, mode))));
+  it.each([...askRows, ...nestedAskRows])('%s: deny in bypassPermissions and dontAsk, ask in the other modes', (command, action) => {
+    const runs = [...NO_PROMPT_MODES, ...PROMPT_MODES].map(mode => runGate(bash(command, root, mode)));
     runs.forEach((run, k) => {
-      expect(run.status).toBe(0);
-      expect(run.stderr).toBe('');
       expect(run.out?.permissionDecisionReason).toContain(action);
       if (k < NO_PROMPT_MODES.length) {
         expect(run.out?.permissionDecision).toBe('deny');
@@ -249,16 +239,16 @@ describe('tool gate turns an ask into a deny where no prompt shows', () => {
       }
     });
   });
-  it.each(["printenv", "ssh m1 'ps aux'", 'vercel deploy && printenv', `cat ${secretFile}`])('%s stays deny in every mode', async command => {
-    const runs = await Promise.all([...NO_PROMPT_MODES, ...PROMPT_MODES].map(mode => runGateAsync(bash(command, root, mode))));
+  it.each(["printenv", "ssh m1 'ps aux'", 'vercel deploy && printenv', `cat ${secretFile}`])('%s stays deny in every mode', command => {
+    const runs = [...NO_PROMPT_MODES, ...PROMPT_MODES].map(mode => runGate(bash(command, root, mode)));
     for (const run of runs) {
-      expect(run.status).toBe(0);
+
       expect(run.out?.permissionDecision).toBe('deny');
       expect(run.out?.permissionDecisionReason).not.toContain('ask the owner in chat');
     }
   });
-  it('gives deny for a fault in bypassPermissions mode', async () => {
-    const run = await runGateAsync(JSON.stringify({ cwd: root, tool_name: 'Bash', permission_mode: 'bypassPermissions' }));
+  it('gives deny for a fault in bypassPermissions mode', () => {
+    const run = runGate(JSON.stringify({ cwd: root, tool_name: 'Bash', permission_mode: 'bypassPermissions' }));
     expect(run.out?.permissionDecision).toBe('deny');
     expect(run.out?.permissionDecisionReason).toMatch(/no tool_input.*ask the owner in chat/);
   });
@@ -286,7 +276,7 @@ describe('tool gate passes other commands', () => {
   });
   it('passes a tool other than Bash', () => {
     const run = runGate(JSON.stringify({ cwd: root, tool_name: 'Read', tool_input: { file_path: '/x' } }));
-    expect(run.status).toBe(0);
+
     expect(run.stdout).toBe('');
   });
 });
@@ -294,7 +284,7 @@ describe('tool gate passes other commands', () => {
 describe('tool gate asks on a fault or bad input', () => {
   const ask = (stdin: string, fault: RegExp) => {
     const run = runGate(stdin);
-    expect(run.status).toBe(0);
+
     expect(run.out?.permissionDecision).toBe('ask');
     expect(run.out?.permissionDecisionReason).toMatch(fault);
   };
@@ -344,9 +334,24 @@ const batchOf = (url: string) => ({
 });
 /** The input that sends `url` through `tool`. */
 const inputFor = (tool: string, url: unknown) => (tool.endsWith('browser_batch') ? batchOf(url as string) : { url });
-/** Runs `url` through each browser tool in parallel, in one mode. */
+/** Runs `url` through each browser tool in one mode. */
 const eachTool = (url: unknown, mode = 'default') =>
-  Promise.all(BROWSER_TOOLS.map(tool => runGateAsync(toolCall(tool, inputFor(tool, url), mode), browserCommand)));
+  BROWSER_TOOLS.map(tool => runGate(toolCall(tool, inputFor(tool, url), mode)));
+
+it.each([
+  [bash('git status'), gateCommand, undefined],
+  [bash('printenv'), gateCommand, 'deny'],
+  [bash('vercel deploy'), gateCommand, 'ask'],
+  ['{', gateCommand, 'ask'],
+  [toolCall(BROWSER_TOOLS[0], inputFor(BROWSER_TOOLS[0], 'https://kingdown.dev/')), browserCommand, 'ask'],
+  [toolCall(BROWSER_TOOLS[0], inputFor(BROWSER_TOOLS[0], 'http://localhost/')), browserCommand, undefined],
+] as const)('reads stdin and writes the hook decision for %s', (input, command, decision) => {
+  const result = runCLI(input, command);
+  expect(result.status).toBe(0);
+  expect(result.stderr).toBe('');
+  expect(result.stdout).toBe(decision ? hook(input) + '\n' : '');
+  expect(result.out?.permissionDecision).toBe(decision);
+});
 
 describe('browser gate settings', () => {
   it('runs one browser PreToolUse entry with the tool gate, and its matcher lists each browser tool by exact name', () => {
@@ -382,21 +387,18 @@ const siteRows: [string, string][] = [
 ];
 
 describe('browser gate asks before a production or dashboard site', () => {
-  it.each(siteRows)('asks for %s in each browser tool', async (url, host) => {
-    const runs = await eachTool(url);
+  it.each(siteRows)('asks for %s in each browser tool', (url, host) => {
+    const runs = eachTool(url);
     runs.forEach((run, k) => {
-      expect(run.status, BROWSER_TOOLS[k]).toBe(0);
-      expect(run.stderr).toBe('');
       expect(run.out?.hookEventName).toBe('PreToolUse');
       expect(run.out?.permissionDecision, BROWSER_TOOLS[k]).toBe('ask');
       expect(run.out?.permissionDecisionReason).toContain(host);
     });
   });
-  it.each(siteRows)('%s: deny in bypassPermissions and dontAsk, ask in the other modes', async (url, host) => {
+  it.each(siteRows)('%s: deny in bypassPermissions and dontAsk, ask in the other modes', (url, host) => {
     for (const mode of [...NO_PROMPT_MODES, ...PROMPT_MODES]) {
-      const runs = await eachTool(url, mode);
+      const runs = eachTool(url, mode);
       runs.forEach((run, k) => {
-        expect(run.status).toBe(0);
         expect(run.out?.permissionDecisionReason).toContain(host);
         if (NO_PROMPT_MODES.includes(mode)) {
           expect(run.out?.permissionDecision, `${BROWSER_TOOLS[k]} ${mode}`).toBe('deny');
@@ -407,19 +409,19 @@ describe('browser gate asks before a production or dashboard site', () => {
       });
     }
   });
-  it.each(BATCH_TOOLS)('%s asks when one step of many opens a production site', async tool => {
+  it.each(BATCH_TOOLS)('%s asks when one step of many opens a production site', tool => {
     const actions = [
       { name: 'navigate', input: { url: 'http://127.0.0.1:5189/' } },
       { name: 'computer', input: { action: 'screenshot' } },
       { name: 'navigate', input: { url: 'https://vercel.com/' } },
       { name: 'navigate', input: { url: 'https://example.com/' } },
     ];
-    const run = await runGateAsync(toolCall(tool, { actions }), browserCommand);
+    const run = runGate(toolCall(tool, { actions }));
     expect(run.out?.permissionDecision).toBe('ask');
     expect(run.out?.permissionDecisionReason).toContain('vercel.com');
   });
-  it.each(BATCH_TOOLS)('%s reads a batch whose actions list comes as JSON text', async tool => {
-    const run = await runGateAsync(toolCall(tool, { actions: JSON.stringify(batchOf('https://kingdown.dev/').actions) }), browserCommand);
+  it.each(BATCH_TOOLS)('%s reads a batch whose actions list comes as JSON text', tool => {
+    const run = runGate(toolCall(tool, { actions: JSON.stringify(batchOf('https://kingdown.dev/').actions) }));
     expect(run.out?.permissionDecision).toBe('ask');
   });
 });
@@ -432,49 +434,46 @@ const sitePassRows = [
 ];
 
 describe('browser gate passes other sites', () => {
-  it.each(sitePassRows)('passes %s in each browser tool', async url => {
-    const runs = await eachTool(url);
+  it.each(sitePassRows)('passes %s in each browser tool', url => {
+    const runs = eachTool(url);
     runs.forEach((run, k) => {
-      expect(run.status).toBe(0);
-      expect(run.stderr).toBe('');
       expect(run.out, BROWSER_TOOLS[k]).toBeUndefined();
     });
   });
-  it.each(BATCH_TOOLS)('%s passes a batch with no production step', async tool => {
+  it.each(BATCH_TOOLS)('%s passes a batch with no production step', tool => {
     const actions = [
       { name: 'navigate', input: { url: 'http://127.0.0.1:5189/' } },
       { name: 'find', input: { query: 'vercel.com' } },
       { name: 'computer', input: { action: 'type', text: 'https://kingdown.dev' } },
     ];
-    const run = await runGateAsync(toolCall(tool, { actions }), browserCommand);
+    const run = runGate(toolCall(tool, { actions }));
     expect(run.out).toBeUndefined();
   });
-  it('passes preview_start by launch name, and an empty new tab', async () => {
-    const runs = await Promise.all([
-      ...PANE_PREFIXES.map(p => runGateAsync(toolCall(`${p}preview_start`, { name: 'vite' }), browserCommand)),
-      runGateAsync(toolCall(`${CHROME}tabs_create_mcp`, {}), browserCommand),
-    ]);
+  it('passes preview_start by launch name, and an empty new tab', () => {
+    const runs = [
+      ...PANE_PREFIXES.map(p => runGate(toolCall(`${p}preview_start`, { name: 'vite' }))),
+      runGate(toolCall(`${CHROME}tabs_create_mcp`, {})),
+    ];
     for (const run of runs) expect(run.out).toBeUndefined();
   });
 });
 
 describe('browser gate asks on a URL it cannot read', () => {
-  it.each(['https://exa mple.com/', 'http://[::1', 'https://', ''])('asks for %j in each browser tool, and denies it in bypassPermissions', async url => {
+  it.each(['https://exa mple.com/', 'http://[::1', 'https://', ''])('asks for %j in each browser tool, and denies it in bypassPermissions', url => {
     for (const [mode, decision] of [['default', 'ask'], ['bypassPermissions', 'deny']]) {
-      const runs = await eachTool(url, mode);
+      const runs = eachTool(url, mode);
       runs.forEach((run, k) => {
-        expect(run.status).toBe(0);
         expect(run.out?.permissionDecision, `${BROWSER_TOOLS[k]} ${mode}`).toBe(decision);
         expect(run.out?.permissionDecisionReason).toMatch(/Tool gate fault/);
       });
     }
   });
-  it.each([[42], [null], [['https://kingdown.dev']]])('asks for the url value %j', async url => {
-    const runs = await eachTool(url);
+  it.each([[42], [null], [['https://kingdown.dev']]])('asks for the url value %j', url => {
+    const runs = eachTool(url);
     for (const run of runs) expect(run.out?.permissionDecision).toBe('ask');
   });
-  it.each(BATCH_TOOLS)('%s asks when the batch has no actions list', async tool => {
-    const run = await runGateAsync(toolCall(tool, { actions: 'navigate to kingdown.dev' }), browserCommand);
+  it.each(BATCH_TOOLS)('%s asks when the batch has no actions list', tool => {
+    const run = runGate(toolCall(tool, { actions: 'navigate to kingdown.dev' }));
     expect(run.out?.permissionDecision).toBe('ask');
   });
 });

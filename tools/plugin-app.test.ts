@@ -1,21 +1,33 @@
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { scopedPoll } from './lib/test-poll';
+import { afterAll, aroundEach, beforeAll, expect, test, vi } from 'vitest';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { chromium, type Browser, type Page } from 'playwright';
 import { controlBounds } from './lib/plugin-control-bounds.mjs';
 import { pauseClock } from './lib/page-clock.mjs';
-import { remountWidget as remount, startHarness, waitForSourceApp } from './plugin-ui-harness';
+import { createHarnessAssets, remountWidget as remount, startHarness, waitForSourceApp } from './plugin-ui-harness';
 // A frame read can take more than the 1 s poll default under full-suite load in CI (runs 40225675633, 40223950211).
 // The board fixture also raises it (1000 ms × STEP); this file has no STEP, so it uses a fixed 5 s.
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000, expect: { poll: { timeout: 5000 } } });
-let folder: string;
-let harness: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
-beforeAll(async () => { folder = await mkdtemp(join(tmpdir(), 'kingdown-app-test-'));
-  const boardPath = join(folder, 'board.html'); await writeFile(boardPath, await readFile('src/plugin/index.html'));
-  harness = await startHarness({ boardPath, sourcePage: true }); browser = await chromium.launch({ headless: true }); });
-afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
-async function open(url = harness.url) {
+vi.setConfig({ maxConcurrency: 3, testTimeout: 60_000, hookTimeout: 60_000, expect: { poll: { timeout: 5000 } } });
+const it = test.concurrent;
+const poll = scopedPoll();
+const current = new AsyncLocalStorage<Awaited<ReturnType<typeof startHarness>>>();
+const hostUrl = () => current.getStore()!.url;
+let folder: string, assets: Awaited<ReturnType<typeof createHarnessAssets>>, browser: Browser;
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'kingdown-app-test-'));
+  await writeFile(join(folder, 'board.html'), await readFile('src/plugin/index.html'));
+  assets = await createHarnessAssets(join(folder, '.harness-cache'));
+  browser = await chromium.launch({ headless: true });
+});
+aroundEach(async run => {
+  const host = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true, assets });
+  try { await current.run(host, run); } finally { await host.close(); }
+});
+afterAll(async () => { await browser?.close(); await assets?.close(); if (folder) await rm(folder, { recursive: true, force: true }); });
+async function open(url = hostUrl()) {
   const page = await browser.newPage(); page.setDefaultTimeout(5000); await page.goto(url); await waitForSourceApp(page);
   await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   return page;
@@ -32,7 +44,7 @@ async function settled(page: Page) {
   }
   await page.frameLocator('iframe').locator('html').evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(undefined))));
 }
-// Spec J2, D2: the first test, while the shared player has no saved setup and no game.
+// Spec J2, D2: a new player has no saved setup and no game.
 it('takes a new player from the home card to a draft move and the turn press', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
@@ -47,14 +59,14 @@ it('takes a new player from the home card to a draft move and the turn press', a
     await tap(4, 1); await tap(4, 2);
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move'))).toEqual([]);
     await frame.locator('#end-turn[aria-disabled="false"]').click();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').map((c: any) => c.arguments.actions))).toEqual([['e2-e3']]);
+    await poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').map((c: any) => c.arguments.actions))).toEqual([['e2-e3']]);
     const game_id = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
-    await page.request.post(new URL('/fixture-delete-match', harness.url).href, { data: { game_id } });
+    await page.request.post(new URL('/fixture-delete-match', hostUrl()).href, { data: { game_id } });
   } finally { await page.close(); }
 });
 it('preserves the website game URL while fullscreen startup waits for the first view', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(5000);
-  const seeded = await (await page.request.post(new URL('/fixture-position?case=haste', harness.url).href)).json();
+  const seeded = await (await page.request.post(new URL('/fixture-position?case=haste', hostUrl()).href)).json();
   const game = seeded._meta.view.game_id, path = `/g/${game}`;
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const html = (await readFile('src/plugin/index.html', 'utf8')).replace('<script type="module" src="./app.ts"></script>', `<script type="module">
@@ -82,7 +94,7 @@ it('preserves the website game URL while fullscreen startup waits for the first 
   </script>`);
   await page.route(`**${path}`, route => route.fulfill({ contentType: 'text/html', body: html }));
   try {
-    await page.goto(new URL(path, harness.url).href);
+    await page.goto(new URL(path, hostUrl()).href);
     for (const reload of [false, true]) {
       if (reload) await page.reload();
       await page.waitForFunction(() => typeof (window as any).releaseFirstView === 'function');
@@ -98,10 +110,10 @@ it('preserves the website game URL while fullscreen startup waits for the first 
     expect(errors).toEqual([]);
   } finally {
     await page.close();
-    await (await fetch(new URL('/fixture-delete-match', harness.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_id: game }) })).text();
+    await (await fetch(new URL('/fixture-delete-match', hostUrl()), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_id: game }) })).text();
   }
 });
-// These two run before any game waits for the player.
+// The player has no game waiting when opening these menu actions.
 it('opens the Menu hall from the inline Choose a game action', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
@@ -133,7 +145,7 @@ it('keeps the home card when a chat tool result arrives after the player leaves 
 it('keeps a board open without a game on home and stores its ID only in private state', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
-    const result = await (await page.request.post(new URL('/fixture-tool',harness.url).href,{data:{name:'kingdown_open',arguments:{screen:'board'}}})).json();
+    const result = await (await page.request.post(new URL('/fixture-tool',hostUrl()).href,{data:{name:'kingdown_open',arguments:{screen:'board'}}})).json();
     expect(result.structuredContent).not.toHaveProperty('board_id');
     expect(result._meta.board_id).toEqual(expect.any(String));
     await page.evaluate(result => (window as any).harnessShow(result,true),result);
@@ -173,7 +185,7 @@ it.each(['games', 'profile'] as const)('keeps a valid Resume route after a %s re
     await page.waitForFunction(n => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_games').length > n, lists);
     await settled(page);
     expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view)).toBeUndefined();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessWidgetState.privateContent.queued)).toBe(route === 'profile' ? 'profile' : 'play');
+    await poll(() => page.evaluate(() => (window as any).harnessWidgetState.privateContent.queued)).toBe(route === 'profile' ? 'profile' : 'play');
     const reads = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => ['kingdown_open', 'kingdown_resume'].includes(c.name)).length);
     await frame.locator('#home-play:not(:disabled)').click();
     await frame.locator(`[data-screen="${route === 'profile' ? 'profile' : 'board'}"]:not([hidden])`).waitFor();
@@ -182,7 +194,7 @@ it.each(['games', 'profile'] as const)('keeps a valid Resume route after a %s re
       expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => ['kingdown_open', 'kingdown_resume'].includes(c.name)).length)).toBeGreaterThan(reads);
     }
   } finally {
-    if (game_id) await page.request.post(new URL('/fixture-delete-match', harness.url).href, { data: { game_id } });
+    if (game_id) await page.request.post(new URL('/fixture-delete-match', hostUrl()).href, { data: { game_id } });
     await page.close();
   }
 });
@@ -278,7 +290,7 @@ it('shows the saved failure words and Retry after a remount of a lost Create or 
       // At a remount, a pending with an error shows its saved words and Retry, and sends nothing by itself (design §5.3).
       await remount(page);
       await frame.locator('#retry:not(:disabled)').waitFor();
-      await expect.poll(() => frame.locator('#error').textContent()).toBe('Harness lost reply after commit');
+      await poll(() => frame.locator('#error').textContent()).toBe('Harness lost reply after commit');
       await frame.locator('#retry').click();
       await frame.locator(`[data-screen="${kind === 'friend' ? 'friend' : 'wait'}"]:not([hidden])`).waitFor();
       expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(completed);
@@ -342,7 +354,7 @@ it('blocks Retry and screen actions until both mount reads finish', async () => 
     });
     await frame.locator('#retry').waitFor();
     const board_id = await page.evaluate(() => (window as any).harnessWidgetState.privateContent.board_id);
-    const switched = await (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'white', board_id } } })).json();
+    const switched = await (await page.request.post(new URL('/fixture-tool', hostUrl()).href, { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'white', board_id } } })).json();
     expect(switched.isError).toBeFalsy();
     const sends = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').length);
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_settings'; });
@@ -406,14 +418,14 @@ it('finds a game created elsewhere when Back returns a clean board to Menu', asy
     const canvas = frame.locator('#board canvas'), box = (await canvas.boundingBox())!;
     for (const rank of [1, 3]) await canvas.click({ position: { x: (32 + 4.5 * 112) * box.width / 960, y: (96 + (7 - rank + .5) * 112) * box.width / 960 } });
     await frame.locator('#end-turn[aria-disabled="false"]').waitFor();
-    await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.draft?.lans)).toEqual(['e2-e4']);
+    await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.draft?.lans)).toEqual(['e2-e4']);
     const draft = await frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.draft);
     // Stop the page clock, so no poll runs: Back is then the only source of calls. A poll read that started before the
     // pause can still be in flight; the wait below ends it.
     await pauseClock(page);
-    await expect.poll(async () => await frame.locator('html').evaluate(() => (window as any).harnessApp.client.inflight) === await page.evaluate(() => (window as any).harnessHeld ?? 0)).toBe(true);
+    await poll(async () => await frame.locator('html').evaluate(() => (window as any).harnessApp.client.inflight) === await page.evaluate(() => (window as any).harnessHeld ?? 0)).toBe(true);
     const calls = await page.evaluate(() => (window as any).harnessCalls.length);
-    const external = await (await page.request.post(new URL('/fixture-position?case=haste', harness.url).href)).json();
+    const external = await (await page.request.post(new URL('/fixture-position?case=haste', hostUrl()).href)).json();
     const other = external._meta.view.game_id; games.push(other);
     expect(await frame.locator('html').evaluate((_, id) => (window as any).harnessApp.memory.games.some((entry: any) => entry.game_id === id), other)).toBe(false);
     await frame.locator('#board-menu').click(); await frame.locator('#board-sheet').getByRole('button', {name: 'Main menu', exact: true}).click();
@@ -428,7 +440,7 @@ it('finds a game created elsewhere when Back returns a clean board to Menu', asy
     expect(await page.evaluate(start => (window as any).harnessCalls.slice(start).map((call: any) => call.name), calls)).toEqual(['kingdown_games']);
   } finally {
     await page.close();
-    for (const game_id of games) await fetch(new URL('/fixture-delete-match', harness.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_id }) });
+    for (const game_id of games) await fetch(new URL('/fixture-delete-match', hostUrl()), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_id }) });
   }
 });
 it('opens a chat route in host fullscreen with no display request', async () => {
@@ -611,7 +623,7 @@ it('keeps the Resume label with the end screen while another game waits', async 
 });
 it('reads the games list after a move before it offers Next game', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
-  const tool = async (friend: boolean, name: string, args = {}) => (await page.request.post(new URL(friend ? '/fixture-friend-tool' : '/fixture-tool', harness.url).href, { data: { name, arguments: args } })).json();
+  const tool = async (friend: boolean, name: string, args = {}) => (await page.request.post(new URL(friend ? '/fixture-friend-tool' : '/fixture-tool', hostUrl()).href, { data: { name, arguments: args } })).json();
   const options = { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false };
   let current = '', next = '';
   try {
@@ -648,7 +660,7 @@ it('reads the games list after a move before it offers Next game', async () => {
     expect(await frame.locator('#home-play').textContent()).toContain('Their turn');
     await frame.locator('#home-play').click();
     await frame.locator('#next-game').click();
-    await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(next);
+    await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(next);
   } finally { await page.close(); }
 });
 it('keeps the opponent picked after a remount in the Menu hall', async () => {
@@ -662,7 +674,7 @@ it('keeps the opponent picked after a remount in the Menu hall', async () => {
 });
 it('keeps chat preview and code errors in page memory on notification and mount', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
-  const tool = async (path: string, name: string, args = {}) => (await page.request.post(new URL(path, harness.url).href, { data: { name, arguments: args } })).json();
+  const tool = async (path: string, name: string, args = {}) => (await page.request.post(new URL(path, hostUrl()).href, { data: { name, arguments: args } })).json();
   try {
     await expand(page);
     const friend = await tool('/fixture-friend-tool', 'kingdown_create', { kind: 'friend', colour: 'white' });
@@ -701,7 +713,7 @@ it('keeps chat preview and code errors in page memory on notification and mount'
 // Parked (docs/PARKED.md): code typing has no code field; the invite link fills the join screen.
 it.skip('reads a friend code again after the join preview remounts', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
-  const tool = async (path: string, name: string, args = {}) => (await page.request.post(new URL(path, harness.url).href, { data: { name, arguments: args } })).json();
+  const tool = async (path: string, name: string, args = {}) => (await page.request.post(new URL(path, hostUrl()).href, { data: { name, arguments: args } })).json();
   try {
     await expand(page);
     // A saved board makes the mount read it; the test holds that read.
@@ -718,7 +730,7 @@ it.skip('reads a friend code again after the join preview remounts', async () =>
     await page.waitForFunction(() => !!(window as any).releaseHeld);
     await frame.locator('#join-entry').waitFor();
     const input = frame.locator('#join-code'), filled = input.fill(code);
-    await expect.poll(async () => await input.isDisabled() || await input.inputValue() === code).toBe(true);
+    await poll(async () => await input.isDisabled() || await input.inputValue() === code).toBe(true);
     await page.evaluate(() => (window as any).releaseHeld());
     await filled; await frame.locator('#join-entry button').click();
     await frame.locator('#join-confirm').waitFor();
@@ -728,7 +740,7 @@ it.skip('reads a friend code again after the join preview remounts', async () =>
 // Join keeps the service notice for an unavailable invitation.
 it('keeps a refused Join on the join screen', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
-  const tool = async (name: string, args = {}) => (await page.request.post(new URL('/fixture-friend-tool', harness.url).href, { data: { name, arguments: args } })).json();
+  const tool = async (name: string, args = {}) => (await page.request.post(new URL('/fixture-friend-tool', hostUrl()).href, { data: { name, arguments: args } })).json();
   try {
     const friend = await tool('kingdown_create', { kind: 'friend', colour: 'white' });
     const invite = await tool('kingdown_invite', { game_id: friend._meta.view.game_id });
@@ -740,12 +752,12 @@ it('keeps a refused Join on the join screen', async () => {
     // The creator makes a new code, so the shown code stops working before the tap.
     await tool('kingdown_invite', { game_id: friend._meta.view.game_id });
     await frame.locator('#join-confirm').click();
-    await expect.poll(() => frame.locator('#join-message').textContent()).toBe('Invitation unavailable');
+    await poll(() => frame.locator('#join-message').textContent()).toBe('Invitation unavailable');
     expect(await frame.locator('#error').textContent()).toBe('');
     await frame.locator('#join-decline').click();
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     expect(await frame.locator('#error').textContent()).toBe('');
-    await page.request.post(new URL('/fixture-delete-match', harness.url).href, { data: { game_id: friend._meta.view.game_id } });
+    await page.request.post(new URL('/fixture-delete-match', hostUrl()).href, { data: { game_id: friend._meta.view.game_id } });
   } finally { await page.close(); }
 });
 it('shows both setup states in the app games rows', async () => {
@@ -756,8 +768,8 @@ it('shows both setup states in the app games rows', async () => {
       await (window as any).harnessApp.call('kingdown_create', { kind: 'friend', colour: 'white', options: { fairy: true, pool: ['R','A','G','Q','M','S','O'], arrangement: true, classic: false, cards: false, cardPool: [], kingPowers: false } });
     });
     const game_id = await page.evaluate(() => (window as any).harnessView.game_id);
-    const invite = await (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_invite', arguments: { game_id } } })).json();
-    const accepted = await (await page.request.post(new URL('/fixture-friend-tool', harness.url).href, { data: { name: 'kingdown_join', arguments: { code: invite.structuredContent.code } } })).json();
+    const invite = await (await page.request.post(new URL('/fixture-tool', hostUrl()).href, { data: { name: 'kingdown_invite', arguments: { game_id } } })).json();
+    const accepted = await (await page.request.post(new URL('/fixture-friend-tool', hostUrl()).href, { data: { name: 'kingdown_join', arguments: { code: invite.structuredContent.code } } })).json();
     expect(accepted.isError).toBeFalsy();
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}, false, false, true); });
     await frame.locator('#page-back').click();
@@ -910,10 +922,10 @@ it.each([
     };
   });
   try {
-    await page.goto(harness.url); await waitForSourceApp(page); const frame = page.frameLocator('iframe');
+    await page.goto(hostUrl()); await waitForSourceApp(page); const frame = page.frameLocator('iframe');
     await frame.locator('#home-play:not(:disabled)').waitFor();
     await expand(page);
-    const seeded = await (await page.request.post(new URL('/fixture-position?case=swap', harness.url).href)).json();
+    const seeded = await (await page.request.post(new URL('/fixture-position?case=swap', hostUrl()).href)).json();
     if (early) await page.evaluate(() => { (window as any).holdNext = 'kingdown_preview'; });
     await page.evaluate(result => (window as any).harnessShow(result), seeded);
     await frame.locator('#status').filter({ hasText: 'Your move' }).waitFor();
@@ -966,7 +978,7 @@ it('keeps a tap before a restored draft preview as a read when the draft moves a
   try {
     await expand(page);
     // Back rank RAGQKMSO: the Maester stands on f1 (square 5) beside the Beast on g1.
-    const seeded = await (await page.request.post(new URL('/fixture-position?case=haste', harness.url).href)).json();
+    const seeded = await (await page.request.post(new URL('/fixture-position?case=haste', hostUrl()).href)).json();
     game_id = seeded._meta.view.game_id;
     await page.evaluate(result => (window as any).harnessShow(result), seeded);
     await frame.locator('#status').filter({ hasText: 'Your move' }).waitFor();
@@ -997,7 +1009,7 @@ it('keeps a tap before a restored draft preview as a read when the draft moves a
     expect(await selected()).toBeUndefined();
   } finally {
     await page.evaluate(() => (window as any).releaseHeld?.()).catch(() => {}); await page.close();
-    if (game_id) await fetch(new URL('/fixture-delete-match', harness.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_id }) });
+    if (game_id) await fetch(new URL('/fixture-delete-match', hostUrl()), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game_id }) });
   }
 });
 it('declares inline and fullscreen modes in the App handshake', async () => {
@@ -1046,7 +1058,7 @@ it('opens the hall for a saved screen that this build does not have', async () =
     await frame.locator('body[data-page="play"] [data-screen="play"]:not([hidden])').waitFor();
     expect(await frame.locator('[data-screen]:not([hidden])').evaluateAll(screens => screens.map(screen => (screen as HTMLElement).dataset.screen))).toEqual(['play']);
     expect(await frame.locator('#page-back').isVisible()).toBe(false);
-    await expect.poll(() => page.evaluate(() => (window as any).harnessWidgetState.privateContent)).toMatchObject({ screen: 'play' });
+    await poll(() => page.evaluate(() => (window as any).harnessWidgetState.privateContent)).toMatchObject({ screen: 'play' });
     expect(await page.evaluate(() => JSON.stringify((window as any).harnessWidgetState.privateContent))).not.toContain('setup');
   } finally { await page.close(); }
 });
@@ -1147,7 +1159,7 @@ it('offers Try again after a failed mount read and restores the same game', asyn
 
 it.each([false,true])('shows a draw offer and handles a decline before Resign (immediate: %s)', async immediate => {
   const page = await open(), frame = page.frameLocator('iframe');
-  const buddy = async (name: string, args: Record<string, unknown>) => (await page.request.post(new URL('/fixture-friend-tool',harness.url).href,{data:{name,arguments:args}})).json();
+  const buddy = async (name: string, args: Record<string, unknown>) => (await page.request.post(new URL('/fixture-friend-tool',hostUrl()).href,{data:{name,arguments:args}})).json();
   try {
     await expand(page);
     await frame.locator('html').evaluate(async () => { const app=(window as any).harnessApp; await app.start('friend',{colour:'white',options:{fairy:false,pool:[],arrangement:false,classic:true,cards:false,cardPool:[],kingPowers:false}}); });
@@ -1157,7 +1169,7 @@ it.each([false,true])('shows a draw offer and handles a decline before Resign (i
     await frame.locator('html').evaluate(async () => { const app = (window as any).harnessApp; await app.call('kingdown_get',{},false,false,true); });
     await frame.locator('#board-menu:not(:disabled)').click(); await frame.locator('#menu-draw').click(); await frame.locator('#board-sheet').getByRole('button',{name:'Offer draw',exact:true}).click();
     await frame.locator('#context-note').filter({hasText:'Draw offered. Waiting for your opponent.'}).waitFor();
-    await page.request.post(new URL('/fixture-seed',harness.url).href,{data:{actor:'alice',data:{views:{[joined._meta.view.game_id]:{rating_policy:'legacy',outcome:{rating_before:1500,rating:1561,provisional:true,badges:[]}}}}}});
+    await page.request.post(new URL('/fixture-seed',hostUrl()).href,{data:{actor:'alice',data:{views:{[joined._meta.view.game_id]:{rating_policy:'legacy',outcome:{rating_before:1500,rating:1561,provisional:true,badges:[]}}}}}});
     const full=await frame.locator('html').evaluate(async()=>{return (window as any).harnessApp.client.call('kingdown_get');});
     expect(full._meta.view.outcome).toBeUndefined();
     const view = (await buddy('kingdown_get',{game_id:joined._meta.view.game_id}))._meta.view;
@@ -1363,7 +1375,7 @@ it('recovers a held move at 10 seconds and ignores its late reply', async () => 
       await app.call('kingdown_create', { kind: 'friend', colour: 'white', options: { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false } });
       return (await app.client.call('kingdown_invite', { game_id: app.memory.view.game_id })).structuredContent.code;
     });
-    await page.request.post(harness.url + 'fixture-friend-tool', { data: { name: 'kingdown_join', arguments: { code } } });
+    await page.request.post(hostUrl() + 'fixture-friend-tool', { data: { name: 'kingdown_join', arguments: { code } } });
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}, false, false, true); });
     const revision = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.revision);
     // A tap before the reply of the board preview only reads its square (ticket 87), and then no move stages. Wait for the reply.
@@ -1396,10 +1408,10 @@ it('recovers a held move at 10 seconds and ignores its late reply', async () => 
     expect(recovery).toEqual(['kingdown_move']);
     // Advance the other seat before the old revision arrives.
     const game_id = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
-    const bob = await (await page.request.post(harness.url + 'fixture-friend-tool', { data: { name: 'kingdown_get', arguments: { game_id } } })).json();
+    const bob = await (await page.request.post(hostUrl() + 'fixture-friend-tool', { data: { name: 'kingdown_get', arguments: { game_id } } })).json();
     expect(bob._meta.view.revision).toBe(revision + 1);
     expect(bob._meta.view.history.actions).toEqual(['e2-e4']);
-    await page.request.post(harness.url + 'fixture-friend-tool', { data: { name: 'kingdown_move', arguments: { game_id, command_id: 'bob-once', expected_revision: revision + 1, lan: 'e7-e5' } } });
+    await page.request.post(hostUrl() + 'fixture-friend-tool', { data: { name: 'kingdown_move', arguments: { game_id, command_id: 'bob-once', expected_revision: revision + 1, lan: 'e7-e5' } } });
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}, false, false, true); });
     await page.evaluate(() => (window as any).releaseHeld());
     await settled(page);
@@ -1412,11 +1424,11 @@ it('gives one offline sentence on Start and Join', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
     await hall(page);
-    await page.context().setOffline(true); await frame.locator('#setup-start').click();
-    await expect.poll(() => frame.locator('#error').textContent()).toBe('Cannot connect. Check your connection, then try again.');
+    await network(page, false); await frame.locator('#setup-start').click();
+    await poll(() => frame.locator('#error').textContent()).toBe('Cannot connect. Check your connection, then try again.');
     // Code typing is parked (docs/PARKED.md): an invite link fills the code, and the join screen reads it.
     await frame.locator('html').evaluate(() => { const app = (window as any).harnessApp; app.memory.code = 'ABC234'; app.navigate('join'); });
-    await expect.poll(() => frame.locator('#join-message').textContent()).toBe('Cannot connect. Check your connection, then try again.');
+    await poll(() => frame.locator('#join-message').textContent()).toBe('Cannot connect. Check your connection, then try again.');
   } finally { await page.close(); }
 });
 
@@ -1448,12 +1460,12 @@ it('opens a new chat game after an older foreground read ends', async () => {
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_get'; });
     await frame.locator('html').evaluate(() => { void (window as any).harnessApp.call('kingdown_get', {}, false, false, true); });
     await page.waitForFunction(() => typeof (window as any).releaseHeld === 'function');
-    const result = await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'white', options: { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false } } } })).json();
+    const result = await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'white', options: { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false } } } })).json();
     expect(result.isError).toBeFalsy();
     await page.evaluate(result => (window as any).harnessShow(result, true), result);
     await frame.locator('html').evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.evaluate(() => (window as any).releaseHeld());
-    await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(result._meta.view.game_id);
+    await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(result._meta.view.game_id);
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
     expect(await frame.locator('#over.end-card[open]').count()).toBe(0);
   } finally { await page.close(); }
@@ -1539,7 +1551,7 @@ async function friendGame(page: Page) {
     await app.call('kingdown_create', { kind: 'friend', colour: 'white', options: { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false } });
     return (await app.client.call('kingdown_invite', { game_id: app.memory.view.game_id })).structuredContent.code;
   });
-  await page.request.post(harness.url + 'fixture-friend-tool', { data: { name: 'kingdown_join', arguments: { code } } });
+  await page.request.post(hostUrl() + 'fixture-friend-tool', { data: { name: 'kingdown_join', arguments: { code } } });
   await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}, false, false, true); });
 }
 
@@ -1579,7 +1591,7 @@ it('sends a waiting move again by itself after a remount, with no error, and sav
     expect([await frame.locator('#error').textContent(), await frame.locator('#retry').isHidden()]).toEqual(['', true]);
     await page.evaluate(() => (window as any).releaseHeld());
     const game_id = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
-    const bob = await (await page.request.post(harness.url + 'fixture-friend-tool', { data: { name: 'kingdown_get', arguments: { game_id } } })).json();
+    const bob = await (await page.request.post(hostUrl() + 'fixture-friend-tool', { data: { name: 'kingdown_get', arguments: { game_id } } })).json();
     expect(bob._meta.view.history.actions).toEqual(['e2-e4']);
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').map((c: any) => c.arguments.command_id))).toEqual(['remount-move', 'remount-move']);
   } finally { await page.close(); }
@@ -1660,7 +1672,7 @@ it('shows the connection sentence with no error name on Settings', async () => {
     await frame.locator('#symbols-only').click();
     await page.waitForFunction(() => !!(window as any).releaseHeld);
     await page.clock.fastForward(10_001);
-    await expect.poll(() => frame.locator('#error').textContent()).toBe('Cannot connect. Check your connection, then try again.');
+    await poll(() => frame.locator('#error').textContent()).toBe('Cannot connect. Check your connection, then try again.');
     await page.evaluate(() => (window as any).releaseHeld());
   } finally { await page.close(); }
 });
@@ -1670,7 +1682,7 @@ it.each(['kingdown_settings', 'kingdown_get', 'kingdown_games'])('lets the mount
   try {
     if (held === 'kingdown_get') await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_create', { kind: 'solo', colour: 'white' }); });
     const expected = await page.evaluate(() => ({ game: (window as any).harnessView?.game_id, revision: (window as any).harnessView?.revision }));
-    const listed = await (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_games', arguments: {} } })).json();
+    const listed = await (await page.request.post(new URL('/fixture-tool', hostUrl()).href, { data: { name: 'kingdown_games', arguments: {} } })).json();
     await page.clock.install();
     await page.evaluate(name => { (window as any).holdNext = name; }, held);
     await remount(page);
@@ -1718,7 +1730,7 @@ it('makes one game when Retry resends a Create that the server has not run yet',
     await first;
     const ids = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_create').map((c: any) => c.arguments.command_id));
     expect(ids).toHaveLength(2); expect(ids[1]).toBe(ids[0]);
-    const games = (await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
+    const games = (await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
     expect(games.filter((game: any) => game.kind === 'friend' && Date.parse(game.created_at) >= since)).toHaveLength(1);
   } finally { await page.evaluate(() => (window as any).releaseBefore?.()); await page.close(); }
 });
@@ -1730,7 +1742,7 @@ it('makes one game when Retry resends a timed-out Create and the device clock is
     const page = await open(), frame = page.frameLocator('iframe');
     try {
       await newGame(page);
-      const before = (await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games.map((game: any) => game.game_id);
+      const before = (await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games.map((game: any) => game.game_id);
       await page.clock.install({ time: Date.now() + offset });
       await page.evaluate(() => { (window as any).holdNext = 'kingdown_create'; });
       await frame.locator('#setup-start').click();
@@ -1744,7 +1756,7 @@ it('makes one game when Retry resends a timed-out Create and the device clock is
       expect(calls[0].command_id).toMatch(/^[0-9a-f]{32}$/);
       expect(calls[1]).toEqual(calls[0]);
       expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(made);
-      const after = (await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
+      const after = (await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
       expect(after.filter((game: any) => !before.includes(game.game_id)).map((game: any) => game.game_id)).toEqual([made]);
     } finally { await page.evaluate(() => (window as any).releaseHeld?.()); await page.close(); }
   }
@@ -1774,7 +1786,7 @@ it('makes one game after a lost Start reply and a remount, with the device clock
       expect(ids, `step ${step}`).toEqual([ids[0], ids[0]]);
       expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).toBe(made);
       expect(await page.evaluate(() => (window as any).harnessWidgetState.privateContent.pending)).toBeUndefined();
-      const games = (await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
+      const games = (await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
       expect(games.filter((game: any) => game.kind === 'friend' && Date.parse(game.created_at) >= since)).toHaveLength(1);
     } finally { await page.close(); }
   }
@@ -1805,7 +1817,7 @@ it('sends a waiting move again after an inline remount, so the board shows no er
     expect([await frame.locator('#error').textContent(), await frame.locator('#retry').isHidden()]).toEqual(['', true]);
     await page.evaluate(() => (window as any).releaseHeld());
     const game_id = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
-    const bob = await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_get', arguments: { game_id } } })).json();
+    const bob = await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_get', arguments: { game_id } } })).json();
     expect(bob._meta.view.history.actions).toEqual(['e2-e4']);
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').map((c: any) => c.arguments.command_id))).toEqual(['inline-move', 'inline-move']);
   } finally { await page.evaluate(() => (window as any).releaseHeld?.()); await page.close(); }
@@ -1861,13 +1873,13 @@ it('keeps a timed-out start on Menu and finishes it there while another game pla
     // Menu keeps the start's text and Retry; Retry sends the same command ID and finishes the start.
     await frame.locator('#board-menu').click(); await frame.locator('#board-sheet').getByRole('button', {name: 'Main menu', exact: true}).click();
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
-    await expect.poll(() => frame.locator('#error').textContent()).toBe(CANNOT_CONNECT);
+    await poll(() => frame.locator('#error').textContent()).toBe(CANNOT_CONNECT);
     await frame.locator('#retry').click();
     await frame.locator('#retry').waitFor({ state: 'hidden' });
-    await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).not.toBe(friend);
+    await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id)).not.toBe(friend);
     const ids = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_create' && c.arguments.command_id).map((c: any) => c.arguments.command_id));
     expect(ids).toHaveLength(2); expect(ids[1]).toBe(ids[0]);
-    await expect.poll(() => frame.locator('#error').textContent()).toBe('');
+    await poll(() => frame.locator('#error').textContent()).toBe('');
   } finally { await page.evaluate(() => (window as any).releaseHeld?.()); await page.close(); }
 });
 
@@ -1939,7 +1951,7 @@ it('keeps a move in flight free of errors when a chat result arrives during it',
   try {
     await friendGame(page);
     const current = await page.evaluate(() => ({ game_id: (window as any).harnessView.game_id, board_id: (window as any).harnessWidgetState.privateContent.board_id }));
-    const result = await (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name: 'kingdown_open', arguments: { game_id: current.game_id } } })).json();
+    const result = await (await page.request.post(new URL('/fixture-tool', hostUrl()).href, { data: { name: 'kingdown_open', arguments: { game_id: current.game_id } } })).json();
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent.game_id).toBe(current.game_id);
     expect(result.structuredContent).not.toHaveProperty('board_id');
@@ -1958,7 +1970,7 @@ it('keeps a move in flight free of errors when a chat result arrives during it',
     expect(await frame.locator('#retry').isHidden()).toBe(true);
     expect(await frame.locator('#error').textContent()).toBe('');
     await page.evaluate(() => (window as any).releaseHeld());
-    await expect.poll(() => page.evaluate(() => (window as any).harnessWidgetState.privateContent.pending)).toBeUndefined();
+    await poll(() => page.evaluate(() => (window as any).harnessWidgetState.privateContent.pending)).toBeUndefined();
     await frame.locator('#reload:not(:disabled)').waitFor({ state: 'attached' });
     expect(await sent(page, 'kingdown_get')).toBeGreaterThan(before);
     expect(await frame.locator('#error').textContent()).toBe('');
@@ -1971,7 +1983,7 @@ it('opens the game of a chat result while the end screen of the last game still 
   try {
     await friendGame(page);
     const old = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
-    await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_abort', arguments: { game_id: old } } });
+    await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_abort', arguments: { game_id: old } } });
     // A poll reads the abort and opens the end screen; the end screen then reads the full game, and the host holds that reply.
     await frame.locator('html').evaluate(async () => {
       const app = (window as any).harnessApp;
@@ -1981,7 +1993,7 @@ it('opens the game of a chat result while the end screen of the last game still 
     await page.waitForFunction(() => !!(window as any).releaseHeld);
     await frame.locator('[data-screen="end"]:not([hidden])').waitFor();
     expect(await page.evaluate(() => (window as any).harnessCalls.at(-1))).toMatchObject({ name: 'kingdown_get', arguments: { board_id: expect.any(String) } });
-    const solo = await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'black', level: 'beginner', options: { fairy: true, pool: ['R','B','N','G'], arrangement: true, classic: false, cards: false, cardPool: [], kingPowers: false } } } })).json();
+    const solo = await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'black', level: 'beginner', options: { fairy: true, pool: ['R','B','N','G'], arrangement: true, classic: false, cards: false, cardPool: [], kingPowers: false } } } })).json();
     expect(solo.isError).toBeFalsy();
     // The chat result for the new game selects it and reads it while the old game's read still waits.
     await frame.locator('html').evaluate(() => { const client = (window as any).harnessApp.client, call = client.call; client.call = async (...args: any[]) => { const result = await call(...args); if (args[0] === 'kingdown_open') (window as any).resumed = true; return result; }; });
@@ -1998,7 +2010,7 @@ it('opens the game of a chat result while the end screen of the last game still 
  * after setOffline returns, a tool call at that time gets the old state (forced in ticket 07 of retro-2026-11-24). */
 async function network(page: Page, online: boolean) {
   await page.context().setOffline(!online);
-  await expect.poll(() => page.evaluate(() => fetch('/', { cache: 'no-store' }).then(() => true, () => false))).toBe(online);
+  await poll(() => page.evaluate(() => fetch('/', { cache: 'no-store' }).then(() => true, () => false))).toBe(online);
 }
 
 it('keeps two failed polls silent, resets the count on a good read, and locks after three failures', async () => {
@@ -2057,13 +2069,13 @@ it('clears Try again and its sentence on the first good poll after a failed read
   try {
     await friendGame(page);
     const poll = () => frame.locator('html').evaluate(async () => { const app = (window as any).harnessApp; await app.call('kingdown_get', { since_revision: app.memory.view.revision }, false, true); });
-    await page.context().setOffline(true);
+    await network(page, false);
     // Menu > Reload fails: Try again shows with the sentence. Three polls fail; then the connection comes back.
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}); });
     expect(await frame.locator('#retry').textContent()).toBe('Try again');
     expect(await frame.locator('#error').textContent()).toBe(CANNOT_CONNECT);
     await poll(); await poll(); await poll();
-    await page.context().setOffline(false);
+    await network(page, true);
     await poll();
     expect(await frame.locator('#retry').isVisible()).toBe(false);
     expect(await frame.locator('#error').textContent()).toBe('');
@@ -2091,7 +2103,7 @@ it('opens the Your games list at the top from the chat Play action', async () =>
   const page = await open(), frame = page.frameLocator('iframe');
   try {
     await page.setViewportSize({ width: 393, height: 600 });
-    await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'white' } } });
+    await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_create', arguments: { kind: 'solo', colour: 'white' } } });
     // The host opens the chat Play route fullscreen.
     await expand(page);
     const result = await page.evaluate(() => (window as any).harnessTool({ name: 'kingdown_open', arguments: { screen: 'play' } }));
@@ -2135,7 +2147,7 @@ it.each(['timeout', 'remount'])('retries Play now with the same command ID after
     expect(ids).toHaveLength(2); expect(ids[0]).toMatch(/^[0-9a-f]{32}$/); expect(ids[1]).toBe(ids[0]);
     const game = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
     expect(await page.evaluate(() => (window as any).harnessView.game_id)).toBe(game);
-    const games = (await (await page.request.post(harness.url + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
+    const games = (await (await page.request.post(hostUrl() + 'fixture-tool', { data: { name: 'kingdown_games', arguments: {} } })).json())._meta.games;
     expect(games.filter((entry: any) => entry.game_id === game)).toHaveLength(1);
     await hall(page);
     expect(await frame.getByRole('radio', { name: 'A friend', exact: true }).isChecked()).toBe(true);
@@ -2183,21 +2195,21 @@ it.each(['offer', 'accept', 'decline'])('disables the end card %s action after a
     // C4 c: the end card ignores taps for 1 s after a live end.
     await page.waitForTimeout(1100);
     if (choice !== 'offer') {
-      const other = (await (await page.request.post(new URL('/fixture-friend-tool',harness.url).href,{data:{name:'kingdown_get',arguments:{game_id}}})).json())._meta.view;
-      await page.request.post(new URL('/fixture-friend-tool',harness.url).href,{data:{name:'kingdown_rematch',arguments:{game_id,command_id:'end-read-reply',expected_revision:other.revision,choice:'offer'}}});
+      const other = (await (await page.request.post(new URL('/fixture-friend-tool',hostUrl()).href,{data:{name:'kingdown_get',arguments:{game_id}}})).json())._meta.view;
+      await page.request.post(new URL('/fixture-friend-tool',hostUrl()).href,{data:{name:'kingdown_rematch',arguments:{game_id,command_id:'end-read-reply',expected_revision:other.revision,choice:'offer'}}});
       await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}); });
     }
     await frame.locator('#over').getByRole('button',{name:label,exact:true}).waitFor();
     await page.evaluate(() => { (window as any).rejectNextGet = true; });
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}); });
     const action = frame.locator('#over').getByRole('button',{name:label,exact:true});
-    await expect.poll(() => action.isDisabled()).toBe(true);
+    await poll(() => action.isDisabled()).toBe(true);
     const calls = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_rematch').length);
     await action.evaluate(b => (b as HTMLElement).click());
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_rematch').length)).toBe(calls);
     await frame.locator('#retry').click();
-    await expect.poll(() => action.isEnabled()).toBe(true); await action.click();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_rematch').length)).toBe(calls + 1);
+    await poll(() => action.isEnabled()).toBe(true); await action.click();
+    await poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_rematch').length)).toBe(calls + 1);
   } finally { await page.close(); }
 });
 
@@ -2211,14 +2223,14 @@ it('sends the end card Rematch while a failed start keeps its error for Menu', a
     expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.pending?.error)).toBeTruthy();
     // The opponent resigns, and the poll opens End.
     const game_id = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.game_id);
-    const other = (await (await page.request.post(new URL('/fixture-friend-tool',harness.url).href,{data:{name:'kingdown_get',arguments:{game_id}}})).json())._meta.view;
-    await page.request.post(new URL('/fixture-friend-tool',harness.url).href,{data:{name:'kingdown_resign',arguments:{game_id,command_id:'end-other-pending',expected_revision:other.revision}}});
+    const other = (await (await page.request.post(new URL('/fixture-friend-tool',hostUrl()).href,{data:{name:'kingdown_get',arguments:{game_id}}})).json())._meta.view;
+    await page.request.post(new URL('/fixture-friend-tool',hostUrl()).href,{data:{name:'kingdown_resign',arguments:{game_id,command_id:'end-other-pending',expected_revision:other.revision}}});
     await frame.locator('html').evaluate(async () => { const app = (window as any).harnessApp; await app.call('kingdown_get', { since_revision: app.memory.view.revision }, false, true, true); });
     await frame.locator('#over.end-card[open]').waitFor();
     // C4 c: the end card ignores taps for 1 s after a live end.
     await page.waitForTimeout(1100);
     await frame.locator('#over').getByRole('button',{name:'Rematch',exact:true}).click();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_rematch').length)).toBe(1);
+    await poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_rematch').length)).toBe(1);
   } finally { await page.close(); }
 });
 
@@ -2255,7 +2267,7 @@ it.each(['power-w', 'card-w-0'])('keeps focus on %s through a minute tick and up
       host.serveView({...host.harnessView,kind:'friend',turn:1,action:'wait',legal:[],abort_open:false,deadline_at:new Date(now + 60000).toISOString()});
     });
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}); });
-    await page.context().setOffline(true);
+    await network(page, false);
     await page.clock.fastForward(60001);
     expect(await frame.locator('#move-time-left').textContent()).toBe('Time is up');
     expect(await frame.locator('#claim').textContent()).toBe('Claim the win');
@@ -2266,7 +2278,7 @@ it('keeps focus on a power coin through a presence update (an equal-revision pol
   const page = await open(), frame = page.frameLocator('iframe');
   try {
     await expand(page);
-    const seeded = await (await page.request.post(new URL('/fixture-position?case=haste', harness.url).href)).json();
+    const seeded = await (await page.request.post(new URL('/fixture-position?case=haste', hostUrl()).href)).json();
     await page.evaluate(result => (window as any).harnessShow(result), seeded);
     await frame.locator('#power-w').waitFor();
     await settled(page);
@@ -2296,7 +2308,7 @@ it('offers ordinary continuation choices after a Freeze card without another pie
   const page = await open(), frame = page.frameLocator('iframe');
   try {
     await expand(page); await page.emulateMedia({ reducedMotion: 'reduce' });
-    const tool = async (name: string, args: Record<string, unknown>) => (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name, arguments: args } })).json();
+    const tool = async (name: string, args: Record<string, unknown>) => (await page.request.post(new URL('/fixture-tool', hostUrl()).href, { data: { name, arguments: args } })).json();
     const created = await tool('kingdown_create', { kind: 'solo', colour: 'white', options: { fairy: true, pool: ['R','A','G','Q','M','S','O'], arrangement: false, classic: false, cards: true, cardPool: ['Freeze', 'MorphP', 'Vault', 'IceWall'], kingPowers: true } });
     expect(created.isError).not.toBe(true);
     const setup = created._meta.view;
@@ -2427,7 +2439,7 @@ it('keeps a failed read board locked until a good read, and offers Try again aft
     await frame.locator('#board').press('ArrowUp'); await frame.locator('#board').press('ArrowUp');
     await frame.locator('#board').press('Enter');
     await frame.locator('#end-turn[aria-disabled="false"]').click();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').length)).toBeGreaterThan(moves);
+    await poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_move').length)).toBeGreaterThan(moves);
     await frame.locator('#status').filter({hasText:'Your move'}).waitFor();
     await frame.locator('#board[aria-busy="false"]:not([data-animating="true"])').waitFor();
     expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.fen)).not.toBe(before);
@@ -2460,7 +2472,7 @@ it('lets the board read for a chat result with a game wait past 10 seconds', asy
 
 it.each([true, false])('keeps a saved setting when the first settings reply comes late (new result has settings: %s)', async carriesSettings => {
   const page = await open(), frame = page.frameLocator('iframe');
-  const tool = async (name: string, args: Record<string, unknown> = {}) => (await page.request.post(new URL('/fixture-tool', harness.url).href, { data: { name, arguments: args } })).json();
+  const tool = async (name: string, args: Record<string, unknown> = {}) => (await page.request.post(new URL('/fixture-tool', hostUrl()).href, { data: { name, arguments: args } })).json();
   try {
     await tool('kingdown_settings', { symbols_only: false });
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_settings'; });
@@ -2485,8 +2497,7 @@ it.each([true, false])('keeps a saved setting when the first settings reply come
 });
 
 it('shows the pitch, hides the zero count, and starts from the empty games list', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     expect(await frame.getByText('Chess, the way it was never meant to be played.', { exact: true }).isVisible()).toBe(true);
     expect(await frame.locator('#home-line').isHidden()).toBe(true);
@@ -2496,11 +2507,10 @@ it('shows the pitch, hides the zero count, and starts from the empty games list'
     expect(await frame.locator('#games-empty button').allTextContents()).toEqual(['Start']);
     await frame.locator('#games-start:not(:disabled)').click();
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 it('shows one action in an empty open-games list and starts the search', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     await expand(page);
     await frame.locator('html').evaluate(() => (window as any).harnessApp.navigate('lobby'));
@@ -2509,35 +2519,34 @@ it('shows one action in an empty open-games list and starts the search', async (
     expect(await frame.locator('[data-screen="lobby"] button:visible').allInnerTexts()).toEqual(['Find an opponent']);
     await frame.locator('#find-opponent:not(:disabled)').click();
     await frame.locator('[data-screen="wait"]:not([hidden])').waitFor();
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 it('shows the game count, resumes a person first, and opens the hall without a new game', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     const person = crypto.randomUUID();
     const make = (game_id: string, computer: boolean, action = 'ready') => ({ game_id, created_at: '2026-10-15T00:00:00Z', updated_at: '2026-10-15T00:00:00Z', kind: computer ? 'solo' : 'friend', status: 'playing', action, level: 'beginner', seat: 0, move: 1, opponent: { computer, handle: computer ? null : 'friend' } });
-    await page.request.post(isolated.url + 'fixture-seed', { data: { data: { games: [make(crypto.randomUUID(), true), make(person, false), make(crypto.randomUUID(), false, 'waiting')] } } });
+    await page.request.post(hostUrl() + 'fixture-seed', { data: { data: { games: [make(crypto.randomUUID(), true), make(person, false), make(crypto.randomUUID(), false, 'waiting')] } } });
     const result = await page.evaluate(() => (window as any).harnessTool({ name: 'kingdown_open' }));
     await page.evaluate(result => (window as any).harnessShow(result, true), result);
     await frame.locator('#home-games:not(:disabled)').filter({ hasText: 'Your games (3)' }).waitFor();
     expect(await frame.locator('#home-play').innerText()).toBe('Resume\nfriend · Your move');
     await frame.locator('#home-play').click();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.findLast((c: any) => c.name === 'kingdown_resume')?.arguments.game_id)).toBe(person);
+    await poll(() => page.evaluate(() => (window as any).harnessCalls.findLast((c: any) => c.name === 'kingdown_resume')?.arguments.game_id)).toBe(person);
     await frame.locator('#home-games:not(:disabled)').click();
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     expect(await frame.locator('[data-screen="play"] .new-game-body').evaluate(e => e.scrollTop)).toBe(0);
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_create').length)).toBe(0);
     await frame.locator('#hall-play:not(:disabled)').click();
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 it('opens the hall on a first host fullscreen mount without a display request or a new game', async () => {
   const page = await browser.newPage(), frame = page.frameLocator('iframe');
   page.setDefaultTimeout(5000);
   try {
     await page.addInitScript(() => { (window as any).harnessDisplayMode = 'fullscreen'; });
-    await page.goto(harness.url); await waitForSourceApp(page);
+    await page.goto(hostUrl()); await waitForSourceApp(page);
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     await frame.locator('#setup-start:not(:disabled)').waitFor();
     expect(await page.evaluate(() => (window as any).harnessDisplayRequests ?? [])).toEqual([]);
@@ -2546,8 +2555,7 @@ it('opens the hall on a first host fullscreen mount without a display request or
 });
 
 it('keeps the game route when Play now finishes before fullscreen is granted', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     await page.evaluate(() => { (window as any).holdDisplayNext = true; });
     await frame.locator('#home-play').click();
@@ -2561,12 +2569,11 @@ it('keeps the game route when Play now finishes before fullscreen is granted', a
     await frame.locator('html').evaluate(() => (window as any).harnessApp.navigate('profile'));
     await expand(page);
     await frame.locator('[data-screen="profile"]:not([hidden])').waitFor();
-  } finally { await page.evaluate(() => (window as any).releaseDisplay?.()); await page.close(); await isolated.close(); }
+  } finally { await page.evaluate(() => (window as any).releaseDisplay?.()); await page.close(); }
 });
 
 it('offers Play now after the empty hall collapses', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     await hall(page);
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'inline' }));
@@ -2574,7 +2581,7 @@ it('offers Play now after the empty hall collapses', async () => {
     expect(await frame.locator('#home-games').innerText()).toBe('Choose a game');
     await expand(page);
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 
 it.each([true, false])('remounts a saved screen with an inline host, fullscreen support %s', async supported => {
@@ -2605,12 +2612,11 @@ it.each([true, false])('remounts a saved screen with an inline host, fullscreen 
 
 
 it.each(['collapse', 'chat'])('uses the person-first Home action for a saved hall from %s', async source => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     const person = crypto.randomUUID();
     const make = (game_id: string, computer: boolean) => ({ game_id, created_at: '2026-10-15T00:00:00Z', updated_at: '2026-10-15T00:00:00Z', kind: computer ? 'solo' : 'friend', status: 'playing', action: 'ready', level: 'beginner', seat: 0, move: 1, opponent: { computer, handle: computer ? null : 'friend' } });
-    await page.request.post(isolated.url + 'fixture-seed', { data: { data: { games: [make(crypto.randomUUID(), true), make(person, false)] } } });
+    await page.request.post(hostUrl() + 'fixture-seed', { data: { data: { games: [make(crypto.randomUUID(), true), make(person, false)] } } });
     const result = await page.evaluate(() => (window as any).harnessTool({ name: 'kingdown_open', arguments: { screen: 'play' } }));
     await page.evaluate(result => (window as any).harnessShow(result, true), result);
     await frame.locator('#home-games:not(:disabled)').filter({ hasText: 'Your games (2)' }).waitFor();
@@ -2621,28 +2627,26 @@ it.each(['collapse', 'chat'])('uses the person-first Home action for a saved hal
     }
     expect(await frame.locator('#home-play').innerText()).toBe('Resume\nfriend · Your move');
     await frame.locator('#home-play').click();
-    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.findLast((c: any) => c.name === 'kingdown_resume')?.arguments.game_id)).toBe(person);
-  } finally { await page.close(); await isolated.close(); }
+    await poll(() => page.evaluate(() => (window as any).harnessCalls.findLast((c: any) => c.name === 'kingdown_resume')?.arguments.game_id)).toBe(person);
+  } finally { await page.close(); }
 });
 
 it('clears the saved Profile route when a new Home result arrives', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     for (const screen of ['profile', 'home']) {
       const result = await page.evaluate(screen => (window as any).harnessTool({ name: 'kingdown_open', arguments: { screen } }), screen);
       await page.evaluate(result => (window as any).harnessShow(result, true), result);
-      await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.queued ?? null)).toBe(screen === 'profile' ? 'profile' : null);
+      await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.queued ?? null)).toBe(screen === 'profile' ? 'profile' : null);
     }
     await frame.locator('#home-play:not(:disabled)').filter({ hasText: 'Play now' }).waitFor();
     await frame.locator('#home-play').click();
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 
 it('refreshes Your games when a new board collapses to Home', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     expect(await frame.locator('#home-games').innerText()).toBe('Choose a game');
     await frame.locator('#home-play').click();
@@ -2652,7 +2656,7 @@ it('refreshes Your games when a new board collapses to Home', async () => {
     await frame.locator('#home-games').click();
     await frame.locator('#games-list button').waitFor();
     expect(await frame.locator('#games-list button').count()).toBe(1);
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 
 it('opens the hall on a late first fullscreen notice and keeps an explicit Home return', async () => {
@@ -2669,8 +2673,7 @@ it('opens the hall on a late first fullscreen notice and keeps an explicit Home 
 });
 
 it.each([false, true])('resumes at the result after the saved board ends before an inline remount, pending reply %s', async pendingReply => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     await frame.locator('#home-play').click();
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
@@ -2691,13 +2694,12 @@ it.each([false, true])('resumes at the result after the saved board ends before 
     await frame.locator('#home-play').click();
     await frame.locator('[data-screen="end"]:not([hidden])').waitFor();
     expect(await frame.locator('[data-screen="board"]').isHidden()).toBe(true);
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 
 
 it('locks Home Play now while a lost hall start waits for Retry', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     await hall(page);
     await page.evaluate(() => { (window as any).dropNextReply = 'kingdown_create'; });
@@ -2714,31 +2716,29 @@ it('locks Home Play now while a lost hall start waits for Retry', async () => {
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
     // Retry resends the same command ID; the server receipt gives back one game (design §5.2).
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_create').length)).toBe(2);
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 
 
 it.each(['route', 'chat'])('keeps an explicit Home request on the first fullscreen notice from %s', async source => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     if (source === 'route') await frame.locator('html').evaluate(() => { const app = (window as any).harnessApp; app.navigate('profile'); app.navigate('home'); });
     else for (const screen of ['profile', 'home']) {
       const result = await page.evaluate(screen => (window as any).harnessTool({ name: 'kingdown_open', arguments: { screen } }), screen);
       await page.evaluate(result => (window as any).harnessShow(result, true), result);
-      await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.queued ?? null)).toBe(screen === 'profile' ? 'profile' : null);
+      await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.queued ?? null)).toBe(screen === 'profile' ? 'profile' : null);
     }
     await frame.locator('#home-games:not(:disabled)').waitFor();
     await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen', theme: 'dark', availableDisplayModes: ['inline', 'fullscreen'] }));
     await frame.locator('body[data-theme="dark"]').waitFor();
     expect(await frame.locator('#home-card').isVisible()).toBe(true);
     expect(await page.evaluate(() => (window as any).harnessDisplayRequests ?? [])).toEqual([]);
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });
 
 it('recovers a lost seat Ready before the bot makes the first move after remount', async () => {
-  const isolated = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true });
-  const page = await open(isolated.url), frame = page.frameLocator('iframe');
+  const page = await open(), frame = page.frameLocator('iframe');
   try {
     await expand(page);
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_create', { kind: 'solo', colour: 'black', level: 'beginner', options: { fairy: true, pool: ['R','A','G','Q','M','S','O'], arrangement: true, classic: false, cards: false, cardPool: [], kingPowers: false } }); });
@@ -2757,7 +2757,7 @@ it('recovers a lost seat Ready before the bot makes the first move after remount
     // The host sees the reply before it reaches the frame. Wait for the frame to apply it.
     const widget = (await (await page.locator('iframe').elementHandle())!.contentFrame())!;
     await widget.waitForFunction(() => { const view = (window as any).harnessApp.memory.view; return view.turn === view.seat; });
-    await expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.pending?.name ?? null)).toBeNull();
+    await poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.state.pending?.name ?? null)).toBeNull();
     expect(await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_choose').map((c: any) => c.arguments.command_id))).toEqual([command, command]);
-  } finally { await page.close(); await isolated.close(); }
+  } finally { await page.close(); }
 });

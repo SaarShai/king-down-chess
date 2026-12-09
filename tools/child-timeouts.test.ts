@@ -22,12 +22,17 @@ describe('synchronous child limits', () => {
     ].join('\n'))).toEqual([4000, NaN]);
   });
 
-  // The board tests build the widget in their shared fixture.
-  it.each(['lib/plugin-board-fixture.ts', ...['ios-size', 'motion', 'preview-size', 'real-host', 'ui-style'].map(name => `plugin-${name}.test.ts`)])('bounds the widget build in %s below its hook or test limit', file => {
-    const limits = timeouts(file);
+  it('bounds the single build shared by all widget suites', () => {
+    const limits = timeouts('test-board-setup.ts');
     expect(limits).toHaveLength(1);
     expect(limits[0]).toBeGreaterThan(0);
     expect(limits[0]).toBeLessThan(60_000);
+  });
+
+  // Each consumer must use the bounded shared build.
+  it.each(['lib/plugin-board-fixture.ts', ...['ios-size', 'motion', 'preview-size', 'real-host', 'ui-style'].map(name => `plugin-${name}.test.ts`)])('uses the run’s board build in %s', file => {
+    expect(timeouts(file)).toEqual([]);
+    expect(readFileSync(new URL(file, import.meta.url), 'utf8')).toContain("inject('boardFolder')");
   });
 
   it('bounds the migration child below the database test limit', () => {

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
-import { apiClosure, apiProbes, appPages, buildFolder, check, closedPages, closeSites, googleVerification, pages, site } from './lib/deploy-site-kit';
+import { apiClosure, apiProbes, appPages, buildFolder, check, checkCLI, closedPages, closeSites, googleVerification, pages, site } from './lib/deploy-site-kit';
 
 afterEach(closeSites);
 
@@ -13,7 +13,7 @@ describe('deploy-live-check.mjs', () => {
   it('passes when the live site serves the build, and sends no cookie', async () => {
     const files = pages();
     const live = await site(() => files);
-    const result = await check(buildFolder(files), live.url);
+    const result = await checkCLI(buildFolder(files), live.url);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('index-Abc123_x.js');
     expect(live.requests.map(r => `${r.method} ${r.path}`).sort()).toEqual([
@@ -27,7 +27,7 @@ describe('deploy-live-check.mjs', () => {
   // Limit 0 is one pass with the 60 s request limit: a late local reply on a loaded runner still gives the named difference.
   it('fails when the live site loads a different bundle, and names both bundles', async () => {
     const live = await site(() => ({ ...pages(), 'index.html': pages('index-Old999')['index.html'] }));
-    const result = await check(buildFolder(pages()), live.url, 0);
+    const result = await checkCLI(buildFolder(pages()), live.url, 0);
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/bundle: .*index-Old999\.js.*index-Abc123_x\.js/);
     expect(result.stderr).not.toMatch(/terms\.html|privacy\.html|delete-data\.html|support\.html/);
@@ -37,18 +37,17 @@ describe('deploy-live-check.mjs', () => {
   // The one short-limit fault case: it proves the time bound, so it asserts no names.
   it('fails within the time limit when the live site keeps a different bundle', async () => {
     const live = await site(() => ({ ...pages(), 'index.html': pages('index-Old999')['index.html'] }));
-    const result = await check(buildFolder(pages()), live.url, 1500);
+    const result = await check(buildFolder(pages()), live.url, 150);
     expect(result.status).toBe(1);
-    expect(result.seconds).toBeLessThan(1.5 + 5);
+    expect(result.seconds).toBeLessThan(0.15 + 5);
     // A positive limit (production uses one) still prints the difference; a late reply prints its timeout line instead.
     expect(result.stderr).toMatch(/bundle: .*index-Old999\.js|fetch failed/);
   });
 
   it('keeps the differences of the pass before when the time limit stops the last pass', async () => {
-    // The first pass answers at once and has 5 s to end. The pause is 5 s, so the second pass starts with less than 5 s left,
-    // and each of its replies comes 6 s late.
-    const live = await site(() => ({ ...pages(), 'index.html': pages('index-Old999')['index.html'] }), { delayMs: 6000, delayAfterRoots: 1 });
-    const result = await check(buildFolder(pages()), live.url, 10_000);
+    // The first pass finishes. The server holds the next replies past the whole-check deadline.
+    const live = await site(() => ({ ...pages(), 'index.html': pages('index-Old999')['index.html'] }), { delayMs: 800, delayAfterRoots: 1 });
+    const result = await check(buildFolder(pages()), live.url, 500);
     expect(result.status).toBe(1);
     expect(live.requests.filter(request => request.path === '/').length, 'the check made no second pass').toBeGreaterThan(1);
     expect(result.stderr).toMatch(/bundle: .*index-Old999\.js.*index-Abc123_x\.js/);
@@ -107,7 +106,7 @@ describe('deploy-live-check.mjs', () => {
   it('tries again until the live site serves the build, inside the time limit', async () => {
     let served = 0;
     const live = await site(() => (served++ === 0 ? { ...pages(), 'index.html': pages('index-Old999')['index.html'] } : pages()));
-    const result = await check(buildFolder(pages()), live.url, 7000);
+    const result = await check(buildFolder(pages()), live.url, 1500);
     expect(result.status, result.stderr).toBe(0);
     expect(live.requests.filter(r => r.path === '/').length).toBe(2);
   });
