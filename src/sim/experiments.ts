@@ -8,7 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import { INTEREST_TERMS, MatchStats, PieceRow, Sprt, matchStats, pentanomial, readRecords, residualiseInterest, sprt, writeReport } from './analyze';
 import { GameRecord } from './game';
-import { run } from './run';
+import { assertSimulationBudget, run } from './run';
 import { refuseUndeclaredBase } from './rule-base';
 import { OUT_DIR, RunSpec, paths, sampleBackRank } from './spec';
 import { mulberry32 } from './rng';
@@ -116,11 +116,12 @@ export function valueSpecs(base: RunSpec, vs = 'N', pieces = FAIRY, calibrate = 
  * (56 ± 25, then 64 ± 16, then 65 ± 16 at depth 3), so a follow-up run that only needs the
  * conversion should not spend two thirds of its budget re-measuring it.
  */
-export async function runValues(base: RunSpec, workers: number, vs = 'N', pieces = FAIRY, pawnElo?: number): Promise<string> {
+export async function runValues(base: RunSpec, workers: number, vs = 'N', pieces = FAIRY, pawnElo?: number, forceLocal = false): Promise<string> {
   const specs = valueSpecs(base, vs, pieces, pawnElo === undefined);
+  assertSimulationBudget(specs.reduce((total, spec) => total + spec.games, 0), workers, forceLocal);
   const arms: Arm[] = [];
   for (const spec of specs) {
-    await run(spec, workers);
+    await run(spec, workers, forceLocal);
     arms.push(armStats(spec.id.split('.').pop()!, readRecords(paths(spec.id).jsonl)));
   }
   const cal = pawnElo === undefined ? arms[arms.length - 1] : null;
@@ -208,7 +209,8 @@ ${rows.map((r, i) => `export const ${NAME[fairy[i].key].toUpperCase()}_V = ${r[6
 
 export interface SweepRound { round: number; arrangements: number; gamesEach: number; kept: string[] }
 
-export async function runSweep(base: RunSpec, workers: number, nArrangements: number, rounds: number): Promise<string> {
+export async function runSweep(base: RunSpec, workers: number, nArrangements: number, rounds: number, forceLocal = false): Promise<string> {
+  let remaining = 20;
   const rng = mulberry32(base.seed);
   let ranks = Array.from({ length: nArrangements }, () => sampleBackRank(rng));
   const perRound: { round: number; gamesEach: number; rows: (string | number)[][] }[] = [];
@@ -220,7 +222,9 @@ export async function runSweep(base: RunSpec, workers: number, nArrangements: nu
       ...base, id: `${base.id}.r${r}`, games: ranks.length * gamesEach,
       backRanks: ranks, commonSeeds: true, seed: base.seed + r,
     };
-    await run(spec, workers);
+    remaining -= spec.games;
+    assertSimulationBudget(20 - remaining, workers, forceLocal);
+    await run(spec, workers, forceLocal);
     const report = writeReport(spec.id);
     const scored = report.byConfig.map(g => ({
       g, imbalance: Math.abs(g.score - 0.5),
@@ -292,7 +296,7 @@ function pieceTable(a: readonly PieceRow[], b: readonly PieceRow[], na: number, 
  * already on disk and never calls `run()`, so it cannot play a game, resume a run or rewrite a
  * summary. That is the way to re-read a finished experiment after an analyser fix.
  */
-export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules>, replay = true): Promise<string> {
+export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules>, replay = true, forceLocal = false): Promise<string> {
   // Without an explicit `--sample` the runner would draw one arrangement per game, which leaves
   // every arrangement with a single opening. 20 games each keeps the paired comparison meaningful.
   const backRanks = base.backRanks ?? { sample: Math.max(1, Math.round(base.games / 20)) };
@@ -304,7 +308,11 @@ export async function runAb(base: RunSpec, workers: number, rules: Partial<Rules
   const a: RunSpec = { ...shared, id: base.baseId ?? `${base.id}.base`, rules: baseRules, values: baseValues };
   const b: RunSpec = { ...shared, id: `${base.id}.var`, rules: { ...baseRules, ...rules }, values: { ...baseValues, ...(base.values ?? {}) } };
   // Both arms before the first: otherwise the whole control arm plays before the variant arm refuses.
-  if (replay) { refuseUndeclaredBase(a); refuseUndeclaredBase(b); await run(a, workers); await run(b, workers); }
+  if (replay) {
+    assertSimulationBudget(a.games + b.games, workers, forceLocal);
+    refuseUndeclaredBase(a); refuseUndeclaredBase(b);
+    await run(a, workers, forceLocal); await run(b, workers, forceLocal);
+  }
   const [ra, rb] = [writeReport(a.id), writeReport(b.id)];
   // One draw-rate line fitted over both pools, so the two arms' residuals live on the same scale.
   const pool = [...ra.byConfig, ...rb.byConfig];
@@ -394,12 +402,13 @@ are not comparable as a match. Read the white score as a fairness check, not as 
 
 export async function runExperiment(kind: string, spec: RunSpec, workers: number, flags: Record<string, string | true>): Promise<void> {
   const num = (k: string, d: number): number => (typeof flags[k] === 'string' ? Number(flags[k]) : d);
+  const forceLocal = flags['force-local'] === true;
   if (kind === 'values') {
     await runValues(spec, workers, typeof flags.vs === 'string' ? flags.vs : 'N',
       typeof flags.pieces === 'string' ? flags.pieces : FAIRY,
-      typeof flags.eloPerPawn === 'string' ? Number(flags.eloPerPawn) : undefined);
+      typeof flags.eloPerPawn === 'string' ? Number(flags.eloPerPawn) : undefined, forceLocal);
   }
-  else if (kind === 'sweep') await runSweep(spec, workers, num('arrangements', 100), num('rounds', 2));
-  else if (kind === 'ab') await runAb(spec, workers, { ...spec.rules }, !flags.noReplay);
+  else if (kind === 'sweep') await runSweep(spec, workers, num('arrangements', 100), num('rounds', 2), forceLocal);
+  else if (kind === 'ab') await runAb(spec, workers, { ...spec.rules }, !flags.noReplay, forceLocal);
   else throw new Error(`unknown experiment "${kind}" (values | sweep | ab)`);
 }

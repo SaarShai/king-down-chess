@@ -163,16 +163,12 @@ const state = {
 const RUNS = 3;
 const S: Record<string, number[]> = Object.fromEntries(CANDIDATES.map(c => [c.id, []]));
 const N: Record<string, number[]> = Object.fromEntries(CANDIDATES.map(c => [c.id, []]));
-let ctlBad = '';
 for (let r = 0; r < RUNS; r++) {
-  const answers = await ask(state, questions);
-  const cr = score(answers.interest_control_routine), ch = score(answers.interest_control_highlight);
-  if (!(cr <= 1) || !(ch >= 2)) { ctlBad = `run ${r + 1}: routine ${cr.toFixed(2)} (want <= 1), highlight ${ch.toFixed(2)} (want >= 2)`; break; }
+  const answers = await ask(state, questions, {
+    knownTrue: { key: 'interest_control_highlight', accepts: a => a.type === 'score' && score(a) >= 2 && score(a) <= 3 },
+    knownFalse: { key: 'interest_control_routine', accepts: a => a.type === 'score' && score(a) >= 0 && score(a) <= 1 },
+  });
   for (const c of CANDIDATES) { S[c.id].push(score(answers[`interest_${c.id}`])); N[c.id].push(noul(answers[`counterplay_${c.id}`])); }
-}
-if (ctlBad) {
-  console.error(`jev-interest: CONTROL FAILED — ${ctlBad}. Instrument invalid; discarding the run.`);
-  process.exit(2);
 }
 const med = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const spread = (xs: number[]): number => Math.max(...xs) - Math.min(...xs);

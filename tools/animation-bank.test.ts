@@ -319,6 +319,15 @@ writeFileSync(resolve(base, 'report.json'), JSON.stringify({ frames: plan.frames
   await expect(promote(candidate, options)).rejects.toThrow('Gate ghost did not pass');
   await writeFile(gatesPath, JSON.stringify(gates));
 
+  const bankText = await readFile(candidate, 'utf8');
+  const bank = JSON.parse(bankText);
+  const rgb = await sharp({ create: { width: 96, height: 96, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  await writeFile(join(dirname(candidate), 'opaque.png'), rgb);
+  bank.frames[0] = { ...bank.frames[0], url: 'opaque.png', sha256: digest(rgb) };
+  await writeFile(candidate, JSON.stringify(bank));
+  await expect(promote(candidate, options)).rejects.toThrow('transparent exterior');
+  await writeFile(candidate, bankText);
+
   const promoted = await promote(candidate, options);
   expect(promoted.entry).toMatchObject({ id: 'white-turn-SE-S', status: 'ready', manifest: expect.stringMatching(/^banks\/[a-f0-9]{64}\.json$/) });
   const manifest = JSON.parse(await readFile(join(catalog, 'manifest.json'), 'utf8'));

@@ -69,13 +69,16 @@ const state = { task: 'King Down chess (a chess variant with fairy pieces). Rate
 const RUNS = 3;
 const S: Record<string, number[]> = Object.fromEntries(RULES.map(r => [r.id, []]));
 for (let i = 0; i < RUNS; i++) {
-  const a = await ask(state, questions);
-  const simple = score(a.simp_ctl_simple), b7 = score(a.simp_ctl_beast7), lt = score(a.simp_ctl_lifetime);
+  const a = await ask(state, questions, {
+    knownTrue: { key: 'simp_ctl_beast7', accepts: a => a.type === 'score' && score(a) >= 1 },
+    knownFalse: { key: 'simp_ctl_simple', accepts: a => a.type === 'score' && score(a) <= 0.5 },
+  });
+  const lt = score(a.simp_ctl_lifetime);
   // Gate set after the first live run (2026-09-21): the model puts both owner-rejected rules at about
   // level 1 ('one extra clause') and the simple control near 0, so level 1 is already what the owner
   // rejects. Separation required: simple <= 0.5, cumbersome >= 1.0.
-  if (!(simple <= 0.5 && b7 >= 1.0 && lt >= 1.0)) {
-    console.error(`rule-simplicity: CONTROL FAILED run ${i + 1}: simple ${simple.toFixed(2)} (want <= 0.5), beast7 ${b7.toFixed(2)}, lifetime ${lt.toFixed(2)} (want >= 1.0). Discarding.`);
+  if (!(lt >= 1.0)) {
+    console.error(`rule-simplicity: CONTROL FAILED run ${i + 1}: lifetime ${lt.toFixed(2)} (want >= 1.0). Discarding.`);
     process.exit(2);
   }
   for (const r of RULES) S[r.id].push(score(a[`simp_${r.id}`]));

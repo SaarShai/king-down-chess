@@ -7,6 +7,13 @@ import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
 import { effectLines, kingLabel, rematchLine, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
+it('uses the public names for pieces, captures, the bot and difficulty levels', () => {
+  expect(text.intro).toMatch(/\bnew pieces\b/i);
+  expect([text.take, text.computer, text.casual, text.clever, text.club])
+    .toEqual(['Capture', 'Bot Brain', 'Friendly', 'Focused', 'Fierce']);
+  expect(Object.values(text).filter(value => typeof value === 'string' && /\b(?:computer|fairy pieces)\b/i.test(value))).toEqual([]);
+});
+
 it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-29)', () => {
   expect(kingLabel(undefined, 0)).toBe('Spirit King');
   expect(kingLabel(undefined, 1)).toBe('Shadow King');
