@@ -45,6 +45,15 @@ describe('prepare-commit-msg', () => {
     expect(lines(message, 'Co-Authored-By:')).toEqual([claudeCode, codex]);
   });
 
+  it.each([
+    [{ ...markers.none, OPENCODE: '1' }, 'Co-Authored-By: OpenCode <noreply@opencode.ai>'],
+    [{ ...markers.none, ANTIGRAVITY_SESSION_ID: 'fixture' }, 'Co-Authored-By: Antigravity <noreply@google.com>'],
+  ])('adds the tool and house trailers for external work', (env, trailer) => {
+    const message = commit(env, 'Add a', session);
+    expect(lines(message, 'Co-Authored-By:')).toEqual([claudeCode, trailer]);
+    expect(message).not.toContain('Claude-Session');
+  });
+
   it('with no marker, adds no trailer and still removes Claude-Session lines', () => {
     const message = commit(markers.none, 'Add a', `${session}\nReviewed-by: Owner <owner@example.invalid>`);
     expect(message).toBe('Add a\n\nReviewed-by: Owner <owner@example.invalid>');

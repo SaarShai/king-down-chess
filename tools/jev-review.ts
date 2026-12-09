@@ -15,7 +15,7 @@
  * as "not endorsed", never silently kept. If a theme's controls fail, the theme is dropped.
  */
 import { writeFileSync } from 'node:fs';
-import { ask, choice, noul } from './jev';
+import { ask, choice, factQuestions, InvalidControls, noul, truthControls } from './jev';
 
 const OUT = 'docs/research/jev-review-2026-09-17.md';
 
@@ -130,11 +130,15 @@ for (const theme of THEMES) {
   const controls: [number, number][] = [];
   let bad = '';
   for (let r = 0; r < RUNS; r++) {
-    const got = await ask(state, questions);
-    const ct = noul(got.control_true), cf = noul(got.control_false);
-    controls.push([ct, cf]);
-    if (!(ct >= 0.7 && cf <= 0.3)) { bad = `run ${r + 1}: controls true=${ct.toFixed(2)} false=${cf.toFixed(2)}`; break; }
-    for (const x of theme.statements) statements[x.id].p.push(noul(got[x.id]));
+    try {
+      const got = await ask(state, questions, truthControls);
+      controls.push([noul(got.control_true), noul(got.control_false)]);
+      for (const x of theme.statements) statements[x.id].p.push(noul(got[x.id]));
+    } catch (error) {
+      if (!(error instanceof InvalidControls)) throw error;
+      bad = `run ${r + 1}: ${error.message}`;
+      break;
+    }
   }
   const endorsed = theme.statements.filter(x => {
     const ps = statements[x.id].p;
@@ -151,7 +155,7 @@ for (const theme of THEMES) {
   }
 }
 
-// Advisory vote: clearly caveated, no controls (it is an opinion, not a check).
+// The advisory vote checks its input facts before it reports opinions.
 const advisory = await ask(
   {
     task: 'Advisory vote about the King Down chess lab, based on the measured evidence.',
@@ -172,14 +176,17 @@ const advisory = await ask(
         maester_swapany: 'settle the taste call with a king-activity A/B', none: 'nothing here needs one',
       },
     },
+    ...factQuestions('The liveliness filter thins Guard and Maester.', 'The liveliness filter increases Guard and Maester.'),
     hidden_risk: {
       type: 'choice',
       instructions: 'Which shipped piece is the biggest hidden balance risk, given the evaluation mispricing and inactivity evidence?',
       criteria: { A: 'archer (sharp, mispriced)', L: 'paladin', G: 'guard', M: 'maester', S: 'beast', none: 'none stands out' },
     },
   },
+  truthControls,
 );
 const advisoryRows = Object.entries(advisory)
+  .filter(([key]) => key === 'next_ab' || key === 'hidden_risk')
   .map(([k, a]) => `- **${k}** → \`${choice(a)}\` (confidence ${(a.confidence ?? 0).toFixed(2)}; p = ${Object.entries(a.probabilities ?? {}).sort((x, y) => y[1] - x[1]).map(([l, p]) => `${l} ${p.toFixed(2)}`).join(', ')})`)
   .join('\n');
 

@@ -26,7 +26,7 @@ import { resetSearchState, search } from '../src/ai/search';
 import { positionKey, repetitionIdentity } from '../src/rules/position-key';
 import { VALUES } from '../src/ai/eval';
 import { mulberry32 } from '../src/sim/rng';
-import { ask, choice, conf } from './jev';
+import { ask, choice, conf, factQuestions, truthControls } from './jev';
 
 const flag = (name: string, dflt: string): string => {
   const i = process.argv.indexOf(`--${name}`);
@@ -96,7 +96,14 @@ async function steer(pos: Position, candidates: { m: Move; lan: string; theme: s
       side_to_move: pos.turn === 0 ? 'white' : 'black',
       engine_preference: bestLan,
     },
-    q,
+    {
+      ...q,
+      ...factQuestions(
+        `The side to move is ${pos.turn === 0 ? 'white' : 'black'}.`,
+        `The side to move is ${pos.turn === 0 ? 'black' : 'white'}.`,
+      ),
+    },
+    truthControls,
   );
   const a = got.plan;
   const c = conf(a);

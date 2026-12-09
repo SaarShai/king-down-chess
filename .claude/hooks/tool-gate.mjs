@@ -6,8 +6,9 @@
 // It asks before a browser tool opens a production or dashboard site.
 // In bypassPermissions and dontAsk mode an ask can pass with no prompt, so there an ask becomes a deny.
 // It stops mistakes, not an adversary. A fault or bad input gives "ask", never a pass.
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_DEPTH = 8;
@@ -144,6 +145,7 @@ const READERS = new Set([
 const NPM_INSTALL = new Set([
   'ci', 'clean-install', 'ic', 'install-clean', 'isntall-clean', 'install', 'i', 'in', 'ins', 'inst',
   'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall', 'add',
+  'update', 'up', 'upgrade', 'uninstall', 'un', 'remove', 'rm', 'unlink', 'prune', 'dedupe', 'ddp', 'link', 'ln', 'rebuild', 'rb',
 ]);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish']);
 // Options that take a value, per wrapper.
@@ -178,6 +180,44 @@ const HOOKS_PATH = /^core\.hookspath$/i;
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix']);
 // git commit short options that take a value.
 const COMMIT_VALUE_FLAGS = 'mFcCt';
+const COMMIT_VALUE_OPTIONS = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--template', '--author', '--date', '--fixup', '--squash', '--trailer']);
+const NODE_VALUE_OPTIONS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '-C',
+  '--conditions', '--env-file', '--env-file-if-exists', '--inspect-port', '--watch-path']);
+const vitest = name => /^vitest(?:\.mjs|@.+)?$/.test(name);
+
+function runsNodeTests(args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') return vitest(basename(args[i + 1] ?? ''));
+    if (/^--test(?:=|$)/.test(arg)) return true;
+    if (!arg.startsWith('-')) return vitest(basename(arg));
+    if (NODE_VALUE_OPTIONS.has(arg)) i++;
+  }
+  return false;
+}
+
+function npmInstallTarget(args, cwd) {
+  let command;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') break;
+    if (arg === '-g' || arg === '--global') return null;
+    if (arg === '--prefix' && args[i + 1]) cwd = resolve(cwd, args[++i]);
+    else if (arg.startsWith('--prefix=')) cwd = resolve(cwd, arg.slice('--prefix='.length));
+    else if (arg === '--workspace' || arg === '-w') i++;
+    else if (!arg.startsWith('-')) command ??= arg;
+  }
+  return NPM_INSTALL.has(command) && isLink(join(cwd, 'node_modules')) ? { command, cwd } : null;
+}
+
+function inMainCheckout(cwd) {
+  const result = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], {
+    cwd, encoding: 'utf8', timeout: 1000,
+  });
+  if (result.status !== 0) return false;
+  const [gitDir, commonDir] = result.stdout.trim().split('\n');
+  return gitDir === commonDir;
+}
 
 /** Removes leading VAR=value words and wrappers such as sudo, npx, env and time. */
 function unwrap(words) {
@@ -260,29 +300,44 @@ function psRule(args) {
   return null;
 }
 
-/** A git hook bypass or a core.hooksPath change, else null. */
-function gitRule(args) {
+/** Restricts checkout-wide changes and asks before a hook bypass. */
+function gitRule(args, cwd) {
   let k = 0;
+  let bypass = null;
   for (; k < args.length && args[k].startsWith('-'); k++) {
     if ((args[k] === '-c' || args[k] === '--config-env') && HOOKS_PATH.test((args[k + 1] ?? '').replace(/=.*$/, ''))) {
-      return ask(`\`git ${args[k]} ${args[k + 1]}\` changes core.hooksPath, so the git hooks do not run.`);
+      bypass = ask(`\`git ${args[k]} ${args[k + 1]}\` changes core.hooksPath, so the git hooks do not run.`);
     }
+    if (cwd && args[k] === '-C' && args[k + 1]) cwd = resolve(cwd, args[k + 1]);
+    if (cwd && args[k].startsWith('-C') && args[k].length > 2) cwd = resolve(cwd, args[k].slice(2));
     if (GIT_VALUE_OPTIONS.has(args[k])) k++;
   }
   const sub = args[k];
   const subArgs = args.slice(k + 1);
-  if (subArgs.includes('--no-verify')) return ask(`\`git ${sub} --no-verify\` skips the git hooks.`);
+  if (sub === 'checkout' && subArgs[0] === 'main' && subArgs[1] === '--' && subArgs[2] === '.') {
+    return deny('Open main in a separate worktree. Checking out its whole tree here replaces branch files.');
+  }
+  if (subArgs.includes('--no-verify')) bypass ??= ask(`\`git ${sub} --no-verify\` skips the git hooks.`);
   if (sub === 'commit') {
+    let all = false;
     for (let j = 0; j < subArgs.length; j++) {
       const a = subArgs[j];
       if (a === '--') break;
+      if (COMMIT_VALUE_OPTIONS.has(a)) { j++; continue; }
+      if (a === '--all') all = true;
       if (!/^-[^-]/.test(a)) continue;
       for (let c = 1; c < a.length; c++) {
-        if (a[c] === 'n') return ask('`git commit -n` skips the git hooks.');
+        if (a[c] === 'a') all = true;
+        if (a[c] === 'n') bypass ??= ask('`git commit -n` skips the git hooks.');
+        if (a[c] === 'S') break; // The optional signing key must be attached.
         if (COMMIT_VALUE_FLAGS.includes(a[c])) { if (c === a.length - 1) j++; break; }
       }
     }
+    if (all && cwd && inMainCheckout(cwd)) {
+      return deny('Stage the intended files with `git add -- <files>`, then use `git commit` in the main checkout.');
+    }
   }
+  if (bypass) return bypass;
   if (sub === 'config') {
     const key = subArgs.findIndex(a => HOOKS_PATH.test(a));
     if (key < 0) return null;
@@ -294,7 +349,7 @@ function gitRule(args) {
 }
 
 /** Commands that change production, DNS or the pages site, or skip the git hooks. Else null. */
-function askRule(name, rest, words) {
+function askRule(name, rest, words, cwd) {
   const all = rest.slice(1);
   if (/^vercel(@.*)?$/.test(name)) return ask('vercel can change the production site, its domains or its environment.');
   if (name === 'psql') return ask('psql can change the production database.');
@@ -309,7 +364,7 @@ function askRule(name, rest, words) {
     }
   }
   if (name === 'git') {
-    const result = gitRule(all);
+    const result = gitRule(all, cwd);
     if (result) return result;
   }
   if (words.some(w => /^GIT_CONFIG_(KEY_\d+|PARAMETERS)=/.test(w) && /core\.hookspath/i.test(w))) {
@@ -335,7 +390,15 @@ function checkCommand({ words, redirects }, cwd, depth) {
   const args = rest.slice(1);
 
   const inner = innerLine(name, args);
-  if (inner !== null) return strongest(decideLine(inner, cwd, depth + 1), porkbunAsk);
+  if (inner !== null) return strongest(decideLine(inner, name === 'ssh' ? null : cwd, depth + 1), porkbunAsk);
+
+  if (vitest(name) || (/^node(?:js)?$/.test(name) && runsNodeTests(args))) {
+    return deny('Run tests with `npm test`. To select a file, set `KINGDOWN_TEST_FILE=<file>` before that command.');
+  }
+  if ((name === 'sed' || name === 'perl') && args.some(arg => /^-[a-zA-Z]*i/.test(arg)) &&
+      args.some(arg => /(?:^|\/)src\//.test(arg))) {
+    return deny('Use a patch to edit files under src/. In-place replacements can affect files outside the intended edit.');
+  }
 
   switch (name) {
     case 'printenv':
@@ -348,16 +411,21 @@ function checkCommand({ words, redirects }, cwd, depth) {
       }
       return null;
     case 'pgrep':
+      if (words.includes('while') || words.includes('until')) {
+        return deny('Use the job log and exit status to track completion. Avoid a loop that polls for a process name.');
+      }
       if (args.some(a => /^-[a-zA-Z]*[la]/.test(a) || a === '--list-name' || a === '--list-full')) {
         return deny(`pgrep with -l or -a prints process command lines, which can hold secrets. Use \`pgrep -x <name>\` for the PID only.`);
       }
       return null;
     case 'ps':
       return psRule(args);
+    case 'pkill': case 'killall':
+      return deny('Stop the intended process with `kill <PID>`. Use `pgrep -x <name>` to find its PID if needed.');
     case 'npm': {
-      const sub = args.find(a => !a.startsWith('-'));
-      if (sub && NPM_INSTALL.has(sub) && isLink(join(cwd, 'node_modules'))) {
-        return deny(`node_modules in ${cwd} is a link to a shared folder; \`npm ${sub}\` changes or empties it for every worktree. Use \`wt add <path>\` to give a worktree its own packages.`);
+      const target = cwd && npmInstallTarget(args, cwd);
+      if (target) {
+        return deny(`node_modules in ${target.cwd} is a link to a shared folder. Remove the link before you install a private copy. The worktree helper is \`wt add <path>\`.`);
       }
       break;
     }
@@ -368,7 +436,7 @@ function checkCommand({ words, redirects }, cwd, depth) {
       return deny(`${name} would send the secret file ${secret} to the transcript. Let the tool read the file itself, or test it with \`test -s "${secret}"\`.`);
     }
   }
-  return porkbunAsk ?? askRule(name, rest, words);
+  return strongest(porkbunAsk, askRule(name, rest, words, cwd));
 }
 
 /** deny is stronger than ask, and ask is stronger than a pass (null). */
@@ -383,6 +451,11 @@ function decideLine(line, cwd, depth) {
   for (const command of parse(line, depth)) {
     result = strongest(result, checkCommand(command, cwd, depth));
     if (result?.decision === 'deny') return result;
+    const [name, dir] = command.words;
+    if (cwd && name === 'cd' && dir) {
+      const next = resolve(cwd, dir);
+      if (statSync(next, { throwIfNoEntry: false })?.isDirectory()) cwd = next;
+    }
   }
   return result;
 }
@@ -449,7 +522,11 @@ export function decideBrowser({ tool, input, mode }) {
   if (tool.endsWith('__browser_batch') && !Array.isArray(fromJson(input.actions))) {
     throw new Error('the batch has no actions list');
   }
-  for (const url of urlsIn(input)) {
+  const urls = urlsIn(input);
+  if (urls.some(url => typeof url === 'string' && /^(?:view-source:)*file:/i.test(url.trim()))) {
+    return deny('Serve the page over HTTP and open its localhost URL.');
+  }
+  for (const url of urls) {
     const host = hostOf(url);
     if (SITES.some(site => site.test(host))) {
       return forMode(ask(`${host} is a production or dashboard site. A browser there can act with the owner's sign-in, so it opens only on the owner's yes.`), mode);

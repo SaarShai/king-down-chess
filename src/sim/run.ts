@@ -155,7 +155,24 @@ export function checkResume(spec: RunSpec, jobs: Job[], file: string): Map<numbe
 const hms = (s: number): string =>
   s < 0 || !isFinite(s) ? '?' : `${Math.floor(s / 3600)}h${String(Math.floor(s / 60) % 60).padStart(2, '0')}m${String(Math.floor(s) % 60).padStart(2, '0')}s`;
 
-export async function run(spec: RunSpec, nWorkers: number): Promise<void> {
+const runHosts = new Set(['m1', 'kaggle', 'colab']);
+function localCapApplies(forceLocal: boolean, platform = process.platform, env = process.env): boolean {
+  const ci = env.CI === 'true' || env.CI === '1';
+  return platform === 'darwin' && !ci && !runHosts.has(env.KINGDOWN_RUN_HOST ?? '') && !forceLocal;
+}
+
+export function assertSimulationBudget(games: number, workers: number, forceLocal = false, platform = process.platform, env = process.env): void {
+  if (localCapApplies(forceLocal, platform, env) && (!(games <= 20) || !(workers <= 2))) {
+    throw new Error('This Mac allows at most 20 games and 2 workers. Use M1, Kaggle or Colab for larger runs, or pass --force-local to override.');
+  }
+}
+
+export function defaultSimulationWorkers(forceLocal: boolean): number {
+  return localCapApplies(forceLocal) ? Math.min(availableParallelism(), 2) : availableParallelism();
+}
+
+export async function run(spec: RunSpec, nWorkers: number, forceLocal = false): Promise<void> {
+  assertSimulationBudget(spec.games, nWorkers, forceLocal);
   refuseUndeclaredBase(spec); // before any file is made: otherwise each worker throws after the output file opens
   mkdirSync(OUT_DIR, { recursive: true });
   // The sampler reads the rules too (`bishopsOppositeColours` rejects a draw), and it runs here in
@@ -245,13 +262,14 @@ function writeSummary(spec: RunSpec, jsonl: string, summary: string, secs: numbe
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolvePath(process.argv[1])) {
   const spec = loadSpec(process.argv.slice(2));
   const f = parseFlags(process.argv.slice(2));
-  const workers = typeof f.workers === 'string' ? +f.workers : availableParallelism();
+  const forceLocal = f['force-local'] === true;
+  const workers = typeof f.workers === 'string' ? +f.workers : defaultSimulationWorkers(forceLocal);
   const fail = (e: unknown): void => { console.error(e); process.exitCode = 1; };
   // Not `await`: a top-level await would make this an async module, which breaks any CJS importer.
   // The experiments are imported lazily for the same reason, and to keep the import graph acyclic.
   if (typeof f.experiment === 'string') {
     import('./experiments').then(m => m.runExperiment(f.experiment as string, spec, workers, f)).catch(fail);
   } else {
-    run(spec, workers).catch(fail);
+    run(spec, workers, forceLocal).catch(fail);
   }
 }

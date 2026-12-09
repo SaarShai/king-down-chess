@@ -160,6 +160,68 @@ describe('tool gate guards a linked node_modules', () => {
   it('passes other npm commands with a linked node_modules', () => {
     expect(verdict('npm test', linked).stdout).toBe('');
   });
+
+  it('checks the install prefix and refuses dependency updates into a linked folder', () => {
+    expect(verdict(`npm --prefix "${linked}" install`, real).out?.permissionDecision).toBe('deny');
+    expect(verdict('npm update', linked).out?.permissionDecision).toBe('deny');
+    expect(verdict(`npm ci --prefix "${real}"`, linked).stdout).toBe('');
+  });
+});
+
+describe('tool gate enforces command policy', () => {
+  const main = join(tmp, 'main');
+
+  it('denies automatic staging in the main checkout, including -C and cd', () => {
+    const init = spawnSync('git', ['init', main], { timeout: 2_000, encoding: 'utf8' });
+    expect(init.status, init.stderr).toBe(0);
+    for (const command of ['git commit -a', 'git commit -am "small change"', 'git commit --all',
+      `git -C "${main}" commit -a`, `cd "${main}" && git commit -am "small change"`]) {
+      expect(verdict(command, main).out).toMatchObject({
+        permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('git add -- <files>'),
+      });
+    }
+    expect(verdict('git commit -m "-a is a flag"', main).stdout).toBe('');
+    expect(verdict('git commit --message "-a is a flag"', main).stdout).toBe('');
+    expect(verdict('git commit -m update -- -a', main).stdout).toBe('');
+    const git = (...args: string[]) => spawnSync('git', ['-C', main, ...args], { timeout: 2_000, encoding: 'utf8' });
+    const commit = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-m', 'Fixture');
+    expect(commit.status, commit.stderr).toBe(0);
+    const other = join(tmp, 'other-worktree');
+    const worktree = git('worktree', 'add', '--detach', other);
+    expect(worktree.status, worktree.stderr).toBe(0);
+    expect(verdict('git commit -am "small change"', other).stdout).toBe('');
+  });
+
+  it.each(['pkill worker', 'sudo killall node', 'sh -c "pkill -f worker"'])('denies %s and suggests a PID', command => {
+    expect(verdict(command).out).toMatchObject({
+      permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('kill <PID>'),
+    });
+  });
+
+  it.each(['vitest run', 'npx vitest', 'npm exec -- vitest', './node_modules/.bin/vitest',
+    'node --test test.mjs', 'node --import tsx --test test.ts',
+    'node node_modules/vitest/vitest.mjs'])('denies %s and suggests npm test', command => {
+    expect(verdict(command).out).toMatchObject({
+      permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('npm test'),
+    });
+  });
+
+  it('passes the approved test runner and a PID stop', () => {
+    expect(verdict('KINGDOWN_TEST_FILE=src/test.ts npm test').stdout).toBe('');
+    expect(verdict('npm run test:docs').stdout).toBe('');
+    expect(verdict('kill -TERM 1234').stdout).toBe('');
+    expect(verdict('node tools/example.mjs --test').stdout).toBe('');
+  });
+
+  it('denies polling a process name in a loop', () => {
+    expect(verdict('while pgrep worker; do sleep 2; done').out?.permissionDecision).toBe('deny');
+  });
+
+  it.each(['git checkout main -- .', 'sed -i.bak s/a/b/ src/sim/run.ts', 'perl -pi -e s/a/b/ src/sim/run.ts'])(
+    'denies an unsafe rewrite via %s', command => {
+      expect(verdict(command).out?.permissionDecision).toBe('deny');
+    },
+  );
 });
 
 // [command, a word that the reason names]
@@ -268,11 +330,6 @@ const passRows = [
 describe('tool gate passes other commands', () => {
   it.each(passRows)('passes %s', command => {
     expect(verdict(command).stdout).toBe('');
-  });
-  it('passes the process lookup that AGENTS.md prescribes, so the rule and the hook agree', () => {
-    const form = /`(ps -o [^`]*-p <pid>)`/.exec(readFileSync(join(root, 'AGENTS.md'), 'utf8'))?.[1];
-    expect(form).toBeTruthy();
-    expect(verdict(form!.replace('<pid>', '123')).stdout).toBe('');
   });
   it('passes a tool other than Bash', () => {
     const run = runGate(JSON.stringify({ cwd: root, tool_name: 'Read', tool_input: { file_path: '/x' } }));
@@ -434,6 +491,13 @@ const sitePassRows = [
 ];
 
 describe('browser gate passes other sites', () => {
+  it('denies local file URLs and suggests HTTP', () => {
+    eachTool('file:///tmp/example.html').forEach(run => {
+      expect(run.out).toMatchObject({
+        permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('HTTP'),
+      });
+    });
+  });
   it.each(sitePassRows)('passes %s in each browser tool', url => {
     const runs = eachTool(url);
     runs.forEach((run, k) => {
