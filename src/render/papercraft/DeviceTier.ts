@@ -43,9 +43,9 @@ export function isMobileEnv(env: DeviceEnv): boolean {
   return (env.maxTouchPoints ?? 0) > 0 && env.coarsePointer !== false;
 }
 
-/** The tier with no overrides. */
+/** Pick rendering quality from the device. The scene handles its motion preference separately. */
 export function detectTier(env: DeviceEnv): QualityTier {
-  if (env.reducedMotion || env.webgl2 === false) return 'low';
+  if (env.webgl2 === false) return 'low';
   return isMobileEnv(env) ? 'mobile' : 'desktop';
 }
 

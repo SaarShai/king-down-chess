@@ -14,6 +14,7 @@ const statuses = (s: LearnState) => mapView(s).acts.flatMap(act => act.seals.map
 let activeElement: ScreenNode | null;
 class ScreenNode extends EventTarget {
   className = ''; textContent = ''; dataset: Record<string, string> = {};
+  hidden = false;
   children: ScreenNode[] = [];
   attributes = new Map<string, string>();
   classList = { add: (name: string) => { this.className += ` ${name}`; } };
@@ -74,6 +75,33 @@ describe('the map', () => {
     expect(solvedCount(s)).toBe(1);
   });
 
+  it('puts Start and the Archer preview first, then opens act rows as lessons become playable', () => {
+    const dom = screenDom(), onPlay = vi.fn();
+    const view = renderMap(firstState(), { onPlay, onBack() {} });
+    const folio = dom.body.querySelector('.kd-learn-map')!;
+    const [, preview, acts] = folio.children;
+    expect(preview.className).toBe('kd-learn-preview');
+    const [title, rule, start] = preview.children;
+    expect([title.textContent, rule.textContent, start.children[0].textContent]).toEqual([
+      'Lesson 1 · Arrow Over the Wall', 'The Archer stays on its square when it shoots.', 'Start',
+    ]);
+    view.focus();
+    expect(dom.activeElement).toBe(start);
+    start.dispatchEvent(new Event('click'));
+    expect(onPlay).toHaveBeenCalledWith(0);
+    const visibleActs = (rows: ScreenNode) => rows.children.map(row => !row.children[1].hidden);
+    expect(visibleActs(acts)).toEqual([true, false, false]);
+
+    view.update(solve(firstState(), 0, 1, 2, 3, 4, 5));
+    const currentActs = folio.children[2];
+    expect(visibleActs(currentActs)).toEqual([true, true, false]);
+    currentActs.children[0].children[1].children[2].children[0].dispatchEvent(new Event('click'));
+    expect(onPlay).toHaveBeenLastCalledWith(2);
+
+    view.update(solve(firstState(), 13));
+    expect(visibleActs(folio.children[2])).toEqual([true, false, true]);
+  });
+
   it('previews the current lesson and updates the title and rule when an unlocked seal gets focus or is selected', () => {
     const dom = screenDom(), onPlay = vi.fn();
     renderMap(solve(firstState(), 0), { onPlay, onBack() {} });
@@ -84,8 +112,10 @@ describe('the map', () => {
     const seals = dom.body.querySelector('.kd-learn-seals')!.children.map(item => item.children[0]);
     seals[0].focus();
     expect(title.textContent).toBe('Lesson 1 · Arrow Over the Wall');
-    expect(rule.textContent).toBe('The Archer shoots. It does not move.');
+    expect(rule.textContent).toBe('The Archer stays on its square when it shoots.');
     expect(onPlay).not.toHaveBeenCalled();
+    seals[0].dispatchEvent(new Event('blur'));
+    expect(title.textContent).toBe('Lesson 2 · Three in a Row');
     seals[1].dispatchEvent(new Event('click'));
     expect(title.textContent).toBe('Lesson 2 · Three in a Row');
     expect(onPlay).toHaveBeenCalledWith(1);

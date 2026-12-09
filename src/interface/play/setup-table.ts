@@ -99,8 +99,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   // True while a close runs that browser history started, or while a swipe Back waits for popstate.
   let closeFromHistory = false, pendingBack = false;
   let poolSelected = custom && saved?.section === 'pieces', poolOpen = false, cardOpen: CardName | null = null;
-  // Powers and Cards wait in "More" until the player knows them (progress.ts). One press opens "More" for this panel.
-  const fold = custom ? [] : folded(loadProgress(), draft.setup);
+  // Once expanded, the disclosure stays open for this panel.
   let unfolded = false;
   const setOptions = (change: Partial<GameOptions>) => edit({ options: { ...draft.options, ...change } });
   const edit = (change: Parameters<typeof changeDraft>[1]) => {
@@ -236,15 +235,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const toggle = keyed(switchRow(label, '', on), `${name}-switch`);
     toggle.prepend(picture);
     toggle.addEventListener('kd-change', event => setFeature(name, (event as CustomEvent<{ checked: boolean }>).detail.checked));
-    const editLabel = powers ? 'Choose king' : custom ? 'Edit cards' : 'View cards';
-    const picker = keyed(button(editLabel, { onPress: () => openChoice(powers ? 'king' : 'cards', picker) }), name);
-    picker.classList.add('setup-feature-edit');
-    picker.setAttribute('aria-haspopup', 'dialog');
-    box.append(toggle, picker);
+    box.append(toggle);
+    if (!powers) box.append(openControl(custom ? 'Edit cards' : 'View cards', 'cards', 'setup-feature-edit'));
     return box;
   }
   function moreToggle(inside: readonly ('powers' | 'cards')[]) {
-    const toggle = keyed(button(panelText.fold, { icon: 'down', onPress: () => {
+    const label = inside.length === 2 ? 'Add powers or cards' : inside[0] === 'powers' ? 'Add powers' : 'Add cards';
+    const toggle = keyed(button(label, { icon: 'down', onPress: () => {
       unfolded = true; draw();
       table.querySelector<HTMLElement>(`[data-focus="${inside[0]}-switch"]`)?.focus({ preventScroll: true });
     } }), 'fold');
@@ -266,7 +263,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     }
     level.hidden = start.hidden = speed.hidden = friend;
     friendFoot.hidden = !friend;
-    const inMore = unfolded ? [] : fold;
+    const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);
     features.replaceChildren(...(['powers', 'cards'] as const).filter(name => !inMore.includes(name)).map(name => feature(name, name === 'powers' ? hasPowers(draft.setup) : hasCards(draft.setup))));
     if (inMore.length) features.append(moreToggle(inMore));
     if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
@@ -416,7 +413,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const update = () => { draw(); redrawChoice(); };
 
   function kings(own = true) {
-    const box = el('div', 'panel-section'), grid = el('div', 'king-grid');
+    const box = el('div', 'panel-section'), grid = el('div', 'king-grid'), unavailable = el('div', 'king-grid');
     box.append(el('p', 'panel-note setup-intro', panelText.powersIntro));
     const preferred = own ? draft.options.king : draft.options.opponentKing;
     const chosen = own || preferred ? shownKing(draft.setup, preferred ?? null) : null;
@@ -446,20 +443,23 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       }), king);
       control.setAttribute('aria-pressed', String(on && chosen?.king === king));
       control.classList.add('king-choice'); control.dataset.king = king;
-      if (!available) control.setAttribute('aria-describedby', 'setup-king-rule');
       const stage = el('span', 'king-figure'); stage.append(kingPortrait(king, side));
-      control.prepend(stage); grid.append(control);
+      control.prepend(stage);
+      (available ? grid : unavailable).append(control);
     }
     box.append(grid);
-    if (hasCards(draft.setup)) {
-      const note = el('p', 'panel-note', 'With cards, the powers of Frost, Flame and Sky come as cards.');
-      note.id = 'setup-king-rule'; box.append(note);
-    }
     if (chosen) {
       const powers = choiceValues(panelText.power, legal.filter(k => k.king === chosen.king).map(k => ({ value: k.power, label: POWER_NAME[k.power] })), chosen.power,
         value => pick({ king: chosen.king, power: value as PowerName }));
       // With Powers off, show the rules that a tap on a king turns on (rulesOf), not the printed ones.
       box.append(powers, el('p', 'panel-note', sentence(powerText(chosen.power, { ...draft.game.context.rules, ...POWERS_BALANCED }))));
+    }
+    if (unavailable.childElementCount) {
+      const group = el('section', 'setup-unavailable-kings');
+      const heading = el('h3', '', 'Their powers are in the deck');
+      heading.id = 'setup-unavailable-kings';
+      group.setAttribute('aria-labelledby', heading.id);
+      group.append(heading, unavailable); box.append(group);
     }
     return box;
   }

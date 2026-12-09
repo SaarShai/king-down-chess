@@ -25,7 +25,8 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(source).toContain('home-topbar-modes');
   expect(source).toContain('home-daily-btn');
   expect(source).toContain("button('Daily Puzzles'");
-  expect(source).toContain("dailyBtn.setAttribute('aria-label', 'Daily')");
+  expect(source).not.toContain("dailyBtn.setAttribute('aria-label'");
+  expect(source).toContain("dailyBtn.setAttribute('aria-describedby'");
   expect(source).toContain('home-gauntlet-btn');
   expect(source).toMatch(/gauntletBtn\.hidden = !gauntletEnabled\(\)/);
   expect(source).not.toContain('home-guide-btn');

@@ -8,6 +8,7 @@ import { button } from '../ui/kit.js';
 import { el, ownerWords, trapTab, viewId, type BattleStatus } from '../gauntlet/view-types';
 import { CAMPAIGN, CAMPAIGN_ACTS, actOf } from '../../puzzles/campaign';
 import { isComplete, nextIndex, type LearnState } from '../../puzzles/campaign-store';
+import { ARCHER_RULE } from '../../puzzles/teaching-pack';
 
 export const TOTAL = CAMPAIGN.length;
 const ROMAN = ['I', 'II', 'III'] as const;
@@ -31,10 +32,10 @@ export interface MapView { heading: string; tag: string; action: string; acts: M
 
 function lessonPreview(index: number): { title: string; rule: string } {
   const { puzzle, goal } = CAMPAIGN[index];
-  return {
-    title: `Lesson ${index + 1} · ${puzzle.title}`,
-    rule: puzzle.category === 'guard' ? 'Only a king can capture a Guard.' : ownerWords(goal.replace(/^Mate in \d(?: turns?)?\. /, '')),
-  };
+  let rule = ownerWords(goal.replace(/^Mate in \d(?: turns?)?\. /, ''));
+  if (puzzle.category === 'archer') rule = ARCHER_RULE;
+  if (puzzle.category === 'guard') rule = 'Only a king can capture a Guard.';
+  return { title: `Lesson ${index + 1} · ${puzzle.title}`, rule };
 }
 
 /** The map: three acts and their seals. Gold for a solved puzzle, a ring for the next one, dim for a locked one. */
@@ -78,22 +79,29 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
     const acts = el('div', 'kd-learn-acts');
     const target = mapTarget(state);
     const preview = el('div', 'kd-learn-preview');
-    preview.id = viewId('kd-learn-preview');
     const lesson = el('h3', 'kd-learn-preview-title');
+    lesson.id = viewId('kd-learn-preview-title');
     const rule = el('p', 'kd-learn-preview-rule');
-    preview.append(lesson, rule);
+    rule.id = viewId('kd-learn-preview-rule');
     const showPreview = (index: number) => {
       const info = lessonPreview(index);
       lesson.textContent = info.title;
       rule.textContent = info.rule;
     };
     showPreview(target);
+    main = button(view.action, { kind: 'main', onPress: () => actions.onPlay(target) });
+    main.setAttribute('aria-describedby', `${lesson.id} ${rule.id}`);
+    main.addEventListener('focus', () => showPreview(target));
+    main.classList.add('kd-gauntlet-primary');
+    preview.append(lesson, rule, main);
     for (const act of view.acts) {
       const row = el('section', 'kd-learn-act');
       const name = el('h3', 'kd-learn-act-name');
       name.append(el('b', '', act.name), el('span', '', act.title));
       const list = el('ol', 'kd-learn-seals');
       list.setAttribute('aria-label', `${act.name}: ${act.title}`);
+      list.hidden = act.seals.every(seal => !seal.open);
+      if (list.hidden) name.append(el('small', 'kd-learn-act-locked', 'Locked'));
       for (const node of act.seals) {
         const item = el('li', '');
         const seal = el('button', 'kd-learn-seal');
@@ -107,6 +115,7 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
         seal.append(mark);
         if (node.open) {
           seal.addEventListener('focus', () => showPreview(node.index));
+          seal.addEventListener('blur', () => showPreview(target));
           seal.addEventListener('click', () => { showPreview(node.index); actions.onPlay(node.index); });
         } else seal.disabled = true;
         item.append(seal);
@@ -116,12 +125,8 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
       acts.append(row);
     }
     const foot = el('footer', 'kd-gauntlet-actions');
-    main = button(view.action, { kind: 'main', onPress: () => actions.onPlay(target) });
-    main.setAttribute('aria-describedby', preview.id);
-    main.addEventListener('focus', () => showPreview(target));
-    main.classList.add('kd-gauntlet-primary');
-    foot.append(main, button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() }));
-    root.replaceChildren(head, acts, preview, foot);
+    foot.append(button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() }));
+    root.replaceChildren(head, preview, acts, foot);
   };
   scrim.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); actions.onBack(); }

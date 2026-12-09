@@ -42,7 +42,7 @@ export class PaperPicker {
   private pointer?: ReturnType<typeof listenBoardPointer>;
   private offHover: (() => void) | null = null;
 
-  constructor(private readonly host: PaperSceneHost) {}
+  constructor(private readonly host: PaperSceneHost & { pickBase?(ray: THREE.Raycaster): number | undefined }) {}
 
   private canvasRect(el: HTMLElement): Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> {
     const canvas = this.host.renderer?.domElement;
@@ -82,10 +82,8 @@ export class PaperPicker {
     }
 
     const sel = ctx.selected, marked = ctx.marked ?? new Set<number>();
+    const onSelected = sel != null && cards.some(p => p.square === sel);
     if (sel != null) {
-      // The selected piece's card is its whole frame, wider and taller than the figure: it stands over the move dot
-      // of the square in front, also where that dot shows beside the figure's head.
-      const onSelected = cards.some(p => p.square === sel);
       // 1. a target pin, then a ground mark near where it sits. Under the selected card only a tap on a drawn move
       //    dot counts as the mark.
       const pins = (ctx.pins ?? []).filter(visible);
@@ -96,6 +94,10 @@ export class PaperPicker {
         const dot = ctx.dotRadius?.get(groundSq);
         if (onSelected ? a != null && dot != null && far <= dot + DOT_MARGIN : far <= NEAR_MARK) return { square: groundSq, via: 'mark' };
       }
+    }
+    const base = this.host.pickBase?.(this.ray);
+    if (base != null) return { square: base, via: base === sel ? 'selected' : marked.has(base) ? 'target' : 'piece' };
+    if (sel != null) {
       // 2. the selected piece's body: its own square (the caller deselects). Another figure that shows through the
       //    clear part of the selected card is not that body: rules 3 and 4 take it.
       if (onSelected && (!solid.length || solid.some(p => p.square === sel))) return { square: sel, via: 'selected' };

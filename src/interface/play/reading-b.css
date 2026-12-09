@@ -488,7 +488,7 @@
 .play-game[data-hand='hand'] .play-own .play-card { transition: none; }
 .play-game .play-turn { border: 0; background: transparent; }
 .play-game .play-turn .kd-button:last-child { font: 700 15px/1 var(--cinzel, var(--font-title)); letter-spacing: .06em; text-transform: uppercase; }
-.play-game .play-toast { position: absolute; bottom: calc(var(--usable-height) - var(--action-y) + 6px); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); z-index: 9; animation: none; }
+.play-game .play-toast { position: absolute; grid-row: 3 / 4; bottom: var(--opening-toast-bottom, calc(var(--usable-height) - var(--action-y) + 6px)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); z-index: 9; animation: none; }
 .play-game .play-opp .play-power { gap: 6px; padding: 0 8px; border: 1px solid var(--line, var(--divider)); background: var(--raised, var(--surface-raised)); }
 .play-power-copy { display: grid; gap: 0; min-width: 0; }
 .play-game .play-opp .play-power small { font-size: 12px; color: var(--soft, var(--text-muted)); }
@@ -695,10 +695,27 @@
 .play-game[data-state='result'] .play-clock { visibility: hidden; }
 
 /* The angled paper board ends above its square canvas. Keep the tablet reader close to the near rim. */
+.play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']) { --paper-tail: calc(var(--board) * .10); }
 @media (min-width: 501px) {
+  .play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']) { --paper-tail: calc(var(--board) * .145); }
   .play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']):not([data-reading='result'], [data-history-open='true']) .play-reader:not([data-floating='true']) {
-    top: calc(var(--reader-y) - var(--board) * .145);
+    top: calc(var(--reader-y) - var(--paper-tail));
   }
+}
+
+/* An empty log takes no row. The hand and actions follow the reader's actual text height. */
+.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true']):has(> .play-reader:not([data-floating='true'])) {
+  display: grid;
+  grid-template: fit-content(var(--reader)) var(--own) var(--fin) / var(--col) minmax(0, 1fr) var(--col);
+  align-content: start;
+  row-gap: 12px;
+  padding-top: calc(var(--reader-y) - var(--paper-tail, 0px));
+  --opening-toast-bottom: calc(100% + 6px);
+}
+.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true']):has(> .play-reader:not([data-floating='true'])) > :is(.play-reader, .play-own, .play-turn) {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
 }
 
 .play-game:has(.play-square:focus-visible) .play-turn [data-turn-state='ready'] [data-commit-key]::after {

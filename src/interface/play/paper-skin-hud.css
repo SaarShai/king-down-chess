@@ -361,10 +361,8 @@
   display: none;
 }
 
-/* When the deckled decoration layer is attached, hand off surface & shadow to .kd-paper-ledger-deco */
+/* Let the reader’s content extend past the hidden decoration. */
 :root[data-skin='paper'] .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']):has(> .kd-paper-ledger-deco) {
-  background: transparent;
-  box-shadow: none;
   overflow: visible;
 }
 
@@ -373,99 +371,10 @@
   z-index: 1;
 }
 
-:root[data-skin='paper'] .play-game .kd-paper-ledger-deco {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  filter:
-    drop-shadow(-.7px -.7px 0 rgb(251 246 234 / .72))
-    drop-shadow(1px 2px 0 var(--kd-edge))
-    drop-shadow(0 0 .6px rgb(var(--kd-shadow) / .85))
-    drop-shadow(2px 3px 1.5px rgb(var(--kd-shadow) / .38))
-    drop-shadow(6px 9px 10px rgb(var(--kd-shadow) / .20));
-}
-
-:root[data-skin='paper'] .play-game .kd-paper-ledger-deco::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-control);
-  clip-path: var(--cut, none);
-  background:
-    repeating-linear-gradient(to bottom, rgb(92 70 50 / .56) 0 4px, transparent 4px 8px) 22px 8px / 1.2px calc(100% - 16px) no-repeat,
-    linear-gradient(rgb(155 51 36 / .36), rgb(155 51 36 / .36)) 26px 0 / 1px 100% no-repeat,
-    repeating-linear-gradient(to bottom, transparent 0 21px, rgb(92 70 50 / .085) 21px 22px) 0 8px / 100% 22px,
-    var(--paper-page2),
-    var(--kd-page-2);
-}
-
-/* Brass split-pin fastener in upper-left ledger margin */
-:root[data-skin='paper'] .play-game .kd-paper-pin {
-  position: absolute;
-  left: 6px;
-  top: 10px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  z-index: 2;
-  background: var(--paper-fallback), var(--kd-brass);
-  box-shadow:
-    inset 1px 1px 0 rgb(251 246 234 / .65),
-    inset -1px -1px 0 var(--kd-brass-deep),
-    0 0 0 1px rgb(70 44 20 / .85),
-    1px 1.5px 0 rgb(var(--kd-shadow) / .52),
-    2px 3px 2px rgb(var(--kd-shadow) / .30);
-}
-
-:root[data-skin='paper'] .play-game .kd-paper-pin::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 1.2px;
-  translate: -50% -50%;
-  rotate: 35deg;
-  background: rgb(110 74 30 / .58);
-}
-
-/* Check urgency in deckled ledger: crimson wax pin, stronger crimson margin rule, and WCAG-AA wax headline */
-:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) .kd-paper-ledger-deco::before,
-:root[data-skin='paper'] .play-game .play-reader:has(.play-check) .kd-paper-ledger-deco::before {
-  background:
-    repeating-linear-gradient(to bottom, rgb(155 51 36 / .68) 0 4px, transparent 4px 8px) 22px 8px / 1.2px calc(100% - 16px) no-repeat,
-    linear-gradient(rgb(155 51 36 / .76), rgb(155 51 36 / .76)) 26px 0 / 1.5px 100% no-repeat,
-    repeating-linear-gradient(to bottom, transparent 0 21px, rgb(92 70 50 / .085) 21px 22px) 0 8px / 100% 22px,
-    var(--paper-page2),
-    var(--kd-page-2);
-}
-
-:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) .kd-paper-pin,
-:root[data-skin='paper'] .play-game .play-reader:has(.play-check) .kd-paper-pin {
-  background: var(--paper-fallback), var(--kd-wax);
-  box-shadow:
-    inset 1px 1px 0 rgb(251 246 234 / .42),
-    inset -1px -1px 0 var(--kd-wax-deep),
-    0 0 0 1px rgb(51 37 26 / .85),
-    1px 1.5px 0 rgb(var(--kd-shadow) / .52),
-    2px 3px 2px rgb(var(--kd-shadow) / .30);
-}
-
-:root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) .kd-paper-pin::after,
-:root[data-skin='paper'] .play-game .play-reader:has(.play-check) .kd-paper-pin::after {
-  background: rgb(251 246 234 / .50);
-}
-
 :root[data-skin='paper'] .play-game:has(.play-own .play-seat-ring[data-check='true']) .play-reader:not([data-floating='true']) :is(.play-narrator h2, .play-b .play-headline),
-:root[data-skin='paper'] .play-game .play-reader .play-check {
+:root[data-skin='paper'] .play-game .play-reader:has(.play-check) :is(.play-narrator h2, .play-check) {
   color: var(--kd-wax);
   font-weight: 700;
-}
-
-:root[data-skin='paper'] .play-game[data-reading='result'] .kd-paper-ledger-deco,
-:root[data-skin='paper'] .play-game .play-reader[data-floating='true'] > .kd-paper-ledger-deco {
-  display: none;
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
@@ -475,23 +384,6 @@
 /* A compact reader shows three whole lines under the title (the Knight's rule at 568x320). */
 :root[data-skin='paper'] .play-game[data-form='compact'] .play-narrator p {
   line-height: 1.2;
-}
-
-:root[data-skin='paper'] .play-game[data-layout][data-form='compact']:not([data-reading='result']) .kd-paper-ledger-deco::before {
-  background:
-    repeating-linear-gradient(to bottom, rgb(92 70 50 / .52) 0 4px, transparent 4px 8px) 11px 6px / 1.2px calc(100% - 12px) no-repeat,
-    linear-gradient(rgb(155 51 36 / .32), rgb(155 51 36 / .32)) 15px 0 / 1px 100% no-repeat,
-    repeating-linear-gradient(to bottom, transparent 0 19px, rgb(92 70 50 / .08) 19px 20px) 0 4px / 100% 20px,
-    var(--paper-page2),
-    var(--kd-page-2);
-}
-
-:root[data-skin='paper'] .play-game[data-layout][data-form='compact'] .kd-paper-pin {
-  display: none;
-}
-
-:root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide']:not([data-reading='result']) .play-reader:not([data-floating='true']) {
-  padding: 2px 2px 0;
 }
 
 /* Online action offers (draw offer, claim win) & Manual arrangement: let the torn ledger clear full 44px controls and all 3 lines. */
@@ -583,12 +475,6 @@
   border-radius: 50%;
   color: var(--kd-ink);
 }
-:root[data-skin='paper'] .play-game .play-narr-tools .play-cancel-armed {
-  margin-inline: 2px; padding-inline: 8px;
-  border: 1px solid var(--kd-ink-3); border-radius: var(--radius-chip);
-  background: transparent; box-shadow: none;
-}
-
 :root[data-skin='paper'] .play-game .play-narr-tools .kd-button:active {
   background: var(--hud-kraft-bg);
   box-shadow: var(--kd-pressed);
@@ -700,13 +586,6 @@
   background: transparent;
   border: 0;
   box-shadow: none;
-  color: var(--kd-ink-2);
-}
-
-:root[data-skin='paper'] .play-game .play-history-name {
-  font: 600 12px/1 var(--font-title);
-  letter-spacing: .1em;
-  text-transform: uppercase;
   color: var(--kd-ink-2);
 }
 
@@ -1307,7 +1186,7 @@
   background: var(--paper-page2), var(--kd-page-2);
   color: rgb(92 70 50 / .45);
   box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .24);
-  transform: translate(1px, 1px);
+  transform: none;
   opacity: 1;
 }
 
@@ -1438,7 +1317,7 @@
   background: var(--paper-page2), var(--kd-page-2);
   color: rgb(92 70 50 / .72);
   box-shadow: var(--kd-deboss), 0 0 0 1px rgb(92 70 50 / .28);
-  transform: translate(1px, 1px);
+  transform: none;
   opacity: 1;
 }
 
@@ -2188,3 +2067,34 @@
 :root[data-skin='paper'] .play-game .play-clock[data-low='true'] { color: var(--kd-wax); }
 :root[data-skin='paper'] .play-game .play-clock[data-low='true'] .play-clock-time { font-weight: 800; }
 :root[data-skin='paper'] .play-game .play-clock[data-low='true'][data-running='false'] .play-clock-time { font-weight: 700; }
+
+:root[data-skin='paper'] .play-turn-slip {
+  border-block: 1px solid var(--kd-ink-3); border-radius: 2px 4px 2px 3px;
+  background: var(--paper-vellum), var(--kd-vellum); color: var(--kd-ink);
+  box-shadow: 0 2px 3px -2px rgb(var(--kd-shadow) / .55);
+}
+:root[data-skin='paper'] .play-slip-copy span { color: var(--kd-ink-2); }
+:root[data-skin='paper'] .play-clock-owner { color: var(--kd-ink-2); }
+:root[data-skin='paper'] .play-card-unavailable { color: var(--kd-ink-2); background: var(--kd-vellum); }
+
+:root[data-skin='paper'] .play-game .play-power[data-coin='always'] .play-power-coin,
+:root[data-skin='paper'] .play-game .play-power[data-coin='always'] .play-seat-ring:not([data-check='true']) {
+  border: 1px solid var(--kd-ink-3); background: transparent; box-shadow: none; transform: none;
+}
+:root[data-skin='paper'] .play-game .play-power[data-coin='always'] .play-power-coin img {
+  filter: sepia(.9) saturate(.7); mix-blend-mode: multiply;
+}
+:root[data-skin='paper'] .play-game .play-power[data-coin='always'] .play-power-coin::after { content: none; }
+:root[data-skin='paper'] .play-game .play-opp .play-power[data-coin='always'] {
+  background: transparent; border: 0; box-shadow: none;
+}
+:root[data-skin='paper'] .play-game .play-own .play-power[data-uses='true']:not([data-spent='true']) .play-power-coin::after {
+  border: 2px solid var(--kd-brass); box-shadow: inset 0 0 0 1px var(--kd-kraft-deep);
+}
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-own .play-power .play-seat-ring {
+  width: 24px; height: 24px; margin-bottom: 0;
+}
+:root[data-skin='paper'] .play-game[data-form='compact'] .play-own .play-power { gap: 1px; }
+:root[data-skin='paper'] .play-game[data-form='compact'][data-hand='hand'] .play-own .play-card {
+  grid-template-rows: minmax(0, 1fr) 22px;
+}

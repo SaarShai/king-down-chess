@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { aboutLinks, gameMenu, settingsSheet, SETTING_ORDER, supportsVibration } from './menus';
+import { aboutLinks, gameMenu, settingsSheet, SETTING_ORDER, supportsVibration, swipeSheet } from './menus';
+import { setFxMotion } from './fx';
 import { boardOverride, customSetupEnabled, papercraftBoardEnabled } from './new-game';
 import { homeText, summaryLine } from './home';
 import { guideCounts, guideEntries, kingBlocks, neighbours, pieceGroups } from './guide';
@@ -24,8 +25,39 @@ it('uses the same settings in Account & settings and the game Menu; Board style 
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
   // Learn the pieces (owner, 2026-12-01): a row with the play icon, beside the Guide row with its book icon.
-  expect(menus).toContain("if (o.onLearn) exits.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }))");
+  expect(menus).toContain("const learn = button('Learn the pieces', { icon: 'play', onPress: o.onLearn })");
+  expect(menus).toContain("learn.setAttribute('aria-describedby', hint.id)");
+  expect(menus).toContain('Saves and leaves this match');
+  expect(menus).toContain("button('Field Guide', { icon: 'learn', onPress: o.onGuide })");
+  expect(source('play/texts.ts')).toContain("guide: 'Field Guide'");
   expect(menus).not.toContain('handView');
+});
+
+it('dismisses mobile sheets on a downward flick or long drag, never on cancel, capture loss, or a stale flick', () => {
+  const head = Object.assign(new EventTarget(), { setPointerCapture: vi.fn(), closest: () => null });
+  const dialog = Object.assign(new EventTarget(), { open: true, offsetHeight: 400, style: { translate: '' } });
+  const close = vi.fn();
+  const point = (type: string, y: number, ms: number, id = 1) => {
+    const event = Object.assign(new Event(type), { pointerId: id, clientY: y, button: 0, isPrimary: true });
+    Object.defineProperty(event, 'timeStamp', { value: ms }); head.dispatchEvent(event);
+  };
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  setFxMotion('off', true);
+  try {
+    swipeSheet(dialog as unknown as HTMLDialogElement, head as unknown as HTMLElement, close);
+    for (const end of ['pointercancel', 'lostpointercapture']) {
+      point('pointerdown', 80, 10); point('pointermove', 300, 50); point(end, 300, 60); point('pointerup', 300, 61);
+    }
+    point('pointerdown', 80, 10); point('pointermove', 110, 30); point('pointerup', 110, 230);
+    expect(close).not.toHaveBeenCalled();
+    point('pointerdown', 80, 10); point('pointermove', 110, 30); point('pointerup', 110, 35);
+    point('pointerdown', 80, 10); point('pointermove', 280, 600); point('pointerup', 280, 900);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(dialog.style.translate).toBe('');
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    point('pointerdown', 80, 10); point('pointermove', 300, 40); point('pointerup', 300, 50);
+    expect(close).toHaveBeenCalledTimes(2);
+  } finally { setFxMotion('normal', false); vi.unstubAllGlobals(); }
 });
 it('iOS need P1: the About links use the public origin', () => {
   expect(aboutLinks()).toEqual([

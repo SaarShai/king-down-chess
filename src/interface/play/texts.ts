@@ -6,7 +6,7 @@ import { GameRules } from '../../game-rules';
 import { pieceGuide } from '../../read';
 import type { PieceType } from '../../rules/engine';
 import type { Move, Position } from '../board-api';
-import { sqName, typeOf, colorOf, TAG_POWER, followSq, type Color, A, B, G, K, L, M, N, O, P, Q, R, S } from '../../rules/engine';
+import { sqName, typeOf, colorOf, isMarkTag, moveNumber, returnable, TAG_POWER, followSq, type Color, A, B, G, K, L, M, N, O, P, Q, R, S } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import type { Rematch } from '../people/controller';
 import type { CardName, KingName } from '../../rules/rules';
@@ -60,7 +60,7 @@ export function rematchLine(rematch: Rematch, seat: Color): string {
   return rematch === 'mine' ? `Waiting for a rematch answer. ${side}` : rematch === 'theirs' ? `Your opponent offers a rematch. ${side}` : rematch === 'declined' ? 'Your opponent declined the rematch.' : '';
 }
 export const text = {
-  guide: 'Guide', signIn: 'Sign in', settings: 'Account & settings', settingsLabel: 'Account and settings',
+  guide: 'Field Guide', signIn: 'Sign in', settings: 'Account & settings', settingsLabel: 'Account and settings',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
   rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot Brain cannot play. Open Menu, then Back to home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s army', level: 'Bot Brain level', play: 'Play', pieces: 'Pieces', computer: 'Bot Brain', you: 'You', menu: 'Menu', rule: 'Rule', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send', close: 'Close',
@@ -88,6 +88,71 @@ export function spentName(move: Move): string {
   const card = TAG_POWER[move.power!];
   const name = card in POWER_NAME ? POWER_NAME[card as keyof typeof POWER_NAME] : cardName(card);
   return move.via ? `Mirror as ${name}` : name;
+}
+
+/** The slip records the player's taps in order, including a stationary shot and each landing of a Beast. */
+function slipMove(before: Position, move: Move): string {
+  const actor = move.power ? spentName(move) : move.drop ? pieces[move.drop].name : nameOf(before.board[move.from]);
+  const from = sqName(move.from), to = sqName(move.to);
+  if (typeOf(before.board[move.from]) === P && move.captures.length && move.to !== move.from && move.to !== move.captures[0]) {
+    return `${actor} ${from}×${to} (captures ${sqName(move.captures[0])})`;
+  }
+  const path = move.captures.length ? [from, ...move.captures.map(sqName)].join('×')
+    : move.from === move.to ? to : `${from} ${move.swap ? '↔' : '→'} ${to}`;
+  const change = move.promo || move.power && move.drop;
+  return `${actor} ${path}${change ? ` · ${pieces[change].name}` : ''}${move.shove ? ` · Push to ${sqName(move.shove.to)}` : ''}`;
+}
+
+export function stagedSlip(draft: DraftTurn): { title: string; detail: string } {
+  const steps = draft.steps.map(({ before, move }) => slipMove(before, move));
+  const chain = draft.previewMove;
+  if (chain) steps.push(slipMove(draft.now, chain));
+  if (!steps.length) return { title: '', detail: '' };
+  const title = steps.length === 1 ? steps[0] : steps.map((step, i) => `${i + 1}. ${step}`).join(' · ');
+  let detail = '';
+  if (chain && !draft.canFinish) detail = 'Beast must capture again.';
+  else if (chain && draft.targets(chain.from).length) detail = 'Beast can capture again, or finish here.';
+  else if (draft.open) {
+    const pos = draft.now, canMove = draft.legal.some(move => !move.pass);
+    if (canMove && pos.haste !== undefined) {
+      const actor = pos.rage === 3 ? 'a different piece' : `the ${nameOf(pos.board[pos.haste])} again`;
+      detail = `Move ${actor}${draft.canFinish ? ', or finish here' : ''}.`;
+    } else if (canMove) detail = draft.canFinish ? 'Move a piece, or finish here.' : 'Move a piece to keep your king safe.';
+  }
+  return { title: detail ? title : `${title} · ${steps.length > 1 ? 'Ready' : 'Staged'}`, detail };
+}
+
+export function armedCost(moves: readonly Move[], rules: GameRules['rules']): string {
+  const free = (move: Move) => move.power === 'growthb' || rules.markFree && isMarkTag(move.power);
+  if (!moves.some(free)) return 'Uses turn';
+  return moves.every(free) ? 'Free + move' : 'Cost follows copied card';
+}
+
+/** Position-specific reasons supplement the board's check, spent-card and wrong-turn messages. */
+export function cardCondition(draft: DraftTurn, id: CardName): string {
+  const { rules } = draft.game, pos = draft.now, side = pos.turn;
+  const first = rules.fromMove[id];
+  if (first && moveNumber(pos) < first) return `Available from move ${first}.`;
+  if (id === 'Sacrifice' || id === 'Salvation') {
+    const reserve = pos.lost?.slice(side * 16, side * 16 + 16);
+    if (!reserve?.some(count => count > 0)) return 'Needs a captured ally.';
+    if (!reserve.some((count, type) => count > 0 && returnable(type))) return 'Pawns and Guards cannot return.';
+    if (id === 'Salvation') return 'Needs an empty square on your back rank.';
+    if (!pos.board.some(code => code && colorOf(code) === side && typeOf(code) === P)) return 'Needs one of your pawns.';
+    if (rules.sacrificeBehind) return 'You must have fewer pieces, counting neither pawns nor kings.';
+  }
+  const conditions: Partial<Record<CardName, string>> = {
+    Freeze: 'Needs an enemy other than the king.', IceWall: 'Needs an ally other than the king.',
+    March: 'Needs a pawn off its start rank with two clear squares ahead.', Leap: 'Needs a clear landing beyond your pawn.',
+    Burn: 'Needs a new capture on d4, e4, d5 or e5.', FireStarter: 'Needs a new capture on the enemy back rank.',
+    Vault: 'Needs a clear landing beyond one piece.', MirrorB: 'Needs another playable card in your hand.',
+    SkyLift: 'Needs two allied pieces of different types, excluding pawns and kings.', MorphP: 'Needs one of your pawns.',
+    Flight: 'Needs an empty landing in your half.', Strike: 'Needs a new legal queen move.',
+    Control: 'Needs a new move borrowed from an adjacent ally.', Mimic: 'Needs a new move borrowed from an allied piece.',
+    EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'Needs an enemy with an empty square beside it.',
+    Haste: 'Needs a legal first move for Haste.', Rally: 'Needs a legal move without a capture.',
+  };
+  return conditions[id] ?? 'No legal target for this card.';
 }
 /** One sentence for one engine action, after the copy table. `card`: the side spends cards, not a king power. */
 export function sentence(before: Position, move: Move, computer = false, card = false): string {

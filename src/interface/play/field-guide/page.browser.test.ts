@@ -1,0 +1,72 @@
+import type { AddressInfo } from 'node:net';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+import { expect, test } from 'vitest';
+
+test('the Field Guide puts Play one Tab after Watch the limit and gives the grid one roving stop', async () => {
+  const server = await createServer({
+    logLevel: 'error', server: { port: 0, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  });
+  try {
+    await server.listen();
+    const { port } = server.httpServer!.address() as AddressInfo;
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+      const url = `http://127.0.0.1:${port}/field-guide-test`;
+      await page.route(url, route => route.fulfill({ contentType: 'text/html', body: `
+        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+        <body><script type="module">
+          import { fieldGuide } from '/src/interface/play/field-guide/page.ts';
+          document.body.append(fieldGuide(undefined, undefined, () => {}));
+        </script>` }));
+      await page.goto(url);
+
+      const limit = page.getByRole('button', { name: 'Watch the limit', exact: true });
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      const grid = page.getByRole('grid');
+      const squares = grid.getByRole('button');
+      const tabStop = grid.locator('button[tabindex="0"]');
+      await limit.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      expect(await play.evaluate(button => document.activeElement === button)).toBe(true);
+
+      expect(await grid.getByRole('row').count()).toBe(5);
+      expect(await grid.getByRole('gridcell').count()).toBe(25);
+      expect(await tabStop.count()).toBe(1);
+      expect(await grid.locator('button[tabindex="-1"]').count()).toBe(24);
+      await page.keyboard.press('Tab');
+      expect(await tabStop.evaluate(button => document.activeElement === button)).toBe(true);
+      for (const [key, index] of [
+        ['Control+Home', 0], ['ArrowUp', 0], ['ArrowLeft', 0], ['ArrowRight', 1],
+        ['ArrowDown', 6], ['ArrowUp', 1], ['End', 4], ['ArrowRight', 4], ['ArrowLeft', 3],
+        ['Home', 0], ['Control+End', 24],
+      ] as const) {
+        await page.keyboard.press(key);
+        expect(await tabStop.count(), key).toBe(1);
+        expect(await squares.nth(index).evaluate(button => [document.activeElement === button, button.tabIndex]), key).toEqual([true, 0]);
+      }
+      await page.keyboard.press('Shift+Tab');
+      expect(await play.evaluate(button => document.activeElement === button)).toBe(true);
+      await page.keyboard.press('Tab');
+      expect(await squares.nth(24).evaluate(button => document.activeElement === button)).toBe(true);
+
+      const marked = grid.locator('button:has(.fg-marker)');
+      for (const key of ['Space', 'Enter']) {
+        await limit.focus();
+        await page.keyboard.press('Enter');
+        await marked.focus();
+        expect(await grid.getAttribute('data-frame')).toBe('0');
+        await page.keyboard.press(key);
+        expect(await grid.getAttribute('data-frame')).toBe('1');
+        expect(await tabStop.evaluate(button => document.activeElement === button)).toBe(true);
+      }
+
+      const labels = page.locator('.fg-rail[data-section="piece"] strong');
+      expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Guard', 'Maester', 'Ogre', 'Paladin']);
+      expect(await labels.filter({ visible: true }).count()).toBe(6);
+    } finally { await browser.close(); }
+  } finally { await server.close(); }
+}, 60_000);
