@@ -2,10 +2,34 @@ import { expect, it, vi } from 'vitest';
 vi.mock('./motion', () => ({ calm: () => true, ms: () => 0, token: () => '' }));
 import { Game } from '../../game';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { A, O, parseSq } from '../../rules/engine';
+import { A, O, P, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+import { armedCost, cardCondition, effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+
+it('reads the turn cost from the legal actions, including a mixed Mirror hand and whole-turn marks', () => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', 'Freeze', 'Haste'], []] });
+  const draft = new DraftTurn(game);
+  draft.arm('mirrorb');
+  expect(armedCost(draft.armedMoves, game.rules)).toBe('Cost follows copied card');
+  draft.arm('freeze');
+  expect(armedCost(draft.armedMoves, game.rules)).toBe('Free + move');
+  expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('Uses turn');
+  draft.arm('haste');
+  expect(armedCost(draft.armedMoves, game.rules)).toBe('Uses turn');
+});
+
+it('identifies the missing reserve, a full back rank, and a card still waiting for its turn', () => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Salvation', 'Sacrifice', 'Haste'], []], fromMove: { Haste: 5 } });
+  const draft = new DraftTurn(game);
+  expect(cardCondition(draft, 'Salvation')).toBe('Needs a captured ally.');
+  expect(cardCondition(draft, 'Sacrifice')).toContain('Needs a captured ally');
+  expect(cardCondition(draft, 'Haste')).toBe('Available from move 5.');
+  const lost = Array(32).fill(0); lost[P] = 1; game.load({ ...game.pos, lost });
+  expect(cardCondition(draft, 'Salvation')).toBe('Pawns and Guards cannot return.');
+  lost[A] = 1; game.load({ ...game.pos, lost });
+  expect(cardCondition(draft, 'Salvation')).toBe('Needs an empty square on your back rank.');
+});
 
 it('omits empty result stats and shows elapsed time for short played games', () => {
   const facts = (moves: number, playedMs: number) => resultSheet({ moves, captures: 0, playedMs }, 0, 'Friendly').facts;

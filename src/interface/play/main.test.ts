@@ -44,7 +44,8 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     draft, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, onlineActive: false, form: 'compact', choice: [], playingAction: null,
-    checkLines: () => ({ mine: false, lines: [] }), game: { context: {} }, controls: { help: { textContent: '' } },
+    checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
+    armedCost: () => 'Uses turn', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
     alwaysOnLabel: () => 'Always on', cancelLine: () => 'You cancel the card.',
@@ -53,22 +54,52 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
       model.headTools = [action]; return { short: { textContent: passive.short } };
     },
   };
-  bind(['pressResource', 'readerModel', 'cancelArmed'], scope);
+  bind(['pressResource', 'readerModel', 'cancelArmed', 'updateTurnSlip'], scope);
   const page = scope as typeof scope & {
     pressResource(res: typeof passive): void;
-    readerModel(): { title: string; primary: string[]; headTools: { label: string; setAttribute: ReturnType<typeof vi.fn>; onPress(): void }[] };
+    readerModel(): { title: string; primary: string[] };
+    updateTurnSlip(): void;
   };
   page.pressResource(passive);
   expect(page.announce).toHaveBeenLastCalledWith(expect.stringContaining('Control is still armed.'));
   expect([page.selected, page.inspected, draft.armed]).toEqual([12, 12, 'control']);
-  const { title, primary, headTools: [cancel] } = page.readerModel();
+  const { title, primary } = page.readerModel();
   expect(title).toBe('Control armed');
   expect(primary).toContain('Mercy · Always on');
+  page.updateTurnSlip();
+  const [entry, detail, cancel] = page.controls.setSlip.mock.lastCall!;
+  expect([entry, detail]).toEqual(['Control · Uses turn', 'Choose a target.']);
   expect(cancel.label).toBe('Cancel');
   expect(cancel.setAttribute).toHaveBeenCalledWith('aria-label', 'Cancel Control');
   cancel.onPress();
   expect(draft.armed).toBeNull();
   expect(card.control.focus).toHaveBeenCalled();
+});
+
+it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
+  const hud = { append: vi.fn() };
+  const scope = {
+    document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? hud : null },
+    el: (_tag: string, _classes: string, words: string) => words, playPuzzle: vi.fn(),
+  };
+  bind(['playDailyPuzzle'], scope);
+  const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
+  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Dark'], [0, 'Now mate in 2.', 'Light']] as const) {
+    const round = { game: { pos: { turn: side } }, prompt };
+    play(round);
+    expect(hud.append).toHaveBeenLastCalledWith(`${expected} to move · ${prompt}`);
+    expect(scope.playPuzzle).toHaveBeenLastCalledWith(round);
+  }
+});
+
+it('focuses the newest history turn and preserves scroll when that turn redraws', () => {
+  const turn = { tabIndex: 0, focus: vi.fn() }, scope = {};
+  const history = { querySelector: (selector: string) => selector === 'h4' ? turn : null };
+  bind(['focusLastTurn'], scope);
+  const focus = (scope as { focusLastTurn(body: unknown, preventScroll?: boolean): void }).focusLastTurn;
+  focus(history); focus(history, true);
+  expect(turn.tabIndex).toBe(-1);
+  expect(turn.focus.mock.calls).toEqual([[{ preventScroll: false }], [{ preventScroll: true }]]);
 });
 
 it('limits letter shortcuts to the board, hand and turn controls and leaves editors and modal dialogs alone', () => {
