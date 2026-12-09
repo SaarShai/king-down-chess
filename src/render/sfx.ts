@@ -136,12 +136,18 @@ const LOAD_MS = 15_000, CUE_MS = 150;
 /** Reject after `ms`. The caller clears the timer. */
 const deadline = (ms: number, set: (timer: ReturnType<typeof setTimeout>) => void) =>
   new Promise<never>((_, reject) => set(setTimeout(() => reject(new Error('Sound: late')), ms)));
-/** Load after the board can draw; skip bulk eager downloads on Save-Data / 2G links (samples still load on demand). */
+/** Load after the board can draw; skip bulk eager downloads on Save-Data or constrained mobile links (samples still load on demand). */
 export function preloadArmour(): void {
   const conn = typeof navigator !== 'undefined'
-    ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number } }).connection
     : undefined;
-  if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') return;
+  if (
+    conn?.saveData ||
+    conn?.effectiveType === 'slow-2g' ||
+    conn?.effectiveType === '2g' ||
+    conn?.effectiveType === '3g' ||
+    (typeof conn?.downlink === 'number' && conn.downlink > 0 && conn.downlink < 3)
+  ) return;
   const c = audio();
   if (c) for (const name of Object.keys(samples) as Sample[]) void loadSample(c, name).catch(() => {});
   preloadFoley();
