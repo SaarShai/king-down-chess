@@ -115,16 +115,18 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
     list.replaceChildren(...ways.map(wayButton));
     if (!possible.length) frame();
   }).catch(() => {
-    if (sheet.isOpen) serviceDown(sheet, host, () => signInSheet(sheet, host, purpose, done, note));
+    if (sheet.isOpen) serviceDown(sheet, host, () => signInSheet(sheet, host, purpose, done, note), purpose.kind);
   });
 }
 
 /** S11: the ways do not load. The sheet offers Bot Brain and another try. */
-export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => void) {
-  const offline = host.online ? !host.online() : !navigator.onLine;
+export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => void, intent?: Purpose['kind']) {
+  const offline = navigator.onLine === false || host.online?.() === false;
+  const retryFirst = !offline && (intent === 'account' || intent === 'join');
+  const again = button(recoveryText.tryAgain, { kind: retryFirst ? 'main' : 'quiet', onPress: retry });
+  const bot = button(recoveryText.computer, { kind: retryFirst ? 'quiet' : 'main', onPress: () => { sheet.close(); host.playComputer(); } });
   sheet.show({ title: recoveryText.downTitle, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
-    button(recoveryText.computer, { kind: 'main', onPress: () => { sheet.close(); host.playComputer(); } }),
-    button(recoveryText.tryAgain, { onPress: retry })] });
+    ...(retryFirst ? [again, bot] : [bot, again])] });
 }
 
 /** S2, step 1: the address. */

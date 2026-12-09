@@ -295,6 +295,9 @@ it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the 
       }
       signInSheet(dialog, host, { kind: 'account' }, () => {});
     ` });
+    await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
+    expect(await sheet(page).locator('.people-sheet-body .kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
+    expect(await sheet(page).getByRole('button', { name: 'Play Bot Brain' }).getAttribute('data-kind')).toBe('quiet');
     await press(page, 'Play Bot Brain');
     expect(await sheet(page).count()).toBe(0);
     expect(await page.locator('body').getAttribute('data-bot-recovery')).toBe(path);
@@ -572,18 +575,55 @@ it('the name and picture show only after the check ends', async () => {
   } finally { await page.close(); }
 });
 
-it('the service landing retries its read; a failed sign-in check uses the offline line', async () => {
+it('the service landing retries its read', async () => {
   const page = await open('landing-service');
   try {
     await page.getByRole('button', { name: 'Try again' }).click();
     await poll(() => page.locator('.people-landing h2').textContent()).toBe('jo-m invites you to a game');
     expect((await calls(page)).filter(c => c === 'preview')).toHaveLength(2);
   } finally { await page.close(); }
-  const offline = await open('');
+});
+
+it('a friend invite keeps its sign-in intent through an online service failure and retry', async () => {
+  const page = await open('landing-plain');
   try {
-    await offline.evaluate(() => { const host = (window as any).peopleDemo.host; host.online = () => false; host.ways = async () => { throw new Error('offline'); }; location.hash = 'sign-in'; });
-    await poll(() => sheet(offline).innerText()).toContain('No connection. Your games on this device still work.');
-  } finally { await offline.close(); }
+    await fail(page, 'ways', 'network');
+    await fail(page, 'ways', 'network');
+    await page.getByRole('button', { name: 'Join the game' }).click();
+    await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
+    const body = sheet(page).locator('.people-sheet-body');
+    expect(await body.locator('p').textContent()).toBe('Try again in a few minutes.');
+    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Try again', 'Play Bot Brain']);
+    expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
+    expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Play Bot Brain']);
+    await press(page, 'Try again');
+    await poll(() => title(page).textContent()).toBe("Sign in to join your friend's game");
+    await press(page, 'Continue with Google');
+    await poll(() => title(page).textContent()).toBe('You play as');
+    await poll(() => sheet(page).getByRole('button', { name: /^Play as / }).getAttribute('aria-busy')).toBe('false');
+    await sheet(page).getByRole('button', { name: /^Play as / }).click();
+    await poll(() => page.locator('h1').textContent()).toBe('Joined');
+    expect((await calls(page)).filter(call => call === 'join')).toHaveLength(1);
+  } finally { await page.close(); }
+});
+
+it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot Brain first', async source => {
+  const page = await open('landing-plain');
+  try {
+    await page.evaluate(source => {
+      const host = (window as any).peopleDemo.host;
+      host.online = () => source !== 'host';
+      if (source === 'browser') Object.defineProperty(navigator, 'onLine', { value: false });
+      host.ways = async () => { throw new TypeError('Failed to fetch'); };
+    }, source);
+    await page.getByRole('button', { name: 'Join the game' }).click();
+    await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
+    const body = sheet(page).locator('.people-sheet-body');
+    expect(await body.locator('p').textContent()).toBe('No connection. Your games on this device still work.');
+    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Play Bot Brain', 'Try again']);
+    expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Play Bot Brain']);
+    expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Try again']);
+  } finally { await page.close(); }
 });
 
 it('an older name search cannot replace a newer result', async () => {

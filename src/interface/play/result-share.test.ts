@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { A, G, L, O } from '../../rules/engine';
+import { CLASSIC_CHESS } from '../../rules/setup';
 import {
   CARD_HEIGHT, CARD_WIDTH, SHARE_TAGLINE, SHARE_URL, armyLine, buildResultShareText, headlineOf, kingLine, newPiecesOf, renderResultShareCard, resultLine,
   shareMatchResult, signatureOf, summaryOfGame, type CardContext, type ResultShareSummary,
@@ -30,7 +31,6 @@ describe('buildResultShareText', () => {
   it('resignations, draws and online games', () => {
     expect(resultLine({ outcome: 'win', ending: 'resign', turns: 12 })).toBe('I won in 12 turns. Bot Brain resigned.');
     expect(resultLine({ outcome: 'win', ending: 'resign', turns: 1, opponent: 'person' })).toBe('I won in 1 turn. My opponent resigned.');
-    expect(resultLine({ outcome: 'loss', ending: 'resign', turns: 0 })).toBe('I resigned after 1 turn.');
     expect(resultLine({ outcome: 'draw', ending: 'stalemate', turns: 40 })).toBe('Draw by stalemate after 40 turns.');
     expect(resultLine({ outcome: 'draw', ending: 'drawRepetition', turns: 9 })).toBe('Draw by repetition after 9 turns.');
     expect(buildResultShareText({ ...win, opponent: 'person', level: 'casual' }).split('\n')[0]).toBe('King Down · I won by checkmate in 24 turns.');
@@ -75,7 +75,7 @@ describe('summaryOfGame', () => {
   it('a resignation, a draw, and a game in play', () => {
     const game = new Game('RNBSKGNR', { kings: [null, null], hands: [[], []] });
     expect(summaryOfGame(game, 0)).toBeNull();
-    expect(summaryOfGame(game, 0, { resigned: 0 })).toMatchObject({ outcome: 'loss', ending: 'resign', turns: 1, signature: null });
+    expect(summaryOfGame(game, 0, { resigned: 0 })).toMatchObject({ outcome: 'loss', ending: 'resign', turns: 0, signature: null });
     expect(summaryOfGame(game, 1, { resigned: 0, opponent: 'person' })).toMatchObject({ outcome: 'win', ending: 'resign', opponent: 'person' });
     expect(summaryOfGame({ ...game, pos: game.pos, history: game.history, backRank: game.backRank, status: 'drawMaterial' }, 0)).toMatchObject({ outcome: 'draw', ending: 'drawMaterial' });
   });
@@ -110,6 +110,51 @@ function mockContext() {
   }) as unknown as CardContext;
   return { ctx, calls, texts, fills, depth: () => stack.length };
 }
+
+describe('finished game share text and PNG card', () => {
+  function expectShare(summary: ResultShareSummary | null, turns: number, line: string) {
+    expect(summary?.turns).toBe(turns);
+    expect(buildResultShareText(summary!).split('\n')[0]).toBe(`King Down · ${line}`);
+    const { ctx, texts } = mockContext();
+    renderResultShareCard(summary!, ctx);
+    expect(texts).toContain(line);
+  }
+
+  it('zero moves: the player or their opponent resigns before the first move', () => {
+    const game = new Game(CLASSIC_CHESS);
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 0, 'I resigned before the first move.');
+    const result = { winner: 0, reason: 'resignation' } as const;
+    expectShare(summaryOfGame(game, 0, { opponent: 'person', result }), 0, 'My opponent resigned before the first move.');
+    expectShare(summaryOfGame(game, 0, { result }), 0, 'Bot Brain resigned before the first move.');
+  });
+
+  it('one move: resignation is in turn one', () => {
+    const game = new Game(CLASSIC_CHESS);
+    expect(game.playLan(['e2-e4'])).toBe(1);
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 1, 'I resigned after 1 turn.');
+  });
+
+  it('a completed multi-action turn uses the number of its last action', () => {
+    const game = new Game(CLASSIC_CHESS, { secondPlayerDoubleFirstTurn: true });
+    expect(game.playLan(['e2-e4', 'e7-e5', 'd7-d6'])).toBe(3);
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 1, 'I resigned after 1 turn.');
+    expect(game.playLan(['Ng1-f3'])).toBe(1);
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 2, 'I resigned after 2 turns.');
+  });
+
+  it('checkmate counts the completed turn without counting the next one', () => {
+    const game = new Game(CLASSIC_CHESS);
+    expect(game.playLan(['f2-f3', 'e7-e5', 'g2-g4', 'Qd8-h4'])).toBe(4);
+    expectShare(summaryOfGame(game, 1), 2, 'I won by checkmate in 2 turns.');
+  });
+
+  it('a repetition draw gives its reason and turn count', () => {
+    const game = new Game(CLASSIC_CHESS);
+    const cycle = ['Ng1-f3', 'Ng8-f6', 'Nf3-g1', 'Nf6-g8'];
+    expect(game.playLan([...cycle, ...cycle])).toBe(8);
+    expectShare(summaryOfGame(game, 0), 4, 'Draw by repetition after 4 turns.');
+  });
+});
 
 describe('renderResultShareCard', () => {
   it('draws a 1200×630 folio: parchment, wax, headline, army, star piece and address, with balanced save and restore', () => {
