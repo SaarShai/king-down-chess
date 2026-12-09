@@ -97,7 +97,6 @@
 .play-game[data-reading] .play-b :is(.play-notice, .play-step, .play-free) { font-weight: 650; }
 .play-b .play-mark-line:empty { display: none; }
 .play-b .play-summary { min-width: 0; display: flex; align-items: center; }
-.play-game .play-b .play-summary-toggle.kd-button { width: 100%; min-height: 44px; height: 44px; font-size: 15px; line-height: 18px; }
 .play-b .kd-steps { padding: 0; border: 0; background: transparent; }
 /* Compact: one pinned 44 px header with the state and the name, then the body (design section 2, 360x640). */
 .play-b .play-bhead { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -107,8 +106,6 @@
 .play-game[data-state='choice'] .play-b .play-bhead .play-turn-state { display: block; }
 .play-game[data-state='choice'] .play-b .play-bhead .play-headline { white-space: normal; max-height: 44px; }
 .play-game .play-b .play-headline-line { font: 650 15px/20px var(--font-reading); max-height: none; letter-spacing: 0; overflow: visible; flex: none; }
-.play-game .play-b .play-bhead-tools .play-summary-toggle.kd-button { width: auto; max-width: 104px; padding: 0 6px; font-size: 14px; line-height: 16px; white-space: normal; text-align: center; }
-.play-game .play-b .play-bhead-tools .play-summary-toggle::after { display: none; }
 .play-b[data-form='compact'] .play-lines { padding-top: 0; }
 .play-b[data-form='compact'] .play-primary .play-tools { justify-content: flex-start; }
 .play-b .play-choices strong { display: none; }
@@ -189,13 +186,11 @@
 .play-game[data-reading='rule'] .learn-short { font-size: 15px; line-height: 20px; }
 .play-game .play-result { animation: kd-fade 120ms linear both; }
 :root[data-motion='fast'] .play-game .play-result { animation-duration: 60ms; }
-.play-game .play-rematch-note { flex: none; margin: 4px 0; font-size: 14px; line-height: 18px; }
 /* The result can cover the idle board. Its actions stay in view. */
 .play-game[data-reading='result'] .play-state-line { display: none; }
 .play-game[data-reading='result'] .play-reader { height: auto; z-index: 3; overflow: visible; }
 .play-game[data-reading='result'] .play-detail { flex: none; background: var(--surface-page); }
 .play-game[data-reading='result'] .play-result { height: auto; }
-.play-game[data-form='compact'][data-reading='result'] .play-result-art { display: none; }
 .play-game[data-form='compact'][data-reading='result'] .play-result-actions { flex-wrap: nowrap; }
 .play-game[data-form='compact'][data-reading='result'] .play-result-actions .kd-button { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 14px; }
 
@@ -207,7 +202,6 @@
 /* A compact choice shares one fixed row for the square and effects, then one for the choices. */
 .play-b .play-choice-summary { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .play-b .play-choice-summary .play-target { flex: 1; min-width: 0; }
-.play-game .play-b .play-choice-summary .play-summary-toggle { width: auto; flex: none; }
 .play-b .play-primary:has(.play-choice-summary) { gap: 0; }
 
 /* The frameless turns log sits in normal flow inside .play-reader, directly below live turn info. */
@@ -475,7 +469,6 @@
 .play-game[data-form] .play-turn .kd-button[data-mode='replay'] { width: auto; padding-inline: 12px; gap: 6px; }
 @media (max-width: 370px) {
   .play-game[data-form] .play-turn .kd-button[data-mode='replay'] { width: var(--fin); padding-inline: 0; }
-  .play-replay-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .play-game .play-turn .kd-button[aria-disabled='true'], .play-game .play-turn [data-turn-state='wait'] { border-style: solid; background: var(--raised, var(--surface-raised)); color: var(--soft, var(--text-muted)); opacity: 1; }
 .play-game .play-turn [data-turn-state='ready'] { position: relative; overflow: hidden; background: var(--main-fill); border-color: var(--main-edge); }
@@ -704,7 +697,7 @@
 }
 
 /* An empty log takes no row. The hand and actions follow the reader's actual text height. */
-.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true']):has(> .play-reader:not([data-floating='true'])) {
+.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true'], [data-online-action='true']):has(> .play-reader:not([data-floating='true'])) {
   display: grid;
   grid-template: fit-content(var(--reader)) var(--own) var(--fin) / var(--col) minmax(0, 1fr) var(--col);
   align-content: start;
@@ -712,7 +705,7 @@
   padding-top: calc(var(--reader-y) - var(--paper-tail, 0px));
   --opening-toast-bottom: calc(100% + 6px);
 }
-.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true']):has(> .play-reader:not([data-floating='true'])) > :is(.play-reader, .play-own, .play-turn) {
+.play-game[data-layout='portrait'][data-form='tall'][data-has-history='false'][data-reading='normal']:not([data-history-open='true'], [data-online-action='true']):has(> .play-reader:not([data-floating='true'])) > :is(.play-reader, .play-own, .play-turn) {
   position: relative;
   inset: auto;
   grid-column: 2;

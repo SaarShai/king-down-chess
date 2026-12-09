@@ -336,7 +336,7 @@ export const readingBText = { rivalCards: 'Bot Brain’s cards', used: 'Used', n
 
 /** The shared New game panel (owner playtest decisions 88 to 93). */
 export const panelText = {
-  more: 'More options', fold: 'More', speed: 'Speed Play', speedOff: 'No clock.', tryAll: 'Try Powers + Cards', inviteLink: 'Send invite link',
+  more: 'More options', speed: 'Speed Play', speedOff: 'No clock.', tryAll: 'Try Powers + Cards', inviteLink: 'Send invite link',
   opponent: 'Opponent', player: 'Player', options: 'Game options', pieces: 'Pieces', powers: 'With powers', cards: 'With cards',
   allPieces: 'All pieces', pool: 'Piece pool', poolLock: 'Keep at least 7 pieces in the pool.',
   arrangement: 'Starting arrangement', random: 'Random', manual: 'Manual',

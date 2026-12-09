@@ -784,8 +784,8 @@ function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string
 function playDailyPuzzle(round: Parameters<typeof playPuzzle>[0]) {
   const hud = document.querySelector<HTMLElement>('.kd-daily-hud');
   if (hud) {
-    const goal = el('p', 'play-daily-goal play-instruction', `${round.game.pos.turn ? 'Dark' : 'Light'} to move · ${round.prompt}`);
-    hud.append(goal);
+    const goal = hud.querySelector('.play-daily-goal') ?? hud.appendChild(el('p', 'play-daily-goal play-instruction'));
+    goal.textContent = `${round.game.pos.turn ? 'Dark' : 'Light'} to move · ${round.prompt}`;
   }
   return playPuzzle(round);
 }
@@ -2741,7 +2741,7 @@ function layout() {
   // Reserve the slip once per viewport. Spare rail or narrator space pays before the hand gives up any height.
   const slip = 44;
   const advance = l.kind === 'rail' ? Math.min(slip, Math.max(0, l.boardY + l.board - l.fin - l.actionY)) : 0;
-  const readerRoom = l.form === 'compact' && cards(player) ? 44 + keepRow : l.reader;
+  const readerRoom = l.form === 'compact' && cards(player) && !gauntletPrompt ? 44 + keepRow : l.reader;
   const lift = l.kind === 'stack' ? Math.min(slip, Math.max(0, l.handY - l.boardY - l.board - readerRoom - 8)) : 0;
   const values = { board: l.board, opp: l.opp, own: l.own, fin: l.fin, reader: l.reader, 'usable-height': l.H, rail: l.col,
     col: (l.W - l.col) / 2, gap: l.gap, 'rail-top': l.railTop, 'rail-h': l.railH, 'board-x': l.boardX, 'board-y': l.boardY,

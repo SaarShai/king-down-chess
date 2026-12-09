@@ -68,7 +68,7 @@ it('iOS need P1: the About links use the public origin', () => {
 });
 it('owner playtest: true level lines and "Your side"', () => {
   expect(homeText.levels).toEqual({
-    casual: 'The easiest level. A good level for a first game.',
+    casual: 'Best for a first game.',
     clever: 'Much stronger than Friendly. It makes some mistakes.',
     club: 'The strongest level. Much stronger than Focused.',
   });

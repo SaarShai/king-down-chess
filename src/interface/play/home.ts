@@ -120,12 +120,12 @@ function fitHome(home: HTMLElement) {
 
 async function storedDailyResumeLabel(): Promise<string | undefined> {
   try {
-    // Keep the puzzle pack out of Home until this device has a Daily save.
+    // Only load the Daily save reader when this device has a save.
     if (!localStorage.getItem('kingdown.dailyPuzzles.v1')) return;
-    const { loadDailyPuzzles, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily');
+    const { loadDailyPuzzles, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily-save');
     const run = loadDailyPuzzles();
     if (run && !isComplete(run) && (run.puzzleIndex > 0 || run.missed)) return `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}`;
-  } catch { /* A missing save or puzzle pack leaves the button with its usual label. */ }
+  } catch { /* An unreadable save leaves the button with its usual label. */ }
 }
 
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
@@ -147,10 +147,10 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
   const showDailyResume = (label?: string) => {
     if (!label) return;
-    const badge = el('span', 'home-daily-progress', label);
-    badge.id = 'home-daily-progress'; badge.setAttribute('aria-hidden', 'true');
-    dailyBtn.append(badge);
-    dailyBtn.setAttribute('aria-describedby', `${dailyDescription.id} ${badge.id}`);
+    const progress = el('span', 'home-daily-progress', label);
+    progress.id = 'home-daily-progress'; progress.setAttribute('aria-hidden', 'true');
+    dailyBtn.append(progress);
+    dailyBtn.setAttribute('aria-describedby', `${dailyDescription.id} ${progress.id}`);
   };
   if (d.dailyResumeLabel === undefined) void storedDailyResumeLabel().then(showDailyResume);
   else showDailyResume(d.dailyResumeLabel);

@@ -77,19 +77,21 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
 });
 
 it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
-  const hud = { append: vi.fn() };
+  const goal = { textContent: '' };
+  const hud = { querySelector: vi.fn().mockReturnValueOnce(null).mockReturnValue(goal), appendChild: vi.fn((node: typeof goal) => node) };
   const scope = {
     document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? hud : null },
-    el: (_tag: string, _classes: string, words: string) => words, playPuzzle: vi.fn(),
+    el: () => goal, playPuzzle: vi.fn(),
   };
   bind(['playDailyPuzzle'], scope);
   const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
   for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Dark'], [0, 'Now mate in 2.', 'Light']] as const) {
     const round = { game: { pos: { turn: side } }, prompt };
     play(round);
-    expect(hud.append).toHaveBeenLastCalledWith(`${expected} to move · ${prompt}`);
+    expect(goal.textContent).toBe(`${expected} to move · ${prompt}`);
     expect(scope.playPuzzle).toHaveBeenLastCalledWith(round);
   }
+  expect(hud.appendChild).toHaveBeenCalledTimes(1);
 });
 
 it('focuses the newest history turn and preserves scroll when that turn redraws', () => {

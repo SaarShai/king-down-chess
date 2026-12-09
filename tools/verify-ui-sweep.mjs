@@ -517,7 +517,7 @@ async function flowsPart(size) {
   await page.keyboard.press('Escape'); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor({ state: 'hidden' });
   // c. The card list of the Field Guide.
   await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Guide', exact: true }).click();
+  await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Field Guide', exact: true }).click();
   await page.locator('dialog.guide-dialog[open] .fg-tabs button[aria-label="Live cards"]').click();
   await page.waitForFunction(() => document.querySelectorAll('dialog.guide-dialog[open] .fg-rail[data-section="card"] > button').length > 0);
   await page.evaluate(() => Promise.all([...document.querySelectorAll('dialog.guide-dialog img')].map(image => image.complete ? 0 : new Promise(done => { image.onload = image.onerror = done; setTimeout(done, 3000); })))); await rest();

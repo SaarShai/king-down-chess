@@ -77,7 +77,7 @@ async function signedIn(context, invites, redeem, polls = {}) {
 // The New Game control of Home (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in player.
 const NEW_GAME = '.home-hero-new, .home-side-new';
 const openSetup = page => page.locator('.play-home').locator(NEW_GAME).locator('visible=true').first();
-// A new player finds Powers and Cards inside "More" (progress.ts): one press shows both.
+// The first-visit control reveals Powers and Cards.
 const unfold = async setup => { const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) await fold.click(); };
 // The static check site has no /api: this is the answer of the status read of a guest (src/online/client.ts, `status`) when the service is closed.
 const statusClosed = route => route.fulfill({ json: { account_access: 'closed', valid_for_ms: 0, guest_join: false, guest_counts: false } });
@@ -513,14 +513,14 @@ const cases = {
     const before = await saved(page), summary = page.locator('dialog.new-game-panel[open] .setup-summary');
     await openSetup(page).click();
     const choices = await summary.textContent();
-    // New Game has no side choice and no More options sheet; a first visit folds Powers and Cards into "More".
+    // A first visit groups Powers and Cards under Add powers or cards.
     check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'New Game has no side choice');
     check(await page.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'New Game has no More options sheet');
-    const fold = page.getByRole('button', { name: panelText.fold, exact: true });
-    check(await fold.getAttribute('aria-expanded') === 'false', 'a first visit folds Powers and Cards into More');
+    const fold = page.getByRole('button', { name: 'Add powers or cards', exact: true });
+    check(await fold.getAttribute('aria-expanded') === 'false', 'a first visit groups Powers and Cards under Add powers or cards');
     await shot(page, 'panel');
     await fold.click();
-    check(await page.getByRole('switch', { name: 'Powers', exact: true }).count() === 1 && await fold.count() === 0, 'one press on More shows Powers and Cards');
+    check(await page.getByRole('switch', { name: 'Powers', exact: true }).count() === 1 && await fold.count() === 0, 'one press on Add powers or cards shows Powers and Cards');
     await page.getByRole('button', { name: backHome(), exact: true }).click();
     await page.waitForFunction(() => !history.state?.layer);
     check(await saved(page) === before, 'Close keeps the save');

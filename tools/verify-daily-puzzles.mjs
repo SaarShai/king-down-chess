@@ -151,11 +151,11 @@ const labelOf = (page, name) => square(page, name).getAttribute('aria-label');
 const nextPuzzle = page => page.getByRole('button', { name: 'Next puzzle', exact: true });
 /** The strip seals, puzzle 1 first. */
 const seals = page => page.$$eval('.kd-daily-hud .kd-gauntlet-seal', nodes => nodes.map(n => n.dataset.status));
-/** Wait until puzzle `index` (0-based) is on the board with its prompt in the narrator. */
+/** Wait until puzzle `index` (0-based) is on the board with its prompt in the Daily strip. */
 async function puzzleOn(page, index, prompt = SET_ONE[index].prompt) {
   await page.waitForFunction(i => document.querySelectorAll('.kd-daily-hud .kd-gauntlet-seal')[i]?.dataset.status === 'current', index, { timeout: 15_000 });
   await gameReady(page);
-  await page.locator('.play-instruction', { hasText: prompt }).first().waitFor({ timeout: 10_000 });
+  await page.locator('.play-daily-goal', { hasText: prompt }).waitFor({ timeout: 10_000 });
 }
 /** The clicks of a line: a square, `end` (End turn), `{ use }` (a card or the King's power), `{ now }` (the countdown after the Bot's reply). */
 async function play(page, steps) {
@@ -163,7 +163,7 @@ async function play(page, steps) {
     if (s === 'end') await page.getByRole('button', { name: 'End turn' }).click();
     else if (typeof s === 'string') await square(page, s).click();
     else if (s.use) await page.locator('.play-card, .play-power').filter({ hasText: s.use }).first().click();
-    else if (s.now) { await page.locator('.play-instruction', { hasText: s.now }).first().waitFor({ timeout: 15_000 }); await gameReady(page); }
+    else if (s.now) { await page.locator('.play-daily-goal', { hasText: s.now }).waitFor({ timeout: 15_000 }); await gameReady(page); }
   }
 }
 /** The board shows Black at the bottom: rank 1 is above rank 8. */
@@ -181,13 +181,14 @@ async function move(page, from, to) {
   await page.getByRole('button', { name: 'End turn' }).click();
 }
 
-/** The strip and the opponent strip share no pixel, and the strip is 32 px tall. */
+/** The seals and goal fit above the opponent strip. */
 async function noHudOverlap(page, set = 1) {
-  const [hud, opp] = await Promise.all(['.kd-daily-hud', '.play-opp'].map(selector => page.locator(selector).boundingBox()));
-  assert.ok(hud && opp, 'the strip and the opponent strip show');
+  const [hud, opp, title, goal] = await Promise.all(['.kd-daily-hud', '.play-opp', '.kd-daily-hud-title', '.play-daily-goal'].map(selector => page.locator(selector).boundingBox()));
+  assert.ok(hud && opp && title && goal, 'the strip and its goal show above the opponent strip');
   const overlap = Math.max(0, Math.min(hud.x + hud.width, opp.x + opp.width) - Math.max(hud.x, opp.x)) * Math.max(0, Math.min(hud.y + hud.height, opp.y + opp.height) - Math.max(hud.y, opp.y));
   assert.equal(overlap, 0, `the strip (${JSON.stringify(hud)}) covers the opponent strip (${JSON.stringify(opp)})`);
-  assert.equal(Math.round(hud.height), 32, 'the strip is 32 px tall');
+  assert.equal(Math.round(title.height), 32, 'the seal row is 32 px tall');
+  assert.ok(goal.y >= title.y + title.height - .5 && goal.y + goal.height <= hud.y + hud.height + .5, 'the goal fits below the seals');
   const text = await page.locator('.kd-daily-hud').innerText();
   assert.match(text.replace(/\s+/g, ' '), new RegExp(`DAILY #${set}\\b`, 'i'));
   assert.match(text.replace(/\s+/g, ' '), /LEAVE/i);
@@ -246,7 +247,7 @@ async function layoutFaults(page, { fit = false } = {}) {
   }, fit);
 }
 const noFaults = async (page, step, options) => assert.deepEqual(await layoutFaults(page, options), [], `layout at ${step}`);
-/** The narrator line (the prompt, or the cheer of a solve): its bottom, and the bottom of the narrator box that clips it. */
+/** The cheer and the bottom of the narrator box that clips it. */
 const narratorFit = page => page.evaluate(() => {
   const line = document.querySelector('.play-reader .play-instruction'), clip = line?.closest('.play-detail');
   if (!line || !clip) return null;
@@ -276,11 +277,14 @@ try {
     const { context, page } = await open(viewport, at(0));
     await page.goto(`${origin}/`, { waitUntil: 'load' });
     await page.locator('.play-home').waitFor();
+    const daily = page.getByRole('button', { name: 'Daily Puzzles', exact: true });
+    await daily.waitFor();
     await page.waitForTimeout(2500);
+    assert.equal(await daily.locator('.home-daily-progress').count(), 0, 'Home shows no progress badge on a fresh visit');
     const facts = await page.evaluate(key => ({
       nodes: document.querySelectorAll('[class*="kd-daily"], [class*="kd-gauntlet"]').length,
       attribute: document.documentElement.dataset.gauntlet ?? null,
-      chunk: performance.getEntriesByType('resource').filter(entry => /\/controller-[^/]*\.(js|css)$/.test(entry.name)).length,
+      chunk: performance.getEntriesByType('resource').filter(entry => /\/(?:controller|daily)-[^/]*\.(js|css)$/.test(entry.name)).length,
       key: localStorage.getItem(key),
     }), KEY);
     const puzzleWrites = (await writes(page)).filter(w => w.key.startsWith('kingdown.dailyPuzzles') || w.key.startsWith('kingdown.gauntlet'));
@@ -298,7 +302,7 @@ try {
     await page.getByRole('button', { name: 'Begin Puzzles', exact: true }).click();
     await puzzleOn(page, 0);
     await noHudOverlap(page);
-    note('375x667: the strip shows DAILY #1, the seals and LEAVE in 32 px, with no overlap on the opponent strip');
+    note('375x667: the strip shows DAILY #1, the seals and LEAVE above the goal, with no overlap on the opponent strip');
     assert.equal(await flipped(page), true, 'a Black puzzle turns the board: Black at the bottom');
     assert.match(await labelOf(page, 'e2'), /Archer/i, 'the Black Archer is on e2');
     await shot(page, '02-puzzle1-phone-375.png');
@@ -327,6 +331,8 @@ try {
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Back removes Daily');
+    const badge = page.getByRole('button', { name: 'Daily Puzzles', exact: true }).getByText('Seal 2 of 3', { exact: true });
+    await badge.waitFor();
     await page.goForward();
     assert.equal(new URL(page.url()).searchParams.get('daily'), '1');
     await page.getByRole('button', { name: 'Resume Puzzle 2', exact: true }).click();
@@ -595,7 +601,7 @@ try {
     await context.close();
   }
 
-  // 8. 375x667 with text-size-adjust 150% only (mobile Chromium): the prompts and the cheers fit the narrator box.
+  // 8. At 150% text on mobile Chromium, the goals fit in the strip and the cheers fit in the narrator.
   if (engine(browser) === 'chromium') {
     const { context, page } = await open({ width: 375, height: 667 }, at(0), { phone: true, text: 1.5, adjustOnly: true });
     await page.goto(`${origin}/?daily=1`);
@@ -603,8 +609,8 @@ try {
     for (const index of [0, 1, 2]) {
       await puzzleOn(page, index);
       assert.equal(await page.locator('.play-toast').count(), 0, `no message over puzzle ${index + 1}`);
-      const fit = await narratorFit(page);
-      assert.ok(fit && fit.bottom <= fit.clip + .5, `375x667 text 150%: the prompt of puzzle ${index + 1} ${JSON.stringify(fit)} is whole in the narrator`);
+      await noHudOverlap(page);
+      assert.ok(await page.locator('.play-daily-goal').evaluate(goal => goal.scrollHeight <= goal.clientHeight + 1), `375x667 text 150%: the prompt of puzzle ${index + 1} fits in the strip`);
       if (index === 2) break;
       await play(page, SET_ONE[index].steps);
       await page.waitForFunction(i => new RegExp(`Seal ${['I', 'II'][i]} · [^:]+: solved`).test(document.querySelector('.play-reader')?.textContent ?? ''), index, { timeout: 10_000 });
@@ -618,7 +624,7 @@ try {
     await shot(page, '12-puzzle3-phone-375-adjust150.png');
     await assertSilent(page, 'step 8, 375x667 at text-size-adjust 150%');
     assert.deepEqual(await saveWrites(page), []);
-    note('375x667 with text-size-adjust 150%: each prompt is whole in the narrator; each cheer shows in the narrator, and no message goes over the next board');
+    note('375x667 with text-size-adjust 150%: each prompt fits in the strip, each cheer fits in the narrator, and no message goes over the next board');
     await context.close();
   } else console.log(`--  ${engine(browser)}: the text-size-adjust cell runs in Chromium only (no mobile context)`);
 

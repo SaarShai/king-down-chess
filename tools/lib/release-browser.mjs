@@ -133,9 +133,9 @@ export function releaseDriver(page, url, touch = false) {
     },
     async redesignedHome() {
       await play.waitFor();
-      // Daily is at the top left (Gauntlet stays hidden without ?gauntlet=1); Learn and the Field Guide are in Account & settings.
+      // Daily Puzzles is at the top left; Gauntlet stays hidden without ?gauntlet=1.
       return !await page.locator('.shell-nav').count() && !await button(home, text.guide).count() &&
-        await button(home, 'Daily').isVisible() && !await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
+        await button(home, 'Daily Puzzles').isVisible() && !await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
     },
     async openSignIn() {
       await action(button(page, text.signIn));
@@ -201,7 +201,7 @@ export function releaseDriver(page, url, touch = false) {
     },
     async openSoloSetup() {
       await action(newGame); await setup.waitFor();
-      // A new player finds Powers and Cards inside More (progress.ts): one press shows both.
+      // The first-visit control reveals Powers and Cards.
       const more = setup.locator('[data-focus="fold"]');
       if (await more.count()) await action(more);
     },

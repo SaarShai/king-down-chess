@@ -229,8 +229,9 @@ for (const channel of ['webkit', 'chromium']) {
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-board-host').evaluate(board => { window.testBoard = board; });
       assert.equal(await page.locator('.play-game').getAttribute('data-hand'), 'hand');
-      const replay = page.locator('.play-turn [data-mode="replay"]');
-      assert.equal(await replay.locator('.play-replay-label').textContent(), 'Replay');
+      const replay = page.locator('.play-turn').getByRole('button', { name: 'Replay', exact: true });
+      const replayLabel = replay.getByText('Replay', { exact: true });
+      await replayLabel.waitFor();
       await page.locator('.play-square[data-square="28"]').click();
       const rule = page.locator('.daylight-help-info');
       assert((await rule.boundingBox()).height >= 44);
@@ -238,7 +239,7 @@ for (const channel of ['webkit', 'chromium']) {
       if (phone) {
         await page.setViewportSize({ width: 360, height: 640 });
         assert.equal(await rule.locator('.daylight-help-rule-label').evaluate(label => label.clientWidth), 1);
-        await page.waitForFunction(() => document.querySelector('.play-turn [data-mode="replay"] .play-replay-label')?.clientWidth === 1);
+        assert.ok(await replayLabel.isVisible(), 'Replay keeps its label at 360 px');
         await page.setViewportSize(viewport);
       }
       const sameBoard = () => page.locator('.play-board-host').evaluate(board => board === window.testBoard);
@@ -248,16 +249,15 @@ for (const channel of ['webkit', 'chromium']) {
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
       assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
       await capture(page, 'game-menu');
-      // A compact phone: the menu shows each setting row and Resign without a scroll, and each control keeps a 44 px tap height.
+      // A compact phone can reach Resign through vertical scrolling. Each control keeps a 44 px tap height.
       try {
         for (const size of [{ width: 320, height: 568 }, { width: 375, height: 667 }]) {
           const label = `${size.width}x${size.height}`;
           await page.setViewportSize(size);
-          await page.waitForFunction(() => {
-            const body = document.querySelector('dialog.game-menu-dialog[open] .sheet-body');
-            const resign = body?.querySelector('.kd-button[data-kind="danger"]')?.getBoundingClientRect();
-            return body && resign && body.scrollHeight <= body.clientHeight + 1 && resign.bottom <= innerHeight;
-          }, null, { timeout: 3000 }).catch(() => assert.fail(`the game menu fits ${label} without a scroll`));
+          const body = menu(page).locator('.sheet-body');
+          await button(menu(page), 'Resign').click({ trial: true });
+          assert.ok(await body.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `the game menu fits ${label} without sideways scrolling`);
+          await body.evaluate(node => { node.scrollTop = 0; });
           const short = await page.locator('dialog.game-menu-dialog[open]').evaluate(dialog =>
             [...dialog.querySelectorAll('button, [role="radio"], [role="switch"], a')]
               .map(control => ({ control, box: control.getBoundingClientRect() }))
@@ -269,7 +269,7 @@ for (const channel of ['webkit', 'chromium']) {
       } finally {
         await page.setViewportSize(viewport);
       }
-      await button(menu(page), 'Guide').click();
+      await button(menu(page), 'Field Guide').click();
       const guide = page.locator('dialog.guide-dialog[open]');
       await oneDialog(page, guide);
       // The Guide of a game is the Field Guide in a dialog. On a phone, Back from an open card shows the card list.

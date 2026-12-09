@@ -51,7 +51,7 @@ await withReleaseSite(origin, async url => {
         ok('PLAY opens a board of 64 squares', await driver.startGame());
         ok('e2 to e4 moves the pawn', await driver.movePawn());
         await picture('6-game');
-        ok('Menu has Home, Guide, Resign', await driver.openMenu());
+        ok('Menu has Home, Field Guide, Resign', await driver.openMenu());
         await picture('7-menu');
         const pageErrors = errors.filter(message => message.startsWith('pageerror:'));
         assertNoErrors(pageErrors);

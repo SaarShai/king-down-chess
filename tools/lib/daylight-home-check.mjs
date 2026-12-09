@@ -22,10 +22,10 @@ export async function checkDaylightSetup(browser, origin) {
     const mvpSetup = setupTable(page);
     await mvpSetup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await mvpSetup.getByRole('button', { name: 'Opponent', exact: true }).count(), 0);
-    // A new player finds Powers and Cards inside More (progress.ts). New Game has no side choice and no More options.
+    // New Game groups Powers and Cards under Add powers or cards on a first visit.
     assert.equal(await mvpSetup.getByRole('button', { name: 'More options', exact: true }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
-    await mvpSetup.getByRole('button', { name: 'More', exact: true }).click();
+    await mvpSetup.getByRole('button', { name: 'Add powers or cards', exact: true }).click();
     // The Cards box opens the Cards popup: the gallery of the 11 fair-band cards. Only the switch turns cards on.
     await mvpSetup.getByRole('button', { name: 'View cards', exact: true }).click();
     await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
@@ -46,7 +46,7 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
     assert.equal(await level.getByRole('radio', { name: 'Friendly' }).getAttribute('aria-checked'), 'true');
-    await setup.getByRole('button', { name: 'Choose king', exact: true }).click();
+    await setup.getByRole('button', { name: 'Your king', exact: true }).click();
     const shadow = setup.locator('[data-focus="opponent"] .setup-figure img');
     // With Powers on, the Bot's seat shows its random king; a change of your king leaves it.
     await setup.locator('[data-king="Flame"]').click();
