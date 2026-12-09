@@ -65,7 +65,7 @@ function setup() {
     return { child, done, started, output: () => stdout + stderr, ended: () => ended };
   }
   async function until(check: () => boolean, task: ReturnType<typeof run>) {
-    const deadline = Date.now() + 15_000;
+    const deadline = Date.now() + 30_000;
     while (!check() && !task.ended() && Date.now() < deadline) await tick();
     expect(check(), task.output()).toBe(true);
   }

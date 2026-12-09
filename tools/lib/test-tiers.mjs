@@ -1,7 +1,7 @@
 // Existing paths also serve as explicit file filters in CI and local debugging.
 export const browserTests = [
   'src/interface/people/screens/{pages,safety}.test.ts',
-  'tools/{animation-consolidation,animation-playback-qa,release-browser,tablet-controls}.test.ts',
+  'tools/{animation-consolidation,animation-playback-qa,cache-registration,release-browser,tablet-controls}.test.ts',
   'tools/lib/{checks,page-clock}.test.ts',
   ...[
     'app', 'board', 'board-drafts', 'board-input', 'flat-rows', 'ios-size', 'join-review', 'journeys',
