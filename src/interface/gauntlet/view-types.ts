@@ -43,6 +43,7 @@ export interface GauntletShareSummary {
 // ---- Screen-only types (not part of the frozen contract) ----
 /** One starting warband on the Start folio. The run code's starter generator maps to this shape. */
 export interface StarterView { id: string; title: string; subtitle: string; back: string; king: KingChoice; hand: readonly CardName[] }
+export interface ResumableGauntlet { battleIndex: number; warbandName: string }
 /** What each screen gives back: its root element, a redraw, a focus entry and a teardown. */
 export interface GauntletView<M> { element: HTMLElement; update(model: M): void; focus(): void; dispose(): void }
 export type ShareOutcome = 'shared' | 'copied' | 'downloaded';
@@ -103,6 +104,18 @@ export function pieceName(letter: string): string {
   const name = type > 0 ? NAMES[type] : '';
   return name ? name[0].toUpperCase() + name.slice(1) : letter;
 }
+
+const STARTER_PLAYSTYLES: Readonly<Record<string, string>> = {
+  'Royal Host': 'Open lanes for your queen and rooks.',
+  'Archer Host': 'Capture from two squares away without moving.',
+  'Maester Host': 'Swap adjacent allies to get them into position.',
+  'Ogre Host': 'Push pieces aside to open lanes.',
+  'Paladin Host': 'Leap over allies and trade for key pieces.',
+  'Beast Host': 'Chain nearby captures in one turn.',
+  'Guard Host': 'Block lanes with a piece only a king can capture.',
+};
+export const starterPlaystyle = (starter: StarterView): string =>
+  STARTER_PLAYSTYLES[starter.title] ?? ownerWords(starter.subtitle);
 
 // ---- Art (existing files only) ----
 const PIECE_ART = new Set(['pawn', 'knight', 'bishop', 'rook', 'queen', 'archer', 'paladin', 'guard', 'maester', 'beast', 'ogre']);
