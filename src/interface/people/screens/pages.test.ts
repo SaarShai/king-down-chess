@@ -231,11 +231,21 @@ it('The email code: the code step stays after a reload, a wrong code has its lin
   try {
     await press(page, 'Continue with email');
     await poll(() => title(page).textContent()).toBe('Continue with email');
-    await sheet(page).getByLabel('Email', { exact: true }).fill('jo@example.com');
+    const email = sheet(page).getByLabel('Email', { exact: true });
+    expect(await email.getAttribute('enterkeyhint')).toBe('send');
+    expect(await email.getAttribute('autocapitalize')).toBe('none');
+    expect(await email.getAttribute('autocorrect')).toBe('off');
+    expect(await email.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
+    await email.fill('jo@example.com');
     await page.keyboard.press('Enter');
     await poll(() => title(page).textContent()).toBe('Enter the code');
     expect(await sheet(page).innerText()).toContain('We sent a code to jo@example.com. The code works for 1 hour.');
-    expect(await sheet(page).getByLabel('Code', { exact: true }).getAttribute('autocomplete')).toBe('one-time-code');
+    const code = sheet(page).getByLabel('Code', { exact: true });
+    expect(await code.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(await code.getAttribute('enterkeyhint')).toBe('done');
+    expect(await code.getAttribute('autocapitalize')).toBe('none');
+    expect(await code.getAttribute('autocorrect')).toBe('off');
+    expect(await code.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
     await page.reload();
     await poll(() => title(page).textContent()).toBe('Enter the code');
     await sheet(page).getByLabel('Code', { exact: true }).fill('000000'); await press(page, 'Continue');
@@ -246,7 +256,7 @@ it('The email code: the code step stays after a reload, a wrong code has its lin
   } finally { await page.close(); }
 });
 
-it('Sign-in does not work now: the bot, another try and Cancel; a suspended account has its line', async () => {
+it('Sign-in failure has one close button and can retry; a suspended account has its line', async () => {
   const page = await open('sign-in');
   try {
     await poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(4);
@@ -254,12 +264,40 @@ it('Sign-in does not work now: the bot, another try and Cancel; a suspended acco
     await page.getByRole('button', { name: 'Play a person' }).click();
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(3);
-    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot Brain', 'Try again', 'Cancel']);
+    expect(await sheet(page).locator('button.kd-x').count()).toBe(1);
+    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot Brain', 'Try again']);
     await press(page, 'Try again');
     await poll(() => title(page).textContent()).toBe('Sign in to play a person');
     await fail(page, 'start:google', 'banned');
     await press(page, 'Continue with Google');
     await poll(() => sheet(page).getByRole('status').first().textContent()).toBe('This account is suspended. To ask for a review, write to hello@kingdown.dev.');
+  } finally { await page.close(); }
+});
+
+it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the %s path', async path => {
+  const page = await open('');
+  try {
+    await page.addScriptTag({ type: 'module', content: `
+      import { onlineHost } from '/src/interface/people/host/index.ts';
+      import { peopleSheet } from '/src/interface/people/screens/sheet.ts';
+      import { signInSheet } from '/src/interface/people/screens/sign-in.ts';
+      const path = ${JSON.stringify(path)};
+      const { host } = onlineHost({
+        rules: () => 'pieces', setRules() {}, changed() {}, open() {}, toast() {},
+        home: () => mark('home'),
+        ...(path !== 'home' && { playBot: () => mark('play') }),
+        ...(path === 'setup' && { playBotBrain: () => mark('setup') }),
+        auth: async () => ({ onSession() {}, providers: async () => [] }),
+      });
+      const dialog = peopleSheet();
+      function mark(destination) {
+        document.body.dataset.botRecovery = dialog.isOpen ? 'sign-in still open' : destination;
+      }
+      signInSheet(dialog, host, { kind: 'account' }, () => {});
+    ` });
+    await press(page, 'Play Bot Brain');
+    expect(await sheet(page).count()).toBe(0);
+    expect(await page.locator('body').getAttribute('data-bot-recovery')).toBe(path);
   } finally { await page.close(); }
 });
 
@@ -323,7 +361,7 @@ it('late recent rows keep the visible action in the same place', async () => {
 
 // The demo host can offer email, GitHub, Google and Facebook. "subset" answers with two of them; "fail" rejects twice.
 for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
-  it(`late sign-in ways, fewer ways than the host can offer, and a failed request keep Close and Not now in the same place at ${size.width}x${size.height}`, async () => {
+  it(`provider responses keep the sign-in controls stable on success and shrink the error sheet at ${size.width}x${size.height}`, async () => {
     for (const [name, query] of [['equal', ''], ['subset', '?ways=google,email'], ['fail', '']] as const) {
       const page = await open('', query, size), at = `${name} ${size.width}x${size.height}`;
       try {
@@ -341,13 +379,17 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
         expect.soft(await notNow.count() && await notNow.isVisible(), `${at}: Not now shows before the answer`).toBe(true);
         expect.soft(await sheet(page).locator('.people-ways button').count(), `${at}: no way before the answer`).toBe(0);
         if (await notNow.count()) await notNow.focus();
+        const panel = sheet(page).locator('.people-sheet-panel');
+        const before = (await panel.boundingBox())!;
         const closeBefore = await box(close), notNowBefore = await box(notNow), scrollBefore = await body();
         await page.evaluate(() => (window as any).releasePeople());
         if (name === 'fail') await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
         else await sheet(page).locator('.people-ways button').first().waitFor();
         await page.clock.fastForward(150);
-        expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
-        if (name !== 'fail') {
+        if (name === 'fail') {
+          expect.soft((await panel.boundingBox())!.height, `${at}: error sheet height`).toBeLessThan(before.height);
+        } else {
+          expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
           expect.soft(notNowBefore && Math.abs((await box(notNow))!.y - notNowBefore.y), `${at}: Not now moves`).toBeLessThanOrEqual(1);
           // The answer fills the frame in place: the focus and the scroll stay where the player put them.
           expect.soft(await notNow.evaluate(control => control === document.activeElement), `${at}: focus on Not now`).toBe(true);
@@ -362,7 +404,7 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
   });
 }
 
-it('a failed request keeps Close in place when the fail view is longer than the frame: one possible way, 150% text', async () => {
+it('a failed request keeps both actions reachable with 150% text', async () => {
   const page = await open('', '?bound=email&ways=email');
   try {
     await page.evaluate(async () => {
@@ -371,16 +413,11 @@ it('a failed request keeps Close in place when the fail view is longer than the 
       host.ways = async () => { await held; throw new TypeError('Failed to fetch'); };
       location.hash = 'again';
     });
-    const close = sheet(page).locator('.people-sheet-close'), cancel = sheet(page).getByRole('button', { name: /^Cancel/ });
     await page.waitForFunction(() => !!(window as any).releasePeople); await page.clock.fastForward(400);
-    const before = (await close.boundingBox())!;
     await page.evaluate(() => (window as any).releasePeople());
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
-    await page.clock.fastForward(150);
-    expect(Math.abs((await close.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
-    // The longer view scrolls in its body: the last action is in reach.
-    await cancel.scrollIntoViewIfNeeded();
-    expect(await cancel.isVisible()).toBe(true);
+    await sheet(page).getByRole('button', { name: 'Play Bot Brain', exact: true }).click({ trial: true });
+    await sheet(page).getByRole('button', { name: 'Try again', exact: true }).click({ trial: true });
     expect(page.errors).toEqual([]);
   } finally { await page.close(); }
 });

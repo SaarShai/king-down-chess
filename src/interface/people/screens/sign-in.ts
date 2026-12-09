@@ -115,22 +115,23 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
     list.replaceChildren(...ways.map(wayButton));
     if (!possible.length) frame();
   }).catch(() => {
-    if (sheet.isOpen) serviceDown(sheet, host, () => signInSheet(sheet, host, purpose, done, note), possible.length > 0);
+    if (sheet.isOpen) serviceDown(sheet, host, () => signInSheet(sheet, host, purpose, done, note));
   });
 }
 
-/** S11: the ways do not load. The sheet offers the computer, another try and Cancel. `keep` keeps the height of the view before it. */
-export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => void, keep = false) {
+/** S11: the ways do not load. The sheet offers Bot Brain and another try. */
+export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => void) {
   const offline = host.online ? !host.online() : !navigator.onLine;
-  sheet.show({ title: recoveryText.downTitle, keep, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
+  sheet.show({ title: recoveryText.downTitle, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
     button(recoveryText.computer, { kind: 'main', onPress: () => { sheet.close(); host.playComputer(); } }),
-    button(recoveryText.tryAgain, { onPress: retry }), plain(recoveryText.cancel, () => sheet.close())] });
+    button(recoveryText.tryAgain, { onPress: retry })] });
 }
 
 /** S2, step 1: the address. */
 function emailStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: () => void, address = '') {
   const status = statusLine(), input = node('input');
   input.type = 'email'; input.name = 'email'; input.autocomplete = 'email'; input.required = true; input.value = address;
+  input.enterKeyHint = 'send'; input.autocapitalize = 'none'; input.setAttribute('autocorrect', 'off');
   input.setAttribute('aria-describedby', status.id);
   const send: HTMLButtonElement = button(signInText.sendCode, { kind: 'main', onPress: () => element.requestSubmit() });
   const element = form([field(signInText.email, input), status, send], async () => {
@@ -150,6 +151,7 @@ function emailStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done:
 function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: () => void, address: string) {
   const status = statusLine(), input = node('input');
   input.name = 'code'; input.inputMode = 'numeric'; input.autocomplete = 'one-time-code'; input.required = true;
+  input.enterKeyHint = 'done'; input.autocapitalize = 'none'; input.setAttribute('autocorrect', 'off');
   input.pattern = '[0-9]{6,10}'; input.className = 'people-code'; input.setAttribute('aria-describedby', status.id);
   input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 10); });
   const go: HTMLButtonElement = button(signInText.continue, { kind: 'main', onPress: () => element.requestSubmit() });
