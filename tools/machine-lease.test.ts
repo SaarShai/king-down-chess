@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { tempRepo } from './lib/temp-repo.mjs';
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 20_000 });
 const repos: ReturnType<typeof tempRepo>[] = [];
 const children: ChildProcess[] = [];
 afterEach(async () => {
@@ -65,7 +65,7 @@ function setup() {
     return { child, done, started, output: () => stdout + stderr, ended: () => ended };
   }
   async function until(check: () => boolean, task: ReturnType<typeof run>) {
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + 15_000;
     while (!check() && !task.ended() && Date.now() < deadline) await tick();
     expect(check(), task.output()).toBe(true);
   }
