@@ -18,7 +18,9 @@ export const WIDE_HOME = '(min-width: 1200px) and (min-aspect-ratio: 3/2) and (h
  */
 const NAME_TOP = 39 / 1080, NAMES_GONE = 21, FRAME_FULL = 21.45;
 
-// The three edits share 1.5-second cuts. Kings holds until the closing tableau.
+// All three edits cut every 45 frames at 30 fps. The first three frames are the
+// entrance blur. The Kings fade in one by one, then fade out from frame 620.
+const SHOT_SECONDS = 1.5, POSE_READY = .1, KINGS_READY = 16.8, KINGS_FADE = 620 / 30;
 // The second column locates the lettering baked into the wide film.
 const shots = [
   ['Pawn', 'left'], ['Knight', 'right'], ['Bishop', 'right'], ['Rook', 'left'],
@@ -225,9 +227,17 @@ export function homeReveal(art: HTMLElement, framed: () => void, ended?: () => v
       if (cue) art.dataset.lettering = variant === 'wide' ? cue.id : 'top';
       else delete art.dataset.lettering;
     };
-    shots.forEach(([name, side], i) => {
-      const cue = new VTTCue(i * 1.5, i === shots.length - 1 ? NAMES_GONE : (i + 1) * 1.5, name);
+    const addCue = (start: number, end: number, name: string, side: string) => {
+      const cue = new VTTCue(start, end, name);
       cue.id = side; track.addCue(cue);
+    };
+    shots.forEach(([name, side], i) => {
+      const cut = i * SHOT_SECONDS, last = i === shots.length - 1;
+      const ready = last ? KINGS_READY : cut + POSE_READY;
+      // Blank cues keep the baked lettering masked while the new pose comes in.
+      addCue(cut, ready, '', side);
+      addCue(ready, last ? KINGS_FADE : cut + SHOT_SECONDS, name, side);
+      if (last) addCue(KINGS_FADE, NAMES_GONE, '', side);
     });
     track.addEventListener('cuechange', labelShot, { signal });
     labelShot();

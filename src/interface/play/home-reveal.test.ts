@@ -116,7 +116,7 @@ function fakePage(av1Answer: string, hevcAnswer = av1Answer, app = false, search
   };
 }
 
-it.each([[1440, 900, 'right'], [390, 390, 'top']] as const)('shows the current piece by its media cue at %i × %i', async (w, h, lettering) => {
+it.each([[1440, 900, 'right'], [390, 390, 'top'], [390, 844, 'top']] as const)('labels recognizable poses and clears the names during transitions at %i × %i', async (w, h, lettering) => {
   const { video, caption, art, reveal } = await fakePage('probably').show(undefined, [w, h]);
   class Cue {
     id = '';
@@ -132,9 +132,25 @@ it.each([[1440, 900, 'right'], [390, 390, 'top']] as const)('shows the current p
     track.dispatchEvent(new Event('cuechange'));
     return [caption.textContent, art.dataset.lettering];
   };
-  expect(seek(2)).toEqual(['Knight', lettering]);
-  expect(seek(20.9)).toEqual(['Kings', 'top']);
+  const pose = (side: string) => lettering === 'top' ? 'top' : side;
+  [
+    ['Pawn', 'left'], ['Knight', 'right'], ['Bishop', 'right'], ['Rook', 'left'],
+    ['Archer', 'right'], ['Beast', 'left'], ['Maester', 'right'], ['Ogre', 'left'],
+    ['Guard', 'right'], ['Paladin', 'left'], ['Queens', 'right'],
+  ].forEach(([name, side], i) => {
+    const cut = i * 1.5;
+    expect(seek(cut)).toEqual(['', pose(side)]);
+    expect(seek(cut + .05)).toEqual(['', pose(side)]);
+    expect(seek(cut + .1)).toEqual([name, pose(side)]);
+    expect(seek(cut + 1.49)).toEqual([name, pose(side)]);
+  });
+  expect(seek(16.5)).toEqual(['', 'top']);
+  expect(seek(16.75)).toEqual(['', 'top']);
+  expect(seek(16.8)).toEqual(['Kings', 'top']);
+  expect(seek(20.65)).toEqual(['Kings', 'top']);
+  expect(seek(20.7)).toEqual(['', 'top']);
   expect(seek(21)).toEqual(['', undefined]);
+  expect(seek(1.49)).toEqual(['Pawn', pose('left')]);
   reveal.dispose();
 });
 

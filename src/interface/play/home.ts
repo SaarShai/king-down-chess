@@ -35,7 +35,7 @@ export const homeText = {
   types: { pieces: text.noPowers, powers: text.powersNote, cards: text.cardsNote, both: text.bothNote },
   startGame: 'Start game', side: 'Your side',
   // Launch decision 46: the levels stay; each line is true (runs/launch/opponent/report.md).
-  levels: { casual: 'The easiest level. A good level for a first game.', clever: 'Much stronger than Friendly. It makes some mistakes.', club: 'The strongest level. Much stronger than Focused.' } as Record<Level, string>,
+  levels: { casual: 'Best for a first game.', clever: 'Much stronger than Friendly. It makes some mistakes.', club: 'The strongest level. Much stronger than Focused.' } as Record<Level, string>,
 } as const;
 export { typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
@@ -71,6 +71,7 @@ export interface PlayData {
   /** Supply the resume action only for an eligible run, or pass eligibility alongside the handler. */
   resumeGauntlet?: boolean | ((source: HTMLButtonElement) => void);
   onResumeGauntlet?(source: HTMLButtonElement): void;
+  dailyResumeLabel?: string;
   onDaily(source: HTMLButtonElement): void;
   onGauntlet(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
@@ -117,6 +118,16 @@ function fitHome(home: HTMLElement) {
   if (bar && start && (Math.min(bar.top, start.top) < kings || Math.max(bar.bottom, start.bottom) > innerHeight)) home.classList.add('home-split');
 }
 
+async function storedDailyResumeLabel(): Promise<string | undefined> {
+  try {
+    // Keep the puzzle pack out of Home until this device has a Daily save.
+    if (!localStorage.getItem('kingdown.dailyPuzzles.v1')) return;
+    const { loadDailyPuzzles, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily');
+    const run = loadDailyPuzzles();
+    if (run && !isComplete(run) && (run.puzzleIndex > 0 || run.missed)) return `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}`;
+  } catch { /* A missing save or puzzle pack leaves the button with its usual label. */ }
+}
+
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
   const games = [...d.people].sort(gameOrder);
   const signedIn = !!d.account?.signedIn;
@@ -129,9 +140,20 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   topbar.setAttribute('aria-label', 'Utilities');
   const modes = el('div', 'home-topbar-modes');
   const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
-  dailyBtn.setAttribute('aria-label', 'Daily');
-  dailyBtn.setAttribute('aria-description', 'Open the daily chess puzzles');
   dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
+  const dailyDescription = el('span', '', 'Open the daily chess puzzles');
+  dailyDescription.id = 'home-daily-description'; dailyDescription.hidden = true;
+  dailyBtn.append(dailyDescription);
+  dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
+  const showDailyResume = (label?: string) => {
+    if (!label) return;
+    const badge = el('span', 'home-daily-progress', label);
+    badge.id = 'home-daily-progress'; badge.setAttribute('aria-hidden', 'true');
+    dailyBtn.append(badge);
+    dailyBtn.setAttribute('aria-describedby', `${dailyDescription.id} ${badge.id}`);
+  };
+  if (d.dailyResumeLabel === undefined) void storedDailyResumeLabel().then(showDailyResume);
+  else showDailyResume(d.dailyResumeLabel);
   const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
   gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
   const resumeRun = typeof d.resumeGauntlet === 'boolean'
@@ -236,10 +258,10 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   } else if (d.resume || primary) {
     main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
-    const card = el('div', 'home-welcome');
-    card.append(newGame, el('p', 'home-intro', text.intro));
-    if (!loadProgress().games) {
-      const learn = el('a', 'home-text-action', 'Learn the pieces');
+    const card = el('div', 'home-welcome'), firstGame = !loadProgress().games;
+    card.append(newGame, el('p', 'home-intro', firstGame ? 'Chess with new pieces. Shoot from a distance.' : text.intro));
+    if (firstGame) {
+      const learn = el('a', 'home-text-action', 'Try the Archer');
       learn.href = '?learn=1';
       const open = d.onLearn;
       if (open) learn.addEventListener('click', event => {
