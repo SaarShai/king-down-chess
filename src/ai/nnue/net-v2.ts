@@ -355,11 +355,34 @@ function buildEff(): void {
 
 /** Add (`sign` 1) or remove (-1) piece byte `p` (not 0) on square `s` in both views. Bits above the colour are ignored. */
 export function nnue2Toggle(acc: Int32Array, p: number, s: number, sign: 1 | -1): void {
-  const t = p & 15, c = (p >> 4) & 1;
-  const w = (((c * 16 + t) * 64) + s) * HIDDEN;
-  const b = ((((c ^ 1) * 16 + t) * 64) + (s ^ 56)) * HIDDEN;
-  if (sign > 0) for (let i = 0; i < HIDDEN; i++) { acc[i] += EFF[w + i]; acc[HIDDEN + i] += EFF[b + i]; }
-  else for (let i = 0; i < HIDDEN; i++) { acc[i] -= EFF[w + i]; acc[HIDDEN + i] -= EFF[b + i]; }
+  const weights = EFF, w = ((p & 31) * 64 + s) * HIDDEN;
+  const b = (((p & 31) ^ 16) * 64 + (s ^ 56)) * HIDDEN;
+  if (sign > 0) {
+    for (let i = 0; i < HIDDEN; i += 4) {
+      acc[i] += weights[w + i]; acc[HIDDEN + i] += weights[b + i];
+      acc[i + 1] += weights[w + i + 1]; acc[HIDDEN + i + 1] += weights[b + i + 1];
+      acc[i + 2] += weights[w + i + 2]; acc[HIDDEN + i + 2] += weights[b + i + 2];
+      acc[i + 3] += weights[w + i + 3]; acc[HIDDEN + i + 3] += weights[b + i + 3];
+    }
+  } else {
+    for (let i = 0; i < HIDDEN; i += 4) {
+      acc[i] -= weights[w + i]; acc[HIDDEN + i] -= weights[b + i];
+      acc[i + 1] -= weights[w + i + 1]; acc[HIDDEN + i + 1] -= weights[b + i + 1];
+      acc[i + 2] -= weights[w + i + 2]; acc[HIDDEN + i + 2] -= weights[b + i + 2];
+      acc[i + 3] -= weights[w + i + 3]; acc[HIDDEN + i + 3] -= weights[b + i + 3];
+    }
+  }
+}
+
+/** Copy the parent and move one unchanged piece between empty squares in a single pass over each view. */
+export function nnue2Move(parent: Int32Array, child: Int32Array, p: number, from: number, to: number): void {
+  const weights = EFF, white = (p & 31) * 64, black = ((p & 31) ^ 16) * 64;
+  const wf = (white + from) * HIDDEN, wt = (white + to) * HIDDEN;
+  const bf = (black + (from ^ 56)) * HIDDEN, bt = (black + (to ^ 56)) * HIDDEN;
+  for (let i = 0; i < HIDDEN; i++) {
+    child[i] = parent[i] - weights[wf + i] + weights[wt + i];
+    child[HIDDEN + i] = parent[HIDDEN + i] - weights[bf + i] + weights[bt + i];
+  }
 }
 
 /** Add row `rw` to White's view and row `rb` to Black's, `n` times. */

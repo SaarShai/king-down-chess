@@ -124,7 +124,7 @@ export function genDesigned(board: Uint8Array, from: number, mode: GenMode, out:
     return !why;
   };
   const n0 = out.length;
-  const kill = (caps: number[]): boolean => rem?.a === 'removedAfter' && caps.some(s => rem.what === 'any' || typeOf(board[s]) !== P);
+  const kill = (caps: readonly number[]): boolean => rem?.a === 'removedAfter' && caps.some(s => rem.what === 'any' || typeOf(board[s]) !== P);
   /** Captures by moving from `at` on board `b` (squares with take, and lines), after the chain's takes `caps`. */
   const reach = (b: Uint8Array, at: number, caps: number[], fn: (to: number) => void): void => {
     for (const q of can.values()) if (q.t) { const to = step(at, q.x, q.y * dy); if (enemy(b, to, caps)) fn(to); }

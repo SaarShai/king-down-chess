@@ -591,6 +591,118 @@ function guardTerms(board: Uint8Array): number {
   return Math.round(v);
 }
 
+/** The additive board terms and the occupancy-dependent pieces in one search frame. */
+export function newLinearFrame() {
+  // One contiguous record makes a child copy a single typed-array set.
+  const header = 50, data = new Int32Array(header + 64 * 2);
+  let end = 0;
+  const slots = (n: number) => { const start = end; end += n; return data.subarray(start, end); };
+  return {
+    base: 0, npm: 0, dynamic: 0, data,
+    occupied: slots(4), counts: slots(32), pawns: slots(4),
+    active: slots(2), maesters: slots(2), kings: slots(2).fill(-1),
+    mg: slots(2), eg: slots(2), terms: new Float64Array(data.buffer, header * 4, 64),
+    dirtyLow: 0, dirtyHigh: 0,
+  };
+}
+export type LinearFrame = ReturnType<typeof newLinearFrame>;
+
+// A changed square can affect a slider on its rays and a Beast on an adjacent square.
+const affectedLow = new Int32Array(64), affectedHigh = new Int32Array(64);
+for (let s = 0; s < 64; s++) {
+  for (let d = 0; d < 8; d++) for (const t of RAYS[s * 8 + d]) {
+    (t < 32 ? affectedLow : affectedHigh)[s] |= 1 << t;
+  }
+  (s < 32 ? affectedLow : affectedHigh)[s] |= 1 << s;
+}
+
+function changeLinearPiece(f: LinearFrame, s: number, p: number, add: 1 | -1): void {
+  const t = typeOf(p), c = colorOf(p), rel = c === WHITE ? s : s ^ 56;
+  const half = s >> 5, bit = 1 << s, sign = c === WHITE ? add : -add;
+  f.occupied[c * 2 + half] ^= bit;
+  f.counts[p & 31] += add;
+  if (t === K) {
+    if (add === 1 || f.kings[c] === s) {
+      f.kings[c] = add === 1 ? s : -1;
+      f.mg[c] = KING_MG[rel]; f.eg[c] = KING_EG[rel];
+    }
+    return;
+  }
+  const pst = t === O && EVALUATOR === 'residual' ? netOgre : PST[t];
+  f.base += sign * (VAL[t] + pst[rel] + (t === T && CAPITAL_SQ.has(s) ? TEMPLAR_ON_CAPITAL : 0));
+  if (t === P) f.pawns[c * 2 + half] ^= bit;
+  else f.npm += add * VAL[t];
+  if (t === M) f.maesters[half] ^= bit;
+  if (MOB[t] || t === S) {
+    f.active[half] ^= bit;
+    if (add === -1) { f.dynamic -= f.terms[s]; f.terms[s] = 0; }
+  }
+}
+
+export function changeLinearSquare(f: LinearFrame, s: number, old: number, next: number): void {
+  if (old === next) return;
+  if (old) changeLinearPiece(f, s, old, -1);
+  if (next) changeLinearPiece(f, s, next, 1);
+  f.dirtyLow |= affectedLow[s]; f.dirtyHigh |= affectedHigh[s];
+}
+
+/** Settle the changed rays once after all writes, including repeated writes on a capture or a swap. */
+export function finishLinearMove(board: Uint8Array, f: LinearFrame): void {
+  for (let half = 0; half < 2; half++) {
+    let bits = f.active[half] & (half ? f.dirtyHigh : f.dirtyLow);
+    while (bits) {
+      const s = half * 32 + 31 - Math.clz32(bits & -bits);
+      bits &= bits - 1;
+      const p = board[s], t = typeOf(p), c = colorOf(p);
+      const v = t === S ? beastTargets(board, s, c) : mobility(board, s, t, c);
+      const next = c === WHITE ? v : -v;
+      f.dynamic += next - f.terms[s];
+      f.terms[s] = next;
+    }
+  }
+  f.dirtyLow = f.dirtyHigh = 0;
+}
+
+export function copyLinearFrame(to: LinearFrame, from: LinearFrame): void {
+  to.base = from.base; to.npm = from.npm; to.dynamic = from.dynamic;
+  to.data.set(from.data);
+  to.dirtyLow = to.dirtyHigh = 0;
+}
+
+/** Custom material, designs, guard probes and v1's per-position fallback retain the full reference path. */
+export function initLinearFrame(board: Uint8Array): LinearFrame | undefined {
+  if (RULES.design || GUARD_ON || EVALUATOR === 'nnue' || (EVALUATOR !== 'linear' && NET_VERSION === 1) ||
+      !Number.isSafeInteger(BEAST_TARGET) || !Number.isSafeInteger(BEAST_TARGET_MAX)) return;
+  for (const l in TYPE_BY_LETTER) if (VALUES[TYPE_BY_LETTER[l]] !== DEFAULT_V[l]) return;
+  const f = newLinearFrame();
+  for (let s = 0; s < 64; s++) if (board[s]) changeLinearSquare(f, s, 0, board[s]);
+  // Imported diagrams may contain several kings. The reference evaluator uses the last of each colour.
+  if (f.counts[K] > 1 || f.counts[K + 16] > 1) return;
+  finishLinearMove(board, f);
+  return f;
+}
+
+function incrementalBoardScore(board: Uint8Array, turn: Color, f: LinearFrame): number {
+  const phase = Math.min(1, f.npm / PHASE_MAX);
+  let score = f.base + f.dynamic;
+  for (let ci = 0; ci < 2; ci++) {
+    const c = ci as Color, k = f.kings[c];
+    if (k < 0) continue;
+    let v = f.mg[c] * phase + f.eg[c] * (1 - phase) + shield(board, k, c) * phase;
+    for (let half = 0; half < 2; half++) {
+      let bits = f.maesters[half] & f.occupied[c * 2 + half];
+      while (bits) {
+        const m = half * 32 + 31 - Math.clz32(bits & -bits);
+        bits &= bits - 1;
+        const d = cheb(m, k);
+        if (d <= 2) v += MAESTER_NEAR_KING[d];
+      }
+    }
+    score += c === WHITE ? Math.round(v) : -Math.round(v);
+  }
+  return Math.round(turn === WHITE ? score : -score) + TEMPO;
+}
+
 const kingSq = [-1, -1];
 const maesters: number[] = [];
 
@@ -606,7 +718,7 @@ function boardScore(board: Uint8Array, turn: Color): number {
     if (t === K) { kingSq[c] = s; continue; }
     let v = VAL[t] + PST[t][c === WHITE ? s : s ^ 56];
     if (t !== P) npm += VAL[t];
-    if (t === B || t === R || t === Q || t === L) v += mobility(board, s, t, c);
+    if (MOB[t]) v += mobility(board, s, t, c);
     else if (t === T && !RULES.design && CAPITAL_SQ.has(s)) v += TEMPLAR_ON_CAPITAL; // a design in the slot is no Templar
     else if (t === S) v += beastTargets(board, s, c);
     else if (t === M) maesters.push(s);
@@ -753,10 +865,10 @@ function countLeaf(net: boolean): void {
 }
 
 /** A v2 leaf: the net value `r` alone (`nnue`), or added to the linear one and clamped (`residual`). */
-function leafV2(board: Uint8Array, turn: Color, r: number): number {
+function leafV2(board: Uint8Array, turn: Color, r: number, frame?: LinearFrame): number {
   countLeaf(true);
   if (EVALUATOR === 'nnue') return r;
-  return netLinear(board, turn) + (r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r);
+  return (frame ? incrementalBoardScore(board, turn, frame) : netLinear(board, turn)) + (r > RESIDUAL_MAX ? RESIDUAL_MAX : r < -RESIDUAL_MAX ? -RESIDUAL_MAX : r);
 }
 /** The context `evalBoard` gives a v2 net: the two live power rows only, no card and no charge rows. */
 const powerCtx: Net2Ctx = { cards: [new Uint8Array(NET2_CARDS.length), new Uint8Array(NET2_CARDS.length)], charges: [0, 0], power: [-1, -1] };
@@ -803,12 +915,12 @@ export const evalBoardCtx = (board: Uint8Array, turn: Color, ctx: Net2Ctx): numb
  * net keeps the power, card and charge rows in `acc`, so it does not read `pw` / `pb`. A v3 net also
  * reads the output vectors of the context in `out`, which the search keeps.
  */
-export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array, out?: Net3Out): number => {
-  if (NET_VERSION === 2 && EVALUATOR !== 'linear') return leafV2(board, turn, nnue2EvalAcc(acc, turn));
-  if (NET_VERSION === 3 && EVALUATOR !== 'linear') return leafV2(board, turn, nnue3EvalAcc(acc, out!, turn));
+export const evalBoardAcc = (board: Uint8Array, turn: Color, pw: number, pb: number, acc: Int32Array, out?: Net3Out, frame?: LinearFrame): number => {
+  if (NET_VERSION === 2 && EVALUATOR !== 'linear') return leafV2(board, turn, nnue2EvalAcc(acc, turn), frame);
+  if (NET_VERSION === 3 && EVALUATOR !== 'linear') return leafV2(board, turn, nnue3EvalAcc(acc, out!, turn), frame);
   const net = EVALUATOR !== 'linear' && !hasNetTypes(board);
   countLeaf(net);
-  if (!net) return boardScore(board, turn);
+  if (!net) return frame ? incrementalBoardScore(board, turn, frame) : boardScore(board, turn);
   if (EVALUATOR === 'nnue') return nnueEvalAcc(acc, turn, pw, pb);
   const linear = netLinear(board, turn);
   const r = nnueEvalAcc(acc, turn, pw, pb);

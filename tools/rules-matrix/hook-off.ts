@@ -60,16 +60,16 @@ export const INERT_TAG_MUTATION: SourceMutation = {
 };
 
 // Shared anchors of case M (the maester's swap sites).
-const SWAP_ENEMY = "if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });";
-const SWAP_NEIGHBOUR = "else if (mode === 'all' && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });";
-const SWAP_ANY = 'if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from, to) > 1 && maySwapTo(v, from)) out.push({ from, to, captures: [], swap: true });';
-const SWAP_LONG = 'if (k >= 0 && onRank(k) && chebyshev(k, from) > 1) out.push({ from, to: k, captures: [], swap: true });';
+const SWAP_ENEMY = "if (mode === 'all' && RULES.maesterSwapEnemy && typeOf(v) !== K && maySwapTo(v, from)) out.push({ from, to, captures: EMPTY_CAPS, swap: true });";
+const SWAP_NEIGHBOUR = "else if (mode === 'all' && maySwapTo(v, from)) out.push({ from, to, captures: EMPTY_CAPS, swap: true });";
+const SWAP_ANY = 'if (v && colorOf(v) === c && typeOf(v) !== K && chebyshev(from, to) > 1 && maySwapTo(v, from)) out.push({ from, to, captures: EMPTY_CAPS, swap: true });';
+const SWAP_LONG = 'if (k >= 0 && onRank(k) && chebyshev(k, from) > 1) out.push({ from, to: k, captures: EMPTY_CAPS, swap: true });';
 const off = (s: string): string => s.replace(/^(else )?if \(/, '$1if (false && ');
 
 const BASE_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = {
   royal: {
     hook: 'royal', kind: 'bundle', exact: false,
-    mutations: [m('return !inCheck(next, pos.turn) && (!noCheck || !inCheck(next, (pos.turn ^ 1) as Color));', 'return next !== undefined;')],
+    mutations: [m('function legalProbe(pos: Position, count: number): (m: Move) => boolean {', 'function legalProbe(pos: Position, count: number): (m: Move) => boolean { return () => true;')],
     engineLines: ['2269-2277 legalMoves check filter', '1513-1516 inCheck', '2415-2421 status', '449 king takes guard', '565 chain stops at a king'],
     removes: 'King safety: legalMoves equals pseudoMoves, so a side may leave or put its own king in check, and the Black first-move no-check rule goes too.',
     limits: 'Partial. The hook is the king\'s identity, not one move. The off world keeps: inCheck and status (a side with no move and in check is still mated; a captured king ends the game), the "no power move lands on a king" tests (Strike, Leap, Burn, Control, Haste follow-up, chain), and the king as the only guard taker (that part is immune). The search keeps its own legality.',
@@ -78,7 +78,7 @@ const BASE_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = {
     hook: 'promotes', kind: 'bundle', exact: true,
     mutations: [
       m('if (rank(to) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from, to, captures, promo });', 'if (false) { /* hook off: promotes */ }'),
-      m("if (rank(s2) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from: s, to: s2, captures: [], promo, power: 'march' });", 'if (false) { /* hook off: promotes */ }'),
+      m("if (rank(s2) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from: s, to: s2, captures: EMPTY_CAPS, promo, power: 'march' });", 'if (false) { /* hook off: promotes */ }'),
     ],
     engineLines: ['541-544 pawnPush', '1753 counted March', '1162-1163 landed'],
     removes: 'Every pawn promotion (all pawn paths and the counted March double step). The pawn lands on the last rank as a pawn.',
@@ -156,7 +156,7 @@ const BASE_SWITCH: Readonly<Record<PieceHook, HookSwitch>> = {
   },
   shove: {
     hook: 'shove', kind: 'bundle', exact: true,
-    mutations: [m("out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: [], shove: { from: s, to } });", '/* hook off: shove */')],
+    mutations: [m("out.push({ from, to: RULES.ogreMode === 'push' ? s : from, captures: EMPTY_CAPS, shove: { from: s, to } });", '/* hook off: shove */')],
     engineLines: ['1053-1065 case O', '1148-1154 ogreShoveFriends filter', '1223 makeMove'],
     removes: 'Every ogre shove. The ogre keeps its king steps, captures, hop and step-2 readings.',
     limits: 'No key turns the shove off (ogreShoveFriends has no "none"). A shove adds no attack, so no mirror. Earth Quake pushes stay.',
