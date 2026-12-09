@@ -159,7 +159,7 @@ describe('compact phone geometry', () => {
     return p;
   }
 
-  it.each([[320, 280, 300], [390, 386, 414]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
+  it.each([[320, 304, 326], [390, 386, 414]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
     const s = makeScene({ fit: 2 }, viewport);
     s.resize(w, h);
     const picker = new PaperPicker(s);
@@ -175,6 +175,13 @@ describe('compact phone geometry', () => {
         const ndc = new THREE.Vector3(x, 0, z).project(s.camera);
         expect(picker.pickNdc(ndc.x, ndc.y)).toEqual({ square: sq, via: 'ground' });
       }
+      const projected = (square: number) => {
+        const { x, z } = squareToWorld(square, flipped);
+        return new THREE.Vector3(x, 0, z).project(s.camera);
+      };
+      const far = flipped ? 0 : 56, a = projected(far);
+      expect(Math.abs(projected(far + 1).x - a.x) * w / 2).toBeGreaterThanOrEqual(31);
+      expect(Math.abs(projected(far ^ 8).y - a.y) * h / 2).toBeGreaterThanOrEqual(25);
       const order = flipped ? 'hgfedcba12345678' : 'abcdefgh87654321';
       for (let slot = 0; slot < 16; slot++) {
         const row = slot < 8 ? 'abcdefgh' : '12345678';
@@ -200,16 +207,26 @@ describe('compact phone geometry', () => {
           expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y))).toBeLessThan(1);
         }
       }
-      const rook = standee(s, flipped ? 60 : 3, R, flipped), pawn = standee(s, flipped ? 52 : 11, P, flipped);
-      const top = (p: typeof pawn) => {
-        const vertices = p.cardMesh.geometry.getAttribute('position');
-        return Math.max(...Array.from({ length: vertices.count }, (_, i) =>
-          p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera).y));
-      };
-      expect((top(pawn) - top(rook)) * h / 2).toBeGreaterThan(14);
-      const head = pawn.crownWorldPosition().project(s.camera);
-      expect(picker.pickNdc(head.x, head.y)).toEqual({ square: pawn.square, via: 'piece' });
-      for (const p of [rook, pawn]) { s.removePiece(p); p.dispose(); }
+      for (const black of [false, true]) {
+        const rook = standee(s, black ? 60 : 3, R, black), pawn = standee(s, rook.square ^ 8, P, black);
+        const bounds = (p: typeof pawn) => {
+          const vertices = p.cardMesh.geometry.getAttribute('position');
+          return Array.from({ length: vertices.count }, (_, i) =>
+            p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera).y);
+        };
+        const [near, far] = black === flipped ? [rook, pawn] : [pawn, rook];
+        expect((Math.min(...bounds(far)) - Math.max(...bounds(near))) * h / 2).toBeGreaterThan(1);
+        const head = pawn.crownWorldPosition().project(s.camera);
+        expect(picker.pickNdc(head.x, head.y)).toEqual({ square: pawn.square, via: 'piece' });
+        for (const p of [rook, pawn]) {
+          const foot = p.root.getWorldPosition(new THREE.Vector3()).project(s.camera);
+          expect(picker.pickNdc(foot.x, foot.y)).toEqual({ square: p.square, via: 'piece' });
+          expect(picker.pickNdc(foot.x, foot.y, { selected: p.square }).via).toBe('selected');
+          const target = { selected: 24, marked: new Set([p.square]), anchors: new Map([[p.square, [20, 20] as const]]) };
+          expect(picker.pickNdc(foot.x, foot.y, target)).toEqual({ square: p.square, via: 'target' });
+        }
+        for (const p of [rook, pawn]) { s.removePiece(p); p.dispose(); }
+      }
     }
     s.dispose();
   });
@@ -233,14 +250,14 @@ describe('compact phone geometry', () => {
     const slimGeo = tile.geometry, phone = pose(s);
     s.setCoordinates(false);
     cross(390);
-    expect(rook.hingeGroup.scale.toArray()).toEqual([1, 0.8, 1]);
+    expect(rook.hingeGroup.scale.toArray()).toEqual([0.92, 0.736, 1]);
     expect(pawn.hingeGroup.scale.y).toBe(1);
-    expect(reach() / wideReach).toBeCloseTo(0.76 / 1.65, 8);
+    expect(reach() / wideReach).toBeCloseTo(0.76 / 3.2, 8);
     expect(s.boardGroup.getObjectByName('kd-board-coords')?.visible).toBe(false);
     expect(tile.geometry).toBe(slimGeo);
     expect(s.camera.position.x).toBeLessThan(phone.p.x);
     cross(320);
-    expect(rook.hingeGroup.scale.y).toBe(0.8);
+    expect(rook.hingeGroup.scale.y).toBe(0.736);
     cross(391);
     expect(rook.hingeGroup.scale.y).toBe(1);
     expect(s.camera.position.equals(phone.p)).toBe(true);

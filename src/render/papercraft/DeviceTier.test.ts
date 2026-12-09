@@ -40,9 +40,18 @@ describe('resolveDeviceProfile', () => {
     expect(isMobileEnv({ ...desktop, platform: 'Win32', userAgent: 'Windows', maxTouchPoints: 10, coarsePointer: false })).toBe(false);
   });
 
-  it('falls back to low for reduced motion and no WebGL2', () => {
+  it.each([
+    { viewportWidth: 1440, devicePixelRatio: 2, shadows: 'pcss', shadowMapSize: 4096 },
+    { viewportWidth: 390, devicePixelRatio: 3, shadows: 'pcf', shadowMapSize: 2048 },
+  ])('keeps native sharpness and static shadows at $viewportWidth px with reduced motion', ({ viewportWidth, devicePixelRatio, shadows, shadowMapSize }) => {
+    const env = { ...desktop, viewportWidth, devicePixelRatio };
+    const reduced = resolveDeviceProfile({ ...env, reducedMotion: true });
+    expect(reduced).toEqual(resolveDeviceProfile(env));
+    expect(reduced).toMatchObject({ maxDpr: devicePixelRatio, shadows, shadowMapSize });
+  });
+
+  it('falls back to low without WebGL2', () => {
     const low = { tier: 'low', shadows: 'contact', shadowMapSize: 0, lensPost: false, maxDpr: 1.5 };
-    expect(resolveDeviceProfile({ ...desktop, reducedMotion: true })).toMatchObject(low);
     expect(resolveDeviceProfile({ ...desktop, webgl2: false })).toMatchObject(low);
     expect(detectTier({})).toBe('desktop');
   });

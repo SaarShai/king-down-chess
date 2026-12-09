@@ -1,7 +1,7 @@
 // The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
 // light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
 import * as THREE from 'three';
-import { P, typeOf } from '../../rules/engine';
+import { P, colorOf, typeOf } from '../../rules/engine';
 import { bankScale } from '../painted/character-runtime.mjs';
 import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
@@ -161,9 +161,11 @@ const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
  * a wider PCF radius on phones and a gentler PCSS penumbra on desktop.
  */
 const KEY = { dir: [-1.2, 0.76, 0.65] as [number, number, number], intensity: 3.0, fill: 1.3, sky: 0.54, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
-const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 1.65, KEY.dir[2]];
+const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
-const COMPACT_STANDEE_HEIGHT = 0.8;
+const COMPACT_PITCH = 65 * DEG;
+const COMPACT_STANDEE_WIDTH = 0.92, COMPACT_STANDEE_HEIGHT = 0.736;
+const COMPACT_DEPTH = 0.7;
 const LENS = {
   focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
   falloff: 0.015, falloffTint: 0.02, vignette: 0, haze: PAPER_BG, hazeAmount: 0, grain: 0.006, chroma: 0.25, sharpen: 0.3,
@@ -205,6 +207,8 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly post: PaperPost | null;
   /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
   private readonly footAo: THREE.InstancedMesh;
+  private bases?: THREE.InstancedMesh;
+  private readonly baseSquares: number[] = [];
   private coords: THREE.Mesh | null = null;
   /** The player's Coordinates setting: off hides the frame labels and the corner labels. */
   private coordsShown = true;
@@ -583,8 +587,12 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   private scaleStandee(piece: ScenePiece, compact: boolean): void {
-    // The painted halves, pick mesh and target pin all hinge about the same foot.
-    if (typeOf(piece.pieceCode) !== P) piece.hingeGroup.scale.y *= compact ? COMPACT_STANDEE_HEIGHT : 1 / COMPACT_STANDEE_HEIGHT;
+    // Limit how far the card leans over the rank behind it. Art, hit mesh and pin share this foot.
+    piece.root.scale.z *= compact ? COMPACT_DEPTH : 1 / COMPACT_DEPTH;
+    if (typeOf(piece.pieceCode) !== P) {
+      piece.hingeGroup.scale.x *= compact ? COMPACT_STANDEE_WIDTH : 1 / COMPACT_STANDEE_WIDTH;
+      piece.hingeGroup.scale.y *= compact ? COMPACT_STANDEE_HEIGHT : 1 / COMPACT_STANDEE_HEIGHT;
+    }
   }
 
   private updateViewport(viewport: number): boolean {
@@ -593,6 +601,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (!poseChanged && dims === this.dims) return false;
     if (poseChanged) {
       this.compact = compact;
+      if (this.bases) this.bases.visible = compact;
       this.lights.key.position.fromArray(compact ? COMPACT_KEY_DIR : KEY.dir).setLength(KEY_DISTANCE);
       for (const piece of this.pieces) this.scaleStandee(piece, compact);
     }
@@ -645,6 +654,7 @@ export class PaperBoardScene implements PaperSceneHost {
     });
     for (const t of textures) t.dispose();
     this.footAo.dispose();
+    this.bases?.dispose();
     this.lights.key.shadow.map?.dispose();
     this.post?.dispose();
     this.renderer.renderLists.dispose();
@@ -880,7 +890,7 @@ export class PaperBoardScene implements PaperSceneHost {
       const n = i & 7, file = i < 8, x = file ? (n - 3.5) * TILE_SIZE : -offset;
       // On the end ranks a rook overhangs the midpoint. Put the digit near the lower edge of its own row.
       const endRank = !file && (n === 0 || n === 7);
-      const z = file ? offset : (n - 3.5 + (compactRim && endRank ? 0.34 : 0)) * TILE_SIZE;
+      const z = file ? offset : (n - 3.5 + (compactRim && endRank ? 0.46 : 0)) * TILE_SIZE;
       const hw = rim * 0.48, hh = rim * (compactRim && !file ? 0.57 : 0.48);
       pos.push(x - hw, y, z + hh, x + hw, y, z + hh, x + hw, y, z - hh, x - hw, y, z - hh);
       uv.push(0, 0, 0, 0, 0, 0, 0, 0);
@@ -989,10 +999,30 @@ export class PaperBoardScene implements PaperSceneHost {
     this.boardGroup.add(m);
     return m;
   }
-  /** Each standing, visible piece gets a soft umber crease under its fold line (a wide blot on the contact tier); it thins as the card hops or lies down. */
+  private buildBases(): THREE.InstancedMesh {
+    const disk = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
+    const bases = new THREE.InstancedMesh(disk, new THREE.MeshBasicMaterial(), 64 * 2);
+    bases.name = 'kd-piece-bases';
+    bases.count = 0;
+    bases.frustumCulled = false;
+    this.boardGroup.add(bases);
+    return bases;
+  }
+
+  /** The same two printed disks that draw the base also receive its taps. */
+  pickBase(ray: THREE.Raycaster): number | undefined {
+    if (!this.compact) return;
+    if (this.dirty) this.syncFootAo();
+    if (!this.bases?.count) return;
+    const id = ray.intersectObject(this.bases, false)[0]?.instanceId;
+    return id === undefined ? undefined : this.baseSquares[Math.floor(id / 2)];
+  }
+
+  /** Sync each contact shadow to the tile and each compact base to its standee's hinge. */
   private syncFootAo(): void {
     const ao = this.footAo, o = FOOT_TMP;
-    let n = 0;
+    const bases = this.compact ? this.bases ??= this.buildBases() : undefined;
+    let n = 0, baseCount = 0;
     for (const p of this.pieces) {
       if (n >= 64) break;
       const stand = Math.min(1, Math.max(0, p.hingeP ?? 1));
@@ -1002,10 +1032,29 @@ export class PaperBoardScene implements PaperSceneHost {
       o.position.set(p.root.position.x, ground + 0.006, p.root.position.z - 0.1 * S);
       const [w, d] = this.renderer.shadowMap.enabled ? FOOT_AO.size : FOOT_AO.contactSize;
       o.scale.set(w * h * k, 1, d * h * k);
-      o.updateMatrix(); ao.setMatrixAt(n++, o.matrix);
+      o.updateMatrix(); ao.setMatrixAt(n, o.matrix);
+      if (bases && stand >= 0.5 && p.square >= 0 && p.square < 64) {
+        const ink = BASE_INKS[colorOf(p.pieceCode)];
+        this.baseSquares[baseCount] = p.square;
+        o.position.copy(p.root.position);
+        o.position.y += 0.012;
+        o.scale.set(TILE_SIZE * 0.32 * stand, 1, TILE_SIZE * 0.10 * stand);
+        o.updateMatrix(); bases.setMatrixAt(baseCount * 2, o.matrix); bases.setColorAt(baseCount * 2, ink.edge);
+        o.position.y += TILE_SIZE * 0.018;
+        o.scale.x *= 0.91; o.scale.z *= 0.78;
+        o.updateMatrix(); bases.setMatrixAt(baseCount * 2 + 1, o.matrix); bases.setColorAt(baseCount * 2 + 1, ink.face);
+        baseCount++;
+      }
+      n++;
     }
     ao.count = n;
     ao.instanceMatrix.needsUpdate = true;
+    if (bases) {
+      bases.count = baseCount * 2;
+      bases.instanceMatrix.needsUpdate = true;
+      if (bases.instanceColor) bases.instanceColor.needsUpdate = true;
+      bases.boundingSphere = null;
+    }
   }
 
   private applySkin(tex: THREE.Texture | null): void {
@@ -1024,16 +1073,18 @@ export class PaperBoardScene implements PaperSceneHost {
     const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit;
     // the far rank's tops: a card of length L stands 4.6 S (x the piece scale) tall at the 22° lean; a larger lean puts
     // the top lower and further back, and the stretch makes it longer (at 22° and 1x this is the old fit exactly)
-    const L22 = 22 * DEG, L = (4.6 * S * Math.max(1, this.pieceScale) * this.yScale) / Math.cos(L22);
-    const top = L * Math.cos(this.cardLean), back = -BOARD_HALF - L * (Math.sin(this.cardLean) - Math.sin(L22));
+    const heightScale = this.compact ? COMPACT_STANDEE_HEIGHT : 1, depthScale = this.compact ? COMPACT_DEPTH : 1;
+    const L22 = 22 * DEG, L = (4.6 * S * Math.max(1, this.pieceScale) * this.yScale * heightScale) / Math.cos(L22);
+    const top = L * Math.cos(this.cardLean), back = -BOARD_HALF - L * (Math.sin(this.cardLean) - Math.sin(L22)) * depthScale;
     const pts = [
       [-F, 0, -F], [F, 0, -F], [-F, 0, F], [F, 0, F],
       [-BOARD_HALF, top, back], [BOARD_HALF, top, back],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     // A wide cutout can project past the end file even when its top fits.
     const foot = -BOARD_HALF + TILE_SIZE / 2 + FOOT_OFFSET_Z;
-    const depth = L * Math.sin(this.cardLean);
-    const side = BOARD_HALF - TILE_SIZE / 2 + STILL_HALF_WIDTH_PX * UNITS_PER_BOARD_PX * this.pieceScale;
+    const depth = L * Math.sin(this.cardLean) * depthScale;
+    const widthScale = this.compact ? COMPACT_STANDEE_WIDTH : 1;
+    const side = BOARD_HALF - TILE_SIZE / 2 + STILL_HALF_WIDTH_PX * UNITS_PER_BOARD_PX * this.pieceScale * widthScale;
     const art = [
       [-side, 0, foot], [side, 0, foot],
       [-side, top, foot - depth], [side, top, foot - depth],
@@ -1053,7 +1104,8 @@ export class PaperBoardScene implements PaperSceneHost {
     if (this.camKicking) this.applyCameraKick();               // a thump in flight goes on from the new base pose
   }
   private placeCamera(dist: number): void {
-    const c = this.camera, t = this.dims === COMPACT_DIMS ? COMPACT_TARGET : VIEW.target, pitch = VIEW.pitch;
+    const c = this.camera, t = this.dims === COMPACT_DIMS ? COMPACT_TARGET : VIEW.target;
+    const pitch = this.compact ? COMPACT_PITCH : VIEW.pitch;
     c.position.set(t.x, t.y + dist * Math.sin(pitch), t.z + dist * Math.cos(pitch));
     c.near = Math.max(1, dist * 0.4); c.far = dist * 2.2;
     c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld();
@@ -1081,6 +1133,10 @@ export class PaperBoardScene implements PaperSceneHost {
 }
 
 const FOOT_TMP = new THREE.Object3D();
+const BASE_INKS = [
+  { edge: new THREE.Color('#785d40'), face: new THREE.Color('#f2dfb8') },
+  { edge: new THREE.Color('#c5aa86'), face: new THREE.Color('#443831') },
+];
 /** The foot crease, in figure heights (width, depth): tight under a cast shadow, the old wide oval on the contact tier. */
 const FOOT_AO = { opacity: 0.18, size: [0.35, 0.08] as const, contactSize: [0.55, 0.22] as const };
 /** Decorations never take a tap (the picker aims at the board plane and the cards). */
