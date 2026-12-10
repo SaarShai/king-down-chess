@@ -1044,3 +1044,11 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .setup-feature { gap: 0; }
   .setup-feature-edit.kd-button { justify-self: end; }
 }
+/* A landscape phone (667x375, 568x320) has no height for lists: the level and speed stay one row each, and their legends go
+   to screen readers, so every control shows without a scroll at large text. */
+@media (min-aspect-ratio: 5/4) and (max-height: 420px) {
+  .new-game-panel :is(.setup-speed .kd-group, .level-pill) > legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .level-pill .kd-segments { grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--radius-round); }
+  .setup-speed .kd-segments { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
+  .setup-speed .kd-segment { white-space: nowrap; }
+}

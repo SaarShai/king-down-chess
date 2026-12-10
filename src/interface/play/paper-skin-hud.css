@@ -213,6 +213,13 @@
 
 /* A landscape phone bar (under 300 px) takes the phone name size too, with plain letters: "Bot Brain" shows whole beside
    the power, the cards and a capture count. */
+/* A 320 px portrait bar keeps the power name: smaller gaps and chip padding keep the cards clear of Menu. Under 240 px
+   the bar has its own smaller gaps (reading-b.css). */
+@container (240px <= width <= 335px) {
+  :root[data-skin='paper'] .play-game .play-opponent-group { gap: 2px; }
+  :root[data-skin='paper'] .play-game .play-opp .play-power { padding-inline: 3px; }
+}
+
 @container (max-width: 299px) {
   :root[data-skin='paper'] .play-game .play-opponent-group > strong {
     font-size: 12px;

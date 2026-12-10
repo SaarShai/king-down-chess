@@ -266,6 +266,14 @@
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true'] .play-reader:not([data-floating='true']) { height: calc(var(--hand-y) - var(--reader-y) + 20px); max-height: none; }
 .play-game[data-layout='wide'][data-form='compact'][data-online-action='true'] .play-reader:not([data-floating='true']) { height: calc(var(--hand-y) - var(--reader-y)); max-height: none; }
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true'] .play-own { top: calc(var(--hand-y) + 28px); height: calc(var(--own) - 28px); }
+/* Path B keeps an empty slip row above Undo and End turn. With no slip, the hand takes that row (48 px, names whole), so
+   the reader holds the turn line, the notice and its 44 px controls above the hand. */
+.play-game[data-layout='portrait'][data-form='compact'][data-online-action='true']:has(.play-turn-slip[hidden]) {
+  & .play-reader:not([data-floating='true']) { height: calc(var(--action-y) - 52px - var(--reader-y)); }
+  & .play-own { top: calc(var(--action-y) - 50px); height: 48px; }
+  & .play-turn { pointer-events: none; }
+  & .play-turn > * { pointer-events: auto; }
+}
 .play-game[data-form='compact'] .online-status .online-actions { row-gap: 2px; }
 .play-game[data-form='compact'] .online-status .online-actions .kd-button { flex: 1 1 0; min-width: 0; font-size: 14px; }
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true'] .play-own .play-power-coin { width: 22px; height: 22px; }
@@ -347,6 +355,14 @@
 .play-game[data-layout='portrait'][data-form='compact']:where(:not([data-reading='result'])) .play-reader:not([data-floating='true']) { max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 8px); }
 .play-game[data-layout='portrait'][data-form='compact'] .play-reader[data-has-live-info='false']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
+/* A piece, card or power in the reader keeps its whole text; the closed log below shows its newest record only. */
+.play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
+.play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) .play-history-record:not([data-depth='0']) { display: none; }
+/* The compact reader has one 44 px row: the name runs in before its short rule, so both lines of the rule show. */
+.play-game[data-layout='portrait'][data-form='compact'] .play-narr-copy:has(> .learn-short) {
+  & > .play-headline { display: inline; margin: 0 6px 0 0; }
+  & > .learn-short { display: inline; }
+}
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-record:not([data-depth='0']),
 .play-game[data-layout='portrait'][data-form='compact'] .play-reader:is([data-has-live-info='true'], :has(.online-status, > .guest-keep)) .play-history-strip { display: none; }
 @media (max-height: 369px) {
@@ -601,6 +617,8 @@
 /* A rematch offer has four controls under Accept rematch. In the compact form they take one row, so the result text shows whole. */
 .play-game[data-form='compact'][data-online] .play-result:has(.play-result-actions > :nth-child(5)) { padding-block: 2px; }
 .play-game[data-form='compact'][data-online] .play-result-actions:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Four small actions (Share result beside the waiting rematch) share one row too, so the waiting line shows whole. */
+.play-game[data-layout='portrait'][data-form='compact'][data-online] .play-result-actions:has(> :nth-child(4)):not(:has(> :nth-child(5), > [data-kind='main'])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 340px) {
   .play-game[data-online] .play-result[data-outcome='loss'] h3 { font-size: 20px; }
 }
@@ -616,6 +634,12 @@
 @container (max-width: 335px) {
   .play-game .play-opp .play-power-coin { display: none; }
   .play-game:not([data-online]) .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
+}
+/* A landscape phone bar (under 300 px) has no room for the power name beside the name, the status, the cards and a
+   capture count: the chip shows its coin, and screen readers still read the name (as before Path B). */
+@container (max-width: 299px) {
+  .play-game .play-opp .play-power-coin { display: grid; }
+  .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @container (max-width: 239px) { .play-game .play-opp .play-seat-ring { display: none; } }
 /* A capture count takes 28 px of the bar. Under 340 px (a small phone, a 1024 px tablet), or up to 359 px in portrait
@@ -655,6 +679,9 @@
 @container (max-width: 300px) { .play-own:has(> .play-store[data-empty='false']) .play-hand { padding-inline: 0; } }
 /* A row that shows the coin only has no width left: the counter stands above the coin. */
 @container (max-width: 259px) { .play-own:has(> .play-hand) > .play-store { position: absolute; top: 0; left: 12px; margin: 0; } }
+/* The coin sits at the foot of its chip, so the counter above it never covers the mark. */
+@container (max-width: 300px) { .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-power { justify-content: flex-end; } }
+@container (max-width: 259px) { .play-own:has(> .play-hand) > .play-power { justify-content: flex-end; } }
 /* A landscape row up to 300 px (736x414, 900x600) has no room for the power name, the counter and four cards: it shows the coin only, and the cards do not fan. */
 @container (max-width: 300px) {
   .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-power { min-width: 44px; }
