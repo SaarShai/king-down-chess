@@ -165,11 +165,18 @@ describe('board geometry', () => {
       p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera));
   }
 
-  it.each([[320, 304, 326], [390, 386, 414]])('leaves a gap between adjacent rooks and ogres at %i px', (viewport, w, h) => {
-    const s = makeScene({ fit: 2 }, viewport);
+  it.each([[320, 304, 326], [390, 386, 414], [768, 614, 658], [1440, 960, 900]])('leaves a gap between adjacent rooks and ogres at %i px', (viewport, w, h) => {
+    const s = makeScene(viewport > 1024 ? {} : { fit: 2 }, viewport);
     s.resize(w, h);
     const types = [O, R, R, O, O, R, O, R] as const;
     const ranks = [0, 56].map(rank => types.map((type, file) => standee(s, rank + file, type, rank === 56)));
+    for (const p of ranks.flat()) {
+      // Neither side of the resting art reaches past half a square, in either army.
+      const box = new THREE.Box3().setFromBufferAttribute(p.cardMesh.geometry.getAttribute('position') as THREE.BufferAttribute);
+      expect(Math.max(-box.min.x, box.max.x) * p.hingeGroup.scale.x).toBeLessThanOrEqual(TILE_SIZE * 0.47 + 1e-9);
+      // A full-size figure narrows with little squash: its width keeps at least 85% of its height scale.
+      if (viewport > 390) expect(p.hingeGroup.scale.x / p.hingeGroup.scale.y).toBeGreaterThanOrEqual(0.85 - 1e-9);
+    }
     for (const flipped of [false, true]) {
       s.flip(flipped, false);
       for (const rank of ranks) {
@@ -286,7 +293,10 @@ describe('board geometry', () => {
     const reach = () => Math.hypot(key.position.x, key.position.z) / key.position.y;
     const wideReach = reach();
     const cross = (viewport: number) => { vi.stubGlobal('innerWidth', viewport); win.dispatchEvent(new Event('resize')); };
-    expect(rook.hingeGroup.scale.y).toBe(1);
+    // The wide rook narrows to its square on the full-size board too, and keeps its shape.
+    const full = rook.hingeGroup.scale.clone();
+    expect(full.x).toBeLessThan(1);
+    expect(full.y).toBeCloseTo(full.x / 0.85, 10);
     expect(wideReach).toBeCloseTo(Math.hypot(1.2, 0.65) / 0.76, 8);
     cross(391);
     const tile = s.boardGroup.getObjectByName('kd-tile-0') as THREE.Mesh;
@@ -302,9 +312,15 @@ describe('board geometry', () => {
     expect(s.camera.position.x).toBeLessThan(phone.p.x);
     cross(320);
     expect(rook.hingeGroup.scale.y).toBe(0.736);
+    // A piece taken off the board returns to its plain size, and the compact pose returns with it.
+    const phoneScale = rook.hingeGroup.scale.clone();
+    s.removePiece(rook);
+    expect([rook.hingeGroup.scale.x, rook.hingeGroup.scale.y, rook.root.scale.z]).toEqual([1, 1, 1]);
+    s.addPiece(rook);
+    expect(rook.hingeGroup.scale.equals(phoneScale)).toBe(true);
     cross(391);
-    expect(rook.hingeGroup.scale.x).toBeCloseTo(1);
-    expect(rook.hingeGroup.scale.y).toBe(1);
+    expect(rook.hingeGroup.scale.equals(full)).toBe(true);
+    expect(rook.root.scale.z).toBe(1);
     expect(s.camera.position.equals(phone.p)).toBe(true);
     expect(s.boardGroup.getObjectByName('kd-board-corner-coords')?.visible).toBe(false);
     cross(1440);

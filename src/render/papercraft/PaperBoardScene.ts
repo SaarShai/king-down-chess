@@ -165,6 +165,11 @@ const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
 const COMPACT_PITCH = 65 * DEG;
 const COMPACT_STANDEE_WIDTH = 0.92, COMPACT_STANDEE_HEIGHT = 0.736;
+/**
+ * A wide full-size rook or ogre narrows until each side reaches at most STANDEE_REACH of a square, so two neighbours
+ * never touch. Its height drops too, so that the width keeps at least STANDEE_ASPECT of the height scale.
+ */
+const STANDEE_REACH = 0.47, STANDEE_ASPECT = 0.85;
 const COMPACT_DEPTH = 0.7;
 const LENS = {
   focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
@@ -239,7 +244,8 @@ export class PaperBoardScene implements PaperSceneHost {
   private flipAnim: { t: number; dur: number } | null = null;
   private arriveAnim: { t: number; dur: number; delays: Float32Array; resolve: () => void } | null = null;
   private readonly pieces = new Set<ScenePiece>();
-  private readonly compactWidthScales = new WeakMap<ScenePiece, number>();
+  /** The widest side of each rook's and ogre's resting art, from its foot, in board units. */
+  private readonly standeeReaches = new WeakMap<ScenePiece, number>();
   private readonly pieceTicks = new Map<ScenePiece, () => void>();
   private readonly ticks = new Set<Tick>();
   private tickSnapshot?: readonly Tick[];
@@ -481,9 +487,9 @@ export class PaperBoardScene implements PaperSceneHost {
       const frame = p.cardMesh.geometry;
       if (!frame.boundingBox) frame.computeBoundingBox();
       const bounds = frame.boundingBox!, reach = Math.max(-bounds.min.x, bounds.max.x);
-      if (reach > 0) this.compactWidthScales.set(p, Math.min(COMPACT_STANDEE_WIDTH, TILE_SIZE * 0.46 / reach));
+      if (reach > 0) this.standeeReaches.set(p, reach);
     }
-    if (this.compact) this.scaleStandee(p, true);
+    this.scaleStandee(p, this.compact);
     p.setReducedMotion?.(this._reducedMotion);
     if (place) { const { x, z } = squareToWorld(p.square, this._flipped); p.setWorldPos(x, BOARD_Y, z); }
     if (p.update) this.pieceTicks.set(p, this.registerTick((dt) => p.update!(dt)));
@@ -496,7 +502,8 @@ export class PaperBoardScene implements PaperSceneHost {
     if (!this.pieces.delete(p)) return;
     this.pieceTicks.get(p)?.(); this.pieceTicks.delete(p);
     p.root.removeFromParent();
-    if (this.compact) this.scaleStandee(p, false);
+    p.root.scale.z = 1;
+    p.hingeGroup.scale.x = p.hingeGroup.scale.y = 1;
     this.markShadowsDirty();
     this.requestRender();
   }
@@ -597,11 +604,15 @@ export class PaperBoardScene implements PaperSceneHost {
 
   private scaleStandee(piece: ScenePiece, compact: boolean): void {
     // Limit how far the card leans over the rank behind it. Art, hit mesh and pin share this foot.
-    piece.root.scale.z *= compact ? COMPACT_DEPTH : 1 / COMPACT_DEPTH;
-    if (typeOf(piece.pieceCode) !== P) {
-      const width = this.compactWidthScales.get(piece) ?? COMPACT_STANDEE_WIDTH;
-      piece.hingeGroup.scale.x *= compact ? width : 1 / width;
-      piece.hingeGroup.scale.y *= compact ? COMPACT_STANDEE_HEIGHT : 1 / COMPACT_STANDEE_HEIGHT;
+    piece.root.scale.z = compact ? COMPACT_DEPTH : 1;
+    if (typeOf(piece.pieceCode) === P) return;
+    const reach = this.standeeReaches.get(piece), hinge = piece.hingeGroup.scale;
+    if (compact) {
+      hinge.x = reach ? Math.min(COMPACT_STANDEE_WIDTH, TILE_SIZE * 0.46 / reach) : COMPACT_STANDEE_WIDTH;
+      hinge.y = COMPACT_STANDEE_HEIGHT;
+    } else {
+      hinge.x = reach ? Math.min(1, TILE_SIZE * STANDEE_REACH / reach) : 1;
+      hinge.y = Math.min(1, hinge.x / STANDEE_ASPECT);
     }
   }
 
