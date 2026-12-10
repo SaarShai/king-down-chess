@@ -25,7 +25,8 @@ try {
     const square = name => screen.getByRole('gridcell', { name: new RegExp('^' + name + ' ') });
     const ready = () => page.waitForFunction(() => {
       const board = globalThis.__kdPaperBoard;
-      return board && !board.intro.running() && !board.busy() && document.querySelector('.play-game')?.dataset.state === 'ready';
+      // The Versus card covers the screen for about 1.8 s; the board can be ready before it leaves.
+      return board && !board.intro.running() && !board.busy() && document.querySelector('.play-game')?.dataset.state === 'ready' && !document.querySelector('.play-versus');
     }, null, { timeout: 60000 });
     await ready();
     await page.evaluate(() => document.fonts.ready);
@@ -37,16 +38,18 @@ try {
         const undo = box('.play-turn-buttons > button:first-child'), end = box('.play-turn-buttons > button:last-child');
         const cards = [...game.querySelectorAll('.play-hand .play-card')];
         const boxes = cards.flatMap(card => [card, card.querySelector('[data-button-label]')].map(node => node.getBoundingClientRect()));
-        const hitTitles = cards.filter(card => {
+        const hits = cards.map(card => {
           const r = card.querySelector('[data-button-label]').getBoundingClientRect();
-          return card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-        }).length;
+          return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        });
+        const hitTitles = cards.filter((card, i) => card.contains(hits[i])).length;
+        const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
         return { undo: undo.y, end: end.y, actionWidth: Math.min(undo.width, end.width), actionHeight: Math.min(undo.height, end.height),
           actionBottom: Math.max(undo.bottom, end.bottom), board: box('.play-board').width,
           overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, game.scrollWidth - game.clientWidth),
-          cards: cards.length, hitTitles, reserved: undo.top - footer.top, slipHeight: slip.height,
+          cards: cards.length, hitTitles, covers, reserved: undo.top - footer.top, slipHeight: slip.height,
           slipGap: slip.height ? undo.top - slip.bottom : null,
           cardGap: (slip.height ? slip.top : footer.top) - Math.max(...boxes.map(r => r.bottom)),
           overlap: Math.max(...boxes.map(overlap)), readerGap: box('.play-own').top - box('.play-reader').bottom };
@@ -56,7 +59,7 @@ try {
       const at = width + 'px ' + state;
       assert.equal(sample.cards, 4, at);
       assert.equal(sample.overlap, 0, at + ' slip/card or title intersection in square pixels');
-      assert.equal(sample.hitTitles, 4, at + ' tappable card titles');
+      assert.equal(sample.hitTitles, 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
       assert.equal(sample.overflow, 0, at + ' horizontal overflow');
       assert.equal(sample.reserved, 46, at + ' permanent 44px slip row and 2px gap');
       assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');

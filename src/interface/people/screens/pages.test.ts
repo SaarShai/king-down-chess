@@ -295,7 +295,8 @@ it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the 
       }
       signInSheet(dialog, host, { kind: 'account' }, () => {});
     ` });
-    await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
+    // The page imports three source modules through the dev server first; a busy runner can take longer than 1 s.
+    await poll(() => title(page).textContent(), { timeout: 10_000 }).toBe('Sign-in does not work now');
     expect(await sheet(page).locator('.people-sheet-body .kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
     expect(await sheet(page).getByRole('button', { name: 'Play Bot Brain' }).getAttribute('data-kind')).toBe('quiet');
     await press(page, 'Play Bot Brain');

@@ -361,7 +361,7 @@
 /* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below.
    The own row is 50 px high here, so its parts tuck into it: a card shows its name and a strip of its art, the power shows
    its coin, and the cards do not fan. Thus the turn row covers no name, and the list keeps its place on a small phone. */
-.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; --history-start: calc(var(--board-y) + var(--board) - var(--paper-tail, 0px)); }
+.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; --history-start: calc(var(--board-y) + var(--board)); }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--history-start) + 6px); max-height: 42px; overflow: hidden; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-history-strip { display: none; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--history-start) + 52px); height: 50px; align-items: center; }
@@ -545,6 +545,12 @@
 .play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > .kd-button { grid-column: span 2; }
 .play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 3; }
 .play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: auto; margin-inline-end: 0; line-height: 1.15; }
+/* A short screen with Review last move and Share result: the four small actions share one row, so Share result stays in the card. */
+.play-game[data-form='compact'] .play-result .play-result-solo:has(.play-result-review):has(.play-result-share) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.play-game[data-form='compact'] .play-result-solo:has(.play-result-review):has(.play-result-share) > .kd-button:not([data-kind='main'], .play-result-try) { grid-column: auto; }
+.play-game[data-form='compact'] .play-result-solo:has(.play-result-review):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 2; }
+.play-game[data-form='compact'] .play-result-solo:not(:has(.play-result-try)):has(.play-result-review):has(.play-result-share) > .kd-button[data-kind='main'] { grid-column: 1 / -1; }
+.play-game[data-form='compact'] .play-result-solo:has(.play-result-share) > .play-result-review .kd-icon { display: none; }
 .play-game .play-result-solo:has(> .play-result-try) .play-result-side { display: block; }
 .play-game .play-result-solo:has(> .play-result-try) .play-result-dot { display: none; }
 .play-game .play-result-solo .play-result-try { min-height: 48px; margin-inline-end: calc(var(--focus-width) + var(--focus-offset)); line-height: 1.15; }
@@ -691,20 +697,13 @@
 .play-game[data-clock] .play-turn .kd-button:last-child { min-width: 0; }
 .play-game[data-state='result'] .play-clock { visibility: hidden; }
 
-/* The angled paper board ends above its square canvas. Keep the tablet reader close to the near rim. */
-.play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']) { --paper-tail: calc(var(--board) * .10); }
-@media (min-width: 501px) {
-  .play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']) { --paper-tail: calc(var(--board) * .145); }
-  .play-game[data-layout='portrait']:has(.play-board-host[data-engine='papercraft']):not([data-reading='result'], [data-history-open='true']) .play-reader:not([data-floating='true']) {
-    top: calc(var(--reader-y) - var(--paper-tail));
-  }
-}
-
-/* The reader and hand share the space above the fixed footer. The lower gutter clears the fanned card corners. */
+/* The reader and hand share the space above the fixed footer. The lower gutter clears the fanned card corners.
+   The reader starts below the board's box, so its text never covers a board square. Its room holds the state line, three
+   history records and the keep line of a guest game. */
 .play-game[data-layout='portrait'][data-form='tall'] {
-  --reader-start: calc(var(--board-y) + var(--board) + 12px - var(--paper-tail, 0px));
+  --reader-start: calc(var(--board-y) + var(--board) + 12px);
   --hand-clearance: 14px;
-  --turn-top: min(var(--commit-y), calc(var(--reader-start) + var(--reader) - 24px + 12px + var(--tray-height) + var(--hand-clearance) + var(--slip-size) + 2px));
+  --turn-top: min(var(--commit-y), calc(var(--reader-start) + var(--reader) + var(--tray-height) + var(--hand-clearance) + var(--slip-size) + 2px));
   --hand-bottom: calc(var(--turn-top) - var(--slip-size) - 2px - var(--hand-clearance));
 }
 .play-game[data-layout='portrait'][data-form='tall'] .play-own {
