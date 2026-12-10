@@ -25,8 +25,9 @@ try {
     const square = name => screen.getByRole('gridcell', { name: new RegExp('^' + name + ' ') });
     const ready = () => page.waitForFunction(() => {
       const board = globalThis.__kdPaperBoard;
-      // The Versus card covers the screen for about 1.8 s; the board can be ready before it leaves.
-      return board && !board.intro.running() && !board.busy() && document.querySelector('.play-game')?.dataset.state === 'ready' && !document.querySelector('.play-versus');
+      // The Home art and then the Versus card cover the screen for about 1.8 s; the board can be ready before they leave.
+      return board && !board.intro.running() && !board.busy() && document.querySelector('.play-game')?.dataset.state === 'ready'
+        && !document.querySelector('.play-versus, .home-reveal-still');
     }, null, { timeout: 60000 });
     await ready();
     await page.evaluate(() => document.fonts.ready);
