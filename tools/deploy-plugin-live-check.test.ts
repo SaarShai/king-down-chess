@@ -125,6 +125,17 @@ describe('deploy-plugin-live-check.mjs', () => {
     }
   });
 
+  it('expects no 404 page headers on built art: the host serves the file before the routes after filesystem', async () => {
+    const folder = pluginFolder(), configFile = join(folder, '../../config.json');
+    const { routes } = JSON.parse(readFileSync(configFile, 'utf8'));
+    // The launch tree ends with its 404 page (tools/plugin-server-build.mjs); its pattern matches each art path too.
+    const pageHeaders = { 'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'" };
+    writeFileSync(configFile, JSON.stringify({ version: 3, routes: [...routes, { handle: 'filesystem' }, { src: '^/.*$', dest: '/next.html', status: 404, headers: pageHeaders }] }));
+    const result = await runAsync(process.execPath, [pluginLiveCheck, folder, (await pluginSite()).url], { env: { ...process.env, DEPLOY_LIVE_TIMEOUT_MS: '2000' } });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('1 art files with built headers');
+  });
+
   it('accepts a slow art response with a charset that the host adds', async () => {
     const result = await runAsync(process.execPath, [pluginLiveCheck, pluginFolder(), (await pluginSite('charset')).url], { env: passingEnv });
     expect(result.status, result.stderr).toBe(0);

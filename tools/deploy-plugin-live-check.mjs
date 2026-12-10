@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PARKED_PATHS } from './chatgpt-plugin.mjs';
 import { MUSE_PATHS } from './muse-connector.mjs';
+import { siteRoute } from './lib/site-route.mjs';
 
 const [folder, origin, ...extra] = process.argv.slice(2);
 const limit = Number(process.env.DEPLOY_LIVE_TIMEOUT_MS || 120_000);
@@ -35,7 +36,8 @@ const art = (existsSync(artDir) ? readdirSync(artDir).sort() : []).filter(name =
   formats.add(format); return true;
 }).map(name => {
   const path = `/plugin-art/${name}`;
-  return { path, bytes: readFileSync(join(artDir, name)), headers: Object.assign({}, ...routes.filter(route => new RegExp(route.src).test(path)).map(route => route.headers)) };
+  // The file exists, so the host stops at `handle: filesystem`: the 404 page headers after it do not apply.
+  return { path, bytes: readFileSync(join(artDir, name)), headers: siteRoute({ routes }, path, true).headers };
 });
 const authorize = '/authorize?authorization_id=deploy-check%2Bquery&state=keep%20me';
 // A staging build records its account (tools/plugin-server-build.mjs). Staging serves Muse: a 404 there fails.

@@ -50,6 +50,8 @@ beforeAll(() => {
   cpSync(liveCheck, join(repo.dir, 'tools', 'deploy-live-check.mjs'));
   cpSync(keepAssets, join(repo.dir, 'tools', 'deploy-keep-assets.mjs'));
   cpSync(pluginLiveCheck, join(repo.dir, 'tools', 'deploy-plugin-live-check.mjs'));
+  // The plugin live check reads the art headers through the host route model.
+  cpSync(fileURLToPath(new URL('./site-route.mjs', import.meta.url)), join(repo.dir, 'tools', 'lib', 'site-route.mjs'));
   cpSync(pluginSwitch, join(repo.dir, 'tools', 'chatgpt-plugin.mjs'));
   cpSync(fileURLToPath(new URL('../muse-connector.mjs', import.meta.url)), join(repo.dir, 'tools', 'muse-connector.mjs'));
   repo.write('vercel.json', readFileSync(fileURLToPath(new URL('../../vercel.json', import.meta.url)), 'utf8'));
