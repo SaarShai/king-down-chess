@@ -21,7 +21,7 @@ import { copyText } from '../../clipboard';
 import { downloadBlob } from '../gauntlet/share';
 import { bossPortrait, ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
-import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleStart, sealName, type ShareReport } from './screens';
+import { RETRY_AT_ZERO, renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
 import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
 
@@ -58,11 +58,6 @@ const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
  * Then the Chronicle opens with the cheer.
  */
 export const SOLVED_PAUSE_MS = 900;
-/**
- * The pause after the solve of puzzle 1 or 2: the same, and the narrator of the solved board shows the cheer (its
- * seal line and the puzzle's explanation) long enough to read. Then the next puzzle opens with no message on it.
- */
-export const CHEER_PAUSE_MS = 2400;
 
 /** A `?daily=1` or `?puzzles=1` link. */
 export const isPuzzleLink = (search: string): boolean => {
@@ -124,7 +119,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
   const keep = (next: DailyPuzzleState) => { state = next; persist(next); hud?.update(next); };
-  const show = (view: GauntletView<never>) => { sheet?.dispose(); sheet = view as GauntletView<unknown>; document.body.append(view.element); view.focus(); };
+  const show = (view: GauntletView<never>, parent: HTMLElement = document.body) => { sheet?.dispose(); sheet = view as GauntletView<unknown>; parent.append(view.element); view.focus(); };
   const closeSheet = () => { sheet?.dispose(); sheet = null; };
   const on = () => {
     document.documentElement.dataset.gauntlet = 'on';
@@ -199,7 +194,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         sound('no'); pulse('refuse');
         keep(recordMiss(state));
         // The planted trap tells why it fails; any other wrong move gives the general line.
-        const line = verdict.trapWhy ? ownerWords(verdict.trapWhy) : WRONG_MOVE;
+        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : null;
+        const line = state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
         void open().then(() => { if (!closed) host.notice(line); });
         return true;
       }
@@ -220,14 +216,21 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       // The narrator of the solved board shows the cheer: no message goes over the next board.
       host.solved(head, puzzle.explanation);
       host.announce(cheer);
-      clearTimeout(pause);
       // A single-puzzle ?id= link stays on its solved board so the tester can read the solution line.
       if (!preview?.single) {
-        pause = setTimeout(() => {
-          if (closed) return;
-          // The last cheer goes on the Chronicle too.
-          if (last) { sound('streakClear'); chronicle(cheer); } else void open();
-        }, last ? SOLVED_PAUSE_MS : CHEER_PAUSE_MS);
+        if (last) {
+          pause = setTimeout(() => {
+            if (closed) return;
+            sound('streakClear'); chronicle(cheer);
+          }, SOLVED_PAUSE_MS);
+        } else {
+          const next = renderPuzzleNext(() => {
+            if (closed || sheet?.element !== next.element) return;
+            closeSheet();
+            void open();
+          });
+          show(next, document.body.querySelector<HTMLElement>('.play-game') ?? document.body);
+        }
       }
       return true;
     },

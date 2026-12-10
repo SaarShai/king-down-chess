@@ -49,7 +49,9 @@ it('Undo wipes only the removed record and keeps the next record in view', () =>
 it('the open History in the wide rail covers the turn text and stops 8 px above the command tray', () => {
   for (const [w, h] of [[1280, 800], [1440, 900]] as const) {
     const l = gameLayout(w, h, 'both');
-    expect(panelBox(l.actionY, l.readerY, l.readerY)).toEqual({ top: l.readerY, height: 306 });
+    const panel = panelBox(l.actionY, l.readerY, l.readerY);
+    expect(panel.top).toBe(l.readerY);
+    expect(panel.top + panel.height).toBe(l.actionY - 8);
   }
 });
 

@@ -21,9 +21,12 @@ it('the home preview shows Symbols, not painted figures', () => {
   expect(css).not.toMatch(/mini-painted/);
 });
 
-it('owner polish: Daily and Gauntlet sit at top-left, Learn moves to Settings, guest has no second button, signed-in gets strip + New Game, Field Guide has no Start tab', () => {
+it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in their strip', () => {
   expect(source).toContain('home-topbar-modes');
   expect(source).toContain('home-daily-btn');
+  expect(source).toContain("button('Daily Puzzles'");
+  expect(source).not.toContain("dailyBtn.setAttribute('aria-label'");
+  expect(source).toContain("dailyBtn.setAttribute('aria-describedby'");
   expect(source).toContain('home-gauntlet-btn');
   expect(source).toMatch(/gauntletBtn\.hidden = !gauntletEnabled\(\)/);
   expect(source).not.toContain('home-guide-btn');

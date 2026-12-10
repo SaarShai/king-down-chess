@@ -40,7 +40,7 @@ import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf } from './cast';
-import { cardLine, pieces, powerLines, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
+import { armedCost, cardCondition, cardLine, pieces, powerLines, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
@@ -54,7 +54,7 @@ import { playScreen, statusParts, type Art } from './home';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
-import { dismissSheet, gameMenu, settingsSheet, switchSetting, type Settings } from './menus';
+import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type Settings } from './menus';
 import { createTryPieceDraft, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
@@ -83,7 +83,7 @@ let homeView: ReturnType<typeof playScreen> | undefined;
 const live = liveRegion(); document.body.append(live.element);
 let announcement = 0;
 const engine = new Engine({ waitReady: true, workClock: true });
-interface Resource { subject: LearnSubject; hint?: string; side: Color; key: string | null; name: string; short: string; card: number | null; control: HTMLButtonElement }
+interface Resource { subject: LearnSubject; hint?: string; side: Color; key: string | null; name: string; short: string; card: number | null; control: HTMLButtonElement; cancel?: HTMLButtonElement }
 // The game type and options of the next game (owner playtest section 2). 'kingdown.setup' held 'cards' for powers and cards before the four types.
 let setup: Setup = storedGameType();
 let options = mvpOptions(readOptions((() => { try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null'); } catch { return null; } })())), resources: Resource[] = [], shown: Resource | null = null;
@@ -112,7 +112,7 @@ const paperSkin: PaperSkinHandle = {
   get active() { return paperSkinHandle?.active ?? false; },
   dispose() { paperSkinHandle?.dispose(); paperSkinHandle = null; },
 };
-// The board style (the papercraft board and skin by default; Classic is the painted board). next.html sets
+// The board style (Papercraft by default). next.html sets
 // data-skin before the first paint with the same rule and hides the page (data-skin-pending) until the skin styles load.
 const PAPER_FAILED_KEY = 'kingdown.paper-failed';
 const paperFailed = () => { try { return sessionStorage.getItem(PAPER_FAILED_KEY) === '1'; } catch { return false; } };
@@ -120,21 +120,26 @@ const boardFit = boardFitOf();
 let paperBoard = papercraftBoardEnabled(location.search, storedBoardStyle(), hasWebGL2() && (boardOverride() === 'paper' || !paperFailed()));
 let paperLoad = 0;
 const skinReady = () => { delete document.documentElement.dataset.skinPending; };
+function setPageSkin(paper: boolean) {
+  const root = document.documentElement;
+  if (paper) root.dataset.skin = 'paper'; else delete root.dataset.skin;
+  const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (theme) theme.content = paper ? '#f2e9d6' : '#f5f0e4';
+}
 function applyBoardStyle() {
   const own = ++paperLoad;
-  if (!paperBoard) { paperSkin.dispose(); delete document.documentElement.dataset.skin; skinReady(); return; }
-  document.documentElement.dataset.skin = 'paper';
+  setPageSkin(paperBoard);
+  if (!paperBoard) { paperSkin.dispose(); skinReady(); return; }
   if (paperSkinHandle) { skinReady(); return; }
   void import('./paper-skin').then(({ initPaperSkin }) => {
     if (own !== paperLoad || !paperBoard) return;
     paperSkinHandle = initPaperSkin({ enabled: true, sound: paperSkinSound, reducedMotion: paperSkinReduced });
   }).catch(() => {
-    // The skin code cannot load (offline before the first install): the Classic look draws, with the same board rule.
-    if (own === paperLoad) { delete document.documentElement.dataset.skin; }
+    if (own === paperLoad) setPageSkin(false);
   }).finally(() => { if (own === paperLoad) skinReady(); });
 }
 applyBoardStyle();
-/** The papercraft board could not draw (no WebGL2 context, a lost context): the page and this session use Classic. */
+/** A failed papercraft renderer switches the page and this session to Painted. */
 function paperBoardFailed() {
   try { sessionStorage.setItem(PAPER_FAILED_KEY, '1'); } catch { /* private mode */ }
   if (!paperBoard) return;
@@ -188,7 +193,7 @@ let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = nul
 let beforeTry: Choices | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
-// The Solo Gauntlet (a ?daily= or ?gauntlet= link): its code loads only for such a link. A battle in play writes its run, never the saved game.
+// The Solo Gauntlet loads for a Gauntlet link or a saved run. A battle in play writes its run, never the saved game.
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean } | null = null;
@@ -378,6 +383,11 @@ async function loadPeople() {
       home: () => { onlineActive = false; shell.go({ place: 'play' }); if (document.body.dataset.page === 'game') home(); },
       open: (id, line) => { onlineGameNotice = line ? { id, line } : undefined; shell.go({ place: 'online', entry: id }); },
       playBot,
+      playBotBrain: () => {
+        onlineActive = false;
+        shell.go({ place: 'play' });
+        openNewGame(root.querySelector<HTMLElement>('.home-hero-new, .home-side-new') ?? root, { opponent: 'computer' });
+      },
       toast: message => {
         announce(message);
         if (passingNote(message)) {
@@ -771,6 +781,38 @@ function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
 }
+function playDailyPuzzle(round: Parameters<typeof playPuzzle>[0]) {
+  const hud = document.querySelector<HTMLElement>('.kd-daily-hud');
+  if (hud) {
+    const goal = hud.querySelector('.play-daily-goal') ?? hud.appendChild(el('p', 'play-daily-goal play-instruction'));
+    goal.textContent = `${round.game.pos.turn ? 'Dark' : 'Light'} to move · ${round.prompt}`;
+  }
+  return playPuzzle(round);
+}
+let resumableGauntletRaw: string | null = null;
+let resumableGauntletRun = false;
+let resumableGauntletCheck = 0;
+function refreshResumableGauntlet() {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem('kingdown.gauntlet.run.v1'); } catch { /* storage is unavailable */ }
+  if (!raw) {
+    if (resumableGauntletRaw !== null) resumableGauntletCheck++;
+    resumableGauntletRaw = null;
+    resumableGauntletRun = false;
+  } else if (raw !== resumableGauntletRaw) {
+    resumableGauntletRaw = raw;
+    const check = ++resumableGauntletCheck;
+    void import('../gauntlet/controller').then(({ hasResumableGauntlet }) => {
+      if (check !== resumableGauntletCheck) return;
+      const found = !!hasResumableGauntlet();
+      if (found !== resumableGauntletRun) {
+        resumableGauntletRun = found;
+        if (document.body.dataset.page === 'home' && shell.route.place === 'play') home();
+      }
+    }).catch(() => {});
+  }
+}
+
 function home(newArmy = false) {
   if (enteredAt !== undefined && liveGame && !onlineActive) { stopGameTime(); save(false); }
   if (gauntletActive) leaveGauntlet();
@@ -798,6 +840,7 @@ function home(newArmy = false) {
   const copy = saved.kind === 'kept' ? keepCopy(saved.raw) : null;
   const status = saved.kind === 'blocked' || copy === 'failed' ? text.cannotSave : copy === 'full' ? text.keptFull : copy === 'copied' || copy === 'already' ? text.kept : '';
   if (enteringHome) void people?.refresh();
+  refreshResumableGauntlet();
   const me = people?.host.me();
   const hadInviteLinkStatus = inviteLinkStatus.isConnected;
   const play = homeView = playScreen({
@@ -817,6 +860,10 @@ function home(newArmy = false) {
     offer: fallback => { const offer = keptOffer(saved); return offer ? keptRow(offer, fallback) : null; },
     onContinue: source => resumeGame(source, memory),
     onChange: source => openNewGame(source, { opponent: 'computer' }),
+    onNewGame: source => openNewGame(source, { opponent: 'computer' }),
+    onLearn: () => location.assign('?learn=1'),
+    resumeGauntlet: resumableGauntletRun,
+    onResumeGauntlet: () => location.assign('?gauntlet=1'),
     // Daily and Gauntlet open their links (owner, 2026-12-04): ?daily=1 is the Daily Puzzles, ?gauntlet=1 the Gauntlet.
     onDaily: () => location.assign('?daily=1'),
     onGauntlet: () => location.assign('?gauntlet=1'),
@@ -1114,14 +1161,18 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (reason) gameHelp?.showRefusal(reason, controls.finish, helpAvoid());
     },
   });
+  controls.finish.querySelector<HTMLElement>('[data-button-label]')!.dataset.commitKey = 'Shift+Enter';
   clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
   if (clockNode) {
-    controls.element.insertBefore(clockNode, controls.finish);
+    controls.buttons.insertBefore(clockNode, controls.finish);
     if (!clockTimer) clockTimer = window.setInterval(clockFrame, 100);
     wasLow = clock!.tick(performance.now()).low; paintClock();
   }
   reader.append(controls.line, detail);
-  resignDialog = confirmDialog({ title: text.resignTitle, consequence: onlineActive ? 'Your opponent wins. Your unsent turn does not count.' : text.resignCause, action: text.resign, fallback: controls.finish, onConfirm: () => {
+  resignDialog = confirmDialog({ title: text.resignTitle, get consequence() {
+    if (onlineActive) return 'Your opponent wins. Your unsent turn does not count.';
+    return draft.length ? text.resignStaged : text.resignCause;
+  }, action: text.resign, cancel: text.keepPlaying, fallback: controls.finish, onConfirm: () => {
     if (onlineActive) { void people?.controller?.resign(); return; }
     concede(false);
     if (gauntletActive) gauntletRun?.ended('loss');
@@ -1179,6 +1230,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (finished && game.status === 'checkmate') { screen.dataset.moment = game.pos.turn === cpu() ? 'win' : 'loss'; resultLight(game.pos.turn === cpu(), 1); }
   layout(); update();
   fit.disconnect(); fit.observe(screen);
+  const dailyHud = gauntletActive && document.querySelector('.kd-daily-hud');
+  if (dailyHud) fit.observe(dailyHud);
   if (!resumed && save(true)) store(ARRANGE_KEY, 'null');
   const loaded = keep ? Promise.resolve() : board.ready().then(() => {
     if (own === generation) { host.style.visibility = ''; if (progressiveArt) grid.inert = false; }
@@ -1306,7 +1359,8 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
 /** End any board playback; a computer reply that only waits for its playback ends with it. */
 function skipBoard() { beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip(); playingAction = null; endReply?.(); }
 function moveCursor(square: number) { cells[cursor].tabIndex = -1; cursor = square; cells[cursor].tabIndex = 0; cells[cursor].focus({ preventScroll: true }); }
-document.addEventListener('keydown', event => {
+document.addEventListener('keydown', gameKey);
+function gameKey(event: KeyboardEvent) {
   if (event.defaultPrevented) return;
   const targetNode = event.target;
   if (event.key === 'Escape' && shell.route.place === 'guide') {
@@ -1322,7 +1376,8 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (targetNode instanceof Element && (targetNode.closest('dialog, input, textarea, select') || targetNode instanceof HTMLElement && targetNode.isContentEditable)) return;
-  if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
+  if (targetNode instanceof Element && targetNode.closest('.play-grid, .play-own, .play-turn')
+    && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
     if (event.key.toLowerCase() === 'z') { event.preventDefault(); undoOrReplay(); return; }
     if (event.key.toLowerCase() === 'm') {
       event.preventDefault();
@@ -1337,8 +1392,13 @@ document.addEventListener('keydown', event => {
   event.preventDefault(); clearChoice(); draft.armed = null; shown = null; selected = inspected = null; notice = '';
   if (reading !== 'result') reading = ended ? 'result' : 'normal';
   update(); target.focus({ preventScroll: true }); if (cancelled) announce(cancelLine(cancelled.subject.kind));
-});
+}
 function key(event: KeyboardEvent) {
+  if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
+    event.preventDefault();
+    if (!event.repeat && !arrangement && draft.length && controls.finish.dataset.turnState === 'ready') controls.finish.click();
+    return;
+  }
   // The arrows follow the screen in both views.
   if (event.key.startsWith('Arrow')) {
     event.preventDefault();
@@ -1426,7 +1486,7 @@ function tap(square: number) {
     board?.setPosition(arrangement.position(game.pos), game.context); update();
     announce(arrangement.error ?? (arrangement.selected === null ? arrangeText.instruction : arrangeText.selected)); return;
   }
-  const activeResource = armedResource(); if (!activeResource) shown = null;
+  shown = armedResource() ?? null;
   gameHelp?.close();
   // Help is never modal: a board tap closes it and also acts.
   if (ended) reading = 'result';
@@ -1487,7 +1547,8 @@ function afterStage(before: Position, move: Move) {
   selected = draft.chain ? draft.previewMove!.from : draft.open && now.haste !== undefined && now.rage !== 3 ? now.haste : null; inspected = move.selfRemove ? null : move.to;
   staged = true; silentStage = move.power === 'freeze';
   save(true); void animate(before, move, draft.position); update();
-  announce(`${stepLines().at(-1)} ${controls.state.textContent}`); // the state line: ready, must continue, or what is possible after a free action
+  const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
+  announce([stepLines().at(-1), controls.state.textContent, hint].filter(Boolean).join(' '));
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */
 function animate(before: Position, move: Move, after: Position): Promise<unknown> {
@@ -1564,16 +1625,17 @@ function undo() {
   }
   const position = structuredClone(draft.position), from = at(cells[move.to]), to = at(cells[move.from]);
   const piece = nameOf(code).toLowerCase(), side = colorOf(code);
-  const sprites = Array.from({ length: 4 }, () => {
+  const width = cells[move.from].offsetWidth;
+  const sprites = Array.from({ length: 4 }, (_, i) => {
     const ghost = pieceView === 'symbols' ? image(code) : figure(typeOf(code) === K ? kingFile(side) : `${piece}-${side ? 'b' : 'w'}`);
-    ghost.className = 'play-rewind'; ghost.style.width = `${cells[move.from].offsetWidth}px`; screen.append(ghost); return ghost;
+    ghost.className = 'play-rewind';
+    Object.assign(ghost.style, { width: `${width}px`, left: `${from.x}px`, top: `${from.y}px`, opacity: String(i === 3 ? 1 : .24 + i * .05) });
+    screen.append(ghost); return ghost;
   });
   position.board[move.from] = 0; board?.setPosition(position, game.context);
   const paint = (t: number) => sprites.forEach((ghost, i) => {
     const at = ease.EASE(Math.max(0, t - (3 - i) * .11));
-    ghost.style.left = `${from.x + (to.x - from.x) * at}px`;
-    ghost.style.top = `${from.y + (to.y - from.y) * at}px`;
-    ghost.style.opacity = String(i === 3 ? 1 : .24 + i * .05);
+    ghost.style.transform = `translate3d(${(to.x - from.x) * at}px, ${(to.y - from.y) * at}px, 0)`;
   });
   paint(0);
   rewind = tween(215, (_, t) => paint(t), { done: () => {
@@ -1711,6 +1773,11 @@ function paintClock() {
   if (!clock || !clockNode) return;
   const left = clock.leftAt(performance.now()), time = clockNode.querySelector('.play-clock-time')!, face = clockFace(left);
   if (time.textContent !== face) time.textContent = face;
+  if (!clockNode.dataset.gain) {
+    const cap = clockNode.querySelector('.play-clock-cap')!;
+    const caption = thinking ? text.clockPaused : !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
+    if (cap.textContent !== caption) cap.textContent = caption;
+  }
   clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
   clockNode.dataset.running = String(clock.running);
   clockNode.dataset.over = String(ended && left <= 0);
@@ -1720,17 +1787,17 @@ function flashGain(ms: number) {
   if (!clockNode || ms <= 0) return;
   const node = clockNode, cap = node.querySelector('.play-clock-cap')!;
   cap.textContent = incrementFlash(ms); node.dataset.gain = 'true';
-  setTimeout(() => { if (node.dataset.gain) { delete node.dataset.gain; cap.textContent = text.clockCap; } }, 500);
+  setTimeout(() => { delete node.dataset.gain; if (node === clockNode) paintClock(); }, 500);
 }
 function buildClock(): HTMLElement {
   const node = el('div', 'play-clock'), row = el('span', 'play-clock-row'), icon = el('span', 'play-clock-icon'), say = el('span', 'play-clock-say kd-sr');
   icon.setAttribute('aria-hidden', 'true');
   icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3.5L12 12l-5 5.5V21M17 3v3.5L12 12l5 5.5V21"/></svg>';
   say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite');
-  const cap = el('span', 'play-clock-cap', text.clockCap); cap.setAttribute('aria-hidden', 'true');
+  const cap = el('span', 'play-clock-cap', text.clockFree);
   row.append(icon, el('span', 'play-clock-time'));
   node.setAttribute('role', 'timer'); node.setAttribute('aria-label', text.clockLabel);
-  node.append(row, cap, say);
+  node.append(el('span', 'play-clock-owner', text.clockLabel), row, cap, say);
   return node;
 }
 /** The player's side ends the game: Resign, or a clock with no time left (`onTime`: the result reads "Out of time."). */
@@ -1912,6 +1979,7 @@ function markUses(control: HTMLElement, left: number | null, spentNow: boolean) 
 }
 function update() {
   if (!board || !controls) return;
+  if (screen.dataset.hasHistory !== String(!!game.history.length)) layout();
   clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
@@ -1944,7 +2012,7 @@ function update() {
   controls.finish.querySelector('[data-button-label]')!.textContent = onlineActive ? text.send : thinking ? 'Waiting' : text.finish;
   const replay = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault).replay;
   if (replay) controls.undo.dataset.mode = 'replay'; else delete controls.undo.dataset.mode;
-  controls.undo.replaceChildren(icon(replay ? 'rewind' : 'undo'), el('span', replay ? 'play-replay-label' : 'kd-sr', replay ? text.replay : text.undo));
+  controls.undo.replaceChildren(icon(replay ? 'rewind' : 'undo'), el('span', 'play-turn-action-label', replay ? text.replay : text.undo));
   controls.update({ sent: !fault && (net ? net.phase === 'sending' || net.phase === 'checking' : thinking), staged, silent: silentStage, state: ended ? resultCause : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net && personTurn(net) || (thinking ? text.thinking : choice.length ? choicePrompt(choice) : draft.armed ? armedStep(draft.armedMoves, draft.now, selected, player) : checked ? text.check : free || (draft.length ? draft.canFinish ? text.draft : text.mustContinue : fresh() && !replySteps.length && !code && !player ? text.first : text.ready)), help,
     undoReason: saveBlocked() ? writer.warning : undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault).enabled ? '' : text.noStep,
     finishReason: saveBlocked() ? writer.warning : ended ? text.final : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net?.connection === 'auth' ? 'Sign in to send your turn.' : thinking ? net ? personTurn(net) ?? text.wait : text.wait : choice.length ? text.choiceFirst : (net?.canSend ?? draft.canFinish) ? '' : draft.length ? text.mustContinue : text.needMove });
@@ -1967,7 +2035,7 @@ function update() {
     const spent = res.card == null ? left === 0 : !!((draft.position.used?.[res.side] ?? 0) >> res.card & 1);
     if (coin) {
       res.control.dataset.coin = coin.state;
-      res.control.querySelector('small')!.textContent = coin.state === 'always' && res.subject.kind === 'power' ? alwaysOnLabel(res.subject.id) : spent ? readingBText.used : left == null ? text.unlimited : `${left} ${text.left}`;
+      res.control.querySelector('small')!.textContent = coin.state === 'always' ? text.alwaysOnShort : left == null ? text.unlimited : `${left} of ${coin.total} left`;
       markUses(res.control, left, spentNow);
     } else {
       handChanged ||= res.control.dataset.spent !== undefined && res.control.dataset.spent !== String(spent);
@@ -1986,6 +2054,7 @@ function update() {
       }
     }
   }
+  updateTurnSlip();
   if (handChanged) for (const { card, x } of cardPositions) {
     if (card.dataset.spent === 'true' || !x) continue;
     const gap = x - card.getBoundingClientRect().left;
@@ -2122,6 +2191,7 @@ function renderReader(actions?: HTMLElement) {
       case 'new-game': actions.append(resultNewGame()); break;
       case 'home': actions.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) })); break;
     }
+    if (game.history.length && state.view?.status === 'finished') actions.append(reviewLastMove());
     if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
       const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
         king: game.rules.kings[state.view.seat], result: state.view.result });
@@ -2143,7 +2213,8 @@ function renderReader(actions?: HTMLElement) {
     const what = whatIfResult(outcome);
     if (what) Object.assign(card.dataset, { whatifGraded: String(what.graded), whatifPlies: String(what.plies), whatifRevealMs: what.ms.toFixed(1) });
     if (what?.line) { const line = el('p', 'play-result-whatif', what.line); line.dataset.revealMs = what.ms.toFixed(1); body.append(line); }
-    body.append(el('p', 'play-result-players', sheet.players), numbers);
+    body.append(el('p', 'play-result-players', sheet.players));
+    if (sheet.facts.length) body.append(numbers);
     // Rematch (and "Try Powers + Cards" beside it), then New game and Home.
     const actions = el('div', 'play-result-actions play-result-solo');
     const rematch = button(text.rematch, { kind: 'main', onPress: () => { void start(); } });
@@ -2152,6 +2223,7 @@ function renderReader(actions?: HTMLElement) {
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id);
     actions.append(...gauntletActive ? [] : [rematch, ...tryAll(), resultNewGame()], button('Home', { onPress: () => home() }));
+    if (game.history.length) actions.append(reviewLastMove());
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
     if (summary && !gauntletActive) actions.append(resultShareControl(summary, announce));
     card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
@@ -2264,7 +2336,7 @@ function readerModel(): ReaderModel {
     primary: [...(notice ? [line('play-notice', notice)] : []), ...(arrangementWaiting() ? [] : [line('play-arrange-rule', `${notice ? arrangeText.instruction + ' ' : ''}${arrangement.error ?? arrangeText.legal}`)])],
     secondary: [], tools: [], summary: null };
 
-  const res = shown ?? armedResource(), square = inspected ?? selected, code = draft.position.board[square ?? -1];
+  const active = armedResource(), res = shown ?? active, square = inspected ?? selected, code = draft.position.board[square ?? -1];
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] } : checkLines(game.context, draft.position, player), checks = check.lines.map(t => line('play-check', t));
   const help = controls.help.textContent ?? '', notices = notice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
@@ -2280,15 +2352,22 @@ function readerModel(): ReaderModel {
     const at = draft.position.board[choiceSquare];
     const target = at ? `${nameOf(at)} on ${sqName(choiceSquare)}` : sqName(choiceSquare);
     Object.assign(m, { state: form === 'compact' ? target : m.state, title: choicePrompt(choice), named: true, headTools: [choiceCancel], primary: [...(form === 'compact' ? [] : [line('play-target', target)]), ...notices], tools: [choiceBox] });
-  } else if (res?.card === -1) rivalCardsModel(m, res);
+  } else if (res?.card === -1) {
+    rivalCardsModel(m, res);
+  }
   else if (res) {
-    const armed = res === armedResource();
-    // The name, "?" and Cancel (or Close) share the headline row (option e1); the next step comes first in the subject.
-    const parts = subjectModel(m, res.subject, res.side, closeX(armed ? `Cancel ${res.name}` : `Close ${res.name}`, () => {
-      if (armed) pressResource(res); else { shown = null; notice = ''; reading = ended ? 'result' : 'normal'; update(); }
+    const parts = subjectModel(m, res.subject, res.side, active ? undefined : closeX(`Close ${res.name}`, () => {
+      shown = null; notice = ''; reading = ended ? 'result' : 'normal'; update();
       res.control.focus({ preventScroll: true });
     }));
-    m.primary = [...notices, ...(armed ? [line('play-step', armedStep(draft.armedMoves, draft.now, selected, player))] : []), ...(armed && res.hint ? [line('play-first-step', res.hint)] : []), ...checks];
+    if (active && res !== active) {
+      m.title = `${active.name} armed`;
+      m.art = undefined;
+      const rule = form === 'compact' && !res.key && res.subject.kind === 'power' ? alwaysOnLabel(res.subject.id) : parts.short.textContent;
+      m.primary = [line('play-step', `${res.name} · ${notice || rule}`)];
+    } else {
+      m.primary = [...notices, ...(active ? [line('play-step', armedStep(draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint ? [line('play-first-step', res.hint)] : []), ...checks];
+    }
     m.secondary = [...(parts.owner ? [parts.owner] : []), parts.short, line('play-mark-line', '')];
   } else if (draft.length) {
     m.state ||= text.ready;
@@ -2311,7 +2390,7 @@ function readerModel(): ReaderModel {
   } else {
     const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && (gauntletActive || !writer.warning);
     // A puzzle keeps its goal in view also when the player is in check (Learn puzzle 5 starts in check).
-    const puzzlePrompt = gauntletPrompt && selected == null && inspected == null && !draft.armed && !notice ? gauntletPrompt : '';
+    const puzzlePrompt = gauntletPrompt && !puzzleLink() && selected == null && inspected == null && !draft.armed && !notice ? gauntletPrompt : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
     Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
@@ -2386,7 +2465,11 @@ function renderHistory() {
   // An open History moves the line only if it showed the line as it came.
   const inkIn = (view: HTMLElement) => { if (fresh.came) view.dataset.ink = fresh.key; return view.dataset.ink === fresh.key ? ink : undefined; };
   const openHistory = document.querySelector<HTMLElement>('.history-dialog .sheet-body');
-  if (openHistory) openHistory.replaceChildren(...historyRows(groups, inkIn(openHistory)));
+  if (openHistory) {
+    const reviewing = openHistory.contains(document.activeElement);
+    openHistory.replaceChildren(...historyRows(groups, inkIn(openHistory)));
+    if (reviewing) focusLastTurn(openHistory, true);
+  }
   if (!historyStrip) return;
   historyStrip.hidden = !game.history.length;
   // Frameless turns log (owner, 2026-12-04): newest move on top, previous below, third half-faded out, plus a down arrow.
@@ -2462,7 +2545,7 @@ function outsidePanel(event: Event) {
   if (event.type === 'pointerdown') swallowedPointer = false;
   if (document.body.dataset.page !== 'game' || document.querySelector('dialog[open]')) return;
   if ((event.target as Element).closest?.('.daylight-help-sheet, .daylight-help-shade')) return;
-  if ((event.target as Element).closest?.('.play-menu-button')) return;
+  if ((event.target as Element).closest?.('.play-menu-button, .play-cancel-armed')) return;
   const target = event.target as Node, active = scrollOpen ? scrollPanel : reader?.dataset.floating === 'true' ? reader : null;
   const control = scrollOpen ? historyButton : floatingSource;
   if (!active || active.contains(target) || control?.contains(target)) return;
@@ -2510,7 +2593,8 @@ function addPower(side: Color, parent: HTMLElement) {
   const r = game.context.rules, king = r.kings[side];
   if (!king) return;
   const uses = usesAllowed(king.power, r);
-  const res: Resource = { subject: { kind: 'power', id: king.power }, side, key: uses ? POWER_TAG[king.power] ?? null : null, name: POWER_NAME[king.power], short: powerLines[king.power] ?? '', card: null, control: button(POWER_NAME[king.power], { onPress: () => pressResource(res) }) };
+  const passive = uses === null || uses === 0 && (king.power === 'March' || king.power === 'Leap');
+  const res: Resource = { subject: { kind: 'power', id: king.power }, side, key: passive ? null : POWER_TAG[king.power] ?? null, name: POWER_NAME[king.power], short: powerLines[king.power] ?? '', card: null, control: button(POWER_NAME[king.power], { onPress: () => pressResource(res) }) };
   const coin = el('span', 'play-power-coin'), mark = decorativeImage(el('img'), powerMark(king.power));
   const notches = el('span', 'play-power-notches'); notches.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < (uses ?? 0); i++) notches.append(el('i', 'play-power-notch'));
@@ -2527,6 +2611,7 @@ function addCards(parent: HTMLElement) {
     const key = card === 'MirrorB' ? 'mirrorb' : (Object.keys(TAG_POWER) as PowerTag[]).find(tag => TAG_POWER[tag] === card) ?? null;
     const res: Resource = { subject: { kind: 'card', id: card }, side: player, key, name: cardName(card), short: cardLine(card), card: k, control: button(cardName(card), { onPress: () => pressResource(res) }) };
     res.control.prepend(decorativeImage(el('img'), cardArt(player, k))); res.control.append(el('small', 'play-card-state'));
+    const unavailable = el('i', 'play-card-unavailable'); unavailable.setAttribute('aria-hidden', 'true'); res.control.append(unavailable);
     // Keep words intact when a two-word card name wraps at the top edge.
     const words = res.name.split(' '), label = res.control.querySelector('[data-button-label]')!;
     label.replaceChildren(...words.flatMap((word, i) => [...(i ? [' '] : []), el('span', '', word)]));
@@ -2548,13 +2633,39 @@ function addRivalCards(parent: HTMLElement): Resource {
   res.control.prepend(...game.context.rules.hands[cpu()].map((_, k) => { const mark = el('span', 'play-rival-mark'); mark.style.backgroundImage = `url('${cardArt(cpu(), k)}')`; return mark; }));
   parent.append(res.control); return res;
 }
+function updateTurnSlip() {
+  if (ended || fault || thinking && !shown) { controls.setSlip('', ''); return; }
+  const active = armedResource();
+  const cancel = active ? active.cancel ??= cancelArmed(active) : undefined;
+  if (shown?.side === player && shown !== active && notice) {
+    controls.setSlip(active ? `${shown.name} · ${active.name} armed` : shown.name, gameWords(notice), cancel);
+  } else if (active) {
+    const moves = draft.armedMoves;
+    const step = choice.length ? choicePrompt(choice) : active.key === 'freeze' ? 'Choose an enemy except the king.' : armedStep(moves, draft.now, selected, player);
+    controls.setSlip(`${active.name} · ${armedCost(moves, game.rules)}`, notice || step, cancel);
+  } else {
+    const { title, detail } = stagedSlip(draft);
+    controls.setSlip(title, detail);
+  }
+}
+function cancelArmed(active: Resource) {
+  const label = `Cancel ${active.name}`;
+  const cancel = button(text.cancel, { onPress: () => {
+    pressResource(active); active.control.focus({ preventScroll: true });
+  } });
+  cancel.classList.add('play-cancel-armed');
+  cancel.setAttribute('aria-label', label);
+  return cancel;
+}
 function pressResource(res: Resource) {
   if (arrangement) return;
   if (saveBlocked()) return;
   if (ended) return; // after the end the result card keeps its place (reading decision 21)
   gameHelp?.close(); skipBoard();
   if (ended) return; // the last reply can end the game inside skipBoard: the result keeps its place (decision 129)
-  clearChoice(); selected = inspected = null; reading = 'normal'; shown = res;
+  clearChoice();
+  if (!draft.armed || res.side === player && res.key && (res.key === draft.armed || draft.armable(res.key))) selected = inspected = null;
+  reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
     { kind: 'card', index: res.card, key: res.key }) : null;
   const spent = res.control.dataset.spent === 'true', short = res.side === cpu() && res.subject.kind === 'power' ? opponentLines[res.subject.id] ?? res.short : res.short;
@@ -2573,13 +2684,19 @@ function pressResource(res: Resource) {
     } resources.forEach(r => { r.hint = undefined; });
     const key = subjectKey(res.subject); if (!readHints().has(key)) res.hint = stepLine(res.subject);
   }
-  if (notice && reason) notice = reason.line;
+  if (notice && reason) {
+    if (reason.line === 'No move now' && res.subject.kind === 'card') reason.line = cardCondition(draft, res.subject.id);
+    if (reason.code === 'card-used' && !spent && reason.line === 'You used this card.') reason.line = 'Undo the staged action to play another card.';
+    notice = reason.line;
+  }
   if (notice && res.key !== 'freeze') { cue('no'); pulse('refuse'); shake(res.control, { ms: 200, amplitude: 3 }); }
   update();
-  if (notice && reason) gameHelp?.showRefusal(reason, res.control, helpAvoid().filter((_, i) => i !== 2));
   if (res.hint && draft.armed === res.key) markHintSeen(subjectKey(res.subject));
   const owner = res.card == null ? ` ${res.side === cpu() ? readingText.computerPower : readingText.yourPower}${res.key ? '' : ', always on'}.` : '';
-  announce(`${res.name}.${owner} ${short} ${notice || (draft.armed === res.key && res.key ? armedStep(draft.armedMoves, draft.now, null, player) : '')}${res.hint ? ` ${res.hint}` : ''}`.trim());
+  const active = armedResource();
+  const pending = active && active !== res ? ` ${active.name} is still armed.` : '';
+  const armed = active === res ? `${armedCost(draft.armedMoves, game.rules)}. ${armedStep(draft.armedMoves, draft.now, selected, player)}` : '';
+  announce(`${res.name}.${owner} ${short} ${notice || armed}${res.hint ? ` ${res.hint}` : ''}${pending}`.trim());
 }
 function applyPieceView() { board?.setSymbols(pieceView === 'symbols' ? symbolImage : undefined); setMotion(); }
 // The scene has no travel for a symbol: symbols show each result at once.
@@ -2612,16 +2729,25 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => 
 /** The layout classes of decision 34 (layout.ts). The game box is the viewport after the safe areas, so its size is W and H. */
 function layout() {
   if (!boardBox?.isConnected) return;
+  const dailyBar = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud');
+  if (dailyBar) screen.style.setProperty('--gauntlet-bar', `${dailyBar.offsetHeight + 2}px`);
   // the slim-lip phone board (BoardFit.ts) changes only the papercraft board on a phone
   const fit = paperBoard ? boardFit : 1, phoneFit = fit !== 1 && screen.clientWidth <= 500;
   keepRow = keepRoom();
-  const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules), fit, keepRow), changed = form !== l.form;
+  const hasHistory = game.history.length > 0;
+  const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules), fit, keepRow, hasHistory), changed = form !== l.form;
   form = l.form;
-  Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact') });
+  Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact'), hasHistory: String(hasHistory) });
   if (phoneFit) screen.dataset.boardfit = String(fit); else delete screen.dataset.boardfit;
+  // Reserve the slip once per viewport. Spare rail or narrator space pays before the hand gives up any height.
+  const slip = 44;
+  const advance = l.kind === 'rail' ? Math.min(slip, Math.max(0, l.boardY + l.board - l.fin - l.actionY)) : 0;
+  const readerRoom = l.form === 'compact' && cards(player) && !gauntletPrompt ? 44 + keepRow : l.reader;
+  const lift = l.kind === 'stack' ? Math.min(slip, Math.max(0, l.handY - l.boardY - l.board - readerRoom - 8)) : 0;
   const values = { board: l.board, opp: l.opp, own: l.own, fin: l.fin, reader: l.reader, 'usable-height': l.H, rail: l.col,
     col: (l.W - l.col) / 2, gap: l.gap, 'rail-top': l.railTop, 'rail-h': l.railH, 'board-x': l.boardX, 'board-y': l.boardY,
-    'reader-y': l.readerY, 'hand-y': l.handY, 'action-y': l.actionY };
+    'reader-y': l.readerY, 'hand-y': l.handY, 'action-y': l.actionY, 'slip-size': slip,
+    'tray-y': l.handY - lift, 'tray-height': l.own - slip + lift + advance, 'commit-y': l.actionY + advance };
   for (const [name, value] of Object.entries(values)) screen.style.setProperty(`--${name}`, `${value}px`);
   // A rotation or a resize keeps the draft, the selection and the save; only the places change.
   if (changed) { resetFit(); update(); } else { fitResult(); fitNarrator(); }
@@ -2804,9 +2930,10 @@ function showAccount() {
   if (!account.isEqualNode(next)) account.replaceChildren(...next.childNodes);
 }
 
-let gameDialog: HTMLDialogElement | undefined;
-function showGameDialog(dialog: HTMLDialogElement, back?: () => boolean) {
+let gameDialog: HTMLDialogElement | undefined, gameDialogOpener: HTMLElement | undefined;
+function showGameDialog(dialog: HTMLDialogElement, back?: () => boolean, source?: HTMLElement) {
   gameDialog = dialog;
+  gameDialogOpener = source;
   document.body.append(dialog);
   dismissSheet(dialog, closeGameDialog);
   dialog.showModal();
@@ -2820,7 +2947,9 @@ function shutGameDialog(history: boolean) {
   dialog.close();
   dialog.remove();
   if (dialog.classList.contains('guide-dialog')) { closeGuidePanel(); update(); }
-  menuButton.focus({ preventScroll: true });
+  const source = gameDialogOpener?.isConnected ? gameDialogOpener
+    : gameDialogOpener && screen.querySelector<HTMLButtonElement>('.play-result-review') || menuButton;
+  gameDialogOpener = undefined; source.focus({ preventScroll: true });
   if (history) void shell.closeLayer();
 }
 function closeGameDialog() { shutGameDialog(true); }
@@ -2872,6 +3001,7 @@ function openMenuDialog() {
         location.assign('?learn=1');
       }) : undefined,
     }));
+    swipeSheet(dialog, dialog.querySelector('.menu-head')!, closeGameDialog);
     showGameDialog(dialog);
   });
 }
@@ -2904,7 +3034,16 @@ function openGameGuide() {
   show();
   showGameDialog(dialog, backGuide);
 }
-function openGameHistory() {
+function reviewLastMove() {
+  const control = button('Review last move', { icon: 'rewind', onPress: () => openGameHistory(control) });
+  control.classList.add('play-result-review'); control.setAttribute('aria-haspopup', 'dialog');
+  return control;
+}
+function focusLastTurn(body: HTMLElement, preventScroll = false) {
+  const lastTurn = body.querySelector('h4');
+  if (lastTurn) { lastTurn.tabIndex = -1; lastTurn.focus({ preventScroll }); }
+}
+function openGameHistory(source?: HTMLElement) {
   if (document.querySelector('dialog[open]')) return;
   const dialog = el('dialog', 'kd-dialog sheet-dialog history-dialog');
   const head = el('header', 'sheet-head'), title = el('h3', '', text.history);
@@ -2914,7 +3053,11 @@ function openGameHistory() {
   const body = el('div', 'sheet-body');
   body.append(...historyRows(currentHistory()));
   dialog.append(head, body);
-  showGameDialog(dialog);
+  showGameDialog(dialog, undefined, source);
+  if (source) {
+    dialog.dataset.review = 'last';
+    focusLastTurn(body);
+  }
 }
 
 function closeHomeGuide() {
@@ -2994,7 +3137,7 @@ function mountLinkedPuzzle(route: Route): boolean {
   if (puzzleLink()) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
     if (!stillHere()) return;
     gauntletRun = mountDailyPuzzles({
-      play: playPuzzle,
+      play: playDailyPuzzle,
       notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => { ended = true; resultCause = line; puzzleCheer = more ?? ''; selected = inspected = null; update(); puzzleWin(); },

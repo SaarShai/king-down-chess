@@ -26,17 +26,36 @@ it('uses the normal and compact Daylight rows', () => {
   expect(gameLayout(1440, 900, 'both')).toMatchObject({ kind: 'rail', board: 704, col: 380, gap: 56, opp: 60, reader: 76, fin: 56 });
 });
 
-it('stacks the wide rail from the board top: History, the hand 18 px later, the tray 16 px below the hand', () => {
+it.each([1, 2])('fits a 304 px board above the full action row at 320 × 568 (fit %i)', fit => {
+  const l = gameLayout(320, 568, 'both', fit, 0, false);
+  expect(l).toMatchObject({ board: 304, boardX: 8, fin: 48 });
+  expect(l.boardY).toBeGreaterThan(l.railTop + l.opp);
+  expect(l.readerY + l.reader).toBeLessThanOrEqual(l.handY);
+  expect(l.handY + l.own).toBeLessThan(l.actionY);
+  expect(l.actionY + l.fin).toBeLessThanOrEqual(568);
+  expect(gameLayout(320, 568, 'both', fit).boardY).toBe(l.boardY);
+});
+
+it.each([[390, 844], [768, 1024]])('starts the empty portrait reader at the board and keeps the board still when History fills at %i × %i', (w, h) => {
+  const opening = gameLayout(w, h, 'both', 2, 0, false), played = gameLayout(w, h, 'both', 2);
+  expect(opening.readerY).toBe(opening.boardY + opening.board + 12);
+  expect([opening.board, opening.boardY]).toEqual([played.board, played.boardY]);
+});
+
+it('leaves 18 px before the opening hand and keeps the wide actions anchored when History appears', () => {
   for (const [w, h, board] of [[1280, 800, 688], [1440, 900, 704], [1024, 768, 598], [1920, 1080, 704]] as const) {
     const l = gameLayout(w, h, 'both');
     expect(l).toMatchObject({ form: 'wide', board, railTop: l.boardY, readerY: l.boardY + l.opp + 26 });
-    // reading-b.css: the History row starts 32 px after the reader and is 48 px high.
-    expect(l.handY).toBe(l.readerY + l.reader + 32 + 48 + 18);
+    const opening = gameLayout(w, h, 'both', 1, 0, false);
+    expect(opening.handY).toBe(l.readerY + l.reader + 18);
+    expect(l.handY).toBeGreaterThan(opening.handY);
+    expect(opening.actionY).toBe(l.actionY);
+    expect([opening.board, opening.boardY]).toEqual([l.board, l.boardY]);
     expect(l.actionY).toBe(l.handY + l.own + 16);
     expect(l.actionY + l.fin).toBeLessThan(l.boardY + l.board);
   }
-  expect(gameLayout(1280, 800, 'both')).toMatchObject({ boardY: 56, readerY: 142, handY: 316, actionY: 456 });
-  expect(gameLayout(1440, 900, 'both')).toMatchObject({ boardY: 98, readerY: 184, handY: 358, actionY: 498 });
+  expect(gameLayout(1280, 800, 'both', 1, 0, false)).toMatchObject({ boardY: 56, readerY: 142, handY: 236 });
+  expect(gameLayout(1440, 900, 'both', 1, 0, false)).toMatchObject({ boardY: 98, readerY: 184, handY: 278 });
 });
 
 it('keeps the phone and short landscape places', () => {

@@ -47,7 +47,7 @@ export const recoveryText = {
   otherLine: (name: string) => `You are signed in as ${name}. Sign in with the account that plays this game.`,
   switch: 'Switch account', switchLine: (name: string) => `We sign out ${name} on this device. Then you sign in with the other account.`, cancel: 'Cancel',
   downTitle: 'Sign-in does not work now',
-  downLine: 'The sign-in service has a problem. Try again in a few minutes. You can play Bot Brain now.',
+  downLine: 'Try again in a few minutes.',
   computer: 'Play Bot Brain', tryAgain: 'Try again',
   offline: 'No connection. Your games on this device still work.',
   service: 'The game service does not answer. Your games are safe. Try again in a few minutes.',

@@ -46,11 +46,19 @@ function notes(e: Entry) {
 function demoBook(e: Entry) {
   const box = node('section', 'fg-demo'), choices = node('div', 'fg-demo-choices'), body = node('div', 'fg-demo-body');
   const board = node('div', 'fg-board'), note = node('div', 'fg-note'), info = node('p', 'fg-caption');
+  const width = 5, squares: HTMLButtonElement[] = [];
+  board.setAttribute('role', 'grid');
+  board.setAttribute('aria-label', e.name + ' board');
   info.setAttribute('aria-live', 'polite');
   const turn = node('strong', 'fg-turn'), hint = node('p', 'fg-hint'), meta = node('small', 'fg-meta');
-  let mode = 0, at = 0, selected = '', timer: ReturnType<typeof setTimeout> | undefined;
+  let mode = 0, at = 0, selected = '', tabStop = 0, timer: ReturnType<typeof setTimeout> | undefined;
   const demo = () => e.demos[mode], frame = () => demo().frames[at];
   const stop = () => clearTimeout(timer);
+  function setTabStop(index: number) {
+    squares[tabStop].tabIndex = -1;
+    squares[index].tabIndex = 0;
+    tabStop = index;
+  }
   const play = button('Play', () => {
     stop();
     if (frame().nextFrame == null) at = 0;
@@ -65,14 +73,14 @@ function demoBook(e: Entry) {
   }, 'fg-play');
   function draw() {
     const f = frame();
-    choices.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === mode)));
+    modeButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === mode)));
     const source = selected || (f.marker?.type === 'tap' ? f.marker.square : '');
     const targets = f.legalTargets[source] ?? [];
-    board.dataset.frame = String(at); board.setAttribute('aria-label', e.name + ' board');
+    board.dataset.frame = String(at);
     f.cells.forEach((cell, i) => {
       const sq = cell.square, mark = f.marker?.square === sq ? f.marker.type : '';
       const piece = cell.icon && e.icons[cell.icon];
-      const b = board.children[i] as HTMLButtonElement;
+      const b = squares[i];
       b.replaceChildren();
       b.dataset.square = sq; b.dataset.selected = String(source === sq); b.dataset.legal = String(targets.includes(sq));
       b.dataset.trace = String(at > 0 && f.trace.includes(sq));
@@ -81,8 +89,11 @@ function demoBook(e: Entry) {
       if (piece) b.append(image(piece.image));
       if (mark) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? 'Tap' : '×'));
       if (cell.marks.length) b.append(node('span', 'fg-seal', ({ ward: 'Ward', freeze: 'Ice', firewall: 'Wall' })[cell.marks[0]]));
-      if (i % 5 === 0 || i >= 20) b.append(node('small', 'fg-coord', (i % 5 === 0 ? sq[1] : '') + (i >= 20 ? sq[0] : '')));
+      const firstColumn = i % width === 0, lastRow = i >= width * (width - 1);
+      if (firstColumn) b.append(node('small', 'fg-coord fg-rank', sq[1]));
+      if (lastRow) b.append(node('small', 'fg-coord fg-file', sq[0]));
       b.onclick = () => {
+        setTabStop(i);
         stop();
         if (f.nextFrame != null && (mark || sq === demo().tap && at === 0)) { play.click(); return; }
         selected = sq; draw();
@@ -96,11 +107,44 @@ function demoBook(e: Entry) {
       : 'Part of the board' + (f.outsideKings.length ? ' · King ' + f.outsideKings.map(king => king.square).join(', ') : '');
     play.textContent = f.nextFrame == null ? 'Replay' : 'Play';
   }
-  for (let i = 0; i < 25; i++) board.append(button('', () => {}));
-  for (const [i, label] of ['Signature move', 'Watch the limit'].entries()) {
-    choices.append(button(label, () => { stop(); mode = i; at = 0; selected = ''; draw(); }));
+  for (let row = 0; row < width; row++) {
+    const line = node('div', 'fg-board-row');
+    line.setAttribute('role', 'row');
+    for (let col = 0; col < width; col++) {
+      const i = row * width + col;
+      const cell = node('div'), square = node('button');
+      cell.setAttribute('role', 'gridcell');
+      square.type = 'button';
+      square.tabIndex = -1;
+      square.onfocus = () => setTabStop(i);
+      square.onkeydown = event => {
+        let next = i;
+        switch (event.key) {
+          case 'ArrowLeft': if (col > 0) next -= 1; break;
+          case 'ArrowRight': if (col < width - 1) next += 1; break;
+          case 'ArrowUp': if (row > 0) next -= width; break;
+          case 'ArrowDown': if (row < width - 1) next += width; break;
+          case 'Home': next = event.ctrlKey ? 0 : i - col; break;
+          case 'End': next = event.ctrlKey ? squares.length - 1 : i - col + width - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        squares[next].focus();
+      };
+      squares.push(square);
+      cell.append(square);
+      line.append(cell);
+    }
+    board.append(line);
   }
-  note.append(turn, info, hint, play, meta);
+  const focusableStart = () => Math.max(0, frame().cells.findIndex(cell => cell.square === frame().marker?.square));
+  const modeButtons = ['Signature move', 'Watch the limit'].map((label, i) => button(label, () => {
+    stop(); mode = i; at = 0; selected = '';
+    setTabStop(focusableStart()); draw();
+  }));
+  setTabStop(focusableStart());
+  choices.append(...modeButtons, play);
+  note.append(turn, info, hint, meta);
   body.append(board, note); box.append(choices, body); draw(); return box;
 }
 

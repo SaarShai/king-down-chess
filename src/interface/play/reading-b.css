@@ -97,7 +97,6 @@
 .play-game[data-reading] .play-b :is(.play-notice, .play-step, .play-free) { font-weight: 650; }
 .play-b .play-mark-line:empty { display: none; }
 .play-b .play-summary { min-width: 0; display: flex; align-items: center; }
-.play-game .play-b .play-summary-toggle.kd-button { width: 100%; min-height: 44px; height: 44px; font-size: 15px; line-height: 18px; }
 .play-b .kd-steps { padding: 0; border: 0; background: transparent; }
 /* Compact: one pinned 44 px header with the state and the name, then the body (design section 2, 360x640). */
 .play-b .play-bhead { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -107,8 +106,6 @@
 .play-game[data-state='choice'] .play-b .play-bhead .play-turn-state { display: block; }
 .play-game[data-state='choice'] .play-b .play-bhead .play-headline { white-space: normal; max-height: 44px; }
 .play-game .play-b .play-headline-line { font: 650 15px/20px var(--font-reading); max-height: none; letter-spacing: 0; overflow: visible; flex: none; }
-.play-game .play-b .play-bhead-tools .play-summary-toggle.kd-button { width: auto; max-width: 104px; padding: 0 6px; font-size: 14px; line-height: 16px; white-space: normal; text-align: center; }
-.play-game .play-b .play-bhead-tools .play-summary-toggle::after { display: none; }
 .play-b[data-form='compact'] .play-lines { padding-top: 0; }
 .play-b[data-form='compact'] .play-primary .play-tools { justify-content: flex-start; }
 .play-b .play-choices strong { display: none; }
@@ -189,13 +186,11 @@
 .play-game[data-reading='rule'] .learn-short { font-size: 15px; line-height: 20px; }
 .play-game .play-result { animation: kd-fade 120ms linear both; }
 :root[data-motion='fast'] .play-game .play-result { animation-duration: 60ms; }
-.play-game .play-rematch-note { flex: none; margin: 4px 0; font-size: 14px; line-height: 18px; }
 /* The result can cover the idle board. Its actions stay in view. */
 .play-game[data-reading='result'] .play-state-line { display: none; }
 .play-game[data-reading='result'] .play-reader { height: auto; z-index: 3; overflow: visible; }
 .play-game[data-reading='result'] .play-detail { flex: none; background: var(--surface-page); }
 .play-game[data-reading='result'] .play-result { height: auto; }
-.play-game[data-form='compact'][data-reading='result'] .play-result-art { display: none; }
 .play-game[data-form='compact'][data-reading='result'] .play-result-actions { flex-wrap: nowrap; }
 .play-game[data-form='compact'][data-reading='result'] .play-result-actions .kd-button { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 14px; }
 
@@ -207,7 +202,6 @@
 /* A compact choice shares one fixed row for the square and effects, then one for the choices. */
 .play-b .play-choice-summary { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .play-b .play-choice-summary .play-target { flex: 1; min-width: 0; }
-.play-game .play-b .play-choice-summary .play-summary-toggle { width: auto; flex: none; }
 .play-b .play-primary:has(.play-choice-summary) { gap: 0; }
 
 /* The frameless turns log sits in normal flow inside .play-reader, directly below live turn info. */
@@ -272,6 +266,14 @@
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true'] .play-reader:not([data-floating='true']) { height: calc(var(--hand-y) - var(--reader-y) + 20px); max-height: none; }
 .play-game[data-layout='wide'][data-form='compact'][data-online-action='true'] .play-reader:not([data-floating='true']) { height: calc(var(--hand-y) - var(--reader-y)); max-height: none; }
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true'] .play-own { top: calc(var(--hand-y) + 28px); height: calc(var(--own) - 28px); }
+/* Path B keeps an empty slip row above Undo and End turn. With no slip, the hand takes that row (48 px, names whole), so
+   the reader holds the turn line, the notice and its 44 px controls above the hand. */
+.play-game[data-layout='portrait'][data-form='compact'][data-online-action='true']:has(.play-turn-slip[hidden]) {
+  & .play-reader:not([data-floating='true']) { height: calc(var(--action-y) - 52px - var(--reader-y)); }
+  & .play-own { top: calc(var(--action-y) - 50px); height: 48px; }
+  & .play-turn { pointer-events: none; }
+  & .play-turn > * { pointer-events: auto; }
+}
 .play-game[data-form='compact'] .online-status .online-actions { row-gap: 2px; }
 .play-game[data-form='compact'] .online-status .online-actions .kd-button { flex: 1 1 0; min-width: 0; font-size: 14px; }
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true'] .play-own .play-power-coin { width: 22px; height: 22px; }
@@ -314,7 +316,11 @@
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator { min-height: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator h2 { font: 600 12px/1.2 var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--soft, var(--text-muted)); margin: 0 0 2px; }
 .play-game[data-layout] .play-own { top: var(--hand-y); height: var(--own); display: flex; padding: 0; }
-.play-game[data-layout] .play-turn { top: var(--action-y); bottom: auto; height: var(--fin); padding: 0; gap: 8px; }
+.play-game[data-layout] .play-turn {
+  display: grid; grid-template: var(--slip-size) var(--fin) / minmax(0, 1fr); row-gap: 2px;
+  top: calc(var(--turn-top, var(--action-y)) - var(--slip-size) - 2px); bottom: auto;
+  height: auto; padding: 0;
+}
 /* A stone slab: a hard edge, a lit top-left face, a darker front lip, a soft ground shadow. */
 .play-game[data-layout] .play-board { outline: 0; border-radius: 4px; box-shadow: 0 0 0 1px #6f6656, -1px -1px 0 1px #fffaf0, 1px 3px 0 1px #8b8170, 0 12px 20px -8px #3c280a66; }
 .play-game [data-file]::after, .play-game [data-rank]::before { font-size: 12px; }
@@ -349,6 +355,14 @@
 .play-game[data-layout='portrait'][data-form='compact']:where(:not([data-reading='result'])) .play-reader:not([data-floating='true']) { max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 8px); }
 .play-game[data-layout='portrait'][data-form='compact'] .play-reader[data-has-live-info='false']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
+/* A piece, card or power in the reader keeps its whole text; the closed log below shows its newest record only. */
+.play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
+.play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) .play-history-record:not([data-depth='0']) { display: none; }
+/* The compact reader has one 44 px row: the name runs in before its short rule, so both lines of the rule show. */
+.play-game[data-layout='portrait'][data-form='compact'] .play-narr-copy:has(> .learn-short) {
+  & > .play-headline { display: inline; margin: 0 6px 0 0; }
+  & > .learn-short { display: inline; }
+}
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-record:not([data-depth='0']),
 .play-game[data-layout='portrait'][data-form='compact'] .play-reader:is([data-has-live-info='true'], :has(.online-status, > .guest-keep)) .play-history-strip { display: none; }
 @media (max-height: 369px) {
@@ -363,14 +377,14 @@
 /* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below.
    The own row is 50 px high here, so its parts tuck into it: a card shows its name and a strip of its art, the power shows
    its coin, and the cards do not fan. Thus the turn row covers no name, and the list keeps its place on a small phone. */
-.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; }
-.play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 6px); max-height: 42px; overflow: hidden; }
+.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; --history-start: calc(var(--board-y) + var(--board)); }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--history-start) + 6px); max-height: 42px; overflow: hidden; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-history-strip { display: none; }
-.play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--board-y) + var(--board) + 52px); height: 50px; align-items: center; }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--history-start) + 52px); height: 50px; align-items: center; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power { min-width: 44px; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .play-game[data-layout='portrait'][data-history-open='true'][data-hand='hand'] .play-own .play-card { height: 46px; --fan-angle: 0deg !important; --fan-drop: 0px !important; }
-.play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--board-y) + var(--board) + 106px); }
+.play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--history-start) + 108px); }
 /* The result keeps its full rail height: its bottom is the board's bottom, not the raised tray. */
 .play-game[data-layout='wide'][data-form='wide'][data-reading='result'] .play-reader { --action-y: calc(var(--rail-top) + var(--rail-h) - var(--fin)); }
 .play-game[data-layout] .play-reader:not([data-floating='true']):has(.play-b, .online-status) {
@@ -475,20 +489,19 @@
 .play-game[data-form] .play-turn .kd-button[data-mode='replay'] { width: auto; padding-inline: 12px; gap: 6px; }
 @media (max-width: 370px) {
   .play-game[data-form] .play-turn .kd-button[data-mode='replay'] { width: var(--fin); padding-inline: 0; }
-  .play-replay-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .play-game .play-turn .kd-button[aria-disabled='true'], .play-game .play-turn [data-turn-state='wait'] { border-style: solid; background: var(--raised, var(--surface-raised)); color: var(--soft, var(--text-muted)); opacity: 1; }
 .play-game .play-turn [data-turn-state='ready'] { position: relative; overflow: hidden; background: var(--main-fill); border-color: var(--main-edge); }
 /* Nothing to end: a slot carved in the stone, not a plate. */
 .play-game .play-turn .kd-button[data-turn-state='dormant'] { background: var(--stone); border-color: #8b765259; box-shadow: var(--stone-in); }
 .play-turn [data-turn-state='ready']::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 32%, white 51%, transparent 68%) var(--sheen-x, 0%) 0 / 240% 100%; opacity: var(--sheen-opacity, 0); }
-.play-game .play-rewind { position: fixed; pointer-events: none; z-index: 5; transform: translate(-50%, -66%); object-fit: contain; }
+.play-game .play-rewind { position: fixed; pointer-events: none; z-index: 5; translate: -50% -66%; object-fit: contain; }
 .play-game .kd-card-fly { position: absolute; pointer-events: none; z-index: 8; padding: 0; overflow: hidden; }
 .play-game .kd-card-fly img { width: 100%; height: 100%; object-fit: cover; }
 .play-game[data-hand='hand'] .play-own .play-card { transition: none; }
 .play-game .play-turn { border: 0; background: transparent; }
 .play-game .play-turn .kd-button:last-child { font: 700 15px/1 var(--cinzel, var(--font-title)); letter-spacing: .06em; text-transform: uppercase; }
-.play-game .play-toast { position: absolute; bottom: calc(var(--usable-height) - var(--action-y) + 6px); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); z-index: 9; animation: none; }
+.play-game .play-toast { position: absolute; bottom: calc(var(--usable-height) - var(--turn-top, var(--action-y)) + 6px); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); z-index: 9; animation: none; }
 .play-game .play-opp .play-power { gap: 6px; padding: 0 8px; border: 1px solid var(--line, var(--divider)); background: var(--raised, var(--surface-raised)); }
 .play-power-copy { display: grid; gap: 0; min-width: 0; }
 .play-game .play-opp .play-power small { font-size: 12px; color: var(--soft, var(--text-muted)); }
@@ -548,6 +561,12 @@
 .play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > .kd-button { grid-column: span 2; }
 .play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 3; }
 .play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: auto; margin-inline-end: 0; line-height: 1.15; }
+/* A short screen with Review last move and Share result: the four small actions share one row, so Share result stays in the card. */
+.play-game[data-form='compact'] .play-result .play-result-solo:has(.play-result-review):has(.play-result-share) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.play-game[data-form='compact'] .play-result-solo:has(.play-result-review):has(.play-result-share) > .kd-button:not([data-kind='main'], .play-result-try) { grid-column: auto; }
+.play-game[data-form='compact'] .play-result-solo:has(.play-result-review):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 2; }
+.play-game[data-form='compact'] .play-result-solo:not(:has(.play-result-try)):has(.play-result-review):has(.play-result-share) > .kd-button[data-kind='main'] { grid-column: 1 / -1; }
+.play-game[data-form='compact'] .play-result-solo:has(.play-result-share) > .play-result-review .kd-icon { display: none; }
 .play-game .play-result-solo:has(> .play-result-try) .play-result-side { display: block; }
 .play-game .play-result-solo:has(> .play-result-try) .play-result-dot { display: none; }
 .play-game .play-result-solo .play-result-try { min-height: 48px; margin-inline-end: calc(var(--focus-width) + var(--focus-offset)); line-height: 1.15; }
@@ -598,6 +617,8 @@
 /* A rematch offer has four controls under Accept rematch. In the compact form they take one row, so the result text shows whole. */
 .play-game[data-form='compact'][data-online] .play-result:has(.play-result-actions > :nth-child(5)) { padding-block: 2px; }
 .play-game[data-form='compact'][data-online] .play-result-actions:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Four small actions (Share result beside the waiting rematch) share one row too, so the waiting line shows whole. */
+.play-game[data-layout='portrait'][data-form='compact'][data-online] .play-result-actions:has(> :nth-child(4)):not(:has(> :nth-child(5), > [data-kind='main'])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 340px) {
   .play-game[data-online] .play-result[data-outcome='loss'] h3 { font-size: 20px; }
 }
@@ -608,10 +629,18 @@
 .play-wait-dots[data-step='0'] i:nth-child(1), .play-wait-dots[data-step='1'] i:nth-child(2), .play-wait-dots[data-step='2'] i:nth-child(3) { opacity: 1; }
 .play-game .play-opp .play-power { flex: none; }
 .play-game .play-opp .play-power [data-button-label] { white-space: nowrap; overflow: visible; text-overflow: clip; }
-/* A bar under 336 px (320 px portrait, a landscape phone) has no room for the opponent's name beside the power name: the chip
-   shows its coin, and screen readers still read the name. Under 240 px the seat ring goes too, so "Their move" shows whole. */
+/* On narrow bars the power keeps its name. Its ornament and the solo difficulty yield first. */
 .play-game .play-opp, .play-game .play-own { container-type: inline-size; }
-@container (max-width: 335px) { .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@container (max-width: 335px) {
+  .play-game .play-opp .play-power-coin { display: none; }
+  .play-game:not([data-online]) .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
+}
+/* A landscape phone bar (under 300 px) has no room for the power name beside the name, the status, the cards and a
+   capture count: the chip shows its coin, and screen readers still read the name (as before Path B). */
+@container (max-width: 299px) {
+  .play-game .play-opp .play-power-coin { display: grid; }
+  .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @container (max-width: 239px) { .play-game .play-opp .play-seat-ring { display: none; } }
 /* A capture count takes 28 px of the bar. Under 340 px (a small phone, a 1024 px tablet), or up to 359 px in portrait
    (a 375 px phone), the seat ring gives its place to it, so "Computer" shows whole and Menu stays clear. Under 240 px
@@ -650,6 +679,9 @@
 @container (max-width: 300px) { .play-own:has(> .play-store[data-empty='false']) .play-hand { padding-inline: 0; } }
 /* A row that shows the coin only has no width left: the counter stands above the coin. */
 @container (max-width: 259px) { .play-own:has(> .play-hand) > .play-store { position: absolute; top: 0; left: 12px; margin: 0; } }
+/* The coin sits at the foot of its chip, so the counter above it never covers the mark. */
+@container (max-width: 300px) { .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-power { justify-content: flex-end; } }
+@container (max-width: 259px) { .play-own:has(> .play-hand) > .play-power { justify-content: flex-end; } }
 /* A landscape row up to 300 px (736x414, 900x600) has no room for the power name, the counter and four cards: it shows the coin only, and the cards do not fan. */
 @container (max-width: 300px) {
   .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-power { min-width: 44px; }
@@ -691,3 +723,58 @@
 .play-game[data-clock][data-form='compact'] .play-turn .play-clock { min-width: 58px; padding: 0 2px; }
 .play-game[data-clock] .play-turn .kd-button:last-child { min-width: 0; }
 .play-game[data-state='result'] .play-clock { visibility: hidden; }
+
+/* The reader and hand share the space above the fixed footer. The lower gutter clears the fanned card corners.
+   The reader starts below the board's box, so its text never covers a board square. Its room holds the state line, three
+   history records and the keep line of a guest game. */
+.play-game[data-layout='portrait'][data-form='tall'] {
+  --reader-start: calc(var(--board-y) + var(--board) + 12px);
+  --hand-clearance: 14px;
+  --turn-top: min(var(--commit-y), calc(var(--reader-start) + var(--reader) + var(--tray-height) + var(--hand-clearance) + var(--slip-size) + 2px));
+  --hand-bottom: calc(var(--turn-top) - var(--slip-size) - 2px - var(--hand-clearance));
+}
+.play-game[data-layout='portrait'][data-form='tall'] .play-own {
+  --hand-y: min(var(--tray-y), calc(var(--hand-bottom) - var(--tray-height)));
+}
+.play-game[data-layout='portrait'][data-form='tall'][data-reading='normal']:not([data-state='result'], [data-history-open='true'], [data-online-action='true']):has(> .play-reader:not([data-floating='true'])) {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / var(--col) minmax(0, 1fr) var(--col);
+  row-gap: 12px;
+  padding-block: var(--reader-start) calc(var(--usable-height) - var(--hand-bottom));
+  & > :is(.play-reader, .play-own) { position: relative; inset: auto; grid-column: 2; }
+  & > .play-reader { min-height: 0; max-height: calc(var(--hand-bottom) - var(--reader-start) - 72px); }
+  & > .play-own { height: min(100%, var(--own)); align-self: start; }
+  & .play-hand .play-card { max-height: 100%; }
+}
+
+.play-game:has(.play-square:focus-visible) .play-turn [data-turn-state='ready'] [data-commit-key]::after {
+  content: attr(data-commit-key) / ''; display: block; margin-top: 2px;
+  font: 600 11px/1 var(--font-reading); letter-spacing: normal; text-transform: none;
+}
+.play-game:has(.play-square:focus-visible) .play-turn [data-kind='main'][data-turn-state='ready']::before { display: none; }
+
+body[data-page='game'] .play-home[hidden] { display: none; }
+.kd-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.game-menu-dialog .game-menu .sheet-body > .menu-resign[data-kind='danger'] {
+  width: fit-content; min-height: 44px; margin-inline: 0; padding-inline: 12px;
+  border: 0; background: transparent; box-shadow: none; color: var(--danger); font: 600 1rem/1.2 var(--font-reading);
+  letter-spacing: normal; text-transform: none; text-shadow: none;
+}
+.game-menu-dialog .game-menu .menu-resign[data-kind='danger']:is(:active, :focus-visible) { background: var(--danger-soft); }
+.play-game[data-reading='result'] .play-result:has(.play-result-copy) { max-height: 100%; }
+.play-game .play-result-body:has(.play-result-copy) { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) :is(.play-result-players, .play-result-whatif, .play-result-numbers) { display: none; }
+.play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) {
+  --result-title-size: 16px;
+  grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: 6px;
+}
+.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) .play-result-seal { display: none; }
+.play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) h3 { font-size: var(--result-title-size); }
+.play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) .play-result-cause {
+  grid-column: auto; text-align: end;
+}
+.play-result-copy {
+  width: 100%; min-width: 0; box-sizing: border-box; resize: none; height: 48px; padding: 3px 8px;
+  border: 1px solid var(--divider); border-radius: 4px; color: var(--text); background: var(--surface-raised);
+  font: 400 16px/1.25 var(--font-reading); user-select: text;
+}

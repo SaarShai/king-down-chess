@@ -1,10 +1,12 @@
 // The papercraft board scene's loop and juice: pause, hit-stop, the camera thump and the tile dip. The real scene runs
-// here; only the WebGL renderer, the kit's light and paper printers and a small Canvas2D document are stand-ins. A
+// here; only the WebGL renderer, the paper printers and a small Canvas2D document are stand-ins. A
 // manual requestAnimationFrame clock drives the loop, so each test counts the draws exactly.
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { R } from '../../rules/engine';
-import { BOARD_HALF, TILE_SIZE, type DeviceProfile } from './types';
+import { BLACK, NAMES, O, P, R, WHITE, piece } from '../../rules/engine';
+import type { PaperBoardSceneOptions } from './PaperBoardScene';
+import { PaperPicker } from './PaperPicker';
+import { BOARD_HALF, TILE_SIZE, squareToWorld, type DeviceProfile } from './types';
 
 vi.mock('three', async (importOriginal) => {
   const real = await importOriginal<typeof import('three')>();
@@ -24,11 +26,12 @@ vi.mock('three', async (importOriginal) => {
   return { ...real, WebGLRenderer: FakeRenderer };
 });
 
-vi.mock('./lib/paperkit-3d.js', async () => {
+vi.mock('./lib/paperkit-3d.js', async (importOriginal) => {
   const T = await import('three');
+  const { paperLights } = await importOriginal<typeof import('./lib/paperkit-3d.js')>();
   return {
     paperMaterial: (o: { color?: string; map?: THREE.Texture; normalMap?: THREE.Texture } = {}) => new T.MeshLambertMaterial({ color: o.color, map: o.map }),
-    paperLights: () => ({ key: new T.DirectionalLight() }),
+    paperLights,
     paperTextures: () => ({ map: new T.Texture(), normalMap: new T.Texture(), sheet: {} }),
     enableSoftShadows: () => {},
     PaperPost: class {},
@@ -81,14 +84,14 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
-const { AnimatedPaperPiece, pieceScaleOf } = await import('./AnimatedPaperPiece');
+const { AnimatedPaperPiece, FOOT_OFFSET_Z, pieceScaleOf } = await import('./AnimatedPaperPiece');
 const { yScaleOf } = await import('./CardPose');
 const { stillBankOf } = await import('./PapercraftView');
 type Scene = InstanceType<typeof PaperBoardScene>;
 
-function makeScene(o: { reducedMotion?: boolean; fit?: 1 | 2; frameless?: boolean; pieceScale?: number; cardLean?: number; yScale?: number } = {}): Scene {
-  if (o.fit === 2) vi.stubGlobal('innerWidth', 390);
-  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, reducedMotion: o.reducedMotion, fit: o.fit, frameless: o.frameless, pieceScale: o.pieceScale, cardLean: o.cardLean, yScale: o.yScale });
+function makeScene(o: PaperBoardSceneOptions = {}, viewport = o.fit === 2 ? 390 : undefined): Scene {
+  if (viewport !== undefined) vi.stubGlobal('innerWidth', viewport);
+  const s = new PaperBoardScene({ canvas: stubCanvas(), profile: PROFILE, ...o });
   advance(100);   // the first draw
   return s;
 }
@@ -129,7 +132,7 @@ describe('PaperBoardScene.setCoordinates', () => {
   });
 
   it('keeps the corner labels of the phone board hidden through the tiles\' arrival and a flip', async () => {
-    const s = makeScene({ fit: 2 });
+    const s = makeScene({ fit: 2 }, 391);
     const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
     s.setCoordinates(false);
     const landed = s.arrive(null, 300);
@@ -144,6 +147,186 @@ describe('PaperBoardScene.setCoordinates', () => {
     expect(corners.visible).toBe(false);
     advance(2000); await again;
     expect(corners.visible).toBe(true);
+    s.dispose();
+  });
+});
+
+describe('board geometry', () => {
+  function standee(s: Scene, square: number, type: typeof P | typeof R | typeof O, black = false) {
+    const bank = stillBankOf(NAMES[type], black ? 'black' : 'white');
+    const p = new AnimatedPaperPiece({ ...s.pieceOptions(), square, pieceCode: piece(type, black ? BLACK : WHITE), bank });
+    s.addPiece(p);
+    return p;
+  }
+
+  function cardCorners(p: ReturnType<typeof standee>, s: Scene) {
+    const vertices = p.cardMesh.geometry.getAttribute('position');
+    return Array.from({ length: vertices.count }, (_, i) =>
+      p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera));
+  }
+
+  it.each([[320, 304, 326], [390, 386, 414], [768, 614, 658], [1440, 960, 900]])('leaves a gap between adjacent rooks and ogres at %i px', (viewport, w, h) => {
+    const s = makeScene(viewport > 1024 ? {} : { fit: 2 }, viewport);
+    s.resize(w, h);
+    const types = [O, R, R, O, O, R, O, R] as const;
+    const ranks = [0, 56].map(rank => types.map((type, file) => standee(s, rank + file, type, rank === 56)));
+    for (const p of ranks.flat()) {
+      // Neither side of the resting art reaches past half a square, in either army.
+      const box = new THREE.Box3().setFromBufferAttribute(p.cardMesh.geometry.getAttribute('position') as THREE.BufferAttribute);
+      expect(Math.max(-box.min.x, box.max.x) * p.hingeGroup.scale.x).toBeLessThanOrEqual(TILE_SIZE * 0.47 + 1e-9);
+      // A full-size figure narrows with little squash: its width keeps at least 85% of its height scale.
+      if (viewport > 390) expect(p.hingeGroup.scale.x / p.hingeGroup.scale.y).toBeGreaterThanOrEqual(0.85 - 1e-9);
+    }
+    for (const flipped of [false, true]) {
+      s.flip(flipped, false);
+      for (const rank of ranks) {
+        const bounds = rank.map(p => {
+          const x = cardCorners(p, s).map(v => v.x * w / 2);
+          return { left: Math.min(...x), right: Math.max(...x) };
+        }).sort((a, b) => a.left - b.left);
+        for (let i = 1; i < bounds.length; i++) expect(bounds[i].left - bounds[i - 1].right).toBeGreaterThan(1);
+      }
+    }
+    s.dispose();
+  });
+
+  it('keeps both tablet end-rank labels below the a-file rook feet', () => {
+    const s = makeScene({ fit: 2 }, 768);
+    s.resize(614, 658);
+    const labels = s.boardGroup.getObjectByName('kd-board-coords') as THREE.Mesh;
+    const points = labels.geometry.getAttribute('position');
+    for (const [slot, square] of [[8, 56], [15, 0]]) {
+      const rook = standee(s, square, R, square === 56);
+      const foot = Math.min(...cardCorners(rook, s).map(v => v.y));
+      const labelTop = Math.max(...[0, 1, 2, 3].map(i =>
+        new THREE.Vector3().fromBufferAttribute(points, slot * 4 + i).project(s.camera).y));
+      expect((foot - labelTop) * s.size.height / 2).toBeGreaterThan(1);
+    }
+    s.dispose();
+  });
+
+  it('keeps a narrow rook symbol at the usual compact width', () => {
+    const s = makeScene({ fit: 2 }, 320);
+    const bank = { ...stillBankOf('rook', 'white'), character: 'symbol', boardScale: 0.1 };
+    const symbol = new AnimatedPaperPiece({ ...s.pieceOptions(), square: 2, pieceCode: R, bank });
+    s.addPiece(symbol);
+    expect(symbol.hingeGroup.scale.x).toBe(0.92);
+    s.dispose();
+  });
+
+  it.each([[320, 304, 326], [390, 386, 414]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
+    const s = makeScene({ fit: 2 }, viewport);
+    s.resize(w, h);
+    const picker = new PaperPicker(s);
+    const labels = s.boardGroup.getObjectByName('kd-board-coords') as THREE.Mesh;
+    const frame = s.boardGroup.getObjectByName('kd-board-frame') as THREE.Mesh;
+    const points = labels.geometry.getAttribute('position'), uv = labels.geometry.getAttribute('uv');
+    const down = new THREE.Vector3(0, -1, 0);
+    for (const flipped of [false, true]) {
+      s.flip(flipped, false);
+      s.scene.updateMatrixWorld(true);
+      for (let sq = 0; sq < 64; sq++) {
+        const { x, z } = squareToWorld(sq, flipped);
+        const ndc = new THREE.Vector3(x, 0, z).project(s.camera);
+        expect(picker.pickNdc(ndc.x, ndc.y)).toEqual({ square: sq, via: 'ground' });
+      }
+      const projected = (square: number) => {
+        const { x, z } = squareToWorld(square, flipped);
+        return new THREE.Vector3(x, 0, z).project(s.camera);
+      };
+      const far = flipped ? 0 : 56, a = projected(far);
+      expect(Math.abs(projected(far + 1).x - a.x) * w / 2).toBeGreaterThanOrEqual(31);
+      expect(Math.abs(projected(far ^ 8).y - a.y) * h / 2).toBeGreaterThanOrEqual(25);
+      const order = flipped ? 'hgfedcba12345678' : 'abcdefgh87654321';
+      for (let slot = 0; slot < 16; slot++) {
+        const row = slot < 8 ? 'abcdefgh' : '12345678';
+        expect(row[uv.getX(slot * 4) * 8]).toBe(order[slot]);
+        expect(uv.getY(slot * 4)).toBe(slot < 8 ? 0.5 : 0);
+        const center = slot < 8
+          ? (points.getX(slot * 4) + points.getX(slot * 4 + 2)) / 2
+          : (points.getZ(slot * 4) + points.getZ(slot * 4 + 2)) / 2;
+        const squareCentre = ((slot % 8) - 3.5) * TILE_SIZE;
+        if (slot === 8 || slot === 15) {
+          expect(center).toBeGreaterThan(squareCentre + FOOT_OFFSET_Z);
+          expect(center).toBeLessThan(squareCentre + TILE_SIZE / 2);
+        } else expect(center).toBeCloseTo(squareCentre);
+        const left = new THREE.Vector3().fromBufferAttribute(points, slot * 4).project(s.camera);
+        const right = new THREE.Vector3().fromBufferAttribute(points, slot * 4 + 1).project(s.camera);
+        expect((right.x - left.x) * w / 2).toBeGreaterThan(7);
+        for (let j = 0; j < 4; j++) {
+          const p = new THREE.Vector3().fromBufferAttribute(points, slot * 4 + j);
+          expect(slot < 8 ? p.z : -p.x).toBeGreaterThan(BOARD_HALF);
+          const hit = new THREE.Raycaster(new THREE.Vector3(p.x, 1, p.z), down).intersectObject(frame)[0];
+          expect(p.y - hit.point.y).toBeCloseTo(0.003, 2);
+          const ndc = p.project(s.camera);
+          expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y))).toBeLessThan(1);
+        }
+      }
+      for (const black of [false, true]) {
+        const rook = standee(s, black ? 60 : 3, R, black), pawn = standee(s, rook.square ^ 8, P, black);
+        const [near, far] = black === flipped ? [rook, pawn] : [pawn, rook];
+        expect((Math.min(...cardCorners(far, s).map(v => v.y)) - Math.max(...cardCorners(near, s).map(v => v.y))) * h / 2).toBeGreaterThan(1);
+        const head = pawn.crownWorldPosition().project(s.camera);
+        expect(picker.pickNdc(head.x, head.y)).toEqual({ square: pawn.square, via: 'piece' });
+        for (const p of [rook, pawn]) {
+          const foot = p.root.getWorldPosition(new THREE.Vector3()).project(s.camera);
+          expect(picker.pickNdc(foot.x, foot.y)).toEqual({ square: p.square, via: 'piece' });
+          expect(picker.pickNdc(foot.x, foot.y, { selected: p.square }).via).toBe('selected');
+          const target = { selected: 24, marked: new Set([p.square]), anchors: new Map([[p.square, [20, 20] as const]]) };
+          expect(picker.pickNdc(foot.x, foot.y, target)).toEqual({ square: p.square, via: 'target' });
+        }
+        for (const p of [rook, pawn]) { s.removePiece(p); p.dispose(); }
+      }
+    }
+    s.dispose();
+  });
+
+  it('updates existing pieces, labels and cast shadows when only the page crosses the breakpoint', () => {
+    const win = new EventTarget();
+    vi.stubGlobal('window', win);
+    const s = makeScene({ fit: 2, profile: { ...PROFILE, tier: 'mobile', shadows: 'pcf', shadowMapSize: 2048 } }, 1440);
+    s.resize(370, 396);   // a narrow canvas inside a wide page
+    const desktop = pose(s);
+    const rook = standee(s, 0, R), pawn = standee(s, 8, P);
+    const key = s.scene.children.find(o => o instanceof THREE.DirectionalLight && o.castShadow) as THREE.DirectionalLight;
+    const sun = key.position.clone();
+    const reach = () => Math.hypot(key.position.x, key.position.z) / key.position.y;
+    const wideReach = reach();
+    const cross = (viewport: number) => { vi.stubGlobal('innerWidth', viewport); win.dispatchEvent(new Event('resize')); };
+    // The wide rook narrows to its square on the full-size board too, and keeps its shape.
+    const full = rook.hingeGroup.scale.clone();
+    expect(full.x).toBeLessThan(1);
+    expect(full.y).toBeCloseTo(full.x / 0.85, 10);
+    expect(wideReach).toBeCloseTo(Math.hypot(1.2, 0.65) / 0.76, 8);
+    cross(391);
+    const tile = s.boardGroup.getObjectByName('kd-tile-0') as THREE.Mesh;
+    const slimGeo = tile.geometry, phone = pose(s);
+    s.setCoordinates(false);
+    cross(390);
+    expect(rook.hingeGroup.scale.x).toBeLessThan(0.92);
+    expect(rook.hingeGroup.scale.y).toBe(0.736);
+    expect(pawn.hingeGroup.scale.y).toBe(1);
+    expect(reach() / wideReach).toBeCloseTo(0.76 / 3.2, 8);
+    expect(s.boardGroup.getObjectByName('kd-board-coords')?.visible).toBe(false);
+    expect(tile.geometry).toBe(slimGeo);
+    expect(s.camera.position.x).toBeLessThan(phone.p.x);
+    cross(320);
+    expect(rook.hingeGroup.scale.y).toBe(0.736);
+    // A piece taken off the board returns to its plain size, and the compact pose returns with it.
+    const phoneScale = rook.hingeGroup.scale.clone();
+    s.removePiece(rook);
+    expect([rook.hingeGroup.scale.x, rook.hingeGroup.scale.y, rook.root.scale.z]).toEqual([1, 1, 1]);
+    s.addPiece(rook);
+    expect(rook.hingeGroup.scale.equals(phoneScale)).toBe(true);
+    cross(391);
+    expect(rook.hingeGroup.scale.equals(full)).toBe(true);
+    expect(rook.root.scale.z).toBe(1);
+    expect(s.camera.position.equals(phone.p)).toBe(true);
+    expect(s.boardGroup.getObjectByName('kd-board-corner-coords')?.visible).toBe(false);
+    cross(1440);
+    expect(s.fit).toBe(1);
+    expect(key.position.distanceTo(sun)).toBeLessThan(1e-10);
+    expect(s.camera.position.equals(desktop.p)).toBe(true);
     s.dispose();
   });
 });
@@ -389,7 +572,7 @@ describe('PaperBoardScene.pulseTileDip', () => {
   });
 
   it('rides the hover lift and restores it, and the corner glyph returns to rest height after a dip on a1', () => {
-    const s = makeScene({ fit: 2 });
+    const s = makeScene({ fit: 2 }, 391);
     const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
     expect(corners).toBeTruthy();
     const ys = () => Array.from({ length: 64 }, (_, i) => (corners.geometry.getAttribute('position') as THREE.BufferAttribute).getY(i));

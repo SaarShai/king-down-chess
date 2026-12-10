@@ -20,12 +20,13 @@ export function portraitIdle(image: HTMLImageElement, calm: () => boolean, delay
     const body = runtime.rest(character, army, at, true) as { image: HTMLImageElement; pivot: number[]; bank: string; canvasSize: number[] } | null;
     // A figure can have more than one idle clip: the next one ends this play.
     if (!ctx || calm() || document.hidden || !image.isConnected || !body || clip && body.bank !== clip || at >= runtime.idleDuration(character, army)) { stop(); return; }
-    if (!clip) { clip = body.bank; [canvas.width, canvas.height] = body.canvasSize; image.after(canvas); image.style.visibility = 'hidden'; }
     // The picture keeps its box: the canvas lies over it, with the figure at the same place and size.
-    const k = Math.min(image.clientWidth / still.size[0], image.clientHeight / still.size[1]);
+    const { clientWidth, clientHeight, offsetLeft, offsetTop } = image;
+    const k = Math.min(clientWidth / still.size[0], clientHeight / still.size[1]);
+    if (!clip) { clip = body.bank; [canvas.width, canvas.height] = body.canvasSize; image.after(canvas); image.style.visibility = 'hidden'; }
     canvas.style.width = `${canvas.width * k}px`;
-    canvas.style.left = `${image.offsetLeft + (image.clientWidth - still.size[0] * k) / 2 + (still.pivot[0] - body.pivot[0]) * k}px`;
-    canvas.style.top = `${image.offsetTop + (image.clientHeight - still.size[1] * k) / 2 + (still.pivot[1] - body.pivot[1]) * k}px`;
+    canvas.style.left = `${offsetLeft + (clientWidth - still.size[0] * k) / 2 + (still.pivot[0] - body.pivot[0]) * k}px`;
+    canvas.style.top = `${offsetTop + (clientHeight - still.size[1] * k) / 2 + (still.pivot[1] - body.pivot[1]) * k}px`;
     ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(body.image, 0, 0);
     frame = requestAnimationFrame(draw);
   }

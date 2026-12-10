@@ -452,7 +452,8 @@ try {
       const plates = labels.slice(0, -1);
       const first = plates.slice(0, plates.indexOf('Player options'));
       assert([[], ['Rematch'], ['Accept rematch', 'Decline'], ['Open rematch']].some(list => JSON.stringify(list) === JSON.stringify(first)), `Main's first plates: ${plates}`);
-      assert.deepEqual(plates.slice(first.length), ['Player options', 'Challenge a friend', 'Back to home'], 'The person card keeps main\'s plate count');
+      // Both sides moved before the resign, so Review last move follows the plates (main.ts: game.history.length).
+      assert.deepEqual(plates.slice(first.length), ['Player options', 'Challenge a friend', 'Back to home', 'Review last move'], 'The person card keeps main\'s plate count');
       assert(!plates.includes('New game'));
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);

@@ -84,12 +84,12 @@ it('the result card puts the offer beside Rematch and ends it on the press; each
   expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(3);
   expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');
 });
-it('New Game has no side choice: the player plays Light, and "More" holds what progress folds', () => {
+it('New Game starts the player as Light and reveals folded features on request', () => {
   const setup = source('setup-table.ts');
   expect(setup).not.toContain('homeText.side');
   expect(setup).not.toContain('sideText');
   expect(setup).toContain("if (draft.player || draft.sideChoice !== 'light') draft = changeDraft(draft, { sideChoice: 'light' });");
-  expect(setup).toContain('const fold = custom ? [] : folded(loadProgress(), draft.setup);');
+  expect(setup).toContain('const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);');
   expect(setup).toContain("toggle.setAttribute('aria-expanded', 'false');");
   expect(source('main.ts')).toContain("let sideChoice: SideChoice = 'light'");
 });

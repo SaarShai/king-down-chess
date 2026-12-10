@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { listenBoardPointer, pastTap } from './tap';
 
 const at = (pointerType: string, clientX: number, clientY = 0) => ({ pointerType, clientX, clientY });
@@ -54,5 +54,27 @@ it('touch drag survives bubbling lostpointercapture from a child button but canc
   emit('pointermove', { pointerId: 8, pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 10 });
   emit('lostpointercapture', { pointerId: 8, target: board });
   expect(log).toEqual(['start:0', 'move:2', 'finish:null']);
+  sub.dispose();
+});
+
+it.each(['blur', 'visibilitychange'])('%s cancels the drag once and ignores its late release', type => {
+  const win = new EventTarget(), doc = Object.assign(new EventTarget(), { defaultView: win, hidden: false });
+  const board = Object.assign(new EventTarget(), { ownerDocument: doc });
+  const finish = vi.fn(), tap = vi.fn();
+  const sub = listenBoardPointer(board as unknown as HTMLElement, {
+    prepare: () => ({ start: () => true, move() {}, finish }), pick: () => 12, tap,
+  });
+  const pointer = (type: string, x: number) => board.dispatchEvent(Object.assign(new Event(type), {
+    clientX: x, clientY: 0, pointerId: 1, pointerType: 'touch', isPrimary: true,
+  }));
+  pointer('pointerdown', 0); pointer('pointermove', 20);
+  doc.dispatchEvent(new Event('visibilitychange'));
+  expect(sub.pressed()).toBe(true);
+  doc.hidden = true;
+  (type === 'blur' ? win : doc).dispatchEvent(new Event(type));
+  pointer('pointerup', 20);
+  expect(sub.pressed()).toBe(false);
+  expect(finish.mock.calls).toEqual([[null]]);
+  expect(tap).not.toHaveBeenCalled();
   sub.dispose();
 });

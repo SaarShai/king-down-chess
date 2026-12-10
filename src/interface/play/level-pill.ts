@@ -5,9 +5,8 @@ import { text } from './texts';
 import { at, burst, edgeLight, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 
 export function levelPill(value: Level, describe: (value: Level) => string, onChange: (value: Level) => void): HTMLElement {
-  const pill = choiceGroup(text.level, LEVELS.map(level => ({ value: level, label: text[level] })), value);
+  const pill = choiceGroup('Bot difficulty', LEVELS.map(level => ({ value: level, label: text[level] })), value);
   pill.classList.add('level-pill');
-  pill.querySelector('legend')!.classList.add('kd-sr');
   const track = pill.querySelector<HTMLElement>('.kd-segments')!;
   const controls = [...track.querySelectorAll<HTMLButtonElement>('button')];
   const thumb = document.createElement('span'); thumb.className = 'level-thumb'; thumb.setAttribute('aria-hidden', 'true');
@@ -62,6 +61,7 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
 
   track.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
+    if (controls[0].offsetTop !== controls[controls.length - 1].offsetTop) return;
     const box = track.getBoundingClientRect();
     drag = { id: event.pointerId, x: event.clientX, stop: current, active: false, left: box.left, width: box.width || 1, last: { t: event.timeStamp, x: event.clientX }, v: 0 };
   });
@@ -98,6 +98,8 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
     }
   });
   for (const type of ['pointercancel', 'lostpointercapture', 'pointerleave']) track.addEventListener(type, event => {
+    // Touch transfers implicit capture from the pressed label to the track.
+    if (type === 'lostpointercapture' && event.target !== track) return;
     if (drag?.id !== (event as PointerEvent).pointerId || type === 'pointerleave' && drag.active) return;
     drag = null; settle();
   });

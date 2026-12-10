@@ -40,7 +40,7 @@
 .army-fallback { font-size: .875rem; line-height: 1.2; overflow-wrap: normal; }
 .army-figure img { height: 70px; width: 100%; object-fit: contain; }
 button.army-figure[aria-expanded='true'] { background: var(--selection-fill); box-shadow: inset 0 0 0 1px var(--selection-line); }
-@media (hover: hover) { button.army-figure:hover { background: var(--surface-muted); } }
+@media (hover: hover) and (pointer: fine) { button.army-figure:hover { background: var(--surface-muted); } }
 .home-hint { margin-top: 8px; font-size: .9375rem; color: var(--text-muted); }
 .home-note { font-size: .875rem; color: var(--danger); }
 .home-status { font-size: .875rem; color: var(--text); }
@@ -320,7 +320,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   mask-composite: intersect;
 }
 .home-art:not(.home-art-still, .home-art-settled) video[data-ready] { opacity: 1; }
-.home-art:not(.home-art-still, .home-art-settled) > img,
+.home-art:not(.home-art-still, .home-art-settled):has(video[data-ready]) > img,
 .home-art:not(.home-art-still, .home-art-settled) + .home-brand { opacity: 0; }
 .home-art.home-art-settled video { -webkit-mask-image: none; mask-image: none; }
 .home-art.home-art-still video { transition: none; }
@@ -342,6 +342,53 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .home-logo-art, .home-logo > canvas { filter: drop-shadow(0 3px 5px rgb(22 14 8 / .32)); }
 .home-logo-art { position: relative; display: block; width: auto; height: var(--logo-h); aspect-ratio: 319 / 800; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
 .home-logo > canvas { position: absolute; pointer-events: none; }
+.home-wordmark {
+  position: absolute;
+  inset: calc(14px + var(--safe-top)) 0 auto;
+  margin: 0 auto;
+  width: max-content;
+  color: #33251a;
+  font: 650 clamp(2rem, 3.6vw, 3.5rem)/1.1 var(--font-title);
+  letter-spacing: .075em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.home-hero { --masthead: clamp(54px, 6.4vw, 86px); }
+.home-hero .home-art { inset-block-start: calc(var(--safe-top) + var(--masthead)); }
+.home-logo { margin-block-start: var(--masthead); }
+/* Keep the film at its native proportions so each cut can lose its printed title cleanly. */
+.home-art[data-lettering]:not(.home-art-still, .home-art-settled) {
+  container-type: size;
+  mask-image: none;
+  overflow: clip;
+  mix-blend-mode: darken;
+}
+.home-art { --film-width: 100cqh; }
+.home-art[data-frame='wide'] { --film-width: 177.7778cqh; }
+.home-art[data-frame='portrait'] { --film-width: 62.5cqh; }
+.play-home .home-hero .home-art[data-lettering]:not(.home-art-still, .home-art-settled) video {
+  inset: 50% auto auto 50%;
+  width: min(100cqw, var(--film-width));
+  height: auto;
+  max-height: none;
+  translate: var(--film-x, -50%) -50%;
+  filter: brightness(1.07);
+  mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+}
+.home-art[data-lettering='left'] video { --film-x: -71%; clip-path: polygon(30% 0, 100% 0, 100% 100%, 52% 100%); }
+.home-art[data-lettering='right'] video { --film-x: -29%; clip-path: polygon(0 0, 70% 0, 48% 100%, 0 100%); }
+.home-art[data-lettering='top'] video { clip-path: inset(18% 0 0); }
+.home-piece-name {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  color: #5c4632;
+  font: 600 clamp(1rem, 1.8vw, 1.5rem)/1.25 var(--font-title);
+  letter-spacing: .08em;
+}
+.home-art[data-lettering]:not(.home-art-still, .home-art-settled):has(video[data-ready]) .home-piece-name:not(:empty) { display: block; }
 .home-topbar {
   grid-area: 1 / 1;
   z-index: 2;
@@ -361,7 +408,10 @@ body > .kd-sr { inset: 0 auto auto 0; }
   backdrop-filter: blur(6px);
   box-shadow: none;
   font-size: .875rem;
+  white-space: nowrap;
 }
+.home-daily-btn.kd-button:has(.home-daily-progress) { flex-direction: column; gap: 1px; line-height: 1.1; }
+.home-daily-progress { color: inherit; font: 500 .75rem/1.15 var(--font-reading); }
 .home-settings-btn.kd-button { width: 44px; padding: 0; }
 .home-settings-btn .kd-icon { width: 20px; height: 20px; }
 .home-settings-btn .profile-portrait { width: 32px; height: 32px; }
@@ -400,10 +450,10 @@ body > .kd-sr { inset: 0 auto auto 0; }
 /* The card with a game is the Continue button (home.ts): it keeps the card look and lifts a little under the pointer. */
 .home-resume { width: 100%; color: var(--text); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .15s, box-shadow .15s, translate .1s; }
 .home-resume:active { translate: 0 1px; }
-@media (hover: hover) { .home-resume:hover { background-color: var(--surface-muted); } }
+@media (hover: hover) and (pointer: fine) { .home-resume:hover { background-color: var(--surface-muted); } }
 .home-resume:focus-visible { outline-offset: 3px; }
 .home-state-line > .kd-icon { display: inline-block; width: 14px; height: 14px; margin-inline-start: 4px; vertical-align: -2px; color: var(--text-muted); transition: translate .15s; }
-@media (hover: hover) { .home-resume:hover .home-state-line > .kd-icon { translate: 2px 0; } }
+@media (hover: hover) and (pointer: fine) { .home-resume:hover .home-state-line > .kd-icon { translate: 2px 0; } }
 .home-state [data-mine='true']::before, .home-game-row[data-mine='true'] > span:not(.profile-portrait)::before {
   content: '';
   display: inline-block;
@@ -448,10 +498,15 @@ body > .kd-sr { inset: 0 auto auto 0; }
 }
 .home-summary.kd-button { padding: 0 8px; min-height: 44px; color: var(--text-muted); font-size: .875rem; }
 .home-summary .kd-icon { order: 1; width: 14px; }
-.home-welcome { gap: 2px; text-align: center; }
-.home-secondary-actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.home-welcome { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.home-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; }
+.home-text-action, .home-secondary-actions .kd-button {
+  display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px;
+  color: #5c4632; font: 600 .9375rem/1.3 var(--font-reading);
+  text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px;
+}
 .home-start > .group-title { margin: 4px 0 -6px; }
-.home-welcome .home-intro { margin-top: 4px; font-size: .9375rem; color: var(--text-muted); }
+.home-welcome .home-intro { margin: 8px 0 0; max-inline-size: 36ch; color: #5c4632; font-size: .9375rem; text-wrap: balance; }
 .home-welcome .home-hero-new, .setup-foot > .kd-button, .setup-confirm .kd-button[data-kind='main'] {
   inline-size: 100%;
   min-height: 54px;
@@ -462,7 +517,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   text-transform: uppercase;
 }
 .home-start .kd-button[aria-busy='true'] .kd-reason { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (hover: hover) { button.home-game-row:hover, .home-summary.kd-button:hover { background: var(--surface-muted); } }
+@media (hover: hover) and (pointer: fine) { button.home-game-row:hover, .home-summary.kd-button:hover { background: var(--surface-muted); } }
 /* Owner, 2026-12-04: Daily and Gauntlet sit at the top left of Home. */
 .home-topbar-modes { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* In every layout the two modes take the top left corner of the window; the account controls keep their place. */
@@ -485,7 +540,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .home-strip-card .home-seat { flex-wrap: wrap; gap: 6px; }
 .home-strip-card .home-seat .profile-portrait { width: 28px; height: 28px; }
 .home-strip-card .home-state { width: 100%; margin: 0; padding-top: 6px; border-top: 1px solid var(--divider); text-align: start; }
-.home-start .home-side-new.kd-button { justify-self: stretch; inline-size: 100%; min-height: 50px; }
+.home-start:has(.home-strip) .home-side-new.kd-button { justify-self: stretch; inline-size: 100%; min-height: 50px; }
 /* A guest Home: the game card is one wide Continue button. Its action is in large words, as on Play. */
 .home-resume-cta {
   display: grid;
@@ -537,7 +592,6 @@ body > .kd-sr { inset: 0 auto auto 0; }
 }
 @media (max-width: 599px) and (max-height: 715px) {
   .home-start { gap: 6px; }
-  .play-home[data-state='saved'] .home-hero { min-height: 215px; }
   .home-card:not(.home-welcome) { grid-template-columns: auto minmax(0, 1fr); }
   .home-seat { flex-wrap: wrap; border-top: 0; padding-top: 0; }
   .home-state { width: 100%; padding-top: 5px; margin: 0; border-top: 1px solid var(--divider); text-align: start; }
@@ -559,6 +613,26 @@ body > .kd-sr { inset: 0 auto auto 0; }
 @media (max-aspect-ratio: 5/4) and (max-height: 700px) {
   .play-home[data-state='new'] .home-hero { min-height: clamp(170px, 42dvh, 380px); }
   .home-brand { padding-top: calc(54px + var(--safe-top)); }
+}
+@media (max-width: 599px) and (max-aspect-ratio: 5/4) {
+  .play-home { grid-template-rows: auto 1fr auto auto 1fr; padding-bottom: calc(8px + var(--safe-bottom)); }
+  .play-home .home-topbar { grid-area: 1 / 1; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+  .play-home .home-topbar-modes { position: static; }
+  .home-topbar-end { margin-inline-start: auto; }
+  .play-home .home-hero, .play-home[data-state='new'] .home-hero {
+    grid-area: 3 / 1; min-height: 0; height: min(56svh, 108vw);
+    --masthead: clamp(52px, 15vw, 70px);
+  }
+  .play-home[data-state='saved'] .home-hero { height: clamp(160px, 100svh - 380px, min(42svh, 94vw)); }
+  .home-wordmark { inset-block-start: 6px; font-size: clamp(2rem, 9vw, 2.65rem); }
+  .home-hero .home-art { inset-block-start: var(--masthead); }
+  .home-hero .home-art[data-lettering]:not([data-frame='wide'], .home-art-still, .home-art-settled) { inset-block-start: 0; }
+  .play-home .home-hero .home-art[data-frame='wide'][data-lettering]:not(.home-art-still, .home-art-settled) video { top: calc(50% + 8px); }
+  .play-home .home-hero .home-art[data-lettering='top']:not(.home-art-still, .home-art-settled) video { top: calc(50% + 12px); }
+  .home-piece-name { top: calc(12px + clamp(2rem, 9vw, 2.65rem) * 1.1); }
+  .home-art[data-frame='wide'] .home-piece-name { top: 0; }
+  .home-brand { padding-top: 0; }
+  .home-start { grid-area: 4 / 1; padding-top: 6px; }
 }
 @media (min-aspect-ratio: 5/4) {
   .play-home {
@@ -665,6 +739,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .setup-summary { grid-column: 2; color: var(--text-muted); font: 600 .75rem/1.3 var(--font-title); letter-spacing: .05em; }
 .setup-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(min-content, 1fr) auto;
   gap: var(--setup-gap);
   min-height: 0;
@@ -672,9 +747,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
   padding: 6px max(16px, var(--safe-right)) 4px max(16px, var(--safe-left));
 }
 .setup-mode { width: min(100%, 320px); margin-inline: auto; }
-.setup-mode .kd-segments { display: flex; padding: 2px; border-radius: var(--radius-round); box-shadow: none; }
+.setup-mode .kd-segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr)); padding: 2px; border-radius: var(--radius-round); box-shadow: none; }
 .setup-mode .kd-segment {
-  min-height: 44px; min-inline-size: max-content; border: 1px solid transparent; border-radius: var(--radius-round); white-space: nowrap;
+  min-height: 44px; min-inline-size: 0; border: 1px solid transparent; border-radius: var(--radius-round);
   font: 650 .8125rem/1.15 var(--font-title); letter-spacing: .05em; text-transform: uppercase;
 }
 .setup-mode .kd-segment[aria-checked='true'] { background: var(--surface-raised); border-color: var(--divider); box-shadow: none; }
@@ -725,11 +800,12 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .king-portrait { position: absolute; left: 50%; width: auto; max-width: none; height: calc(var(--king-h) / var(--fill, 1)); translate: -50% calc(var(--foot, 0) * 100%); }
 .setup-figure .king-portrait { bottom: calc(var(--contact) * .5); }
 .setup-figure-random img { filter: grayscale(1) brightness(0.85); }
-.setup-seat-copy { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.setup-seat-copy { display: grid; align-self: start; justify-items: center; width: 100%; gap: 2px; text-align: center; }
 .setup-seat-copy strong { font: 650 .8125rem/1.2 var(--font-title); letter-spacing: .045em; }
 .setup-seat-power, .setup-seat-edit { display: inline-flex; gap: 4px; align-items: center; justify-content: center; }
-.setup-seat-power { min-height: 17px; color: var(--info); font: 650 .75rem/1.2 var(--font-title); }
+.setup-seat-power { flex-wrap: wrap; row-gap: 3px; min-height: 17px; color: var(--info); font: 650 .75rem/1.2 var(--font-title); }
 .setup-seat-power img { width: 17px; height: 17px; object-fit: contain; }
+.setup-seat-effect { flex-basis: 100%; color: var(--text); font: 400 .8125rem/1.25 var(--font-reading); text-wrap: balance; }
 /* The computer portrait is 24 px: each caption takes that height, so both kings stand on one line. */
 .setup-seat-edit { min-height: 24px; color: var(--text-muted); font-size: .875rem; overflow-wrap: normal; }
 .setup-seat-edit .profile-portrait { width: 24px; height: 24px; }
@@ -743,37 +819,39 @@ body > .kd-sr { inset: 0 auto auto 0; }
 @media (forced-colors: active) { .setup-vs { background: none; border: 1px solid; } }
 .king-change { margin: 4px auto 0; max-width: 50ch; text-align: center; font-size: .8125rem; color: var(--text-muted); }
 .king-change:empty { display: none; }
-.setup-controls { display: grid; align-content: center; gap: var(--setup-gap); width: min(100%, 530px); margin-inline: auto; }
-.setup-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.setup-controls { container: setup-controls / inline-size; display: grid; align-content: center; gap: var(--setup-gap); width: min(100%, 530px); margin-inline: auto; }
+.setup-features { display: grid; gap: 4px; }
 .setup-links { display: grid; }
 .setup-feature {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
+  gap: 12px;
 }
-.setup-feature-label.kd-button {
-  display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0 5px; min-width: 0; min-height: 44px; padding: 4px; overflow-wrap: normal;
-  border: 0; background: transparent; box-shadow: none; font: 650 .8125rem/1.15 var(--font-title);
+.setup-feature-edit.kd-button {
+  min-width: 6.25rem; min-height: 44px; padding: 4px 8px;
+  border: 0; background: transparent; box-shadow: none; color: var(--text);
+  text-decoration: underline; text-underline-offset: .22em; font-size: .875rem;
 }
 .setup-emblem img { display: block; width: 24px; height: 24px; object-fit: contain; }
 .setup-deck { position: relative; flex: none; width: 27px; height: 24px; }
 .setup-deck img { position: absolute; inset: 0; margin: auto; width: 16px; height: 22px; object-fit: cover; border-radius: 3px; border: 1px solid var(--divider); }
 .setup-deck img:first-child { transform: translateX(-5px) rotate(-12deg); }
 .setup-deck img:last-child { transform: translateX(5px) rotate(12deg); }
-.setup-feature .kd-switch { min-height: 44px; padding: 0 2px; border-radius: var(--radius-control); }
+.setup-feature .kd-switch {
+  min-width: 0; min-height: 44px; gap: 8px; padding: 4px 10px;
+  border: 1px solid var(--divider); border-radius: var(--radius-control); background: var(--surface-raised);
+}
+.setup-feature .kd-switch-copy { font: 650 .8125rem/1.2 var(--font-title); }
 .setup-feature .kd-switch-indicator { gap: 4px; }
 .setup-feature .kd-switch-state { min-width: 2ch; text-align: center; }
+.setup-feature > .kd-switch:only-child { grid-column: 1 / -1; }
 .setup-links > .kd-button { min-height: 44px; padding-inline: 4px; }
-/* "More" holds Powers and Cards on the first visits (progress.ts): one tile of the feature row, the width of the row when it is alone. */
+/* The first-visit disclosure shows the features still folded by progress.ts. */
 .setup-more.kd-button { min-height: 54px; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; font: 650 .8125rem/1.15 var(--font-title); letter-spacing: .05em; }
 .setup-more:only-child { grid-column: 1 / -1; }
 .setup-foot { display: grid; justify-items: center; padding: 8px max(16px, var(--safe-right)) calc(8px + var(--safe-bottom)) max(16px, var(--safe-left)); border-top: 1px solid var(--divider); background: var(--surface-raised); }
-.setup-foot > .kd-button { width: min(100%, 440px); }
+.setup-foot > .kd-button { width: min(100%, 440px); padding-inline: 8px; line-height: 1.2; }
 .setup-friend-foot { display: grid; gap: 8px; width: min(100%, 440px); }
 .setup-friend-foot .kd-button { min-height: 44px; border-radius: var(--radius-round); padding-inline: 8px; }
 .setup-friend-foot .kd-button[data-kind='main'] { min-height: 50px; font-size: 1rem; text-transform: uppercase; }
@@ -812,6 +890,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .panel-note, .panel-status { font-size: .875rem; color: var(--text-muted); }
 .panel-section { display: grid; gap: 10px; }
 .king-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.setup-unavailable-kings { padding-top: 12px; border-top: 1px solid var(--divider); }
 .king-choice.kd-button { display: grid; justify-items: center; align-content: start; min-width: 0; padding: 6px 2px; text-align: center; }
 .king-figure { --king-h: clamp(52px, 11dvh, 110px); position: relative; display: block; width: 100%; height: var(--king-h); }
 .king-figure .king-portrait { bottom: 0; }
@@ -879,22 +958,19 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .setup-sheet[data-choice='cards'] .card-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .setup-friend-foot { grid-template-columns: 1fr 1fr; }
 }
-/* A narrow phone, and a landscape phone under 800 px (667x375, 736x414). */
-@media (max-width: 375px), (min-aspect-ratio: 5/4) and (max-height: 420px) and (max-width: 799px) {
-  /* The switch goes below the name when the name does not fit beside it (large text). */
-  .setup-feature { display: flex; flex-wrap: wrap; gap: 2px; padding-inline: 4px; }
-  .setup-feature-label.kd-button { flex: 1 1 min-content; gap: 3px; padding-inline: 2px; white-space: nowrap; }
-  .setup-feature .kd-switch { inline-size: auto; margin-inline-start: auto; }
+@media (max-width: 599px) and (orientation: portrait) {
+  /* Enlarged king descriptions share the scrollable page with the controls below. */
+  .setup-figures { max-height: none; }
 }
 @media (max-height: 700px) and (orientation: portrait) {
   .kd-dialog.new-game-panel { --setup-gap: 7px; }
   .setup-head { padding-block: calc(10px + var(--safe-top)) 8px; }
+  .setup-figures { grid-template-rows: minmax(112px, 1fr) auto; }
 }
 @media (min-aspect-ratio: 5/4) and (max-height: 580px) {
   .setup-body { grid-template: auto minmax(100px, 1fr) / minmax(0, 1fr) minmax(280px, .68fr); width: min(100%, 1160px); margin-inline: auto; }
   .setup-mode { grid-column: 1 / -1; }
   .setup-controls { padding-inline: clamp(2px, 1vw, 16px); }
-  .setup-feature-label.kd-button { flex-direction: column; justify-content: center; gap: 0; }
 }
 @media (min-aspect-ratio: 5/4) and (max-height: 420px) {
   .setup-mode { grid-column: 1; }
@@ -929,8 +1005,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .setup-vs { grid-row: auto; padding: 0; color: inherit; font-size: clamp(25px, 6vw, 46px); background: none; }
 }
 
-.home-growing-card { position: fixed; z-index: 36; pointer-events: none; overflow: clip; }
-.home-growing-card .mini-board { width: 35%; height: auto; aspect-ratio: 1; }
+.home-growing-card { position: fixed; z-index: 36; transform-origin: top left; pointer-events: none; overflow: clip; }
 .mini-glyph { position: relative; }
 .level-pill .kd-segments { touch-action: pan-y; }
 .level-thumb[style*='--pill-warmth'] { background: color-mix(in srgb, var(--surface-raised), var(--brass) var(--pill-warmth)); }
@@ -956,8 +1031,24 @@ body > .kd-sr { inset: 0 auto auto 0; }
 /* Speed Play row of the New game panel: the same segments as the level, a quiet line under them. */
 .setup-speed { display: grid; gap: 2px; }
 .setup-speed .kd-group { margin: 0; }
-.setup-speed .kd-group > legend { padding: 0 2px 4px; font: 650 .8125rem/1.2 var(--font-title); }
-/* Equal segments while the words fit; at large text a long word ("Standard") takes its width and does not break. */
-.setup-speed .kd-segment { min-inline-size: max-content; padding-inline: 4px; }
+.setup-speed .kd-group > legend, .level-pill > legend { margin: 0; padding: 0 2px 4px; font: 650 .8125rem/1.2 var(--font-title); }
+.setup-speed .kd-segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr)); }
+.setup-speed .kd-segment { display: grid; align-content: center; justify-items: center; gap: 1px; min-inline-size: 0; padding: 4px; }
+.speed-time { font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .speed-line { min-height: 1.1em; margin: 0; padding-top: 3px; text-align: center !important; color: var(--text-muted); font-size: .8125rem; }
-@media (max-height: 640px) { .setup-speed .kd-group > legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+/* At enlarged text sizes the radios become a list. Each remains a single keyboard and touch target. */
+@container setup-controls (max-width: 15rem) {
+  .level-pill .kd-segments, .setup-feature { grid-template-columns: minmax(0, 1fr); border-radius: var(--radius-control); }
+  .level-thumb { display: none; }
+  .level-pill .kd-segment[aria-checked='true'] { background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--brass); }
+  .setup-feature { gap: 0; }
+  .setup-feature-edit.kd-button { justify-self: end; }
+}
+/* A landscape phone (667x375, 568x320) has no height for lists: the level and speed stay one row each, and their legends go
+   to screen readers, so every control shows without a scroll at large text. */
+@media (min-aspect-ratio: 5/4) and (max-height: 420px) {
+  .new-game-panel :is(.setup-speed .kd-group, .level-pill) > legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .level-pill .kd-segments { grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--radius-round); }
+  .setup-speed .kd-segments { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
+  .setup-speed .kd-segment { white-space: nowrap; }
+}

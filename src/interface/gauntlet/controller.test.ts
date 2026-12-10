@@ -1,9 +1,9 @@
 // The Solo Gauntlet seams of the game page: main.ts loads the controller only for a Gauntlet link, and the run
 // counts the player's turns and captures. The browser proof of the whole run is tools/verify-gauntlet.mjs.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { buildBattleGame, createDailyRun, pickStarter } from '../../gauntlet';
-import { battleCounts, mountGauntlet } from './controller';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RUN_KEY, buildBattleGame, createDailyRun, createPracticeRun, pickStarter, resolveBattle, saveRun, startBattle } from '../../gauntlet';
+import { battleCounts, hasResumableGauntlet, mountGauntlet } from './controller';
 
 const main = readFileSync('src/interface/play/main.ts', 'utf8');
 
@@ -37,5 +37,43 @@ describe('the controller', () => {
     expect(battleCounts(game)).toEqual({ turns: 0, captures: 0 });
     expect(game.playLan(['e2-e4', 'd7-d5', 'e4xd5'])).toBe(3);
     expect(battleCounts(game)).toEqual({ turns: 2, captures: 1 });
+  });
+});
+
+describe('the saved Gauntlet query', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const savedGame = (raw: string | null = null) => {
+    const storage = {
+      getItem: (key: string) => key === RUN_KEY ? raw : null,
+      setItem: (_key: string, value: string) => { raw = value; },
+      removeItem: () => { raw = null; },
+    };
+    vi.stubGlobal('localStorage', storage);
+    return storage;
+  };
+
+  it('reads Practice metadata for battles and drafts without a preview URL', () => {
+    const storage = savedGame();
+    const run = startBattle({ ...createPracticeRun('return'), playerBack: 'ROBQKBNR', battleIndex: 2 });
+    saveRun(run, storage);
+    expect(hasResumableGauntlet()).toEqual({ battleIndex: 2, warbandName: 'Ogre Host' });
+    saveRun(resolveBattle(run, 'win'), storage);
+    expect(hasResumableGauntlet()).toEqual({ battleIndex: 2, warbandName: 'Ogre Host' });
+    saveRun(pickStarter(createDailyRun('2026-11-29'), 0), storage);
+    expect(hasResumableGauntlet('daily')).toMatchObject({ battleIndex: 0 });
+    expect(hasResumableGauntlet()?.battleIndex).toBe(2);
+  });
+
+  it('ignores empty, invalid, untouched and finished slots', () => {
+    const storage = savedGame();
+    expect(hasResumableGauntlet()).toBeNull();
+    storage.setItem(RUN_KEY, '{');
+    expect(hasResumableGauntlet()).toBeNull();
+    const untouched = createPracticeRun('untouched');
+    saveRun(untouched, storage);
+    expect(hasResumableGauntlet()).toBeNull();
+    const run = pickStarter(untouched, 0);
+    saveRun(resolveBattle({ ...run, hearts: 1 }, 'loss'), storage);
+    expect(hasResumableGauntlet()).toBeNull();
   });
 });

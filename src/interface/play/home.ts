@@ -8,6 +8,7 @@ import { typeName, type GameType, type Level } from './saved';
 import { homeLogo } from './home-logo';
 import { ease, reducedMotion, tween } from './fx';
 import { WIDE_HOME, homeReveal } from './home-reveal';
+import { loadProgress } from './progress';
 import { RELEASED_CARDS } from '../../content/cards';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import { deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
@@ -34,7 +35,7 @@ export const homeText = {
   types: { pieces: text.noPowers, powers: text.powersNote, cards: text.cardsNote, both: text.bothNote },
   startGame: 'Start game', side: 'Your side',
   // Launch decision 46: the levels stay; each line is true (runs/launch/opponent/report.md).
-  levels: { casual: 'The easiest level. A good level for a first game.', clever: 'Much stronger than Friendly. It makes some mistakes.', club: 'The strongest level. Much stronger than Focused.' } as Record<Level, string>,
+  levels: { casual: 'Best for a first game.', clever: 'Much stronger than Friendly. It makes some mistakes.', club: 'The strongest level. Much stronger than Focused.' } as Record<Level, string>,
 } as const;
 export { typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
@@ -65,7 +66,12 @@ export interface PlayData {
   offer(fallback: HTMLButtonElement): HTMLElement | null;
   onContinue(source: HTMLButtonElement): void;
   onChange(source: HTMLButtonElement): void;
-  /** Daily Puzzles and the Gauntlet sit at the top left of Home (owner, 2026-12-04). Learn moves to Account & settings. */
+  onNewGame?(source: HTMLButtonElement): void;
+  onLearn?(source: HTMLAnchorElement): void;
+  /** Supply the resume action only for an eligible run, or pass eligibility alongside the handler. */
+  resumeGauntlet?: boolean | ((source: HTMLButtonElement) => void);
+  onResumeGauntlet?(source: HTMLButtonElement): void;
+  dailyResumeLabel?: string;
   onDaily(source: HTMLButtonElement): void;
   onGauntlet(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
@@ -83,9 +89,11 @@ function createHome() {
   const home = el('section', 'play-home'), hero = el('div', 'home-hero'), brand = el('header', 'home-brand');
   // The title is the helmet-and-sword logo. After the film the sword slices through the helmet (home-logo.ts).
   const logo = homeLogo(text.title), title = logo.element;
+  const wordmark = el('span', 'home-wordmark', text.title);
+  wordmark.setAttribute('aria-hidden', 'true');
   brand.append(title);
   const artwork = el('div', 'home-art');
-  hero.append(artwork, brand); home.append(hero);
+  hero.append(artwork, brand, wordmark); home.append(hero);
   const reveal = homeReveal(artwork, () => fitHome(home), logo.play, () => nameClear(home, artwork)), fit = new ResizeObserver(() => fitHome(home));
   return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); logo.dispose(); reveal.dispose(); } }, fit };
 }
@@ -110,23 +118,48 @@ function fitHome(home: HTMLElement) {
   if (bar && start && (Math.min(bar.top, start.top) < kings || Math.max(bar.bottom, start.bottom) > innerHeight)) home.classList.add('home-split');
 }
 
+async function storedDailyResumeLabel(): Promise<string | undefined> {
+  try {
+    // Only load the Daily save reader when this device has a save.
+    if (!localStorage.getItem('kingdown.dailyPuzzles.v1')) return;
+    const { loadDailyPuzzles, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily-save');
+    const run = loadDailyPuzzles();
+    if (run && !isComplete(run) && (run.puzzleIndex > 0 || run.missed)) return `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}`;
+  } catch { /* An unreadable save leaves the button with its usual label. */ }
+}
+
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
   const games = [...d.people].sort(gameOrder);
   const signedIn = !!d.account?.signedIn;
   const running = games.filter(game => game.state === 'playing' && game.preview);
   // Owner, 2026-12-04: a signed-in player sees every running game as a card in one scrolling strip, then + New Game.
-  // A player who is not signed in has one game at most: one wide Play or Continue button, and nothing below it.
   const strip = signedIn && (!!d.resume || running.length > 0);
   const primary = strip || d.resume ? undefined : running[0];
   const view = previous ?? createHome(), home = view.element;
   const topbar = el('nav', 'home-topbar'), end = el('div', 'home-topbar-end');
   topbar.setAttribute('aria-label', 'Utilities');
   const modes = el('div', 'home-topbar-modes');
-  const dailyBtn = button('Daily', { onPress: () => d.onDaily(dailyBtn) });
+  const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
   dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
+  const dailyDescription = el('span', '', 'Open the daily chess puzzles');
+  dailyDescription.id = 'home-daily-description'; dailyDescription.hidden = true;
+  dailyBtn.append(dailyDescription);
+  dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
+  const showDailyResume = (label?: string) => {
+    if (!label) return;
+    const progress = el('span', 'home-daily-progress', label);
+    progress.id = 'home-daily-progress'; progress.setAttribute('aria-hidden', 'true');
+    dailyBtn.append(progress);
+    dailyBtn.setAttribute('aria-describedby', `${dailyDescription.id} ${progress.id}`);
+  };
+  if (d.dailyResumeLabel === undefined) void storedDailyResumeLabel().then(showDailyResume);
+  else showDailyResume(d.dailyResumeLabel);
   const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
   gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
-  gauntletBtn.hidden = !gauntletEnabled();
+  const resumeRun = typeof d.resumeGauntlet === 'boolean'
+    ? d.resumeGauntlet && (d.onResumeGauntlet ?? d.onGauntlet)
+    : d.resumeGauntlet ?? d.onResumeGauntlet;
+  gauntletBtn.hidden = !gauntletEnabled() || !!resumeRun;
   modes.append(dailyBtn, gauntletBtn);
   const signIn: HTMLButtonElement = button(text.signIn, { kind: 'quiet', onPress: () => d.onSignIn(signIn) });
   signIn.classList.add('home-top-btn', 'home-sign-in');
@@ -174,8 +207,11 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
   // Play opens the New Game screen, where the player chooses the opponent and the army (owner, 2026-12-04).
-  const newGame = button(strip ? `+ ${text.newGame}` : text.play, { kind: 'main', onPress: () => d.onChange(newGame) });
-  newGame.classList.add(strip ? 'home-side-new' : 'home-hero-new');
+  const hasGame = !!(strip || d.resume || primary);
+  const newGame = button(strip ? `+ ${text.newGame}` : hasGame ? text.newGame : text.play, {
+    kind: hasGame ? 'quiet' : 'main', onPress: () => (d.onNewGame ?? d.onChange)(newGame),
+  });
+  newGame.classList.add(hasGame ? 'home-side-new' : 'home-hero-new');
   newGame.setAttribute('aria-haspopup', 'dialog');
   let main = newGame;
   /** One running game as a card. The card is the Continue control: a button holds phrasing content only, so the parts are spans. */
@@ -222,9 +258,27 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   } else if (d.resume || primary) {
     main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
-    const card = el('article', 'home-card home-welcome');
-    card.append(newGame, el('p', 'home-intro', text.intro)); start.append(card);
+    const card = el('div', 'home-welcome'), firstGame = !loadProgress().games;
+    card.append(newGame, el('p', 'home-intro', firstGame ? 'Chess with new pieces. Shoot from a distance.' : text.intro));
+    if (firstGame) {
+      const learn = el('a', 'home-text-action', 'Try the Archer');
+      learn.href = '?learn=1';
+      const open = d.onLearn;
+      if (open) learn.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); open(learn);
+      });
+      card.append(learn);
+    }
+    start.append(card);
   }
+  const secondary = el('div', 'home-secondary-actions');
+  if (hasGame) secondary.append(newGame);
+  if (resumeRun) {
+    const resume = button('Resume Gauntlet', { kind: 'quiet', onPress: () => resumeRun(resume) });
+    secondary.append(resume);
+  }
+  if (!strip && secondary.childElementCount) start.append(secondary);
   if (rows.length) {
     rows.sort(gameOrder);
     const state = d.gamesList ?? { expanded: false }, list = el('ul', 'home-game-list');
@@ -244,11 +298,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       all.classList.add('all-games'); all.setAttribute('aria-controls', list.id); start.append(all);
     }
   }
-  // A signed-in player starts a new game from the clean button under the strip. A guest Home has no second button.
-  if (strip) {
-    const secondary = el('div', 'home-secondary-actions');
-    secondary.append(newGame); start.append(secondary);
-  }
+  if (strip) start.append(secondary);
   if (d.status) start.append(el('p', 'home-note', d.status));
   const offer = d.offer(main); if (offer) start.append(offer);
   home.dataset.state = main === newGame ? 'new' : 'saved';
@@ -272,22 +322,24 @@ function rememberMove(played: Map<string, string>, id: string, preview: SavedPre
 function expandCard(card: HTMLElement): void {
   if (reducedMotion() || document.querySelector('.home-growing-card')) return;
   const box = card.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const scaleX = innerWidth / box.width, scaleY = innerHeight / box.height;
   const copy = card.cloneNode(true) as HTMLElement;
   copy.classList.add('home-growing-card'); copy.inert = true; copy.setAttribute('aria-hidden', 'true');
   // The copy is a picture: no selector of the live card finds it.
   copy.classList.remove('home-resume'); delete copy.dataset.saved; delete copy.dataset.game; copy.removeAttribute('aria-label');
   // Outside the panel the copy would take the default card padding: keep the source's, so the content does not jump.
-  copy.style.padding = getComputedStyle(card).padding;
-  // A strip card stands its board above its seat only inside the strip: the copy keeps that one column.
-  if (card.matches(".home-strip:not([data-count='1']) > .home-strip-card")) copy.style.gridTemplateColumns = 'minmax(0, 1fr)';
+  const style = getComputedStyle(card);
+  Object.assign(copy.style, {
+    margin: '0', padding: style.padding, gap: style.gap, gridTemplateColumns: style.gridTemplateColumns,
+    left: `${box.left}px`, top: `${box.top}px`,
+    width: `${box.width}px`, height: `${box.height}px`,
+  });
+  copy.style.setProperty('--preview', style.getPropertyValue('--preview'));
   document.body.append(copy);
   const draw = (k: number) => {
-    Object.assign(copy.style, {
-      left: `${box.left * (1 - k)}px`, top: `${box.top * (1 - k)}px`,
-      width: `${box.width + (innerWidth - box.width) * k}px`,
-      height: `${box.height + (innerHeight - box.height) * k}px`,
-      opacity: String(1 - k ** 3),
-    });
+    copy.style.transform = `translate(${-box.left * k}px, ${-box.top * k}px) scale(${1 + (scaleX - 1) * k}, ${1 + (scaleY - 1) * k})`;
+    copy.style.opacity = String(1 - k ** 3);
   };
   draw(0);
   tween(260, draw, { curve: ease.EASE, done: () => copy.remove() });

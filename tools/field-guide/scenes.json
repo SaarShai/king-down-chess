@@ -1,7 +1,7 @@
 [
   {
     "id": "piece/A",
-    "headline": "Captures 2 squares away in a straight line, or 2 diagonally ahead. It does not move.",
+    "headline": "Captures 2 squares away in a straight line, or 2 diagonally ahead. It stays on its square when it shoots.",
     "facts": [
       {
         "label": "Moves",
@@ -9,7 +9,7 @@
       },
       {
         "label": "Captures",
-        "text": "2 squares straight, or 2 diagonally ahead. It does not move."
+        "text": "2 squares straight, or 2 diagonally ahead. It stays on its square when it shoots."
       },
       {
         "label": "Special",
@@ -105,7 +105,7 @@
       }
     ],
     "contractDigest": "0fabaeb41aaf148aae8f3703abd085e0249bafa53cb6dd9d7d295aa0e41b498d",
-    "copyDigest": "33b0f3c38540c7bd3bf93801a7fb31e85d878c709ff09408b5918623b4e7c699"
+    "copyDigest": "e3d1e626ad72ffd2fb16ca70da0e65b4c0ba434abfaf6f8ad3087feeeeae41ed"
   },
   {
     "id": "piece/S",

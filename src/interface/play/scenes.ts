@@ -89,9 +89,8 @@ const SCENES: Record<string, Scene> = {
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
   'new-game': { steps: [text.play], ready: 'dialog.new-game-panel[open]' },
-  // A first visit folds Powers and Cards into More (progress.ts): one press shows them.
-  'setup-powers': { steps: [text.play, panelText.fold, 'Powers'], ready: '.setup-overlay:not([hidden])' },
-  'setup-cards': { steps: [text.play, text.cards], ready: '.setup-overlay:not([hidden])' },
+  'setup-powers': { steps: [text.play, { control: 'button.setup-more' }, panelText.yourKing], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
+  'setup-cards': { steps: [text.play, 'Edit cards'], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-sign-in:not([hidden])' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
   // Signed in, with person games: each running game is a card in one strip (owner, 2026-12-04); long names in the cards.

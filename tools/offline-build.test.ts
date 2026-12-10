@@ -68,14 +68,14 @@ it('leaves the Guide clip code and what only it needs out of the install', () =>
   expect(offlineCacheFiles(bundle, root, files).precache).toContain('assets/clip-data.js');
 });
 
-it('caches the Field Guide on first use and keeps it out of the Home install', () => {
+it.each(['play/field-guide/page', 'people/screens/landing'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
-  const guide = chunk('assets/guide.js', join(root, 'src/interface/play/field-guide/page.ts'), [], [], ['assets/guide.css']);
-  bundle[guide.fileName] = guide;
-  bundle['assets/guide.css'] = asset('assets/guide.css');
-  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(guide.fileName);
-  const selected = offlineCacheFiles(bundle, root, [...files, guide.fileName, 'assets/guide.css']);
-  for (const file of [guide.fileName, 'assets/guide.css']) {
+  const page = chunk('assets/page.js', join(root, `src/interface/${path}.ts`), [], [], ['assets/page.css']);
+  bundle[page.fileName] = page;
+  bundle['assets/page.css'] = asset('assets/page.css');
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(page.fileName);
+  const selected = offlineCacheFiles(bundle, root, [...files, page.fileName, 'assets/page.css']);
+  for (const file of [page.fileName, 'assets/page.css']) {
     expect(selected.allowlist).toContain(file);
     expect(selected.precache).not.toContain(file);
   }

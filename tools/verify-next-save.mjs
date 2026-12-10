@@ -82,17 +82,18 @@ try {
     assert.deepEqual(resumed.moves.slice(0, 1), ['e2-e4'], 'the saved first turn stays');
     assert.deepEqual(resumed.rules.kings, [null, null], 'Continue keeps Pieces only');
     assert.deepEqual(resumed.rules.hands, [[], []], 'Continue keeps no cards');
-    // The move dot of the square in front of the selected King: the King's card stands over that dot, and a tap on
-    // the dot makes the move (smoke-01 playtest, friction 1). A cell button takes a click on its exact centre past
-    // the board's picker, so this taps the point where the board draws the dot.
+    // The move dot of the square in front of the selected King: a tap on the dot makes the move (smoke-01 playtest,
+    // friction 1). The full-size King's card stands over that dot. The shorter compact pose (390 px and below) leaves
+    // the dot on open ground. A cell button takes a click on its exact centre past the board's picker, so this taps
+    // the point where the board draws the dot.
     await page.getByRole('gridcell', { name: /^e1 / }).click();
     const dot = await page.evaluate(() => {
       const { scene, marks, picker } = globalThis.__kdPaperBoard, d = marks.currentPlan.dots.find(d => d.square === 12);
       const v = scene.boardGroup.localToWorld(scene.camera.position.clone().set(d.x, 0, d.z)).project(scene.camera), r = scene.canvas.getBoundingClientRect();
       const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height;
-      return { x, y, under: picker.pickClient(x, y).square };
+      return { x, y, under: picker.pickClient(x, y).square, compact: scene.compact };
     });
-    assert.equal(dot.under, 4, 'the card of the King on e1 stands over the e2 dot');
+    assert.equal(dot.under, dot.compact ? 12 : 4, dot.compact ? 'the e2 dot is on open ground in the compact pose' : 'the card of the King on e1 stands over the e2 dot');
     await page.mouse.click(dot.x, dot.y);
     await page.waitForFunction(() => window.writes.at(-1).staged === 1, null, { timeout: 5000 }).catch(() => {});
     assert.deepEqual((await writes(page)).slice(-1).map(w => [w.moves, w.staged]), [[3, 1]], 'a tap on the drawn dot in front of the selected King makes the move');

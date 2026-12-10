@@ -3,6 +3,7 @@ import { Game } from '../../game';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
+import { stagedSlip } from './texts';
 
 function setup(fen = '7k/8/8/8/8/8/P7/K7 w - - 0 1') {
   const game = new Game('RNBQKBNR'); game.load(game.context.fromFen(fen)); return { game, draft: new DraftTurn(game) };
@@ -13,9 +14,11 @@ it('keeps a move private, then commits it once and removes Undo', () => {
   expect(() => draft.commit()).toThrow();
   const move = draft.at(from, to)[0]; draft.stage(move);
   expect(game.history).toHaveLength(0); expect(game.pos.board[from]).toBeTruthy();
+  expect(stagedSlip(draft)).toEqual({ title: 'Pawn a2 → a3 · Staged', detail: '' });
   expect(draft.position.board[to]).toBeTruthy(); expect(draft.canFinish).toBe(true);
   expect(draft.options(from)).toEqual([]);
   draft.commit(); draft.undo(); expect(game.history).toHaveLength(1); expect(game.pos.turn).toBe(1);
+  expect(stagedSlip(draft)).toEqual({ title: '', detail: '' });
   expect(() => draft.stage(move)).toThrow(); expect(draft.canFinish).toBe(false);
 });
 it('Undo restores the exact position and all legal actions', () => {
@@ -29,6 +32,11 @@ it('shows every legal Ogre action at a shared target', () => {
   expect(options.some(m => m.shove)).toBe(true); expect(options.some(m => m.captures.length)).toBe(true);
   const push = options.find(m => m.shove)!; draft.stage(push);
   expect(draft.position.board[parseSq('f6')]).toBeTruthy(); expect(draft.canFinish).toBe(true);
+});
+it('shows both the landing and the captured pawn for en passant', () => {
+  const { draft } = powered('7k/8/8/3pP3/8/8/8/K7 w - d6 0 2', { classicChess: true });
+  draft.stage(draft.at(parseSq('e5'), parseSq('d6'))[0]);
+  expect(stagedSlip(draft).title).toBe('Pawn e5×d6 (captures d5) · Staged');
 });
 it('takes a Beast chain one capture at a time and enables each engine-approved stop', () => {
   const { game, draft } = setup('7k/8/5p2/4p3/3S4/8/8/K7 w - - 0 1');
@@ -44,7 +52,9 @@ it('does not invent a legal stop when the chain must continue to protect the kin
   const source = parseSq('a3'), first = parseSq('b4'), second = parseSq('a5');
   expect(draft.at(source, first).length).toBeGreaterThan(0);
   draft.bite(source, first); expect(draft.canFinish).toBe(false); expect(() => draft.commit()).toThrow();
+  expect(stagedSlip(draft)).toEqual({ title: 'Beast a3×b4', detail: 'Beast must capture again.' });
   expect(draft.targets(source)).toContain(second); draft.bite(source, second); expect(draft.canFinish).toBe(true);
+  expect(stagedSlip(draft).title).toBe('Beast a3×b4×a5 · Staged');
 });
 it('keeps all promotion choices and stages mate until finish', () => {
   const { game, draft } = setup('7k/P7/8/8/8/8/8/K7 w - - 0 1');
@@ -82,6 +92,7 @@ it('stops a Haste turn after its first move or takes the optional second move', 
   const rules = { kings: [{ king: 'Flame', power: 'Haste' }, null] } as Partial<Rules>, fen = '7k/7p/8/8/8/8/7P/KN6 w - - 0 1';
   const early = powered(fen, rules);
   early.draft.arm('haste'); early.draft.stage(early.draft.at(parseSq('b1'), parseSq('c3'))[0]);
+  expect(stagedSlip(early.draft).detail).toBe('Move the Knight again, or finish here.');
   expect(early.draft.canFinish).toBe(true); expect(early.draft.open).toBe(true);
   expect(early.draft.targets(parseSq('c3')).length).toBeGreaterThan(0);
   expect(early.draft.commit().map(m => !!m.pass)).toEqual([false, true]); expect(early.game.pos.turn).toBe(1);
@@ -91,6 +102,16 @@ it('stops a Haste turn after its first move or takes the optional second move', 
   expect(full.draft.length).toBe(2); expect(full.draft.open).toBe(false); expect(full.draft.canFinish).toBe(true);
   full.draft.undo(); expect(full.draft.length).toBe(1); expect(full.draft.position.board[parseSq('c3')]).toBeTruthy();
   full.draft.undo(); expect(full.draft.length).toBe(0); expect(full.draft.position.board[parseSq('b1')]).toBeTruthy();
+});
+it('keeps both steps of a free mark and a stationary Archer shot on the slip until Undo', () => {
+  const { draft } = powered('7k/8/3n1p2/8/3A4/8/8/K7 w - - 0 1', {
+    kings: [{ king: 'Frost', power: 'Freeze' }, null], freezeQuiet: false,
+  });
+  draft.arm('freeze'); draft.stage(draft.at(parseSq('f6'), parseSq('f6'))[0]);
+  draft.stage(draft.at(parseSq('d4'), parseSq('d6'))[0]);
+  expect(stagedSlip(draft).title).toBe('1. Freeze f6 · 2. Archer d4×d6 · Ready');
+  draft.undo();
+  expect(stagedSlip(draft)).toEqual({ title: 'Freeze f6', detail: 'Move a piece, or finish here.' });
 });
 it('spends a card through the draft only', () => {
   const { game, draft } = powered('7k/7p/8/3n4/8/8/7P/K7 w - - 0 1', { kings: [null, null], hands: [['Curse'], ['Curse']] });

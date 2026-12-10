@@ -51,9 +51,12 @@ describe('the screens', () => {
     const fresh = puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) });
     expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Daily #1', action: 'Begin Puzzles' });
     expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
+    expect(fresh.lead).toBe('Solve three puzzles: Warm-up, Tactic, Crown.');
+    expect(fresh.guidance).toMatch(/^Hearts track accuracy.*keep trying at zero hearts/);
     const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
     expect(later.action).toBe('Resume Puzzle 2');
-    expect(later.lead).toMatch(/stays until you complete it/);
+    expect(later.lead).toBe(fresh.lead);
+    expect(later.guidance).toContain('Your run stays until you complete it.');
   });
   it('the Chronicle names the next run and no parked word', () => {
     const view = puzzleChronicleView(complete([0, 1, 0]));

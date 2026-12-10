@@ -26,7 +26,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles|learn)\/controller|interface\/play\/field-guide\/page|ai\/what-if-coach)\.ts$/;
+const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles|learn)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach)\.ts$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:pieces\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/(?:icon-192|apple-touch-icon)\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;

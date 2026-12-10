@@ -2,6 +2,7 @@
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
+import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
 type HapticsWindow = Window & { Capacitor?: { Plugins?: { Haptics?: { vibrate?: unknown } } } };
 /** Show Vibration in the iOS app or on touch devices with Web Vibration; hide on desktop browsers. */
@@ -51,7 +52,7 @@ export interface Settings {
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
 function controls(s: Settings, inGame = false): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.classic }], s.boardStyle, true), s.setBoardStyle),
+    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }], s.boardStyle, true), s.setBoardStyle),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),
@@ -59,11 +60,56 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
     motion: changed(segmented(text.motion, speeds(), s.motion, true), s.setMotion),
     pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause),
   };
-  return SETTING_ORDER.map(name => {
+  const appearance = el('section'), feel = el('section');
+  const heading = inGame ? 'h4' : 'h3';
+  appearance.append(el(heading, 'settings-heading', 'Appearance'));
+  feel.append(el(heading, 'settings-heading', 'Sound & Motion'));
+  for (const name of SETTING_ORDER) {
     const row = all[name]; row.dataset.setting = name;
     if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;
-    return row;
+    (name === 'board' || name === 'pieces' || name === 'coords' ? appearance : feel).append(row);
+  }
+  return [appearance, feel];
+}
+
+/** Track a bottom sheet by its header. Use Setup's recent velocity window and projected landing. */
+export function swipeSheet(dialog: HTMLDialogElement, head: HTMLElement, close: () => void) {
+  let pull: { id: number; start: number; grabbed: number; height: number; samples: { t: number; y: number }[] } | undefined;
+  let offset = 0, motion: Effect | undefined;
+  const draw = (fraction: number) => {
+    offset = Math.max(0, Math.min(1, fraction));
+    dialog.style.translate = offset ? `0 ${offset * 100}%` : '';
+  };
+  head.addEventListener('pointerdown', event => {
+    if (pull || !matchMedia('(max-width: 599px)').matches || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return;
+    motion?.cancel();
+    pull = { id: event.pointerId, start: event.clientY, grabbed: offset, height: dialog.offsetHeight || 1, samples: [{ t: event.timeStamp, y: event.clientY }] };
+    head.setPointerCapture(event.pointerId);
   });
+  head.addEventListener('pointermove', event => {
+    if (pull?.id !== event.pointerId) return;
+    const { samples } = pull;
+    samples.push({ t: event.timeStamp, y: event.clientY });
+    while (samples.length > 2 && event.timeStamp - samples[0].t > 100) samples.shift();
+    if (!reducedMotion()) draw(pull.grabbed + (event.clientY - pull.start) / pull.height);
+  });
+  const release = (event: PointerEvent) => {
+    if (pull?.id !== event.pointerId) return;
+    const { start, grabbed, height, samples } = pull; pull = undefined;
+    const first = samples[0], last = samples[samples.length - 1], span = last.t - first.t;
+    const speed = event.type === 'pointerup' && span > 0 && event.timeStamp - last.t < 80 ? (last.y - first.y) * 1000 / span : 0;
+    const moved = event.clientY - start, projected = grabbed * height + moved + speed * .2;
+    const dismiss = event.type === 'pointerup' && moved > 8 && speed > -150 && (projected > height * .45 || speed > 650 && moved > 12);
+    const done = () => { draw(0); if (dismiss && dialog.open) close(); };
+    if (reducedMotion() || !offset && !dismiss) { done(); return; }
+    const spring = new Spring(offset, 520, dismiss ? 34 : 46);
+    spring.to = dismiss ? 1.12 : 0; spring.v = Math.max(-2, Math.min(3, speed / height));
+    motion = onFrame(dt => { draw(spring.step(dt)); if (offset === 1 && dismiss || spring.still) return false; }, done);
+  };
+  head.addEventListener('pointerup', release);
+  head.addEventListener('pointercancel', release);
+  head.addEventListener('lostpointercapture', release);
+  dialog.addEventListener('close', () => { motion?.cancel(); pull = undefined; draw(0); }, { once: true });
 }
 
 /**
@@ -119,6 +165,7 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
   }
   body.append(o.account, ...learn.childElementCount ? [learn] : [], group, about); dialog.append(head, body);
   dismissSheet(dialog, o.onClose);
+  swipeSheet(dialog, head, o.onClose);
   return dialog;
 }
 
@@ -134,13 +181,21 @@ export function gameMenu(s: Settings, o: {
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
   exits.append(button(text.homeLabel, { onPress: o.onHome }), button(text.guide, { icon: 'learn', onPress: o.onGuide }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
-  if (o.onLearn) exits.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }));
+  if (o.onLearn) {
+    const learn = button('Learn the pieces', { icon: 'play', onPress: o.onLearn });
+    const name = learn.querySelector<HTMLElement>('[data-button-label]')!;
+    const hint = el('small', 'menu-learn-hint', 'Saves and leaves this match');
+    name.id = 'menu-learn-label'; hint.id = 'menu-learn-hint';
+    learn.setAttribute('aria-labelledby', name.id); learn.setAttribute('aria-describedby', hint.id);
+    learn.classList.add('menu-learn'); learn.append(hint); exits.append(learn);
+  }
   body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
   const rows = el('div', 'menu-settings'); rows.append(...controls(s, true)); body.append(rows);
   if (o.showResign !== false) {
     const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
+    resign.classList.add('menu-resign');
     body.append(resign);
   }
   menu.append(head, body);

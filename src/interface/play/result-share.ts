@@ -23,7 +23,7 @@ export interface ResultShareSummary {
   /** The result for the person who shares. */
   outcome: ShareOutcome;
   ending: ShareEnding;
-  /** The full turns of the game (the move number of the last action). */
+  /** The move number of the last action, or zero before any action. */
   turns: number;
   /** The back rank of the game, file a to file h. Both sides use it. */
   army: string;
@@ -76,7 +76,10 @@ export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 't
   const reason = DRAW_REASON[s.ending];
   if (s.outcome === 'draw') return `Draw ${reason ? reason + ' ' : ''}after ${turns}.`;
   if (s.ending === 'timeout') return `${s.outcome === 'win' ? them + ' ran' : 'I ran'} out of time after ${turns}.`;
-  if (s.ending === 'resign') return s.outcome === 'win' ? `I won in ${turns}. ${them} resigned.` : `I resigned after ${turns}.`;
+  if (s.ending === 'resign') {
+    if (s.turns === 0) return `${s.outcome === 'win' ? them : 'I'} resigned before the first move.`;
+    return s.outcome === 'win' ? `I won in ${turns}. ${them} resigned.` : `I resigned after ${turns}.`;
+  }
   if (s.ending !== 'checkmate') return `I ${s.outcome === 'win' ? 'won' : 'lost'} in ${turns}.`;
   return s.outcome === 'win' ? `I won by checkmate in ${turns}.` : `I lost by checkmate in ${turns}.`;
 }
@@ -123,9 +126,9 @@ export function summaryOfGame(game: FinishedGame, player: Color, extra: { resign
   const resigned = extra.resigned ?? null;
   const result = extra.result;
   if (result?.reason === 'abort' || result?.reason === 'no_start' || !result && resigned === null && game.status === 'playing') return null;
-  const last = game.history[game.history.length - 1]?.pos ?? game.pos;
+  const last = game.history[game.history.length - 1]?.pos;
   const army = game.backRank || game.history[0] && backOf(game.history[0].pos) || backOf(game.pos);
-  const base = { turns: moveNumber(last), army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
+  const base = { turns: last ? moveNumber(last) : 0, army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
   if (result) {
     const ending = result.reason === 'resignation' ? 'resign' : result.reason === 'history' ? 'other' : result.reason;
     return { ...base, outcome: result.winner == null ? 'draw' : result.winner === player ? 'win' : 'loss', ending };

@@ -29,10 +29,10 @@ for (const [name, type] of [['chromium', chromium], ['webkit', webkit]]) {
       // Play on a fresh Home opens New Game (owner, 2026-12-04).
       await page.goto(next); await page.locator('.home-hero-new').click();
       const panel = page.locator('dialog.new-game-panel[open]'); await panel.waitFor();
-      // A new player finds Powers and Cards inside "More" (progress.ts): one press shows both.
+      // The first-visit control reveals Powers and Cards.
       const more = panel.locator('[data-focus="fold"]'); if (await more.count()) await more.click();
       await panel.getByRole('switch', { name: 'Powers', exact: true }).click();
-      await panel.getByRole('button', { name: 'Powers', exact: true }).click();
+      await panel.getByRole('button', { name: 'Your king', exact: true }).click();
       assert.deepEqual(await panel.locator('.king-choice').allTextContents(), ['Frost', 'Flame', 'Sky', 'Earth', 'Spirit', 'Shadow']);
       assert.equal(await panel.getByRole('button', { name: 'Sky', exact: true }).getAttribute('data-king'), 'Stratus');
       assert.equal(await panel.getByRole('button', { name: 'Earth', exact: true }).getAttribute('data-king'), 'Mud');

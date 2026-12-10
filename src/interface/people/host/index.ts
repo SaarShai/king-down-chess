@@ -62,6 +62,8 @@ export interface HostOptions {
   fetch?: typeof fetch;
   /** Start a Bot game (the guest landing's dead link). */
   playBot?(): void;
+  /** Open Bot Brain setup from sign-in recovery. */
+  playBotBrain?(): void;
   /** The iOS app: no guest seat there. Tests set it. */
   app?: boolean;
   /** The tab's provider flow record. */
@@ -413,7 +415,7 @@ export function onlineHost(options: HostOptions) {
     verifyCode: async (email, code) => { await (await auth()).verifyEmailCode(email, code); await signIn(); void refresh(); },
     checkName: async handle => (await api.handle({ handle, check: true })).available === true,
     saveName: async (name: ReadyName) => { profile = (await api.handle(name)).me; },
-    playComputer: options.home, storage: sessionStorage,
+    playComputer: options.playBotBrain ?? options.playBot ?? options.home, storage: sessionStorage,
     recent: async () => {
       const seen = new Set<string>(), list = [];
       for (const row of (await api.record()).history) {

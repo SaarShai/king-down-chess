@@ -60,7 +60,8 @@
   min-block-size: 50px; padding: var(--space-3) var(--space-4); border: var(--line-width) solid var(--border); border-radius: var(--radius-control);
   background: var(--white); color: var(--text); font-weight: var(--weight-normal); min-inline-size: 0;
 }
-.people-field input.people-code { font-size: 1.5rem; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
+.people-form input[type='email'] { font-size: max(16px, 1rem); }
+.people-field input.people-code { font-size: max(16px, 1.5rem); letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
 .people-landing {
   /* The safe areas add to the column: on a phone on the side they do not make the text column narrow. */
   min-block-size: 100dvh; display: grid; align-content: center; justify-items: center; gap: var(--space-3); margin-inline: auto; text-align: center;

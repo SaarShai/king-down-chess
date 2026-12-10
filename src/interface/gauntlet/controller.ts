@@ -11,17 +11,17 @@ import type { Game } from '../../game';
 import type { DraftTurn } from '../play/turn';
 import { LETTERS, colorOf } from '../../rules/engine';
 import {
-  applyDraft, buildBattleGame, createDailyRun, createPracticeRun, isRunState, loadRun, newPracticeSeed, openDaily,
+  applyDraft, buildBattleGame, createDailyRun, createPracticeRun, loadRun, newPracticeSeed, openDaily, STARTER_ARMIES,
   parseGauntletRoute, pickStarter, readStats, recordFinish, recordProgress, resolveBattle, restoreBattleGame, saveRun,
-  saveStats, startersOf, toShareSummary, type GauntletRoute, type GauntletRunState, type SkillName,
+  saveStats, startersOf, toShareSummary, type GauntletMode, type GauntletRoute, type GauntletRunState, type SkillName,
 } from '../../gauntlet';
 import { renderBossIntro } from './boss-intro';
 import { renderChronicle } from './chronicle';
 import { renderDraftSheet } from './draft-sheet';
 import { renderHud } from './hud';
 import { renderGauntletShareCard, shareGauntletResult, type GauntletShareCard } from './share';
-import { renderStartSheet } from './start-sheet';
-import { bossPortrait, el, ownerWords, type GauntletView } from './view-types';
+import { renderStartSheet, type RestartConfirmation } from './start-sheet';
+import { bossPortrait, kingName, ownerWords, type GauntletView, type ResumableGauntlet } from './view-types';
 import { sound } from '../play/fx';
 
 export type BattleOutcome = 'win' | 'loss' | 'draw';
@@ -72,28 +72,36 @@ export function battleCounts(game: Pick<Game, 'history'>): { turns: number; capt
   return { turns, captures };
 }
 
-/** The saved Practice run that this link can resume, or null. */
-function savedPracticeOf(route: GauntletRoute, seed: string): GauntletRunState | null {
-  const saved = loadRun('practice');
-  if (!saved || !isRunState(saved)) return null;
-  if (route.seed !== null && saved.seed !== seed) return null;
-  if (saved.status === 'won' || saved.status === 'lost') return null;
-  return saved.status === 'selecting' ? null : saved;
+function resumableRun(mode: GauntletMode): GauntletRunState | null {
+  const saved = loadRun(mode);
+  return saved?.status === 'playing' || saved?.status === 'drafting' ? saved : null;
+}
+
+function resumeDetails(saved: GauntletRunState): ResumableGauntlet {
+  const army = STARTER_ARMIES.find(starter => starter.back === saved.playerBack);
+  return { battleIndex: saved.battleIndex, warbandName: army?.title ?? `${kingName(saved.playerKing)} warband` };
+}
+
+/** Local preview run metadata for Home. Pass 'daily' for the saved Daily Gauntlet slot. */
+export function hasResumableGauntlet(mode: GauntletMode = 'practice'): ResumableGauntlet | null {
+  const saved = resumableRun(mode);
+  return saved ? resumeDetails(saved) : null;
 }
 
 /**
  * What the link opens: a Daily (see `openDaily`) or Practice. The link then names the run's day (`daily=<date>`),
  * so a reload after 00:00 UTC resumes the same run. An old day with no saved run opens Practice.
  */
-function openRoute(parsed: GauntletRoute, search: string, now: Date): { route: GauntletRoute; saved: GauntletRunState | null; canBegin: boolean } {
+function openRoute(parsed: GauntletRoute, search: string, now: Date) {
   if (parsed.mode === 'daily' && parsed.dateKey) {
-    const slot = loadRun('daily'), bare = new URLSearchParams(search).get('daily') !== parsed.dateKey;
-    const daily = openDaily(parsed.dateKey, bare, now, slot && isRunState(slot) ? slot : null, readStats());
-    if (daily) return { route: { ...parsed, dateKey: daily.dateKey }, saved: daily.saved, canBegin: daily.canBegin };
+    const bare = new URLSearchParams(search).get('daily') !== parsed.dateKey;
+    const daily = openDaily(parsed.dateKey, bare, now, loadRun('daily'), readStats());
+    if (daily) return { route: { ...parsed, dateKey: daily.dateKey }, saved: daily.saved, canBegin: daily.canBegin, replacement: null };
   }
   const route: GauntletRoute = parsed.mode === 'daily' ? { mode: 'practice', dateKey: null, seed: null, test: parsed.test } : parsed;
-  const seed = route.seed ?? newPracticeSeed();
-  return { route: { ...route, seed }, saved: savedPracticeOf(route, seed), canBegin: true };
+  const replacement = resumableRun('practice');
+  const saved = route.seed === null || route.seed === replacement?.seed ? replacement : null;
+  return { route: { ...route, seed: route.seed ?? saved?.seed ?? newPracticeSeed() }, saved, canBegin: true, replacement };
 }
 
 /** The link names the run: `daily=<date>`, or `gauntlet=1` for Practice. */
@@ -107,7 +115,7 @@ function pinLink(route: GauntletRoute) {
 export function mountGauntlet(host: GauntletHost, search: string = location.search, now: Date = new Date()): GauntletRun | null {
   const parsed = parseGauntletRoute(search, now);
   if (!parsed) return null;
-  const { route, saved, canBegin } = openRoute(parsed, search, now);
+  const { route, saved, canBegin, replacement } = openRoute(parsed, search, now);
   pinLink(route);
   let run: GauntletRunState | null = null, closed = false, battle = 0, latest: Game | null = null;
   let hud: GauntletView<GauntletRunState> | null = null, sheet: { dispose(): void } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
@@ -121,7 +129,7 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     if (!hud.element.isConnected) document.body.append(hud.element);
     hud.update(run!);
   };
-  /** The screens go, the page attribute goes and the link loses its Gauntlet values. The run stays saved. */
+  /** Close the run and keep the Home entry available while a Practice run can resume. */
   function cleanup() {
     if (closed) return;
     closed = true; battle++; clearTimeout(pause);
@@ -130,6 +138,7 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     if (window.__kdGauntletTest) delete window.__kdGauntletTest;
     const url = new URL(location.href);
     for (const key of LINK_KEYS) url.searchParams.delete(key);
+    if (route.mode === 'practice' && hasResumableGauntlet()) url.searchParams.set('gauntlet', '1');
     history.replaceState(history.state, '', url);
   }
   function exit() { cleanup(); host.home(); }
@@ -142,18 +151,39 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
   function startFolio() {
     if (saved && (saved.status === 'won' || saved.status === 'lost')) { run = saved; chronicle(); return; }
     const base = saved ?? (route.mode === 'daily' ? createDailyRun(route.dateKey!) : createPracticeRun(route.seed!));
-    const begin = (): GauntletRunState => base.mode === 'daily' ? createDailyRun(base.dateKey!) : createPracticeRun(base.seed);
-    let selected = 0;
-    const model = () => ({ mode: base.mode, dateKey: base.dateKey, dailyNumber: base.dailyNumber, seed: base.seed, battles: base.battles, starters: startersOf(base), selected, resumable: !!saved, canBegin });
-    const scrim = el('div', 'kd-gauntlet-scrim kd-gauntlet-start-scrim');
-    const folio = renderStartSheet(model(), {
-      onBegin: index => { if (!canBegin) return; keep(pickStarter(begin(), index)); on(); intro(false); },
+    const opener = document.activeElement as HTMLElement | null;
+    const begin = (index: number, approved?: GauntletRunState): RestartConfirmation | void => {
+      if (closed || !canBegin) return;
+      if (base.mode === 'practice') {
+        const current = resumableRun('practice');
+        // The saved slot may have changed in another tab while the confirmation was open.
+        if (current && JSON.stringify(current) !== JSON.stringify(approved)) {
+          return { ...resumeDetails(current), confirm: () => begin(index, current) };
+        }
+      }
+      const fresh = base.mode === 'daily' ? createDailyRun(base.dateKey!) : createPracticeRun(base.seed);
+      keep(pickStarter(fresh, index));
+      on();
+      intro(false);
+    };
+    show(renderStartSheet({
+      mode: base.mode, dateKey: base.dateKey, dailyNumber: base.dailyNumber, seed: base.seed,
+      battles: base.battles, starters: startersOf(base), resumable: !!saved, canBegin, canRestart: !!replacement,
+      nextBattleIndex: saved ? saved.battleIndex + Number(saved.status === 'drafting') : 0,
+    }, {
+      onBegin: begin,
       onResume: () => { run = saved; on(); resume(); },
-      onBack: exit,
-      onSelect: index => { selected = index; folio.update(model()); },
-    });
-    scrim.append(folio.element);
-    show({ element: scrim, update: () => {}, focus: () => folio.focus(), dispose: () => { folio.dispose(); scrim.remove(); } });
+      onBack: () => {
+        exit();
+        // WebKit releases the modal's focus isolation after the dismissal event.
+        requestAnimationFrame(() => {
+          const target = opener?.isConnected && opener !== document.body ? opener
+            : document.querySelector<HTMLElement>('.home-gauntlet-btn:not([hidden])')
+              ?? document.querySelector<HTMLElement>('.home-logo');
+          target?.focus({ preventScroll: true });
+        });
+      },
+    }));
   }
 
   function resume() {

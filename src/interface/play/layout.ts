@@ -16,24 +16,26 @@ export interface GameLayout {
 const PHONE_EDGE = 4;
 
 /** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first. */
-export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 0): GameLayout {
+export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 0, hasHistory = true): GameLayout {
   if (W < H * 1.25) {
     const compact = H < 760, form = compact ? 'compact' : 'tall';
+    const tight = W <= 340 && H <= 600;
     const scale = compact ? 1 : Math.min(1.2, Math.max(1, Math.min(W / 390, H / 844)));
     const opp = compact ? 48 : 60, reader = (compact ? 60 : 76) + line, fin = compact ? 48 : 56;
-    const own = Math.round(compact ? 90 : 110 * scale);
-    const top = compact ? 2 : 6, bottom = compact ? 6 : 16;
-    const toBoard = compact ? 17 : 20, toReader = compact ? 6 : 12;
-    const toHand = compact ? 3 : 18, toActions = compact ? 8 : 14;
+    const { own, bottom, toBoard, toActions } = tight
+      ? { own: 84, bottom: 4, toBoard: 3, toActions: 6 }
+      : compact ? { own: 90, bottom: 6, toBoard: 17, toActions: 8 }
+      : { own: Math.round(110 * scale), bottom: 16, toBoard: 20, toActions: 14 };
+    const top = compact ? 2 : 6, toReader = compact ? 6 : 12, toHand = compact ? 3 : 18;
     const fixed = top + opp + toBoard + toReader + reader + toHand + own + toActions + fin + bottom;
     const edge = W <= 500 && fit === 2 ? PHONE_EDGE : compact && W <= 375 ? 8 : 16;
     const board = Math.max(8, Math.min(W - edge, 640, H - fixed));
     const spare = Math.max(0, H - fixed - board);
     const railTop = top + Math.round(spare / 2), boardY = railTop + opp + toBoard;
     const actionY = H - bottom - fin;
-    const col = Math.min(W - 24, Math.max(0, board - 16));
+    const col = W <= 340 ? W - 16 : Math.min(W - 24, Math.max(0, board - 16));
     return { kind: 'stack', form, W, H, board, col, gap: 0, opp, reader, own, fin, railTop, railH: H,
-      boardX: (W - board) / 2, boardY, readerY: boardY + board + toReader + Math.floor(spare / 2),
+      boardX: (W - board) / 2, boardY, readerY: boardY + board + toReader + (W <= 500 && (compact || hasHistory) ? Math.floor(spare / 2) : 0),
       handY: actionY - toActions - own, actionY };
   }
   const compact = H < 640;
@@ -44,11 +46,11 @@ export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 
   const free = W - board - gap - col, boardX = Math.max(16, Math.round(free / 2));
   const boardY = compact ? Math.max(12, Math.floor((H - board) / 2)) : (H - board) / 2;
   const readerY = compact ? boardY + opp + 10 : boardY + opp + 26;
-  // Wide: one group from the board top. The History row (reading-b.css: 32 px after the reader, 48 px high), the hand 18 px
-  // later, the tray 16 px below the hand; spare space stays below. A board too short for the group keeps the bottom places.
+  // The reader already holds two lines. The last record and its arrow need one more line of room.
+  const historyRoom = 32, openingHand = readerY + reader + 18;
   const bottomHand = boardY + board - fin - (compact ? 10 : 18) - own;
-  const handY = compact ? bottomHand : Math.min(bottomHand, readerY + reader + 32 + 48 + 18);
-  const actionY = compact ? boardY + board - fin : Math.min(boardY + board - fin, handY + own + 16);
+  const handY = compact ? bottomHand : Math.min(bottomHand, openingHand + (hasHistory ? historyRoom : 0));
+  const actionY = compact ? boardY + board - fin : Math.min(boardY + board - fin, openingHand + historyRoom + own + 16);
   return { kind: 'rail', form: compact ? 'compact' : 'wide', W, H, board, col, gap, opp, reader, own, fin,
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };
 }

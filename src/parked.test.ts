@@ -42,7 +42,12 @@ describe('parked entry points', () => {
 
   it('the new interface (next.html) keeps other parked features out', () => {
     const files = ['next.html', ...sources('src/interface'), ...sources('src/interface/play'), ...sources('src/interface/ui'), ...sources('src/interface/gauntlet'), ...sources('src/interface/daily-puzzles'), ...sources('src/interface/learn'), 'src/interface/ui/kit.js'];
-    for (const file of files) expect(read(file), file).not.toMatch(/workshop|lesson|trick|badge|today|collection|two players|pass-and-play|game link|game code|keyMoments|listMoments|\/api\/friends/i);
+    for (const file of files) {
+      const source = read(file);
+      // Learn labels its puzzle previews “Lesson”. Its tests cover imports from the parked lessons.
+      const copy = file === 'src/interface/learn/screens.ts' ? source.replace(/lessonPreview|\blesson\b/gi, '') : source;
+      expect(copy, file).not.toMatch(/workshop|lesson|trick|badge|today|collection|two players|pass-and-play|game link|game code|keyMoments|listMoments|\/api\/friends/i);
+    }
   });
 
   it('no old screen reaches named invitations or the invitation inbox', () => {

@@ -35,7 +35,7 @@ async function shot(page, name) { await settled(page); await fits(page); await p
 async function open(page) {
   // Play on a fresh Home, "+ New game" below the games of a signed-in player (owner, 2026-12-04).
   await page.goto(next); await page.locator('.home-hero-new, .home-side-new').first().click(); await panel(page).waitFor(); await settled(page);
-  // A new player finds Powers and Cards inside "More" (progress.ts): one press shows both boxes.
+  // The first-visit control reveals Powers and Cards.
   const more = panel(page).locator('[data-focus="fold"]');
   if (await more.count()) { await more.click(); await settled(page); }
 }
@@ -152,7 +152,7 @@ await run('cards-popup-phone', 390, 844, async page => {
   assert.equal(await flight.getAttribute('aria-expanded'), 'true');
   await shot(page, '05-cards-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await panel(page).locator('[data-focus="powers"]').click(); await sheet(page).waitFor(); await settled(page);
+  await panel(page).getByRole('button', { name: 'Your king', exact: true }).click(); await sheet(page).waitFor(); await settled(page);
   assert.match(await sheet(page).locator('.setup-intro').innerText(), /Each king plays with one power/);
   await shot(page, 'extra-powers-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
