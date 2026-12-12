@@ -25,6 +25,13 @@ function knightsGame(openingPlies = 0): StoredGame {
 }
 
 describe('piece activity counting', () => {
+  it('uses the recorded limit when checking a historical 13-capture game', () => {
+    const game = { ...knightsGame(), startFen: '7k/ppppppp1/S6p/2nnbbr1/8/8/8/7K w - - 0 1',
+      lans: ['Sa6xa7xb7xc7xd7xe7xf7xg7xh6xg5xf5xe5xd5xc5'] };
+    expect(() => countGame(game)).not.toThrow();
+    expect(() => countGame({ ...game, rules: { beastChainMax: 3 } })).toThrow(/legal/);
+  });
+
   it('counts moves, captures, phases, first moves and never-moved pieces', () => {
     const { row, first } = countGame(knightsGame());
     const v = (t: number, f: number): number => row[at(t, f)];
@@ -124,6 +131,8 @@ describe('piece activity counting', () => {
       const rec = playGame(spec, { gameId: job.gameId, pairId: job.pairId, colourSwapped: false, configId: job.backRank, seed: job.seed, backRankWhite: job.backRank, backRankBlack: job.backRank });
       special += rec.events.archerShots[0] + rec.events.archerShots[1] + rec.events.maesterSwaps[0] + rec.events.maesterSwaps[1] + rec.events.ogreShoves[0] + rec.events.ogreShoves[1];
       const games = [fromTournament(compress(job, rec), t, 'pa.jsonl'), fromRun(rec, 'pa-run.jsonl', spec.rules)];
+      expect(games.map(g => g.rules.beastChainMax)).toEqual([3, 3]);
+      expect(fromRun({ ...rec, rules: undefined }, 'old.jsonl').rules.beastChainMax).toBe(0);
       for (const g of games) {
         const { row } = countGame(g, true);
         for (let ty = 1; ty < LETTERS.length; ty++) {

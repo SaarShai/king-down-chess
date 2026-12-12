@@ -35,6 +35,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
   if (isPiece) {
     const guide = pieceGuide(context, subject.type);
     full = captureWords([guide.moves, guide.captures, guide.special].filter(Boolean).join(' '));
+    if (subject.type === S && (!context.rules.beastChains || context.rules.beastChainMax !== 3)) short = guide.captures;
     if (subject.type === P && context.rules.kings[side]?.power === 'Darkness') full = 'Move one square forward or diagonally forward to an empty square. Capture only straight ahead. Move two squares from the start rank on an empty file. Promote on the last rank.';
     if (subject.type === P) full += ` The path must be clear. Choose a new piece on the last rank. ${passant ? 'En passant is allowed.' : 'No en passant in this game.'}`;
     if (subject.type === K) {

@@ -333,6 +333,8 @@ describe('net v2', () => {
       [{ guardCaptures: 'any' }, 9, 1 | 32],
       [{ guardCaptures: 'any', guardImmune: false }, 9, 1],
       [{ beastChains: false }, 11, 1],
+      [{ beastChainMax: 1 }, 11, 1],
+      [{ beastChainMax: 0 }, 11, DEFAULT_ROLES[11]],
       [{ ogreNoCapture: true }, 12, 8 | 32],
       [{ design: spec('queen') }, 15, 2],
       [{ design: spec('knight') }, 15, 1],

@@ -96,6 +96,7 @@ function reflectFiles(pos: Position): Position {
   for (let s = 0; s < 64; s++) board[s ^ 7] = pos.board[s];
   const v: Position = { ...pos, board };
   if (pos.haste !== undefined) v.haste = pos.haste ^ 7;
+  if (pos.beastRun) v.beastRun = { ...pos.beastRun, sq: pos.beastRun.sq ^ 7 };
   if (pos.ep !== undefined) v.ep = pos.ep ^ 7;
   if (pos.marks) v.marks = pos.marks.map(k => k && { ...k, sq: k.sq ^ 7 }) as unknown as Position['marks'];
   return v;
@@ -115,6 +116,7 @@ function mirrored(pos: Position): Position {
   if (pos.marks) flip.marks = swapPair(pos.marks).map(k => k && { ...k, sq: k.sq ^ 56 }) as unknown as Position['marks'];
   if (pos.lost) flip.lost = [...pos.lost.slice(16), ...pos.lost.slice(0, 16)];
   if (pos.haste !== undefined) flip.haste = pos.haste ^ 56;
+  if (pos.beastRun) flip.beastRun = { ...pos.beastRun, sq: pos.beastRun.sq ^ 56 };
   if (pos.ep !== undefined) flip.ep = pos.ep ^ 56;
   if (pos.castle) flip.castle = ((pos.castle & 3) << 2) | (pos.castle >> 2);
   return flip;
