@@ -235,11 +235,11 @@ const SOURCE_TYPE_ALIASES: Readonly<Record<string, string>> = {"PromotionSet":"'
 const BALANCED_READING: Partial<Rules> = {"markFree":true,"freezeUses":1,"hasteCaptures":false,"strikePawns":false,"strikeCaptures":false,"mercyAura":true,"mercyAuraPawnsTake":true,"mercyTakesPawns":true,"marchUses":0,"holyLightTakesPawns":true,"holyLightShelter":true,"holyLightShelterOrtho":true,"darknessMoves":true,"darknessKingStep2":true,"deathTouchReach":true,"deathTouchReachOrtho":true,"deathTouchReachForwardBack":true};
 
 export const DECLARED_TARGETS = [
-  { name: 'Archer', target: 'far2', source: 'owner prompt; Pieces!C8:F8', code: 'archerShots=far2', docs: 'docs/RULES.md §3, §6.16; docs/MATRIX.md A.0', approval: 'approved' },
+  { name: 'Archer', target: 'far2', source: 'owner prompt; Pieces!C8:F8', code: 'archerShots=far2', docs: 'docs/RULES.md §3; KD-2026-10-09-ARCHER; docs/MATRIX.md A.0', approval: 'approved' },
   { name: 'Guard start', target: 'next to its king', source: 'owner prompt; Pieces!G9:J9; Rules!C20', code: 'guardNextToKing=true', docs: 'docs/RULES.md §2; docs/MATRIX.md A.0', approval: 'approved' },
-  { name: 'Paladin', target: 'back in the random pool', source: 'owner prompt; Pieces!F13; Rules!D2', code: 'POOL=QOLRRBBNNAAGMMS', docs: 'docs/RULES.md §2, §6.18; docs/MATRIX.md A.3', approval: 'approved' },
+  { name: 'Paladin', target: 'back in the random pool', source: 'owner prompt; Pieces!F13; Rules!D2', code: 'POOL=QOLRRBBNNAAGMMS', docs: 'docs/RULES.md §2; KD-2026-10-09-ROSTER; docs/MATRIX.md A.3', approval: 'approved' },
   { name: 'Death Touch', target: 'T2: two-square reach forward and back only', source: 'owner prompt; King powers!D12:G12; Card matrix!M10', code: 'POWERS_BALANCED.deathTouchReachForwardBack=true', docs: 'docs/RULES.md §4; docs/MATRIX.md C.2', approval: 'approved' },
-  { name: 'Hand size', target: 'four cards', source: 'owner prompt; docs/QUEUE.md deal-c4k', code: 'hands has no fixed size', docs: 'Rules!C18 says six cards; Cards!E2 says six', approval: 'approved' },
+  { name: 'Hand size', target: 'four cards', source: 'KD-2026-10-11-DEAL', code: 'CANON.handSize=4', docs: 'Rules!C18 says six cards; Cards!E2 says six', approval: 'approved' },
 ] as const;
 
 function normalize(text: string): string { return text.replace(/\s+/g, ' ').trim(); }
@@ -499,7 +499,7 @@ function knownSourceGaps(input: AuditInput): Finding[] {
   if (input.matrixDoc.includes('The other six\npowers and every card remain')) findings.push(issue('STALE_MATRIX_STATUS', 'docs/MATRIX.md: Status 2026-09-16; C.2', 'The introduction says six powers and every card are not built. C.2 and the source show they are built.', 'approved'));
   if (input.rulesDoc.includes("Kings' powers in §4 are optional lab rules")) findings.push(issue('STALE_RULES_STATUS', 'docs/RULES.md: introduction; §4', 'The introduction labels powers as lab rules. Section 4 records the official shipped mode.', 'approved'));
   if (input.matrixDoc.includes('The random pool is `QORRBBNNAAGMMS`')) findings.push(issue('STALE_MATRIX_POOL', 'docs/MATRIX.md A.3; docs/RULES.md §2; src/rules/setup.ts POOL', 'A.3 lists the old pool without the Paladin. The current pool is QOLRRBBNNAAGMMS.', 'approved'));
-  findings.push(issue('MATRIX_MORPH_READING_GAP', 'docs/MATRIX.md C.2 Morph; docs/RULES.md §6 decisions 23, 25; src/rules/engine.ts MORPH_TYPES', 'The matrix result list omits Paladin and the second-Guard limit. The current code includes both.', 'lab'));
+  findings.push(issue('MATRIX_MORPH_READING_GAP', 'docs/MATRIX.md C.2 Morph; KD-2026-10-09-RETURNS; src/rules/engine.ts MORPH_TYPES', 'The matrix result list omits Paladin and the second-Guard limit. The current code includes both.', 'lab'));
   findings.push(issue('MATRIX_CONDITION_GAP', 'docs/MATRIX.md C.1 Has a condition; D.1', 'C.1 omits piece lost, material behind and own last mark. D.1 uses them. The typed condition axis retains all three.', 'lab'));
   findings.push(issue('MATRIX_NULL_TURN_COST_GAP', 'docs/MATRIX.md C.1 Turn cost; C.2 Holy Light, Mercy, Death Touch, Darkness', 'Always-on powers have no turn cost. C.1 does not list this value.', 'approved'));
   findings.push(issue('MATRIX_COPY_GAP', 'docs/MATRIX.md C.1; C.2 Mirror, MirrorB', 'The copy rows inherit turn cost, captures, targets and duration. The corresponding C.1 axes do not allow inherited values.', 'lab'));
@@ -507,7 +507,6 @@ function knownSourceGaps(input: AuditInput): Finding[] {
   findings.push(issue('MATRIX_TARGET_DOMAIN_GAP', 'docs/MATRIX.md C.1 Targets; C.2 Growth, Rescue, Spawn', 'The own/enemy/either axis does not state target kinds: pile, prior mark and empty square.', 'lab'));
   findings.push(issue('MATRIX_DURATION_GAP', 'docs/MATRIX.md C.1 Duration; C.2 Rescue', 'Rescue renews an earlier mark for one more turn. Instant/next-turn/always does not express renewal.', 'lab'));
   findings.push(issue('FLIGHT_ABILITY_CONFLICT', 'docs/MATRIX.md A.1 1b; C.2 Flight; RULES.md §4 Flight', 'A.1 calls Flight arriving. C.2 correctly says it moves an existing piece. The effect record keeps specialMove.', 'approved'));
-  findings.push(issue('KING_MOVEMENT_RULE_CONFLICT', 'docs/RULES.md §4; docs/MATRIX.md C.2 March, Darkness', 'The rule says no king power changes how other pieces move. March and Darkness change pawn movement. An owner decision must resolve the rule scope.', 'approved'));
   return findings;
 }
 

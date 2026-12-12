@@ -1,0 +1,119 @@
+# Gameplay decisions
+
+[Rules for this version](../RULES.md) · [Work queue](../QUEUE.md)
+
+**Try** permits a test, not a rule change. **Ship** chooses a rule for new games.
+Neither is a release receipt. A merge does not tell us which build a player has.
+
+## KD-2026-12-12-BEAST-03
+
+**1 · 12 December 2026, 12:38 London · Saar · Ship** — “cap at 3”
+
+- **Scope:** Count the first capture. The same Beast may stop after one, two or three captures if its king is safe. A second action in the turn does not restart the count. Control and Mirror follow the limit too.
+- **Replaces:** Unlimited continuation in [the previous Beast rule](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/RULES.md#3-pieces). This does not change how many Beasts can start in an army. Keep older games and the 2017 and 2021 presets playable with unlimited chains.
+- **Implementation:** [king-down-chess#522](https://github.com/SaarShai/king-down-chess/pull/522) (pending at recording). [Decision text](https://github.com/SaarShai/king-down-chess/blob/10b0930a8/docs/RULES.md#6-decisions-2026-09-13-chosen-for-balance-and-fun) · [legal stops, search and borrowed moves](https://github.com/SaarShai/king-down-chess/blob/10b0930a8/src/rules/beast-cap.test.ts).
+
+## KD-2026-09-13-BOARD
+
+**13 September 2026 · Design record · Ship.** Keep opposite-colour bishops, legal king safety on a swap, Archer check, normal draw limits and a Guard that blocks but cannot capture. One Guard per army. Archer and Beast step one square in any direction. **Replaces:** narrower movement and the proposed one-capture Guard. No personal attribution established. [Original decisions 1–9 and 11][origin].
+
+## KD-2026-09-14-OPENING
+
+**13–14 September 2026 · Design record · Try, then decline.** Test Black moving twice on the first turn as compensation. Keep one opening turn each. **Replaces:** the pending compensation proposal, not the standard opening. [Original decisions 12 and 14][origin].
+
+## KD-2026-09-14-PALADIN
+
+**13–14 September 2026 · Design record · Ship.** Preserve the Paladin after a pawn capture. No two-step Maester buff. **Replaces:** removing the Paladin after every capture. [Original decisions 10 and 15][origin].
+
+## KD-2026-09-17-REACH
+
+**17 September 2026 · Design record · Ship.** Add forward diagonal shots to the Archer, allow the Beast to capture straight ahead, and promote only to queen, rook, bishop or knight. **Replaces:** the seven-direction Beast, earlier Archer shot pattern and wider promotion set. [Original decisions 3, 13, 16 and 17][origin]. Archer revised again below.
+
+## KD-2026-09-24-POOL
+
+**24 September 2026 · Design record · Ship.** Use the pushing Ogre and omit the Paladin from the random pool. **Replaces:** the previous draw pool, not the Paladin’s movement rule. [Original decision 18][origin]. Superseded on 9 October.
+
+## KD-2026-10-02-POWERS
+
+**2–4 October 2026 · Saar, reported · Ship.** “you may change any rules to be the official rules.” Use the balanced power readings in place of the printed counts. Holy Light: “Yes, keep shelters (Recommended)” (reported, original exchange unavailable). Mercy: “2. mercy - yes.” Darkness: “1. B” selected the longer king step. **Replaces:** the provisional printed readings and the tested full shelter, not a general approval of every edge case. [Power record][powers].
+
+## KD-2026-10-03-CRITERIA
+
+**3 October 2026 · Saar, reported · Ship the evaluation method.** “criteria - adopt.” Use the six piece tests. **Replaces:** judging a piece by price alone. The separate cross-piece phase measure was not settled. [Criteria at the audited revision](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/research/piece-balance-criteria-2026-10-03.md).
+
+## KD-2026-10-04-ARMY
+
+**4 October 2026 · Saar, reported · Ship.** “one beast per army - that should always be the case”. **Replaces:** starts with two Beasts. The later return ruling limits this to setup. [Army record][origin].
+
+## KD-2026-10-06-CARDS
+
+**4–7 October 2026 · Saar, reported · Try.** “cards - let's add all and test variations for whatever might not work in our version or might be overpowered”. Test alternate readings, including rare Rage and Spawn variants. **Replaces:** the narrower experiment list, not the released deck. [Card record][cards].
+
+## KD-2026-10-09-ARCHER
+
+**5–9 October 2026 · Saar, reported · Ship.** “option B” held the over-a-piece proposal. “merge far2” chose the six shots at distance two. **Replaces:** KD-2026-09-17-REACH for the Archer only. [Original decisions 19–20][origin] · [implementation][oct9].
+
+## KD-2026-10-09-GUARD
+
+**9 October 2026 · Saar, reported · Ship.** “approve start next to a king, wherever the king is positioned in the randomized arrangement”. **Replaces:** unrestricted Guard placement. [Original decision 21][origin] · [implementation][oct9].
+
+## KD-2026-10-09-DROP
+
+**4–9 October 2026 · Saar, reported · Try.** “guard - do the testing”. Test reserve entry separately. **Replaces:** no shipped rule; the placement choice still stands. [Original decisions 9 and 22][origin].
+
+## KD-2026-10-09-ROSTER
+
+**9 October 2026 · Saar, reported · Ship.** “paladin - add the approved version to the random pool. we might tweak its rules later to reduce white's advantage.” Keep the Ogre. “go with T2 for death touch” extends the attack two squares forward or back only. **Replaces:** KD-2026-09-24-POOL and adjacent-only Death Touch. [Original decisions 23–24][origin] · [implementation][oct9].
+
+## KD-2026-10-09-RETURNS
+
+**9 October 2026 · Saar, reported · Ship the return exception.** “allow it” covers a second Beast through a return. “morph can definitely make a guard. second guard - not yet.” concerned the experimental Morph, not the released pawn-only card. **Replaces:** the all-game reading of KD-2026-10-04-ARMY. [Original decision 25][origin].
+
+## KD-2026-10-11-DEAL
+
+**9–11 October 2026 · Saar, reported · Ship.** “yes. 4 cards.” “19. a” limits combined play to five always-on powers. “20. yes” covers the 21-card catalogue and “21. yes” the matching visible hands. **Replaces:** larger hands and combining a hand with a spendable power. [Card record][cards].
+
+## KD-2026-10-25-NAMES
+
+**15–25 October 2026 · Saar, reported · Ship.** “names with no letter ('Mirror', 'Morph')” and “change vault to hop”. **Replaces:** the technical labels in player text, not the saved IDs. [Card record][cards].
+
+## KD-2026-10-29-ENTRIES
+
+**28–29 October 2026 · Saar, reported · Ship.** Reduce the launch menu. **Replaces:** exposing every experimental feature by default; keep old data readers. [Parked features and ticket at the audited revision](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/PARKED.md).
+
+## KD-2026-11-16-KINGS
+
+**16 November 2026 · Saar, reported · Ship.** “change 'Stratus' to 'Sky' EVERYWHERE” and “change 'Mud' to 'Earth' EVERYWHERE”. **Replaces:** displayed king names, not internal IDs. [Implementation](https://github.com/SaarShai/king-down-chess/commit/08369fd0f).
+
+## KD-2026-11-22-READING
+
+**22 November 2026 · Saar · Ship.** “Yes, one reading”. Use the same effects for powers and cards where shared. **Replaces:** parallel official interpretations. [Card record][cards]. Mark movement, en passant after a free mark and pawn landing repairs are implemented behaviour, not separately verified owner choices.
+
+## KD-2026-11-22-DRAWS
+
+**22 November 2026 · Saar, reported · Ship.** Draw by material only when no possible mate remains. Count a pawn moved by another piece when resetting the clock. **Replaces:** a material count that overlooked blocking pieces. [Material check](https://github.com/SaarShai/king-down-chess/commit/e12313bc9) · [pawn swap correction](https://github.com/SaarShai/king-down-chess/commit/67cddaf37).
+
+## KD-2026-11-29-DEFAULTS
+
+**29 November 2026 · Saar · Ship.** “"Default first game (Pieces only)" - yes, keep.” “cards - please reduce the number of cards to the cards with the powers/rules that we ran tests (e.g. balance tests) for.” The team chose the interval screen that yielded eleven. **Replaces:** selecting the full catalogue by default, not the four-card hand. [Default deck](https://github.com/SaarShai/king-down-chess/commit/3c2349bd0).
+
+## KD-2026-12-02-INVITE
+
+**2 December 2026 · Saar · Ship intent.** “go with invited friend goes first (and is white by default.” **Replaces:** the random-colour intent for invited games. [The invitation path](https://github.com/SaarShai/king-down-chess/pull/499) is a baseline, not proof of activation. See INVITE in [the queue](../QUEUE.md).
+
+## KD-2026-12-04-DISCOVERY
+
+**4 December 2026 · Saar · Try.** “add that Discovery Fun metric (Skill Slope + "Aha!" Rate + Game-1 Friendliness)”. **Replaces:** no rule or release test. Measure separately from strength. [Research baseline](https://github.com/SaarShai/king-down-chess/pull/507).
+
+## KD-2026-12-06-MODES
+
+**6 December 2026 · Saar · Ship Speed Play, park Gauntlet.** “gaultlet - not ready at all. speed play - let's ship with it.” **Replaces:** exposing both in the next version. [Release baseline](https://github.com/SaarShai/king-down-chess/pull/519).
+
+## KD-2026-12-06-COACH
+
+**6 December 2026 · Saar · Ship intent.** “Accept v2” for What If. **Replaces:** the earlier coach candidate, not the need to check teaching quality. [Implementation](https://github.com/SaarShai/king-down-chess/pull/518).
+
+[origin]: https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/RULES.md#6-decisions-2026-09-13-chosen-for-balance-and-fun
+[powers]: https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/RULES.md#4-kings-powers-mode-all-twelve-built-the-balanced-readings-are-the-official-rules
+[cards]: https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/RULES.md#5-cards-card-mode-and-lab-cards
+[oct9]: https://github.com/SaarShai/king-down-chess/commit/4cd82d27e
