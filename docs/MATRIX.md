@@ -1,5 +1,7 @@
 # King Down — ability matrix (started 2026-09-14)
 
+**Design space, not the live rulebook.** These grids include lab options, proposals and historical labels. For the rules of this version see [RULES](RULES.md). For executable interaction checks see [the rules matrix tools](../tools/rules-matrix/).
+
 Two grids: **pieces × abilities** and **board zones × rules**. Saar extends them; this is the first pass.
 Five proposed pieces that fill the empty cells: `PIECES-PROPOSED.md`. Pieces outside the random pool, paused
 or set aside, with their status: A.3. The 2014 cards not built: C.3 (2026-10-06).
@@ -143,10 +145,10 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 | Sacrifice | both ● / ◐ | arrival: a pawn becomes a lost piece | 1 | is the turn's move | never | an own pawn; the piece not a pawn, guard or king | instant |
 | March | both ● / ◐ | The king lets a pawn step two squares from any rank. The card gives this move only to a pawn off its start rank. | — (printed 3) | is the turn's move | never | own pawns | always (king) · instant (card) |
 | Leap | both ● / ◐ | special move: a slider passes its own pawns | 3 | is the turn's move | may, not a king | an own rook, bishop or queen | instant |
-| Holy Light | king power ● | always-on | — | — | the king may take pawns | own king: no enemy pawn takes it; own pieces beside, in front of or behind it cannot be taken | always |
-| Mercy | king power ● | always-on: the king steps 1–2 and jumps own pieces | — | — | the king takes only a pawn or a guard | own pieces next to the king cannot be taken, except by pawns | always |
+| Holy Light | king power ● | always-on | — | — | may: the king can capture pawns | own king: no enemy pawn takes it; own pieces beside, in front of or behind it cannot be taken | always |
+| Mercy | king power ● | always-on: the king steps 1–2 and jumps own pieces | — | — | may: the king can capture only a pawn or a Guard | own pieces next to the king cannot be taken, except by pawns | always |
 | Death Touch | king power ● | always-on | — | — | must: the king takes only without moving | an enemy next to the king, or 2 straight forward or back over an empty square (T2, 2026-10-09) | always |
-| Darkness | king power ● | always-on: pawns step straight or diagonally; the king may step 2 straight | — | — | pawns take only straight ahead; the king's step never | own pawns and king | always |
+| Darkness | king power ● | always-on: pawns step straight or diagonally; the king may step 2 straight | — | — | may: pawns capture only straight ahead; the king's extra step never captures | own pawns and king | always |
 | Mimic | card ● | special move: as another own type moves | — | is the turn's move | never | an own piece, not the king or a pawn; not as a king or pawn | instant |
 | Vault | card ● (released as **Hop**) | special move: a slider passes one piece | — | is the turn's move | may, not a king | an own rook, bishop or queen; it passes a piece of either side, a king included | instant |
 | Curse | card ● | special move: an enemy steps 1 square | — | is the turn's move | never | an enemy piece or pawn, not the king | instant |

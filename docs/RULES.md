@@ -3,6 +3,19 @@
 Starting source: *King Down Classic — Rules of Play* (Saar Shai, 2017), with the dated decisions below.
 Sections 1–3 describe the current default. Kings' powers in §4 and card mode in §5 are optional game modes.
 
+| Setting | Current game |
+| --- | --- |
+| Random army pool | QOLRRBBNNAAGMMS |
+| New piece types | Archer, Paladin, Guard, Maester, Beast, Ogre |
+| Require two different new types when available | Play: yes; Match: no |
+| Guard starts next to its king | yes |
+| Bishops start on opposite colours | yes |
+| Kings and powers | Frost: Freeze / Ice Wall; Flame: Strike / Haste; Sky: Flight / Sacrifice; Earth: March / Leap; Spirit: Holy Light / Mercy; Shadow: Death Touch / Darkness |
+| Powers allowed with cards | Holy Light, Mercy, Death Touch, Darkness, March |
+| Cards in each shared deal | 4 |
+| Default deck | Freeze, Strike, Flight, Sacrifice, Salvation, Firewall, Burn, Control, Mimic, Hop, Sky Lift |
+| Full deck in catalogue order | Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice, March, Leap, Salvation, Mirror, Firewall, Earth Quake, Burn, Fire Starter, Control, Rally, Morph, Mimic, Hop, Curse, Sky Lift |
+
 ## 1. Base rules
 
 Classic chess on 8×8 (check, checkmate, stalemate) with these deltas:
