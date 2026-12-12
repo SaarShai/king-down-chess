@@ -33,6 +33,14 @@ The machine facts for runs: Kaggle, the M1, this Mac's power, the shell limit, t
 - `npm run check:browser -- --help` lists the checks, their time limits and the settings each check gets.
 - One heavy local command at a time on the machine: each run takes the per-user machine lease (`tools/test-lock.sh --machine`, `$HOME/.cache/kingdown/machine.lock`), which `npm test` and `tools/deploy.sh` share. A second run waits with one line. CI takes no machine lease. Inside one clone the runner also takes one of three slots for its build and for each check. A check that asserts time or shares the test database (`king-effects`, `painted-game`, `qa`, `plugin-oauth`, `plugin-ui-http`) is exclusive: it takes every slot of the clone, and a run that waits for it goes first. The slot count is the constant `SLOTS` in `tools/lib/lock.mjs`; it is 3 since the measurement of the [after-redesign spec](specs/after-redesign/spec.md), §3.4 (ticket 05, 2026-10-10).
 
+## Training inputs and outputs
+
+Keep the question, baseline, budget and promotion criteria in [the gameplay queue](QUEUE.md). A training plan is not permission to fit or ship weights.
+
+The `train` commands in `src/sim/gen.ts` and `src/sim/powers-net.ts`, the Texel fit in `src/sim/tune.ts` and `tools/policy-train.ts` register the corpus hashes, source, settings and candidate before fitting. The CLI prints a study and attempt ID. Full receipts and the primary candidate bytes stay in the private results store. Existing candidate and report outputs are still written; a leftover file from another fit cannot count as success.
+
+Preflight refusal, a failed fit, incomplete outputs and a missing return are different outcomes. An error before inputs are available to register a study does not start a fit. Check the recorded artifact hash before comparing a candidate. Adoption requires separate evidence and a loader record update.
+
 ## Recipes
 
 The run recipes of the 2026-10-03 handoff, now in the [tasks archive](tasks-archive/). Follow the run and machine-use rules in [AGENTS.md](../AGENTS.md). For the tests and the browser checks, use `npm test` and `npm run check:browser`.
