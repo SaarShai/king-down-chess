@@ -74,6 +74,19 @@ describe('fun measurements', () => {
 });
 
 describe('Discovery measurements', () => {
+  it('requires two contributing blocks at the same step for trace and lift intervals', () => {
+    const wins = ladderCandidate.slice(0, 2);
+    const caps = ladderCandidate.slice(2).map(g => ({ ...g, reason: 'plyCap' as const, winner: null }));
+    const higher = ladderCandidate.map(g => ({ ...g, lo: 2, hi: 3 }));
+    const games = [...wins, ...caps, ...higher];
+    const trace = skillTrace(games);
+    expect(trace.steps[0]).toMatchObject({ games: 4, unfinished: 2, score: 1, ci: null, eloCi: null });
+    expect(trace.steps[1].ci).toEqual([1, 1]);
+    expect(skillTrace([...wins, ...higher]).steps[0].ci).toBeNull();
+    const lift = skillLift(games, [...ladderControl, ...higher]);
+    expect(lift).toMatchObject({ pairedSeeds: 1, ci: null, steps: [{ pairedSeeds: 1, ci: null }, { pairedSeeds: 2, ci: [0, 0] }] });
+  });
+
   it('reports paired skill and holder differences without using capped results as draws', () => {
     expect(skillTrace(ladderCandidate)).toMatchObject({
       steps: [{ lo: 1, hi: 2, games: 4, score: 1, ci: [1, 1], elo: 381.7 }], curve: [0, 381.7], auc: 381.7,
@@ -99,8 +112,9 @@ describe('Discovery measurements', () => {
     expect(result).toMatchObject({
       variant: { positions: 3, aha: 2, midRate: 0, misuse: 2, pieceMoves: 3, pieceGivenRate: 0.6667 },
       dropped: { variant: { forced: 1, decided: 1 }, control: { forced: 0, decided: 0 } },
-      lift: { pairedSeeds: 2, droppedSeeds: 1, delta: 1, ci: [1, 1] },
-      pieceAhaLift: { givenSeeds: 1, base: [3, 1], delta: 1 },
+      lift: { pairedSeeds: 2, droppedSeeds: 1, base: [2, 2], delta: 1, ci: [1, 1] },
+      pieceAhaLift: { givenSeeds: 1, base: [2, 1], delta: 1, ci: null },
+      control: { pieceGivenCi: null },
     });
     expect(discoveryAha(variant, plain, { gainCp: 501, kind: 'rule' })).toMatchObject({
       variant: { aha: 0 }, pieceAhaLift: null, pieceRawLift: null,

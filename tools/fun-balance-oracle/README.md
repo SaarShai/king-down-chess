@@ -49,4 +49,6 @@ manifest loader, simulator, or worker. `Side` is `0` for White and `1` for Black
   piece-conditional lift, separately from how often the piece is moved.
   Intervals resample whole seed blocks with a fixed local resampling seed, not game
   seeds. Discovery control estimates use shared blocks; sample counts show what
-  contributed. Missing rates or insufficient blocks for an interval yield `null`.
+  contributed after matching. A ladder step needs finished observations at that step;
+  the area comparison uses blocks shared across all steps. Missing rates or fewer
+  than two contributing blocks for an interval yield `null`.

@@ -61,10 +61,10 @@ function area(elos: readonly (number | null)[]) {
 
 export function skillTrace(games: readonly LadderGame[]) {
   const { steps, groups } = ladder(games);
-  const seeds = bySeed(games), keys = [...seeds.keys()].sort();
   const out = steps.map(([lo, hi]) => {
     const key = `${lo}/${hi}`, rows = groups.get(key)!, scores = ladderScores(rows), score = mean(scores);
-    const ci = bootstrap(keys, sample => mean(ladderScores(expand(seeds, sample).filter(g => stepKey(g) === key))), 4);
+    const seeds = bySeed(rows.filter(g => scoreFor(g, g.deepColor) !== null));
+    const ci = bootstrap([...seeds.keys()].sort(), sample => mean(ladderScores(expand(seeds, sample))), 4);
     return {
       lo, hi, games: rows.length, unfinished: rows.length - scores.length, score: round(score, 4), ci,
       elo: score === null ? null : round(elo(score, scores.length), 1),
@@ -82,7 +82,10 @@ export function skillTrace(games: readonly LadderGame[]) {
 export function skillLift(variant: readonly LadderGame[], control: readonly LadderGame[]) {
   const { steps } = ladder(control);
   if (JSON.stringify(steps) !== JSON.stringify(ladder(variant).steps)) throw new Error('Variant and control ladders differ');
-  const v = bySeed(variant), c = bySeed(control), seeds = sharedSeeds(v, c, g => scoreFor(g, g.deepColor) !== null);
+  const v = bySeed(variant), c = bySeed(control);
+  const matched = steps.map(([lo]) => sharedSeeds(v, c, g => g.lo === lo && scoreFor(g, g.deepColor) !== null));
+  const common = matched.map(keys => new Set(keys));
+  const seeds = (matched[0] ?? []).filter(seed => common.every(set => set.has(seed)));
   const delta = (sample: readonly string[], step?: number) => {
     const a = stepElos(expand(v, sample), steps), b = stepElos(expand(c, sample), steps);
     return step === undefined ? diff(area(a), area(b)) : diff(a[step], b[step]);
@@ -90,7 +93,7 @@ export function skillLift(variant: readonly LadderGame[], control: readonly Ladd
   return {
     pairedSeeds: seeds.length, aucDelta: round(delta(seeds), 1), ci: bootstrap(seeds, sample => delta(sample), 1),
     steps: steps.map(([lo, hi], i) => ({
-      lo, hi, eloDelta: round(delta(seeds, i), 1), ci: bootstrap(seeds, sample => delta(sample, i), 1),
+      lo, hi, pairedSeeds: matched[i].length, eloDelta: round(delta(matched[i], i), 1), ci: bootstrap(matched[i], sample => delta(sample, i), 1),
     })),
   };
 }
@@ -153,9 +156,10 @@ const rate = (rows: readonly Graded[], test: Test, given: Test = always) => {
 };
 
 function summarizeAha(rows: readonly Graded[]) {
-  const groups = bySeed(rows), keys = [...groups.keys()].sort();
-  const interval = (test: Test, given: Test = always) =>
-    bootstrap(keys, sample => rate(expand(groups, sample), test, given), 4);
+  const interval = (test: Test, given: Test = always) => {
+    const groups = bySeed(rows.filter(given));
+    return bootstrap([...groups.keys()].sort(), sample => rate(expand(groups, sample), test), 4);
+  };
   const aha = rows.filter(isAha).length, pieceAha = rows.filter(isPieceAha).length;
   const pieceMoves = rows.filter(isPieceMove).length;
   const pieceShare = ratio(pieceAha, aha), deepPieceShare = ratio(pieceMoves, rows.length);
@@ -174,12 +178,13 @@ function summarizeAha(rows: readonly Graded[]) {
 
 function ahaLift(variant: readonly Graded[], control: readonly Graded[], test: Test, given: Test = always) {
   const v = bySeed(variant), c = bySeed(control), seeds = sharedSeeds(v, c, always);
+  const givenSeeds = sharedSeeds(v, c, given).length;
   const delta = (sample: readonly string[]) => diff(rate(expand(v, sample), test, given), rate(expand(c, sample), test, given));
   return {
     pairedSeeds: seeds.length, droppedSeeds: new Set([...v.keys(), ...c.keys()]).size - seeds.length,
-    givenSeeds: sharedSeeds(v, c, given).length,
-    base: [variant.filter(given).length, control.filter(given).length],
-    delta: round(delta(seeds), 4), ci: bootstrap(seeds, delta, 4),
+    givenSeeds,
+    base: [expand(v, seeds).filter(given).length, expand(c, seeds).filter(given).length],
+    delta: round(delta(seeds), 4), ci: givenSeeds < 2 ? null : bootstrap(seeds, delta, 4),
   };
 }
 
