@@ -40,6 +40,8 @@ Classic chess on 8×8 (check, checkmate, stalemate) with these deltas:
 
 ## 3. Pieces
 
+See [gameplay decisions](gameplay/DECISIONS.md) for the scope of new choices.
+
 Letters (FEN-style, uppercase = white): `P N B R Q K` standard, `A` archer, `L` paladin, `G` guard, `M` maester, `S` beast, `O` ogre.
 The Paladin is back in the random pool (§6 decision 23). Catapult (`C`), Reaver (`V`) and Templar (`T`) remain lab pieces. The archived Squire/reserve experiment is not part of this engine.
 Lab only: under `guardCaptures` + `guardCaptureLimit` (§6.9, never in a shipped game) a guard that has spent its one capture is written `H` (white) / `h` (black), so a position keeps that state through a FEN round-trip. Under `guardReserve` (§6.9) a guard waiting beside the board is FEN field 7 `g1.0` ([white.black]) and enters as `G@b1`.
