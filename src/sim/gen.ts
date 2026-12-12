@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { resolve as resolvePath } from 'node:path';
+import { recordTraining } from '../../tools/lib/training-receipts.mjs';
 import { Color, Position, WHITE, inCheck, makeMove } from '../rules/engine';
 import { setRules } from '../rules/rules';
 import { fromFen, toLan } from '../rules/setup';
@@ -406,9 +407,9 @@ export function quantise(net: Net): Int16Array {
   return w;
 }
 
-function writeWeights(w: Int16Array, kind: NetKind): string {
+function writeWeights(w: Int16Array, kind: NetKind, write = (content: string) => writeFileSync(CANDIDATE_TS, content)): string {
   const b64 = packNet(w);
-  writeFileSync(CANDIDATE_TS, `/**
+  write(`/**
  * The trained net, base64 little-endian Int16 (see \`net.ts\` for the layout).
  * ${INPUTS} x ${HIDDEN} x 2 -> 1, QA=${QA} QB=${QB} SCALE=${SCALE}. ${(b64.length / 1024).toFixed(0)} kB.
  * Written by \`npm run nnue -- train\`; do not edit by hand. This is a **candidate**: adoption copies
@@ -462,24 +463,45 @@ async function main(argv: string[]): Promise<void> {
       // the sigmoid target measured 58 Elo better than plain cp; see the write-up
       loss: f.loss === 'cp' ? 'cp' : f.loss === 'res' ? 'res' : 'wdl',
     };
-    const { net, curve, bestEpoch, bestVal } = trainNet(buf, n, opts);
-    mkdirSync(NNUE_DIR, { recursive: true });
-    writeFileSync(`${NNUE_DIR}/net.json`, JSON.stringify({ opts, positions: n, bestEpoch, bestVal, curve, w1: [...net.w1], b1: [...net.b1], w2: [...net.w2], b2: net.b2 }));
-    const b64 = writeWeights(quantise(net), opts.loss === 'res' ? 'residual' : 'full');
-    // Source, dataset and model hashes travel together with the training parameters, so a candidate
-    // can be checked against the corpus it learned from (docs/TAKEOVER-PLAN.md §3).
-    const meta = existsSync(`${NNUE_DIR}/positions.json`)
-      ? JSON.parse(readFileSync(`${NNUE_DIR}/positions.json`, 'utf8')) as { runs?: unknown; sampledBy?: string }
-      : {};
-    writeFileSync(`${NNUE_DIR}/train.json`, JSON.stringify({
-      opts, positions: n, bestEpoch, bestVal, curve,
-      dataset: {
-        file: POSITIONS, sha256: createHash('sha256').update(raw).digest('hex'),
-        runs: meta.runs ?? [], sampledBy: meta.sampledBy ?? null,
+    const metaBytes = existsSync(`${NNUE_DIR}/positions.json`) ? readFileSync(`${NNUE_DIR}/positions.json`) : null;
+    const meta = metaBytes ? JSON.parse(metaBytes.toString('utf8')) as {
+      runs?: unknown; sampledBy?: string; sha256?: string; kept?: number; bytesPerPosition?: number;
+    } : {};
+    const kind = opts.loss === 'res' ? 'residual' : 'full';
+    await recordTraining({
+      trainer: 'nnue', seed: opts.seed, artifactId: 'weights',
+      inputs: [{ id: 'positions', bytes: raw, expectedSha256: meta.sha256 },
+        ...(metaBytes ? [{ id: 'sample-manifest', bytes: metaBytes }] : [])],
+      outputs: { weights: CANDIDATE_TS, net: `${NNUE_DIR}/net.json`, report: `${NNUE_DIR}/train.json` },
+      rules: { records: 'sampled games', fit: 'engine defaults' },
+      setup: { bytesPerRecord: REC, split: 'record validation bit', init: 'random' },
+      bot: { evaluator: kind === 'residual' ? 'linear + residual NNUE' : 'full NNUE', loss: opts.loss },
+      budget: { ...opts, positions: n }, metric: 'Held-out loss',
+      stoppingRule: 'Run the requested epochs and keep the lowest held-out loss',
+      validate: () => {
+        if (raw.length % REC || (meta.kept !== undefined && meta.kept !== n) ||
+            (meta.bytesPerPosition !== undefined && meta.bytesPerPosition !== REC)) {
+          throw new Error('NNUE positions do not match their record layout or sample manifest');
+        }
       },
-      trainedBy: sourceId(),
-      model: { file: CANDIDATE_TS, kind: opts.loss === 'res' ? 'residual' : 'full', sha256: createHash('sha256').update(b64).digest('hex') },
-    }, null, 2) + '\n');
+    }, write => {
+      const { net, curve, bestEpoch, bestVal } = trainNet(buf, n, opts);
+      mkdirSync(NNUE_DIR, { recursive: true });
+      write('net', JSON.stringify({ opts, positions: n, bestEpoch, bestVal, curve, w1: [...net.w1], b1: [...net.b1], w2: [...net.w2], b2: net.b2 }));
+      const b64 = writeWeights(quantise(net), kind, content => write('weights', content));
+      // Source, dataset and model hashes travel together with the training parameters, so a candidate
+      // can be checked against the corpus it learned from (docs/TAKEOVER-PLAN.md §3).
+      write('report', JSON.stringify({
+        opts, positions: n, bestEpoch, bestVal, curve,
+        dataset: {
+          file: POSITIONS, sha256: createHash('sha256').update(raw).digest('hex'),
+          runs: meta.runs ?? [], sampledBy: meta.sampledBy ?? null,
+        },
+        trainedBy: sourceId(),
+        model: { file: CANDIDATE_TS, kind, sha256: createHash('sha256').update(b64).digest('hex') },
+      }, null, 2) + '\n');
+      return { bestEpoch, bestVal, epochsRun: curve.length };
+    });
     return;
   }
 
