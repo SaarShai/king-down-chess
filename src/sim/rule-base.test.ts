@@ -195,6 +195,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/field-guide/compile.ts': { sites: 2, reason: 'product-equal by construction: one power or card on POWERS_BALANCED' },
   'tools/fixtures/invite-38f8aefa/service.ts': { sites: 2, reason: 'a recorded service fixture; no simulator game' },
   'tools/fixtures/shared-mechanics.ts': { sites: 1, reason: 'a fixture check: reads the full rules of a recorded match snapshot; no simulator game' },
+  'tools/gameplay/canon-gen.ts': { sites: 4, reason: 'canon snapshot reads default and balanced counts; fixed move probes use defaults or the Play mode builder; no simulator game' },
   'tools/fixtures/search-worker.ts': { sites: 3, reason: 'a search worker fixture; no simulator game' },
   'tools/guard-probes.ts': { sites: 4, reason: 'replays the rules that piece-activity fromTournament resolved' },
   'tools/king-threat-fens.ts': { sites: 3, reason: 'replays the rules that piece-activity fromTournament resolved' },
