@@ -34,7 +34,7 @@ export const learningNotes: Record<string, Note> = {
     "Move next to it, or use a backward diagonal outside its shot pattern."
   ],
   "Beast": [
-    "Each later step must capture. A later capture cannot capture a king. Select End turn at a legal stop. Undo removes one capture.",
+    "Each capture starts from the new square. You can stop when your king is safe. Undo removes one capture.",
     "Keep your pieces more than one square apart. A Guard stops captures."
   ],
   "Guard": [

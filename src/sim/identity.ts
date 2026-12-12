@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_RULES } from '../rules/rules';
+import { DEFAULT_RULES, type Rules } from '../rules/rules';
 import { resolvedPatch } from './rule-base';
 import { adjudication, cutoffThresholds, endProfileOf, usePairs, type RunSpec } from './spec';
 
@@ -61,10 +61,12 @@ export function specKey(spec: RunSpec, context: object = {}): string {
   // The original v2 tuple encodes natural as a null adjudication. Add the exceptional profile explicitly.
   const end = profile === 'throughput' && !adj ? { endProfile: profile } : {};
   const continuation = spec.continuationKey ? { continuationKey: spec.continuationKey, observe: cutoffThresholds(spec) } : {};
+  const rules: Partial<Rules> = { ...DEFAULT_RULES, ...resolvedPatch(spec.rules, spec.ruleBase) };
+  if (rules.beastChainMax === 0) delete rules.beastChainMax;
   return digest({
     version: 2, context: { ...context, ...end, ...continuation }, seed: spec.seed, ai: spec.ai,
     backRanks: spec.backRanks ?? null, asymmetric: spec.asymmetric ?? null, commonSeeds: !!spec.commonSeeds,
-    rules: { ...DEFAULT_RULES, ...resolvedPatch(spec.rules, spec.ruleBase) }, baseRules: spec.baseRules ?? null,
+    rules, baseRules: spec.baseRules ?? null,
     values: spec.values ?? null, baseValues: spec.baseValues ?? null,
     evalParams: [pinnedEval(spec.evalParams?.white), pinnedEval(spec.evalParams?.black)],
     holds: [0, 1].map(side => ({ ...spec.powerHold, ...spec.powerHoldSides?.[side] })),

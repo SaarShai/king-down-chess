@@ -40,7 +40,7 @@ import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf } from './cast';
-import { armedCost, cardCondition, cardLine, pieces, powerLines, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
+import { armedCost, cardCondition, cardLine, chainPrompt, pieces, powerLines, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
@@ -2001,7 +2001,7 @@ function update() {
   cells.forEach(cell => cell.removeAttribute('data-arrange-fault'));
   const code = draft.position.board[inspected ?? selected ?? -1];
   const now = draft.now, midway = draft.open && draft.length > 0 && draft.canFinish ? now.haste !== undefined ? now.rage === 3 ? text.another : text.again : text.after : '';
-  let help = fault ? '' : notice || (ended ? text.rematchHint : thinking ? text.wait : draft.armed ? '' : draft.chain ? draft.canFinish ? draft.targets(draft.previewMove!.from).length ? text.continue : text.endChain : text.mustContinue : midway === text.after ? '' : midway || (draft.length || code || fresh() || replySteps.length ? '' : text.choose));
+  let help = fault ? '' : notice || (ended ? text.rematchHint : thinking ? text.wait : draft.armed ? '' : draft.chain ? chainPrompt(draft) : midway === text.after ? '' : midway || (draft.length || code || fresh() || replySteps.length ? '' : text.choose));
   if (net) help = (net.connection === 'auth' || net.phase === 'checking' || net.phase === 'sending' ? 'Your turn is not confirmed yet.' : net.phase === 'their-move' ? net.clock.mine ? '' : 'Your opponent now plays.' : help).replaceAll(text.finish, text.send);
   if (choice.length) help = notice;
   // Check names the player's own king only; a check that the player gives shows in the reading area (reading decision 22).

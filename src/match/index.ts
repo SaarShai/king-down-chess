@@ -55,14 +55,15 @@ export class LocalMatch {
   private pending = new Map<number, { op: string; worker: NodeWorker; resolve: (v: any) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Without `engine` (an archived bundle) the match runs the current engine. */
   constructor(engine?: URL) {
-    this.worker = this.watch(engine ? new NodeWorker(engine) : compiled ? new NodeWorker(new URL('./worker.mjs', import.meta.url)) : tsWorker(new URL('./worker.ts', import.meta.url)), 'Match');
+    this.worker = this.watch(engine ? new NodeWorker(engine) : compiled ? new NodeWorker(new URL('./worker.mjs', import.meta.url)) : tsWorker(new URL('./worker.ts', import.meta.url)), 'Match', !!engine);
   }
-  private watch(worker: NodeWorker, name: string): NodeWorker {
+  private watch(worker: NodeWorker, name: string, archived = false): NodeWorker {
     worker.on('message', ({ id, value, error, code }) => {
       const p = this.pending.get(id); if (!p || p.worker !== worker) return;
       clearTimeout(p.timer); this.pending.delete(id);
       if (error) p.reject(new MatchError(error, code));
       else {
+        if (archived && value?.rules && typeof value.rules === 'object' && !Object.hasOwn(value.rules, 'beastChainMax')) value.rules.beastChainMax = 0;
         if (worker === this.worker && (p.op === 'snapshot' || p.op === 'apply') && value?.rules) {
           // The two engines before public hands also reject level options.
           this.supportsLevels = value.rules.hands !== undefined;

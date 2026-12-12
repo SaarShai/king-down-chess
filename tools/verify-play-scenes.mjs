@@ -21,7 +21,7 @@ const homeRows = scene => ['home-games', 'home-results', 'home-claim'].includes(
 const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel(scene) || homeRows(scene)], [568, 320, withPanel], [736, 414, gameScreen], [900, 600, gameScreen], [844, 390, homeRows], [1280, 800]], SCALES = [100, 150];
 const ROLES = ['button', 'link', 'switch', 'radio', 'checkbox', 'tab', 'menuitem', 'option', 'slider', 'textbox', 'combobox'];
 const SENTINEL = 'kingdown-scene-sentinel';
-const PART_ONE = ['320x568', '360x640', '667x375', '736x414', '844x390'];
+const PART_ONE = ['320x568', '360x640', '667x375', '736x414', '844x390', '900x600', '1024x768', '1440x900'];
 const part = process.env.KINGDOWN_CHECK_PART || '';
 if (!['', '1', '2'].includes(part)) throw new Error(`KINGDOWN_CHECK_PART must be 1 or 2, not ${part}`);
 const seen = new Set();

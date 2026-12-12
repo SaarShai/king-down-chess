@@ -8,6 +8,7 @@ import { cardName, cardText, POWER_NAME, powersRules, powerText, ruleLine } from
 import { pieceGuide, pieceStates, readText } from '../read';
 import { ALL_CARDS, DEFAULT_RULES, K, KINGS, LETTERS, N, P, Q, R, B, colorOf, moveNumber, parseSq, sqName, typeOf, type PieceType, type PowerName, type Position } from '../rules/engine';
 import { board } from './position';
+import { recordedRules } from '../rules/recorded';
 
 export interface BoardWords { status: string; white: string; black: string; grid: string; legend: string }
 
@@ -98,7 +99,7 @@ function nowWords(context: GameRules, pos: Position, viewer: Seat, moves: Return
  */
 export function explainWords(rules: PublicMatchRules | null, topic: string, at?: { fen: string; viewer: Seat; legal: readonly string[] }): string | null {
   const r = rules ?? DEFAULT_RULES, t = topic.trim().toLowerCase();
-  const { context, pos, moves } = at ? board(r, at.fen, at.legal) : { context: new GameRules(r), pos: undefined, moves: [] };
+  const { context, pos, moves } = at ? board(r, at.fen, at.legal) : { context: new GameRules(recordedRules(r)), pos: undefined, moves: [] };
   if (/^[a-h][1-8]$/.test(t)) {
     if (!pos || !at) return null;
     const s = parseSq(t), p = pos.board[s];

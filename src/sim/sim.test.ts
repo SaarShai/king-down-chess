@@ -7,7 +7,7 @@ import { GameRecord, startGame, playGame } from './game';
 import { analyze, elo, excessDecisiveness, fitValues, group, leadMetrics, matchStats, materialDelta, pentanomial, phi, readRecords, sprt, trajectory, utilisation, wilson } from './analyze';
 import { RunSpec, adjudication, buildJobs, loadSpec, parseFlags, parseRuleFlags, parseValues, paths, sampleBackRank, sideOptions, usePairs } from './spec';
 import { sourceId, specKey } from './identity';
-import { checkResume, stampOf } from './run';
+import { checkResume, readRun, stampOf } from './run';
 import { eventsMatch, replayRecord } from './replay';
 import { ARCHER_V, GUARD_V, PAWN_V, VALUES, evaluate, evaluatorName, setEvaluator, setPieceValues } from '../ai/eval';
 import { PRESETS, specOf } from '../workshop/model';
@@ -180,6 +180,7 @@ describe('analyze', () => {
     rmSync(dir, { recursive: true, force: true });
 
     expect(r.games).toBe(3);
+    expect(r.rules.beastChainMax).toBe(0);
     expect(r.overall).toMatchObject({ wins: 2, draws: 1, losses: 0, games: 3 });
     expect(r.overall.score).toBeCloseTo(2.5 / 3, 6);
     expect(r.overall.decisiveness).toBeCloseTo(2 / 3, 6);
@@ -275,6 +276,11 @@ describe('runner (end to end)', () => {
     const jobs = buildJobs(spec);
     const line = (j: (typeof jobs)[number], over: object = {}): string =>
       JSON.stringify({ gameId: j.gameId, pairId: j.pairId, configId: j.configId, plies: 10, ...stampOf(spec), ...over });
+
+    for (const limit of [undefined, 3, 5, 0]) {
+      writeFileSync(file, line(jobs[0], { rules: { beastChains: true, beastChainMax: limit } }) + '\n');
+      expect(readRun(file).stamp?.rules).toEqual({ beastChains: true, beastChainMax: limit ?? 0 });
+    }
 
     // A stamp-less line is history, not a resume point: its rules are unknown.
     writeFileSync(file, line(jobs[0], { rules: undefined, rulesKey: undefined, pool: undefined, specKey: undefined, src: undefined }) + '\n');

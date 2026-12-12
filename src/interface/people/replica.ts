@@ -7,6 +7,7 @@ import { matchesReplayedFen, needsServerPreview } from '../../account-game/engin
 import type { LoggedCommand, View } from '../../match/protocol';
 import { replayHistory } from '../../plugin/screens/board-model';
 import type { Move, Position } from '../../rules/engine';
+import { recordedRules } from '../../rules/recorded';
 import type { DraftTurn } from '../play/turn';
 
 /** One action of a turn: the position before it, the move and the position after it. */
@@ -18,7 +19,7 @@ export interface ReceivedTurn { seq: number; at: string; steps: Step[] }
 export function replicaOf(view: View): Game | undefined {
   if (!view.rules || !view.history) return;
   try {
-    const game = new Game(undefined, view.rules);
+    const game = new Game(undefined, recordedRules(view.rules));
     game.load(game.context.fromFen(view.history.initial_fen));
     if (game.playLan(view.history.actions) === view.history.actions.length && matchesReplayedFen(game.pos, view.fen)) return game;
     if (!view.engine_fingerprint || !needsServerPreview(view.engine_fingerprint)) return;
@@ -42,7 +43,7 @@ export function replicaOf(view: View): Game | undefined {
 export function positionOf(view: View): Game | undefined {
   if (!view.fen) return;
   try {
-    const game = new Game(undefined, view.rules ?? undefined);
+    const game = new Game(undefined, recordedRules(view.rules));
     game.load(game.context.fromFen(view.fen));
     return game;
   } catch { return; }

@@ -6,7 +6,7 @@
  * saved.ts imports page assets that only the test runner loads, so mode-contract.test.ts adds its reference row to PATHS.
  */
 import { gameConfig, hasCards, hasPowers, modeOf } from '../../src/rules/game-config';
-import { KINGS, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from '../../src/rules/rules';
+import { DEFAULT_RULES, KINGS, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from '../../src/rules/rules';
 import { ALWAYS_ON_POWERS, FAIR_BAND, RELEASED_DEAL } from '../../src/rules/registry';
 import { parseTranscript, replayTranscript } from '../../src/rules/transcript';
 import { gameRules, gameSpec } from '../../src/balance/lab2/contexts';
@@ -84,7 +84,7 @@ export const PATHS: Record<string, { surface: Surface; run: Path; allowed?: read
   'rules/transcript.ts reader': {
     surface: 'reader', run: i => {
       if (impliedMode(i.kings, i.hands) !== i.mode) return null;
-      const tags = [['Format', 'KDGN 1'], ['Mode', i.mode], ['WhiteKing', kingText(i.kings[0])], ['BlackKing', kingText(i.kings[1])],
+      const tags = [['Format', 'KDGN 1'], ['Mode', i.mode], ['Rules', `beastChainMax=${DEFAULT_RULES.beastChainMax}`], ['WhiteKing', kingText(i.kings[0])], ['BlackKing', kingText(i.kings[1])],
         ...(hasCards(i.mode) ? [['WhiteHand', i.hands[0].join(' ')], ['BlackHand', i.hands[1].join(' ')]] : []),
         ['StartFEN', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'], ['Result', '*']];
       const text = `${tags.map(([k, v]) => `[${k} "${v}"]`).join('\n')}\n\n*\n`;

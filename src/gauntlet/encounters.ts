@@ -172,7 +172,7 @@ export function battleRules(state: Pick<GauntletRunState, 'playerKing' | 'player
 export function battleGameAt(state: GauntletRunState, battleIndex: number, fen: string): Game {
   const battle = state.battles[battleIndex];
   if (!battle) throw new Error(`no battle ${battleIndex}`);
-  const game = new Game(state.playerBack, battleRules(state, battle));
+  const game = new Game(state.playerBack, { ...battleRules(state, battle), beastChainMax: state.beastChainMax });
   game.load(game.context.fromFen(fen));
   return game;
 }
