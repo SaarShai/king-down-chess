@@ -19,6 +19,7 @@ const prefix = [
 function witness() {
   const game = new Game('SOABBRNK', {
     ...POWERS_BALANCED,
+    beastChainMax: 0,
     bishopsOppositeColours: true,
     kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Spirit', power: 'Mercy' }],
     hands: [['Salvation', 'SkyLift', 'Burn', 'Mimic'], ['Salvation', 'SkyLift', 'Burn', 'Mimic']],
@@ -152,7 +153,7 @@ it.each([
   ['4k3/P7/3pppp1/3pprp1/2Sppnp1/8/8/4K3 w - - 0 1', false],
   ['4k3/8/8/2sPPNP1/3PPQP1/3PPPP1/8/4K3 b - - 0 1', false],
 ] as const)('matches a full root scan at %s with repetition %s', (fen, repeated) => {
-  setRules(POWERS_BALANCED);
+  setRules({ ...POWERS_BALANCED, beastChainMax: 0 });
   setEvaluator('residual');
   const pos = fromFen(fen), moves = searchSuccessors(pos);
   expect(moves.length).toBeGreaterThan(128);

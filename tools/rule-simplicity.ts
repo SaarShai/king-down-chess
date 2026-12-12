@@ -34,7 +34,7 @@ const DEFAULT: Rule[] = [
   { id: 'maester_swap', status: 'shipped', text: 'The maester may swap places with its king across the home rank; the swap is illegal if the king would be in check.' },
   { id: 'paladin', status: 'shipped', text: 'A paladin that captures anything except a pawn is removed from the board after the capture.' },
   { id: 'archer_shots', status: 'shipped', text: 'The archer shoots the four diagonal neighbours and, on each forward diagonal, the square two steps away.' },
-  { id: 'beast_chain', status: 'shipped', text: 'The beast captures on any adjacent square and may keep capturing from the square it lands on.' },
+  { id: 'beast_chain', status: 'shipped', text: 'The Beast can capture next to it from each new square, up to 3 times in one turn.' },
   { id: 'one_guard', status: 'shipped', text: 'Each army has at most one guard.' },
   { id: 'promotion', status: 'shipped', text: 'Pawns promote to queen, rook, bishop or knight.' },
   { id: 'ogre', status: 'lab', text: 'The ogre may, instead of moving, shove one adjacent piece one square straight away from itself onto an empty square; kings cannot be shoved.' },

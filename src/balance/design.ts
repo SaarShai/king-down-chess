@@ -44,7 +44,7 @@ const PIECE_RULE_FLAGS: Readonly<Record<string, readonly (keyof Rules)[]>> = {
   L: ['paladinKamikaze', 'paladinChecks', 'paladinReturn', 'paladinJumpsFriends', 'paladinBlockedByEnemies'],
   G: ['guardNextToKing', 'guardImmune', 'guardCaptures', 'guardStep', 'guardDoubleFirst', 'guardNoSecondRank', 'guardNoCapital', 'guardReserve', 'guardCaptureLimit', 'guardCapitalStep'],
   M: ['maesterLongSwap', 'maesterKingSwapAnywhere', 'maesterSwapAny', 'maesterSwapEnemy', 'maesterStep'],
-  S: ['beastChains', 'beastMove', 'beastCapture', 'beastCaptureForward'],
+  S: ['beastChains', 'beastChainMax', 'beastMove', 'beastCapture', 'beastCaptureForward'],
   O: ['ogreMode', 'ogreHop', 'ogreStep2', 'ogreNoCapture', 'ogreShoveFriends'], C: ['catapultCapture'], V: ['reaverStep'], T: [],
 };
 function pieceRecord(name: string, letter: string, dimensions: Partial<PieceDimensions>, approval: Approval = 'approved'): DesignElement {
@@ -133,7 +133,7 @@ export const DOCUMENT_PINS: Readonly<Record<string, Readonly<Record<string, stri
   "docs/MATRIX.md": {
     "# King Down — ability matrix (started 2026-09-14)": "b826f2f00ba6e08439810d325930c5ca4901f1a5e6753a6e9f4cb548804011a4",
     "## A. Pieces": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "### A.0 Basic patterns (context for the grid below)": "2c6dddcf879b6bdbec7fab0a76748e09a404f33f3be46b0b3132e8cba49b33d4",
+    "### A.0 Basic patterns (context for the grid below)": "81df25cca1553f9f72468fb3a39d06a6ee83aee2003f58cbe5e47c42fb8b1916",
     "### A.1 Abilities × pieces": "89afbccdde8f7fd7cd064a7965179c7c4d7e907e6feae1a57793d4977243c951",
     "### A.2 Where each ability lives in the engine (`src/rules/engine.ts`)": "6b427354383de04b831cbc4065103888276b30513ba5d694d2ebbfc99fd2d0b9",
     "### A.3 Pieces outside the random pool (status 2026-10-06)": "5e09831500155587b5950d624e03de33d24572a4b2501036ee5ebb4d2ee7c156",
@@ -145,7 +145,7 @@ export const DOCUMENT_PINS: Readonly<Record<string, Readonly<Record<string, stri
     "### C.2 Each power and card": "041bf951376f0c3209edcdde05f04bfbbc3adacc9c1e46ad61cf072fa990928e",
     "### C.3 Ideas: the 2014 cards not built (2026-10-06)": "d618936ad8544902178a0366b3aa6df0bbbc8f20d1630df26a6b711fcbcd3f7c",
     "## D. Conditions, shackles and promotion (owner, 2026-10-06)": "4e318d16fb95d2dae01191f9a84de318137d3dcdbcfe1f1c18310f3f22e193b7",
-    "### D.1 Conditions (triggers)": "3cb3825280e00cb250c69555b827a863262f5e337c9c0efbe1acb75ae4356578",
+    "### D.1 Conditions (triggers)": "92029c1cb00cee355b5517dfa68685c382d108a8b2dc91813b9bb6aeb60b6613",
     "### D.2 Shackled: nerfed until a condition": "2c027057cd0f9a0da859a4eb440661e1984d39aa9c77fa339817c1825c06667a",
     "### D.3 Promotion: a new type on a condition": "7898a883956a8a2b2bc54eb1e76a2565b16a327a28b06d68f95dc538132def2b",
     "### D.4 Powers and cards with a condition": "f44f5ff16464094f4fab23ab04f0bc8b2109ff0c3b3a041ff8ebccc2c00fa6d3",
@@ -159,7 +159,7 @@ export const DOCUMENT_PINS: Readonly<Record<string, Readonly<Record<string, stri
     "## 3. Pieces": "8bbfdf85044c43e9c2a6012506c950aee12dcabe02c1123ce0badf0ca15eebae",
     "## 4. Kings' powers mode (all twelve built; the balanced readings are the official rules)": "35c2140f37d596cb96713a69fcde69d7b2499225df118ba3db66cc219a30814b",
     "## 5. Cards (card mode and lab cards)": "42efabab3277052832c33017d126eb179cd4a6d10c0d206b19ae1493bdb47d26",
-    "## 6. Decisions (2026-09-13, chosen for balance and fun)": "b3d7c161f2d314c2161bd8cf3a0195737dad0119950a66c318594eac5e8cd089",
+    "## 6. Decisions (2026-09-13, chosen for balance and fun)": "9b2356914ece335d9b488878e9fb4dceec05b4e0e569cf0a0b21b9f8e92ba5c0",
     "### First measured evidence (2026-09-13, provisional) — superseded by §6.8": "461f71442266b7aec8e4a2a4ec0b2e86325295c6cbfa55f1f4b89e111b2252d5"
   }
 };
@@ -167,6 +167,7 @@ export const DOCUMENT_PINS: Readonly<Record<string, Readonly<Record<string, stri
 const RULE_TYPES: Readonly<Record<string, string>> = {
   "archerChecks": "boolean",
   "beastChains": "boolean",
+  "beastChainMax": "number",
   "guardImmune": "boolean",
   "guardCaptures": "GuardCaptures",
   "guardStep": "1 | 2",
@@ -264,7 +265,7 @@ const RULE_TYPES: Readonly<Record<string, string>> = {
   "insufficientMaterial": "boolean",
   "design": "DesignSpec | null"
 };
-const CLI_CHOICES: Readonly<Record<string, readonly (string | number)[]>> = {"promotionSet":["anyNonKing","standard","anyNonKingNoFairy","anyNonKingNoGuard"],"guardCaptures":["none","pawns","any"],"guardStep":[1,2],"guardDoubleFirst":["off","slide","leap"],"guardReserve":["off","rank1","rank12","any"],"guardCaptureLimit":[0,1],"archerMove":["ortho","any","fwdBack"],"archerShots":["classic","plusDiag2","ring2","forward3","plusDiagFwd2","plusDiagFwd2Clear","fwd2NoBack","fwd2NoSide","far2","over2","nearOver2","fwdNearOver2"],"beastMove":["forward","any","diagFwdBack"],"beastCapture":["adjacent","diagForward","diagonal"],"maesterStep":[1,2],"paladinKamikaze":["always","nonPawn","never"],"ogreMode":["repel","push"],"ogreShoveFriends":["both","enemies","friends"],"strikeMode":["move","capture"],"freezeUses":[0,1,2,3,4,5,6],"iceWallUses":[0,1,2,3,4,5,6],"hasteSecond":["any","quiet"],"markTurns":[1,2],"strikeUses":[0,1,2,3,4,5,6],"hasteUses":[0,1,2,3,4,5,6],"flightUses":[0,1,2,3,4,5,6],"sacrificeUses":[0,1,2,3,4,5,6],"marchUses":[0,1,2,3,4,5,6],"leapUses":[0,1,2,3,4,5,6],"reaverStep":["any","ortho"],"catapultCapture":["stay","land"]};
+const CLI_CHOICES: Readonly<Record<string, readonly (string | number)[]>> = {"promotionSet":["anyNonKing","standard","anyNonKingNoFairy","anyNonKingNoGuard"],"guardCaptures":["none","pawns","any"],"guardStep":[1,2],"guardDoubleFirst":["off","slide","leap"],"guardReserve":["off","rank1","rank12","any"],"guardCaptureLimit":[0,1],"archerMove":["ortho","any","fwdBack"],"archerShots":["classic","plusDiag2","ring2","forward3","plusDiagFwd2","plusDiagFwd2Clear","fwd2NoBack","fwd2NoSide","far2","over2","nearOver2","fwdNearOver2"],"beastChainMax":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63],"beastMove":["forward","any","diagFwdBack"],"beastCapture":["adjacent","diagForward","diagonal"],"maesterStep":[1,2],"paladinKamikaze":["always","nonPawn","never"],"ogreMode":["repel","push"],"ogreShoveFriends":["both","enemies","friends"],"strikeMode":["move","capture"],"freezeUses":[0,1,2,3,4,5,6],"iceWallUses":[0,1,2,3,4,5,6],"hasteSecond":["any","quiet"],"markTurns":[1,2],"strikeUses":[0,1,2,3,4,5,6],"hasteUses":[0,1,2,3,4,5,6],"flightUses":[0,1,2,3,4,5,6],"sacrificeUses":[0,1,2,3,4,5,6],"marchUses":[0,1,2,3,4,5,6],"leapUses":[0,1,2,3,4,5,6],"reaverStep":["any","ortho"],"catapultCapture":["stay","land"]};
 const SOURCE_TYPE_ALIASES: Readonly<Record<string, string>> = {"PromotionSet":"'anyNonKing' | 'standard' | 'anyNonKingNoFairy' | 'anyNonKingNoGuard'","ArcherMove":"'ortho' | 'any' | 'fwdBack'","ArcherShots":"'classic' | 'plusDiag2' | 'ring2' | 'forward3' | 'plusDiagFwd2' | 'plusDiagFwd2Clear' | 'fwd2NoBack' | 'fwd2NoSide' | 'far2' | 'over2' | 'nearOver2' | 'fwdNearOver2'","GuardCaptures":"'none' | 'pawns' | 'any'","GuardDoubleFirst":"'off' | 'slide' | 'leap'","GuardReserve":"'off' | 'rank1' | 'rank12' | 'any'","BeastMove":"'forward' | 'any' | 'diagFwdBack'","BeastCapture":"'adjacent' | 'diagForward' | 'diagonal'","PaladinKamikaze":"'always' | 'nonPawn' | 'never'","OgreMode":"'repel' | 'push'","OgreShoveFriends":"'both' | 'enemies' | 'friends'","ReaverStep":"'any' | 'ortho'","CatapultCapture":"'stay' | 'land'","StrikeMode":"'move' | 'capture'","HasteSecond":"'any' | 'quiet'","KingName":"'Frost' | 'Flame' | 'Stratus' | 'Mud' | 'Spirit' | 'Shadow'","PowerName":"| 'Freeze' | 'IceWall' | 'Strike' | 'Haste' | 'Flight' | 'Sacrifice' | 'March' | 'Leap' | 'HolyLight' | 'Mercy' | 'DeathTouch' | 'Darkness'","CardName":"PowerName | 'Mimic' | 'Vault' | 'Curse' | 'SkyLift' | 'Salvation' | 'Rage' | 'RageB' | 'Mirror' | 'MirrorB' | 'Firewall' | 'FirewallB' | 'EarthQuake' | 'EarthQuakeB' | 'Burn' | 'FireStarter' | 'Control' | 'Rescue' | 'Growth' | 'GrowthB' | 'Rally' | 'Morph' | 'MorphB' | 'Spawn' | 'SpawnK' | 'Spawn2' | 'SpawnK2' | 'MorphP' | 'MorphS'"};
 const BALANCED_READING: Partial<Rules> = {"markFree":true,"freezeUses":1,"hasteCaptures":false,"strikePawns":false,"strikeCaptures":false,"mercyAura":true,"mercyAuraPawnsTake":true,"mercyTakesPawns":true,"marchUses":0,"holyLightTakesPawns":true,"holyLightShelter":true,"holyLightShelterOrtho":true,"darknessMoves":true,"darknessKingStep2":true,"deathTouchReach":true,"deathTouchReachOrtho":true,"deathTouchReachForwardBack":true};
 

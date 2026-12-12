@@ -7,7 +7,7 @@
  *   playing --resolveBattle(loss | draw), hearts left--> playing (the same battle again)
  *   playing --resolveBattle(loss | draw), no hearts left--> lost
  */
-import { LETTERS, type PieceType } from '../rules/engine';
+import { DEFAULT_RULES, LETTERS, type PieceType } from '../rules/engine';
 import type { Game } from '../game';
 import { applyOption, draftFor, pieceValue } from './draft';
 import { battleGameAt, battleStartFen, generateLadder, generateStarters } from './encounters';
@@ -30,6 +30,7 @@ function createRun(mode: GauntletMode, seed: string, dateKey: string | null): Ga
   const battles = generateLadder(mode, seed), [first] = generateStarters(mode, seed);
   return {
     version: 1,
+    beastChainMax: DEFAULT_RULES.beastChainMax,
     id: mode === 'daily' ? `daily-${dateKey}` : `practice-${seed}`,
     mode, dateKey, seed,
     dailyNumber: dateKey ? dailyNumber(dateKey) : null,

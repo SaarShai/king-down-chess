@@ -2,13 +2,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
 import { afterAll, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
 import { canonical, digest, sourceId } from '../../sim/identity';
-import { checkHost, defaultsFor, gameplayRoot, HOST, registeredDraw, scheduleRegistered, splitRegistered,
+import { checkHost, defaultsFor, registrationRoot, HOST, registeredDraw, scheduleRegistered, splitRegistered,
   validateCampaign, type Campaign, type Track } from './campaign';
 import { collectGames } from './collection';
 import { LAB_ROOT } from './contexts';
@@ -85,16 +84,16 @@ it('freezes all six control arms, exact paired colors and the shared product sta
 });
 
 let external: string | undefined;
-try {
-  const root = gameplayRoot();
-  if (existsSync(join(root, 'tools/campaign-contract.ts'))) external = root;
-} catch { /* The standalone game checkout has no companion contract. */ }
+try { external = registrationRoot(); }
+catch (error) {
+  if (!(error instanceof Error && error.message === 'Missing independent Lab 2 registration bundle')) throw error;
+}
 
-it.runIf(!!external)('matches every scheduled key and several draws from the independent campaign contract', () => {
+it('matches every scheduled key and several draws from the independent campaign contract', () => {
   const plans = [staged('T1-02'), staged('T1-03')];
   const program = `
     import { readFileSync } from 'node:fs';
-    import { scheduledKeys, registeredDraw } from ${JSON.stringify(pathToFileURL(join(external!, 'tools/campaign-contract.ts')).href)};
+    import { scheduledKeys, registeredDraw } from './tools/lab2-schedule-reference.ts';
     const plans = JSON.parse(readFileSync(0, 'utf8'));
     console.log(JSON.stringify(plans.map(m => ({ keys: scheduledKeys(m), draws: [0, 1, 9].map(i => registeredDraw(m.holdoutSeed, i)) }))));
   `;
@@ -103,6 +102,14 @@ it.runIf(!!external)('matches every scheduled key and several draws from the ind
   expect(result.status, result.stderr).toBe(0);
   expect(plans.map(m => ({ keys: scheduleRegistered(m).map(j => j.expected),
     draws: [0, 1, 9].map(i => registeredDraw(m.holdoutSeed, i)) }))).toEqual(JSON.parse(result.stdout));
+});
+
+it.runIf(!!external)('keeps the original private campaign plans staged', () => {
+  const targets = JSON.parse(readFileSync(join(external!, 'baselines/targets.json'), 'utf8'));
+  const criteria = JSON.parse(readFileSync(join(LAB_ROOT, 'docs/balance/lab2-criteria-v1.json'), 'utf8'));
+  expect(targets.updated).toBe(criteria.version);
+  expect(targets.campaign).toMatchObject(criteria.campaign);
+  expect(Object.keys(targets.campaign).sort()).toEqual(Object.keys(criteria.campaign).sort());
   for (const file of ['t1-02-eval-parity.json', 't1-03-cards4-live11.json']) {
     const plan = validateCampaign(JSON.parse(readFileSync(join(external!, 'campaigns', file), 'utf8')));
     expect(plan.status).toBe('staged-awaiting-game-pr');

@@ -43,6 +43,12 @@ describe('plugin-checks workflow', () => {
     expect(shard).toContain("fetch-depth: ${{ matrix.history && '0' || '1' }}");
     expect(job('verify')).toContain("fetch-depth: ${{ needs.reuse.outputs.mode == 'full' && '1' || '0' }}");
     expect(shard).toContain('KINGDOWN_TEST_FILE: ${{ matrix.tests }}');
+    const review = shard.split('\n      - ').filter(step => step.includes('KINGDOWN_TEST_FILE: ${{ matrix.review_test }}'));
+    expect(review).toHaveLength(1);
+    expect(review[0]).toContain("if: matrix.review_test != ''");
+    expect(review[0]).toContain('run: npm test');
+    expect(shard.indexOf('npm run plugin:db:init-test')).toBeLessThan(shard.indexOf(review[0]));
+    expect(shard.indexOf(review[0])).toBeLessThan(shard.indexOf('KINGDOWN_TEST_FILE: ${{ matrix.tests }}'));
     expect(shard).toContain('KINGDOWN_CI_BROWSER_CHECKS: ${{ matrix.checks }}');
     expect(shard).toContain('KINGDOWN_PLUGIN_UI_PART: ${{ matrix.part }}');
     expect(shard).toContain('KINGDOWN_CHECK_PART: ${{ matrix.part }}');

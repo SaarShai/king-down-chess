@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { userInfo } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { homedir, userInfo } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { BUILT, DEFAULT_RULES, KINGS } from '../../rules/rules';
 import { canonical, digest, sourceId, specKey } from '../../sim/identity';
 import { mulberry32 } from '../../sim/rng';
@@ -280,7 +280,6 @@ function inside(root: string, path: string): string {
   return candidate;
 }
 
-// This reference lives in the independent gameplay checkout. A proposed run cannot supply it.
 function readReference(root: string): Reference {
   const ref = readJson(inside(root, REFERENCE)) as Reference;
   requireLab(ref?.schema === 'king-down/kernel-reference/1' && ref.collections &&
@@ -288,16 +287,19 @@ function readReference(root: string): Reference {
   return ref;
 }
 
-export function gameplayRoot(): string {
-  const gitDir = git(LAB_ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir');
-  return realpathSync(join(dirname(dirname(gitDir)), 'gameplay'));
+export function registrationRoot(): string {
+  const root = join(homedir(), '.config', 'king-down', 'registrations', 'lab2-v1');
+  requireLab(lstatSync(root, { throwIfNoEntry: false })?.isDirectory(), 'Missing independent Lab 2 registration bundle', 3);
+  const real = realpathSync(root);
+  requireLab(!real.startsWith(realpathSync(LAB_ROOT) + sep) && real !== realpathSync(LAB_ROOT), 'Registration belongs outside the game checkout');
+  return real;
 }
 
 export function loadCampaign(path: string, machine: string): CampaignRun {
   const m = validateCampaign(readJson(path));
   checkHost(machine);
   requireLab(m.status === 'registered', 'Staged campaign has no execution registration', 3);
-  const root = gameplayRoot();
+  const root = registrationRoot();
   const ref = readReference(root);
   const r = ref.collections[m.track];
   requireLab(r, 'Missing independent execution registration', 3);

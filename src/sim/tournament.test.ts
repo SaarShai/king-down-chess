@@ -16,7 +16,7 @@ const hash = (x: unknown): string => createHash('sha256').update(JSON.stringify(
 const recorded = (id: string): TournamentSpec => JSON.parse(readFileSync(new URL(`./fixtures/tournaments/${id}.tournament.json`, import.meta.url), 'utf8'));
 /** A game record for a job, with White's score. */
 const play = (j: TJob, result: 1 | 0.5 | 0): TRecord => ({
-  ...j, result, reason: 'mate', plies: 40, ms: 1, uses: [0, 0], firstUse: [null, null], checks: [0, 0], lans: [],
+  ...j, result, reason: 'mate', plies: 40, ms: 1, uses: [0, 0], firstUse: [null, null], checks: [0, 0], lans: [], beastChainMax: 3,
 });
 
 describe('tournament schedule', () => {
@@ -181,6 +181,11 @@ describe('tournament schedule', () => {
     const jobs = schedule(t);
     const recs = jobs.slice(0, 6).map(j => play(j, 1));
     expect(() => checkResume(t, jobs, recs)).not.toThrow();
+    const old = { ...recs[0], beastChainMax: undefined };
+    expect(gameSpec(t, old).rules?.beastChainMax).toBe(0);
+    expect(gameSpec(t, recs[0]).rules?.beastChainMax).toBe(3);
+    expect(() => checkResume(t, jobs, [old])).toThrow(/beastChainMax/);
+    expect(() => checkResume({ ...t, rules: { beastChainMax: 0 } }, jobs, [old])).not.toThrow();
     expect(() => checkResume(t, jobs, [...recs, { ...play(jobs[7], 1), backRank: 'KQRRBBNN' }])).toThrow(/schedule changed/);
     expect(() => checkResume(t, jobs, [{ ...play(jobs[0], 1), gameId: jobs.length }])).toThrow(/no such game/);
   });

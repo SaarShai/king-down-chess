@@ -18,7 +18,7 @@
 import {
   A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, onlyRayAttacksCanOpen, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, takesAsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
-  beastCaptureGraph, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
+  beastCaptureGraph, beastLimit, beastRunAfter, filterBeastRun, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
 import { VALUES, changeLinearSquare, copyLinearFrame, finishLinearMove, initLinearFrame, newLinearFrame, type LinearFrame, activeNetB64, captureEvalState, effectiveEvaluator, evalBoardAcc, evalParams, evaluatorName, netVersion, tracingLeaves, setDesignValue, setEvalParams, syncAutoTables, withEvaluatorTrace, type Evaluator } from './eval';
@@ -29,7 +29,7 @@ import {
   markLeftIndex, Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
   Z_EP_HI, Z_EP_LO, Z_FIRST_HI, Z_FIRST_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
   Z_TURN_HI, Z_TURN_LO, Z_USED_HI, Z_USED_LO, Z_WAIT_HI, Z_WAIT_LO, Z_WARD_HI, Z_WARD_LO,
-  combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
+  beastRunIndex, Z_BEAST_LO, Z_BEAST_HI, combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
 } from '../rules/position-key';
 import { ACCESS_SIZE, STOCK_BASE, boardKey128, boardWords, markAccess, readWire, repetitionIdentity, sameAccess, sideAccess, stateFlags, turnOffset, toggleWords, unlockMove, wireKey } from '../rules/repetition';
 
@@ -110,7 +110,8 @@ const ID_FRAMES = MAX_PLY + QMAX + 8;
 let words = new Uint32Array(ID_FRAMES * 4);
 let rows = Array.from({ length: ID_FRAMES }, () => new Float64Array(ACCESS_SIZE));
 let rowAt = new Uint8Array(ID_FRAMES), unlockAt = new Float64Array(ID_FRAMES);
-let flagsAt = new Uint32Array(ID_FRAMES), delayAt = new Float64Array(ID_FRAMES);
+let flagsAt = new Float64Array(ID_FRAMES), delayAt = new Float64Array(ID_FRAMES);
+let beastRuns = new Array<Position['beastRun']>(ID_FRAMES);
 /** The move from a frame captured, removed or spent for good: no later position repeats one before it. */
 let fIrreversible = new Uint8Array(ID_FRAMES);
 /** The reserve slots that change the identity: returnable types of a side that draws on its reserve. */
@@ -360,7 +361,7 @@ const cardsBefore = new Uint8Array(NET2_CARDS.length), cardsAfter = new Uint8Arr
 function saveScratch() {
   return {
     board, linearFrames, linear, nnFrames, nnAcc, nnOn, nn2, nn3, outFrames, nnOut, fOut, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
-    bufs, orderBufs, heaps, heapAt, heapLen,
+    bufs, orderBufs, heaps, heapAt, heapLen, beastRuns,
     nodes, twice, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
@@ -373,7 +374,7 @@ function saveScratch() {
 function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
   ({
     board, linearFrames, linear, nnFrames, nnAcc, nnOn, nn2, nn3, outFrames, nnOut, fOut, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
-    bufs, orderBufs, heaps, heapAt, heapLen,
+    bufs, orderBufs, heaps, heapAt, heapLen, beastRuns,
     nodes, twice, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
     sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
@@ -725,6 +726,10 @@ function apply(m: Move, c: Color): number {
   fCastle[fsp] = castleR; fEp[fsp] = epSq; fEpKey[fsp] = epKeySq; fDbl[fsp] = (dblDone ? 1 : 0) | (dblPend ? 2 : 0);
   const plain = plainMove(m);
   const still = !plain && isStill(m);
+  const freeAction = !!m.power && holdsTurn(m), holdTurn = dblPend || freeAction;
+  const run = beastRuns[fsp], nextRun = beastRuns[fsp + 1] = holdTurn ? beastRunAfter(board, m, run) : undefined;
+  if (run) { const i = beastRunIndex(run); hLo ^= Z_BEAST_LO[i]; hHi ^= Z_BEAST_HI[i]; }
+  if (nextRun) { const i = beastRunIndex(nextRun); hLo ^= Z_BEAST_LO[i]; hHi ^= Z_BEAST_HI[i]; }
   if (!still) {
     if (trackLost) {
       // As the engine's `loseInto`: the mover's own pieces go to its owner's reserve, which may not be `c` (a Curse moves an enemy piece).
@@ -747,7 +752,6 @@ function apply(m: Move, c: Color): number {
   if (m.power === 'growth' || m.power === 'growthb') setDrawn(c, drawnN[c] + 1);
   if (m.power && trackLast && handAt[c].length) setLast(c, TAG_POWER[m.power]);
   const isMark = !plain && isMarkTag(m.power);
-  const freeAction = !!m.power && holdsTurn(m), holdTurn = dblPend || freeAction;
   // Mirror of makeMove: the opponent's mark uses up a turn when this move passes the turn (an ended
   // one stays as `left` 0 while a Rescue may renew it); the mover's own ended mark goes when its turn
   // ends; a new mark replaces only the mover's own slot, and a Rescue renews it. A mark follows its piece.
@@ -827,7 +831,7 @@ function snapshotKey(c: Color, updateCards: boolean, resources: boolean): void {
     markAccess(row, WHITE, markSq[WHITE], markLeft[WHITE], !!markWard[WHITE], !!markAll[WHITE]);
     markAccess(row, BLACK, markSq[BLACK], markLeft[BLACK], !!markWard[BLACK], !!markAll[BLACK]);
   }
-  flagsAt[fsp] = stateFlags(castleR, epKeySq, hasteSq, free, rageKind, RULES.secondPlayerDoubleFirstTurn && moveNo === 1 ? (dblDone ? 2 : 1) : 0, c);
+  flagsAt[fsp] = stateFlags(castleR, epKeySq, hasteSq, free, rageKind, RULES.secondPlayerDoubleFirstTurn && moveNo === 1 ? (dblDone ? 2 : 1) : 0, c, beastRuns[fsp]);
   delayAt[fsp] = Math.max(0, unlockAt[r] - moveNo);
 }
 
@@ -1018,6 +1022,8 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastP
       out.length = kept;
     }
   }
+  const run = beastRuns[fsp];
+  if (run) filterBeastRun(run, out);
   // Only the opponent's mark binds the side to move; its own Freeze only keeps a Curse off its piece.
   // A mark that has ended (`left` 0, for a Rescue) binds nothing.
   if (markSq[c ^ 1] >= 0 && markLeft[c ^ 1] > 0) filterMarks(c, markSq[c ^ 1], (c ^ 1) as Color, out, 0, markWard[c ^ 1] === 1, markAll[c ^ 1] === 1, board);
@@ -1402,14 +1408,14 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
     // Out of check only the captures are searched, so test the others' legality only until one
     // legal move proves this is no stalemate: the same answer as `genLegal`, for far fewer probes.
     moves = bufs[ply];
-    const short = RULES.beastChains && !!(typesAt[fsp] & (1 << S)) && squareOf(board, piece(S, c)) >= 0;
+    const short = beastLimit() > 1 && !!(typesAt[fsp] & (1 << S)) && squareOf(board, piece(S, c)) >= 0;
     const noCheck = doubleFirstMove();
     const k = kingSq(c);
     const lob = hasLobber((c ^ 1) as Color);
     const none = k < 0; // no king: genLegal tests every move, as in check
     // A node with no mark, Haste or free move proves "not stalemate" with its first legal piece move,
     // stands pat, and only then lists its captures: the same tree as the full list, for less work.
-    const clean = hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0;
+    const clean = hasteSq < 0 && !free && markSq[0] < 0 && markSq[1] < 0 && !beastRuns[fsp];
     const proved = clean && provesLegalMove(moves, c, k, lob, noCheck);
     let any = proved;
     if (!proved) {
@@ -1914,6 +1920,7 @@ function initPosition(pos: Position, takes = false): void {
   }
   free = !!pos.free;
   hasteSq = pos.haste ?? -1;
+  beastRuns[0] = pos.beastRun;
   rageKind = pos.rage ?? 0;
   castleR = pos.castle ?? 0;
   epSq = pos.ep ?? -1;
@@ -1967,7 +1974,7 @@ function initPosition(pos: Position, takes = false): void {
   unlockAt[0] = unlockMove(row);
   markAccess(row, WHITE, markSq[WHITE], markLeft[WHITE], !!markWard[WHITE], !!markAll[WHITE]);
   markAccess(row, BLACK, markSq[BLACK], markLeft[BLACK], !!markWard[BLACK], !!markAll[BLACK]);
-  flagsAt[0] = stateFlags(castleR, epKeySq, hasteSq, free, rageKind, RULES.secondPlayerDoubleFirstTurn && moveNo === 1 ? (dblDone ? 2 : 1) : 0, pos.turn);
+  flagsAt[0] = stateFlags(castleR, epKeySq, hasteSq, free, rageKind, RULES.secondPlayerDoubleFirstTurn && moveNo === 1 ? (dblDone ? 2 : 1) : 0, pos.turn, pos.beastRun);
   delayAt[0] = Math.max(0, unlockAt[0] - moveNo);
 }
 

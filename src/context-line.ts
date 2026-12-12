@@ -6,6 +6,7 @@ export interface ContextState {
   voice: Voice;
   review?: string; result?: string; refusal?: string; link?: string;
   armed?: PowerName; armedLine?: string; armedRefusal?: string; chain?: boolean; canStop?: boolean;
+  chainMax?: number;
   read?: string; readNote?: string; midWay?: boolean; free?: boolean;
   powerUse?: boolean;
   selected?: string; stagedEnd?: string; waiting?: boolean; check?: boolean; checkCause?: string;
@@ -32,7 +33,8 @@ export function contextLine(s: ContextState): ContextLine {
     // A refused tap keeps the armed power's line and Cancel; the refusal leads the note (playtest F-103).
     return line('armed', s.armedLine || instruction, [s.armedRefusal, s.armedLine ? instruction : cause].filter(Boolean).join(' '), ['power-cancel']);
   }
-  if (s.chain) return line('chain', s.canStop ? 'Bite again, or stop here.' : 'Bite again.', `The chain ends when no more bites are available${s.canStop ? ', or when you select Stop here' : ''}.`, s.canStop ? ['stop-chain'] : []);
+  if (s.chain) return line('chain', s.canStop ? 'Capture again, or stop here.' : 'Capture again to keep your king safe.',
+    s.chainMax ? `The Beast can capture up to ${s.chainMax} times in one turn.` : 'Each capture starts from the new square.', s.canStop ? ['stop-chain'] : []);
   if (s.read) return line('read', s.read, s.readNote, s.powerUse ? ['power-use'] : []);
   if (!s.lesson && s.midWay) return line('mid-way', s.turnLine || (s.free ? 'Make your move, or select End turn.' : 'Move it again, or select End turn.'));
   // A lesson keeps its task in view while its piece is selected.
