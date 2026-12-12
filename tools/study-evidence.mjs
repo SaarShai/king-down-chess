@@ -40,6 +40,9 @@ export function exportEvidence(id, decision, root = resultsRoot()) {
       attempts.some(a => a.invalidReturns.length || a.returnStatus === 'unknown' || a.dispatch.status === 'unknown')) {
     throw new Error('Resolve unknown attempts, missing jobs and conflicts before citing this study');
   }
+  if (attempts.some(a => a.returnStatus === 'partial')) {
+    throw new Error('Resolve every partial attempt before citing this study');
+  }
   const complete = new Set(attempts.flatMap(a => a.returns.filter(r => r.status === 'complete').map(r => r.sha256)));
   if (verified.some(v => !v.sources.some(s => complete.has(s.returnSha256)))) {
     throw new Error('A partial or failed return cannot establish a completed study');

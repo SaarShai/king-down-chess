@@ -77,6 +77,15 @@ it('exports only the registered statistic from complete, distinct pairs with kno
     for (const extra of [{ games: 8 }, { interval: [0.75, 0.75] }, { host: id }, { seeds: [] }, { files: [] }]) {
       expect(evidenceSchema.safeParse({ ...proof, ...extra }).success).toBe(false);
     }
+    const retry = await store.dispatchAttempt(id, { host: id, provider: id, jobIds: ['white', 'black'] },
+      () => ({ status: 'accepted', providerJobId: 'retry' }));
+    for (const status of ['partial', 'complete']) {
+      const bytes = receiptBytes({ version: 1, source, studyId: id, studySha256: study.sha256, attemptId: retry.record.id,
+        attemptSha256: retry.sha256, providerJobId: 'retry', status, rows: status === 'partial' ? rows.slice(0, 1) : rows });
+      store.stageReturn(id, retry.record.id, { bytes, sha256: sha256(bytes) });
+      if (status === 'partial') expect(() => exportEvidence(id, decision, root)).toThrow('partial');
+    }
+    expect(exportEvidence(id, decision, root)).toMatchObject({ pairs: 1, games: 2, estimate: 0.75 });
     rows[0].result = 0;
     publish();
     expect(() => exportEvidence(id, decision, root)).toThrow('conflicts');
