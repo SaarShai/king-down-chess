@@ -48,7 +48,7 @@ describe('lesson shelf', () => {
 
   it('gives each figure one short rule line for the current lessons', () => {
     expect(lessonShelf({}).pieces.map(p => p.line)).toEqual([
-      'Shoots without moving', 'Can bite again after a bite', 'Swaps with a friend',
+      'Shoots without moving', 'Up to 3 captures per turn', 'Swaps with a friend',
       'Shoves a neighbour', 'Only a king takes it', 'Jumps over its own pieces',
     ]);
   });

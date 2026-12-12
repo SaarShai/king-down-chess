@@ -15,7 +15,7 @@ const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
   [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
   [K]: /safe.*Only a king.*Guard/, [A]: /without moving.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it and keep capturing/, [G]: /never capture.*Only a king/, [M]: /swap places with your piece next to it/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /swap places with your piece next to it/,
   [O]: /Push a neighbour one square away.*not a king/, [L]: /over own pieces.*non-pawn captures remove both/,
 };
 const resourceLimit: Record<string, RegExp> = {

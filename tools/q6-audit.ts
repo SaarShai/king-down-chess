@@ -82,7 +82,7 @@ let decisiveAlways = 0, decisiveNonPawn = 0, ambiguous = 0, neither = 0;
 for (const rec of sampled) {
   const verdicts = {} as Record<(typeof variants)[number], Verdict>;
   for (const v of variants) {
-    setRules({ ...extra, paladinKamikaze: v });
+    setRules({ beastChainMax: 0, ...extra, paladinKamikaze: v });
     verdicts[v] = classify(rec);
     table[v][verdicts[v]]++;
   }

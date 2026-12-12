@@ -85,10 +85,10 @@ const knownKing = (k: Rules['kings'][number]): boolean => k === null || (typeof 
 function opens(save: Save, game: Game): boolean {
   if (playerOf(save) === null || save.link != null || save.daily != null) return false;
   if ((game.history[0]?.pos ?? game.pos).board.some(code => code && !pieces[typeOf(code)])) return false;
-  const r = game.rules; // merged with the current defaults, as both pages replay it
+  const r = game.rules;
   if (!Array.isArray(r.kings) || r.kings.length !== 2 || !r.kings.every(knownKing)) return false;
   if (!Array.isArray(r.hands) || r.hands.length !== 2 || !r.hands.every(hand => Array.isArray(hand) && hand.every(card => CARDS.has(card)))) return false;
-  return canon(r) === canon(new GameRules(rulesOf(gameType(r), r.kings, r.hands)).rules);
+  return canon(r) === canon(new GameRules({ ...rulesOf(gameType(r), r.kings, r.hands), beastChainMax: r.beastChainMax }).rules);
 }
 
 /** Take the staged plies off the replayed game and stage them again, so Undo and End turn work after a reload. */

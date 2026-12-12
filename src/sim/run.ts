@@ -8,6 +8,7 @@ import type { Worker } from 'node:worker_threads';
 import { GameRecord } from './game';
 import { tsWorker } from './ts-worker';
 import { DEFAULT_RULES, Rules, ruleDiff, setRules } from '../rules/rules';
+import { recordedRules } from '../rules/recorded';
 import { POOL } from '../rules/setup';
 import { Job, OUT_DIR, RunSpec, buildJobs, loadSpec, parseFlags, paths, usePairs } from './spec';
 import { sourceId, specKey } from './identity';
@@ -35,6 +36,7 @@ export function stampOf(spec: RunSpec): Stamp {
   const rules = { ...DEFAULT_RULES, ...resolvedPatch(spec.rules, spec.ruleBase) }; // exactly what run() puts in RULES
   // Keys added later (kings, hands, piles, fromMove, design) count only when set, so stamps of older runs still match.
   const keyed: Partial<Rules> = { ...rules };
+  if (rules.beastChainMax === 0) delete keyed.beastChainMax;
   if (!rules.hands[0].length && !rules.hands[1].length) delete keyed.hands;
   if (!rules.piles[0].length && !rules.piles[1].length) delete keyed.piles;
   if (!rules.kings[0] && !rules.kings[1]) delete keyed.kings;
@@ -101,7 +103,7 @@ export function readRun(file: string): RunScan {
     if (rec.rulesKey) {
       stamped++;
       const s: Stamp = {
-        stampVersion: rec.stampVersion ?? 1, rules: (rec.rules ?? {}) as Rules, rulesKey: rec.rulesKey, pool: rec.pool ?? '',
+        stampVersion: rec.stampVersion ?? 1, rules: recordedRules(rec.rules) as Rules, rulesKey: rec.rulesKey, pool: rec.pool ?? '',
         specKey: rec.specKey ?? '', src: rec.src ?? '',
       };
       if (!stamp) stamp = s;

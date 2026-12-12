@@ -30,7 +30,7 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [Q]: piece(Q, 'Queen', 'Move on a clear rank, file or diagonal; pieces block it.'),
   [K]: piece(K, 'King', 'Move one safe square. Only a king can capture a Guard.'),
   [A]: piece(A, 'Archer', 'Capture without moving: 2 straight, or 2 diagonally ahead.'),
-  [S]: piece(S, 'Beast', 'Step one square, or capture next to it and keep capturing.'),
+  [S]: piece(S, 'Beast', 'Step one square, or capture next to it up to 3 times.'),
   [G]: piece(G, 'Guard', 'Step one square; never capture. Only a king can capture it.'),
   [M]: piece(M, 'Maester', 'Step one square, or swap places with your piece next to it.'),
   [O]: piece(O, 'Ogre', 'Push a neighbour one square away, then step in; not a king.'),
@@ -103,6 +103,12 @@ function slipMove(before: Position, move: Move): string {
   return `${actor} ${path}${change ? ` · ${pieces[change].name}` : ''}${move.shove ? ` · Push to ${sqName(move.shove.to)}` : ''}`;
 }
 
+export function chainPrompt(draft: DraftTurn): string {
+  const max = draft.game.rules.beastChainMax;
+  const count = max ? `${draft.beastCaptures} of ${max}. ` : '';
+  return count + (!draft.canFinish ? text.mustContinue : draft.targets(draft.previewMove!.from).length ? text.continue : text.endChain);
+}
+
 export function stagedSlip(draft: DraftTurn): { title: string; detail: string } {
   const steps = draft.steps.map(({ before, move }) => slipMove(before, move));
   const chain = draft.previewMove;
@@ -111,7 +117,7 @@ export function stagedSlip(draft: DraftTurn): { title: string; detail: string } 
   const title = steps.length === 1 ? steps[0] : steps.map((step, i) => `${i + 1}. ${step}`).join(' · ');
   let detail = '';
   if (chain && !draft.canFinish) detail = 'Beast must capture again.';
-  else if (chain && draft.targets(chain.from).length) detail = 'Beast can capture again, or finish here.';
+  else if (chain && draft.targets(chain.from).length) detail = 'Undo removes the last capture.';
   else if (draft.open) {
     const pos = draft.now, canMove = draft.legal.some(move => !move.pass);
     if (canMove && pos.haste !== undefined) {

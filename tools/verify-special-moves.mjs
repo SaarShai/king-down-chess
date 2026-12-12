@@ -20,8 +20,8 @@ try {
     await page.goto(url);
     // The fresh game saves itself once its board is up; seeding before that loses the seed.
     await readyBoard(page); await page.waitForFunction(() => localStorage.getItem('kingdown.save'));
-    async function seed(fen) {
-      await page.evaluate(fen => localStorage.setItem('kingdown.save', JSON.stringify({ fen, back: '', moves: [], white: 'human', black: 'human', sound: false })), fen);
+    async function seed(fen, rules) {
+      await page.evaluate(({ fen, rules }) => localStorage.setItem('kingdown.save', JSON.stringify({ fen, rules, back: '', moves: [], white: 'human', black: 'human', sound: false })), { fen, rules });
       await page.goto(url); await readyBoard(page);
       await page.waitForFunction(() => window.view.pos && !window.view.scene.animating);
     }
@@ -71,8 +71,8 @@ try {
 
     const beast = '7k/8/5p2/3pp3/2nS4/8/8/K7 w - - 0 1';
     await seed(beast); await tap(27); await tap(26);
-    assert.match(await contextText(page), /Bite again/);
-    assert.match(await contextText(page), /The chain ends when no more bites are available, or when you select Stop here\./);
+    assert.match(await contextText(page), /Capture again, or stop here/);
+    assert.match(await contextText(page), /Each capture starts from the new square\./);
     assert.match(await page.locator('#stop-chain').innerText(), /1 bite/);
     assert.deepEqual(await lanMoves(page), []);
     await page.keyboard.press('Escape'); await played(0);
@@ -82,6 +82,13 @@ try {
     await tap(27); await tap(26); await tap(35); await button('#stop-chain'); await played(1);
     assert.match((await lanMoves(page)).join(' '), /Sd4xc4xd5/);
     checks.push(`${mobile ? 'touch' : 'mouse'}: Beast cancel, finish after one, and continue then finish`);
+
+    await seed(beast, { beastChainMax: 3 }); await tap(27); await tap(26);
+    assert.match(await contextText(page), /up to 3 times in one turn/);
+    await tap(35); await tap(36); await played(1);
+    assert.deepEqual(await lanMoves(page), ['Sd4xc4xd5xe5']);
+    assert.ok(await page.evaluate(() => window.view.pos.board[45] > 0));
+    checks.push(`${mobile ? 'touch' : 'mouse'}: the third capture ends the chain and leaves f6 on the board`);
 
     await seed('7k/8/8/8/8/8/P7/MN5K w - - 0 1');
     await tap(0); assert.match(await contextText(page), /Swaps places with a friendly piece/);

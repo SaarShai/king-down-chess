@@ -123,8 +123,9 @@ describe('games saved before single-copy options', () => {
     const old = await loadMatch(JSON.stringify(base.save)), current = await createMatch(base.setup);
     try {
       expect(JSON.parse(await old.exportSave())).toEqual(base.save);
-      // The current engine starts the same game from the same setup; only its development fingerprint can differ.
-      expect({ ...JSON.parse(await current.exportSave()), engine: base.save.engine }).toEqual(base.save);
+      expect((await old.snapshot()).rules.beastChainMax).toBe(0);
+      expect({ ...JSON.parse(await current.exportSave()), engine: base.save.engine })
+        .toEqual({ ...base.save, rules: { ...base.save.rules, beastChainMax: 3 } });
       const played = await old.apply({ id: 'old-save-move', expectedRevision: 0, lan: base.played.lan });
       expect(played).toMatchObject({ fen: base.played.fen, turn: base.played.turn, revision: 1 });
       // The new engine resets the count when the Ogre pushes the pawn. The archive keeps count 1.
