@@ -60,3 +60,34 @@ it('exports only the registered statistic from complete, distinct pairs with kno
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('exports an artifact digest for a completed fit, never a strength estimate or training inputs', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fit-evidence-'));
+  try {
+    const store = openStudyReceipts(root);
+    const id = 'private-fit';
+    const source = { commit: 'a'.repeat(40), contentSha256: 'b'.repeat(64) };
+    const job = { jobId: 'fit', seed: 0, artifactId: 'candidate' };
+    const study = store.registerStudy({
+      id, kind: 'training', source, question: 'Fixture?', rules: { fixture: true }, setup: { fixture: true },
+      bot: { fixture: true }, budget: { fixture: true }, seeds: [0], metric: 'loss', stoppingRule: 'fixture', schedule: [job],
+    });
+    const attempt = await store.dispatchAttempt(id, { host: id, provider: id, jobIds: ['fit'] },
+      () => ({ status: 'accepted', providerJobId: id }));
+    const artifact = Buffer.from('fixture weights');
+    const artifactSha256 = sha256(artifact);
+    for (const status of ['partial', 'complete']) {
+      const bytes = receiptBytes({ version: 1, studyId: id, source, studySha256: study.sha256, attemptId: attempt.record.id,
+        attemptSha256: attempt.sha256, providerJobId: id, status, rows: [{ ...job, status: 'finished', artifactSha256 }] });
+      store.stageReturn(id, attempt.record.id, { bytes, sha256: sha256(bytes), artifacts: new Map([[artifactSha256, artifact]]) });
+      if (status === 'partial') expect(() => exportEvidence(id, decision, root)).toThrow('partial');
+    }
+    const proof = exportEvidence(id, decision, root);
+    expect(proof).toMatchObject({ decision, kind: 'training', artifact: artifactSha256 });
+    expect(proof).not.toHaveProperty('estimate');
+    expect(JSON.stringify(proof)).not.toContain(id);
+    expect(evidenceSchema.safeParse({ ...proof, candidatePath: id }).success).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -66,6 +66,8 @@ Git does not track `sim/out`. `.gitignore` ignores the whole folder. The old rep
 
 ## Study receipts and public evidence
 
+Only receipt-backed launchers produce decision evidence. Treat direct simulator logs, shell jobs and notebook downloads without a matching registered attempt as exploratory. Never backfill a successful launch from a filename or use the size of a file to settle conflicting results.
+
 Register an approved study through `openStudyReceipts()` before dispatch. Only start the work inside `dispatchAttempt`'s callback. Store provider acceptance or refusal there. Import hashed bytes with `stageReturn` before reconciling the study. A failed write stops dispatch; a lost acknowledgement or missing return is unknown. The private `study-receipts/` tree travels with the results collection. Collection prints counts and unresolved attempts, not a success verdict. To inspect it again, run `node tools/reconcile-studies.mjs`.
 
 For a decision, run `node tools/study-evidence.mjs STUDY_ID DECISION_ID` in the checkout with the verified collection. Review the small generated JSON and link it from the corresponding `## KD-…` section of `docs/gameplay/DECISIONS.md` as `[Evidence](../balance/evidence/DIGEST.json)` in the same PR. Use the printed digest in place of `DIGEST`. Do not commit private receipts, inputs, raw games or training artifacts.
