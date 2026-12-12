@@ -1,0 +1,16 @@
+{
+  "version": "2026-12-01",
+  "scope": "Historical campaign targets, not release requirements or results. Quick checks cannot establish them.",
+  "campaign": {
+    "pieceWorth": { "min": 2.5, "max": 5.5, "unit": "pawns", "exceptions": ["Queen"] },
+    "pieceCaptures": { "min": 0.5, "max": 1.5, "unit": "ratio to the average piece", "exceptions": ["Guard: cannot capture"] },
+    "pieceUse": { "min": 0.85, "unit": "share of starting pieces that move" },
+    "powerBand": { "min": 46, "max": 54, "unit": "percent score against the other powers" },
+    "spiritMinusShadow": { "maxAbsPp": 3.0, "unit": "percentage points, Spirit powers minus Shadow powers" },
+    "cardWorth": { "min": 0.7, "max": 3.0, "unit": "pawns, a card against no card" },
+    "comeback": { "min": 0.15, "unit": "share of sides 300 cp behind that go on to win" },
+    "deadCard": { "metric": "held_legal_not_won", "max": 0.10, "unit": "share of held cards that stay legal and unplayed in a game the holder does not win" },
+    "botTiers": { "monotonicAcpl": true, "higherTierScoresAtLeast": 0.5, "cardBurns": 0, "mateHangs": 0, "order": ["beginner", "casual", "club", "strong"] },
+    "puzzles": { "pass": 20, "of": 20, "depth": 6 }
+  }
+}
