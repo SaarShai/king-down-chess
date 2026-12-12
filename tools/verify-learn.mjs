@@ -55,7 +55,7 @@ const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdo
 const P = (goal, ...steps) => ({ goal, steps });
 const PUZZLES = [
   P('The Archer shoots', 'f4', 'h6', 'end'),
-  P('The Beast can capture again', 'd4', 'e5', 'f6', 'g7', 'end'),
+  P('The Beast can capture up to 3 pieces.', 'd4', 'e5', 'f6', 'g7', 'end'),
   P('The Ogre can push a Guard', 'f7', 'g7', 'end'),
   P('The Paladin jumps over its friends', 'a8', 'e8', 'end'),
   P('Block it and mate in 1', 'e7', 'f6', 'end'),

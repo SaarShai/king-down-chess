@@ -51,6 +51,7 @@ const isOption = (x: unknown): x is DraftOption => isObj(x) && typeof x.id === '
 /** True when `x` is a whole, legal version-1 run state. */
 export function isRunState(x: unknown): x is GauntletRunState {
   if (!isObj(x) || x.version !== 1 || typeof x.id !== 'string' || typeof x.seed !== 'string') return false;
+  if (!isInt(x.beastChainMax, 0, 63)) return false;
   if (x.mode !== 'daily' && x.mode !== 'practice') return false;
   if (x.mode === 'daily' ? !(typeof x.dateKey === 'string' && isDateKey(x.dateKey) && Number.isInteger(x.dailyNumber)) : x.dateKey !== null || x.dailyNumber !== null) return false;
   if (!isInt(x.maxHearts, 1, 9) || !isInt(x.hearts, 0, x.maxHearts) || !isInt(x.battleIndex, 0, 4)) return false;
@@ -88,7 +89,7 @@ function readRunFile(storage: GauntletStorage | null): RunFile {
     if (!isObj(saved) || !Array.isArray(saved.battles) || saved.battles.length !== 5) return null;
     const battles = saved.battles.map(b => isObj(b) && typeof b.skill === 'string' && !isBotSkill(b.skill)
       ? { ...b, skill: botSkill(b.skill) } : b);
-    const run = { ...saved, battles };
+    const run = { beastChainMax: 0, ...saved, battles };
     return isRunState(run) && run.mode === m ? run : null;
   };
   return { version: 1, daily: slot('daily'), practice: slot('practice') };

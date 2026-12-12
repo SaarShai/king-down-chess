@@ -65,6 +65,22 @@ it('keeps a released LAN-only archive on its original search path', async () => 
   expect(await m.exportSave()).toBe(saved);
 });
 
+it('gives current search the unlimited rules of a pre-cap worker without rewriting its save', async () => {
+  const m = new LocalMatch(new URL('../../engines/58446b78ed2c97691a35cce958137129114714a3e1652319327fe1b068fbc028.mjs', import.meta.url));
+  matches.push(m);
+  await m.initialize({ fen: '7k/ppppppp1/S6p/2nnbbr1/8/8/8/7K w - - 0 1' });
+  const before = await m.snapshot(), saved = await m.exportSave();
+  expect(JSON.parse(saved).rules).not.toHaveProperty('beastChainMax');
+  expect(before.rules.beastChainMax).toBe(0);
+  expect(before.legal).toContain('Sa6xa7xb7xc7xd7xe7xf7xg7xh6xg5xf5xe5xd5xc5');
+  expect(before.legal).toContain(await m.chooseMove(options));
+  const held = hold(m), selected = m.chooseMove(options), message = await held.captured;
+  expect(message.input.rules.beastChainMax).toBe(0);
+  held.worker.emit('message', { id: message.id, value: before.legal[0] });
+  await selected;
+  expect(await m.exportSave()).toBe(saved);
+});
+
 it('rejects a search result after the stored engine advances during the search', async () => {
   const m = await create(true), before = await m.snapshot(), held = hold(m);
   const selected = m.chooseMove(options), rejected = expect(selected).rejects.toThrow('Stale search revision');

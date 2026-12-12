@@ -48,7 +48,7 @@ const THEME_TEXT: Record<string, string> = {
   win_material: 'win material: the move takes a piece worth 200 cp or more',
   promote: 'promote a pawn',
   archer_crossfire: 'archer crossfire: shoot an enemy without moving',
-  beast_chain: 'beast chain: keep capturing from the landing square',
+  beast_chain: 'Beast chain: capture from each landing square, up to 3 captures per turn',
   paladin_trade: 'paladin trade: the paladin captures and removes itself',
   maester_reposition: 'maester reposition: swap with a friend or the king',
   shove: 'break a blockade: shove an adjacent piece out of the way',

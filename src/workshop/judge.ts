@@ -169,10 +169,12 @@ export const BAND_WORD: Record<Label, string> = { fair: 'Fair', possiblyOP: 'Pos
 /** The label in words, the same on the stage, the gauge, the card, the shelf and in Why?; a Pawn and a Queen keep their own. */
 export const bandOf = (v: Pick<Verdict, 'own' | 'label'>): string => (v.own === 'pawn' ? 'The unit of worth' : v.own === 'queen' ? 'The queen’s worth' : BAND_WORD[v.label]);
 
+const featureKey = (r: Rule): string => ruleKey(r.does.a === 'chain' ? { when: r.when, does: { a: 'chain' } } : r);
+
 /** A rule counts as measured when a measured design has the same rule; "lines pass over" and "becomes" never do (§6.4). */
 const MEASURED = new Set(PRESETS.flatMap(p => p.rules).concat([{ when: { on: 'zone', zone: 'capital' }, does: { a: 'movesLike', as: 'queen' } }])
-  .filter(r => r.does.a !== 'linesPass' && r.does.a !== 'becomes').map(ruleKey));
-export const unmeasured = (r: Rule): boolean => !MEASURED.has(ruleKey(r));
+  .filter(r => r.does.a !== 'linesPass' && r.does.a !== 'becomes').map(featureKey));
+export const unmeasured = (r: Rule): boolean => !MEASURED.has(featureKey(r));
 
 function flagsOf(d: D, e: Estimate): Flag[] {
   const { codes, g } = e, R = d.rules, out: Flag[] = [], allButKing = R.some(r => r.does.a === 'cannotBeTaken' && r.does.by === 'allButKing');
@@ -233,7 +235,7 @@ export function memoryOf(d: D): { points: number; level: 0 | 1 | 2 | 3; rules: n
 /** The parts two designs can share: a rule counts 2, a square group or a line set 1. */
 function partsOf(d: D): Map<string, number> {
   const m = new Map<string, number>();
-  for (const r of d.rules) m.set(`r${ruleKey(r)}`, 2);
+  for (const r of d.rules) m.set(`r${featureKey(r)}`, 2);
   const byMark = new Map<string, Square[]>();
   for (const s of d.squares) { const k = `${orbitOf(s.x, s.y).join()}:${s.mark}`; byMark.set(k, [...(byMark.get(k) ?? []), s]); }
   for (const [k, ss] of byMark) m.set(`g${k}:${ss.map(s => `${s.x},${s.y}`).sort().join(' ')}`, 1);

@@ -3,7 +3,7 @@
  * Workshop's Try board calls it through `movesOf`, and the engine calls it for the type slot `T` while `RULES.design`
  * is set. The types are the Workshop's stored form (`src/workshop/model.ts` re-exports them).
  */
-import { BLACK, CAPITAL, K, LETTERS, P, SPENT, T, canCapture, colorOf, guardMayLand, file, rank, sq, typeOf, type Color, type GenMode, type Move, type PieceType } from './engine';
+import { BLACK, CAPITAL, K, LETTERS, P, SPENT, T, beastLimit, canCapture, colorOf, guardMayLand, file, rank, sq, typeOf, type Color, type GenMode, type Move, type PieceType } from './engine';
 
 export type Body = 'P' | 'N' | 'B' | 'R' | 'Q' | 'A' | 'L' | 'G' | 'M' | 'S' | 'O';
 export type Mark = 'both' | 'move' | 'take' | 'shoot' | 'moveShoot';
@@ -27,7 +27,7 @@ export type Ability =
   | { a: 'step2' }
   | { a: 'movesLike'; as: LikeAs }
   | { a: 'linesPass'; over: 'own' | 'any' }
-  | { a: 'chain' }
+  | { a: 'chain'; beast?: true }
   | { a: 'cannotBeTaken'; by: 'pawns' | 'allButKing' }
   | { a: 'push'; then: 'follow' | 'stay' }
   | { a: 'swap'; with: 'friend' | 'enemy' }
@@ -146,7 +146,7 @@ export function genDesigned(board: Uint8Array, from: number, mode: GenMode, out:
   };
   const chainFrom = (b: Uint8Array, caps: number[]): void => {
     const last = caps[caps.length - 1];
-    if (!chain || typeOf(b[last]) === K || kill(caps)) return;
+    if (!chain || (chain.a === 'chain' && chain.beast && caps.length >= beastLimit()) || typeOf(b[last]) === K || kill(caps)) return;
     const sc = new Uint8Array(b);
     sc[last] = 0;
     sc[from] = 0; // the piece has left its square: a line may cross it

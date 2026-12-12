@@ -44,8 +44,8 @@ const SCENES: Readonly<Record<TryPiece, SceneSpec>> = Object.freeze({
     cheer: 'Hit! Your Archer captures the Queen, stays home.' },
   // beastChains: after a capture, the Beast can capture again in the same turn.
   beast: { type: S, name: 'Beast', fen: '6k1/r4ppp/1b6/2n5/3S4/8/5PPP/6K1 w - - 0 12', move: 'Sd4xc5xb6xa7',
-    prompt: 'Bite the Knight, then bite again, and again.',
-    cheer: 'Three bites in one turn! Knight, Bishop, Rook.' },
+    prompt: 'Start with the Knight. Make all 3 captures.',
+    cheer: '3 captures in one turn! Knight, Bishop, Rook.' },
   // ogreMode 'push': the shoved piece moves one square away and the Ogre takes its square. Here the e-file opens.
   ogre: { type: O, name: 'Ogre', fen: '4k3/3p1ppp/8/8/3gO3/8/5PPP/4R1K1 w - - 0 12', move: 'Oe4>d4-c4',
     prompt: 'Shove the Guard aside to free your Rook.',

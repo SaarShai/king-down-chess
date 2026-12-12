@@ -128,6 +128,8 @@ describe('the judge (§6)', () => {
   });
 
   it('keeps the measured labels (§6.7)', () => {
+    expect(anchorOf(d(K8, [], chain))?.value).toBe(4.27);
+    expect(anchorOf(p('beast'))).toBeUndefined();
     expect(anchorOf(p('paladin'))?.value).toBe(4.08);
     expect(judge(p('paladin')).worth.measured?.label).toBe('fair');
     expect(judge(anchor('Templar')).line).toBe('May often wait: “also moves like a queen” works only on a center square.');

@@ -112,10 +112,8 @@ export interface GameRecord extends Partial<EndObservation> {
   events: Events;
   stats: [SideStats, SideStats];
   /**
-   * The run's rule diff, stamped on every JSONL line by `run.ts` (`Stamp`) since 2026-09-14.
-   * `playGame` never sets it; a file written before the stamp existed carries none, and a reader
-   * then falls back to the run summary and finally to the defaults. It is here so that anything
-   * reading a stored game can ask what rules it played — `moverAt` is the first thing that has to.
+   * The resolved rules played, also present on stamped run JSONL lines. Early files carry no
+   * rules; readers can fall back to the run summary and the historical defaults.
    */
   rules?: Partial<Rules>;
 }
@@ -283,6 +281,6 @@ export function playGame(spec: RunSpec, job: Job): GameRecord & EndObservation {
     endProfile, rulesStatus: game.status, cutoff, continuationKey,
     ms: Math.round(performance.now() - t0), firstCapturePly,
     coverage: touched.reduce<number>((a, b) => a + b, 0) / 64,
-    moves, events, stats,
+    moves, events, stats, rules: game.rules,
   };
 }

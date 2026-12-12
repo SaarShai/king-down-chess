@@ -104,11 +104,16 @@ if (!main) {
   const { mode } = selection;
   const shards = reused ? [] : checkShards({ selection });
   const verify = shards.find(job => job.name === 'verify');
+  const review = 'tools/plugin-db/seed-review.db.test.ts';
+  const testSteps = files => {
+    const shared = files.filter(file => file !== review);
+    return { review_test: files.includes(review) ? review : '', tests: shared.length ? filePattern(shared) : '' };
+  };
   const matrix = {
     include: shards.filter(job => job !== verify).map(job => ({
       name: job.name, browser: job.browser, part: job.part,
       browsers: job.browsers.join(' '), testPages: job.testPages,
-      tests: job.tests.length ? filePattern(job.tests) : '',
+      ...testSteps(job.tests),
       checks: job.checks.join(' '),
       python: job.python, database: job.database,
       history: job.tests.some(file => file.endsWith('.docs.test.ts')),
