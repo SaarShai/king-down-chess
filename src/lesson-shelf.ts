@@ -16,7 +16,7 @@ export interface ShelfPiece {
 // Lessons use today's default rules, even when the kept game uses an older preset.
 const LINES: Record<string, string> = {
   Archer: 'Shoots without moving',
-  Beast: DEFAULT_RULES.beastChains ? 'Can bite again after a bite' : 'One bite per turn',
+  Beast: `Up to ${DEFAULT_RULES.beastChainMax} captures per turn`,
   Maester: 'Swaps with a friend',
   Ogre: 'Shoves a neighbour',
   Guard: DEFAULT_RULES.guardImmune ? 'Only a king takes it' : 'Blocks the enemy',

@@ -73,3 +73,11 @@ Register an approved study through `openStudyReceipts()` before dispatch. Only s
 For a decision, run `node tools/study-evidence.mjs STUDY_ID DECISION_ID` in the checkout with the verified collection. Review the small generated JSON and link it from the corresponding `## KD-…` section of `docs/gameplay/DECISIONS.md` as `[Evidence](../balance/evidence/DIGEST.json)` in the same PR. Use the printed digest in place of `DIGEST`. Do not commit private receipts, inputs, raw games or training artifacts.
 
 The first supported comparison is White score across distinct, paired starts with natural endings. The interval assumes independent starts, not independent games within a pair. The generator rejects incomplete, conflicting and cut-off samples instead of silently dropping rows. Reused starts across studies are not fresh confirmation. A training receipt proves the identity of one completed candidate, not that it is stronger. Other metrics need their own estimator and tests. CI validates public fields and links, not the underlying private games.
+
+## Lab 2 registration inputs
+
+The two December campaigns use a private, versioned registration bundle. An operator installs it independently of the game, the proposed manifest and returned results. The run cannot select a different reference. A missing bundle stops the run. The original staged plans and [historical criteria](balance/lab2-criteria-v1.json) are not permission to launch.
+
+Before retiring the old research folder, copy its `baselines`, `campaigns` and `tools` directories into a **new**, private `~/.config/king-down/registrations/lab2-v1/` on the machine that verifies the campaigns. Preserve the original bytes. Do not replace an existing registration. The `tools` files here are provenance inputs only: the verifier hashes them and never executes them. Keep this bundle and the original snapshot out of Git.
+
+Run `KINGDOWN_TEST_FILE=src/balance/lab2/campaign.test.ts npm test` to check the installed plans and frozen pilot positions. Without the bundle the independent [schedule reference](../tools/lab2-schedule-reference.ts) still checks both tracks in CI. It builds the starts and keys separately from the runner. The manifest’s historical command string remains part of its identity; pass the actual file to `--manifest`.

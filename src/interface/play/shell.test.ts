@@ -96,7 +96,7 @@ it('uses short lines from the copy table', () => {
     Pawn: 'Move forward; capture diagonally. Promote on the last rank.', Knight: 'Jump two squares, then one across; jump over pieces.',
     Bishop: 'Move on a clear diagonal; pieces block the path.', Rook: 'Move on a clear rank or file; pieces block the path.',
     Queen: 'Move on a clear rank, file or diagonal; pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
-    Archer: 'Capture without moving: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it and keep capturing.',
+    Archer: 'Capture without moving: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it up to 3 times.',
     Guard: 'Step one square; never capture. Only a king can capture it.', Maester: 'Step one square, or swap places with your piece next to it.',
     Ogre: 'Push a neighbour one square away, then step in; not a king.', Paladin: 'Queen moves over own pieces; non-pawn captures remove both.',
   });

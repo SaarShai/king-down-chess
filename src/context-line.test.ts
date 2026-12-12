@@ -87,14 +87,14 @@ describe('contextLine', () => {
 });
 
 it('keeps the chain status below the next bite', () => {
-  expect(contextLine({ voice: 'you', chain: true, canStop: true, readNote: 'Steps to empty squares beside it.' })).toMatchObject({
-    rank: 'chain', line: 'Bite again, or stop here.', note: 'The chain ends when no more bites are available, or when you select Stop here.', actions: ['stop-chain'],
+  expect(contextLine({ voice: 'you', chain: true, chainMax: 3, canStop: true, readNote: 'Steps to empty squares beside it.' })).toMatchObject({
+    rank: 'chain', line: 'Capture again, or stop here.', note: 'The Beast can capture up to 3 times in one turn.', actions: ['stop-chain'],
   });
 });
 
 it('says that a chain also ends by itself when no bite is left (F-102)', () => {
   expect(contextLine({ voice: 'you', chain: true, canStop: false })).toMatchObject({
-    rank: 'chain', line: 'Bite again.', note: 'The chain ends when no more bites are available.', actions: [],
+    rank: 'chain', line: 'Capture again to keep your king safe.', note: 'Each capture starts from the new square.', actions: [],
   });
 });
 

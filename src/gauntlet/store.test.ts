@@ -22,6 +22,19 @@ const winRun = (s: GauntletRunState): GauntletRunState => {
 const loseRun = (s: GauntletRunState): GauntletRunState => resolveBattle(resolveBattle(s, 'loss'), 'loss');
 
 describe('gauntlet store', () => {
+  it('keeps the limit of the run across reloads, including an old unlimited battle', () => {
+    const st = stub(), run = pickStarter(createPracticeRun('p1'), 0);
+    expect(run.beastChainMax).toBe(3);
+    saveRun(run, st);
+    expect(restoreBattleGame(loadRun('practice', st)!)!.game.rules.beastChainMax).toBe(3);
+    const { beastChainMax, ...old } = run;
+    st.data.set(RUN_KEY, JSON.stringify({ version: 1, practice: old }));
+    const legacy = loadRun('practice', st)!;
+    expect(restoreBattleGame(legacy)!.game.rules.beastChainMax).toBe(0);
+    saveRun(legacy, st);
+    expect(JSON.parse(st.data.get(RUN_KEY)!).practice.beastChainMax).toBe(0);
+  });
+
   it('opens a Daily only on its own UTC day and once; a bare link after 00:00 UTC gives the open run of the day before', () => {
     const day = '2026-12-05', next = '2026-12-06', at = (key: string) => new Date(`${key}T12:00:00Z`);
     const open = pickStarter(createDailyRun(day), 0), won = winRun(open);

@@ -51,5 +51,5 @@ it('Burn and Mirror do not use an Archer shooting refusal', () => {
 });
 it('a wrong next bite keeps the chain and its legal continuation', () => {
  const draft=fixture('7k/7p/5p2/4p3/3S4/8/8/K7 w - - 0 1');draft.bite(parseSq('d4'),parseSq('e5'));
- const before=structuredClone(draft.position);expect(refusalForTap(draft,parseSq('d4'),parseSq('g5'))).toBe('Each next Beast step must capture an adjacent enemy. Tap a ringed enemy piece.');expect(draft.position).toEqual(before);expect(draft.targets(parseSq('d4'))).toContain(parseSq('f6'));
+ const before=structuredClone(draft.position);expect(refusalForTap(draft,parseSq('d4'),parseSq('g5'))).toBe('Capture a ringed enemy next to the Beast. Up to 3 captures per turn.');expect(draft.position).toEqual(before);expect(draft.targets(parseSq('d4'))).toContain(parseSq('f6'));
 });

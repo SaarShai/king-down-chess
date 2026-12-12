@@ -88,7 +88,7 @@ export const PRESETS: readonly Preset[] = [
   { key: 'guard', name: 'Guard', body: 'G', paintOn: 'all', squares: KING_STEP('move'), lines: [], rules: [rule(ALWAYS, { a: 'cannotBeTaken', by: 'allButKing' })] },
   { key: 'maester', name: 'Maester', body: 'M', paintOn: 'all', squares: KING_STEP('both'), lines: [], rules: [rule(ALWAYS, { a: 'swap', with: 'friend' })],
     note: 'Not in the Workshop: the long swap with the king.' },
-  { key: 'beast', name: 'Beast', body: 'S', paintOn: 'all', squares: KING_STEP('both'), lines: [], rules: [rule({ on: 'takes' }, { a: 'chain' })] },
+  { key: 'beast', name: 'Beast', body: 'S', paintOn: 'all', squares: KING_STEP('both'), lines: [], rules: [rule({ on: 'takes' }, { a: 'chain', beast: true })] },
   { key: 'ogre', name: 'Ogre', body: 'O', paintOn: 'all', squares: KING_STEP('both'), lines: [], rules: [rule(ALWAYS, { a: 'push', then: 'follow' })] },
 ];
 export const BLANK: Preset = { key: 'blank', name: 'Blank', body: 'token', paintOn: 'all', squares: [], lines: [], rules: [] };

@@ -194,15 +194,16 @@ describe('the worker and the new page (decision 44)', () => {
   });
 });
 
-describe('search option workClock (decision 44)', () => {
-  // A beast next to the full back two ranks: 64,710 chain captures in one move list.
-  const crowded = 'rnbqkbnr/pppppppp/S7/8/8/8/8/4K3 w - - 0 1';
+describe.each([
+  ['rnbqkbnr/pppppppp/S7/8/8/8/8/4K3 w - - 0 1', 0],
+  ['1nbqkb2/pppppppp/1SSS4/8/8/1sss4/PPPPPPPP/1NBQKB2 w - - 0 1', 3],
+] as const)('search option workClock (decision 44)', (crowded, beastChainMax) => {
   // The clock says "past the deadline" at each read after the start.
   const lateClock = () => { let reads = 0; return vi.spyOn(performance, 'now').mockImplementation(() => (reads++ === 0 ? 0 : 1e9)); };
   afterEach(() => { vi.restoreAllMocks(); setRules(); });
 
   it('reads the clock at the next node after a long move list', () => {
-    setRules();
+    setRules({ beastChainMax });
     resetSearchState();
     lateClock();
     const result = search(fromFen(crowded), { timeMs: 800, workClock: true });
@@ -210,7 +211,7 @@ describe('search option workClock (decision 44)', () => {
   });
 
   it('without the option, reads the clock each 128 nodes only (the old page and the tools)', () => {
-    setRules();
+    setRules({ beastChainMax });
     resetSearchState();
     lateClock();
     // The clock cadence counts the tick (`charged`): a node at the search horizon ticks twice.

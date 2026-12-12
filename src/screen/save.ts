@@ -2,6 +2,7 @@ import type { SkillName } from '../ai/skill';
 import { Game, type Side } from '../game';
 import type { Pace } from '../render/PaintedView';
 import type { Color, Rules } from '../rules/engine';
+import { recordedRules } from '../rules/recorded';
 import { canWriteLocal, localAccess } from '../account/local';
 
 /**
@@ -105,7 +106,7 @@ function checkedSave(value: unknown): Save {
 /** Build the legal part in a separate game. Its history length is the replay count. */
 export function savedGame(value: unknown): Game {
   const s = checkedSave(value);
-  const game = new Game(s.back || undefined, s.rules);
+  const game = new Game(s.back || undefined, recordedRules(s.rules));
   if (!s.back) game.load(game.context.fromFen(s.fen));
   game.playLan(s.moves);
   return game;

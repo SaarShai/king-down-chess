@@ -6,6 +6,7 @@ import { localAccess } from '../account/local';
 import { toFen } from '../rules/setup';
 import { matchesReplayedFen } from '../account-game/engine-identity';
 import { DEFAULT_RULES, parseKings, type KingChoice } from '../rules/rules';
+import { recordedRules } from '../rules/recorded';
 import { gameConfig } from '../rules/game-config';
 import { buildSetup, defaultChoice, draw } from '../match/setup';
 import type { PlayerSettings } from '../plugin/settings';
@@ -34,7 +35,7 @@ export function soloSave(view: View): Save {
   if (view.kind !== 'solo') throw new Error('This game needs the online page.');
   if (view.status === 'setup' && view.options) return fresh({ kind: 'solo', options: view.options, level: view.level }, view);
   if (!view.history || !view.rules || view.status !== 'playing') throw new Error('This game cannot open on this device.');
-  const save: Save = { back: '', fen: view.history.initial_fen, moves: [...view.history.actions], white: view.seat === 0 ? 'human' : 'ai', black: view.seat === 1 ? 'human' : 'ai', coords: true, resigned: null, skill: view.level, rules: { ...DEFAULT_RULES, ...view.rules } };
+  const save: Save = { back: '', fen: view.history.initial_fen, moves: [...view.history.actions], white: view.seat === 0 ? 'human' : 'ai', black: view.seat === 1 ? 'human' : 'ai', coords: true, resigned: null, skill: view.level, rules: { ...DEFAULT_RULES, ...recordedRules(view.rules) } };
   const game = savedGame(save);
   if (game.history.length !== save.moves.length || !matchesReplayedFen(game.pos, view.fen)) throw new Error('This game version cannot open on this device. Your online game stays saved.');
   return save;

@@ -155,7 +155,8 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: step,
         captures: take,
-        special: r.beastChains ? 'After a bite, it can bite again from its new square. A chain cannot continue onto a king. Select each piece to bite. Select "Stop here" to end the chain.' : 'One bite per turn.',
+        special: !r.beastChains || r.beastChainMax === 1 ? 'One capture per move.'
+          : `${beastSummary(r)} Select each enemy from the new square. A chain cannot continue onto a king. Select "Stop here" to end the chain.`,
       };
     }
     case O: {
@@ -196,6 +197,11 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
 }
 
 
+function beastSummary(r: Pick<Rules, 'beastChains' | 'beastChainMax'>): string {
+  if (!r.beastChains || r.beastChainMax === 1) return 'One capture per move.';
+  return r.beastChainMax ? `Can capture up to ${r.beastChainMax} times per turn.` : 'Can capture again from each new square.';
+}
+
 /** A short rule sentence for the fixed read line. */
 export function readText(context: ReadRules, pos: Position, sq: number): string {
   const code = pos.board[sq];
@@ -206,7 +212,7 @@ export function readText(context: ReadRules, pos: Position, sq: number): string 
     [L]: r.paladinJumpsFriends ? 'Jumps over its own pieces.' : 'Moves like a queen.',
     [G]: r.guardImmune ? 'Only a king can capture it.' : pieceGuide(context, G).captures,
     [M]: 'Swaps places with a friendly piece.',
-    [S]: r.beastChains ? 'Can bite again after a bite.' : 'One bite per turn.',
+    [S]: beastSummary(r),
     [O]: 'Can push a neighbour.',
     [C]: 'Captures beyond an enemy piece.',
     [V]: 'Can step after a capture.',
@@ -219,11 +225,11 @@ export function readText(context: ReadRules, pos: Position, sq: number): string 
 }
 
 /** Kind and words of an enemy move that chess does not have, for the Beginner notes (option A). */
-export function teachNote(pre: Position, m: Move, r: Pick<Rules, 'archerShots' | 'ogreMode' | 'paladinKamikaze'>): [string, string] | undefined {
+export function teachNote(pre: Position, m: Move, r: Pick<Rules, 'archerShots' | 'ogreMode' | 'paladinKamikaze' | 'beastChains' | 'beastChainMax'>): [string, string] | undefined {
   const t = typeOf(pre.board[m.from]), lower = (s: string) => s[0].toLowerCase() + s.slice(1);
   if (t === A && m.to === m.from && m.captures.length) return ['shot', `Their archer took without moving; it ${lower(ARCHER_READ[r.archerShots])}`];
   if (t === O && m.shove) return ['shove', `Their ogre pushed a piece 1 square and ${r.ogreMode === 'push' ? 'stepped into its place' : 'stayed in place'}.`];
-  if (t === S && m.captures.length > 1) return ['chain', `Their beast took ${m.captures.length} pieces; it can bite again after a bite.`];
+  if (t === S && m.captures.length > 1) return ['chain', `Their Beast captured ${m.captures.length} pieces. It ${lower(beastSummary(r))}`];
   if (t === L && m.selfRemove) return ['leave', `Their paladin ${lower(paladinLeaves(r.paladinKamikaze))}`];
   if (t === M && m.swap) return ['swap', 'Their maester swapped places with one of their pieces.'];
 }

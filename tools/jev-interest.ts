@@ -31,8 +31,8 @@ const CANDIDATES: Candidate[] = [
     pieces: 'one', counterplay: 'blocking and occupying squares',
   },
   {
-    id: 'control_highlight', name: 'CONTROL — a beast chain captures four pieces in one move', status: 'control',
-    behaviour: 'A beast captures four adjacent enemies in a single move, ending deep in the enemy position.',
+    id: 'control_highlight', name: 'CONTROL — an unlimited Beast chain before the cap', status: 'control',
+    behaviour: 'Under the old rules a Beast captures four adjacent enemies in a single move, ending deep in the enemy position.',
     frequency: 'about 0.8% of games', decisive: 'an immediate four-piece swing, often the game',
     pieces: 'two plus several victims', counterplay: 'keep pieces apart, block the chain square',
   },
@@ -44,7 +44,7 @@ const CANDIDATES: Candidate[] = [
   },
   {
     id: 'beast_chain', name: 'Beast chain (shipped)', status: 'shipped',
-    behaviour: 'After a capture the beast keeps capturing from the square it landed on.',
+    behaviour: 'The Beast can capture next to it from each new square, up to 3 times in one turn.',
     frequency: 'in 51% of games; chains of 4+ are rare', decisive: 'games with chains are +7 decisive points',
     pieces: 'two plus victims', counterplay: 'do not place pieces adjacent to a beast that can step away',
   },

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "scope": "Release routes in this checkout, not a live deployment or store binary audit. Legacy pinned match engines that return their own move are outside this record. Weights means weights used for evaluation; the linear match worker loads the v1 module but does not evaluate with it. Fallback describes weight or evaluator changes, not move recovery.",
+  "weights": {
+    "v3": {
+      "source": "src/ai/nnue/weights-v3.ts",
+      "kind": "residual",
+      "base64Sha256": "5726a178c66befeb6c34fc6b6afa07f51a08bc72634de9ba5fe690b8b834608b",
+      "adoptedCommit": "477500647aa09fc06cffcac1b8d418c42a3f0d25",
+      "run": "cards-mix-lr1e-4",
+      "training": "Warm start from v21-700k-full on 865,995 records; only card accumulator rows and card-dependent output weights changed.",
+      "evidence": ["docs/specs/nnue-v3/spec.md", "docs/specs/nnue-v3/format.md"],
+      "limit": "The spec records the gate; the raw run report is not in this repository."
+    },
+    "v1": {
+      "source": "src/ai/nnue/weights.ts",
+      "kind": "residual",
+      "base64Sha256": "09c6e2b93e69fd94a36a1903f571ed971c85d849d010584e61ff8316ff92e643",
+      "adoptedCommit": "e6cf4992cbcebacb292987866461c67438e9b668",
+      "run": "c-lr1",
+      "training": "Fine-tunes the September residual net for King powers and the Ogre on 176,452 positions from 2,280 games.",
+      "evidence": ["sim/nnue-powers/c-lr1.train.json", "docs/research/ai-powers-2026-10-02.md"]
+    },
+    "v2": {
+      "source": "src/ai/nnue/weights-v2.ts",
+      "kind": "residual",
+      "base64Sha256": "a06080553a23f8bd480c0c595df7ece99cda6b78d3e52861fd8deb4806a1a943",
+      "adoptedCommit": "6d7e61440cbc320060e8330549e911bba4163bab",
+      "run": "v21-700k-full",
+      "training": "About 696,000 records, full warm start. Former browser weights and the starting point for v3; this standalone file is not a current release route.",
+      "evidence": [
+        "docs/specs/week2-release-candidate/issues/01-integrate-six-branches.md",
+        "docs/specs/week2-release-candidate/evidence/net-gate-corrected/v21-700k-full-vs-net-v1.json"
+      ]
+    }
+  },
+  "surfaces": {
+    "web": { "evaluator": "residual", "weights": "v3", "fallback": "v1", "entry": ["src/ai/worker.ts", "src/game.ts"] },
+    "ios": { "evaluator": "residual", "weights": "v3", "fallback": "v1", "entry": ["tools/ios-sync.sh", "capacitor.config.json"] },
+    "coach": { "evaluator": "residual", "weights": "v3", "fallback": "v1", "entry": ["src/ai/what-if-coach.ts"] },
+    "plugin": { "evaluator": "linear", "weights": null, "fallback": null, "entry": ["src/plugin/server.ts", "src/plugin/service.ts"] },
+    "match": { "evaluator": "linear", "weights": null, "fallback": null, "entry": ["src/match/index.ts", "src/match/search-worker.ts"] },
+    "lab": { "evaluator": "linear", "weights": null, "fallback": null, "entry": ["src/balance/lab2/contexts.ts"] },
+    "labResidualArm": { "evaluator": "residual", "weights": "v1", "fallback": "linear", "entry": ["src/balance/lab2/contexts.ts"] },
+    "studyBrowser": { "evaluator": "residual", "weights": "v3", "fallback": "error", "entry": ["src/sim/study-decision.ts"] },
+    "studyMatch": { "evaluator": "linear", "weights": null, "fallback": null, "entry": ["src/sim/study-decision.ts"] }
+  },
+  "fallbackNotes": {
+    "v1": "Residual v1 if the v3 blob cannot load; a position with a piece v1 cannot read uses linear evaluation.",
+    "linear": "A position with a piece v1 cannot read uses linear evaluation.",
+    "error": "The browser study refuses to run if its requested net cannot load.",
+    "worker": "The browser Bot can switch to inline search, which uses the same loader. The plugin delegates Bot turns to Match; iOS local Bot play uses the web build."
+  }
+}

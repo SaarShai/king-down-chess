@@ -145,6 +145,7 @@ describe('pre-push', () => {
 
   describe('story 4: a direct push to main', () => {
     const protectedFiles = ['src/a.ts', 'public/a.txt', 'index.html', 'package.json', 'package-lock.json',
+      'docs/RULES.md', 'docs/MATRIX.md', 'docs/QUEUE.md', 'docs/gameplay/DECISIONS.md', 'docs/balance/evidence/study.json',
       'supabase/migrations/a.sql', '.githooks/a.txt', '.claude/settings.json', 'tools/a.mjs', 'plugin-deploy/runtime-role.sql', 'vercel.json'];
 
     it.concurrent.each(protectedFiles)('that changes %s is refused, and the output names the path and the fix', async path => {
