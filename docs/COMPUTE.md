@@ -63,3 +63,11 @@ Snapshots in `King Down/results-backups` contain a file manifest and compressed 
 To restore a snapshot, read its `manifest.json`. Each file names its object, decoded SHA-256 and size. Decode `gzip` objects, copy `plain` objects, or extract the named member from a `tar-gzip` pack. Verify every restored file against its SHA-256. Never delete `results-objects` while retaining manifests that reference it.
 
 Git does not track `sim/out`. `.gitignore` ignores the whole folder. The old reports are at `1476f55c:sim/out/`. The [removal record](specs/retro-2026-10-20/issues/04-retro-records.md) gives the restore command. The tournament test fixtures are in `src/sim/fixtures/tournaments/`. Old worktrees that lack the new root module remain spools until their code is updated; the collector includes them.
+
+## Study receipts and public evidence
+
+Register an approved study through `openStudyReceipts()` before dispatch. Only start the work inside `dispatchAttempt`'s callback. Store provider acceptance or refusal there. Import hashed bytes with `stageReturn` before reconciling the study. A failed write stops dispatch; a lost acknowledgement or missing return is unknown. The private `study-receipts/` tree travels with the results collection. Collection prints counts and unresolved attempts, not a success verdict. To inspect it again, run `node tools/reconcile-studies.mjs`.
+
+For a decision, run `node tools/study-evidence.mjs STUDY_ID DECISION_ID` in the checkout with the verified collection. Review the small generated JSON and link it from the corresponding `## KD-…` section of `docs/gameplay/DECISIONS.md` as `[Evidence](../balance/evidence/DIGEST.json)` in the same PR. Use the printed digest in place of `DIGEST`. Do not commit private receipts, inputs, raw games or training artifacts.
+
+The first supported comparison is White score across distinct, paired starts with natural endings. The interval assumes independent starts, not independent games within a pair. The generator rejects incomplete, conflicting and cut-off samples instead of silently dropping rows. Reused starts across studies are not fresh confirmation. A training receipt proves the identity of one completed candidate, not that it is stronger. Other metrics need their own estimator and tests. CI validates public fields and links, not the underlying private games.

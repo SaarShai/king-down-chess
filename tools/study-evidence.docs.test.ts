@@ -1,0 +1,62 @@
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { openStudyReceipts, receiptBytes, sha256 } from './lib/study-receipts.mjs';
+import { evidenceSchema, exportEvidence } from './study-evidence.mjs';
+
+const dir = 'docs/balance/evidence';
+const decisionPath = 'docs/gameplay/DECISIONS.md';
+const decision = 'KD-2026-12-12-FIXTURE';
+
+it('checks both directions of each decision link without reading the private store', () => {
+  const files = new Set(existsSync(dir) ? readdirSync(dir) : []);
+  const text = existsSync(decisionPath) ? readFileSync(decisionPath, 'utf8') : '';
+  for (const link of text.matchAll(/\]\(\.\.\/balance\/evidence\/([^)]+)\)/g)) expect(files.has(link[1]), link[1]).toBe(true);
+  for (const file of files) {
+    const bytes = readFileSync(join(dir, file));
+    expect(bytes.length).toBeLessThan(4096);
+    const row = evidenceSchema.parse(JSON.parse(bytes.toString()));
+    expect(file).toBe(`${row.study}.json`);
+    const section = text.split(/^## /m).find(part => part.startsWith(`${row.decision}\n`));
+    expect(section).toContain(`](../balance/evidence/${file})`);
+  }
+});
+
+it('exports only the registered statistic from complete, distinct pairs with known attempts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'evidence-'));
+  try {
+    const store = openStudyReceipts(root);
+    const id = 'private-label';
+    const source = { commit: 'a'.repeat(40), contentSha256: 'b'.repeat(64) };
+    const schedule = ['white', 'black'].map(color => ({
+      jobId: color, pairId: 'pair', color, seed: 0, startSha256: 'c'.repeat(64),
+    }));
+    const study = store.registerStudy({
+      id, source, kind: 'comparison', question: 'Fixture?', rules: { fixture: true }, setup: { fixture: true },
+      bot: { fixture: true }, budget: { fixture: true }, seeds: [0], metric: 'White score', stoppingRule: 'fixture', schedule,
+    });
+    const attempt = await store.dispatchAttempt(id, { host: id, provider: id, jobIds: ['white', 'black'] },
+      () => ({ status: 'accepted', providerJobId: id }));
+    expect(() => exportEvidence(id, decision, root)).toThrow('Resolve unknown');
+    const rows = schedule.map((job, i) => ({ ...job, status: 'finished', result: i ? 0.5 : 1, endReason: i ? 'stalemate' : 'checkmate' }));
+    const publish = () => {
+      const bytes = receiptBytes({ version: 1, source, studyId: id, studySha256: study.sha256, attemptId: attempt.record.id,
+        attemptSha256: attempt.sha256, providerJobId: id, status: 'complete', rows });
+      store.stageReturn(id, attempt.record.id, { bytes, sha256: sha256(bytes) });
+    };
+    publish();
+    publish();
+    const proof = exportEvidence(id, decision, root);
+    expect(proof).toMatchObject({ decision, pairs: 1, games: 2, estimate: 0.75, interval: [0, 1] });
+    expect(JSON.stringify(proof)).not.toContain(id);
+    for (const extra of [{ games: 8 }, { interval: [0.75, 0.75] }, { host: id }, { seeds: [] }, { files: [] }]) {
+      expect(evidenceSchema.safeParse({ ...proof, ...extra }).success).toBe(false);
+    }
+    rows[0].result = 0;
+    publish();
+    expect(() => exportEvidence(id, decision, root)).toThrow('conflicts');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
