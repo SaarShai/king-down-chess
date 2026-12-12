@@ -8,7 +8,7 @@ import { ALL_CARDS } from '../../src/rules/rules';
 import { buildCanon, runCanon } from './canon-gen';
 import { certify, runCertify } from './certify';
 import { assessEvidence, EVIDENCE_SCHEMA, parseEvidence } from './evidence';
-import { SOURCE_ID } from './source';
+import * as source from './source';
 
 let dir: string, canonFile: string, canon: ReturnType<typeof buildCanon>;
 const harnessId = 'a'.repeat(64);
@@ -37,7 +37,7 @@ function syntheticEvidence() {
 
 describe('gameplay canon', () => {
   it('generates stable facts from the engine, with stated matrix layers and executable checks kept separate', () => {
-    expect(canon.spec.source.sourceId).toMatch(SOURCE_ID);
+    expect(canon.spec.source.sourceId).toMatch(source.SOURCE_ID);
     expect(canon.spec.catalog.cards.map(card => card.id)).toEqual(ALL_CARDS);
     expect(canon.spec.setup.defaultDeal).toEqual(CANON.fairBand);
     expect(canon.spec.matrix.evidence).toBe('stated');
@@ -72,6 +72,12 @@ describe('gameplay canon', () => {
 });
 
 describe('gameplay certification', () => {
+  beforeAll(() => {
+    const stamp = vi.spyOn(source, 'sourceStamp').mockReturnValue({ ...canon.spec.source, dirty: false });
+    writeFileSync(canonFile, buildCanon().text);
+    return () => { stamp.mockRestore(); };
+  });
+
   it('reports missing inputs as incomplete, even with a current canon', () => {
     expect(runCertify(['--canon', canonFile])).toMatchObject({
       code: 3, verdict: 'INCOMPLETE', evidenceInput: 'not_supplied', checks: {
