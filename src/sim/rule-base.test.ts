@@ -184,6 +184,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/king-threat-fens.ts': { sites: 3, reason: 'replays the rules that piece-activity fromTournament resolved' },
   'tools/kings-playtest.ts': { sites: 1, reason: 'replays tournament gameSpec rules, which gameSpec resolves' },
   'tools/kings-summary.ts': { sites: 2, reason: 'lab by design: a study of the printed readings (ratchet BYPASS)' },
+  'tools/lab2-schedule-reference.ts': { sites: 2, reason: 'independent schedule check only: draws under the registered lab profile and hashes the default rules; never plays a game' },
   'tools/lib/card-detail-check.mjs': { sites: 2, reason: 'a browser check fixture under printed readings' },
   'tools/lib/shared-mechanics-check.mjs': { sites: 1, reason: 'a browser check: reads the full rules of the live view; no simulator game' },
   'tools/lib/plugin-board-fixture.ts': { sites: 1, reason: 'a plugin board fixture; no simulator game' },
