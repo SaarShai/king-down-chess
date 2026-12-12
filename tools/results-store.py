@@ -23,6 +23,7 @@ def configured():
 def merge(root, source, label, old_drive=False):
     """Preserve a conflicting version by content hash; return its source record."""
     records=[]
+    study_roots={}
     for p in sorted(source.rglob('*')):
         if p.is_symlink():
             if p.name=='node_modules':
@@ -38,7 +39,17 @@ def merge(root, source, label, old_drive=False):
         if compressed:rel=rel.with_suffix('')
         pin=p.stat();sha,size=digest(p,compressed);now=p.stat()
         if (pin.st_size,pin.st_mtime_ns)!=(now.st_size,now.st_mtime_ns):raise RuntimeError('Source changed; retry: '+str(p))
-        dst=root/rel;promote=False
+        if receipt and len(rel.parts)>=3:
+            study=Path(*rel.parts[:2])
+            if study not in study_roots:
+                plan=source/study/'study.json';current=root/study/'study.json'
+                if plan.is_symlink() or current.is_symlink():raise RuntimeError('Study link needs review')
+                if not plan.is_file():raise RuntimeError('Source receipt has no study registration')
+                identity=digest(plan)[0]
+                study_roots[study]=root/'.variants'/identity if current.exists() and digest(current)[0]!=identity else root
+            dst=study_roots[study]/rel
+        else:dst=root/rel
+        promote=False
         if dst.exists() and digest(dst)[0]!=sha:
             # Only a byte-for-byte append is safe to promote automatically.
             promote=False

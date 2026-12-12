@@ -34,8 +34,9 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
   bounds(row.estimate, row.pairs).every((bound, i) => bound === row.interval[i])), 'Inconsistent sample or interval');
 
 export function exportEvidence(id, decision, root = resultsRoot()) {
+  if (hasStoredConflict(root, id)) throw new Error('Resolve stored conflicts before citing this study');
   const { study, attempts, completePairs, verified, reusedStarts, missingJobIds, conflicts } = openStudyReceipts(root).reconcileStudy(id);
-  if (hasStoredConflict(root, id) || missingJobIds.length || conflicts.length ||
+  if (missingJobIds.length || conflicts.length ||
       attempts.some(a => a.invalidReturns.length || a.returnStatus === 'unknown' || a.dispatch.status === 'unknown')) {
     throw new Error('Resolve unknown attempts, missing jobs and conflicts before citing this study');
   }
