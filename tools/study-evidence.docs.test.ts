@@ -9,18 +9,42 @@ const dir = 'docs/balance/evidence';
 const decisionPath = 'docs/gameplay/DECISIONS.md';
 const decision = 'KD-2026-12-12-FIXTURE';
 
+function evidenceLinks(text: string, files: Map<string, string>) {
+  const linked = new Set<string>();
+  for (const section of text.split(/^## /m)) {
+    const owner = section.split(/\r?\n/, 1)[0].trim();
+    for (const link of section.matchAll(/\]\(([^)\n]*balance\/evidence\/[^)\n]*)\)/g)) {
+      const file = link[1].slice('../balance/evidence/'.length);
+      if (link[1] !== `../balance/evidence/${file}` || files.get(file) !== owner) {
+        throw new Error(`Missing or mismatched evidence: ${link[1]}`);
+      }
+      linked.add(file);
+    }
+  }
+  for (const file of files.keys()) if (!linked.has(file)) throw new Error(`Unlinked evidence: ${file}`);
+}
+
 it('checks both directions of each decision link without reading the private store', () => {
-  const files = new Set(existsSync(dir) ? readdirSync(dir) : []);
+  const files = new Map<string, string>();
   const text = existsSync(decisionPath) ? readFileSync(decisionPath, 'utf8') : '';
-  for (const link of text.matchAll(/\]\(\.\.\/balance\/evidence\/([^)]+)\)/g)) expect(files.has(link[1]), link[1]).toBe(true);
-  for (const file of files) {
+  for (const file of existsSync(dir) ? readdirSync(dir) : []) {
     const bytes = readFileSync(join(dir, file));
     expect(bytes.length).toBeLessThan(4096);
     const row = evidenceSchema.parse(JSON.parse(bytes.toString()));
     expect(file).toBe(`${row.study}.json`);
-    const section = text.split(/^## /m).find(part => part.startsWith(`${row.decision}\n`));
-    expect(section).toContain(`](../balance/evidence/${file})`);
+    files.set(file, row.decision);
   }
+  evidenceLinks(text, files);
+});
+
+it('rejects dangling links, orphaned files and a second decision borrowing another study', () => {
+  const files = new Map([['proof.json', decision]]);
+  const text = `## ${decision}\n[Evidence](../balance/evidence/proof.json)`;
+  evidenceLinks(text, files);
+  expect(() => evidenceLinks('', files)).toThrow('Unlinked');
+  expect(() => evidenceLinks(text, new Map())).toThrow('Missing');
+  expect(() => evidenceLinks(text.replace('../balance/', 'balance/'), files)).toThrow('mismatched');
+  expect(() => evidenceLinks(`${text}\n${text.replace('FIXTURE', 'OTHER')}`, files)).toThrow('mismatched');
 });
 
 it('exports only the registered statistic from complete, distinct pairs with known attempts', async () => {
