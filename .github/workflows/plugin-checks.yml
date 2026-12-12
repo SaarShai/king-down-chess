@@ -167,6 +167,13 @@ jobs:
           PLAYWRIGHT_BROWSERS: ${{ matrix.browsers }}
       - if: matrix.database
         run: npm run plugin:db:init-test
+      - if: matrix.review_test != ''
+        name: Check the review account before browser tests
+        run: npm test
+        timeout-minutes: 20
+        env:
+          KINGDOWN_TEST_FILE: ${{ matrix.review_test }}
+          KINGDOWN_TEST_NO_TYPECHECK: '1'
       - if: matrix.browser == 'webkit'
         name: Start WebKit sampler
         run: |
