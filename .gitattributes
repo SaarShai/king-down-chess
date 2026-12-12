@@ -4,4 +4,3 @@
 /TASKS.md merge=union
 /LESSONS.md merge=union
 /docs/lessons/*.md merge=union
-/docs/QUEUE.md merge=union
