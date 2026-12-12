@@ -136,8 +136,11 @@ export function buildFramework(root: string, dataset: BalanceDataset, workbook: 
   const testedVersions = measuredVersions(dataset.measurements);
   const sourceLink = (id: string) => {
     const s = evidence.sources.find(s => s.id === id);
-    const anchor = s?.path && isTracker(s.path) ? s.section ? '#' + s.section.replace(/^#+\s*/, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-') : '' : s?.line ? `#L${s.line}` : '';
-    return s?.path ? `[${id}](${s.path.startsWith('docs/') ? '../' + s.path.slice(5) : '../../' + s.path}${anchor})` : escape(id);
+    if (!s?.path) return escape(id);
+    if (s.path.startsWith('sim/out/')) return `${escape(id)} (private report)`;
+    const revision = s.path === 'docs/lessons/runs.md' ? '88ff9568fe02a8d0c84b047cbc4be2e4530c8c6f' : 'be3db0818e845cfc0589612e0f73547e4acb84b4';
+    const anchor = isTracker(s.path) ? s.section ? '#' + s.section.replace(/^#+\s*/, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-') : '' : s.line ? `#L${s.line}` : '';
+    return `[${id}](https://github.com/SaarShai/king-down-chess/blob/${revision}/${s.path}${anchor})`;
   };
   const resultLink = (id: string) => `[${escape(id)}](#${id.replace(/[^a-z0-9-]/gi, '-').toLowerCase()})`;
   const text = [
@@ -145,12 +148,12 @@ export function buildFramework(root: string, dataset: BalanceDataset, workbook: 
     'This framework reads and checks. It does not change the game or choose a rule. The source snapshot is 2026-10-09.', '',
     'The declared target is far2, a Guard next to its king, the Paladin beside the Ogre in the pool, Death Touch T2, and four cards. The request sets this target. The workbook records the first four approvals. Its hand-size cell still says six. The reviewed main source now implements the piece and power choices, with an Archer price of 3.39 pawns. QUEUE records the four-card choice; card mode stays in the lab. No cited run measures the complete target together.', '',
     '## Rebuild and check', '',
-    'Run `npm run balance:build`. The command reads local output, the available Drive backup, the workbook, the approved documents, and the cited reports. It writes this report, `measurements.json`, `coverage.md`, `workbook.json`, and `status.json`. Use repeated `--source <folder>` arguments to select a fixed source set. It performs analysis only. It starts no games and contacts no remote machine.', '',
-    'Run `npm run balance:check` after an edit of `docs/MATRIX.md`, `docs/RULES.md` or `src/rules/rules.ts`. Exit 1 means a reviewed section, rule type, choice, default or official reading changed; the finding names the section and its new hash. Review the records, then change the pin in `src/balance/design.ts`. The recorded source gaps are warnings; `npm run balance:check -- --report` prints everything with exit 0. `npm test` tests the parsers, context boundaries, criteria and the workbook reader; `KINGDOWN_BALANCE_DRIFT=1 npm test` also runs the pinned-document cases.', '',
+    'Run `npm run balance:build`. The command reads the configured results collection, workbook, documents and cited reports. It writes this report, `measurements.json`, `coverage.md`, `workbook.json` and `status.json` under `legacy-balance/` in that collection. Use repeated `--source <folder>` arguments for a fixed source set. No games start and no remote machines are contacted.', '',
+    'Use `npm run balance:check` for the source and matrix checks and `npm run test:docs` for player-facing facts. Review the specific differences; an old comparison does not certify today’s game. `npm run balance:check -- --report` prints the findings without failing on errors.', '',
     '## Typed design model', '',
     '`src/balance/schema.ts` defines the allowed dimensions. A piece records movement, capture, hop, shield, limits, control, triggers, and zones. A power or card records its source, effect, use count, turn cost, captures, targets, duration, rarity, and conditions. A rule records its flag and allowed value. Shared fields retain approval, version, source, and any text that the matrix cannot express.', '',
     `There are ${Object.keys(DIMENSIONS).length} dimension families and ${Object.keys(RULE_DIMENSIONS).length} code rule fields. The workbook holds ${versions.length} version records. The audit finds ${findings.length} source gaps or drift items. See the complete lists below. A typed record is not proof of approval.`, '',
-    'The code is the source for shipped behavior. Dated owner choices and this request are the source for the target. The workbook can retain stale text inside an updated cell. Each layer stays separate. The check pins reviewed document sections, rule choices, defaults, and official power readings. It fails on added, changed, or removed source dimensions.', '',
+    'The code is the source for shipped behavior. Dated owner choices and this request are the source for the target. The workbook can retain stale text inside an updated cell. Each layer stays separate. The check covers rule choices, defaults and official power readings. It fails on added, changed or removed source dimensions.', '',
     `The dataset supplies ${testedVersions.length} distinct measured element/context points. The machine-readable list in status.json links to each measurement's rule values. It lists each non-fitting or unknown dimension. Historical source flags remain intact. They are never coerced to current values.`, '',
     '## Measurements and units', '',
     `The dataset has ${dataset.measurements.length} rows from ${dataset.sources.length} inventoried sources and ${dataset.runs.length} run IDs. The [coverage ledger](coverage.md) lists every source and every known run. It also lists unsupported files, missing metadata, partial files, duplicates, void runs, and conflicts. The M1 name does not resolve during this audit. Remote-only data cannot be certified.`, '',
