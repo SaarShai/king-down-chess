@@ -105,6 +105,24 @@ describe('decision 1: the old shape', () => {
 });
 
 describe('decisions 2 and 3: staged steps and resume', () => {
+  it('continues a pre-cap Beast capture and stamps unlimited on the next save', () => {
+    const moves = ['Sa6xa7xb7xc7xd7xe7xf7xg7xh6xg5xf5xe5xd5xc5'];
+    const old = { ...handedOver(), fen: '7k/ppppppp1/S6p/2nnbbr1/8/8/8/7K w - - 0 1', moves, rules: undefined };
+    store.set(SAVE_KEY, JSON.stringify(old));
+    const { resume, kind } = readStored();
+    expect(kind).toBe('resume');
+    expect(resume!.game.history.map(h => h.lan)).toEqual(moves);
+    expect(snapshot(resume!.draft).rules?.beastChainMax).toBe(0);
+  });
+  it.each([3, 5, 0])('keeps a limit of %i through save, reload and the next snapshot', limit => {
+    const draft = draftOf(null, limit === 3 ? PIECES : { ...PIECES, beastChainMax: limit });
+    step(draft, 'e2', 'e4'); started(draft);
+    expect(saved().rules?.beastChainMax).toBe(limit);
+    const { resume } = readStored();
+    expect(resume!.game.rules.beastChainMax).toBe(limit);
+    expect(snapshot(resume!.draft).rules).toEqual(draft.game.rules);
+  });
+
   it('a reload in the middle of a staged turn restores the steps with Undo and End turn', () => {
     const draft = draftOf('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', HASTE);
     draft.arm('haste'); step(draft, 'b1', 'c3'); step(draft, 'c3', 'd5'); started(draft);
@@ -245,7 +263,7 @@ describe('decision 7: a save that this page cannot open', () => {
   });
   it('updates a kept game of two people when the old page writes its effective default rules', () => {
     const initial = { ...base(), back: 'RNBQKBNR', fen: '', white: 'human', black: 'human', moves: ['e2-e4'], rules: undefined };
-    const newest = JSON.stringify({ ...initial, moves: ['e2-e4', 'e7-e6', 'f2-f3'], rules: new GameRules().rules });
+    const newest = JSON.stringify({ ...initial, moves: ['e2-e4', 'e7-e6', 'f2-f3'], rules: new GameRules({ beastChainMax: 0 }).rules });
     store.set(KEPT_KEY, JSON.stringify(initial)); store.set(SAVE_KEY, newest);
     beforeNewGame(writer().w); expect(store.get(KEPT_KEY)).toBe(newest);
   });

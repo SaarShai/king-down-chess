@@ -27,6 +27,7 @@
  */
 import { Game } from '../game';
 import { GameRules } from '../game-rules';
+import { recordedRules } from './recorded';
 import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_BALANCED, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
 import { BLACK, K, colorOf, moveNumber, resetsHalfmove, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
 import { toFen, toFenWithImplicitPly, toLegacyReplayFen } from './setup';
@@ -53,7 +54,7 @@ export class TranscriptError extends Error {
 export interface TranscriptData {
   /** Free-text tags (Event, Site, Date, White, Black and any unknown tag), in their order. */
   tags: Record<string, string>;
-  /** The rules that differ from `DEFAULT_RULES` (`ruleDiff`). */
+  /** Differences from `DEFAULT_RULES`, plus the chain limit even when it matches today's default. */
   rules: Partial<Rules>;
   startFen: string;
   /** The drawn back rank of a game that started from one (`Game.backRank`), else ''. */
@@ -83,7 +84,9 @@ const STRUCTURAL = new Set(['Format', 'Mode', 'WhiteKing', 'BlackKing', 'WhiteHa
 const SET_RULES = new Set(['kings', 'hands', 'piles']);
 const BACK_RANK = /^[PNBRQKALGMSOCVT]{8}$/;
 const TAG_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
-const PLY = /^[A-Za-z0-9@,!:~<>=*+\-#]{1,40}$/;
+// A Beast chain can list up to 63 other squares. Control can lend it to another piece.
+// Allow the power, Mirror and #k suffixes. Replay still matches the whole token against legal moves.
+const PLY = /^(?:[A-Za-z0-9@,!:~<>=*+\-#]{1,40}|[A-Z][a-h][1-8](?:x[a-h][1-8]){2,63}(?:![A-Z]){0,2}(?:#[1-9]\d{0,9})?)$/;
 const RESULTS: readonly TranscriptResult[] = ['1-0', '0-1', '1/2-1/2', '*'];
 const SIDES = ['White', 'Black'] as const;
 
@@ -139,7 +142,7 @@ interface RuleSet { kings: Rules['kings']; hands: Rules['hands']; piles: Rules['
 /** The full rules of a rule set; throws a `rules` error when they do not hold together. */
 function rulesFrom(set: RuleSet, line?: number): Rules {
   return wrap('rules', 'the rules are not valid', () => {
-    const extra: Partial<Rules> = {};
+    const extra = recordedRules();
     for (const token of set.extras) {
       const key = token.split('=')[0];
       if (!Object.hasOwn(DEFAULT_RULES, key) || SET_RULES.has(key)) throw new TranscriptError('rules', `unknown rule "${key}"`, { line });
@@ -154,9 +157,9 @@ function rulesFrom(set: RuleSet, line?: number): Rules {
 function setOf(rules: Rules): RuleSet {
   const mode = modeOf(rules);
   const base: Record<string, unknown> = { ...DEFAULT_RULES, ...baseOf(mode), kings: rules.kings, hands: rules.hands, piles: rules.piles };
-  const extras: string[] = [];
+  const extras = [ruleText('beastChainMax', rules.beastChainMax)];
   for (const [key, value] of Object.entries(rules)) {
-    if (SET_RULES.has(key) || canon(value) === canon(base[key])) continue;
+    if (key === 'beastChainMax' || SET_RULES.has(key) || canon(value) === canon(base[key])) continue;
     extras.push(ruleText(key, value));
   }
   const set: RuleSet = { kings: rules.kings, hands: rules.hands, piles: rules.piles, extras };
@@ -167,8 +170,10 @@ function setOf(rules: Rules): RuleSet {
 const fullRules = (rules: Partial<Rules>): Rules => wrap('rules', 'the rules are not valid', () => {
   if (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw new TranscriptError('rules', 'the rules are not an object');
   for (const key of Object.keys(rules)) if (!Object.hasOwn(DEFAULT_RULES, key)) throw new TranscriptError('rules', `unknown rule "${key}"`);
-  return new GameRules(rules).rules;
+  return new GameRules(recordedRules(rules)).rules;
 });
+
+const transcriptRules = (rules: Rules): Partial<Rules> => ({ ...ruleDiff(rules), beastChainMax: rules.beastChainMax });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Moves: one token per ply.
@@ -264,7 +269,7 @@ function dataOfGame(game: Game, tags: Record<string, string>, resigned: Color | 
   const backRank = game.backRank && toFen(game.context.startPosition(game.backRank)) === startFen ? game.backRank : '';
   if (resigned !== null && game.status !== 'playing') throw new TranscriptError('result', 'a finished game has no resignation');
   return {
-    tags: { ...tags }, rules: ruleDiff(game.rules), startFen, backRank,
+    tags: { ...tags }, rules: transcriptRules(game.rules), startFen, backRank,
     moves: game.history.map(h => tokenOf(game.context, h.pos, h.move)),
     resigned, result: resultOf(game.status, game.pos.turn, resigned),
   };
@@ -420,7 +425,7 @@ export function parseTranscript(text: string): TranscriptData {
   const plyCount = tag('PlyCount');
   if (plyCount && plyCount.value !== String(moves.length)) throw new TranscriptError('header', `line ${plyCount.line}: PlyCount is ${plyCount.value.slice(0, 10)}, but there are ${moves.length} plies`, { line: plyCount.line });
   const backRank = tag('BackRank')?.value ?? '';
-  const data: TranscriptData = { tags, rules: ruleDiff(rules), startFen: fen.value, backRank, moves, resigned, result };
+  const data: TranscriptData = { tags, rules: transcriptRules(rules), startFen: fen.value, backRank, moves, resigned, result };
   // The start position must be readable now; the moves are checked by `replayTranscript`.
   wrap('fen', `line ${fen.line}: the start FEN is not valid`, () => startGame(data), { line: fen.line });
   return data;
@@ -584,7 +589,7 @@ export function decodeReplayCode(code: string): TranscriptData {
     backRank = start;
     startFen = wrap('fen', 'the back rank is not valid', () => toFen(new GameRules(rules).startPosition(start)));
   }
-  const data: TranscriptData = { tags: {}, rules: ruleDiff(rules), startFen, backRank, moves: [], resigned, result: '*' };
+  const data: TranscriptData = { tags: {}, rules: transcriptRules(rules), startFen, backRank, moves: [], resigned, result: '*' };
   const game = startGame(data);
   const plies = r.varint(MAX_PLIES);
   if (plies > r.left) throw new TranscriptError('code', 'the code ends too soon');

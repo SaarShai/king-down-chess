@@ -151,6 +151,8 @@ export const Z_LEFT_LO = Int32Array.of(...leftLo, ...extraLo), Z_LEFT_HI = Int32
 export const Z_LEFTB_LO = Int32Array.of(...leftBLo, ...extraBLo), Z_LEFTB_HI = Int32Array.of(...leftBHi, ...extraBHi);
 /** Saturate imported durations outside the reachable range. Exact repetition keeps the duration itself. */
 export const markLeftIndex = (left: number): number => Math.max(0, Math.min(Z_LEFT_LO.length - 1, left)) | 0;
+export const [Z_BEAST_LO, Z_BEAST_HI] = draw(64 * 64);
+export const beastRunIndex = (run: NonNullable<Position['beastRun']>): number => run.count * 64 + run.sq;
 
 const hashOut = new Int32Array(2);
 
@@ -201,6 +203,7 @@ export function positionKey(pos: Position, out = hashOut): number {
   if (pos.free) { lo ^= Z_FREE_LO[0]; hi ^= Z_FREE_HI[0]; }
   if (pos.haste !== undefined) { lo ^= Z_HASTE_LO[pos.haste]; hi ^= Z_HASTE_HI[pos.haste]; }
   if (pos.rage) { lo ^= Z_RAGE_LO[pos.rage - 1]; hi ^= Z_RAGE_HI[pos.rage - 1]; }
+  if (pos.beastRun) { const i = beastRunIndex(pos.beastRun); lo ^= Z_BEAST_LO[i]; hi ^= Z_BEAST_HI[i]; }
   for (let i = 0; i < 4; i++) if ((pos.castle ?? 0) & (1 << i)) { lo ^= Z_CASTLE_LO[i]; hi ^= Z_CASTLE_HI[i]; }
   if (doubleFirstPending(pos)) { lo ^= Z_FIRST_LO[0]; hi ^= Z_FIRST_HI[0]; }
   const ep = epForKey(pos);

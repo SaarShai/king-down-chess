@@ -49,6 +49,7 @@ export interface DraftOption {
 
 export interface GauntletRunState {
   version: 1;
+  beastChainMax: number;
   id: string;
   mode: GauntletMode;
   dateKey: string | null;

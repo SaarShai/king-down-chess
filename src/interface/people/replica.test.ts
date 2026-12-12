@@ -6,7 +6,8 @@ import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
 import { toFen, wireFen } from '../../rules/setup';
 import { DraftTurn } from '../play/turn';
-import { lastTurnOf, playCommands, replicaOf, restage, turnActions } from './replica';
+import { lastTurnOf, playCommands, positionOf, replicaOf, restage, turnActions } from './replica';
+import { replayHistory } from '../../plugin/screens/board-model';
 
 function setup(fen: string, rules: Partial<Rules> = {}) {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, ...rules }); game.load(game.context.fromFen(fen)); return { game, draft: new DraftTurn(game) };
@@ -62,6 +63,18 @@ it('stages moves again only while they are legal', () => {
 function viewOf(game: Game, initial: string, actions: string[], extra: Partial<View> = {}): View {
   return { game_id: 'g', revision: actions.length, seat: 0, fen: toFen(game.pos), rules: game.rules, history: { initial_fen: initial, actions }, last_commands: [], status: 'playing', action: 'ready', turn: game.pos.turn, ...extra } as unknown as View;
 }
+
+it('replays a pre-cap online history without changing its wire rules', () => {
+  const fen = '7k/ppppppp1/S6p/2nnbbr1/8/8/8/7K w - - 0 1', actions = ['Sa6xa7xb7xc7xd7xe7xf7xg7xh6xg5xf5xe5xd5xc5'];
+  const { game } = setup(fen, { beastChainMax: 0 });
+  expect(game.playLan(actions)).toBe(1);
+  const view = JSON.parse(JSON.stringify(viewOf(game, fen, actions)));
+  delete view.rules.beastChainMax;
+  expect(replicaOf(view)?.pos).toEqual(game.pos);
+  expect(positionOf(view)?.rules.beastChainMax).toBe(0);
+  expect(replayHistory(view, view.rules)?.map(step => step.lan)).toEqual(actions);
+  expect(view.rules).not.toHaveProperty('beastChainMax');
+});
 
 it('builds the copy from the history and refuses a copy that does not reach the view FEN', () => {
   const initial = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', { game } = setup(initial);

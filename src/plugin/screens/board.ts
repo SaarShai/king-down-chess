@@ -3,6 +3,7 @@ import { railsOf, marksModel } from '../../marks-model';
 import { checkCause, checkersOf, describeMove, threatsIn, shortMove } from '../../move-text';
 import { guideTypes, pieceGuide, pieceTitle, reachOf, readText, teachNote } from '../../read';
 import { GameRules } from '../../game-rules';
+import { recordedRules } from '../../rules/recorded';
 import { matchesReplayedFen, needsServerPreview } from '../../account-game/engine-identity';
 import { toFen } from '../../rules/setup';
 import { colorOf, findKing, K, moveNumber, NAMES, LETTERS, piece, PLAIN_KINGS, T, typeOf, type Color, type Move, type PieceType, type Position, type PowerName } from '../../rules/engine';
@@ -806,7 +807,7 @@ export function boardScreen(store: Store) {
       updateEnd();
     },0);
     readAt = Date.now(); clearTimeout(deadlineTimer);
-    if (view.rules) { gameRules = new GameRules(view.rules); board.setRules(gameRules); }
+    if (view.rules) { gameRules = new GameRules(recordedRules(view.rules)); board.setRules(gameRules); }
     if (unchanged) {
       // A poll still replaces private data above. Keep an open choice and its focus unless
       // the visible opponent or available actions changed; notice changes refresh via the store.

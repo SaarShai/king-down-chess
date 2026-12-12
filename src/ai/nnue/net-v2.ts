@@ -16,7 +16,7 @@
  *
  * Integers only: Int16 weights, Int32 sums, one integer output step. No clock, no randomness.
  */
-import { WHITE, cardAt, handOf, heldCount, powerOf, powerUses, type Color, type Position } from '../../rules/engine';
+import { WHITE, beastLimit, cardAt, handOf, heldCount, powerOf, powerUses, type Color, type Position } from '../../rules/engine';
 import { DEFAULT_RULES, RULES, type CardName } from '../../rules/rules';
 import { BOARD_INPUTS, HIDDEN, INPUTS, NET_POWERS, N_WEIGHTS, N_WEIGHTS_BOARD, OGRE_INPUTS, QA, QB, SCALE, type NetKind } from './net';
 
@@ -194,7 +194,7 @@ export function rolesOf(t: number): number {
     case 7: return SHOOTER;
     case 8: return SLIDER | (RULES.paladinReturn ? SHOOTER : 0);
     case 9: return (RULES.guardCaptures !== 'none' ? LEAPER : 0) | (RULES.guardCaptures === 'any' && !RULES.guardImmune ? 0 : BLOCKER);
-    case 11: return LEAPER | (RULES.beastChains ? CHAIN : 0);
+    case 11: return LEAPER | (beastLimit() > 1 ? CHAIN : 0);
     case 12: return SHOVER | (RULES.ogreNoCapture ? BLOCKER : LEAPER);
     case 13: return SLIDER | SHOOTER;
     case 15: return designRoles();
@@ -213,7 +213,7 @@ function designRoles(): number {
   if (d.lines.length || d.like?.lines.length) m |= SLIDER;
   for (const { does } of d.rules) {
     if (does.a === 'push') m |= SHOVER;
-    if (does.a === 'chain') m |= CHAIN;
+    if (does.a === 'chain' && (!does.beast || beastLimit() > 1)) m |= CHAIN;
     if ((does.a === 'cannotBeTaken' && does.by === 'allButKing') || (does.a === 'cannotTake' && does.what === 'any')) m |= BLOCKER;
   }
   return m;
