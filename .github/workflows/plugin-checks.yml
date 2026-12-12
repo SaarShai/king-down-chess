@@ -2,6 +2,7 @@ name: Validate game and private plugin
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     # The staging deploy needs CI on the exact commit it publishes.
     branches: [main, staging/first-game]
@@ -36,6 +37,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Check gameplay docs and decision references
+        if: github.event_name == 'pull_request'
+        run: node tools/gameplay-diff.mjs
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -209,14 +213,18 @@ jobs:
   record-tree:
     runs-on: ubuntu-latest
     needs: [reuse, verify, checks]
-    if: >-
-      always() && !cancelled() && needs.reuse.result == 'success' &&
-      ((needs.reuse.outputs.reused == 'true' && needs.verify.result == 'skipped' && needs.checks.result == 'skipped') ||
-       (needs.reuse.outputs.reused == 'false' && needs.verify.result == 'success' &&
-        ((needs.reuse.outputs.mode == 'docs' && needs.checks.result == 'skipped') ||
-         (needs.reuse.outputs.mode == 'full' && needs.checks.result == 'success'))))
+    if: always()
     timeout-minutes: 5
     steps:
+      - name: Require a complete green plan
+        env:
+          PASSED: >-
+            ${{ needs.reuse.result == 'success' &&
+            ((needs.reuse.outputs.reused == 'true' && needs.verify.result == 'skipped' && needs.checks.result == 'skipped') ||
+             (needs.reuse.outputs.reused == 'false' && needs.verify.result == 'success' &&
+              ((needs.reuse.outputs.mode == 'docs' && needs.checks.result == 'skipped') ||
+               (needs.reuse.outputs.mode == 'full' && needs.checks.result == 'success')))) }}
+        run: test "$PASSED" = true
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tools
