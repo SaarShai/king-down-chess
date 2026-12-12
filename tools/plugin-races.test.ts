@@ -5,6 +5,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
+import { pauseClock } from './lib/page-clock.mjs';
 import { remountWidget, startHarness, waitForSourceApp } from './plugin-ui-harness';
 // A frame read can take more than the 1 s poll default under full-suite load in CI (plugin-app runs 40225675633, 40223950211).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000, expect: { poll: { timeout: 5000 } } });
@@ -698,6 +699,8 @@ it('routes a newer chat game to its own screen when an older board command repli
 it('R7: a move with a view clears Try again and its read text (a.out 7)', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
+    await page.clock.install();
+    await pauseClock(page);
     await soloBoard(page);
     const game = await html(page).evaluate(() => (window as any).harnessApp.memory.view.game_id as string);
     // A failed foreground read shows Try again, its sentence and "Not current".

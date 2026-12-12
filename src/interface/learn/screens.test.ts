@@ -108,7 +108,7 @@ describe('the map', () => {
     const title = dom.body.querySelector('.kd-learn-preview-title')!;
     const rule = dom.body.querySelector('.kd-learn-preview-rule')!;
     expect(title.textContent).toBe('Lesson 2 · Three in a Row');
-    expect(rule.textContent).toBe('The Beast can capture again and again.');
+    expect(rule.textContent).toBe('The Beast can capture up to 3 pieces.');
     const seals = dom.body.querySelector('.kd-learn-seals')!.children.map(item => item.children[0]);
     seals[0].focus();
     expect(title.textContent).toBe('Lesson 1 · Arrow Over the Wall');

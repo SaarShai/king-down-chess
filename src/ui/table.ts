@@ -207,7 +207,7 @@ export function refreshTable(s: TableState): void {
     voice: s.sides.includes('ai') || s.linkSide != null ? 'you' : liveSide ? 'Black' : 'White',
     review: s.viewing != null && !s.previously?.playing ? `Review. ${s.power?.read || read || (s.viewing === 0 ? 'The start.' : `Move ${moveNumbers(history.map(h => h.pos.turn))[s.viewing - 1]}, ${shown!.pos.turn ? 'Black' : 'White'}.`)}` : '',
     result: status && status !== 'thinking…' ? status : '', refusal: armed ? '' : s.notice,
-    armed, armedRefusal: armed ? s.notice : '', chain: !!s.pending.length, canStop: !$('stop-chain').hidden,
+    armed, armedRefusal: armed ? s.notice : '', chain: !!s.pending.length, chainMax: s.game.rules.beastChainMax, canStop: !$('stop-chain').hidden,
     read: s.power?.read || (reading || s.selected == null ? read : ''),
     readNote: s.power?.read ? s.power.note : s.viewing != null && !read ? s.reviewNote : readNote,
     armedLine: s.power?.armedLine, powerUse: s.power?.use,

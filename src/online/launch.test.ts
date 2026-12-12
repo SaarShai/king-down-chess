@@ -37,6 +37,12 @@ it('opens the archived Haste game and keeps its exact action count', () => {
   expect(soloSave({ ...old, engine_fingerprint: undefined, fen: wireFen(toFen(game.pos)) }).moves).toEqual(haste.actions);
   expect(() => soloSave({ ...old, fen: old.fen.replace('u1.0', 'u0.1') })).toThrow('game version');
 });
+it('keeps the chain limit of an account game rather than inheriting the device default', () => {
+  const old = JSON.parse(JSON.stringify(view()));
+  delete old.rules.beastChainMax;
+  expect(soloSave(old).rules?.beastChainMax).toBe(0);
+  expect(soloSave(view()).rules?.beastChainMax).toBe(3);
+});
 it('hands start, resume, a pending computer command and solo rematch to local play without a server write', async () => {
   const old = view(), create = vi.fn(), game = vi.fn(async () => old), command = vi.fn();
   const saves: Save[] = [], online: boolean[] = [];

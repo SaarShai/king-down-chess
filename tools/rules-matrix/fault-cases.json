@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "engine": {
-  "sourceDigest": "045cf1529ea918c34ff6930a6ddec18312142dfd564ccf3b1ccf9b134d9fcc70"
+  "sourceDigest": "cfc9e8d90f0239981e0d3ae4fb61dfae1a066316e1fc0400727a9ea01d72963c"
  },
  "rate": {
   "caught": 16,
@@ -350,31 +350,31 @@
   {
    "fault": "deathtouch-mirror",
    "oracle": "invariant",
-   "check": "check.rejected-unsafe",
+   "check": "check.attack-oracle",
    "rules": {
     "deathTouchReach": true,
     "deathTouchReachForwardBack": true,
     "kings": [
      {
-      "king": "Shadow",
-      "power": "DeathTouch"
+      "king": "Mud",
+      "power": "March"
      },
      {
-      "king": "Flame",
-      "power": "Haste"
+      "king": "Shadow",
+      "power": "DeathTouch"
      }
     ]
    },
-   "fen": "8/8/6g1/8/6k1/4K3/8/8 b - - 0 1",
+   "fen": "8/8/8/8/8/3k4/K7/8 b - - 0 1",
    "move": {
     "captures": [],
-    "from": 46,
-    "to": 54
+    "from": 19,
+    "to": 10
    },
-   "lan": "Gg6-g7",
+   "lan": "Kd3-c2",
    "first": {
-    "oracle": "invariant check.rejected-unsafe",
-    "where": "product walk ply 8233"
+    "oracle": "invariant check.attack-oracle",
+    "where": "product walk ply 8103"
    }
   },
   {
@@ -406,30 +406,31 @@
   {
    "fault": "search-swap-legality",
    "oracle": "invariant",
-   "check": "key.probe-after",
+   "check": "key.search-legal",
    "rules": {
     "kings": [
      {
-      "king": "Mud",
-      "power": "March"
+      "king": "Stratus",
+      "power": "Flight"
      },
      {
-      "king": "Stratus",
-      "power": "Sacrifice"
+      "king": "Mud",
+      "power": "March"
      }
     ],
     "maesterSwapEnemy": true
    },
-   "fen": "1k6/m7/8/8/8/4B3/8/K7 w - - 0 1",
+   "fen": "3Nmk2/3m4/8/8/8/8/8/5K2 b - - 0 1",
    "move": {
     "captures": [],
-    "from": 20,
-    "to": 41
+    "from": 51,
+    "swap": true,
+    "to": 60
    },
-   "lan": "Be3-b6",
+   "lan": "Md7<>e8",
    "first": {
-    "oracle": "invariant key.probe-after",
-    "where": "lab walk ply 2617"
+    "oracle": "invariant key.search-legal",
+    "where": "lab walk ply 3927"
    }
   },
   {

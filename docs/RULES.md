@@ -46,7 +46,7 @@ The king (K), queen (Q), rook (R), bishop (B), knight (N) and pawn (P) move as i
 | **Paladin** (L) | Move like a queen, passing through friends but not enemies. | Capture by landing. Stay after capturing a pawn; leave the board after any other capture, even with a power or card. Never give check. |
 | **Guard** (G) | Step one square in any direction to empty ground. | Block lines but never capture or check. Only a king can capture a Guard. A push or swap may move it. |
 | **Maester** (M) | Step one square in any direction. | Capture an adjacent enemy or swap with an adjacent friend. Swap with your king at any distance if both are on your home rank and your king finishes safe. |
-| **Beast** | Step one square in any direction to empty ground (S). | Capture an adjacent enemy in any direction. You **may keep capturing** from each landing. Stop whenever your king is safe. Never continue onto a king. |
+| **Beast** | Step one square in any direction to empty ground (S). | Capture an adjacent enemy in any direction. Make **up to 3 captures in one turn**, counting the first. Continue from each landing or stop when your king is safe. Never continue onto a king. The same Beast keeps its count across actions. Control and Mirror share this limit. |
 | **Ogre** (O) | Step one square in any direction. | Capture an adjacent enemy or push an adjacent friend or enemy one square directly away into empty space. Follow it into its old square. You may push a Guard, not a king. |
 
 A push or swap cannot put a pawn on the first or last rank. All movement must respect landing restrictions. One Beast chain is one move, however many pieces it captures.

@@ -39,6 +39,7 @@
       "probe": {
         "archerChecks": true,
         "beastChains": true,
+        "beastChainMax": 3,
         "guardImmune": true,
         "guardCaptures": "none",
         "guardStep": 1,
@@ -180,6 +181,7 @@
       "probe": {
         "archerChecks": true,
         "beastChains": true,
+        "beastChainMax": 3,
         "guardImmune": true,
         "guardCaptures": "none",
         "guardStep": 1,
@@ -327,6 +329,7 @@
       "probe": {
         "archerChecks": true,
         "beastChains": true,
+        "beastChainMax": 3,
         "guardImmune": true,
         "guardCaptures": "none",
         "guardStep": 1,
@@ -474,6 +477,7 @@
       "probe": {
         "archerChecks": true,
         "beastChains": true,
+        "beastChainMax": 3,
         "guardImmune": true,
         "guardCaptures": "none",
         "guardStep": 1,
@@ -600,7 +604,7 @@
     }
   },
   "digests": {
-    "defaultRules": "92abb21a7502c32a71e71b8b543d3fdabc806ecf7ce0e2805f4e68c3baf22ac7",
+    "defaultRules": "0c2fad1580dae1d510b00ebb142ba7cc00b32a8773a0cc2b04a055eccbf0fc53",
     "powersBalanced": "8dbb64df2fde84c5411bda88382ad1f6f81785bac952c6e7ddf9b7fd303d89e7"
   },
   "lab": {
@@ -609,5 +613,5 @@
       "guardNextToKing": true
     }
   },
-  "digest": "8cec7734a137c4a2e6326f7bd393100d4b74ad3dc9b7b2d6d9fb6e03aa2b029c"
+  "digest": "c7d84ad32d37bac1df9e91ad8e26ce6d7b2b66660d6b6b8034ca8d6a43bcd21d"
 }

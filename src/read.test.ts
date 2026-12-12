@@ -261,7 +261,7 @@ it.each([
   ['L', 'paladin · Jumps over its own pieces.'],
   ['G', 'guard · Only a king can capture it.'],
   ['M', 'maester · Swaps places with a friendly piece.'],
-  ['S', 'beast · Can bite again after a bite.'],
+  ['S', 'beast · Can capture up to 3 times per turn.'],
   ['O', 'ogre · Can push a neighbour.'],
   ['C', 'catapult · Captures beyond an enemy piece.'],
   ['V', 'reaver · Can step after a capture.'],
@@ -305,7 +305,7 @@ it.each([
   ['3a4/8/3P4', (m: Move) => m.from === m.to, { archerShots: 'classic' }, 'shot', 'Their archer took without moving; it shoots near diagonals or 2 squares straight.'],
   ['3o4/3P4/8', (m: Move) => !!m.shove, {}, 'shove', 'Their ogre pushed a piece 1 square and stepped into its place.'],
   ['3o4/3P4/8', (m: Move) => !!m.shove, { ogreMode: 'repel' }, 'shove', 'Their ogre pushed a piece 1 square and stayed in place.'],
-  ['3s4/3P4/3P4', (m: Move) => m.captures.length === 2, {}, 'chain', 'Their beast took 2 pieces; it can bite again after a bite.'],
+  ['3s4/3P4/3P4', (m: Move) => m.captures.length === 2, {}, 'chain', 'Their Beast captured 2 pieces. It can capture up to 3 times per turn.'],
   ['3l4/8/3N4', (m: Move) => m.captures.length === 1, {}, 'leave', 'Their paladin leaves the board after it captures a non-pawn. This includes card captures and captures with a king power.'],
   ['3l4/8/3N4', (m: Move) => m.captures.length === 1, { paladinKamikaze: 'always' }, 'leave', 'Their paladin leaves the board after every capture. This includes card captures and captures with a king power.'],
   ['3m4/3n4/8', (m: Move) => !!m.swap, {}, 'swap', 'Their maester swapped places with one of their pieces.'],
@@ -319,7 +319,8 @@ it.each([
 });
 
 it('uses Select in the shared Beast and Reaver rules', () => {
-  expect(pieceGuide(new GameRules(RULES), S).special).toBe('After a bite, it can bite again from its new square. A chain cannot continue onto a king. Select each piece to bite. Select "Stop here" to end the chain.');
+  expect(pieceGuide(new GameRules(RULES), S).special).toBe('Can capture up to 3 times per turn. Select each enemy from the new square. A chain cannot continue onto a king. Select "Stop here" to end the chain.');
+  expect(pieceGuide(new GameRules({ beastChainMax: 0 }), S).special).toContain('Can capture again from each new square.');
   expect(pieceGuide(new GameRules(RULES), V).special).toBe('Select the enemy piece, then the landing square.');
 });
 

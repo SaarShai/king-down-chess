@@ -13,14 +13,13 @@ function beastLimit(text: string) {
   const rows = text.split('\n').filter(line => line.startsWith('| **Beast** |'));
   expect(rows).toHaveLength(1);
   const limit = rows[0].match(/up to (\d+) captures in one turn/);
-  if (limit) return Number(limit[1]);
-  expect(rows[0]).toContain('may keep capturing');
-  return 0;
+  expect(limit).not.toBeNull();
+  return Number(limit![1]);
 }
 
 function defaultLimit(profile: Readonly<Rules>) {
   expect(profile.beastChains).toBe(true);
-  return 'beastChainMax' in profile ? profile.beastChainMax : 0;
+  return profile.beastChainMax;
 }
 
 it('checks the Beast row against the registered move, defaults and each surface', () => {
@@ -33,15 +32,13 @@ it('checks the Beast row against the registered move, defaults and each surface'
   const decision = decisions.split('## KD-2026-12-12-BEAST-03\n')[1].split('\n## ')[0];
   expect(decision).toContain('· Ship');
   expect(decision).toContain('“cap at 3”');
-  if ('beastChainMax' in DEFAULT_RULES) {
-    expect(beast?.ruleKeys).toContain('beastChainMax');
-    expect(limit).toBe(3);
-  }
+  expect(beast?.ruleKeys).toContain('beastChainMax');
+  expect(limit).toBe(3);
 });
 
 it('offers exactly the documented safe stops on a four-capture route', () => {
   const pos = fromFen('7k/pppp4/S7/8/8/8/8/7K w - - 0 1');
   const route = ['Sa6xa7', 'Sa6xa7xb7', 'Sa6xa7xb7xc7', 'Sa6xa7xb7xc7xd7'];
   const moves = legalMoves(pos, 'captures').map(m => toLan(pos, m));
-  expect(moves.filter(m => m.startsWith(route[0]))).toEqual(route.slice(0, beastLimit(rules) || route.length));
+  expect(moves.filter(m => m.startsWith(route[0]))).toEqual(route.slice(0, beastLimit(rules)));
 });

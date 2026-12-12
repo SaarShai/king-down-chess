@@ -1,5 +1,5 @@
 /** Start positions, FEN-style serialisation and move notation. */
-import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, legacyMarchMove, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
+import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, isBeast, legacyMarchMove, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
 import { ALL_CARDS, DEFAULT_RULES, RULES, type Rules } from './rules';
 
 /** King Down Classic pool: 7 of these join the king on the back rank. */
@@ -149,6 +149,7 @@ function powerField(pos: Position): string {
   pos.marks?.forEach((k, by) => { if (k) parts.push(`m${sqName(k.sq)}${by === BLACK ? 'b' : 'w'}${k.all ? 'a' : k.ward ? 'i' : ''}${(k.left ?? 1) !== 1 ? k.left : ''}`); });
   if (pos.free) parts.push('f');
   if (pos.haste !== undefined) parts.push(`h${sqName(pos.haste)}${pos.rage ? ' rto'[pos.rage] : ''}`);
+  if (pos.beastRun) parts.push(`b${sqName(pos.beastRun.sq)}${pos.beastRun.count}`);
   if (pos.lost) {
     let l = '';
     for (let c = 0; c < 2; c++) for (let t = 1; t < 16; t++) {
@@ -181,6 +182,11 @@ function readPowerField(field: string, pos: Position): void {
       pos.marks = marks;
     } else if (kind === 'f') pos.free = true;
     else if (kind === 'h') { pos.haste = parseSq(rest); const k = 'rto'.indexOf(rest[2]); if (rest[2] && k >= 0) pos.rage = (k + 1) as 1 | 2 | 3; }
+    else if (kind === 'b' && /^[a-h][1-8](?:[1-9]|[1-5]\d|6[0-3])$/.test(rest)) {
+      const at = parseSq(rest.slice(0, 2));
+      if (!isBeast(pos.board[at]) || colorOf(pos.board[at]) !== pos.turn) throw new Error(`bad Beast square in ${field}`);
+      pos.beastRun = { sq: at, count: Number(rest.slice(2)) };
+    }
     else if (kind === 'y') {
       const card = (n: string): CardName | undefined => { if (!n) return undefined; if (!ALL_CARDS.includes(n as CardName)) throw new Error(`bad card ${n} in ${field}`); return n as CardName; };
       const [w = '', b = ''] = rest.split('.');

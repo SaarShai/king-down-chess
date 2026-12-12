@@ -178,6 +178,7 @@ export interface Position {
   free?: boolean;
   /** Haste: the square of the piece that may still make its optional second move this turn. */
   haste?: number;
+  beastRun?: { sq: number; count: number };
   /**
    * That second move is a Rage card's (1: it may take), a RageB card's (2: it must take) or a Rally
    * card's (3: a different own piece moves, `haste` names the piece that may not, and nothing is
@@ -553,13 +554,15 @@ function pawnPush(out: Move[], from: number, to: number, captures: readonly numb
  */
 type BeastPaths = 'paths' | 'successors' | 'single';
 
+export const beastLimit = (): number => RULES.beastChains ? RULES.beastChainMax || 63 : 1;
+
 function beastTarget(at: number, df: number, ddr: number, dr: number): number {
   if (RULES.beastCapture === 'adjacent' && df === 0 && ddr === dr && !RULES.beastCaptureForward) return -1;
   return step(at, df, ddr);
 }
 
 function beastChain(board: Uint8Array, scratch: Uint8Array | null, from: number, at: number, caps: number[], c: Color,
-  capDirs: readonly Delta[], dr: number, chain: boolean, out: Move[]): void {
+  capDirs: readonly Delta[], dr: number, limit: number, out: Move[]): void {
   for (const [df, ddr] of capDirs) {
     const target = beastTarget(at, df, ddr, dr);
     if (target < 0) continue;
@@ -569,10 +572,10 @@ function beastChain(board: Uint8Array, scratch: Uint8Array | null, from: number,
     if (!canCapture(S, vt) || (caps.length > 0 && vt === K)) continue; // a chain may not continue onto a king
     const next = [...caps, target];
     out.push({ from, to: target, captures: next });
-    if (!chain || vt === K) continue;
+    if (next.length >= limit || vt === K) continue;
     const sc = scratch ?? new Uint8Array(board);
     sc[target] = 0;
-    beastChain(board, sc, from, target, next, c, capDirs, dr, chain, out);
+    beastChain(board, sc, from, target, next, c, capDirs, dr, limit, out);
     sc[target] = v;
   }
 }
@@ -618,7 +621,7 @@ class BeastSuccessors {
   readonly moves: Move[] = [];
 
   constructor(private readonly from: number, private readonly links: readonly (readonly number[])[],
-    private readonly lo: number, private readonly hi: number, private readonly kings: readonly number[]) {}
+    private readonly lo: number, private readonly hi: number, private readonly kings: readonly number[], private readonly limit: number) {}
 
   private targets(at: number): number[] {
     const steps: number[] = this.steps[at] = [];
@@ -642,7 +645,7 @@ class BeastSuccessors {
       seen.add(key);
       this.caps.push(to);
       this.moves.push({ from: this.from, to, captures: this.caps.slice() });
-      if (!king) this.visit(to, nextLo, nextHi);
+      if (!king && this.caps.length < this.limit) this.visit(to, nextLo, nextHi);
       this.caps.pop();
     }
   }
@@ -654,12 +657,17 @@ export function beastCaptureGraph(board: Uint8Array, from: number, filterCapture
   const direction = RULES.beastCapture === 'diagForward' ? 2 + c : RULES.beastCapture === 'diagonal' ? 1 :
     RULES.beastCapture === 'adjacent' && !RULES.beastCaptureForward ? 4 + c : 0;
   const links = beastLinks[direction];
+  const limit = beastLimit();
   const protectShelter = filterCaptures && shelters();
   const protectCapital = filterCaptures && RULES.capitalSanctuary;
   let lo = 0, hi = 0, king = -1, kings: number[] | undefined, count = 0;
   beastSeen.fill(0);
   // A king is an atomic capture. It can only belong to the graph as a direct neighbour.
-  for (let head = -1; head < count; head++) {
+  for (let head = -1, depth = 1, end = 0; head < count; head++) {
+    if (head === end) {
+      if (++depth > limit) break;
+      end = count;
+    }
     const targets = links[head < 0 ? from : beastQueue[head]];
     for (let i = 0; i < targets.length; i++) {
       const to = targets[i];
@@ -680,7 +688,7 @@ export function beastCaptureGraph(board: Uint8Array, from: number, filterCapture
   }
   if (!(lo | hi)) return emptyBeastGraph;
 
-  const context = ((king + 1) << 9) | (from << 3) | direction;
+  const context = (limit << 16) | ((king + 1) << 9) | (from << 3) | direction;
   const idx = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b) ^ Math.imul(context, 0xc2b2ae35)) >>> 19;
   const cache = kings ? undefined : beastCache;
   const entry = cache?.entries[idx];
@@ -693,7 +701,7 @@ export function beastCaptureGraph(board: Uint8Array, from: number, filterCapture
       victims.push(sq);
     }
   }
-  const solver = new BeastSuccessors(from, links, lo, hi, kings ?? (king < 0 ? [] : [king]));
+  const solver = new BeastSuccessors(from, links, lo, hi, kings ?? (king < 0 ? [] : [king]), limit);
   solver.visit(from);
   const graph = { moves: solver.moves, victims };
   if (cache && graph.moves.length <= 8192) {
@@ -1002,10 +1010,10 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
       // maul with the two forward diagonals, or all four. Chaining is untouched: a chain just
       // continues on the same directions from each new square.
       const capDirs = beastCaptureDirs(c);
-      const chain = RULES.beastChains && mode !== 'attacks' && beastPaths !== 'single';
-      if (chain && beastPaths === 'successors') {
+      const limit = mode === 'attacks' || beastPaths === 'single' ? 1 : beastLimit();
+      if (limit > 1 && beastPaths === 'successors') {
         for (const move of compactBeastCaptures(board, from, filterBeastCaptures)) out.push(move);
-      } else beastChain(board, null, from, from, [], c, capDirs, dr, chain, out);
+      } else beastChain(board, null, from, from, [], c, capDirs, dr, limit, out);
       return;
     }
     case V: {
@@ -1137,7 +1145,7 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
  */
 export function genPiece(board: Uint8Array, from: number, mode: GenMode, out: Move[], beastPaths: BeastPaths = 'paths'): void {
   const n0 = out.length;
-  const compactBeast = beastPaths === 'successors' && RULES.beastChains && mode !== 'attacks' && typeOf(board[from]) === S;
+  const compactBeast = beastPaths === 'successors' && beastLimit() > 1 && mode !== 'attacks' && typeOf(board[from]) === S;
   genPieceRaw(board, from, mode, out, board[from], beastPaths, compactBeast);
   if (compactBeast) return; // The capture filters already act on each link.
   // The shelters cover every mode: `isAttacked` mirrors them, so the attack sets stay equal.
@@ -1198,6 +1206,29 @@ export function followSq(m: Move, s: number): number {
   return m.swap && s === m.to ? m.from : s;
 }
 
+export function isBeast(p: number): boolean {
+  const type = typeOf(p);
+  return type === S || type === T && !!RULES.design?.rules.some(r => r.does.a === 'chain' && r.does.beast);
+}
+
+export function beastRunAfter(board: Uint8Array, m: Move, run: Position['beastRun']): Position['beastRun'] {
+  if (!RULES.beastChainMax) return;
+  if (m.captures.length && !m.selfRemove && isBeast(board[m.from])) {
+    return { sq: m.to, count: (run?.sq === m.from ? run.count : 0) + m.captures.length };
+  }
+  if (!run || isStill(m)) return run;
+  const sq = followSq(m, run.sq);
+  if (sq >= 0) return { sq, count: run.count };
+}
+
+export function filterBeastRun(run: NonNullable<Position['beastRun']>, moves: Move[]): void {
+  if (!RULES.beastChainMax) return;
+  const remaining = Math.max(0, RULES.beastChainMax - run.count);
+  let n = 0;
+  for (const m of moves) if (m.from !== run.sq || m.captures.length <= remaining) moves[n++] = m;
+  moves.length = n;
+}
+
 /** The count of the 50-move rule after `m` from `hm`: a reset, or one more action; a free action does not count. */
 export function nextHalfmove(board: Uint8Array, m: Move, hm: number): number {
   return resetsHalfmove(board, m) ? 0 : (isFreeMark(m) || m.power === 'growthb') ? hm : hm + 1;
@@ -1252,6 +1283,10 @@ export function makeMove(pos: Position, m: Move): Position {
   const isMark = isMarkTag(m.power), pending = doubleFirstPending(pos);
   const freeAction = holdsTurn(m), hold = pending || freeAction;
   const next: Position = { board, turn: (hold ? c : c ^ 1) as Color, halfmove, ply: pos.ply + 1, move: moveNumber(pos) + (!hold && c === BLACK ? 1 : 0) };
+  if (hold) {
+    const run = beastRunAfter(pos.board, m, pos.beastRun);
+    if (run) next.beastRun = run;
+  }
   if (RULES.secondPlayerDoubleFirstTurn && c === BLACK && hold && (pos.doubled || (pending && !freeAction))) next.doubled = true;
   let used = pos.used;
   const drawnBefore = pos.drawn?.[c] ?? 0;
@@ -1957,6 +1992,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
           genPieceRaw(board, s, takes ? 'captures' : 'all', BORROWED, piece(t as PieceType, c), beastPaths);
           for (const m of BORROWED) {
             if (m.swap || m.shove || (m.to !== s && !guardMayLand(p, m.to))) continue;
+            if (m.captures.length > beastLimit() && isBeast(p)) continue;
             if (m.captures.some(x => typeOf(board[x]) === K || !canCapture(p, typeOf(board[x])))) continue;
             const plain = m.to !== s && (!m.captures.length || (m.captures.length === 1 && m.captures[0] === m.to));
             if (plain && REACH[m.to]) continue;
@@ -2275,6 +2311,7 @@ export function pseudoMoves(pos: Position, mode: GenMode = 'all'): Move[] {
     if (pos.free) { filterFree(c, true, out); if (mode === 'all') out.push(freePass(pos.board, c)); }
     else if (mode === 'all') genPowerMoves(pos.board, c, pos.used?.[c] ?? 0, pos.lost, out, 0, out.length, cardCtx(pos, c));
   }
+  if (pos.beastRun) filterBeastRun(pos.beastRun, out);
   filterPositionMarks(pos, out);
   return out;
 }
@@ -2345,7 +2382,7 @@ export function legalMoves(pos: Position, mode: GenMode = 'all'): Move[] {
 
 export function hasLegalMove(pos: Position): boolean {
   const legal = legalProbe(pos, 0), c = pos.turn;
-  if (pos.haste === undefined && !pos.free && !pos.marks) {
+  if (pos.haste === undefined && !pos.free && !pos.marks && !pos.beastRun) {
     const moves: Move[] = [];
     for (let s = 0; s < 64; s++) if (pos.board[s] && colorOf(pos.board[s]) === c) {
       moves.length = 0;

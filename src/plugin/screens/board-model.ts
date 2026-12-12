@@ -1,6 +1,7 @@
 import { LEVEL_NAMES } from '../../level-ui';
 import { describeMove } from '../../move-text';
 import { GameRules } from '../../game-rules';
+import { recordedRules } from '../../rules/recorded';
 import type { Draft } from '../client';
 import type { DraftPosition, DraftPreview, View } from '../../match/protocol';
 import { P, TAG_POWER, isMarkTag, typeOf, type CardName, type Color, type Move, type Position, type Rules } from '../../rules/engine';
@@ -46,7 +47,7 @@ export function cardUseReason(coin: { spent: boolean; moves: readonly Move[] }, 
 }
 export function applyLan(pre: Position, lan: string, rules: Partial<Rules>, legal?: readonly string[]): BoardMove | undefined {
   if (legal && !legal.includes(lan)) return;
-  const context = new GameRules(rules);
+  const context = new GameRules(recordedRules(rules));
   const move = context.legalMoves(pre).find(move => toLan(pre, move) === lan);
   return move && { pre, pos: context.makeMove(pre, move), move, lan, words: describeMove(context, pre, move, true) };
 }
@@ -64,7 +65,7 @@ export function sendActions(steps: readonly BoardMove[], pos: Position, seat: Co
   return turn.ready && turn.midWay && !turn.waits ? [...lans, '--'] : lans;
 }
 
-export function draftChoices(view: View, pos: Position, steps: readonly BoardMove[], context: GameRules = new GameRules(view.rules), preview?: DraftPosition): { lan: string; move: Move }[] {
+export function draftChoices(view: View, pos: Position, steps: readonly BoardMove[], context: GameRules = new GameRules(recordedRules(view.rules)), preview?: DraftPosition): { lan: string; move: Move }[] {
   if (draftTurn(steps, pos, 'computer', view.seat, context, preview).waits) return [];
   if (preview) return preview.moves;
   return context.legalMoves(pos).map(move => ({ lan: toLan(pos, move), move })).filter(({ lan }) => steps.length > 0 || view.legal.includes(lan));
@@ -99,7 +100,7 @@ export function draftLans(view: View, saved: Draft | undefined, rules: Partial<R
 export function restoreDraft(view: View, saved: Draft | undefined, rules: Partial<Rules>, account: string): BoardMove[] | undefined {
   const lans = draftLans(view, saved, rules, account);
   if (!lans) return;
-  const context = new GameRules(rules);
+  const context = new GameRules(recordedRules(rules));
   let pos = context.fromFen(view.fen);
   const steps: BoardMove[] = [];
   for (const lan of lans) {
@@ -111,7 +112,7 @@ export function restoreDraft(view: View, saved: Draft | undefined, rules: Partia
 }
 
 /** Only parse positions and describe supplied moves; never enforce an archived draft in the page. */
-export function previewSteps(view: View, preview: DraftPreview, context = new GameRules(view.rules)): BoardMove[] | undefined {
+export function previewSteps(view: View, preview: DraftPreview, context = new GameRules(recordedRules(view.rules))): BoardMove[] | undefined {
   if (preview.game_id !== view.game_id || preview.revision !== view.revision || preview.engine_fingerprint !== view.engine_fingerprint || preview.positions.length !== preview.actions.length + 1 || preview.positions[0]?.fen !== view.fen) return;
   const steps: BoardMove[] = [];
   for (const [index, lan] of preview.actions.entries()) {
@@ -125,7 +126,7 @@ export function previewSteps(view: View, preview: DraftPreview, context = new Ga
 }
 
 /** The acknowledgement can supply the final position of an automatic pass without local enforcement. */
-export function committedPreview(before: View, next: View, preview: DraftPreview, context = new GameRules(before.rules)): BoardMove[] | undefined {
+export function committedPreview(before: View, next: View, preview: DraftPreview, context = new GameRules(recordedRules(before.rules))): BoardMove[] | undefined {
   if (next.game_id !== before.game_id || next.revision !== before.revision + 1 || next.engine_fingerprint !== before.engine_fingerprint) return;
   const command = next.last_commands.find(command => command.seq === next.revision && command.seat === before.seat);
   if (command?.action.type !== 'turn') return;
@@ -140,7 +141,7 @@ export function committedPreview(before: View, next: View, preview: DraftPreview
 
 function replayActions(initial: string, actions: readonly string[], next: View, rules: Partial<Rules>): BoardMove[] | undefined {
   try {
-    const context = new GameRules(rules), start = context.fromFen(initial);
+    const context = new GameRules(recordedRules(rules)), start = context.fromFen(initial);
     let pawnPush = false, pawnSwap = false, freeMark = false, freeAction = false;
     const replay = (oldClock = false, oldMark = false, oldSwap = false, oldPush = false) => {
       let pos = start;
