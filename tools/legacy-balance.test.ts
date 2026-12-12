@@ -8,7 +8,7 @@ it('keeps rebuilt historical measurements out of Git and excludes unverified dow
   const dir = mkdtempSync(join(tmpdir(), 'legacy-balance-'));
   try {
     const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'tools/build-balance.ts', '--source', dir, ...args],
-      { env: { ...process.env, KING_DOWN_RESULTS_DIR: dir }, encoding: 'utf8' });
+      { env: { ...process.env, KING_DOWN_RESULTS_DIR: dir }, encoding: 'utf8', timeout: 5_000 });
     const alias = join(dir, 'checkout');
     symlinkSync(process.cwd(), alias, 'dir');
     expect(run('--out', join(alias, 'docs/balance')).stderr).toContain('Use a private output directory');
