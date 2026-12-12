@@ -2,22 +2,20 @@
 
 [Rules](RULES.md) · [Decisions](gameplay/DECISIONS.md) · [Historical simulation queue](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/QUEUE.md)
 
-The last column links the work or its baseline, not permission to run it. Keep training plans here. Put actual attempts in the private results store, including failures. Remove answered questions when the decision or implementation lands.
+The last column links the work or its baseline, not permission to run it. Keep training plans here. Put actual attempts in the [private results store](COMPUTE.md#results-storage-and-backup), including failures. Remove answered questions when the decision or implementation lands.
 
 ## In progress
 
 | ID | Work | state | Why / next proof | PR or branch |
 | --- | --- | --- | --- | --- |
-| RECORDS | Join the study and training launchers to private receipts | Building | Prove missing, duplicate and conflicting returns with fixtures before any remote work. | [PR 526](https://github.com/SaarShai/king-down-chess/pull/526) |
-| CANON | Check the rules, loaders and evidence against the same version | Building | Stop reading old lists as the current game. Verify the independent inputs before archiving them. | [PR 524](https://github.com/SaarShai/king-down-chess/pull/524) |
+| HISTORY | Retire the old lists and generated measurements | Checking | First verify the historical run index, private rebuild and archived source links. Keep the original exports available by revision. | [PR 531](https://github.com/SaarShai/king-down-chess/pull/531) |
 
 ## Next
 
 | ID | Question | Why / next proof | PR or branch |
 | --- | --- | --- | --- |
-| BEAST | Can old chains replay while new puzzles use legal stops? | Compare play, search, hints and alternate puzzle endings. Keep the starting limit separate from captures. | [PR 522](https://github.com/SaarShai/king-down-chess/pull/522) |
-| T1-01 | Which starts and modes are comparable? | Pin a fresh reference; separate Play, Match and Lab. Remove reused starts before counting confirmations. | [PR 511](https://github.com/SaarShai/king-down-chess/pull/511) |
-| T1-02 | Do linear and browser evaluators agree? | Reconcile overlapping returns first. Require matched starts in both modes, mirror controls and independent grading. | [PR 515](https://github.com/SaarShai/king-down-chess/pull/515) |
+| T1-01 | Which starts and modes are comparable after the Beast cap? | Pin a fresh reference; separate Play, Match and Lab. Remove reused starts before counting confirmations. | [PR 522](https://github.com/SaarShai/king-down-chess/pull/522) |
+| T1-02 | Do linear and browser evaluators agree? | Reconcile overlapping returns first. Compare the [actual loaders](gameplay/bot-brain.json) on matched starts in both modes, with mirror controls and independent grading. | [PR 527](https://github.com/SaarShai/king-down-chess/pull/527) |
 | T1-03 | What changes when each side gets four cards? | Compare four each with empty hands on the same starts. Count natural draws and comebacks separately. | [PR 494](https://github.com/SaarShai/king-down-chess/pull/494) |
 | T1-04 | Which power and card combinations still lack evidence? | Check each combination against the shipped evaluator, not just the marginal totals. | [PR 515](https://github.com/SaarShai/king-down-chess/pull/515) |
 | T1-05 | Which card pairs change the result together? | Set an interaction size the comparison can detect. Co-occurrence alone cannot establish an interaction. | [PR 514](https://github.com/SaarShai/king-down-chess/pull/514) |
@@ -26,14 +24,15 @@ The last column links the work or its baseline, not permission to run it. Keep t
 | T1-08 | What changed when the Paladin returned? | Isolate its starting advantage, Archer captures and non-pawn self-removal from the Beast change. | [PR 494](https://github.com/SaarShai/king-down-chess/pull/494) |
 | T1-09 | Are adjacent Bot levels distinct with cards? | Check the four-card ladder, held-out styles and coaching examples independently. | [PR 518](https://github.com/SaarShai/king-down-chess/pull/518) |
 | T1-10 | Does the draft separate tiers? | Keep Gauntlet off until draft and pick policy are checked at the actual move budget. | [PR 519](https://github.com/SaarShai/king-down-chess/pull/519) |
-| LEARN | Which lesson helps a new player decide when to stop? | Observe understanding, retries and willingness to play again. Bot difficulty is not player feedback. | [PR 510](https://github.com/SaarShai/king-down-chess/pull/510) |
+| LEARN | Which lesson helps a new player decide when to stop? | Observe understanding, retries and willingness to play again. Bot difficulty is not player feedback. | [PR 522](https://github.com/SaarShai/king-down-chess/pull/522) |
+| CHALLENGE | Which challenges belong in the rotation? | Try the strongest ten and one matched pair with new players. Watch for confusion, boredom and demand for optional hints before cutting or rotating puzzles. | [PR 510](https://github.com/SaarShai/king-down-chess/pull/510) |
 | INVITE | Does the invited friend start? | Check the requested colour in each entry point before a separate guest activation decision. | [PR 499](https://github.com/SaarShai/king-down-chess/pull/499) |
 
 ## Parked or retired
 
 | ID | Idea | Why / reopen when | PR or branch |
 | --- | --- | --- | --- |
-| TRAIN-NET | Train another residual network | No training approved. Reopen after T1-02 identifies a specific deficit and a fresh comparison can separate the candidate from the current weights. | [PR 515](https://github.com/SaarShai/king-down-chess/pull/515) |
+| TRAIN-NET | Train another residual network | No training approved. Reopen if T1-02 identifies a specific deficit. Before fitting, agree a budget and a held-out comparison against the current v3 weights, with strength and latency targets. | [PR 527](https://github.com/SaarShai/king-down-chess/pull/527) |
 | TRAIN-POLICY | Replace search with a learned move policy | Retired: the trial missed its latency and playing-strength targets. Reopen only with a credible way to meet both. | [PR 507](https://github.com/SaarShai/king-down-chess/pull/507) |
 | T2-01 | Crown Card | Reopen after the shared-hand baseline, with a clear phone layout and rule for the extra power. | [PR 494](https://github.com/SaarShai/king-down-chess/pull/494) |
 | T2-02 | Blitz Skirmish | First define how to distinguish shorter play from unfinished games. | [PR 511](https://github.com/SaarShai/king-down-chess/pull/511) |

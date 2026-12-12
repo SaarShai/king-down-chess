@@ -130,7 +130,7 @@ describe('session hook, source startup', () => {
 describe('the real docs/QUEUE.md', () => {
   it('has exactly one current work heading, and its table has a state column', () => {
     const lines = readFileSync(join(root, 'docs/QUEUE.md'), 'utf8').split('\n');
-    const running = lines.flatMap((line, i) => (/^#+\s+(?:Running|In progress)/.test(line) ? [i] : []));
+    const running = lines.flatMap((line, i) => (/^## In progress$/.test(line) ? [i] : []));
     expect(running).toHaveLength(1);
     const table = lines.slice(running[0] + 1).find(line => line.startsWith('|') || /^#/.test(line)) ?? '';
     expect(table.split('|').map(cell => cell.trim())).toContain('state');
