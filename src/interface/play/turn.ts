@@ -32,6 +32,10 @@ export class DraftTurn {
   get steps(): readonly { before: Position; move: Move }[] { return this.plies; }
   get chain(): boolean { return this.source !== null; }
   get captures(): readonly number[] { return this.bites; }
+  get beastCaptures(): number {
+    const run = this.now.beastRun;
+    return this.bites.length + (run?.sq === this.source ? run.count : 0);
+  }
   get length(): number { return this.plies.length + this.bites.length; }
   /** The turn takes another step: the first one, or a step after a Haste move or a free mark. */
   get open(): boolean { return !this.chain && this.now.turn === this.base.turn && this.playing; }

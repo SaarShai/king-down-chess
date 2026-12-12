@@ -111,7 +111,7 @@ const STARTER_PLAYSTYLES: Readonly<Record<string, string>> = {
   'Maester Host': 'Swap adjacent allies to get them into position.',
   'Ogre Host': 'Push pieces aside to open lanes.',
   'Paladin Host': 'Leap over allies and trade for key pieces.',
-  'Beast Host': 'Chain nearby captures in one turn.',
+  'Beast Host': 'Capture up to 3 nearby enemies in one turn.',
   'Guard Host': 'Block lanes with a piece only a king can capture.',
 };
 export const starterPlaystyle = (starter: StarterView): string =>

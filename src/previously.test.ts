@@ -114,7 +114,7 @@ describe('Previously', () => {
   });
 
   it('counts every take in the friend Haste chain turn', () => {
-    const rules: Partial<Rules> = { kings: [{ king: 'Flame', power: 'Haste' }, null], hasteCaptures: true };
+    const rules: Partial<Rules> = { kings: [{ king: 'Flame', power: 'Haste' }, null], hasteCaptures: true, beastChainMax: 0 };
     const game = played('k7/6pp/5pp1/3pp1pp/2nS3p/8/8/K7 b - - 0 1',
       ['Ka8-a7', 'Sd4xc4xd5xe5xf6!H', 'Sf6xg7xh7xg6xh5xg5xh4'], rules);
     expect(previouslyTurn(game.history, 1, game.context)?.line).toBe('their beast took 10 pieces.');
@@ -163,7 +163,7 @@ describe('Previously', () => {
   });
 
   it('names every bite in a long friend turn', () => {
-    const game = played('7k/6p1/5p2/3pp3/2nS4/8/8/K7 b - - 0 1', ['Kh8-h7', 'Sd4xc4xd5xe5xf6']);
+    const game = played('7k/6p1/5p2/3pp3/2nS4/8/8/K7 b - - 0 1', ['Kh8-h7', 'Sd4xc4xd5xe5xf6'], { beastChainMax: 0 });
     expect(previouslyTurn(game.history, 1, game.context)?.detail).toBe('Beast d4 takes c4 and d5 and e5 and f6.');
   });
 

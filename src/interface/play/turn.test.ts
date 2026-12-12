@@ -3,7 +3,8 @@ import { Game } from '../../game';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
-import { stagedSlip } from './texts';
+import { chainPrompt, stagedSlip } from './texts';
+import { refusalForTap } from './refusals';
 
 function setup(fen = '7k/8/8/8/8/8/P7/K7 w - - 0 1') {
   const game = new Game('RNBQKBNR'); game.load(game.context.fromFen(fen)); return { game, draft: new DraftTurn(game) };
@@ -53,8 +54,26 @@ it('does not invent a legal stop when the chain must continue to protect the kin
   expect(draft.at(source, first).length).toBeGreaterThan(0);
   draft.bite(source, first); expect(draft.canFinish).toBe(false); expect(() => draft.commit()).toThrow();
   expect(stagedSlip(draft)).toEqual({ title: 'Beast a3×b4', detail: 'Beast must capture again.' });
+  expect(chainPrompt(draft)).toBe('1 of 3. Capture again to keep your king safe.');
   expect(draft.targets(source)).toContain(second); draft.bite(source, second); expect(draft.canFinish).toBe(true);
   expect(stagedSlip(draft).title).toBe('Beast a3×b4×a5 · Staged');
+});
+it('stops at three, with no fourth target or prompt to continue', () => {
+  const { draft, game } = setup('7k/pppp4/S7/8/8/8/8/7K w - - 0 1');
+  const from = parseSq('a6');
+  for (const sq of ['a7', 'b7', 'c7']) {
+    draft.bite(from, parseSq(sq));
+    expect(draft.canFinish).toBe(true);
+  }
+  expect(draft.targets(from)).toEqual([]);
+  expect(chainPrompt(draft)).toBe('3 of 3. Select End turn.');
+  expect(refusalForTap(draft, from, parseSq('d7'))).toContain('all 3 captures');
+  expect(() => draft.bite(from, parseSq('d7'))).toThrow();
+  draft.undo();
+  expect(chainPrompt(draft)).toBe('2 of 3. Capture again, or select End turn.');
+  draft.bite(from, parseSq('c7'));
+  draft.commit();
+  expect(game.history[0].lan).toBe('Sa6xa7xb7xc7');
 });
 it('keeps all promotion choices and stages mate until finish', () => {
   const { game, draft } = setup('7k/P7/8/8/8/8/8/K7 w - - 0 1');

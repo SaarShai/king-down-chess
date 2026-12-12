@@ -78,8 +78,8 @@ export const SHARED_MECHANICS: readonly SharedMechanic[] = [
     setup: { fen: 'k7/8/8/2p5/1pOPn3/8/8/7K w - - 0 1' }, actions: ['Oc4>c5-c6'],
     expected: { board: { c4: null, c5: 'O', c6: 'p', d4: 'P', e4: 'n' }, turn: 1 } },
   { id: 'fairy-beast-chain', family: 'fairy', item: 'S',
-    setup: { fen: '7k/8/5p2/3pp3/2nS4/8/8/K7 w - - 0 1' }, actions: ['Sd4xc4xd5xe5xf6'],
-    expected: { board: { d4: null, c4: null, d5: null, e5: null, f6: 'S' }, turn: 1 } },
+    setup: { fen: '7k/8/5p2/3pp3/2nS4/8/8/K7 w - - 0 1' }, actions: ['Sd4xc4xd5xe5'],
+    expected: { board: { d4: null, c4: null, d5: null, e5: 'S', f6: 'p' }, turn: 1, rules: { beastChainMax: 3 } } },
 
   { id: 'card-freeze', family: 'card', item: 'Freeze',
     setup: { fen: '4k3/p7/8/3n4/8/8/P7/4K3 w - - 0 1', hand: ['Freeze'] }, actions: ['!F:d5', '--'],

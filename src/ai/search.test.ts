@@ -15,7 +15,7 @@ it('keeps fixed moves and scores under default rules', () => {
   // Values come from the search before the double first turn fix.
   const cases = [
     [MID, 'Ac1-c2', 30],
-    ['k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 1', 'Sd4xc4xd5xe5xf6', 473],
+    ['k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 1', 'Sd4xc4xd5', 372],
     ['3r3k/8/8/8/8/8/3Q4/4K3 w - - 0 1', 'Qd2xd8', 914],
     ['7k/8/8/8/8/8/7r/K7 b - - 0 1', 'Kh8-g7', 518],
     ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', 'Nb1-c3', 46],
@@ -157,9 +157,15 @@ describe('mate finding', () => {
   });
 
   it('wins a beast chain instead of a single capture', () => {
-    const { res, lan } = best('k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 1');
-    expect(lan).toBe('Sd4xc4xd5xe5xf6');
-    expect(res.move!.captures.length).toBe(4);
+    const fen = 'k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 1';
+    setRules({ beastChainMax: 0 });
+    try {
+      const { res, lan } = best(fen);
+      expect(lan).toBe('Sd4xc4xd5xe5xf6');
+      expect(res.move!.captures.length).toBe(4);
+      resetSearchState();
+      expect(search(fromFen(fen), { maxDepth: 3 }).score).toBe(473);
+    } finally { setRules(); }
   });
 });
 

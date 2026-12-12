@@ -216,8 +216,10 @@ export const kingLabel = (k: KingChoice | null): string => (k ? `${k.king}:${k.p
 export interface Rules {
   /** An archer may shoot a king, so it gives check. Off: an archer can never check or mate. */
   archerChecks: boolean;
-  /** A beast may keep capturing from the square it lands on. Off: one capture per turn. */
+  /** A Beast may capture again from each landing square. Off: one capture per move. */
   beastChains: boolean;
+  /** Maximum captures by a Beast in one turn, including the first. Zero keeps the original unlimited chains. */
+  beastChainMax: number;
   /** Only a king may capture a guard. Off: a guard is captured like any other piece. */
   guardImmune: boolean;
   /**
@@ -659,6 +661,7 @@ export interface Rules {
 export const DEFAULT_RULES: Readonly<Rules> = Object.freeze({
   archerChecks: true,
   beastChains: true,
+  beastChainMax: 3,
   guardImmune: true,
   guardCaptures: 'none' as GuardCaptures,
   guardStep: 1 as 1 | 2,
@@ -787,6 +790,7 @@ export const RULES_2017: Readonly<Rules> = Object.freeze({
   archerShots: 'classic' as ArcherShots,
   // 2017 had the beast's blind spot; the 2026-09-17 simplification is a shipped-game adoption.
   beastCaptureForward: false,
+  beastChainMax: 0,
   beastMove: 'forward' as BeastMove,
   // 2017: the paladin removes itself after every capture, a pawn's included (§6.15 lifts the pawn).
   paladinKamikaze: 'always' as PaladinKamikaze,
@@ -845,6 +849,7 @@ export function playedDesign(): PieceDesign | null {
 /** Reset to the defaults, then apply `over`. Call with no argument to restore today's rules. */
 export function setRules(over?: Partial<Rules>): Rules {
   Object.assign(RULES, DEFAULT_RULES, over);
+  if (!Number.isInteger(RULES.beastChainMax) || RULES.beastChainMax < 0 || RULES.beastChainMax > 63) throw new Error('beastChainMax: expected 0–63 captures');
   // A hand replaces its side's spendable king power, which would vanish unnoticed: refuse the mix.
   for (const c of [0, 1] as const) {
     // 8 is HAND_MAX of engine.ts (one key bit per card), which this file cannot import.
@@ -874,6 +879,7 @@ const CHOICES: Record<string, readonly (string | number)[]> = {
   archerMove: ['ortho', 'any', 'fwdBack'],
   archerShots: ['classic', 'plusDiag2', 'ring2', 'forward3', 'plusDiagFwd2', 'plusDiagFwd2Clear', 'fwd2NoBack', 'fwd2NoSide', 'far2', 'over2', 'nearOver2', 'fwdNearOver2'],
   beastMove: ['forward', 'any', 'diagFwdBack'],
+  beastChainMax: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63],
   beastCapture: ['adjacent', 'diagForward', 'diagonal'],
   maesterStep: [1, 2],
   paladinKamikaze: ['always', 'nonPawn', 'never'],

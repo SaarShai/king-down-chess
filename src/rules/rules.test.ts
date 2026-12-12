@@ -149,6 +149,7 @@ describe('maester', () => {
 describe('beast', () => {
   afterEach(() => setRules()); // several tests here set the blind-spot or 2017 readings
   it('moves 1 in any direction, captures every neighbour, and may chain', () => {
+    setRules({ beastChainMax: 0 });
     const pos = fromFen('7k/8/5p2/3pp3/2nS4/8/8/K7 w - - 0 1');
     expect(lan(pos, movesFrom(pos, 'd4'))).toEqual([
       'Sd4-c3', 'Sd4-c5', 'Sd4-d3', 'Sd4-e3', 'Sd4-e4',
@@ -431,7 +432,8 @@ describe('rule toggles', () => {
     // The preset is the 2017 rulebook read against today's adopted set (docs/RULES.md §6): the
     // archer/beast movement buffs, the classic shot set and blind spot, the old paladin and the
     // fairy promotion set all come back; the guard keeps its rulebook identity (§6.9).
-    expect(ruleDiff(RULES_2017)).toEqual({ guardNextToKing: false, archerMove: 'ortho', archerShots: 'classic', beastMove: 'forward', beastCaptureForward: false, paladinKamikaze: 'always', promotionSet: 'anyNonKing' });
+    expect(ruleDiff(RULES_2017)).toEqual({ guardNextToKing: false, archerMove: 'ortho', archerShots: 'classic', beastMove: 'forward', beastCaptureForward: false, beastChainMax: 0, paladinKamikaze: 'always', promotionSet: 'anyNonKing' });
+    expect(DEFAULT_RULES.beastChainMax).toBe(3);
     expect(DEFAULT_RULES.promotionSet).toBe('standard'); // reverted to the chess set 2026-09-17
     expect(DEFAULT_RULES.beastCaptureForward).toBe(true); // the blind spot went 2026-09-17
     expect(DEFAULT_RULES.guardCaptures).toBe('none');

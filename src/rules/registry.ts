@@ -213,7 +213,7 @@ export const PIECES: readonly PieceDescriptor[] = Object.freeze([
     hooks: ['swap', 'kingSwap'], ruleKeys: ['maesterLongSwap', 'maesterKingSwapAnywhere', 'maesterSwapAny', 'maesterSwapEnemy', 'maesterStep', ...CAPITAL_KEYS],
     canon: { netInput: 9, poolCount: 2, promotion: true, morph: true, returnable: true, spentLetter: null }, eval: { value: 318, table: 'fitted' } }),
   built({ name: 'beast', letter: 'S', type: 11, status: 'pool', body: 'S', drawn: true, atoms: preset('beast'), atomsCover: 'exact',
-    hooks: ['chain', 'onePerArmy'], ruleKeys: ['beastChains', 'beastMove', 'beastCapture', 'beastCaptureForward', ...CAPITAL_KEYS],
+    hooks: ['chain', 'onePerArmy'], ruleKeys: ['beastChains', 'beastChainMax', 'beastMove', 'beastCapture', 'beastCaptureForward', ...CAPITAL_KEYS],
     canon: { netInput: 10, poolCount: 1, promotion: true, morph: true, returnable: true, spentLetter: null }, eval: { value: 434, table: 'fitted' } }),
   // A net trained since 2026-10-02 has the Ogre's own input block after the 11 types (`OGRE_INPUTS`).
   built({ name: 'ogre', letter: 'O', type: 12, status: 'pool', body: 'O', drawn: true, atoms: preset('ogre'), atomsCover: 'exact',

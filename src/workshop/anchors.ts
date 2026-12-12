@@ -27,7 +27,7 @@ const TABLE: [string, D, number, number, string, boolean?][] = [
   ['Rook', p('rook'), 3.84, 0.27, `${PV2}:31`],
   ['Queen', p('queen'), 9.33, 0, 'src/ai/eval.ts:60'],
   ['Ogre', p('ogre'), 2.6, 0.28, `${PV2}:30`],
-  ['Beast', p('beast'), 4.27, 0.29, `${PV2}:35`],
+  ['Beast', { squares: KING_STEP('both'), lines: [], rules: [chain] }, 4.27, 0.29, `${PV2}:35`],
   ['Guard', p('guard'), 1.66, 0, `${PV2}:33`, true],
   ['Archer', p('archer'), 4.29, 0.35, 'docs/research/piece-runs-2026-10-04-pv2-A-vsR-d3.md:24; claude/archer-reach'],
   ['Archer far2', { squares: [...KING_STEP('move'), ...lr([[0, 2], [2, 0], [0, -2], [2, 2]], 'shoot')], lines: [], rules: [] }, 2.83, 0.28, 'pv-A-af2'],

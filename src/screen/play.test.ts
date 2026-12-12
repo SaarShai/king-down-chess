@@ -1036,7 +1036,8 @@ describe('a save without rules on the game page', () => {
     play.restore(original, { ...request, urlRules: true });
     expect(play.game().history.map(h => h.lan)).toEqual(original.moves);
     play.save();
-    expect(JSON.parse(stored.get(SAVE_KEY)!).rules).toEqual(written);
+    expect(written.beastChainMax).toBe(3);
+    expect(JSON.parse(stored.get(SAVE_KEY)!).rules).toEqual({ ...written, beastChainMax: 0 });
   });
 
   it('replays when the URL names no rules', () => {

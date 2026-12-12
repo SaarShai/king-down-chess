@@ -28,7 +28,8 @@ const PUZZLES: Puzzle[] = [
   { id: 'mate1-archer', rules: PIECES, fen: '7k/5K2/5N2/7A/8/8/8/8 w - - 0 20', check: { mates: true } },
   { id: 'mate1-ogre-shove', rules: PIECES, fen: 'R1O4k/1NgN2pp/8/8/8/8/8/6K1 w - - 0 20', check: { mates: true } },
   { id: 'mate2-queen', rules: PIECES, fen: '7k/8/6K1/8/8/8/8/6Q1 w - - 0 20', check: { min: MATE - 1000 } },
-  { id: 'beast-chain-win', rules: PIECES, fen: 'k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 20', check: { lan: 'Sd4xc4xd5xe5xf6' } },
+  { id: 'beast-chain-win', rules: { ...PIECES, beastChainMax: 0 }, fen: 'k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 20', check: { lan: 'Sd4xc4xd5xe5xf6' } },
+  { id: 'beast-chain-stop', rules: PIECES, fen: 'k7/8/5p2/3pp3/2nS4/8/8/6K1 w - - 0 20', check: { lan: 'Sd4xc4xd5' } },
   { id: 'free-rook', rules: PIECES, fen: '3r3k/8/8/8/8/8/3Q4/4K3 w - - 0 20', check: { lan: 'Qd2xd8' } },
   { id: 'knight-fork', rules: PIECES, fen: '4k3/8/q7/1N6/8/8/8/4K3 w - - 0 20', check: { lan: 'Nb5-c7' } },
   { id: 'archer-shot-black', rules: PIECES, fen: '4k3/8/8/3a4/8/3R4/8/4K3 b - - 0 20', check: { re: /\*d3$/ } },
@@ -288,7 +289,7 @@ it('the mate guard reads every reply when it starts after the rescore deadline',
   // read mark. The clock reads 22 ms inside the proof: past the rescore deadline (20), before the
   // proof's own deadline (24). A list cut there would read as "no reply" and pass the move as safe.
   const game = new Game('SOABBRNK', {
-    ...POWERS_BALANCED, bishopsOppositeColours: true,
+    ...POWERS_BALANCED, bishopsOppositeColours: true, beastChainMax: 0,
     kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Spirit', power: 'Mercy' }],
     hands: [['Salvation', 'SkyLift', 'Burn', 'Mimic'], ['Salvation', 'SkyLift', 'Burn', 'Mimic']],
   });
