@@ -28,6 +28,7 @@ beforeEach(() => {
   const commit = git('rev-parse', 'HEAD');
   git('init', '--quiet', '-b', 'fixture', repo);
   writeFileSync(join(repo, '.git', 'objects', 'info', 'alternates'), `${objects}\n`);
+  writeFileSync(join(repo, '.git', 'shallow'), `${commit}\n`);
   git('-C', repo, 'update-ref', 'refs/heads/fixture', commit);
   git('-C', repo, 'update-ref', 'refs/remotes/origin/fixture', commit);
   git('-C', repo, 'config', 'remote.origin.url', repoUrl);

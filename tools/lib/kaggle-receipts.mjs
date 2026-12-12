@@ -64,14 +64,18 @@ export function pinnedStudy(id, ref, args, shards) {
       Buffer.from(`${path}\0${sha256(readFileSync(join(dir, path)))}\n`))));
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'dir');
     const { spec, games } = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
-      import { tournamentSpecOf, schedule } from './src/sim/tournament.ts';
+      import { tournamentSpecOf, schedule, gameRules } from './src/sim/tournament.ts';
+      import { DEFAULT_RULES } from './src/rules/rules.ts';
       const spec = tournamentSpecOf(process.argv.slice(1));
       if (spec.mirrorOnly) throw new Error('--mirrorOnly cannot be recorded as a colour-paired study');
       if (![spec.pairs, spec.depth, spec.seed, spec.maxPlies, spec.openingRandomPlies].every(Number.isSafeInteger) ||
         spec.pairs < 1 || spec.depth < 1 || spec.maxPlies < 0 || spec.openingRandomPlies < 0) {
         throw new Error('Invalid tournament seed, pair count or budget');
       }
-      console.log(JSON.stringify({ spec, games: schedule(spec) }));
+      const games = schedule(spec).map(game => ({
+        ...game, beastChainMax: gameRules(spec, game.white, game.black).beastChainMax ?? DEFAULT_RULES.beastChainMax,
+      }));
+      console.log(JSON.stringify({ spec, games }));
     `, '--', 'run', '--id', id, ...args], {
       cwd: dir, env: { HOME: dir, TMPDIR: dir, KING_DOWN_RESULTS_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
@@ -144,7 +148,7 @@ function finishedRow(line, games, budget) {
   const { record: expected, receipt } = games.get(jobId(game?.gameId)) ?? {};
   const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
   const sides = (value, valid) => Array.isArray(value) && value.length === 2 && value.every(valid);
-  if (!expected || ['gameId', 'pairId', 'a', 'b', 'white', 'black', 'backRank', 'seed', 'fen', 'tag']
+  if (!expected || ['gameId', 'pairId', 'a', 'b', 'white', 'black', 'backRank', 'seed', 'fen', 'tag', 'beastChainMax']
     .some(key => game[key] !== (key === 'tag' ? expected[key] || undefined : expected[key]))) {
     throw new Error('Returned game identity differs from its scheduled shard');
   }
