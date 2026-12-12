@@ -1,5 +1,10 @@
 ## Change
 
+## Gameplay
+
+- Queue item, behaviour test and affected pages (or not applicable):
+- For changed defaults, update RULES and cite the decision ID here. For refactors, end the PR body with a `No-rule-change:` line explaining why.
+
 ## Checks
 
 ## Review
