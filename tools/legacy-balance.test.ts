@@ -27,6 +27,10 @@ it('keeps rebuilt historical measurements out of Git and excludes unverified dow
       expect(build.status, build.stderr).toBe(0);
       expect(readFileSync(target, 'utf8')).toBe('unchanged');
       expect(readFileSync(dataset, 'utf8')).not.toMatch(/unverified\.jsonl|legacy-balance\/measurements\.json/);
+      const report = readFileSync(join(dir, 'legacy-balance/FRAMEWORK.md'), 'utf8');
+      expect(report).toContain('[criteria](https://github.com/SaarShai/king-down-chess/blob/be3db0818e845cfc0589612e0f73547e4acb84b4/docs/research/piece-balance-criteria-2026-10-03.md#L11)');
+      expect(report).toContain('[coverage ledger](coverage.md)');
+      expect(report).not.toMatch(/\]\(\.\.\/|\/blob\/\w+\/sim\/out\//);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

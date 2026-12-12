@@ -136,8 +136,11 @@ export function buildFramework(root: string, dataset: BalanceDataset, workbook: 
   const testedVersions = measuredVersions(dataset.measurements);
   const sourceLink = (id: string) => {
     const s = evidence.sources.find(s => s.id === id);
-    const anchor = s?.path && isTracker(s.path) ? s.section ? '#' + s.section.replace(/^#+\s*/, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-') : '' : s?.line ? `#L${s.line}` : '';
-    return s?.path ? `[${id}](${s.path.startsWith('docs/') ? '../' + s.path.slice(5) : '../../' + s.path}${anchor})` : escape(id);
+    if (!s?.path) return escape(id);
+    if (s.path.startsWith('sim/out/')) return `${escape(id)} (private report)`;
+    const revision = s.path === 'docs/lessons/runs.md' ? '88ff9568fe02a8d0c84b047cbc4be2e4530c8c6f' : 'be3db0818e845cfc0589612e0f73547e4acb84b4';
+    const anchor = isTracker(s.path) ? s.section ? '#' + s.section.replace(/^#+\s*/, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-') : '' : s.line ? `#L${s.line}` : '';
+    return `[${id}](https://github.com/SaarShai/king-down-chess/blob/${revision}/${s.path}${anchor})`;
   };
   const resultLink = (id: string) => `[${escape(id)}](#${id.replace(/[^a-z0-9-]/gi, '-').toLowerCase()})`;
   const text = [
