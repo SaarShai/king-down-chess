@@ -22,7 +22,7 @@ function inspect(fen: string, rules: Partial<Rules> = {}) {
   return { game, pos, moves, find };
 }
 
-const balancedHand = (...cards: CardName[]): Partial<Rules> => ({ ...POWERS_BALANCED, hands: [cards, []] });
+const balancedHand = (...cards: CardName[]) => gameConfig('play').rules('cards', [null, null], [cards, []]);
 
 function observations() {
   const checks: { id: string; pass: boolean }[] = [];
