@@ -25,7 +25,7 @@ import runpy,sys
 from pathlib import Path
 store=runpy.run_path('tools/results-store.py')
 store['merge'](Path(sys.argv[1]),Path(sys.argv[2]),'fixture')
-`, root, source]);
+`, root, source], { timeout: 2_000 });
     const file = 'study-receipts/fixture/study.json';
     writeFileSync(join(source, 'study-receipts/fixture/.write-interrupted'), 'temporary');
     collect();
@@ -38,7 +38,7 @@ store['merge'](Path(sys.argv[1]),Path(sys.argv[2]),'fixture')
     }]);
     writeFileSync(join(source, file), 'different');
     collect();
-    const printed = execFileSync(process.execPath, ['tools/reconcile-studies.mjs', root], { encoding: 'utf8' });
+    const printed = execFileSync(process.execPath, ['tools/reconcile-studies.mjs', root], { encoding: 'utf8', timeout: 2_000 });
     expect(JSON.parse(printed)).toMatchObject({ study: study.sha256, storageConflict: true });
     expect(printed).not.toContain('fixture');
   } finally {
