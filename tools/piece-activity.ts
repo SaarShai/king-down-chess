@@ -50,6 +50,7 @@ import { studyHost } from '../src/sim/study-host';
 import { replayRecord } from '../src/sim/replay';
 import { mulberry32 } from '../src/sim/rng';
 import { type TRecord, type TournamentSpec, gameSpec } from '../src/sim/tournament';
+import { recordedRules } from '../src/rules/recorded';
 
 /** One stored game, whatever file it came from. */
 export interface StoredGame {
@@ -72,7 +73,7 @@ const ordinaryRules = (r: Partial<Rules>): boolean =>
   !r.kings?.[0] && !r.kings?.[1] && !r.hands?.[0]?.length && !r.hands?.[1]?.length;
 
 export function fromRun(rec: GameRecord, file: string, fallback: Partial<Rules> = {}): StoredGame {
-  const rules = rec.rules ?? fallback;
+  const rules = recordedRules(rec.rules ?? fallback);
   return {
     key: `${basename(file)}#${rec.gameId}`, gameId: rec.gameId, startFen: rec.startFen, lans: rec.moves.map(m => m.lan), rules,
     openingPlies: rec.openingPlies, result: rec.result, ordinary: ordinaryRules(rules),
@@ -123,7 +124,7 @@ export const newTally = (countOpening = false): Tally =>
 
 /** Replay one game: its row of sums and its first-move plies. Throws if a move does not replay or a piece is lost track of. */
 export function countGame(g: StoredGame, countOpening = false): { row: Float64Array; first: number[][] } {
-  setRules(g.rules);
+  setRules(recordedRules(g.rules));
   const v = new Float64Array(LEN);
   const first: number[][] = Array.from({ length: NT }, () => []);
   // Every piece on the board: its type now, whether it started the game, its first counted move.
@@ -419,7 +420,7 @@ export function measureActivity(registration: TraceReceipt, g: StoredGame) {
   if (g.lans.length !== registration.actions || digest(g.lans) !== registration.traceDigest) {
     return { code: 2 as const, issue: 'The action trace differs from its receipt' };
   }
-  const game = new Game('RNBQKBNR', g.rules);
+  const game = new Game('RNBQKBNR', recordedRules(g.rules));
   game.load(game.context.fromFen(g.startFen));
   const startFen = toFen(game.pos);
   const initial: ActivityStart[] = [];

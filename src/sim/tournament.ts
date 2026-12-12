@@ -211,6 +211,7 @@ export interface TRecord {
   firstUse: [number | null, number | null];
   checks: [number, number];
   lans: string[];
+  beastChainMax?: number;
   /** With `--fens` only: the start position and its tag (`TJob`). */
   fen?: string; tag?: string;
 }
@@ -300,7 +301,7 @@ export function mirrorFen(fen: string): string {
 }
 
 /** The RunSpec `playGame` wants for one tournament game. */
-export function gameSpec(t: TournamentSpec, job: TJob): RunSpec {
+export function gameSpec(t: TournamentSpec, job: TJob | TRecord): RunSpec {
   const sides = [holdOf(job.white), holdOf(job.black)] as [Partial<Record<string, number>> | undefined, Partial<Record<string, number>> | undefined];
   const hw = handFor(t, job.white, job.seed), hb = handFor(t, job.black, job.seed);
   // Draw piles only where a Growth card can draw, so other rounds' rules stay as they were.
@@ -308,7 +309,8 @@ export function gameSpec(t: TournamentSpec, job: TJob): RunSpec {
   return {
     id: t.id, games: 1, seed: t.seed, ai: { depth: t.depth, ...(t.powerPlies === undefined ? {} : { powerPlies: t.powerPlies }) },
     // Resolved here, so a reader that replays `rules` with setRules plays what the game played.
-    rules: resolvedPatch({ ...gameRules(t, job.white, job.black), ...(dealt(job.white) || dealt(job.black) ? { hands: [hw, hb] } : {}), ...piles }, t.ruleBase),
+    rules: resolvedPatch({ ...gameRules(t, job.white, job.black), ...(dealt(job.white) || dealt(job.black) ? { hands: [hw, hb] } : {}), ...piles,
+      ...('lans' in job && { beastChainMax: job.beastChainMax ?? 0 }) }, t.ruleBase),
     ruleBase: t.ruleBase ?? 'defaults',
     ...(t.powerHold ? { powerHold: t.powerHold } : {}),
     ...(sides[0] || sides[1] ? { powerHoldSides: sides } : {}),
@@ -336,7 +338,7 @@ export function compress(job: TJob, rec: GameRecord): TRecord {
   return {
     gameId: job.gameId, pairId: job.pairId, a: job.a, b: job.b, white: job.white, black: job.black,
     backRank: job.backRank, seed: job.seed, result: rec.result, reason: rec.reason, plies: rec.plies, ms: rec.ms,
-    uses, firstUse, checks: rec.events.checks, lans: rec.moves.map(m => m.lan),
+    uses, firstUse, checks: rec.events.checks, lans: rec.moves.map(m => m.lan), beastChainMax: rec.rules?.beastChainMax ?? 0,
     ...(job.fen ? { fen: job.fen } : {}), ...(job.tag ? { tag: job.tag } : {}),
   };
 }
@@ -669,6 +671,8 @@ export function simultaneous(a: ArmyResample, powers: readonly Entrant[]): { c: 
   return { c, band: new Map(ps.map(e => [e, c * sd.get(e)!])) };
 }
 
+const fullRules = (rules?: Partial<Rules>) => ({ ...DEFAULT_RULES, ...rules });
+
 /** A resume must find every recorded game where this code schedules it; otherwise the schedule changed under the run. */
 export function checkResume(t: TournamentSpec, jobs: readonly TJob[], recs: readonly TRecord[]): void {
   for (const r of recs) {
@@ -676,6 +680,8 @@ export function checkResume(t: TournamentSpec, jobs: readonly TJob[], recs: read
     if (!j || j.white !== r.white || j.black !== r.black || j.backRank !== r.backRank || j.seed !== r.seed) {
       throw new Error(`[${t.id}] game ${r.gameId} was played as ${r.white}-${r.black} on ${drawOf(r)}, but this code schedules ${j ? `${j.white}-${j.black} on ${drawOf(j)}` : 'no such game'}; the schedule changed, so give the run a new id`);
     }
+    const limit = fullRules(gameRules(t, j.white, j.black)).beastChainMax;
+    if ((r.beastChainMax ?? 0) !== limit) throw new Error(`[${t.id}] game ${r.gameId} used another beastChainMax; give the run a new id`);
   }
 }
 
@@ -697,7 +703,7 @@ export function reportText(specs: readonly TournamentSpec[], rounds: readonly (r
   const seen = new Map<string, number>();
   let repeats = 0;
   rounds.forEach((rs, k) => rs.forEach(r => {
-    const played = { ...DEFAULT_RULES, ...gameSpec(specs[k], r).rules };
+    const played = fullRules(gameSpec(specs[k], r).rules);
     const key = `${r.white}|${r.black}|${drawOf(r)}|${JSON.stringify(played)}|${handFor(specs[k], r.white as Entrant, r.seed)}`;
     const first = seen.get(key);
     if (first === undefined) seen.set(key, k); else if (first !== k) repeats++;

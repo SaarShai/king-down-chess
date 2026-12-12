@@ -21,6 +21,7 @@ import { DEFAULT_RULES, POWERS_BALANCED, RULES, setRules, type Rules } from '../
 import { runAb } from './experiments';
 import { playGame } from './game';
 import { specKey } from './identity';
+import { recordedRules } from '../rules/recorded';
 import { resolvedPatch } from './rule-base';
 import { run, stampOf } from './run';
 import { loadSpec, paths, type Job, type RunSpec } from './spec';
@@ -91,6 +92,7 @@ describe('recorded specs keep their identity', () => {
   // The legacy rulesKey of run.ts stampOf, written out here: DEFAULT_RULES under the spec's keys, empty late keys left out.
   const legacyRulesKey = (spec: RunSpec): string => {
     const r: Partial<Rules> = { ...DEFAULT_RULES, ...spec.rules };
+    delete r.beastChainMax;
     if (!r.hands![0].length && !r.hands![1].length) delete r.hands;
     if (!r.piles![0].length && !r.piles![1].length) delete r.piles;
     if (!r.kings![0] && !r.kings![1]) delete r.kings;
@@ -111,9 +113,15 @@ describe('recorded specs keep their identity', () => {
       const raw = JSON.parse(readFileSync(join(root, file), 'utf8'));
       if (!('id' in raw && 'ai' in raw)) continue; // a results or sweep file, not a RunSpec
       runSpecs++;
-      for (const [form, spec] of [['raw', raw as RunSpec], ['loaded', loadSpec(['--spec', join(root, file)])]] as const) {
+      for (const [form, original] of [['raw', raw as RunSpec], ['loaded', loadSpec(['--spec', join(root, file)])]] as const) {
+        const spec = { ...original, rules: recordedRules(original.rules) };
         expect(spec.ruleBase, file).toBeUndefined();
         const stamp = stampOf(spec);
+        const fresh = stampOf(original);
+        expect(stamp.rules.beastChainMax).toBe(0);
+        expect(fresh.rules.beastChainMax).toBe(3);
+        expect(fresh.rulesKey).not.toBe(stamp.rulesKey);
+        expect(fresh.specKey).not.toBe(stamp.specKey);
         rows[form].push([file, stamp.rulesKey, stamp.specKey]);
         expect(stamp.rulesKey, file).toBe(legacyRulesKey(spec));
         expect(stamp.specKey, file).toBe(specKey({ ...spec, rules: { ...DEFAULT_RULES, ...spec.rules } }));
@@ -137,11 +145,18 @@ describe('recorded specs keep their identity', () => {
       'kp2-r4': '593ee595ff2250ec', 'kp2-r5': 'ae91a8132cb783fe', 'kp2-r6': 'cafd123ce55fe7a9', 'kp2-r7': '90351ff89029d8df',
       'kp2-r8': 'f3e7d482e8e248c5', 'kp2-r9': 'e15080481ded9594',
     };
-    const full = (patch: Partial<Rules>) => { setRules(structuredClone(patch)); const r = structuredClone({ ...RULES }); setRules(); return r; };
+    const full = (patch: Partial<Rules>) => {
+      setRules(structuredClone(patch));
+      const { beastChainMax, ...r } = structuredClone({ ...RULES });
+      setRules();
+      expect(beastChainMax).toBe(0);
+      return r;
+    };
     for (const [id, want] of Object.entries(PLAYED)) {
       const t = JSON.parse(readFileSync(join(root, `src/sim/fixtures/tournaments/${id}.tournament.json`), 'utf8')) as TournamentSpec;
       expect('ruleBase' in t, id).toBe(false);
-      const resolved = schedule(t).map(j => { const s = gameSpec(t, j); return full(resolvedPatch(s.rules, s.ruleBase)); });
+      const recorded = { ...t, rules: recordedRules(t.rules) };
+      const resolved = schedule(recorded).map(j => { const s = gameSpec(recorded, j); return full(resolvedPatch(s.rules, s.ruleBase)); });
       expect([id, createHash('sha256').update(JSON.stringify(resolved)).digest('hex').slice(0, 16)]).toEqual([id, want]);
     }
   }, 120_000);
@@ -154,6 +169,7 @@ describe('recorded specs keep their identity', () => {
 type Route = 'resolver' | 'playGame';
 const SITES: Record<string, { sites: number; route?: Route; reason: string }> = {
   'src/sim/game.ts': { sites: 1, route: 'resolver', reason: 'playGame: the choke point; it refuses a king or a hand with no ruleBase' },
+  'sim/beast-cap-odds.ts': { sites: 2, route: 'playGame', reason: 'Both arms play the product deal. The shared pawn calibration checks the default chain and promotion rules first.' },
   'src/sim/rule-base.ts': { sites: 2, route: 'resolver', reason: 'the resolver itself; both sites are in the text of the shared refusal' },
   'src/sim/run.ts': { sites: 2, route: 'resolver', reason: 'stampOf and the army sampler fold through the resolver' },
   'src/sim/identity.ts': { sites: 1, route: 'resolver', reason: 'specKey folds through the resolver' },
@@ -184,6 +200,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/king-threat-fens.ts': { sites: 3, reason: 'replays the rules that piece-activity fromTournament resolved' },
   'tools/kings-playtest.ts': { sites: 1, reason: 'replays tournament gameSpec rules, which gameSpec resolves' },
   'tools/kings-summary.ts': { sites: 2, reason: 'lab by design: a study of the printed readings (ratchet BYPASS)' },
+  'tools/lab2-schedule-reference.ts': { sites: 2, reason: 'independent schedule check only: draws under the registered lab profile and hashes the default rules; never plays a game' },
   'tools/lib/card-detail-check.mjs': { sites: 2, reason: 'a browser check fixture under printed readings' },
   'tools/lib/shared-mechanics-check.mjs': { sites: 1, reason: 'a browser check: reads the full rules of the live view; no simulator game' },
   'tools/lib/plugin-board-fixture.ts': { sites: 1, reason: 'a plugin board fixture; no simulator game' },

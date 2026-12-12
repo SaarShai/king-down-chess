@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { GameRecord } from './game';
 import { OUT_DIR, parseFlags, paths } from './spec';
 import { Rules, ruleDiff } from '../rules/rules';
+import { recordedRules } from '../rules/recorded';
 import { KNIGHT_V } from '../ai/eval';
 import { mulberry32 } from './rng';
 import { CP_SCALE, GATES, INTEREST, LEAD_CHANGE_SCALE, WEIGHTS } from './weights';
@@ -425,7 +426,7 @@ export function analyze(id: string, recs: readonly GameRecord[], rules: Partial<
     pieces: pieceRows(recs), events: eventTotals(recs), byConfig,
     mostBalanced: [...byConfig].sort((a, b) => Math.abs(a.score - 0.5) - Math.abs(b.score - 0.5)),
     mostFun: [...byConfig].sort((a, b) => b.interest - a.interest),
-    rules: ruleDiff(rules), weights: WEIGHTS, interest: INTEREST,
+    rules: ruleDiff(recordedRules(recs[0]?.rules ?? rules)), weights: WEIGHTS, interest: INTEREST,
   };
 }
 

@@ -22,9 +22,9 @@ export const LESSONS: readonly Lesson[] = [
   {
     name: 'Beast',
     fen: '7k/8/3n4/3n4/3S4/8/8/K7 w - - 0 1',
-    task: 'Tap your beast, then d5, then d6. Take both knights in one move.',
+    task: 'Tap your Beast, then d5, then d6. Capture both knights in one move.',
     goal: (_, m) => m.captures.length >= 2,
-    done: 'After each bite the beast may bite again from its new square. A chain never continues onto a king.',
+    done: 'The Beast can capture up to 3 pieces in one turn. Each capture starts from its new square. A chain never continues onto a king.',
   },
   {
     name: 'Maester',

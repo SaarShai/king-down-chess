@@ -5,7 +5,7 @@
  */
 import { BLACK, HAND_MAX, canSpend, cardAt, drawsOnLost, handOf, heldCount, moveNumber, powerOf, powerUses, returnable, tracksLast, type Color, type Position } from './engine';
 import { ALL_CARDS, RULES, type CardName } from './rules';
-import { epForKey } from './position-key';
+import { beastRunIndex, epForKey } from './position-key';
 
 // Two successive SplitMix64 outputs per feature. BigInt runs only at module load.
 let seed = 0x243f6a8885a308d3n;
@@ -34,8 +34,9 @@ export function boardKey128(board: Uint8Array, turn: Color, out: Uint32Array): v
   if (turn === BLACK) toggleWords(out, 0, turnOffset);
 }
 
-export const stateFlags = (castle: number, ep: number, haste: number, free: boolean, rage: number, opening: number, turn: Color): number =>
-  castle | ((ep + 1) << 4) | ((haste + 1) << 11) | (Number(free) << 18) | (rage << 19) | (opening << 21) | (turn << 23);
+export const stateFlags = (castle: number, ep: number, haste: number, free: boolean, rage: number, opening: number, turn: Color, run?: Position['beastRun']): number =>
+  (castle | ((ep + 1) << 4) | ((haste + 1) << 11) | (Number(free) << 18) | (rage << 19) | (opening << 21) | (turn << 23)) +
+  (run ? beastRunIndex(run) * 2 ** 24 : 0);
 
 const MARK_BASE = 8;
 export const STOCK_BASE = 12;
@@ -148,6 +149,6 @@ export function repetitionIdentity(pos: Position): string {
   const move = moveNumber(pos);
   // `secondPlayerDoubleFirstTurn`: 1 at full move 1, 2 once Black has made the first of its two opening moves (`Position.doubled`).
   const phase = RULES.secondPlayerDoubleFirstTurn && move === 1 ? (pos.doubled ? 2 : 1) : 0;
-  return wireKey(words, 0, stateFlags(pos.castle ?? 0, epForKey(pos), pos.haste ?? -1, !!pos.free, pos.rage ?? 0, phase, pos.turn),
+  return wireKey(words, 0, stateFlags(pos.castle ?? 0, epForKey(pos), pos.haste ?? -1, !!pos.free, pos.rage ?? 0, phase, pos.turn, pos.beastRun),
     Math.max(0, unlockMove(row) - move), row, pos.board);
 }

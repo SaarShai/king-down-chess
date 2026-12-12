@@ -79,7 +79,7 @@ export const BLOCKS: readonly Block[] = [
     rule: { when: { on: 'takes' }, does: { a: 'chain' } }, whens: w => w.on === 'takes',
     needs: d => (takesByMoving(d) ? null : 'It needs a square it takes on by moving.'),
     matrix: '6a Trigger on capture',
-    head: () => ['When it takes by moving'], say: () => ['it may take again from the new square (not a king)'], short: () => 'takes again' },
+    head: () => ['When it takes by moving'], say: r => [r.does.a === 'chain' && r.does.beast ? 'it can capture again from each new square, up to 3 captures per turn (not a king)' : 'it may take again from the new square (not a king)'], short: () => 'takes again' },
   { a: 'cannotBeTaken', group: 'Safe', title: 'Some pieces cannot take it', label: "Can't be taken", example: 'For example, pawns cannot take it.', event: false,
     rule: { when: ALWAYS, does: { a: 'cannotBeTaken', by: 'pawns' } }, pill: { key: 'by', choices: [['pawns', 'by pawns'], ['allButKing', 'by anything but a king']] },
     whens: w => ['always', 'zone', 'near', 'beforeMove'].includes(w.on),
@@ -165,6 +165,7 @@ export function validWhen(w: unknown): w is When {
 export function validDoes(v: unknown): v is Ability {
   const b = isObj(v) ? BLOCKS.find(x => x.a === v.a) : undefined;
   if (!b || !isObj(v)) return false;
+  if (v.a === 'chain' && keysAre(v, ['a', 'beast'])) return v.beast === true;
   return b.pill ? keysAre(v, ['a', b.pill.key]) && b.pill.choices.some(([k]) => k === v[b.pill!.key]) : keysAre(v, ['a']);
 }
 /** The rule is well formed and its When fits its block. */
