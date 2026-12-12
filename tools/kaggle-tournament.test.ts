@@ -19,11 +19,11 @@ it('downloads Node 24 with the published checksum before it starts a Kaggle simu
 const launcher = fileURLToPath(new URL('./kaggle-tournament.mjs', import.meta.url));
 const id = 'fixture-study';
 let root: string, repo: string, out: string;
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', timeout: 3_000 }).trim();
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'kd-kaggle-fixture-'));
   repo = join(root, 'repo');
   out = join(root, 'out');
-  const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
   const objects = git('rev-parse', '--path-format=absolute', '--git-path', 'objects');
   const commit = git('rev-parse', 'HEAD');
   git('init', '--quiet', '-b', 'fixture', repo);
@@ -32,7 +32,7 @@ beforeEach(() => {
   git('-C', repo, 'update-ref', 'refs/heads/fixture', commit);
   git('-C', repo, 'update-ref', 'refs/remotes/origin/fixture', commit);
   git('-C', repo, 'config', 'remote.origin.url', repoUrl);
-  execFileSync('git', ['checkout', 'HEAD', '--', 'src/sim/tournament.ts', 'package-lock.json'], { cwd: repo });
+  git('-C', repo, 'checkout', 'HEAD', '--', 'src/sim/tournament.ts', 'package-lock.json');
   const tsx = join(repo, 'node_modules', 'tsx');
   mkdirSync(tsx, { recursive: true });
   writeFileSync(join(tsx, 'package.json'), '{"name":"tsx","exports":"./fixture.mjs"}\n');
@@ -81,7 +81,7 @@ afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); });
 
 function cli(command: string, ...args: string[]) {
   return spawnSync(process.execPath, [launcher, command, '--id', id, ...args], {
-    cwd: repo, encoding: 'utf8',
+    cwd: repo, encoding: 'utf8', timeout: 4_000,
     env: { ...process.env, HOME: root, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
       GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '0', GIT_CONFIG_PARAMETERS: '',
       FIXTURE_ROOT: root, KING_DOWN_RESULTS_DIR: out, KAGGLE_API_TOKEN: 'fixture-only' },
@@ -124,16 +124,16 @@ it('never dispatches an unavailable pin or an unsupported unpaired schedule', ()
   const unpaired = cli('push', '--user', 'fixture-user', '--', ...runArgs, '--mirrorOnly');
   expect(unpaired.status).toBe(1);
   expect(unpaired.stderr).toContain('cannot be recorded as a colour-paired study');
-  execFileSync('git', ['config', 'remote.origin.url', join(root, 'untrusted')], { cwd: repo });
+  git('-C', repo, 'config', 'remote.origin.url', join(root, 'untrusted'));
   const untrusted = cli('push', '--ref', 'HEAD', '--user', 'fixture-user', '--', ...runArgs);
   expect(untrusted.status).toBe(1);
   expect(untrusted.stderr).toContain('A trusted origin');
-  execFileSync('git', ['config', 'remote.origin.url', repoUrl], { cwd: repo });
-  execFileSync('git', ['update-ref', '-d', 'refs/remotes/origin/fixture'], { cwd: repo });
+  git('-C', repo, 'config', 'remote.origin.url', repoUrl);
+  git('-C', repo, 'update-ref', '-d', 'refs/remotes/origin/fixture');
   const unreached = cli('push', '--ref', 'HEAD', '--user', 'fixture-user', '--', ...runArgs);
   expect(unreached.status).toBe(1);
   expect(unreached.stderr).toContain('not reachable from a fetched origin branch');
-  execFileSync('git', ['update-ref', 'refs/remotes/origin/fixture', 'HEAD'], { cwd: repo });
+  git('-C', repo, 'update-ref', 'refs/remotes/origin/fixture', 'HEAD');
   writeFileSync(join(repo, 'package-lock.json'), '{}\n');
   const incompatible = cli('push', '--ref', 'HEAD', '--user', 'fixture-user', '--', ...runArgs);
   expect(incompatible.status).toBe(1);
