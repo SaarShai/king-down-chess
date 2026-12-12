@@ -1,4 +1,4 @@
-import { mkdir, readFile, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { resultsRoot } from './lib/results-root.mjs';
 import { buildDataset, writeDataset, type DatasetOptions, type SourceOverride } from '../src/balance/dataset';
@@ -33,6 +33,12 @@ if (new Set(dataset.measurements.map(m => m.id)).size !== dataset.measurements.l
 const workbookPath = workbookFile || resolve(options.root, 'docs/status/king-down-status-2026-10-09.xlsx');
 const workbook = readWorkbook(workbookPath, relative(options.root, workbookPath));
 dataset.warnings.push('Remote-only M1 sources are not inventoried by this local command. The 2026-10-09 read-only access check cannot resolve its host name.');
-buildFramework(options.root, dataset, workbook, out);
-await writeDataset(dataset, out);
+const staging = await mkdtemp(resolve(destination, '.build-'));
+try {
+  buildFramework(options.root, dataset, workbook, staging);
+  await writeDataset(dataset, staging);
+  for (const file of await readdir(staging)) await rename(resolve(staging, file), resolve(destination, file));
+} finally {
+  await rm(staging, { recursive: true, force: true });
+}
 console.log(`Built ${dataset.measurements.length} measurements; ${dataset.sources.length} sources; ${dataset.runs.length} run IDs.`);

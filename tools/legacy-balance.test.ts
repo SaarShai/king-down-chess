@@ -17,9 +17,15 @@ it('keeps rebuilt historical measurements out of Git and excludes unverified dow
       writeFileSync(join(dir, path, 'unverified.jsonl'), 'not a game');
     }
     const dataset = join(dir, 'legacy-balance/measurements.json');
+    const target = join(dir, 'untouched');
+    writeFileSync(target, 'unchanged');
+    mkdirSync(join(dir, 'legacy-balance'));
+    symlinkSync(target, dataset);
+    expect(run('--source', join(dir, 'kaggle-downloads')).stderr).toContain('Reserved results directory');
     for (let i = 0; i < 2; i++) {
       const build = run();
       expect(build.status, build.stderr).toBe(0);
+      expect(readFileSync(target, 'utf8')).toBe('unchanged');
       expect(readFileSync(dataset, 'utf8')).not.toMatch(/unverified\.jsonl|legacy-balance\/measurements\.json/);
     }
   } finally {
