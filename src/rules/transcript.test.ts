@@ -3,6 +3,7 @@
  * position on the way, the legal moves, the status, the rules), and hostile text or codes give a typed error only.
  */
 import { describe, expect, it } from 'vitest';
+import { stampedReplay } from '../../tools/fixtures/stamped-replay';
 import { Game } from '../game';
 import { RELEASED_CARDS } from '../content/cards';
 import haste from '../match/fixtures/legacy-haste.json';
@@ -22,7 +23,8 @@ it.each([haste.code, 'AQEIUk5CUUtCTlIAAAEDAQMCBQBIFTs'])('reads the Haste v1 cod
   const game = replayTranscript(data);
   expect(game.pos.ply).toBe(2);
   expect(toFen(game.pos)).toBe(haste.fens[1].replace('u1.0', 'p2/u1.0'));
-  expect(encodeReplayCode(game)).toBe(haste.code);
+  expect(game.rules.beastChainMax).toBe(0);
+  expect(encodeReplayCode(game)).toBe(stampedReplay(haste.code, game));
 });
 const POWERS: KingChoice[] = (Object.keys(KINGS) as KingName[]).flatMap(king => KINGS[king].map(power => ({ king, power })));
 /** The always-on powers under the balanced rules: the only kings that card mode allows. */
@@ -238,9 +240,9 @@ describe('KDGN hostile input', () => {
     expect(at('[StartFEN "8/8/8/8/8/8/8/K7 w - - 0 1"]').code).toBe('fen');
     expect(at(text.replace('[Format "KDGN 1"]', '[Format "KDGN 9"]')).code).toBe('version');
     expect(at(text.replace(/\[Mode "[a-z]+"\]/, '[Mode "pieces"]')).code).toBe('header');
-    expect(at(text.replace(/(\[StartFEN)/, '[Rules "__proto__=1"]\n$1')).code).toBe('rules');
-    expect(at(text.replace(/(\[StartFEN)/, '[Rules "constructor=x"]\n$1')).code).toBe('rules');
-    expect(at(text.replace(/(\[StartFEN)/, '[Rules "archerShots=everywhere"]\n$1')).code).toBe('rules');
+    for (const bad of ['__proto__=1', 'constructor=x', 'archerShots=everywhere', 'beastChainMax=64']) {
+      expect(at(text.replace('[Rules "', `[Rules "${bad} `)).code).toBe('rules');
+    }
     expect(at(text.replace(/\[WhiteHand "[^"]*"\]/, '[WhiteHand "Joker"]')).code).toBe('header');
     expect(at(text.replace('[Event', '[Event "a"]\n[Event')).code).toBe('header');
     const illegal = at(text.replace(/\[PlyCount "\d+"\]\n/, '').replace(/\n1\. \S+/, '\n1. a1-h8'));
@@ -303,11 +305,12 @@ describe('v1 replay codes inside the double opening turn', () => {
 
   it('writes the same code as main and reads main\'s code', () => {
     for (const c of MAIN) {
-      const game = new Game('RNBQKBNR', c.rules);
+      const game = new Game('RNBQKBNR', { ...c.rules, beastChainMax: 0 });
       expect(game.playLan(c.lans)).toBe(c.lans.length);
       expect(toFen(game.pos)).toBe(c.fen);
-      expect(encodeReplayCode(game)).toBe(c.code);
+      expect(encodeReplayCode(game)).toBe(stampedReplay(c.code, game));
       const back = replayTranscript(decodeReplayCode(c.code));
+      expect(back.rules).toEqual(game.rules);
       expect(toFen(back.pos)).toBe(c.fen);
       expect(legalLans(back)).toEqual(legalLans(game));
     }

@@ -19,7 +19,7 @@ export default {
       assert.equal(await state.page.locator('#context-text > span').first().innerText(), 'Previously: their beast took 10 pieces.');
       if (state.size === 'smallPhone') await assertHiddenDetail(state.page);
     } },
-    { name: 'long-turn', motion: 'normal', query: `?${new URLSearchParams({ fen: '7k/6p1/5p2/3pp3/2nS4/8/8/K7 b - - 0 1', moves: 'Kh8-h7_Sd4xc4xd5xe5xf6' })}`, controls: `${controls}, #see-again`, steps: async state => {
+    { name: 'long-turn', motion: 'normal', query: `?${new URLSearchParams({ fen: '7k/6p1/5p2/3pp3/2nS4/8/8/K7 b - - 0 1', rules: '2017', moves: 'Kh8-h7_Sd4xc4xd5xe5xf6' })}`, controls: `${controls}, #see-again`, steps: async state => {
       await settled(state);
       assert.equal(await state.page.locator('#context-text > span').first().innerText(), 'Previously: their beast took 4 pieces.');
       assert.ok(await state.page.locator('#context-text').evaluate(el => {

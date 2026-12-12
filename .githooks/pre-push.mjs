@@ -32,9 +32,8 @@ const updates = stdin.split('\n').filter(Boolean).map(line => {
 }).filter(update => !zero.test(update.localSha));
 if (updates.length === 0) process.exit(0);
 
-// Decision 10: a direct push to main may change docs and trackers, but no file under a protected
-// path. Such a change goes through a branch and a pull request.
 const protectedPaths = ['src/', 'public/', 'index.html', 'package.json', 'package-lock.json', 'supabase/',
+  'docs/RULES.md', 'docs/MATRIX.md', 'docs/QUEUE.md', 'docs/gameplay/', 'docs/balance/',
   '.githooks/', '.claude/', 'tools/', 'plugin-deploy/', 'vercel.json'];
 const isProtected = path => protectedPaths.some(p => p.endsWith('/') ? path.startsWith(p) : path === p);
 for (const { localSha, remoteRef, remoteSha } of updates) {

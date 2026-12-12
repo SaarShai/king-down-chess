@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { stampedReplay, unstampedReplay } from '../../tools/fixtures/stamped-replay';
 import { isDeepStrictEqual } from 'node:util';
 import { Game } from '../game';
 import * as engine from '../rules/engine';
@@ -270,7 +271,7 @@ it('indexes every mark-duration key in bounds on both sides, including long impo
 });
 
 it('reads numbered castles in old KDGN and keeps their version-one replay codes byte-identical', () => {
-  const game = new Game('RNBQKBNR',{classicChess:true,hands:[['Haste','Rally'],[]]});
+  const game = new Game('RNBQKBNR',{classicChess:true,hands:[['Haste','Rally'],[]],beastChainMax:0});
   game.load(game.context.fromFen('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 6'));
   // SHA-256 of the public replay codes emitted by the base version for ordinary, Haste and Rally.
   const hashes = ['d8d292bc012b68798822b3c551799cd7af036b68062de28c5825cfeb442ea564',
@@ -279,8 +280,10 @@ it('reads numbered castles in old KDGN and keeps their version-one replay codes 
   for (const [i,m] of game.legal.filter(m=>m.castle?.from===7).entries()) {
     game.play(m);
     const data = parseTranscript(formatTranscript(game)), old = {...data,moves:['O-O#'+(i+1)]};
-    const code = encodeReplayCode(old);
+    const stamped = encodeReplayCode(old), code = unstampedReplay(stamped, game);
     expect(createHash('sha256').update(code).digest('hex')).toBe(hashes[i]);
+    expect(stamped).toBe(stampedReplay(code, game));
+    expect(decodeReplayCode(stamped).moves).toEqual(data.moves);
     expect(decodeReplayCode(code).moves).toEqual(data.moves);
     expect(toFen(replayTranscript(old).pos)).toBe(toFen(game.pos));
     game.undo();

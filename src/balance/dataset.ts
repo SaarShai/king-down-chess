@@ -1,9 +1,9 @@
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { resultsRoot } from '../../tools/lib/results-root.mjs';
 import { CARD_POOL, RULE_POWERS } from '../sim/tournament';
 import { addMoment, estimate, markdownTables, moments, numericCell, stable, unknownContext, type Measure, type Measurement, type MeasurementContext, type Moments, type Validity } from './measurements';
@@ -123,10 +123,12 @@ function sourceValidity(file: File, c: MeasurementContext): { validity: Validity
   if (/^(?:q6|train10x)/i.test(file.run) && !c.sourceHash && !c.commit && !/q6-g2/.test(file.id)) return { validity: 'unverified', reasons: ['QUEUE excludes the unstamped inherited Q6 chain. This source has no source stamp.'] };
   return { validity: 'valid', reasons: [] };
 }
+const excludedInputs = new Set(['legacy-balance', 'study-receipts', 'kaggle-downloads']);
 async function inventory(path: string, alias: string, into: File[]): Promise<void> {
   for (const dirent of (await readdir(path, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     const child = join(path, dirent.name), id = `${alias}/${dirent.name}`;
     if (dirent.isDirectory()) {
+      if (excludedInputs.has(dirent.name)) continue;
       if (dirent.name === '.variants') {
         into.push({ path: child, id, run: '', kind: 'unsupported', entry: { source: id, run: null, kind: 'unsupported', status: 'unsupported', reasons: ['Preserved conflicting versions require source-manifest review before analysis; they are not independent samples.'], bytes: 0, records: 0, accepted: 0, duplicates: 0, invalid: 0 } });
       } else await inventory(child, id, into);
@@ -161,6 +163,9 @@ export async function buildDataset(options: DatasetOptions): Promise<BalanceData
     const path = typeof source === 'string' ? resolve(source) : resolve(source.path);
     const alias = typeof source === 'string' ? (i === 0 ? 'sim/out' : `backup${i === 1 ? '' : i}`) : source.alias;
     if (!existsSync(path)) { warnings.push(`Missing source root: ${alias}`); continue; }
+    if ((await realpath(path)).split(sep).some(part => excludedInputs.has(part))) {
+      throw new Error(`Reserved results directory cannot be a historical source: ${alias}`);
+    }
     await inventory(path, alias, files);
   }
   const indexText = await readFile(join(root, legacyIndexPath), 'utf8').catch((error: NodeJS.ErrnoException) => {

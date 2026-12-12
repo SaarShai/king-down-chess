@@ -13,6 +13,7 @@ function flip(pos: Position): Position {
     ...(pos.used ? { used: [pos.used[1], pos.used[0]] as [number, number] } : {}),
     ...(pos.marks ? { marks: [pos.marks[1], pos.marks[0]].map(k => k && { ...k, sq: k.sq ^ 56 }) as [Mark | undefined, Mark | undefined] } : {}),
     ...(pos.haste !== undefined ? { haste: pos.haste ^ 56 } : {}),
+    ...(pos.beastRun ? { beastRun: { ...pos.beastRun, sq: pos.beastRun.sq ^ 56 } } : {}),
     ...(pos.lost ? { lost: [...pos.lost.slice(16), ...pos.lost.slice(0, 16)] } : {}) };
 }
 const flipLan = (lan: string): string => lan.replace(/[a-h][1-8]/g, sq => sq[0] + (9 - +sq[1]));
@@ -29,6 +30,7 @@ const FENS: readonly string[] = [
   '7k/8/8/8/3S4/8/8/K7 w - - 0 1',
   // Beast capture Se4xe5
   '7k/8/8/4p3/4S3/8/8/7K w - - 0 1',
+  '7k/8/2p5/3p4/4S3/8/8/7K w - - 0 1 he4r/be42',
   // Maester swap Ma1<>b1
   'k7/8/8/8/8/8/8/MN5K w - - 0 1',
   // Maester adjacent capture

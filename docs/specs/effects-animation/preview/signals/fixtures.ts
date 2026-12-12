@@ -24,7 +24,7 @@ export const fixtures = {
   rook: fixture('7k/8/3p4/8/3R4/8/P7/4K3 w - - 0 1', 'Rd4-d5'),
   swap: fixture('7k/8/8/8/8/8/pN6/M3K3 w - - 0 1', 'Ma1<>e1'),
   shove: fixture('k7/8/8/2p5/1pOPn3/8/8/7K w - - 0 1', 'Oc4>c5-c6'),
-  beast: fixture('7k/8/5p2/3pp3/2nS4/8/8/K7 w - - 0 1', 'Sd4xc4xd5xe5xf6'),
+  beast: fixture('7k/8/5p2/3pp3/2nS4/8/8/K7 w - - 0 1', 'Sd4xc4xd5xe5xf6', [], { beastChainMax: 0 }),
   check: fixture('7k/8/8/8/8/4r3/8/4K2R w - - 0 1'),
   threats: fixture('7k/8/8/3r4/3R4/8/P7/4K3 w - - 0 1'),
   reserve: fixture('4k3/8/8/8/8/8/P7/N3K3 w - - 3 9 lPRQG', 'R@h1!R', ['Salvation']),

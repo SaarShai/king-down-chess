@@ -40,6 +40,8 @@ Classic chess on 8×8 (check, checkmate, stalemate) with these deltas:
 
 ## 3. Pieces
 
+See [gameplay decisions](gameplay/DECISIONS.md) for the scope of new choices.
+
 Letters (FEN-style, uppercase = white): `P N B R Q K` standard, `A` archer, `L` paladin, `G` guard, `M` maester, `S` beast, `O` ogre.
 The Paladin is back in the random pool (§6 decision 23). Catapult (`C`), Reaver (`V`) and Templar (`T`) remain lab pieces. The archived Squire/reserve experiment is not part of this engine.
 Lab only: under `guardCaptures` + `guardCaptureLimit` (§6.9, never in a shipped game) a guard that has spent its one capture is written `H` (white) / `h` (black), so a position keeps that state through a FEN round-trip. Under `guardReserve` (§6.9) a guard waiting beside the board is FEN field 7 `g1.0` ([white.black]) and enters as `G@b1`.
@@ -54,7 +56,7 @@ King Down card-game names for the standard pieces: Pike = pawn, Steed = knight, 
 | **Paladin** | like a queen; **jumps over friendly pieces**, blocked by enemies | by moving onto the enemy | Cannot capture a king or Guard. Never gives check. **Leaves the board** after a non-pawn capture (§6.15). This includes card captures and captures with a king power. |
 | **Guard** | 1 square any direction, empty squares only | **cannot capture** | **cannot be captured, except by a king**; blocks sliders like any piece |
 | **Maester** | 1 square any direction | onto an adjacent enemy | onto an adjacent friend = **swap places**, but a swap never puts a pawn on the first or last rank; if maester and own king are both on their first rank they may **swap at any distance** as a move |
-| **Beast** | 1 square in any direction, empty only | any adjacent square, including straight ahead (§6.17) | after capturing it **may keep capturing** from its new square in the same turn, but never a king as a continuation |
+| **Beast** | 1 square in any direction, empty only | any adjacent square, including straight ahead (§6.17) | **up to 3 captures in one turn** (§6.26). Each capture starts from the new square. You may stop after any capture that leaves your king safe. A chain cannot continue onto a king. |
 | **Ogre** | 1 square in any direction | onto an adjacent enemy, except a Guard | may push an adjacent friend or enemy, never a king, one square straight away onto an empty square, but never a pawn onto the first or last rank; the Ogre follows into the vacated square; a Guard can be pushed |
 
 Interactions decided in code (`canCapture`): a guard is taken only by a king; a king is never taken by a paladin; a guard captures nothing at all.
@@ -182,7 +184,7 @@ move captures (Haste's shape with two pieces). Measured (`rally-r1` +2.60 ± 0.4
    - **Balance does not move.** White's score changes by **−0.002 ± 0.009** over 30 000 paired games, and less than
      half as many games reach the ply cap.
 
-   The 2017 rulebook game is still playable: add `?rules=2017` to the URL — that preset sets seven fields over the defaults (`archerMove: 'ortho'`, `archerShots: 'classic'`, `beastCaptureForward: false`, `beastMove: 'forward'`, `paladinKamikaze: 'always'`, `guardNextToKing: false`, `promotionSet: 'anyNonKing'`; it pins the classic shot set, the Beast's blind spot, Paladin self-removal on every capture, random Guard placement and the full promotion set so the older game stays the older game). `?rules=2021` plays the designer's 2021 "Chess Expansion
+   The 2017 rulebook game is still playable: add `?rules=2017` to the URL — that preset sets eight fields over the defaults (`archerMove: 'ortho'`, `archerShots: 'classic'`, `beastCaptureForward: false`, `beastChainMax: 0`, `beastMove: 'forward'`, `paladinKamikaze: 'always'`, `guardNextToKing: false`, `promotionSet: 'anyNonKing'`; it pins the classic shot set, the Beast's blind spot and unlimited chains, Paladin self-removal on every capture, random Guard placement and the full promotion set so the older game stays the older game). `?rules=2021` plays the designer's 2021 "Chess Expansion
    Concept" archer and beast instead.
 9. **Guard stays the immortal wall (designer decision 2026-09-13).** The per-lifetime capture was measured
    (+54 Elo, no harvester) but rejected on identity grounds: the guard is a wall that never captures. `guardStep=2`
@@ -266,6 +268,13 @@ move captures (Haste's shape with two pieces). Measured (`rally-r1` +2.60 ± 0.4
     second Beast the owner said "allow it": the one-Beast rule applies to the starting army only, so a second
     Beast that comes from cards (Morph into a Beast, then Salvation or Sacrifice returns a taken Beast) is
     allowed. Morph itself still makes no Beast while the side has one.
+26. **Beast chains (Saar, 2026-12-12): "cap at 3".** Count the first capture. The Beast can stop after
+    one, two or three captures if its king is safe. If only a fourth capture could save the king, the
+    line is illegal. Control and Mirror use the same limit. Mimic still borrows only quiet moves.
+    A second action with the same Beast does not reset its count. FEN field 7 records the square and
+    count during such a turn (`bc52` means two captures by the Beast now on c5).
+    `beastChainMax` defaults to 3. Zero restores unlimited chains for earlier games and the 2017 and
+    2021 presets. `beastChains=false` still switches off continuations.
 
 ### First measured evidence (2026-09-13, provisional) — superseded by §6.8
 

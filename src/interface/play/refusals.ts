@@ -14,7 +14,7 @@ const reasons = {
   ogreBlocked: 'The Ogre cannot push there: the square behind the piece must be empty.',
   paladinKing: 'The Paladin cannot capture a king or give check.',
   safety: 'Your king is attacked after that action. Choose a safe target.',
-  chain: 'Each next Beast step must capture an adjacent enemy. Tap a ringed enemy piece.',
+  chain: 'Capture a ringed enemy next to the Beast.',
 };
 /** One proved cause. Pseudo membership alone does not prove a king-safety refusal. */
 export function refusalForTap(draft: DraftTurn, source: number | null, square: number): string {
@@ -29,7 +29,12 @@ export function refusalForTap(draft: DraftTurn, source: number | null, square: n
   if (source != null && states.some(state => state.kind === 'freeze' && state.sq === source)) return `The ${name} cannot move: Freeze ends after its next turn.`;
   // A tap on a piece of yours that has no legal action names that fact, not a target rule (check "play" fault 12).
   if (source === square && !armed && !draft.chain) return text.noMoves;
-  if (draft.chain) return reasons.chain;
+  if (draft.chain) {
+    const max = rules.rules.beastChainMax;
+    if (max && draft.beastCaptures >= max) return `The Beast has made all ${max} captures. Select End turn or Undo.`;
+    if (!draft.targets(source!).length) return text.staged;
+    return max ? `${reasons.chain} Up to ${max} captures per turn.` : reasons.chain;
+  }
   const enemy = target && colorOf(target) !== pos.turn;
   if (!armed && source != null && type === O && target && Math.max(Math.abs(square % 8 - source % 8), Math.abs((square >> 3) - (source >> 3))) === 1) {
     if (typeOf(target) === K) return reasons.ogreKing;
