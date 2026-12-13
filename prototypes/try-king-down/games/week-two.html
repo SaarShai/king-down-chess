@@ -4959,7 +4959,7 @@ summary{min-height:44px;padding:.55rem 0}
           ? Wt(N.solver) +
             " has one Flight to an empty square in its own half. Kings cannot fly. Pawns cannot land on their back rank."
           : ""));
-    let m = r === "review" ? t.history : [];
+    let m = t.history;
     ((U("line").title = m.map((p, y) => (y % 2 ? "Bot " : "You ") + p.lan).join("   \xB7   ")),
       (U("line").textContent = m.map((p, y) => (y % 2 ? "Bot   " : "You   ") + ni(p)).join(`
 `)),
