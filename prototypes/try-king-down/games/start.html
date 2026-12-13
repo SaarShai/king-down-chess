@@ -6554,7 +6554,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
           const gain = r.captures.reduce((sum, sq4) => sum + worth(next2.board[sq4]), 0);
           if (gain <= worst) continue;
           const after = game.context.makeMove(next2, r);
-          const lands = r.from === r.to ? -1 : r.to;
+          const lands = r.from === r.to ? r.from : r.to;
           const recapture =
             lands >= 0 && game.context.legalMoves(after).some((b) => b.captures.includes(lands))
               ? worth(next2.board[r.from])

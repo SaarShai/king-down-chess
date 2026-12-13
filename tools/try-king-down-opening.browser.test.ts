@@ -77,3 +77,16 @@ it('ends with Time’s up after ten turns without winning a piece', async () => 
     expect(await panel(page)).toEqual(['Time’s up', 'After 10 turns you are even. Win a piece to reach the goal.']);
   } finally { await page.close(); }
 });
+
+it('keeps the opening Bot from leaving the piece it moves where the player can win it', async () => {
+  const page = await opening();
+  try {
+    const reply = await page.evaluate(() => {
+      const { match } = (window as any).__study;
+      match.game.load(match.game.context.fromFen('4k3/8/2n5/8/3P4/4P3/8/4K3 b - - 0 1'));
+      const move = match.chooseReply();
+      return match.game.context.toLan(match.game.pos, move);
+    });
+    expect(reply).not.toBe('Nc6xd4');
+  } finally { await page.close(); }
+});
