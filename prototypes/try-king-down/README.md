@@ -17,3 +17,7 @@ These files came from the "Try King Down" ZIP (experiment 48 of WAN-263). The ZI
 | games/week-two.html | 7b468a3e371fe4e13f97fd847938baba7d008fccd24f0b8c29b719da408dae7a |
 
 The studies are prototypes. They are not part of the game build, and changing them does not change the game's rules.
+
+## Hints are parked
+
+Saar parked hints on 13 December 2026 ([KD-2026-12-13-HINTS](../../docs/gameplay/DECISIONS.md#kd-2026-12-13-hints)). Each page reads `KD_HINTS`, which is off unless the link carries `?hints=on`, so the Hint, Show me and Get a clue controls and the clue lines stay hidden. Open a page with `?hints=on` to see them unchanged. The wrong-move nudges stay on.
