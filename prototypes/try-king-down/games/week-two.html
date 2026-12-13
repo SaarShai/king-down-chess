@@ -1,0 +1,5032 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f4ed">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>King Down · Private study · Week 2</title>
+<style>
+:root{--ink:#142e32;--paper:#f6f4ed;--line:#c5cdc4;--green:#145a4c;--gold:#e0ac4e;
+font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}
+body{max-width:1120px;margin:auto;padding:env(safe-area-inset-top,0px) max(clamp(12px,4vw,48px),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px))}
+header,nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:25px 0 21px;border-bottom:1px solid var(--ink)}
+.brand{font:bold 27px Georgia,serif;letter-spacing:-1.2px}
+.eyebrow,#day,footer{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.14em;color:var(--green)}
+nav{margin:18px 0 27px;flex-wrap:wrap}
+#days,#actions,#tools{display:flex;flex-wrap:wrap;gap:7px}
+#progress,#guide{font-size:.85rem;color:#435b59}
+button,summary{font:inherit;cursor:pointer;touch-action:manipulation}
+button{background:transparent;color:inherit;font-size:.9rem;font-weight:600;border:1px solid var(--line);border-radius:7px;padding:9px 14px;min-height:40px}
+button,summary{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button:active:not(:disabled),summary:active{filter:brightness(.85);box-shadow:inset 0 0 0 2px var(--gold)}
+@media(hover:hover) and (pointer:fine){
+ button:hover:not(.cell){border-color:var(--ink)}
+ .cell:not([tabindex="-1"]):hover{outline:3px solid #ea942a;outline-offset:-3px;z-index:2}
+}
+button:focus-visible,summary:focus-visible{outline:3px solid #b34f0f;outline-offset:3px}
+#days button{padding:0;min-width:40px;position:relative;font-variant-numeric:tabular-nums}
+#days .current,.primary{background:var(--ink);border-color:var(--ink);color:white}
+#days .done:after,#days .read:after{content:'';position:absolute;width:5px;height:5px;border-radius:50%;background:#47b78c;bottom:3px;left:calc(50% - 2.5px)}
+#days .read:after{background:var(--gold)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(290px,1fr);gap:clamp(26px,5vw,68px)}
+.bar{margin-bottom:12px}
+#goal{font-size:1.02rem;font-weight:700}
+.plain{border-color:transparent;text-decoration:underline;text-underline-offset:3px;font-weight:500}
+#flip{min-height:32px;padding:4px 8px;font-size:.84rem}
+#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1;
+  border:3px solid var(--ink);border-radius:8px;overflow:hidden;container-type:inline-size;box-shadow:0 4px 12px #0e2f3610}
+.cell{display:grid;place-items:center;position:relative;padding:0;min-height:0;border:0;border-radius:0;cursor:default;opacity:1}
+.cell:not([tabindex="-1"]):not(:disabled){cursor:pointer}
+.cell:focus-visible{outline:3px solid #ea942a;outline-offset:-3px;z-index:2}
+.sea{background:#66938a}.sand{background:#f0e5ca}
+.cell small{position:absolute;font:700 clamp(8px,2cqw,12px)/1 sans-serif;color:#163b36;pointer-events:none}
+.rank{top:4%;left:5%}.file{bottom:4%;right:5%}
+.last{background:#e2c882}.selected{background:#f6bd4f}
+.ring:after,.dot:after{content:'';position:absolute;pointer-events:none;aspect-ratio:1;width:22%;border-radius:50%;background:#153e36bb}
+.ring:after{width:84%;border:3px dashed #a7430b;background:none}
+.token{pointer-events:none;display:grid;place-items:center;width:72%;aspect-ratio:1;border:1.5px solid #152c30;border-radius:50%;
+  font:bold 6.1cqw/1 Georgia,serif;box-shadow:0 2px 0 #142e3280;user-select:none}
+.dark{background:#152e34;color:#fff6e2;box-shadow:inset 0 0 0 1.5px #40575a,0 2px 0 #142e3280}
+.light{background:#fffcf2;color:#152e34}
+#guide{margin:13px 0 6px}#actions button,#routes button{padding:6px 10px;font-size:.84rem;min-height:36px}
+article{padding-top:9px}
+h1{font:normal clamp(2.2rem,4.1vw,3.45rem)/1.06 Georgia,serif;letter-spacing:-.045em;margin:.25em 0}
+p{margin:.6rem 0}p:empty,h2:empty,#line:empty{display:none}
+#frame{font:1.35rem/1.37 Georgia,serif;margin:.8rem 0 1.2rem}
+#power,#hint,#result:not(:has(#note:empty)){background:#e7ece4;border-left:3px solid var(--green);padding:.75rem 1rem;margin-top:.9rem}
+#result.retry:not(:has(#note:empty)){border-color:#b0601f;background:#f5e7d3}
+#result:focus{outline:none}
+#note{margin:0}h2{font-size:1rem;margin:.1rem 0 .25rem}
+#line,#contrast strong{font:600 .86rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+#line{padding:.75rem 0;border-top:1px solid var(--line);white-space:pre-wrap}
+#legend{font-size:.8rem;line-height:1.65;color:#334f4e}#routes .tried:after{content:' ✓';color:var(--green)}
+#tools{margin:1.25rem 0}#routes{margin:1rem 0}#routes button{margin:0 .35rem .35rem 0}.chosen{background:#dfe8df}
+details{font-size:.9rem;border-top:1px solid var(--line);padding:.8rem 0}
+summary{font-weight:650}
+#key b{white-space:pre;color:var(--green)}
+footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-size:.63rem;letter-spacing:.1em}
+@media(max-width:735px){
+ body{max-width:535px}header{padding:15px 0}.brand{font-size:22px}.eyebrow,#day{font-size:.64rem}
+ nav{margin:12px 0 17px;gap:6px}#days{width:100%;display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+ #days button{min-width:0;min-height:44px}#progress{font-size:.77rem}
+ main{display:flex;flex-direction:column;gap:12px}article{display:contents}
+ #day,h1,#frame,#power{order:-1;margin:0}#frame{font-size:1.1rem}h1{font-size:2rem}#power{font-size:.86rem;padding:7px 10px}
+ #tools,#routes,#hint,#result,#line{margin:0}#tools{gap:6px}.bar{margin-bottom:7px}#goal{font-size:.96rem}
+ #guide{margin:10px 0 5px}#result:not(:has(#note:empty)){margin-top:0}#result:has(#note:empty),#routes:empty{display:none}
+ footer{font-size:.58rem;gap:6px}button{padding:8px 11px}
+}
+#tools button,#actions button,#routes button,#flip,#days button{min-height:44px}
+summary{min-height:44px;padding:.55rem 0}
+#hint:not(:empty):before{content:"Clue  ·  ";font-weight:bold;color:var(--green)}
+#result.review:not(:has(#note:empty)){border-color:var(--ink)}
+#guide,#result,#hint{scroll-margin-block:12px}
+@media(max-width:735px){
+ #days{gap:3px}
+ #legend{margin:.45em 0}
+ #board{width:min(100%,65svh);margin:auto}
+ #tools button{flex:auto}
+ details{padding:.25rem 0}
+}
+@media(max-width:735px) and (orientation:landscape){#board{width:100%}}
+</style>
+</head>
+<body>
+<header><span class="brand">King Down</span><span class="eyebrow">Private study · Week 2</span></header>
+<nav aria-label="Seven practice days"><div id="days"></div><span id="progress"></span></nav>
+<main>
+<section aria-label="Position">
+<div class="bar"><div id="goal" role="status"></div><button class="plain" id="flip">Flip board</button></div>
+<div id="board" role="group" aria-label="Chessboard with lettered pieces"></div>
+<p id="legend"></p>
+<p id="guide"></p><div id="actions"></div>
+</section>
+<article>
+<div id="day"></div><h1 id="title"></h1><p id="frame"></p><p id="power"></p>
+<div id="line" aria-live="polite"></div>
+<div id="result" tabindex="-1" aria-live="polite"><h2 id="outcome"></h2><p id="note"></p></div>
+<p id="hint" aria-live="polite"></p>
+<div id="tools"></div><div id="routes"></div>
+<details id="contrast" hidden></details>
+<details id="reference"><summary>Piece guide &amp; controls</summary>
+<p>Light discs are White. Dark discs are Black. Use the board or choose a piece and a move below it.</p>
+<div id="key"></div>
+<p>Choose a friendly piece as the destination for a swap. Select the neighbour for a push. A shot targets the captured piece.</p>
+<p>If a square has two actions, choose one below the board. A missed attempt rewinds the position. Ask for a clue if needed.</p>
+<p>Show answer opens review. Once you review a day, solving it later counts as practice.</p>
+<p>A green dot means solved. Gold marks a revealed answer. Practice stays in this tab until you reload.</p>
+</details>
+</article>
+</main>
+<footer><span>Private practice · Week 2</span><span>Offline study</span></footer>
+<noscript>Enable JavaScript to play these positions locally.</noscript>
+<script>
+"use strict";
+(() => {
+  var ae = (t, e, n) => () => {
+    if (n) throw n[0];
+    try {
+      return (t && (e = t((t = 0))), e);
+    } catch (r) {
+      throw ((n = [r]), r);
+    }
+  };
+  var So,
+    Gn,
+    zn = ae(() => {
+      "use strict";
+      ((So = [
+        { id: "blade-dancer", name: "Blade Dancer", tags: ["Fast"] },
+        { id: "ram-bastion", name: "Ram Bastion", tags: ["Strong"] },
+        { id: "crossbow-warden", name: "Crossbow Warden", tags: ["Ranged"] },
+        { id: "lantern-witch", name: "Lantern Witch", tags: ["Magic"] },
+        { id: "banner-keeper", name: "Banner Keeper", tags: ["Support"] },
+        { id: "javelin-runner", name: "Javelin Runner", tags: ["Fast", "Ranged"] },
+        { id: "wind-courier", name: "Wind Courier", tags: ["Fast"] },
+        { id: "iron-warden", name: "Iron Warden", tags: ["Strong"] },
+        { id: "stone-slinger", name: "Stone Slinger", tags: ["Ranged"] },
+        { id: "mirror-seer", name: "Mirror Seer", tags: ["Magic"] },
+        { id: "field-mender", name: "Field Mender", tags: ["Support"] },
+        { id: "antler-guardian", name: "Antler Guardian", tags: ["Strong"] },
+        { id: "bell-sage", name: "Bell Sage", tags: ["Magic", "Support"] },
+        { id: "drum-marshal", name: "Drum Marshal", tags: ["Support"] },
+        { id: "rooftop-vaulter", name: "Rooftop Vaulter", tags: ["Fast"] },
+        { id: "shell-bastion", name: "Shell Bastion", tags: ["Strong"] },
+        { id: "reed-hunter", name: "Reed Hunter", tags: ["Ranged"] },
+        { id: "hourglass-keeper", name: "Hourglass Keeper", tags: ["Magic"] },
+        { id: "forge-bearer", name: "Forge Bearer", tags: ["Strong", "Support"] },
+        { id: "owl-archivist", name: "Owl Archivist", tags: ["Support"] },
+        { id: "hare-scout", name: "Hare Scout", tags: ["Fast"] },
+        { id: "hornet-swarm", name: "Hornet Swarm", tags: ["Fast", "Ranged"] },
+        { id: "mechanical-spiders", name: "Mechanical Spiders", tags: ["Fast", "Strong"] },
+        { id: "dart-sentinel", name: "Dart Sentinel", tags: ["Ranged"] },
+        { id: "fox-pathfinder", name: "Fox Pathfinder", tags: ["Fast"] },
+        { id: "eagle-keeper", name: "Eagle Keeper", tags: ["Ranged"] },
+        { id: "tide-caller", name: "Tide Caller", tags: ["Support"] },
+        { id: "wooden-catapult", name: "Wooden Catapult", tags: ["Ranged"] },
+        { id: "battering-ram", name: "Battering Ram", tags: ["Strong"] },
+        { id: "drill-crawler", name: "Drill Crawler", tags: ["Strong"] },
+        { id: "water-deity", name: "Water Deity", tags: ["Magic"] },
+        { id: "fire-spirit", name: "Fire Spirit", tags: ["Magic"] },
+        { id: "clay-golem", name: "Clay Golem", tags: ["Strong"] },
+        { id: "storm-spirit", name: "Storm Spirit", tags: ["Magic", "Fast"] },
+      ]),
+        (Gn = (t) => So.find((e) => e.id === t)));
+    });
+  function To(t) {
+    if (!Ct(t)) return !1;
+    switch (t.on) {
+      case "always":
+      case "afterFirstCapture":
+      case "takes":
+      case "firstTake":
+        return V(t, ["on"]);
+      case "zone":
+        return V(t, ["on", "zone"]) && Object.hasOwn(Mo, t.zone);
+      case "reaches":
+        return V(t, ["on", "zone"]) && t.zone === "lastRank";
+      case "near":
+        return V(t, ["on", "who"]) && ["king", "friend", "enemy", ...Yn].includes(t.who);
+      case "fromMove":
+      case "beforeMove":
+        return V(t, ["on", "n"]) && [5, 10, 15, 20].includes(t.n);
+      case "afterCard":
+        return V(t, ["on", "card"]) && t.card === "any";
+      default:
+        return !1;
+    }
+  }
+  function Ao(t) {
+    let e = Ct(t) ? Mt.find((n) => n.a === t.a) : void 0;
+    return !e || !Ct(t)
+      ? !1
+      : e.pill
+        ? V(t, ["a", e.pill.key]) && e.pill.choices.some(([n]) => n === t[e.pill.key])
+        : V(t, ["a"]);
+  }
+  var Fe,
+    St,
+    Oe,
+    st,
+    xt,
+    xo,
+    Wn,
+    jn,
+    Qn,
+    Zn,
+    Mt,
+    Co,
+    Mo,
+    Jt,
+    Yn,
+    Ct,
+    V,
+    Vt,
+    li,
+    Jn = ae(() => {
+      "use strict";
+      ((Fe = (t, e) => t.does[e]),
+        (St = (t, e) => t.find(([n]) => n === e)?.[1] ?? e),
+        (Oe = (t, e) => ({ pill: t.pill.key, text: St(t.pill.choices, Fe(e, t.pill.key)) })),
+        (st = { on: "always" }),
+        (xt = (t) =>
+          t.lines.length > 0 ||
+          t.squares.some((e) => e.mark !== "move") ||
+          t.rules.some((e) => e.does.a === "movesLike")),
+        (xo = (t) =>
+          t.lines.length > 0 ||
+          t.squares.some((e) => e.mark === "both" || e.mark === "take") ||
+          t.rules.some((e) => e.does.a === "movesLike")),
+        (Wn = [
+          ["king", "a king"],
+          ["knight", "a knight"],
+          ["bishop", "a bishop"],
+          ["rook", "a rook"],
+          ["queen", "a queen"],
+        ]),
+        (jn = [
+          ["choice", "a piece you choose: queen, rook, bishop or knight"],
+          ["Q", "a queen"],
+          ["R", "a rook"],
+          ["B", "a bishop"],
+          ["N", "a knight"],
+          ["A", "an archer"],
+        ]),
+        (Qn = [
+          ["king", "a king"],
+          ["pawns", "pawns"],
+          ["any", "anything"],
+        ]),
+        (Zn = "It takes nothing already."),
+        (Mt = [
+          {
+            a: "step2",
+            group: "Moving",
+            title: "Steps 2 straight ahead",
+            label: "Steps 2",
+            example: "From its start rank, as a pawn does.",
+            event: !1,
+            rule: { when: { on: "zone", zone: "startRank" }, does: { a: "step2" } },
+            whens: (t) =>
+              t.on === "always" || (t.on === "zone" && ["startRank", "ownHalf", "enemyHalf"].includes(t.zone)),
+            matrix: "4a Movement \u2014 special first move",
+            say: () => ["it may also step 2 squares straight ahead, over an empty square, to an empty square"],
+            short: () => "steps 2 straight ahead",
+          },
+          {
+            a: "movesLike",
+            group: "Moving",
+            title: "Also moves like another piece",
+            label: "Moves like\u2026",
+            example: "On a center square, it also moves like a queen.",
+            event: !1,
+            rule: { when: { on: "zone", zone: "capital" }, does: { a: "movesLike", as: "queen" } },
+            pill: { key: "as", choices: Wn },
+            whens: (t) => !["always", "takes", "firstTake", "reaches"].includes(t.on),
+            matrix: "C3 moves differently while there",
+            say: function (t) {
+              return ["it also moves and takes like ", Oe(this, t)];
+            },
+            short: (t) => `also moves like ${St(Wn, Fe(t, "as"))}`,
+          },
+          {
+            a: "linesPass",
+            group: "Moving",
+            title: "Its lines pass over pieces",
+            label: "Lines pass",
+            example: "It slides past its own pieces, as the Paladin does.",
+            event: !1,
+            rule: { when: st, does: { a: "linesPass", over: "own" } },
+            pill: {
+              key: "over",
+              choices: [
+                ["own", "its own pieces"],
+                ["any", "any piece"],
+              ],
+            },
+            whens: (t) => ["always", "zone", "near"].includes(t.on),
+            needs: (t) => (t.lines.length ? null : "Paint a line first."),
+            matrix: "4d Hop \u2014 over friends only",
+            say: function (t) {
+              return ["its lines pass over ", Oe(this, t)];
+            },
+            short: (t) => `its lines pass over ${Fe(t, "over") === "own" ? "its own pieces" : "any piece"}`,
+          },
+          {
+            a: "chain",
+            group: "Taking",
+            title: "Takes again",
+            label: "Takes again",
+            example: "After a take by moving, it may take again from there.",
+            event: !0,
+            rule: { when: { on: "takes" }, does: { a: "chain" } },
+            whens: (t) => t.on === "takes",
+            needs: (t) => (xo(t) ? null : "It needs a square it takes on by moving."),
+            matrix: "6a Trigger on capture",
+            head: () => ["When it takes by moving"],
+            say: () => ["it may take again from the new square (not a king)"],
+            short: () => "takes again",
+          },
+          {
+            a: "cannotBeTaken",
+            group: "Safe",
+            title: "Some pieces cannot take it",
+            label: "Can't be taken",
+            example: "For example, pawns cannot take it.",
+            event: !1,
+            rule: { when: st, does: { a: "cannotBeTaken", by: "pawns" } },
+            pill: {
+              key: "by",
+              choices: [
+                ["pawns", "by pawns"],
+                ["allButKing", "by anything but a king"],
+              ],
+            },
+            whens: (t) => ["always", "zone", "near", "beforeMove"].includes(t.on),
+            matrix: "2 Shield \u2014 cannot be taken by X",
+            say: function (t) {
+              return ["it cannot be taken ", Oe(this, t)];
+            },
+            short: (t) => (Fe(t, "by") === "pawns" ? "pawns cannot take it" : "only a king can take it"),
+          },
+          {
+            a: "push",
+            group: "Moving others",
+            title: "Pushes a piece next to it",
+            label: "Pushes",
+            example: "1 square straight away, and it follows.",
+            event: !1,
+            rule: { when: st, does: { a: "push", then: "follow" } },
+            pill: {
+              key: "then",
+              choices: [
+                ["follow", "and follow it"],
+                ["stay", "and stay"],
+              ],
+            },
+            whens: (t) => ["always", "zone", "near"].includes(t.on),
+            matrix: "5a Control \u2014 move any adjacent piece",
+            say: function (t) {
+              return [
+                "it may push a piece next to it 1 square straight away, onto an empty square, ",
+                Oe(this, t),
+                ". Never a king",
+              ];
+            },
+            short: () => "pushes a piece next to it",
+          },
+          {
+            a: "swap",
+            group: "Moving others",
+            title: "Swaps with a piece next to it",
+            label: "Swaps",
+            example: "It trades squares with a friend.",
+            event: !1,
+            rule: { when: st, does: { a: "swap", with: "friend" } },
+            pill: {
+              key: "with",
+              choices: [
+                ["friend", "a friend"],
+                ["enemy", "an enemy"],
+              ],
+            },
+            whens: (t) => ["always", "zone"].includes(t.on),
+            matrix: "5b Control \u2014 friends only",
+            say: function (t) {
+              return ["it may swap places with ", Oe(this, t), " next to it (not a king)"];
+            },
+            short: (t) => `swaps with ${Fe(t, "with") === "friend" ? "a friend" : "an enemy"}`,
+          },
+          {
+            a: "becomes",
+            group: "Changing",
+            title: "Becomes another piece",
+            label: "Becomes",
+            example: "On the last rank, as a pawn does.",
+            event: !0,
+            rule: { when: { on: "reaches", zone: "lastRank" }, does: { a: "becomes", into: "choice" } },
+            pill: { key: "into", choices: jn },
+            whens: (t) => t.on === "firstTake" || (t.on === "reaches" && t.zone === "lastRank"),
+            matrix: "Last rank",
+            head: (t) => [
+              "When it ",
+              { pill: "when", text: t.when.on === "firstTake" ? "takes for the first time" : "reaches the last rank" },
+            ],
+            say: function (t) {
+              return ["it becomes ", Oe(this, t)];
+            },
+            short: (t) => `becomes ${St(jn, Fe(t, "into")).replace(/:.*/, "")}`,
+          },
+          {
+            a: "cannotTake",
+            group: "Holding back",
+            title: "Cannot take \u2026",
+            label: "Can't take\u2026",
+            example: "It cannot take a king.",
+            event: !1,
+            rule: { when: st, does: { a: "cannotTake", what: "king" } },
+            pill: { key: "what", choices: Qn },
+            whens: (t) => ["always", "zone", "near", "beforeMove"].includes(t.on),
+            needs: (t) => (xt(t) ? null : Zn),
+            matrix: "3 Handicap \u2014 cannot take X",
+            say: function (t) {
+              return ["it cannot take ", Oe(this, t)];
+            },
+            short: (t) => `cannot take ${St(Qn, Fe(t, "what"))}`,
+          },
+          {
+            a: "removedAfter",
+            group: "Holding back",
+            title: "Is removed after it takes",
+            label: "Removed too",
+            example: "It takes a piece and leaves the board too.",
+            event: !0,
+            rule: { when: { on: "takes" }, does: { a: "removedAfter", what: "piece" } },
+            pill: {
+              key: "what",
+              choices: [
+                ["piece", "a piece, not a pawn"],
+                ["any", "anything"],
+              ],
+            },
+            whens: (t) => t.on === "takes",
+            needs: (t) => (xt(t) ? null : Zn),
+            matrix: "6a Trigger on capture",
+            head: function (t) {
+              return ["When it takes ", Oe(this, t)];
+            },
+            say: () => ["it is removed too"],
+            short: () => "is removed after it takes",
+          },
+        ]),
+        (Co = (t) => Mt.find((e) => e.a === t)),
+        (Mo = {
+          startRank: "on its start rank",
+          ownHalf: "in your half",
+          enemyHalf: "in the enemy half",
+          lastRank: "on the last rank",
+          capital: "on a center square",
+        }),
+        (Jt = {
+          P: { name: "pawn", article: "a", type: 1 },
+          N: { name: "knight", article: "a", type: 2 },
+          B: { name: "bishop", article: "a", type: 3 },
+          R: { name: "rook", article: "a", type: 4 },
+          Q: { name: "queen", article: "a", type: 5 },
+          A: { name: "archer", article: "an", type: 7 },
+          L: { name: "paladin", article: "a", type: 8 },
+          G: { name: "guard", article: "a", type: 9 },
+          M: { name: "maester", article: "a", type: 10 },
+          S: { name: "beast", article: "a", type: 11 },
+          O: { name: "ogre", article: "an", type: 12 },
+        }),
+        (Yn = Object.keys(Jt)),
+        (Ct = (t) => !!t && typeof t == "object" && !Array.isArray(t)),
+        (V = (t, e) => Ct(t) && Object.keys(t).sort().join() === [...e].sort().join()));
+      ((Vt = (t) => V(t, ["when", "does"]) && To(t.when) && Ao(t.does) && Co(t.does.a).whens(t.when)),
+        (li = [
+          { on: "zone", zone: "ownHalf" },
+          { on: "zone", zone: "startRank" },
+          { on: "zone", zone: "lastRank" },
+          { on: "near", who: "friend" },
+          { on: "near", who: "enemy" },
+          ...Yn.map((t) => ({ on: "near", who: t })),
+          ...[5, 15, 20].map((t) => ({ on: "fromMove", n: t })),
+          ...[5, 10, 15, 20].map((t) => ({ on: "beforeMove", n: t })),
+          { on: "afterCard", card: "any" },
+        ]));
+    });
+  function S(t, e, n) {
+    let r = ce(t) + e,
+      o = O(t) + n;
+    return r < 0 || r > 7 || o < 0 || o > 7 ? -1 : ue(r, o);
+  }
+  function ft(t) {
+    let e = B(t),
+      n = e ? mt[e] : void 0;
+    return n ? f[n] : -1;
+  }
+  function Lo(t, e, n, r = 0, o) {
+    if (!ee(t).length) return e + 1;
+    let a = o === "mirror" ? "Mirror" : o === "mirrorb" ? "MirrorB" : gr[n];
+    for (let d = 0, u = we(t, r); d < u; d++) if (oe(t, d) === a && !((e >> d) & 1)) return e | (1 << d);
+    return e;
+  }
+  function ht(t, e, n = 0) {
+    if (ee(t).length) return (~e & ((1 << we(t, n)) - 1)) !== 0;
+    let o = ft(t);
+    return o < 0 ? !1 : o === 0 ? B(t) !== "March" && B(t) !== "Leap" : e < o;
+  }
+  function Dt(t, e, n = !1) {
+    if (e === void 0 || e === t) return "";
+    if (ee(e).length) return n ? "warded" : "frozen";
+    let r = B(e);
+    return r === "Freeze" ? "frozen" : r === "IceWall" ? "warded" : "";
+  }
+  function I(t, e) {
+    let n = w(t);
+    if (n === et && f.ogreNoCapture) return !1;
+    if (f.design && (n === Q || e === Q)) {
+      for (let { when: r, does: o } of f.design.rules)
+        if (
+          r.on === "always" &&
+          ((n === Q &&
+            o.a === "cannotTake" &&
+            (o.what === "any" || (o.what === "king" && e === x) || (o.what === "pawns" && e === v))) ||
+            (e === Q && o.a === "cannotBeTaken" && (o.by === "pawns" ? n === v : n !== x)))
+        )
+          return !1;
+    }
+    return (n === z && (f.guardCaptures === "none" || (f.guardCaptures === "pawns" && e !== v))) ||
+      (n === z && f.guardCaptureLimit && t & xe)
+      ? !1
+      : e === z && f.guardImmune
+        ? n === x
+        : (n === x && e !== z && B(b(t)) === "Mercy" && !f.mercyCaptures && !(e === v && f.mercyTakesPawns)) ||
+            (n === v && e === x && B(b(t) ^ 1) === "HolyLight") ||
+            (n === me && e === x && f.holyLightKnights && B(b(t) ^ 1) === "HolyLight") ||
+            (n === x && e === v && B(b(t)) === "HolyLight" && !f.holyLightTakesPawns) ||
+            (n === v && e === v && f.darknessPawnArmor && B(b(t) ^ 1) === "Darkness")
+          ? !1
+          : e === x
+            ? (n !== Se || f.paladinChecks) && (f.archerChecks || n !== De)
+            : !0;
+  }
+  function se(t, e) {
+    return Lt(t, F(x, e));
+  }
+  function Lt(t, e) {
+    for (let n = 0; n < 64; n++) if (t[n] === e) return n;
+    return -1;
+  }
+  function Ke(t, e, n) {
+    if (!f.holyLightAura || B(n) !== "HolyLight") return !1;
+    let r = F(x, n);
+    for (let o = 0; o < 8; o++) {
+      let a = ne[e * 8 + o];
+      if (a >= 0 && t[a] === r) return !0;
+    }
+    return !1;
+  }
+  function fn(t, e) {
+    let n = t[e];
+    if (!n || w(n) === x) return 0;
+    let r = f.design && w(n) === Q ? Fr(f.design, t, e) : 0,
+      o = B(b(n)),
+      a = 0,
+      d,
+      u;
+    if (o === "Mercy" && f.mercyAura)
+      ((d = f.mercyAuraOrtho ? 4 : 8), (u = f.mercyAuraPawns ? 1 : f.mercyAuraPawnsTake ? 3 : 2));
+    else if (o === "HolyLight" && f.holyLightShelter) ((d = f.holyLightShelterOrtho ? 4 : 8), (u = 2));
+    else if (o === "Darkness" && f.darknessShelter) ((a = 4), (d = 8), (u = f.darknessShelterPawnsTake ? 3 : 2));
+    else if (o === "Darkness" && f.darknessAuraPawns) ((d = 8), (u = 1));
+    else return r;
+    let m = F(x, b(n));
+    for (let h = a; h < d; h++) {
+      let c = ne[e * 8 + h];
+      if (c >= 0 && t[c] === m) return !r || r === u ? u : u === 1 ? 4 : 2;
+    }
+    return r;
+  }
+  function wr(t, e) {
+    return t === 2 || (t === 1 && e === v) || (t === 3 && e !== v) || (t === 4 && e !== x);
+  }
+  function hn(t, e, n) {
+    let r = n;
+    e: for (let o = n; o < e.length; o++) {
+      let a = e[o],
+        d = a.captures,
+        u = w(t[a.from]);
+      for (let m = 0; m < d.length; m++) if (wr(fn(t, d[m]), u)) continue e;
+      e[r++] = a;
+    }
+    e.length = r;
+  }
+  function de(t, e, n, r, o) {
+    if (O(n) === o) for (let a of ur[f.promotionSet]) t.push({ from: e, to: n, captures: r, promo: a });
+    else t.push({ from: e, to: n, captures: r });
+  }
+  function Eo(t, e, n, r) {
+    return f.beastCapture === "adjacent" && e === 0 && n === r && !f.beastCaptureForward ? -1 : S(t, e, n);
+  }
+  function kr(t, e, n, r, o, a, d, u, m, h) {
+    for (let [c, i] of d) {
+      let s = Eo(r, c, i, u);
+      if (s < 0) continue;
+      let l = (e ?? t)[s];
+      if (!l || b(l) === a) continue;
+      let g = w(l);
+      if (!I(le, g) || (o.length > 0 && g === x)) continue;
+      let p = [...o, s];
+      if ((h.push({ from: n, to: s, captures: p }), !m || g === x)) continue;
+      let y = e ?? new Uint8Array(t);
+      ((y[s] = 0), kr(t, y, n, s, p, a, d, u, m, h), (y[s] = l));
+    }
+  }
+  function _o(t, e, n = !0) {
+    if (n && f.capitalNoCapture && Y.includes(e)) return tr;
+    let r = b(t[e]),
+      o =
+        f.beastCapture === "diagForward"
+          ? 2 + r
+          : f.beastCapture === "diagonal"
+            ? 1
+            : f.beastCapture === "adjacent" && !f.beastCaptureForward
+              ? 4 + r
+              : 0,
+      a = Uo[o],
+      d = n && dt(),
+      u = n && f.capitalSanctuary,
+      m = 0,
+      h = 0,
+      c = -1,
+      i,
+      s = 0;
+    en.fill(0);
+    for (let A = -1; A < s; A++) {
+      let R = a[A < 0 ? e : nr[A]];
+      for (let Z = 0; Z < R.length; Z++) {
+        let $ = R[Z];
+        if (en[$]) continue;
+        en[$] = 1;
+        let pe = t[$];
+        if (!pe || b(pe) === r) continue;
+        let Ge = w(pe);
+        (Ge === x && A >= 0) ||
+          !I(le, Ge) ||
+          (u && Y.includes($)) ||
+          (d && wr(fn(t, $), le)) ||
+          ($ < 32 ? (m |= 1 << $) : (h |= 1 << ($ - 32)),
+          Ge === x ? (c < 0 ? (c = $) : (i ??= [c]).push($)) : (nr[s++] = $));
+      }
+    }
+    if (!(m | h)) return tr;
+    let l = ((c + 1) << 9) | (e << 3) | o,
+      g = (Math.imul(m, 2654435761) ^ Math.imul(h, 2246822507) ^ Math.imul(l, 3266489909)) >>> 19,
+      p = i ? void 0 : Fo,
+      y = p?.entries[g];
+    if (y && y.lo === m && y.hi === h && y.context === l) return y.graph;
+    let k = [];
+    for (let A = 0; A < 64; A++) (A < 32 ? m & (1 << A) : h & (1 << (A - 32))) && ((br[A] = k.length), k.push(A));
+    let L = new nn(e, a, m, h, i ?? (c < 0 ? [] : [c]));
+    L.visit(e);
+    let D = { moves: L.moves, victims: k };
+    return (
+      p &&
+        D.moves.length <= 8192 &&
+        (p.count >= 131072 && ((p.entries.length = 0), (p.count = 0)),
+        (p.count += D.moves.length - (p.entries[g]?.graph.moves.length ?? 0)),
+        (p.entries[g] = { lo: m, hi: h, context: l, graph: D })),
+      D
+    );
+  }
+  function qo(t, e, n = !0) {
+    return _o(t, e, n).moves;
+  }
+  function We(t, e, n, r, o, a, d) {
+    let u = o === it ? xr[e] : Qo[e];
+    for (let m = 0; m < u.length; m++) {
+      let h = u[m],
+        c = t[h];
+      c
+        ? b(c) !== n && I(r, w(c)) && d.push({ from: e, to: h, captures: [h] })
+        : a === "all" && d.push({ from: e, to: h, captures: M });
+    }
+  }
+  function Tt(t, e, n, r, o, a, d) {
+    let u = cn(n),
+      m = e * 8 + (o === Ie ? 4 : 0),
+      h = m + o.length;
+    for (let c = m; c < h; c++) {
+      let i = Ft[c];
+      for (let s = 0; s < i.length; s++) {
+        let l = i[s],
+          g = t[l];
+        if (!g) {
+          a === "all" && d.push({ from: e, to: l, captures: M });
+          continue;
+        }
+        if (!(u && b(g) === n && w(g) === v)) {
+          b(g) !== n && I(r, w(g)) && d.push({ from: e, to: l, captures: [l] });
+          break;
+        }
+      }
+    }
+  }
+  function Kt(t, e, n, r, o = t[e], a = "paths", d = !1) {
+    let u = b(o);
+    switch (w(o)) {
+      case v: {
+        let h = Ce(u),
+          c = u === E ? 1 : 6,
+          i = u === E ? 7 : 0,
+          s = B(u) === "Darkness";
+        if (s && (f.darknessTakeAhead || f.darknessStepDiag))
+          if (f.darknessStepDiag) {
+            if (n === "all")
+              for (let l of [-1, 1]) {
+                let g = S(e, l, h);
+                g >= 0 && !t[g] && de(r, e, g, M, i);
+              }
+          } else {
+            let l = S(e, 0, h);
+            l >= 0 && t[l] && b(t[l]) !== u && I(o, w(t[l])) && !Ke(t, l, u ^ 1) && de(r, e, l, [l], i);
+          }
+        else if (s) {
+          if (n === "all")
+            for (let g of [-1, 1]) {
+              let p = S(e, g, h);
+              p >= 0 && !t[p] && de(r, e, p, M, i);
+            }
+          let l = S(e, 0, h);
+          if (
+            (l >= 0 && t[l] && b(t[l]) !== u && I(o, w(t[l])) && !Ke(t, l, u ^ 1) && de(r, e, l, [l], i),
+            f.darknessMoves && !f.darknessKeep && n === "all")
+          ) {
+            let g = S(e, 0, h);
+            if (g >= 0 && !t[g]) {
+              de(r, e, g, M, i);
+              let p = S(e, 0, 2 * h);
+              (Pt(u) || O(e) === c) && p >= 0 && !t[p] && de(r, e, p, M, i);
+            }
+          }
+          if (!f.darknessKeep) return;
+        }
+        if (n === "all") {
+          let l = S(e, 0, h);
+          if (l >= 0 && !t[l]) {
+            de(r, e, l, M, i);
+            let g = S(e, 0, 2 * h);
+            (Pt(u) || O(e) === c) && g >= 0 && !t[g] && de(r, e, g, M, i);
+          }
+        }
+        if (f.pawnCapitalCapture && n !== "attacks" && !s && Y.includes(e)) {
+          let l = S(e, 0, h);
+          l >= 0 && t[l] && b(t[l]) !== u && I(o, w(t[l])) && !Ke(t, l, u ^ 1) && de(r, e, l, [l], i);
+        }
+        for (let l of [-1, 1]) {
+          let g = S(e, l, h);
+          g >= 0 && t[g] && b(t[g]) !== u && I(o, w(t[g])) && !Ke(t, g, u ^ 1) && de(r, e, g, [g], i);
+        }
+        return;
+      }
+      case me:
+        return We(t, e, u, o, it, n, r);
+      case x: {
+        let h = B(u) === "Mercy";
+        if (h || (f.darknessKingStep2 && B(u) === "Darkness")) {
+          let c = !h && f.darknessKingStepTakes,
+            i = !h && !c && f.darknessKingStepSafe;
+          for (let [s, l] of K) {
+            let g = S(e, s, l);
+            if (g < 0) continue;
+            let p = t[g];
+            if (p) {
+              if (b(p) !== u) {
+                I(o, w(p)) && r.push({ from: e, to: g, captures: [g] });
+                continue;
+              }
+              if (!h || f.mercyNoJump) continue;
+            } else n === "all" && r.push({ from: e, to: g, captures: M });
+            let y = S(g, s, l);
+            if (y < 0) continue;
+            let k = t[y];
+            k
+              ? c && b(k) !== u && I(o, w(k)) && r.push({ from: e, to: y, captures: [y] })
+              : n === "all" && !(i && Be(t, g, u ^ 1)) && r.push({ from: e, to: y, captures: M });
+          }
+          return;
+        }
+        if (B(u) === "DeathTouch") {
+          for (let c = 0; c < 8; c++) {
+            let [i, s] = K[c],
+              l = S(e, i, s);
+            if (l < 0) continue;
+            let g = t[l];
+            if (
+              (g
+                ? b(g) !== u &&
+                  I(o, w(g)) &&
+                  (r.push({ from: e, to: e, captures: [l] }),
+                  f.deathTouchMoves && r.push({ from: e, to: l, captures: [l] }))
+                : n === "all" && r.push({ from: e, to: l, captures: M }),
+              f.deathTouchReach && !g && Sr(i, s, u))
+            ) {
+              let p = S(l, i, s),
+                y = p >= 0 ? t[p] : 0;
+              y &&
+                b(y) !== u &&
+                I(o, w(y)) &&
+                !(f.deathTouchReachPieces && w(y) === v) &&
+                r.push({ from: e, to: e, captures: [p] });
+            }
+          }
+          return;
+        }
+        return We(t, e, u, o, K, n, r);
+      }
+      case z: {
+        let h = r.length;
+        We(t, e, u, o, K, n, r);
+        let c = f.guardDoubleFirst !== "off" && O(e) === (u === E ? 0 : 7),
+          i = f.guardCapitalStep && Y.includes(e);
+        if ((f.guardStep === 2 || c || i) && n === "all")
+          for (let [s, l] of K) {
+            let g = S(e, s, l);
+            if (g < 0 || (t[g] && !(c && f.guardDoubleFirst === "leap"))) continue;
+            let p = S(g, s, l);
+            p >= 0 && !t[p] && r.push({ from: e, to: p, captures: M });
+          }
+        if (f.guardNoSecondRank || f.guardNoCapital) {
+          let s = h;
+          for (let l = h; l < r.length; l++) G(o, r[l].to) && (r[s++] = r[l]);
+          r.length = s;
+        }
+        return;
+      }
+      case re:
+        return Tt(t, e, u, o, Ie, n, r);
+      case ie:
+        return Tt(t, e, u, o, Qe, n, r);
+      case ye:
+        return Tt(t, e, u, o, K, n, r);
+      case De: {
+        let h = f.archerMove === "any" ? K : f.archerMove === "fwdBack" ? Po : Qe;
+        if (n === "all")
+          for (let [i, s] of h) {
+            let l = S(e, i, s);
+            l >= 0 && !t[l] && r.push({ from: e, to: l, captures: M });
+          }
+        let c = hr();
+        for (let [i, s] of dr(u)) {
+          let l = S(e, i, s);
+          l >= 0 &&
+            t[l] &&
+            b(t[l]) !== u &&
+            I(De, w(t[l])) &&
+            !(c && pr(c, i, s, t[S(e, i >> 1, s >> 1)])) &&
+            r.push({ from: e, to: e, captures: [l] });
+        }
+        return;
+      }
+      case Se: {
+        for (let [h, c] of K)
+          for (let i = S(e, h, c); i >= 0; i = S(i, h, c)) {
+            let s = t[i];
+            if (!s) {
+              n === "all" && r.push({ from: e, to: i, captures: M });
+              continue;
+            }
+            if (b(s) === u) {
+              if (f.paladinJumpsFriends) continue;
+              break;
+            }
+            if (I(Se, w(s)))
+              if (f.paladinReturn) r.push({ from: e, to: e, captures: [i] });
+              else {
+                let l = { from: e, to: i, captures: [i] };
+                ((f.paladinKamikaze === "always" || (f.paladinKamikaze === "nonPawn" && w(s) !== v)) &&
+                  (l.selfRemove = !0),
+                  r.push(l));
+              }
+            if (f.paladinBlockedByEnemies) break;
+          }
+        return;
+      }
+      case Ye: {
+        for (let [i, s] of K) {
+          let l = S(e, i, s);
+          if (l < 0) continue;
+          let g = t[l];
+          g
+            ? b(g) !== u
+              ? (I(Ye, w(g)) && r.push({ from: e, to: l, captures: [l] }),
+                n === "all" &&
+                  f.maesterSwapEnemy &&
+                  w(g) !== x &&
+                  Xt(g, e) &&
+                  r.push({ from: e, to: l, captures: M, swap: !0 }))
+              : n === "all" && Xt(g, e) && r.push({ from: e, to: l, captures: M, swap: !0 })
+            : n === "all" && r.push({ from: e, to: l, captures: M });
+        }
+        if (f.maesterStep === 2 && n === "all")
+          for (let [i, s] of K) {
+            let l = S(e, i, s);
+            if (l < 0 || t[l]) continue;
+            let g = S(l, i, s);
+            g >= 0 && !t[g] && r.push({ from: e, to: g, captures: M });
+          }
+        if (n === "all" && f.maesterSwapAny)
+          for (let i = 0; i < 64; i++) {
+            let s = t[i];
+            s &&
+              b(s) === u &&
+              w(s) !== x &&
+              Xn(e, i) > 1 &&
+              Xt(s, e) &&
+              r.push({ from: e, to: i, captures: M, swap: !0 });
+          }
+        let h = u === E ? 0 : 7,
+          c = (i) => f.maesterKingSwapAnywhere || O(i) === h;
+        if (n === "all" && f.maesterLongSwap && c(e)) {
+          let i = se(t, u);
+          i >= 0 && c(i) && Xn(i, e) > 1 && r.push({ from: e, to: i, captures: M, swap: !0 });
+        }
+        return;
+      }
+      case le: {
+        let h = Ce(u),
+          c = f.beastMove === "any" ? K : f.beastMove === "diagFwdBack" ? Ie : [[0, h]];
+        if (n === "all")
+          for (let [l, g] of c) {
+            let p = S(e, l, g);
+            p >= 0 && !t[p] && r.push({ from: e, to: p, captures: M });
+          }
+        let i = Io(u),
+          s = f.beastChains && n !== "attacks" && a !== "single";
+        if (s && a === "successors") for (let l of qo(t, e, d)) r.push(l);
+        else kr(t, null, e, e, [], u, i, h, s, r);
+        return;
+      }
+      case _e: {
+        if ((We(t, e, u, o, it, n, r), n !== "attacks")) {
+          let h = f.reaverStep === "ortho" ? Qe : K;
+          for (let [c, i] of it) {
+            let s = S(e, c, i);
+            if (s < 0) continue;
+            let l = t[s];
+            if (!(!l || b(l) === u || !I(o, w(l))))
+              for (let [g, p] of h) {
+                let y = S(s, g, p);
+                y >= 0 && !t[y] && r.push({ from: e, to: y, captures: [s] });
+              }
+          }
+        }
+        return;
+      }
+      case Q:
+        return f.design ? gt(t, e, n, r, f.design) : Y.includes(e) ? Tt(t, e, u, o, K, n, r) : We(t, e, u, o, K, n, r);
+      case et: {
+        if ((We(t, e, u, o, K, n, r), f.ogreStep2 && n === "all"))
+          for (let [h, c] of K) {
+            let i = S(e, h, c);
+            if (i < 0 || t[i]) continue;
+            let s = S(i, h, c);
+            s >= 0 && !t[s] && r.push({ from: e, to: s, captures: M });
+          }
+        if (n !== "all") return;
+        if (f.ogreHop)
+          for (let [h, c] of K) {
+            let i = S(e, h, c);
+            if (i < 0 || !t[i]) continue;
+            let s = S(i, h, c);
+            s >= 0 && !t[s] && r.push({ from: e, to: s, captures: M });
+          }
+        for (let [h, c] of K) {
+          let i = S(e, h, c);
+          if (i < 0) continue;
+          let s = t[i];
+          if (!s || w(s) === x) continue;
+          let l = S(i, h, c);
+          l < 0 ||
+            t[l] ||
+            !G(s, l) ||
+            (w(s) === v && (O(l) === 0 || O(l) === 7)) ||
+            r.push({ from: e, to: f.ogreMode === "push" ? i : e, captures: M, shove: { from: i, to: l } });
+        }
+        return;
+      }
+      case Je: {
+        if (n === "all")
+          for (let [h, c] of Qe)
+            for (let i = S(e, h, c); i >= 0 && !t[i]; i = S(i, h, c)) r.push({ from: e, to: i, captures: M });
+        for (let [h, c] of Qe) {
+          let i = S(e, h, c);
+          for (; i >= 0 && !t[i];) i = S(i, h, c);
+          if (i < 0 || b(t[i]) === u) continue;
+          let s = S(i, h, c);
+          for (; s >= 0 && !t[s];) s = S(s, h, c);
+          if (s < 0) continue;
+          let l = t[s];
+          b(l) === u || !I(o, w(l)) || r.push({ from: e, to: f.catapultCapture === "land" ? s : e, captures: [s] });
+        }
+        return;
+      }
+    }
+  }
+  function Ue(t, e, n, r, o = "paths") {
+    let a = r.length,
+      d = o === "successors" && f.beastChains && n !== "attacks" && w(t[e]) === le;
+    if ((Kt(t, e, n, r, t[e], o, d), d || (dt() && hn(t, r, a), n === "attacks"))) return;
+    let u = f.capitalNoCapture && Y.includes(e),
+      m = f.ogreShoveFriends !== "both" && w(t[e]) === et;
+    if (!f.capitalSanctuary && !u && !m) return;
+    let h = b(t[e]),
+      c = a;
+    e: for (let i = a; i < r.length; i++) {
+      let s = r[i];
+      if (!(u && s.captures.length)) {
+        if (f.capitalSanctuary) {
+          for (let l of s.captures) if (Y.includes(l)) continue e;
+        }
+        (m && s.shove && (b(t[s.shove.from]) === h) != (f.ogreShoveFriends === "friends")) || (r[c++] = s);
+      }
+    }
+    r.length = c;
+  }
+  function $o(t, e) {
+    return e.promo
+      ? F(e.promo, b(t))
+      : (f.guardCaptureLimit && e.captures.length > 0 && w(t) === z) ||
+          (f.design &&
+            e.captures.length > 0 &&
+            w(t) === Q &&
+            f.design.rules.some((n) => n.when.on === "afterFirstCapture" || n.when.on === "firstTake"))
+        ? t | xe
+        : t;
+  }
+  function Ho(t, e, n, r) {
+    let o = t ? [...t] : new Array(32).fill(0);
+    for (let a of n.captures) {
+      let d = e[a];
+      o[b(d) * 16 + w(d)]++;
+    }
+    return (
+      n.selfRemove && o[b(r) * 16 + w(r)]++,
+      n.power === "sacrifice" && n.promo && o[b(r) * 16 + n.promo]--,
+      n.power === "salvation" && n.drop && o[b(r) * 16 + n.drop]--,
+      o
+    );
+  }
+  function Go(t, e) {
+    return t.captures.includes(e)
+      ? -1
+      : t.shove?.from === e
+        ? t.shove.to
+        : t.pushes
+          ? (t.pushes.find((n) => n.from === e)?.to ?? e)
+          : t.castle?.from === e
+            ? t.castle.to
+            : e === t.from
+              ? t.selfRemove
+                ? -1
+                : t.to
+              : t.swap && e === t.to
+                ? t.from
+                : e;
+  }
+  function zo(t, e, n) {
+    return Wo(t, e) ? 0 : mr(e) || e.power === "growthb" ? n : n + 1;
+  }
+  function Wo(t, e) {
+    return Xe(e)
+      ? !1
+      : e.captures.length || (e.shove && w(t[e.shove.from]) === v)
+        ? !0
+        : e.pushes
+          ? e.pushes.some((n) => w(t[n.from]) === v)
+          : !e.drop && (w(t[e.from]) === v || (e.swap === !0 && w(t[e.to]) === v));
+  }
+  function vr(t, e, n, r) {
+    let o = t[e.to];
+    for (let a of e.captures) (r && r.push(a), (t[a] = 0));
+    if (e.shove) {
+      let { from: a, to: d } = e.shove;
+      (r && r.push(a, d), (t[d] = t[a]), (t[a] = 0));
+    }
+    if (e.pushes) for (let { from: a, to: d } of e.pushes) (r && r.push(a, d), (t[d] = t[a]), (t[a] = 0));
+    else if (
+      (r && r.push(e.from, e.to),
+      (t[e.from] = e.swap ? o : 0),
+      (t[e.to] = e.selfRemove ? 0 : $o(n, e)),
+      e.drop2 !== void 0 && (r && r.push(e.drop2), (t[e.drop2] = n)),
+      e.castle)
+    ) {
+      let { from: a, to: d } = e.castle;
+      (r && r.push(a, d), (t[d] = t[a]), (t[a] = 0));
+    }
+  }
+  function pn(t, e) {
+    let n = t.turn,
+      r = new Uint8Array(t.board),
+      o = Xe(e),
+      a = yr(r, e, n),
+      d = t.lost;
+    o || (Do() && (d = Ho(d, r, e, a)), vr(r, e, a));
+    let u = zo(t.board, e, t.halfmove),
+      m = un(e.power),
+      h = Et(t),
+      c = Bo(e),
+      i = h || c,
+      s = { board: r, turn: i ? n : n ^ 1, halfmove: u, ply: t.ply + 1, move: tt(t) + (!i && n === q ? 1 : 0) };
+    f.secondPlayerDoubleFirstTurn && n === q && i && (t.doubled || (h && !c)) && (s.doubled = !0);
+    let l = t.used,
+      g = t.drawn?.[n] ?? 0;
+    if (e.power) {
+      let R = [l?.[0] ?? 0, l?.[1] ?? 0];
+      ((R[n] = Lo(n, R[n], e.power, g, e.via)), (l = R));
+    }
+    l && (l[0] || l[1]) && (s.used = l);
+    let p = [t.marks?.[0], t.marks?.[1]];
+    if (!o)
+      for (let R = 0; R < 2; R++) {
+        let Z = p[R];
+        if (!Z) continue;
+        let $ = Go(e, Z.sq);
+        $ !== Z.sq && (p[R] = $ < 0 ? void 0 : { ...Z, sq: $ });
+      }
+    let y = n ^ 1,
+      k = p[y],
+      L = p[n];
+    if (k && !i) {
+      let R = (k.left ?? 1) - 1,
+        { left: Z, ...$ } = k;
+      p[y] = R > 1 ? { ...$, left: R } : R === 1 ? $ : R === 0 && Ko() ? { ...$, left: 0 } : void 0;
+    }
+    if ((L?.left === 0 && !i && (p[n] = void 0), m)) {
+      if (e.power === "rescue") {
+        let { left: R = 1, ...Z } = L,
+          $ = R === 0 ? 1 : R + 1;
+        p[n] = $ > 1 ? { ...Z, left: $ } : Z;
+      } else {
+        let R = (e.power === "ward" || e.power === "firewall") && ee(n).length > 0;
+        p[n] = {
+          sq: e.to,
+          ...(f.markTurns > 1 ? { left: f.markTurns } : {}),
+          ...(R ? { ward: !0 } : {}),
+          ...(e.power === "firewall" ? { all: !0 } : {}),
+        };
+      }
+      f.markFree && (s.free = !0);
+    }
+    if (
+      (e.power === "growthb" && (s.free = !0),
+      (p[0] || p[1]) && (s.marks = p),
+      (e.power === "haste" || e.power === "rage" || e.power === "rageb" || e.power === "rally") && (s.haste = e.to),
+      (e.power === "rage" || e.power === "rageb" || e.power === "rally") &&
+        (s.rage = e.power === "rage" ? 1 : e.power === "rageb" ? 2 : 3),
+      e.power === "growth" || e.power === "growthb")
+    ) {
+      let R = [t.drawn?.[0] ?? 0, t.drawn?.[1] ?? 0];
+      (R[n]++, (s.drawn = R));
+    } else t.drawn && (s.drawn = t.drawn);
+    let D = t.last;
+    if (e.power && ee(n).length && pt()) {
+      let R = [D?.[0], D?.[1]];
+      ((R[n] = gr[e.power]), (D = R));
+    }
+    (D && (s.last = D), d && (s.lost = d));
+    let A = t.waiting;
+    if (e.drop && !e.power && A) {
+      let R = [A[0], A[1]];
+      (R[n]--, (A = R));
+    }
+    if ((A && (A[0] || A[1]) && (s.waiting = A), t.castle)) {
+      let R = ca(t.castle, e);
+      R && (s.castle = R);
+    }
+    if (f.classicChess) {
+      let R = o ? (i ? (t.ep ?? -1) : -1) : mn(r, e, n);
+      R >= 0 && (s.ep = R);
+    }
+    return s;
+  }
+  function jo(t, e, n) {
+    return f.beastCapture === "diagForward"
+      ? t !== 0 && e === -Ce(n)
+      : f.beastCapture === "diagonal"
+        ? t !== 0 && e !== 0
+        : f.beastCaptureForward || !(t === 0 && e === -Ce(n));
+  }
+  function Sr(t, e, n) {
+    return (f.deathTouchReachOrtho && t !== 0 && e !== 0) || (f.deathTouchReachNoBack && e === -Ce(n))
+      ? !1
+      : !f.deathTouchReachForwardBack || t === 0;
+  }
+  function X(t, e, n, r, o) {
+    let a = t[e];
+    return a !== 0 && b(a) === r && w(a) === n && (o === 0 || I(a, o));
+  }
+  function rr(t, e, n, r) {
+    let o = -Ce(n),
+      a = B(n) === "Darkness";
+    if (a && !f.darknessStepDiag) {
+      let d = S(e, 0, o);
+      if (d >= 0 && X(t, d, v, n, r)) return !0;
+    }
+    if (!a || f.darknessKeep || f.darknessTakeAhead || f.darknessStepDiag) {
+      let d = S(e, -1, o),
+        u = S(e, 1, o);
+      if ((d >= 0 && X(t, d, v, n, r)) || (u >= 0 && X(t, u, v, n, r))) return !0;
+    }
+    return !1;
+  }
+  function Be(t, e, n, r = -1) {
+    let o = dt() ? fn(t, e) : 0;
+    if (o === 2) return !1;
+    let a = t[e] ? w(t[e]) : 0;
+    if (o === 4) {
+      let i = se(t, n),
+        s = [];
+      return (i >= 0 && Kt(t, i, "attacks", s), s.some((l) => l.captures[0] === e));
+    }
+    if (o === 3) return rr(t, e, n, a);
+    let d = xr[e];
+    for (let i = 0; i < d.length; i++) if (X(t, d[i], me, n, a) || X(t, d[i], _e, n, a)) return !0;
+    for (let i = 0; i < 8; i++) {
+      let s = ne[e * 8 + i];
+      if (s < 0) continue;
+      let l = t[s];
+      if (
+        !(!l || b(l) !== n) &&
+        (X(t, s, x, n, a) ||
+          X(t, s, Ye, n, a) ||
+          (!f.ogreNoCapture && X(t, s, et, n, a)) ||
+          (!f.design && X(t, s, Q, n, a)) ||
+          (f.guardCaptures !== "none" && X(t, s, z, n, a) && G(l, e)) ||
+          (X(t, s, le, n, a) && jo(K[i][0], K[i][1], n)))
+      )
+        return !0;
+    }
+    let u = f.deathTouchReach && B(n) === "DeathTouch" && !(f.deathTouchReachPieces && a === v),
+      m = f.darknessKingStepTakes && f.darknessKingStep2 && B(n) === "Darkness";
+    if (u || m)
+      for (let i = 0; i < (u && f.deathTouchReachOrtho ? 4 : 8); i++) {
+        let s = ne[e * 8 + i];
+        if (s < 0 || t[s]) continue;
+        let l = ne[s * 8 + i];
+        if (l >= 0 && X(t, l, x, n, a) && (m || Sr(-K[i][0], -K[i][1], n))) return !0;
+      }
+    if (o === 0 && !Ke(t, e, n ^ 1) && rr(t, e, n, a)) return !0;
+    let h = dr(n),
+      c = hr();
+    for (let i = 0; i < h.length; i++) {
+      let s = h[i][0],
+        l = h[i][1],
+        g = S(e, -s, -l);
+      if (g >= 0 && X(t, g, De, n, a) && !(c && pr(c, s, l, t[S(e, -s >> 1, -l >> 1)]))) return !0;
+    }
+    return Cr(t, e, n, 255, a, r) || (f.design !== null && Yo(t, e, n));
+  }
+  function Zo(t, e, n) {
+    let r = 0;
+    for (let o = 0; o < 8; o++) {
+      let a = Ft[e * 8 + o],
+        d = o < 4 ? ie : re;
+      for (let u = 0; u < a.length; u++) {
+        let m = a[u],
+          h = t[m];
+        if (!h || b(h) !== n) continue;
+        let c = w(h);
+        if (
+          (c === d || c === ye || c === Se || (c === Q && Y.includes(m)) || (c === Je && o < 4 && u > 0)) &&
+          I(h, x)
+        ) {
+          r |= 1 << o;
+          break;
+        }
+      }
+    }
+    return r;
+  }
+  function Cr(t, e, n, r, o, a = -1) {
+    for (let d = 0; d < 8; d++) {
+      if (!(r & (1 << d))) continue;
+      let u = Ft[e * 8 + d],
+        m = d < 4 ? ie : re,
+        h = !1,
+        c = !1,
+        i = !0;
+      for (let s = 0; s < u.length; s++) {
+        let l = u[s],
+          g = t[l];
+        if (!g) continue;
+        let p = i;
+        if (((i = !1), b(g) !== n)) {
+          if (d < 4 && p && (a < 0 ? (a = Lt(t, F(Je, n)) >= 0 ? 1 : 0) : a)) {
+            for (let k = s + 1; k < u.length; k++)
+              if (t[u[k]]) {
+                if (X(t, u[k], Je, n, o)) return !0;
+                break;
+              }
+          }
+          if (f.paladinBlockedByEnemies) break;
+          h = !0;
+          continue;
+        }
+        let y = w(g);
+        if (
+          (!h && (y === m || y === ye || (y === Q && !f.design && Y.includes(l))) && (o === 0 || I(g, o))) ||
+          (!c && y === Se && (o === 0 || I(g, o)))
+        )
+          return !0;
+        ((y === v && cn(n)) || (h = !0), f.paladinJumpsFriends || (c = !0));
+      }
+    }
+    return !1;
+  }
+  function Yo(t, e, n) {
+    let r = t[e],
+      o = [];
+    r || (t[e] = F(x, n ^ 1));
+    for (let a = 0; a < 64; a++) (t[a] & 31) === F(Q, n) && gt(t, a, "attacks", o, f.design);
+    return ((t[e] = r), o.some((a) => a.captures[0] === e));
+  }
+  function dn(t, e = t.turn) {
+    let n = se(t.board, e);
+    return n >= 0 && Be(t.board, n, e ^ 1);
+  }
+  function Xo(t, e, n, r, o, a, d, u = Jo, m = "paths", h = !1) {
+    if (!ht(e, n, u.drawn)) return;
+    let c = o.length,
+      i = ee(e),
+      s = (l) => !h || Vo(l);
+    if (i.length) {
+      let l = we(e, u.drawn);
+      for (let g = 0; g < l; g++) {
+        let p = oe(e, g);
+        if (!((n >> g) & 1 || !or(e, n, g) || !lt(p, u.move)))
+          if (p === "Mirror") u.last && s(u.last) && ar(u.last, "mirror", t, e, r, o, a, d, u, m, h);
+          else if (p === "MirrorB")
+            for (let y = 0; y < l; y++) {
+              let k = oe(e, y);
+              !((n >> y) & 1) &&
+                k !== "Mirror" &&
+                k !== "MirrorB" &&
+                or(e, n, y) &&
+                s(k) &&
+                ar(k, "mirrorb", t, e, r, o, a, d, u, m, h);
+            }
+          else s(p) && rn(p, t, e, r, o, a, d, u, m, h);
+      }
+    } else {
+      let l = B(e);
+      l && lt(l, u.move) && s(l) && rn(l, t, e, r, o, a, d, u, m, h);
+    }
+    if ((dt() && hn(t, o, c), f.capitalSanctuary || f.capitalNoCapture)) {
+      let l = c;
+      for (let g = c; g < o.length; g++) {
+        let p = o[g];
+        (p.captures.length > 0 &&
+          ((f.capitalSanctuary && p.captures.some((k) => Y.includes(k))) ||
+            (f.capitalNoCapture && Y.includes(p.from)))) ||
+          (o[l++] = p);
+      }
+      o.length = l;
+    }
+  }
+  function ea(t, e, n) {
+    Ot.fill(0);
+    for (let r = e; r < n; r++) {
+      let o = t[r];
+      if (o.power || o.swap || o.shove || o.pushes || o.promo || o.drop || o.castle || o.pass) continue;
+      let a = o.from === o.to;
+      (!o.captures.length && !a && !o.selfRemove && (Ot[o.from * 64 + o.to] |= 1),
+        o.captures.length === 1 &&
+          (a || o.captures[0] === o.to) &&
+          (Ot[o.from * 64 + o.captures[0]] |= Tr(a, !!o.selfRemove)));
+    }
+  }
+  function At(t, e, n, r) {
+    Pe.fill(0);
+    for (let o = e; o < n; o++) {
+      let a = t[o];
+      a.from === r &&
+        a.to !== r &&
+        !a.swap &&
+        !a.shove &&
+        (!a.captures.length || (a.captures.length === 1 && a.captures[0] === a.to)) &&
+        (Pe[a.to] = 1);
+    }
+  }
+  function Nt(t, e, n) {
+    return w(e) !== Se || f.paladinReturn || !n.length
+      ? !1
+      : f.paladinKamikaze === "always" || (f.paladinKamikaze === "nonPawn" && n.some((r) => w(t[r]) !== v));
+  }
+  function or(t, e, n) {
+    let r = oe(t, n);
+    for (let o = 0; o < n; o++) if (oe(t, o) === r && !((e >> o) & 1)) return !1;
+    return !0;
+  }
+  function ar(t, e, n, r, o, a, d, u, m, h, c = !1) {
+    if (!lt(t, m.move)) return;
+    let i = a.length;
+    rn(t, n, r, o, a, d, u, m, h, c);
+    for (let s = i; s < a.length; s++) a[s].via = e;
+  }
+  function ta(t, e, n) {
+    for (let r = 0; r < 8; r++) {
+      let o = ne[e * 8 + r];
+      if (o >= 0 && t[o] && b(t[o]) === n) return !0;
+    }
+    return !1;
+  }
+  function rn(t, e, n, r, o, a, d, u, m, h = !1) {
+    switch (t) {
+      case "Freeze":
+      case "IceWall": {
+        let c = t === "Freeze" ? "freeze" : "ward",
+          i = t === "Freeze";
+        for (let s = 0; s < 64; s++) {
+          let l = e[s];
+          l && w(l) !== x && (b(l) !== n) === i && o.push({ from: s, to: s, captures: M, power: c });
+        }
+        return;
+      }
+      case "Strike": {
+        let c = f.strikeMode === "capture";
+        ea(o, a, d);
+        for (let i = 0; i < 64; i++) {
+          let s = e[i];
+          if (!(!s || b(s) !== n || w(s) === x || (w(s) === v && !f.strikePawns)))
+            for (let [l, g] of K)
+              for (let p = S(i, l, g); p >= 0; p = S(p, l, g)) {
+                let y = e[p],
+                  k = w(s) === v && (O(p) === 0 || O(p) === 7),
+                  L = Ot[i * 64 + p];
+                if (!y) {
+                  !c && !h && !k && G(s, p) && !(L & 1) && o.push({ from: i, to: p, captures: M, power: "strike" });
+                  continue;
+                }
+                if (
+                  f.strikeCaptures &&
+                  b(y) !== n &&
+                  w(y) !== x &&
+                  I(s, w(y)) &&
+                  !(w(s) === v && Ke(e, p, n ^ 1)) &&
+                  (c || (!k && G(s, p)))
+                ) {
+                  let D = [p],
+                    A = Nt(e, s, D);
+                  if (!(L & Tr(c, A))) {
+                    let R = { from: i, to: c ? i : p, captures: D, power: "strike" };
+                    (A && (R.selfRemove = !0), o.push(R));
+                  }
+                }
+                break;
+              }
+        }
+        return;
+      }
+      case "Haste": {
+        for (let c = a; c < d; c++) {
+          let i = o[c];
+          !i.drop &&
+            !i.selfRemove &&
+            (f.hasteCaptures || !i.captures.length) &&
+            !(f.hasteNoCheck && Or(Rr(e, i, n), n)) &&
+            o.push({ ...i, power: "haste" });
+        }
+        return;
+      }
+      case "Flight": {
+        let c = n === E ? 0 : 32,
+          i = n === E ? 0 : 7;
+        for (let s = 0; s < 64; s++) {
+          let l = e[s];
+          if (!l || b(l) !== n || w(l) === x) continue;
+          let g = w(l) === v;
+          for (let p = c; p < c + 32; p++)
+            e[p] || (g && O(p) === i) || !G(l, p) || o.push({ from: s, to: p, captures: M, power: "flight" });
+        }
+        return;
+      }
+      case "Sacrifice": {
+        if (!r) return;
+        if (f.sacrificeBehind) {
+          let s = 0,
+            l = 0;
+          for (let g = 0; g < 64; g++) {
+            let p = e[g];
+            p && w(p) !== v && w(p) !== x && (b(p) === n ? s++ : l++);
+          }
+          if (s >= l) return;
+        }
+        let c = [];
+        for (let s = 1; s < 16; s++) ct(s) && r[n * 16 + s] > 0 && c.push(s);
+        if (!c.length) return;
+        let i = F(v, n);
+        for (let s = 0; s < 64; s++)
+          if (e[s] === i) for (let l of c) o.push({ from: s, to: s, captures: M, promo: l, power: "sacrifice" });
+        return;
+      }
+      case "Salvation": {
+        if (!r) return;
+        let c = n === E ? 0 : 56;
+        for (let i = 1; i < 16; i++)
+          if (!(!ct(i) || !(r[n * 16 + i] > 0)))
+            for (let s = c; s < c + 8; s++)
+              e[s] || o.push({ from: s, to: s, captures: M, drop: i, power: "salvation" });
+        return;
+      }
+      case "March": {
+        if (Pt(n) && !an) return;
+        let c = Ce(n),
+          i = n === E ? 1 : 6,
+          s = n === E ? 7 : 0,
+          l = F(v, n);
+        for (let g = 0; g < 64; g++) {
+          if (e[g] !== l || O(g) === i) continue;
+          let p = S(g, 0, c),
+            y = p < 0 ? -1 : S(p, 0, c);
+          if (!(y < 0 || e[p] || e[y]))
+            if (O(y) === s)
+              for (let k of ur[f.promotionSet]) o.push({ from: g, to: y, captures: M, promo: k, power: "march" });
+            else o.push({ from: g, to: y, captures: M, power: "march" });
+        }
+        return;
+      }
+      case "Leap":
+      case "Vault": {
+        let c = t === "Vault",
+          i = c ? "vault" : "leap";
+        if (!c && cn(n)) return;
+        for (let s = 0; s < 64; s++) {
+          let l = e[s];
+          if (!l || b(l) !== n) continue;
+          let g = w(l),
+            p = g === ie ? Qe : g === re ? Ie : g === ye ? K : null;
+          if (p) {
+            c && At(o, a, d, s);
+            for (let [y, k] of p) {
+              let L = !1;
+              for (let D = S(s, y, k); D >= 0; D = S(D, y, k)) {
+                let A = e[D];
+                if (!A) {
+                  L && !h && !(c && Pe[D]) && o.push({ from: s, to: D, captures: M, power: i });
+                  continue;
+                }
+                if (c ? !L : b(A) === n && w(A) === v) {
+                  L = !0;
+                  continue;
+                }
+                L &&
+                  b(A) !== n &&
+                  w(A) !== x &&
+                  I(l, w(A)) &&
+                  !(c && Pe[D]) &&
+                  o.push({ from: s, to: D, captures: [D], power: i });
+                break;
+              }
+            }
+          }
+        }
+        return;
+      }
+      case "Mimic": {
+        let c = 0;
+        for (let i = 0; i < 64; i++) {
+          let s = e[i];
+          s && b(s) === n && (c |= 1 << w(s));
+        }
+        c &= ~((1 << x) | (1 << v));
+        for (let i = 0; i < 64; i++) {
+          let s = e[i];
+          if (!s || b(s) !== n || w(s) === x || w(s) === v) continue;
+          let l = c & ~(1 << w(s));
+          if (l) {
+            At(o, a, d, i);
+            for (let g = 1; g < 16; g++)
+              if ((l >> g) & 1) {
+                ((je.length = 0), Kt(e, i, "all", je, F(g, n), "single"));
+                for (let p of je)
+                  p.captures.length ||
+                    p.swap ||
+                    p.shove ||
+                    p.selfRemove ||
+                    Pe[p.to] ||
+                    !G(s, p.to) ||
+                    ((Pe[p.to] = 1), o.push({ from: i, to: p.to, captures: M, power: "mimic" }));
+              }
+          }
+        }
+        return;
+      }
+      case "Curse": {
+        for (let c = 0; c < 64; c++) {
+          let i = e[c];
+          if (!i || b(i) === n || w(i) === x) continue;
+          let s = w(i) === v;
+          for (let l = 0; l < 8; l++) {
+            let g = ne[c * 8 + l];
+            g < 0 ||
+              e[g] ||
+              (s && (O(g) === 0 || O(g) === 7)) ||
+              !G(i, g) ||
+              o.push({ from: c, to: g, captures: M, power: "curse" });
+          }
+        }
+        return;
+      }
+      case "Rage":
+      case "RageB": {
+        let c = t === "Rage" ? "rage" : "rageb";
+        for (let i = a; i < d; i++) !o[i].selfRemove && !o[i].drop && o.push({ ...o[i], power: c });
+        return;
+      }
+      case "Rally": {
+        for (let c = a; c < d; c++) !o[c].captures.length && !o[c].drop && o.push({ ...o[c], power: "rally" });
+        return;
+      }
+      case "Firewall":
+      case "Growth":
+      case "GrowthB": {
+        if (t !== "Firewall" && (u.drawn >= f.piles[n].length || we(n, u.drawn) >= qe)) return;
+        let c = se(e, n);
+        c >= 0 &&
+          o.push({
+            from: c,
+            to: c,
+            captures: M,
+            power: t === "Firewall" ? "firewall" : t === "Growth" ? "growth" : "growthb",
+          });
+        return;
+      }
+      case "Rescue": {
+        u.rescue >= 0 && o.push({ from: u.rescue, to: u.rescue, captures: M, power: "rescue" });
+        return;
+      }
+      case "FirewallB": {
+        for (let c = 0; c < 64; c++) {
+          let i = e[c];
+          if (!(!i || b(i) !== n || w(i) === x))
+            for (let s = 0; s < 8; s++) {
+              let l = ne[c * 8 + s],
+                g = l < 0 ? 0 : e[l];
+              !g ||
+                b(g) === n ||
+                w(g) === x ||
+                (w(i) === v && (O(l) === 0 || O(l) === 7)) ||
+                (w(g) === v && (O(c) === 0 || O(c) === 7)) ||
+                (G(i, l) && G(g, c) && o.push({ from: c, to: l, captures: M, swap: !0, power: "firewallb" }));
+            }
+        }
+        return;
+      }
+      case "EarthQuake":
+      case "EarthQuakeB": {
+        let c = t === "EarthQuake" ? "quake" : "quakeb";
+        for (let i = 0; i < 64; i++) {
+          if (t === "EarthQuakeB" && !ta(e, i, n)) continue;
+          let s = null;
+          for (let l = 0; l < 8; l++) {
+            let g = ne[i * 8 + l],
+              p = g < 0 ? 0 : e[g];
+            if (!p || w(p) === x) continue;
+            let y = ne[g * 8 + l];
+            y < 0 ||
+              e[y] ||
+              (w(p) === v && (O(y) === 0 || O(y) === 7)) ||
+              !G(p, y) ||
+              (s ??= []).push({ from: g, to: y });
+          }
+          s && o.push({ from: i, to: i, captures: M, pushes: s, power: c });
+        }
+        return;
+      }
+      case "Burn":
+      case "FireStarter": {
+        let c = t === "Burn" ? Y : ra(n),
+          i = t === "Burn" ? "burn" : "firestarter";
+        if (!c.some((s) => e[s] !== 0 && b(e[s]) !== n && w(e[s]) !== x)) return;
+        for (let s = 0; s < 64; s++) {
+          let l = e[s];
+          if (!l || b(l) !== n || w(l) === x || w(l) === v) continue;
+          let g = !1;
+          for (let [p, y] of K)
+            for (let k = S(s, p, y); k >= 0; k = S(k, p, y)) {
+              let L = e[k];
+              if (L) {
+                b(L) !== n &&
+                  w(L) !== x &&
+                  c.includes(k) &&
+                  I(l, w(L)) &&
+                  (g || (At(o, a, d, s), (g = !0)),
+                  !Pe[k] &&
+                    G(l, k) &&
+                    o.push({ from: s, to: k, captures: [k], power: i, ...(Nt(e, l, [k]) ? { selfRemove: !0 } : {}) }));
+                break;
+              }
+            }
+        }
+        return;
+      }
+      case "Control": {
+        for (let c = 0; c < 64; c++) {
+          let i = e[c];
+          if (!i || b(i) !== n || w(i) === x || w(i) === v) continue;
+          let s = 0;
+          for (let g = 0; g < 8; g++) {
+            let p = ne[c * 8 + g],
+              y = p < 0 ? 0 : e[p];
+            y && b(y) === n && (s |= 1 << w(y));
+          }
+          if (((s &= ~((1 << x) | (1 << v) | (1 << w(i)))), !s)) continue;
+          At(o, a, d, c);
+          let l = new Set();
+          for (let g = 1; g < 16; g++)
+            if ((s >> g) & 1) {
+              ((je.length = 0), Kt(e, c, h ? "captures" : "all", je, F(g, n), m));
+              for (let p of je) {
+                if (
+                  p.swap ||
+                  p.shove ||
+                  (p.to !== c && !G(i, p.to)) ||
+                  p.captures.some((A) => w(e[A]) === x || !I(i, w(e[A]))) ||
+                  (p.to !== c &&
+                    (!p.captures.length || (p.captures.length === 1 && p.captures[0] === p.to)) &&
+                    Pe[p.to])
+                )
+                  continue;
+                let k = `${p.to}:${p.captures.join(",")}`;
+                if (l.has(k)) continue;
+                l.add(k);
+                let { selfRemove: L, ...D } = p;
+                o.push({ ...D, from: c, power: "control", ...(Nt(e, i, p.captures) ? { selfRemove: !0 } : {}) });
+              }
+            }
+        }
+        return;
+      }
+      case "Morph":
+      case "MorphB": {
+        let c = t === "Morph" ? "morph" : "morphb",
+          i = e.includes(F(le, n)),
+          s = !1;
+        for (let l = 0; l < 64; l++) e[l] && b(e[l]) === n && w(e[l]) === z && (s = !0);
+        for (let l = 0; l < 64; l++) {
+          let g = e[l];
+          if (!(!g || b(g) !== n || w(g) === x || w(g) === v))
+            for (let p of na)
+              p === w(g) ||
+                (p === le && i) ||
+                (p === z && s) ||
+                (p === ye && t === "MorphB") ||
+                !G(F(p, n), l) ||
+                o.push({ from: l, to: l, captures: M, promo: p, power: c });
+        }
+        return;
+      }
+      case "Spawn":
+      case "SpawnK":
+      case "Spawn2":
+      case "SpawnK2": {
+        let c = t === "SpawnK" || t === "SpawnK2",
+          i = t === "Spawn2" || t === "SpawnK2",
+          s = c ? (i ? "spawnk2" : "spawnk") : i ? "spawn2" : "spawn",
+          l = [];
+        if (c) {
+          let g = se(e, n);
+          if (g < 0) return;
+          for (let p = -1; p <= 1; p++)
+            for (let y = -1; y <= 1; y++) {
+              let k = y || p ? S(g, y, p) : -1;
+              k >= 0 && !e[k] && O(k) !== 0 && O(k) !== 7 && l.push(k);
+            }
+        } else {
+          let g = n === E ? 8 : 48;
+          for (let p = g; p < g + 8; p++) e[p] || l.push(p);
+        }
+        if (i)
+          for (let g = 0; g < l.length; g++)
+            for (let p = g + 1; p < l.length; p++)
+              o.push({ from: l[g], to: l[g], captures: M, drop: v, drop2: l[p], power: s });
+        else for (let g of l) o.push({ from: g, to: g, captures: M, drop: v, power: s });
+        return;
+      }
+      case "MorphP": {
+        for (let c = 0; c < 64; c++) {
+          let i = e[c];
+          !i ||
+            b(i) !== n ||
+            w(i) !== v ||
+            o.push(
+              { from: c, to: c, captures: M, promo: me, power: "morphp" },
+              { from: c, to: c, captures: M, promo: re, power: "morphp" },
+            );
+        }
+        return;
+      }
+      case "SkyLift":
+      case "MorphS": {
+        let c = t === "MorphS" ? "morphs" : "skylift";
+        for (let i = 0; i < 64; i++) {
+          let s = e[i];
+          if (!(!s || b(s) !== n || w(s) === x || w(s) === v))
+            for (let l = i + 1; l < 64; l++) {
+              let g = e[l];
+              !g ||
+                b(g) !== n ||
+                w(g) === x ||
+                w(g) === v ||
+                w(g) === w(s) ||
+                !G(s, l) ||
+                !G(g, i) ||
+                o.push({ from: i, to: l, captures: M, swap: !0, power: c });
+            }
+        }
+        return;
+      }
+    }
+  }
+  function Ar(t, e) {
+    if (!t.pushes?.some((r) => r.from === e)) return t;
+    let n = t.pushes.filter((r) => r.from !== e);
+    return n.length ? { ...t, pushes: n } : null;
+  }
+  function oa(t, e, n, r, o = 0, a = !1, d = !1, u) {
+    if (e === void 0 || e < 0) return;
+    let m = Dt(t, n, a);
+    if (!m) return;
+    let h = !u || (u[e] !== 0 && b(u[e]) === t),
+      c = o;
+    for (let i = o; i < r.length; i++) {
+      let s = r[i],
+        l;
+      (m === "frozen"
+        ? ((l =
+            (s.from === e &&
+              s.power !== "ward" &&
+              s.power !== "freeze" &&
+              s.power !== "curse" &&
+              !Xe(s) &&
+              !s.drop &&
+              !s.pushes) ||
+            (s.swap === !0 && s.to === e && s.power !== "firewallb") ||
+            s.shove?.from === e ||
+            s.castle?.from === e),
+          !l && h && s.pushes && ((s = Ar(s, e)), (l = !s)))
+        : d
+          ? (l = s.captures.length > 0 || s.power === "curse" || s.power === "firewallb")
+          : (l =
+              s.captures.includes(e) ||
+              (s.power === "curse" && s.from === e) ||
+              (s.power === "firewallb" && s.to === e)),
+        l || (r[c++] = s));
+    }
+    r.length = c;
+  }
+  function aa(t, e, n, r, o) {
+    if (e === void 0 || e < 0 || !ee(t).length || Dt(t ^ 1, t, n) !== "frozen") return;
+    let a = !o || (o[e] !== 0 && b(o[e]) !== t),
+      d = 0;
+    for (let u = 0; u < r.length; u++) {
+      let m = r[u];
+      (m.power === "curse" && m.from === e) ||
+        (m.power === "firewallb" && m.to === e) ||
+        (a && m.pushes && !(m = Ar(m, e))) ||
+        (r[d++] = m);
+    }
+    r.length = d;
+  }
+  function sa(t, e, n, r, o = 0, a = "paths") {
+    let d = r.length;
+    if (o === 3) {
+      let i = b(t[e]);
+      for (let l = 0; l < 64; l++) l !== e && t[l] && b(t[l]) === i && Ue(t, l, n, r, a);
+      let s = d;
+      for (let l = d; l < r.length; l++) {
+        let g = r[l];
+        !g.captures.length && !(g.swap && g.to === e) && g.shove?.from !== e && (r[s++] = g);
+      }
+      ((r.length = s), n === "all" && r.push({ from: e, to: e, captures: M, pass: !0 }));
+      return;
+    }
+    Ue(t, e, n, r, a);
+    let u = !o && (f.hasteSecond === "quiet" || !f.hasteCaptures),
+      m = !o && (f.hasteApart || f.hasteNoThreat || f.hasteNoForward || f.hasteNoCheck),
+      h = b(t[e]),
+      c = d;
+    for (let i = d; i < r.length; i++) {
+      let s = r[i];
+      (o === 2 && !s.captures.length) ||
+        ((u ? s.captures.length === 0 : !s.captures.some((l) => w(t[l]) === x)) && (!m || ia(t, s, h)) && (r[c++] = s));
+    }
+    ((r.length = c), n === "all" && r.push({ from: e, to: e, captures: M, pass: !0 }));
+  }
+  function Or(t, e) {
+    let n = se(t, e ^ 1);
+    return n >= 0 && Be(t, n, e);
+  }
+  function ia(t, e, n) {
+    if (f.hasteNoForward && (O(e.to) - O(e.from)) * Ce(n) > 0) return !1;
+    let r = Rr(t, e, n);
+    if (f.hasteApart)
+      for (let o = 0; o < 8; o++) {
+        let a = ne[e.to * 8 + o];
+        if (a >= 0 && r[a] && b(r[a]) !== n) return !1;
+      }
+    if (f.hasteNoThreat) {
+      let o = [];
+      if ((Ue(r, e.to, "captures", o), o.length)) return !1;
+    }
+    return !f.hasteNoCheck || !Or(r, n);
+  }
+  function Nr(t, e, n) {
+    if (!e || !f.freezeQuiet || B(t) !== "Freeze") return;
+    let r = 0;
+    for (let o = 0; o < n.length; o++) n[o].captures.length || (n[r++] = n[o]);
+    n.length = r;
+  }
+  function la(t, e, n) {
+    if (f.guardReserve === "off") return;
+    let r = F(z, e);
+    if (f.guardReserve === "any") {
+      for (let a = 0; a < 64; a++) !t[a] && G(r, a) && n.push({ from: a, to: a, captures: M, drop: z });
+      return;
+    }
+    let o = f.guardReserve === "rank12" ? 2 : 1;
+    for (let a = 0; a < o; a++) {
+      let d = (e === E ? a : 7 - a) * 8;
+      for (let u = d; u < d + 8; u++) !t[u] && G(r, u) && n.push({ from: u, to: u, captures: M, drop: z });
+    }
+  }
+  function It(t) {
+    let e = 0;
+    return (
+      gn.forEach((n, r) => {
+        let o = r >> 1;
+        t[n.king] === F(x, o) && t[n.rook] === F(ie, o) && (e |= 1 << r);
+      }),
+      e
+    );
+  }
+  function ca(t, e) {
+    if (!t || Xe(e)) return t;
+    let r = e.pushes || (e.to === e.from && !e.swap && e.promo === void 0) ? 0 : Ne[e.from] | Ne[e.to];
+    for (let o = 0; o < e.captures.length; o++) r |= Ne[e.captures[o]];
+    if ((e.shove && (r |= Ne[e.shove.from] | Ne[e.shove.to]), e.pushes))
+      for (let o of e.pushes) r |= Ne[o.from] | Ne[o.to];
+    return (e.drop2 !== void 0 && (r |= Ne[e.drop2]), t & ~r);
+  }
+  function mn(t, e, n) {
+    if (
+      e.power ||
+      e.drop ||
+      Math.abs(e.to - e.from) !== 16 ||
+      t[e.to] !== F(v, n) ||
+      O(e.from) !== (n === E ? 1 : 6) ||
+      B(n) === "Darkness" ||
+      B(n ^ 1) === "Darkness"
+    )
+      return -1;
+    let r = F(v, n ^ 1),
+      o = ce(e.to);
+    return (o > 0 && t[e.to - 1] === r) || (o < 7 && t[e.to + 1] === r) ? (e.from + e.to) >> 1 : -1;
+  }
+  function Pr(t, e, n, r, o, a) {
+    if (o === "attacks") return;
+    let d = a.length;
+    if (r >= 0 && B(e) !== "Darkness") {
+      let m = r - 8 * Ce(e),
+        h = F(v, e),
+        c = ce(m);
+      (!t[r] &&
+        t[m] === F(v, e ^ 1) &&
+        !Ke(t, m, e ^ 1) &&
+        (c > 0 && t[m - 1] === h && I(h, v) && a.push({ from: m - 1, to: r, captures: [m] }),
+        c < 7 && t[m + 1] === h && I(h, v) && a.push({ from: m + 1, to: r, captures: [m] })),
+        dt() && hn(t, a, d));
+    }
+    if (o !== "all" || !(n & (e === E ? 3 : 12))) return;
+    let u = e ^ 1;
+    for (let m = e * 2; m < e * 2 + 2; m++) {
+      let h = gn[m];
+      !(n & (1 << m)) ||
+        t[h.king] !== F(x, e) ||
+        t[h.rook] !== F(ie, e) ||
+        h.empty.some((c) => t[c]) ||
+        Be(t, h.king, u) ||
+        Be(t, h.rookTo, u) ||
+        a.push({ from: h.king, to: h.to, captures: M, castle: { from: h.rook, to: h.rookTo } });
+    }
+  }
+  function ua(t, e) {
+    let n = se(t, e);
+    return { from: n, to: n, captures: M, pass: !0 };
+  }
+  function Ut(t, e = "all") {
+    let n = [],
+      r = t.turn;
+    if (t.haste !== void 0) sa(t.board, t.haste, e, n, t.rage);
+    else {
+      for (let o = 0; o < 64; o++) t.board[o] && b(t.board[o]) === r && Ue(t.board, o, e, n);
+      (f.classicChess && Pr(t.board, r, t.castle ?? 0, t.ep ?? -1, e, n),
+        e === "all" && t.waiting?.[r] && la(t.board, r, n),
+        t.free
+          ? (Nr(r, !0, n), e === "all" && n.push(ua(t.board, r)))
+          : e === "all" && Xo(t.board, r, t.used?.[r] ?? 0, t.lost, n, 0, n.length, Mr(t, r)));
+    }
+    return (Lr(t, n), n);
+  }
+  function Lr(t, e) {
+    let n = t.turn,
+      r = t.marks?.[n ^ 1],
+      o = t.marks?.[n];
+    (r && r.left !== 0 && oa(n, r.sq, n ^ 1, e, 0, r.ward, r.all, t.board),
+      o && o.left !== 0 && aa(n, o.sq, o.ward, e, t.board));
+  }
+  function fa(t) {
+    let e = t ^ 1;
+    return (
+      f.archerShots !== "plusDiagFwd2Clear" &&
+      !ln() &&
+      !(f.deathTouchReach && B(e) === "DeathTouch") &&
+      !(f.darknessKingStepTakes && f.darknessKingStep2 && B(e) === "Darkness")
+    );
+  }
+  function yn(t, e) {
+    let n = t.turn,
+      r = n ^ 1,
+      o = Et(t),
+      a = t.board.slice(),
+      d = se(a, n),
+      u = (e === 0 || e > 2) && !o && !f.design && d >= 0 && !Be(a, d, r),
+      m = u && fa(n),
+      h = m && e >= 8 ? Zo(a, d, r) : 255,
+      c = u && (Lt(a, F(Je, r)) >= 0 || (ln() && Lt(a, F(De, r)) >= 0)),
+      i = [];
+    return (s) => {
+      let l = -1;
+      if (u) {
+        if (Xe(s)) return !0;
+        let p = a[s.from];
+        if (p && b(p) === n && w(p) !== x && !s.swap && !s.shove && !s.pushes && !s.castle && !s.drop) {
+          let y = d * 64;
+          l = Rt[y + s.from] | (c ? Rt[y + s.to] : 0);
+          for (let k of s.captures) l |= Rt[y + k];
+          if (((l &= h), l === 0)) return !0;
+        }
+      }
+      Xe(s) || vr(a, s, yr(a, s, n), i);
+      let g;
+      if (l > 0 && m) g = !Cr(a, d, r, l, x, c ? -1 : 0);
+      else {
+        let p = se(a, n);
+        if (((g = p < 0 || !Be(a, p, r)), g && o)) {
+          let y = se(a, r);
+          g = y < 0 || !Be(a, y, n);
+        }
+      }
+      for (let p = 0; p < i.length; p++) a[i[p]] = t.board[i[p]];
+      return ((i.length = 0), g);
+    };
+  }
+  function wn(t, e = "all") {
+    let n = Ut(t, e),
+      r = yn(t, n.length),
+      o = 0;
+    for (let a of n) r(a) && (n[o++] = a);
+    return ((n.length = o), n);
+  }
+  function ha(t) {
+    let e = yn(t, 0),
+      n = t.turn;
+    if (t.haste === void 0 && !t.free && !t.marks) {
+      let r = [];
+      for (let o = 0; o < 64; o++)
+        if (t.board[o] && b(t.board[o]) === n && ((r.length = 0), Ue(t.board, o, "all", r, "single"), r.some(e)))
+          return !0;
+    }
+    return Ut(t).some(e);
+  }
+  function Kr(t) {
+    if (!f.classicChess || t.ep === void 0 || t.ep < 0 || t.haste !== void 0) return !1;
+    let e = [];
+    return (
+      Pr(t.board, t.turn, 0, t.ep, "captures", e),
+      t.free && Nr(t.turn, !0, e),
+      Lr(t, e),
+      e.length > 0 && e.some(yn(t, e.length))
+    );
+  }
+  function Br(t, e, n) {
+    if (t.haste !== void 0 || t.free) return null;
+    let r = t.turn,
+      o = t.used?.[r] ?? 0,
+      a = Mr(t, r);
+    if (!ht(r, o, a.drawn) || !lt("Strike", a.move)) return null;
+    if (ee(r).length) {
+      let k = we(r, a.drawn),
+        L = (D) => {
+          for (let A = 0; A < k; A++) if (oe(r, A) === D && !((o >> A) & 1) && lt(D, a.move)) return !0;
+          return !1;
+        };
+      if (n) {
+        if (n === "mirror") {
+          if (!L("Mirror") || a.last !== "Strike") return null;
+        } else if (!L("MirrorB") || !L("Strike")) return null;
+      } else if (!L("Strike")) return null;
+    } else if (n || B(r) !== "Strike") return null;
+    if (e.power || e.swap || e.shove || e.pushes || e.promo || e.drop || e.castle || e.pass) return null;
+    let u = t.board[e.from];
+    if (!u || b(u) !== r || w(u) === x || (w(u) === v && !f.strikePawns)) return null;
+    let m = f.strikeMode === "capture";
+    if (e.captures.length > 1) return null;
+    let h = e.captures.length ? e.captures[0] : e.to,
+      c = w(u) === v && (O(h) === 0 || O(h) === 7);
+    if (e.captures.length) {
+      let k = t.board[h];
+      if (
+        !f.strikeCaptures ||
+        !k ||
+        b(k) === r ||
+        w(k) === x ||
+        !I(u, w(k)) ||
+        (w(u) === v && Ke(t.board, h, r ^ 1)) ||
+        (m ? e.to !== e.from : e.to !== h || c || !G(u, h))
+      )
+        return null;
+    } else if (m || e.from === e.to || c || !G(u, h)) return null;
+    let i = ce(h) - ce(e.from),
+      s = O(h) - O(e.from);
+    if ((!i && !s) || (i !== 0 && s !== 0 && Math.abs(i) !== Math.abs(s))) return null;
+    let l = Math.sign(i),
+      g = Math.sign(s);
+    for (let k = S(e.from, l, g); k !== h; k = S(k, l, g)) if (k < 0 || t.board[k]) return null;
+    let p = Nt(t.board, u, e.captures),
+      y = { from: e.from, to: e.to, captures: [...e.captures], power: "strike" };
+    return (p && (y.selfRemove = !0), n && (y.via = n), y);
+  }
+  function pa(t) {
+    let e = 0,
+      n = 0,
+      r = 0,
+      o = -1,
+      a = [0, 0];
+    for (let m = 0; m < 64; m++) {
+      let h = t[m];
+      if (!h) continue;
+      let c = w(h);
+      if (c !== x) {
+        if (
+          c === v ||
+          c === ie ||
+          c === ye ||
+          c === De ||
+          c === Ye ||
+          c === le ||
+          c === Je ||
+          c === Q ||
+          (c === et && !f.ogreNoCapture) ||
+          (c === z && f.guardCaptures === "any") ||
+          (c === Se && f.paladinChecks)
+        )
+          return !1;
+        if (c !== re && c !== me && c !== _e) {
+          a[b(h)]++;
+          continue;
+        }
+        if (((e |= 1 << b(h)), n++, c === re)) {
+          let i = (ce(m) + O(m)) & 1;
+          if (o !== -1 && o !== i) return !1;
+          ((o = i), r++);
+        }
+        if (e === 3 && r !== n) return !1;
+      }
+    }
+    if ((r !== n && n > 1) || (n && (a[E] || a[q]))) return !1;
+    let d = B(E),
+      u = B(q);
+    return !(
+      (!f.mercyCaptures && (d === "Mercy" || u === "Mercy")) ||
+      (f.deathTouchReach && (d === "DeathTouch" || u === "DeathTouch")) ||
+      (f.darknessKingStep2 && f.darknessKingStepTakes && (d === "Darkness" || u === "Darkness")) ||
+      (r > 1 &&
+        (d === "Flight" || u === "Flight" || Le("Flight") || Le("Curse") || Le("EarthQuake") || Le("EarthQuakeB")))
+    );
+  }
+  function da(t, e, n, r, o, a) {
+    return !f.insufficientMaterial ||
+      !pa(t) ||
+      (f.guardCaptures === "any" && r && (r[0] > 0 || r[1] > 0)) ||
+      (f.guardReserve !== "off" &&
+        r &&
+        (r[0] > 0 || r[1] > 0) &&
+        t.some((d) => w(d) === re || w(d) === me || w(d) === _e))
+      ? !1
+      : !ir(t, E, e, o, n, r, a) && !ir(t, q, e, o, n, r, a);
+  }
+  function sr(t, e, n, r) {
+    for (; n < f.piles[t].length && we(t, n) < qe;) {
+      let o = -1,
+        a = -1,
+        d = -1;
+      for (let m = 0; m < we(t, n); m++) {
+        if (e & (1 << m)) continue;
+        let h = oe(t, m);
+        on(h) ? (o = m) : h === "MirrorB" ? (d = m) : h === "Mirror" && r && (a = m);
+      }
+      let u = o >= 0 && d >= 0 ? d : a >= 0 ? a : o;
+      if (u < 0) break;
+      ((e |= 1 << u), n++);
+    }
+    return n;
+  }
+  function ir(t, e, n, r, o, a, d) {
+    let u = n?.[e] ?? 0,
+      m = r?.[e] ?? 0;
+    if (!ee(e).length) return B(e) === "Strike" && ht(e, u);
+    let h = e ^ 1,
+      c = d?.[h],
+      i = r?.[h] ?? 0,
+      s = on(c) || (f.piles[e].length > m && Ze(e, "Mirror") && sr(h, n?.[h] ?? 0, i, on(d?.[e])) > i),
+      l = sr(e, u, m, s),
+      g = (p) => er(e, u, p, l) || (c === p && er(e, u, "Mirror", l));
+    if (g("Strike")) return !0;
+    if (o && g("Salvation")) {
+      for (let p = 1; p < 16; p++) if (ct(p) && o[e * 16 + p] > 0) return !0;
+    }
+    if (
+      (g("Morph") || g("MorphB")) &&
+      (((a?.[e] ?? 0) > 0 && f.guardReserve !== "off") || t.some((p) => p && b(p) === e && w(p) !== x))
+    )
+      return !0;
+    for (let p of ga) if (g(p)) return !0;
+    return !1;
+  }
+  function Dr(t, e) {
+    return se(t.board, t.turn) < 0
+      ? "checkmate"
+      : (e ? e().length === 0 : !ha(t))
+        ? dn(t)
+          ? "checkmate"
+          : "stalemate"
+        : f.fiftyMove && t.halfmove >= 100
+          ? "draw50"
+          : da(t.board, t.used, t.lost, t.waiting, t.drawn, t.last)
+            ? "drawMaterial"
+            : "playing";
+  }
+  function Er(t, e, n) {
+    if (!Pt(t.turn) || e.power || e.swap || e.shove || e.pushes || e.drop || e.castle || e.pass || e.captures.length)
+      return null;
+    let r = t.board[e.from];
+    if (!r || w(r) !== v || b(r) !== t.turn) return null;
+    let o;
+    an = !0;
+    try {
+      o = wn(t);
+    } finally {
+      an = !1;
+    }
+    return (
+      o.find((a) => a.power === "march" && a.from === e.from && a.to === e.to && a.promo === e.promo && a.via === n) ??
+      null
+    );
+  }
+  var E,
+    q,
+    v,
+    me,
+    re,
+    ie,
+    ye,
+    x,
+    De,
+    Se,
+    z,
+    Ye,
+    le,
+    et,
+    Je,
+    _e,
+    Q,
+    J,
+    ut,
+    lr,
+    sn,
+    cr,
+    Vn,
+    ur,
+    xe,
+    F,
+    w,
+    b,
+    ce,
+    O,
+    ue,
+    T,
+    Bt,
+    K,
+    Y,
+    Qe,
+    Ie,
+    it,
+    ze,
+    Ro,
+    ge,
+    fr,
+    ln,
+    hr,
+    pr,
+    Oo,
+    No,
+    dr,
+    Po,
+    tn,
+    Ce,
+    G,
+    Xt,
+    Xn,
+    B,
+    tt,
+    lt,
+    ee,
+    qe,
+    we,
+    oe,
+    Ze,
+    Le,
+    gr,
+    er,
+    Pt,
+    cn,
+    Ve,
+    pt,
+    Ko,
+    un,
+    Xe,
+    Bo,
+    mr,
+    Do,
+    ct,
+    yr,
+    dt,
+    Fo,
+    Io,
+    Uo,
+    tr,
+    nr,
+    en,
+    br,
+    nn,
+    M,
+    Et,
+    xr,
+    Qo,
+    ne,
+    Ft,
+    Rt,
+    Mr,
+    Jo,
+    Vo,
+    je,
+    Pe,
+    Ot,
+    Tr,
+    na,
+    ra,
+    Rr,
+    gn,
+    Ne,
+    on,
+    ga,
+    an,
+    $e = ae(() => {
+      "use strict";
+      Te();
+      _t();
+      Te();
+      ((E = 0),
+        (q = 1),
+        (v = 1),
+        (me = 2),
+        (re = 3),
+        (ie = 4),
+        (ye = 5),
+        (x = 6),
+        (De = 7),
+        (Se = 8),
+        (z = 9),
+        (Ye = 10),
+        (le = 11),
+        (et = 12),
+        (Je = 13),
+        (_e = 14),
+        (Q = 15),
+        (J = " PNBRQKALGMSOCVT"),
+        (ut = [
+          "",
+          "pawn",
+          "knight",
+          "bishop",
+          "rook",
+          "queen",
+          "king",
+          "archer",
+          "paladin",
+          "guard",
+          "maester",
+          "beast",
+          "ogre",
+          "catapult",
+          "reaver",
+          "templar",
+        ]),
+        (lr = (t) => (t === Q && nt()?.name) || ut[t]),
+        (sn = (t, e = "the") => {
+          let n = t === Q && nt()?.name;
+          return n ? (e[0] === e[0].toUpperCase() ? n[0].toUpperCase() + n.slice(1) : n) : `${e} ${ut[t]}`;
+        }),
+        (cr = (t) => sn(t, /^[aeiou]/.test(ut[t]) ? "an" : "a")),
+        (Vn = [ye, ie, re, me, De, Se, z, Ye, le]),
+        (ur = {
+          anyNonKing: Vn,
+          standard: [ye, ie, re, me],
+          anyNonKingNoFairy: [ye, ie, re, me],
+          anyNonKingNoGuard: Vn.filter((t) => t !== z),
+        }),
+        (xe = 32),
+        (F = (t, e) => t | (e << 4)),
+        (w = (t) => t & 15),
+        (b = (t) => (t >> 4) & 1),
+        (ce = (t) => t & 7),
+        (O = (t) => t >> 3),
+        (ue = (t, e) => (e << 3) | t),
+        (T = (t) => "abcdefgh"[ce(t)] + (O(t) + 1)),
+        (Bt = (t) => ue(t.charCodeAt(0) - 97, t.charCodeAt(1) - 49)),
+        (K = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+        ]),
+        (Y = [27, 28, 35, 36]),
+        (Qe = K.slice(0, 4)),
+        (Ie = K.slice(4)),
+        (it = [
+          [1, 2],
+          [2, 1],
+          [-1, 2],
+          [-2, 1],
+          [1, -2],
+          [2, -1],
+          [-1, -2],
+          [-2, -1],
+        ]),
+        (ze = [
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+          [2, 0],
+          [-2, 0],
+          [0, 2],
+          [0, -2],
+        ]),
+        (Ro = [-2, -1, 0, 1, 2].flatMap((t) =>
+          [-2, -1, 0, 1, 2].filter((e) => Math.max(Math.abs(t), Math.abs(e)) === 2).map((e) => [t, e]),
+        )),
+        (ge = {
+          classic: ze,
+          plusDiag2: [...ze, [2, 2], [2, -2], [-2, 2], [-2, -2]],
+          ring2: [...Ie, ...Ro],
+          forward3: [
+            [1, 1],
+            [-1, 1],
+            [0, 2],
+          ],
+          plusDiagFwd2: [...ze, [2, 2], [-2, 2]],
+          plusDiagFwd2Clear: [...ze, [2, 2], [-2, 2]],
+          fwd2NoBack: [...ze.filter(([t, e]) => !(t === 0 && e === -2)), [2, 2], [-2, 2]],
+          fwd2NoSide: [...ze.filter(([t, e]) => !(e === 0 && Math.abs(t) === 2)), [2, 2], [-2, 2]],
+          far2: [
+            [2, 0],
+            [-2, 0],
+            [0, 2],
+            [0, -2],
+            [2, 2],
+            [-2, 2],
+          ],
+          over2: [
+            [2, 0],
+            [-2, 0],
+            [0, 2],
+            [0, -2],
+            [2, 2],
+            [-2, 2],
+          ],
+          nearOver2: [
+            [1, 1],
+            [1, -1],
+            [-1, 1],
+            [-1, -1],
+            [2, 0],
+            [-2, 0],
+            [0, 2],
+            [0, -2],
+            [2, 2],
+            [-2, 2],
+          ],
+          fwdNearOver2: [
+            [1, 1],
+            [-1, 1],
+            [2, 0],
+            [-2, 0],
+            [0, 2],
+            [0, -2],
+            [2, 2],
+            [-2, 2],
+          ],
+        }),
+        (fr = {
+          forward3: ge.forward3,
+          plusDiagFwd2: ge.plusDiagFwd2,
+          plusDiagFwd2Clear: ge.plusDiagFwd2Clear,
+          fwd2NoBack: ge.fwd2NoBack,
+          fwd2NoSide: ge.fwd2NoSide,
+          far2: ge.far2,
+          over2: ge.over2,
+          nearOver2: ge.nearOver2,
+          fwdNearOver2: ge.fwdNearOver2,
+        }),
+        (ln = () => f.archerShots === "over2" || f.archerShots === "nearOver2" || f.archerShots === "fwdNearOver2"),
+        (hr = () => (f.archerShots === "plusDiagFwd2Clear" ? 1 : ln() ? 2 : 0)),
+        (pr = (t, e, n, r) =>
+          t === 1
+            ? e * n !== 0 && Math.abs(n) === 2 && r !== 0
+            : t === 2
+              ? Math.max(Math.abs(e), Math.abs(n)) === 2 && r === 0
+              : !1),
+        (Oo = (t) => t.map(([e, n]) => [e, -n])),
+        (No = Object.fromEntries(Object.entries(fr).map(([t, e]) => [t, Oo(e)]))),
+        (dr = (t) => {
+          let e = fr[f.archerShots];
+          return e ? (t === q ? No[f.archerShots] : e) : ge[f.archerShots];
+        }),
+        (Po = [
+          [0, 1],
+          [0, -1],
+        ]),
+        (tn = [
+          [
+            [1, 1],
+            [-1, 1],
+          ],
+          [
+            [1, -1],
+            [-1, -1],
+          ],
+        ]));
+      ((Ce = (t) => (t === E ? 1 : -1)),
+        (G = (t, e) =>
+          w(t) !== z
+            ? !0
+            : f.guardNoSecondRank && O(e) === (b(t) === E ? 1 : 6)
+              ? !1
+              : !f.guardNoCapital || !Y.includes(e)),
+        (Xt = (t, e) => G(t, e) && !(w(t) === v && (O(e) === 0 || O(e) === 7))),
+        (Xn = (t, e) => Math.max(Math.abs(ce(t) - ce(e)), Math.abs(O(t) - O(e)))),
+        (B = (t) => f.kings[t]?.power ?? ""),
+        (tt = (t) => t.move ?? (t.ply >> 1) + 1),
+        (lt = (t, e) => !(e < (f.fromMove[t] ?? 0))));
+      ((ee = (t) => f.hands[t]),
+        (qe = 8),
+        (we = (t, e = 0) => f.hands[t].length + e),
+        (oe = (t, e) => (e < f.hands[t].length ? f.hands[t][e] : f.piles[t][e - f.hands[t].length])),
+        (Ze = (t, e) => f.hands[t].includes(e) || f.piles[t].includes(e)),
+        (Le = (t) => Ze(E, t) || Ze(q, t)),
+        (gr = {
+          freeze: "Freeze",
+          ward: "IceWall",
+          strike: "Strike",
+          haste: "Haste",
+          flight: "Flight",
+          sacrifice: "Sacrifice",
+          march: "March",
+          leap: "Leap",
+          mimic: "Mimic",
+          vault: "Vault",
+          curse: "Curse",
+          skylift: "SkyLift",
+          salvation: "Salvation",
+          rage: "Rage",
+          rageb: "RageB",
+          firewall: "Firewall",
+          firewallb: "FirewallB",
+          quake: "EarthQuake",
+          quakeb: "EarthQuakeB",
+          burn: "Burn",
+          firestarter: "FireStarter",
+          control: "Control",
+          rescue: "Rescue",
+          growth: "Growth",
+          growthb: "GrowthB",
+          rally: "Rally",
+          morph: "Morph",
+          morphb: "MorphB",
+          spawn: "Spawn",
+          spawnk: "SpawnK",
+          spawn2: "Spawn2",
+          spawnk2: "SpawnK2",
+          morphp: "MorphP",
+          morphs: "MorphS",
+        }),
+        (er = (t, e, n, r = 0) => {
+          for (let o = 0, a = we(t, r); o < a; o++) if (oe(t, o) === n && !((e >> o) & 1)) return !0;
+          return !1;
+        }));
+      ((Pt = (t) => B(t) === "March" && f.marchUses === 0), (cn = (t) => B(t) === "Leap" && f.leapUses === 0));
+      ((Ve = (t) =>
+        B(t) === "Sacrifice" ||
+        Ze(t, "Sacrifice") ||
+        Ze(t, "Salvation") ||
+        (Ze(t, "Mirror") && (Le("Sacrifice") || Le("Salvation")))),
+        (pt = () => Le("Mirror")),
+        (Ko = () => f.markTurns === 1 && Le("Rescue")),
+        (un = (t) => t === "freeze" || t === "ward" || t === "firewall" || t === "rescue"),
+        (Xe = (t) => t.pass === !0 || un(t.power) || t.power === "growth" || t.power === "growthb"),
+        (Bo = (t) =>
+          t.power === "haste" ||
+          t.power === "rage" ||
+          t.power === "rageb" ||
+          t.power === "rally" ||
+          t.power === "growthb" ||
+          mr(t)),
+        (mr = (t) => f.markFree && un(t.power)),
+        (Do = () => Ve(E) || Ve(q)),
+        (ct = (t) => t !== v && t !== x && t !== z),
+        (yr = (t, e, n) => (e.drop ? F(e.drop, n) : t[e.from])));
+      dt = () =>
+        ((!!f.kings[0] || !!f.kings[1]) &&
+          (f.mercyAura || f.holyLightShelter || f.darknessShelter || f.darknessAuraPawns)) ||
+        !!f.design?.rules.some((t) => t.does.a === "cannotBeTaken" && t.when.on !== "always");
+      ((Io = (t) => (f.beastCapture === "diagForward" ? tn[t] : f.beastCapture === "diagonal" ? Ie : K)),
+        (Uo = [K, Ie, tn[E], tn[q], K.filter((t, e) => e !== 2), K.filter((t, e) => e !== 3)].map((t) =>
+          Array.from({ length: 64 }, (e, n) => t.map(([r, o]) => S(n, r, o)).filter((r) => r >= 0)),
+        )),
+        (tr = { moves: [], victims: [] }),
+        (nr = new Int8Array(64)),
+        (en = new Uint8Array(64)),
+        (br = new Int8Array(64)),
+        (nn = class {
+          constructor(e, n, r, o, a) {
+            this.from = e;
+            this.links = n;
+            this.lo = r;
+            this.hi = o;
+            this.kings = a;
+          }
+          from;
+          links;
+          lo;
+          hi;
+          kings;
+          low = new Set();
+          high = new Map();
+          caps = [];
+          steps = new Array(64);
+          moves = [];
+          targets(e) {
+            let n = (this.steps[e] = []);
+            for (let r of this.links[e]) (r < 32 ? this.lo & (1 << r) : this.hi & (1 << (r - 32))) && n.push(r);
+            return n;
+          }
+          visit(e, n = 0, r = 0) {
+            for (let o of this.steps[e] ?? this.targets(e)) {
+              let a = br[o],
+                d = 1 << (a & 31);
+              if ((a < 32 ? n : r) & d) continue;
+              let u = this.kings.includes(o);
+              if (u && this.caps.length) continue;
+              let m = a < 32 ? n | d : n,
+                h = a < 32 ? r : r | d,
+                c = h ? this.high.get(h) : this.low;
+              c || ((c = new Set()), this.high.set(h, c));
+              let i = (m >>> 0) * 64 + o;
+              c.has(i) ||
+                (c.add(i),
+                this.caps.push(o),
+                this.moves.push({ from: this.from, to: o, captures: this.caps.slice() }),
+                u || this.visit(o, m, h),
+                this.caps.pop());
+            }
+          }
+        }));
+      M = Object.freeze([]);
+      Et = (t) => f.secondPlayerDoubleFirstTurn && t.turn === q && tt(t) === 1 && !t.doubled;
+      ((xr = Array.from({ length: 64 }, (t, e) =>
+        Int8Array.from(it.map(([n, r]) => S(e, n, r)).filter((n) => n >= 0)),
+      )),
+        (Qo = Array.from({ length: 64 }, (t, e) =>
+          Int8Array.from(K.map(([n, r]) => S(e, n, r)).filter((n) => n >= 0)),
+        )),
+        (ne = Int8Array.from({ length: 512 }, (t, e) => S(e >> 3, K[e & 7][0], K[e & 7][1]))),
+        (Ft = Array.from({ length: 512 }, (t, e) => {
+          let [n, r] = K[e & 7],
+            o = [];
+          for (let a = S(e >> 3, n, r); a >= 0; a = S(a, n, r)) o.push(a);
+          return Int8Array.from(o);
+        })),
+        (Rt = new Uint8Array(4096)));
+      for (let t = 0; t < 64; t++) for (let e = 0; e < 8; e++) for (let n of Ft[t * 8 + e]) Rt[t * 64 + n] = 1 << e;
+      ((Mr = (t, e) => ({
+        drawn: t.drawn?.[e] ?? 0,
+        last: t.last?.[e ^ 1],
+        rescue: t.marks?.[e]?.sq ?? -1,
+        move: tt(t),
+      })),
+        (Jo = { drawn: 0, last: void 0, rescue: -1, move: 1 / 0 }),
+        (Vo = (t) =>
+          t === "Burn" ||
+          t === "FireStarter" ||
+          t === "Vault" ||
+          t === "Leap" ||
+          t === "Control" ||
+          (t === "Strike" && f.strikeCaptures)));
+      ((je = []),
+        (Pe = new Uint8Array(64)),
+        (Ot = new Uint8Array(4096)),
+        (Tr = (t, e) => 2 << (Number(t) * 2 + Number(e))));
+      ((na = [ye, et, Se, ie, re, me, De, z, Ye, le]),
+        (ra = (t) => (t === E ? [56, 57, 58, 59, 60, 61, 62, 63] : [0, 1, 2, 3, 4, 5, 6, 7])));
+      Rr = (t, e, n) => pn({ board: t, turn: n, halfmove: 0, ply: 0 }, e).board;
+      ((gn = [
+        { king: 4, to: 6, rook: 7, rookTo: 5, empty: [5, 6] },
+        { king: 4, to: 2, rook: 0, rookTo: 3, empty: [1, 2, 3] },
+        { king: 60, to: 62, rook: 63, rookTo: 61, empty: [61, 62] },
+        { king: 60, to: 58, rook: 56, rookTo: 59, empty: [57, 58, 59] },
+      ]),
+        (Ne = (() => {
+          let t = new Uint8Array(64);
+          return (
+            gn.forEach((e, n) => {
+              ((t[e.king] |= 1 << n), (t[e.rook] |= 1 << n));
+            }),
+            t
+          );
+        })()));
+      on = (t) => t === "Growth" || t === "GrowthB";
+      ga = ["Spawn", "SpawnK", "Spawn2", "SpawnK2"];
+      an = !1;
+    });
+  function Sn(t, e, n, r = qr(e, n)) {
+    let o = b(e[n]),
+      a = o === q ? 7 - O(n) : O(n);
+    switch (t.on) {
+      case "zone":
+        return t.zone === "startRank"
+          ? a === 1
+          : t.zone === "ownHalf"
+            ? a <= 3
+            : t.zone === "enemyHalf"
+              ? a >= 4
+              : t.zone === "lastRank"
+                ? a === 7
+                : Y.includes(n);
+      case "near":
+        return $r.some(([d, u]) => {
+          let m = fe(n, d, u),
+            h = m >= 0 ? e[m] : 0;
+          return h
+            ? t.who === "enemy"
+              ? b(h) !== o
+              : b(h) === o && (t.who === "friend" || w(h) === (t.who === "king" ? x : J.indexOf(t.who)))
+            : !1;
+        });
+      case "fromMove":
+        return r.move >= t.n;
+      case "beforeMove":
+        return r.move < t.n;
+      case "afterFirstCapture":
+        return r.captured;
+      case "afterCard":
+        return r.card;
+      default:
+        return !0;
+    }
+  }
+  function ba(t, e, n, r) {
+    let o = t.like && t.rules.some((u) => u.does.a === "movesLike" && Sn(u.when, e, n, r)),
+      a = new Map(),
+      d = new Set(t.lines);
+    for (let u of o ? [t, t.like] : [t]) {
+      for (let m of u.squares) {
+        let h = `${m.x},${m.y}`,
+          c = a.get(h) ?? { x: m.x, y: m.y, m: !1, t: !1, s: !1 },
+          i = ka[m.mark];
+        a.set(h, { ...c, m: c.m || i.m, t: c.t || i.t, s: c.s || i.s });
+      }
+      for (let m of u.lines) d.add(m);
+    }
+    return { can: a, lines: d };
+  }
+  function Fr(t, e, n) {
+    let r = t.rules.find((o) => o.does.a === "cannotBeTaken");
+    return r?.does.a === "cannotBeTaken" && r.when.on !== "always" && Sn(r.when, e, n)
+      ? r.does.by === "pawns"
+        ? 1
+        : 4
+      : 0;
+  }
+  function gt(t, e, n, r, o, a, d = qr(t, e)) {
+    let u = b(t[e]),
+      m = u === q ? -1 : 1,
+      h = (t[e] & -16) | Q,
+      c = n === "all",
+      i = (C) => o.rules.find((P) => P.does.a === C && Sn(P.when, t, e, d))?.does,
+      s = i("linesPass"),
+      l = i("cannotTake"),
+      g = n !== "attacks" && i("chain"),
+      p = i("removedAfter"),
+      y = o.rules.find((C) => C.does.a === "becomes"),
+      { can: k, lines: L } = ba(o, t, e, d),
+      D = (C) =>
+        l?.a === "cannotTake" && (l.what === "any" || (l.what === "king" && C === x) || (l.what === "pawns" && C === v))
+          ? "cannotTake"
+          : I(h, C)
+            ? null
+            : "guardImmune",
+      A = (C, P, H = []) => {
+        if (P < 0 || !C[P] || b(C[P]) === u) return !1;
+        let _ = D(w(C[P]));
+        return (_ && a?.push({ sq: P, why: _, caps: H }), !_);
+      },
+      R = r.length,
+      Z = (C) => p?.a === "removedAfter" && C.some((P) => p.what === "any" || w(t[P]) !== v),
+      $ = (C, P, H, _) => {
+        for (let te of k.values())
+          if (te.t) {
+            let j = fe(P, te.x, te.y * m);
+            A(C, j, H) && _(j);
+          }
+        for (let te of L) {
+          let [j, Re] = vn[te];
+          for (let ve = fe(P, j, Re * m); ve >= 0; ve = fe(ve, j, Re * m)) {
+            let Hn = C[ve];
+            if (Hn) {
+              if (b(Hn) === u) {
+                if (s) continue;
+                break;
+              }
+              if ((A(C, ve, H) && _(ve), !(s?.a === "linesPass" && s.over === "any"))) break;
+            }
+          }
+        }
+      },
+      pe = (C) => {
+        (C.captures.length && Z(C.captures) && (C.selfRemove = !0), r.push(C));
+      },
+      Ge = (C, P) => {
+        let H = P[P.length - 1];
+        if (!g || w(C[H]) === x || Z(P)) return;
+        let _ = new Uint8Array(C);
+        ((_[H] = 0), (_[e] = 0));
+        let te = new Set();
+        $(_, H, P, (j) => {
+          if (w(_[j]) === x) {
+            a?.push({ sq: j, why: "chain", caps: P });
+            return;
+          }
+          if (te.has(j)) return;
+          te.add(j);
+          let Re = [...P, j];
+          (pe({ from: e, to: j, captures: Re }), Ge(_, Re));
+        });
+      };
+    for (let C of k.values()) {
+      let P = fe(e, C.x, C.y * m);
+      P < 0 ||
+        (t[P]
+          ? C.s && A(t, P) && pe({ from: e, to: e, captures: [P] })
+          : C.m && c && pe({ from: e, to: P, captures: [] }));
+    }
+    if (c)
+      for (let C of L) {
+        let [P, H] = vn[C];
+        for (let _ = fe(e, P, H * m); _ >= 0; _ = fe(_, P, H * m))
+          if (!t[_]) pe({ from: e, to: _, captures: [] });
+          else {
+            if (b(t[_]) === u) {
+              if (s) continue;
+              break;
+            }
+            if (s?.a === "linesPass" && s.over === "any") continue;
+            break;
+          }
+      }
+    let _n = new Set();
+    if (
+      ($(t, e, [], (C) => {
+        _n.has(C) || (_n.add(C), pe({ from: e, to: C, captures: [C] }), Ge(t, [C]));
+      }),
+      c && i("step2"))
+    ) {
+      let C = fe(e, 0, m),
+        P = fe(e, 0, 2 * m);
+      C >= 0 &&
+        P >= 0 &&
+        !t[C] &&
+        !t[P] &&
+        !r.some((H, _) => _ >= R && H.to === P && !H.captures.length) &&
+        pe({ from: e, to: P, captures: [] });
+    }
+    let qn = i("swap"),
+      $n = i("push");
+    if (c)
+      for (let [C, P] of $r) {
+        let H = fe(e, C, P * m),
+          _ = H >= 0 ? t[H] : 0;
+        if (!_) continue;
+        let te = w(_) === x,
+          j = fe(H, C, P * m),
+          Re = (ve) => w(_) === v && (O(ve) === 0 || O(ve) === 7);
+        (qn?.a === "swap" &&
+          (b(_) === u) == (qn.with === "friend") &&
+          (te
+            ? a?.push({ sq: H, why: "swap", caps: [] })
+            : G(_, e) && !Re(e) && r.push({ from: e, to: H, captures: [], swap: !0 })),
+          $n?.a === "push" &&
+            j >= 0 &&
+            !t[j] &&
+            (te || (!Re(j) && G(_, j))) &&
+            (te
+              ? a?.push({ sq: H, why: "push", caps: [] })
+              : r.push({ from: e, to: $n.then === "follow" ? H : e, captures: [], shove: { from: H, to: j } })));
+      }
+    if (y?.does.a !== "becomes") return;
+    let wo = (y.does.into === "choice" ? ["Q", "R", "B", "N"] : [y.does.into]).map((C) => J.indexOf(C)),
+      ko = u === q ? 0 : 7,
+      bo = r.splice(R);
+    for (let C of bo)
+      if (
+        !C.selfRemove &&
+        !C.swap &&
+        (y.when.on === "firstTake" ? C.captures.length > 0 && !d.captured : O(C.to) === ko && C.to !== e)
+      )
+        for (let H of wo) r.push({ ...C, promo: H });
+      else r.push(C);
+  }
+  var vn,
+    qr,
+    fe,
+    $r,
+    ka,
+    _t = ae(() => {
+      "use strict";
+      $e();
+      ((vn = { n: [0, 1], ne: [1, 1], e: [1, 0], se: [1, -1], s: [0, -1], sw: [-1, -1], w: [-1, 0], nw: [-1, 1] }),
+        (qr = (t, e) => ({ move: 1, captured: (t[e] & xe) !== 0, card: !1 })),
+        (fe = (t, e, n) => {
+          let r = ce(t) + e,
+            o = O(t) + n;
+          return r < 0 || r > 7 || o < 0 || o > 7 ? -1 : ue(r, o);
+        }),
+        ($r = [
+          [0, 1],
+          [1, 1],
+          [1, 0],
+          [1, -1],
+          [0, -1],
+          [-1, -1],
+          [-1, 0],
+          [-1, 1],
+        ]));
+      ka = {
+        both: { m: !0, t: !0, s: !1 },
+        move: { m: !0, t: !1, s: !1 },
+        take: { m: !1, t: !0, s: !1 },
+        shoot: { m: !1, t: !1, s: !0 },
+        moveShoot: { m: !0, t: !1, s: !0 },
+      };
+    });
+  function Aa(t, e, n) {
+    let r =
+      n === "one"
+        ? [[t, e]]
+        : n === "lr"
+          ? [
+              [t, e],
+              [-t, e],
+            ]
+          : [
+              [t, e],
+              [-t, e],
+              [t, -e],
+              [-t, -e],
+              [e, t],
+              [-e, t],
+              [e, -t],
+              [-e, -t],
+            ];
+    return [...new Map(r.map((o) => [o.join(), o])).values()];
+  }
+  function Cn(t) {
+    if (t.rules.length > Gr) return Ma;
+    if (new Set(t.rules.map((e) => e.does.a)).size < t.rules.length) return "Already in this piece.";
+    for (let e of t.rules) if (!Vt(e)) return "That choice does not fit this rule.";
+    return t.rules.some((e) => e.does.a === "cannotBeTaken" && e.does.by === "allButKing") && xt(t)
+      ? "Only a king can take this piece, so it cannot take. Remove that rule first."
+      : null;
+  }
+  function Da(t) {
+    let { squares: e, lines: n, rules: r, look: o, letter: a } = t;
+    if (
+      typeof a != "string" ||
+      a.length !== 1 ||
+      !Ca.includes(a) ||
+      !(V(o, ["body", "auto", "glow", "army"]) || V(o, ["body", "auto", "glow", "army", "figure"])) ||
+      !va.concat("token").includes(o.body) ||
+      (o.figure !== void 0 && (typeof o.figure != "string" || !Gn(o.figure))) ||
+      typeof o.auto != "boolean" ||
+      !(o.glow === null || Ka.includes(o.glow)) ||
+      (o.army !== 0 && o.army !== 1) ||
+      !Array.isArray(e) ||
+      e.length > 48 ||
+      !Array.isArray(n) ||
+      !Array.isArray(r) ||
+      r.length > Gr
+    )
+      return !1;
+    let d = ["both", "move", "take", "shoot", "moveShoot"];
+    return !e.every((u) => V(u, ["x", "y", "mark"]) && Hr(u.x) && Hr(u.y) && (u.x || u.y) && d.includes(u.mark)) ||
+      new Set(e.map((u) => `${u.x},${u.y}`)).size !== e.length ||
+      !n.every((u) => xn.includes(u)) ||
+      new Set(n).size !== n.length
+      ? !1
+      : r.every((u) => Vt(u));
+  }
+  function zr(t) {
+    if (t.length > Ta || !/^[\w-]+$/.test(t)) return null;
+    let e;
+    try {
+      e = JSON.parse(Pa(t));
+    } catch {
+      return null;
+    }
+    if (
+      !V(e, ["kind", "squares", "lines", "rules", "name", "look", "letter"]) ||
+      e.kind !== "piece" ||
+      typeof e.name != "string" ||
+      !Ba(e.name) ||
+      !Da(e)
+    )
+      return null;
+    let n = {
+      v: 1,
+      kind: "piece",
+      id: Oa(),
+      name: e.name,
+      named: !0,
+      look: e.look,
+      letter: e.letter,
+      ownLetter: !0,
+      squares: e.squares,
+      lines: e.lines,
+      rules: e.rules,
+      from: [],
+      updated: Date.now(),
+    };
+    return Cn(n) || Na(n) ? null : n;
+  }
+  var va,
+    xn,
+    Sa,
+    xa,
+    Ca,
+    Gr,
+    Ma,
+    Ta,
+    rt,
+    qt,
+    Ra,
+    Ae,
+    yt,
+    Ni,
+    Oa,
+    Pi,
+    Na,
+    Pa,
+    La,
+    Ka,
+    Hr,
+    Ba,
+    Wr = ae(() => {
+      "use strict";
+      zn();
+      Jn();
+      _t();
+      ((va = Object.keys(Jt)),
+        (xn = ["n", "ne", "e", "se", "s", "sw", "w", "nw"]),
+        (Sa = ["n", "e", "s", "w"]),
+        (xa = ["ne", "se", "sw", "nw"]),
+        (Ca = "DFHIJUWXYZ"),
+        (Gr = 3),
+        (Ma = "3 of 3 rules. Remove one to add another."),
+        (Ta = 4e3));
+      ((rt = (t, e, n = "all") => t.flatMap(([r, o]) => Aa(r, o, n)).map(([r, o]) => ({ x: r, y: o, mark: e }))),
+        (qt = (t) =>
+          rt(
+            [
+              [0, 1],
+              [1, 1],
+            ],
+            t,
+          )),
+        (Ra = () => rt([[1, 2]], "both")),
+        (Ae = (t, e) => ({ when: t, does: e })),
+        (yt = { on: "always" }),
+        (Ni = [
+          {
+            key: "pawn",
+            name: "Pawn",
+            body: "P",
+            paintOn: "lr",
+            squares: [{ x: 0, y: 1, mark: "move" }, ...rt([[1, 1]], "take", "lr")],
+            lines: [],
+            rules: [
+              Ae({ on: "zone", zone: "startRank" }, { a: "step2" }),
+              Ae({ on: "reaches", zone: "lastRank" }, { a: "becomes", into: "choice" }),
+            ],
+          },
+          { key: "knight", name: "Knight", body: "N", paintOn: "all", squares: Ra(), lines: [], rules: [] },
+          { key: "bishop", name: "Bishop", body: "B", paintOn: "all", squares: [], lines: [...xa], rules: [] },
+          { key: "rook", name: "Rook", body: "R", paintOn: "all", squares: [], lines: [...Sa], rules: [] },
+          { key: "queen", name: "Queen", body: "Q", paintOn: "all", squares: [], lines: [...xn], rules: [] },
+          {
+            key: "archer",
+            name: "Archer",
+            body: "A",
+            paintOn: "lr",
+            lines: [],
+            rules: [],
+            squares: [
+              ...rt([[0, 1]], "move"),
+              ...rt([[1, 1]], "move"),
+              ...rt(
+                [
+                  [0, 2],
+                  [2, 0],
+                  [0, -2],
+                  [2, 2],
+                ],
+                "shoot",
+                "lr",
+              ),
+            ],
+          },
+          {
+            key: "paladin",
+            name: "Paladin",
+            body: "L",
+            paintOn: "all",
+            squares: [],
+            lines: [...xn],
+            rules: [
+              Ae(yt, { a: "linesPass", over: "own" }),
+              Ae({ on: "takes" }, { a: "removedAfter", what: "piece" }),
+              Ae(yt, { a: "cannotTake", what: "king" }),
+            ],
+          },
+          {
+            key: "guard",
+            name: "Guard",
+            body: "G",
+            paintOn: "all",
+            squares: qt("move"),
+            lines: [],
+            rules: [Ae(yt, { a: "cannotBeTaken", by: "allButKing" })],
+          },
+          {
+            key: "maester",
+            name: "Maester",
+            body: "M",
+            paintOn: "all",
+            squares: qt("both"),
+            lines: [],
+            rules: [Ae(yt, { a: "swap", with: "friend" })],
+            note: "Not in the Workshop: the long swap with the king.",
+          },
+          {
+            key: "beast",
+            name: "Beast",
+            body: "S",
+            paintOn: "all",
+            squares: qt("both"),
+            lines: [],
+            rules: [Ae({ on: "takes" }, { a: "chain" })],
+          },
+          {
+            key: "ogre",
+            name: "Ogre",
+            body: "O",
+            paintOn: "all",
+            squares: qt("both"),
+            lines: [],
+            rules: [Ae(yt, { a: "push", then: "follow" })],
+          },
+        ]),
+        (Oa = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)),
+        (Pi = Mt.map((t) => t.a)));
+      ((Na = (t) =>
+        !t.squares.length && !t.lines.length && !t.rules.some((e) => e.does.a === "movesLike" || e.does.a === "step2")),
+        (Pa = (t) =>
+          new TextDecoder().decode(
+            Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (e) => e.charCodeAt(0)),
+          )),
+        (La = /^[\p{L}\p{N} '()-]{1,18}$/u),
+        (Ka = ["Frost", "Flame", "Stratus", "Mud", "Spirit", "Shadow"]),
+        (Hr = (t) => Number.isInteger(t) && Math.abs(t) <= 3),
+        (Ba = (t) => La.test(t) && t.trim() === t));
+    });
+  function nt() {
+    let t = f.design?.code ?? "";
+    return (Mn[0] !== t && (Mn = [t, t ? zr(t) : null]), Mn[1]);
+  }
+  function bn(t) {
+    Object.assign(f, Me, t);
+    for (let r of [0, 1]) {
+      if (f.hands[r].length > 8) throw new Error(`side ${r}: a hand holds at most 8 cards, not ${f.hands[r].length}`);
+      let o = f.kings[r]?.power,
+        a = o && mt[o],
+        d = !!a && !((o === "March" || o === "Leap") && f[a] === 0);
+      if (f.hands[r].length && d)
+        throw new Error(`side ${r} has a hand and the king power ${o}: card mode plays kings without spendable powers`);
+      if (o && o in f.fromMove && !d)
+        throw new Error(
+          `fromMove: ${o} is always on for side ${r}; only a spendable power or a card can wait for a move`,
+        );
+    }
+    for (let r of Object.keys(f.fromMove))
+      if (!ke.includes(r))
+        throw new Error(`fromMove: ${r} is always on; only a spendable power or a card can wait for a move`);
+    let e = f.design && Cn(f.design),
+      n = f.design?.rules.find((r) => _r.includes(r.when.on));
+    if (e) throw new Error(`design: ${e}`);
+    if (n) throw new Error(`design: the When "${n.when.on}" needs the game's history, which version 1 does not keep`);
+    return f;
+  }
+  var Ir,
+    ya,
+    mt,
+    ke,
+    Me,
+    f,
+    Ur,
+    wa,
+    kn,
+    _r,
+    Mn,
+    Te = ae(() => {
+      "use strict";
+      Wr();
+      ((Ir = [
+        "Mimic",
+        "Vault",
+        "Curse",
+        "SkyLift",
+        "Salvation",
+        "Rage",
+        "RageB",
+        "Mirror",
+        "MirrorB",
+        "Firewall",
+        "FirewallB",
+        "EarthQuake",
+        "EarthQuakeB",
+        "Burn",
+        "FireStarter",
+        "Control",
+        "Rescue",
+        "Growth",
+        "GrowthB",
+        "Rally",
+        "Morph",
+        "MorphB",
+        "Spawn",
+        "SpawnK",
+        "Spawn2",
+        "SpawnK2",
+        "MorphP",
+        "MorphS",
+      ]),
+        (ya = Object.freeze({
+          Frost: ["Freeze", "IceWall"],
+          Flame: ["Strike", "Haste"],
+          Stratus: ["Flight", "Sacrifice"],
+          Mud: ["March", "Leap"],
+          Spirit: ["HolyLight", "Mercy"],
+          Shadow: ["DeathTouch", "Darkness"],
+        })),
+        (mt = Object.freeze({
+          Freeze: "freezeUses",
+          IceWall: "iceWallUses",
+          Strike: "strikeUses",
+          Haste: "hasteUses",
+          Flight: "flightUses",
+          Sacrifice: "sacrificeUses",
+          March: "marchUses",
+          Leap: "leapUses",
+        })),
+        (ke = [...Object.keys(mt), ...Ir]),
+        (Me = Object.freeze({
+          archerChecks: !0,
+          beastChains: !0,
+          guardImmune: !0,
+          guardCaptures: "none",
+          guardStep: 1,
+          guardDoubleFirst: "off",
+          guardNoSecondRank: !1,
+          guardNoCapital: !1,
+          guardReserve: "off",
+          capitalSanctuary: !1,
+          capitalNoCapture: !1,
+          guardCapitalStep: !1,
+          guardNextToKing: !0,
+          pawnCapitalCapture: !1,
+          guardCaptureLimit: 0,
+          archerMove: "any",
+          archerShots: "far2",
+          beastMove: "any",
+          beastCapture: "adjacent",
+          beastCaptureForward: !0,
+          maesterLongSwap: !0,
+          maesterKingSwapAnywhere: !1,
+          maesterSwapAny: !1,
+          maesterSwapEnemy: !1,
+          maesterStep: 1,
+          paladinKamikaze: "nonPawn",
+          paladinChecks: !1,
+          deathTouchMoves: !1,
+          paladinReturn: !1,
+          paladinJumpsFriends: !0,
+          paladinBlockedByEnemies: !0,
+          secondPlayerDoubleFirstTurn: !1,
+          ogreHop: !1,
+          ogreStep2: !1,
+          ogreMode: "push",
+          ogreNoCapture: !1,
+          ogreShoveFriends: "both",
+          strikeMode: "move",
+          strikeCaptures: !0,
+          freezeUses: 2,
+          iceWallUses: 2,
+          hasteSecond: "any",
+          hasteCaptures: !0,
+          hasteApart: !1,
+          hasteNoThreat: !1,
+          hasteNoForward: !1,
+          hasteNoCheck: !1,
+          markFree: !1,
+          freezeQuiet: !1,
+          markTurns: 1,
+          mercyCaptures: !1,
+          mercyAura: !1,
+          strikePawns: !0,
+          sacrificeBehind: !1,
+          holyLightTakesPawns: !1,
+          holyLightAura: !1,
+          darknessKeep: !1,
+          holyLightKnights: !1,
+          holyLightShelter: !1,
+          holyLightShelterOrtho: !1,
+          mercyAuraOrtho: !1,
+          mercyAuraPawns: !1,
+          mercyAuraPawnsTake: !1,
+          mercyTakesPawns: !1,
+          mercyNoJump: !1,
+          darknessMoves: !1,
+          darknessTakeAhead: !1,
+          darknessStepDiag: !1,
+          darknessShelter: !1,
+          darknessShelterPawnsTake: !1,
+          darknessPawnArmor: !1,
+          darknessAuraPawns: !1,
+          darknessKingStep2: !1,
+          darknessKingStepSafe: !1,
+          darknessKingStepTakes: !1,
+          deathTouchReach: !1,
+          deathTouchReachOrtho: !1,
+          deathTouchReachNoBack: !1,
+          deathTouchReachForwardBack: !1,
+          deathTouchReachPieces: !1,
+          strikeUses: 1,
+          hasteUses: 1,
+          flightUses: 1,
+          sacrificeUses: 1,
+          marchUses: 3,
+          leapUses: 3,
+          reaverStep: "ortho",
+          catapultCapture: "stay",
+          kings: [null, null],
+          hands: [[], []],
+          piles: [[], []],
+          fromMove: {},
+          bishopsOppositeColours: !0,
+          classicChess: !1,
+          promotionSet: "standard",
+          fiftyMove: !0,
+          threefold: !0,
+          insufficientMaterial: !0,
+          design: null,
+        })),
+        (f = { ...Me }),
+        (Ur = Object.freeze({
+          ...Me,
+          archerMove: "ortho",
+          archerShots: "classic",
+          beastCaptureForward: !1,
+          beastMove: "forward",
+          paladinKamikaze: "always",
+          guardNextToKing: !1,
+          promotionSet: "anyNonKing",
+        })),
+        (wa = Object.freeze({
+          ...Ur,
+          archerMove: "fwdBack",
+          archerShots: "forward3",
+          beastMove: "diagFwdBack",
+          beastCapture: "diagForward",
+        })),
+        (kn = Object.freeze({
+          markFree: !0,
+          freezeUses: 1,
+          hasteCaptures: !1,
+          strikePawns: !1,
+          strikeCaptures: !1,
+          mercyAura: !0,
+          mercyAuraPawnsTake: !0,
+          mercyTakesPawns: !0,
+          marchUses: 0,
+          holyLightTakesPawns: !0,
+          holyLightShelter: !0,
+          holyLightShelterOrtho: !0,
+          darknessMoves: !0,
+          darknessKingStep2: !0,
+          deathTouchReach: !0,
+          deathTouchReachOrtho: !0,
+          deathTouchReachForwardBack: !0,
+        })),
+        (_r = ["fromMove", "beforeMove", "afterCard"]),
+        (Mn = ["", null]));
+    });
+  var jr = ae(() => {
+    "use strict";
+  });
+  function Qr(t, e) {
+    for (let n = t.length - 1; n > 0; n--) {
+      let r = Math.floor(e() * (n + 1));
+      [t[n], t[r]] = [t[r], t[n]];
+    }
+    return t;
+  }
+  function Tn(t = Math.random, e = Ea, n = f) {
+    for (;;) {
+      let r = Qr(e.split(""), t).slice(0, 7),
+        o = Qr([...r, "K"], t),
+        a = o.indexOf("K"),
+        d = o.indexOf("G");
+      if (n.guardNextToKing && d >= 0 && Math.abs(d - a) !== 1) {
+        let m = [a - 1, a + 1].filter((c) => c >= 0 && c < 8),
+          h = m[m.length > 1 ? Math.floor(t() * 2) : 0];
+        [o[d], o[h]] = [o[h], o[d]];
+      }
+      let u = o.flatMap((m, h) => (m === "B" ? [h] : []));
+      if (!(n.bishopsOppositeColours && u.length === 2 && (u[0] + u[1]) % 2 === 0)) return o.join("");
+    }
+  }
+  function Fa(t) {
+    if (f.guardReserve === "off") return t;
+    let e = new Uint8Array(t.board),
+      n = [t.waiting?.[0] ?? 0, t.waiting?.[1] ?? 0];
+    for (let r = 0; r < 8; r++)
+      for (let o of [E, q]) {
+        let a = ue(r, o === E ? 0 : 7);
+        e[a] && w(e[a]) === z && b(e[a]) === o && ((e[a] = 0), n[o]++);
+      }
+    return n[0] || n[1] ? { ...t, board: e, waiting: n } : t;
+  }
+  function Zr(t = Tn()) {
+    if (!/^[A-Z]{8}$/.test(t) || t.split("K").length !== 2) throw new Error(`bad back rank ${t}`);
+    let e = new Uint8Array(64);
+    for (let r = 0; r < 8; r++) {
+      let o = J.indexOf(t[r]);
+      if (o <= 0) throw new Error(`bad piece letter ${t[r]}`);
+      ((e[ue(r, 0)] = F(o, E)), (e[ue(r, 7)] = F(o, q)), (e[ue(r, 1)] = F(v, E)), (e[ue(r, 6)] = F(v, q)));
+    }
+    let n = { board: e, turn: E, halfmove: 0, ply: 0, move: 1 };
+    return (f.classicChess && It(e) && (n.castle = It(e)), Fa(n));
+  }
+  function Ia(t, e) {
+    if (t) {
+      if (/^(w|b|wb)$/.test(t)) {
+        e.used = [t.includes("w") ? 1 : 0, t.includes("b") ? 1 : 0];
+        return;
+      }
+      for (let n of t.split("/")) {
+        let r = n[0],
+          o = n.slice(1);
+        if (r === "u") {
+          let [a = "0", d = "0"] = o.split(".");
+          e.used = [+a, +d];
+        } else if (r === "m") {
+          let a = o[2] === "b" ? q : E,
+            d = o[3] === "a",
+            u = d || o[3] === "i",
+            m = o.slice(u ? 4 : 3),
+            h = [e.marks?.[0], e.marks?.[1]];
+          ((h[a] = {
+            sq: Bt(o.slice(0, 2)),
+            ...(m ? { left: +m } : {}),
+            ...(u ? { ward: !0 } : {}),
+            ...(d ? { all: !0 } : {}),
+          }),
+            (e.marks = h));
+        } else if (r === "f") e.free = !0;
+        else if (r === "h") {
+          e.haste = Bt(o);
+          let a = "rto".indexOf(o[2]);
+          o[2] && a >= 0 && (e.rage = a + 1);
+        } else if (r === "y") {
+          let a = (m) => {
+              if (m) {
+                if (!ke.includes(m)) throw new Error(`bad card ${m} in ${t}`);
+                return m;
+              }
+            },
+            [d = "", u = ""] = o.split(".");
+          e.last = [a(d), a(u)];
+        } else if (r === "d") {
+          let [a = "0", d = "0"] = o.split(".");
+          e.drawn = [+a, +d];
+        } else if (r === "l") {
+          let a = new Array(32).fill(0);
+          for (let d of o) {
+            let u = d.toUpperCase(),
+              m = J.indexOf(u);
+            if (m <= 0) throw new Error(`bad reserve letter ${d} in ${t}`);
+            a[(d === u ? E : q) * 16 + m]++;
+          }
+          e.lost = a;
+        } else if (r === "g") {
+          let [a = "0", d = "0"] = o.split(".");
+          e.waiting = [+a, +d];
+        } else if (r === "p" && /^(0|[1-9]\d*)$/.test(o) && Number.isSafeInteger(Number(o))) e.ply = Number(o);
+        else if (r === "s" && !o && e.turn === q && e.move === 1) e.doubled = !0;
+        else throw new Error(`bad power field ${t}`);
+      }
+    }
+  }
+  function Ua(t, e, n) {
+    if (!/^(-|K?Q?k?q?)$/.test(t)) throw new Error(`bad castling field ${t}`);
+    let r = 0;
+    for (let u of t) u !== "-" && (r |= 1 << "KQkq".indexOf(u));
+    if (((r &= It(n.board)), r && (n.castle = r), e === "-")) return;
+    if (!/^[a-h][36]$/.test(e)) throw new Error(`bad en-passant field ${e}`);
+    let o = Bt(e),
+      a = n.doubled && e[1] === "6" ? q : n.turn ^ 1,
+      d = a === E ? 8 : -8;
+    mn(n.board, { from: o - d, to: o + d, captures: [] }, a) >= 0 && !n.board[o] && !n.board[o - d] && (n.ep = o);
+  }
+  function Yr(t) {
+    let [e, n = "w", r = "-", o = "-", a = "0", d = "1", u = ""] = t.trim().split(/\s+/),
+      m = new Uint8Array(64),
+      h = e.split("/");
+    if (h.length !== 8) throw new Error(`bad FEN ${t}`);
+    h.forEach((s, l) => {
+      let g = 0;
+      for (let p of s) {
+        if (/\d/.test(p)) {
+          g += +p;
+          continue;
+        }
+        let y = p.toUpperCase(),
+          k = y === "H" || y === "U" ? xe : 0,
+          L = y === "H" ? z : y === "U" ? Q : J.indexOf(y);
+        if (L <= 0 || g > 7) throw new Error(`bad FEN ${t}`);
+        m[ue(g++, 7 - l)] = F(L, p === y ? E : q) | k;
+      }
+    });
+    let c = n === "w" ? E : q,
+      i = { board: m, turn: c, halfmove: +a, ply: (+d - 1) * 2 + c, move: +d };
+    return (Ia(u, i), f.classicChess && Ua(r, o, i), i);
+  }
+  function $t(t, e) {
+    let n = qa(t, e);
+    return e.via === "mirror" ? n + "!Y" : e.via === "mirrorb" ? n + "!Z" : n;
+  }
+  function qa(t, e) {
+    let n = w(t.board[e.from]),
+      r = n === v ? "" : J[n];
+    if (e.pass) return "--";
+    if (e.drop) return `${J[e.drop]}@${T(e.to)}${e.drop2 !== void 0 ? "," + T(e.drop2) : ""}${_a[e.power ?? ""] ?? ""}`;
+    if (e.power === "freeze") return `!F:${T(e.to)}`;
+    if (e.power === "ward") return `!W:${T(e.to)}`;
+    if (e.power === "sacrifice") return `!S:${T(e.from)}=${J[e.promo ?? 0]}`;
+    if (e.power === "morph" || e.power === "morphb")
+      return `!I${e.power === "morphb" ? "+" : ""}:${T(e.from)}=${J[e.promo ?? 0]}`;
+    if (e.power === "morphp") return `!IP:${T(e.from)}=${J[e.promo ?? 0]}`;
+    if (e.power === "morphs") return `!IS:${T(e.from)}<>${T(e.to)}`;
+    if (e.power === "flight") return `${r}${T(e.from)}~${T(e.to)}`;
+    if (e.power === "curse") return `!C:${T(e.from)}-${T(e.to)}`;
+    if (e.power === "skylift") return `!K:${T(e.from)}<>${T(e.to)}`;
+    if (e.power === "firewall") return "!P";
+    if (e.power === "firewallb") return `!E:${T(e.from)}<>${T(e.to)}`;
+    if (e.power === "quake" || e.power === "quakeb") return `${e.power === "quake" ? "!Q" : "!U"}:${T(e.from)}`;
+    if (e.power === "rescue") return `!D:${T(e.from)}`;
+    if (e.power === "growth") return "!G";
+    if (e.power === "growthb") return "!G+";
+    let o;
+    return (
+      e.castle
+        ? (o = e.castle.from > e.from ? "O-O" : "O-O-O")
+        : e.shove
+          ? (o = `${r}${T(e.from)}>${T(e.shove.from)}-${T(e.shove.to)}`)
+          : e.swap
+            ? (o = `${r}${T(e.from)}<>${T(e.to)}`)
+            : (n === _e || e.power === "control") &&
+                e.captures.length === 1 &&
+                e.to !== e.captures[0] &&
+                (n === _e || e.to !== e.from)
+              ? (o = `${r}${T(e.from)}x${T(e.captures[0])}-${T(e.to)}`)
+              : e.to === e.from
+                ? (o = `${r}${T(e.from)}*${T(e.captures[0])}`)
+                : e.captures.length > 1
+                  ? (o = `${r}${T(e.from)}${e.captures.map((a) => "x" + T(a)).join("")}`)
+                  : (o = `${r}${T(e.from)}${e.captures.length ? "x" : "-"}${T(e.to)}`),
+      e.promo && (o += "=" + J[e.promo]),
+      e.power === "strike"
+        ? (o += "!")
+        : e.power === "haste"
+          ? (o += "!H")
+          : e.power === "march"
+            ? (o += "!M")
+            : e.power === "leap"
+              ? (o += "!L")
+              : e.power === "mimic"
+                ? (o += "!X")
+                : e.power === "vault"
+                  ? (o += "!V")
+                  : e.power === "rage"
+                    ? (o += "!A")
+                    : e.power === "rageb"
+                      ? (o += "!B")
+                      : e.power === "rally"
+                        ? (o += "!J")
+                        : e.power === "burn"
+                          ? (o += "!N")
+                          : e.power === "firestarter"
+                            ? (o += "!T")
+                            : e.power === "control" && (o += "!O"),
+      o
+    );
+  }
+  function Jr(t, e, n) {
+    let r,
+      o,
+      a = /^(.+)!M(!Y|!Z)?$/.exec(e);
+    if (a) {
+      let u = n.find((m) => $t(t, m) === a[1]);
+      return u ? Er(t, u, a[2] === "!Y" ? "mirror" : a[2] === "!Z" ? "mirrorb" : void 0) : null;
+    }
+    if (e.endsWith("!!Y")) ((r = e.slice(0, -3)), (o = "mirror"));
+    else if (e.endsWith("!!Z")) ((r = e.slice(0, -3)), (o = "mirrorb"));
+    else if (e.endsWith("!") && !e.startsWith("!")) r = e.slice(0, -1);
+    else return null;
+    let d = n.find((u) => $t(t, u) === r);
+    return d ? Br(t, d, o) : null;
+  }
+  var Ea,
+    _a,
+    Vr = ae(() => {
+      "use strict";
+      $e();
+      Te();
+      jr();
+      Ea = "QOLRRBBNNAAGMMS";
+      _a = { salvation: "!R", spawn: "!S", spawnk: "!SK", spawn2: "!S2", spawnk2: "!SK2" };
+    });
+  function Ha() {
+    Ht = BigInt.asUintN(64, Ht + 0x9e3779b97f4a7c15n);
+    let t = BigInt.asUintN(64, (Ht ^ (Ht >> 30n)) * 0xbf58476d1ce4e5b9n);
+    return ((t = BigInt.asUintN(64, (t ^ (t >> 27n)) * 0x94d049bb133111ebn)), t ^ (t >> 31n));
+  }
+  function Xr(t, e, n) {
+    ((t[e] ^= Ee[n]), (t[e + 1] ^= Ee[n + 1]), (t[e + 2] ^= Ee[n + 2]), (t[e + 3] ^= Ee[n + 3]));
+  }
+  function no(t, e, n) {
+    n.fill(0, 0, 4);
+    for (let r = 0; r < 64; r++) t[r] && Xr(n, 0, (t[r] * 64 + r) * 4);
+    e === q && Xr(n, 0, Ga);
+  }
+  function Qa(t, e, n, r, o, a) {
+    ((t[eo + e * 2] = n < 0 ? 0 : n + 1 + 64 * Number(o) + 128 * Number(a)), (t[eo + e * 2 + 1] = n < 0 ? 0 : r));
+  }
+  function Za(t, e, n, r, o, a, d) {
+    ((t[e] = ee(e).length || ft(e) > 0 ? n : 0), (t[2 + e] = r), (t[4 + e] = o), (t[6 + e] = pt() ? ja(a) : 0));
+    let u = d && Ve(e);
+    for (let m = 0; m < 16; m++) {
+      let h = e * 16 + m;
+      t[ro + h] = u && m && ct(m) ? (d[h] ?? 0) : 0;
+    }
+  }
+  function An(t, e, n, r, o, a, d) {
+    let u = 0;
+    for (let m = 0; m < 2; m++) {
+      let h = m,
+        c = h ? e : t,
+        i = h ? r : n,
+        s = h ? o : a;
+      if (!ee(h).length) {
+        let y = B(h);
+        y && ht(h, c) && (u = Math.max(u, f.fromMove[y] ?? 0));
+        continue;
+      }
+      let l = we(h, i),
+        g = i < f.piles[h].length && l < qe,
+        p;
+      for (let y = 0; y < l; y++) {
+        if (c & (1 << y)) continue;
+        let k = oe(h, y);
+        ((u = Math.max(u, f.fromMove[k] ?? 0)),
+          k === "Mirror" && s && (u = Math.max(u, f.fromMove[s] ?? 0)),
+          to(k) && (p = k));
+      }
+      if (u === d) return u;
+      if (g)
+        for (let y = 0; y < l; y++) {
+          if (c & (1 << y)) continue;
+          let k = oe(h, y),
+            L = k === "Mirror" ? s : k === "MirrorB" ? p : k;
+          if (!to(L)) continue;
+          let D = !0;
+          for (let R = 0; R < y; R++) !(c & (1 << R)) && oe(h, R) === k && (D = !1);
+          if (!D) continue;
+          let A = c | (1 << y);
+          if (((u = Math.max(u, h ? An(t, A, n, r + 1, o, L, d) : An(A, e, n + 1, r, L, a, d))), u === d)) return u;
+        }
+    }
+    return u;
+  }
+  function Ya(t) {
+    let e = 0;
+    for (let n in f.fromMove) e = Math.max(e, f.fromMove[n] ?? 0);
+    return e && An(t[0], t[1], t[2], t[3], ke[t[6] - 1], ke[t[7] - 1], e);
+  }
+  function Ja(t, e, n, r, o, a) {
+    let d = new Float64Array(8);
+    for (let m = 0; m < 64; m++) d[m >> 3] += a[m] * 2 ** ((m & 7) * 6);
+    let u = o.length;
+    for (; u && o[u - 1] === 0;) u--;
+    return "k1/" + [t[e], t[e + 1], t[e + 2], t[e + 3], n, r, ...o.subarray(0, u)].join(",") + "/" + d.join(",");
+  }
+  function Rn(t) {
+    let e = new Uint32Array(4),
+      n = new Float64Array(Wa);
+    no(t.board, t.turn, e);
+    for (let a = 0; a < 2; a++) {
+      let d = a,
+        u = t.marks?.[d];
+      (Za(n, d, t.used?.[d] ?? 0, t.drawn?.[d] ?? 0, t.waiting?.[d] ?? 0, t.last?.[d], t.lost),
+        Qa(n, d, u?.sq ?? -1, u?.left ?? 1, !!u?.ward, !!u?.all));
+    }
+    let r = tt(t),
+      o = f.secondPlayerDoubleFirstTurn && r === 1 ? (t.doubled ? 2 : 1) : 0;
+    return Ja(
+      e,
+      0,
+      za(t.castle ?? 0, On(t), t.haste ?? -1, !!t.free, t.rage ?? 0, o, t.turn),
+      Math.max(0, Ya(n) - r),
+      n,
+      t.board,
+    );
+  }
+  var Ht,
+    Ee,
+    Ga,
+    za,
+    eo,
+    ro,
+    Wa,
+    ja,
+    to,
+    oo = ae(() => {
+      "use strict";
+      $e();
+      Te();
+      Nn();
+      Ht = 0x243f6a8885a308d3n;
+      ((Ee = new Uint32Array(4096 * 4 + 4)), (Ga = Ee.length - 4));
+      for (let t = 256; t < Ee.length; t += 2) {
+        let e = Ha();
+        ((Ee[t] = Number(e & 0xffffffffn)), (Ee[t + 1] = Number(e >> 32n)));
+      }
+      ((za = (t, e, n, r, o, a, d) =>
+        t | ((e + 1) << 4) | ((n + 1) << 11) | (Number(r) << 18) | (o << 19) | (a << 21) | (d << 23)),
+        (eo = 8),
+        (ro = 12),
+        (Wa = ro + 32),
+        (ja = (t) => (t ? ke.indexOf(t) + 1 : 0)));
+      to = (t) => t === "Growth" || t === "GrowthB";
+    });
+  function ns(t, e, n) {
+    let r = 0,
+      o = 0;
+    for (let a = 0; a < 64; a++) {
+      let d = t[a];
+      if (!d) continue;
+      let u = es(d, a);
+      ((r ^= lo[u]), (o ^= co[u]));
+    }
+    (e && ((r ^= Va), (o ^= Xa)), (n[0] = r), (n[1] = o));
+  }
+  function On(t) {
+    return Kr(t) ? t.ep : -1;
+  }
+  function fo(t, e = ei) {
+    ns(t.board, t.turn, e);
+    let n = e[0],
+      r = e[1];
+    for (let a = 0; a < 2; a++) {
+      let d = t.used?.[a] ?? 0;
+      if (ee(a).length) for (let c = 0; c < 8; c++) (d >> c) & 1 && ((n ^= so[a * 8 + c]), (r ^= io[a * 8 + c]));
+      else if (d > 0 && ft(a) > 0) {
+        let c = bs(a, d);
+        ((n ^= so[c]), (r ^= io[c]));
+      }
+      if (t.lost && Ve(a))
+        for (let c = 1; c < 16; c++) {
+          let i = t.lost[a * 16 + c];
+          if (i > 0) {
+            let s = vs(a * 16 + c, i);
+            ((n ^= is[s]), (r ^= ls[s]));
+          }
+        }
+      let u = t.waiting?.[a] ?? 0;
+      if (u > 0) {
+        let c = ks(a, u);
+        ((n ^= ys[c]), (r ^= ws[c]));
+      }
+      let m = t.last?.[a];
+      if (m && pt()) {
+        let c = Us(a, ke.indexOf(m));
+        ((n ^= Fs[c]), (r ^= Is[c]));
+      }
+      let h = t.drawn?.[a] ?? 0;
+      if (h > 0) {
+        let c = Ns(a, h);
+        ((n ^= Rs[c]), (r ^= Os[c]));
+      }
+    }
+    for (let a = 0; a < 2; a++) {
+      let d = t.marks?.[a];
+      if (!d) continue;
+      let u = a * 64 + d.sq,
+        m = d.left ?? 1;
+      if (((n ^= rs[u]), (r ^= os[u]), m !== 1)) {
+        let h = Xs(m);
+        ((n ^= a ? Js[h] : uo[h]), (r ^= a ? Vs[h] : Ys[h]));
+      }
+      (d.ward && ((n ^= ps[a]), (r ^= ds[a])), d.all && ((n ^= Ss[a]), (r ^= xs[a])));
+    }
+    (t.free && ((n ^= fs[0]), (r ^= hs[0])),
+      t.haste !== void 0 && ((n ^= as[t.haste]), (r ^= ss[t.haste])),
+      t.rage && ((n ^= Ks[t.rage - 1]), (r ^= Bs[t.rage - 1])));
+    for (let a = 0; a < 4; a++) (t.castle ?? 0) & (1 << a) && ((n ^= _s[a]), (r ^= qs[a]));
+    Et(t) && ((n ^= Gs[0]), (r ^= zs[0]));
+    let o = On(t);
+    return (o >= 0 && ((n ^= $s[o & 7]), (r ^= Hs[o & 7])), (e[0] = n), (e[1] = r), ts(n, r));
+  }
+  var He,
+    Gt,
+    ao,
+    Pn,
+    wt,
+    lo,
+    co,
+    Ln,
+    Va,
+    Xa,
+    es,
+    ts,
+    W,
+    rs,
+    os,
+    as,
+    ss,
+    so,
+    io,
+    is,
+    ls,
+    cs,
+    us,
+    fs,
+    hs,
+    ps,
+    ds,
+    gs,
+    ms,
+    ys,
+    ws,
+    ks,
+    bs,
+    vs,
+    Ss,
+    xs,
+    Cs,
+    Ms,
+    Ts,
+    As,
+    Rs,
+    Os,
+    Ns,
+    Ps,
+    Ls,
+    Ks,
+    Bs,
+    Ds,
+    Es,
+    Fs,
+    Is,
+    Us,
+    _s,
+    qs,
+    $s,
+    Hs,
+    Gs,
+    zs,
+    Ws,
+    js,
+    Qs,
+    Zs,
+    uo,
+    Ys,
+    Js,
+    Vs,
+    Xs,
+    ei,
+    Nn = ae(() => {
+      "use strict";
+      $e();
+      Te();
+      oo();
+      ((He = 2654435769),
+        (Gt = () => ((He ^= He << 13), (He ^= He >>> 17), (He ^= He << 5), He >>> 0)),
+        (ao = 1779033703),
+        (Pn = () => {
+          Gt();
+          let t = (ao = (ao + 1831565813) | 0);
+          return (
+            (t = Math.imul(t ^ (t >>> 15), 1 | t)),
+            (t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t),
+            ((t ^ (t >>> 14)) >>> 0) & 1048575
+          );
+        }),
+        (wt = 16),
+        (lo = new Int32Array(4 * wt * 64)),
+        (co = new Int32Array(4 * wt * 64)),
+        (Ln = (t, e, n) => {
+          let r = ((t * 2 + e) * wt + n) << 6;
+          for (let o = r; o < r + 64; o++) ((lo[o] = Gt() | 0), (co[o] = Pn()));
+        }));
+      for (let t = 0; t < 2; t++) for (let e = 0; e < 12; e++) Ln(0, t, e);
+      ((Va = Gt() | 0), (Xa = Pn()));
+      for (let t = 0; t < 2; t++) for (let e = 0; e < 12; e++) Ln(1, t, e);
+      for (let t = 0; t < 2; t++) for (let e = 0; e < 2; e++) for (let n = 12; n < wt; n++) Ln(t, e, n);
+      ((es = (t, e) => ((((t & xe ? 2 : 0) + b(t)) * wt + w(t)) << 6) | e),
+        (ts = (t, e) => e * 4294967296 + (t >>> 0)));
+      ((W = (t) => {
+        let e = new Int32Array(t),
+          n = new Int32Array(t);
+        for (let r = 0; r < t; r++) ((e[r] = Gt() | 0), (n[r] = Pn()));
+        return [e, n];
+      }),
+        ([rs, os] = W(128)),
+        ([as, ss] = W(64)),
+        ([so, io] = W(16)),
+        ([is, ls] = W(128)),
+        ([cs, us] = W(4)),
+        ([fs, hs] = W(1)),
+        ([ps, ds] = W(2)),
+        ([gs, ms] = W(4)),
+        ([ys, ws] = W(8)),
+        (ks = (t, e) => t * 4 + Math.min(e, 3)),
+        (bs = (t, e) => t * 8 + Math.min(e, 7)),
+        (vs = (t, e) => t * 4 + Math.min(e, 3)),
+        ([Ss, xs] = W(2)),
+        ([Cs, Ms] = W(2)),
+        ([Ts, As] = W(64)),
+        ([Rs, Os] = W(16)),
+        (Ns = (t, e) => t * 8 + Math.min(e, 7)),
+        ([Ps, Ls] = W(1)),
+        (Ks = Int32Array.of(...Cs, ...Ps)),
+        (Bs = Int32Array.of(...Ms, ...Ls)),
+        ([Ds, Es] = W(64)),
+        (Fs = Int32Array.of(...Ts, ...Ds)),
+        (Is = Int32Array.of(...As, ...Es)),
+        (Us = (t, e) => (e < 32 ? t * 32 + e : 64 + t * 32 + (e - 32))),
+        ([_s, qs] = W(4)),
+        ([$s, Hs] = W(8)),
+        ([Gs, zs] = W(1)),
+        ([Ws, js] = W(qe)),
+        ([Qs, Zs] = W(qe)),
+        (uo = Int32Array.of(...cs, ...Ws)),
+        (Ys = Int32Array.of(...us, ...js)),
+        (Js = Int32Array.of(...gs, ...Qs)),
+        (Vs = Int32Array.of(...ms, ...Zs)),
+        (Xs = (t) => Math.max(0, Math.min(uo.length - 1, t)) | 0),
+        (ei = new Int32Array(2)));
+    });
+  function Kn(t) {
+    if (t && typeof t == "object") {
+      for (let e of Object.values(t)) Kn(e);
+      Object.freeze(t);
+    }
+    return t;
+  }
+  var kt,
+    ho = ae(() => {
+      "use strict";
+      $e();
+      Te();
+      Vr();
+      _t();
+      Nn();
+      kt = class {
+        rules;
+        constructor(e = Me) {
+          let n = { ...f };
+          try {
+            this.rules = Kn(structuredClone(bn(structuredClone(e))));
+          } finally {
+            Object.assign(f, n);
+          }
+          Object.freeze(this);
+        }
+        #e(e) {
+          let n = { ...f };
+          try {
+            return (Object.assign(f, this.rules), e());
+          } finally {
+            Object.assign(f, n);
+          }
+        }
+        startPosition(e) {
+          let n = e ?? this.randomBackRank();
+          return this.#e(() => Zr(n));
+        }
+        fromFen(e) {
+          return this.#e(() => Yr(e));
+        }
+        randomBackRank(e, n) {
+          return Tn(e, n, this.rules);
+        }
+        repetitionIdentity(e) {
+          return this.#e(() => Rn(e));
+        }
+        positionKey(e) {
+          return this.#e(() => fo(e));
+        }
+        legalMoves(e) {
+          return this.#e(() => wn(e));
+        }
+        pseudoMoves(e, n = "all") {
+          return this.#e(() => Ut(e, n));
+        }
+        inCheck(e) {
+          return this.#e(() => dn(e));
+        }
+        status(e, n) {
+          return this.#e(() => Dr(e, n));
+        }
+        makeMove(e, n) {
+          return this.#e(() => pn(e, n));
+        }
+        toLan(e, n) {
+          return $t(e, n);
+        }
+        legacyStrikeForLan(e, n, r) {
+          return this.#e(() => Jr(e, n, r));
+        }
+        genPiece(e, n, r, o) {
+          return this.#e(() => Ue(e, n, r, o));
+        }
+        designedMoves(e, n, r, o, a) {
+          return this.#e(() => {
+            let d = [];
+            return (gt(e, n, "all", d, r, a, o), d);
+          });
+        }
+        nameOf(...e) {
+          return this.#e(() => lr(...e));
+        }
+        theName(...e) {
+          return this.#e(() => sn(...e));
+        }
+        aName(...e) {
+          return this.#e(() => cr(...e));
+        }
+        playedDesign() {
+          return this.#e(() => {
+            let e = nt();
+            return e ? Kn(structuredClone(e)) : null;
+          });
+        }
+        markKind(...e) {
+          return this.#e(() => Dt(...e));
+        }
+      };
+    });
+  var Yt = [
+    {
+      fen: "7k/6b1/5n2/4p3/3S4/8/8/B5K1 w - - 0 1",
+      rules: {},
+      level: 1,
+      goal: "one",
+      key: "Sd4xe5xf6xg7",
+      branches: {},
+      trap: ["Sd4xe5xf6", "Bg7xf6"],
+      replies: {
+        "Ba1-b2": "e5xd4",
+        "Ba1-c3": "e5xd4",
+        "Kg1-h1": "e5xd4",
+        "Kg1-f1": "e5xd4",
+        "Kg1-g2": "e5xd4",
+        "Kg1-h2": "e5xd4",
+        "Kg1-f2": "e5xd4",
+        "Sd4-e4": "Nf6xe4",
+        "Sd4-c4": "e5-e4",
+        "Sd4-d5": "Nf6xd5",
+        "Sd4-d3": "e5-e4",
+        "Sd4-e3": "e5-e4",
+        "Sd4-c5": "e5-e4",
+        "Sd4-c3": "e5-e4",
+        Sd4xe5: "Nf6-g8",
+        Sd4xe5xf6: "Bg7xf6",
+      },
+      why: "The bishop recaptures on f6. Only the kings and two bishops on the same colour remain.",
+      aha: "The Beast captures a third time on g7. The bishop on a1 protects it, so the king cannot capture back.",
+      title: "Still Standing",
+      frame: "What remains when the exchange ends?",
+      observation: "The recapture leaves too little material for either side to win.",
+      clue: "Which defender can both block the attack and capture back?",
+      belief: "Winning two pieces looks decisive.",
+      notes: {
+        "Ba1-b2": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Ba1-c3": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Kg1-h1": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Kg1-f1": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Kg1-g2": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Kg1-h2": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Kg1-f2": "The defence can capture elsewhere. It has 14 replies in all.",
+        "Sd4-e4": "The defence can capture the piece you just moved.",
+        "Sd4-c4": "There is no check, so the defence still has 13 legal replies.",
+        "Sd4-d5": "The defence can capture the piece you just moved.",
+        "Sd4-d3": "There is no check, so the defence still has 13 legal replies.",
+        "Sd4-e3": "There is no check, so the defence still has 13 legal replies.",
+        "Sd4-c5": "There is no check, so the defence still has 13 legal replies.",
+        "Sd4-c3": "There is no check, so the defence still has 13 legal replies.",
+        Sd4xe5: "There is no check, so the defence still has 12 legal replies.",
+        Sd4xe5xf6: "The recapture leaves too little material for either side to win.",
+      },
+    },
+    {
+      fen: "8/8/8/8/8/6mk/3Q3n/7K b - - 0 1",
+      rules: {},
+      level: 1,
+      goal: "one",
+      key: "Mg3<>h2",
+      branches: {},
+      trap: ["Mg3-g2", "Qd2xg2"],
+      replies: {
+        "Nh2-g4": "Qd2-g2",
+        "Nh2-f3": "Qd2-g2",
+        "Nh2-f1": "Qd2-g2",
+        "Mg3<>h3": "Qd2xh2",
+        "Mg3-f3": "Qd2xh2",
+        "Mg3-g4": "Qd2xh2",
+        "Mg3-g2": "Qd2xg2",
+        "Mg3-h4": "Qd2xh2",
+        "Mg3-f4": "Qd2xh2",
+        "Mg3-f2": "Qd2xf2",
+        "Kh3-h4": "Qd2xh2",
+        "Kh3-g4": "Qd2xh2",
+      },
+      why: "The queen captures on g2 and checks your king on h3.",
+      aha: "The Maester and knight trade places. Both give check, and the queen cannot stop both threats.",
+      title: "Quick Reversal",
+      frame: "Can the defence turn the tables?",
+      observation: "The only reply captures your attacker and puts you in check.",
+      clue: "If one threat disappears, what other pressure could remain?",
+      belief: "A check beside the corner looks hard to stop.",
+      notes: {
+        "Nh2-g4": "The defence can put you in check in 3 different ways.",
+        "Nh2-f3": "The defence can put you in check in 4 different ways.",
+        "Nh2-f1": "The defence can put you in check in 4 different ways.",
+        "Mg3<>h3": "One reply combines a capture with check against you.",
+        "Mg3-f3": "One reply combines a capture with check against you.",
+        "Mg3-g4": "One reply combines a capture with check against you.",
+        "Mg3-g2": "The only reply captures your attacker and puts you in check.",
+        "Mg3-h4": "One reply combines a capture with check against you.",
+        "Mg3-f4": "One reply combines a capture with check against you.",
+        "Mg3-f2": "The defence can capture the piece you just moved.",
+        "Kh3-h4": "One reply combines a capture with check against you.",
+        "Kh3-g4": "The defence can capture elsewhere. It has 24 replies in all.",
+      },
+    },
+    {
+      fen: "LR2nk2/4ppp1/8/8/8/8/8/6K1 w - - 0 1",
+      rules: {},
+      level: 2,
+      goal: "one",
+      key: "La8xe8",
+      branches: {},
+      trap: ["Rb8xe8", "Kf8xe8"],
+      replies: {
+        "Kg1-h1": "e7-e6",
+        "Kg1-f1": "e7-e6",
+        "Kg1-g2": "e7-e6",
+        "Kg1-h2": "e7-e6",
+        "Kg1-f2": "e7-e6",
+        "La8-c8": "e7-e6",
+        "La8-d8": "e7-e6",
+        "La8-a7": "e7-e6",
+        "La8-a6": "e7-e6",
+        "La8-a5": "e7-e6",
+        "La8-a4": "e7-e6",
+        "La8-a3": "e7-e6",
+        "La8-a2": "e7-e6",
+        "La8-a1": "e7-e6",
+        "La8-b7": "e7-e6",
+        "La8-c6": "e7-e6",
+        "La8-d5": "e7-e6",
+        "La8-e4": "e7-e6",
+        "La8-f3": "e7-e6",
+        "La8-g2": "e7-e6",
+        "La8-h1": "e7-e6",
+        "Rb8-c8": "e7-e6",
+        "Rb8-d8": "e7-e6",
+        Rb8xe8: "Kf8xe8",
+        "Rb8-b7": "e7-e6",
+        "Rb8-b6": "e7-e6",
+        "Rb8-b5": "e7-e6",
+        "Rb8-b4": "e7-e6",
+        "Rb8-b3": "e7-e6",
+        "Rb8-b2": "e7-e6",
+        "Rb8-b1": "e7-e6",
+      },
+      why: "A Paladin cannot give check. The black king can capture the rook on e8.",
+      aha: "The Paladin crosses the rook, captures the knight and disappears. The rook gives mate from a safe distance.",
+      title: "False Security",
+      frame: "How safe is the attack after the exchange?",
+      observation: "Your capture gives check, but the only reply safely captures back.",
+      clue: "Separate what can capture from what actually protects an attacker.",
+      belief: "The piece behind the rook seems to protect it.",
+      notes: {
+        "Kg1-h1": "There is no check, so the defence still has 7 legal replies.",
+        "Kg1-f1": "There is no check, so the defence still has 7 legal replies.",
+        "Kg1-g2": "There is no check, so the defence still has 7 legal replies.",
+        "Kg1-h2": "There is no check, so the defence still has 7 legal replies.",
+        "Kg1-f2": "There is no check, so the defence still has 7 legal replies.",
+        "La8-c8": "There is no check, so the defence still has 10 legal replies.",
+        "La8-d8": "There is no check, so the defence still has 10 legal replies.",
+        "La8-a7": "There is no check, so the defence still has 7 legal replies.",
+        "La8-a6": "There is no check, so the defence still has 7 legal replies.",
+        "La8-a5": "There is no check, so the defence still has 7 legal replies.",
+        "La8-a4": "There is no check, so the defence still has 7 legal replies.",
+        "La8-a3": "There is no check, so the defence still has 7 legal replies.",
+        "La8-a2": "There is no check, so the defence still has 7 legal replies.",
+        "La8-a1": "There is no check, so the defence still has 7 legal replies.",
+        "La8-b7": "There is no check, so the defence still has 7 legal replies.",
+        "La8-c6": "There is no check, so the defence still has 7 legal replies.",
+        "La8-d5": "There is no check, so the defence still has 7 legal replies.",
+        "La8-e4": "There is no check, so the defence still has 7 legal replies.",
+        "La8-f3": "There is no check, so the defence still has 7 legal replies.",
+        "La8-g2": "There is no check, so the defence still has 7 legal replies.",
+        "La8-h1": "There is no check, so the defence still has 7 legal replies.",
+        "Rb8-c8": "There is no check, so the defence still has 7 legal replies.",
+        "Rb8-d8": "There is no check, so the defence still has 7 legal replies.",
+        Rb8xe8: "Your capture gives check, but the only reply safely captures back.",
+        "Rb8-b7": "There is no check, so the defence still has 10 legal replies.",
+        "Rb8-b6": "There is no check, so the defence still has 10 legal replies.",
+        "Rb8-b5": "There is no check, so the defence still has 10 legal replies.",
+        "Rb8-b4": "There is no check, so the defence still has 10 legal replies.",
+        "Rb8-b3": "There is no check, so the defence still has 10 legal replies.",
+        "Rb8-b2": "There is no check, so the defence still has 10 legal replies.",
+        "Rb8-b1": "There is no check, so the defence still has 10 legal replies.",
+      },
+    },
+    {
+      fen: "K1O5/2p5/k7/8/8/8/8/3s4 b - - 0 1",
+      rules: { kings: [null, { king: "Stratus", power: "Flight" }] },
+      level: 2,
+      goal: "one",
+      key: "Sd1~a7",
+      branches: {},
+      trap: ["c7-c6", "Oc8-b7"],
+      replies: {
+        "Sd1-e1": "Oc8xc7",
+        "Sd1-c1": "Oc8xc7",
+        "Sd1-d2": "Oc8xc7",
+        "Sd1-e2": "Oc8xc7",
+        "Sd1-c2": "Oc8xc7",
+        "Ka6-b6": "Oc8xc7",
+        "Ka6-a5": "Oc8xc7",
+        "Ka6-b5": "Oc8xc7",
+        "c7-c6": "Oc8-b7",
+        "c7-c5": "Oc8-b7",
+        "Sd1~a5": "Oc8xc7",
+        "Sd1~b5": "Oc8xc7",
+        "Sd1~c5": "Oc8xc7",
+        "Sd1~d5": "Oc8xc7",
+        "Sd1~e5": "Oc8xc7",
+        "Sd1~f5": "Oc8xc7",
+        "Sd1~g5": "Oc8xc7",
+        "Sd1~h5": "Oc8xc7",
+        "Sd1~b6": "Oc8xc7",
+        "Sd1~c6": "Oc8xc7",
+        "Sd1~d6": "Oc8xc7",
+        "Sd1~e6": "Oc8xc7",
+        "Sd1~f6": "Oc8xc7",
+        "Sd1~g6": "Oc8xc7",
+        "Sd1~h6": "Oc8xc7",
+        "Sd1~b7": "Oc8xb7",
+        "Sd1~d7": "Oc8xc7",
+        "Sd1~e7": "Oc8xc7",
+        "Sd1~f7": "Oc8xc7",
+        "Sd1~g7": "Oc8xc7",
+        "Sd1~h7": "Oc8xc7",
+        "Sd1~b8": "Ka8xb8",
+        "Sd1~d8": "Oc8xd8",
+        "Sd1~e8": "Oc8xc7",
+        "Sd1~f8": "Oc8xc7",
+        "Sd1~g8": "Oc8xc7",
+        "Sd1~h8": "Oc8xc7",
+        "c7~a5": "Oc8-b7",
+        "c7~b5": "Oc8-b7",
+        "c7~c5": "Oc8-b7",
+        "c7~d5": "Oc8-b7",
+        "c7~e5": "Oc8-b7",
+        "c7~f5": "Oc8-b7",
+        "c7~g5": "Oc8-b7",
+        "c7~h5": "Oc8-b7",
+        "c7~b6": "Oc8-b7",
+        "c7~c6": "Oc8-b7",
+        "c7~d6": "Oc8-b7",
+        "c7~e6": "Oc8-b7",
+        "c7~f6": "Oc8-b7",
+        "c7~g6": "Oc8-b7",
+        "c7~h6": "Oc8-b7",
+        "c7~a7": "Oc8-b7",
+        "c7~b7": "Oc8xb7",
+        "c7~d7": "Oc8xd7",
+        "c7~e7": "Oc8-b7",
+        "c7~f7": "Oc8-b7",
+        "c7~g7": "Oc8-b7",
+        "c7~h7": "Oc8-b7",
+      },
+      why: "The pawn escapes capture, but the Ogre can step to b7 with check. White still has six replies.",
+      aha: "Black uses Flight to bring the Beast to a7. Its king protects it, so White cannot capture it.",
+      title: "Breathing Room",
+      frame: "Who gets the next chance to attack?",
+      observation: "You saved a target, but the defence can still give check without capturing.",
+      clue: "Compare attacks by asking whether the landing would have friendly support.",
+      belief: "Moving the threatened pawn looks safe.",
+      notes: {
+        "Sd1-e1": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1-c1": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1-d2": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1-e2": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1-c2": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Ka6-b6": "One reply combines a capture with check against you.",
+        "Ka6-a5": "The defence can capture elsewhere. It has 9 replies in all.",
+        "Ka6-b5": "The defence can capture elsewhere. It has 9 replies in all.",
+        "c7-c6": "You saved a target, but the defence can still give check without capturing.",
+        "c7-c5": "One of the 6 replies puts you in check.",
+        "Sd1~a5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~b5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~c5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~d5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~e5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~f5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~g5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~h5": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~b6": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~c6": "The defence can capture elsewhere. It has 6 replies in all.",
+        "Sd1~d6": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~e6": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~f6": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~g6": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~h6": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~b7": "One reply combines a capture with check against you.",
+        "Sd1~d7": "The defence can capture elsewhere. It has 8 replies in all.",
+        "Sd1~e7": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~f7": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~g7": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~h7": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~b8": "The defence can capture your checking piece.",
+        "Sd1~d8": "The defence can capture the piece you just moved.",
+        "Sd1~e8": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~f8": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~g8": "The defence can capture elsewhere. It has 7 replies in all.",
+        "Sd1~h8": "The defence can capture elsewhere. It has 7 replies in all.",
+        "c7~a5": "One of the 6 replies puts you in check.",
+        "c7~b5": "One of the 6 replies puts you in check.",
+        "c7~c5": "One of the 6 replies puts you in check.",
+        "c7~d5": "One of the 6 replies puts you in check.",
+        "c7~e5": "One of the 6 replies puts you in check.",
+        "c7~f5": "One of the 6 replies puts you in check.",
+        "c7~g5": "One of the 6 replies puts you in check.",
+        "c7~h5": "One of the 6 replies puts you in check.",
+        "c7~b6": "One of the 6 replies puts you in check.",
+        "c7~c6": "One of the 6 replies puts you in check.",
+        "c7~d6": "One of the 6 replies puts you in check.",
+        "c7~e6": "One of the 6 replies puts you in check.",
+        "c7~f6": "One of the 6 replies puts you in check.",
+        "c7~g6": "One of the 6 replies puts you in check.",
+        "c7~h6": "One of the 6 replies puts you in check.",
+        "c7~a7": "One of the 6 replies puts you in check.",
+        "c7~b7": "One reply combines a capture with check against you.",
+        "c7~d7": "The defence can capture the piece you just moved.",
+        "c7~e7": "One of the 6 replies puts you in check.",
+        "c7~f7": "One of the 6 replies puts you in check.",
+        "c7~g7": "One of the 6 replies puts you in check.",
+        "c7~h7": "One of the 6 replies puts you in check.",
+      },
+    },
+    {
+      fen: "8/3p4/3N4/8/p1K5/k7/8/1nO5 w - - 0 1",
+      rules: {},
+      level: 3,
+      goal: "two",
+      key: "Oc1>b1-a1",
+      main: "Na1-c2",
+      branches: { "Na1-b3": "Nd6-b5", "Na1-c2": "Nd6-b5" },
+      trap: ["Nd6-e4", "d7-d5"],
+      replies: {
+        "Oc1-d1": "Nb1-d2",
+        "Oc1-c2": "Nb1-d2",
+        "Oc1-d2": "Nb1xd2",
+        "Oc1-b2": "Ka3xb2",
+        "Kc4-d4": "Nb1-c3",
+        "Kc4-c5": "Nb1-c3",
+        "Kc4-d5": "Nb1-c3",
+        "Kc4-d3": "Nb1-c3",
+        "Kc4-b5": "Nb1-c3",
+        "Nd6-e8": "Nb1-d2",
+        "Nd6-f7": "Nb1-d2",
+        "Nd6-c8": "Nb1-d2",
+        "Nd6-b7": "Nb1-d2",
+        "Nd6-e4": "d7-d5",
+        "Nd6-f5": "Nb1-d2",
+        "Nd6-b5": "Ka3-a2",
+      },
+      why: "The knight vacates d6, so the pawn can advance to d5 with check. Capturing on b1 instead would stalemate.",
+      aha: "The Ogre pushes the knight into the corner. Either reply leaves your knight free to mate on b5.",
+      title: "Just Enough Freedom",
+      frame: "How much choice can you afford to leave?",
+      observation: "You cleared a path for a check. None of your replies gives check back.",
+      clue: "Keep your finish available while leaving the defence just enough freedom to move.",
+      belief: "Moving the knight now looks like preparation for mate.",
+      notes: {
+        "Oc1-d1": "One of the 4 replies puts you in check.",
+        Oc1xb1: "The defence has no legal reply, but there is no check. That is stalemate.",
+        "Oc1-c2": "One of the 3 replies puts you in check.",
+        "Oc1-d2": "One reply combines a capture with check against you.",
+        "Oc1-b2": "The defence can capture your checking piece.",
+        "Kc4-d4": "All 5 replies prevent mate next turn.",
+        "Kc4-c5": "All 4 replies prevent mate next turn.",
+        "Kc4-d5": "One of the 5 replies puts you in check.",
+        "Kc4-d3": "All 5 replies prevent mate next turn.",
+        "Kc4-b5": "One of the 4 replies puts you in check.",
+        "Nd6-e8": "The defence can put you in check in 2 different ways.",
+        "Nd6-f7": "The defence can put you in check in 2 different ways.",
+        "Nd6-c8": "The defence can put you in check in 2 different ways.",
+        "Nd6-b7": "The defence can put you in check in 2 different ways.",
+        "Nd6-e4": "You cleared a path for a check. None of your replies gives check back.",
+        "Nd6-f5": "The defence can put you in check in 2 different ways.",
+        "Nd6-b5": "The only reply still prevents mate next turn.",
+      },
+    },
+    {
+      fen: "8/5P1O/3n3K/6p1/4ko2/8/8/8 b - - 0 1",
+      rules: {},
+      level: 3,
+      goal: "two",
+      key: "Nd6-f5",
+      main: "Kh6-g6",
+      branches: { "Kh6-g6": "Of4>g5-h6", "Kh6-h5": "Of4>g5-h6" },
+      trap: ["Nd6xf7", "Kh6-g6"],
+      replies: {
+        "Ke4-d4": "Kh6-g6",
+        "Ke4-e5": "Kh6-g6",
+        "Ke4-e3": "Kh6-g6",
+        "Ke4-f5": "f7-f8=Q",
+        "Ke4-f3": "Kh6-g6",
+        "Ke4-d5": "Kh6-g6",
+        "Ke4-d3": "Kh6-g6",
+        "Of4-g4": "Kh6-g6",
+        "Of4-f5": "Kh6-h5",
+        "Of4-f3": "Kh6xg5",
+        "Of4-g3": "Kh6xg5",
+        "Of4-e5": "Kh6xg5",
+        "Of4-e3": "Kh6xg5",
+        "g5-g4": "Kh6-g6",
+        "Nd6-e8": "f7xe8=Q",
+        Nd6xf7: "Kh6-g6",
+        "Nd6-c8": "Kh6-g6",
+        "Nd6-b7": "Kh6-g6",
+        "Nd6-c4": "Kh6-g6",
+        "Nd6-b5": "Kh6-g6",
+      },
+      why: "After the king escapes to g6, pushing the pawn to h6 checks again. The king can capture the knight on f7.",
+      aha: "The knight covers g7 and h6 from f5. The Ogre pushes the pawn, which then protects it on g5.",
+      title: "The Extra Cost",
+      frame: "What does the tempting prize cost you?",
+      observation: "Your capture gives check. Even a second check can leave the first attacker open to capture.",
+      clue: "Compare the escapes by asking which ones leave your follow-up protected.",
+      belief: "Winning a pawn with check looks like a free gain.",
+      notes: {
+        "Ke4-d4": "10 of the 11 replies prevent mate next turn.",
+        "Ke4-e5": "10 of the 11 replies prevent mate next turn.",
+        "Ke4-e3": "10 of the 11 replies prevent mate next turn.",
+        "Ke4-f5": "The defence can put you in check in 3 different ways.",
+        "Ke4-f3": "10 of the 11 replies prevent mate next turn.",
+        "Ke4-d5": "10 of the 11 replies prevent mate next turn.",
+        "Ke4-d3": "10 of the 11 replies prevent mate next turn.",
+        "Of4-g4": "All 10 replies prevent mate next turn.",
+        "Of4-f5": "All 10 replies prevent mate next turn.",
+        "Of4-f3": "The defence can capture elsewhere. It has 12 replies in all.",
+        "Of4-g3": "The defence can capture elsewhere. It has 12 replies in all.",
+        "Of4-e5": "The defence can capture elsewhere. It has 12 replies in all.",
+        "Of4-e3": "The defence can capture elsewhere. It has 12 replies in all.",
+        "g5-g4": "All 11 replies prevent mate next turn.",
+        "Nd6-e8": "One reply combines a capture with check against you.",
+        Nd6xf7: "Your capture gives check. Even a second check can leave the first attacker open to capture.",
+        "Nd6-c8": "10 of the 11 replies prevent mate next turn.",
+        "Nd6-b7": "10 of the 11 replies prevent mate next turn.",
+        "Nd6-c4": "10 of the 11 replies prevent mate next turn.",
+        "Nd6-b5": "10 of the 11 replies prevent mate next turn.",
+      },
+    },
+    {
+      fen: "8/8/8/8/8/3KS1n1/2A5/4k3 w - - 0 1",
+      rules: {},
+      level: 3,
+      goal: "two",
+      key: "Ac2-d1",
+      main: "Ke1xd1",
+      branches: {
+        Ke1xd1: "Se3-d2",
+        "Ng3-h5": "Se3-e2",
+        "Ng3-f5": "Se3-e2",
+        "Ng3-e4": "Se3-e2",
+        "Ng3-h1": "Se3-e2",
+        "Ng3-f1": "Se3-e2",
+        "Ng3-e2": "Se3xe2",
+      },
+      trap: ["Ac2-c1", "Ke1-f1"],
+      replies: {
+        "Ac2-d2": "Ke1-d1",
+        "Ac2-b2": "Ke1-f1",
+        "Ac2-c3": "Ke1-f1",
+        "Ac2-c1": "Ke1-f1",
+        "Ac2-b3": "Ke1-f1",
+        "Ac2-b1": "Ke1-f1",
+        "Kd3-c3": "Ng3-e4",
+        "Kd3-d4": "Ng3-f5",
+        "Kd3-c4": "Ke1-f1",
+        "Se3-f3": "Ke1-f1",
+        "Se3-e4": "Ng3xe4",
+        "Se3-e2": "Ng3xe2",
+        "Se3-f4": "Ke1-f1",
+        "Se3-f2": "Ke1xf2",
+        "Se3-d4": "Ke1-f1",
+        "Se3-d2": "Ke1-f1",
+      },
+      why: "The king escapes to f1. The other escape, d1, would allow the Beast to mate on d2.",
+      aha: "Offer the Archer on d1. The Beast mates on d2 after a king capture, or on e2 after any knight move.",
+      title: "An Open Invitation",
+      frame: "What if the defence accepts your offer?",
+      observation: "Your check leaves two escapes. Only one lets you give mate next turn.",
+      clue: "Compare the escapes. Could a capture draw the defence closer instead?",
+      belief: "Giving check seems the surest way to force a reply.",
+      notes: {
+        "Ac2-d2": "Just one of the 8 replies prevents mate next turn.",
+        "Ac2-b2": "Just one of the 8 replies prevents mate next turn.",
+        "Ac2-c3": "Just one of the 8 replies prevents mate next turn.",
+        "Ac2-c1": "Your check leaves two escapes. Only one lets you give mate next turn.",
+        "Ac2-b3": "Just one of the 8 replies prevents mate next turn.",
+        "Ac2-b1": "Just one of the 7 replies prevents mate next turn.",
+        "Kd3-c3": "The defence can put you in check in 2 different ways.",
+        "Kd3-d4": "The defence can put you in check in 2 different ways.",
+        "Kd3-c4": "2 of the 8 replies prevent mate next turn.",
+        "Se3-f3": "2 of the 8 replies prevent mate next turn.",
+        "Se3-e4": "The defence can capture the piece you just moved.",
+        "Se3-e2": "The defence can capture your checking piece.",
+        "Se3-f4": "All 9 replies prevent mate next turn.",
+        "Se3-f2": "The defence can capture your checking piece.",
+        "Se3-d4": "All 9 replies prevent mate next turn.",
+        "Se3-d2": "All 2 replies prevent mate next turn.",
+      },
+    },
+  ];
+  Te();
+  ho();
+  var zt = class {
+    owned;
+    lifetime = {};
+    get context() {
+      return this.owned;
+    }
+    get rules() {
+      return this.owned.rules;
+    }
+    get identity() {
+      return this.lifetime;
+    }
+    pos;
+    backRank = "";
+    history = [];
+    status = "playing";
+    cache = null;
+    seen = new Map();
+    constructor(e, n = Me) {
+      ((this.owned = new kt(n)), this.newGame(e));
+    }
+    newGame(e, n) {
+      let r = n ? new kt(n) : this.owned,
+        o = e ?? r.randomBackRank(),
+        a = r.startPosition(o);
+      ((this.owned = r),
+        (this.lifetime = {}),
+        (this.backRank = o),
+        (this.pos = a),
+        (this.history = []),
+        this.seen.clear(),
+        (this.cache = null),
+        this.update());
+    }
+    load(e) {
+      ((this.lifetime = {}),
+        (this.backRank = ""),
+        (this.pos = e),
+        (this.history = []),
+        this.seen.clear(),
+        (this.cache = null),
+        this.update());
+    }
+    key() {
+      return this.context.repetitionIdentity(this.pos);
+    }
+    update() {
+      let e = this.key();
+      (this.seen.set(e, (this.seen.get(e) ?? 0) + 1), this.setStatus(e));
+    }
+    setStatus(e = this.key()) {
+      let n = this.context.status(this.pos, () => this.legal);
+      this.status = n === "playing" && this.rules.threefold && (this.seen.get(e) ?? 1) >= 3 ? "drawRepetition" : n;
+    }
+    positionAfter(e) {
+      return e === this.history.length ? this.pos : this.history[e].pos;
+    }
+    get legal() {
+      return (this.cache ??= this.context.legalMoves(this.pos));
+    }
+    get inCheck() {
+      return this.context.inCheck(this.pos);
+    }
+    play(e) {
+      (this.history.push({ pos: this.pos, move: e, lan: this.context.toLan(this.pos, e) }),
+        (this.pos = this.context.makeMove(this.pos, e)),
+        (this.cache = null),
+        this.update());
+    }
+    undo() {
+      let e = this.history.pop();
+      if (!e) return !1;
+      let n = this.key(),
+        r = (this.seen.get(n) ?? 1) - 1;
+      return (
+        r > 0 ? this.seen.set(n, r) : this.seen.delete(n),
+        (this.pos = e.pos),
+        (this.cache = null),
+        this.setStatus(),
+        !0
+      );
+    }
+    playLan(e) {
+      let n = 0;
+      for (let r of e) {
+        if (this.status !== "playing") break;
+        let o =
+          this.legal.find((a) => this.context.toLan(this.pos, a) === r) ??
+          this.context.legacyStrikeForLan(this.pos, r, this.legal);
+        if (!o) break;
+        (this.play(o), n++);
+      }
+      return n;
+    }
+  };
+  Te();
+  $e();
+  var go = (t) => J[w(t)],
+    Wt = (t) => (t ? "Black" : "White"),
+    bt = (t) => ut[w(t)].replace(/^./, (e) => e.toUpperCase()),
+    mo = (t) => t.shove?.from ?? (t.to === t.from ? t.captures[0] : t.to),
+    ti = {
+      A: "Steps one square. It shoots exactly two squares straight or diagonally forward, even through a blocker, without moving.",
+      S: "Moves one square. After a capture it may capture again from its new square in the same turn.",
+      M: "Moves one square or trades places with a neighbour of its own colour. It can also swap with its king across their home rank.",
+      L: "Moves like a queen, passing friends. It leaves after capturing a non-pawn. It cannot give check or capture a Guard.",
+      O: "Steps one square. It may push a neighbour other than a king into the empty square beyond and follow it.",
+      G: "Steps to an empty neighbour and cannot capture. Only a king may capture it.",
+    };
+  function Qt(t) {
+    let e = Yt[t],
+      n = new zt("RNBQKBNR", { ...kn, ...e.rules });
+    return (
+      n.load(n.context.fromFen(e.fen)),
+      { i: t, day: e, g: n, solver: n.pos.turn, mode: "play", branch: "", note: "", hint: 0, flipped: !1, from: -1 }
+    );
+  }
+  function Zt(t) {
+    return t.status !== "playing" ? [] : t.legal.map((e) => ({ m: e, lan: t.context.toLan(t.pos, e) }));
+  }
+  function Bn(t, e) {
+    let n = Zt(t).find((r) => r.lan === e);
+    if (!n) throw Error("Move unavailable");
+    t.play(n.m);
+  }
+  function jt(t, e, n = t.day.main) {
+    let { day: r, g: o } = t,
+      a = !o.history.length;
+    if (t.mode !== "play" || o.pos.turn !== t.solver) return;
+    ((t.hint = 0), Bn(o, e), (t.from = -1));
+    let d = a ? r.key : r.branches[t.branch];
+    if (e !== d) {
+      let u = a ? r.replies[e] : null;
+      if (!a && o.status === "playing") {
+        let m = Zt(o);
+        u = (m.find((h) => h.m.captures.length) ?? m[0]).lan;
+      }
+      if (
+        (u && Bn(o, u),
+        (t.mode = "retry"),
+        (t.note = a
+          ? r.notes[e]
+          : o.status === "checkmate"
+            ? "Your opponent has checkmate."
+            : o.status !== "playing"
+              ? "The game ends in a draw. Your goal was checkmate."
+              : o.inCheck
+                ? "The reply puts you in check."
+                : o.history.at(-1).move.captures.length
+                  ? "The defence can still capture."
+                  : "The defence still has a legal reply."),
+        !t.note)
+      )
+        throw Error("Missing observation");
+      (u && o.undo(), o.undo());
+      return;
+    }
+    if (a && r.goal === "two") {
+      (Bn(o, n), (t.branch = n), (t.note = "The Bot replied. Find mate in one."));
+      return;
+    }
+    if (o.status !== (r.goal === "draw" ? "drawMaterial" : "checkmate")) throw Error("Unconfirmed finish");
+    ((t.mode = "solved"), (t.note = "Checkmate. Review the line to see why it works."));
+  }
+  function En(t) {
+    let e = t.m,
+      n = T(e.to);
+    return e.shove
+      ? "Push " + T(e.shove.from) + " to " + T(e.shove.to)
+      : e.swap
+        ? "Swap with " + n
+        : e.from === e.to
+          ? "Shoot " + T(e.captures[0])
+          : e.captures.length
+            ? "Capture " + e.captures.map((r) => T(r)).join(" \u2192 ")
+            : e.power === "flight"
+              ? "Fly to " + n
+              : (e.power === "leap" ? "Leap to " : "Move to ") + n;
+  }
+  function ni(t) {
+    let e = t.move,
+      n = T(e.from),
+      r = T(e.to),
+      o = bt(t.pos.board[e.from]) + " " + n;
+    return e.shove
+      ? o + " pushes " + T(e.shove.from) + " to " + T(e.shove.to)
+      : e.swap
+        ? o + " swaps with " + r
+        : e.from === e.to
+          ? o + " shoots " + T(e.captures[0])
+          : e.captures.length
+            ? o + " captures " + e.captures.map((a) => T(a)).join(" \u2192 ") + (e.selfRemove ? " and leaves" : "")
+            : e.power === "flight"
+              ? o + " flies to " + r
+              : o + (e.power === "leap" ? " leaps to " : " \u2192 ") + r;
+  }
+  var U = (t) => document.getElementById(t),
+    he = (t, e, n) => {
+      let r = document.createElement(t);
+      return ((r.className = e), n !== void 0 && (r.textContent = n), r);
+    };
+  function be(t, e, n, r = "") {
+    let o = he("button", r, e);
+    return ((o.type = "button"), (o.onclick = n), t.append(o), o);
+  }
+  var ot = new Set(),
+    vt = new Set(),
+    Fn = new Set(),
+    N = Qt(0);
+  function Dn(t) {
+    ((N = Qt(t)), (U("reference").open = !1), at());
+  }
+  function po(t = "") {
+    let e = Qt(N.i);
+    ((e.flipped = N.flipped),
+      t ? jt(e, e.day.key, t) : N.mode === "retry" && ((e.hint = N.hint), (e.note = N.note)),
+      (N = e),
+      at());
+  }
+  function In(t) {
+    (jt(N, t),
+      N.mode === "solved" && !vt.has(N.i) && ot.add(N.i),
+      N.mode === "solved" && N.branch && Fn.add(N.i + " " + N.branch),
+      at(),
+      U("result").focus({ preventScroll: !0 }));
+  }
+  function ri() {
+    let t = N.branch || N.day.main,
+      e = Qt(N.i);
+    ((e.flipped = N.flipped),
+      jt(e, e.day.key, t),
+      t && jt(e, e.day.branches[t]),
+      (e.mode = "review"),
+      (e.note = e.day.aha),
+      ot.has(e.i) || vt.add(e.i),
+      (N = e),
+      at());
+  }
+  function oi(t) {
+    if (N.mode !== "play") return;
+    let e = Zt(N.g),
+      n = e.filter((r) => r.m.from === N.from && mo(r.m) === t);
+    if (n.length === 1) {
+      In(n[0].lan);
+      return;
+    }
+    if (n.length) {
+      (U("actions").replaceChildren(), (U("guide").textContent = "More than one move uses this square. Choose below."));
+      for (let r of n) be(U("actions"), En(r), () => In(r.lan), "choice");
+      U("actions").children[0].focus();
+      return;
+    }
+    ((N.from = N.from !== t && e.some((r) => r.m.from === t) ? t : -1),
+      Un(),
+      N.from !== -1 && U("board").children[yo(N.from)].focus({ preventScroll: !0 }));
+  }
+  var yo = (t) => t ^ (N.solver ^ Number(N.flipped) ? 7 : 56);
+  function Un() {
+    let { g: t, from: e, mode: n } = N,
+      r = U("board"),
+      o = U("actions");
+    (r.replaceChildren(), o.replaceChildren());
+    let a = n === "play" ? Zt(t) : [],
+      d = a.filter((h) => h.m.from === e),
+      u = t.history.at(-1)?.move,
+      m = u ? [u.from, u.to, ...u.captures, u.shove?.to] : [];
+    for (let h = 0; h < 64; h++) {
+      let c = yo(h),
+        i = t.pos.board[c],
+        s = T(c),
+        l = d.filter((k) => mo(k.m) === c),
+        g = a.some((k) => k.m.from === c) || l.length,
+        p = ["cell", (h + (h >> 3)) % 2 ? "sea" : "sand"];
+      (m.includes(c) && p.push("last"), c === e && p.push("selected"), l.length && p.push(i ? "ring" : "dot"));
+      let y = be(r, "", () => oi(c), p.join(" "));
+      (g || (y.tabIndex = -1),
+        n !== "play" && (y.disabled = !0),
+        y.setAttribute(
+          "aria-label",
+          s + (i ? " " + Wt(b(i)) + " " + bt(i) : " empty") + (l.length ? " \xB7 " + l.map(En).join(" or ") : ""),
+        ),
+        (y.title = s + (i ? " \xB7 " + Wt(b(i)) + " " + bt(i) : "")),
+        h % 8 === 0 && y.append(he("small", "rank", s[1])),
+        h >= 56 && y.append(he("small", "file", s[0])),
+        i && y.append(he("span", "token " + (b(i) ? "dark" : "light"), go(i))));
+    }
+    if (e >= 0) {
+      U("guide").textContent =
+        bt(t.pos.board[e]) + " on " + T(e) + " \xB7 Choose a marked destination or a move below.";
+      for (let h of d) be(o, En(h), () => In(h.lan), "choice");
+    } else
+      U("guide").textContent =
+        n === "play"
+          ? "Select a piece, then its destination. For a chain, choose the final square."
+          : n === "retry"
+            ? "The board has returned to your decision."
+            : "The board shows the last move played.";
+  }
+  function at() {
+    let { g: t, day: e, i: n, mode: r, branch: o } = N,
+      a = r === "solved" || r === "review",
+      d = U("days");
+    (d.replaceChildren(),
+      Yt.forEach((p, y) => {
+        let k = be(d, String(y + 1), () => Dn(y), y === n ? "current" : "");
+        ((ot.has(y) || vt.has(y)) && k.classList.add(ot.has(y) ? "done" : "read"),
+          y === n && k.setAttribute("aria-current", "step"),
+          k.setAttribute("aria-label", "Day " + (y + 1) + (ot.has(y) ? " solved" : vt.has(y) ? " reviewed" : "")));
+      }),
+      (U("progress").textContent = ot.size + " solved \xB7 " + vt.size + " reviewed"),
+      (U("day").textContent = "Day 0" + (n + 1) + "   /   Level " + e.level),
+      (U("title").textContent = e.title),
+      (U("frame").textContent = e.frame));
+    let u = e.goal === "draw" ? "Draw in one" : e.goal === "two" && !o ? "Mate in two" : "Mate in one";
+    ((U("goal").textContent =
+      r === "play"
+        ? Wt(N.solver) + " to play \xB7 " + u + (t.inCheck ? " \xB7 In check" : "")
+        : a
+          ? e.goal === "draw"
+            ? "Draw by material"
+            : "Checkmate"
+          : "Try again"),
+      (U("power").textContent =
+        e.rules.kings?.[N.solver]?.power === "Flight"
+          ? Wt(N.solver) +
+            " has one Flight to an empty square in its own half. Kings cannot fly. Pawns cannot land on their back rank."
+          : ""));
+    let m = r === "review" ? t.history : [];
+    ((U("line").title = m.map((p, y) => (y % 2 ? "Bot " : "You ") + p.lan).join("   \xB7   ")),
+      (U("line").textContent = m.map((p, y) => (y % 2 ? "Bot   " : "You   ") + ni(p)).join(`
+`)),
+      (U("result").className = r),
+      (U("outcome").textContent =
+        r === "review"
+          ? "Line review"
+          : r === "solved"
+            ? "Solved"
+            : N.note && (!o || r === "retry")
+              ? "What changed"
+              : ""),
+      (U("note").textContent = N.note),
+      (U("hint").textContent = N.hint ? e.clue : ""));
+    let h = U("tools");
+    (h.replaceChildren(),
+      r === "retry" && be(h, o ? "Retry this move" : "Try again", () => po(o), "primary"),
+      !a &&
+        !o &&
+        N.note &&
+        be(h, N.hint ? "Hide clue" : "Get a clue", () => {
+          ((N.hint = +!N.hint), at());
+        }),
+      a && n < 6 && be(h, "Next day \u2192", () => Dn(n + 1), "primary"),
+      (r !== "play" || t.history.length || N.note) && be(h, "Start over", () => Dn(n)),
+      r !== "review" && be(h, "Show answer", ri, "plain"));
+    let c = U("routes");
+    if ((c.replaceChildren(), o)) {
+      let p = Object.keys(e.branches),
+        y = p.filter((k) => Fn.has(n + " " + k)).length;
+      c.append(he("p", "eyebrow", "Practise a defence \xB7 " + y + " / " + p.length));
+      for (let k of p) {
+        let L = be(c, k, () => po(k), o === k ? "chosen" : "");
+        Fn.has(n + " " + k) && L.classList.add("tried");
+      }
+    }
+    let i = U("contrast");
+    (i.replaceChildren(),
+      r === "review" &&
+        i.append(
+          he("summary", "", "Why another try fails"),
+          he("p", "", e.belief),
+          he("strong", "", e.trap.join("   \u2192   ")),
+          he("p", "", e.why),
+        ),
+      (i.hidden = r !== "review"),
+      (i.open = !1));
+    let s = U("key");
+    s.replaceChildren();
+    let l = t.history[0]?.pos.board ?? t.pos.board,
+      g = new Map();
+    for (let p of l) p && g.set(go(p), bt(p));
+    U("legend").textContent = [...g]
+      .sort()
+      .map(([p, y]) => p + " " + y)
+      .join("  \xB7  ");
+    for (let [p, y] of [...g].sort()) {
+      let k = he("p", "");
+      (k.append(he("b", "", p + "  " + y + "  "), document.createTextNode(ti[p] ?? "")), s.append(k));
+    }
+    Un();
+  }
+  U("flip").onclick = () => {
+    ((N.flipped = !N.flipped), Un());
+  };
+  at();
+})();
+</script>
+</body>
+</html>
