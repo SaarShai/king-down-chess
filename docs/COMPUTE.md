@@ -5,7 +5,9 @@ The machine facts for runs: Kaggle, the M1, this Mac's power, the shell limit, t
 ## Kaggle
 
 - Before a compute task (tournaments, many game sessions, training data), think of Kaggle CPU notebooks beside this Mac.
-- `node tools/kaggle-tournament.mjs push|status|pull` plays tournament shards on Kaggle. Its games are identical to local games, so Kaggle shards and local shards pool in one report.
+- `node tools/kaggle-tournament.mjs push|status|pull` records paired tournament shards in the private results store. Push checks a fetched commit from the project’s GitHub origin, requires the matching package lock and registers the schedule before dispatch. Use a new ID, not a legacy manifest. Do not pass `--mirrorOnly`: it has no return leg.
+- Each retry has a distinct notebook and attempt ID. If acknowledgement is lost, use `status` and `pull` before retrying. Only matching, verified output can recover acceptance. Provider status alone is not a return. A missing return stays unknown.
+- Pull preserves raw files separately and validates the source, hashes, schedule, both colours and endings. It exits nonzero for unresolved attempts, missing complete shards, corrupt output or conflicting games. An earlier failure stays visible after a successful retry. Read the reconciled counts, not the legacy tournament report. Legacy manifests remain readable with `status`, not importable as verified evidence.
 - One notebook has 4 CPUs. It plays at about 1/5 the speed of 4 workers on the M3 Max (measured), so about 1/15 of the whole Mac. It is extra capacity beside the Mac, or while the Mac is busy.
 - The account runs 5 notebooks at most at one time. Kaggle refuses a push above that ("Maximum batch CPU session count of 5 reached", 2026-10-03), and the tool reports it. Send the refused shards again with `--only`.
 - Token: `KAGGLE_API_TOKEN`, or the file `.secrets/kaggle_api_token` in the main checkout (git ignores it). Never print or commit it. [HOSTING.md](HOSTING.md) lists the secret files.
@@ -51,7 +53,7 @@ Run the whole unit suite only as `npm test`. It waits for the machine's test loc
 - **Sim run:** `npm run sim` without `--spec` plays the product rules of the mode that `--rule kingWhite=`, `kingBlack=` and `hands=` imply. `--ruleBase defaults` plays the old base. A spec file with a king or a hand needs `"ruleBase"`, or the run stops.
 - **Card round:** add `--powers none,cards3,cards6 --mirrorOnly` (for example `sim/out/cards-b2.tournament.json`).
 - A run continues from its last game id. Start a long run detached (see "Long runs and the shell limit").
-- **Report:** `npx tsx src/sim/tournament.ts report --id <id> [--id <id2> …]`.
+- **Legacy local report:** `npx tsx src/sim/tournament.ts report --id <id> [--id <id2> …]`. Do not combine these files with receipt-backed Kaggle returns.
 - zsh does not split `$VAR` into words, on this Mac and over `ssh M1`: write each flag in full, and keep a PID list in an array (`pids+=($!)`, then `kill "${pids[@]}"`). A process that a command over `ssh` starts in the background keeps the session open until it ends, unless all its output goes to a file (`> /dev/null 2>&1`). Stop a temporary load or test process with a `trap` on `EXIT`, so that a failed command stops it too; a long run that must outlive the shell starts detached instead (see "Long runs and the shell limit").
 - zsh reads a glob and a line of `=` signs before the command does: put each pattern in quotes (`find src -name "*.test.ts"`), and print a divider with `echo "===="`.
 - **Kaggle:** `node tools/kaggle-tournament.mjs push --id <id> --shards <n> [--first <i> | --only <i,j>] -- <run flags>`, then `status` and `pull` with the same `--id`. Push the commit first. The notebooks play that commit, so the local shards must play the same commit.
