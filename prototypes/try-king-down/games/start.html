@@ -6435,6 +6435,13 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
     return `${m.power ? names[m.power] + ": " : isMarch(p, m) ? "March: " : ""}${who} ${sqName(m.from)} ${verb} ${sqName(targetOf(m))}${m.promo ? " \xB7 " + pieceName(m.promo) : ""}`;
   };
   var unique = (list) => [...new Set(list)];
+  var OPENING_TURNS = 10;
+  var OPENING_GOAL = 3;
+  var MATERIAL = [0, 1, 3, 3, 5, 9, 0, 4, 4, 3, 3, 4];
+  var material = (board2) =>
+    board2.reduce((sum, p) => (p ? sum + (colorOf(p) ? -1 : 1) * (MATERIAL[typeOf(p)] ?? 0) : sum), 0);
+  var points = (n) => `${n} point${n === 1 ? "" : "s"}`;
+  var standing = (n) => (n > 0 ? `${points(n)} up` : n < 0 ? `${points(-n)} down` : "even");
   var Match = class {
     constructor(setup) {
       this.setup = setup;
@@ -6450,6 +6457,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
       if (!opening)
         this.game.load(this.game.context.fromFen(frost ? scenario_default.fen.split(" u")[0] : scenario_default.fen));
       this.draft = new DraftTurn(this.game);
+      this.startMaterial = material(this.game.pos.board);
     }
     setup;
     game;
@@ -6459,7 +6467,21 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
       return this.draft.position;
     }
     get end() {
-      return this.game.status !== "playing";
+      return this.game.status !== "playing" || this.goalOver;
+    }
+    get balance() {
+      return material(this.game.pos.board) - this.startMaterial;
+    }
+    get goalOver() {
+      return (
+        !!this.setup.opening &&
+        this.game.status === "playing" &&
+        this.game.pos.turn === 0 &&
+        (this.balance >= OPENING_GOAL || this.turns.length >= OPENING_TURNS)
+      );
+    }
+    get goalWon() {
+      return this.goalOver && this.balance >= OPENING_GOAL;
     }
     get bot() {
       return this.game.pos.turn === 1 && !this.end;
@@ -6483,7 +6505,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
       return this.end && this.game.status === "checkmate" && this.game.pos.turn === 1;
     }
     get draw() {
-      return this.end && this.game.status !== "checkmate";
+      return this.end && !this.goalOver && this.game.status !== "checkmate";
     }
     get march() {
       return this.open && !this.setup.frost ? this.draft.legal.filter((m) => isMarch(this.pos, m)) : [];
@@ -6524,6 +6546,23 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
         if (opening) return opening;
       }
       const value = [0, 1, 3, 3, 5, 9, 50, 4, 4, 3, 3, 4];
+      const worth = (code) => (typeOf(code) === K ? 0 : value[typeOf(code)]);
+      const exposure = (next2, landed) => {
+        let worst = 0;
+        for (const r of game.context.legalMoves(next2)) {
+          if (!r.captures.includes(landed)) continue;
+          const gain = r.captures.reduce((sum, sq4) => sum + worth(next2.board[sq4]), 0);
+          if (gain <= worst) continue;
+          const after = game.context.makeMove(next2, r);
+          const lands = r.from === r.to ? r.from : r.to;
+          const recapture =
+            lands >= 0 && game.context.legalMoves(after).some((b) => b.captures.includes(lands))
+              ? worth(next2.board[r.from])
+              : 0;
+          worst = Math.max(worst, gain - recapture);
+        }
+        return worst;
+      };
       const score = (m) => {
         let s = m.captures.reduce((sum, sq4) => sum + value[typeOf(start2.board[sq4])] * 9, 0);
         const next2 = game.context.makeMove(start2, m);
@@ -6535,6 +6574,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
         if (m.promo) s += value[m.promo] * 8;
         if (typeOf(start2.board[m.from]) === P) s += 1.2;
         if (game.history.slice(-5).some((h) => h.move.from === m.to && h.move.to === m.from)) s -= 14;
+        if (this.setup.opening) s -= exposure(next2, targetOf(m) === m.from ? -1 : m.to) * 9;
         return s + 4 - Math.abs(3.5 - (to & 7)) * 0.6 - Math.abs(3.5 - (to >> 3)) * 0.45;
       };
       return (ordinary.length ? ordinary : game.legal)
@@ -10291,7 +10331,15 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
       right = link2("exit-review", "Return", "close");
     } else if (match.end) {
       mode = "result";
-      title = match.draw ? "Draw" : match.win ? "You win!" : "Bot wins";
+      title = match.goalOver
+        ? match.goalWon
+          ? "Goal reached!"
+          : "Time\u2019s up"
+        : match.draw
+          ? "Draw"
+          : match.win
+            ? "You win!"
+            : "Bot wins";
       const finishes = {
         draw50: "Fifty moves without a pawn move or capture.",
         drawMaterial: "Not enough material.",
@@ -10303,7 +10351,12 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
         ? finishes[match.game.status]
         : "Checkmate" +
           (hist?.move.promo ? ` by ${pieceName(hist.move.promo).toLowerCase()} on ${sqName(hist.move.to)}.` : ".");
-      avatar = `<span class="winner">${icon("crown")}</span>`;
+      if (match.goalOver)
+        sub = match.goalWon
+          ? `You won a piece in ${match.turns.length} turn${match.turns.length === 1 ? "" : "s"}.`
+          : `After ${OPENING_TURNS} turns you are ${standing(match.balance)}. Win a piece to reach the goal.`;
+      avatar =
+        match.goalOver && !match.goalWon ? portrait(you()) : `<span class="winner">${icon("crown")}</span>`;
       action = "";
       body = `<div class="commit">${second("review", "Replay", "play")}${match.setup.opening ? primary("restart", "Play again", "again") : primary("opening", "Play opening", "play")}</div>`;
       if (!match.setup.opening) middle = link2("restart", "Retry", "again");
@@ -10473,7 +10526,12 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
     }
     if (mode === "hand" && !filter && match.fresh) {
       title = match.setup.opening ? "Opening" : "Your cards";
-      sub = match.setup.opening ? "You play Light. Try e2 to e4." : "Shield b5 with Ice Wall. March to b7.";
+      sub = match.setup.opening
+        ? `Win a piece in ${OPENING_TURNS} turns. Try e2 to e4.`
+        : "Shield b5 with Ice Wall. March to b7.";
+    } else if (match.setup.opening && playing && !match.end && (mode === "hand" || mode === "quiet") && !filter) {
+      title = `Turn ${match.turns.length + 1} of ${OPENING_TURNS}`;
+      sub = `Win a piece. You are ${standing(match.balance)}.`;
     }
     if (message) sub = message;
     return { mode, title, sub, action, avatar, body, left, right, middle, danger };
@@ -10698,7 +10756,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
       );
   }
   function award() {
-    if (match.win && !motion.matches) {
+    if ((match.win || match.goalWon) && !motion.matches) {
       const win = $(".winner");
       win?.animate(
         [{ transform: "rotate(-18deg) scale(.62)" }, { transform: "rotate(4deg) scale(1.13)" }, { transform: "none" }],
@@ -10847,7 +10905,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
    ${button("setup:short", "Short game", "", "", `aria-pressed="${!draftSetup.opening}"`)}
    ${button("setup:opening", "Opening", "", "", `aria-pressed="${draftSetup.opening}"`)}
    </div>
-   <p>${draftSetup.opening ? "Play a full board from move one." : "Join a late game with a pawn near promotion."} You play Light against a scripted Bot.</p>
+   <p>${draftSetup.opening ? `Win a piece within ${OPENING_TURNS} turns, from move one.` : "Join a late game with a pawn near promotion."} You play Light against a scripted Bot.</p>
    <h3>Choose your king</h3>
    ${item("setup:earth", "Earth King", "March with four cards", portrait("king-mud-w"), !draftSetup.frost)}
    ${item("setup:frost", "Frost King", "Freeze once, no cards", portrait("king-frost-w"), draftSetup.frost)}
@@ -10871,7 +10929,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
         `<div class="lesson"><div class="feature">${portrait("king-shadow-b", "black")}<div><h3>Death Touch</h3>Always on</div></div>
    <p>The Shadow King can capture without moving. Stay clear of adjacent squares and the squares two steps ahead or behind it on an open file.</p>
    ${match.last && match.last.pos.turn === 1 ? `<h3>Last reply</h3><p>${moveLine(match.last.pos, match.last.move)}.</p>` : ""}
-   <h3>Scripted Bot</h3><p>${!match.setup.opening ? "The short game starts from a fixed position. " : ""}The Bot plays a scripted reply when available. Otherwise it picks a legal move, favouring captures and checks.</p>
+   <h3>Scripted Bot</h3><p>${!match.setup.opening ? "The short game starts from a fixed position. " : ""}The Bot plays a scripted reply when available. Otherwise it picks a legal move, favouring captures and checks.${match.setup.opening ? " In the opening it also avoids leaving a piece where you can win it next turn." : ""}</p>
    ${match.setup.frost ? "" : `<h3>Bot\u2019s cards</h3><p>${spent === 15 ? "All four cards have been used." : "Both sides start with the same hand. This demo Bot plays without spending cards."}</p>`}</div>`;
       foot = primary("dismiss", "Back to game", "back");
     } else if (which === "history" || which === "inspect") {
