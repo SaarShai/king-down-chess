@@ -131,6 +131,8 @@ export const checks = [
   // text, and all 20 teaching puzzles by real clicks at 1280x800 in the built page. CI runs it as daily-puzzles.
   // ciSeconds: the CI time of run 46626306588.
   { name: 'learn', ci: 'journey', ciSeconds: 258, script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
+  // The parked hints in the Try King Down studies (KD-2026-12-13-HINTS): hint controls only with ?hints=on.
+  { name: 'try-king-down-hints', ci: 'journey', ciSeconds: 20, script: 'tools/verify-try-king-down-hints.mjs', limit: 120, channel: 'chromium', byName: true },
   // New Game: the Bot's random king and its picker, and the Cards popup with its intro and the 11-card gallery.
   { name: 'setup-king-cards', script: 'tools/verify-setup-king-cards.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen at 1280x800 and 390x844 with motion on: the Resign confirm takes a press from its first frame, a
