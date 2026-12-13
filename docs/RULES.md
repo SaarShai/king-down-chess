@@ -68,7 +68,7 @@ Choose a king and one power, or play without a power. A numbered power has that 
 | Spirit | Holy Light | Always | Enemy pawns cannot capture your king. Your king can capture pawns. Friendly pieces one square directly beside, ahead or behind your king cannot be captured. |
 | Spirit | Mercy | Always | Your king can move one or two squares in any direction, jumping friends. It can capture only adjacent pawns and Guards. Only pawns can capture its adjacent friends. |
 | Shadow | Death Touch | Always | Your king captures adjacent enemies without moving. It can also capture and give check two squares straight forward or back over an empty square. |
-| Shadow | Darkness | Always | Your pawns can also step diagonally, but capture and check only straight ahead. Your king can slide two squares horizontally or vertically across an empty square to an empty square. The middle square may be attacked. |
+| Shadow | Darkness | Always | Your pawns can also step one square diagonally forward, but capture and check only straight ahead. Your king can move two squares in any direction, including diagonally. Both squares must be empty. The middle square may be attacked, but the landing square must be safe. |
 
 **Free marks:** Freeze, Ice Wall and Firewall cannot answer check. After marking, make an ordinary move or end your turn if safe. A mark follows a piece through a push or swap and ends if it leaves the board. A held turn does not give another card play.
 
