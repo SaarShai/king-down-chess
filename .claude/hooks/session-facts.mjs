@@ -7,8 +7,8 @@
 // script (`tools/wt.sh add <worktree>`) and prints its line. In the main checkout, or when
 // node_modules is present, it prints nothing.
 //
-// compact: the main checkout's open items (the first section of TASKS.md) and its live runs
-// (from each docs/QUEUE.md section whose heading starts with "Running": the table header and
+// compact: the main checkout's open items (the first section of TASKS.md) and current gameplay work
+// (from "In progress" or the legacy "Running" heading in docs/QUEUE.md: the table header and
 // each row whose state does not start with "done"). The text stays under 9,500 characters: longer
 // text stops at a row boundary, and one line names the file to read.
 import { execFileSync } from 'node:child_process';
@@ -75,7 +75,7 @@ function liveRuns(lines) {
   lines.forEach((line, i) => {
     const heading = /^(#+)\s+(.*)$/.exec(line);
     if (heading) {
-      if (heading[2].startsWith('Running')) { level = heading[1].length; out.push(line); }
+      if (heading[2] === 'In progress' || heading[2].startsWith('Running')) { level = heading[1].length; out.push(line); }
       else if (heading[1].length <= level) level = 0;
       state = -1;
       return;
@@ -109,9 +109,9 @@ function compactFacts(cwd) {
   if (!queue) facts.push([`Fact: ${queuePath} is missing.`, queuePath]);
   else {
     const runs = liveRuns(queue);
-    if (!runs.length) facts.push([`Fact: ${queuePath} has no section whose heading starts with "Running".`, queuePath]);
+    if (!runs.length) facts.push([`Fact: ${queuePath} has no current work section.`, queuePath]);
     else {
-      facts.push(['', queuePath], [`The live runs in ${queuePath} (each row whose state does not start with "done"):`, queuePath]);
+      facts.push(['', queuePath], [`Work in progress in ${queuePath} (not proof of a running job):`, queuePath]);
       for (const line of runs) facts.push([line, queuePath]);
     }
   }
