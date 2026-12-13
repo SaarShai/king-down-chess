@@ -10248,9 +10248,9 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
     const from = sqName(m.from),
       to = sqName(targetOf(m));
     if (m.power === "ward" || m.power === "freeze") return `${names[m.power]} on ${from}`;
-    if (m.promo) return `${from} ${m.captures.length ? "\xD7" : "\u2192"} ${to} \xB7 Promote to ${pieceName(m.promo)}`;
+    if (m.promo) return `${pieceName(before.board[m.from])} ${from} ${m.captures.length ? "captures on" : "to"} ${to} \xB7 Promote to ${pieceName(m.promo)}`;
     const action = m.power ? names[m.power] : isMarch(before, m) ? "March" : pieceName(before.board[m.from]);
-    return `${action} ${from} ${m.captures.length ? "\xD7" : "\u2192"} ${to}`;
+    return `${action} ${from} ${m.captures.length ? "captures on" : "to"} ${to}`;
   }
   function state() {
     const d = match.draft,

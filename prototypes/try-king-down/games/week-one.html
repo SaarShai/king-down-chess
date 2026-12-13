@@ -4486,6 +4486,34 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
     if (o.status !== (r.goal === "draw" ? "drawMaterial" : "checkmate")) throw Error("Unconfirmed finish");
     ((t.mode = "solved"), (t.note = r.aha));
   }
+  function Pw(t, e) {
+    let n = e.m,
+      r = St(t.board[n.from]),
+      o = A(n.to);
+    return n.shove
+      ? r + " pushes " + A(n.shove.from) + " to " + A(n.shove.to)
+      : n.swap
+        ? r + " swaps with " + o
+        : n.from === n.to
+          ? r + " shoots " + A(n.captures[0])
+          : n.captures.length
+            ? r + " captures " + n.captures.map((a) => A(a)).join(" \u2192 ") + (n.selfRemove ? " and leaves" : "")
+            : n.power === "flight"
+              ? r + " flies to " + o
+              : n.power === "leap"
+                ? r + " leaps to " + o
+                : r + " to " + o;
+  }
+  function PwLine(t, e) {
+    let n = Zt(t),
+      r = [];
+    for (let o of e) {
+      let a = Yt(n.g).find((g) => g.lan === o);
+      if (!a) return e.join("   \u2192   ");
+      (r.push(Pw(n.g.pos, a)), n.g.play(a.m));
+    }
+    return r.join("   \u2192   ");
+  }
   function ho(t) {
     let e = t.m,
       n = A(e.to);
@@ -4632,7 +4660,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
       ($("power").textContent = e.rules.kings
         ? "White has Leap. A bishop, rook or queen may pass friendly pawns."
         : ""),
-      ($("line").title = t.history.map((p, h) => (h % 2 ? "Bot " : "You ") + p.lan).join("   \xB7   ")),
+      ($("line").title = t.history.map((p, h) => (h % 2 ? "Bot " : "You ") + oi(p)).join("   \xB7   ")),
       ($("line").textContent = t.history.map((p, h) => (h % 2 ? "Bot   " : "You   ") + oi(p)).join(`
 `)),
       ($("result").className = r),
@@ -4663,7 +4691,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
         h = p.filter((y) => Un.has(n + " " + y)).length;
       d.append(de("p", "eyebrow", "Practise a defence \xB7 " + h + " / " + p.length));
       for (let y of p) {
-        let b = Te(d, y, () => go(y), o === y ? "chosen" : "");
+        let b = Te(d, PwLine(n, [e.key, y]).split("   \u2192   ")[1], () => go(y), o === y ? "chosen" : "");
         Un.has(n + " " + y) && b.classList.add("tried");
       }
     }
@@ -4673,7 +4701,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
         u.append(
           de("summary", "", "Why another try fails"),
           de("p", "", e.belief),
-          de("strong", "", e.trap.join("   \u2192   ")),
+          de("strong", "", PwLine(n, e.trap)),
           de("p", "", e.why),
         ),
       (u.hidden = !a),

@@ -4796,6 +4796,34 @@ summary{min-height:44px;padding:.55rem 0}
     if (o.status !== (r.goal === "draw" ? "drawMaterial" : "checkmate")) throw Error("Unconfirmed finish");
     ((t.mode = "solved"), (t.note = "Checkmate. Review the line to see why it works."));
   }
+  function Pw(t, e) {
+    let n = e.m,
+      r = bt(t.board[n.from]),
+      o = T(n.to);
+    return n.shove
+      ? r + " pushes " + T(n.shove.from) + " to " + T(n.shove.to)
+      : n.swap
+        ? r + " swaps with " + o
+        : n.from === n.to
+          ? r + " shoots " + T(n.captures[0])
+          : n.captures.length
+            ? r + " captures " + n.captures.map((a) => T(a)).join(" \u2192 ") + (n.selfRemove ? " and leaves" : "")
+            : n.power === "flight"
+              ? r + " flies to " + o
+              : n.power === "leap"
+                ? r + " leaps to " + o
+                : r + " to " + o;
+  }
+  function PwLine(t, e) {
+    let n = Qt(t),
+      r = [];
+    for (let o of e) {
+      let a = Zt(n.g).find((g) => g.lan === o);
+      if (!a) return e.join("   \u2192   ");
+      (r.push(Pw(n.g.pos, a)), n.g.play(a.m));
+    }
+    return r.join("   \u2192   ");
+  }
   function En(t) {
     let e = t.m,
       n = T(e.to);
@@ -4960,7 +4988,7 @@ summary{min-height:44px;padding:.55rem 0}
             " has one Flight to an empty square in its own half. Kings cannot fly. Pawns cannot land on their back rank."
           : ""));
     let m = r === "review" ? t.history : [];
-    ((U("line").title = m.map((p, y) => (y % 2 ? "Bot " : "You ") + p.lan).join("   \xB7   ")),
+    ((U("line").title = m.map((p, y) => (y % 2 ? "Bot " : "You ") + ni(p)).join("   \xB7   ")),
       (U("line").textContent = m.map((p, y) => (y % 2 ? "Bot   " : "You   ") + ni(p)).join(`
 `)),
       (U("result").className = r),
@@ -4992,7 +5020,7 @@ summary{min-height:44px;padding:.55rem 0}
         y = p.filter((k) => Fn.has(n + " " + k)).length;
       c.append(he("p", "eyebrow", "Practise a defence \xB7 " + y + " / " + p.length));
       for (let k of p) {
-        let L = be(c, k, () => po(k), o === k ? "chosen" : "");
+        let L = be(c, PwLine(n, [e.key, k]).split("   \u2192   ")[1], () => po(k), o === k ? "chosen" : "");
         Fn.has(n + " " + k) && L.classList.add("tried");
       }
     }
@@ -5002,7 +5030,7 @@ summary{min-height:44px;padding:.55rem 0}
         i.append(
           he("summary", "", "Why another try fails"),
           he("p", "", e.belief),
-          he("strong", "", e.trap.join("   \u2192   ")),
+          he("strong", "", PwLine(n, e.trap)),
           he("p", "", e.why),
         ),
       (i.hidden = r !== "review"),
