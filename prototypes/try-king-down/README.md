@@ -20,4 +20,4 @@ The studies are prototypes. They are not part of the game build, and changing th
 
 ## Hints are parked
 
-Saar parked hints on 13 December 2026 ([KD-2026-12-13-HINTS](../../docs/gameplay/DECISIONS.md#kd-2026-12-13-hints)). Each page reads `KD_HINTS`, which is off unless the link carries `?hints=on`, so the Hint, Show me and Get a clue controls and the clue lines stay hidden. Open a page with `?hints=on` to see them unchanged. The wrong-move nudges stay on.
+Saar parked hints on 13 December 2026. The decision, KD-2026-12-13-HINTS, is recorded in `docs/gameplay/DECISIONS.md` by [king-down-chess#545](https://github.com/SaarShai/king-down-chess/pull/545), which merges before this change. Each page reads `KD_HINTS`, which is off unless the link carries `?hints=on`, so the Hint, Show me and Get a clue controls and the clue lines stay hidden. Open a page with `?hints=on` to see them unchanged. The wrong-move nudges stay on.
