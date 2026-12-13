@@ -11,7 +11,8 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 - **Scope:** Count the first capture. The same Beast may stop after one, two or three captures if its king is safe. A second action in the turn does not restart the count. Control and Mirror follow the limit too.
 - **Replaces:** Unlimited continuation in [the previous Beast rule](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/RULES.md#3-pieces). This does not change how many Beasts can start in an army. Keep older games and the 2017 and 2021 presets playable with unlimited chains.
-- **Implementation:** [king-down-chess#522](https://github.com/SaarShai/king-down-chess/pull/522) merged at [feaaec583](https://github.com/SaarShai/king-down-chess/commit/feaaec583e20541e277bd3cf0a789959bca1c5bc). [Decision text](https://github.com/SaarShai/king-down-chess/blob/feaaec583/docs/RULES.md#6-decisions-2026-09-13-chosen-for-balance-and-fun) · [legal stops, search and borrowed moves](https://github.com/SaarShai/king-down-chess/blob/feaaec583/src/rules/beast-cap.test.ts) · [Bot comparison, not a player trial](../research/sim-beast-cap-2026-12-12.md).
+- **Implementation:** [king-down-chess#522](https://github.com/SaarShai/king-down-chess/pull/522) merged at [feaaec583](https://github.com/SaarShai/king-down-chess/commit/feaaec583e20541e277bd3cf0a789959bca1c5bc). [Decision text](https://github.com/SaarShai/king-down-chess/blob/feaaec583/docs/RULES.md#6-decisions-2026-09-13-chosen-for-balance-and-fun) · [legal stops, search and borrowed moves](https://github.com/SaarShai/king-down-chess/blob/feaaec583/src/rules/beast-cap.test.ts).
+- **Basis:** Saar chose the limit. This entry makes no measured balance or player-testing claim.
 
 ## KD-2026-09-13-BOARD
 

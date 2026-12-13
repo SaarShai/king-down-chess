@@ -47,6 +47,7 @@ it('separates dated decisions and their sources from the playable rules', () => 
   const rules = readFileSync('docs/RULES.md', 'utf8');
   expect(rules).not.toMatch(/§6|2026-\d\d-\d\d|^## .*Decisions/m);
   const decisions = readFileSync('docs/gameplay/DECISIONS.md', 'utf8');
+  expect(decisions).not.toMatch(/\/research\/sim-[^\s)]+\.md/);
   const sections = decisions.split(/^## /m).slice(1);
   const seen = new Set<string>();
   for (const section of sections) {
