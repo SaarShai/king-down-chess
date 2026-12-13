@@ -203,6 +203,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/kings-summary.ts': { sites: 2, reason: 'lab by design: a study of the printed readings (ratchet BYPASS)' },
   'tools/lab2-schedule-reference.ts': { sites: 2, reason: 'independent schedule check only: draws under the registered lab profile and hashes the default rules; never plays a game' },
   'tools/lib/card-detail-check.mjs': { sites: 2, reason: 'a browser check fixture under printed readings' },
+  'tools/lib/kaggle-receipts.mjs': { sites: 1, reason: 'reads the pinned default capture limit for returned-row identity; the tournament plays through gameSpec' },
   'tools/lib/shared-mechanics-check.mjs': { sites: 1, reason: 'a browser check: reads the full rules of the live view; no simulator game' },
   'tools/lib/plugin-board-fixture.ts': { sites: 1, reason: 'a plugin board fixture; no simulator game' },
   'tools/lib/search-fixture-worker.ts': { sites: 1, reason: 'an isolated search of one fixed position with the rule patch from the test' },

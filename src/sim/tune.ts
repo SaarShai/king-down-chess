@@ -24,6 +24,7 @@ import { type Worker, isMainThread, parentPort, workerData } from 'node:worker_t
 import { tsWorker } from './ts-worker';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve as resolvePath } from 'node:path';
+import { recordTraining } from '../../tools/lib/training-receipts.mjs';
 import {
   A, B, Color, G, K, L, M, N, P, PieceType, Position, Q, R, RULES, S, T, WHITE,
   canCapture, colorOf, inCheck, makeMove, typeOf,
@@ -404,25 +405,35 @@ if (!isMainThread && (workerData as { role?: string } | null)?.role === 'tune') 
 /** A pool of workers, each holding a slice of the positions. */
 class Pool {
   private readonly workers: Worker[];
+  private failure?: Error;
+  private rejectRun?: (error: Error) => void;
   constructor(buf: Uint8Array, n: number) {
     const per = Math.ceil(buf.length / REC / n) * REC;
     this.workers = Array.from({ length: n }, (_, i) => {
       const slice = buf.slice(i * per, Math.min(buf.length, (i + 1) * per));
       const w = tsWorker(new URL(import.meta.url), { workerData: { role: 'tune', buf: slice.buffer }, transferList: [slice.buffer] });
       // Once, not per epoch: a few hundred epochs of `once('error')` is a listener leak.
-      w.on('error', e => { console.error(e); process.exit(1); });
+      w.on('error', e => {
+        this.failure = e instanceof Error ? e : new Error('Texel worker failed', { cause: e });
+        this.rejectRun?.(this.failure);
+      });
       return w;
     });
   }
   /** Mean squared error on both splits; `grad` collects the *sum* of the training gradient. */
   run(v: Float64Array, k: number, grad: Float64Array | null): Promise<{ train: number; val: number; trainN: number }> {
-    return new Promise(res => {
+    if (this.failure) return Promise.reject(this.failure);
+    return new Promise((res, reject) => {
+      this.rejectRun = reject;
       let left = this.workers.length, trainLoss = 0, trainN = 0, valLoss = 0, valN = 0;
       for (const w of this.workers) {
         w.once('message', (r: Reply) => {
           trainLoss += r.trainLoss; trainN += r.trainN; valLoss += r.valLoss; valN += r.valN;
           if (grad && r.grad) for (let i = 0; i < NPARAM; i++) grad[i] += r.grad[i];
-          if (--left === 0) res({ train: trainLoss / Math.max(1, trainN), val: valLoss / Math.max(1, valN), trainN });
+          if (--left === 0) {
+            this.rejectRun = undefined;
+            res({ train: trainLoss / Math.max(1, trainN), val: valLoss / Math.max(1, valN), trainN });
+          }
         });
         w.postMessage({ v, k, grad: !!grad } satisfies Job);
       }
@@ -601,31 +612,54 @@ async function main(argv: string[]): Promise<void> {
     const all = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     console.log(`[tune] ${all.length / REC} positions, ${workers} workers`);
     const v0 = toVector(evalParams());
-    writeFileSync(BASE, JSON.stringify(fromVector(v0), null, 1) + '\n');
-    const pool = new Pool(all, workers);
-    const t0 = Date.now();
-    const k = typeof f.k === 'string' ? Number(f.k) : await fitK(pool, v0);
-    console.log(`[tune] K = ${k} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+    const base = Buffer.from(JSON.stringify(fromVector(v0), null, 1) + '\n');
+    const kOption = typeof f.k === 'string' ? Number(f.k) : null;
     const lambdas = typeof f.lambda === 'string' ? f.lambda.split(',').map(Number) : [0, 1e-5, 1e-4];
     const epochs = num('epochs', 400), lr = num('lr', 2);
     const freeze = typeof f.freeze === 'string' ? f.freeze : undefined;
-    const runs: FitResult[] = [];
-    for (const l of lambdas) {
-      const tag = `l${l}${freeze ? `-${freeze}` : ''}`;
-      const r = await fit(pool, v0, k, l, epochs, lr, frozenSet(freeze), tag);
-      // Kept per lambda as well as the best: validation error ranks them, a match decides.
-      writeFileSync(`${TUNE_DIR}/params-${tag}.json`, JSON.stringify(fromVector(r.v), null, 1) + '\n');
-      runs.push(r);
-    }
-    const best = runs.reduce((a, b) => (b.after.val < a.after.val ? b : a));
-    pool.close();
-    writeFileSync(PARAMS, JSON.stringify(fromVector(best.v), null, 1) + '\n');
-    writeFileSync(FIT, JSON.stringify({
-      k, epochs, lr, positions: all.length / REC, workers, seconds: +((Date.now() - t0) / 1000).toFixed(1),
-      chosen: best.tag,
-      runs: runs.map(r => ({ tag: r.tag, lambda: r.lambda, before: r.before, after: r.after })),
-    }, null, 2) + '\n');
-    console.log(`[tune] chose ${best.tag}; wrote ${PARAMS} and ${FIT} in ${((Date.now() - t0) / 1000 / 60).toFixed(1)} min`);
+    const trials = lambdas.map(lambda => ({ lambda, tag: `l${lambda}${freeze ? `-${freeze}` : ''}`, output: `lambda-${lambda}` }));
+    await recordTraining({
+      trainer: 'texel', seed: 'not-seeded', artifactId: 'parameters',
+      inputs: [{ id: 'positions', bytes: buf }, { id: 'initial-evaluator', bytes: base }],
+      outputs: { parameters: PARAMS, base: BASE, report: FIT,
+        ...Object.fromEntries(trials.map(({ tag, output }) => [output, `${TUNE_DIR}/params-${tag}.json`])) },
+      rules: { records: 'sampled games', fit: 'engine defaults' },
+      setup: { bytesPerRecord: REC, split: 'record validation bit', init: 'live linear parameters', frozen: [...frozenSet(freeze)] },
+      bot: { evaluator: 'linear Texel evaluator', k: kOption ?? 'fit from training data' },
+      budget: { epochsPerLambda: epochs, workers, lr, lambdas, positions: all.length / REC, kSearchMaxIterations: kOption === null ? 24 : 0 },
+      metric: 'Held-out squared error against game result',
+      stoppingRule: 'Run the requested epochs for each lambda and select the lowest held-out error',
+      validate: () => {
+        if (all.length % REC || !Number.isSafeInteger(workers) || workers <= 0) {
+          throw new Error('Invalid Texel record layout or worker count');
+        }
+      },
+    }, async write => {
+      write('base', base);
+      const pool = new Pool(all, workers);
+      const t0 = Date.now();
+      const runs: FitResult[] = [];
+      let k: number;
+      try {
+        k = kOption ?? await fitK(pool, v0);
+        console.log(`[tune] K = ${k} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+        for (const { lambda, tag, output } of trials) {
+          const r = await fit(pool, v0, k, lambda, epochs, lr, frozenSet(freeze), tag);
+          // Kept per lambda as well as the best: validation error ranks them, a match decides.
+          write(output, JSON.stringify(fromVector(r.v), null, 1) + '\n');
+          runs.push(r);
+        }
+      } finally { pool.close(); }
+      const best = runs.reduce((a, b) => (b.after.val < a.after.val ? b : a));
+      write('parameters', JSON.stringify(fromVector(best.v), null, 1) + '\n');
+      write('report', JSON.stringify({
+        k, epochs, lr, positions: all.length / REC, workers, seconds: +((Date.now() - t0) / 1000).toFixed(1),
+        chosen: best.tag,
+        runs: runs.map(r => ({ tag: r.tag, lambda: r.lambda, before: r.before, after: r.after })),
+      }, null, 2) + '\n');
+      console.log(`[tune] chose ${best.tag}; wrote ${PARAMS} and ${FIT} in ${((Date.now() - t0) / 1000 / 60).toFixed(1)} min`);
+      return { k, chosenLambda: best.lambda, before: best.before, after: best.after };
+    });
     return;
   }
 
