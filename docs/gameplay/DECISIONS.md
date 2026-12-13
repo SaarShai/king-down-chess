@@ -2,8 +2,32 @@
 
 [Rules for this version](../RULES.md) · [Work queue](../QUEUE.md) · [Bot loaders and weights](bot-brain.json)
 
-**Try** permits a test, not a rule change. **Ship** chooses a rule for new games.
+**Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
+
+## KD-2026-12-13-EDGES
+
+**13 December 2026, 05:36 London · Saar via CEOE · Ship** — “ok”
+
+Keep the October rulings. Freeze and Ice Wall marks follow their piece through legal swaps and pushes. In Classic, a free action that holds the turn keeps en passant open for the following move. No power may leave a pawn on either back rank. A pawn that reaches the far rank by a promoting move becomes another piece immediately.
+
+**Replaces:** the provisional status of these rulings in KD-2026-11-22-READING, not the existing behaviour. [Marks and en passant](https://github.com/SaarShai/king-down-chess/blob/931b9921e/src/rules/engine.ts#L1303-L1344) · [pawn landing and promotion](https://github.com/SaarShai/king-down-chess/blob/931b9921e/src/rules/engine.ts#L1709-L1806).
+
+## KD-2026-12-13-PHASE
+
+**13 December 2026, 05:36 London · Saar via CEOE · Ship the evaluation method** — “ok”
+
+Judge a piece by its strongest phase: opening, middle or end. Record how its activity compares with other pieces in the same phase separately (criterion 4b). That comparison does not decide whether the piece has a role.
+
+**Replaces:** the open choice between criteria 4 and 4b in KD-2026-10-03-CRITERIA. Keep the other criteria. [Separate phase measures](https://github.com/SaarShai/king-down-chess/blob/931b9921e/tools/piece-activity.ts#L223-L226).
+
+## KD-2026-12-13-LESSON
+
+**13 December 2026, 05:36 London · Saar via CEOE · Ship intent** — “ok”
+
+Three Seals is the first lesson. This chooses the order only. It does not mean the lesson is built, tested or released.
+
+**Replaces:** the open choice of first lesson in the [earlier Learn question](https://github.com/SaarShai/king-down-chess/blob/931b9921e/docs/QUEUE.md#L27). Whether players learn when to stop remains open.
 
 ## KD-2026-12-12-BEAST-03
 
@@ -40,7 +64,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 ## KD-2026-10-03-CRITERIA
 
-**3 October 2026 · Saar, reported · Ship the evaluation method.** “criteria - adopt.” Use the six piece tests. **Replaces:** judging a piece by price alone. The separate cross-piece phase measure was not settled. [Criteria at the audited revision](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/research/piece-balance-criteria-2026-10-03.md).
+**3 October 2026 · Saar, reported · Ship the evaluation method.** “criteria - adopt.” Use the six piece tests. **Replaces:** judging a piece by price alone. The separate cross-piece phase measure was settled later in [KD-2026-12-13-PHASE](#kd-2026-12-13-phase). [Criteria at the audited revision](https://github.com/SaarShai/king-down-chess/blob/be3db0818/docs/research/piece-balance-criteria-2026-10-03.md).
 
 ## KD-2026-10-04-ARMY
 
@@ -88,7 +112,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 ## KD-2026-11-22-READING
 
-**22 November 2026 · Saar · Ship.** “Yes, one reading”. Use the same effects for powers and cards where shared. **Replaces:** parallel official interpretations. [Card record][cards]. Mark movement, en passant after a free mark and pawn landing repairs are implemented behaviour, not separately verified owner choices.
+**22 November 2026 · Saar · Ship.** “Yes, one reading”. Use the same effects for powers and cards where shared. **Replaces:** parallel official interpretations. [Card record][cards]. Saar separately confirmed mark movement, en passant after a free action and pawn landing in [KD-2026-12-13-EDGES](#kd-2026-12-13-edges).
 
 ## KD-2026-11-22-DRAWS
 

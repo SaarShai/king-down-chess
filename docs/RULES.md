@@ -34,7 +34,7 @@ Each side starts with eight pawns on its second rank. Draw seven pieces from the
 **Classic chess** uses the normal chess start, castling and en passant. King Down has neither of these moves by default.
 
 - To castle, the king and rook must not have moved, the path must be empty, and the king must start, cross and finish on safe squares.
-- En passant is the immediate diagonal pawn capture after an enemy pawn advances two squares from home. A free mark holds the turn and preserves the chance. Darkness pawns neither give nor receive this capture. Only a legal en passant opportunity affects repetition.
+- En passant is the immediate diagonal pawn capture after an enemy pawn advances two squares from home. A free action that holds the turn keeps this chance open for the following move. Darkness pawns neither give nor receive this capture. Only a legal en passant opportunity affects repetition.
 
 ## 3. Pieces
 
@@ -49,7 +49,7 @@ The king (K), queen (Q), rook (R), bishop (B), knight (N) and pawn (P) move as i
 | **Beast** | Step one square in any direction to empty ground (S). | Capture an adjacent enemy in any direction. Make **up to 3 captures in one turn**, counting the first. Continue from each landing or stop when your king is safe. Never continue onto a king. The same Beast keeps its count across actions. Control and Mirror share this limit. |
 | **Ogre** (O) | Step one square in any direction. | Capture an adjacent enemy or push an adjacent friend or enemy one square directly away into empty space. Follow it into its old square. You may push a Guard, not a king. |
 
-A push or swap cannot put a pawn on the first or last rank. All movement must respect landing restrictions. One Beast chain is one move, however many pieces it captures.
+No power, push or swap can leave a pawn on either back rank. A pawn that advances to the far rank, even with March, promotes immediately. All movement must respect landing restrictions. One Beast chain is one move, however many pieces it captures.
 
 ## 4. Kings’ powers
 
@@ -70,7 +70,7 @@ Choose a king and one power, or play without a power. A numbered power has that 
 | Shadow | Death Touch | Always | Your king captures adjacent enemies without moving. It can also capture and give check two squares straight forward or back over an empty square. |
 | Shadow | Darkness | Always | Your pawns can also step one square diagonally forward, but capture and check only straight ahead. Your king can move two squares in any direction, including diagonally. Both squares must be empty. The middle square may be attacked, but the landing square must be safe. |
 
-**Free marks:** Freeze, Ice Wall and Firewall cannot answer check. After marking, make an ordinary move or end your turn if safe. A mark follows a piece through a push or swap and ends if it leaves the board. A held turn does not give another card play.
+**Free marks:** Freeze, Ice Wall and Firewall cannot answer check. After marking, make an ordinary move or end your turn if safe. Frost’s Freeze and Ice Wall marks follow their piece through a legal push or swap and end if it leaves the board. A held turn does not give another card play.
 
 ## 5. Cards
 
