@@ -4746,7 +4746,7 @@ summary{min-height:44px;padding:.55rem 0}
       n = new zt("RNBQKBNR", { ...kn, ...e.rules });
     return (
       n.load(n.context.fromFen(e.fen)),
-      { i: t, day: e, g: n, solver: n.pos.turn, mode: "play", branch: "", note: "", hint: 0, flipped: !1, from: -1 }
+      { i: t, day: e, g: n, solver: n.pos.turn, mode: "play", branch: "", note: "", hint: 0, flipped: !1, from: -1, chain: [] }
     );
   }
   function Zt(t) {
@@ -4794,7 +4794,7 @@ summary{min-height:44px;padding:.55rem 0}
       return;
     }
     if (o.status !== (r.goal === "draw" ? "drawMaterial" : "checkmate")) throw Error("Unconfirmed finish");
-    ((t.mode = "solved"), (t.note = "Checkmate. Review the line to see why it works."));
+    ((t.mode = "solved"), (t.note = r.aha));
   }
   function En(t) {
     let e = t.m,
@@ -4852,7 +4852,7 @@ summary{min-height:44px;padding:.55rem 0}
       at());
   }
   function In(t) {
-    (jt(N, t),
+    ((N.chain = []), jt(N, t),
       N.mode === "solved" && !vt.has(N.i) && ot.add(N.i),
       N.mode === "solved" && N.branch && Fn.add(N.i + " " + N.branch),
       at(),
@@ -4870,10 +4870,53 @@ summary{min-height:44px;padding:.55rem 0}
       (N = e),
       at());
   }
+  function chainPrefix(t) {
+    let e = N.chain;
+    return e.every((n, r) => t.captures[r] === n) && (!e.length || (t.from !== t.to && t.captures.length > e.length));
+  }
+  function chainTarget(t, e) {
+    let n = N.chain;
+    return n.length
+      ? t.captures[n.length] === e || mo(t) === e
+      : mo(t) === e || (t.from !== t.to && t.captures.length > 1 && t.captures[0] === e);
+  }
+  function chainPreview(t) {
+    let e = N.chain;
+    if (!e.length) return t.pos;
+    try {
+      return t.context.makeMove(t.pos, { from: N.from, to: e.at(-1), captures: [...e] });
+    } catch {
+      return t.pos;
+    }
+  }
+  function chainStop(t) {
+    let e = N.chain;
+    return t.find(
+      (n) => n.m.from === N.from && n.m.from !== n.m.to && n.m.captures.length === e.length && e.every((r, o) => n.m.captures[o] === r),
+    );
+  }
   function oi(t) {
     if (N.mode !== "play") return;
     let e = Zt(N.g),
-      n = e.filter((r) => r.m.from === N.from && mo(r.m) === t);
+      C = N.chain,
+      g = N.from < 0 ? [] : e.filter((r) => r.m.from === N.from && chainPrefix(r.m)),
+      s = g.filter((r) => r.m.from !== r.m.to && r.m.captures[C.length] === t),
+      c = s.filter((r) => r.m.captures.length > C.length + 1),
+      n = g.filter((r) => mo(r.m) === t);
+    if (c.length) {
+      let r = n.filter((a) => !s.includes(a)),
+        o = () => {
+          ((N.chain = [...C, t]), Un(), U("board").children[yo(t)].focus({ preventScroll: !0 }));
+        };
+      if (!r.length) {
+        o();
+        return;
+      }
+      (U("actions").replaceChildren(), (U("guide").textContent = "More than one move uses this square. Choose below."));
+      for (let a of r) be(U("actions"), En(a), () => In(a.lan), "choice");
+      (be(U("actions"), "Capture " + T(t) + " and keep going", o, "choice"), U("actions").children[0].focus());
+      return;
+    }
     if (n.length === 1) {
       In(n[0].lan);
       return;
@@ -4884,6 +4927,7 @@ summary{min-height:44px;padding:.55rem 0}
       U("actions").children[0].focus();
       return;
     }
+    if (C.length) return;
     ((N.from = N.from !== t && e.some((r) => r.m.from === t) ? t : -1),
       Un(),
       N.from !== -1 && U("board").children[yo(N.from)].focus({ preventScroll: !0 }));
@@ -4895,17 +4939,18 @@ summary{min-height:44px;padding:.55rem 0}
       o = U("actions");
     (r.replaceChildren(), o.replaceChildren());
     let a = n === "play" ? Zt(t) : [],
-      d = a.filter((h) => h.m.from === e),
+      P = chainPreview(t),
+      d = a.filter((h) => h.m.from === e && chainPrefix(h.m)),
       u = t.history.at(-1)?.move,
       m = u ? [u.from, u.to, ...u.captures, u.shove?.to] : [];
     for (let h = 0; h < 64; h++) {
       let c = yo(h),
-        i = t.pos.board[c],
+        i = P.board[c],
         s = T(c),
-        l = d.filter((k) => mo(k.m) === c),
+        l = d.filter((k) => chainTarget(k.m, c)),
         g = a.some((k) => k.m.from === c) || l.length,
         p = ["cell", (h + (h >> 3)) % 2 ? "sea" : "sand"];
-      (m.includes(c) && p.push("last"), c === e && p.push("selected"), l.length && p.push(i ? "ring" : "dot"));
+      (m.includes(c) && p.push("last"), c === (N.chain.at(-1) ?? e) && p.push("selected"), l.length && p.push(i ? "ring" : "dot"));
       let y = be(r, "", () => oi(c), p.join(" "));
       (g || (y.tabIndex = -1),
         n !== "play" && (y.disabled = !0),
@@ -4918,14 +4963,31 @@ summary{min-height:44px;padding:.55rem 0}
         h >= 56 && y.append(he("small", "file", s[0])),
         i && y.append(he("span", "token " + (b(i) ? "dark" : "light"), go(i))));
     }
-    if (e >= 0) {
+    if (e >= 0 && N.chain.length) {
+      let C = N.chain,
+        x = chainStop(a);
+      U("guide").textContent =
+        bt(t.pos.board[e]) +
+        " captured " +
+        C.map((d) => T(d)).join(" \u2192 ") +
+        (x ? " \xB7 Capture again, or end your turn here." : " \xB7 Capture again.");
+      (x && be(o, "End turn here", () => In(x.lan), "choice"),
+        be(
+          o,
+          "Undo capture",
+          () => {
+            ((N.chain = C.slice(0, -1)), Un());
+          },
+          "choice",
+        ));
+    } else if (e >= 0) {
       U("guide").textContent =
         bt(t.pos.board[e]) + " on " + T(e) + " \xB7 Choose a marked destination or a move below.";
       for (let h of d) be(o, En(h), () => In(h.lan), "choice");
     } else
       U("guide").textContent =
         n === "play"
-          ? "Select a piece, then its destination. For a chain, choose the final square."
+          ? "Select a piece, then its destination. For a chain, tap each capture in turn or just the final square."
           : n === "retry"
             ? "The board has returned to your decision."
             : "The board shows the last move played.";
@@ -4968,7 +5030,7 @@ summary{min-height:44px;padding:.55rem 0}
         r === "review"
           ? "Line review"
           : r === "solved"
-            ? "Solved"
+            ? "Why it works"
             : N.note && (!o || r === "retry")
               ? "What changed"
               : ""),
