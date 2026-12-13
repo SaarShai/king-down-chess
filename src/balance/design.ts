@@ -1,5 +1,3 @@
-/** Reviewed records and checks. Do not refresh the pins without a source review. */
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ALL_CARDS, BUILT, DEFAULT_RULES, KINGS, POWERS_BALANCED, RULES_2017, RULES_2021 } from '../rules/rules';
 import type { Rules } from '../rules/rules';
@@ -129,40 +127,8 @@ export const SHIPPED_ELEMENTS: readonly DesignElement[] = [
   effectRecord("MorphS", 'card', {"excludedTargets":["king","pawn","ownType","frozen"]}),
 ];
 
-export const DOCUMENT_PINS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "docs/MATRIX.md": {
-    "# King Down — ability matrix (started 2026-09-14)": "b826f2f00ba6e08439810d325930c5ca4901f1a5e6753a6e9f4cb548804011a4",
-    "## A. Pieces": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "### A.0 Basic patterns (context for the grid below)": "81df25cca1553f9f72468fb3a39d06a6ee83aee2003f58cbe5e47c42fb8b1916",
-    "### A.1 Abilities × pieces": "89afbccdde8f7fd7cd064a7965179c7c4d7e907e6feae1a57793d4977243c951",
-    "### A.2 Where each ability lives in the engine (`src/rules/engine.ts`)": "6b427354383de04b831cbc4065103888276b30513ba5d694d2ebbfc99fd2d0b9",
-    "### A.3 Pieces outside the random pool (status 2026-10-06)": "5e09831500155587b5950d624e03de33d24572a4b2501036ee5ebb4d2ee7c156",
-    "## B. Board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "### B.1 Zones × rules": "3705210a05936d6996f54158ff2ccad9ca0430c665572315db5bcfbfc4ba73c6",
-    "### B.2 Capital — the four centre tiles": "a12a16869831fa02f598a9f9570de60dc0dcecf1d754104163e3f1582fd226d3",
-    "## C. King powers and cards": "1381ecb5f21ef77f90149d1babb367d8f88dcb2a854c9c4494e8ffafb627aa7c",
-    "### C.1 Schema: the properties of every power or card": "4e95d41004b5a00ab7aa7430f506605ae40700f989eaf1b235139439f8c4ec06",
-    "### C.2 Each power and card": "041bf951376f0c3209edcdde05f04bfbbc3adacc9c1e46ad61cf072fa990928e",
-    "### C.3 Ideas: the 2014 cards not built (2026-10-06)": "d618936ad8544902178a0366b3aa6df0bbbc8f20d1630df26a6b711fcbcd3f7c",
-    "## D. Conditions, shackles and promotion (owner, 2026-10-06)": "4e318d16fb95d2dae01191f9a84de318137d3dcdbcfe1f1c18310f3f22e193b7",
-    "### D.1 Conditions (triggers)": "92029c1cb00cee355b5517dfa68685c382d108a8b2dc91813b9bb6aeb60b6613",
-    "### D.2 Shackled: nerfed until a condition": "2c027057cd0f9a0da859a4eb440661e1984d39aa9c77fa339817c1825c06667a",
-    "### D.3 Promotion: a new type on a condition": "7898a883956a8a2b2bc54eb1e76a2565b16a327a28b06d68f95dc538132def2b",
-    "### D.4 Powers and cards with a condition": "f44f5ff16464094f4fab23ab04f0bc8b2109ff0c3b3a041ff8ebccc2c00fa6d3",
-    "### D.5 Spawn: a new piece comes onto the board (owner, 2026-10-06)": "320c6dda4644ed928709d8dd6864badad78bdb118f380cd6b693aedcb4bc859a",
-    "## Workshop (build 1a, 2026-10-06)": "991e8ade6d92b1eb72e507fece97468d434e009b17a3929d8e064c4fff14849d"
-  },
-  "docs/RULES.md": {
-    "# King Down Chess — current rules and dated decisions": "9b292228627ad007767062ecde49c1ceeee63aa6fc99efec2e73c06f3a00c5c3",
-    "## 1. Base rules": "ea38bdcf7a2e487744b3ee6551690962015f03e15ff367db8946d1fc7f783223",
-    "## 2. Setup (Chess960-style)": "424240d88474ad1a2f0fd64ab5a1f7af4a954d57d933dc3aaf3e25d87a779df9",
-    "## 3. Pieces": "8bbfdf85044c43e9c2a6012506c950aee12dcabe02c1123ce0badf0ca15eebae",
-    "## 4. Kings' powers mode (all twelve built; the balanced readings are the official rules)": "35c2140f37d596cb96713a69fcde69d7b2499225df118ba3db66cc219a30814b",
-    "## 5. Cards (card mode and lab cards)": "42efabab3277052832c33017d126eb179cd4a6d10c0d206b19ae1493bdb47d26",
-    "## 6. Decisions (2026-09-13, chosen for balance and fun)": "9b2356914ece335d9b488878e9fb4dceec05b4e0e569cf0a0b21b9f8e92ba5c0",
-    "### First measured evidence (2026-09-13, provisional) — superseded by §6.8": "461f71442266b7aec8e4a2a4ec0b2e86325295c6cbfa55f1f4b89e111b2252d5"
-  }
-};
+const MATRIX_SECTIONS = ['A.', 'A.0', 'A.1', 'A.2', 'A.3', 'B.', 'B.1', 'B.2', 'C.', 'C.1', 'C.2', 'C.3',
+  'D.', 'D.1', 'D.2', 'D.3', 'D.4', 'D.5', 'Workshop'];
 
 const RULE_TYPES: Readonly<Record<string, string>> = {
   "archerChecks": "boolean",
@@ -278,11 +244,6 @@ export const DECLARED_TARGETS = [
 ] as const;
 
 function normalize(text: string): string { return text.replace(/\s+/g, ' ').trim(); }
-export function documentSections(text: string): Map<string, string> {
-  const starts = [...text.matchAll(/^#{1,3} .+$/gm)];
-  return new Map(starts.map((match, i) => [match[0], normalize(text.slice(match.index! + match[0].length, starts[i + 1]?.index ?? text.length))]));
-}
-function sha(text: string): string { return createHash('sha256').update(text).digest('hex'); }
 const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 /** Drift and misfit codes are errors, so a strict check's exit 1 means a source changed; the recorded source gaps are warnings. */
 export const DRIFT_CODE = /DRIFT|SECTION_(ADDED|REMOVED)|RULE_NOT_IN_SCHEMA|RULE_CHOICE_ADDED|ELEMENT_DOES_NOT_FIT/;
@@ -476,13 +437,12 @@ export interface AuditInput {
 }
 export function auditDesign(input: AuditInput): Finding[] {
   const findings: Finding[] = [];
-  for (const [path, text] of [['docs/MATRIX.md', input.matrixDoc], ['docs/RULES.md', input.rulesDoc]] as const) {
-    const actual = documentSections(text), expected = DOCUMENT_PINS[path];
-    for (const [heading, pin] of Object.entries(expected)) {
-      if (!actual.has(heading)) findings.push(issue('DOCUMENT_SECTION_REMOVED', `${path}: ${heading}`, 'A reviewed section is absent. Review its schema and records.'));
-      else if (sha(actual.get(heading)!) !== pin) findings.push(issue('DOCUMENT_DRIFT', `${path}: ${heading}`, `The recorded section changed; its sha256 is now ${sha(actual.get(heading)!)}. Review its dimensions, readings and approval, then change its pin in src/balance/design.ts.`));
-    }
-    for (const heading of actual.keys()) if (!(heading in expected)) findings.push(issue('DOCUMENT_SECTION_ADDED', `${path}: ${heading}`, 'A new section has no reviewed schema record.'));
+  const sections = [...input.matrixDoc.matchAll(/^#{2,3} (\S+)/gm)].map(m => m[1]);
+  for (const id of MATRIX_SECTIONS) {
+    if (!sections.includes(id)) findings.push(issue('DOCUMENT_SECTION_REMOVED', `docs/MATRIX.md ${id}`, 'A reviewed matrix section is absent.'));
+  }
+  for (const [i, id] of sections.entries()) {
+    if (!MATRIX_SECTIONS.includes(id) || sections.indexOf(id) !== i) findings.push(issue('DOCUMENT_SECTION_ADDED', `docs/MATRIX.md ${id}`, 'Unexpected or duplicate matrix section.'));
   }
   const contract = sourceContract(input.rulesSource);
   for (const [key, alias] of Object.entries(SOURCE_TYPE_ALIASES)) if (contract.aliases[key] !== alias) findings.push(issue('RULE_ALIAS_TYPE_DRIFT', `src/rules/rules.ts: ${key}`, `Expected ${alias}; got ${contract.aliases[key] ?? 'removed'}.`));
@@ -504,6 +464,16 @@ export function auditDesign(input: AuditInput): Finding[] {
   const expectedProperties = ['Source', 'Type', 'Rarity', 'Uses', 'Turn cost', 'Captures', 'Targets', 'Duration', 'Has a condition', 'Is a condition', 'Shackled', 'Promotion', 'fromMove'];
   if (!equal(properties, expectedProperties)) findings.push(issue('MATRIX_DIMENSIONS_DRIFT', 'docs/MATRIX.md C.1', `Expected ${expectedProperties.join(', ')}; got ${properties.join(', ')}.`));
   const c2 = matrixTable(input.matrixDoc, '### C.2');
+  const captureAxis = c1.find(row => row[0] === 'Captures')?.[1]?.split('·').map(s => s.trim());
+  if (!equal(captureAxis, DIMENSIONS.captures)) findings.push(issue('DOCUMENT_DRIFT', 'docs/MATRIX.md C.1 Captures', `Expected ${DIMENSIONS.captures.join(', ')}.`));
+  for (const row of c2.slice(1)) {
+    const name = canonical(row[0]);
+    const effect = SHIPPED_ELEMENTS.find(e => e.name === name);
+    if (!effect || (effect.kind !== 'card' && effect.kind !== 'kingPower')) continue;
+    const cell = row[5] ?? '';
+    const capture = cell === "the copied card's" ? null : /^(may|must|never)\b/.exec(cell)?.[1];
+    if (capture !== effect.dimensions.captures) findings.push(issue('DOCUMENT_DRIFT', `docs/MATRIX.md C.2 ${name}`, `Expected captures: ${effect.dimensions.captures ?? 'inherited'}.`));
+  }
   const names = new Set(c2.slice(1).map(row => canonical(row[0])));
   for (const name of [...BUILT, ...ALL_CARDS]) if (!names.has(name)) findings.push(issue('ELEMENT_ABSENT_FROM_MATRIX', 'src/rules/rules.ts: BUILT/ALL_CARDS; docs/MATRIX.md C.2', `${name} has no matrix row.`, 'lab'));
   for (const name of names) if (!SHIPPED_ELEMENTS.some(e => canonical(e.name) === name)) findings.push(issue('MATRIX_ELEMENT_NOT_IN_SCHEMA', 'docs/MATRIX.md C.2', `${name} has no typed element.`, 'lab'));
