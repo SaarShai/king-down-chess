@@ -146,14 +146,15 @@ export function stripView(index: number): StripView {
   return { tag: 'Learn', step: `${index + 1}/${TOTAL}`, act: act.title, label: `Learn the pieces. Puzzle ${index + 1} of ${TOTAL}. Act ${ROMAN[act.n - 1]}: ${act.title}.` };
 }
 
-export interface StripActions { onHint(): void; onLeave(): void }
+export interface StripActions { onHint?(): void; onLeave(): void }
 export function renderStrip(index: number, actions: StripActions): LearnView<number> {
   const bar = el('div', 'kd-gauntlet-hud kd-learn-hud');
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'Learn progress');
-  const hint = button('Hint', { kind: 'quiet', onPress: () => actions.onHint() });
-  hint.classList.add('kd-gauntlet-leave', 'kd-learn-hint');
-  hint.setAttribute('aria-label', 'Show a hint');
+  const onHint = actions.onHint;
+  const hint = onHint && button('Hint', { kind: 'quiet', onPress: () => onHint() });
+  hint?.classList.add('kd-gauntlet-leave', 'kd-learn-hint');
+  hint?.setAttribute('aria-label', 'Show a hint');
   const leave = button('Leave', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
   leave.setAttribute('aria-label', 'Leave Learn the pieces');
@@ -164,11 +165,11 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
     step.setAttribute('aria-label', view.label);
     const act = el('span', 'kd-gauntlet-hud-boss kd-learn-hud-act', view.act);
     act.setAttribute('aria-hidden', 'true');
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, hint, leave);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), leave);
   };
   draw(index);
   document.body.append(bar);
-  return { element: bar, update: draw, focus: () => hint.focus(), dispose: () => bar.remove() };
+  return { element: bar, update: draw, focus: () => (hint ?? leave).focus(), dispose: () => bar.remove() };
 }
 
 // ---------------------------------------------------------------- the solved card
@@ -201,17 +202,17 @@ export function renderCheer(view: CheerView, actions: { onNext(): void; onMap():
 // ---------------------------------------------------------------- the end screen
 
 export interface CompleteView { heading: string; tag: string; acts: { name: string; title: string }[]; hints: string }
-export function completeView(s: LearnState): CompleteView {
+export function completeView(s: LearnState, showHints = true): CompleteView {
   const hints = Object.values(s.hintsUsed).reduce((a, b) => a + b, 0);
   return {
     heading: 'All 20 solved!',
     tag: 'Learn the pieces',
     acts: CAMPAIGN_ACTS.map(act => ({ name: `Act ${ROMAN[act.n - 1]}`, title: act.title })),
-    hints: hints ? `${hints} ${hints === 1 ? 'hint' : 'hints'}` : 'No hints',
+    hints: !showHints ? '' : hints ? `${hints} ${hints === 1 ? 'hint' : 'hints'}` : 'No hints',
   };
 }
 
-export function renderComplete(s: LearnState, actions: { onAgain(): void; onDaily(): void; onHome(): void }): LearnView<LearnState> {
+export function renderComplete(s: LearnState, actions: { onAgain(): void; onDaily(): void; onHome(): void }, hints = true): LearnView<LearnState> {
   const scrim = el('div', 'kd-gauntlet-scrim kd-learn-scrim');
   const sheet = el('section', 'kd-gauntlet-chronicle kd-gauntlet-folio kd-learn-complete');
   const titleId = viewId('kd-learn-complete-title');
@@ -222,7 +223,7 @@ export function renderComplete(s: LearnState, actions: { onAgain(): void; onDail
   scrim.append(sheet);
   let controls: HTMLButtonElement[] = [];
   const draw = (state: LearnState) => {
-    const view = completeView(state);
+    const view = completeView(state, hints);
     const title = el('h2', 'kd-gauntlet-title kd-gauntlet-chronicle-title', view.heading);
     title.id = titleId;
     const acts = el('ol', 'kd-learn-done');
@@ -244,7 +245,7 @@ export function renderComplete(s: LearnState, actions: { onAgain(): void; onDail
     again.classList.add('kd-gauntlet-primary');
     controls = [again, button('Daily Puzzles', { kind: 'quiet', onPress: () => actions.onDaily() }), button('Back to Home', { kind: 'quiet', onPress: () => actions.onHome() })];
     foot.append(...controls);
-    sheet.replaceChildren(el('p', 'kd-gauntlet-tag', view.tag), title, acts, el('p', 'kd-gauntlet-lead kd-learn-hints', view.hints), foot);
+    sheet.replaceChildren(el('p', 'kd-gauntlet-tag', view.tag), title, acts, ...(view.hints ? [el('p', 'kd-gauntlet-lead kd-learn-hints', view.hints)] : []), foot);
   };
   scrim.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); actions.onHome(); }
