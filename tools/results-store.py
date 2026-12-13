@@ -23,6 +23,7 @@ def configured():
 def merge(root, source, label, old_drive=False):
     """Preserve a conflicting version by content hash; return its source record."""
     records=[]
+    study_roots={}
     for p in sorted(source.rglob('*')):
         if p.is_symlink():
             if p.name=='node_modules':
@@ -33,10 +34,22 @@ def merge(root, source, label, old_drive=False):
         # Never download online-only files as an incidental directory scan.
         if getattr(p.stat(),'st_flags',0)&0x40000000:raise RuntimeError('Materialize source before collection: '+str(p))
         rel=p.relative_to(source);compressed=old_drive and p.name.endswith(('.jsonl.gz','.log.gz'))
+        receipt=rel.parts[0]=='study-receipts'
+        if receipt and p.name.startswith('.write-'):continue
         if compressed:rel=rel.with_suffix('')
         pin=p.stat();sha,size=digest(p,compressed);now=p.stat()
         if (pin.st_size,pin.st_mtime_ns)!=(now.st_size,now.st_mtime_ns):raise RuntimeError('Source changed; retry: '+str(p))
-        dst=root/rel;promote=False
+        if receipt and len(rel.parts)>=3:
+            study=Path(*rel.parts[:2])
+            if study not in study_roots:
+                plan=source/study/'study.json';current=root/study/'study.json'
+                if plan.is_symlink() or current.is_symlink():raise RuntimeError('Study link needs review')
+                if not plan.is_file():raise RuntimeError('Source receipt has no study registration')
+                identity=digest(plan)[0]
+                study_roots[study]=root/'.variants'/identity if current.exists() and digest(current)[0]!=identity else root
+            dst=study_roots[study]/rel
+        else:dst=root/rel
+        promote=False
         if dst.exists() and digest(dst)[0]!=sha:
             # Only a byte-for-byte append is safe to promote automatically.
             promote=False
@@ -55,7 +68,9 @@ def merge(root, source, label, old_drive=False):
             dst.parent.mkdir(parents=True,exist_ok=True)
             temp=dst.with_name(dst.name+'.collecting')
             try:
-                with (gzip.open(p,'rb') if compressed else p.open('rb')) as src,temp.open('xb') as out:shutil.copyfileobj(src,out,8*1024*1024)
+                with (gzip.open(p,'rb') if compressed else p.open('rb')) as src,temp.open('xb') as out:
+                    if receipt:os.fchmod(out.fileno(),0o600)
+                    shutil.copyfileobj(src,out,8*1024*1024)
                 if digest(temp)!=(sha,size):raise RuntimeError('Copy verification failed: '+str(p))
                 now=p.stat()
                 if (pin.st_size,pin.st_mtime_ns)!=(now.st_size,now.st_mtime_ns):raise RuntimeError('Source changed during copy: '+str(p))
@@ -243,13 +258,15 @@ def backup(root,provenance=None,seed_old=False):
         print(json.dumps(receipt),flush=True)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('command',choices=['collect','backup','maintain']);p.add_argument('--main',type=Path,default=Path('/Users/za/Documents/king down chess'));p.add_argument('--include-old-drive',action='store_true');p.add_argument('--m1',action='store_true');p.add_argument('--seed-old-drive',action='store_true');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('command',choices=['collect','backup','maintain']);p.add_argument('--main',type=Path,default=Path(__file__).resolve().parents[1]);p.add_argument('--include-old-drive',action='store_true');p.add_argument('--m1',action='store_true');p.add_argument('--seed-old-drive',action='store_true');args=p.parse_args()
     root=configured();lock=root.parent/'.maintenance.lock'
     try:lock.mkdir()
     except FileExistsError:raise RuntimeError('Maintenance already running; inspect lock before retry')
     try:
         provenance=collect(root,args.main,args.include_old_drive,args.m1) if args.command!='backup' else None
         if args.command!='collect':backup(root,provenance,args.seed_old_drive)
+        if provenance and (root/'study-receipts').is_dir():
+            subprocess.run(['node',str(Path(__file__).with_name('reconcile-studies.mjs')),str(root)],check=True)
         if provenance and any('collection_error' in row for row in json.loads(provenance.read_text())):raise RuntimeError('M1 collection incomplete; results backup verified, retry when M1 is reachable')
     finally:lock.rmdir()
 if __name__=='__main__':main()

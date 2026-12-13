@@ -5,7 +5,9 @@ The machine facts for runs: Kaggle, the M1, this Mac's power, the shell limit, t
 ## Kaggle
 
 - Before a compute task (tournaments, many game sessions, training data), think of Kaggle CPU notebooks beside this Mac.
-- `node tools/kaggle-tournament.mjs push|status|pull` plays tournament shards on Kaggle. Its games are identical to local games, so Kaggle shards and local shards pool in one report.
+- `node tools/kaggle-tournament.mjs push|status|pull` records paired tournament shards in the private results store. Push checks a fetched commit from the project’s GitHub origin, requires the matching package lock and registers the schedule before dispatch. Use a new ID, not a legacy manifest. Do not pass `--mirrorOnly`: it has no return leg.
+- Each retry has a distinct notebook and attempt ID. If acknowledgement is lost, use `status` and `pull` before retrying. Only matching, verified output can recover acceptance. Provider status alone is not a return. A missing return stays unknown.
+- Pull preserves raw files separately and validates the source, hashes, schedule, both colours and endings. It exits nonzero for unresolved attempts, missing complete shards, corrupt output or conflicting games. An earlier failure stays visible after a successful retry. Read the reconciled counts, not the legacy tournament report. Legacy manifests remain readable with `status`, not importable as verified evidence.
 - One notebook has 4 CPUs. It plays at about 1/5 the speed of 4 workers on the M3 Max (measured), so about 1/15 of the whole Mac. It is extra capacity beside the Mac, or while the Mac is busy.
 - The account runs 5 notebooks at most at one time. Kaggle refuses a push above that ("Maximum batch CPU session count of 5 reached", 2026-10-03), and the tool reports it. Send the refused shards again with `--only`.
 - Token: `KAGGLE_API_TOKEN`, or the file `.secrets/kaggle_api_token` in the main checkout (git ignores it). Never print or commit it. [HOSTING.md](HOSTING.md) lists the secret files.
@@ -33,6 +35,14 @@ The machine facts for runs: Kaggle, the M1, this Mac's power, the shell limit, t
 - `npm run check:browser -- --help` lists the checks, their time limits and the settings each check gets.
 - One heavy local command at a time on the machine: each run takes the per-user machine lease (`tools/test-lock.sh --machine`, `$HOME/.cache/kingdown/machine.lock`), which `npm test` and `tools/deploy.sh` share. A second run waits with one line. CI takes no machine lease. Inside one clone the runner also takes one of three slots for its build and for each check. A check that asserts time or shares the test database (`king-effects`, `painted-game`, `qa`, `plugin-oauth`, `plugin-ui-http`) is exclusive: it takes every slot of the clone, and a run that waits for it goes first. The slot count is the constant `SLOTS` in `tools/lib/lock.mjs`; it is 3 since the measurement of the [after-redesign spec](specs/after-redesign/spec.md), §3.4 (ticket 05, 2026-10-10).
 
+## Training inputs and outputs
+
+Keep the question, baseline, budget and promotion criteria in [the gameplay queue](QUEUE.md). A training plan is not permission to fit or ship weights.
+
+The `train` commands in `src/sim/gen.ts` and `src/sim/powers-net.ts`, the Texel fit in `src/sim/tune.ts` and `tools/policy-train.ts` register the corpus hashes, source, settings and candidate before fitting. The CLI prints a study and attempt ID. Full receipts and the primary candidate bytes stay in the private results store. Existing candidate and report outputs are still written; a leftover file from another fit cannot count as success.
+
+Preflight refusal, a failed fit, incomplete outputs and a missing return are different outcomes. An error before inputs are available to register a study does not start a fit. Check the recorded artifact hash before comparing a candidate. Adoption requires separate evidence and a loader record update.
+
 ## Recipes
 
 The run recipes of the 2026-10-03 handoff, now in the [tasks archive](tasks-archive/). Follow the run and machine-use rules in [AGENTS.md](../AGENTS.md). For the tests and the browser checks, use `npm test` and `npm run check:browser`.
@@ -43,7 +53,7 @@ Run the whole unit suite only as `npm test`. It waits for the machine's test loc
 - **Sim run:** `npm run sim` without `--spec` plays the product rules of the mode that `--rule kingWhite=`, `kingBlack=` and `hands=` imply. `--ruleBase defaults` plays the old base. A spec file with a king or a hand needs `"ruleBase"`, or the run stops.
 - **Card round:** add `--powers none,cards3,cards6 --mirrorOnly` (for example `sim/out/cards-b2.tournament.json`).
 - A run continues from its last game id. Start a long run detached (see "Long runs and the shell limit").
-- **Report:** `npx tsx src/sim/tournament.ts report --id <id> [--id <id2> …]`.
+- **Legacy local report:** `npx tsx src/sim/tournament.ts report --id <id> [--id <id2> …]`. Do not combine these files with receipt-backed Kaggle returns.
 - zsh does not split `$VAR` into words, on this Mac and over `ssh M1`: write each flag in full, and keep a PID list in an array (`pids+=($!)`, then `kill "${pids[@]}"`). A process that a command over `ssh` starts in the background keeps the session open until it ends, unless all its output goes to a file (`> /dev/null 2>&1`). Stop a temporary load or test process with a `trap` on `EXIT`, so that a failed command stops it too; a long run that must outlive the shell starts detached instead (see "Long runs and the shell limit").
 - zsh reads a glob and a line of `=` signs before the command does: put each pattern in quotes (`find src -name "*.test.ts"`), and print a divider with `echo "===="`.
 - **Kaggle:** `node tools/kaggle-tournament.mjs push --id <id> --shards <n> [--first <i> | --only <i,j>] -- <run flags>`, then `status` and `pull` with the same `--id`. Push the commit first. The notebooks play that commit, so the local shards must play the same commit.
@@ -63,6 +73,16 @@ Snapshots in `King Down/results-backups` contain a file manifest and compressed 
 To restore a snapshot, read its `manifest.json`. Each file names its object, decoded SHA-256 and size. Decode `gzip` objects, copy `plain` objects, or extract the named member from a `tar-gzip` pack. Verify every restored file against its SHA-256. Never delete `results-objects` while retaining manifests that reference it.
 
 Git does not track `sim/out`. `.gitignore` ignores the whole folder. The old reports are at `1476f55c:sim/out/`. The [removal record](specs/retro-2026-10-20/issues/04-retro-records.md) gives the restore command. The tournament test fixtures are in `src/sim/fixtures/tournaments/`. Old worktrees that lack the new root module remain spools until their code is updated; the collector includes them.
+
+## Study receipts and public evidence
+
+Only receipt-backed launchers produce decision evidence. Treat direct simulator logs, shell jobs and notebook downloads without a matching registered attempt as exploratory. Never backfill a successful launch from a filename or use the size of a file to settle conflicting results.
+
+Register an approved study through `openStudyReceipts()` before dispatch. Only start the work inside `dispatchAttempt`'s callback. Store provider acceptance or refusal there. Import hashed bytes with `stageReturn` before reconciling the study. A failed write stops dispatch; a lost acknowledgement or missing return is unknown. The private `study-receipts/` tree travels with the results collection. Collection prints counts and unresolved attempts, not a success verdict. To inspect it again, run `node tools/reconcile-studies.mjs`.
+
+For a decision, run `node tools/study-evidence.mjs STUDY_ID DECISION_ID` in the checkout with the verified collection. Review the small generated JSON and link it from the corresponding `## KD-…` section of `docs/gameplay/DECISIONS.md` as `[Evidence](../balance/evidence/DIGEST.json)` in the same PR. Use the printed digest in place of `DIGEST`. Do not commit private receipts, inputs, raw games or training artifacts.
+
+The first supported comparison is White score across distinct, paired starts with natural endings. The interval assumes independent starts, not independent games within a pair. The generator rejects incomplete, conflicting and cut-off samples instead of silently dropping rows. Reused starts across studies are not fresh confirmation. A training receipt proves the identity of one completed candidate, not that it is stronger. Other metrics need their own estimator and tests. CI validates public fields and links, not the underlying private games.
 
 ## Lab 2 registration inputs
 

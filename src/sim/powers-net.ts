@@ -34,6 +34,7 @@ import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { Worker } from 'node:worker_threads';
+import { recordTraining } from '../../tools/lib/training-receipts.mjs';
 import { Color, Position, WHITE, inCheck, legalMoves, makeMove } from '../rules/engine';
 import { POWERS_BALANCED, PowerName, Rules, setRules } from '../rules/rules';
 import { fromFen, randomBackRank, toLan } from '../rules/setup';
@@ -282,29 +283,49 @@ const armOf = (b64: string): EvalParams => ({ ...evalParams(), evaluator: 'resid
 async function train(ids: string[], name: string, opts: TrainOpts, initFrom: 'current' | 'none'): Promise<void> {
   const { buf, n, sha, parts } = loadCorpus(ids);
   console.log(`[powers-net] ${n} positions from ${ids.join(', ')} (sha256 ${sha.slice(0, 16)}…)`);
-  const init = initFrom === 'current' ? dequantise(NET_B64) : undefined;
-  if (init) {
-    const l0 = await splitLoss(buf, n, init);
-    console.log(`[powers-net] starting net, held out: no powers ${l0.plain.toFixed(6)} (${l0.nPlain}), powers ${l0.powers.toFixed(6)} (${l0.nPowers}), Ogre on the board ${l0.ogre.toFixed(6)} (${l0.nOgre})`);
-  }
-  const res = trainNet(buf, n, opts, init, REC_P);
-  const b64 = packNet(quantise(res.net));
-  const l1 = await splitLoss(buf, n, res.net);
-  const l0 = init ? await splitLoss(buf, n, init) : null;
-  console.log(`[powers-net] ${name}, held out: no powers ${l1.plain.toFixed(6)}, powers ${l1.powers.toFixed(6)}, Ogre on the board ${l1.ogre.toFixed(6)}`);
-  mkdirSync(PDIR, { recursive: true });
-  writeFileSync(`${PDIR}/${name}.weights.ts`, weightsTs(b64,
-    `**Candidate** written by \`tsx src/sim/powers-net.ts train\` (${new Date().toISOString().slice(0, 10)}); not adopted until it\n` +
-    `passes the matches in docs/research/ai-powers-2026-10-02.md. Corpus: ${ids.join(', ')}, ${n} positions.`));
-  writeFileSync(`${PDIR}/${name}.arm.json`, JSON.stringify(armOf(b64), null, 1) + '\n');
-  writeFileSync(`${PDIR}/current.arm.json`, JSON.stringify(armOf(NET_B64), null, 1) + '\n');
-  writeFileSync(`${PDIR}/${name}.train.json`, JSON.stringify({
-    opts, init: initFrom, positions: n, bestEpoch: res.bestEpoch, bestVal: res.bestVal, curve: res.curve,
-    heldOut: { start: l0, candidate: l1 },
-    dataset: { ids, parts, sha256: sha }, trainedBy: sourceId(),
-    model: { file: `${PDIR}/${name}.weights.ts`, kind: 'residual', sha256: createHash('sha256').update(b64).digest('hex') },
-  }, null, 2) + '\n');
-  console.log(`[powers-net] wrote ${PDIR}/${name}.{weights.ts,arm.json,train.json} and current.arm.json`);
+  let offset = 0;
+  const inputs = parts.map(({ positions }, i) => {
+    const start = offset;
+    offset += positions * REC_P;
+    return { id: `positions-${i + 1}`, bytes: buf.subarray(start, offset) };
+  });
+  if (initFrom === 'current') inputs.push({ id: 'adopted-net', bytes: Buffer.from(NET_B64, 'base64') });
+  await recordTraining({
+    trainer: 'powers-nnue', seed: opts.seed, artifactId: 'weights', inputs,
+    outputs: { weights: `${PDIR}/${name}.weights.ts`, arm: `${PDIR}/${name}.arm.json`,
+      baseline: `${PDIR}/current.arm.json`, report: `${PDIR}/${name}.train.json` },
+    rules: { records: 'sampled ordinary and powers games', fit: 'engine defaults + recorded power terms' },
+    setup: { bytesPerRecord: REC_P, split: 'record validation bit', init: initFrom, corpusSha256: sha },
+    bot: { evaluator: 'linear + powers residual NNUE', loss: opts.loss },
+    budget: { ...opts, positions: n, trainFrom: opts.trainFrom ?? 0 },
+    metric: 'Held-out residual loss',
+    stoppingRule: 'Run the requested epochs and keep the lowest held-out loss; include epoch zero when fine-tuning',
+  }, async write => {
+    const init = initFrom === 'current' ? dequantise(NET_B64) : undefined;
+    if (init) {
+      const l0 = await splitLoss(buf, n, init);
+      console.log(`[powers-net] starting net, held out: no powers ${l0.plain.toFixed(6)} (${l0.nPlain}), powers ${l0.powers.toFixed(6)} (${l0.nPowers}), Ogre on the board ${l0.ogre.toFixed(6)} (${l0.nOgre})`);
+    }
+    const res = trainNet(buf, n, opts, init, REC_P);
+    const b64 = packNet(quantise(res.net));
+    const l1 = await splitLoss(buf, n, res.net);
+    const l0 = init ? await splitLoss(buf, n, init) : null;
+    console.log(`[powers-net] ${name}, held out: no powers ${l1.plain.toFixed(6)}, powers ${l1.powers.toFixed(6)}, Ogre on the board ${l1.ogre.toFixed(6)}`);
+    mkdirSync(PDIR, { recursive: true });
+    write('weights', weightsTs(b64,
+      `**Candidate** written by \`tsx src/sim/powers-net.ts train\` (${new Date().toISOString().slice(0, 10)}); not adopted until it\n` +
+      `passes the matches in docs/research/ai-powers-2026-10-02.md. Corpus: ${ids.join(', ')}, ${n} positions.`));
+    write('arm', JSON.stringify(armOf(b64), null, 1) + '\n');
+    write('baseline', JSON.stringify(armOf(NET_B64), null, 1) + '\n');
+    write('report', JSON.stringify({
+      opts, init: initFrom, positions: n, bestEpoch: res.bestEpoch, bestVal: res.bestVal, curve: res.curve,
+      heldOut: { start: l0, candidate: l1 },
+      dataset: { ids, parts, sha256: sha }, trainedBy: sourceId(),
+      model: { file: `${PDIR}/${name}.weights.ts`, kind: 'residual', sha256: createHash('sha256').update(b64).digest('hex') },
+    }, null, 2) + '\n');
+    console.log(`[powers-net] wrote ${PDIR}/${name}.{weights.ts,arm.json,train.json} and current.arm.json`);
+    return { bestEpoch: res.bestEpoch, bestVal: res.bestVal, epochsRun: res.curve.length, heldOut: { start: l0, candidate: l1 } };
+  });
 }
 
 // -------------------------------------------------------------------------------------------------
