@@ -67,10 +67,7 @@ describe('design schema', () => {
   });
 });
 
-// These cases read the live docs/MATRIX.md, docs/RULES.md and src/rules/rules.ts against the pins, so an edit of those
-// documents turns them red until the pins are reviewed. `npm run balance:check` is the day-to-day guard; set
-// KINGDOWN_BALANCE_DRIFT=1 to run these too.
-describe.skipIf(!process.env.KINGDOWN_BALANCE_DRIFT)('document and source drift', () => {
+describe('document and source drift', () => {
   it('has no unreviewed baseline drift while it reports the existing gaps', () => {
     const findings = auditDesign(baseline);
     expect(findings.filter(f => f.severity === 'error')).toEqual([]);
