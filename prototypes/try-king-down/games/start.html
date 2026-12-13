@@ -548,6 +548,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
 <script>
 "use strict";
 (() => {
+  const KD_HINTS = new URLSearchParams(location.search).get("hints") === "on";
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __esm = (fn, res, err) =>
     function __init() {
@@ -10004,7 +10005,10 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
       if (all) right = link2("opening", "Play opening", "play");
     } else if (d.phase === "miss") {
       body =
-        '<div class="commit">' + second("hint", "Hint", "hint") + primary("retry", "Try again", "again") + "</div>";
+        '<div class="commit">' +
+        (KD_HINTS ? second("hint", "Hint", "hint") : "") +
+        primary("retry", "Try again", "again") +
+        "</div>";
       left = link2("again", "Restart", "undo");
     } else if (d.phase === "reply") {
       body = '<div class="thinking">' + icon("crown") + " Bot\u2019s turn</div>";
@@ -10056,7 +10060,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
         choosing && !chooseActor
           ? link2("again", "Restart", "again")
           : link2("undo", d.chain.length ? "Undo" : "Back", d.chain.length ? "undo" : "back");
-      right = link2("hint", ["Hint", "Show me", "Hide hint"][d.hint], "hint");
+      right = KD_HINTS ? link2("hint", ["Hint", "Show me", "Hide hint"][d.hint], "hint") : "";
       if (!middle && d.phase === "play" && d.stage < 2 && choosing && !chooseActor)
         middle = link2("seal:" + (d.stage + 1), "Skip", "arrow");
       if (choosing && d.hint === 2) sub = "Select " + sqName(d.hero) + " under the diamond.";
@@ -10200,7 +10204,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
     );
   };
   var link2 = (act2, name, symbol) => button(act2, `${icon(symbol)}<span>${name}</span>`, "rail-action", name);
-  var rightHint = () => link2("hint", "Hint", "hint");
+  var rightHint = () => (KD_HINTS ? link2("hint", "Hint", "hint") : "");
   var rewind = () => link2("rewind", "Rewind", "undo");
   var log = () => link2("history", "Moves", "log");
   var backBtn = () => link2("cancel", "Back", "back");

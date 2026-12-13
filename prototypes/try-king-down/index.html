@@ -1087,14 +1087,15 @@ footer strong { color: var(--text); }
 
       <section id="week-one">
         <h2><a href="games/week-one.html" target="_blank" rel="noopener"><strong>Week one</strong> <small>Opens in a new tab</small></a></h2>
-        <p>Compare alternate defences over seven practice days. You get two clues per day. Reviewing an answer never counts as a solve.</p>
+        <p>Compare alternate defences over seven practice days.<span data-hints> You get two clues per day.</span> Reviewing an answer never counts as a solve.</p>
       </section>
 
       <section id="week-two">
         <h2><a href="games/week-two.html" target="_blank" rel="noopener"><strong>Week two</strong> <small>Opens in a new tab</small></a></h2>
-        <p>Try seven different positions. After a mistake, read the observation, ask for an optional clue and retry. Revealing the full answer marks the position as reviewed. It won’t count as solved.</p>
+        <p>Try seven different positions. After a mistake, read the observation<span data-hints>, ask for an optional clue</span> and retry. Revealing the full answer marks the position as reviewed. It won’t count as solved.</p>
       </section>
     </nav>
+    <script>if (new URLSearchParams(location.search).get("hints") !== "on") document.querySelectorAll("[data-hints]").forEach((e) => e.remove());</script>
 
     <footer>
       <p><strong>Reload or reopen a study to start over.</strong> Each page lets you retry and keeps progress only for that session. There’s no shared progress or combined score.</p>
