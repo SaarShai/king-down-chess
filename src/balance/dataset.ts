@@ -1,12 +1,13 @@
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { resultsRoot } from '../../tools/lib/results-root.mjs';
 import { CARD_POOL, RULE_POWERS } from '../sim/tournament';
 import { addMoment, estimate, markdownTables, moments, numericCell, stable, unknownContext, type Measure, type Measurement, type MeasurementContext, type Moments, type Validity } from './measurements';
+import { legacyIndexPath, legacyIndexSchema, pendingRuns } from './legacy-run-index';
 
 type Json = Record<string, any>;
 export interface SourceOverride {
@@ -54,7 +55,7 @@ export const HISTORIC_RELEASE_FLAGS = Object.freeze({
   holyLightShelter: true, holyLightShelterOrtho: true, darknessMoves: true,
   darknessKingStep2: true, deathTouchReach: true, deathTouchReachOrtho: true,
 });
-const pendingRuns = new Set(['deal-c4k', 'deal-d4k', 'deal-nosalv2', 'ab-guard-drop-any']);
+const voidRuns = new Set(['pb-ab-base', 'cards-b1']);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const object = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
@@ -122,10 +123,12 @@ function sourceValidity(file: File, c: MeasurementContext): { validity: Validity
   if (/^(?:q6|train10x)/i.test(file.run) && !c.sourceHash && !c.commit && !/q6-g2/.test(file.id)) return { validity: 'unverified', reasons: ['QUEUE excludes the unstamped inherited Q6 chain. This source has no source stamp.'] };
   return { validity: 'valid', reasons: [] };
 }
+const excludedInputs = new Set(['legacy-balance', 'study-receipts', 'kaggle-downloads']);
 async function inventory(path: string, alias: string, into: File[]): Promise<void> {
   for (const dirent of (await readdir(path, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     const child = join(path, dirent.name), id = `${alias}/${dirent.name}`;
     if (dirent.isDirectory()) {
+      if (excludedInputs.has(dirent.name)) continue;
       if (dirent.name === '.variants') {
         into.push({ path: child, id, run: '', kind: 'unsupported', entry: { source: id, run: null, kind: 'unsupported', status: 'unsupported', reasons: ['Preserved conflicting versions require source-manifest review before analysis; they are not independent samples.'], bytes: 0, records: 0, accepted: 0, duplicates: 0, invalid: 0 } });
       } else await inventory(child, id, into);
@@ -147,28 +150,6 @@ async function textFile(file: File): Promise<string> {
   for await (const chunk of createReadStream(file.path).pipe(createGunzip())) { size += chunk.length; if (size > 32 * 1024 * 1024) throw new Error('Expanded metadata or report exceeds 32 MiB.'); chunks.push(chunk); }
   return Buffer.concat(chunks).toString('utf8');
 }
-function queueIndex(text: string): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  for (const line of text.split('\n')) {
-    if (!line.startsWith('|')) continue;
-    const first = line.split('|')[1]?.replace(/`|\*|\(.*?\)/g, '').trim() ?? '';
-    for (const id of first.split(/,\s*/)) {
-      if (!/^[a-z][a-z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id) || id === 'rule-set') continue;
-      map.set(id, [...(map.get(id) ?? []), line]);
-    }
-  }
-  for (const id of pendingRuns) if (!map.has(id)) map.set(id, []);
-  for (const id of ['pb-ab-base', 'cards-b1']) if (!map.has(id)) map.set(id, []);
-  return map;
-}
-function queueMachine(rows: readonly string[]): string | null {
-  const machines = rows.map(row => {
-    const column = row.split('|')[2] ?? '';
-    const named = ['Kaggle', 'M1', 'Mac'].filter(machine => new RegExp(`\\b${machine}\\b`, 'i').test(column));
-    return named.length === 1 ? named[0] : null;
-  });
-  return machines.length && machines[0] !== null && machines.every(machine => machine === machines[0]) ? machines[0] : null;
-}
 export async function defaultSources(root: string): Promise<{ path: string; alias: string }[]> {
   const primary = resolve(root, resultsRoot());
   const sources = existsSync(primary) ? [{ path: primary, alias: 'sim/out' }] : [];
@@ -182,11 +163,19 @@ export async function buildDataset(options: DatasetOptions): Promise<BalanceData
     const path = typeof source === 'string' ? resolve(source) : resolve(source.path);
     const alias = typeof source === 'string' ? (i === 0 ? 'sim/out' : `backup${i === 1 ? '' : i}`) : source.alias;
     if (!existsSync(path)) { warnings.push(`Missing source root: ${alias}`); continue; }
+    if ((await realpath(path)).split(sep).some(part => excludedInputs.has(part))) {
+      throw new Error(`Reserved results directory cannot be a historical source: ${alias}`);
+    }
     await inventory(path, alias, files);
   }
-  let queueText = '';
-  try { queueText = await readFile(join(root, 'docs/QUEUE.md'), 'utf8'); } catch { warnings.push('docs/QUEUE.md is missing. Run index is incomplete.'); }
-  const queue = queueIndex(queueText), overrides = new Map((options.overrides ?? []).map(x => [x.source, x]));
+  const indexText = await readFile(join(root, legacyIndexPath), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    warnings.push(`${legacyIndexPath} is missing. Run index is incomplete.`);
+    return null;
+  });
+  const index = indexText === null ? null : legacyIndexSchema.parse(JSON.parse(indexText));
+  const queue = new Map(Object.entries(index?.runs ?? {}));
+  const overrides = new Map((options.overrides ?? []).map(x => [x.source, x]));
   const metadata = new Map<string, Metadata>(), reports = new Map<string, { file: File; data: Json | string }>();
   const metaKey = (f: File): string => `${dirname(f.id)}/${f.run}`;
   for (const file of files.filter(f => f.kind !== 'raw' && f.kind !== 'unsupported')) {
@@ -235,8 +224,7 @@ export async function buildDataset(options: DatasetOptions): Promise<BalanceData
         const c = context(spec, rec);
         if (override?.commit) c.commit = override.commit;
         if (override?.machine) c.machine = override.machine;
-        const queueLines = queue.get(file.run) ?? [];
-        if (!c.commit) c.commit = queueLines.map(x => /\b([a-f0-9]{7,40})\b/.exec(x)?.[1]).find((x): x is string => !!x) ?? null;
+        if (!c.commit) c.commit = queue.get(file.run)?.commit ?? null;
         if (!c.machine) c.machine = /(?:^|\/)m1\//.test(file.id) ? 'M1' : /mac-runs\//.test(file.id) ? 'Mac' : null;
         const sourceState = sourceValidity(file, c);
         const key = `${file.run}:${hash(stable({ c: { ...c, machine: null, settings: null }, settingsKey, sourceValidity: sourceState.validity })).slice(0, 20)}`;
@@ -296,10 +284,7 @@ export async function buildDataset(options: DatasetOptions): Promise<BalanceData
   }
   const measurements: Measurement[] = [];
   for (const a of aggregates.values()) {
-    const queueTarget = (queue.get(a.run) ?? []).map(line => {
-      const cell = line.split('|')[4] ?? '';
-      return Number(/([\d,]+)\s*$/.exec(cell.trim())?.[1]?.replace(/,/g, '')) || null;
-    }).find(n => n !== null) ?? null;
+    const queueTarget = queue.get(a.run)?.target ?? null;
     const target = pendingRuns.has(a.run) && queueTarget !== null ? queueTarget : a.expected;
     const completedRecords = a.family?.records ?? a.records;
     const complete = (n: number): boolean => completedRecords.size === n && [...completedRecords.keys()].every(i => i >= 0 && i < n);
@@ -327,16 +312,18 @@ export async function buildDataset(options: DatasetOptions): Promise<BalanceData
   }
   importReports(reports, metadata, measurements, overrides);
   const runs: RunCoverage[] = [];
-  const ids = new Set([...queue.keys(), ...files.filter(f => f.kind !== 'unsupported').map(f => f.run)]);
+  const ids = new Set([...queue.keys(), ...pendingRuns, ...voidRuns, ...files.filter(f => f.kind !== 'unsupported').map(f => f.run)]);
   for (const run of [...ids].sort()) {
     const runFiles = files.filter(f => f.run === run && f.kind !== 'unsupported');
     const rows = measurements.filter(m => m.run === run), values = rows.filter(m => m.validity === 'valid' || m.validity === 'unverified');
-    const status = !runFiles.length ? ['pb-ab-base', 'cards-b1'].includes(run) ? 'void' : pendingRuns.has(run) ? 'pending' : 'missing' : values.length ? values.some(m => m.validity === 'valid') ? 'valid' : 'unverified' : rows.length ? rows.reduce((a, b) => severity[b.validity] > severity[a] ? b.validity : a, rows[0].validity) : pendingRuns.has(run) ? 'pending' : 'unverified';
-    runs.push({ run, queue: queue.get(run) ?? [], status, sources: runFiles.map(f => f.id), reasons: runFiles.length ? [...new Set(rows.flatMap(m => m.reasons))] : ['QUEUE references this run; no source is present.'], expectedGames: [...metadata.values()].find(m => m.spec.id === run)?.expected ?? null });
+    const status = !runFiles.length ? voidRuns.has(run) ? 'void' : pendingRuns.has(run) ? 'pending' : 'missing' : values.length ? values.some(m => m.validity === 'valid') ? 'valid' : 'unverified' : rows.length ? rows.reduce((a, b) => severity[b.validity] > severity[a] ? b.validity : a, rows[0].validity) : pendingRuns.has(run) ? 'pending' : 'unverified';
+    const entry = queue.get(run);
+    const provenance = index && entry ? [`${index.source.path}@${index.source.revision}:${entry.line} (${entry.sectionDate})`] : [];
+    runs.push({ run, queue: provenance, status, sources: runFiles.map(f => f.id), reasons: runFiles.length ? [...new Set(rows.flatMap(m => m.reasons))] : ['QUEUE references this run; no source is present.'], expectedGames: [...metadata.values()].find(m => m.spec.id === run)?.expected ?? null });
     if (!runFiles.length) files.push({ path: '', id: `queue:${run}`, run, kind: 'missing', entry: { source: `queue:${run}`, run, kind: 'missing', status, reasons: ['No local source is present.'], bytes: 0, records: 0, accepted: 0, duplicates: 0, invalid: 0 } });
     if (pendingRuns.has(run) && !rows.length) measurements.push({ id: `${run}:pending`, run, element: 'run', version: null, context: unknownContext(), measure: 'whiteScore', value: null, error: null, errorKind: null, sample: null, sampleUnit: 'unknown', unit: 'fraction', validity: 'pending', reasons: ['QUEUE: no complete authorized source.'], sources: runFiles.map(f => f.id), method: 'queue index' });
   }
-  for (const row of measurements) if (row.context.machine === null) row.context.machine = queueMachine(queue.get(row.run) ?? []);
+  for (const row of measurements) if (row.context.machine === null) row.context.machine = queue.get(row.run)?.machine ?? null;
   return { schemaVersion: 1, measurements, sources: files.map(f => f.entry), runs, warnings };
 }
 

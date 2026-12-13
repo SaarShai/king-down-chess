@@ -1,13 +1,17 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import { extractLegacyRunIndex } from '../../tools/freeze-legacy-run-index';
 import { buildDataset, expectedGames, HISTORIC_RELEASE_FLAGS } from './dataset';
+import { legacyIndexPath, legacyQueuePath } from './legacy-run-index';
 const roots: string[] = [];
+const revision = 'abcdef0123456789abcdef0123456789abcdef01';
 async function fixture(queue = '') {
   const root = await mkdtemp(join(tmpdir(), 'balance-data-')); roots.push(root);
-  await mkdir(join(root, 'docs')); await writeFile(join(root, 'docs/QUEUE.md'), queue);
+  await mkdir(join(root, 'src/balance'), { recursive: true });
+  await writeFile(join(root, legacyIndexPath), JSON.stringify(extractLegacyRunIndex(queue, { path: legacyQueuePath, revision, date: '2026-10-06' })));
   const out = join(root, 'sim/out'); await mkdir(out, { recursive: true });
   return { root, out };
 }
@@ -20,6 +24,26 @@ async function raw(out: string, id: string, games: unknown[], spec: Record<strin
 }
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 describe('all-history dataset', () => {
+  it('uses the real frozen run index with no queue and ignores a stale copy', async () => {
+    const { root, out } = await fixture();
+    await copyFile(join(import.meta.dirname, 'legacy-run-index.json'), join(root, legacyIndexPath));
+    await raw(out, 'deal-d4k', [game(0)]);
+    const options = { root, sources: [out] };
+    const data = await buildDataset(options);
+    expect(data.warnings).toEqual([]);
+    expect(data.runs).toHaveLength(63);
+    expect(data.runs.find(r => r.run === 'deal-d4k')).toMatchObject({
+      status: 'pending',
+      queue: [expect.stringMatching(/^docs\/QUEUE\.md@[a-f0-9]{40}:334 \(2026-10-06\)$/)],
+    });
+    expect(data.runs.find(r => r.run === 'pb-ab-base')?.status).toBe('void');
+    expect(data.measurements.find(m => m.run === 'deal-d4k')).toMatchObject({
+      validity: 'pending', context: { machine: 'Kaggle', commit: expect.stringMatching(/^[a-f0-9]{7}$/) },
+    });
+    await mkdir(join(root, 'docs'));
+    await writeFile(join(root, 'docs/QUEUE.md'), '| deal-d4k | Mac abcdef1 | unrelated | 1 | running |\n| pretend-run | Mac | unrelated | 1 | done |\n');
+    expect(await buildDataset(options)).toEqual(data);
+  });
   it('keeps preserved conflicts out of automatic statistical samples', async () => {
     const { root, out } = await fixture();
     await raw(out, 'study', [game(0)]);
@@ -52,13 +76,13 @@ describe('all-history dataset', () => {
     expect(data.runs.some(r => r.run.includes('.shard'))).toBe(false);
     expect(data.sources.filter(s => s.source.includes('.shard')).map(s => s.duplicates)).toEqual([1, 1]);
   });
-  it('adds only a single consistent QUEUE machine and keeps source machines', async () => {
+  it('adds only a single consistent machine from legacy rows and keeps source machines', async () => {
     const queue = [
-      '| known-raw | Kaggle, 12 notebooks | test | 1 | done |',
-      '| known-raw | Kaggle, second source | test | 1 | done |',
+      '| known-raw | Kaggle, 12 notebooks abcdef1 | test | 1 | done |',
+      '| known-raw | Kaggle, second source abcdef3 | test | 1 | done |',
       '| known-report | M1, after the deal | test | 2 | done |',
       '| known-mac | this Mac, 4 workers | test | 1 | done |',
-      '| spec-first | Kaggle | test | 1 | done |',
+      '| spec-first | Kaggle abcdef1 | test | 1 | done |',
       '| path-first | Kaggle | test | 1 | done |',
       '| mixed-host | M1 and Kaggle | test | 1 | done |',
       '| conflict-host | M1 | test | 1 | done |',
@@ -69,7 +93,7 @@ describe('all-history dataset', () => {
     ].join('\n');
     const { root, out } = await fixture(queue);
     for (const id of ['known-raw', 'known-mac', 'mixed-host', 'conflict-host', 'missing-host', 'column-only']) await raw(out, id, [game(0)]);
-    await raw(out, 'spec-first', [game(0)], { machine: 'Saved host' });
+    await raw(out, 'spec-first', [game(0)], { machine: 'Saved host', commit: 'abcdef2' });
     await raw(join(out, 'm1'), 'path-first', [game(0)]);
     await writeFile(join(out, 'known-report.report.json'), JSON.stringify({ id: 'known-report', games: 2, overall: { score: .75, drawRate: .5, meanPlies: 20 } }));
     const data = await buildDataset({ root, sources: [out] });
@@ -80,6 +104,8 @@ describe('all-history dataset', () => {
     expect(machine('spec-first')).toBe('Saved host');
     expect(machine('path-first')).toBe('M1');
     for (const id of ['mixed-host', 'conflict-host', 'missing-host', 'column-only']) expect(machine(id)).toBeNull();
+    expect(data.measurements.find(m => m.run === 'known-raw')?.context.commit).toBe('abcdef1');
+    expect(data.measurements.find(m => m.run === 'spec-first')?.context.commit).toBe('abcdef2');
   });
   it('keeps changed source stamps in separate contexts', async () => {
     const { root, out } = await fixture();
