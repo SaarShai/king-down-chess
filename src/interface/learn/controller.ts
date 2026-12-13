@@ -57,7 +57,7 @@ export interface LearnScreens {
   map(s: LearnState, actions: { onPlay(index: number): void; onBack(): void }): LearnView<LearnState>;
   strip(index: number, actions: StripActions): LearnView<number>;
   cheer(view: CheerView, actions: { onNext(): void; onMap(): void }): LearnView;
-  complete(s: LearnState, actions: { onAgain(): void; onDaily(): void; onHome(): void }): LearnView<LearnState>;
+  complete(s: LearnState, actions: { onAgain(): void; onDaily(): void; onHome(): void }, hints?: boolean): LearnView<LearnState>;
   frame(on: boolean): void;
 }
 
@@ -74,6 +74,9 @@ export interface LearnEnv {
 
 export const WRONG_MOVE = 'Not the winning move — try again';
 export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
+/** Hints are parked (KD-2026-12-13-HINTS). Set true, or open a link with `hints=on`, to bring them back unchanged. */
+export const HINTS_ON = false;
+export function hintsOn(search: string): boolean { return HINTS_ON || new URLSearchParams(search).get('hints') === 'on'; }
 export const BOT_REPLIES = 'Bot Brain replies. Your turn.';
 export const LINK_KEY = 'learn';
 /** The pause after a solve, so the board shows the win first. */
@@ -122,7 +125,7 @@ const defaultEnv = (search: string): LearnEnv => ({
 });
 
 export function mountLearn(host: LearnHost, search: string = location.search, screens: LearnScreens = domScreens, env: LearnEnv = defaultEnv(search)): LearnRun {
-  const asked = learnLink(search);
+  const asked = learnLink(search), hints = hintsOn(search);
   let state: LearnState = openState(env.load());
   let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0;
@@ -134,7 +137,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   const stripOn = (index: number) => {
     screens.frame(true);
     if (strip) strip.update(index);
-    else strip = screens.strip(index, { onHint: hint, onLeave: exit });
+    else strip = screens.strip(index, hints ? { onHint: hint, onLeave: exit } : { onLeave: exit });
   };
   const stripOff = () => { strip?.dispose(); strip = null; };
 
@@ -158,7 +161,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
       onAgain: () => { void open(0); },
       onDaily: () => { cleanup(); env.go('?daily=1'); },
       onHome: exit,
-    }));
+    }, hints));
   }
 
   /**

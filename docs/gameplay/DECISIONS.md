@@ -5,6 +5,22 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-13-HINTS
+
+**13 December 2026, 05:48 London · Saar via CEOE · Ship (park)** — “let's park hints altogether. i don't know when this feature was added but pause it and put it on the backburner.”
+
+Players see no hints or clues. The Learn campaign has no Hint button and its end screen counts no hints. In the Try King Down studies, Start has no Hint or Show me in its challenges, its card game or its opening, and Week one and Week two have no Get a clue. The code stays: `HINTS_ON` in `src/interface/learn/controller.ts` and `KD_HINTS` in each study page bring hints back unchanged, and a link with `hints=on` shows them for checks. The wrong-move nudges after a mistake (for example “Another way? That step left you open. Try a shot instead.”), the first-time tips and the rule help stay; they explain a mistake or a control and suggest no move.
+
+**Replaces:** the Learn hints of [PR 497](https://github.com/SaarShai/king-down-chess/pull/497) and the Hint and clue buttons of the play-tested studies. The game screen has had no Hint since 9 October 2026 (“No Hint. The Hint button goes from the game screen.”, [02a-no-hint](../specs/web-redesign/issues/02a-no-hint.md)). Reopen through [HINTS](../QUEUE.md#parked-or-retired). Implementation: [park/hints](https://github.com/SaarShai/king-down-chess/tree/park/hints).
+
+## KD-2026-12-13-PAPER
+
+**13 December 2026, 05:48 London · Saar via CEOE · Ship (park)** — “yeah, i was worried about that. let's take the paper engine and park it”, replying to the play-test finding that the illustrated pieces are hard to tell apart. At 05:51 Saar clarified, as reported by CEOE, that “paper engine” means both the current illustrated art and the way pieces and boards are rendered (the Papercraft renderer).
+
+No new work on the illustrated piece and board art or on the Papercraft renderer. Players keep seeing both exactly as now; nothing is deleted. This leaves room for the pixel art project to propose a new way to draw and render pieces and boards.
+
+**Replaces:** the open Papercraft polish work that followed [PR 492](https://github.com/SaarShai/king-down-chess/pull/492) and [PR 520](https://github.com/SaarShai/king-down-chess/pull/520). Reopen through [PAPER-ART and PAPER-RENDER](../QUEUE.md#parked-or-retired).
+
 ## KD-2026-12-13-EDGES
 
 **13 December 2026, 05:36 London · Saar via CEOE · Ship** — “ok”
