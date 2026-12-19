@@ -243,6 +243,18 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect((await games.record(host)).totals).toEqual({ played: 1, won: 1, drawn: 0, lost: 0 });
  });
 
+ it('a guest joining a Black host moves first and reopens the same game after the first turn', async () => {
+  const host = await account('host'), key = seatKey();
+  const made = await games.create(host, { kind: 'friend', options: CLASSIC, open_link: true, colour: 'black' });
+  const view = await games.guestJoin(sha(key), made.invite!.token);
+  const guest = { guest: (await games.guestSeat(sha(key))).id };
+  expect(view.seat).toBe(0);
+  expect(view.turn).toBe(0);
+  const moved = await games.command(guest, made.game_id, command(view, { type: 'turn', actions: [plain(view)] }));
+  expect(await games.view(host, made.game_id)).toMatchObject({ seat: 1, turn: 1, revision: moved.revision });
+  expect(await games.view(guest, made.game_id)).toMatchObject({ seat: 0, turn: 1, revision: moved.revision });
+ });
+
  it('refuses a rematch for a guest and for an account whose opponent is a guest', async () => {
   const { host, gameId, guest, view } = await join();
   const ended = await games.command(guest, gameId, command(view, { type: 'resign' }));
