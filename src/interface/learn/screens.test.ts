@@ -169,6 +169,7 @@ describe('the solved card and the end screen', () => {
     const one = recordHint(all(), CAMPAIGN[0].puzzle.id);
     expect(completeView(one).hints).toBe('1 hint');
     expect(completeView(recordHint(one, CAMPAIGN[4].puzzle.id)).hints).toBe('2 hints');
+    expect(completeView(one, false).hints).toBe('');
   });
 });
 

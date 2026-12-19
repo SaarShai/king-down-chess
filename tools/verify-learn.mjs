@@ -3,12 +3,13 @@
 //   1. The default page (/) at 375x667 and 1280x800: Home has no Learn node, chunk, storage key or "Learn the pieces"
 //      control. The game menu of a normal local game has the "Learn the pieces" row with the play icon (owner,
 //      2026-12-01).
+//   Hints are parked (KD-2026-12-13-HINTS): steps 2 and 4 open Learn with hints=on to keep checking them.
 //   2. 375x667: the map fits with no scroll; Start; the strip with no overlap on the opponent strip; a hint in two
 //      steps (the piece, then the target); puzzle 1 solved by real clicks; the solved card covers no square of rank 1
 //      or rank 8; Enter opens puzzle 2; the trap (its reason, the start position again, one miss) and another wrong
 //      move (the general line); a reload
 //      shows the map with the same progress; Leave goes Home and removes the link value.
-//   3. 390x844, and 375x667 at 150% text size: the strip fits and does not overlap the opponent strip.
+//   3. 390x844, and 375x667 at 150% text size: the strip fits, has no Hint and does not overlap the opponent strip.
 //   4. 1280x800: all 20 puzzles by real clicks (the King's powers, the cards, a new piece and the three two-turn
 //      puzzles), the end screen, Play again, Back to Home. Hints on the way: a King's power and three cards pulse,
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
@@ -255,13 +256,14 @@ async function solve(page, index, { hints = false } = {}) {
 }
 
 /** The strip and the opponent strip share no pixel; the strip is 32 px tall and fits its width. */
-async function stripFits(page, step) {
+async function stripFits(page, step, { hints = true } = {}) {
   const [hud, opp] = await Promise.all([box(page, '.kd-learn-hud'), box(page, '.play-opp')]);
   assert.ok(hud && opp, 'the strip and the opponent strip show');
   assert.equal(overlap(hud, opp), 0, `the strip (${JSON.stringify(hud)}) covers the opponent strip (${JSON.stringify(opp)})`);
   assert.equal(Math.round(hud.height), 32, 'the strip is 32 px tall');
   const text = (await page.locator('.kd-learn-hud').innerText()).replace(/\s+/g, ' ');
-  for (const word of ['LEARN', step, 'HINT', 'LEAVE']) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
+  for (const word of ['LEARN', step, ...(hints ? ['HINT'] : []), 'LEAVE']) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
+  if (!hints) assert.equal(await page.getByRole('button', { name: 'Show a hint' }).count(), 0, 'hints are parked: the strip has no Hint');
   const scroll = await page.evaluate(() => { const bar = document.querySelector('.kd-learn-hud'); return bar.scrollWidth - bar.clientWidth; });
   assert.ok(scroll <= 0, `the strip fits its width (${scroll} px over)`);
   // The strip covers no square of the board.
@@ -327,7 +329,7 @@ try {
   // 2. The phone.
   {
     const { context, page } = await open({ width: 375, height: 667 });
-    await page.goto(`${origin}/?learn=1`);
+    await page.goto(`${origin}/?learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     const map = await page.evaluate(() => {
       const r = document.querySelector('.kd-learn-map').getBoundingClientRect(), scrim = document.querySelector('.kd-learn-scrim');
@@ -409,10 +411,10 @@ try {
     await page.goto(`${origin}/?learn=1`);
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
-    await stripFits(page, '1/20');
+    await stripFits(page, '1/20', { hints: false });
     await solve(page, 0);
     await cheerClear(page);
-    note(`${viewport.width}x${viewport.height} at ${textScale}% text: the strip fits with no overlap; the solved card covers no square of rank 1 or 8`);
+    note(`${viewport.width}x${viewport.height} at ${textScale}% text: the strip fits with no overlap and has no Hint (hints parked); the solved card covers no square of rank 1 or 8`);
     await shot(page, `05-solved-${viewport.width}-${textScale}.png`);
     await assertSilent(page, `step 3, ${viewport.width}x${viewport.height}`);
     assert.deepEqual(await saveWrites(page), []);
@@ -422,7 +424,7 @@ try {
   // 4. The desktop: all 20 puzzles to the end screen.
   {
     const { context, page } = await open({ width: 1280, height: 800 });
-    await page.goto(`${origin}/?learn=1`);
+    await page.goto(`${origin}/?learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     await shot(page, '06-map-1280.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();

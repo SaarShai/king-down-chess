@@ -8,13 +8,14 @@ import { LEARN_KEY, firstState, recordSolve, type LearnState } from '../../puzzl
 import { judgeTurn, puzzleGame, solutionTurns } from '../../puzzles/play';
 import { ownerWords } from '../gauntlet/view-types';
 import {
-  BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, learnLink, mountLearn,
+  BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
   type BoardHint, type LearnEnv, type LearnHost, type LearnScreens,
 } from './controller';
 import type { CheerView } from './screens';
 
 const main = readFileSync('src/interface/play/main.ts', 'utf8');
 const day = new Date(Date.UTC(2026, 11, 1, 12));
+const HINTS = '?learn=1&hints=on';
 const flush = () => new Promise<void>(done => setTimeout(done, 0));
 const solvedTo = (n: number): LearnState => CAMPAIGN.slice(0, n).reduce((s, step) => recordSolve(s, step.puzzle.id, day), firstState());
 
@@ -24,7 +25,8 @@ function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | n
   const games: Game[] = [], hints: (BoardHint | null)[] = [], notices: string[] = [], said: string[] = [];
   let state = saved, map: { onPlay(i: number): void; onBack(): void } | null = null, mapState: LearnState | null = null;
   let cheer: { view: CheerView; actions: { onNext(): void; onMap(): void } } | null = null;
-  let strip: { index: number; actions: { onHint(): void; onLeave(): void } } | null = null;
+  let strip: { index: number; actions: { onHint?(): void; onLeave(): void } } | null = null;
+  let completeHints: boolean | undefined;
   let complete: { onAgain(): void; onDaily(): void; onHome(): void } | null = null;
   const view = <M>(name: string, update: (m: M) => void = () => {}) => ({
     element: {} as HTMLElement, update, focus: () => log.push(`focus ${name}`), dispose: () => log.push(`dispose ${name}`),
@@ -33,7 +35,7 @@ function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | n
     map: (s, actions) => { mapState = s; map = actions; log.push('map'); return view('map'); },
     strip: (index, actions) => { strip = { index, actions }; log.push(`strip ${index + 1}`); return view<number>('strip', at => { strip!.index = at; log.push(`strip ${at + 1}`); }); },
     cheer: (v, actions) => { cheer = { view: v, actions }; log.push('cheer'); return view('cheer'); },
-    complete: (_s, actions) => { complete = actions; log.push('complete'); return view('complete'); },
+    complete: (_s, actions, hints) => { complete = actions; completeHints = hints; log.push('complete'); return view('complete'); },
     frame: on => log.push(`frame ${on}`),
   };
   const env: LearnEnv = {
@@ -57,7 +59,7 @@ function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | n
   return {
     run, log, games, hints, notices, said,
     get state() { return state; }, get map() { return map!; }, get mapState() { return mapState; },
-    get cheer() { return cheer; }, get strip() { return strip; }, get complete() { return complete; },
+    get cheer() { return cheer; }, get strip() { return strip; }, get complete() { return complete; }, get completeHints() { return completeHints; },
     board: () => games.at(-1)!,
   };
 }
@@ -171,37 +173,50 @@ describe('the run', () => {
     expect(direct.board().pos).toEqual(puzzleGame(CAMPAIGN[12].puzzle).pos);
   });
 
+  it('hints are parked: the strip has no Hint and the end screen counts none, unless the link asks for hints', async () => {
+    const h = harness({ saved: solvedTo(19) });
+    h.map.onPlay(19);
+    await flush();
+    expect(h.strip!.actions.onHint).toBeUndefined();
+    expect(hintsOn('?learn=1')).toBe(false);
+    expect(hintsOn('?learn=1&hints=on')).toBe(true);
+    const on = harness({ search: HINTS });
+    on.map.onPlay(0);
+    await flush();
+    expect(on.strip!.actions.onHint).toBeTypeOf('function');
+  });
+
   it('Hint shows the piece, then also the target, and records each new level once', async () => {
-    const h = harness();
+    const h = harness({ search: HINTS });
     h.map.onPlay(0);
     await flush();
     const id = CAMPAIGN[0].puzzle.id;
-    h.strip!.actions.onHint();
+    h.strip!.actions.onHint!();
     expect(h.hints.at(-1)).toEqual({ squares: ['f4'] });
     expect(h.state!.hintsUsed).toEqual({ [id]: 1 });
     expect(h.said.at(-1)).toBe('Hint: Start on f4.');
-    h.strip!.actions.onHint();
+    h.strip!.actions.onHint!();
     expect(h.hints.at(-1)).toEqual({ squares: ['f4', 'h6'] });
-    h.strip!.actions.onHint();
+    h.strip!.actions.onHint!();
     expect(h.state!.hintsUsed).toEqual({ [id]: 2 });
     h.run.moved();
     expect(h.hints.at(-1)).toBeNull();
   });
 
   it('a card hint names the card to press', async () => {
-    const h = harness({ saved: solvedTo(12) });
+    const h = harness({ saved: solvedTo(12), search: HINTS });
     h.map.onPlay(12);
     await flush();
-    h.strip!.actions.onHint();
+    h.strip!.actions.onHint!();
     expect(h.hints.at(-1)).toEqual({ squares: ['d1'], card: 'Burn' });
   });
 
   it('after a wrong action on the board, Hint asks for an undo', async () => {
-    const h = harness();
+    const h = harness({ search: HINTS });
     h.map.onPlay(0);
     await flush();
     h.board().playLan(['Kb1-a1']);
-    h.strip!.actions.onHint();
+    h.strip!.actions.onHint!();
     expect(h.notices).toEqual([HINT_UNDO]);
     expect(h.state?.hintsUsed ?? {}).toEqual({});
   });
@@ -309,6 +324,7 @@ describe('the run', () => {
     expect(h.log.at(-1)).toBe('focus complete');
     expect(h.log).toContain('dispose strip');
     expect(h.state!.completedAt).toBe(day.toISOString());
+    expect(h.completeHints).toBe(false);
     h.complete!.onDaily();
     expect(h.log.slice(-2)).toEqual([`drop ${LINK_KEY}`, 'go ?daily=1']);
   });
