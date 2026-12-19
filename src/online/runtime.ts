@@ -110,7 +110,7 @@ export function createWebTransport(api: OnlineClient, userId: string, storage: P
 function commandAction(name: string, args: Record<string, unknown>): Action | undefined {
   switch (name) {
     case 'kingdown_move': return { type: 'turn', actions: (args.actions ?? [args.lan]) as string[] };
-    case 'kingdown_choose': return { type: 'choose', choice: { king: args.king, order: args.order }, ready: args.ready } as Action;
+    case 'kingdown_choose': return { type: 'choose', choice: args.choice ?? { king: args.king, order: args.order }, ready: args.ready } as Action;
     case 'kingdown_computer': return { type: 'computer' };
     case 'kingdown_draw': return { type: 'draw', choice: args.choice } as Action;
     case 'kingdown_rematch': return { type: 'rematch', choice: args.choice } as Action;

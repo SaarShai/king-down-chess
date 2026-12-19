@@ -451,19 +451,20 @@ export function onlineHost(options: HostOptions) {
         throw error;
       }
     },
+    // The creator plays Black so the invited friend moves first on all three paths.
     invite: async (handle, rules, choices) => {
       const accept = seatReply(), king = choices ? choices.king : preferredKing(storage);
-      const created = await api.create({ kind: 'friend', recipient_handle: handle, colour: 'random', options: onlineOptions(rules, choices) }).catch(accept.failed);
+      const created = await api.create({ kind: 'friend', recipient_handle: handle, colour: 'black', options: onlineOptions(rules, choices) }).catch(accept.failed);
       await accept(created.view, king);
     },
     inviteBack: async (handle, rules) => {
       const accept = seatReply(), king = preferredKing(storage);
-      const created = await api.create({ kind: 'friend', recipient_handle: handle, colour: 'random', options: rules ?? onlineOptions(options.rules()) }).catch(accept.failed);
+      const created = await api.create({ kind: 'friend', recipient_handle: handle, colour: 'black', options: rules ?? onlineOptions(options.rules()) }).catch(accept.failed);
       await accept(created.view, king);
     },
     createLink: async (rules, choices) => {
       const accept = seatReply(), king = choices ? choices.king : preferredKing(storage);
-      const created = await api.create({ kind: 'friend', open_link: true, colour: 'random', options: onlineOptions(rules, choices) }).catch(accept.failed);
+      const created = await api.create({ kind: 'friend', open_link: true, colour: 'black', options: onlineOptions(rules, choices) }).catch(accept.failed);
       await accept(created.view, king);
       const link = created.invite ?? await api.invite(created.view.game_id).catch(accept.failed);
       await accept.current();

@@ -859,3 +859,38 @@ it('keeps the online route when the initial session arrives before the host load
   await host.signIn();
   expect(host.signedIn).toBe(true); expect(home).not.toHaveBeenCalled();
 });
+
+it.each(['invite', 'inviteBack', 'createLink'] as const)('gives the invited friend White and the first move via %s', async path => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html'));
+  vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage());
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const service = fixtureService();
+  try {
+    for (const handle of ['alice', 'bob']) await service.handle(handle, { handle });
+    const server = fakeServer(service);
+    const { onlineHost } = await import('./index');
+    const make = (userId: string) => onlineHost({
+      auth: async () => ({ onSession() {}, readSession: async () => ({ userId, accessToken: userId }) }) as never,
+      storage: memoryStorage(), fetch: server.fetch, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {},
+    });
+    const host = make('alice'), friend = make('bob');
+    await host.signIn();
+    await friend.signIn();
+    if (path === 'createLink') {
+      const url = await host.host.createLink('pieces');
+      await friend.host.join({ token: new URL(url).hash.slice('#join='.length) });
+    } else {
+      if (path === 'invite') await host.host.invite('bob', 'pieces');
+      else await host.host.inviteBack!('bob', null);
+      await friend.refresh();
+      await friend.acceptInvite(friend.incomingInvites[0]);
+    }
+    const create = server.calls.find(call => call.method === 'POST' && call.path === '/api/games');
+    expect(create?.body).toMatchObject({ colour: 'black' });
+    const id = host.views[0].game_id;
+    expect(await service.view('bob', id)).toMatchObject({ status: 'playing', seat: 0, turn: 0 });
+    expect(await service.view('alice', id)).toMatchObject({ seat: 1, turn: 0 });
+  } finally { await service.close(); }
+});

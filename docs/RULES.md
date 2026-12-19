@@ -16,6 +16,8 @@ Play on an 8×8 chessboard. Move one piece per turn unless a power or card chang
 
 ## 2. Setup
 
+In Play a person, the friend you invite plays White and moves first. This applies when you invite by name, invite a previous opponent or send a link.
+
 Each side starts with eight pawns on its second rank. Draw seven pieces from the pool and add a king. Both sides get the same back rank. In manual setup each may arrange those pieces differently. The pool letters show the available copies, not a fixed layout. You can start with at most one Guard and one Beast.
 
 | Setting | Current game |
