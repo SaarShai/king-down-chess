@@ -114,7 +114,7 @@ summary{min-height:44px;padding:.55rem 0}
 <p>Light discs are White. Dark discs are Black. Use the board or choose a piece and a move below it.</p>
 <div id="key"></div>
 <p>Choose a friendly piece as the destination for a swap. Select the neighbour for a push. A shot targets the captured piece.</p>
-<p>If a square has two actions, choose one below the board. A missed attempt rewinds the position. Ask for a clue if needed.</p>
+<p>If a square has two actions, choose one below the board. A missed attempt rewinds the position.<span data-hints> Ask for a clue if needed.</span></p>
 <p>Show answer opens review. Once you review a day, solving it later counts as practice.</p>
 <p>A green dot means solved. Gold marks a revealed answer. Practice stays in this tab until you reload.</p>
 </details>
@@ -125,6 +125,8 @@ summary{min-height:44px;padding:.55rem 0}
 <script>
 "use strict";
 (() => {
+  const KD_HINTS = new URLSearchParams(location.search).get("hints") === "on";
+  if (!KD_HINTS) document.querySelectorAll("[data-hints]").forEach((e) => e.remove());
   var ae = (t, e, n) => () => {
     if (n) throw n[0];
     try {
@@ -5035,11 +5037,12 @@ summary{min-height:44px;padding:.55rem 0}
               ? "What changed"
               : ""),
       (U("note").textContent = N.note),
-      (U("hint").textContent = N.hint ? e.clue : ""));
+      (U("hint").textContent = KD_HINTS && N.hint ? e.clue : ""));
     let h = U("tools");
     (h.replaceChildren(),
       r === "retry" && be(h, o ? "Retry this move" : "Try again", () => po(o), "primary"),
-      !a &&
+      KD_HINTS &&
+        !a &&
         !o &&
         N.note &&
         be(h, N.hint ? "Hide clue" : "Get a clue", () => {

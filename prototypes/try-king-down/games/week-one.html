@@ -104,6 +104,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
 <script>
 "use strict";
 (() => {
+  const KD_HINTS = new URLSearchParams(location.search).get("hints") === "on";
   var re = (t, e, n) => () => {
     if (n) throw n[0];
     try {
@@ -4706,11 +4707,12 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
       ($("outcome").textContent =
         r === "retry" ? "What changed" : r === "review" ? "Line review" : r === "solved" ? "Why it works" : ""),
       ($("note").textContent = N.note),
-      ($("hint").textContent = r === "play" ? [e.cue, e.subgoal].slice(0, N.hint).join(" ") : ""));
+      ($("hint").textContent = KD_HINTS && r === "play" ? [e.cue, e.subgoal].slice(0, N.hint).join(" ") : ""));
     let m = $("tools");
     (m.replaceChildren(),
       r === "retry" && Te(m, o ? "Retry this move" : "Try again", () => go(o), "primary"),
-      r === "play" &&
+      KD_HINTS &&
+        r === "play" &&
         N.hint < 2 &&
         !o &&
         Te(
