@@ -26,7 +26,7 @@ The last column links the work or its baseline, not permission to run it. Keep t
 | T1-10 | Does the draft separate tiers? | Keep Gauntlet off until draft and pick policy are checked at the actual move budget. | [PR 519](https://github.com/SaarShai/king-down-chess/pull/519) |
 | LEARN | Does [Three Seals, the first lesson](gameplay/DECISIONS.md#kd-2026-12-13-lesson), help a new player decide when to stop? | Observe understanding, retries and willingness to play again. Bot difficulty is not player feedback. | [PR 522](https://github.com/SaarShai/king-down-chess/pull/522) |
 | CHALLENGE | Which challenges belong in the rotation? | Try the strongest ten and one matched pair with new players. Watch for confusion, boredom and demand for optional hints before cutting or rotating puzzles. | [PR 510](https://github.com/SaarShai/king-down-chess/pull/510) |
-| INVITE | Does the invited friend start? | Check the requested colour in each entry point before a separate guest activation decision. | [PR 499](https://github.com/SaarShai/king-down-chess/pull/499) |
+| INVITE | Should guests be able to join without signing in? | The invited friend moves first in Play a person. Guest access still needs a separate decision. | [PR 499](https://github.com/SaarShai/king-down-chess/pull/499) |
 
 ## Parked or retired
 

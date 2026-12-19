@@ -5,6 +5,10 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-19-FRIEND-FIRST
+
+**19 December 2026 · Saar · Ship.** “Go ahead and ship both fixes directly.” This implements [the invitation decision](#kd-2026-12-02-invite) in Play a person. The host plays Black for a named invitation, a return invitation or a link. The invited friend plays White. **Replaces:** the random colour choice on these three paths. Guest access stays unchanged. See [the invitation tests](https://github.com/SaarShai/king-down-chess/blob/f08ebda3d6cf7edba4a6b7e5022bdf58c5075308/src/interface/people/host/online.test.ts) and [the queue](../QUEUE.md#next).
+
 ## KD-2026-12-13-HINTS
 
 **13 December 2026, 05:48 London · Saar via CEOE · Ship (park)** — “let's park hints altogether. i don't know when this feature was added but pause it and put it on the backburner.”
