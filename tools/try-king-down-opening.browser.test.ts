@@ -29,10 +29,10 @@ const panel = (page: Page) => Promise.all([page.locator('h1').first().innerText(
 it('states the goal and counts turns and material', async () => {
   const page = await opening();
   try {
-    expect(await panel(page)).toEqual(['Opening', 'Get at least 3 points ahead within 10 turns. Your lead must hold after the Bot replies. Try e2 to e4.']);
+    expect(await panel(page)).toEqual(['Opening', 'Get at least 3 points ahead within 10 turns.']);
     for (const square of ['g1', 'f3']) await page.locator(`[data-sq="${square}"]`).click();
     await page.locator('[data-do="commit"]').first().click();
-    await expect.poll(() => panel(page), { timeout: 5000 }).toEqual(['Turn 2 of 10', 'You are even. Goal: at least 3 points ahead after the Bot replies.']);
+    await expect.poll(() => panel(page), { timeout: 5000 }).toEqual(['Turn 2 of 10', 'You are even. Need at least 3 points ahead after the Bot replies.']);
     expect((page as any).errors).toEqual([]);
   } finally { await page.close(); }
 });
