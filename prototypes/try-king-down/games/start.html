@@ -10914,7 +10914,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
    ${button("setup:short", "Short game", "", "", `aria-pressed="${!draftSetup.opening}"`)}
    ${button("setup:opening", "Opening", "", "", `aria-pressed="${draftSetup.opening}"`)}
    </div>
-   <p>${draftSetup.opening ? `Get at least ${points(OPENING_GOAL)} ahead within ${OPENING_TURNS} turns, from move one. Your lead must hold after the Bot replies.` : "Join a late game with a pawn near promotion."} You play Light against a scripted Bot.</p>
+   <p>${draftSetup.opening ? `Get at least ${points(OPENING_GOAL)} ahead within ${OPENING_TURNS} turns. Your lead must hold after the Bot replies.` : "Join a late game with a pawn near promotion."} You play Light against a scripted Bot.</p>
    <h3>Choose your king</h3>
    ${item("setup:earth", "Earth King", "March with four cards", portrait("king-mud-w"), !draftSetup.frost)}
    ${item("setup:frost", "Frost King", "Freeze once, no cards", portrait("king-frost-w"), draftSetup.frost)}
