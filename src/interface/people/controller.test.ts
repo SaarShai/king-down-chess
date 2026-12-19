@@ -481,3 +481,26 @@ it('confirms both orders when both seats select Ready at the same revision', asy
   await alice.refresh(); await bob.refresh();
   expect(alice.state().phase).toBe('your-move'); expect(bob.state().phase).toBe('their-move');
 });
+
+it.each([
+  ['network', 'the request never reaches the server'],
+  ['lost', 'the reply is lost'],
+] as const)('Ready (%s) keeps the same choice and command ID when %s', async (kind, _scenario) => {
+  const games = fixtureService();
+  services.push(games);
+  for (const handle of ['alice', 'bob']) await games.handle(handle, { handle });
+  const server = fakeServer(games);
+  const game = await games.create('alice', { kind: 'friend', colour: 'white', options: { ...DEFAULT_OPTIONS, kingPowers: true } });
+  const link = await games.invite('alice', game.game_id);
+  const bob = player(server, 'bob').controller;
+  await bob.join({ token: link.token });
+  const order = [...bob.state().view!.draw!].reverse().join('');
+  server.fail({ path: /\/commands$/, kind, times: 4 });
+  expect(await bob.ready(order)).toBe(false);
+  expect(bob.state().phase).toBe('checking');
+  expect(await bob.check()).toBe(true);
+  const after = await games.view('bob', game.game_id);
+  expect(after.ready?.[1]).toBe(true);
+  expect(after.choices?.[1]?.order).toBe(order);
+  expect(new Set(commands(server, 'bob').map(call => (call.body as { command_id: string }).command_id)).size).toBe(1);
+});

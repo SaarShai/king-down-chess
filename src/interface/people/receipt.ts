@@ -24,6 +24,11 @@ const NAMES: Partial<Record<Action['type'], PluginTool>> = {
 export function receiptOf(gameId: string, expected: number, action: Action, commandId: string): Receipt {
   const name = NAMES[action.type];
   if (!name) throw new Error(`No receipt for the command ${action.type}`);
+  // Write the flat format so an older page can retry the same Ready command.
+  if (action.type === 'choose') return {
+    name, args: { game_id: gameId, command_id: commandId, expected_revision: expected,
+      king: action.choice.king, order: action.choice.order, ready: action.ready },
+  };
   const { type: _, ...fields } = action as Action & Record<string, unknown>;
   return { name, args: { game_id: gameId, command_id: commandId, expected_revision: expected, ...fields } };
 }
@@ -33,7 +38,7 @@ export function actionOf(receipt: Receipt): Action | undefined {
   const a = receipt.args;
   switch (receipt.name) {
     case 'kingdown_move': return { type: 'turn', actions: (a.actions ?? [a.lan]) as string[] };
-    case 'kingdown_choose': return { type: 'choose', choice: { king: a.king, order: a.order }, ready: a.ready } as Action;
+    case 'kingdown_choose': return { type: 'choose', choice: a.choice ?? { king: a.king, order: a.order }, ready: a.ready } as Action;
     case 'kingdown_draw': return { type: 'draw', choice: a.choice } as Action;
     case 'kingdown_rematch': return { type: 'rematch', choice: a.choice } as Action;
     case 'kingdown_resign': return { type: 'resign' };

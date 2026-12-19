@@ -8,6 +8,7 @@ import { memoryStorage } from './fake-server';
 
 const GAME = '11111111-1111-4111-8111-111111111111';
 const ACTIONS: Action[] = [
+  { type: 'choose', choice: { king: { king: 'Mud', power: 'March' }, order: 'RNBQKBNR' }, ready: true },
   { type: 'turn', actions: ['e2-e4'] }, { type: 'draw', choice: 'offer' }, { type: 'draw', choice: 'accept' }, { type: 'rematch', choice: 'decline' },
   { type: 'resign' }, { type: 'abort' }, { type: 'claim', reason: 'timeout' }, { type: 'computer' },
 ];
@@ -29,6 +30,17 @@ it('keeps the old page key and shape, so each page sends the other page receipt 
     expect(command).toHaveBeenCalledExactlyOnceWith(GAME, 4, action, 'fixed-id', undefined);
     expect(storage.records.size).toBe(0);
   }
+});
+
+it('reads a Ready saved with a nested choice on both pages', async () => {
+  const choice = { king: null, order: 'RNBQKBNR' };
+  const args = { game_id: GAME, command_id: 'retry-id', expected_revision: 2, choice, ready: true };
+  const action = { type: 'choose', choice, ready: true };
+  expect(actionOf({ name: 'kingdown_choose', args })).toEqual(action);
+  const command = vi.fn(async () => ({ view: { game_id: GAME, revision: 3 } as View }));
+  const transport = createWebTransport({ command } as unknown as OnlineClient, 'account-a', memoryStorage());
+  await transport.call('kingdown_choose', args, {});
+  expect(command).toHaveBeenCalledExactlyOnceWith(GAME, 2, action, 'retry-id', undefined);
 });
 
 it('holds one receipt for each account and drops only its own', async () => {
