@@ -4440,7 +4440,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
       n = new jt("RNBQKBNR", { ...bn, ...e.rules });
     return (
       n.load(n.context.fromFen(e.fen)),
-      { i: t, day: e, g: n, solver: n.pos.turn, mode: "play", branch: "", note: "", hint: 0, flipped: !1, from: -1 }
+      { i: t, day: e, g: n, solver: n.pos.turn, mode: "play", branch: "", note: "", hint: 0, flipped: !1, from: -1, chain: [] }
     );
   }
   function Yt(t) {
@@ -4563,7 +4563,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
     ((e.flipped = N.flipped), (e.hint = N.hint), t && Qt(e, e.day.key, t), (N = e), it());
   }
   function wo(t) {
-    (Qt(N, t),
+    ((N.chain = []), Qt(N, t),
       N.mode === "solved" && !xt.has(N.i) && st.add(N.i),
       N.mode === "solved" && N.branch && Un.add(N.i + " " + N.branch),
       it(),
@@ -4580,16 +4580,65 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
       (N = e),
       it());
   }
+  function chainPrefix(t) {
+    let e = N.chain;
+    return e.every((n, r) => t.captures[r] === n) && (!e.length || (t.from !== t.to && t.captures.length > e.length));
+  }
+  function chainTarget(t, e) {
+    let n = N.chain;
+    return n.length
+      ? t.captures[n.length] === e || yo(t) === e
+      : yo(t) === e || (t.from !== t.to && t.captures.length > 1 && t.captures[0] === e);
+  }
+  function chainPreview(t) {
+    let e = N.chain;
+    if (!e.length) return t.pos;
+    try {
+      return t.context.makeMove(t.pos, { from: N.from, to: e.at(-1), captures: [...e] });
+    } catch {
+      return t.pos;
+    }
+  }
+  function chainStop(t) {
+    let e = N.chain;
+    return t.find(
+      (n) => n.m.from === N.from && n.m.from !== n.m.to && n.m.captures.length === e.length && e.every((r, o) => n.m.captures[o] === r),
+    );
+  }
   function si(t) {
     if (N.mode !== "play") return;
     let e = Yt(N.g),
-      n = e.filter((r) => r.m.from === N.from && yo(r.m) === t);
+      C = N.chain,
+      g = N.from < 0 ? [] : e.filter((r) => r.m.from === N.from && chainPrefix(r.m)),
+      s = g.filter((r) => r.m.from !== r.m.to && r.m.captures[C.length] === t),
+      c = s.filter((r) => r.m.captures.length > C.length + 1),
+      n = g.filter((r) => yo(r.m) === t);
+    if (c.length) {
+      let r = n.filter((a) => !s.includes(a)),
+        o = () => {
+          ((N.chain = [...C, t]), In(), $("board").children[ko(t)].focus({ preventScroll: !0 }));
+        };
+      if (!r.length) {
+        o();
+        return;
+      }
+      ($("actions").replaceChildren(), ($("guide").textContent = "More than one move uses this square. Choose below."));
+      for (let a of r) Te($("actions"), ho(a), () => wo(a.lan), "choice");
+      (Te($("actions"), "Capture " + A(t) + " and keep going", o, "choice"), $("actions").children[0].focus());
+      return;
+    }
     if (n.length === 1) {
       wo(n[0].lan);
       return;
     }
-    n.length ||
-      ((N.from = N.from !== t && e.some((r) => r.m.from === t) ? t : -1),
+    if (n.length) {
+      ($("actions").replaceChildren(), ($("guide").textContent = "More than one move uses this square. Choose below."));
+      for (let r of n) Te($("actions"), ho(r), () => wo(r.lan), "choice");
+      $("actions").children[0].focus();
+      return;
+    }
+    if (C.length) return;
+    ((N.from = N.from !== t && e.some((r) => r.m.from === t) ? t : -1),
       In(),
       N.from !== -1 && $("board").children[ko(N.from)].focus({ preventScroll: !0 }));
   }
@@ -4600,17 +4649,18 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
       o = $("actions");
     (r.replaceChildren(), o.replaceChildren());
     let a = n === "play" ? Yt(t) : [],
-      g = a.filter((d) => d.m.from === e),
+      P = chainPreview(t),
+      g = a.filter((d) => d.m.from === e && chainPrefix(d.m)),
       c = t.history.at(-1)?.move,
       m = c ? [c.from, c.to, ...c.captures, c.shove?.to] : [];
     for (let d = 0; d < 64; d++) {
       let u = ko(d),
-        i = t.pos.board[u],
+        i = P.board[u],
         s = A(u),
-        l = g.filter((b) => yo(b.m) === u),
+        l = g.filter((b) => chainTarget(b.m, u)),
         p = a.some((b) => b.m.from === u) || l.length,
         h = ["cell", (d + (d >> 3)) % 2 ? "sea" : "sand"];
-      (m.includes(u) && h.push("last"), u === e && h.push("selected"), l.length && h.push(i ? "ring" : "dot"));
+      (m.includes(u) && h.push("last"), u === (N.chain.at(-1) ?? e) && h.push("selected"), l.length && h.push(i ? "ring" : "dot"));
       let y = Te(r, "", () => si(u), h.join(" "));
       (p || (y.tabIndex = -1),
         n !== "play" && (y.disabled = !0),
@@ -4623,14 +4673,31 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:28px;font-si
         d >= 56 && y.append(de("small", "file", s[0])),
         i && y.append(de("span", "token " + (k(i) ? "dark" : "light"), mo(i))));
     }
-    if (e >= 0) {
+    if (e >= 0 && N.chain.length) {
+      let C = N.chain,
+        x = chainStop(a);
+      $("guide").textContent =
+        St(t.pos.board[e]) +
+        " captured " +
+        C.map((d) => A(d)).join(" \u2192 ") +
+        (x ? " \xB7 Capture again, or end your turn here." : " \xB7 Capture again.");
+      (x && Te(o, "End turn here", () => wo(x.lan), "choice"),
+        Te(
+          o,
+          "Undo capture",
+          () => {
+            ((N.chain = C.slice(0, -1)), In());
+          },
+          "choice",
+        ));
+    } else if (e >= 0) {
       $("guide").textContent =
         St(t.pos.board[e]) + " on " + A(e) + " \xB7 Choose a marked destination or a move below.";
       for (let d of g) Te(o, ho(d), () => wo(d.lan), "choice");
     } else
       $("guide").textContent =
         n === "play"
-          ? "Select a piece, then its destination. For a chain, choose the final square."
+          ? "Select a piece, then its destination. For a chain, tap each capture in turn or just the final square."
           : "The board shows the last move played.";
   }
   function it() {
