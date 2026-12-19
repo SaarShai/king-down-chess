@@ -10353,8 +10353,8 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
           (hist?.move.promo ? ` by ${pieceName(hist.move.promo).toLowerCase()} on ${sqName(hist.move.to)}.` : ".");
       if (match.goalOver)
         sub = match.goalWon
-          ? `You won a piece in ${match.turns.length} turn${match.turns.length === 1 ? "" : "s"}.`
-          : `After ${OPENING_TURNS} turns you are ${standing(match.balance)}. Win a piece to reach the goal.`;
+          ? `You were ${points(match.balance)} ahead after the Bot replied on turn ${match.turns.length}.`
+          : `After ${OPENING_TURNS} turns you are ${standing(match.balance)}. The goal was at least ${points(OPENING_GOAL)} ahead after the Bot replies.`;
       avatar =
         match.goalOver && !match.goalWon ? portrait(you()) : `<span class="winner">${icon("crown")}</span>`;
       action = "";
@@ -10527,11 +10527,11 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
     if (mode === "hand" && !filter && match.fresh) {
       title = match.setup.opening ? "Opening" : "Your cards";
       sub = match.setup.opening
-        ? `Win a piece in ${OPENING_TURNS} turns. Try e2 to e4.`
+        ? `Get at least ${points(OPENING_GOAL)} ahead within ${OPENING_TURNS} turns. Your lead must hold after the Bot replies. Try e2 to e4.`
         : "Shield b5 with Ice Wall. March to b7.";
     } else if (match.setup.opening && playing && !match.end && (mode === "hand" || mode === "quiet") && !filter) {
       title = `Turn ${match.turns.length + 1} of ${OPENING_TURNS}`;
-      sub = `Win a piece. You are ${standing(match.balance)}.`;
+      sub = `You are ${standing(match.balance)}. Goal: at least ${points(OPENING_GOAL)} ahead after the Bot replies.`;
     }
     if (message) sub = message;
     return { mode, title, sub, action, avatar, body, left, right, middle, danger };
@@ -10905,7 +10905,7 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
    ${button("setup:short", "Short game", "", "", `aria-pressed="${!draftSetup.opening}"`)}
    ${button("setup:opening", "Opening", "", "", `aria-pressed="${draftSetup.opening}"`)}
    </div>
-   <p>${draftSetup.opening ? `Win a piece within ${OPENING_TURNS} turns, from move one.` : "Join a late game with a pawn near promotion."} You play Light against a scripted Bot.</p>
+   <p>${draftSetup.opening ? `Get at least ${points(OPENING_GOAL)} ahead within ${OPENING_TURNS} turns, from move one. Your lead must hold after the Bot replies.` : "Join a late game with a pawn near promotion."} You play Light against a scripted Bot.</p>
    <h3>Choose your king</h3>
    ${item("setup:earth", "Earth King", "March with four cards", portrait("king-mud-w"), !draftSetup.frost)}
    ${item("setup:frost", "Frost King", "Freeze once, no cards", portrait("king-frost-w"), draftSetup.frost)}

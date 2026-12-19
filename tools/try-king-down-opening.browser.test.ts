@@ -29,15 +29,15 @@ const panel = (page: Page) => Promise.all([page.locator('h1').first().innerText(
 it('states the goal and counts turns and material', async () => {
   const page = await opening();
   try {
-    expect(await panel(page)).toEqual(['Opening', 'Win a piece in 10 turns. Try e2 to e4.']);
+    expect(await panel(page)).toEqual(['Opening', 'Get at least 3 points ahead within 10 turns. Your lead must hold after the Bot replies. Try e2 to e4.']);
     for (const square of ['g1', 'f3']) await page.locator(`[data-sq="${square}"]`).click();
     await page.locator('[data-do="commit"]').first().click();
-    await expect.poll(() => panel(page), { timeout: 5000 }).toEqual(['Turn 2 of 10', 'Win a piece. You are even.']);
+    await expect.poll(() => panel(page), { timeout: 5000 }).toEqual(['Turn 2 of 10', 'You are even. Goal: at least 3 points ahead after the Bot replies.']);
     expect((page as any).errors).toEqual([]);
   } finally { await page.close(); }
 });
 
-it('ends with Goal reached once the player is a piece up after the Bot replies', async () => {
+it('ends with Goal reached when the player is at least 3 points ahead after the Bot replies', async () => {
   const page = await opening();
   try {
     const before = await page.evaluate(() => {
@@ -53,12 +53,12 @@ it('ends with Goal reached once the player is a piece up after the Bot replies',
       match.game.play(match.game.legal.find((m: any) => !m.captures.length && !m.power && !m.pass));
       render();
     });
-    expect(await panel(page)).toEqual(['Goal reached!', 'You won a piece in 1 turn.']);
+    expect(await panel(page)).toEqual(['Goal reached!', 'You were 3 points ahead after the Bot replied on turn 1.']);
     expect(await page.locator('[data-do="restart"]').innerText()).toContain('Play again');
   } finally { await page.close(); }
 });
 
-it('ends with Time’s up after ten turns without winning a piece', async () => {
+it('ends with Time’s up after ten turns without a 3-point lead', async () => {
   const page = await opening();
   try {
     const nine = await page.evaluate(() => {
@@ -74,7 +74,7 @@ it('ends with Time’s up after ten turns without winning a piece', async () => 
       return { over: match.goalOver, won: match.goalWon, open: match.open, draw: match.draw };
     });
     expect(state).toEqual({ over: true, won: false, open: false, draw: false });
-    expect(await panel(page)).toEqual(['Time’s up', 'After 10 turns you are even. Win a piece to reach the goal.']);
+    expect(await panel(page)).toEqual(['Time’s up', 'After 10 turns you are even. The goal was at least 3 points ahead after the Bot replies.']);
   } finally { await page.close(); }
 });
 
