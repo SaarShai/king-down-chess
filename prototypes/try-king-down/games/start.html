@@ -7831,6 +7831,15 @@ h3{font-size:19px;line-height:1.12;margin:18px 0 6px}
         return;
       }
       const options = possible().filter((m) => lineOf(m)[chain.length] === s);
+      const ends = options.length
+        ? []
+        : possible().filter((m) => m.from !== m.to && m.captures.length > chain.length + 1 && m.to === s);
+      if (ends.length === 1) {
+        play("chain-slash");
+        if (!chain.length) play("beast-snarl", 0.22);
+        commit2(ends[0], { from: here(), to: s, captures: ends[0].captures.slice(chain.length) });
+        return;
+      }
       if (!options.length) {
         notice = chain.length
           ? ["Still your turn", "Capture, undo or end your turn."]
