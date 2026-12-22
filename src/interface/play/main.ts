@@ -8,6 +8,7 @@ import './reading-b.css';
 import './table.css';
 import '../../render/papercraft/Preview.css';
 import { crownResult, showMate } from '../crown/ending';
+import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
@@ -1448,6 +1449,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square)) tap(square); }, {
     liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt, prepareDrag: preparePieceDrag,
+    soloResult: () => !onlineActive && ended && !gauntletPrompt,
     engine: ({ paper: 'papercraft', classic: 'painted', pixel: 'pixel' } as const)[mounted], onEngineFallback: () => boardEngineFailed(mounted),
     onArtError: progressiveArt ? undefined : onArtError,
     sceneHooks: {
@@ -1495,6 +1497,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (!resumed && save(true)) store(ARRANGE_KEY, 'null');
   const loaded = keep ? Promise.resolve() : board.ready().then(() => {
     if (own !== generation) return;
+    if (finished && !onlineActive && boardStyle === 'paper' && pieceView !== 'symbols' && game.status === 'checkmate') {
+      const square = findKing(game.pos.board, game.pos.turn);
+      if (square >= 0) void view.play({ kind: 'fall', square }).catch(() => {});
+    }
     // The first hints may use the flat grid before the tilted board supplies its projection.
     if (boardBox.querySelector('.turn-guides')) drawMarks();
     placePaperGrid(grid);
@@ -2211,7 +2217,8 @@ function concede(onTime: boolean) {
   ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
   drama.ended(game, onTime ? 'timeout' : 'resignation');
 }
-function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; checkPulse = null; }
+let clearGlint: (() => void) | undefined;
+function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; checkPulse = null; clearGlint?.(); clearGlint = undefined; }
 let checkShown = false;
 function finalCheckCue(pos: Position) {
   checkShown = true;
@@ -2227,6 +2234,8 @@ function finalCheckCue(pos: Position) {
 function drawCheckIn(pos: Position) {
   cancelCheckPulse();
   const marks = stateMarks(game.context, pos);
+  if (marks.threats?.length && boardStyle === 'paper' && !onlineActive && pieceView !== 'symbols' && !reducedMotion() && !document.hidden)
+    clearGlint = flashCheck(boardBox, cells, marks.threats, motion === 'fast');
   checkPulse = { square: marks.check!, threats: marks.threats, progress: 0 };
   checkFrame = tween(200, t => { if (checkPulse) checkPulse.progress = t; drawMarks(); }, {
     curve: ease.EASE, done: () => { checkPulse = null; drawMarks(); },
@@ -2303,7 +2312,7 @@ function showResult(deadline = armResult()) {
   skip.classList.add('play-sequence-skip');
   skip.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(true); } });
   // The skip covers the board only: Menu and Back to home stay free.
-  boardBox.append(skip); skip.focus({ preventScroll: true });
+  boardBox.append(skip);
   screen.dataset.moment = won ? 'win' : 'loss'; screen.dataset.state = 'result';
   drawMarks(); // End turn can skip the move before its checking line was painted.
   const cues: Effect[] = [];
@@ -2321,7 +2330,8 @@ function showResult(deadline = armResult()) {
   endResult = cancel;
   const scene = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
-      ...lastKings(), fast: motion === 'fast', skip: () => finish(true) }) : null;
+      ...lastKings(), army: won ? survivors(game.pos) : [], plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast', skip: () => finish(true) }) : null;
+  skip.focus({ preventScroll: true });
   const fall = () => {
     // Once the close-up covers the board, skip straight to its kneeling pose.
     // This avoids a second, invisible fall and leaves the result ready for a tap.
@@ -2629,7 +2639,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   // Resetting scroll on an empty reader forces a layout on the move tap. The normal narrator never scrolls.
   const wasNarrator = detail.dataset.mode === 'normal' && detail.firstElementChild?.classList.contains('play-narrator');
   detail.replaceChildren(); detail.dataset.mode = reading;
-  if (!wasNarrator || reading !== 'normal') detail.scrollTop = 0;
+  if ((!wasNarrator || reading !== 'normal') && (reading !== 'result' || !screen.dataset.finale)) detail.scrollTop = 0;
   if (reading === 'result' && onlineActive && onlineState) {
     const state = onlineState, block = el('section', 'play-result'), body = el('div', 'play-result-body'), actions = el('div', 'play-result-actions');
     const winner = state.view?.result?.winner;
@@ -2710,7 +2720,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     finishActions(actions);
     card.append(body, actions);
     if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
-    detail.append(card); void document.fonts.ready.then(fitResult);
+    detail.append(card);
+    if (!screen.dataset.finale || document.fonts.status === 'loading') void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
     seal.animate([{ transform: 'scale(1.16)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: time(240), easing: 'cubic-bezier(.3, 0, .2, 1)' })
@@ -3422,7 +3433,7 @@ function puzzleWin() {
   view.skip(); view.setPosition(game.pos, game.context);
   if (finale && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden) {
     const cancel = finale.puzzleFall({ screen, board: boardBox, cells, square: king, threats: stateMarks(game.context, game.pos).threats,
-      ...lastKings(), fast: motion === 'fast' }, () => {
+      ...lastKings(), army: survivors(game.pos), plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast' }, () => {
       void view.play({ kind: 'fall', square: king }).catch(() => {}); view.skip();
     });
     endResult = () => { endResult = undefined; cancel(); };

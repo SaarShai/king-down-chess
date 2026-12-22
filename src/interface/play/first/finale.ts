@@ -6,7 +6,9 @@ import './finale.css';
 let warmed: HTMLImageElement[] = [];
 export function prepareFall(king: string) {
   if (reducedMotion() || document.hidden) return;
-  const names = ['causeway', 'blade', 'coronet', 'triumph', 'bow-' + king.replace(/^king-/, '')];
+  void import('../../crown/fall').catch(() => {});
+  const face = king.replace(/^king-/, '');
+  const names = ['causeway', 'blade', 'coronet', 'triumph', face, 'bow-' + face];
   warmed = names.map(name => {
     const url = '/ui/crown/' + name + '.webp';
     const ready = warmed.find(img => img.getAttribute('src') === url);

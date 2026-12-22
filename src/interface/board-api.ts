@@ -52,7 +52,7 @@ export interface Board {
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
 /** `engine: 'papercraft'` (the default board style) and `'pixel'`: the board loads as a lazy chunk; without WebGL2 (papercraft only) or without its files the painted board draws and `onEngineFallback` runs.
  *  A WebGL context that stays lost goes to `onArtError` ('webgl-context-lost') when the host gives one; else the painted board takes over in the same way. */
-export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' | 'pixel'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag }
+export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' | 'pixel'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag; soloResult?: () => boolean }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options));
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
