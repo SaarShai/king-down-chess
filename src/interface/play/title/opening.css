@@ -1,0 +1,61 @@
+/* Share the opening pose between the HTML shell and the interactive Home.
+   The sky above the crowns comes from the same cloud bank as both dusk exports. */
+:root {
+  --pass-width: min(100vw, 190dvh);
+  --pass-height: min(66.667vw, 96dvh);
+  --pass-top: max(env(safe-area-inset-top, 0px), 2dvh);
+  --crown-width: min(41vw, 54dvh);
+  --crown-top: 7.5dvh;
+  --cloud-scale: .92;
+  --cloud-height: max(var(--cloud-scale) * var(--pass-height), var(--pass-top) + .65 * var(--pass-height));
+  --cloud-top: calc(var(--pass-top) + var(--pass-height) * .63 - var(--cloud-height) * 1.007);
+  --upper-sky: url('./upper.webp') center var(--cloud-top) / var(--pass-width) calc(var(--cloud-height) / 1.42) no-repeat,
+    linear-gradient(#011e27, #113a43 33%, #051d23 73%, #04151b);
+  --foothills: linear-gradient(transparent 64%, #04161c4a 71%, #03141be6 89%, #03141b);
+  --vista: url('/interface/dusk.webp');
+}
+@media (max-width: 640px) {
+  :root { --cloud-scale: 1.42; --vista: url('/interface/dusk-phone.webp'); }
+}
+@media (max-aspect-ratio: 11/10) {
+  :root {
+    --pass-width: min(116vw, 122dvh);
+    --pass-height: min(89vw, 79dvh);
+    --pass-top: max(9dvh, 60dvh - var(--pass-height) * .68);
+    --crown-width: min(72vw, 32dvh);
+    --crown-top: clamp(53px, var(--pass-top) - 20dvh, 12dvh);
+    --foothills: linear-gradient(transparent 60%, #05181d41 68%, #03161b 88%);
+  }
+}
+@media (max-height: 670px) {
+  :root { --pass-height: min(79vw, 88dvh); }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  :root { --crown-width: min(34vw, 42dvh); --crown-top: 3dvh; }
+}
+@media (max-height: 370px) and (orientation: landscape) {
+  :root { --pass-height: calc(145dvh - 225px); --pass-width: min(100vw, 151dvh); }
+}
+
+/* Never draw a button before it can be pressed. Leave recovery messages alone.
+   The opaque dusk image doubles as a mask until the entire painting arrives. */
+body:has(> #app:empty), html[data-skin-pending] body:has(> #app > .play-home) {
+  --show-opening: '';
+}
+@media (scripting: none) {
+  body:has(> #app:empty) { --show-opening: none; }
+}
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before {
+  content: var(--show-opening, none); position: fixed; inset: 0; pointer-events: none;
+  --rise: calc(env(safe-area-inset-top, 0px) + var(--crown-top) - var(--arrival-lift, 0px));
+  background: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--crown-width)) auto no-repeat,
+    var(--foothills), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
+  mask: var(--vista) center / 100% 100% no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) body::before {
+    /* Match the wordmark at the first instant of crown-arrival (398 × 219). */
+    --arrival-lift: calc(.05915 * var(--crown-width));
+    --arrival-width: calc(var(--crown-width) * 1.095);
+  }
+}
