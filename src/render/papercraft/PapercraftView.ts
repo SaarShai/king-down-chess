@@ -42,7 +42,7 @@ import { PaperStates } from './PaperStates';
 import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
-import { PIECE_CHOREOGRAPHY, TIMING, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -704,7 +704,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   syncPickTarget();
 
   // ----- playback ------------------------------------------------------------------------------------------------
-  const motionOn = () => pace !== 'off' && !symbols && !page.hidden && !contextLost;   // no frames: show the position at once
+  const motionOn = () => !reduced && pace !== 'off' && !symbols && !page.hidden && !contextLost;   // no frames: show the position at once
   const factor = () => (pace === 'fast' ? 0.55 : 1);
   /** A wait that a skip ends at once and a lost context cannot hold up (each has a ceiling). */
   function wait<T>(p: Promise<T> | number, ceiling = 4000): Promise<void> {
@@ -951,8 +951,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (!mover.symbol && !banksOf(mover.character, mover.army).length) await wait(loadBanks(mover.character, mover.army), 350);
           const attack = attackBankOf(banksOf(mover.character, mover.army), f);
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
+          const timing = captureTiming(piece, dist);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
-          if (!ranged && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { curve: moveCurve });
+          if (!ranged && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
           else await turnToward(mover, f, null, curFacing);
           curFacing = f;
           if (!live()) break;
@@ -975,12 +976,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
               const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq }); };
-              void victim.piece.triggerCollapse(painted, { ...collapsePace(), onFloor: floor, onDown: down }).then(() => { down(); gone(); });
+              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow: hit.dir && { ...hit.dir, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1 }, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
             }
             const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped), mode = defeatModeOf(piece);
-            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x || 1, w1.z - w0.z, DEFEAT_LIFE_MS[mode] * factor()).then(gone);
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(420, DEFEAT_LIFE_MS[mode]) * factor()).then(gone);
             others.push(wait(fall, 1800));
           };
           // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).
@@ -1003,7 +1004,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             let hitBeat!: () => void;
             const struck = new Promise<void>(r => { hitBeat = r; });
             // The hit-stop starts in the tick of the contact beat, so the held frame is the contact frame.
-            vfx.play(id, { actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id)), onBeat: b => {
+            vfx.play(id, { striker: mover.piece, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });
@@ -1032,7 +1033,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             }
           }
           // The follow-through runs on the wall clock: it also waits out the held frame, so the next beat stays on the art.
-          const follow = (fx() ? (chore.followMs != null ? chore.followMs * factor() : attack ? Math.max(0, attack.durationMs * factor() - contactMs) : 0) : 0) + held;
+          const follow = (fx() ? timing.follow * factor() : 0) + held;
           if (follow > 0) await wait(follow, 1500);
           // The beast pivots and hops onto the taken square before its next victim.
           if (!ranged && i < victims.length - 1) { mover.piece.square = victimSq; await glide(mover.piece, at, victimSq, motionOn() ? TIMING.chainGlide * factor() : 0, reduced ? 0 : TILE_SIZE * FEEL_PORT.beast.glideHop, 0, 0, feelEase(FEEL.beast.travelEase)); at = victimSq; }
@@ -1040,7 +1041,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (live() && action.to !== at) {
           const stepFacing = facingFor(at, action.to, scene.flipped);
           mover.piece.square = action.to;
-          await travel(mover, at, action.to, stepFacing, TIMING.settleHop, 0, curFacing, { overrideMs: chore.stepInMs, curve: piece === 'knight' ? feelEase(FEEL.capture.travelEase) : moveCurve });
+          await travel(mover, at, action.to, stepFacing, TIMING.settleHop, 0, curFacing, { overrideMs: captureTiming(piece, 1).step, curve: piece === 'knight' ? feelEase(FEEL.capture.travelEase) : moveCurve });
           land(mover, action.to);
           curFacing = stepFacing;
         }

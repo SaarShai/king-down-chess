@@ -10,6 +10,8 @@
 // logical square after the timeline ends.
 // Render on demand: update(dt) returns false at calm rest, so an idle board draws 0 frames.
 import * as THREE from 'three';
+import { StrikeInk } from './StrikeInk';
+import { Strike, chest, drawCut, drawWave, drawDebris } from './Strike';
 import { makeCard, extrudedLayerStack, paperMaterial } from '../lib/paperkit-3d.js';
 import { createLife } from '../lib/paper-life.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from '../types';
@@ -412,6 +414,7 @@ export interface PaperPrimitive {
 
 /** What a primitive builder gets from the runner. */
 export interface PaperVfxEnv {
+  readonly ink: StrikeInk;
   readonly host: PaperSceneHost;
   /** The effects layer (a child of host.boardGroup). */
   readonly layer: THREE.Group;
@@ -557,26 +560,7 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
   },
   bits(t, env) { return burstPrimitive(t, env); },
   puffs(t, env) { return burstPrimitive({ ...t, cut: 'puff' }, env, env.puffTexture()); },
-  slash(t, env) {
-    const c = colourSet(t.colours), R = typeof t.radius === 'number' ? t.radius : 2.3, W = t.width ?? 0.6, n = 26, sw = t.sweep ?? 2.6;
-    const cres = (w: number, r: number) => [
-      ...Array.from({ length: n + 1 }, (_, i) => { const a = -sw / 2 + (sw * i) / n; return [Math.cos(a) * r, Math.sin(a) * r]; }),
-      ...Array.from({ length: n + 1 }, (_, i) => { const a = sw / 2 - (sw * i) / n, k = Math.sin(Math.PI * (1 - i / n)); return [Math.cos(a) * (r - w * k), Math.sin(a) * (r - w * k)]; }),
-    ];
-    const g = new THREE.Group(), spin = new THREE.Group();
-    const e = card(env, cres(W * 1.25, R * 1.04), (P) => P.fill(c.edge)); e.position.z = -0.04;
-    const f = card(env, cres(W, R), (P) => P.gradient('#fffaf0', c.face, 0.5));
-    const k = card(env, cres(W * 0.3, R * 0.93), (P) => P.fill(c.core)); k.position.z = 0.04;
-    spin.add(e, f, k); spin.scale.setScalar(UNIT); g.add(spin);
-    g.traverse((o) => { o.renderOrder = 10; });   // drawn over the victim's hit flash
-    const lift = (t.lift ?? 0.5) * UNIT;
-    return visual(env, g, ({ inst, u, done }) => {
-      g.visible = !done; if (done) return;
-      g.position.copy(anchorOf(inst, t.anchor, t.id)); g.position.y += lift; env.billboard(g); g.translateZ(1.2 * UNIT);
-      spin.rotation.z = 2.3 - 2.6 * smooth(u * 1.3);
-      const s = Math.max(0.001, popHold(u, 0.15, 0.75)); g.scale.set(s, s, 1);
-    });
-  },
+  slash: drawCut,
   shock(t, env) {
     const o: number[][] = [], h: number[][] = [];
     for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; o.push([Math.cos(a), Math.sin(a)]); h.unshift([Math.cos(a) * 0.82, Math.sin(a) * 0.82]); }
@@ -594,6 +578,7 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
     return {
       update({ inst, u, done, first }) {
         if (first) piece = inst.victim;
+        if (inst.shared.strike) { piece?.setFlash(done ? 0 : 0.21 * (1-u)**2, '#ffb344'); return; }
         piece?.setFlash(done ? 0 : u < 0.45 ? (t.flash ?? 1) : (t.flash ?? 1) * (1 - (u - 0.45) / 0.55), t.colour);
       },
       release() { piece?.setFlash(0); piece = undefined; },
@@ -701,6 +686,9 @@ export interface PaperVfxOptions {
 export interface PaperVfxPlayOptions {
   /** Named world-space points; they override the anchors derived from the pieces and squares. */
   anchors?: Readonly<Record<string, THREE.Vector3>>;
+  /** A striker whose feet the view moves, separately from preview timelines that hop their actor. */
+  striker?: PaperPieceHandle;
+  pace?: number;
   actor?: PaperPieceHandle;
   victim?: PaperPieceHandle;
   /** Squares for anchors when a piece is not there (king powers, cards). */
@@ -725,6 +713,7 @@ export interface PaperVfxHandle {
 
 interface TrackState { t0: number; t1: number; prim?: PaperPrimitive; finished: boolean }
 interface Running {
+  strike?: Strike; pace: number;
   inst: PaperVfxInstance; startedAt: number; events: Record<string, number>; firedBeats: Set<string>;
   tracks: TrackState[]; timedEnd: number; done: boolean; resolve: () => void; onBeat?: (beat: string) => void;
   /** The one frame object this run hands its primitives, rewritten each update. */
@@ -781,7 +770,7 @@ export class PaperVfx {
     for (const s of [...DEFAULT_PAPER_TIMELINES, ...(opts.timelines ?? [])]) this.register(s);
     const layer = this.layer;
     this.env = {
-      host, layer, camera: host.camera,
+      host, layer, camera: host.camera, ink: new StrikeInk(layer, host.camera),
       billboard: (o) => { layer.getWorldQuaternion(_q).invert().multiply(host.camera.quaternion); o.quaternion.copy(_q); },
       kick: (dx, dz) => { this.kickX.v += dx; this.kickZ.v += dz; this.recoiling = true; },
       bursts: (bo, map) => {
@@ -838,6 +827,11 @@ export class PaperVfx {
     const timeline = this.timeline(id);
     this.layer.updateWorldMatrix(true, false);   // fresh board matrix (it may be mid-recoil)
     const worldAnchors: Record<string, THREE.Vector3> = { ...derivePaperAnchors(this.host, o) };
+    if (o.striker) {
+      worldAnchors.foot = o.striker.root.getWorldPosition(new THREE.Vector3());
+      worldAnchors.bow = chest(o.striker, 0.61);
+      if (o.victim) worldAnchors.impact = chest(o.victim);
+    }
     for (const [k, v] of Object.entries(o.anchors ?? {})) worldAnchors[k] = v.clone();
     worldAnchors.caster ??= worldAnchors.bow; worldAnchors.bow ??= worldAnchors.caster;
     worldAnchors.target ??= worldAnchors.impact; worldAnchors.impact ??= worldAnchors.target;
@@ -845,15 +839,18 @@ export class PaperVfx {
     for (const t of timeline.tracks) for (const name of [t.anchor, t.type === 'bolt' ? (t.to ?? 'impact') : undefined])
       if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${id}" track "${t.id}" needs anchor "${name}"`);
     const anchors = Object.fromEntries(Object.entries(worldAnchors).map(([k, v]) => [k, this.layer.worldToLocal(v.clone())]));
-    const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: {} };
+    const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
 
-    const startedAt = this.time + (o.delayMs ?? 0) / 1000, zero = startedAt + timelineLeadMs(timeline) / 1000;
+    const pace = o.pace ?? 1;
+    const startedAt = this.time + (o.delayMs ?? 0) / 1000, zero = startedAt + timelineLeadMs(timeline) * pace / 1000;
     const events: Record<string, number> = {};
-    for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms / 1000;
+    for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms * pace / 1000;
     let resolve!: () => void;
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {
-      inst, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
+      strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
+        ? new Strike(this.env, inst, o.striker, (events.contact - startedAt) * 1000 / pace, o.fromSquare, o.toSquare) : undefined,
+      inst, pace, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
     this.schedule(run);
@@ -873,7 +870,7 @@ export class PaperVfx {
     run.tracks = tl.tracks.map((t, i) => {
       const prev = run.tracks[i]; if (prev && prev.t0 !== Infinity) return prev;
       const b = run.events[t.beat], w = trackWindowMs(t, tl);
-      return b == null ? { t0: Infinity, t1: Infinity, finished: false } : { t0: b + w.fromMs / 1000, t1: b + w.toMs / 1000, finished: false };
+      return b == null ? { t0: Infinity, t1: Infinity, finished: false } : { t0: b + w.fromMs * run.pace / 1000, t1: b + w.toMs * run.pace / 1000, finished: false };
     });
     run.timedEnd = Math.max(run.startedAt, ...run.tracks.filter((s) => s.t1 !== Infinity).map((s) => s.t1));
   }
@@ -882,14 +879,18 @@ export class PaperVfx {
     const key = `${tl.id}/${t.id}`, free = this.pools.get(key);
     const p = free?.pop();
     if (p) return p;
-    const made = this.builders[t.type](t, this.env);
+    const builder = this.builders[t.type];
+    const impact = builder === PAPER_PRIMITIVES[t.type] && (tl.id === 'landing-dust' || tl.beats.contact != null);
+    const build = impact && t.type === 'shock' ? drawWave
+      : impact && (t.type === 'bits' || t.type === 'puffs') ? drawDebris : builder;
+    const made = build(t, this.env);
     this.built.push(made);
     return made;
   }
 
   private finish(run: Running, cancelled: boolean) {
     if (run.done) return;
-    run.done = true;
+    run.done = true; run.strike?.end();
     const tl = run.inst.timeline;
     run.tracks.forEach((s, i) => {
       if (!s.prim) return;
@@ -911,6 +912,7 @@ export class PaperVfx {
     this.time += dt;
     const time = this.time;
     // a reused snapshot: onBeat may play() or cancel while we walk (no allocation per frame)
+    this.env.ink.start();
     const runs = this.stepping; runs.length = 0;
     for (const run of this.running) runs.push(run);
     for (const run of runs) {
@@ -918,6 +920,7 @@ export class PaperVfx {
       for (const b in run.events) if (time >= run.events[b] && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
       if (run.done) continue;
       const tl = run.inst.timeline, frame = run.frame;
+      if (run.strike && !this.reducedMotion) run.strike.update((time - run.events.contact) * 1000 / run.pace);
       let pending = false, waiting = false;
       for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];
@@ -935,6 +938,7 @@ export class PaperVfx {
       if (!pending && (!waiting || time > run.timedEnd + EVENT_GRACE_MS / 1000)) this.finish(run, false);
     }
     runs.length = 0;
+    this.env.ink.finish();
     if (this.life) this.life.update(dt);
     if (this.recoiling) {
       this.kickX.step(dt); this.kickZ.step(dt);
@@ -951,6 +955,7 @@ export class PaperVfx {
     for (const p of this.built) { p.release(true); p.reset?.(); }
     for (const m of this.burstMeshes) m.count = 0;
     this.life?.reset();
+    this.env.ink.start(); this.env.ink.finish();
     this.kickX.reset(); this.kickZ.reset(); this.recoiling = false;
     this.host.setBoardRecoil(0, 0);
     this.host.requestRender();
@@ -963,6 +968,7 @@ export class PaperVfx {
     for (const p of this.built) p.dispose();
     this.built.length = 0; this.pools.clear(); this.burstMeshes.length = 0;
     if (this.life) { disposePaperObject(this.life.group, new Set([this.host.paper.map, this.host.paper.normalMap])); this.life = null; }
+    this.env.ink.dispose();
     this.puffTex?.dispose(); this.puffTex = null;
     this.layer.removeFromParent();
     this.disposed = true;

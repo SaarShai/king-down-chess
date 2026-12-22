@@ -79,7 +79,9 @@ it('a resize runs the fit check of the narrator again: the mark goes when the te
   room = false; expect(fit()).toBe(false); // narrower
   expect(fit()).toBe(false);
   room = true; expect(fit()).toBe(true);
+  const measure = vi.spyOn(detail, 'scrollHeight', 'get');
   art.isConnected = false; art.src = null; expect(fit()).toBe(false); // the words of a move have no mark
+  expect(measure).not.toHaveBeenCalled();
   art.src = '/ui/powers/freeze.webp'; detail.querySelector = () => null; expect(fit()).toBe(false); // no narrator
   expect(source('layout')).toMatch(/else \{ fitResult\(\); fitNarrator\(\); \}/);
   expect(source('renderReader')).toContain('else fitNarrator();');

@@ -852,6 +852,7 @@ function onlineActions(state: PeopleState): HTMLElement {
   return block;
 }
 function leaveHome() {
+  homeView?.dispose();
   homeView = undefined;
 }
 
@@ -944,7 +945,7 @@ function home(newArmy = false) {
   const active = document.activeElement as HTMLElement | null;
   let focused: string | undefined;
   if (!enteringHome && active && root.contains(active)) {
-    const name = ['home-side-new', 'home-hero-new', 'home-summary', 'home-quick', 'home-friend', 'home-guide', 'home-learn', 'home-daily-btn', 'home-film', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
+    const name = ['home-side-new', 'home-hero-new', 'home-summary', 'home-quick', 'home-friend', 'home-guide', 'home-practice', 'home-learn', 'home-daily-btn', 'home-film', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
     focused = active.dataset.game ? `[data-game="${active.dataset.game}"]` : active.dataset.saved === 'computer' ? '[data-saved="computer"]' : name ? `.${name}` : undefined;
   }
   onlineActive = false; onlineState = undefined; people?.stopGame();
@@ -2529,7 +2530,8 @@ function updateSeats() {
     if (value > before[i] && store.textContent !== '' && !ended) {
       const move = i === 0 ? draft.previewMove ?? draft.steps.at(-1)?.move : lastActions.at(-1)?.move;
       const target = move?.captures.at(-1);
-      if (target != null) {
+      // Paper signals the actual contact through the seat ring. A second trail would race ahead of the blow.
+      if (target != null && boardHost.dataset.engine !== 'papercraft') {
         streak(at(cells[target]), at(store), { ms: 400, width: 4, onArrive: () => {
           if (!store.isConnected || counts[i] !== value) return;
           store.textContent = String(value); cue('clink'); burst('sparks', at(store), { count: 5 });
@@ -2708,7 +2710,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
 function fitNarrator() {
   const view = detail.querySelector('.play-narrator');
   if (view && !nodes.art.isConnected && nodes.art.getAttribute('src')) view.prepend(nodes.art);
-  if (view && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
+  if (view && nodes.art.isConnected && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
 }
 /** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
 function tryAll(): HTMLButtonElement | undefined {
