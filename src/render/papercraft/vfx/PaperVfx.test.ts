@@ -60,6 +60,49 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
 }
 
 describe('interrupting a capture', () => {
+  it('accelerates the three bites without separating sound and reaction', () => {
+    const vfx = new PaperVfx(mockHost());
+    const delays = ['beast-maul','beast-maul-2','beast-maul-3'].map(id => {
+      const beats: string[] = [], striker = mockPiece(11,0,3), victim = mockPiece(19,0,0);
+      const bite = vfx.play(id, { striker, victim, fromSquare: 11, toSquare: 19, onBeat: b => beats.push(b) });
+      const delay = bite.beatDelayMs('contact')!;
+      expect(bite.beatDelayMs('leap')).toBeGreaterThanOrEqual(0);
+      runUntilRest(vfx);
+      expect(beats).toEqual(['leap','contact','land']);
+      expect(striker.hingeGroup.scale.toArray()).toEqual([1,1,1]);
+      return delay;
+    });
+    expect(delays[0]-delays[1]).toBeCloseTo(39);
+    expect(delays[1]-delays[2]).toBeCloseTo(39);
+    vfx.dispose();
+  });
+
+  it('restores a recoiling neighbour on a tap while keeping the board pose', () => {
+    const host = mockHost(), neighbour = mockPiece(28,2.6,0);
+    neighbour.hingeGroup.rotation.z = .03;
+    const vfx = new PaperVfx({...host,allPieces: () => [neighbour]});
+    const shot = vfx.play('queen-sweep',{striker: mockPiece(11,0,3), victim: mockPiece(27,0,0), fromSquare: 11, toSquare: 27});
+    for (let i=0;i<26;i++) vfx.update(1/60);
+    expect(neighbour.hingeGroup.rotation.z).toBeLessThan(-.07);
+    shot.cancel();
+    expect(neighbour.hingeGroup.rotation.z).toBeCloseTo(.03,7);
+    expect(neighbour.setFlash).toHaveBeenLastCalledWith(0);
+    vfx.dispose();
+  });
+
+  it('flies the shaft, lands at the same beat and releases the arrow without creating new meshes', () => {
+    const host = mockHost(), vfx = new PaperVfx(host);
+    const archer = mockPiece(19, -1, 4), victim = mockPiece(35, -1, -1);
+    const children = [...vfx.layer.children];
+    const shot = vfx.play('paper-shot', { striker: archer, actor: archer, victim, fromSquare: 19, toSquare: 35 });
+    expect(shot.beatDelayMs('release')).toBeCloseTo(276);
+    expect(shot.beatDelayMs('contact')).toBeCloseTo(460);
+    runUntilRest(vfx);
+    expect(vfx.layer.children).toEqual(children);
+    expect(vfx.layer.children.every(o => !o.visible)).toBe(true);
+    vfx.dispose();
+  });
+
   it.each(['cancel','reduce'])('relaxes the fighter immediately on %s', why => {
     const host = mockHost(), { camera } = host;
     camera.position.set(0, 84, 45); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();

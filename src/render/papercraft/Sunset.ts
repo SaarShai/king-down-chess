@@ -33,6 +33,22 @@ const stone = /* glsl */ `
   float rough = clamp(.45 + normal.x * 1.9, .04, 1.);
   outgoingLight += ledge * rough * mix(vec3(.06,.09,.12),vec3(.44,.24,.075),.24 + .76 * sun);
   outgoingLight += vec3(.18,.068,.014) * sun * sun * (.65 + rough * .4);
+  #ifdef USE_COLOR
+    if (vColor.r < .5) {
+      // Burnished corners follow the actual stone, behind the weapon and the boots.
+      vec2 local = abs(vMapUv - .5);
+      float wallDist = max(local.x,local.y);
+      float top = smoothstep(.75,.93,vMapUv.y) * (1. - smoothstep(.31,.45,local.x));
+      float rim = smoothstep(.28, .51, wallDist) * (1. - top);
+      float corner = smoothstep(.16,.36,min(local.x,local.y));
+      float gold = 1. - smoothstep(.006,.023,abs(wallDist - .454));
+      float gem = 1. - smoothstep(.043,.06,local.x + abs(vMapUv.y - .053) * 1.52);
+      outgoingLight *= .87;
+      outgoingLight += (vColor.r > .3 ? vec3(.15,.079,.022) : vec3(.01,.01,.018)) * (1. - rim);
+      outgoingLight += vec3(.59,.18,.024) * rim * rim * (.40 + rough * .42);
+      outgoingLight += vec3(.98,.61,.18) * (gold * (.07 + .93 * corner) * (1. - top) + gem);
+    }
+  #endif
 `;
 const figure = /* glsl */ `
   // The area of the painting stays close to its portrait colour. The silhouette takes most of the key.

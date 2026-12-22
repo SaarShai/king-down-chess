@@ -15,7 +15,6 @@ vi.mock('./lib/paperkit-3d.js', async importOriginal => {
   };
   return {
     ...(await importOriginal<Record<string, unknown>>()),
-    prismFold: vi.fn(() => group(2)),
     extrudedLayerStack: vi.fn(() => group()),
     makeCard: vi.fn(() => group()),
   };
@@ -225,14 +224,16 @@ describe('PaperStates releases', () => {
   it('thaws a freeze: the prism folds down and eight frost flakes fall once', () => {
     const { states, pieces } = makeHost();
     states.sync([state('freeze', 'd4')]); run(states, 1);
-    const prism = named(states.root.children[0], 'freeze-prism')!, follow = prism.userData.follow as ReturnType<typeof vi.fn>;
+    const prism = named(states.root.children[0], 'freeze-prism')!;
+    expect(meshes(prism)).toHaveLength(1);
+    expect(prism.scale.y).toBeCloseTo(1);
     life.spawn.length = 0;
     states.sync([]);
     run(states, RELEASE.freeze * 0.5);
     const thaw = life.spawn.flat().filter(o => o.count === THAW_FLAKES);
     expect(thaw).toHaveLength(1);
     expect(prism.position.y).toBeLessThan(0);
-    const fold = follow.mock.calls.at(-1)![0] as number;
+    const fold = prism.scale.y;
     expect(fold).toBeGreaterThan(0); expect(fold).toBeLessThan(1);
     run(states, RELEASE.freeze);
     expect(pieces.get(sq('d4'))!.setTint).toHaveBeenLastCalledWith(null, undefined);
@@ -241,13 +242,13 @@ describe('PaperStates releases', () => {
   it('thaws from where the onset reached when a freeze ends mid-onset', () => {
     const { states } = makeHost();
     states.sync([state('freeze', 'd4')]); run(states, 0.2);
-    const follow = named(states.root.children[0], 'freeze-prism')!.userData.follow as ReturnType<typeof vi.fn>;
-    const reached = follow.mock.calls.at(-1)![0] as number;
+    const prism = named(states.root.children[0], 'freeze-prism')!;
+    const reached = prism.scale.y;
     expect(reached).toBeGreaterThan(0); expect(reached).toBeLessThan(1);
     states.sync([]);
-    expect(follow.mock.calls.at(-1)![0]).toBeCloseTo(reached, 5);
+    expect(prism.scale.y).toBeCloseTo(reached, 5);
     states.step(1 / 60);
-    expect(follow.mock.calls.at(-1)![0]).toBeLessThanOrEqual(reached);
+    expect(prism.scale.y).toBeLessThanOrEqual(reached);
   });
 
   it('folds a ward crest flat on its hinge', () => {

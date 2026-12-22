@@ -3,7 +3,7 @@ import type { RuntimeBank } from '../painted/character-runtime.mjs';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
 
 // Outer edges of the planted soles (or hem) and their heights above the pivot. Measured in hundredths
-// of the painted body height, before the camera projects the figure. Both armies use the same poses.
+// of the painted body height, before the camera projects the figure.
 type Sole = readonly [left: number, right: number, lift: number];
 const FEET: Record<string, readonly Sole[]> = {
   archer: [[-12, 3, 0], [6, 12, 4]],
@@ -23,6 +23,18 @@ const FEET: Record<string, readonly Sole[]> = {
   'king-shadow': [[-10, 8, 0]],
   'king-spirit': [[-33, -6, 0], [1, 27, 2]],
   'king-stratus': [[-23, 9, 0], [12, 19, 0]],
+};
+// The black paintings have different boot positions. Keep the dark cores on the lowest
+// opaque part of each foot, even where the nearer foot partly hides the other one.
+const BLACK_FEET: Record<string, readonly Sole[]> = {
+  beast: [[-15, 4, 0], [5, 16, 2]],
+  bishop: [[-20, -11, 3], [8, 17, 0]],
+  guard: [[-22, -8, 0], [8, 22, 0]],
+  knight: [[-22, -9, 0], [3, 19, 4]],
+  pawn: [[-31, -15, 0], [12, 31, 2]],
+  ogre: [[-46, -23, 0], [16, 41, 2]],
+  paladin: [[-14, -4, 0], [5, 16, 2]],
+  rook: [[-49, -16, 0], [9, 30, 0]],
 };
 const CENTRE: readonly Sole[] = [[-16, 16, 0]];
 
@@ -73,7 +85,8 @@ export interface GroundedPiece extends PaperPieceHandle {
 export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number): void {
   const { x, y, z } = p.root.position;
   const bank = p.currentBank;
-  const feet = FEET[bank?.character ?? ''] ?? CENTRE;
+  const black = bank?.army === 'black' && bank.character !== 'symbol';
+  const feet = (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;
   const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
   const unit = p.height * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
   const left = feet[0][0], right = feet[feet.length - 1][1];
@@ -85,7 +98,8 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   // As a pose turns, use one softer shade under the shifting weight instead of stamping the idle feet.
   const atRest = bank?.kind === 'still' || bank?.kind === 'idle';
   for (const [a, b, lift] of atRest ? feet : CENTRE) {
-    print(mesh, x + (a + b) * 0.5 * unit, ground, z - lift * unit,
-      (b - a) * unit * 1.38 + TILE_SIZE * 0.12, TILE_SIZE * (0.134 + hop * 0.12), 0.94 * (1 - hop) * stand);
+    print(mesh, x + (a + b) * 0.5 * unit, ground, z - lift * unit * (black ? 1.2 : 1),
+      (b - a) * unit * 1.38 + TILE_SIZE * 0.12, TILE_SIZE * ((black ? 0.119 : 0.134) + hop * 0.12),
+      (black ? 1 : 0.94) * (1 - hop) * stand);
   }
 }

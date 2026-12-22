@@ -31,8 +31,8 @@ export class DuelLens {
     const edge = this.corner.set(BOARD_HALF, 0, BOARD_HALF).project(c);
     const dx = THREE.MathUtils.clamp(this.focus.x, -0.31, 0.31);
     const dy = THREE.MathUtils.clamp(this.focus.y, -0.4, 0.4);
-    const room = Math.max(0, 0.985 - Math.abs(edge.x));
-    const push = this.strength * Math.min(this.host.isPhone ? 0.056 : 0.132, room / (Math.abs(edge.x) + Math.abs(dx)));
+    const room = Math.max(0, 0.998 - Math.abs(edge.x));
+    const push = this.strength * Math.min(this.host.isPhone ? 0.115 : 0.156, room / (Math.abs(edge.x) + Math.abs(dx)));
     this.scale.makeScale(1 + push, 1 + push, 1).setPosition(-dx*push, -dy*push, 0);
     c.projectionMatrix.premultiply(this.scale);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();

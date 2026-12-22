@@ -1,6 +1,7 @@
 import { crownFlight } from '../../render/papercraft/PaperKingFall';
 import { createArtLoader, frameAt } from '../moments/art';
 import { playFrames } from '../moments/frame-player';
+import { posePicture } from './pose';
 import { portrait } from './portrait';
 import { uncrown, visor } from './visor';
 import { layer, type Animate } from './camera';
@@ -12,14 +13,26 @@ export const light: Record<KingName, string> = {
   Flame: '255 100 22', Mud: '217 161 69', Stratus: '128 203 255',
 };
 
-/** Reuse the actual painted poses. Redraw the little canvas only when the painter changes cells. */
+/** Hold each detailed pose. The original painted movement carries the body between them. */
 function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number, pace: number, signal: AbortSignal) {
   const still = new Image();
   const design = king.toLowerCase();
   still.alt = ''; still.src = `/ui/pieces/king-${design}-${dark ? 'b' : 'w'}.webp`;
   figure.append(still);
+  const sheet = new Image();
+  sheet.alt = ''; sheet.decoding = 'async';
+  sheet.src = `/ui/crown/bow-${design}-${dark ? 'b' : 'w'}.webp`;
+  let detailed = false;
+  void sheet.decode().then(() => {
+    if (signal.aborted || performance.now() >= start) return;
+    figure.append(posePicture(sheet, king, dark, false), posePicture(sheet, king, dark, true));
+    figure.dataset.stance = 'upright';
+    figure.parentElement!.dataset.painted = '';
+    still.remove();
+    detailed = true;
+  }).catch(() => {});
   void loadBow(`bow/${design}/${dark ? 'black' : 'white'}`).then(pack => {
-    if (signal.aborted) return;
+    if (signal.aborted || performance.now() > start) return;
     const size = figure.offsetHeight;
     const player = playFrames({ layer: figure, motion: 'normal', measure: () => ({
       x: 0, y: 0, width: size, height: size, bodyHeight: size,
@@ -30,7 +43,10 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
     figure.parentElement!.dataset.painted = '';
     let frame = -1, id = 0;
     const paint = () => {
-      const elapsed = Math.max(0, (performance.now() - start) / pace);
+      const time = (performance.now() - start) / pace;
+      const elapsed = detailed ? Math.max(0, time - 370) * 2.25 : Math.max(0, time / .83);
+      if (detailed && time >= 850) { figure.dataset.stance = 'kneeling'; return; }
+      if (detailed && time >= 430 && figure.dataset.stance !== 'bow') figure.dataset.stance = 'bow';
       const next = frameAt(pack.bank, elapsed);
       if (frame !== next) {
         player.draw(elapsed);
@@ -39,9 +55,14 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
       }
       if (elapsed < pack.bank.ms) id = requestAnimationFrame(paint);
     };
-    signal.addEventListener('abort', () => { cancelAnimationFrame(id); player.remove(); }, { once: true });
-    paint();
-  }).catch(() => {}); // Offline: the installed king still stands in the light.
+    player.draw(0); uncrown(canvas, king, dark, 0);
+    const timer = setTimeout(paint, Math.max(0, start - performance.now()));
+    signal.addEventListener('abort', () => { clearTimeout(timer); cancelAnimationFrame(id); player.remove(); }, { once: true });
+  }).catch(() => {}); // With no atlas the two poses still cut on the flash.
+  const land = setTimeout(() => {
+    if (detailed) figure.dataset.stance = 'kneeling';
+  }, Math.max(0, start + 865 * pace - performance.now()));
+  signal.addEventListener('abort', () => clearTimeout(land), { once: true });
 }
 
 export const strike = 1300, impact = 2250;
@@ -63,11 +84,12 @@ function looseCrown(parent: HTMLElement, king: KingName, dark: boolean, animate:
     const half = layer(crown, 'half');
     animate(half, [
       { transform: 'none' },
-      { transform: `translate(${sign * 9}%,13%) rotate(${sign * 28}deg)`, offset: .19 },
+      { transform: 'translateY(43%)', offset: .16 },
+      { transform: `translate(${sign * 9}%,13%) rotate(${sign * 28}deg)`, offset: .34 },
       { transform: `translate(${sign * 16}%,-8%) rotate(${sign * 52}deg)`, offset: .49 },
       { transform: `translate(${sign * 25}%,53%) rotate(${sign * 51}deg)`, offset: .78 },
       { transform: `translate(${sign * 25}%,49%) rotate(${sign < 0 ? -69 : 31}deg)` },
-    ], impact, 400);
+    ], impact - 76, 476);
   }
 }
 
@@ -89,44 +111,60 @@ export function shower(parent: HTMLElement, animate: Animate, when: number, coun
 export function fallScene(root: HTMLElement, king: KingName, dark: boolean, animate: Animate, start: number, pace: number, signal: AbortSignal) {
   root.style.setProperty('--house', light[king]);
   const scene = layer(root, 'fall');
-  layer(scene, 'horizon');
-  layer(scene, 'floor');
-  const circle = layer(scene, 'circle');
+  const horizon = layer(scene, 'horizon');
+  const backlight = layer(scene, 'backlight');
+  animate(horizon, [
+    { transform: 'scale(1.16)' }, { transform: 'scale(1.04)', offset: .47 },
+    { transform: 'scale(1.01)', offset: .6 }, { transform: 'scale(1.08)' },
+  ], 970, 2380, 'ease-in-out');
+  animate(backlight, [
+    { opacity: 0 }, { opacity: .78, offset: .31 }, { opacity: .94, offset: .63 }, { opacity: 0 },
+  ], 1550, 840);
   const focus = layer(scene, 'focus');
   const shaft = layer(focus, 'shaft');
   const figure = layer(focus, 'king');
-  kneel(figure, king, dark, start + strike * pace, pace * .83, signal);
+  kneel(figure, king, dark, start + strike * pace, pace, signal);
   looseCrown(focus, king, dark, animate);
   const spray = layer(focus, 'impact');
   const shock = layer(spray, 'shock');
-  shower(spray, animate, impact, 26, true);
+  const roll = layer(scene, 'roll');
+  animate(roll, [
+    { opacity: 0, transform: 'scale(.4)' }, { opacity: .88, transform: 'scale(1.6)', offset: .24 },
+    { opacity: 0, transform: 'scale(2.4)' },
+  ], impact - 170, 340);
+  animate(horizon, [
+    { translate: '0 0' }, { translate: '0 1.3%', offset: .17 },
+    { translate: '0 -.45%', offset: .47 }, { translate: '0 0' },
+  ], impact - 85, 182);
+  animate(spray, [{ opacity: 0 }, { opacity: 1 }], impact - 130, 86);
+  shower(spray, animate, impact, 20, true);
   const narrow = innerWidth < innerHeight;
   portrait(scene, king, dark, animate, start, pace);
   const stamp = layer(scene, 'signature');
   const type = layer(stamp, 'wordmark');
   animate(type, [{ opacity: 1 }, { opacity: 0 }], 3200, 120);
-  const move = narrow ? 'translate(-2vw,8dvh)' : 'translate(-15vw,1dvh)';
-  animate(scene, [{ opacity: 0 }, { opacity: 1, offset: .036 }, { opacity: 1, offset: .95 }, { opacity: 0 }], 740, 2630);
+  const move = narrow ? 'translate(0,5dvh)' : 'translate(-16vw,-7dvh)';
+  animate(scene, [{ opacity: 0 }, { opacity: 1, offset: .012 }, { opacity: 1, offset: .98 }, { opacity: 0 }], 706, 2630);
   animate(focus, [
     { transform: 'scale(1.25)' },
     { transform: 'scale(1.4)', offset: .14, easing: 'ease-out' },
-    { transform: 'scale(1.45)', offset: .24, easing: 'cubic-bezier(.4,0,.14,1)' },
-    { transform: 'scale(1)', offset: .49 },
-    { transform: 'scale(1.04)', offset: .54, easing: 'ease-in-out' },
-    { transform: move + ' scale(1.08)', offset: .71 },
-    { transform: move + ' scale(1.11)' },
+    { transform: 'scale(1.36)', offset: .24, easing: 'cubic-bezier(.4,0,.14,1)' },
+    { transform: 'scale(1.06)', offset: .39, easing: 'cubic-bezier(.45,0,.21,1)' },
+    { transform: move + ' scale(1.16)', offset: .54 },
+    { transform: move + ' scale(1.18)', offset: .575 },
+    { transform: move + ' scale(1.16)', offset: .625 },
+    { transform: move + ' scale(1.19)' },
   ], 740, 2660);
   animate(stamp, [
     { transform: 'scale(1.66)', opacity: 0 },
     { transform: 'scale(.97)', opacity: 1, offset: .31 },
     { transform: 'scale(1.02)', offset: .52 },
     { transform: 'none' },
-  ], impact + 125, 540, 'ease-out');
+  ], impact + 22, 525, 'ease-out');
   animate(shock, [
     { transform: 'scale(.04)', opacity: 0 }, { transform: 'scale(.85)', opacity: 1, offset: .22 },
     { transform: 'scale(1.34)', opacity: .23 },
   ], impact - 28, 670, 'ease-out');
-  animate(circle, [{ transform: 'scale(.15)', opacity: 1 }, { transform: 'scale(1.25)', opacity: 0 }], 852, 720, 'ease-out');
   animate(shaft, [
     { transform: 'scaleX(.05)', opacity: 0 }, { transform: 'scaleX(1.1)', opacity: .89, offset: .33 },
     { transform: 'scaleX(.23)', opacity: .24 },

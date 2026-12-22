@@ -1,14 +1,45 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera } from 'three';
-import { captureTiming } from '../PaperCombat';
+import { captureTiming, warmCaptureMasks } from '../PaperCombat';
 import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
-import { sabrePoint } from './Sabre';
+import { followCut, sabrePoint } from './Sabre';
+import { recoilAt } from './Backwash';
 import { Stance } from './Duel';
+import { knightArc } from './Dive';
+import { flightMs } from './Arrow';
 import { pressure } from './Strike';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
 
 describe('capture contact', () => {
+  it('prepares capture masks one at a time and abandons a stale selection', () => {
+    const idle: (() => void)[] = [], warmed: number[] = [];
+    vi.stubGlobal('requestIdleCallback',(f: () => void) => idle.push(f));
+    let active = true;
+    try {
+      warmCaptureMasks([36,45],square => ({ prepareMask: () => warmed.push(square) }),() => active);
+      expect(warmed).toEqual([]);
+      idle.shift()!();
+      expect(warmed).toEqual([36]);
+      active = false;
+      idle.shift()!();
+      expect(warmed).toEqual([36]);
+      expect(idle).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('keeps the blade up through the split and rocks the next rank after contact', () => {
+    expect(followCut(-89)).toBe(0);
+    expect(followCut(95)).toBe(1);
+    expect(followCut(210)).toBeGreaterThan(.99);
+    expect(followCut(430)).toBe(0);
+    expect(recoilAt(0,1)).toBe(0);
+    expect(recoilAt(40,Math.SQRT2)).toBe(0);
+    expect(recoilAt(84,1)).toBeGreaterThan(.85);
+    expect(recoilAt(220,1)).toBeLessThan(0);
+    expect(recoilAt(330,Math.SQRT2)).toBe(0);
+  });
+
   it('winds up, holds the striking pose, and relaxes before the next step', () => {
     expect(pressure(-340, 340)).toEqual({ load: 0, hit: 0 });
     expect(pressure(-140, 340).load).toBeGreaterThan(0.9);
@@ -57,6 +88,22 @@ describe('capture contact', () => {
     group.scale.set(0.93, 0.95, 0.6);
     stance.set(1.2, 0.7); stance.reset();
     expect(group.scale.toArray()).toEqual([0.93, 0.95, 0.6]);
+  });
+
+  it('keeps a Knight inside the far edge and mirrors his approach on a turned board', () => {
+    const forward = knightArc(18,35,false), corner = knightArc(41,56,false);
+    expect(forward.height).toBeGreaterThan(3);
+    expect(corner.height).toBeLessThan(2);
+    expect(corner.bow).toBeGreaterThan(0);
+    expect(knightArc(63-41,63-56,true)).toEqual(corner);
+    expect(knightArc(35,18,false).height).toBeLessThan(forward.height);
+  });
+
+  it('gives a long shot more airtime without using up the draw', () => {
+    expect(flightMs(19,35)).toBe(184);
+    expect(flightMs(19,35)).toBe(flightMs(19,21));
+    expect(flightMs(0,63)).toBeGreaterThan(flightMs(19,21));
+    expect(flightMs(0,63)).toBeLessThan(240);
   });
 
   it('finds room for the fall without crossing the blade on either side of a flipped board', () => {

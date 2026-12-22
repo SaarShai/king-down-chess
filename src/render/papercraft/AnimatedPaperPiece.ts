@@ -412,6 +412,7 @@ const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
+uniform float uCharcoal; uniform float uReady;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
 // the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
@@ -433,7 +434,9 @@ const FRONT_FINISH = /* glsl */ `
   col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
   float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
   col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
-  col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
+  // A cold glaze colours the existing ink. The dark army keeps its darks under ice.
+  vec3 tint = uTint.b > uTint.r ? col * ( uTint + vec3( 0.17 ) ) : uTint;
+  col = mix( col, tint, uTintAmount * step( 0.5, card ) );
   diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
 const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
@@ -451,15 +454,36 @@ const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
 const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     // One dark painted outline. The light cuts into the paint on the right shoulder and reflects blue on the left.
     vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
-    vec2 edge = (dx * uLightDir.x + dy * uLightDir.y);
+    vec2 edge = uCharcoal > 0. ? dx * .49 + dy * .87 : dx * uLightDir.x + dy * uLightDir.y;
     vec2 glintOffset = edge * max(1.54, uEdge.y * uTexel.y / max(length(dy), .00001) * 1.26);
     float lit = 1. - smoothstep(.18, .94, texture2D(map, vMapUv + glintOffset, .6).a);
     float sky = 1. - smoothstep(.18, .94, texture2D(map, vMapUv - glintOffset, .6).a);
     float outN = 1. - smoothstep(.27,.98, min(spr.a, texture2D( map, vMapUv, 1.05 ).a));
     float ink = smoothstep(.25, .72, dot(col, vec3(.22, .66, .12)));
-    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
-    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
-    col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    if (uCharcoal > 0.) {
+      // Darken the broad planes of steel. Leave the coloured leather, eyes and heraldry legible.
+      float steel = 1. - smoothstep(.08, .31, max(col.r,col.b) - min(col.r,col.b));
+      float high = smoothstep(.15, .72, (uFoot.x - (1. - vCardUv.y) * uCanvas.y) / uFoot.y);
+      col *= 1. - uCharcoal * (.25 + .75 * steel) * vec3(1.,.94,.79);
+      col += vec3(.35,.235,.10) * high * ink * ink;
+      col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+      // The sunset grazes the top of a curved plate before it glints at the edge.
+      // Suppress the return edge on thin spears and the underside of every boot.
+      float arc = 1. - texture2D(map, vMapUv + dy * 3.8, 1.45).a;
+      float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high);
+      col += vec3(.66,.36,.175) * arc * sunward * (.62 + .38 * ink);
+      col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward);
+    } else {
+      col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
+      col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
+      col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    }
+    if (uReady > 0.) {
+      // Pick out the raised hand and the weapon against the shaded stone. Keep dark mail dark.
+      float edgeLight = max(lit, .30 * sky);
+      col *= 1. + .064 * ink;
+      col = mix(col, vec3(1.20, .98, .59), edgeLight * (.70 - .30 * ink) * inside);
+    }
     float card = spr.a;
 ` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
@@ -637,6 +661,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly lean = new Spring({ hz: DEFAULT_LEAN_SPRING.hz, zeta: DEFAULT_LEAN_SPRING.zeta });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
   private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
+  private readonly stance = new Spring({ hz: 4.8, zeta: .83 });
   private hingeOpen = 1;
   private hingeWait = 0;
   private hingePending = false;
@@ -699,6 +724,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
+      uCharcoal: { value: 0 }, uReady: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
@@ -757,14 +783,18 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
-  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
-  figureGap(uv: THREE.Vector2, reach: number): number {
+  /** Cache the visible pose's hit mask. A later frame or different atlas cell still reads its own pixels. */
+  prepareMask(): PickMask | null {
     const image = this.frameUrl ? this.mFront.map?.image as SpriteImage | undefined : undefined;
-    if (!this.bank || !image) return 0;
+    if (!this.bank || !image) return null;
     const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
     const c = this.U.uCell.value as THREE.Vector4;
-    const mask = pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
-    if (!mask) return 0;
+    return pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
+  }
+  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
+  figureGap(uv: THREE.Vector2, reach: number): number {
+    const mask = this.prepareMask();
+    if (!mask || !this.bank) return 0;
     const unit = this.width / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
     return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit, rim) * unit;
   }
@@ -782,6 +812,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (color) (this.U.uTint.value as THREE.Color).copy(displayColor(color));
     this.U.uTintAmount.value = color ? Math.min(1, Math.max(0, amount)) : 0;
     this.requestRender();
+  }
+  setReady(ready: boolean): void {
+    this.U.uReady.value = Number(ready);
+    // Shift weight towards the near lip, keeping the weapon clear of the far rank.
+    this.stance.set(ready ? .082 * TILE_SIZE : 0);
+    if (this.reducedMotion) { this.holdSpring(this.stance, this.stance.target); this.place(); }
+    this.wake();
   }
   setLift(worldUnits: number): void { this.lift.set(worldUnits); this.wake(); }
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
@@ -940,7 +977,11 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const play = Math.max(1, playMs) / 1000;
       if (blow) {
         this.pose(recoilFrame(blow, 0)); this.place();
-        this.tween(t, play, u => this.pose(recoilFrame(blow, u)), undefined, 'defeat');
+        this.tween(t, play, u => {
+          const frame = recoilFrame(blow, u);
+          this.pose(frame);
+          if (!frame.opacity && this.visual) this.hide();
+        }, undefined, 'defeat');
       } else this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       const hold = blow?.mode === 'cut' ? 0.32 : blow?.mode === 'thrown' ? 0.26 : 0;
       if (hold) this.playTrack([
@@ -950,7 +991,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       else this.play(bank, { durationMs: play * 1000 });
       if (onFloor) this.tween(t + play * (hold + (1-hold) * COLLAPSE_FLOOR), 0, () => {}, onFloor, 'defeat');
       this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
-      fade(t + play + Math.max(0, holdMs) / 1000);
+      // Cut paper is already in fragments. A new fade would bring the whole painting back.
+      if (blow?.mode === 'cut') this.tween(t + play, 0, () => {}, done, 'defeat');
+      else fade(t + play + Math.max(0, holdMs) / 1000);
     });
   }
 
@@ -1053,7 +1096,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.cancelShudder();
       this.cancelSkid();
       this.endFall();
-      for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
+      for (const s of [this.lean, this.rock, this.lift, this.stance]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
     this.place(); this.requestRender();
@@ -1088,7 +1131,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.tremble) this.rock.set(0.035 * Math.sin(this.time * Math.PI * 2 * 9));
     this.rock.step(dt); const rockMoving = !settle(this.rock);
     this.lift.step(dt); const liftMoving = !settle(this.lift);
-    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || this.tremble;
+    this.stance.step(dt); const shifting = !settle(this.stance);
+    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || shifting || this.tremble;
     if (moving || dirty) { this.place(); this.requestRender(); }
     return moving || playing || this.tweens.length > 0 || this.loading > 0 || this.awaitingLand !== null;
   }
@@ -1174,7 +1218,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (!w) return false;
     const url = this.urlOf(w.frame);
     if (w.bank !== this.bank && w.bank.canvasSize.join() === this.bank?.canvasSize.join() && w.bank.pivot.join() === this.bank?.pivot.join() && bankScale(w.bank) === bankScale(this.bank!)) {
-      this.bank = w.bank;                                       // same framing (a still of a bank): keep the geometry
+      this.useBank(w.bank);                                    // same framing (a still of a bank): keep the geometry
     }
     const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
     if (fkey === this.frameKey || this.failedUrls.has(url)) { this.wanted = null; return false; }
@@ -1203,8 +1247,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     return true;
   }
 
-  private applyBank(bank: RuntimeBank): void {
+  private useBank(bank: RuntimeBank): void {
     this.bank = bank;
+    this.U.uCharcoal.value = bank.army !== 'black' || bank.character === 'symbol' ? 0 : bank.character === 'pawn' ? .51 : .29;
+  }
+
+  private applyBank(bank: RuntimeBank): void {
+    this.useBank(bank);
     const key = `${bank.character}/${bank.id}/${bank.canvasSize}/${bank.pivot}/${bank.registrationHeightPx}/${bank.boardScale ?? ''}`;
     let g = this.geos.get(key);
     if (!g) { g = cardGeometry(bank, this.upb); this.geos.set(key, g); }
@@ -1255,7 +1304,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.card.scale.set(this.squash.x, this.squash.y * this.yScale, 1);   // the stretch is about the foot (y 0)
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
-    this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);
+    this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z + this.stance.x);
     if (this.floorClearance) this.clearFloor();
   }
 

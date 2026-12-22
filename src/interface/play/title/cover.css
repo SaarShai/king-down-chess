@@ -1,23 +1,25 @@
+@import './gate.css';
+
 /* The river points from the setting sun to the one play action. */
 .play-home[data-table=cover] {
-  --pass-width: min(100vw, 190dvh);
-  --pass-height: min(66.667vw, 96dvh);
-  --pass-top: max(var(--safe-top), 2dvh);
   --row-gap: clamp(6px, 1.55dvh, 21px);
   background: #03141b;
 }
 .title-valley { display: none; }
 .play-home[data-table=cover]::before {
   inset: 0; margin: 0; height: auto; max-height: none; z-index: -3;
-  background: linear-gradient(180deg, #03212a, #113a43 33%, #051d23 73%, #04151b);
+  background: var(--upper-sky);
   mask-image: none;
 }
 .play-home[data-table=cover]::after {
-  z-index: -1; background: linear-gradient(180deg, transparent 64%, #04161c4a 71%, #03141be6 89%, #03141b);
+  z-index: -1; background: var(--foothills);
 }
 .play-home[data-table=cover] .title-valley {
   display: block; position: absolute; z-index: -2; pointer-events: none;
   top: var(--pass-top); width: var(--pass-width); height: var(--pass-height);
+}
+.title-valley::before {
+  content: ''; position: absolute; inset: 0;
   background: var(--vista) center / 100% 100% no-repeat;
   mask-image: linear-gradient(transparent, #000 .8%, #000 82%, transparent);
 }
@@ -36,14 +38,18 @@
   flex: 1 0 auto; min-height: 48dvh; align-items: start;
 }
 .play-home[data-table=cover] .table-title {
-  width: min(41vw, 54dvh); padding-top: 7.5dvh;
+  width: var(--crown-width); padding-top: var(--crown-top);
 }
 .title-letters, .title-letters img { display: block; position: relative; }
+.play-home[data-table=cover] .title-letters img { animation: none; }
 .title-foil {
   display: none; position: absolute; inset: 0; overflow: hidden;
   mask: url('/interface/title.svg') center / contain no-repeat;
 }
-.play-home[data-table=cover] .title-foil { display: block; }
+.play-home[data-table=cover] .title-foil {
+  display: block; mask-mode: luminance; opacity: .91;
+  background: linear-gradient(#fff7cb, #ecc66d 35%, #c58333 53%, #fff0a1 60%, #e8ae54 85%, #c78434);
+}
 .title-foil::before {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(106deg, transparent 34%, #fff5ca6e 46%, white 50%, #fff5d175 54%, transparent 66%);
@@ -126,9 +132,12 @@
 .play-home .home-play-actions button:focus-visible { outline: 3px solid var(--ivory); outline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) {
   .play-home .home-start .home-hero-new.table-secondary:hover { background: #0c282caf; color: #ffd992; }
-  .play-home .home-quick:hover .play-gold { transform: scale(1.025); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-home .home-quick:hover .play-gold { transform: scale(1.025); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-home[data-table=cover] .title-letters { animation: crown-arrival .86s cubic-bezier(.24,.8,.28,1); }
   :root:not([data-motion=reduce]) .play-home[data-lit][data-table=cover] .valley-dawn { animation: daybreak 4.8s ease-in-out infinite alternate; }
   :root:not([data-motion=reduce]) .play-home[data-lit][data-table=cover] .valley-cinder { animation: valley-lift 8.6s linear infinite; }
   :root:not([data-motion=reduce]) .play-home[data-lit][data-table=cover] .title-foil::before { animation: gold-pass 1.4s .16s ease-in-out; }
@@ -145,6 +154,7 @@
   to { opacity: 1; transform: scale(1.08,1.18); }
 }
 @keyframes gold-pass { to { transform: translateX(80%); } }
+@keyframes crown-arrival { from { transform: translateY(-6%) scale(1.095); } }
 @keyframes valley-lift {
   from { transform: translate(0, 0) rotate(30deg); }
   17% { opacity: .8; }
@@ -158,23 +168,12 @@
   }
 }
 @media (max-aspect-ratio: 11/10) {
-  .play-home[data-table=cover] {
-    --pass-width: min(116vw, 122dvh);
-    --pass-height: min(89vw, 79dvh);
-    --pass-top: max(9dvh, 60dvh - var(--pass-height) * .68);
-  }
-  .play-home[data-table=cover] .title-valley {
-    mask-image: linear-gradient(transparent, #000 2%, #000 78%, transparent);
-  }
-  .play-home[data-table=cover] .table-title {
-    padding-top: clamp(53px, var(--pass-top) - 20dvh, 12dvh); width: min(72vw, 32dvh);
-  }
-  .play-home[data-table=cover]::before {
-    background: linear-gradient(#031a2175, #04232a44 17%, #052630 32%, #07252c 57%),
-      var(--vista) center top / 315% auto no-repeat, #07252c;
-  }
-  .play-home[data-table=cover]::after {
-    background: linear-gradient(transparent 60%,#05181d41 68%, #03161b 88%);
+  .title-valley::before {
+    mask-image: radial-gradient(ellipse 2.7% 9% at 16.6% 6.4%, #000 48%, transparent),
+      radial-gradient(ellipse 2.7% 9% at 88.5% 6.4%, #000 48%, transparent),
+      radial-gradient(ellipse 8% 15% at 16.6% 14%, #000 44%, transparent),
+      radial-gradient(ellipse 8% 15% at 88.5% 14%, #000 44%, transparent),
+      linear-gradient(transparent, #000 18%, #000 78%, transparent);
   }
   .play-home[data-table=cover] .home-stage { padding-bottom: 4dvh; }
 }
@@ -182,7 +181,7 @@
   .play-home[data-table=cover] .home-topbar-modes .kd-button { font-size: .94rem; }
 }
 @media (max-height: 670px) {
-  .play-home[data-table=cover] { --row-gap: 2px; --pass-height: min(79vw, 88dvh); }
+  .play-home[data-table=cover] { --row-gap: 2px; }
   .play-home[data-table=cover] .home-stage { padding-bottom: 6px; }
   .play-home[data-table=cover] .home-topbar-modes { padding-top: 4px; }
   .play-home[data-table=cover] .home-topbar-modes .kd-button { min-height: 46px; gap: 3px; }
@@ -192,14 +191,12 @@
 @media (max-height: 510px) and (orientation: landscape) {
   .play-home[data-table=cover] .home-stage { display: flex; width: min(69%, 470px); }
   .play-home[data-table=cover] .home-start, .play-home[data-table=cover] .home-topbar-modes { grid-area: auto; }
-  .play-home[data-table=cover] .table-title { width: min(34vw, 42dvh); padding-top: 3dvh; }
   .play-home[data-table=cover] .horizon { min-height: 33dvh; }
   .play-home[data-table=cover] .home-topbar-modes .kd-button { flex-direction: row; font-size: .91rem; }
   .play-home[data-table=cover] .home-topbar-modes .table-icon { width: 18px; height: 18px; }
   .play-home .home-quick.table-primary { min-height: 46px; max-width: 230px; }
 }
 @media (max-height: 370px) and (orientation: landscape) {
-  .play-home[data-table=cover] { --pass-height: calc(145dvh - 225px); --pass-width: min(100vw, 151dvh); }
   .play-home[data-table=cover] .title-valley {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
   }

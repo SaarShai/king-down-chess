@@ -1,10 +1,51 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { playDetail, resumeLabel } from './home';
+import { meetPiece, ruleTop } from './title/gate';
+import { A, G, L, M, O, P, S } from '../../rules/engine';
 import { text } from './texts';
 
 const source = readFileSync(new URL('./home.ts', import.meta.url), 'utf8');
 const css = ['menus.css', 'paper-skin-screens.css'].map(file => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).join('\n');
+
+it.each([true, false])('keeps the opening pose while the sky is ready but the kings are not (phone %s)', async phone => {
+  const { unveil } = await import('./title/sky');
+  const painting = phone ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
+  let ready!: () => void;
+  const queue = new Promise<void>(resolve => { ready = resolve; });
+  const reveal = vi.fn(), masks = new Map<string, string>();
+  const scene = { isConnected: true, closest: () => null, style: { setProperty: masks.set.bind(masks) },
+    querySelector: () => ({ append: vi.fn() }), setAttribute: reveal };
+  vi.stubGlobal('matchMedia', () => ({ matches: phone }));
+  vi.stubGlobal('Image', class {
+    src = '';
+    decode() { return this.src === painting ? queue : Promise.resolve(); }
+  });
+  try {
+    const opening = unveil(scene as unknown as HTMLElement);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(reveal).not.toHaveBeenCalled();
+    ready();
+    await opening;
+    for (const side of ['ivory', 'onyx']) expect(masks.get('--' + side + '-mask')).toContain('data:image/svg+xml');
+    expect(reveal).toHaveBeenCalledWith('data-sky', '');
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('introduces a piece from this game and prefers one that can act on turn one', () => {
+  expect(meetPiece([A, O, S])?.type).toBe(O);
+  expect(meetPiece([G, M, A])?.type).toBe(M);
+  expect(meetPiece([L, A])?.type).toBe(L);
+  for (const type of [O, M, L, A, S, G]) expect(meetPiece([type])).toMatchObject({ type, rule: expect.any(String) });
+  expect(meetPiece([])).toBeUndefined();
+  expect(meetPiece([P])).toBeUndefined();
+});
+
+it('keeps the welcome rule clear of the goal, all portraits and the turn buttons', () => {
+  expect(ruleTop(18, 344, 418, 509, 586)).toBe(380);
+  expect(ruleTop(18, 400, 424, 468, 516)).toBe(483);
+  expect(ruleTop(32, 400, 424, 502, 516)).toBeUndefined();
+});
 
 it('names the bot and shows the chosen powers and clock under Play, including the increment', () => {
   expect(playDetail({ level: 'casual', setup: 'pieces' })).toBe('Friendly Bot · You start');

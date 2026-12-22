@@ -2,6 +2,7 @@
 // and layered grit leaves two plumes either side of the body.
 import type { Vector3 } from 'three';
 import type { Brush, StrikeInk } from './StrikeInk';
+import type { PaperPrimitiveBuilder } from './PaperVfx';
 import { TILE_SIZE } from '../types';
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -38,13 +39,34 @@ function cracks(b: Brush, t: number, size: number): void {
 
 /** Fragments turn in the air. One side of each is in shade, one side catches the light. */
 function block(brush: Brush, u: number, v: number, x: number, y: number, fade: number, dark: boolean) {
-  const a = x - u, b = y - v, c = x + u*.79, d = y + v*.79;
-  const h = .63*Math.hypot(u,v);
-  const e = a + v*.74, f = b - u*.74, g = c + v*.56, k = d - u*.56;
-  brush.quad(a,b, c,d, c,d-h, a,b-h, dark ? 0x201d2b : 0x41292a, fade);
-  brush.quad(c,d, g,k, g,k-h, c,d-h, dark ? 0x515465 : 0x916046, fade);
-  brush.quad(a,b, e,f, g,k, c,d, dark ? 0xc1b8a8 : 0xf0c38a, fade);
+  const a = x - u, b = y - v, c = x + u*.74, d = y + v*.74;
+  const h = 1.13*Math.hypot(u,v);
+  const e = a + u*.69 + v*.73, f = b + v*.69 - u*.73, g = c - u*.06 + v*.32, k = d - v*.06 - u*.32;
+  brush.quad(a,b, c,d, c-u*.55,d-v*.55-h, a+u*.32,b+v*.32-h*.61, dark ? 0x252031 : 0x41292a, fade);
+  brush.quad(c,d, g,k, g,k-h*.52, c-u*.55,d-v*.55-h, dark ? 0x555163 : 0x916046, fade);
+  brush.quad(a,b, e,f, g,k, c,d, dark ? 0xa9a5a7 : 0xe7ae73, fade);
+  brush.streak(e,f,g-e,k-f,.1*h,0xffead0,fade,.91);
 }
+
+/** The surviving card scrapes a pair of tracks from the point of contact to its new square. */
+export const skidMarks: PaperPrimitiveBuilder = (_, { ink }) => ({
+  update({ inst, u, done }) {
+    if (done || !inst.victim) return;
+    const hit = inst.anchors.victimFoot, p = inst.victim.root.position;
+    const x = (p.x-hit.x)/TILE_SIZE, y = (hit.z-p.z)/TILE_SIZE;
+    const b = ink.floor.tile(hit.x,hit.z);
+    for (const j of [-1,1]) {
+      const ox=-.19*j*y, oy=.19*j*x;
+      b.streak(ox,oy,x,y,.031,0x211b29,1-u,1);
+      b.streak(ox+.024,oy+.01,x,y,.015,0xe4c699,.79*(1-u),.94);
+      for (let i=0;i<8;i++) {
+        const d = .6 + .4*grit[i].w;
+        b.spot(ox*1.7+d*x,oy*1.7+d*y,.26,.17,0xeac799,grit[i+7].w*u*(1-u)*1.73,1);
+      }
+    }
+  },
+  release() {}, dispose() {},
+});
 
 export function stoneImpact(ink: StrikeInk, start: Vector3, foot: Vector3, ms: number, wind: number,
                             dx: number, dy: number, rook: boolean, scale: number) {
