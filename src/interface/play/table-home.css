@@ -1,3 +1,5 @@
+@import './title/cover.css';
+
 /* The highest point of the crowns stays below the controls on a phone. */
 .play-home {
   all: revert; box-sizing: border-box; isolation: isolate; display: flex; flex-direction: column; align-items: center;
@@ -69,13 +71,9 @@
 .table-film video { width: 100%; height: 100%; object-fit: contain; }
 .film-back { position: absolute; top: max(12px, var(--safe-top)); left: max(12px, var(--safe-left)); background: var(--night); }
 .film-notice { position: absolute; inset: auto 12px 70px; text-align: center; color: #fff; }
-.embers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
-.embers i { position: absolute; bottom: 37%; left: var(--x); width: 3px; height: 3px; border-radius: 50%; opacity: 0; background: #ffdb91; box-shadow: 0 0 6px #f9a734; }
 @media (prefers-reduced-motion: no-preference) {
-  .embers i { animation: drift 10s var(--delay) ease-in-out infinite; }
   .table-title img { animation: show-title .54s var(--glide); }
 }
-@keyframes drift { 0% { transform: translate(0, 0); } 32% { opacity: .7; } 100% { transform: translate(5vw, -49dvh); opacity: 0; } }
 @keyframes show-title { from { opacity: .55; transform: translateY(-6px); } }
 @media (min-aspect-ratio: 3/4) {
   .play-home { --sky: 29dvh; --board-size: min(43dvh, 420px); }
