@@ -12,6 +12,11 @@ export function valley(home: HTMLElement) {
       const sheen = document.createElement('div');
       sheen.className = 'valley-sheen';
       layer.append(cloth, sheen);
+      if (name === 'east') {
+        const mantle = document.createElement('div');
+        mantle.className = 'valley-mantle';
+        layer.prepend(mantle);
+      }
     }
     scene.append(layer);
   }
@@ -23,6 +28,10 @@ export function valley(home: HTMLElement) {
     scene.append(fleck);
   }
   home.prepend(scene);
+  // A second press while the board is loading also skips the camera move.
+  home.addEventListener('pointerdown', () => {
+    home.toggleAttribute('data-skip-gate', !!home.querySelector('.home-quick[aria-busy=true]'));
+  }, { passive: true });
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const root = document.documentElement;
   let effect: ReturnType<typeof import('./wind').wind> | undefined;

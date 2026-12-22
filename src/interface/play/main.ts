@@ -67,6 +67,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, hasWebGL2,
 import { practiceTable } from './seal-table';
 import { pieceArt, setPixelArt } from './piece-art';
 import { playScreen, statusParts, type Art } from './home';
+import { openGate } from './title/gate';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
@@ -1496,7 +1497,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (own !== generation) return;
       screen.style.visibility = ''; cells[cursor].focus({ preventScroll: true });
       if (finished) focusResult();
-      if (homeScreen) { if (!versus) await screenChange(homeScreen, screen, false, from); homeScreen.remove(); }
+      if (quick && homeScreen?.dataset.table === 'cover') openGate(homeScreen, screen, calm() ? 0 : time(460));
+      else if (homeScreen) { if (!versus) await screenChange(homeScreen, screen, false, from); homeScreen.remove(); }
     } finally { if (starting === own) starting = 0; }
   } else if (!versus && !opening) cells[cursor].focus({ preventScroll: true });
   if (own !== generation) return;
