@@ -891,7 +891,12 @@ function playGauntlet({ game: battle, skill, boss, staged, policy }: { game: Gam
  * the narrator. The player sits on the solver's side (the side to move at the start), also after the Bot's reply: a
  * Black puzzle turns the board.
  */
+let finale: typeof import('./first/finale') | undefined;
 function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
+  if (pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion()) {
+    const art = kingFile(((puzzle.history[0]?.pos.turn ?? puzzle.pos.turn) ^ 1) as Color, puzzle.rules);
+    void import('./first/finale').then(module => { finale = module; module.prepareFall(art); }).catch(() => {});
+  }
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
 }
@@ -993,6 +998,7 @@ function home(newArmy = false) {
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
+    onChain: openChain,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
     onFriend: source => openNewGame(source, { opponent: 'person' }),
     onQuick: quickBot,
@@ -1023,6 +1029,22 @@ function quickBot(source: HTMLButtonElement) {
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
     next = quickDraft(next);
     void start(undefined, source, next, { quick: true });
+  });
+}
+
+async function openChain() {
+  const route = shell.route;
+  const first = await import('./first/lesson').catch(() => null);
+  if (!first) { announce(text.loadFailed); return; }
+  if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
+  const onward = (selector: string) => {
+    endGauntletAtHome();
+    shell.settled(() => root.querySelector<HTMLButtonElement>(selector)?.click());
+  };
+  gauntletRun = first.lesson({
+    play: playPuzzle, home: endGauntletAtHome, announce,
+    bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
+    solved: line => { ended = true; resultCause = line; selected = inspected = null; update(); puzzleWin(); },
   });
 }
 
@@ -3396,6 +3418,14 @@ function puzzleWin() {
   const view = board, king = findKing(game.pos.board, game.pos.turn);
   if (!view || game.status !== 'checkmate' || king < 0) { cue('victory'); pulse('success'); return; }
   view.skip(); view.setPosition(game.pos, game.context);
+  if (finale && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden) {
+    const cancel = finale.puzzleFall({ screen, board: boardBox, cells, square: king, threats: stateMarks(game.context, game.pos).threats,
+      ...lastKings(), fast: motion === 'fast' }, () => {
+      void view.play({ kind: 'fall', square: king }).catch(() => {}); view.skip();
+    });
+    endResult = () => { endResult = undefined; cancel(); };
+    return;
+  }
   void view.play({ kind: 'fall', square: king }).catch(() => {});
   if (reducedMotion()) { cue('victory'); pulse('success'); return; }
   cue('impact'); pulse('heavy'); shake(boardBox, { amplitude: 2.5, ms: 240 });
