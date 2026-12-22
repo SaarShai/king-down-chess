@@ -26,7 +26,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:lesson|finale)|field-guide\/page|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard|render\/papercraft\/Landscape)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
+const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:lesson|finale)|field-guide\/page|rival\/seat|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard|render\/papercraft\/Landscape)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
