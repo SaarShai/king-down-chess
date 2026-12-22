@@ -25,6 +25,7 @@ import { DuelLens } from './Duel';
 import { flightMs } from './Arrow';
 import { skidMarks } from './Stone';
 import { frostCast, frostTimeline } from './Ice';
+import { grace, ASCENT_MS } from './Grace';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
 import { PAPER_CARD_TIMELINES } from './paper-cards';
@@ -245,7 +246,7 @@ export const paladinSacrifice: PaperTimelineSpec = {
     { id: 'sun', type: 'stack', beat: 'flash', anchor: 'impact', fromMs: 0, toMs: 480, points: 12, scale: 1.5, colours: ['#f6ecd2', '#d9b45a', '#fbf6e8'] },
     { id: 'ring', type: 'shock', beat: 'flash', anchor: 'victimFoot', fromMs: 0, toMs: 360, radius: [0.4, 2.2], colours: { face: '#e6c77a' } },
     { id: 'shield', type: 'victim', beat: 'flash', fromMs: 0, toMs: 220, flash: 0.45, colour: '#fff1cc' },
-    { id: 'petals', type: 'bits', beat: 'fold', anchor: 'impact', cut: 'petal', count: 14, speed: [0.15, 0.4], upBoost: 2.2, life: [0.9, 1.3], size: [0.1, 0.17], gravity: -0.25, drag: 2.2, glow: 0, colours: ['#fbf6e8', '#f6ecd2', '#d9b45a', '#c9a14a'] },
+    { id: 'petals', type: 'bits', beat: 'fold', toMs: ASCENT_MS, anchor: 'impact', cut: 'petal', count: 14 },
     { id: 'recoil', type: 'recoil', beat: 'flash', kick: 0.2, axis: 'y' },
   ],
 };
@@ -915,7 +916,9 @@ export class PaperVfx {
     const impact = builder === PAPER_PRIMITIVES[t.type] && (tl.id === 'landing-dust' || tl.beats.contact != null);
     const frost = builder === PAPER_PRIMITIVES[t.type] && frostTimeline(tl.id) &&
       (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
-    const build = frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
+    const gift = builder === PAPER_PRIMITIVES[t.type] && tl.id === 'paladin-sacrifice' &&
+      (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
+    const build = gift ? grace : frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
       : impact && t.type === 'shock' ? drawWave
       : impact && (t.type === 'bits' || t.type === 'puffs') ? drawDebris : builder;
     const made = build(t, this.env);
@@ -976,7 +979,7 @@ export class PaperVfx {
       if (!pending && (!waiting || time > run.timedEnd + EVENT_GRACE_MS / 1000)) this.finish(run, false);
     }
     runs.length = 0;
-    if (this.reducedMotion) this.env.ink.start();
+    if (this.reducedMotion) { this.env.ink.start(); this.env.lens.start(); }
     this.env.lens.finish();
     this.env.ink.finish();
     if (this.life) this.life.update(dt);

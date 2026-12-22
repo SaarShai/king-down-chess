@@ -6,6 +6,7 @@ import {
   type PaperPrimitive, type PaperPrimitiveBuilder, type PaperTimelineSpec, type PaperTrackType,
 } from './PaperVfx';
 import paperShot from './paper-shot';
+import { SACRIFICE_PACE } from './Grace';
 
 // The visual builders print through paperkit-3d (canvas, absent in node); these tests stub every visual primitive.
 vi.mock('../lib/paperkit-3d.js', () => ({ makeCard: vi.fn(), extrudedLayerStack: vi.fn(), paperMaterial: vi.fn() }));
@@ -60,6 +61,23 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
 }
 
 describe('interrupting a capture', () => {
+  it('plays the hammer and kneel from the warm batches at either pace and drops all light at rest', () => {
+    const host = mockHost(), vfx = new PaperVfx(host);
+    const pieces = [...vfx.layer.children], striker = mockPiece(12,1,3);
+    for (const pace of [1,.55]) {
+      vfx.play('paladin-lance',{striker,victim:mockPiece(36,1,0),fromSquare:12,toSquare:36,pace});
+      runUntilRest(vfx);
+      const gift = vfx.play('paladin-sacrifice',{toSquare:36,victim:striker,pace:SACRIFICE_PACE*pace});
+      expect(gift.beatDelayMs('fold')).toBeCloseTo(420*SACRIFICE_PACE*pace);
+      expect(timelineDurationMs(gift.timeline)).toBe(1720);
+      const played = runUntilRest(vfx);
+      expect(played).toBeGreaterThan(.98*pace);
+      expect(vfx.layer.children).toEqual(pieces);
+      expect(pieces.some(p => p.visible)).toBe(false);
+    }
+    vfx.dispose();
+  });
+
   it('accelerates the three bites without separating sound and reaction', () => {
     const vfx = new PaperVfx(mockHost());
     const delays = ['beast-maul','beast-maul-2','beast-maul-3'].map(id => {

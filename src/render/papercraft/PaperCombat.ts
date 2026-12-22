@@ -466,7 +466,8 @@ export function planCheckmateBow(kingDesign: string, lean = DEFAULT_CARD_LEAN): 
  * Distances are squares. Keep a long reach readable without spending a full walk on a single stride. */
 export function captureTiming(piece: PieceName, distance: number) {
   const c = PIECE_CHOREOGRAPHY[piece];
-  const approach = piece === 'knight' ? 330 : piece === 'paladin' ? 385 : Math.min(395, 145 + 35 * distance);
+  if (piece === 'paladin') return { approach: 282, follow: 176, step: 148 };
+  const approach = piece === 'knight' ? 330 : Math.min(395, 145 + 35 * distance);
   const follow = c.followMs ?? (piece === 'queen' ? 245 : piece === 'beast' ? 140 : 165);
   const step = c.stepInMs ?? (piece === 'beast' ? 155 : 178);
   return { approach, follow, step };

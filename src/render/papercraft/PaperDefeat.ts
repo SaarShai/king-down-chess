@@ -129,7 +129,7 @@ export const KING_FLOURISH: Readonly<Record<KingDesign, string>> = {
 
 /** The first frames of a painted fall need the direction of the blow. Keep the feet on the square
  * until the shoulders give, then carry the painting away from the advancing attacker. */
-export interface Blow { x: number; z: number; mode: DefeatMode; force: number; flank?: number }
+export interface Blow { x: number; z: number; mode: DefeatMode; force: number; flank?: number; arrow?: boolean }
 
 /** Signed space for a fall on screen. A free diagonal wins, a crowded file gets a shorter recoil.
  * Read the position once on approach, before a capture removes the card or advances the attacker. */
@@ -160,12 +160,13 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const jolt = (0.65 + 0.35 * easeOut(t / 0.16)) * (1 - settle * settle * (3 - 2 * settle));
   const carry = easeOut((t - 0.11) / 0.73);
   const size = Math.min(1.42, force);
-  const drift = TILE_SIZE * size * carry * (tossed ? 0.63 : bitten ? 0.14 - 0.32 * carry : cut ? 0.52 : 0.35);
+  const drift = TILE_SIZE * size * carry * (tossed ? 0.63 : bitten ? 0.14 - 0.32 * carry : cut ? 0.52 : blow.arrow ? .71 : 0.35);
   const slip = flank * Math.abs(z) ** 3 * (cut ? 0.57 : tossed ? 0.48 : bitten ? 0.06 : 0.19);
-  const lift = tossed ? 0.54 : cut ? 0.22 : heavy ? 0 : 0.09;
+  const lift = tossed ? 0.54 : cut || blow.arrow ? 0.22 : heavy ? 0 : 0.09;
   // At a rim or an occupied square, fold in place. Only the Beast can pull the card back in.
-  const room = Math.min(1, Math.abs(flank) * 1.4);
-  const roll = side * (cut ? 0.67 : tossed ? 0.65 : bitten ? 0.64 : 0.54) * (0.38 + 0.62 * room);
+  const space = Math.min(1, Math.abs(flank) * 1.4);
+  const room = cut ? space * space : space;
+  const roll = side * (cut ? .67*(.19 + .81*room) : (tossed ? .65 : bitten ? .64 : .54)*(.38 + .62*room));
   // Keep the split open until the panels turn into fragments at the floor beat.
   const rip = cut ? easeOut((t - .14) / .24) : 0;
   const crumble = cut ? clamp((t - .53) / .23, 0, 1) : 0;

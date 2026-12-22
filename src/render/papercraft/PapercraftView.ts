@@ -44,6 +44,9 @@ import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { knightArc } from './vfx/Dive';
+import { clearBehind } from './vfx/Arrow';
+import { fightingMarks } from './vfx/Duel';
+import { SACRIFICE_PACE } from './vfx/Grace';
 import { PIECE_CHOREOGRAPHY, TIMING, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
@@ -629,11 +632,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (disposed || busy || stillBoard()) return;
     cards.get(square)?.piece.triggerRefusalShudder();
   }
+  let activeCaptures: readonly number[] = [];
   function drawMarks() {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
-    // The Archer and Paladin now travel along their own arc. Keep both rings and every legal preview.
-    marks.setMarks(busy && !stillBoard() && shown?.paths.some(p => p.arc)
-      ? { ...shown, paths: shown.paths.filter(p => !p.arc) } : shown);
+    marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
   }
   function syncEffects(animate = true) {
     if (!position) return;
@@ -875,8 +877,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
 
   /** The paladin leaves after its strike: a shield flash, then it falls back and fades (not a pop on sync). */
   async function foldAway(card: Card, heldMs = 0): Promise<void> {
-    card.piece.setFlash(FEEL_PORT.paladin.glow, '#e6b24c');
-    await wait(TIMING.sacrificeFlash * factor() + heldMs);
+    const speed = factor() * SACRIFICE_PACE;
+    await wait(TIMING.sacrificeFlash * speed + heldMs);
     card.piece.setFlash(0);
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
     card.piece.square = -1; dying.add(card.piece);
@@ -884,8 +886,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     // Its painted collapse (collapse/paladin/<army>); without the sheet it falls back on the King's curve and fades as the
     // dust clears (fx-fallen.mjs selfRemovalAt).
     const painted = momentFor(card, collapseOf(card));
-    const paladinCollapse = { playMs: FEEL_PORT.paladin.collapseMs * factor(), holdMs: COLLAPSE_HOLD_MS * factor(), fadeMs: COLLAPSE_FADE_MS * factor() };
-    await wait((painted ? card.piece.triggerCollapse(painted, paladinCollapse) : card.piece.triggerSelfRemoval(SELF_REMOVAL_MS * factor())).then(gone), 1800);
+    const paladinCollapse = { flash: false, playMs: FEEL_PORT.paladin.collapseMs * speed, holdMs: COLLAPSE_HOLD_MS * speed, fadeMs: COLLAPSE_FADE_MS * speed };
+    await wait((painted ? card.piece.triggerCollapse(painted, paladinCollapse) : card.piece.triggerSelfRemoval(SELF_REMOVAL_MS * speed)).then(gone), 1800);
   }
 
   async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number, combo = 0): Promise<void> {
@@ -1023,7 +1025,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
               const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
-              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow: hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1 }, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
+              const blow = hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1,
+                arrow: archer && clearBehind(before.board,at,victimSq) };
+              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
             }
@@ -1108,7 +1112,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         // The Paladin gives itself up: its own cue (in place of a second hit), a sun halo, a soft held frame and thump.
         cues.paladinSacrifice(); sound.contact(true);
         if (fx() && mover.piece.square === action.to) {
-          juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece });
+          juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
           others.push(foldAway(mover, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
         }
       }
@@ -1255,6 +1259,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       releasePose();
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
+      activeCaptures = 'kind' in action ? [] : action.captures;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
