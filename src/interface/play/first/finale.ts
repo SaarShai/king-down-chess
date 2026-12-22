@@ -8,7 +8,7 @@ export function prepareFall(king: string) {
   if (reducedMotion() || document.hidden) return;
   void import('../../crown/fall').catch(() => {});
   const face = king.replace(/^king-/, '');
-  const names = ['causeway', 'blade', 'coronet', 'triumph', face, 'bow-' + face];
+  const names = ['causeway', 'blade', 'coronet', 'triumph', 'relics', face, 'bow-' + face];
   warmed = names.map(name => {
     const url = '/ui/crown/' + name + '.webp';
     const ready = warmed.find(img => img.getAttribute('src') === url);
