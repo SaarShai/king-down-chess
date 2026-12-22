@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARD_HALF, TILE_SIZE } from './types';
+import { TILE_SIZE } from './types';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { sunset } from './Sunset';
 
@@ -92,7 +92,7 @@ export function landing(d: Border, y: number, paper: PaperTextureSet): THREE.Mes
   const count = 14, step = width * 2 / count;
   for (let i = 0; i < count; i++) {
     const x = (i + .5) * step - width;
-    m.block(x, y, edge - .06, step - gap, .96, 1.39, colors[i % colors.length], .07, '#928775');
+    m.block(x, y, edge - .32, step - gap, .3, .85, colors[i % colors.length], .07, '#928775');
     m.block(x, y, -edge - .15, step - gap, .84, 1.4, colors[(i + 3) % colors.length], .07, '#9b8864');
   }
   for (const s of [-1, 1]) {
@@ -112,26 +112,6 @@ export function landing(d: Border, y: number, paper: PaperTextureSet): THREE.Mes
       const at = s * step * (i === 3 ? 5 : i * 1.72);
       m.block(at, y + .18, back, .93, .31, .74, SHALE, .068, '#897d6a');
       m.block(at, y + .22, back, .53, .07, .51, '#534b41', .024, BRONZE);
-    }
-  }
-  // A staircase between the two buttresses. The treads and joints recede under the far side of the rim.
-  const flight = BOARD_HALF * .43;
-  for (let i = 0; i < 5; i++) {
-    const top = y - (i + 1) * .19, z = edge + .85 + .44 * i, tread = flight / 2;
-    for (let j = 0; j < 4; j++) {
-      m.block((j - 1.5) * tread, top, z, tread - .022, .5, .44, colors[(i * 3 + j) % 5], .042, '#aaa38c');
-    }
-  }
-  for (const s of [-1, 1]) {
-    const x = s * (flight + .49), z = edge + 1.58;
-    m.block(x, y + .085, z, .92, 1.35, 1.98, SHALE, .095, '#967857');
-    m.block(x, y + .11, z, .16, .06, 1.77, BRONZE);
-    m.stud(x, y + .135, z - .12, .33, .53);
-    for (let i = 0; i < 4; i++) {
-      const x = s * (flight + 1.94 + i * 2.02);
-      m.block(x, y - .13, edge + 1.59, 1.99, 1.7, 1.91, SHADOW);
-      m.block(x, y - .053, edge + 1.18, 1.98, .39, 1.08, colors[(i + 2) % 5], .085);
-      m.block(x, y - .36, edge + 2.25, 1.97, .48, 1.08, colors[(i + 4) % 5], .085);
     }
   }
   const mesh = m.mesh(paper, 'kd-stone-landing', d);

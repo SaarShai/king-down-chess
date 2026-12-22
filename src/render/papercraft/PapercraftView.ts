@@ -310,6 +310,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   });
   element.dataset.engine = 'papercraft';
   scene.canvas.classList.add('kd-paper-board');
+  // A separate, non-interactive layer. Only the small pools of firelight animate at the edges.
+  const cliff = page.createElement('div');
+  cliff.className = 'kd-cliff';
+  element.append(cliff);
+  const lightAtRest = () => { element.dataset.calm = String(page.hidden || reduced || pace === 'off'); };
+  lightAtRest();
   const marks = new PaperMarks(scene), states = new PaperStates(scene), picker = new PaperPicker(scene);
   const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
   const offStates = scene.registerTick(dt => states.step(dt));
@@ -1177,7 +1183,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     clearTimeout(lostTimer);
     if (contextLost && !disposed && !page.hidden) lostTimer = setTimeout(() => { if (contextLost && !disposed) options.onArtError?.('webgl-context-lost'); }, 3000);
   }
-  const hideMovement = () => { if (page.hidden) { stopCues(); finish(); } reportLost(); };
+  const hideMovement = () => { lightAtRest(); if (page.hidden) { stopCues(); finish(); } reportLost(); };
   page.addEventListener('visibilitychange', hideMovement);
 
   const board: Board = {
@@ -1266,6 +1272,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setMotion(speed, reducedMotion = null) {
       pace = speed;
       reduced = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      lightAtRest();
       if (pace === 'off') stopCues();
       syncMotion();
       syncFoley();
@@ -1325,6 +1332,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // a newer board that shares the cache keeps its GPU frames; else free them before the context goes
       if (cache.renderer === scene.renderer) cache.releaseGpu();
       scene.dispose(); runtime.dispose();
+      delete element.dataset.calm;
       delete element.dataset.engine;
       element.replaceChildren();
       if ((globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard === debug) delete (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard;
