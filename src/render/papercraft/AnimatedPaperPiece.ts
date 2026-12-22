@@ -957,7 +957,11 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const play = Math.max(1, playMs) / 1000;
       if (blow) {
         this.pose(recoilFrame(blow, 0)); this.place();
-        this.tween(t, play, u => this.pose(recoilFrame(blow, u)), undefined, 'defeat');
+        this.tween(t, play, u => {
+          const frame = recoilFrame(blow, u);
+          this.pose(frame);
+          if (!frame.opacity && this.visual) this.hide();
+        }, undefined, 'defeat');
       } else this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       const hold = blow?.mode === 'cut' ? 0.32 : blow?.mode === 'thrown' ? 0.26 : 0;
       if (hold) this.playTrack([
@@ -967,7 +971,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       else this.play(bank, { durationMs: play * 1000 });
       if (onFloor) this.tween(t + play * (hold + (1-hold) * COLLAPSE_FLOOR), 0, () => {}, onFloor, 'defeat');
       this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
-      fade(t + play + Math.max(0, holdMs) / 1000);
+      // Cut paper is already in fragments. A new fade would bring the whole painting back.
+      if (blow?.mode === 'cut') this.tween(t + play, 0, () => {}, done, 'defeat');
+      else fade(t + play + Math.max(0, holdMs) / 1000);
     });
   }
 

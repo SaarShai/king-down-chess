@@ -22,6 +22,8 @@ import paperShot from './paper-shot';
 import paperFlame from './paper-flame';
 import paperLunge from './paper-lunge';
 import { DuelLens } from './Duel';
+import { flightMs } from './Arrow';
+import { skidMarks } from './Stone';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
 import { PAPER_CARD_TIMELINES } from './paper-cards';
@@ -857,6 +859,9 @@ export class PaperVfx {
     const startedAt = this.time + (o.delayMs ?? 0) / 1000, zero = startedAt + timelineLeadMs(timeline) * pace / 1000;
     const events: Record<string, number> = {};
     for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms * pace / 1000;
+    // In a real shot spend some of the draw on the visible flight. Keep contact and landing at their beats.
+    if (o.striker && id === 'paper-shot' && o.fromSquare != null && o.toSquare != null)
+      events.release = events.contact - flightMs(o.fromSquare, o.toSquare) * pace / 1000;
     let resolve!: () => void;
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {
@@ -898,7 +903,8 @@ export class PaperVfx {
     if (p) return p;
     const builder = this.builders[t.type];
     const impact = builder === PAPER_PRIMITIVES[t.type] && (tl.id === 'landing-dust' || tl.beats.contact != null);
-    const build = impact && t.type === 'shock' ? drawWave
+    const build = impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
+      : impact && t.type === 'shock' ? drawWave
       : impact && (t.type === 'bits' || t.type === 'puffs') ? drawDebris : builder;
     const made = build(t, this.env);
     this.built.push(made);
@@ -942,6 +948,8 @@ export class PaperVfx {
       let pending = false, waiting = false;
       for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];
+        const type = tl.tracks[i].type;
+        if (run.strike?.draws(type) && this.builders[type] === PAPER_PRIMITIVES[type]) continue;
         if (s.t0 === Infinity) { waiting = true; continue; }
         if (s.finished) continue;
         if (time < s.t0) { pending = true; continue; }
