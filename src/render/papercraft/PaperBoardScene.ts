@@ -324,14 +324,12 @@ export class PaperBoardScene implements PaperSceneHost {
     this.boardGroup.add(this.trim);
     // Reuse the stone at the foot of the painted steps. The untextured landing also works offline.
     if (o.container && typeof Image !== 'undefined') {
-      const image = new Image();
-      image.onload = () => {
+      void import('./Landscape').then(({ loadPaving }) => loadPaving(image => {
         if (this.disposed) return;
         this.paving.image = image;
         this.paving.needsUpdate = true;
         this.requestRender();
-      };
-      image.src = '/ui/papercraft/landing.webp';
+      }), () => {});  // The local game still works on a first offline visit.
     }
     this.buildPage();
     this.buildBoard();
