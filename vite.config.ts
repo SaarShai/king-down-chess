@@ -28,14 +28,18 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:field-guide\/page|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
+// /index.html uses these textures. Painted on the current page uses stone-refined-light.
+// Match sources because the small board and the old full board share a filename.
+const legacyStone = (file: OutputBundle[string]) => file.type === 'asset' && file.originalFileNames?.some(path =>
+  path === 'docs/2d-first-pieces/board-art/stone-board.webp' || path === 'src/plugin/assets/stone-control.webp');
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
-const excludedPublic = /^(?:review\/king-down-demo\.mp4$|interface\/home-hero-[\w-]+\.webp$)/;
+const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
 /** Keep the local game playable from a fresh install. Cache secondary art and feature code on first use. */
 export function offlineCacheFiles(bundle: OutputBundle, root: string, files: string[]) {
-  const local = new Set(['src/main.ts', 'src/entry.ts', 'index.html', 'next.html', 'src/interface/entry.ts'].map(file => resolve(root, file).replaceAll('\\', '/')));
+  const local = new Set(['src/main.ts', 'src/entry.ts', 'index.html', 'next.html', 'src/interface/entry.ts', 'src/ai/worker.ts'].map(file => resolve(root, file).replaceAll('\\', '/')));
   const emitted = new Set(files);
   const graph = (install: boolean) => {
     const selected = new Set<string>();
@@ -45,8 +49,8 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
       if (!file) throw new Error(`Missing offline graph file: ${name}`);
       const facade = file.type === 'chunk' ? file.facadeModuleId?.replaceAll('\\', '/') ?? '' : '';
       if (onDemand.test(facade) || (install && dynamic && firstUse.test(facade))) return;
-      if (install && file.type === 'asset' && file.originalFileNames?.some(path => path.includes('docs/2d-first-pieces/')
-        || path.includes('src/render/effects/') || path.includes('src/render/painted/')) && !/^assets\/stone-board-/.test(name)) return;
+      if (install && file.type === 'asset' && (legacyStone(file) || file.originalFileNames?.some(path => path.includes('docs/2d-first-pieces/')
+        || path.includes('src/render/effects/') || path.includes('src/render/painted/')))) return;
       if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);
       selected.add(name);
       if (file.type === 'chunk') {
@@ -80,8 +84,14 @@ function offlineBuild(): Plugin {
     configResolved(config) { publicDir = config.publicDir; root = config.root; outDir = resolve(root, config.build.outDir); },
     transformIndexHtml: { order: 'post', handler(_html, context) {
       if (context.path === '/next.html') return [{ tag: 'link', attrs: { rel: 'manifest', href: '/manifest.webmanifest' }, injectTo: 'head' }]; 
+      // On a first visit to the old page, both images can finish before the
+      // new worker takes control. Let that worker keep them for offline reloads.
+      const stone = Object.values(context.bundle ?? {}).filter(legacyStone).map(file => file.fileName);
       // Start the offline cache after the board is ready.
       return [{ tag: 'script', injectTo: 'head', children: `if (['/', '/index.html'].includes(location.pathname) && 'serviceWorker' in navigator) addEventListener('load', async () => {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    for (const file of ${JSON.stringify(stone)}) fetch('/' + file).catch(() => {});
+  });
   for (let t = 0; !window.view && t < 300; t++) await new Promise(r => setTimeout(r, 200));
   await Promise.race([window.view?.ready(), new Promise(r => setTimeout(r, 60000))]);
   navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
@@ -166,6 +176,28 @@ function characterRuntimeParts(): Plugin {
   };
 }
 
+/** Give the module worker its own entry in the page build. A separate worker
+ * build would bundle another copy of the search, rules and both sets of weights.
+ * Each worker still runs its own modules. Only the downloaded files are shared. */
+function sharedWorkerFiles(): Plugin {
+  let worker: string | undefined;
+  return {
+    name: 'shared-worker-files', apply: 'build', enforce: 'pre',
+    transform(code, id) {
+      if (!id.replaceAll('\\', '/').endsWith('/src/game.ts')) return;
+      const url = "new URL('./ai/worker.ts', import.meta.url)";
+      if (!code.includes(url)) return;
+      worker = this.emitFile({ type: 'chunk', name: 'worker', id: resolve(id, '../ai/worker.ts') });
+      return code.replace(url, `import.meta.ROLLUP_FILE_URL_${worker}`);
+    },
+    // Resolve this entry relative to the importing module. Vite's asset
+    // handler otherwise records the unfinished chunk hash as an image URL.
+    resolveFileUrl({ referenceId, relativePath }) {
+      if (referenceId === worker) return `new URL(${JSON.stringify(relativePath)}, import.meta.url)`;
+    },
+  };
+}
+
 /** Imported table rules must reach both the playing board and the setup board. */
 export function sharedSeatSelectors() {
   return { postcssPlugin: 'shared-seat-selectors', Rule(rule: { selector: string }) {
@@ -227,7 +259,7 @@ export default defineConfig(({ command }) => {
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
     } }, input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
-  plugins: [interfaceLayers(), { name: 'field-guide',
+  plugins: [interfaceLayers(), sharedWorkerFiles(), { name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
     async load(id) {
       if (id !== '\0field-guide') return;
