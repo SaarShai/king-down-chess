@@ -1,7 +1,6 @@
 import { tween, reducedMotion } from '../play/fx';
 import type { KingName } from '../../rules/engine';
-import { loadBow } from './fall';
-import { uncrown } from './visor';
+import { keyPose } from './pose';
 import { layer } from './camera';
 
 export interface Monarchs { king: KingName; dark: boolean; winner: string }
@@ -15,15 +14,18 @@ function figures(host: HTMLElement, { king, dark, winner }: Monarchs) {
   other.className = 'crown-fallen';
   other.setAttribute('aria-hidden', 'true');
   host.prepend(victor, other);
-  void loadBow(`bow/${king.toLowerCase()}/${dark ? 'black' : 'white'}`).then(({ bank, image }) => {
+  const sheet = new Image();
+  sheet.src = `/ui/crown/bow-${king.toLowerCase()}-${dark ? 'b' : 'w'}.webp`;
+  void sheet.decode().then(() => {
     if (!host.isConnected) return;
-    const { size, columns } = bank;
-    other.width = other.height = size;
+    const { split } = keyPose(king, dark, true);
+    const x = Math.round(split * sheet.width), top = Math.round(sheet.height * .26);
+    other.width = other.height = 300;
     const ctx = other.getContext('2d');
     if (!ctx) return;
-    const index = bank.frames[bank.frames.length - 1][1];
-    ctx.drawImage(image, index % columns * size, Math.floor(index / columns) * size, size, size, 0, 0, size, size);
-    uncrown(other, king, dark, index);
+    const w = sheet.width - x, h = sheet.height - top;
+    const scale = 300 / Math.max(w, h);
+    ctx.drawImage(sheet, x, top, w, h, 0, 300 - h * scale, w * scale, h * scale);
   }).catch(() => {});
 }
 
