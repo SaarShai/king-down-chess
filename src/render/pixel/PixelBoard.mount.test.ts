@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { GameRules } from '../../game-rules';
 import { parseKings } from '../../rules/rules';
+import type { Move } from '../../rules/engine';
 import type { MountOptions } from '../../interface/board-api';
 
 const sound = vi.hoisted(() => ({ stop: vi.fn(), cue: { start: vi.fn(), contact: vi.fn(), finish: vi.fn() } }));
@@ -97,6 +98,39 @@ it.each([['Motion speed Off', 'off', false], ['reduced motion', 'normal', true]]
   board.setMotion('normal', false); await settle(); expect(ended).toBe(false);
   board.setMotion(speed, less); await settle(); expect(ended).toBe(true); expect((await playing).skipped).toBe(true);
   const shown = picture(); board.setPosition(end, rules); expect(picture()).toBe(shown);
+});
+
+const powerGame = new GameRules({ kings: parseKings('Frost:Freeze,Frost:Freeze') });
+const POWERS = [
+  ['Freeze', '4k3/8/8/3r4/8/2N5/8/4K3 w - - 0 1', { from: 35, to: 35, captures: [], power: 'freeze' }, 0],
+  ['Burn', '4k3/8/8/4r3/8/8/1B6/4K3 w - - 0 1', { from: 9, to: 36, captures: [36], power: 'burn' }, 1],
+  ['Burn by a Paladin, who leaves the board', '4k3/8/8/4r3/8/8/1L6/4K3 w - - 0 1', { from: 9, to: 36, captures: [36], power: 'burn', selfRemove: true }, 1],
+  ['Earth Quake', '4k3/8/8/3pq3/4R3/8/8/K7 w - - 0 1', { from: 28, to: 28, captures: [], power: 'quake', pushes: [{ from: 35, to: 42 }, { from: 36, to: 44 }] }, 1],
+] as const;
+it.each(POWERS)('%s plays to the end, strikes one time and leaves the picture of the new position; a skip gives the same picture', async (_name, fen, action, blows) => {
+  const { board } = await mount(), at = powerGame.fromFen(fen), move = action as unknown as Move, end = powerGame.makeMove(at, move);
+  board.setPosition(end, powerGame); const target = picture();
+  board.setPosition(at, powerGame); expect(picture()).not.toBe(target);
+  // The clock of the test: each frame is 50 ms later.
+  let now = performance.now(); const clock = vi.spyOn(performance, 'now').mockImplementation(() => now), middle: string[] = [];
+  let done = false; const playing = board.play(move).then(result => { done = true; return result; });
+  for (let i = 0; i < 80 && !done; i++) { await settle(); now += 50; middle.push(picture()); }
+  expect(done).toBe(true); expect((await playing).skipped).toBe(false); clock.mockRestore();
+  expect(middle.some(shown => shown.split('\n').length > target.split('\n').length)).toBe(true);
+  expect(sound.cue.contact.mock.calls.length).toBeGreaterThanOrEqual(blows); expect(picture()).toBe(target);
+  board.setPosition(at, powerGame); const again = board.play(move); await settle(); frame(); board.skip();
+  expect((await again).skipped).toBe(true); expect(picture()).toBe(target);
+});
+
+it('a figure whose ice ends with a move is free after it', async () => {
+  const { board } = await mount(), at = powerGame.fromFen('4k3/8/8/3r4/8/2N5/8/4K3 w - - 0 1'), cold = powerGame.makeMove(at, { from: 35, to: 35, captures: [], power: 'freeze' } as unknown as Move);
+  // Light and then Dark make an ordinary move; the mark ends with one of them, and the board shows no ice after it.
+  let pos = cold; const ice = () => picture().split('\n').length, drawn: number[] = [];
+  for (let i = 0; i < 2; i++) {
+    const walk = powerGame.legalMoves(pos).find(m => !m.power && !m.captures.length && m.from !== 35)!; board.setMotion('off'); board.setPosition(pos, powerGame); drawn.push(ice()); await board.play(walk);
+    pos = powerGame.makeMove(pos, walk); const shown = picture(); board.setPosition(pos, powerGame); expect(picture()).toBe(shown); drawn.push(ice());
+  }
+  expect(drawn.at(-1)).toBeLessThan(drawn[0]);
 });
 
 it('dispose takes the board and its listeners away', async () => {

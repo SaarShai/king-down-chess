@@ -31,6 +31,11 @@ it('each piece that can capture has a complete drawn attack in both armies', () 
   expect(Object.values(attacks).filter(attack => attack.shot)).toHaveLength(2);
 });
 
+it('the sheet holds each frame of the power effects', () => {
+  const count: Record<string, number> = { 'freeze-floor': 5, 'freeze-grow': 6, 'freeze-burst': 7, 'burn-ball': 6, 'burn-column': 8, 'burn-scorch': 6, 'quake-crack': 5, 'quake-burst': 6, 'quake-dust': 6, 'quake-rock': 9 };
+  for (const [name, n] of Object.entries(count)) for (let i = 0; i < n; i++) expect(frames[`fx-${name}-${i}`], `${name} ${i}`).toBeDefined();
+});
+
 it('the sheet keeps hard pixels: no half-clear pixel', async () => {
   const { data } = await sharp('src/render/pixel/atlas.webp').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   let soft = 0; for (let i = 3; i < data.length; i += 4) if (data[i] !== 0 && data[i] !== 255) soft++;
