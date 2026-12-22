@@ -1,0 +1,95 @@
+/* The playing surface moves for one shot. Overlays never participate in hit testing. */
+.play-game[data-finale] { overflow: clip; }
+.play-game[data-finale] .play-board { z-index: 40; }
+.play-game[data-finale=play] .play-reader { opacity: 0; }
+.play-game[data-finale=land] .play-result-body .crown-crest { animation: crown-seat 390ms ease-out both; }
+@keyframes crown-seat { 0%, 80% { opacity: 0; } 100% { opacity: 1; } }
+.crown-ending {
+  --fire: 255 180 54; --ice: 80 222 224;
+  position: absolute; inset: 0; pointer-events: none; z-index: 60; overflow: clip;
+  contain: strict; isolation: isolate;
+}
+.crown-ending[data-outcome=loss] { --fire: 209 69 53; --ice: 91 133 172; }
+.crown-ending * { pointer-events: none; }
+.crown-ending :is(.crown-track,.crown-fall,.crown-prize,.crown-horizon,.crown-rays,.crown-flare,.crown-dawn) {
+  position: absolute; inset: 0;
+}
+.crown-track > canvas { position: absolute; top: -30%; left: -30%; width: 160%; height: 160%; max-width: none; }
+.crown-comet {
+  position: absolute; width: 120px; height: 120px; left: -60px; top: -60px;
+  background: radial-gradient(circle, #fff 0 4%, #ffffbc 7%, #ffb536bd 16%, #ff76035e 32%, transparent 70%);
+}
+.crown-comet::before, .crown-comet::after, .crown-gleam::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 50% 3%, white, #fffcd1 24%, #ff9611a6 65%, transparent);
+}
+.crown-comet::after { rotate: 70deg; scale: .65; }
+.crown-fall { background: #060e18; }
+.crown-horizon {
+  background:
+    radial-gradient(ellipse 28% 65% at 50% 48%, rgb(var(--house) / .6), transparent),
+    radial-gradient(ellipse 60% 53% at 50% 41%, #0a213b59 35%, #051323 97%),
+    var(--vista) center 40% / cover;
+}
+.crown-floor {
+  position: absolute; inset: 60% -24% -40%;
+  background:
+    radial-gradient(ellipse 36% 55% at 50% 21%, rgb(var(--house) / .66), #091224c9 68%, #020712),
+    url('/ui/stone-board.webp') 50% 36% / 106% auto;
+  transform-origin: center top; transform: perspective(70dvh) rotateX(60deg);
+  mask-image: linear-gradient(transparent, black 15%);
+}
+.crown-focus, .crown-circle {
+  width: min(67dvh, 78vw); aspect-ratio: 1;
+  position: absolute; left: 50%; top: 46%; translate: -50% -50%;
+}
+.crown-focus { left: 46%; }
+.crown-circle {
+  border: 3px solid #fff8b8; border-radius: 50%;
+  box-shadow: inset 0 0 1.5rem rgb(var(--house)), 0 0 2rem rgb(var(--house)), 0 0 0 5px #ffeba799;
+}
+.crown-shaft {
+  position: absolute; inset: -90% 18% 3%; transform-origin: bottom;
+  background: linear-gradient(90deg, transparent, rgb(var(--house) / .28), #fffacccc 48%, #fffef8 51%, rgb(var(--house) / .63), transparent);
+  mask-image: linear-gradient(black 80%, transparent);
+}
+.crown-king { position: absolute; inset: 0; }
+.crown-king::before {
+  content: ''; position: absolute; inset: 89% 9% -8%; background: radial-gradient(ellipse, #080615 0%, #080518ba 26%, transparent 68%);
+}
+.crown-king > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.crown-diadem { position: absolute; inset: 0; }
+.crown-half { position: absolute; inset: 32%; background: url('/ui/crown/diadem.webp') center / contain no-repeat; }
+.crown-half:first-child { clip-path: polygon(0 0, 50% 0, 53% 33%, 44% 50%, 57% 56%, 48% 76%, 51% 100%, 0 100%); }
+.crown-half:last-child { clip-path: polygon(100% 0, 49.8% 0, 52.8% 33%, 43.8% 50%, 56.8% 56%, 47.8% 76%, 50.8% 100%, 100% 100%); }
+.crown-impact { position: absolute; left: 83%; top: 96%; }
+.crown-flare { background: radial-gradient(ellipse, #fffde3 5%, rgb(var(--fire) / .98) 24%, transparent 70%); }
+.crown-prize { display: grid; place-items: center; background: #010b16af; }
+.crown-dawn {
+  background:
+    radial-gradient(ellipse 47% 53% at 50% 46%, #fffac3 2%, rgb(var(--fire) / .67) 22%, rgb(var(--fire) / .16) 48%, transparent 88%),
+    radial-gradient(ellipse 70% 71%, transparent 32%, #04121de8 100%);
+}
+.crown-rays {
+  background: repeating-conic-gradient(from -8deg, transparent 0deg 4deg, #fff5cb5c 5deg, transparent 9deg 16deg, #ffdf9224 17deg 21deg, transparent 22deg 29deg);
+  mask-image: radial-gradient(ellipse 48% 60%, black, transparent);
+}
+.crown-flake {
+  position: absolute; top: 50%; left: 50%; width: 4px; height: 10px;
+  background: linear-gradient(130deg, #fffef6, #fff1b5 45%, rgb(var(--fire)) 47%);
+  box-shadow: 0 0 7px rgb(var(--fire) / .83); border-radius: 80% 0;
+}
+.crown-flake:nth-child(3n) { height: 5px; background: #fff9dc; }
+.crown-flake:nth-child(4n) { height: 15px; background: rgb(var(--ice)); }
+.crown-award { position: relative; width: min(85vw, 106dvh, 1040px); }
+.crown-gleam {
+  background: linear-gradient(113deg, transparent 37%, #fff2b92b 42%, #fff2b975 46%, transparent 54%);
+  mask-image: linear-gradient(transparent 4%, black 45%, black 81%, transparent 91%);
+}
+.crown-gleam::before { top: -5%; }
+.crown-ending[data-settling] :is(.crown-rays,.crown-dawn) { opacity: .26; }
+@media (max-aspect-ratio: 4/5) {
+  .crown-award { width: 96vw; }
+  .crown-focus { left: 43%; }
+  .crown-dawn { background: radial-gradient(ellipse 70% 33%, #fffcdc, rgb(var(--fire) / .46) 38%, transparent 90%); }
+}

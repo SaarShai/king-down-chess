@@ -1,0 +1,28 @@
+/** The camera follows the check, even on a turned board or a discovered double check.
+ * All points are in the play screen's coordinate system. The king is the last focus. */
+export type Point = { x: number; y: number };
+export type Ray = Point & { arc: boolean };
+export type Frame = Point & { scale: number };
+
+export function mateCamera(width: number, height: number, tile: number, king: Point, attackers: Ray[]) {
+  const points = [king, ...attackers];
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+  const center = { x: width / 2, y: height * .46 };
+  const scale = Math.min(2.25, width / (right - left + 1.8 * tile), height * .88 / (bottom - top + 1.8 * tile));
+  const line = { x: (left + right) / 2, y: (top + bottom) / 2, scale };
+  const close = { ...king, scale: Math.min(4.5, Math.min(width, height) * .46 / tile) };
+  return { center, line, close };
+}
+
+/** A curved threat crosses intervening figures. Both endpoints stay on their own squares. */
+export function traceCheck(from: Ray, to: Point, t: number): Point {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const bend = from.arc ? .55 * t * (1 - t) * (dx < 0 ? 1 : -1) : 0;
+  return { x: from.x + t * dx - bend * dy, y: from.y + t * dy + bend * dx };
+}
+
+/** Gravity accelerates the crown away from the head. Its halves split on contact, not in the air. */
+export function crownFlight(t: number) {
+  return { x: .38 * t, y: -.43 + 1.18 * t * t - .39 * t, angle: 18 - 96 * t };
+}
