@@ -318,6 +318,26 @@ function foleyAudio(fetchOk: boolean) {
   return { start, frequency, output, buffers, rates, fetcher };
 }
 
+it('warms one room outside the gesture while the first hit can still use it immediately', async () => {
+  vi.resetModules();
+  const work: (() => void)[] = [];
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => work.push(run));
+  foleyAudio(true);
+  try {
+    const { unlockSound, setSound } = await import('./sfx');
+    const gain = vi.spyOn(AudioContext.prototype,'createGain');
+    setSound(true);
+    unlockSound(false); unlockSound(false);
+    expect(work).toHaveLength(1);
+    expect(gain).not.toHaveBeenCalled();
+    work.shift()!();
+    expect(gain).toHaveBeenCalled();
+    unlockSound(false);
+    expect(work).toHaveLength(0);
+    gain.mockRestore();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('starts the short body of a cut on the same clock tick as steel and keeps it silent on mute', async () => {
   vi.resetModules();
   const { frequency, buffers } = foleyAudio(true);

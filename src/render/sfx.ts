@@ -37,12 +37,24 @@ export function unlockSound(preload = true): void {
   const c = unlockSharedAudioContext();
   if (c) {
     if (c.state === undefined && typeof c.resume === 'function') void Promise.resolve(c.resume()).catch(() => {});
+    // Build the room between gestures. Two channels of noise and the convolver
+    // otherwise land inside the first capture's pointerup handler.
+    if (!buses.has(c) && !warming.has(c)) {
+      warming.add(c);
+      const warmRoom = () => {
+        warming.delete(c);
+        if (enabled && !hidden() && c.state !== 'closed') bus(c);
+      };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(warmRoom);
+      else setTimeout(warmRoom, 0);
+    }
     if (preload) preloadArmour();
   }
 }
 
 interface Bus { master: AudioNode; fx: AudioNode }
 const buses = new WeakMap<BaseAudioContext, Bus>();
+const warming = new WeakSet<BaseAudioContext>();
 /** A short tabletop room: 0.2 s of seeded, decaying noise. */
 function roomImpulse(c: BaseAudioContext): AudioBuffer {
   const n = Math.max(1, Math.round(c.sampleRate * .2)), b = c.createBuffer(2, n, c.sampleRate);

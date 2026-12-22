@@ -999,7 +999,7 @@ export class PaperVfx {
     for (const p of this.built) { p.release(true); p.reset?.(); }
     for (const m of this.burstMeshes) m.count = 0;
     this.life?.reset();
-    this.env.ink.start(); this.env.ink.finish();
+    this.env.ink.clear();
     this.kickX.reset(); this.kickZ.reset(); this.recoiling = false;
     this.host.setBoardRecoil(0, 0);
     this.host.requestRender();

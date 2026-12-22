@@ -203,6 +203,15 @@ describe('capture contact', () => {
     for (const m of meshes) (m.onAfterRender as () => void)();
     ink.start(); ink.finish();
     expect(meshes.every(m => !m.visible)).toBe(true);
+    ink.start();
+    ink.air.spot(0,0,1,1,0xffc842,.9);
+    ink.finish();
+    expect(meshes.some(m => m.visible)).toBe(true);
+    const transform = vi.spyOn(layer,'getWorldQuaternion');
+    ink.clear();
+    expect(transform).not.toHaveBeenCalled();
+    transform.mockRestore();
+    expect(meshes.every(m => !m.visible)).toBe(true);
     ink.dispose(); expect(layer.children).toHaveLength(0);
   });
 

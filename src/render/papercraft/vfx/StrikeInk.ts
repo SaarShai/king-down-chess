@@ -172,5 +172,7 @@ export class StrikeInk {
   }
 
   finish(): void { this.floor.finish(); this.air.finish(); }
+  /** A clear has no vertices to project. Avoid updating the whole layer's world matrix on a tap. */
+  clear(): void { this.air.start(); this.floor.start(); this.finish(); }
   dispose(): void { this.floor.dispose(); this.air.dispose(); }
 }
