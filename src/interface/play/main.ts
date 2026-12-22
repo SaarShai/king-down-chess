@@ -2641,7 +2641,6 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel]);
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
-    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(body, won);
     const what = whatIfResult(outcome);
     if (what) Object.assign(card.dataset, { whatifGraded: String(what.graded), whatifPlies: String(what.plies), whatifRevealMs: what.ms.toFixed(1) });
     if (what?.line) { const line = el('p', 'play-result-whatif', what.line); line.dataset.revealMs = what.ms.toFixed(1); body.append(line); }
@@ -2659,8 +2658,10 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
     if (summary && !gauntletActive) shareFor.set(card, () => resultShareControl(summary, announce));
     finishActions(actions);
-    card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
-    if (back || reducedMotion() || body.hasAttribute('data-crowned')) return;
+    card.append(body, actions);
+    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won);
+    detail.append(card); void document.fonts.ready.then(fitResult);
+    if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
     seal.animate([{ transform: 'scale(1.16)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: time(240), easing: 'cubic-bezier(.3, 0, .2, 1)' })
       .finished.then(() => { if (card.isConnected) edgeLight(rematch, { ms: 420, width: 2.4 }); }, () => {});

@@ -82,15 +82,6 @@
 .crown-flake:nth-child(3n) { height: 5px; background: #fff9dc; }
 .crown-flake:nth-child(4n) { height: 15px; background: rgb(var(--ice)); }
 .crown-award { position: relative; width: min(85vw, 106dvh, 1040px); }
-.crown-crest { position: relative; aspect-ratio: 2; container-type: inline-size; text-align: center; }
-.crown-crest > img, .crown-gleam { position: absolute; inset: 0; width: 100%; height: 100%; }
-.crown-crest > span {
-  position: absolute; top: 65.8%; left: 0; width: 100%; transform: translateY(-50%);
-  font: 700 12.7cqw/1.12 var(--font-title); text-transform: uppercase; letter-spacing: .034em; white-space: nowrap;
-  color: #ffe4a1; background: linear-gradient(#fffef6 20%,#ffe49d 50%,#f1ae4f 53%,#fff1bc 89%);
-  background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 .028em 0 #64310d) drop-shadow(0 .04em .035em #01080d);
-}
-[data-outcome=loss] .crown-crest > span { background-image: linear-gradient(#fff7e9 15%,#ffc09f 49%,#db7d69 52%,#ffe6cd 86%); }
 .crown-gleam {
   background: linear-gradient(113deg, transparent 37%, #fff2b92b 42%, #fff2b975 46%, transparent 54%);
   mask-image: linear-gradient(transparent 4%, black 45%, black 81%, transparent 91%);

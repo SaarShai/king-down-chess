@@ -4,7 +4,7 @@ import { pulse, reducedMotion, sound } from '../play/fx';
 import { followCheck, layer, type Animate } from './camera';
 import { fallScene, shower } from './fall';
 import { settle, trophy } from './crest';
-import './ending.css';
+import cameraStyles from './ending.css?inline';
 
 export { crownResult } from './crest';
 
@@ -25,6 +25,9 @@ interface Mate {
  * Once the card is ready, the last beat plays over it and never delays a game action. */
 export function showMate({ screen, board, cells, square, threats = [], king, dark, won, fast, skip }: Mate) {
   const root = layer(screen, 'ending');
+  const style = document.createElement('style');
+  style.textContent = cameraStyles;
+  root.append(style);
   root.setAttribute('aria-hidden', 'true');
   root.dataset.outcome = won ? 'win' : 'loss';
   const scope = new AbortController(), { signal } = scope, start = performance.now();
@@ -88,7 +91,7 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
     ready = true;
     if (!land || reducedMotion() || document.hidden || !root.isConnected) { clear(); return; }
     after(3570, () => {
-      const card = screen.querySelector<HTMLElement>('.play-result-body[data-crowned]');
+      const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
       if (!card || reducedMotion()) { clear(); return; }
       screen.dataset.finale = 'land';
       const timer = settle(root, card, plate, 510 * pace, clear);
