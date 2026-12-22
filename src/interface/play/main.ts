@@ -54,6 +54,7 @@ import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf } from './cast';
+import { drama } from './drama';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
@@ -265,7 +266,7 @@ function stopCoach() { botThinks = false; coach?.stop(); coach = null; }
 let endResult: (() => void) | undefined, endReply: (() => void) | null = null, starting = 0, endVersus: (() => void) | null = null;
 let endCardFlight = () => {}, checkFrame: Effect | undefined, checkPulse: { square: number; threats: PlainMarks['threats']; progress: number } | null = null, mateHold: Effect | undefined;
 let playedMs = 0, enteredAt: number | undefined;
-let lastActions: MarkAction[] = [], playingAction: (MarkAction & { landed?: Position }) | null = null, markFocus: number | undefined, nextMarksAt = 0;
+let lastActions: MarkAction[] = [], playingAction: (MarkAction & { landed?: Position; again?: boolean }) | null = null, markFocus: number | undefined, nextMarksAt = 0;
 // The last input was a key: only keyboard focus on a square gives the candidate sentence (reading decision 22).
 let keyed = false;
 document.addEventListener('keydown', () => {
@@ -717,6 +718,7 @@ function receiveOnline(state: PeopleState) {
   const wasEnded = ended; ended = state.phase === 'over'; liveGame = false;
   if (ended && !wasEnded) closeStaleDialogs();
   if ((changed || ended) && document.querySelector('[data-help-sheet="promotion"]')) gameHelp?.close();
+  if (changed) drama.arrived(game, state.view, previousRevision, liveOnline);
   let playback: Promise<void> | undefined, liveRevision = false;
   if (changed) {
     shownRevision = state.view.revision; selected = inspected = null; shown = null; clearChoice(); skipBoard(); endResult?.();
@@ -1124,7 +1126,7 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
   void start({ ...now.resume, level: levelOf(now.save!.skill), playedMs: savedPlayTime(now.save) }, source);
 }
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
-function endEntry() { starting = 0; endVersus?.(); endVersus = null; }
+function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(); }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute }: { quick?: boolean; replaceRoute?: boolean } = {}) {
   if (starting) return;
@@ -1433,6 +1435,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       onCaptureContact: (square: number, animated: boolean, sceneSound = false) => {
         const victim = playingAction?.before.board[square], move = playingAction?.move;
         if (!victim || !move) return false;
+        if (!playingAction!.again) drama.contact(playingAction!, square, animated);
         if (!sceneSound) cue('impact');
         if (animated) {
           shake(seatRings[colorOf(victim) === player ? 0 : 1], { amplitude: 4, ms: 260 }); pulse('medium');
@@ -1459,6 +1462,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (!progressiveArt) applyPieceView();
   if (finished && game.status === 'checkmate') { screen.dataset.moment = game.pos.turn === cpu() ? 'win' : 'loss'; resultLight(game.pos.turn === cpu(), 1); }
   layout(); update();
+  drama.start(game, draft.position, player, onlineActive ? 'online' : gauntletPrompt ? 'puzzle' : gauntletActive ? 'gauntlet' : trySpotlight ? 'try' : 'bot', ended, !!arrangement);
   fit.disconnect(); fit.observe(screen);
   // The board can finish fitting after a restored game is visible. The page
   // size stays the same while the renderer changes its camera for this host.
@@ -1874,6 +1878,7 @@ function afterStage(before: Position, move: Move) {
   // A Haste or Rage second move belongs to the same piece: keep it selected.
   selected = draft.chain ? draft.previewMove!.from : draft.open && now.haste !== undefined && now.rage !== 3 ? now.haste : null; inspected = move.selfRemove ? null : move.to;
   staged = true; silentStage = move.power === 'freeze';
+  drama.staged(game.context, before, move, draft.position);
   showSavedEdit(() => {
     void animate(before, move, draft.position); update();
     const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
@@ -1937,7 +1942,7 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
   beat?.cancel(); casting?.cancel(); endSeal(); screen.dataset.replaying = 'true';
   return boardReplay.play(steps, view, game.context, () => own === generation && board === view,
     () => { playingAction = null; view.setPosition(draft.position, game.context); screen.dataset.replaying = 'false'; drawMarks(); },
-    (pos, step) => { if (step) casting?.cancel(); playingAction = step ? { before: pos, move: step.move } : null; drawMarks(); },
+    (pos, step) => { if (step) casting?.cancel(); playingAction = step ? { before: pos, move: step.move, again: !live } : null; drawMarks(); },
     step => { if (playingAction) playingAction.landed = step.after; if (live && newCheck(step.before, step.after)) drawCheckIn(step.after); drawMarks(); if (playingAction?.move === step.move && pieceView !== 'symbols') castBeat(step.move, step.before); })
     .catch(error => refuse(String(error)));
 }
@@ -1961,6 +1966,7 @@ function undo() {
   gameHelp?.close();
   skipBoard(); clearChoice(); draft.undo(); shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
+  if (move) drama.undone(game.context, move, draft.position);
   showSavedEdit(() => {
     board?.setPosition(draft.position, game.context); update(); announce(text.undone);
     rewindStep(before, move);
@@ -2058,6 +2064,7 @@ async function finish() {
   skipBoard(); const mine = game.history.length; if (draft.commit().at(-1)!.pass) board?.setPosition(game.pos, game.context); last = turnText(mine, false); lastActions = turnActions(mine); selected = inspected = null; notice = ''; shown = null;
   if (clock) flashGain(clock.turnEnd(turnAt).gainedMs);
   clearChoice(); save(true); coach?.committed();
+  drama.committed(game, mine);
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && gauntletRun?.turnDone?.(game)) { draft = new DraftTurn(game); update(); return; }
   if (game.status !== 'playing') { showResult(); return; }
@@ -2067,6 +2074,7 @@ async function finish() {
 /** The computer's turn: after End turn, or after Continue when the computer is to move. */
 async function reply() {
   thinking = true; acting = ''; fault = null; holdCoach(true); update();
+  drama.thinking();
   // A Try again continues the same computer turn: its start is the end of the player's last turn.
   const own = generation; let start = game.history.length;
   while (start > 0 && game.history[start - 1].pos.turn === cpu()) start--;
@@ -2093,6 +2101,7 @@ async function reply() {
       game.play(m); last = turnText(start, true); lastActions = turnActions(start);
       // The whole reply is saved before its playback ends: a reload then shows it as done.
       if (game.pos.turn !== cpu() || game.status !== 'playing') save(false);
+      drama.replied(current.context, before, m, game.pos);
       // A pass changes no square: show its end of marks at once.
       if (m.pass) { casting?.cancel(); board?.setPosition(game.pos, game.context); played = Promise.resolve(); } else played = animate(before, m, game.pos);
       // The computer acts: the reading area follows the step that plays (design section 4).
@@ -2174,6 +2183,7 @@ function concede(onTime: boolean) {
   while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
   arrangement = undefined;
   ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+  drama.ended(game, onTime ? 'timeout' : 'resignation');
 }
 function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; checkPulse = null; }
 let checkShown = false;
@@ -2250,6 +2260,7 @@ function lastKings() {
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
   ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  drama.ended(game);
   const status: Status = game.status;
   const won = game.pos.turn === cpu();
   resultCause = resultLine();
@@ -2501,6 +2512,7 @@ function endSeal() {
   sealing = []; delete controls.finish.dataset.sealed; controls.finish.style.removeProperty('--wait-shade');
 }
 function passTurn(out: boolean, sealed = false) {
+  if (!onlineActive) drama.handOver(out, game);
   const from = out ? controls.finish : seatRings[1], to = seatRings[out ? 1 : 0];
   endSeal();
   if (out) { cue('ting'); pulse('medium'); }
@@ -3375,6 +3387,7 @@ function drawPuzzleHint(marks: PlainMarks, pos: Position) {
 }
 /** A solved Learn puzzle: the board's own checkmate moment (the King falls, the impact, the fanfare), with no result card. */
 function puzzleWin() {
+  drama.ended(game, 'solved');
   screen.querySelector('.play-toast')?.remove();
   const view = board, king = findKing(game.pos.board, game.pos.turn);
   if (!view || game.status !== 'checkmate' || king < 0) { cue('victory'); pulse('success'); return; }
