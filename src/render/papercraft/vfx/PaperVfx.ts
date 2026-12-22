@@ -872,7 +872,7 @@ export class PaperVfx {
     if (rush) events.leap = Math.max(startedAt, events.leap);
     // In a real shot spend some of the draw on the visible flight. Keep contact and landing at their beats.
     if (o.striker && id === 'paper-shot' && o.fromSquare != null && o.toSquare != null)
-      events.release = events.contact - flightMs(o.fromSquare, o.toSquare) * pace / 1000;
+      events.release = events.contact - flightMs(o.fromSquare, o.toSquare, this.env.host.renderer.domElement) * pace / 1000;
     let resolve!: () => void;
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {

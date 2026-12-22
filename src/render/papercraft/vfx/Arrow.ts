@@ -6,9 +6,14 @@ import type { Brush } from './StrikeInk';
 const clamp = (t: number) => Math.max(0,Math.min(1,t));
 const smooth = (t: number) => { const k = clamp(t); return k*k*(3-2*k); };
 
+/** A teaching board can aim its own shot. The same release beat drives pose, sound and flight. */
+export const flightGuides = new WeakMap<HTMLCanvasElement, { duration: number;
+  trace(air: Brush, hand: Vector2, tip: Vector2, ms: number, flight: number, draw: number): {x: number; y: number; angle: number};
+}>();
+
 /** Normal clock. Borrow draw time for a longer shot, without moving its impact beat. */
-export function flightMs(from: number, to: number): number {
-  return Math.min(232, 132 + 26*Math.hypot((to&7)-(from&7), (to>>3)-(from>>3)));
+export function flightMs(from: number, to: number, canvas?: HTMLCanvasElement): number {
+  return (canvas && flightGuides.get(canvas)?.duration) ?? Math.min(232, 132 + 26*Math.hypot((to&7)-(from&7), (to>>3)-(from>>3)));
 }
 
 /** Only carry the target past its square if another soldier or the rim won't catch it. */
@@ -73,17 +78,18 @@ export class Arrow {
     const ax = tip.x-px, ay = tip.y-py;
     const bend = (.34 + .22*Math.abs(dx)) * Math.min(1,Math.hypot(ax,ay));
     const curve = 4*bend*flight*(1-flight);
-    const x = px+ax*flight - dy*curve, y = py+ay*flight + Math.abs(dx)*curve;
+    const path = flightGuides.get(env.host.renderer.domElement)?.trace(air,hand,tip,ms,flight,draw);
+    const x = path?.x ?? px+ax*flight - dy*curve, y = path?.y ?? py+ay*flight + Math.abs(dx)*curve;
     const flex = ms<0 ? 0 : (.21*Math.sin(ms*.114)*Math.exp(-ms/85) - .54*fall)*(dx<0 ? -1 : 1);
     const slope = 4*bend*(1-2*flight);
-    const angle = Math.atan2(ay + Math.abs(dx)*slope, ax - dy*slope) + flex;
+    const angle = (path?.angle ?? Math.atan2(ay + Math.abs(dx)*slope, ax - dy*slope)) + flex;
     const u = Math.cos(angle), v = Math.sin(angle);
     const glow = alpha * (1 - smooth(ms/115));
     // Green light skims the tiles below the shaft. The flight trail thins into two threads.
     floor.tile(foot.x+(victimFoot.x-foot.x)*flight,foot.z+(victimFoot.z-foot.z)*flight);
     floor.spot(0,.16,.85,.71,0x10e09c,glow*.55);
     air.spot(x,y,.37,.35,0x17f6ab,glow*.61);
-    if (flight && ms<65) {
+    if (!path && flight && ms<65) {
       const trail = (1-smooth(ms/65))*smooth(flight*4);
       let lx = px, ly = py;
       for (let i=1;i<=14;i++) {
