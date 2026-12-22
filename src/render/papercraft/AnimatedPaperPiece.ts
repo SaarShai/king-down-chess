@@ -67,10 +67,10 @@ export const CARD_THICKNESS = 0.12 * S;
 export const FOOT_OFFSET_Z = 1.15 * S;
 export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v2';
 export const DEFAULT_SPRITE_BUDGET = 48 * 1024 * 1024;
-const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.2, ALPHA_TEST = 0.42;
+const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.37, ALPHA_TEST = 0.42;
 /** The die-cut margin round the painted figure, as a fraction of the figure's height (~2 %). */
 export const DIE_CUT = 0.018;
-const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#f2e6cc', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
+const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#ffe1a6', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
 const FLAT = -Math.PI / 2 + 0.01;
 /** Flat face-down toward the camera (the start-of-game pop-up): the kraft back shows until the card stands. */
 const FLAT_DOWN = Math.PI / 2 - 0.01;
@@ -101,7 +101,24 @@ export interface SpriteCacheOptions {
   maxConcurrent?: number;
 }
 
-const defaultLoad = async (url: string): Promise<SpriteImage> => {
+// A phone shows a collapse cell at about 120 device pixels. Resample the whole atlas on
+// a flipped, premultiplied bitmap before upload. Keep its original grid so even the last row samples correctly.
+const phoneSheets = new WeakSet<SpriteImage>();
+function closeSheet(image: SpriteImage): void {
+  if (phoneSheets.delete(image)) (image as ImageBitmap).close();
+}
+const defaultLoad = async (url: string, mobile: boolean): Promise<SpriteImage> => {
+  if (mobile && url.includes('/moments/painted/') && typeof createImageBitmap === 'function') {
+    try {
+      const data = await (await fetch(url)).blob();
+      const bitmap = await createImageBitmap(data, {
+        imageOrientation: 'flipY', premultiplyAlpha: 'premultiply',
+        resizeWidth: 768, resizeQuality: 'medium',
+      });
+      phoneSheets.add(bitmap);
+      return bitmap;
+    } catch { /* Full-resolution Image on browsers without bitmap resampling. */ }
+  }
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.src = url;
@@ -127,8 +144,8 @@ export class SpriteTextureCache {
   private total = 0;
   private generation = 0;
 
-  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load = defaultLoad, renderer = null, anisotropy = 8, sharp = resolveSharpness(), mobile = false, maxConcurrent = 3 }: SpriteCacheOptions = {}) {
-    this.budgetBytes = budgetBytes; this.loader = load; this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
+  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load, renderer = null, anisotropy = 8, sharp = resolveSharpness(), mobile = false, maxConcurrent = 3 }: SpriteCacheOptions = {}) {
+    this.budgetBytes = budgetBytes; this.loader = load ?? (url => defaultLoad(url, this.mobile)); this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
   }
   get bytes(): number { return this.total; }
   get size(): number { return this.entries.size; }
@@ -148,7 +165,12 @@ export class SpriteTextureCache {
   /** Make a texture from a decoded image and cache it (replaces an older entry for the url). */
   add(url: string, image: SpriteImage, opts?: { deferUpload?: boolean }): SpriteEntry {
     const old = this.entries.get(url);
-    if (old) { this.entries.delete(url); this.total -= old.bytes; old.texture.dispose(); }
+    if (old) {
+      this.entries.delete(url);
+      this.total -= old.bytes;
+      old.texture.dispose();
+      if (old.texture.image !== image) closeSheet(old.texture.image as SpriteImage);
+    }
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
     const t0 = performance.now();
     const texture = new THREE.Texture(image as unknown as HTMLImageElement);
@@ -205,7 +227,7 @@ export class SpriteTextureCache {
         (img) => {
           this.activeLoads--;
           this.inflight.delete(task.url);
-          if (task.gen !== this.generation) { task.reject(new Error('sprite cache cleared during load')); }
+          if (task.gen !== this.generation) { closeSheet(img); task.reject(new Error('sprite cache cleared during load')); }
           else { task.resolve(this.add(task.url, img, { deferUpload: this.mobile && task.background })); }
           this.pumpLoads();
         },
@@ -234,6 +256,7 @@ export class SpriteTextureCache {
       this.entries.delete(url);
       this.total -= e.bytes;
       e.texture.dispose();
+      closeSheet(e.texture.image as SpriteImage);
       this.stats.evictions++;
     }
   }
@@ -246,7 +269,10 @@ export class SpriteTextureCache {
 
   clear(): void {
     this.generation++;
-    for (const e of this.entries.values()) e.texture.dispose();
+    for (const e of this.entries.values()) {
+      e.texture.dispose();
+      closeSheet(e.texture.image as SpriteImage);
+    }
     const pending = this.loadQueue.splice(0);
     for (const task of pending) task.reject(new Error('sprite cache cleared during load'));
     this.entries.clear(); this.inflight.clear(); this.total = 0;
@@ -331,6 +357,11 @@ function pickMask(image: SpriteImage, x: number, y: number, width: number, heigh
     const k = Math.min(1, MASK_SIDE / Math.max(width, height)), w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    if (phoneSheets.has(image)) {
+      ctx.translate(0, h);
+      ctx.scale(1, -1);
+      y = image.height - y - height;
+    }
     ctx.drawImage(image as unknown as CanvasImageSource, x, y, width, height, 0, 0, w, h);
     const rgba = ctx.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h);
     for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4 + 3];
@@ -412,7 +443,15 @@ const FRONT_MAP = /* glsl */ `
 // Frameless cutout: uses the painted silhouette alpha directly (no cream/cut die-cut margin), keeping the subtle dark
 // outline and lit inner rim so white figures stay crisp on light stone tiles.
 const FRONT_MAP_FRAMELESS = FRONT_MAP
-  .replace('col = mix( col, uDark, outN * 0.6 * inside );', 'col = mix( col, uDark, outN * 0.6 );')
+  .replace('col = mix( col, uDark, outN * 0.6 * inside );', `
+    col = mix( col, uDark, outN * 0.72 );
+    // A broad glancing key catches the shoulder, a cool reflection on the opposite edge.
+    vec2 sun = (dFdx(vMapUv) * uLightDir.x + dFdy(vMapUv) * uLightDir.y) * 1.45;
+    float glint = 1.0 - smoothstep(0.2, 0.98, texture2D(map, vMapUv + sun, 0.6).a);
+    float sky = 1.0 - smoothstep(0.2, 0.98, texture2D(map, vMapUv - sun, 0.6).a);
+    col = mix(col, vec3(0.54, 0.76, 0.96), sky * (1. - outN) * 0.35);
+    col = mix(col, uLit, glint * (1. - outN) * 0.72);
+  `)
   .replace('float card = kdCardAlpha( map, vMapUv, spr.a );', 'float card = spr.a;')
   .replace('col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );', '');
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
@@ -652,7 +691,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
-      uCell: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
@@ -664,7 +703,15 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
     // the cast shadow samples the same cell as the face
-    this.depth.onBeforeCompile = (shader) => { shader.uniforms.uCell = this.U.uCell; shader.vertexShader = CELL_VERT(shader.vertexShader); };
+    // A leaning paper card has depth as well as height. Foreshorten its shadow about the painted
+    // foot so it ends in its own neighbourhood. Both halves use the original, uncut frame UV.
+    this.depth.onBeforeCompile = (shader) => {
+      shader.uniforms.uCell = this.U.uCell;
+      shader.uniforms.uShadowFold = this.U.uShadowFold;
+      shader.vertexShader = CELL_VERT(shader.vertexShader)
+        .replace('#include <common>', '#include <common>\nuniform vec3 uShadowFold;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= (uShadowFold.x + uv.y * uShadowFold.y) * uShadowFold.z;');
+    };
     this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
 
     const cast = o.castShadow ?? !o.contactShadow;
@@ -1131,7 +1178,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     for (const m of this.cardMats) m.map = e.texture;
     this.depth.map = e.texture;
     (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
-    (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv((w.bank as MomentBank).sheet, cell, e.width, e.height));
+    const sheet = (w.bank as MomentBank).sheet;
+    const sourceWidth = cell >= 0 && phoneSheets.has(e.texture.image as SpriteImage) ? sheet.size * sheet.columns : e.width;
+    (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv(sheet, cell, sourceWidth, e.height * sourceWidth / e.width));
     this.wanted = null;
     return true;
   }
@@ -1154,6 +1203,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     (this.U.uFibreScale.value as THREE.Vector2).set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     (this.U.uCanvas.value as THREE.Vector2).set(cw, ch);
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);
+    const shadow = this.U.uShadowFold.value as THREE.Vector3;
+    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z);
     this.footW = bank.registrationHeightPx * k * 0.18;
   }
 
@@ -1166,6 +1217,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
     const f = smoother(this.fold), cut = this.split;
+    (this.U.uShadowFold.value as THREE.Vector3).z = 0.57 * pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
     this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;

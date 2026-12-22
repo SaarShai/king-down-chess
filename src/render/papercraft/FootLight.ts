@@ -1,0 +1,91 @@
+import * as THREE from 'three';
+import type { RuntimeBank } from '../painted/character-runtime.mjs';
+import { TILE_SIZE, type PaperPieceHandle } from './types';
+
+// Outer edges of the planted soles (or hem) and their heights above the pivot. Measured in hundredths
+// of the painted body height, before the camera projects the figure. Both armies use the same poses.
+type Sole = readonly [left: number, right: number, lift: number];
+const FEET: Record<string, readonly Sole[]> = {
+  archer: [[-12, 3, 0], [6, 12, 4]],
+  beast: [[-22, 16, 0]],
+  bishop: [[-20, 16, 0]],
+  guard: [[-22, -4, 1], [3, 21, 0]],
+  knight: [[-22, -9, 0], [2, 19, 5]],
+  maester: [[-24, -4, 3], [12, 26, 0]],
+  ogre: [[-46, -24, 0], [11, 41, 1]],
+  paladin: [[-14, -4, 0], [0, 15, 3]],
+  pawn: [[-31, -14, 0], [8, 30, 2]],
+  queen: [[-29, 26, 0]],
+  rook: [[-51, -16, 0], [8, 31, 1]],
+  'king-flame': [[-18, -7, 0], [4, 21, 4]],
+  'king-frost': [[-18, 18, 0]],
+  'king-mud': [[-34, -23, 5], [-7, 7, 0]],
+  'king-shadow': [[-10, 8, 0]],
+  'king-spirit': [[-33, -6, 0], [1, 27, 2]],
+  'king-stratus': [[-23, 9, 0], [12, 19, 0]],
+};
+const CENTRE: readonly Sole[] = [[-16, 16, 0]];
+
+// The two halves of a card share one footprint. A broad, soft penumbra connects the two soles
+// to the directional shadow. The darker marks under the soles separate as the figure leaves the floor.
+export function footLight(): THREE.InstancedMesh {
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    vertexShader: /* glsl */ `
+      varying vec2 vPoint;
+      varying float vWeight;
+      void main() {
+        vWeight = instanceColor.r;
+        vPoint = 2.0 * uv - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vPoint;
+      varying float vWeight;
+      void main() {
+        float shade = max(0., 1. - dot(vPoint, vPoint));
+        gl_FragColor = vec4(.005, .004, .012, shade * shade * shade * vWeight);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, 64 * 3);
+  mesh.setColorAt(0, weight);
+  mesh.name = 'kd-foot-ao';
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  mesh.raycast = () => {};
+  return mesh;
+}
+const matrix = new THREE.Matrix4(), weight = new THREE.Color();
+function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: number, d: number, opacity: number): void {
+  matrix.makeScale(w, 1, d).setPosition(x, y + 0.006, z);
+  mesh.setMatrixAt(mesh.count, matrix);
+  mesh.setColorAt(mesh.count++, weight.setScalar(opacity));
+}
+
+export interface GroundedPiece extends PaperPieceHandle {
+  readonly currentBank?: RuntimeBank | null;
+  readonly yScale?: number;
+}
+
+export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number): void {
+  const { x, y, z } = p.root.position;
+  const bank = p.currentBank;
+  const feet = FEET[bank?.character ?? ''] ?? CENTRE;
+  const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
+  const unit = p.height * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
+  const left = feet[0][0], right = feet[feet.length - 1][1];
+  const span = (right - left) * unit;
+  const shade = stand * (1 - hop * 0.65);
+  print(mesh, x + (right + left) * 0.5 * unit + 0.036 * TILE_SIZE, ground, z - TILE_SIZE * 0.043,
+    (span + 0.62 * TILE_SIZE) * (1 + hop * 0.25), TILE_SIZE * (0.37 + hop * 0.13), 0.58 * shade);
+  if (hop >= 1) return;
+  // As a pose turns, use one softer shade under the shifting weight instead of stamping the idle feet.
+  const atRest = bank?.kind === 'still' || bank?.kind === 'idle';
+  for (const [a, b, lift] of atRest ? feet : CENTRE) {
+    print(mesh, x + (a + b) * 0.5 * unit, ground, z - lift * unit,
+      (b - a) * unit * 1.38 + TILE_SIZE * 0.12, TILE_SIZE * (0.134 + hop * 0.12), 0.94 * (1 - hop) * stand);
+  }
+}
