@@ -158,8 +158,8 @@ export interface PaperBoardSceneOptions {
 /** Looking down at 65 degrees keeps the pawns visible above the near row at every screen width. */
 const VIEW = { fov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
-// The low sunset key casts to the left. On a phone the steeper angle keeps the shadow on its tile.
-const KEY = { dir: [1.2, 0.76, 0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
+// The sun sits above the far right rail. On a phone the steeper angle keeps the shadow on its tile.
+const KEY = { dir: [1.2, 0.76, -0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
 // Keep the art, its hit mesh and the camera fit on the same proportions.
@@ -898,6 +898,7 @@ export class PaperBoardScene implements PaperSceneHost {
       const file = sq & 7, rank = sq >> 3, dark = (file + rank) % 2 === 0;
       const index = (dark ? 3 : 0) + Math.floor(rand() * 3) % 3;
       const tile = new THREE.Mesh(geo, this.tileMats[index]);
+      tile.matrixAutoUpdate = false; // syncTile updates the matrix only on an actual lift, dip or turn.
       tile.userData.run = index;
       tile.userData.slot = this.tileRuns[index].count++;
       tile.rotation.y = (rand() - 0.5) * 0.012;                  // hand-laid: never quite square

@@ -36,7 +36,7 @@ const stone = /* glsl */ `
 `;
 const figure = /* glsl */ `
   // The area of the painting stays close to its portrait colour. The silhouette takes most of the key.
-  outgoingLight *= mix(vec3(.91, .99, 1.14), vec3(1.12, 1.0, .88), .22 + sun * .78);
+  outgoingLight *= mix(vec3(1.19, 1.17, 1.26), vec3(1.39, 1.17, .98), .22 + sun * .78);
 `;
 const frame = /* glsl */ `
   outgoingLight *= mix(vec3(.58,.9,1.28),vec3(1.62,1.04,.65),east);

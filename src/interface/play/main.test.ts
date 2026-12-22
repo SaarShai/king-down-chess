@@ -170,7 +170,9 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   page.setBoardStyle('paper');
   expect([root.dataset.skin, meta.content]).toEqual(['paper', '#071c22']);
+  expect(root.dataset.boardStyle).toBe('paper');
   page.boardEngineFailed('paper');
+  expect(root.dataset.boardStyle).toBe('classic');
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
   expect(page.warmPixel).toHaveBeenCalledTimes(2); // each choice asks; it loads files for Pixel only
@@ -178,6 +180,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   // Pixel keeps the paper page. A failed pixel board draws Painted on this page only: the next load tries Pixel again.
   page.sessionStorage.setItem.mockClear();
   page.boardStyle = 'pixel'; page.applyBoardStyle();
+  expect(root.dataset.boardStyle).toBe('pixel');
   expect([root.dataset.skin, meta.content, page.setPixelArt.mock.lastCall]).toEqual(['paper', '#071c22', [true]]);
   page.boardEngineFailed('paper'); // an old paper board fails after the change to Pixel: the page stays
   expect(page.boardStyle).toBe('pixel');

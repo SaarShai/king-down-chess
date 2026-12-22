@@ -189,6 +189,12 @@ export class SpriteTextureCache {
     T.frames++; T.prepMs += t1 - t0; T.uploadMs += t2 - t1; T.maxMs = Math.max(T.maxMs, t2 - t0);
     const e: SpriteEntry = { url, texture, width, height, bytes: mipBytes(width, height), pins: old?.pins ?? 0 };
     this.entries.set(url, e);
+    // Read the small alpha mask in idle time instead of forcing a canvas readback on the first tap.
+    if (url.startsWith('/ui/pieces/') && typeof requestIdleCallback === 'function') {
+      requestIdleCallback(slot => {
+        if (slot.timeRemaining() > 4 && !document.hidden && this.entries.get(url) === e) pickMask(image, 0, 0, width, height);
+      });
+    }
     this.total += e.bytes;
     this.evict(url);
     return e;
@@ -413,6 +419,7 @@ varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
+uniform float uPawn;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
 // the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
 // (map and vMapUv are declared after this chunk, so they come in as arguments)
@@ -457,9 +464,12 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     float sky = 1. - smoothstep(.18, .94, texture2D(map, vMapUv - glintOffset, .6).a);
     float outN = 1. - smoothstep(.27,.98, min(spr.a, texture2D( map, vMapUv, 1.05 ).a));
     float ink = smoothstep(.25, .72, dot(col, vec3(.22, .66, .12)));
-    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
-    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
-    col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    // Both pawns carry the same bronze shield. Keep the helmet and mail on different sides of middle grey.
+    float iron = max(0., -uPawn);
+    col *= 1. + max(0., uPawn) * vec3(.09,.09,.08) - iron * vec3(.31,.22,.13);
+    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink) * (1. - iron * .36));
+    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink) * (1. - iron * .44));
+    col = mix(col, vec3(.055,.044,.086), min(1., outN * (.38 + .92 * ink)));
     float card = spr.a;
 ` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
@@ -620,6 +630,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly hi = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
   private readonly shadowCasters: THREE.Mesh[] = [];
+  private readonly casterTilt: THREE.Vector2;
   private readonly U: SpriteUniforms;
   private readonly nrm: THREE.Texture;
   private readonly mFront: THREE.MeshLambertMaterial;
@@ -684,6 +695,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.frameBase = o.frameBase ?? '/character-runtime/';
     this.upb = o.unitsPerBoardPx ?? UNITS_PER_BOARD_PX;
     this.cardLean = o.cardLean ?? DEFAULT_CARD_LEAN; this.yScale = o.yScale ?? DEFAULT_Y_SCALE;
+    this.casterTilt = new THREE.Vector2(.37 * Math.cos(this.cardLean) - 1, .37 * Math.sin(this.cardLean));
     const r = mulberry(o.seed ?? (o.square * 7919 + o.pieceCode * 104729));
 
     this.yaw0 = (r() - 0.5) * 0.04;
@@ -701,7 +713,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
-      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4() }, uPawn: { value: 0 },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
@@ -713,14 +725,14 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
     // the cast shadow samples the same cell as the face
-    // A leaning paper card has depth as well as height. Foreshorten its shadow about the painted
-    // foot so it ends in its own neighbourhood. Both halves use the original, uncut frame UV.
+    // The printed card leans away to face the camera. Stand only the caster upright about its painted
+    // feet or the shadow points toward the horizon. Both halves use the original, uncut frame UV.
     this.depth.onBeforeCompile = (shader) => {
       shader.uniforms.uCell = this.U.uCell;
       shader.uniforms.uShadowFold = this.U.uShadowFold;
       shader.vertexShader = CELL_VERT(shader.vertexShader)
-        .replace('#include <common>', '#include <common>\nuniform vec3 uShadowFold;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= (uShadowFold.x + uv.y * uShadowFold.y) * uShadowFold.z;');
+        .replace('#include <common>', '#include <common>\nuniform vec4 uShadowFold;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.yz += (uShadowFold.x + uv.y * uShadowFold.y) * uShadowFold.zw;');
     };
     this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
 
@@ -1214,8 +1226,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     (this.U.uFibreScale.value as THREE.Vector2).set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     (this.U.uCanvas.value as THREE.Vector2).set(cw, ch);
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);
-    const shadow = this.U.uShadowFold.value as THREE.Vector3;
-    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z);
+    this.U.uPawn.value = bank.character === 'pawn' ? (bank.army === 'black' ? -1 : 1) : 0;
+    const shadow = this.U.uShadowFold.value as THREE.Vector4;
+    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z, shadow.w);
     this.footW = bank.registrationHeightPx * k * 0.18;
   }
 
@@ -1243,7 +1256,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const f = smoother(this.fold), cut = this.split;
     const joined = this.frameless && !f && !cut;
     if (this.hi.visible === joined) this.setJoined(joined);
-    (this.U.uShadowFold.value as THREE.Vector3).z = 0.57 * pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
+    const shadow = this.U.uShadowFold.value as THREE.Vector4;
+    const stand = pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
+    shadow.z = stand * this.casterTilt.x;
+    shadow.w = stand * this.casterTilt.y * this.hingeGroup.scale.y * this.yScale * this.squash.y;
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
     this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;

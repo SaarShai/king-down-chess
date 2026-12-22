@@ -6,6 +6,7 @@ import './sides.css';
 import './menus.css';
 import './reading-b.css';
 import './table.css';
+import '../../render/papercraft/Preview.css';
 import { crownResult, showMate } from '../crown/ending';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
@@ -144,6 +145,7 @@ function setPageSkin(paper: boolean) {
 function applyBoardStyle() {
   const own = ++paperLoad, paper = boardStyle !== 'classic'; // the pixel board keeps the paper skin round it
   setPixelArt(boardStyle === 'pixel');
+  document.documentElement.dataset.boardStyle = boardStyle;
   setPageSkin(paper);
   if (!paper) { paperSkin.dispose(); skinReady(); return; }
   if (paperSkinHandle) { skinReady(); return; }
@@ -2431,11 +2433,12 @@ function update() {
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
   screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming));
   const hand = screen.querySelector('.play-hand');
-  const cardPositions = hand && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
-  let handChanged = false;
+  const spentCard = (r: Resource) => r.card != null && !!((draft.position.used?.[r.side] ?? 0) >> r.card & 1);
+  const spendChanged = resources.some(r => r.card != null && r.control.dataset.spent !== undefined && r.control.dataset.spent !== String(spentCard(r)));
+  const cardPositions = hand && spendChanged && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;
-    const spent = res.card == null ? left === 0 : !!((draft.position.used?.[res.side] ?? 0) >> res.card & 1);
+    const spent = res.card == null ? left === 0 : spentCard(res);
     if (coin) {
       res.control.dataset.coin = coin.state;
       const count = left == null ? text.unlimited : `${left} left`;
@@ -2444,7 +2447,6 @@ function update() {
       res.control.querySelector('small')!.textContent = coin.state === 'always' ? text.alwaysOnShort : cost ? `${cost} · ${count}` : count;
       markUses(res.control, left, spentNow);
     } else {
-      handChanged ||= res.control.dataset.spent !== undefined && res.control.dataset.spent !== String(spent);
       res.control.querySelector('.play-card-state')!.textContent = spent ? readingBText.used : '';
     }
     // A card or power that cannot act at this step shows "Not now" (design section 6); a tap still gives its reason.
@@ -2469,7 +2471,7 @@ function update() {
     }
   }
   updateTurnSlip();
-  if (handChanged) for (const { card, x } of cardPositions) {
+  for (const { card, x } of cardPositions) {
     if (card.dataset.spent === 'true' || !x) continue;
     const gap = x - card.getBoundingClientRect().left;
     if (gap) tween(300, t => { card.style.translate = `${gap * (1 - t)}px`; }, { curve: ease.EASE, done: () => { card.style.translate = ''; } });

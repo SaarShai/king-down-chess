@@ -295,6 +295,23 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it.each([.736, 1])('keeps the caster vertical above its pivot with a hinge height of %s', scale => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.hingeGroup.scale.y = scale;
+    p.setWorldPos(0, 0, 0);
+    const caster = p.root.getObjectsByProperty('isMesh', true).find(o => o.castShadow) as THREE.Mesh;
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '#include <common>\n#include <begin_vertex>' };
+    caster.customDepthMaterial!.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    const { x, y, z, w } = shader.uniforms.uShadowFold.value as THREE.Vector4;
+    const atBoot = 1 - IDLE.pivot[1] / IDLE.canvasSize[1];
+    expect(x + atBoot * y).toBeCloseTo(0, 8);
+    p.hingeGroup.updateMatrix();
+    const up = new THREE.Vector3(0, 1 + z, w).applyMatrix4(p.hingeGroup.matrix);
+    expect(up.y).toBeGreaterThan(0);
+    expect(up.z).toBeCloseTo(0, 8);
+    p.dispose();
+  });
+
   it('binds the live frame to the card and its shadow depth material', async () => {
     const { p, cache } = piece({ bank: ATTACK });
     await p.preload([ATTACK]);

@@ -328,6 +328,8 @@ describe('board geometry', () => {
     const rook = standee(s, 0, R), pawn = standee(s, 8, P);
     const key = s.scene.children.find(o => o instanceof THREE.DirectionalLight && o.castShadow) as THREE.DirectionalLight;
     const sun = key.position.clone();
+    expect(sun.x).toBeGreaterThan(0);
+    expect(sun.z).toBeLessThan(0);
     const reach = () => Math.hypot(key.position.x, key.position.z) / key.position.y;
     const wideReach = reach();
     const cross = (viewport: number) => { vi.stubGlobal('innerWidth', viewport); win.dispatchEvent(new Event('resize')); };

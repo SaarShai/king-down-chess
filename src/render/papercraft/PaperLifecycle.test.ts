@@ -192,7 +192,7 @@ function positionAfter(n: number): Position {
 const ring = (square: number): PlainMarks => ({ rings: [{ square, color: PLAIN.actor, role: 'actor' }, { square: square + 8, color: PLAIN.move, role: 'target', shape: 'dot' }], paths: [], steps: [] });
 
 function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex } = {}) {
-  const element = { ownerDocument: page, dataset: {} as Record<string, string>, replaceChildren: vi.fn() } as unknown as HTMLElement;
+  const element = { ownerDocument: page, dataset: {} as Record<string, string>, append: vi.fn(), replaceChildren: vi.fn() } as unknown as HTMLElement;
   const board = mountPapercraftBoard(element, () => {}, { plainMarks: true, onArtError, ...extra });
   const scene = hoisted.scenes.at(-1) as Fake;
   const states = scene.boardGroup.getObjectByName('paper-states')!;
@@ -209,6 +209,23 @@ afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks
 
 // ---------------------------------------------------------------------------------------------------------------
 describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
+  it('stops the two brazier lights when hidden, still or unmounted', () => {
+    const { board, element } = mount();
+    expect(element.append).toHaveBeenCalledWith(expect.objectContaining({ className: 'kd-cliff' }));
+    board.setMotion('normal', false);
+    expect(element.dataset.calm).toBe('false');
+    page.hidden = true; page.fire('visibilitychange');
+    expect(element.dataset.calm).toBe('true');
+    page.hidden = false; page.fire('visibilitychange');
+    expect(element.dataset.calm).toBe('false');
+    board.setMotion('normal', true);
+    expect(element.dataset.calm).toBe('true');
+    board.setMotion('off', false);
+    expect(element.dataset.calm).toBe('true');
+    board.dispose();
+    expect(element.dataset.calm).toBeUndefined();
+  });
+
   it('keeps pieces, states, timers, listeners and sprite bytes clean across 10 mounts', async () => {
     const cache = sharedSpriteCache();
     for (let cycle = 0; cycle < 10; cycle++) {
