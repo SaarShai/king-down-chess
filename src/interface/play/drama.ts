@@ -14,7 +14,7 @@
  *   moveStaged … undo … moveStaged, moveCommitted, handOver, botThinking, botAnswers, replyMove, handOver
  * cardPlayed or powerCast comes just before the moveStaged or the replyMove that it belongs to, and check just after.
  * They come as the board starts to show the action; contact comes later, at the blow. Count captures on moveCommitted
- * and replyMove, because a staged move can go back.
+ * and replyMove, because a staged move can go back. Only those two events can tell mate.
  *
  * - A loaded game sends matchStart with what stands on the board (`resumed`, `lost`, `check`), and none of its old moves.
  *   A finished game that opens again has `over`, and sends no matchEnd.
@@ -50,7 +50,9 @@ export interface DramaMove extends Actor {
   readonly cast: Cast | null;
   /** The side whose king stands in check now. */
   readonly check: Color | null;
-  /** Checkmate. On a staged move the screen says only check, so do not show the mate before moveCommitted: it would be a hint. */
+}
+/** Only moves that have entered the game can tell checkmate. */
+interface PlayedMove extends DramaMove {
   readonly mate: boolean;
 }
 /** `targets`: the squares that it acts on, the main one first; empty when it changes no square (Growth). */
@@ -78,9 +80,9 @@ export interface DramaEvents {
   /** You put an action on the board. Undo can still take it back. */
   moveStaged: DramaMove;
   /** Your turn is final: one event for each of its actions. */
-  moveCommitted: DramaMove;
+  moveCommitted: PlayedMove;
   /** The opponent plays an action. */
-  replyMove: DramaMove;
+  replyMove: PlayedMove;
   /** A card or a king's power is used. `staged`: it is yours, and Undo can still take it back. */
   cardPlayed: DramaCast;
   powerCast: DramaCast;
@@ -145,7 +147,10 @@ function castFor(rules: GameRules, before: Position, move: Move): Cast | null {
 /** What `move` does from `before`; `now` is the position whose check it tells. */
 const factsOf = (rules: GameRules, before: Position, move: Move, now: Position): DramaMove => ({
   ...actor(actorOf(before, move)), piece: pieceAt(before, move.from) ?? (move.drop ? NAMES[move.drop as PieceType] as PieceName : null), from: move.from, to: move.to,
-  captured: taken(before, move), cast: castFor(rules, before, move), check: danger(rules, now)?.side ?? null, mate: rules.status(now) === 'checkmate',
+  captured: taken(before, move), cast: castFor(rules, before, move), check: danger(rules, now)?.side ?? null,
+});
+const played = (rules: GameRules, before: Position, move: Move, after: Position): PlayedMove => ({
+  ...factsOf(rules, before, move, after), mate: rules.status(after) === 'checkmate',
 });
 /** An action that the board starts to show: its card or power, the action, then a king that it puts in danger. */
 function act(name: 'moveStaged' | 'replyMove', rules: GameRules, before: Position, move: Move, after: Position) {
@@ -155,7 +160,8 @@ function act(name: 'moveStaged' | 'replyMove', rules: GameRules, before: Positio
     targets: move.captures.length ? [...move.captures]
       : [...new Set(castOf(move, before)?.squares.filter(square => square !== move.from || move.from === move.to))],
   }));
-  tell(name, () => factsOf(rules, before, move, after));
+  if (name === 'moveStaged') tell(name, () => factsOf(rules, before, move, after));
+  else tell(name, () => played(rules, before, move, after));
   tell('check', () => {
     const now = danger(rules, after);
     return now && now.square !== danger(rules, before)?.square ? { ...now, yours: now.side === you } : null;
@@ -165,7 +171,7 @@ function act(name: 'moveStaged' | 'replyMove', rules: GameRules, before: Positio
 function commit(game: Game, from: number, to: number) {
   for (let i = from; i < to; i++) {
     const { pos, move } = game.history[i];
-    if (!move.pass) tell('moveCommitted', () => factsOf(game.context, pos, move, game.positionAfter(i + 1)));
+    if (!move.pass) tell('moveCommitted', () => played(game.context, pos, move, game.positionAfter(i + 1)));
   }
 }
 function pass(to: Color, rules: GameRules, pos: Position) {
@@ -197,7 +203,7 @@ export const drama = {
   },
   staged(rules: GameRules, before: Position, move: Move, after: Position): void { act('moveStaged', rules, before, move, after); },
   /** `now`: the position after the undo, which is the position before the action. */
-  undone(rules: GameRules, move: Move, now: Position): void { tell('undo', () => ({ ...factsOf(rules, now, move, now), mate: false })); },
+  undone(rules: GameRules, move: Move, now: Position): void { tell('undo', () => factsOf(rules, now, move, now)); },
   /** Your turn is in the game: its moves are the history from entry `from`. */
   committed(game: Game, from: number): void { commit(game, from, game.history.length); },
   /** End turn (`out`), or the turn that comes back. */
