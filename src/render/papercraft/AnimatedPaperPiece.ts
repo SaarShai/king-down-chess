@@ -419,7 +419,7 @@ varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
-uniform float uPawn;
+uniform float uPawn; uniform float uBlack;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
 // the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
 // (map and vMapUv are declared after this chunk, so they come in as arguments)
@@ -466,10 +466,13 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     float ink = smoothstep(.25, .72, dot(col, vec3(.22, .66, .12)));
     // Both pawns carry the same bronze shield. Keep the helmet and mail on different sides of middle grey.
     float iron = max(0., -uPawn);
-    col *= 1. + max(0., uPawn) * vec3(.09,.09,.08) - iron * vec3(.31,.22,.13);
-    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink) * (1. - iron * .36));
-    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink) * (1. - iron * .44));
+    col *= 1. + max(0., uPawn) * vec3(.09,.09,.08) - iron * vec3(.21,.14,.09) - uBlack * vec3(.14,.10,.055);
+    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink) * (1. - uBlack * .54));
+    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink) * (1. - uBlack));
     col = mix(col, vec3(.055,.044,.086), min(1., outN * (.38 + .92 * ink)));
+    // A single warm reflection on the sun side. Preserve the cool steel between the ridges.
+    float rim = lit * (1. - .53 * sky) * smoothstep(.45, .87, spr.a);
+    col = mix(col, vec3(1.17,.855,.46), uBlack * (.86 * rim + .15 * ink * (1. - rim)));
     float card = spr.a;
 ` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
@@ -695,7 +698,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.frameBase = o.frameBase ?? '/character-runtime/';
     this.upb = o.unitsPerBoardPx ?? UNITS_PER_BOARD_PX;
     this.cardLean = o.cardLean ?? DEFAULT_CARD_LEAN; this.yScale = o.yScale ?? DEFAULT_Y_SCALE;
-    this.casterTilt = new THREE.Vector2(.37 * Math.cos(this.cardLean) - 1, .37 * Math.sin(this.cardLean));
+    this.casterTilt = new THREE.Vector2(Math.cos(this.cardLean), Math.sin(this.cardLean));
     const r = mulberry(o.seed ?? (o.square * 7919 + o.pieceCode * 104729));
 
     this.yaw0 = (r() - 0.5) * 0.04;
@@ -713,7 +716,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
-      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4() }, uPawn: { value: 0 },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4() },
+      uPawn: { value: 0 }, uBlack: { value: 0 },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
@@ -1232,6 +1236,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     (this.U.uCanvas.value as THREE.Vector2).set(cw, ch);
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);
     this.U.uPawn.value = bank.character === 'pawn' ? (bank.army === 'black' ? -1 : 1) : 0;
+    this.U.uBlack.value = bank.army === 'black' && bank.character !== 'symbol' ? 1 : 0;
     const shadow = this.U.uShadowFold.value as THREE.Vector4;
     shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z, shadow.w);
     this.footW = bank.registrationHeightPx * k * 0.18;
@@ -1263,8 +1268,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.hi.visible === joined) this.setJoined(joined);
     const shadow = this.U.uShadowFold.value as THREE.Vector4;
     const stand = pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
-    shadow.z = stand * this.casterTilt.x;
-    shadow.w = stand * this.casterTilt.y * this.hingeGroup.scale.y * this.yScale * this.squash.y;
+    // The lifted tile interrupts the light before it reaches the next rank. Limit the caster's height
+    // including the lift so its tip cannot reappear as a detached patch on the other side of that step.
+    const height = Math.max(.01, this.height * this.hingeGroup.scale.y * this.squash.y);
+    const reach = Math.min(.255, Math.max(.06, (.222 * TILE_SIZE - Math.max(0, this.lift.x)) / height));
+    shadow.z = stand * (reach * this.casterTilt.x - 1);
+    shadow.w = stand * reach * this.casterTilt.y * this.hingeGroup.scale.y * this.yScale * this.squash.y;
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
     this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;

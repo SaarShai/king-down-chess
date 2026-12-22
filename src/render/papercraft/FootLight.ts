@@ -79,8 +79,8 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   const left = feet[0][0], right = feet[feet.length - 1][1];
   const span = (right - left) * unit;
   const shade = stand * (1 - hop * 0.65);
-  print(mesh, x + (right + left) * 0.5 * unit - 0.036 * TILE_SIZE, ground, z - TILE_SIZE * 0.043,
-    (span + 0.62 * TILE_SIZE) * (1 + hop * 0.25), TILE_SIZE * (0.37 + hop * 0.13), 0.58 * shade);
+  print(mesh, x + (right + left) * 0.5 * unit - 0.055 * TILE_SIZE, ground, z + TILE_SIZE * 0.012,
+    (span + 0.58 * TILE_SIZE) * (1 + hop * 0.25), TILE_SIZE * (0.32 + hop * 0.13), 0.68 * shade);
   if (hop >= 1) return;
   // As a pose turns, use one softer shade under the shifting weight instead of stamping the idle feet.
   const atRest = bank?.kind === 'still' || bank?.kind === 'idle';

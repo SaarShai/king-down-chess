@@ -60,7 +60,8 @@ const STILL_HALF_WIDTH_PX = Math.max(...Object.entries(PIECE_STILLS).flatMap(([c
   Object.values(armies).map(meta => bankScale({ ...meta, character }) * Math.max(meta.pivot[0], meta.size[0] - meta.pivot[0])),
 ));
 const RAIL = '#364252', RAIL_INK = '#ffdf98';
-const LIGHT_TILES = ['#b29c83', '#af957a', '#b99e80'], DARK_TILES = ['#415f70', '#3d5766', '#425e6b'];
+// Leave the dark and bright ends of the value scale to the two armies.
+const LIGHT_TILES = ['#b69d80', '#b1997a', '#ba9e80'], DARK_TILES = ['#5e839a', '#5c8096', '#618497'];
 /** One board build (BoardFit.ts): the half sizes of the stack round the tiles and the camera fit. */
 interface FitDims {
   grout: number; frame: number; mat: number; fit: number; tileFace: number;
@@ -159,7 +160,7 @@ export interface PaperBoardSceneOptions {
 const VIEW = { fov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
 // The sun sits above the far right rail. On a phone the steeper angle keeps the shadow on its tile.
-const KEY = { dir: [1.2, 0.76, -0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
+const KEY = { dir: [1.2, 0.76, -0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 2.65, softness: 0.062, maxPenumbra: 1.2 * S };
 const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
 // Keep the art, its hit mesh and the camera fit on the same proportions.
