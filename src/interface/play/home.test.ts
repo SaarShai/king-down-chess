@@ -1,10 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { resumeLabel } from './home';
+import { playDetail, resumeLabel } from './home';
 import { text } from './texts';
 
 const source = readFileSync(new URL('./home.ts', import.meta.url), 'utf8');
 const css = ['menus.css', 'paper-skin-screens.css'].map(file => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).join('\n');
+
+it('names the bot and shows the chosen powers and clock under Play, including the increment', () => {
+  expect(playDetail({ level: 'casual', setup: 'pieces' })).toBe('Friendly Bot · You start');
+  expect(playDetail({ level: 'clever', setup: 'both' }, 'fast')).toBe('Focused Bot · With powers and cards · 3 min + 3 s');
+  expect(playDetail({ level: 'club', setup: 'cards' }, 'off')).toBe('Fierce Bot · ' + text.withCards);
+});
 
 it('the preview card is the Continue button: its name says the action, the opponent, the state and the turn', () => {
   expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Turn 4`);
