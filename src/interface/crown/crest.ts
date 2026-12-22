@@ -9,24 +9,22 @@ export interface Monarchs { king: KingName; dark: boolean; winner: string }
 function figures(host: HTMLElement, { king, dark, winner }: Monarchs) {
   const victor = new Image();
   victor.alt = ''; victor.className = 'crown-victor';
+  victor.onerror = () => victor.remove();
   victor.src = `/ui/pieces/${winner}.webp`;
-  const other = document.createElement('canvas');
+  // Frame the kneeling half of the same sheet. Painting another canvas here would
+  // synchronously decode the entire sheet during the camera move on some phones.
+  const other = document.createElement('i');
   other.className = 'crown-fallen';
   other.setAttribute('aria-hidden', 'true');
-  host.prepend(victor, other);
   const sheet = new Image();
+  sheet.onerror = () => other.remove();
+  const { split } = keyPose(king, dark, true);
+  sheet.alt = ''; sheet.decoding = 'async';
   sheet.src = `/ui/crown/bow-${king.toLowerCase()}-${dark ? 'b' : 'w'}.webp`;
-  void sheet.decode().then(() => {
-    if (!host.isConnected) return;
-    const { split } = keyPose(king, dark, true);
-    const x = Math.round(split * sheet.width), top = Math.round(sheet.height * .26);
-    other.width = other.height = 300;
-    const ctx = other.getContext('2d');
-    if (!ctx) return;
-    const w = sheet.width - x, h = sheet.height - top;
-    const scale = 300 / Math.max(w, h);
-    ctx.drawImage(sheet, x, top, w, h, 0, 300 - h * scale, w * scale, h * scale);
-  }).catch(() => {});
+  sheet.style.height = 100 / Math.max((1 - split) * 1.5, .74) + '%';
+  sheet.style.translate = -split * 100 + '% 0';
+  other.append(sheet);
+  host.prepend(victor, other);
 }
 
 function crest(host: HTMLElement, won: boolean, word: string, kings: Monarchs) {
@@ -35,7 +33,11 @@ function crest(host: HTMLElement, won: boolean, word: string, kings: Monarchs) {
   art.alt = '';
   art.src = `/ui/crown/${won ? 'triumph' : 'requiem'}.webp`;
   art.onload = () => host.dataset.painted = '';
-  art.onerror = () => art.remove();
+  art.onerror = () => {
+    host.dataset.unavailable = '';
+    art.remove();
+    for (const picture of host.querySelectorAll('.crown-victor, .crown-fallen')) picture.remove();
+  };
   const title = document.createElement('span');
   title.textContent = word;
   host.replaceChildren(art, title);
@@ -81,8 +83,8 @@ export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement,
   return window.setTimeout(done, ms);
 }
 
-export function trophy(root: HTMLElement, won: boolean, kings: Monarchs) {
-  const prize = layer(root, 'prize');
+export function trophy(won: boolean, kings: Monarchs) {
+  const prize = layer(null, 'prize');
   layer(prize, 'dawn'); layer(prize, 'rays');
   const plate = layer(prize, 'award');
   const jewel = layer(plate, 'medal');

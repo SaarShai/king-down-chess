@@ -20,12 +20,14 @@ export function portrait(scene: HTMLElement, king: KingName, dark: boolean, anim
     { opacity: 0, transform: 'scale(1.34)' },
   ], 750, 645, 'ease-in');
   const arc = layer(scene, 'arc');
+  // A wide slash clears the helmet sooner on landscape screens.
+  const exit = innerWidth > innerHeight ? -66 : -45;
   animate(arc, [
     { transform: 'translate(-82%,28%) rotate(5deg)', opacity: 0 },
     { transform: 'translate(-35%,9%) rotate(-3deg)', offset: .28, opacity: 1 },
     { transform: 'translate(-8%,-18%) rotate(-9deg)', offset: .48, opacity: 1 },
-    { transform: 'translate(16%,-45%) rotate(-14deg)', offset: .66, opacity: .92 },
-    { transform: 'translate(78%,-73%) rotate(-20deg)', opacity: 0 },
+    { transform: `translate(16%,${exit}%) rotate(-14deg)`, offset: .66, opacity: .92 },
+    { transform: `translate(78%,${exit - 36}%) rotate(-20deg)`, opacity: 0 },
   ], 1110, 506);
   const sword = layer(scene, 'cut');
   animate(sword, [

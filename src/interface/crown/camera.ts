@@ -2,10 +2,10 @@ import { mateCamera, strikeFromRight, traceCheck, type Point, type Frame, type R
 import type { Checker } from '../../move-text';
 
 export type Animate = (node: HTMLElement, keys: Keyframe[], delay: number, duration: number, easing?: string) => Animation;
-export function layer(parent: HTMLElement, name: string) {
+export function layer(parent: HTMLElement | null, name: string) {
   const el = document.createElement('div');
   el.className = 'crown-' + name;
-  parent.append(el);
+  parent?.append(el);
   return el;
 }
 

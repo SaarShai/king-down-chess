@@ -3,7 +3,7 @@ import { getSharedAudioContext, hasSharedAudioContext } from '../../render/audio
 /** Build the echoes while the camera travels. Never unlock audio or play a silent cue. */
 export async function prepareSwell(won: boolean, signal: AbortSignal) {
   if (!hasSharedAudioContext()) return;
-  const [{ prepareHall }, { isSoundEnabled }] = await Promise.all([
+  const [{ prepareHall, prepareEcho }, { isSoundEnabled }] = await Promise.all([
     import('../../render/sfx-endings'), import('../../render/sfx'),
   ]);
   if (!isSoundEnabled() || signal.aborted) return;
@@ -16,8 +16,15 @@ export async function prepareSwell(won: boolean, signal: AbortSignal) {
     if (signal.aborted || !isSoundEnabled() || document.hidden) return;
     const end = performance.now() + 1.5;
     do {
-      if (rooms[0].next().done) rooms.shift();
-      if (!rooms.length) return;
+      const next = rooms[0].next();
+      if (next.done) {
+        rooms.shift();
+        if (next.value) {
+          try { prepareEcho(c, next.value); } catch { /* The voice can still play dry. */ }
+        }
+        if (!rooms.length) return;
+        break;
+      }
     } while (performance.now() < end);
     frame = requestAnimationFrame(advance);
   };

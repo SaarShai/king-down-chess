@@ -208,7 +208,8 @@
   position: absolute; inset: auto auto 56% 24%; height: 45%; width: auto;
   translate: -50% 0; filter: drop-shadow(0 0 1.5cqw #ffdc84b0);
 }
-.crown-crest > .crown-fallen { left: 76%; bottom: 57%; height: 37%; scale: -1 1; }
+.crown-crest > .crown-fallen { left: 76%; bottom: 57%; height: 37%; aspect-ratio: 1; overflow: clip; scale: -1 1; }
+.crown-fallen > img { position: absolute; left: 0; bottom: 0; width: auto; max-width: none; }
 .crown-crest > img:not(.crown-victor), .crown-gleam { position: absolute; inset: 0; width: 100%; height: 100%; }
 .crown-crest > span {
   position: absolute; top: 65.8%; left: 0; width: 100%; transform: translateY(-50%);
@@ -236,3 +237,8 @@
   box-shadow: inset 0 0 0 1px #eabb6d, inset 0 0 0 4px #102d31, inset 0 0 0 5px #926f39, 0 3px 5px #0004;
 }
 .crown-total { position: absolute; clip-path: inset(50%); white-space: nowrap; }
+
+/* A fresh offline install still has the original seal and a full-size title. */
+:root .play-game .play-result[data-crowned] .play-result-body:has(h3[data-unavailable]) > .play-result-seal { display: grid; }
+:root .play-game .play-result[data-crowned] .play-result-body h3.crown-crest[data-unavailable] { aspect-ratio: auto; }
+:root .play-game .play-result .crown-crest[data-unavailable] > span { position: static; font-size: inherit; }
