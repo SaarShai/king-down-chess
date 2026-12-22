@@ -164,7 +164,7 @@ const shapes = (context: GameRules, at: Position) => [...new Map(context.legalMo
 it.each(CARDS.map(row => [row.id, row] as const))('%s: each shape of move in a full position ends right for both armies, also on a turned board and with less motion', async (_id, row) => {
   const card = row.setup.hand![0] as CardName, context = cardGame(card === 'MirrorB' ? ['MirrorB', 'Control', 'Burn', 'FireStarter', 'SkyLift'] : [card]);
   const { board } = await mount(); let turned = false, seen = 0;
-  for (const fen of ['r2qk2r/pl3pop/2nb1a2/3Ps3/2S1pN2/2BM1A2/PL3POP/R2QK2R w - - 0 1 lQRNqrn', 'r2qk2r/pl3pop/2nb1a2/3Ps3/2S1pN2/2BM1A2/PL3POP/R2QK2R b - - 0 1 lQRNqrn', '7k/P5sP/1b2p3/2S2n2/1p1L4/6m1/5a2/K6R w - - 0 1 lQ', 'r3k2r/8/8/3l4/3L4/8/8/R2QK2R w - - 0 1', 'r2qk2r/8/8/3l4/3L4/8/8/R3K2R b - - 0 1']) {
+  for (const fen of ['r2qk2r/pl3pop/2nb1a2/3Ps3/2S1pN2/2BM1A2/PL3POP/R2QK2R w - - 0 1 lQRNqrn', 'r2qk2r/pl3pop/2nb1a2/3Ps3/2S1pN2/2BM1A2/PL3POP/R2QK2R b - - 0 1 lQRNqrn', '7k/P5sP/1b2p3/2S2n2/1p1L4/6m1/5a2/K6R w - - 0 1 lQ', '1n2k2r/8/8/8/8/8/8/R2QK3 w - - 0 1', 'r2qk3/8/8/8/8/8/8/1N2K2R b - - 0 1']) {
     const at = context.fromFen(fen);
     for (const move of shapes(context, at)) {
       board.flip(turned = !turned); board.setMotion('normal', false); const end = context.makeMove(at, move); board.setPosition(end, context); const target = picture(); board.setPosition(at, context);
