@@ -44,14 +44,14 @@ class Masonry {
       [sides[i], sides[(i + 1) % 4], [x, y + Math.min(w, d) * .51, z]]);
   }
 
-  mesh(paper: PaperTextureSet, name: string, base?: Border): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
+  mesh(paper: PaperTextureSet, name: string, base?: Border, paving?: THREE.Texture): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.xyz, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.tint, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     geo.computeVertexNormals();
     const mat = paperMaterial({ vertexColors: true, map: paper.map, normalMap: paper.normalMap, normalScale: .28 });
-    if (base) sunset(mat, 'landing', [-base.rimOffset, base.rimOffset, base.mat]);
+    if (base && paving) sunset(mat, 'landing', [-base.rimOffset, base.rimOffset, base.mat], paving);
     else sunset(mat, 'frame');
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
@@ -86,14 +86,37 @@ export function inlay(d: Border, y: number, paper: PaperTextureSet): THREE.Mesh 
 }
 
 /** A stone landing independent of the turning game board. Its top meets the bottom of the plinth. */
-export function landing(d: Border, y: number, paper: PaperTextureSet): THREE.Mesh {
+export function landing(d: Border, y: number, paper: PaperTextureSet, paving: THREE.Texture): THREE.Mesh {
   const m = new Masonry(), edge = d.mat, width = edge + 1.8, gap = .034;
   const colors = ['#495861', '#526471', '#475b6c', '#555e6c', '#546472'];
   const count = 14, step = width * 2 / count;
   for (let i = 0; i < count; i++) {
     const x = (i + .5) * step - width;
-    m.block(x, y, edge - .32, step - gap, .3, .85, colors[i % colors.length], .07, '#928775');
     m.block(x, y, -edge - .15, step - gap, .84, 1.4, colors[(i + 3) % colors.length], .07, '#9b8864');
+  }
+  // The stairs arrive at the projecting centre course. Recess the joints over a dark foundation,
+  // then return the two ends along the sides of the board. The braziers sit below the two wings.
+  const lip = edge + (d.rimOffset || d.corners ? .49 : .78);
+  const stair = edge * .59, wing = edge + 1.03;
+  m.block(0, y - .11, edge - .75, wing * 2, .73, (lip - edge + .51) * 2, SHADOW);
+  // The same line of hammered bronze and diamond keystones as the steps below.
+  const band = lip - .128;
+  m.block(0, y + .009, band, stair * 2 - .11, .034, .041, '#a87942', .011, GOLD);
+  m.stud(0, y + .016, band, .265, .135);
+  for (const s of [-1, 1]) {
+    m.stud(s * .375, y + .016, band, .081, .059);
+    const joints = [0, stair * .3, stair * .68, stair, edge - .97, wing];
+    for (let i = 1; i < joints.length; i++) {
+      const z = lip - (i > 3 ? .2 : 0);
+      const depth = z - edge + .73;
+      m.block(s * (joints[i - 1] + joints[i]) / 2, y, z - depth * .5, joints[i] - joints[i - 1] - gap,
+        .82, depth, colors[(i + (s + 1)) % colors.length], .052, '#716958');
+    }
+    const x = s * (edge + .48);
+    m.block(x, y + .08, edge - .77, 1.04, 1.12, 2.94, SHALE, .086, '#8a8379');
+    m.block(x, y + .21, edge - .03, .97, .18, 1.37, '#62554a', .046, BRONZE);
+    m.block(x, y + .28, edge - .03, .79, .12, 1.16, SHADOW, .051);
+    m.stud(x, y + .28, edge - .03, .29, .38);
   }
   for (const s of [-1, 1]) {
     for (let i = 0; i < 9; i++) {
@@ -114,7 +137,7 @@ export function landing(d: Border, y: number, paper: PaperTextureSet): THREE.Mes
       m.block(at, y + .22, back, .53, .07, .51, '#534b41', .024, BRONZE);
     }
   }
-  const mesh = m.mesh(paper, 'kd-stone-landing', d);
+  const mesh = m.mesh(paper, 'kd-stone-landing', d, paving);
   mesh.position.set(-d.rimOffset, 0, d.rimOffset);
   return mesh;
 }
