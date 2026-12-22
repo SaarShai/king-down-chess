@@ -302,8 +302,9 @@ function strings(
 
 /** Damped concert hall impulse: early reflections followed by a darkening diffuse tail. */
 const IRS = new WeakMap<BaseAudioContext, Record<string, AudioBuffer>>();
-function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}): AudioNode {
-  if (typeof c.createConvolver !== 'function') return out;
+/** Checkmate can prepare the same impulse in small slices before a cue. */
+export function* prepareHall(c: BaseAudioContext, len: number) {
+  if (typeof c.createConvolver !== 'function') return null;
   try {
     let m = IRS.get(c);
     if (!m) { m = {}; IRS.set(c, m); }
@@ -314,6 +315,7 @@ function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}
         const d = ir.getChannelData(ch);
         let seed = 11 + ch * 7, lp = 0;
         for (let i = 0; i < n; i++) {
+          if (i && !(i & 4095)) yield;
           seed = (seed * 16807) % 2147483647;
           const x = i / sr, ns = seed / 1073741823.5 - 1, k = Math.min(0.97, 0.15 + (x / len) * 0.9);
           lp = lp * k + ns * (1 - k);
@@ -325,10 +327,19 @@ function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}
           if (idx < n) d[idx] += gn * 0.08;
         });
       }
-      m[key] = ir;
+      m[key] ??= ir;
     }
+    return m[key];
+  } catch { return null; }
+}
+function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}): AudioNode {
+  try {
+    const prepare = prepareHall(c, len);
+    let step = prepare.next();
+    while (!step.done) step = prepare.next();
+    if (!step.value) return out;
     const inp = c.createGain(), cv = c.createConvolver(), wg = c.createGain();
-    cv.normalize = true; cv.buffer = m[key]; wg.gain.value = wet;
+    cv.normalize = true; cv.buffer = step.value; wg.gain.value = wet;
     inp.connect(out); inp.connect(cv); cv.connect(wg); wg.connect(out);
     return inp;
   } catch { return out; }

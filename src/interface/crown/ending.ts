@@ -3,6 +3,7 @@ import { pulse, reducedMotion, sound } from '../play/fx';
 import { followCheck, layer, type Animate } from './camera';
 import { fallScene, impact, shower, strike } from './fall';
 import { settle, trophy, type Monarchs } from './crest';
+import { prepareSwell } from './swell';
 import cameraStyles from './ending.css?inline';
 
 export { crownResult } from './crest';
@@ -29,6 +30,7 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
   root.dataset.outcome = won ? 'win' : 'loss';
   const scope = new AbortController(), { signal } = scope, start = performance.now();
   const pace = (fast ? .66 : 1) * (won ? 1 : 1.05);
+  void prepareSwell(won, signal).catch(() => {});
   const animations: Animation[] = [], timers: number[] = [];
   const animate: Animate = (node, keys, delay, duration, easing = 'linear') => {
     const a = node.animate(keys, { delay: delay * pace, duration: duration * pace, easing, fill: 'both' });
@@ -66,7 +68,7 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
   after(1110, () => push?.cancel());
   fallScene(root, king, dark, animate, start, pace, signal);
   after(strike - 150, () => sound('swordWhoosh', { volume: .62 }));
-  after(impact, () => { sound('clink', { pitch: .86 }); pulse('medium'); });
+  after(impact, () => { sound('mateImpact'); sound('clink', { pitch: .86 }); pulse('heavy'); });
   const { prize, jewel, plate } = trophy(root, won, { king, dark, winner });
   const flare = layer(root, 'flare');
   animate(flare, [

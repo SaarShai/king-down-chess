@@ -2284,16 +2284,18 @@ function showResult(deadline = armResult()) {
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
       ...lastKings(), fast: motion === 'fast', skip: () => finish(true) }) : null;
   const fall = () => {
+    // Once the close-up covers the board, skip straight to its kneeling pose.
+    // This avoids a second, invisible fall and leaves the result ready for a tap.
+    if (scene) { cues.push(later(280, () => finish(true, true))); return; }
     falling = true;
     cue('mateImpact'); pulse('heavy'); hold(90);
-    if (!scene) shake(boardBox, { amplitude: 2.5, ms: 240 });
+    shake(boardBox, { amplitude: 2.5, ms: 240 });
     // A taken king has no figure to fall: the light and the sparks play on the square where it was taken.
     const playback = standing >= 0 ? view?.play({ kind: 'fall', square }) : new Promise<void>(done => cues.push(later(won ? 900 : 1100, done)));
     cues.push(later(200, () => {
       cues.push(tween(won ? 700 : 900, t => resultLight(won, t), { curve: won ? ease.lin : ease.out2 }));
     }));
-    if (!scene) cues.push(later(won ? 260 : 300, () => {
-      // The full scene plays the same cue on the crest's arrival.
+    cues.push(later(won ? 260 : 300, () => {
       if (won) { cue('victory'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
       else { cue('defeat'); pulse('error'); }
     }));
