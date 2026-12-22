@@ -5,7 +5,7 @@ import { text } from './texts';
 import { at, burst, edgeLight, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 
 export function levelPill(value: Level, describe: (value: Level) => string, onChange: (value: Level) => void): HTMLElement {
-  const pill = choiceGroup('Bot difficulty', LEVELS.map(level => ({ value: level, label: text[level] })), value);
+  const pill = choiceGroup('Difficulty', LEVELS.map(level => ({ value: level, label: text[level] })), value);
   pill.classList.add('level-pill');
   const track = pill.querySelector<HTMLElement>('.kd-segments')!;
   const controls = [...track.querySelectorAll<HTMLButtonElement>('button')];

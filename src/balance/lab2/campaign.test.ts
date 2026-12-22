@@ -7,7 +7,7 @@ import { afterAll, expect, it, vi } from 'vitest';
 vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
 import { canonical, digest, sourceId } from '../../sim/identity';
-import { checkHost, defaultsFor, registrationRoot, HOST, registeredDraw, scheduleRegistered, splitRegistered,
+import { checkHost, checkOriginalPlan, defaultsFor, registrationRoot, HOST, registeredDraw, scheduleRegistered, splitRegistered,
   validateCampaign, type Campaign, type Track } from './campaign';
 import { collectGames } from './collection';
 import { LAB_ROOT } from './contexts';
@@ -104,6 +104,26 @@ it('matches every scheduled key and several draws from the independent campaign 
     draws: [0, 1, 9].map(i => registeredDraw(m.holdoutSeed, i)) }))).toEqual(JSON.parse(result.stdout));
 });
 
+it.each(['T1-02', 'T1-03'] as const)('checks the December %s plan without making it executable', track => {
+  const current = staged(track);
+  const { beastChainMax, ...rules } = current.defaults.rules;
+  expect(beastChainMax).toBe(3);
+  const original = { ...current, defaults: { ...current.defaults, rules } };
+  const before = canonical(original);
+  checkOriginalPlan(original);
+  expect(canonical(original)).toBe(before);
+  expect(() => checkOriginalPlan(current)).toThrow(/Rules/);
+  expect(() => checkOriginalPlan({ ...original, status: 'registered' })).toThrow(/staged/);
+  expect(() => validateCampaign(original)).toThrow(/Rules/);
+  expect(() => validateCampaign({ ...original, status: 'registered' })).toThrow(/Rules/);
+  expect(() => checkOriginalPlan({ ...original, defaults: {
+    ...original.defaults, rules: { ...rules, beastChains: !rules.beastChains },
+  } })).toThrow(/Rules/);
+  expect(() => checkOriginalPlan({ ...original, defaults: {
+    ...original.defaults, search: { ...original.defaults.search, depth: 1 },
+  } })).toThrow(/budget/);
+});
+
 it.runIf(!!external)('keeps the original private campaign plans staged', () => {
   const targets = JSON.parse(readFileSync(join(external!, 'baselines/targets.json'), 'utf8'));
   const criteria = JSON.parse(readFileSync(join(LAB_ROOT, 'docs/balance/lab2-criteria-v1.json'), 'utf8'));
@@ -111,7 +131,9 @@ it.runIf(!!external)('keeps the original private campaign plans staged', () => {
   expect(targets.campaign).toMatchObject(criteria.campaign);
   expect(Object.keys(targets.campaign).sort()).toEqual(Object.keys(criteria.campaign).sort());
   for (const file of ['t1-02-eval-parity.json', 't1-03-cards4-live11.json']) {
-    const plan = validateCampaign(JSON.parse(readFileSync(join(external!, 'campaigns', file), 'utf8')));
+    const plan = JSON.parse(readFileSync(join(external!, 'campaigns', file), 'utf8'));
+    checkOriginalPlan(plan);
+    expect(plan.id).toBe(file.replace('.json', '-20261201'));
     expect(plan.status).toBe('staged-awaiting-game-pr');
   }
 });

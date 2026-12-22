@@ -5,7 +5,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, P, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { armedCost, cardCondition, effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+import { armedCost, costTag, cardCondition, effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
 it('reads the turn cost from the legal actions, including a mixed Mirror hand and whole-turn marks', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', 'Freeze', 'Haste'], []] });
@@ -17,6 +17,24 @@ it('reads the turn cost from the legal actions, including a mixed Mirror hand an
   expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('Uses turn');
   draft.arm('haste');
   expect(armedCost(draft.armedMoves, game.rules)).toBe('Uses turn');
+});
+
+it('shows how much Mirror costs before a player spends it, using the legal copies', () => {
+  for (const [cards, tag] of [
+    [['Freeze'], 'free'],
+    [['Haste'], 'turn'],
+    [['Haste', 'Freeze'], 'copy'],
+    // Salvation cannot return a piece at the start. It must not make the price look variable.
+    [['IceWall', 'Salvation'], 'free'],
+  ] as const) {
+    const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', ...cards], []] });
+    const draft = new DraftTurn(game);
+    const copies = draft.legal.filter(move => move.via === 'mirrorb');
+    expect(copies.length, cards.join(', ')).toBeGreaterThan(0);
+    expect(costTag(copies, game.rules), cards.join(', ')).toBe(tag);
+    expect(costTag(copies, { ...game.rules, markFree: false })).toBe('turn');
+    expect(draft.armed).toBeNull();
+  }
 });
 
 it('identifies the missing reserve, a full back rank, and a card still waiting for its turn', () => {
@@ -197,17 +215,17 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   expect(resultText('checkmate', false, 0, 1).title).toBe('You win');
   expect(resultText('checkmate', false, 1, 1).title).toBe('Bot Brain wins');
   expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot Brain wins', cause: 'Out of time.' });
-  expect(resultText('playing', true, 0, 0).cause).toBe('You resign.');
+  expect(resultText('playing', true, 0, 0).cause).toBe('You resigned.');
   expect(text.outOfTime).toBe('Bot Brain wins. Out of time.');
-  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
+  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'You resigned.' });
   expect(resultText('checkmate', false, 1).title).toBe('You win');
 });
 
 it('the New game card line names the shown cards in pool order at four', async () => {
   const { cardSummary } = await import('./home');
   const { DEFAULT_OPTIONS } = await import('./new-game');
-  expect(cardSummary(DEFAULT_OPTIONS.cardPool)).toBe('Both players get the same 4 cards from this pool.');
-  expect(cardSummary(DEFAULT_OPTIONS.cardPool.slice(0, 5))).toBe('Both players get the same 4 cards from this pool.');
+  expect(cardSummary(DEFAULT_OPTIONS.cardPool)).toBe(`${DEFAULT_OPTIONS.cardPool.length} cards in the deck.`);
+  expect(cardSummary(DEFAULT_OPTIONS.cardPool.slice(0, 5))).toBe('5 cards in the deck.');
   expect(cardSummary(['SkyLift', 'EarthQuake', 'Haste', 'IceWall'])).toBe('Both players get Ice Wall, Haste, Earth Quake and Sky Lift.');
 });
 
@@ -217,10 +235,10 @@ it('announces Versus when the kings have no powers', async () => {
 });
 
 it('names the next side of a rematch and replies to a decline', () => {
-  expect(rematchLine('mine', 0)).toBe('Waiting for a rematch answer. You play Black next.');
-  expect(rematchLine('theirs', 0)).toBe('Your opponent offers a rematch. You play Black next.');
-  expect(rematchLine('theirs', 1)).toBe('Your opponent offers a rematch. You play White next.');
-  expect(rematchLine('declined', 0)).toBe('Your opponent declined the rematch.');
+  expect(rematchLine('mine', 0)).toBe('Waiting for a reply. You play Black next.');
+  expect(rematchLine('theirs', 0)).toBe('Rematch offered. You play Black next.');
+  expect(rematchLine('theirs', 1)).toBe('Rematch offered. You play White next.');
+  expect(rematchLine('declined', 0)).toBe('Rematch declined.');
   for (const state of ['none', 'closed', 'accepted'] as const) expect(rematchLine(state, 0)).toBe('');
 });
 

@@ -1,13 +1,14 @@
 /**
- * The small board of the saved game on Play (launch decision 25): the current position in the Symbols look, from the
+ * The small board of the saved game on Play (launch decision 25): the current position, from the
  * person's side, with the squares of the last action in the "Last" colour of the marks spec. A picture, not an input.
  */
-import { colorOf, moveNumber, type Color } from '../../rules/engine';
+import { colorOf, moveNumber, type Color, type Rules } from '../../rules/engine';
 import type { Move, Position } from '../board-api';
 import { lastMoveInk } from '../../render/plain-marks';
 import { targetOf, type DraftTurn } from './turn';
 import { sentence, text } from './texts';
 import { ease, reducedMotion, tween } from './fx';
+import { stoneTile } from './stone-tiles';
 import { squareAt } from './sides';
 
 /** Each square that the action changes: its start and end, each capture, each push, swap, castle and entry. */
@@ -23,7 +24,7 @@ export function lastSquares(move: Move): number[] {
 
 export type PreviewState = 'mine' | 'draft' | 'computer';
 export interface SavedPreview {
-  position: Position; player: Color; turn: number; state: PreviewState;
+  position: Position; kings?: Rules['kings']; player: Color; turn: number; state: PreviewState;
   /** The last action that is not a pass: a staged step first, else the history. */
   last: { before: Position; move: Move; computer: boolean } | null;
 }
@@ -34,9 +35,9 @@ export function savedPreview(draft: DraftTurn, player: Color): SavedPreview {
   const played = [...game.history].reverse().find(entry => !entry.move.pass);
   const last = staged ? { before: staged.before, move: staged.move, computer: false } : played ? { before: played.pos, move: played.move, computer: played.pos.turn !== player } : null;
   const state: PreviewState = draft.length ? 'draft' : game.pos.turn === player ? 'mine' : 'computer';
-  return { position: draft.position, player, turn: moveNumber(game.pos), state, last };
+  return { position: draft.position, kings: game.context.rules.kings, player, turn: moveNumber(game.pos), state, last };
 }
-export const stateText: Record<PreviewState, string> = { mine: 'Your move', draft: 'Your turn · Not final', computer: 'Bot Brain to move' };
+export const stateText: Record<PreviewState, string> = { mine: 'Your turn', draft: 'Unfinished turn', computer: 'Bot Brain’s turn' };
 /** The last action as the game screen says it. `cards`: the side of the action plays cards. */
 export const lastSentence = (preview: SavedPreview, cards: (side: Color) => boolean): string => {
   const last = preview.last; if (!last) return '';
@@ -45,7 +46,7 @@ export const lastSentence = (preview: SavedPreview, cards: (side: Color) => bool
 };
 
 /** 64 static cells in the person's view. `src` gives the symbol picture of a piece code. */
-export function miniBoard(preview: SavedPreview, src: (code: number) => string): HTMLElement {
+export function miniBoard(preview: SavedPreview, src: (code: number) => string, rest?: (code: number) => string): HTMLElement {
   const board = document.createElement('div'); board.className = 'mini-board';
   board.setAttribute('role', 'img'); board.setAttribute('aria-label', `${text.title}: the board of your game, from your side.`);
   const move = preview.last?.move, marked = new Set(move ? lastSquares(move) : []);
@@ -53,11 +54,21 @@ export function miniBoard(preview: SavedPreview, src: (code: number) => string):
   for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
     const square = squareAt(row, col, preview.player), cell = document.createElement('span'), code = preview.position.board[square];
     cell.className = `mini-cell${(row + col) % 2 ? ' mini-dark' : ''}`; cell.dataset.square = String(square);
+    stoneTile(cell, square);
     if (marked.has(square)) {
       cell.classList.add('mini-last');
       cell.style.setProperty('--last-move', lastMoveInk(landings.includes(square) ? .24 : .12));
     }
-    if (code) { const img = document.createElement('img'); img.alt = ''; img.src = src(code); img.dataset.code = String(code); img.className = `mini-glyph${colorOf(code) ? ' mini-glyph-dark' : ''}`; cell.append(img); }
+    if (code) {
+      const img = document.createElement('img'); img.alt = ''; img.dataset.code = String(code);
+      img.className = 'mini-glyph' + (colorOf(code) ? ' mini-glyph-dark' : '');
+      if (rest) {
+        img.dataset.figure = 'true';
+        img.addEventListener('error', () => { delete img.dataset.figure; img.src = src(code); }, { once: true });
+      }
+      img.src = (rest ?? src)(code);
+      cell.append(img);
+    }
     board.append(cell);
   }
   return board;

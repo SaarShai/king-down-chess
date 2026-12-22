@@ -666,7 +666,7 @@
   .play-game .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .play-game[data-hand='hand'] .play-own .play-card { --fan-angle: 0deg !important; --fan-drop: 0px !important; margin-inline: 0; }
   .play-game .play-own .play-card [data-button-label] { padding: 0; }
-  .play-hand { padding-inline: 0; margin-inline-start: -4px; }
+  .play-hand { padding-inline: 0; }
 }
 @container (max-width: 239px) { .play-game[data-hand='hand'] .play-own .play-card { font-size: 12px; letter-spacing: -.03em; } }
 /* On a phone the fanned cards do not overlap, so the next card cannot cover a long name such as "Salvation". Under 360 px the hand also takes the side padding and 8 px of the power column ("Always on" needs 47 px). */

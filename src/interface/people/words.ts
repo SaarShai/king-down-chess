@@ -1,3 +1,10 @@
+import type { Options } from '../../match/setup';
+
+/** Use the same mode names on the invitation and on Home. */
+export function rulesWords(options: Options | null) {
+  return options?.kingPowers ? options.cards ? 'With powers and cards' : 'With powers' : options?.cards ? 'With cards' : 'Pieces only';
+}
+
 /**
  * The time words of a game against a person (runs/people/people-spec.md section 4, "Time words", in the design
  * project). The controller gives milliseconds; the screens say them with these words.

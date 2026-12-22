@@ -24,7 +24,8 @@ describe('the Daily Puzzles seams of main.ts', () => {
   it('loads the puzzle code only by a dynamic import, for a ?daily=1 or ?puzzles=1 link', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/daily-puzzles\//m);
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/\.\.\/puzzles/m);
-    expect(main).toMatch(/if \(puzzleLink\(\)\) void import\('\.\.\/daily-puzzles\/controller'\)/);
+    expect(main).toMatch(/const daily = route\.practice === 'daily' \|\| puzzleLink\(\)/);
+    expect(main).toMatch(/if \(daily\) void import\('\.\.\/daily-puzzles\/controller'\)/);
     expect(main).toMatch(/if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
     expect(main).toMatch(/q\.get\('daily'\) === '1' \|\| q\.get\('puzzles'\) === '1'/);
   });
@@ -49,20 +50,19 @@ describe('the screens', () => {
   });
   it('the Start folio offers Begin, then Resume at the puzzle in play', () => {
     const fresh = puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) });
-    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Daily #1', action: 'Begin Puzzles' });
+    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Set 1', action: 'Start' });
     expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
-    expect(fresh.lead).toBe('Solve three puzzles: Warm-up, Tactic, Crown.');
-    expect(fresh.guidance).toMatch(/^Hearts track accuracy.*keep trying at zero hearts/);
+    expect(fresh.stops).toHaveLength(3);
+    expect(fresh.guidance).toMatch(/^A wrong move costs a heart.*keep trying at zero hearts/);
     const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
-    expect(later.action).toBe('Resume Puzzle 2');
-    expect(later.lead).toBe(fresh.lead);
-    expect(later.guidance).toContain('Your run stays until you complete it.');
+    expect(later.action).toBe('Continue · Puzzle 2');
+    expect(later.guidance).toBe(fresh.guidance);
   });
   it('the Chronicle names the next run and no parked word', () => {
     const view = puzzleChronicleView(complete([0, 1, 0]));
     expect(view.heading).toBe('Daily #1 Complete!');
-    expect(view.next).toBe('Next 3-puzzle run opens tomorrow.');
-    expect(view.seals.map(seal => seal.result)).toEqual(['Clean', 'Retry', 'Clean']);
+    expect(view.next).toBe('Three new puzzles tomorrow.');
+    expect(view.seals.map(seal => seal.result)).toEqual(['First try', 'Solved', 'First try']);
     expect(view.clean).toBe('2 of 3 clean');
   });
   it('every word a player sees: owner vocabulary, no parked word, no model name', () => {

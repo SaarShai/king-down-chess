@@ -37,6 +37,10 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     full = captureWords([guide.moves, guide.captures, guide.special].filter(Boolean).join(' '));
     if (subject.type === S && (!context.rules.beastChains || context.rules.beastChainMax !== 3)) short = guide.captures;
     if (subject.type === P && context.rules.kings[side]?.power === 'Darkness') full = 'Move one square forward or diagonally forward to an empty square. Capture only straight ahead. Move two squares from the start rank on an empty file. Promote on the last rank.';
+    if (subject.type === P && power === 'March') {
+      short = 'Move 1 or 2 from any rank. Capture diagonally forward.';
+      full = 'Move one or two squares forward from any rank. Capture one square diagonally forward.';
+    }
     if (subject.type === P) full += ` The path must be clear. Choose a new piece on the last rank. ${passant ? 'En passant is allowed.' : 'No en passant in this game.'}`;
     if (subject.type === K) {
       if (power === 'Mercy' || power === 'DeathTouch') {
@@ -74,10 +78,10 @@ export function firstMinute(draft: DraftTurn, player: Color = 0): boolean {
   return !(mine < 0 ? [] : h.slice(mine)).some(entry => real(entry.move)) && !draft.steps.some(h => real(h.move)) && !draft.captures.length;
 }
 const steps: Record<string, string> = {
-  Freeze: 'Tap a frosted square. Move or tap End turn.',
-  IceWall: 'Tap a ringed piece of yours. Then move a piece, or select End turn.',
+  Freeze: 'Choose a marked enemy. Then move a piece, or select End turn.',
+  IceWall: 'Choose a marked ally. Then move a piece, or select End turn.',
   Strike: 'Tap a ringed piece of yours, then an empty square on a queen’s line. This is your move.',
-  Haste: 'Tap a ringed piece, then an empty target. You can move that piece once more without a capture.',
+  Haste: 'Choose a marked piece, then an empty square.',
   Flight: 'Tap a ringed piece of yours, then an empty square in your half.',
   Sacrifice: 'Tap a ringed pawn of yours. Choose the lost piece that replaces it.',
   March: 'Tap a ringed pawn, then its target two squares forward.',

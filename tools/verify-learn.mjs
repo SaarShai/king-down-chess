@@ -1,20 +1,16 @@
 // Learn the pieces (?learn=1) in the built game page: src/interface/learn/ and its seams in main.ts.
 // It starts its own `vite preview` of dist/ on a free loopback port and stops it at the end.
-//   1. The default page (/) at 375x667 and 1280x800: Home has no Learn node, chunk, storage key or "Learn the pieces"
-//      control. The game menu of a normal local game has the "Learn the pieces" row with the play icon (owner,
-//      2026-12-01).
-//   Hints are parked (KD-2026-12-13-HINTS): steps 2 and 4 open Learn with hints=on to keep checking them.
-//   2. 375x667: the map fits with no scroll; Start; the strip with no overlap on the opponent strip; a hint in two
-//      steps (the piece, then the target); puzzle 1 solved by real clicks; the solved card covers no square of rank 1
-//      or rank 8; Enter opens puzzle 2; the trap (its reason, the start position again, one miss) and another wrong
-//      move (the general line); a reload
-//      shows the map with the same progress; Leave goes Home and removes the link value.
+//   1. The opening shot and Learn link work without loading the campaign or writing progress.
+//      Home has Learn. The game menu keeps a single route Home.
+//   Hints are parked (KD-2026-12-13-HINTS). Only the hint checks opt in.
+//   2. 375x667. Check the map, the three opening puzzles, reload, Undo and earned progress.
+//      Check both stages of an Archer hint, a trap, a second wrong move and the trip Home.
 //   3. 390x844, and 375x667 at 150% text size: the strip fits, has no Hint and does not overlap the opponent strip.
-//   4. 1280x800: all 20 puzzles by real clicks (the King's powers, the cards, a new piece and the three two-turn
-//      puzzles), the end screen, Play again, Back to Home. Hints on the way: a King's power and three cards pulse,
+//   4. 1280x800: all 22 puzzles by real clicks (the King's powers, the cards, a new piece and the three two-turn
+//      puzzles), the end screen, Play Bot Brain, Review puzzles, Home. Hints on the way: a King's power and three cards pulse,
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
-//   6. The menu row opens the map after a local move. Back goes Home and Forward opens Learn again without a save
+//   6. Learn on Home opens the map after a local move. Back goes Home and Forward opens Learn again without a save
 //      write. Leave and Back return to Home with or without a local save. Back from a direct link needs no board input.
 //      The online menu gate is checked in controller.test.ts.
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
@@ -24,7 +20,7 @@
 //   9. A normal game message with reduced motion (the "cannot save" line: a Coordinates change in the game menu, with a
 //      storage that refuses kingdown.save once the game shows):
 //      it is still in view after 3 s and closes by itself between 3.5 s and 6.5 s (4 s for each game message; owner,
-//      2026-12-01; a software-WebGL run measured 4.3 s). Learn keeps an unsaved move and shows the same warning.
+//      2026-12-01; a software-WebGL run measured 4.3 s). Home shows the warning. Continue opens the move in memory.
 //   10. A slow pointer-up and its queued click select the Archer once per tap, including sequential taps.
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
 // Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
@@ -109,7 +105,7 @@ async function open(viewport, { textScale = 100, seed = null, motion = 'reduce',
       for (const name of ['-webkit-text-size-adjust', 'text-size-adjust']) document.documentElement.style.setProperty(name, `${adjust}%`);
     });
     localStorage.setItem('kingdown.solo-launch-seen', '1');
-    if (seed && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); sessionStorage.setItem('seeded', '1'); }
+    if (seed && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); localStorage.setItem('kingdown.three-seals.v1', '3'); sessionStorage.setItem('seeded', '1'); }
     window.__writes = [];
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (k, value) { window.__writes.push({ key: k, local: this === localStorage, size: String(value).length }); return set.call(this, k, value); };
@@ -150,7 +146,7 @@ const writes = page => page.evaluate(() => window.__writes);
 const saveWrites = async page => (await writes(page)).filter(w => SAVE_KEYS.includes(w.key));
 const stored = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY);
 const shot = async (page, name) => {
-  await page.waitForFunction(() => document.fonts.status === 'loaded' && [...document.querySelectorAll('[class*="kd-"] img, .play-game img')].every(img => img.complete), null, { timeout: 15_000 });
+  await page.waitForFunction(() => document.fonts.status === 'loaded' && [...document.querySelectorAll('[class*="kd-"] img, .play-game img')].every(img => !img.getClientRects().length || (img.complete && img.naturalWidth > 0)), null, { timeout: 15_000 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(out, name) }); note(`shot ${name}`);
 };
@@ -186,16 +182,18 @@ const goalFit = page => page.evaluate(() => {
 /** The game menu of a puzzle has no Resign (a resign ended in a normal result card with no retry) and no Learn row. */
 async function noResign(page, at) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.locator('.game-menu').waitFor();
+  await page.locator('dialog.game-menu-dialog[open]').waitFor();
   assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 0, `${at}: the puzzle menu has no Resign`);
-  assert.equal(await page.locator('.game-menu').getByRole('button', { name: 'Learn the pieces', exact: true }).count(), 0, `${at}: the puzzle menu has no "Learn the pieces" row`);
+  assert.equal(await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Learn the pieces', exact: true }).count(), 0, `${at}: the puzzle menu has no "Learn the pieces" row`);
   await page.keyboard.press('Escape');
-  await page.locator('.game-menu').waitFor({ state: 'detached' });
+  await page.locator('dialog.game-menu-dialog[open]').waitFor({ state: 'detached' });
 }
 
 /** Wait until puzzle `index` (0-based) is on the board, with its step in the strip and its goal in the narrator. */
 async function puzzleOn(page, index) {
-  await page.locator('.kd-learn-hud .kd-learn-hud-step', { hasText: new RegExp(`^${index + 1}/20$`) }).waitFor({ timeout: 15_000 });
+  const bar = page.locator(`.kd-learn-hud[data-puzzle="${index + 1}"]`);
+  await bar.waitFor({ timeout: 15_000 });
+  assert.match(await bar.locator('.kd-learn-hud-step').getAttribute('aria-label'), /^\d+\/22 solved\. Act [IV]+\./);
   await gameReady(page);
   await page.locator('.play-instruction', { hasText: PUZZLES[index].goal }).first().waitFor({ timeout: 10_000 });
 }
@@ -255,14 +253,15 @@ async function solve(page, index, { hints = false } = {}) {
   await page.locator('.kd-learn-cheer').waitFor({ timeout: 15_000 });
 }
 
-/** The strip and the opponent strip share no pixel; the strip is 32 px tall and fits its width. */
+/** The strip and the opponent strip share no pixel; the strip has room for a full tap and fits its width. */
 async function stripFits(page, step, { hints = true } = {}) {
   const [hud, opp] = await Promise.all([box(page, '.kd-learn-hud'), box(page, '.play-opp')]);
   assert.ok(hud && opp, 'the strip and the opponent strip show');
   assert.equal(overlap(hud, opp), 0, `the strip (${JSON.stringify(hud)}) covers the opponent strip (${JSON.stringify(opp)})`);
-  assert.equal(Math.round(hud.height), 32, 'the strip is 32 px tall');
+  assert.ok(hud.height >= 44, 'the strip leaves room for a full tap target');
+  assert.equal(await page.locator('.kd-learn-trail [data-status="current"]').count(), 1);
   const text = (await page.locator('.kd-learn-hud').innerText()).replace(/\s+/g, ' ');
-  for (const word of ['LEARN', step, ...(hints ? ['HINT'] : []), 'LEAVE']) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
+  for (const word of ['/22 solved', step, ...(hints ? ['HINT'] : []), 'HOME']) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
   if (!hints) assert.equal(await page.getByRole('button', { name: 'Show a hint' }).count(), 0, 'hints are parked: the strip has no Hint');
   const scroll = await page.evaluate(() => { const bar = document.querySelector('.kd-learn-hud'); return bar.scrollWidth - bar.clientWidth; });
   assert.ok(scroll <= 0, `the strip fits its width (${scroll} px over)`);
@@ -280,10 +279,40 @@ async function cheerClear(page) {
   const edges = await page.evaluate(() => [...document.querySelectorAll('.play-square')].filter(cell => /^[a-h][18] /.test(cell.getAttribute('aria-label') ?? '')).map(cell => { const r = cell.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, name: cell.getAttribute('aria-label') }; }));
   assert.equal(edges.length, 16, 'the 16 squares of rank 1 and rank 8');
   for (const cell of edges) assert.equal(overlap(card, cell), 0, `the solved card (${JSON.stringify(card)}) covers ${cell.name}`);
-  assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /Next puzzle|See the result/i, 'the focus is on the main action');
+  assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /^Next (?:puzzle|· )|See the result/i, 'the focus is on the main action');
+}
+
+/** The first three map stops use the small board. The Beast belongs to both the opening and the campaign. */
+const opening = ['d5 d7 undo d7 end', 'd4 e5 f6 g7 end', 'c8 b8 end b8 b7 b6 end'];
+async function playOpening(page, reload = false) {
+  const practice = page.locator('dialog.practice-window[open]');
+  for (const [i, line] of opening.entries()) {
+    for (const token of line.split(' ')) {
+      await practice.locator(token.length === 2 ? `[data-sq="${token}"]` : '.seal-' + token).click();
+    }
+    await practice.locator('.seal-table[data-phase=solved]').waitFor();
+    assert.equal(await page.evaluate(() => Number(localStorage.getItem('kingdown.three-seals.v1'))), i + 1);
+    if (reload && i === 0) {
+      await page.keyboard.press('Escape');
+      await page.locator('.kd-learn-map').waitFor();
+      await page.reload();
+      const map = page.locator('.kd-learn-map');
+      await map.waitFor();
+      assert.match(await map.locator('.kd-gauntlet-tag').innerText(), /1\/22/);
+      assert.deepEqual(await map.locator('.kd-learn-seal').evaluateAll(nodes => nodes.slice(0, 3).map(n => n.dataset.status)), ['won-clean', 'current', 'locked']);
+      await hit44(page, '.kd-learn-map .kd-learn-seal[data-status="current"]', '375x667 map after a solve');
+      await map.getByRole('button', { name: 'Continue', exact: true }).click();
+    } else await practice.locator('.seal-next').click();
+  }
+  await puzzleOn(page, 2);
+  assert.equal(await page.locator('.kd-learn-trail [data-status=solved]').count(), 3);
+  assert.deepEqual((await stored(page)).solved, ['tc-a2-beast-three-in-a-row']);
+  note('Three opening puzzles solved. The campaign credits the Beast once.');
 }
 
 try {
+  // A saved first act lets later screen checks revisit the original Archer puzzle.
+  let archerSave;
   const channel = engineName;
   browser = await launch({ channel, args: muteArgs(channel) });
   for (let i = 0; ; i++) {
@@ -292,7 +321,7 @@ try {
     await new Promise(done => setTimeout(done, 150));
   }
 
-  // 1. The default page has no Learn.
+  // 1. The default page only loads the full course on demand.
   for (const viewport of [{ width: 375, height: 667 }, { width: 1280, height: 800 }]) {
     const { context, page } = await open(viewport);
     await page.goto(`${origin}/`, { waitUntil: 'load' });
@@ -308,19 +337,27 @@ try {
     assert.deepEqual({ ...facts, writes: learnWrites.length }, { nodes: 0, attribute: null, chunk: 0, key: null, writes: 0 }, `default page at ${viewport.width}`);
     note(`default / at ${viewport.width}x${viewport.height}: 0 Learn nodes, 0 controller chunk loads, 0 ${KEY} writes`);
     if (viewport.width === 1280) {
-      // Home has no Learn control; the game menu of a local game has the row.
-      assert.equal(await page.getByRole('button', { name: 'Learn the pieces' }).count(), 0, 'Home has no Learn control');
+      await hit44(page, '.home-learn', 'Home Learn');
+      await hit44(page, '.home-quick', 'Play Bot Brain');
+      await page.locator('.seal-table [data-sq=d5]').click();
+      await page.locator('.seal-table [data-sq=d7]').click();
+      await page.locator('.seal-undo').click();
+      await page.locator('.seal-pause').click();
+      assert.equal((await saveWrites(page)).length, 0, 'an unfinished shot does not write a match');
+      assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'no unearned progress');
       await page.locator('.home-hero-new').click();
-      // Play opens New Game; Start game there starts the solo game.
+      // Set up opens New Game. Start game starts a solo game.
       await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
       await page.waitForSelector('.play-grid:not([inert])');
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
-      await page.locator('.game-menu').waitFor();
-      const row = page.locator('.game-menu').getByRole('button', { name: 'Learn the pieces' });
-      assert.equal(await row.count(), 1, 'the default game menu has the Learn row');
-      assert.equal(await row.locator('svg.kd-icon[data-icon="play"]').count(), 1, 'the Learn row has the play icon');
-      assert.equal(await page.getByRole('button', { name: 'Resign' }).count(), 1, 'the default game menu has Resign');
-      note('Home has no "Learn the pieces" control; the default game menu has Resign and the "Learn the pieces" row with its icon');
+      await page.locator('dialog.game-menu-dialog[open]').waitFor();
+      const menu = page.locator('dialog.game-menu-dialog[open]');
+      assert.equal(await menu.getByRole('button', { name: 'Piece names' }).count(), 1);
+      assert.equal(await menu.getByRole('button', { name: 'Resign' }).count(), 1);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Guide', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Guide' }).waitFor();
+      note('Home has a warm-up and Learn. The board has Guide. Menu has Piece names and Resign.');
     }
     await context.close();
   }
@@ -336,18 +373,26 @@ try {
       return { top: r.top, bottom: r.bottom, page: document.scrollingElement.scrollHeight - innerHeight, scrim: scrim.scrollHeight - scrim.clientHeight, seals: document.querySelectorAll('.kd-learn-map .kd-learn-seal').length, locked: document.querySelectorAll('.kd-learn-map .kd-learn-seal:disabled').length };
     });
     assert.ok(map.top >= 0 && map.bottom <= 667, `the map fits the screen (${map.top} to ${map.bottom})`);
-    assert.deepEqual([map.page <= 0, map.scrim <= 0, map.seals, map.locked], [true, true, 20, 19], `the map: ${JSON.stringify(map)}`);
+    assert.deepEqual([map.page <= 0, map.scrim <= 0, map.seals, map.locked], [true, true, 22, 21], `the map: ${JSON.stringify(map)}`);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Start', 'the focus is on Start');
-    note('375x667: the map shows 3 acts and 20 seals (1 open, 19 locked) with no scroll; the focus is on Start');
+    note('375x667: the map shows 3 acts and 22 seals (1 open, 21 locked) with no scroll; the focus is on Start');
     await hit44(page, '.kd-learn-map .kd-learn-seal', '375x667 map');
     note('375x667: the open map seal has a tap area of 44 px or more (elementFromPoint); a locked seal takes no tap');
     await shot(page, '01-map-375.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await playOpening(page, true);
+    for (const index of [2, 3, 4, 5]) {
+      await puzzleOn(page, index);
+      await solve(page, index);
+      await page.locator('.kd-learn-cheer .kd-gauntlet-primary').click();
+    }
+    archerSave = await page.evaluate(key => localStorage.getItem(key), KEY);
+    assert.equal(JSON.parse(archerSave).solved.length, 5);
     await puzzleOn(page, 0);
-    await stripFits(page, '1/20');
-    note('375x667: the strip shows LEARN, 1/20, HINT and LEAVE in 32 px, with no overlap on the opponent strip or the board');
+    await stripFits(page, 'Act I');
+    note('375x667: the strip shows Learn, Act I, Hint and Home, with no overlap on the opponent strip or the board');
     await hit44(page, '.kd-learn-hud .kd-button', '375x667 strip');
-    note('375x667: Hint and Leave in the strip have a tap area of 44 px or more in the screen (elementFromPoint)');
+    note('375x667: Hint and Home in the strip have a tap area of 44 px or more in the screen (elementFromPoint)');
     // The hint: first the piece, then also the target.
     await page.getByRole('button', { name: 'Show a hint' }).click();
     await page.locator('.play-square[data-hint="piece"]').waitFor();
@@ -363,12 +408,21 @@ try {
     await solve(page, 0);
     await cheerClear(page);
     assert.match(await page.locator('.kd-learn-cheer').innerText(), /The shot went over the pawn!/);
-    assert.deepEqual((await stored(page)).solved, ['tc-a1-archer-arrow-over-the-wall']);
+    assert.deepEqual((await stored(page)).solved, [...JSON.parse(archerSave).solved, 'tc-a1-archer-arrow-over-the-wall']);
     note('375x667: puzzle 1 solved by real clicks (f4, h6, End turn): the cheer line and Next puzzle, with no square of rank 1 or 8 under the card');
     await shot(page, '03-solved-375.png');
     await page.keyboard.press('Enter');
+    await puzzleOn(page, 6);
+    note('375x667: Enter after the Archer opens the first lesson of Act II');
+    assert.deepEqual(await saveWrites(page), []);
+    await context.close();
+  }
+
+  {
+    // A direct link still opens the original campaign board for hints and wrong moves.
+    const { context, page } = await open({ width: 375, height: 667 });
+    await page.goto(`${origin}/?learn=2&hints=on`);
     await puzzleOn(page, 1);
-    note('375x667: Enter on Next puzzle opens puzzle 2');
     // The natural wrong try (the campaign trap): the Beast stops one capture early, and the board tells why.
     for (const s of ['d4', 'e5', 'f6', 'end']) await step(page, s);
     await page.locator('.play-toast', { hasText: TRAP_WHY }).waitFor({ timeout: 10_000 });
@@ -385,33 +439,26 @@ try {
     await puzzleOn(page, 1);
     assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 2 });
     note(`375x667: a wrong move that is not the trap (King g1 to f1) shows "${WRONG}", 2 misses recorded`);
-    await settle(page);
-    await page.reload();
-    await page.locator('.kd-learn-map').waitFor();
-    assert.match(await page.locator('.kd-learn-map .kd-gauntlet-tag').innerText(), /1\/20/);
-    assert.deepEqual(await page.$$eval('.kd-learn-map .kd-learn-seal', nodes => nodes.slice(0, 3).map(n => n.dataset.status)), ['won-clean', 'current', 'locked']);
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
-    await hit44(page, '.kd-learn-map .kd-learn-seal[data-status="current"]', '375x667 map after a solve');
-    note('375x667: a reload shows the map with the same progress (1/20, puzzle 2 next, Continue); the next seal has a 44 px tap area');
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await puzzleOn(page, 1);
-    await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
+    await solve(page, 1, { hints: true });
+    assert.deepEqual((await stored(page)).solved, ['tc-a2-beast-three-in-a-row']);
+    await page.locator('.kd-learn-cheer').getByRole('button', { name: 'Map' }).click();
+    await page.locator('.kd-learn-map').getByRole('button', { name: 'Home' }).click();
     await page.locator('.play-home').waitFor();
-    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Leave removes the Learn screens');
+    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Home removes the Learn screens');
     assert.ok(!/[?&]learn=/.test(page.url()), `the link loses its Learn value: ${page.url()}`);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), null);
-    note('375x667: Leave clears the Learn link and screens with no local save');
+    note('375x667: Home clears the Learn link and screens with no local save');
     assert.deepEqual(await saveWrites(page), [], 'the phone run writes no saved game');
     await context.close();
   }
 
   // 3. The strip at 390x844, and at 375x667 with 150% text.
   for (const [viewport, textScale] of [[{ width: 390, height: 844 }, 100], [{ width: 375, height: 667 }, 150]]) {
-    const { context, page } = await open(viewport, { textScale });
+    const { context, page } = await open(viewport, { textScale, seed: archerSave });
     await page.goto(`${origin}/?learn=1`);
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
-    await stripFits(page, '1/20', { hints: false });
+    await stripFits(page, 'Act I', { hints: false });
     await solve(page, 0);
     await cheerClear(page);
     note(`${viewport.width}x${viewport.height} at ${textScale}% text: the strip fits with no overlap and has no Hint (hints parked); the solved card covers no square of rank 1 or 8`);
@@ -421,37 +468,40 @@ try {
     await context.close();
   }
 
-  // 4. The desktop: all 20 puzzles to the end screen.
+  // 4. The desktop: all 22 puzzles to the end screen.
   {
     const { context, page } = await open({ width: 1280, height: 800 });
     await page.goto(`${origin}/?learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     await shot(page, '06-map-1280.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
-    for (let index = 0; index < PUZZLES.length; index++) {
+    await playOpening(page);
+    const remaining = [2, 3, 4, 5, 0, ...[...PUZZLES.keys()].slice(6)];
+    for (const [n, index] of remaining.entries()) {
       await puzzleOn(page, index);
-      if (index === 0) await stripFits(page, '1/20');
+      if (index === 0) await stripFits(page, 'Act I');
       if ([0, 1, 8, 13, 18, 19].includes(index)) await shot(page, `07-puzzle${index + 1}-1280.png`);
       await solve(page, index, { hints: true });
-      assert.equal((await stored(page)).solved.length, index + 1, `puzzle ${index + 1} is stored as solved`);
+      assert.equal((await stored(page)).solved.length, n + 2, `puzzle ${index + 1} is stored as solved`);
       note(`1280x800: puzzle ${index + 1} solved by real clicks (${PUZZLES[index].steps.map(s => typeof s === 'string' ? s : s.use ?? s.pick ?? `Bot to ${s.bot}`).join(', ')})`);
-      if (index === 19) await shot(page, '08-solved20-1280.png');
+      if (index === 19) await shot(page, '08-solved22-1280.png');
       await page.locator('.kd-learn-cheer .kd-gauntlet-primary').click();
     }
     await page.locator('.kd-learn-complete').waitFor({ timeout: 10_000 });
     const done = await stored(page);
     assert.equal(done.solved.length, 20);
     assert.ok(done.completedAt, 'completedAt is set');
-    assert.match(await page.locator('.kd-learn-complete').innerText(), /All 20 solved!/i);
-    for (const name of ['Play again', 'Daily Puzzles', 'Back to Home']) await page.getByRole('button', { name, exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Play again', 'the focus is on Play again');
-    note('1280x800: the end screen shows "All 20 solved!", the three acts, Play again, Daily Puzzles and Back to Home');
+    assert.match(await page.locator('.kd-learn-complete').innerText(), /All 22 solved!/i);
+    for (const name of ['Play Bot Brain', 'Review puzzles', 'Daily Puzzles', 'Home']) await page.getByRole('button', { name, exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Play Bot Brain', 'the focus is on Play Bot Brain');
+    note('1280x800: the end screen shows "All 22 solved!", the three acts, Play Bot Brain, Review puzzles, Daily Puzzles and Home');
     await shot(page, '09-complete-1280.png');
-    await page.getByRole('button', { name: 'Play again', exact: true }).click();
-    await puzzleOn(page, 0);
-    note('1280x800: Play again opens puzzle 1 and keeps the progress');
+    await page.getByRole('button', { name: 'Review puzzles', exact: true }).click();
+    await page.locator('.practice-window .seal-table [data-sq="d5"]').waitFor();
+    note('1280x800: Review puzzles opens the first Archer shot and keeps the progress');
     await assertSilent(page, 'step 4, 1280x800');
-    await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
+    await page.keyboard.press('Escape');
+    await page.locator('.kd-learn-map').getByRole('button', { name: 'Home' }).click();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0);
     assert.ok(!/[?&]learn=/.test(page.url()), `the link loses its Learn value: ${page.url()}`);
@@ -464,9 +514,9 @@ try {
 
   // 5. Full motion: the board's own win moment (the King falls, the shake and the sparks) with no error.
   {
-    const { context, page } = await open({ width: 1280, height: 800 }, { motion: 'no-preference' });
+    const { context, page } = await open({ width: 1280, height: 800 }, { motion: 'no-preference', seed: archerSave });
     await page.goto(`${origin}/?learn=1`);
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     await noResign(page, '1280x800 puzzle 1');
     note('1280x800: the game menu of a Learn puzzle has no Resign and no "Learn the pieces" row');
@@ -478,9 +528,9 @@ try {
     await context.close();
   }
 
-  // 6. The menu row, browser history and the saved local game.
+  // 6. Home, browser history and the saved local game.
   {
-    const { context, page } = await open({ width: 390, height: 844 });
+    const { context, page } = await open({ width: 390, height: 844 }, { seed: archerSave });
     await page.goto(`${origin}/`);
     await page.locator('.home-hero-new').click();
     await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
@@ -488,35 +538,38 @@ try {
     for (const action of ['e2', 'e4', 'end']) await step(page, action);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length >= 2);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: 'History', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Move history', exact: true }).waitFor();
     await shot(page, '10-menu-after-move-390.png');
     await assertSilent(page, 'step 6, the game menu');
     await settle(page);
     const beforeLearn = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
-    await page.getByRole('button', { name: 'Learn the pieces' }).click();
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.locator('.home-learn').click();
     await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
-    assert.match(page.url(), /[?&]learn=1/);
+    assert.equal(new URL(page.url()).hash, '#learn');
+    const priorWrites = await saveWrites(page);
     const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
     const afterLearn = JSON.parse(saved);
     assert.equal(afterLearn.moves[0], 'e2-e4');
     assert.deepEqual(afterLearn.moves, beforeLearn.moves, 'opening Learn preserves the local moves');
     assert.ok(afterLearn.summary.playedMs > beforeLearn.summary.playedMs, 'opening Learn flushes the game clock');
     await shot(page, '11-map-390.png');
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes Learn');
     await page.goForward();
-    assert.equal(new URL(page.url()).searchParams.get('learn'), '1');
+    assert.equal(new URL(page.url()).hash, '#learn');
     await page.locator('.kd-learn-map').waitFor();
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'Back and Forward preserve the local save');
-    assert.deepEqual(await saveWrites(page), [], 'the Learn document does not write the local game');
-    note('390x844: Learn and History show after a local move. Back opens Home. Forward opens the Learn map and Start works. The local save is intact');
+    assert.deepEqual(await saveWrites(page), priorWrites, 'practice does not write the local game');
+    assert.equal(await page.locator('.kd-learn-hud').count(), 1, 'only one puzzle is active');
+    note('390x844: Moves opens from Menu. Learn opens from Home. Back opens Home. Forward opens the Learn map and Start works. The local save is intact');
 
-    await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
+    await page.locator('.kd-learn-hud').getByRole('button', { name: 'Home', exact: true }).click();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.evaluate(() => document.body.dataset.page), 'home');
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
@@ -546,13 +599,12 @@ try {
     const gate = new Promise(done => { release = done; });
     // The board code is the board-api chunk (loadBoardCode in main.ts); the Learn and Daily code does not need it.
     await page.route(/\/assets\/board-api-[^/]*\.js$/, async route => { held++; await gate; await route.continue(); });
-    await page.goto(`${origin}/?learn=1`);
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.goto(`${origin}/?learn=3`);
     await page.locator('.kd-learn-hud').waitFor();
     await page.waitForFunction(() => performance.getEntriesByType('resource').length > 0);
     assert.ok(held > 0, 'the check holds at least one board chunk');
     assert.notEqual(await page.evaluate(() => document.body.dataset.page), 'game', 'the board waits for its code');
-    await page.getByRole('button', { name: 'Leave Learn the pieces' }).click();
+    await page.locator('.kd-learn-hud').getByRole('button', { name: 'Home', exact: true }).click();
     const loaded = page.waitForResponse(/\/assets\/board-api-[^/]*\.js$/, { timeout: 15_000 });
     release();
     await page.locator('.play-home').waitFor();
@@ -570,10 +622,10 @@ try {
   // 8. Each goal: one line at 375x667, and the whole goal in the narrator with the phone's text at 150%.
   for (const [viewport, adjust] of [[{ width: 375, height: 667 }, 100], [{ width: 375, height: 667 }, 150], [{ width: 390, height: 844 }, 150]]) {
     if (adjust !== 100 && engineName !== 'chromium') { console.log(`--  ${engineName}: the text-size-adjust cells run in Chromium only (no mobile context)`); continue; }
-    const { context, page } = await open(viewport, { adjust });
+    const { context, page } = await open(viewport, { adjust, seed: archerSave });
     const size = `${viewport.width}x${viewport.height}`;
     for (let index = 0; index < PUZZLES.length; index++) {
-      if (index === 0) { await page.goto(`${origin}/?learn=1`); await page.getByRole('button', { name: 'Start', exact: true }).click(); }
+      if (index === 0) { await page.goto(`${origin}/?learn=1`); await page.getByRole('button', { name: 'Continue', exact: true }).click(); }
       else { await settle(page); await page.goto(`${origin}/?learn=${index + 1}`); }
       await puzzleOn(page, index);
       const fit = await goalFit(page);
@@ -600,39 +652,57 @@ try {
     await page.evaluate(() => { window.__refuseSave = true; });
     // A setting change writes the saved game; the write fails, and the game shows its "cannot save" message.
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.locator('.game-menu').waitFor();
+    await page.locator('dialog.game-menu-dialog[open]').waitFor();
     const toast = page.locator('.play-toast', { hasText: 'This device cannot save the game.' });
+    await page.locator('dialog.game-menu-dialog[open] .menu-preferences summary').click();
     await page.getByRole('switch', { name: /Coordinates/ }).click();
     await toast.waitFor({ state: 'attached', timeout: 10_000 });
     const shown = Date.now();
     await page.keyboard.press('Escape');
-    await page.locator('.game-menu').waitFor({ state: 'detached' });
+    await page.locator('dialog.game-menu-dialog[open]').waitFor({ state: 'detached' });
     await page.waitForTimeout(Math.max(0, 3000 - (Date.now() - shown)));
     assert.equal(await toast.count(), 1, 'with reduced motion the game message is still in view after 3 s');
     await toast.waitFor({ state: 'detached', timeout: Math.max(1, 6500 - (Date.now() - shown)) });
     const gone = (Date.now() - shown) / 1000;
     assert.ok(gone >= 3.5 && gone <= 6.5, `with reduced motion the game message closes between 3.5 s and 6.5 s, not after ${gone.toFixed(1)} s`);
     note(`375x667, reduced motion: the normal game message "This device cannot save the game." closes by itself after ${gone.toFixed(1)} s`);
-    const gameUrl = page.url();
     const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
     for (const action of ['e2', 'e4']) await step(page, action);
     assert.match(await labelOf(page, 'e4'), /Pawn/i, 'the unsaved pawn move is on the board');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Learn the pieces' }).click();
-    await page.locator('.game-menu').waitFor({ state: 'detached' });
-    await toast.waitFor({ timeout: 10_000 });
-    assert.equal(page.url(), gameUrl, 'Learn keeps the local match open');
-    assert.match(await labelOf(page, 'e4'), /Pawn/i, 'the unsaved pawn move stays on the board');
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.locator('dialog.game-menu-dialog[open]').waitFor({ state: 'detached' });
+    const warning = page.locator('.home-note', { hasText: 'This device cannot save the game.' });
+    await warning.waitFor();
+    assert.ok(await warning.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight), 'Home shows the save warning without a scroll');
+    await shot(page, '12-unsaved-game-375.png');
+    // Hold the fade open. Menu and Home work before the play clock starts.
+    await page.evaluate(() => document.documentElement.style.setProperty('--dur-reduced-in', '3500ms'));
+    await page.locator('.home-resume[data-saved="computer"]').click();
+    await page.locator('.play-game[data-state="draft"][data-can-finish="true"]').waitFor();
+    assert.match(await labelOf(page, 'e4'), /Pawn/i, 'Continue keeps the pawn on e4 from memory');
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
-    note('375x667: with storage blocked, Learn shows the save warning and keeps the unsaved move on the local board');
+    await page.evaluate(() => { window.__refuseSave = false; });
+    await page.evaluate(() => document.documentElement.style.removeProperty('--dur-reduced-in'));
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.locator('dialog.game-menu-dialog[open]').waitFor({ state: 'detached' });
+    await page.locator('.play-home:not([hidden]) .home-resume[data-saved="computer"]').waitFor();
+    assert.equal(await warning.count(), 0, 'The warning clears when storage works again');
+    assert.notEqual(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
+    await page.reload();
+    await page.locator('.home-resume[data-saved="computer"]').click();
+    await page.locator('.play-game[data-state="draft"][data-can-finish="true"]').waitFor();
+    assert.match(await labelOf(page, 'e4'), /Pawn/i, 'The pawn stays on e4 after storage recovers and the page reloads');
+    note('375x667: with storage blocked, Home shows the save warning. Continue restores the unsaved pawn on e4 from memory.');
     await context.close();
   }
 
   // 10. The shared board handles two sequential taps with a queued click after each slow pointer-up.
   {
-    const { context, page } = await open({ width: 390, height: 844 });
+    const { context, page } = await open({ width: 390, height: 844 }, { seed: archerSave });
     await page.goto(`${origin}/?learn=1`);
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft');
     for (const selected of ['true', 'false']) {

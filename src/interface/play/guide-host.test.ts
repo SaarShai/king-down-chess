@@ -63,7 +63,7 @@ afterEach(() => {
   vi.doUnmock('./field-guide/page');
 });
 
-it('keeps a usable Back button while loading and when the Field Guide chunk fails offline', async () => {
+it('keeps a usable Back button while loading and when the Guide chunk fails offline', async () => {
   const realPage = new MockNode();
   realPage.className = 'field-guide';
   const loader = vi.fn()
@@ -85,13 +85,13 @@ it('keeps a usable Back button while loading and when the Field Guide chunk fail
   // Failed dynamic import (offline / dropped network) preserves the Back button beside Try again.
   await waitTick();
   const status = host.findAll(n => n.getAttribute('role') === 'status');
-  expect(status[0].textContent).toBe('The Field Guide could not open.');
+  expect(status[0].textContent).toBe('The Guide could not open.');
   const backOffline = host.findAll(n => n.classList.contains('guide-back'));
   expect(backOffline).toHaveLength(1);
   backOffline[0].click();
   expect(onBack).toHaveBeenCalledTimes(2);
 
-  // Retrying reloads the Field Guide chunk when back online.
+  // Retrying reloads the Guide chunk when back online.
   const buttons = host.findAll(n => n.classList.contains('kd-button'));
   const retry = buttons.find(b => !b.classList.contains('guide-back'));
   expect(retry).toBeDefined();

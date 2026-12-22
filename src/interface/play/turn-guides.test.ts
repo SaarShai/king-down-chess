@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest';
+import { Game } from '../../game';
+import { parseSq as sq } from '../../rules/engine';
+import { POWERS_BALANCED } from '../../rules/rules';
+import { DraftTurn, isDirect } from './turn';
+import { turnGuides } from './turn-guides';
+import { armedCost, targetCue } from './texts';
+
+const position = (fen: string) => {
+  const game = new Game('RNBQKBNR');
+  game.load(game.context.fromFen(fen));
+  return new DraftTurn(game);
+};
+const choose = (turn: DraftTurn, name: string) => {
+  const from = sq(name);
+  const pending = turn.previewMove ? [{ before: turn.now, move: turn.previewMove }] : turn.steps;
+  const { squares, routes } = turnGuides(turn.now, from, turn.options(from), false, turn.captures, pending, []);
+  const targets = [...squares.keys()].filter(square => squares.get(square) !== 'actor');
+  expect(targets.sort()).toEqual(turn.targets(from).sort());
+  return { squares, routes };
+};
+
+it('keeps the last reply in sight while the player chooses and stages a move', () => {
+  const turn = position('4k3/4p3/8/8/8/8/8/4K1N1 b - - 0 1');
+  const reply = turn.at(sq('e7'), sq('e5'))[0];
+  const past = [{ before: turn.now, move: reply }];
+  turn.stage(reply);
+  turn.commit();
+  const start = sq('g1');
+  const play = new DraftTurn(turn.game);
+  const selected = turnGuides(play.now, start, play.options(start), false, [], [], past);
+  expect(selected.previous).toEqual([sq('e7'), sq('e5')]);
+  expect(selected.squares.has(sq('e5'))).toBe(false);
+  play.stage(play.at(start, sq('f3'))[0]);
+  const ready = turnGuides(play.now, null, [], false, [], play.steps, past);
+  expect(ready.routes).toEqual([[start, sq('f3')]]);
+  expect(ready.previous).toEqual(selected.previous);
+  expect(turnGuides(play.now, null, [], false, [], past, past).previous).toEqual([]);
+});
+
+it('keeps an Archer at the source of a shot and points to the square that lost a piece', () => {
+  const turn = position('7k/7p/8/8/3p4/3P4/3A4/K7 w - - 0 1');
+  expect(choose(turn, 'd2').squares.get(sq('d4'))).toBe('capture');
+  turn.stage(turn.at(sq('d2'), sq('d4'))[0]);
+  const pending = turnGuides(turn.now, null, [], false, [], turn.steps, []);
+  expect(pending.routes).toEqual([[sq('d2'), sq('d4')]]);
+  turn.undo();
+  expect(choose(turn, 'd2').routes).toEqual([]);
+});
+
+it('shows one legal bite at a time, even with three captures in reach', () => {
+  const turn = position('7k/6p1/5p2/4p3/3S4/8/8/K7 w - - 0 1');
+  const first = choose(turn, 'd4').squares;
+  expect(first.get(sq('e5'))).toBe('capture');
+  expect(first.has(sq('f6'))).toBe(false);
+  turn.bite(sq('d4'), sq('e5'));
+  const second = choose(turn, 'd4');
+  expect(second.squares.get(sq('f6'))).toBe('capture');
+  expect(second.squares.has(sq('g7'))).toBe(false);
+  turn.bite(sq('d4'), sq('f6'));
+  expect(choose(turn, 'd4').routes).toEqual([[sq('d4'), sq('e5'), sq('f6')]]);
+});
+
+it.each([['Freeze', 'freeze', 'enemy'], ['IceWall', 'ward', 'protect']] as const)('shows valid %s targets and the effect', (id, key, cue) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: id }, null] });
+  const draft = new DraftTurn(game);
+  draft.arm(key);
+  const moves = draft.armedMoves;
+  const options = turnGuides(draft.now, null, moves, !moves.every(isDirect), [], [], []);
+  expect([...options.squares.keys()].sort()).toEqual([...new Set(moves.map(move => move.from))].sort());
+  expect(targetCue(id, moves, draft.now, null, 0)).toContain(cue);
+  expect(armedCost(moves, game.rules)).toBe('Free + move');
+});
+
+it('identifies an ambiguous Ogre capture or push with one combined marker', () => {
+  const turn = position('7k/7p/8/4p3/3O4/8/8/K7 w - - 0 1');
+  expect(choose(turn, 'd4').squares.get(sq('e5'))).toBe('both');
+});

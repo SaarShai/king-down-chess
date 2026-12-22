@@ -23,7 +23,7 @@ it.each(sizes)('keeps the board and the dock fixed at %s by %s', (w, h) => {
 it('uses the normal and compact Daylight rows', () => {
   expect(gameLayout(390, 844, 'both')).toMatchObject({ kind: 'stack', board: 374, opp: 60, reader: 76, fin: 56 });
   expect(gameLayout(360, 640, 'both')).toMatchObject({ kind: 'stack', board: 352, opp: 48, reader: 60, fin: 48 });
-  expect(gameLayout(1440, 900, 'both')).toMatchObject({ kind: 'rail', board: 704, col: 380, gap: 56, opp: 60, reader: 76, fin: 56 });
+  expect(gameLayout(1440, 900, 'both')).toMatchObject({ kind: 'rail', board: 828, col: 420, gap: 60, opp: 64, reader: 82, fin: 58 });
 });
 
 it.each([1, 2])('fits a 304 px board above the full action row at 320 × 568 (fit %i)', fit => {
@@ -42,20 +42,26 @@ it.each([[390, 844], [768, 1024]])('starts the empty portrait reader at the boar
   expect([opening.board, opening.boardY]).toEqual([played.board, played.boardY]);
 });
 
-it('leaves 18 px before the opening hand and keeps the wide actions anchored when History appears', () => {
-  for (const [w, h, board] of [[1280, 800, 688], [1440, 900, 704], [1024, 768, 598], [1920, 1080, 704]] as const) {
+it('centres the wide controls and keeps the hand and actions fixed as history appears', () => {
+  for (const [w, h] of [[800, 640], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]] as const) {
     const l = gameLayout(w, h, 'both');
-    expect(l).toMatchObject({ form: 'wide', board, railTop: l.boardY, readerY: l.boardY + l.opp + 26 });
     const opening = gameLayout(w, h, 'both', 1, 0, false);
-    expect(opening.handY).toBe(l.readerY + l.reader + 18);
-    expect(l.handY).toBeGreaterThan(opening.handY);
-    expect(opening.actionY).toBe(l.actionY);
-    expect([opening.board, opening.boardY]).toEqual([l.board, l.boardY]);
+    expect(l).toEqual(opening);
+    expect(Math.abs(l.railTop + l.railH / 2 - h / 2)).toBeLessThanOrEqual(.5);
+    expect(l.board).toBeGreaterThanOrEqual(8 * 44);
     expect(l.actionY).toBe(l.handY + l.own + 16);
-    expect(l.actionY + l.fin).toBeLessThan(l.boardY + l.board);
+    expect(l.actionY + 44 + l.fin).toBe(l.railTop + l.railH);
+    expect(l.boardX + l.board + l.gap + l.col + 24).toBeLessThanOrEqual(w);
+    expect(l.readerY + l.reader + 24).toBeLessThanOrEqual(l.handY);
   }
-  expect(gameLayout(1280, 800, 'both', 1, 0, false)).toMatchObject({ boardY: 56, readerY: 142, handY: 236 });
-  expect(gameLayout(1440, 900, 'both', 1, 0, false)).toMatchObject({ boardY: 98, readerY: 184, handY: 278 });
+});
+
+it('gives the player row back to the board on a short lesson with no powers or cards', () => {
+  const small = gameLayout(320, 520, 'pieces', 2, 0, false, true);
+  const normal = gameLayout(320, 520, 'pieces', 2, 0, false);
+  expect(small.board - normal.board).toBe(40);
+  expect(small.own).toBe(44);
+  expect(gameLayout(320, 520, 'cards', 2, 0, false, true)).toEqual(normal);
 });
 
 it('keeps the phone and short landscape places', () => {
@@ -96,4 +102,14 @@ it.each([...sizes, [375, 667], [320, 568], [667, 375], [568, 320]] as const)('gi
   // The spare space pays first: the board shrinks only by the row that the spare space cannot hold.
   expect(l.board).toBeGreaterThanOrEqual(plain.board - 22);
   if (l.kind === 'stack') expect(l.readerY).toBeGreaterThan(l.boardY + l.board);
+});
+
+it('uses the space on a portrait tablet without stretching the controls or shifting the board', () => {
+  const start = gameLayout(1032, 1212, 'both', 2, 0, false);
+  const next = gameLayout(1032, 1212, 'both', 2, 0, true);
+  expect(start.board).toBeGreaterThanOrEqual(780);
+  expect(start.col).toBeLessThanOrEqual(688);
+  expect([start.board, start.boardY]).toEqual([next.board, next.boardY]);
+  expect(start.boardY + start.board).toBeLessThan(start.readerY);
+  expect(start.readerY + start.reader).toBeLessThanOrEqual(start.handY);
 });

@@ -50,6 +50,9 @@ class StubNode {
   hasAttribute(name: string) { return this.attributes.has(name); }
   removeAttribute(name: string) { this.attributes.delete(name); }
   addEventListener(type: string, fn: Listener) { this.listeners.set(type, [...this.listeners.get(type) ?? [], fn]); }
+  open = false;
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   focus() { doc.activeElement = this; }
   click() { for (const fn of this.listeners.get('click') ?? []) fn(event('click')); }
   matches(selector: string): boolean {
@@ -121,7 +124,7 @@ describe('the run on the game page', () => {
     const state = { ...firstState(), activeSetNumber, puzzleIndex: 2, results: ['clean', 'clean'] };
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(state));
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Resume Puzzle 3')!.click();
+    buttonNamed('Continue · Puzzle 3')!.click();
     const board = h.boards[0], puzzle = setPuzzles(activeSetNumber)[2];
     expect(puzzle.turns).toBe(countdown.length + 1);
     expect(h.play.mock.calls[0][0].prompt).toBe(puzzle.prompt);
@@ -144,8 +147,8 @@ describe('the run on the game page', () => {
 
   it('a wrong move plays the refusal cue, costs a heart and shows the message on the new board', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    expect(doc.activeElement).toBe(buttonNamed('Begin Puzzles'));
-    buttonNamed('Begin Puzzles')!.click();
+    expect(doc.activeElement).toBe(buttonNamed('Start'));
+    buttonNamed('Start')!.click();
     await flush();
     const board = h.boards[0];
     expect(fx.sound).not.toHaveBeenCalled();
@@ -162,7 +165,7 @@ describe('the run on the game page', () => {
   it('zero hearts explains accuracy and leaves the puzzle open for more attempts', async () => {
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(recordMiss(firstState())));
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Resume Puzzle 1')!.click();
+    buttonNamed('Continue · Puzzle 1')!.click();
     const puzzle = setPuzzles(1)[0], board = h.boards[0];
     board.playLan([puzzle.trap!.lan]);
     expect(run.turnDone(board)).toBe(true);
@@ -177,7 +180,7 @@ describe('the run on the game page', () => {
 
   it('a solve keeps the board and its explanation until Next puzzle opens the next board once', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Begin Puzzles')!.click();
+    buttonNamed('Start')!.click();
     await flush();
     solve(h.boards[0], 0);
     expect(run.turnDone(h.boards[0])).toBe(true);
@@ -208,7 +211,7 @@ describe('the run on the game page', () => {
     let s: DailyPuzzleState = recordSolve(recordSolve(firstState(), day), day);
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(s));
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Resume Puzzle 3')!.click();
+    buttonNamed('Continue · Puzzle 3')!.click();
     await flush();
     // A board message (a wrong-move line) can still be on the board when the last solve comes.
     const toast = new StubNode('div'); toast.className = 'kd-toast play-toast'; doc.body.append(toast);
@@ -228,7 +231,7 @@ describe('the run on the game page', () => {
     expect(doc.body.querySelector('.play-toast')).toBeNull();
     const sheet = doc.body.querySelector('.kd-daily-chronicle')!;
     expect(sheet.querySelector('.kd-daily-cheer')!.textContent).toBe(cheer);
-    expect(doc.activeElement).toBe(buttonNamed('Share Result'));
+    expect(doc.activeElement).toBe(buttonNamed('Share result'));
     // The Chronicle that opens again later has no cheer.
     run.leave();
     s = JSON.parse(store.get('kingdown.dailyPuzzles.v1')!);
@@ -239,7 +242,7 @@ describe('the run on the game page', () => {
 
   it('the planted trap shows its own reason, not the general line', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Begin Puzzles')!.click();
+    buttonNamed('Start')!.click();
     await flush();
     const puzzle = setPuzzles(1)[0], board = h.boards[0];
     expect(board.playLan([puzzle.trap!.lan])).toBe(1);
@@ -253,7 +256,7 @@ describe('the run on the game page', () => {
 
   it('a Black puzzle opens with Black to move and solves', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Begin Puzzles')!.click();
+    buttonNamed('Start')!.click();
     await flush();
     const board = h.boards[0];
     expect(board.pos.turn).toBe(1);
@@ -266,7 +269,7 @@ describe('the run on the game page', () => {
   it('the only save: the draw solves the puzzle', async () => {
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(recordSolve(firstState(), day)));
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    buttonNamed('Resume Puzzle 2')!.click();
+    buttonNamed('Continue · Puzzle 2')!.click();
     const board = h.boards[0];
     expect(setPuzzles(1)[1].goal).toBe('only-save');
     solve(board, 1);
@@ -280,8 +283,8 @@ describe('the run on the game page', () => {
     store.set('kingdown.dailyPuzzles.v1', saved);
     location.href = 'https://kingdown.dev/?daily=1&set=7';
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Daily #7');
-    buttonNamed('Begin Puzzles')!.click();
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    buttonNamed('Start')!.click();
     const board = h.boards[0];
     expect(board.history).toEqual([]);
     expect(h.play.mock.calls[0][0].prompt).toBe(setPuzzles(7)[0].prompt);
@@ -362,7 +365,7 @@ describe('the run on the game page', () => {
 
   it('Tab stays on the two actions of a sheet', () => {
     mountDailyPuzzles(host(), () => day);
-    const begin = buttonNamed('Begin Puzzles'), back = buttonNamed('Back to Home');
+    const begin = buttonNamed('Start'), back = buttonNamed('Home');
     expect(doc.activeElement).toBe(begin);
     key('Tab');
     expect(doc.activeElement).toBe(back);
@@ -395,7 +398,7 @@ describe('the strip and the Chronicle', () => {
     const view = renderPuzzleChronicle(s, { onShare: async () => { if (fail) throw new Error('no'); return { done: 'downloaded', copied: true, saved: true }; }, onHome() {} });
     doc.body.append(view.element as unknown as StubNode);
     view.focus();
-    const share = buttonNamed('Share Result')!, status = doc.body.querySelector('.kd-daily-share-status')!;
+    const share = buttonNamed('Share result')!, status = doc.body.querySelector('.kd-daily-share-status')!;
     doc.activeElement = doc.body; // WebKit: a clicked button does not take the focus
     share.click();
     await flush();

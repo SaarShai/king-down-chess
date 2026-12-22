@@ -615,17 +615,20 @@ export class GameService {
  private visible(invite: { created_by: string; recipient_id: string | null }, actor: string, byId = false): void {
   if (byId ? invite.recipient_id !== actor : invite.recipient_id && invite.recipient_id !== actor && invite.created_by !== actor) this.unavailable();
  }
- async preview(actor: string, tokenOrCode: unknown): Promise<JoinPreview> {
+ async preview(actor: string, tokenOrCode: unknown, resume = false): Promise<JoinPreview> {
   actor = id(actor); const { column, value, code, byId } = await this.invitation(actor, tokenOrCode);
   const invite = (await this.store.pool.query(`select * from public.game_invites where ${column}=$1`, [value])).rows[0] ?? this.unavailable();
   this.visible(invite, actor, byId);
   const game = await this.store.load(invite.game_id), host = game.players[other(invite.seat as Seat)];
   if ((invite.state === 'open' || invite.state === 'cancelled' && game.end_reason === 'no_start') && await this.store.inviteExpired(this.store.pool, invite.token_hash)) fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.expired);
   if (host.user_id !== actor && (!host.user_id || !await this.store.mayJoin(this.store.pool, invite.recipient_id ?? host.user_id, invite.recipient_id ? host.user_id : actor))) this.unavailable();
-  if (invite.state !== 'open' || game.status !== 'waiting') fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.closed);
+  // A shared link can return an existing player to this game. It never grants a seat.
+  const seated = resume && invite.state === 'accepted' && (game.status === 'setup' || game.status === 'playing')
+   && game.players.some(player => player.user_id === actor);
+  if (!seated && (invite.state !== 'open' || game.status !== 'waiting')) fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.closed);
   const recipient = invite.recipient_id ? (await this.store.pool.query('select handle from public.profiles where id=$1', [invite.recipient_id])).rows[0]?.handle : null;
   const avatar = host.user_id && host.user_id !== actor && typeof this.store.avatar === 'function' ? await this.store.avatar(this.store.pool, actor, host.user_id) : null;
-  return { code, options: game.options, colour: colour(invite.seat), kind: game.kind, creator: { handle: host.handle, icon: host.icon ?? null, avatar }, expires_at: invite.expires_at.toISOString(), recipient_id: invite.recipient_id, recipient_handle: recipient, invite_id: invite.token_hash };
+  return { ...(seated && { resume_game_id: game.id }), code, options: game.options, colour: colour(invite.seat), kind: game.kind, creator: { handle: host.handle, icon: host.icon ?? null, avatar }, expires_at: invite.expires_at.toISOString(), recipient_id: invite.recipient_id, recipient_handle: recipient, invite_id: invite.token_hash };
  }
  /** Build a possible starting position before account or row locks. Recheck the revision on commit. */
  private async prepareEntry(game: Game): Promise<Game> {

@@ -50,9 +50,9 @@ it('a claim gives one clear line for each answer', () => {
 // main's person card (before this branch): the rematch plates, "Player options" for a person, then "New game" and "Home".
 const mainPersonCard = (rematch: Rematch, human: boolean) => [
   ...rematch === 'theirs' ? ['Accept rematch', 'Decline'] : rematch === 'accepted' ? ['Open rematch'] : rematch !== 'mine' && rematch !== 'closed' ? ['Rematch'] : [],
-  ...human ? ['Player options'] : [], 'New game', 'Home'];
+  ...human ? ['Report or block'] : [], 'New game', 'Home'];
 it('the person card keeps the plate count of main: Challenge a friend takes the slot of New game', () => {
-  const names = { accept: 'Accept rematch', decline: 'Decline', open: 'Open rematch', rematch: 'Rematch', options: 'Player options', challenge: 'Challenge a friend', 'new-game': 'New game', home: 'Home' };
+  const names = { accept: 'Accept rematch', decline: 'Decline', open: 'Open rematch', rematch: 'Rematch', options: 'Report or block', challenge: 'Challenge a friend', 'new-game': 'New game', home: 'Home' };
   for (const rematch of ['none', 'mine', 'theirs', 'declined', 'closed', 'accepted'] as Rematch[]) for (const human of [true, false]) {
     const plates = personCardPlates(rematch, { human, challenge: true }).map(plate => names[plate]);
     expect(plates.length, `${rematch} ${human}`).toBe(mainPersonCard(rematch, human).length);

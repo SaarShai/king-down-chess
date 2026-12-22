@@ -139,7 +139,7 @@ export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
   dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
 }
 
-export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void; onLearn?(): void; onGuide?(): void }): HTMLDialogElement {
+export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void }): HTMLDialogElement {
   const dialog = el('dialog', 'kd-dialog sheet-dialog settings-sheet'), head = el('header', 'sheet-head');
   const title = el('h2', '', text.settings); title.id = 'account-settings-title'; title.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', title.id);
@@ -154,45 +154,34 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
     about.append(link);
   }
   o.account.classList.add('settings-account');
-  // Learn: Home keeps Daily and Gauntlet at the top left, so Learn the pieces and the Field Guide open from here.
-  const learn = el('section', 'settings-learn');
-  if (o.onLearn || o.onGuide) {
-    learn.append(el('h3', '', 'Learn'));
-    const row = el('div', 'settings-learn-row');
-    if (o.onLearn) row.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }));
-    if (o.onGuide) row.append(button('Field Guide', { icon: 'learn', onPress: o.onGuide }));
-    learn.append(row);
-  }
-  body.append(o.account, ...learn.childElementCount ? [learn] : [], group, about); dialog.append(head, body);
+  body.append(o.account, group, about); dialog.append(head, body);
   dismissSheet(dialog, o.onClose);
   swipeSheet(dialog, head, o.onClose);
   return dialog;
 }
 
 export function gameMenu(s: Settings, o: {
-  saveLine: string; onClose(): void; onHome(): void; onGuide(): void; onHistory?(): void;
+  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; onGuide?(): void; onNames?(): void; onHistory?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
-  /** Learn the pieces: the row opens the Learn map (?learn=1). main.ts gives it in a local game, not in an online game. */
-  onLearn?(): void;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
   const title = el('h3', '', text.menu); title.id = 'game-menu-title'; title.tabIndex = -1;
   head.append(title, closeX('Close menu', o.onClose));
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
-  exits.append(button(text.homeLabel, { onPress: o.onHome }), button(text.guide, { icon: 'learn', onPress: o.onGuide }));
+  if (o.showHome !== false) exits.append(button(text.homeLabel, { onPress: o.onHome }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
-  if (o.onLearn) {
-    const learn = button('Learn the pieces', { icon: 'play', onPress: o.onLearn });
-    const name = learn.querySelector<HTMLElement>('[data-button-label]')!;
-    const hint = el('small', 'menu-learn-hint', 'Saves and leaves this match');
-    name.id = 'menu-learn-label'; hint.id = 'menu-learn-hint';
-    learn.setAttribute('aria-labelledby', name.id); learn.setAttribute('aria-describedby', hint.id);
-    learn.classList.add('menu-learn'); learn.append(hint); exits.append(learn);
-  }
-  body.append(exits);
+  if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
+  if (o.onNames) exits.append(button('Piece names', { onPress: o.onNames }));
+  if (exits.childElementCount) body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
-  const rows = el('div', 'menu-settings'); rows.append(...controls(s, true)); body.append(rows);
+  const settings = el('details', 'menu-preferences');
+  const open = el('summary', '', text.settings);
+  const rows = el('div', 'menu-settings');
+  rows.append(...controls(s, true));
+  settings.append(open, rows);
+  settings.open = !body.childElementCount && o.showResign === false;
+  body.append(settings);
   if (o.showResign !== false) {
     const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
     resign.classList.add('menu-resign');

@@ -83,7 +83,7 @@ export function playerSafety(
 
 export function playerOptions(api: Pick<SafetyClient, 'report' | 'block' | 'relate' | 'onAccountChange'>, target: Target, source: HTMLElement, changed: () => void) {
   const sheet = safetySheet(api, source);
-  sheet.show({ title: 'Player options', body: playerSafety(api, target, changed, open => { sheet.close(); open(); }, source) });
+  sheet.show({ title: 'Report or block', body: playerSafety(api, target, changed, open => { sheet.close(); open(); }, source) });
 }
 
 export function blockedPlayers(api: Pick<SafetyClient, 'record' | 'block' | 'onAccountChange'>, source: HTMLElement, onClose?: () => void) {

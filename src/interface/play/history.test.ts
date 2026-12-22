@@ -72,7 +72,7 @@ function historyScreen({ reduce = false } = {}) {
   const game = { history: [] as string[] };
   const scope: Record<string, unknown> = {
     document: { querySelector: (selector: string) => selector === '.history-dialog .sheet-body' ? dialog.body : null, activeElement: null }, performance, historyStrip: node(), historyButton: node(), historyCompact: node(), scrollPanel: node(), scrollOpen: null,
-    game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
+    form: 'tall', game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
     currentHistory: () => game.history.map((words, i) => ({ key: `t${i}`, title: `Turn ${i}`, lines: [{ key: `h${i}`, line: words }] })).reverse(),
     reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), placeFloating() {}, copyMovesButton: node, showGameDialog() {}, closeGameDialog() {},
     screen: { scrollTop: 0 }, floatingSource: null, gameHelp: null, shown: null, update() {},
@@ -80,6 +80,37 @@ function historyScreen({ reduce = false } = {}) {
   runInNewContext(page, scope);
   return { ink, colors, dialog, node, game, scope, draw: scope.renderHistory as () => void, wait: (ms: number) => vi.advanceTimersByTime(ms) };
 }
+it('shows the free card and move together in play order, without the preceding turn', () => {
+  const { scope, draw, node } = historyScreen();
+  const records: string[] = [];
+  const steps = ['Flight a2 → h4', 'Freeze h4', 'Pawn e7 → e5'].map((words, i) => ({
+    pos: { turn: i ? 1 : 0 }, move: { words },
+  }));
+  const line = (i: number) => ({ key: 'h' + i, line: steps[i].move.words });
+  Object.assign(scope, {
+    player: 0, onlineActive: true, game: { history: steps },
+    currentHistory: () => [{ lines: [line(2), line(1)] }, { lines: [line(0)] }],
+    slipMove: (_: unknown, step: { words: string }) => step.words,
+    el: (_: string, name: string, words: string) => {
+      if (name === 'play-history-record') records.push(words);
+      return node(name, words);
+    },
+  });
+  draw();
+  expect(records).toEqual(['Opponent · Freeze h4 + Pawn e7 → e5', 'You · Flight a2 → h4']);
+});
+it('names the last three complete turns, with each action in play order, even when the row is shortened', () => {
+  const { scope, draw, game, node } = historyScreen();
+  const label = vi.fn();
+  scope.historyButton = { ...node(), setAttribute: label };
+  draw();
+  expect(label).toHaveBeenCalledWith('aria-label', 'History: No moves.');
+  game.history.push('Earlier move.', 'Flight to h4.', 'Freeze h4.', 'Pawn to e5.', 'Pawn to e4.');
+  const line = (i: number) => ({ key: 'h' + i, line: game.history[i] });
+  scope.currentHistory = () => [[4], [3, 2], [1], [0]].map(turn => ({ lines: turn.map(line) }));
+  draw();
+  expect(label).toHaveBeenCalledWith('aria-label', 'History: Pawn to e4. Freeze h4. Pawn to e5. Flight to h4.');
+});
 it('only the new history line takes its ink, one time; a redraw keeps its place in the 160 ms and starts nothing again', () => {
   const { ink, game, draw, wait } = historyScreen();
   game.history.push('e2 to e4'); draw(); // the first draw of a game: Continue, a reload

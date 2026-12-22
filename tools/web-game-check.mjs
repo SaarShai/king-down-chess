@@ -255,7 +255,7 @@ try {
   await joiner.goto(await page.locator('#friend-link').innerText());
   await joiner.waitForURL(url => new URL(url).pathname === '/next.html');
   assert.equal(new URL(joiner.url()).hash, `#join=${code}`, 'The join page keeps the invite key');
-  const joinGame = joiner.getByRole('button', { name: 'Join the game', exact: true });
+  const joinGame = joiner.getByRole('button', { name: 'Join game', exact: true });
   await joinGame.waitFor();
   await shot(joiner, 'web-join-link');
   const redeemed = joiner.waitForResponse(response => new URL(response.url()).pathname === '/api/invites/redeem');

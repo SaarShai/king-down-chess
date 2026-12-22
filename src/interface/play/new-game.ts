@@ -180,6 +180,11 @@ export function readOptions(value: unknown): GameOptions {
     ...(opponentKing ? { opponentKing } : {}), ...(isSpeedPreset(v.speed) && v.speed !== 'off' ? { speed: v.speed } : {}) };
 }
 
+/** Preview a power or card before it is enabled. Keep the draft's kings, hand and board settings. */
+export function previewRules(base: Readonly<Rules>): Rules {
+  return { ...base, ...rulesOf('both', base.kings, base.hands) };
+}
+
 /** The engine deals the kings and the four shared cards. The player and computer can each have a chosen king. */
 export function rulesFor(setup: GameType, random: () => number = Math.random, options: Pick<GameOptions, 'cardPool' | 'king' | 'opponentKing'> = DEFAULT_OPTIONS, player: Color = 0): Partial<Rules> {
   if (setup === 'pieces') return rulesOf('pieces', [null, null], [[], []]);
@@ -233,6 +238,12 @@ export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, rando
 /** A new random king for the Bot (on each New Game entry and on Random king): the deal follows it, so the shown king is the played king. */
 export const rollBotKing = (draft: NewGameDraft, random: () => number = Math.random): NewGameDraft =>
   changeDraft(draft, { options: { ...draft.options, opponentKing: randomKing(draft.setup, random) } }, random);
+/** The same settings as opening Set up and pressing Start game, including a fresh Bot king. */
+export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled()) {
+  const options = mvpOptions(candidate.options, custom);
+  const draft = changeDraft(candidate, { options, sideChoice: 'light' });
+  return draft.options.opponentKing ? draft : rollBotKing(draft);
+}
 /** The live game of an accepted candidate: the same army, kings and hands, in a new Game. */
 export const startOf = (draft: NewGameDraft): Game => new Game(draft.back, draft.rules);
 

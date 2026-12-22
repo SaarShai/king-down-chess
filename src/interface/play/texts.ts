@@ -23,18 +23,18 @@ const piece = (type: PieceType, name: string, short: string) => {
   return { name, short, full: full + extra };
 };
 export const pieces: Record<number, { name: string; short: string; full: string }> = {
-  [P]: piece(P, 'Pawn', 'Move forward; capture diagonally. Promote on the last rank.'),
-  [N]: piece(N, 'Knight', 'Jump two squares, then one across; jump over pieces.'),
-  [B]: piece(B, 'Bishop', 'Move on a clear diagonal; pieces block the path.'),
-  [R]: piece(R, 'Rook', 'Move on a clear rank or file; pieces block the path.'),
-  [Q]: piece(Q, 'Queen', 'Move on a clear rank, file or diagonal; pieces block it.'),
+  [P]: piece(P, 'Pawn', 'Move forward. Capture diagonally. Promote on the last rank.'),
+  [N]: piece(N, 'Knight', 'Move two squares, then one across. Can jump over pieces.'),
+  [B]: piece(B, 'Bishop', 'Move diagonally. Pieces block the path.'),
+  [R]: piece(R, 'Rook', 'Move straight. Pieces block the path.'),
+  [Q]: piece(Q, 'Queen', 'Move straight or diagonally. Pieces block it.'),
   [K]: piece(K, 'King', 'Move one safe square. Only a king can capture a Guard.'),
-  [A]: piece(A, 'Archer', 'Capture without moving: 2 straight, or 2 diagonally ahead.'),
+  [A]: piece(A, 'Archer', 'Shoot without moving. Aim 2 straight or 2 diagonally ahead.'),
   [S]: piece(S, 'Beast', 'Step one square, or capture next to it up to 3 times.'),
-  [G]: piece(G, 'Guard', 'Step one square; never capture. Only a king can capture it.'),
-  [M]: piece(M, 'Maester', 'Step one square, or swap places with your piece next to it.'),
-  [O]: piece(O, 'Ogre', 'Push a neighbour one square away, then step in; not a king.'),
-  [L]: piece(L, 'Paladin', 'Queen moves over own pieces; non-pawn captures remove both.'),
+  [G]: piece(G, 'Guard', 'Step one square, never capture. Only a king can capture it.'),
+  [M]: piece(M, 'Maester', 'Step one square or swap with an ally next to it.'),
+  [O]: piece(O, 'Ogre', 'Push a neighbour one square away (not a king). Step in.'),
+  [L]: piece(L, 'Paladin', 'Queen moves over own pieces. Non-pawn captures remove both.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
@@ -57,26 +57,26 @@ export const cardLine = (card: CardName): string => card === 'March'
 /** The result line of an online rematch. A rematch swaps the sides (src/match/service.ts); seat 0 plays White. */
 export function rematchLine(rematch: Rematch, seat: Color): string {
   const side = `You play ${seat ? 'White' : 'Black'} next.`;
-  return rematch === 'mine' ? `Waiting for a rematch answer. ${side}` : rematch === 'theirs' ? `Your opponent offers a rematch. ${side}` : rematch === 'declined' ? 'Your opponent declined the rematch.' : '';
+  return rematch === 'mine' ? `Waiting for a reply. ${side}` : rematch === 'theirs' ? `Rematch offered. ${side}` : rematch === 'declined' ? 'Rematch declined.' : '';
 }
 export const text = {
-  guide: 'Field Guide', signIn: 'Sign in', settings: 'Account & settings', settingsLabel: 'Account and settings',
+  guide: 'Guide', signIn: 'Sign in', settings: 'Settings', settingsLabel: 'Settings',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
-  rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot Brain cannot play. Open Menu, then Back to home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s army', level: 'Bot Brain level', play: 'Play', pieces: 'Pieces', computer: 'Bot Brain', you: 'You', menu: 'Menu', rule: 'Rule', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send', close: 'Close',
+  rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot Brain cannot play. Open Menu and select Home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s army', level: 'Bot Brain level', playBot: 'Play Bot Brain', pieces: 'Pieces', computer: 'Bot Brain', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',
   setup: 'Game', withPowers: 'With powers', withCards: 'With cards', withBoth: 'With powers and cards',
   noPowers: 'Kings have no powers. Players have no cards.', powersNote: 'Each king has one power. Players have no cards.', cardsNote: 'Both players get the same four cards. Kings have no powers.', bothNote: 'Each king has an always-on power. Both players get the same four cards.',
-  ready: 'Your turn.', first: 'Your turn. · You move first', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. · Your king is attacked', thinking: 'Bot Brain is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or select End turn.', endChain: 'Select End turn.', mustContinue: 'Capture again to keep your king safe.', noStep: 'No step to undo.', needMove: 'Complete a legal move first.', choiceFirst: 'Choose an action, or cancel.', choosePiece: 'Choose a piece to read its rule.', wait: 'Bot Brain is choosing its action.', sent: 'This turn is final. Bot Brain now plays.', invalid: 'Select one of your pieces first.', final: 'The game is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Bot Brain think pause', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this game?', resignCause: 'Bot Brain wins.', resignStaged: 'Bot Brain wins. Your unfinished move will be discarded.', keepPlaying: 'Keep playing', rematch: 'Rematch', newGame: 'New game', result: 'Game result', win: 'You win. Checkmate.', loss: 'Bot Brain wins. Checkmate.', resigned: 'Bot Brain wins. You resign.', outOfTime: 'Bot Brain wins. Out of time.', clockLabel: 'Your clock', clockCap: 'Your time', clockFree: 'First turn free', clockPaused: 'Paused', stalemate: 'Draw. No legal action and no check.', draw50: 'Draw. No progress for 100 actions.', drawRepetition: 'Draw. The same position occurs three times.', drawMaterial: 'Draw. Insufficient material.', noMoves: 'This piece has no legal action.', undone: 'Last step removed.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last action', steps: 'Turn steps', shortcuts: 'On the board, arrows move and Enter selects. Shift+Enter commits a staged turn. On the board and turn controls, Z undoes or replays and M toggles sound. Escape clears.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
+  ready: 'Your turn.', first: 'Your turn. · You move first', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. · Your king is attacked', thinking: 'Bot Brain is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or select End turn.', endChain: 'Select End turn.', mustContinue: 'Capture again to keep your king safe.', noStep: 'No step to undo.', needMove: 'Complete a legal move first.', choiceFirst: 'Choose an action, or cancel.', choosePiece: 'Choose a piece to read its rule.', wait: 'Bot Brain is choosing its action.', sent: 'This turn is final. Bot Brain now plays.', invalid: 'Select one of your pieces first.', final: 'The game is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Pause before bot moves', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this game?', resignCause: 'Bot Brain wins.', resignStaged: 'Bot Brain wins. Your unfinished move will be discarded.', keepPlaying: 'Keep playing', rematch: 'Rematch', newGame: 'New game', result: 'Game result', win: 'You win. Checkmate.', loss: 'Bot Brain wins. Checkmate.', resigned: 'Bot Brain wins. You resign.', outOfTime: 'Bot Brain wins. Out of time.', clockLabel: 'Your clock', clockCap: 'Your time', clockFree: 'First turn free', clockPaused: 'Paused', stalemate: 'Draw. No legal action and no check.', draw50: 'Draw. No progress for 100 actions.', drawRepetition: 'Draw. The same position occurs three times.', drawMaterial: 'Draw. Neither side can checkmate.', noMoves: 'This piece has no legal action.', undone: 'Last step removed.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last action', steps: 'Turn steps', shortcuts: 'On the board, arrows move and Enter selects. Shift+Enter commits a staged turn. On the board and turn controls, Z undoes or replays and M toggles sound. Escape clears.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
   symbolsHint: 'Hard to tell the figures apart? Open Menu and choose Symbols.',
   pieceView: 'Pieces', figures: 'Figures', symbols: 'Symbols',
   boardStyle: 'Board style', papercraft: 'Papercraft', painted: 'Painted',
-  handView: 'Powers and cards', hand: 'Hand', ribbon: 'Ribbon', fullRule: 'Full rule', power: 'power', card: 'card', alwaysOnShort: 'Always on',
+  handView: 'Powers and cards', hand: 'Hand', ribbon: 'Ribbon', power: 'power', card: 'card', alwaysOnShort: 'Always on',
   versus: 'VS', king: 'King',
   resume: 'Continue', newTitle: 'Start a new game?', newCause: 'Your saved game ends.', keepGame: 'Keep my game',
   kept: 'A game from the earlier version cannot open here yet. It is kept.', cannotSave: 'This device cannot save the game.',
   otherTab: 'Your saved game changed in another tab. Load the newer game to continue.',
   keptFull: 'This game cannot open here. Another kept game uses the copy space. Both games stay saved.',
-  armed: 'Choose a target.', disarmed: 'You cancel the power.', disarmedCard: 'You cancel the card.', spent: 'You used this. It has no use left.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', computerOwns: 'Bot Brain has this.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'History', noHistory: 'No action yet.', stagedTurn: 'This turn', useSymbols: 'Use symbols', useRibbon: 'Use ribbon',
+  armed: 'Choose a target.', disarmed: 'You cancel the power.', disarmedCard: 'You cancel the card.', spent: 'You used this. It has no use left.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', computerOwns: 'Bot Brain has this.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', useSymbols: 'Use symbols', useRibbon: 'Use ribbon',
 };
 
 export const guideTabLabels = [text.pieces, text.kings, text.cards, text.rules] as const;
@@ -91,7 +91,7 @@ export function spentName(move: Move): string {
 }
 
 /** The slip records the player's taps in order, including a stationary shot and each landing of a Beast. */
-function slipMove(before: Position, move: Move): string {
+export function slipMove(before: Position, move: Move): string {
   const actor = move.power ? spentName(move) : move.drop ? pieces[move.drop].name : nameOf(before.board[move.from]);
   const from = sqName(move.from), to = sqName(move.to);
   if (typeOf(before.board[move.from]) === P && move.captures.length && move.to !== move.from && move.to !== move.captures[0]) {
@@ -128,10 +128,16 @@ export function stagedSlip(draft: DraftTurn): { title: string; detail: string } 
   return { title: detail ? title : `${title} · ${steps.length > 1 ? 'Ready' : 'Staged'}`, detail };
 }
 
-export function armedCost(moves: readonly Move[], rules: GameRules['rules']): string {
+/** The hand and the selected card must always agree, including a Mirror with only one legal price. */
+export function costTag(moves: readonly Move[], rules: GameRules['rules']): 'free' | 'turn' | 'copy' {
   const free = (move: Move) => move.power === 'growthb' || rules.markFree && isMarkTag(move.power);
-  if (!moves.some(free)) return 'Uses turn';
-  return moves.every(free) ? 'Free + move' : 'Cost follows copied card';
+  if (!moves.some(free)) return 'turn';
+  return moves.every(free) ? 'free' : 'copy';
+}
+
+export function armedCost(moves: readonly Move[], rules: GameRules['rules']): string {
+  const cost = costTag(moves, rules);
+  return cost === 'free' ? 'Free + move' : cost === 'turn' ? 'Uses turn' : 'Cost follows copied card';
 }
 
 /** Position-specific reasons supplement the board's check, spent-card and wrong-turn messages. */
@@ -244,13 +250,13 @@ export const kingLabel = (name: KingName | undefined, side: Color) =>
 /** The result card separates the outcome from its cause. */
 export function resultText(status: string, resigned: boolean, losingSide: number, player: Color = 0, timedOut = false) {
   const title = resigned || status === 'checkmate' && losingSide === player ? 'Bot Brain wins' : status === 'checkmate' ? 'You win' : 'Draw';
-  const cause = resigned ? timedOut ? 'Out of time.' : 'You resign.' : status === 'checkmate' ? 'Checkmate.' : ({ stalemate: 'No legal action and no check.', draw50: 'No progress for 100 actions.', drawRepetition: 'The same position occurs three times.', drawMaterial: 'Insufficient material.' } as Record<string, string>)[status] ?? '';
+  const cause = resigned ? timedOut ? 'Out of time.' : 'You resigned.' : status === 'checkmate' ? 'Checkmate.' : ({ stalemate: 'No legal action and no check.', draw50: 'No progress for 100 actions.', drawRepetition: 'The same position occurs three times.', drawMaterial: 'Neither side can checkmate.' } as Record<string, string>)[status] ?? '';
   return { title, cause };
 }
 /** The solo result sheet: both players, the side of the rematch (the sides swap) and the numbers of the game. */
 export const resultSheet = (facts: { moves: number; captures: number; playedMs: number }, player: Color, level: string) => ({
-  players: `You · ${player ? 'Dark' : 'Light'} / Bot Brain · ${level}`, next: `Play ${player ? 'Light' : 'Dark'}`,
-  facts: facts.moves ? [[String(facts.moves), 'Moves'], [String(facts.captures), 'Captures'],
+  players: `You · ${player ? 'Black' : 'White'} / Bot Brain · ${level}`, next: `Play ${player ? 'White' : 'Black'}`,
+  facts: facts.moves ? [[String(facts.moves), facts.moves === 1 ? 'Move' : 'Moves'], [String(facts.captures), facts.captures === 1 ? 'Capture' : 'Captures'],
     facts.playedMs < 60_000 ? ['< 1', 'min'] : [String(Math.floor(facts.playedMs / 60_000)), facts.playedMs < 120_000 ? 'Minute' : 'Minutes']] : [],
 });
 
@@ -307,6 +313,32 @@ export function armedStep(moves: readonly Move[], pos: Position, actor: number |
   return sides.size > 1 ? readingText.pickAny : sides.has(viewer) ? readingText.pickOwn : readingText.pickEnemy;
 }
 export const cancelLine = (kind: 'piece' | 'power' | 'card') => kind === 'card' ? readingText.cancelCard : readingText.cancelPower;
+/** The board marks legal targets. Give the reason for picking one, then the next action. */
+const actionCue: Partial<Record<CardName, string>> = {
+  Freeze: 'Choose an enemy to freeze. It still attacks.',
+  IceWall: 'Choose one of your pieces to protect.',
+  Strike: 'Pick a piece to move like a Queen. No capture.',
+  Haste: 'Pick a piece to move twice. No captures.',
+  Flight: 'Pick a piece to fly to your half.',
+  Sacrifice: 'Pick a pawn to trade for a lost piece.',
+  Salvation: 'Choose where a lost piece returns.',
+  MirrorB: 'Copy a card. Keep the original.',
+  Firewall: 'Protect your pieces for one enemy turn.',
+  EarthQuake: 'Push pieces away from the target.',
+  Burn: 'Choose a piece to capture in the centre.',
+  FireStarter: 'Choose a piece to attack the back rank.',
+  Control: 'Pick a piece to copy its neighbour.',
+  Rally: 'Pick the first of two pieces. No captures.',
+  MorphP: 'Change a pawn into a Knight or Bishop.',
+  Vault: 'Choose a Rook, Bishop or Queen to jump.',
+  Curse: 'Choose an enemy piece to move.',
+  SkyLift: 'Choose two different pieces to swap.',
+};
+export function targetCue(id: CardName, moves: readonly Move[], pos: Position, actor: number | null, viewer: Color) {
+  if (actor == null && moves.length && actionCue[id]) return actionCue[id]!;
+  return armedStep(moves, pos, actor, viewer);
+}
+
 /** After a free action (a mark that does not end the turn): what is possible next. */
 export function freeLine(action: string, canFinish: boolean, canMove: boolean): string {
   if (!canFinish) return readingText.mustMove;
@@ -342,7 +374,7 @@ export const readingBText = { rivalCards: 'Bot Brain’s cards', used: 'Used', n
 
 /** The shared New game panel (owner playtest decisions 88 to 93). */
 export const panelText = {
-  more: 'More options', speed: 'Speed Play', speedOff: 'No clock.', tryAll: 'Try Powers + Cards', inviteLink: 'Send invite link',
+  more: 'More options', speed: 'Speed Play', speedOff: 'No clock.', tryAll: 'Try powers & cards', inviteLink: 'Get invite link',
   opponent: 'Opponent', player: 'Player', options: 'Game options', pieces: 'Pieces', powers: 'With powers', cards: 'With cards',
   allPieces: 'All pieces', pool: 'Piece pool', poolLock: 'Keep at least 7 pieces in the pool.',
   arrangement: 'Starting arrangement', random: 'Random', manual: 'Manual',
@@ -356,10 +388,10 @@ export const panelText = {
   botKing: 'Bot Brain’s king', cardsOn: 'Play with cards',
   // The one line at the top of each popup (docs/RULES.md §4 and §5). The New game screen itself has no such line.
   powersIntro: 'Each king plays with one power: pick a king, then its power.',
-  cardsIntro: 'Both players get the same 4 cards, and each player can play each card one time.',
+  cardsIntro: 'You both draw the same four cards from this deck. Use each once.',
   cardPoolLine: (names: readonly string[]) => names.length === 4
     ? `Both players get ${names.slice(0, 3).join(', ')} and ${names[3]}.`
-    : 'Both players get the same 4 cards from this pool.',
+    : `${names.length} cards in the deck.`,
   cardPoolLock: 'Add a card before you remove a locked card.',
   send: 'Send link', byName: 'Invite by name', back: 'Back', closeRule: 'Back to cards', loading: 'Opening online play…', onlineFailed: 'Online play cannot load. Check your connection and try again.',
 } as const;

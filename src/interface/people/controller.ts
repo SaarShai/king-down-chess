@@ -16,7 +16,7 @@ import { defaultChoice, validateChoice } from '../../match/setup';
 import { bindSeatKing, readSeatKing, seatKing } from './seat-king';
 import { ObsoleteAction, faultOf, settled, type Fault, type InviteKey, type PeopleServer } from './server';
 import { actionOf, ReceiptBusy, receiptOf, receiptStore, type LockManager, type Receipt } from './receipt';
-import { lastTurnOf, playCommands, positionOf, replicaOf, restage, turnActions, type ReceivedTurn } from './replica';
+import { lastTurnOf, playCommands, positionOf, replicaOf, draftPlan, restage, sameDraftTurn, turnActions, type DraftPlan, type ReceivedTurn } from './replica';
 
 /** Each player has 3 draw offers in each game (`src/match/service.ts` DRAW_OFFERS). */
 export const DRAW_OFFERS = 3;
@@ -57,6 +57,8 @@ export interface PeopleState {
   /** The time left for the side to move, from the server clock; null with no deadline. */
   clock: { left: number | null; mine: boolean };
   claim: 'win' | 'end' | null;
+  /** The action this game is sending or checking. Only a turn is a move. */
+  request?: Action['type'];
   abortOpen: boolean;
   connection: Connection;
   notice?: Notice;
@@ -91,7 +93,7 @@ export function peopleController(options: ControllerOptions) {
   const listeners = new Set<(state: PeopleState) => void>();
   let view: View | undefined, game: Game | undefined, draft: DraftTurn | undefined, received: ReceivedTurn | undefined;
   let fatal: 'gone' | 'account' | 'failed' | undefined, engine: 'local' | 'server' = 'server', connection: Connection = 'online';
-  let notice: Notice | undefined, pending: Pending | undefined, sending = false, busy = false, sent = false, declined = false;
+  let notice: Notice | undefined, pending: Pending | undefined, sending: Action['type'] | undefined, busy = false, sent = false, declined = false;
   let readAt = 0, skew = 0, readFails = 0, seenAt = -Infinity, target: string | undefined, epoch = 0;
   const currentAction = (mark = epoch) => async () => {
     signal.throwIfAborted();
@@ -139,6 +141,8 @@ export function peopleController(options: ControllerOptions) {
       drawsLeft, canOfferDraw: !!playing && view!.kind !== 'solo' && view!.draw_offer == null && drawsLeft > 0,
       rematch: rematch(), rematchGame: view?.rematch_game_id ?? null,
       clock: { left: Number.isFinite(deadline) ? deadline - (now() + skew) : null, mine: myTurn() },
+      request: sending ?? (p === 'checking' && pending?.receipt && pending.receipt.args.game_id === view?.game_id
+        ? actionOf(pending.receipt)?.type : undefined),
       claim: actions.claim, abortOpen: !!view?.abort_open && view.status !== 'finished' && view.status !== 'aborted',
       connection, notice, engine,
       check: pending && { game: pending.receipt?.args.game_id ?? null, tries: pending.tries, canDiscard: !pending.receipt || pending.tries >= CHECKS_BEFORE_DISCARD },
@@ -148,13 +152,14 @@ export function peopleController(options: ControllerOptions) {
   function emit() { if (signal.aborted) return; poll?.update(); const now = state(); for (const listener of listeners) listener(now); }
 
   /** The first draft of your move; `keep` stages earlier moves again when they are still legal. */
-  function freshDraft(keep?: readonly string[]): DraftTurn | undefined {
+  function freshDraft(keep?: DraftPlan): DraftTurn | undefined {
     if (!game || !mine()) return;
     const next = new DraftTurn(game);
-    if (keep?.length && !restage(next, keep)) return new DraftTurn(game);
+    if (keep && !restage(next, keep.actions, keep.chain)) return new DraftTurn(game);
     return next;
   }
-  const draftLans = () => draft?.steps.map(step => game!.context.toLan(step.before, step.move));
+  type SavedPlan = (DraftPlan & { revision: number }) | null;
+  const currentPlan = (): SavedPlan => view && draft ? { ...draftPlan(draft), revision: view.revision } : null;
   const timed = (next: View) => { readAt = now(); skew = Date.parse(next.server_now) - readAt; if (!Number.isFinite(skew)) skew = 0; };
   function countOffers(next: View) {
     for (const command of next.last_commands) if (command.seat === next.seat && command.action.type === 'draw' && command.action.choice === 'offer') offers.add(command.seq);
@@ -165,6 +170,7 @@ export function peopleController(options: ControllerOptions) {
     return action?.type === 'turn' && first?.seat === next.seat && first.action.type === 'turn' && JSON.stringify(first.action.actions) === JSON.stringify(action.actions);
   }
   function good(next: View) {
+    if (notice?.kind === 'offline') notice = undefined;
     readFails = 0; if (connection !== 'auth') connection = 'online'; timed(next); countOffers(next);
     if (pending?.receipt && pending.receipt.args.game_id === next.game_id && next.revision > pending.receipt.args.expected_revision) {
       // M12: a higher revision settles the saved command: it went in, or it can never go in.
@@ -206,16 +212,16 @@ export function peopleController(options: ControllerOptions) {
     return setup;
   }
   /** A full view: build the copy again. */
-  function adopt(next: View, keep?: readonly string[]) {
+  function adopt(next: View, keep?: SavedPlan) {
     const copy = replicaOf(next);
     timed(next); view = next; game = copy ?? positionOf(next) ?? setupGame(next); fatal = undefined;
     engine = copy && !needsServerPreview(next.engine_fingerprint, pageEngine) ? 'local' : 'server';
     if (!game && (next.status === 'playing' || next.status === 'finished')) fatal = 'failed';
-    draft = freshDraft(keep);
+    draft = freshDraft(keep && sameDraftTurn(next, keep.revision) ? keep : undefined);
     received = game && mine() && copy ? lastTurnOf(game, next) : undefined;
     good(next); emit();
   }
-  async function fullRead(gameId: string, keep?: readonly string[]) {
+  async function fullRead(gameId: string, keep?: SavedPlan) {
     const mark = epoch;
     try {
       const next = await server.game(gameId, undefined, signal);
@@ -238,7 +244,10 @@ export function peopleController(options: ControllerOptions) {
     for (const command of next.last_commands) if (command.seq > view.revision && command.seat !== next.seat && command.action.type === 'rematch' && command.action.choice === 'decline') declined = true;
     timed(next); view = { ...next, rules: next.rules ?? view.rules };
     const theirs = turns.filter(turn => turn.seat !== next.seat).at(-1);
-    if (theirs) { received = { seq: theirs.seq, at: theirs.at, steps: theirs.steps }; sent = false; }
+    if (theirs) {
+      received = { seq: theirs.seq, at: theirs.at, steps: theirs.steps }; sent = false;
+      if (notice?.kind === 'stale' || notice?.kind === 'draw-declined') notice = undefined;
+    }
     if (!mine()) draft = undefined;
     else if (game.history.length !== before || !draft) draft = freshDraft();
     if (offerOpen && next.draw_offer == null && next.status === 'playing') notice = { kind: 'draw-declined' };
@@ -253,12 +262,12 @@ export function peopleController(options: ControllerOptions) {
     try {
       const next = await server.game(base.game_id, pollSince(base), signal);
       if (mark !== epoch || view !== base || busy) return;
-      if (!advance(next)) await fullRead(base.game_id, draftLans());
+      if (!advance(next)) await fullRead(base.game_id, currentPlan());
     } catch (error) { if (!obsolete(error) && mark === epoch) badRead(error, false); }
   }
 
   /** The server refused the command: it cannot apply later. */
-  async function refused(fault: Fault, keep?: readonly string[]) {
+  async function refused(fault: Fault, keep?: SavedPlan) {
     if (fault.kind === 'stale') { notice = { kind: 'stale' }; if (view) await fullRead(view.game_id, keep); return; }
     if (fault.kind === 'ended') { if (view) await fullRead(view.game_id); return; }
     if (fault.kind === 'gone' || fault.kind === 'account') fatal = fault.kind;
@@ -323,12 +332,36 @@ export function peopleController(options: ControllerOptions) {
   }
 
   /** One command of this game, with its receipt written before the send. */
-  async function command(action: Action, keep = draftLans()): Promise<boolean> {
+  async function command(action: Action, keep = currentPlan()): Promise<boolean> {
     if (signal.aborted || !view || busy || fatal || phase() === 'checking') return false;
     notice = undefined;
-    if (!online()) { notice = { kind: 'offline' }; emit(); return false; }
     const current = currentAction();
-    const base = view, receipt = receiptOf(base.game_id, base.revision, action, uuid());
+    const base = view;
+    // A device can report offline while the game still answers. Verify with a read before
+    // saving a command. A server-checked turn already got a successful preview below.
+    if (!online() && !(action.type === 'turn' && engine === 'server')) {
+      busy = true; sending = action.type; emit();
+      let latest: View;
+      try {
+        latest = await server.game(base.game_id, base.revision, signal);
+        await current();
+      } catch (error) {
+        busy = false; sending = undefined;
+        if (obsolete(error)) return false;
+        if (faultOf(error, online(), true).kind === 'offline') notice = { kind: 'offline' };
+        badRead(error, false);
+        return false;
+      }
+      busy = false; sending = undefined;
+      if (view !== base) { emit(); return false; }
+      if (latest.revision !== base.revision) {
+        notice = { kind: 'stale' };
+        if (!advance(latest)) await fullRead(base.game_id, keep);
+        return false;
+      }
+      good(latest);
+    }
+    const receipt = receiptOf(base.game_id, base.revision, action, uuid());
     try { await current(); await receipts.hold(receipt, current, signal); await current(); }
     catch (error) {
       if (obsolete(error)) return false;
@@ -337,15 +370,15 @@ export function peopleController(options: ControllerOptions) {
       try { await receipts.hold(receipt, current, signal); await current(); }
       catch (retryError) { if (obsolete(retryError)) return false; throw retryError; }
     }
-    busy = sending = true; emit();
+    busy = true; sending = action.type; emit();
     try {
       const next = await server.command(base.game_id, base.revision, action, receipt.args.command_id, signal);
       await current();
-      await receipts.drop(receipt); await current(); busy = sending = false;
+      await receipts.drop(receipt); await current(); busy = false; sending = undefined;
       await landed(next, action);
       return true;
     } catch (error) {
-      busy = sending = false;
+      busy = false; sending = undefined;
       if (obsolete(error)) return false;
       const fault = faultOf(error, online());
       if (!settled(fault)) {
@@ -413,18 +446,17 @@ export function peopleController(options: ControllerOptions) {
       const actions = turnActions(draft);
       if (!actions) return false;
       if (engine === 'server') {
-        if (!online()) { notice = { kind: 'offline' }; emit(); return false; }
         const base = view;
-        busy = sending = true; notice = undefined; emit();
+        busy = true; sending = 'turn'; notice = undefined; emit();
         try {
           if (!base.engine_fingerprint) throw new Error('The game has no engine identity.');
           await server.draft(base.game_id, { expected_revision: base.revision, engine_fingerprint: base.engine_fingerprint, actions }, signal);
           await current();
         } catch (error) {
-          busy = sending = false;
+          busy = false; sending = undefined;
           if (obsolete(error)) return false;
           const fault = faultOf(error, online());
-          if (settled(fault)) await refused(fault, draftLans());
+          if (settled(fault)) await refused(fault, currentPlan());
           else {
             if (fault.kind === 'auth') connection = 'auth';
             else if (fault.kind === 'offline') { connection = 'offline'; notice = { kind: 'offline' }; }
@@ -433,7 +465,7 @@ export function peopleController(options: ControllerOptions) {
           }
           return false;
         }
-        busy = sending = false;
+        busy = false; sending = undefined;
         if (view !== base) return false;
       }
       return command({ type: 'turn', actions });
@@ -482,10 +514,10 @@ export function peopleController(options: ControllerOptions) {
     offerDraw: () => state().canOfferDraw ? command({ type: 'draw', choice: 'offer' }) : Promise.resolve(false),
     answerDraw: (accept: boolean) => state().draw === 'theirs' && view?.status === 'playing' ? command({ type: 'draw', choice: accept ? 'accept' : 'decline' }) : Promise.resolve(false),
     /** The unsent turn does not count. */
-    resign: () => view?.status === 'playing' ? command({ type: 'resign' }, []) : Promise.resolve(false),
-    abort: () => state().abortOpen ? command({ type: 'abort' }, []) : Promise.resolve(false),
-    claim: () => state().claim ? command({ type: 'claim', reason: 'timeout' }, []) : Promise.resolve(false),
-    rematch: (choice: 'offer' | 'accept' | 'decline') => view?.status === 'finished' ? command({ type: 'rematch', choice }, []) : Promise.resolve(false),
+    resign: () => view?.status === 'playing' ? command({ type: 'resign' }, null) : Promise.resolve(false),
+    abort: () => state().abortOpen ? command({ type: 'abort' }, null) : Promise.resolve(false),
+    claim: () => state().claim ? command({ type: 'claim', reason: 'timeout' }, null) : Promise.resolve(false),
+    rematch: (choice: 'offer' | 'accept' | 'decline') => view?.status === 'finished' ? command({ type: 'rematch', choice }, null) : Promise.resolve(false),
 
     /** Start the poll (`src/plugin/poll.ts`) and the connection events. Returns the stop. */
     start(env: { page?: EventTarget & { readonly hidden: boolean }; net?: EventTarget } = {}) {
@@ -496,10 +528,16 @@ export function peopleController(options: ControllerOptions) {
         const watch = view.status === 'finished' && view.kind !== 'solo' && !view.rematch_game_id && !!view.opponent && !view.opponent.deleted && view.rematch_allowed !== false;
         return watch ? { ...view, status: 'playing', turn: (1 - view.seat) as 0 | 1 } : view;
       };
-      const wentOnline = () => { if (connection === 'offline') connection = 'online'; emit(); void (pending?.receipt ? settle() : Promise.resolve(true)).then(() => refresh()); };
+      const wentOnline = () => { if (connection === 'offline') connection = 'online'; if (notice?.kind === 'offline') notice = undefined; emit(); void (pending?.receipt ? settle() : Promise.resolve(true)).then(() => refresh()); };
       const wentOffline = () => { if (connection !== 'auth') connection = 'offline'; emit(); };
       net.addEventListener('online', wentOnline); net.addEventListener('offline', wentOffline);
-      poll = page ? runPoll(() => view && !fatal ? { view: pollView(), read: refresh, fastStart: true } : undefined, () => !busy && connection !== 'auth', page) : undefined;
+      // Both players can reopen an old board before either first read sees the other.
+      // Watch that first exchange briefly, even if activity is private.
+      const opened = now();
+      poll = page ? runPoll(() => view && !fatal ? {
+        view: pollView(), read: refresh, fastStart: true, activeBoard: true,
+        maxMs: view.status === 'playing' && view.opponent && !view.opponent.computer && now() - opened < 30_000 ? 3000 : undefined,
+      } : undefined, () => !busy && connection !== 'auth', page) : undefined;
       return () => { stop(); poll = undefined; net.removeEventListener('online', wentOnline); net.removeEventListener('offline', wentOffline); };
     },
     stop,

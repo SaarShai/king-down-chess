@@ -7,6 +7,7 @@
  * refuses all else: the page sends no request to the game server or to a different host.
  * Add a scene: one entry in SCENES (records, steps, the selector that shows the state).
  */
+import { PAGE_ENGINE } from '../../account-game/engine-identity';
 import { memoryStorage } from '../people/fake-server';
 import { rulesOf } from './saved';
 import { panelText, text } from './texts';
@@ -36,9 +37,9 @@ const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)
 const knight = { control: '.play-square[data-square="6"]' };
 // The saved game's card on Home is the Continue button; its name also holds the opponent and the state.
 const resume = { control: '.home-resume[data-saved="computer"]' };
-// The Field Guide opens from Account & settings (owner, 2026-12-04). A section or entry change draws a new book; the
+// The Guide opens from Home. A section or entry change draws a new book; the
 // old one leaves with .shell-departing.
-const FIELD_GUIDE = [text.settingsLabel, 'Field Guide'], BOOK = '.field-guide:not(.shell-departing)';
+const FIELD_GUIDE = [text.guide], BOOK = '.field-guide:not(.shell-departing)';
 const ROW_0 = '00000000-0000-4000-8000-0000000000a0', ROW_A = '00000000-0000-4000-8000-0000000000a1', ROW_B = '00000000-0000-4000-8000-0000000000a2', ROW_C = '00000000-0000-4000-8000-0000000000a3', ROW_D = '00000000-0000-4000-8000-0000000000a4';
 // Ticket 17: a claim game (the friend's time is up), a result that the friend won, and a "Their move" game.
 const RESULT_GAMES = {
@@ -56,8 +57,9 @@ const SCENES: Record<string, Scene> = {
   // The opponent resigns, then offers a rematch: five controls under the result.
   'online-win-offer': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 1, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
   'online-win-wait': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 0, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
-  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1 }, ready: '.online-status .online-actions .kd-button:last-child' },
+  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1, engine_fingerprint: PAGE_ENGINE }, ready: '.online-status .online-actions .kd-button:last-child' },
   // The opponent's move time ends: Claim win.
+  'online-end': { online: { ...THEIR_MOVE, abort_open: true, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-actions[data-claim=end]' },
   'online-claim': { online: { ...THEIR_MOVE, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-status .online-actions .kd-button' },
   // The opponent takes a pawn: the capture count shows in the opponent bar.
   'online-captured': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
@@ -71,6 +73,9 @@ const SCENES: Record<string, Scene> = {
     steps: [resume, { control: '.play-square[data-square="0"]' }, { control: '.play-square[data-square="9"]' }, text.finish], ready: '.play-result' },
   'solo-turn': { save: SOLO_BOTH, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
+  'solo-pawns': { save: { ...SOLO, rules: rulesOf('powers',
+      [{ king: 'Shadow', power: 'Darkness' }, { king: 'Mud', power: 'March' }], [[], []]) },
+    steps: [resume], ready: `${BOARD}[data-state="ready"] .play-book` },
   'solo-long-hand': { save: LONG_HAND, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
   // The computer takes a pawn: the capture count shows in the opponent bar.
@@ -85,15 +90,22 @@ const SCENES: Record<string, Scene> = {
     ready: `${WITH_HAND}[data-state="draft"] .play-turn:has(button:first-child:not([aria-disabled="true"]):not([data-mode="replay"])) [data-turn-state="ready"]`,
     readyText: text.finish },
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
-    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-step`, readyText: text.armed },
+    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-title`, readyText: 'Choose an enemy to freeze. It still attacks.' },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
-  'new-game': { steps: [text.play], ready: 'dialog.new-game-panel[open]' },
-  'setup-powers': { steps: [text.play, { control: 'button.setup-more' }, panelText.yourKing], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
-  'setup-cards': { steps: [text.play, 'Edit cards'], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
-  'home-signed-out': { ready: '.play-home[data-state="new"] .home-sign-in:not([hidden])' },
+  'new-game': { steps: [text.newGame], ready: 'dialog.new-game-panel[open]' },
+  'setup-powers': { steps: [text.newGame, { control: '[data-focus=king]' }], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
+  'setup-cards': { steps: [text.newGame, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
+  'home-signed-out': { ready: '.play-home[data-state="new"] .home-settings-btn' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
   // Signed in, with person games: each running game is a card in one strip (owner, 2026-12-04); long names in the cards.
+  'home-many': {
+    games: Object.fromEntries(['silent-castle-48', 'white-rook-91', 'brave-king-83', 'quiet-bishop-97', 'midnight-rook-42', 'swift-guard-86', 'wwwwwwwwwwwwwwwwwwww'].map((handle, index) => {
+      const game_id = ROW_0.slice(0, -1) + index;
+      return [game_id, { ...THEIR_MOVE, game_id, opponent: { ...THEIR_MOVE.opponent, handle } }];
+    })),
+    ready: '.play-home .home-strip[data-count="7"]',
+  },
   'home-games': { games: { [ROW_0]: { ...THEIR_MOVE, game_id: ROW_0, turn: 0, action: 'ready' }, [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } },
     [ROW_B]: { ...THEIR_MOVE, game_id: ROW_B, opponent: { ...THEIR_MOVE.opponent, handle: 'swift-guard-86' } } },
     ready: `.play-home .home-strip[data-count="3"] .home-resume[data-game="${ROW_B}"]` },
@@ -105,16 +117,16 @@ const SCENES: Record<string, Scene> = {
   // The same games with no saved computer game: the claim game is the first card of the strip, and its status has two parts.
   'home-claim': { games: RESULT_GAMES, invitations: [INVITATION],
     ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-resume[data-game] .home-state strong > .text-part` },
-  'setup-more': { steps: [text.play, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
-  'setup-piece-pool': { steps: [text.play, panelText.more, panelText.pool],
+  'setup-more': { steps: [text.newGame, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
+  'setup-piece-pool': { steps: [text.newGame, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
-  'setup-friend': { steps: [text.play, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
-  'sign-in-home': { steps: [text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
-  // The three sections of the Field Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
+  'setup-friend': { steps: [text.newGame, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
+  'sign-in-home': { steps: [text.settingsLabel, text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
+  // The three sections of the Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
   'guide-pieces': { steps: FIELD_GUIDE, ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio .fg-demo` },
-  'guide-cards': { steps: [...FIELD_GUIDE, 'Live cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
-  'guide-kings': { steps: [...FIELD_GUIDE, 'The six Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio .fg-king` },
-  'guide-card-detail': { steps: [...FIELD_GUIDE, 'Live cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
+  'guide-cards': { steps: [...FIELD_GUIDE, 'Cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
+  'guide-kings': { steps: [...FIELD_GUIDE, 'Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio .fg-king` },
+  'guide-card-detail': { steps: [...FIELD_GUIDE, 'Cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
     ready: `${BOOK} .fg-spread[data-card="detail"] .fg-card-head h2` },
   'settings': { steps: [text.settingsLabel], ready: 'dialog.settings-sheet[open] .settings-account [aria-haspopup="dialog"]' },
 };

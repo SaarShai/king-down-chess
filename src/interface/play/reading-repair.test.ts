@@ -37,7 +37,7 @@ it('the first-time step of a free power or card says what is possible next (read
   const free: LearnSubject[] = [{ kind: 'power', id: 'IceWall' }, { kind: 'card', id: 'Firewall' }];
   for (const subject of free) expect(stepLine(subject), JSON.stringify(subject)).toMatch(/ Then move a piece, or select End turn\.$/);
   for (const kind of ['power', 'card'] as const) {
-    expect(stepLine({ kind, id: 'Freeze' })).toBe('Tap a frosted square. Move or tap End turn.');
+    expect(stepLine({ kind, id: 'Freeze' })).toBe('Choose a marked enemy. Then move a piece, or select End turn.');
   }
 });
 

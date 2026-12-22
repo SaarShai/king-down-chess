@@ -689,8 +689,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         onSquare(sq);
         if (!busy && cards.has(sq) && sq !== prevSel && !wasTarget && selection[0] !== sq) {
           const errored = !!element.parentElement?.querySelector(`.play-square[data-square="${sq}"].square-error`);
-          const enemyTap = prevSel == null && selection[0] == null && !!position && colorOf(cards.get(sq)!.piece.pieceCode) !== position.turn && rules.status(position) === 'playing';
-          if (errored || enemyTap) shudderPiece(sq);
+          if (errored) shudderPiece(sq);
         }
       }
     }, pickContext, target, options.prepareDrag);

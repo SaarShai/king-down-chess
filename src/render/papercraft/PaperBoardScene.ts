@@ -75,7 +75,8 @@ const FIT_DIMS: Record<BoardFit, FitDims> = {
   2: { grout: BOARD_HALF + 0.1 * S, frame: BOARD_HALF + 0.25 * S, mat: BOARD_HALF + 0.35 * S, fit: BOARD_HALF + 0.25 * S, tileFace: TILE_SIZE * 0.975,
     margin: 0.985, corners: true, rimOffset: 0 },
 };
-const COMPACT_WIDTH = 390;
+// On large phones, a full-size back row covers the pawn bases and part of their touch area.
+const COMPACT_WIDTH = 450;
 // Give the file and rank ink a wider strip of cream without changing the camera fit or moving any square.
 const COMPACT_DIMS: FitDims = { ...FIT_DIMS[2], frame: BOARD_HALF + 0.75 * S, mat: BOARD_HALF + 0.85 * S, rimOffset: 0.5 * S, corners: false };
 function boardDims(viewport: number, phoneFit: BoardFit): FitDims {
@@ -152,8 +153,8 @@ export interface PaperBoardSceneOptions {
   yScale?: number;
 }
 
-/** Spike D's play view: 16 deg lens, 56 deg down. The distance is fitted to the viewport in resize(). */
-const VIEW = { fov: 16, pitch: THREE.MathUtils.degToRad(CAMERA_PITCH_DEG), target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
+/** Looking down at 65 degrees keeps the pawns visible above the near row at every screen width. */
+const VIEW = { fov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
 /**
  * The sun: low and raking from the upper left, so each standee throws its cut-out silhouette across the tiles beside it.
@@ -163,7 +164,8 @@ const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
 const KEY = { dir: [-1.2, 0.76, 0.65] as [number, number, number], intensity: 3.0, fill: 1.3, sky: 0.54, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
-const COMPACT_PITCH = 65 * DEG;
+// Keep the art, its hit mesh and the camera fit on the same proportions.
+const STANDEE_HEIGHT = 0.86, STANDEE_DEPTH = 0.65;
 const COMPACT_STANDEE_WIDTH = 0.92, COMPACT_STANDEE_HEIGHT = 0.736;
 /**
  * A wide full-size rook or ogre narrows until each side reaches at most STANDEE_REACH of a square, so two neighbours
@@ -604,7 +606,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   private scaleStandee(piece: ScenePiece, compact: boolean): void {
     // Limit how far the card leans over the rank behind it. Art, hit mesh and pin share this foot.
-    piece.root.scale.z = compact ? COMPACT_DEPTH : 1;
+    piece.root.scale.z = compact ? COMPACT_DEPTH : STANDEE_DEPTH;
     if (typeOf(piece.pieceCode) === P) return;
     const reach = this.standeeReaches.get(piece), hinge = piece.hingeGroup.scale;
     if (compact) {
@@ -612,7 +614,7 @@ export class PaperBoardScene implements PaperSceneHost {
       hinge.y = COMPACT_STANDEE_HEIGHT;
     } else {
       hinge.x = reach ? Math.min(1, TILE_SIZE * STANDEE_REACH / reach) : 1;
-      hinge.y = Math.min(1, hinge.x / STANDEE_ASPECT);
+      hinge.y = Math.min(STANDEE_HEIGHT, hinge.x / STANDEE_ASPECT);
     }
   }
 
@@ -1094,7 +1096,7 @@ export class PaperBoardScene implements PaperSceneHost {
     const c = this.camera, margin = this._isPhone ? this.dims.margin : 0.92, F = this.dims.fit;
     // the far rank's tops: a card of length L stands 4.6 S (x the piece scale) tall at the 22° lean; a larger lean puts
     // the top lower and further back, and the stretch makes it longer (at 22° and 1x this is the old fit exactly)
-    const heightScale = this.compact ? COMPACT_STANDEE_HEIGHT : 1, depthScale = this.compact ? COMPACT_DEPTH : 1;
+    const heightScale = this.compact ? COMPACT_STANDEE_HEIGHT : STANDEE_HEIGHT, depthScale = this.compact ? COMPACT_DEPTH : STANDEE_DEPTH;
     const L22 = 22 * DEG, L = (4.6 * S * Math.max(1, this.pieceScale) * this.yScale * heightScale) / Math.cos(L22);
     const top = L * Math.cos(this.cardLean), back = -BOARD_HALF - L * (Math.sin(this.cardLean) - Math.sin(L22)) * depthScale;
     const pts = [
@@ -1126,7 +1128,7 @@ export class PaperBoardScene implements PaperSceneHost {
   }
   private placeCamera(dist: number): void {
     const c = this.camera, t = this.dims === COMPACT_DIMS ? COMPACT_TARGET : VIEW.target;
-    const pitch = this.compact ? COMPACT_PITCH : VIEW.pitch;
+    const pitch = VIEW.pitch;
     c.position.set(t.x, t.y + dist * Math.sin(pitch), t.z + dist * Math.cos(pitch));
     c.near = Math.max(1, dist * 0.4); c.far = dist * 2.2;
     c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld();

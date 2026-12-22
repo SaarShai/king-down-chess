@@ -58,24 +58,29 @@ try {
       check(await button(card, 'Rematch').evaluate(node => node === document.activeElement), `${width}×${height}: Rematch takes focus`);
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
-        return { card: box(card), reader: box(card.closest('.play-reader')), parts: [...card.querySelectorAll(
-          '.play-result-seal, h3, .play-result-cause, .play-result-actions button',
-        )].map(node => ({ label: node.textContent.trim() || 'seal', visible: node.checkVisibility(), box: box(node) })) };
+        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama')].filter(n => n.checkVisibility());
+        const content = card.querySelectorAll('h3, .play-result-cause, .play-result-numbers p, .play-result-actions button');
+        return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
+          parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
       const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
       await shot(page, `${mode}-${width}x${height}`);
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
+      check(layout.emblems === (height >= 760 && width >= 370 ? 1 : 0), `${width}×${height}: one emblem where it fits`);
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
-      // The check plays a3–a8 before the result, so Review last move shows (main.ts: game.history.length).
-      check(/^Rematch( \| Try Powers \+ Cards)? \| New game \| Home \| Review last move \| Share result$/.test(names.join(' | ')), `${width}×${height}: the result actions show: ${names.join(' | ')}`);
+      // This first win offers powers. The menu keeps New game and Share result within reach.
+      assert.deepEqual(names, ['Rematch', 'Home', 'Review game', 'Try powers & cards'], `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
       await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .play-result-actions button)');
       await insideViewport(page, '.play-result');
       await noSidewaysScroll(page);
-      await button(card, 'Share result').click();
-      await card.getByText('Shared', { exact: true }).waitFor();
+      await button(page, 'Menu').click();
+      const menu = page.locator('dialog.game-menu-dialog[open]');
+      await button(menu, 'New game').waitFor();
+      await button(menu, 'Share result').click();
+      await menu.getByText('Shared', { exact: true }).waitFor();
       assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });

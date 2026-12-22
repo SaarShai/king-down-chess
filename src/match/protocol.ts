@@ -154,7 +154,7 @@ export interface Invite { token: string; code: string; expires_at: string; invit
 export const inviteSchema = z.strictObject({ recipient_id: z.uuid().optional(), recipient_handle: z.string().min(1).max(40).optional(), open_link: z.literal(true).optional(), rotate: z.boolean().optional() }).refine(v => [v.recipient_id, v.recipient_handle, v.open_link].filter(x => x !== undefined).length <= 1);
 export const friendsSchema = z.strictObject({ handle: z.string().min(1).max(40).optional(), after: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) });
 export const invitationsSchema = z.strictObject({ before: z.string().max(120).optional(), limit: z.coerce.number().int().min(1).max(50).default(20) });
-export interface JoinPreview { code: string; options: Options | null; colour: 'white' | 'black'; kind: 'friend' | 'random' | 'solo'; creator: { handle: string | null; icon: Icon | null; avatar?: string | null }; expires_at: string; recipient_id?: string | null; recipient_handle?: string | null; invite_id?: string }
+export interface JoinPreview { resume_game_id?: string; code: string; options: Options | null; colour: 'white' | 'black'; kind: 'friend' | 'random' | 'solo'; creator: { handle: string | null; icon: Icon | null; avatar?: string | null }; expires_at: string; recipient_id?: string | null; recipient_handle?: string | null; invite_id?: string }
 export interface LobbyEntry { rating_policy: RatingPolicy; game_id: string; options: Options | null; colour: 'white' | 'black'; creator: { handle: string; icon: Icon | null }; created_at: string }
 export interface Lobby { games: LobbyEntry[]; active_count?: number }
 

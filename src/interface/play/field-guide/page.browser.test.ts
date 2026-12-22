@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { expect, test } from 'vitest';
 
-test('the Field Guide separates its axes and tabs from Watch the limit to Play to one grid square', async () => {
+test('the Guide separates its axes and tabs from Limit to Watch demo to one grid square', async () => {
   const server = await createServer({
     logLevel: 'error', server: { port: 0, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -23,8 +23,8 @@ test('the Field Guide separates its axes and tabs from Watch the limit to Play t
         </script>` }));
       await page.goto(url);
 
-      const limit = page.getByRole('button', { name: 'Watch the limit', exact: true });
-      const play = page.getByRole('button', { name: 'Play', exact: true });
+      const limit = page.getByRole('button', { name: 'Limit', exact: true });
+      const play = page.getByRole('button', { name: 'Watch demo', exact: true });
       const grid = page.getByRole('grid');
       const squares = grid.getByRole('button');
       const tabStop = grid.locator('button[tabindex="0"]');
@@ -72,8 +72,8 @@ test('the Field Guide separates its axes and tabs from Watch the limit to Play t
       }
 
       const labels = page.locator('.fg-rail[data-section="piece"] strong');
-      expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Guard', 'Maester', 'Ogre', 'Paladin']);
-      expect(await labels.filter({ visible: true }).count()).toBe(6);
+      expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Bishop', 'Guard', 'King', 'Knight', 'Maester', 'Ogre', 'Paladin', 'Pawn', 'Queen', 'Rook']);
+      expect(await labels.filter({ visible: true }).count()).toBe(12);
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 60_000);

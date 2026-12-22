@@ -9,7 +9,7 @@ import { P, R, parseSq, releaseContext, releaseDriver, squareLabel, text } from 
 
 const out = env('PLAYABLE_OUT');
 mkdirSync(out, { recursive: true });
-const art = /\/(?:interface\/(?:stone-refined-light|computer-king-[^/]+)\.webp|ui\/(?:pieces\/[^/]+\.webp|icons\/[^/]+\.svg|(?:cards|emblems|powers)\/[^?]+)|assets\/[^/]+\.webp|docs\/2d-first-pieces\/[^?]+\.webp|character-runtime\/[^?]+)(?:\?.*)?$/;
+const art = /\/(?:interface\/(?:stone-refined-light|computer-king-[^/]+)\.webp|ui\/(?:pieces\/[^/]+\.webp|icons\/[^/]+\.svg|(?:cards|card-faces|emblems|powers)\/[^?]+)|assets\/[^/]+\.webp|docs\/2d-first-pieces\/[^?]+\.webp|character-runtime\/[^?]+)(?:\?.*)?$/;
 const rookSheet = /\/(?:assets\/rook-[^/]+|docs\/2d-first-pieces\/rook\/rook)\.webp(?:\?.*)?$/;
 const home = new URL('/next.html?board=painted', env('PLAYABLE_URL')).href;
 const board = '.play-board-host canvas';
@@ -172,7 +172,10 @@ for (const [name, engine, device] of [
         const first = await state(page);
         assert.deepEqual(first.light, [233, 230, 213, 255], 'draw the light square');
         assert.deepEqual(first.dark, [137, 151, 123, 255], 'draw the dark square');
-        assert.equal(first.letters.length, 32, 'draw every piece without art');
+        // Symbols are self-contained SVGs. Figures use letters until their images arrive.
+        const visiblePieces = frame => frame.letters.length + (pieces === 'symbols'
+          ? frame.images.filter(src => src.startsWith('data:image/svg+xml')).length : 0);
+        assert.equal(visiblePieces(first), 32, 'draw every piece without external art');
         assert.ok(stoneRequests, 'the art route applies to the board surface');
         assert.equal(await page.locator('.play-state').textContent(), text.first);
         assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')))).rules.hands[0].length > 0, cards === 'On');
@@ -202,7 +205,7 @@ for (const [name, engine, device] of [
         } else {
           assert.equal(await page.locator('.play-fault').count(), 0, 'play continues after the art fails');
           // Effects such as Freeze can draw pieces on a separate canvas.
-          assert.ok((await state(page)).letters.length > 0, 'pieces remain visible after the reply');
+          assert.ok(visiblePieces(await state(page)) > 0, 'pieces remain visible after the reply');
           const failed = await page.locator('.play-seat-ring img, .play-card img').evaluateAll(images => images.map(img => [img.complete, img.naturalWidth, img.style.visibility]));
           assert.ok(failed.length && failed.every(([complete, width, visibility]) => complete && width === 0 && visibility === 'hidden'), 'failed decorative pictures are hidden');
         }

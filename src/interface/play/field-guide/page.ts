@@ -1,18 +1,41 @@
 import guide from 'virtual:field-guide';
+import { cardPicture } from '../card-picture';
 import kingCopy from './kings.json';
 import { closeGuidePanel, guidePage, guideSections, type GuideOptions } from '../guide';
 import { icon } from '../../ui/kit.js';
+import { FAIR_BAND_CARDS } from '../../../content/cards';
+import { G, M, S, parseSq } from '../../../rules/engine';
+import { pieces as pieceText } from '../texts';
+import { learningNotes } from '../learning-content';
+import { stoneTile } from '../stone-tiles';
+import { demonstrate } from './movement';
+import { practiceOn, type Trial } from './practice';
 import './page.css';
 
 export { closeGuidePanel };
 type Entry = typeof guide.entries[number];
-// Owner, 2026-12-04: no Start tab — Field Guide opens straight to Pieces, Kings, and Cards.
+// Owner, 2026-12-04: no Start tab — Guide opens straight to Pieces, Kings, and Cards.
 const tabs = ['New pieces', 'The six Kings', 'Live cards'];
 const short = ['Pieces', 'Kings', 'Cards'];
 const pieces = guide.entries.filter(e => e.section === 'piece');
-const cards = guide.entries.filter(e => e.section === 'card');
+const catalog = guide.entries.filter(e => e.section === 'card');
 const kings = kingCopy.map(k => ({ ...k, powers: guide.entries.filter(e => e.king === k.id) }));
 const entryById = new Map(guide.entries.map(e => [e.id, e]));
+
+// Keep the cost, legal target and main exception together on the board. The examples retain the full text.
+const sharedRules: Record<string, string> = {
+  Freeze: 'Freeze an enemy other than the King, then move. It cannot move next turn but still attacks.',
+  Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
+  Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
+  Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
+};
+const shortRule = (entry: Entry) => sharedRules[entry.id.split('/')[1]] ?? entry.headline;
+const quick: Record<string, [string, string]> = {
+  SkyLift: ['Swap two of your pieces of different types, near or far.', learningNotes.SkyLift[0]],
+  Freeze: [sharedRules.Freeze, 'It still attacks and can be captured. You cannot freeze the King or use Freeze in check.'],
+  IceWall: ['One of your pieces cannot be captured next turn. You can still move.', 'No Kings. A push moves the piece and its shield. You cannot use Ice Wall in check.'],
+  Firewall: ['None of your pieces can be captured next turn. You can still move.', 'An Ogre can still push. You cannot use Firewall in check.'],
+};
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
   const n = document.createElement(tag); n.className = cls; n.textContent = text; return n;
 };
@@ -26,21 +49,44 @@ function art(e: Entry, dark = false) {
   const key = e.id.split('/')[1];
   if (e.section === 'card') return '/ui/cards/' + key.toLowerCase() + '.webp';
   if (e.section === 'power') return '/ui/powers/' + key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase() + '.webp';
-  return '/ui/pieces/' + e.name.toLowerCase() + (dark ? '-b.webp' : '-w.webp');
+  return '/ui/pieces/' + (e.id === 'piece/K' ? 'king-spirit' : e.name.toLowerCase()) + (dark ? '-b.webp' : '-w.webp');
 }
-function badge(e: Entry) {
+function badge(e: Entry, match?: GuideOptions['match']) {
   const cost = e.cost;
-  if (!cost) return node('span', 'fg-stamp', 'New');
-  const label = cost.resource === 'hand' ? cost.tempo === 'free' ? 'Free action' : 'Uses your move'
+  if (!cost) return document.createDocumentFragment();
+  const label = e.id === 'card/MirrorB' ? 'Varies'
+    : cost.resource === 'hand' ? cost.tempo === 'free' ? 'Free' : 'Uses turn'
     : cost.resource === 'passive' ? 'Always on' : cost.uses + (cost.uses === 1 ? ' use' : ' uses');
-  return node('span', 'fg-cost', label);
+  const uses = match?.status(e.id) ?? label;
+  return node('span', 'fg-cost', cost.resource === 'charges' && cost.tempo === 'free' ? 'Free · ' + uses : uses);
 }
 function notes(e: Entry) {
   const box = node('div', 'fg-notes'), facts = node('dl');
-  for (const fact of e.facts) facts.append(node('dt', '', fact.label), node('dd', '', fact.text));
+  for (const fact of e.facts) {
+    if (fact.text === e.headline) continue;
+    facts.append(node('dt', '', fact.label), node('dd', '', fact.text));
+  }
   const watch = node('aside', 'fg-watch');
-  watch.append(node('strong', '', 'Watch out'), node('p', '', e.watchOut));
+  watch.append(node('strong', '', 'Watch out'), node('p', '', e.id === 'card/SkyLift' ? learningNotes.SkyLift[0] : e.watchOut));
   box.append(facts, watch); return box;
+}
+
+// The thumbnail and the full example use the same position and legal targets.
+// The whole diagram opens practice. Its tiny cells never accept separate taps.
+function diagram(e: Entry) {
+  const frame = e.demos[0].frames[0];
+  const from = frame.marker?.type === 'tap' ? frame.marker.square : '';
+  const targets = from ? practiceOn(e, frame)(from).destinations : [];
+  const grid = node('span', 'fg-diagram');
+  grid.setAttribute('aria-hidden', 'true');
+  for (const cell of frame.cells) {
+    const at = node('span');
+    if (cell.icon) at.append(image(e.icons[cell.icon].image));
+    if (cell.square === from) at.className = 'fg-origin';
+    else if (targets.includes(cell.square)) at.className = cell.icon ? 'fg-take' : 'fg-dot';
+    grid.append(at);
+  }
+  return grid;
 }
 
 function demoBook(e: Entry) {
@@ -50,44 +96,55 @@ function demoBook(e: Entry) {
   board.setAttribute('role', 'grid');
   board.setAttribute('aria-label', e.name + ' board');
   info.setAttribute('aria-live', 'polite');
-  const turn = node('strong', 'fg-turn'), hint = node('p', 'fg-hint'), meta = node('small', 'fg-meta');
+  const turn = node('strong', 'fg-turn'), meta = node('small', 'fg-meta');
   let mode = 0, at = 0, selected = '', tabStop = 0, timer: ReturnType<typeof setTimeout> | undefined;
   const demo = () => e.demos[mode], frame = () => demo().frames[at];
   const stop = () => clearTimeout(timer);
+  let attempt: Trial | undefined;
+  let position: ReturnType<typeof frame> | undefined, practice: ReturnType<typeof practiceOn> | undefined;
   function setTabStop(index: number) {
     squares[tabStop].tabIndex = -1;
     squares[index].tabIndex = 0;
     tabStop = index;
   }
-  const play = button('Play', () => {
+  const play = button('Watch demo', () => {
     stop();
+    if (attempt) { attempt = undefined; draw(); return; }
     if (frame().nextFrame == null) at = 0;
     const advance = () => {
       if (!box.isConnected) return;
-      const next = frame().nextFrame;
+      const before = frame(), next = before.nextFrame;
       if (next == null) return;
       at = next; selected = ''; draw();
-      if (frame().nextFrame != null) timer = setTimeout(advance, 1250);
+      demonstrate(board, before, frame(), e.icons);
+      if (frame().nextFrame != null) timer = setTimeout(advance, 2000);
     };
     advance();
+    // Keep the controls and the action together if the page scrolls on a short phone.
+    box.scrollIntoView?.({ block: 'nearest' });
   }, 'fg-play');
   function draw() {
     const f = frame();
     modeButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === mode)));
     const source = selected || (f.marker?.type === 'tap' ? f.marker.square : '');
-    const targets = f.legalTargets[source] ?? [];
+    if (position !== f) { position = f; practice = practiceOn(e, f); }
+    const choices = !attempt && source ? practice!(source) : undefined;
+    const targets = choices?.destinations ?? [];
+    board.toggleAttribute('data-trying', !!attempt);
+    const view = attempt ?? f;
     board.dataset.frame = String(at);
-    f.cells.forEach((cell, i) => {
-      const sq = cell.square, mark = f.marker?.square === sq ? f.marker.type : '';
-      const piece = cell.icon && e.icons[cell.icon];
+    view.cells.forEach((cell, i) => {
+      const sq = cell.square, mark = !attempt && !selected && f.marker?.square === sq ? f.marker.type : '';
+      const piece = cell.icon && (attempt?.icons ?? e.icons)[cell.icon];
       const b = squares[i];
       b.replaceChildren();
-      b.dataset.square = sq; b.dataset.selected = String(source === sq); b.dataset.legal = String(targets.includes(sq));
-      b.dataset.trace = String(at > 0 && f.trace.includes(sq));
+      stoneTile(b, parseSq(sq));
+      b.dataset.square = sq; b.dataset.selected = String(!attempt && source === sq); b.dataset.legal = String(targets.includes(sq));
+      b.dataset.trace = String((!!attempt || at > 0) && view.trace.includes(sq));
       const name = [sq, piece ? piece.label : 'empty', ...cell.marks, mark === 'cross' ? 'blocked' : mark, targets.includes(sq) ? 'legal square' : ''].filter(Boolean).join(', ');
       b.setAttribute('aria-label', name);
       if (piece) b.append(image(piece.image));
-      if (mark) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? 'Tap' : '×'));
+      if (mark) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? (window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click' : 'Tap') : '×'));
       if (cell.marks.length) b.append(node('span', 'fg-seal', ({ ward: 'Ward', freeze: 'Ice', firewall: 'Wall' })[cell.marks[0]]));
       const firstColumn = i % width === 0, lastRow = i >= width * (width - 1);
       if (firstColumn) b.append(node('small', 'fg-coord fg-rank', sq[1]));
@@ -95,17 +152,28 @@ function demoBook(e: Entry) {
       b.onclick = () => {
         setTabStop(i);
         stop();
-        if (f.nextFrame != null && (mark || sq === demo().tap && at === 0)) { play.click(); return; }
-        selected = sq; draw();
+        if (attempt) { attempt = undefined; draw(); return; }
+        if (f.nextFrame != null && (mark || !selected && sq === demo().tap && at === 0)) { play.click(); return; }
+        const preview = choices?.play(sq);
+        if (preview) {
+          attempt = preview;
+          draw();
+          demonstrate(board, { ...f, transition: 'play' }, preview, preview.icons);
+          return;
+        }
+        selected = piece && selected !== sq && practice!(sq).destinations.length ? sq : '';
+        draw();
       };
     });
-    const outside = f.outsideWindow[source] ?? 0;
-    turn.textContent = (f.turn === 'white' ? 'Light' : 'Dark') + ' to move';
-    info.textContent = selected ? selected + ' · ' + (targets.length + outside) + ' legal squares.' : f.caption;
-    hint.textContent = f.nextFrame == null ? 'Select a piece to see its legal squares.' : f.marker?.type === 'cross' ? 'Play the comparison to see what changes.' : 'Select the marked square or press Play.';
-    meta.textContent = outside ? outside + ' more legal ' + (outside === 1 ? 'square lies' : 'squares lie') + ' outside this view.'
-      : 'Part of the board' + (f.outsideKings.length ? ' · King ' + f.outsideKings.map(king => king.square).join(', ') : '');
-    play.textContent = f.nextFrame == null ? 'Replay' : 'Play';
+    const outside = choices?.outside ?? 0;
+    turn.textContent = 'Practice · ' + (f.turn === 'white' ? 'White' : 'Black');
+    const count = targets.length + outside;
+    info.textContent = attempt?.caption ?? (selected ? selected + ' · ' + count + (count === 1 ? ' legal square.' : ' legal squares.')
+      : !at && f.marker?.type === 'tap' && targets.length ? 'Try a marked square.' : f.caption);
+    info.hidden = !attempt && !selected && info.textContent === 'Select the marked square.';
+    meta.textContent = outside ? outside + (outside === 1 ? ' square' : ' squares') + ' outside this view.' : '';
+    play.toggleAttribute('data-undo', !!attempt);
+    play.textContent = attempt ? 'Undo' : f.nextFrame == null ? 'Replay' : at ? 'Next step' : 'Watch demo';
   }
   for (let row = 0; row < width; row++) {
     const line = node('div', 'fg-board-row');
@@ -138,86 +206,175 @@ function demoBook(e: Entry) {
     board.append(line);
   }
   const focusableStart = () => Math.max(0, frame().cells.findIndex(cell => cell.square === frame().marker?.square));
-  const modeButtons = ['Signature move', 'Watch the limit'].map((label, i) => button(label, () => {
-    stop(); mode = i; at = 0; selected = '';
+  const modeButtons = ['Example', 'Limit'].map((label, i) => button(label, () => {
+    stop(); attempt = undefined; mode = i; at = 0; selected = '';
     setTabStop(focusableStart()); draw();
   }));
   setTabStop(focusableStart());
   choices.append(...modeButtons, play);
-  note.append(turn, info, hint, meta);
+  note.append(turn, meta, info);
   body.append(board, note); box.append(choices, body); draw(); return box;
 }
 
-function identity(e: Entry) {
+function identity(e: Entry, match?: GuideOptions['match']) {
   const header = node('header', 'fg-identity'), name = node('div'), plate = node('div', 'fg-plate');
   plate.append(image(art(e))); if (e.section === 'piece') plate.append(image(art(e, true)));
-  name.append(node('h2', '', e.name), badge(e));
-  header.append(plate, name, node('p', 'fg-headline', e.headline)); return header;
+  name.append(node('h2', '', e.name), badge(e, match));
+  const rule = match?.rule(e.id);
+  header.append(plate, name, node('p', 'fg-headline', rule || shortRule(e)));
+  return header;
 }
 
 type Go = (section?: string, entry?: string) => void;
 
+/** Tab between groups of controls. Arrow keys compare adjacent entries. */
+function browse(group: HTMLElement) {
+  if (group.dataset.section !== 'card') {
+    group.setAttribute('role', 'toolbar');
+    for (const b of Array.from(group.querySelectorAll('button'))) {
+      b.tabIndex = b.matches('[aria-current],[aria-pressed="true"]') ? 0 : -1;
+    }
+  }
+  group.onkeydown = event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    const buttons = Array.from(group.querySelectorAll('button'));
+    const i = buttons.indexOf(event.target as HTMLButtonElement);
+    if (i < 0) return;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? Math.max(i - 1, 0)
+      : ['ArrowRight', 'ArrowDown'].includes(event.key) ? Math.min(i + 1, buttons.length - 1) : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    if (next === i) return;
+    // A phone shows the full list of cards. Let the reader choose one with Enter.
+    if (group.dataset.section === 'card' && matchMedia('(max-width: 46em)').matches) buttons[next].focus();
+    else buttons[next].click();
+  };
+}
+
 export function fieldGuide(section: string | undefined, id: string | undefined, go: Go, announce: (s: string) => void = () => {}, options: GuideOptions = {}) {
   if (guideSections.some(s => s === section)) {
-    return guidePage(section, id, go, announce, { backLabel: 'Field Guide', onBack: () => go() });
+    return guidePage(section, id, go, announce, { backLabel: 'Guide', onBack: () => go() });
   }
   closeGuidePanel();
   const index = Math.max(0, tabs.indexOf(section ?? ''));
-  const book = node('section', 'field-guide'), head = node('header', 'fg-top'), title = node('h1', '', 'Field Guide');
+  const { match } = options;
+  const order = (items: Entry[], current: string[] = []) => {
+    const priority = (e: Entry) => current.includes(e.id) ? current.indexOf(e.id) : current.length;
+    return [...items].sort((a, b) => priority(a) - priority(b));
+  };
+  const cards = order(catalog.filter(e => options.custom || FAIR_BAND_CARDS.some(key => e.id === 'card/' + key)
+    || match?.cards.includes(e.id) || e.id === id), match?.cards);
+  const book = node('section', 'field-guide'), head = node('header', 'fg-top'), title = node('h1', '', 'Guide');
   title.tabIndex = -1;
+  // Both the game dialog and the Home page replace the book when the subject changes.
+  function turn(section: string, id: string | undefined, selector: string) {
+    const parent = book.parentElement;
+    go(section, id);
+    const next = parent?.querySelector<HTMLElement>('.field-guide:not(.shell-departing)');
+    const target = next?.querySelector<HTMLElement>(selector);
+    if (target?.getClientRects().length && !target.matches(':disabled')) target.focus({ preventScroll: true });
+    else next?.querySelector<HTMLElement>('.fg-folio')?.focus({ preventScroll: true });
+    if (target?.getClientRects().length && target.closest('.fg-rail')) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   const back = button(options.backLabel ?? 'Home', options.onBack ?? (() => go()), 'fg-back');
   back.prepend(icon('back'));
-  const nav = node('nav', 'fg-tabs'); nav.setAttribute('aria-label', 'Field Guide sections');
-  tabs.forEach((t, i) => {
-    const b = button('', () => go(t)); b.append(node('span', 'fg-long', t), node('span', 'fg-short', short[i]));
-    b.append(node('small', '', String([pieces.length, kings.length, cards.length][i])));
-    b.setAttribute('aria-label', t); if (index === i) b.setAttribute('aria-current', 'page'); nav.append(b);
+  const focused = options.focused && !!id && entryById.has(id);
+  const nav = node('nav', 'fg-tabs'); nav.setAttribute('aria-label', 'Guide sections');
+  if (!focused) tabs.forEach((t, i) => {
+    const b = button(short[i], () => turn(t, undefined, '.fg-tabs [aria-current]'));
+    if (index === i) b.setAttribute('aria-current', 'page');
+    nav.append(b);
   });
-  head.append(back, title, nav); book.append(head);
+  head.append(back, title);
+  if (focused) {
+    book.dataset.topic = '';
+    head.append(button('All topics', () => turn(tabs[index], index === 2 ? undefined : id, '.fg-tabs [aria-current]'), 'fg-all'));
+  } else { browse(nav); head.append(nav); }
+  book.append(head);
   const spread = node('div', 'fg-spread'), rail = node('nav', 'fg-rail'), page = node('article', 'fg-folio');
-  rail.setAttribute('aria-label', tabs[index]); book.append(spread);
+  page.tabIndex = 0;
+  rail.setAttribute('aria-label', short[index]); book.append(spread);
   const isCard = index === 2;
-  const items = index === 0 ? pieces : isCard ? cards : kings.map(k => k.powers[0]);
+  const items = index === 0 ? order(pieces, match?.pieces) : isCard ? cards
+    : order(kings.map(k => k.powers.find(p => match?.powers.includes(p.id)) ?? k.powers[0]), match?.powers);
   const current = entryById.get(id ?? '');
   const e = current?.section === items[0].section ? current : items[0];
+  page.setAttribute('aria-label', e.name);
   const king = kings.find(k => k.id === e.king);
   rail.dataset.section = e.section;
-  for (const item of items) {
+  if (!focused) for (const item of items) {
     const family = kings.find(k => k.id === item.king);
     const label = family ? family.id + ' King' : item.name;
-    const b = button('', () => go(tabs[index], item.id)); b.setAttribute('aria-label', label);
-    if (item === e || family && item.king === e.king) b.setAttribute('aria-current', 'true');
-    b.append(image(family ? '/ui/emblems/' + family.art + '.webp' : art(item)), node('strong', '', label));
-    if (isCard) b.append(badge(item), node('span', 'fg-preview', item.headline));
+    const b = button('', () => turn(tabs[index], item.id, '.fg-rail [aria-current]')); b.setAttribute('aria-label', label);
+    if ((!isCard || id) && (item === e || family && item.king === e.king)) b.setAttribute('aria-current', 'true');
+    if (match && [...match.pieces, ...match.powers, ...match.cards].includes(item.id)) b.dataset.present = '';
+    const picture = family ? '/ui/emblems/' + family.art + '.webp' : art(item);
+    b.append(image(item.section === 'card' ? cardPicture(picture.slice(1)) : picture), node('strong', '', family?.id ?? label));
+    if (isCard) b.append(badge(item, match), node('span', 'fg-preview', shortRule(item)), icon('next'));
     rail.append(b);
   }
-  spread.append(rail); spread.dataset.card = isCard ? id ? 'detail' : 'list' : '';
-  if (isCard) {
+  if (!focused) {
+    browse(rail); spread.append(rail);
+    spread.dataset.card = isCard ? id ? 'detail' : 'list' : '';
+  }
+  if (isCard && !focused) {
     const bar = node('div', 'fg-pager'), n = cards.indexOf(e);
     bar.append(node('strong', 'fg-count', (n + 1) + ' of ' + cards.length));
     for (const [delta, label, glyph] of [[-1, 'Previous card', 'back'], [1, 'Next card', 'next']] as const) {
-      const b = button('', () => go(tabs[index], cards[n + delta].id)); b.setAttribute('aria-label', label); b.append(icon(glyph)); b.disabled = !cards[n + delta]; bar.append(b);
+      const b = button('', () => turn(tabs[index], cards[n + delta].id, '.fg-pager [aria-label="' + label + '"]')); b.setAttribute('aria-label', label); b.append(icon(glyph)); b.disabled = !cards[n + delta]; bar.append(b);
     }
-    bar.append(button('All cards', () => go(tabs[index]), 'fg-close'));
-    const header = node('div', 'fg-card-head'); header.append(bar, identity(e)); page.append(header);
+    bar.append(button('All cards', () => turn(tabs[index], undefined, '.fg-rail button:nth-child(' + (n + 1) + ')'), 'fg-close'));
+    const header = node('div', 'fg-card-head'); header.append(bar, identity(e, match)); page.append(header);
   }
-  if (king) {
+  if (king && !focused) {
     const crown = node('header', 'fg-king'); const copy = node('div');
-    copy.append(node('h2', '', king.id + ' King'), node('p', 'fg-summary', king.summary), node('small', '', 'A game uses one of these two powers.'));
+    copy.append(node('h2', '', king.id + ' King'), node('small', '', 'One power per game'));
     crown.append(image('/ui/kings/' + king.art + '.webp'), copy);
     const powers = node('nav', 'fg-power-tabs');
     for (const power of king.powers) {
-      const b = button(power.name, () => go(tabs[index], power.id)); b.prepend(image(art(power))); b.setAttribute('aria-pressed', String(power === e)); powers.append(b);
+      const b = button(power.name, () => turn(tabs[index], power.id, '.fg-power-tabs [aria-pressed=true]')); b.prepend(image(art(power))); b.setAttribute('aria-pressed', String(power === e)); powers.append(b);
     }
-    page.append(crown, powers);
+    powers.setAttribute('aria-label', king.id + ' King powers');
+    browse(powers); page.append(crown, powers);
   }
   const body = node('div', 'fg-detail-body'), copy = node('section', 'fg-copy');
-  if (!isCard) copy.append(identity(e));
-  copy.append(notes(e));
-  body.append(copy, demoBook(e)); page.append(body); spread.append(page);
+  if (!isCard || focused) copy.append(identity(e, match));
+  // A power can change both the legal move and the forbidden one. Swap notes and both examples together.
+  const example = entryById.get(match?.example(e.id) ?? '') ?? e;
+  copy.append(notes(example));
+  body.append(copy); page.append(body); spread.append(page);
+  if (focused) {
+    // Keep the board in sight until the player asks for a separate practice position.
+    book.dataset.brief = '';
+    const summary = e.section !== 'piece' && quick[e.id.split('/')[1]];
+    const headline = copy.querySelector<HTMLElement>('.fg-headline')!;
+    const warning = copy.querySelector<HTMLElement>('.fg-watch p')!;
+    const full = [headline.textContent, warning.textContent];
+    if (summary) [headline.textContent, warning.textContent] = summary;
+    // The catalogue introduces the special action. The brief must also say how to step.
+    if (e.id === 'piece/M') headline.textContent = pieceText[M].short;
+    if (e.id === 'piece/G') headline.textContent = pieceText[G].short;
+    if (e.id === 'piece/S' && !match?.rule(e.id)) headline.textContent = pieceText[S].short;
+    const expand = button('Practice', () => {
+      delete book.dataset.brief;
+      expand.remove();
+      [headline.textContent, warning.textContent] = full;
+      const demo = demoBook(example);
+      body.append(demo);
+      page.scrollTop = 0;
+      demo.querySelector<HTMLButtonElement>('.fg-play')!.focus({ preventScroll: true });
+    }, 'fg-expand');
+    expand.prepend(diagram(example));
+    expand.setAttribute('aria-description', 'Try this example on a separate board. Your position stays the same.');
+    copy.querySelector('.fg-identity')!.insertBefore(expand, headline);
+    return book;
+  }
+  body.append(demoBook(example));
   // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
   queueMicrotask(() => {
     const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();
+    if (row && box.width && (row.left < box.left || row.right > box.right)) rail.scrollLeft += row.left - box.left - (box.width - row.width) / 2;
     if (row && box.height && (row.top < box.top || row.bottom > box.bottom)) rail.scrollTop += row.top - box.top - (box.height - row.height) / 2;
   });
   return book;

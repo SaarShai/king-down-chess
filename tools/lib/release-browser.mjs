@@ -98,12 +98,10 @@ export function releaseRequestFailures(page) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
-// The sections of the Field Guide, in the order of its section bar (src/interface/play/field-guide/page.ts, `tabs`).
-const guideSections = ['New pieces', 'The six Kings', 'Live cards'];
+const guideSections = ['Pieces', 'Kings', 'Cards'];
 
 export function releaseDriver(page, url, touch = false) {
   const action = locator => touch ? locator.tap() : locator.click();
-  const play = button(page, new RegExp(`^${text.play}$`, 'i'));
   const setup = dialog(page, text.newGame);
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });
@@ -113,13 +111,13 @@ export function releaseDriver(page, url, touch = false) {
   const grid = page.getByRole('grid', { name: text.title, exact: true });
   const square = name => grid.getByRole('gridcell', { name });
   const settingsSheet = dialog(page, text.settings);
-  // Home has one main action (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in
-  // player, and only the Continue card for a guest with a saved game. Play and "+ New game" open New Game.
   const home = page.locator('.play-home:not(.shell-departing)');
+  const play = button(home, new RegExp(`^${text.playBot}\\b`));
   const newGame = home.locator(':is(.home-hero-new, .home-side-new)');
   const waitHome = () => home.locator(':is(.home-hero-new, .home-side-new, .home-resume)').first().waitFor();
   const guide = page.locator('.field-guide:not(.shell-departing)');
-  const guideSection = name => guide.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name, exact: true });
+  const sections = guide.getByRole('toolbar', { name: 'Guide sections', exact: true });
+  const guideSection = name => button(sections, name);
 
   return {
     async openHome() {
@@ -133,12 +131,12 @@ export function releaseDriver(page, url, touch = false) {
     },
     async redesignedHome() {
       await play.waitFor();
-      // Daily Puzzles is at the top left; Gauntlet stays hidden without ?gauntlet=1.
-      return !await page.locator('.shell-nav').count() && !await button(home, text.guide).count() &&
-        await button(home, 'Daily Puzzles').isVisible() && !await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
+      return !await page.locator('.shell-nav').count() && !await button(home, 'Gauntlet').count() &&
+        (await Promise.all([text.newGame, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.guide, text.settingsLabel]
+          .map(name => button(home, name).isVisible()))).every(Boolean);
     },
     async openSignIn() {
-      await action(button(page, text.signIn));
+      await action(button(settingsSheet, text.signIn));
       const choices = WAYS.filter(way => way !== 'apple').map(way => button(signInChoices, signInText.way(way)));
       await choices.reduce((a, b) => a.or(b)).first().waitFor();
       return true;
@@ -147,7 +145,8 @@ export function releaseDriver(page, url, touch = false) {
     async closeSignIn() {
       await action(button(page, signInText.notNow));
       await signInChoices.waitFor({ state: 'hidden' });
-      return !await signInChoices.isVisible();
+      await settingsSheet.waitFor();
+      return await button(settingsSheet, text.signIn).isVisible();
     },
     async openSettings() {
       await action(button(page, text.settingsLabel));
@@ -160,26 +159,23 @@ export function releaseDriver(page, url, touch = false) {
       await settingsSheet.waitFor({ state: 'hidden' });
       await waitHome();
     },
-    // The Field Guide opens from Account & settings. It opens on its first section.
     async openGuide() {
-      await action(button(page, text.settingsLabel));
-      await action(button(settingsSheet, 'Field Guide'));
+      await action(button(home, text.guide));
       await guideSection(guideSections[0]).waitFor();
-      const sections = guide.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button');
-      return (await sections.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).join() === guideSections.join() &&
+      return (await sections.getByRole('button').allTextContents()).join() === guideSections.join() &&
         await guideSection(guideSections[0]).getAttribute('aria-current') === 'page';
     },
     guideTabs: guideSections.slice(1),
     async selectGuideTab(name) {
       await action(guideSection(name));
-      await guide.locator(`nav.fg-tabs button[aria-current="page"][aria-label="${name}"]`).waitFor();
+      await guideSection(name).and(sections.locator('[aria-current="page"]')).waitFor();
       return true;
     },
     async backToHome() { await action(button(guide, text.homeLabel)); await waitHome(); },
     async openFriendSetup() {
-      await action(newGame);
+      await action(button(home, 'Play a friend'));
       await setup.waitFor();
-      await action(setup.getByRole('radio', { name: 'Friend', exact: true }));
+      await setup.getByRole('radio', { name: 'Friend', exact: true, checked: true }).waitFor();
       return await button(setup, panelText.inviteLink).isVisible() && await button(setup, panelText.byName).isVisible() &&
         !/Choose cards|shared cards|No powers|In pool/i.test(await setup.innerText());
     },
@@ -191,10 +187,9 @@ export function releaseDriver(page, url, touch = false) {
       await setup.or(moreOptions).waitFor();
       return await page.getByRole('dialog').count() === 1;
     },
-    // Play opens New Game; Start game opens the board.
+    // A fresh Home offers one-tap play as well as a separate setup.
     async startGame() {
       await action(play);
-      await action(button(setup, homeText.startGame));
       const squares = grid.getByRole('gridcell');
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
@@ -218,10 +213,19 @@ export function releaseDriver(page, url, touch = false) {
       await square(squareLabel({ board: { [e4]: P } }, e4)).waitFor();
       return true;
     },
-    async openMenu() {
+    async openBoardGuide() {
+      await action(button(page, text.guide));
+      const book = dialog(page, text.guide);
+      await book.waitFor();
+      await page.keyboard.press('Escape');
+      await book.waitFor({ state: 'hidden' });
+      return await grid.isVisible();
+    },
+    async openMenu(canExplore = true) {
       await action(button(page, text.menu));
       await menu.waitFor();
-      return (await Promise.all([text.homeLabel, text.guide, text.resign].map(name => button(menu, name).isVisible()))).every(Boolean);
+      return await button(menu, text.homeLabel).isVisible() && await button(menu, text.resign).isVisible()
+        && await button(menu, 'Piece names').isVisible() === canExplore;
     },
     async openHistorySetup() {
       await page.goto(new URL('/privacy.html', url).href);

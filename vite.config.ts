@@ -26,10 +26,10 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles|learn)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach)\.ts$/;
+const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach)\.ts$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
-const launchPublic = /^(?:ui\/(?:pieces\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/(?:icon-192|apple-touch-icon)\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4$|interface\/home-hero-[\w-]+\.webp$)/;
 
@@ -63,11 +63,11 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   };
   const runtime = graph(false), install = graph(true);
   const shell = ['./', 'index.html', 'next.html'];
-  const home = (file: string) => file === 'browser-support.js' || launchArt.test(file);
+  const home = (file: string) => file === 'browser-support.js' || file === 'interface/dusk.webp' || file === 'interface/dusk-phone.webp' || file === 'interface/title.svg' || file === 'interface/pass-small.webp' || launchArt.test(file);
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
-      && (runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
-    precache: [...shell, ...files.filter(file => install.has(file) || (home(file) && file !== 'interface/reveal/hero-wide.webp') || launchPublic.test(file)).sort()],
+      && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
+    precache: [...shell, ...files.filter(file => install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file)).sort()],
   };
 }
 
@@ -112,7 +112,11 @@ function offlineBuild(): Plugin {
       // The app router of the installed iOS build, the host routes and the checks read this marker.
       writeFileSync(join(outDir, 'solo-launch.json'), JSON.stringify({ soloLaunch: true }) + '\n');
       const webManifest = JSON.parse(readFileSync(join(outDir, 'manifest.webmanifest'), 'utf8'));
-      Object.assign(webManifest, { name: 'King Down', description: 'Chess with new pieces, king powers and cards. Play on this device, or play a person online.', background_color: '#f5f0e4', theme_color: '#f5f0e4' });
+      Object.assign(webManifest, { name: 'King Down', description: 'Chess with new pieces, king powers and cards. Play on this device, or play a person online.', background_color: '#071c22', theme_color: '#071c22' });
+      // Use the same crown as the page and the iOS icon. Keep the old manifest intact.
+      webManifest.icons = [192, 512].map(size => ({
+        src: `icons/crown-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any',
+      }));
       writeFileSync(join(outDir, 'manifest.webmanifest'), JSON.stringify(webManifest, null, 2) + '\n');
       const files = walk(outDir).map(path => relative(outDir, path).split(sep).join('/')).filter(f => f !== 'sw.js' && !f.startsWith('.well-known/')).sort();
       for (const file of files.filter(file => file.startsWith('character-runtime/'))) {
@@ -169,6 +173,24 @@ export function sharedSeatSelectors() {
   } };
 }
 
+/** Keep the existing board and skin intact. Put their defaults in one CSS layer so a
+ * later, lazy-loaded style cannot override the interface by loading last. */
+function interfaceLayers(): Plugin {
+  const base = new Set([
+    'platform', 'ui/tokens', 'ui/components', 'play/play', 'play/shell', 'play/menus', 'play/sides',
+    'play/reading-b', 'play/help/help', 'people/screens/people', 'gauntlet/gauntlet', 'learn/learn',
+    'daily-puzzles/daily-puzzles',
+  ]);
+  return {
+    name: 'interface-layers', enforce: 'pre',
+    transform(source, id) {
+      const name = /\/src\/interface\/([\w/-]+)\.css(?:\?|$)/.exec(id.replaceAll('\\', '/'))?.[1];
+      if (name === 'play/paper-skin') return source.replace(/(@import '[^']+');/g, '$1 layer(board);');
+      if (name && base.has(name)) return `@layer board {\n${source}\n}\n`;
+    },
+  };
+}
+
 export default defineConfig(({ command }) => {
   if (command === 'build' && process.env.KINGDOWN_LOCAL_ONLINE === '1') throw new Error('Local online stack refuses builds');
   const localOnline = command === 'serve' && process.env.KINGDOWN_LOCAL_ONLINE === '1';
@@ -202,13 +224,13 @@ export default defineConfig(({ command }) => {
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
     } }, input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
-  plugins: [{ name: 'field-guide',
+  plugins: [interfaceLayers(), { name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
     async load(id) {
       if (id !== '\0field-guide') return;
       const { tsImport } = await import('tsx/esm/api');
-      const { compileGuide } = await tsImport('./tools/field-guide/compile.ts', import.meta.url);
-      return 'export default ' + JSON.stringify(compileGuide());
+      const { compileBook } = await tsImport('./tools/field-guide/compile.ts', import.meta.url);
+      return 'export default ' + JSON.stringify(compileBook());
     },
   }, { name: 'interface-home-preload', apply: 'build', transformIndexHtml: { order: 'post', handler(_html, context) {
     if (context.path !== '/next.html' || !context.bundle) return;

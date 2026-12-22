@@ -5,16 +5,13 @@
 // Check the result sheet at eight sizes and three text sizes.
 // Save pictures of faults, 320x568 at 150%, and 390x844 and 1280x800 at 100% in PLAYABLE_OUT.
 // KINGDOWN_CHECK_PART=1 checks the sizes in PART_ONE; 2 checks all other sizes and the king capture (CI runs each part
-// on its own runner). With no part, the check runs all cases. A known mark counts only in the part that checks its size.
+// on its own runner). With no part, the check runs all cases.
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
-import { KNOWN } from './play-scenes-known.mjs';
 import { cutText } from './lib/cut-text.mjs';
 import { pauseClock } from './lib/page-clock.mjs';
 
-// Landscape phones check the game screen and the new-game panel: online-loss cuts its 20-letter test
-// name with an ellipsis, as the known mark at 320 px allows.
-const gameScreen = scene => /^(online|solo)-/.test(scene) && !['online-loss', 'online-loss-offer'].includes(scene);
+const gameScreen = scene => /^(online|solo)-/.test(scene);
 const withPanel = scene => gameScreen(scene) || ['new-game', 'setup-friend'].includes(scene);
 // home-games, home-results, home-claim: the landscape Home (667x375, 844x390) splits its actions column between the name and the status of a game row.
 const homeRows = scene => ['home-games', 'home-results', 'home-claim'].includes(scene);
@@ -32,7 +29,7 @@ const textSize = (context, scale) => scale !== 100 && context.addInitScript(scal
   if (document.documentElement) { document.documentElement.style.fontSize = `${scale}%`; watch.disconnect(); }
 }).observe(document, { childList: true }), scale);
 const browser = await launch();
-const faults = [], known = [], used = new Set();
+const faults = [];
 let links, cases = 0;
 
 // More options (the piece pool) is a ?custom=1 control: New Game has no side choice, so the default panel has no More options.
@@ -51,7 +48,7 @@ async function checkKingCapture(reducedMotion) {
     await openScene(page, 'home-saved');
     const button = name => page.getByRole('button', { name, exact: true });
     const square = name => page.getByRole('gridcell', { name, exact: true });
-    await button('Account and settings').click();
+    await button('Settings').click();
     await page.getByRole('radiogroup', { name: 'Motion speed' }).getByRole('radio', { name: 'Normal', exact: true }).click();
     await button('Close settings').click();
     // Home reads the scene's memory save again when Continue is pressed.
@@ -172,9 +169,8 @@ try {
         if (found.length && !pictured) await shot(page, picture).catch(() => {});
         await page.close();
         context.off('request', onRequest);
-        const lines = [...new Set(found)], reasons = lines.map(line => KNOWN.get(`${where}: ${line}`));
-        lines.forEach((line, i) => reasons[i] && used.add(`${where}: ${line}`));
-        if (lines.length) (reasons.every(Boolean) ? known : faults).push(`${where}:\n    ${lines.map((line, i) => reasons[i] ? `${line} (known: ${reasons[i]})` : line).join('\n    ')}`);
+        const lines = [...new Set(found)];
+        if (lines.length) faults.push(`${where}:\n    ${lines.join('\n    ')}`);
       }
     } finally { await context.close(); }
   }
@@ -218,14 +214,26 @@ try {
   }
 } finally { await browser.close(); }
 for (const size of PART_ONE) if (!seen.has(size)) faults.push(`PART_ONE names ${size}, a size that the check does not have`);
-for (const mark of KNOWN.keys()) if (!used.has(mark) && inPart(mark.match(/ (\d+x\d+) \d+%: /)[1])) faults.push(`known mark matches no fault: ${mark}`);
-for (const line of known) console.log(`known fault: ${line}`);
 if (faults.length) { console.error(`play scenes: ${faults.length} case(s) fail\n  ${faults.join('\n  ')}`); process.exit(1); }
 console.log(`play scenes${part && ` part ${part}`}: all ${cases} cases pass (${links.length} scenes)`);
 
-/** In the page: the name in a Home game row stays on one line (cut with "…"), and its title holds the full name. */
-function homeNameFaults() {
+/** Check the visible title and the full accessible names in the list of games. */
+async function homeNameFaults() {
   const out = [], range = document.createRange();
+  if (document.body.dataset.sceneReady?.startsWith('home-')) {
+    const logos = document.querySelectorAll('.play-home h1 img');
+    if (logos.length !== 1 || logos[0].alt !== 'King Down') out.push('Home needs one title image named King Down');
+    else {
+      const image = logos[0];
+      await image.decode();
+      const box = image.getBoundingClientRect();
+      if (!image.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !box.width || !box.height ||
+          box.top < -1 || box.left < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) {
+        out.push('The King Down title is hidden or cut on Home');
+      }
+      if (Math.abs(box.width - box.height * image.naturalWidth / image.naturalHeight) > 1) out.push('The King Down title is distorted');
+    }
+  }
   for (const name of document.querySelectorAll('.home-game-row > strong')) {
     if (!name.checkVisibility({ visibilityProperty: true })) continue;
     range.selectNodeContents(name);
@@ -362,6 +370,15 @@ function layoutFaults(roles) {
     for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
       const a = group[i], b = group[j];
       if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
+      // On a compact board the turn headline sits in the clear top padding of
+      // Moves. Both lines open the move list. Check the text rows separately.
+      const moves = a.node.matches?.('.play-history-toggle') ? a : b.node.matches?.('.play-history-toggle') ? b : null;
+      const headline = (moves === a ? b : a).node;
+      if (moves && headline.nodeType === Node.TEXT_NODE && headline.parentElement.closest('.play-headline')
+        && moves.node.closest('.play-reader')?.contains(headline)) {
+        const bottom = moves.boxes[0].top + parseFloat(getComputedStyle(moves.node).paddingTop);
+        if ((moves === a ? b : a).boxes.every(box => box.bottom <= bottom + 1)) continue;
+      }
       // The painted cards fan out: their button boxes can overlap. Their labels and tap targets still have checks.
       if (a.card && b.card && a.card !== b.card && (a.node === a.card || b.node === b.card)) continue;
       if (!a.boxes.some(box => b.boxes.some(other => overlaps(box, other)))) continue;
@@ -385,7 +402,10 @@ function counterFaults() {
     const box = store.getBoundingClientRect(), small = own.querySelector('.play-power small');
     const parts = [['mark', '.play-seat-ring'], ['notch', '.play-power-notch'], ['card', '.play-card']].flatMap(([part, selector]) => [...own.querySelectorAll(selector)].map(node => [part, node.getBoundingClientRect()]));
     // A row with no room draws the coin only: the copy is for screen readers.
-    if (label && getComputedStyle(own.querySelector('.play-power-copy')).clipPath !== 'inset(50%)') parts.push(['name', text(label)], ['line', text(small)]);
+    if (label && getComputedStyle(own.querySelector('.play-power-copy')).clipPath !== 'inset(50%)') {
+      parts.push(['name', text(label)]);
+      if (small && getComputedStyle(small).clipPath !== 'inset(50%)') parts.push(['line', text(small)]);
+    }
     const at = `at counter "${count}"${name && ` with ${name}`}`;
     for (const [part, other] of parts) if (Math.min(box.right, other.right) - Math.max(box.left, other.left) > .5 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > .5) out.push(`the counter "${count}" covers the ${part}${name && ` of ${name}`}`);
     if (own.closest('[inert]') || window.playSceneModal()) continue;

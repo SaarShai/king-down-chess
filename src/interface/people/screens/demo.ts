@@ -48,7 +48,7 @@ async function call<T>(name: string, answer: () => T, ms = slow): Promise<T> {
   if (fault) throw fault.code.startsWith('auth:') ? Object.assign(new Error(fault.code), { status: fault.status }) : new OnlineError(fault.code as never, fault.status, fault.message ?? `Fixture ${fault.code}`);
   return answer();
 }
-const preview = (handle: string, icon: Icon): JoinPreview => ({ code: 'ABCDEF', options: { kingPowers: false, cards: false } as JoinPreview['options'], colour: 'black', kind: 'friend', creator: { handle, icon }, expires_at: new Date(now + 6 * DAY).toISOString() });
+const preview = (handle: string, icon: Icon): JoinPreview => ({ code: 'ABCDEF', options: { kingPowers: false, cards: false } as JoinPreview['options'], colour: state === 'landing-valid' ? 'white' : 'black', kind: 'friend', creator: { handle, icon }, expires_at: new Date(now + 6 * DAY).toISOString() });
 
 const live = node('p', 'demo-toast'); live.setAttribute('role', 'status'); live.hidden = true;
 function toast(text: string) { toasts.push(text); live.textContent = text; live.hidden = false; }
@@ -123,7 +123,7 @@ const STATES: Record<string, () => void> = {
 };
 /** A stand-in for Play: the row that opens the sheet. */
 function open(start: (row: HTMLElement) => void) {
-  const row: HTMLButtonElement = button('Play a person', { onPress: () => start(row) });
+  const row: HTMLButtonElement = button('Play a friend', { onPress: () => start(row) });
   row.dataset.demoOpen = '';
   root.replaceChildren(node('h1', '', 'King Down'), node('p', 'people-muted', 'Test page: the Play screen is not part of this stage.'), row, live);
   start(row);

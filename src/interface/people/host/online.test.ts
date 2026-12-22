@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { accountData } from '../../../account/data';
 import { Game } from '../../../game';
-import { M, N, R, typeOf } from '../../../rules/engine';
+import { M, N, R, parseSq, typeOf } from '../../../rules/engine';
 import { DraftTurn } from '../../play/turn';
 import { memoryStorage } from '../fake-server';
 import { draftKey, inviteURL, keepDraft, onlineOptions, restoreDraft } from './index';
@@ -86,6 +86,16 @@ it('decision 124 item 3: a panel game with Knight x1 and no Knight 2nd asks the 
     await expect(service.create('alice', { kind: 'friend', options: { ...options, single: ['Q'] } })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   } finally { await service.close(); }
 });
+it('describes the actual pending request without reporting an unconfirmed result', () => {
+  const claim = { request: 'claim', claim: 'win', phase: 'sending', connection: 'online' } as const;
+  expect(personTurn(claim)).toBe('Claiming the win…');
+  expect(personTurn({ ...claim, claim: 'end' })).toBe('Ending the game…');
+  expect(personTurn({ ...claim, phase: 'checking' })).toBe('Checking the result…');
+  expect(personTurn({ ...claim, phase: 'checking', connection: 'offline' })).toBe('You are offline. The result is not confirmed.');
+  expect(personTurn({ ...claim, phase: 'checking', connection: 'auth' })).toBe('Sign in to check the result.');
+  expect(personTurn({ ...claim, request: 'draw', claim: null })).toBe('Sending your draw decision…');
+});
+
 it('a reload restores only this account and revision of the unsent turn', async () => {
   const storage = memoryStorage(), before = state();
   before.draft.stage(before.draft.at(12, 28)[0]); await keepDraft(storage, 'alice', before, accountData('alice', storage));
@@ -94,6 +104,48 @@ it('a reload restores only this account and revision of the unsent turn', async 
   const other = state(); restoreDraft(storage, 'bob', other); expect(other.draft.length).toBe(0);
   const newer = state(2); restoreDraft(storage, 'alice', newer); expect(newer.draft.length).toBe(0);
   expect(storage.getItem(draftKey('alice', 'game-a'))).toContain('e2-e4');
+});
+it('keeps a move across draw messages, but never skips unseen commands or another turn', async () => {
+  const storage = memoryStorage(), before = state(4);
+  before.draft.stage(before.draft.at(12, 28)[0]);
+  await keepDraft(storage, 'alice', before, accountData('alice', storage));
+  const resume = (commands: [number, string][]) => {
+    const current = state(6);
+    current.view!.last_commands = commands.map(([seq, type]) => ({ seq, action: { type } })) as View['last_commands'];
+    restoreDraft(storage, 'alice', current);
+    return current.draft.length;
+  };
+  expect(resume([[5,'draw'],[6,'draw']])).toBe(1);
+  expect(resume([[5,'turn'],[6,'draw']])).toBe(0);
+  expect(resume([[6,'draw']])).toBe(0);
+});
+it('resumes a Beast mid-capture, including a forced second capture and single-step Undo', async () => {
+  const storage = memoryStorage();
+  const start = () => {
+    const s = state();
+    s.game.load(s.game.context.fromFen('7k/8/8/r7/1p6/S7/8/K7 w - - 0 1'));
+    return s;
+  };
+  const from = parseSq('a3'), first = parseSq('b4'), last = parseSq('a5');
+  const open = start();
+  open.draft.bite(from, first);
+  await keepDraft(storage, 'alice', open, accountData('alice', storage));
+  const one = start(); restoreDraft(storage, 'alice', one);
+  expect(one.draft.captures).toEqual([first]);
+  expect(one.draft.canFinish).toBe(false);
+  expect(one.draft.targets(from)).toContain(last);
+  one.draft.bite(from, last);
+  await keepDraft(storage, 'alice', one, accountData('alice', storage));
+  const two = start(); restoreDraft(storage, 'alice', two);
+  expect(two.draft.canFinish).toBe(true);
+  expect(two.draft.captures).toEqual([first, last]);
+  two.draft.undo();
+  expect(two.draft.captures).toEqual([first]);
+  expect(two.draft.canFinish).toBe(false);
+  const tampered = start();
+  storage.setItem(draftKey('alice','game-a'), JSON.stringify({ revision: 1, actions: [], chain: { from, captures: [first, 80] } }));
+  restoreDraft(storage, 'alice', tampered);
+  expect(tampered.draft.length).toBe(0);
 });
 it.each(['bad json', '{"revision":1,"actions":[7]}', '{"revision":1,"actions":["bad"]}'])('an unreadable local turn leaves the server board: %s', raw => {
   const storage = memoryStorage(), current = state(); storage.setItem(draftKey('alice','game-a'), raw);
@@ -110,20 +162,23 @@ it('game order puts your move first, then deadlines, results and waiting links',
   // An invite row (incoming, or a declined or expired update) ranks with your moves. It has no deadline, so it comes after
   // your moves with a deadline and before all other rows. Home shows only three rows.
   const invite = (id: string) => ({ ...row(id,false,'finished'), invite: true });
+  const setup = { ...row('joining',false,'playing'), state: 'setup' as const };
+  expect([invite('i1'),invite('i2'),invite('i3'),setup,row('move',true,'playing','2026-11-15')].sort(gameOrder).map(r => r.id))
+    .toEqual(['move','joining','i1','i2','i3']);
   expect([row('a',true,'playing','2026-11-15'),row('b',true,'playing','2026-11-16'),row('c',true,'playing','2026-11-17'),invite('declined')].sort(gameOrder).map(row => row.id)).toEqual(['a','b','c','declined']);
-  // Three invite rows do not push a "Your move" game out of the first three rows.
+  // Three invite rows do not push a "Your turn" game out of the first three rows.
   expect([invite('i1'),invite('i2'),invite('i3'),row('mine',true,'playing','2026-11-15')].sort(gameOrder)[0].id).toBe('mine');
   expect([row('theirs',false,'playing','2026-11-15'),invite('declined')].sort(gameOrder).map(row => row.id)).toEqual(['declined','theirs']);
 });
 it('a sent invite or link is a short status on Home, not a note that stays (the sent texts only)', () => {
-  expect([personText.linkCopied, personText.linkSent, personText.inviteSent('swift-guard-86')].map(passingNote)).toEqual([true, true, true]);
+  expect([personText.linkCopied, personText.linkReady, personText.inviteSent('swift-guard-86')].map(passingNote)).toEqual([true, true, true]);
   expect(['Online play cannot load. Check your connection and try again.', 'Invite sent to bo.', 'Your online games cannot load. Check your connection and try again.'].map(passingNote)).toEqual([false, false, false]);
 });
-it('a game whose move time ran out on your turn is not "Your move" on Home', () => {
+it('a game whose move time ran out on your turn is not "Your turn" on Home', () => {
   const past = new Date(Date.now() - 60_000).toISOString(), future = new Date(Date.now() + 864e5).toISOString();
   const base = { game_id: 'g', revision: 3, seat: 0, status: 'playing', action: 'ready', turn: 0, kind: 'friend', speed: 'daily', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', last_commands: [], server_now: new Date().toISOString(), opponent: { handle: 'bo', icon: null, avatar: null, computer: false, deleted: false }, draw_offer: null, abort_open: false, legal: [] } as never as View;
   expect(personGame({ ...base, deadline_at: past })).toMatchObject({ mine: false, status: 'Time is up' });
-  expect(personGame({ ...base, deadline_at: future })).toMatchObject({ mine: true, status: 'Your move' });
+  expect(personGame({ ...base, deadline_at: future })).toMatchObject({ mine: true, status: 'Your turn' });
   // A row whose move time ran out shows no time left (ticket 16, point 2).
   expect(deadlineLine(past)).toBe('');
   expect(deadlineLine(future, Date.parse(future) - 5 * 3_600_000 - 60_000)).toBe('5 hours');
@@ -140,7 +195,7 @@ it('the other player sees that the time is up and that a claim is possible; the 
   const base = { game_id: 'g', revision: 3, seat: 1, status: 'playing', action: 'waiting', turn: 0, kind: 'friend', speed: 'daily', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', last_commands: [], server_now: new Date().toISOString(), opponent: { handle: 'bo', icon: null, avatar: null, computer: false, deleted: false }, draw_offer: null, abort_open: false, legal: [] } as never as View;
   expect(personGame({ ...base, deadline_at: past })).toMatchObject({ mine: true, status: 'Time is up · claim the win' });
   expect(personGame({ ...base, deadline_at: past, abort_open: true })).toMatchObject({ mine: true, status: 'Time is up · end the game' });
-  expect(personGame({ ...base, deadline_at: future })).toMatchObject({ mine: false, name: 'bo', status: 'Their move' });
+  expect(personGame({ ...base, deadline_at: future })).toMatchObject({ mine: false, name: 'bo', status: 'Their turn' });
   // The row shows the name; its status does not repeat it (a long handle broke at its hyphen).
   const long = { ...base, deadline_at: future, opponent: { handle: 'midnight-rook-42', icon: null, avatar: null, computer: false, deleted: false } } as View;
   expect(personGame(long).status).not.toContain('midnight-rook-42');
@@ -157,7 +212,46 @@ it('the Home lines give the nearest whole day from 2 days (ticket 17, point 3)',
   expect(deadlineLine(at(3 * DAY - 60_000), now)).toBe('3 days');
   expect(deadlineLine(at(2 * DAY + 11 * HOUR), now)).toBe('2 days');
   const invite = { invite_id: 'i', game_id: 'g', direction: 'incoming', state: 'open', options: null, player: { handle: 'bo', avatar: null }, expires_at: at(6 * DAY + 20 * HOUR) } as never;
-  expect(homeInvite(invite, now).line).toBe('Invites you to a game · Pieces · 7 days');
+  expect(homeInvite(invite, now).line).toBe('Invite · Pieces only · Expires in 7 days');
+});
+it('Home finds an invitation with one list read and loads a changed game immediately', async () => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const storage = memoryStorage(), reads: string[] = [];
+  let revision = 3, invited = false;
+  const send = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'https://kingdown.test').pathname;
+    reads.push(path);
+    if (path === '/api/me/games') return Response.json({
+      games: [{ game_id: 'one', revision, status: 'playing', turn: 1 }],
+      invitations: invited ? [{ game_id: 'two', invite_id: 'abc', direction: 'incoming', state: 'open' }] : [],
+    });
+    if (path === '/api/me/record') return Response.json({ history: [] });
+    if (path === '/api/games/one') return Response.json({ game_id: 'one', revision, status: 'playing', turn: 1 });
+    return Response.json({ me: { handle: 'alice', icon: null } });
+  });
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage, fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn(); await host.refresh();
+  reads.length = 0;
+  invited = true;
+  await host.pollHome();
+  expect(host.incomingInvites.map(row => row.game_id)).toEqual(['two']);
+  expect(reads).toEqual(['/api/me/games']);
+  reads.length = 0;
+  revision++;
+  await host.pollHome();
+  expect(host.views[0].revision).toBe(4);
+  expect(reads.filter(path => path === '/api/games/one')).toHaveLength(1);
+  expect(reads.filter(path => path === '/api/me/games')).toHaveLength(1);
+  reads.length = 0;
+  await host.pollHome();
+  expect(reads).toEqual(['/api/me/games']);
+  reads.length = 0;
+  await host.refresh();
+  expect(reads).toContain('/api/me/record');
+  expect(reads).toContain('/api/games/one');
 });
 it('Home keeps a result row for 24 hours after the end, seen or not; after that only an unseen result stays (ticket 17, point 1)', async () => {
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
@@ -229,6 +323,13 @@ it('a canceled game without a board has no result, rather than a draw', async ()
     expect(view.fen).toBe('');
     expect(personGame(view)).toMatchObject({ state: 'finished', status: 'The game ends with no result.', preview: null });
   } finally { await service.close(); }
+});
+
+it.each(['win', 'end'] as const)('an available %s claim replaces the waiting message', claim => {
+  const position = { phase: 'their-move', connection: 'online', claim } as const;
+  expect(personTurn(position)).toBe(claim === 'win' ? 'Time is up. You can claim a win.' : 'Time is up. Too few moves for a win.');
+  expect(personTurn({ ...position, phase: 'checking' })).toBe('Checking your turn…');
+  expect(personTurn({ ...position, connection: 'offline' })).toBe('You are offline. Your unsent turn stays.');
 });
 
 it.each([
@@ -364,6 +465,13 @@ it.each(['pieces', 'powers', 'cards', 'both'] as const)('both invite paths carry
     const named = host.views.at(-1)!;
     const link = await host.host.createLink(rules, choices), token = new URL(link).hash.slice('#join='.length);
     const preview = await service.preview('bob', token);
+    const waiting = host.views.at(-1)!;
+    // Only Copy on this open game can reuse the address. A different or replaced invitation has none.
+    expect(host.linkFor(named)).toBeUndefined();
+    expect(host.linkFor(waiting) === link).toBe(true);
+    expect(host.linkFor({ ...waiting, invite_id: 'changed' })).toBeUndefined();
+    expect(host.linkFor({ ...waiting, status: 'playing' })).toBeUndefined();
+    expect(server.calls.filter(call => call.method === 'POST' && call.path.endsWith('/invite'))).toHaveLength(0);
     const expected = onlineOptions(rules, choices);
     expect(named.options).toEqual(expected); expect(preview.options).toEqual(expected);
     const joined = await service.join('bob', token); expect(joined.options).toEqual(expected);
@@ -485,6 +593,33 @@ it.each(['invite', 'inviteBack', 'createLink', 'join', 'acceptInvite'] as const)
     expect(JSON.parse(storage.getItem(seatKingKey('alice', view))!)).toEqual({ king: 'Mud', power: 'March' });
     expect(server.calls.filter(call => call.method === 'POST' && call.path === '/api/games')).toHaveLength(action === 'join' || action === 'acceptInvite' ? 0 : 1);
   } finally { await service.close(); }
+});
+
+it('retries a lost start reply on the same game and makes a fresh invitation on the next request', async () => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const attempts: string[] = [];
+  const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), 'https://kingdown.test').pathname;
+    if (path === '/api/games') {
+      const { command_id } = JSON.parse(String(init?.body));
+      attempts.push(command_id);
+      if (attempts.length === 1) throw new TypeError('Reply lost');
+      return Response.json({ view: { game_id: command_id, status: 'waiting', seat: 1, options: onlineOptions('pieces') } });
+    }
+    if (path.endsWith('/invite')) return Response.json({ token: 'fixture', invite_id: 'made' });
+    return Response.json({ me: { handle: 'alice', icon: null } });
+  };
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn();
+  expect(await host.host.createLink('pieces')).toContain('#join=');
+  expect(attempts).toEqual([expect.any(String), attempts[0]]);
+  expect(host.views).toHaveLength(1);
+  await host.host.createLink('pieces');
+  expect(attempts[2]).not.toBe(attempts[0]);
+  expect(host.views).toHaveLength(2);
 });
 
 it('a failed link fallback keeps the created game and chosen king', async () => {
@@ -893,4 +1028,32 @@ it.each(['invite', 'inviteBack', 'createLink'] as const)('gives the invited frie
     expect(await service.view('bob', id)).toMatchObject({ status: 'playing', seat: 0, turn: 0 });
     expect(await service.view('alice', id)).toMatchObject({ seat: 1, turn: 0 });
   } finally { await service.close(); }
+});
+
+it('names an unclaimed invitation without inventing an opponent', () => {
+  const open = { game_id: 'g', status: 'waiting', seat: 0, turn: 0, last_commands: [], opponent: null } as unknown as View;
+  expect(personGame(open)).toMatchObject({ name: 'Invite link', status: 'Waiting for a player' });
+});
+
+it('keeps the draw offer visible until it gets an answer', () => {
+  expect(personTurn({ phase: 'your-move', connection: 'online', draw: 'mine' })).toBe('Draw offer sent. You can still move.');
+  expect(personTurn({ phase: 'their-move', connection: 'online', draw: 'mine' })).toBe('Draw offer sent. Waiting for a reply.');
+  expect(personTurn({ phase: 'staged', connection: 'online', draw: 'mine' })).toBeUndefined();
+});
+
+it('tells the sender how a pending invitation ended and clears the response on Home', () => {
+  const ended = (state: string) => personGame({ status: 'aborted', invitation: { state, direction: 'outgoing' } } as View);
+  expect(ended('declined').status).toBe('Invite declined');
+  expect(ended('expired').status).toBe('Invite expired');
+  expect(ended('cancelled').status).toBe('Invite canceled');
+  expect(ended('accepted').status).toBe('The game ends with no result.');
+  expect(passingNote('Invite declined.')).toBe(true);
+});
+
+it('tells each player who stopped the game, only with a recorded decision', () => {
+  const ended = (seat: number | null) => personGame({ status: 'aborted', seat: 0, opponent: { handle: 'rival' },
+    last_commands: [{ seq: 2, seat, action: { type: 'abort' } }] } as View).status;
+  expect(ended(1)).toBe('Your opponent ended the game. No result.');
+  expect(ended(0)).toBe('You ended the game. No result.');
+  expect(ended(null)).toBe('The game ends with no result.');
 });

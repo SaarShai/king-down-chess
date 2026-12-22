@@ -12,9 +12,9 @@ const signIn = where => button(where, 'Sign in');
 const sheet = page => page.locator('dialog.account-sign-in[open]');
 const menu = page => page.locator('dialog.game-menu-dialog[open]');
 const openSettings = page => home(page).locator('.home-settings-btn').click();
-// The Field Guide (owner, 2026-12-04). A section or entry change draws a new book; the old one leaves with .shell-departing.
+// A section or entry change draws a new book. The old one leaves with .shell-departing.
 const BOOK = '.field-guide:not(.shell-departing)';
-const guideSection = (book, name) => button(book.getByRole('navigation', { name: 'Field Guide sections', exact: true }), name);
+const guideSection = (book, name) => button(book.getByRole('toolbar', { name: 'Guide sections', exact: true }), name);
 const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
@@ -77,16 +77,19 @@ async function testSite(context, providerReturn) {
     return json(route, path.startsWith('/rest/') && route.request().method() === 'GET' ? [] : {});
   });
   let settingsStatus = 200;
+  let waiting;
   await context.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/me/settings') return json(route, { settings: {}, me: { handle: 'tester', icon: null } }, settingsStatus);
     if (path === '/api/me/games') return json(route, { games: [], invitations: [] });
     if (path === '/api/me/record') return json(route, { handle: 'tester', icon: null, record: {}, blocks: [], history: [] });
+    if (waiting && path === '/api/games/' + waiting.game_id && route.request().method() === 'GET') return json(route, waiting);
     if (path === '/api/games' && route.request().method() === 'POST') {
       const input = route.request().postDataJSON();
       assert.equal(input.open_link, true);
+      waiting = { game_id: '11111111-1111-4111-8111-111111111111', status: 'waiting', kind: 'friend', seat: 0, revision: 0, options: input.options };
       return json(route, {
-        view: { game_id: '11111111-1111-4111-8111-111111111111', status: 'waiting', kind: 'friend', seat: 0, options: input.options },
+        view: waiting,
         invite: { token: 'local-proof-invite' },
       });
     }
@@ -138,14 +141,25 @@ for (const channel of ['webkit', 'chromium']) {
           await document.fonts.ready;
         }, height);
         const bounds = selector => home(page).locator(selector).boundingBox();
-        const bar = await bounds('.home-topbar'), brand = await bounds('.home-brand h1');
-        const art = await bounds('.home-hero'), actions = await bounds('.home-start');
-        assert(bar && brand && art && actions);
-        if (width / height >= 1.25) assert(art.x + art.width <= bar.x && art.x + art.width <= actions.x);
-        else assert(bar.y + bar.height <= brand.y && art.y + art.height <= actions.y);
-        // A fresh Home has one action: Play (owner, 2026-12-04).
-        const action = await bounds('.home-hero-new');
-        assert(action && action.height >= 44 && action.y + action.height <= height, `.home-hero-new fits ${width}×${height}`);
+        const title = await bounds('.table-title img');
+        assert(title && title.width && title.height, 'the title is visible');
+        const occupied = [['title', title]];
+        // On a wide phone, the board and its instructions can sit on opposite sides of an action.
+        for (const part of ['seal-board', 'seal-report']) {
+          const box = await bounds('.' + part);
+          if (height >= 568) assert(box && box.width && box.height, part + ' is visible');
+          if (box?.height) occupied.push([part, box]);
+        }
+        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'learn', 'guide']) {
+          const box = await bounds('.home-' + name);
+          assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 &&
+            box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${name} fits ${width}×${height}`);
+          for (const [other, rect] of occupied) {
+            assert(box.x >= rect.x + rect.width || rect.x >= box.x + box.width ||
+              box.y >= rect.y + rect.height || rect.y >= box.y + box.height, `${name} clears ${other} at ${width}×${height}`);
+          }
+          occupied.push([name, box]);
+        }
         await shot(page, `home-${width}x${height}`, { animations: 'disabled' });
       }
     }, { reducedMotion: 'reduce' });
@@ -163,13 +177,10 @@ for (const channel of ['webkit', 'chromium']) {
       assert.equal(await setup.getByRole('radio', { name: 'Bot Brain' }).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await noDialog(page);
-      // The Field Guide opens from Account & settings (owner, 2026-12-04). The sheet closes: the book is a page.
-      await openSettings(page);
-      await oneDialog(page, settings(page));
-      await button(settings(page), 'Field Guide').click();
+      await button(home(page), 'Guide').click();
       await page.waitForURL('**/next.html#guide');
       const book = page.locator(BOOK);
-      await guideSection(book, 'Live cards').click();
+      await guideSection(book, 'Cards').click();
       await button(book.locator('nav.fg-rail'), 'Freeze').click();
       await book.getByRole('heading', { level: 2, name: 'Freeze', exact: true }).waitFor();
       await noDialog(page);
@@ -191,7 +202,6 @@ for (const channel of ['webkit', 'chromium']) {
       assert.equal(new URL(page.url()).hash, '#play');
     }, { reducedMotion: 'reduce' });
 
-    // Play opens New Game (owner, 2026-12-04); Start game there starts the solo game.
     await run('Play checks for a new save and starts solo from New Game on fresh Home', async page => {
       await page.goto(url.href);
       await home(page).locator('.home-hero-new').evaluate((play, save) => {
@@ -215,7 +225,7 @@ for (const channel of ['webkit', 'chromium']) {
       assert.equal(await page.locator('.play-history-strip').isVisible(), false);
       await button(page, 'Menu').click();
       await oneDialog(page, menu(page));
-      assert.equal(await button(menu(page), 'History').count(), 0);
+      assert.equal(await button(menu(page), 'Move history').count(), 0);
       assert.equal(await menu(page).locator('.menu-note').count(), 0);
     }, { reducedMotion: 'reduce' });
 
@@ -223,6 +233,8 @@ for (const channel of ['webkit', 'chromium']) {
       await page.addInitScript(save => {
         if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save);
         localStorage.setItem('kingdown.hand', 'ribbon');
+        // This returning player has already tried powers. Results now offer New game.
+        localStorage.setItem('kingdown.progress', JSON.stringify({ tried: true }));
       }, soloSave);
       await page.goto(url.href);
       await home(page).locator('.home-resume').click();
@@ -232,13 +244,12 @@ for (const channel of ['webkit', 'chromium']) {
       const replay = page.locator('.play-turn').getByRole('button', { name: 'Replay', exact: true });
       const replayLabel = replay.getByText('Replay', { exact: true });
       await replayLabel.waitFor();
-      await page.locator('.play-square[data-square="28"]').click();
-      const rule = page.locator('.daylight-help-info');
-      assert((await rule.boundingBox()).height >= 44);
-      assert.equal(await rule.locator('.daylight-help-rule-label').textContent(), 'Rule');
+      const guideButton = button(page.locator('.play-game'), 'Guide');
+      assert((await guideButton.boundingBox()).height >= 44);
+      assert.equal(await button(page, 'Rule').count(), 0);
       if (phone) {
         await page.setViewportSize({ width: 360, height: 640 });
-        assert.equal(await rule.locator('.daylight-help-rule-label').evaluate(label => label.clientWidth), 1);
+        assert.ok(await guideButton.isVisible(), 'Guide stays available at 360 px');
         assert.ok(await replayLabel.isVisible(), 'Replay keeps its label at 360 px');
         await page.setViewportSize(viewport);
       }
@@ -269,11 +280,15 @@ for (const channel of ['webkit', 'chromium']) {
       } finally {
         await page.setViewportSize(viewport);
       }
-      await button(menu(page), 'Field Guide').click();
+      await button(menu(page), 'Close menu').click();
+      await noDialog(page);
+      await page.locator('.play-square[data-square="28"]').click();
+      await guideButton.click();
       const guide = page.locator('dialog.guide-dialog[open]');
       await oneDialog(page, guide);
-      // The Guide of a game is the Field Guide in a dialog. On a phone, Back from an open card shows the card list.
-      await guideSection(guide, 'Live cards').click();
+      await guide.getByRole('heading', { name: 'Pawn', exact: true }).waitFor();
+      await button(guide, 'All topics').click();
+      await guideSection(guide, 'Cards').click();
       await guide.locator('.fg-spread[data-card="list"]').waitFor();
       await guide.locator('nav.fg-rail').getByRole('button').first().click();
       await guide.locator('.fg-spread[data-card="detail"]').waitFor();
@@ -283,15 +298,15 @@ for (const channel of ['webkit', 'chromium']) {
       }
       await page.goBack();
       await noDialog(page);
-      await focusIs(menuButton);
+      await focusIs(guideButton);
       assert(await sameBoard());
       assert.equal(new URL(page.url()).hash, '#game');
       await openMenu();
-      await button(menu(page), 'History').click();
+      await button(menu(page), 'Move history').click();
       const history = page.locator('dialog.history-dialog[open]');
       await oneDialog(page, history);
       assert.equal(await history.locator('.play-history-turn').count(), 2);
-      await button(history, 'Close history').click();
+      await button(history, 'Close moves').click();
       await noDialog(page);
       await focusIs(menuButton);
       const resign = async () => {
@@ -324,7 +339,7 @@ for (const channel of ['webkit', 'chromium']) {
       await page.evaluate(save => localStorage.setItem('kingdown.save', save), previous);
       await button(page.locator('.play-result'), 'New game').click();
       await oneDialog(page, setup);
-      const level = setup.getByRole('radiogroup', { name: 'Bot difficulty' });
+      const level = setup.getByRole('radiogroup', { name: 'Difficulty' });
       await level.getByRole('radio', { checked: true }).press('End');
       await button(setup, 'Start game').click();
       await page.waitForFunction(() => {
@@ -340,7 +355,9 @@ for (const channel of ['webkit', 'chromium']) {
       // At normal pace a selected piece loads its painted frames (about 30 textures). With software WebGL (the CI
       // runner has no GPU) those frames take seconds, and a click waits for them: 7 s is too short there.
       page.setDefaultTimeout(20_000);
-      await page.addInitScript(save => localStorage.setItem('kingdown.save', save), mateSave);
+      await page.addInitScript(save => {
+        if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save);
+      }, mateSave);
       // The computer cannot reply before its search code loads: hold that file until the dialog is open.
       let release, asked = 0; const held = new Promise(resolve => { release = resolve; });
       await page.route(/\/assets\/worker-[^/]*\.js$/, async route => { asked++; await held; await route.continue(); });
@@ -363,15 +380,21 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
+      await page.reload();
+      await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
+      await noDialog(page);
+      const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
+      assert.deepEqual(save.moves, ['a2-a3', 'Qd8-h4']);
+      assert.ok(save.resigned == null, 'the open confirmation did not resign the game');
     });
 
     await run('Email sign-in replaces and restores settings', async page => {
       await page.goto(url.href);
-      await signIn(home(page)).click();
-      await oneDialog(page, sheet(page));
-      await page.goBack();
-      await noDialog(page);
       await openSettings(page);
+      await signIn(account(page)).click();
+      await oneDialog(page, sheet(page));
+      await button(sheet(page), 'Not now').click();
+      await oneDialog(page, settings(page));
       await signIn(account(page)).click();
       await button(sheet(page), 'Continue with email').click();
       await oneDialog(page, sheet(page));
@@ -401,7 +424,8 @@ for (const channel of ['webkit', 'chromium']) {
     for (const providerReturn of ['ok', 'fail']) {
       await run(`account provider return ${providerReturn}`, async (page, { authPaths }) => {
         await page.goto(url.href);
-        await signIn(home(page)).click();
+        await openSettings(page);
+        await signIn(account(page)).click();
         await button(sheet(page), 'Continue with Google').click();
         if (providerReturn === 'ok') await button(account(page), 'Sign out').waitFor();
         else await account(page).getByText('Sign-in does not finish. Try again.').waitFor();
@@ -416,10 +440,10 @@ for (const channel of ['webkit', 'chromium']) {
         const setup = setupTable(page);
         await button(setup, 'Invite by name').click();
         await button(setup, 'Continue with Google').click();
-        if (providerReturn === 'ok') await setup.getByRole('textbox', { name: 'Game name' }).waitFor();
+        if (providerReturn === 'ok') await setup.getByRole('textbox', { name: 'Friend’s name' }).waitFor();
         else {
           await home(page).getByText('Sign-in does not finish. Try again.').waitFor();
-          assert.equal(await setup.getByRole('textbox', { name: 'Game name' }).count(), 0);
+          assert.equal(await setup.getByRole('textbox', { name: 'Friend’s name' }).count(), 0);
           assert.equal(await button(setup, 'Continue with Google').count(), 0);
         }
         await oneDialog(page, setup);
@@ -435,11 +459,12 @@ for (const channel of ['webkit', 'chromium']) {
       await page.goto(url.href);
       await openFriendSetup(page);
       const setup = setupTable(page);
-      await button(setup, 'Send invite link').click();
+      await button(setup, 'Get invite link').click();
       await button(setup, 'Continue with Google').click();
       await page.waitForFunction(() => window.proofCopy?.endsWith('#join=local-proof-invite'));
       await noDialog(page);
-      assert.equal(new URL(page.url()).hash, '#play');
+      assert.equal(new URL(page.url()).hash, '#online=11111111-1111-4111-8111-111111111111');
+      await page.locator('.online-waiting').waitFor();
     }, { providerReturn: 'ok', reducedMotion: 'reduce' });
   } finally { await browser.close(); }
 }

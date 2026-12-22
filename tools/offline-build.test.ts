@@ -40,7 +40,7 @@ function fixture() {
   ];
   const bundle = Object.fromEntries(output.map(file => [file.fileName, file])) as OutputBundle;
   const files = [...Object.keys(bundle), 'index.html', 'sw.js', 'manifest.webmanifest',
-    'ui/pieces/pawn-w.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png',
+    'ui/pieces/pawn-w.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/crown-192.png',
     'privacy.html', 'terms.html', 'support.html', 'delete-data.html',
     'ui/consent.mjs', 'ui/private.html', 'fonts/license.txt', 'icons/account.json',
     '.well-known/openai-apps-challenge', '.well-known/oauth-protected-resource', 'consent.mjs', 'auth/callback.html'];
@@ -53,10 +53,21 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
   expect(precache).toEqual(['./', 'index.html', 'next.html', ...[
     'assets/root.js', 'assets/main.js', 'assets/shared.js', 'assets/workshop.js', 'assets/lesson.js',
     'assets/worker.js', 'assets/main.css', 'assets/font.woff2', 'assets/local.webp',
-    'ui/pieces/pawn-w.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png', 'manifest.webmanifest',
+    'ui/pieces/pawn-w.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/crown-192.png', 'manifest.webmanifest',
   ].sort()]);
   expect(allowlist.filter(file => !precache.includes(file))).toEqual(['ui/emblems/frost.webp', 'ui/powers/ice-wall.webp']);
   expect(precache.every(file => allowlist.includes(file))).toBe(true);
+});
+
+it('installs the small hand art and leaves full detail for the reader', () => {
+  const { bundle, files } = fixture();
+  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp';
+  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, 'icons/crown-512.png']);
+  expect(selected.precache).toContain(thumb);
+  for (const file of [face, 'icons/crown-512.png']) {
+    expect(selected.allowlist).toContain(file);
+    expect(selected.precache).not.toContain(file);
+  }
 });
 
 it('leaves the Guide clip code and what only it needs out of the install', () => {
@@ -68,7 +79,17 @@ it('leaves the Guide clip code and what only it needs out of the install', () =>
   expect(offlineCacheFiles(bundle, root, files).precache).toContain('assets/clip-data.js');
 });
 
-it.each(['play/field-guide/page', 'people/screens/landing'])('caches %s on first use and keeps it out of the Home install', path => {
+it('keeps the first lesson available when the player goes offline before opening Learn', () => {
+  const { bundle, files } = fixture();
+  const page = chunk('assets/learn.js', join(root, 'src/interface/learn/controller.ts'), [], [], ['assets/learn.css']);
+  bundle[page.fileName] = page;
+  bundle['assets/learn.css'] = asset('assets/learn.css');
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(page.fileName);
+  const selected = offlineCacheFiles(bundle, root, [...files, page.fileName, 'assets/learn.css']);
+  for (const file of [page.fileName, 'assets/learn.css']) expect(selected.precache).toContain(file);
+});
+
+it.each(['play/field-guide/page', 'people/screens/landing', 'daily-puzzles/controller'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
   const page = chunk('assets/page.js', join(root, `src/interface/${path}.ts`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;
@@ -628,20 +649,29 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, 60_000);
 
-it('installs the portrait and square Home stills, caches the wide still on first use, and leaves films on the network', () => {
+it('keeps old stills available on first use and leaves the optional films on the network', () => {
   const { bundle, files } = fixture();
   const variants = ['portrait', 'square', 'wide'];
   const stills = variants.map(variant => `interface/reveal/hero-${variant}.webp`);
   const films = variants.map(variant => `interface/reveal/${variant}.mp4`);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...stills, ...films, 'interface/reveal/wide.webm']);
-  expect(precache.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills.slice(0, 2));
+  expect(precache.filter(file => file.startsWith('interface/reveal/'))).toEqual([]);
   expect(allowlist.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
 });
 
-it('precaches the Home title logo', () => {
+it('installs the Home title and both backdrops and caches the map and old logo on first use', () => {
   const { bundle, files } = fixture();
-  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, 'interface/king-down-logo.webp']);
-  for (const list of [allowlist, precache]) expect(list).toContain('interface/king-down-logo.webp');
+  const core = ['interface/title.svg', 'interface/dusk.webp', 'interface/dusk-phone.webp', 'interface/pass-small.webp'];
+  const later = ['interface/pass.webp', 'interface/king-down-logo.webp'];
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...core, ...later]);
+  for (const item of core) {
+    expect(allowlist).toContain(item);
+    expect(precache).toContain(item);
+  }
+  for (const item of later) {
+    expect(allowlist).toContain(item);
+    expect(precache).not.toContain(item);
+  }
 });
 
 it('precaches the computer portraits that a saved game draws, and no larger size', () => {

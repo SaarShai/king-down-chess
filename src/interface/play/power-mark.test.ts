@@ -11,8 +11,9 @@ const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf
 const art = new URL('../../../public/ui/powers/', import.meta.url), powers = Object.keys(POWER_NAME) as PowerName[];
 
 it('each power has its own mark, so the two powers of a king differ, and no file is spare', () => {
-  expect(new Set(powers.map(powerMark)).size).toBe(12);
+  expect(new Set(powers.map(id => powerMark(id))).size).toBe(12);
   for (const pair of Object.values(KINGS)) expect(powerMark(pair[0])).not.toBe(powerMark(pair[1]));
+  expect(powers.map(id => powerMark(id, true).replace('/ui/marks/', '')).sort()).toEqual(readdirSync(new URL('../marks/', art)).sort());
   expect(powers.map(id => powerMark(id).replace('/ui/powers/', '')).sort()).toEqual(readdirSync(art).sort());
   expect(readdirSync(art).reduce((sum, file) => sum + statSync(new URL(file, art)).size, 0)).toBeLessThan(400_000);
 });
@@ -31,7 +32,7 @@ it.each([0, 1])('the hand coin of side %i shows the mark of its power', side => 
     usesAllowed: () => 2, POWER_TAG: {}, POWER_NAME, powerLines: {}, powerMark, resources: [], button: () => control, el, decorativeImage };
   runInNewContext(page, scope);
   (scope.addPower as (side: number, parent: unknown) => void)(side, el());
-  expect(decorativeImage.mock.calls.map(call => call[1])).toEqual([['/ui/powers/ice-wall.webp', '/ui/powers/darkness.webp'][side]]);
+  expect(decorativeImage.mock.calls.map(call => call[1])).toEqual([['/ui/marks/ice-wall.webp', '/ui/marks/darkness.webp'][side]]);
 });
 
 it('the mark is the whole coin: no second ring, and a spent mark is grey', () => {
@@ -98,7 +99,7 @@ it('the reader shows the mark of a power that the player reads, and no picture f
     expect(view({})).not.toContain(nodes.art);
     expect(view({ art: '/cards/haste.webp', named: false })).not.toContain(nodes.art);
   } finally { vi.unstubAllGlobals(); }
-  expect(read('./main.ts')).toContain("subject.kind === 'power' ? { art: powerMark(subject.id) } : {}");
+  expect(read('./main.ts')).toContain("subject.kind === 'power' ? { art: powerMark(subject.id, true) } : {}");
 });
 
 it('the Guide shows the mark before each power name, with no name of its own', () => {

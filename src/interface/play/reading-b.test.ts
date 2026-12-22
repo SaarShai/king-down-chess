@@ -78,7 +78,7 @@ describe('touch, pointer and safe areas (decision 35)', () => {
     expect(css).toMatch(/\.play-game \.play-square \{ min-width: 0; min-height: 0; \}/);
   });
   it('P3: the layout runs again when the game box changes, also when only the safe areas change', () => {
-    expect(main).toMatch(/const fit = new ResizeObserver\(\(\) => layout\(\)\)/);
+    expect(main).toMatch(/const fit = new ResizeObserver\(\(\) => \{\s*layout\(\);\s*if \(board && boardBox\?\.querySelector\('\.turn-guides'\)\) requestAnimationFrame\(\(\) => drawMarks\(\)\);/);
     expect(main).toMatch(/fit\.observe\(screen\)/);
     expect(main).toMatch(/gameLayout\(screen\.clientWidth, screen\.clientHeight,/);
   });
@@ -96,16 +96,14 @@ it('online action content takes the shared area before it renders', () => {
   expect(update).toMatch(/readerActive = String\([^;]*actions\?\.childElementCount/);
   expect(update).toContain('renderReader(actions)');
 });
-it('shows the frameless 3-line fading turns log on both wide and portrait screens and expands below Undo and End turn', () => {
-  expect(main).toContain('groups.flatMap(group => group.lines).slice(0, 3)');
+it('keeps space for three turns and opens the full list', () => {
   expect(css).toContain(".play-game .play-history-record[data-depth='2']");
   expect(css).toContain("top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px);");
   expect(main).toContain("collapse.replaceChildren(icon('down'), el('span', '', 'Collapse'))");
 });
-it('shows the newest History record on one line with an ellipsis, and names it in full', () => {
+it('shows the newest History record on one line with an ellipsis', () => {
   expect(css).toContain('.play-history-record { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }');
   expect(css).not.toMatch(/\.play-history-record \{[^}]*white-space: normal/);
-  expect(main).toContain("historyButton.setAttribute('aria-label', `${text.history}: ${preview.map(item => item.line).join(' ') || text.noHistory}`)");
 });
 it('stops the History arrow turn when the motion is reduced or Off', () => {
   // motion.ts sets data-motion="reduce" for the system setting and for Off; the rule must beat the wide arrow rule.

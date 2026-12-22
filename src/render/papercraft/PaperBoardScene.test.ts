@@ -132,7 +132,7 @@ describe('PaperBoardScene.setCoordinates', () => {
   });
 
   it('keeps the corner labels of the phone board hidden through the tiles\' arrival and a flip', async () => {
-    const s = makeScene({ fit: 2 }, 391);
+    const s = makeScene({ fit: 2 }, 451);
     const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
     s.setCoordinates(false);
     const landed = s.arrive(null, 300);
@@ -214,7 +214,7 @@ describe('board geometry', () => {
     s.dispose();
   });
 
-  it.each([[320, 304, 326], [390, 386, 414]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
+  it.each([[320, 304, 326], [390, 386, 414], [391, 387, 414], [402, 398, 426], [440, 436, 465], [450, 446, 478]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
     const s = makeScene({ fit: 2 }, viewport);
     s.resize(w, h);
     const picker = new PaperPicker(s);
@@ -281,6 +281,29 @@ describe('board geometry', () => {
     s.dispose();
   });
 
+  it.each([[451, 447, 479], [580, 478, 512], [768, 640, 686], [1032, 829, 888], [1366, 868, 930]])(
+    'protects the touch area of the pawn in front of every back file at %i px', (viewport, w, h) => {
+      for (const flipped of [false, true]) {
+        const s = makeScene({ fit: 2 }, viewport);
+        s.resize(w, h); s.flip(flipped, false);
+        const picker = new PaperPicker(s);
+        const back = flipped ? 56 : 0, rank = back ^ 8;
+        for (let file = 0; file < 8; file++) {
+          standee(s, back + file, file % 2 ? R : O, flipped);
+          standee(s, rank + file, P, flipped);
+        }
+        for (let square = rank; square < rank + 8; square++) {
+          const { x, z } = squareToWorld(square, flipped);
+          const pt = new THREE.Vector3(x, 0, z).project(s.camera);
+          for (const dy of [-8, -4, 0, 4, 8]) {
+            const hit = picker.pickNdc(pt.x, pt.y - 2 * dy / h);
+            expect(hit.square, 'pawn on ' + square + ', offset ' + dy).toBe(square);
+          }
+        }
+        s.dispose();
+      }
+    });
+
   it('updates existing pieces, labels and cast shadows when only the page crosses the breakpoint', () => {
     const win = new EventTarget();
     vi.stubGlobal('window', win);
@@ -294,15 +317,16 @@ describe('board geometry', () => {
     const wideReach = reach();
     const cross = (viewport: number) => { vi.stubGlobal('innerWidth', viewport); win.dispatchEvent(new Event('resize')); };
     // The wide rook narrows to its square on the full-size board too, and keeps its shape.
-    const full = rook.hingeGroup.scale.clone();
+    const full = rook.hingeGroup.scale.clone(), depth = rook.root.scale.z;
+    expect(depth).toBe(0.65);
     expect(full.x).toBeLessThan(1);
     expect(full.y).toBeCloseTo(full.x / 0.85, 10);
     expect(wideReach).toBeCloseTo(Math.hypot(1.2, 0.65) / 0.76, 8);
-    cross(391);
+    cross(451);
     const tile = s.boardGroup.getObjectByName('kd-tile-0') as THREE.Mesh;
     const slimGeo = tile.geometry, phone = pose(s);
     s.setCoordinates(false);
-    cross(390);
+    cross(450);
     expect(rook.hingeGroup.scale.x).toBeLessThan(0.92);
     expect(rook.hingeGroup.scale.y).toBe(0.736);
     expect(pawn.hingeGroup.scale.y).toBe(1);
@@ -310,6 +334,8 @@ describe('board geometry', () => {
     expect(s.boardGroup.getObjectByName('kd-board-coords')?.visible).toBe(false);
     expect(tile.geometry).toBe(slimGeo);
     expect(s.camera.position.x).toBeLessThan(phone.p.x);
+    cross(390);
+    expect(rook.hingeGroup.scale.y).toBe(0.736);
     cross(320);
     expect(rook.hingeGroup.scale.y).toBe(0.736);
     // A piece taken off the board returns to its plain size, and the compact pose returns with it.
@@ -318,9 +344,9 @@ describe('board geometry', () => {
     expect([rook.hingeGroup.scale.x, rook.hingeGroup.scale.y, rook.root.scale.z]).toEqual([1, 1, 1]);
     s.addPiece(rook);
     expect(rook.hingeGroup.scale.equals(phoneScale)).toBe(true);
-    cross(391);
+    cross(451);
     expect(rook.hingeGroup.scale.equals(full)).toBe(true);
-    expect(rook.root.scale.z).toBe(1);
+    expect(rook.root.scale.z).toBe(depth);
     expect(s.camera.position.equals(phone.p)).toBe(true);
     expect(s.boardGroup.getObjectByName('kd-board-corner-coords')?.visible).toBe(false);
     cross(1440);
@@ -572,7 +598,7 @@ describe('PaperBoardScene.pulseTileDip', () => {
   });
 
   it('rides the hover lift and restores it, and the corner glyph returns to rest height after a dip on a1', () => {
-    const s = makeScene({ fit: 2 }, 391);
+    const s = makeScene({ fit: 2 }, 451);
     const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
     expect(corners).toBeTruthy();
     const ys = () => Array.from({ length: 64 }, (_, i) => (corners.geometry.getAttribute('position') as THREE.BufferAttribute).getY(i));

@@ -5,10 +5,12 @@ import { panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import { gauntletEnabled, type NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
-import { homeLogo } from './home-logo';
-import { ease, reducedMotion, tween } from './fx';
-import { WIDE_HOME, homeReveal } from './home-reveal';
-import { loadProgress } from './progress';
+import { sealsEarned } from './seals';
+import { sealTable } from './seal-table';
+import { mark } from './insignia';
+import { SPEED_TIMES } from './solo-clock';
+import { reducedMotion } from './fx';
+import { revealPoster, revealVariant, revealVideo } from './home-reveal';
 import { RELEASED_CARDS } from '../../content/cards';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import { deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
@@ -35,20 +37,23 @@ export const homeText = {
   types: { pieces: text.noPowers, powers: text.powersNote, cards: text.cardsNote, both: text.bothNote },
   startGame: 'Start game', side: 'Your side',
   // Launch decision 46: the levels stay; each line is true (runs/launch/opponent/report.md).
-  levels: { casual: 'Best for a first game.', clever: 'Much stronger than Friendly. It makes some mistakes.', club: 'The strongest level. Much stronger than Focused.' } as Record<Level, string>,
+  levels: { casual: 'Best for a first game.', clever: 'A tougher opponent that still makes mistakes.', club: 'The strongest opponent.' } as Record<Level, string>,
 } as const;
 export { typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
 export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
-/** The setup line on Play: level, game type and side choice. */
-/** The Home line of the next game. New Game has no side choice, so the line names no side. */
-export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${typeName[c.setup]}`;
+/** The shortcut always starts with the person on White. */
+export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${c.setup === 'pieces' ? 'You start' : typeName[c.setup]}`;
 
 export interface Art {
+  openPuzzleGuide?(type: number, source: HTMLElement): void;
   /** The rest still of a piece type of one side; the king follows the rules of its game. */
   figure(type: number, side: Color, rules: Pick<Rules, 'kings'>): HTMLImageElement;
   /** The symbol picture of a piece code, in its army colours. */
   symbol(code: number): string;
+  /** Respect the player's piece setting on a full-width preview. */
+  rest?(code: number, kings?: Rules['kings']): string;
+  readonly figures?: boolean;
   card(k: number): HTMLImageElement;
 }
 export interface PlayData {
@@ -67,7 +72,10 @@ export interface PlayData {
   onContinue(source: HTMLButtonElement): void;
   onChange(source: HTMLButtonElement): void;
   onNewGame?(source: HTMLButtonElement): void;
-  onLearn?(source: HTMLAnchorElement): void;
+  onLearn(afterWarmup?: boolean): void;
+  onGuide(): void;
+  onFriend(source: HTMLButtonElement): void;
+  onQuick(source: HTMLButtonElement): void;
   /** Supply the resume action only for an eligible run, or pass eligibility alongside the handler. */
   resumeGauntlet?: boolean | ((source: HTMLButtonElement) => void);
   onResumeGauntlet?(source: HTMLButtonElement): void;
@@ -75,8 +83,6 @@ export interface PlayData {
   onDaily(source: HTMLButtonElement): void;
   onGauntlet(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
-  onSignIn(source: HTMLButtonElement): void;
-  showSignIn: boolean;
   account?: { signedIn: boolean; name?: string; avatar?: string | null };
   previews: Map<string, string>;
 }
@@ -85,37 +91,116 @@ export const resumeLabel = (name: string, status: string, turn: number) => `${te
 /** Show three quiet rows until the player asks for the rest. */
 export const gamesListView = (count: number, expanded: boolean) => ({ collapsed: count > 3 && !expanded, shown: expanded ? count : Math.min(3, count) });
 
-function createHome() {
-  const home = el('section', 'play-home'), hero = el('div', 'home-hero'), brand = el('header', 'home-brand');
-  // The title is the helmet-and-sword logo. After the film the sword slices through the helmet (home-logo.ts).
-  const logo = homeLogo(text.title), title = logo.element;
-  const wordmark = el('span', 'home-wordmark', text.title);
-  wordmark.setAttribute('aria-hidden', 'true');
-  brand.append(title);
-  const artwork = el('div', 'home-art');
-  hero.append(artwork, brand, wordmark); home.append(hero);
-  const reveal = homeReveal(artwork, () => fitHome(home), logo.play, () => nameClear(home, artwork)), fit = new ResizeObserver(() => fitHome(home));
-  return { element: home, focus: () => title.focus({ preventScroll: true }), reveal: { ...reveal, dispose() { fit.disconnect(); logo.dispose(); reveal.dispose(); } }, fit };
+/** One shelf. Each swipe moves a whole group so a split name never has to stand for a game. */
+function activeShelf(cards: HTMLButtonElement[], previous: HTMLElement | null) {
+  const shelf = el('div', 'home-strip');
+  shelf.id = 'active-games';
+  shelf.setAttribute('role', 'group');
+  shelf.setAttribute('aria-label', text.yourGames);
+  shelf.dataset.count = String(cards.length);
+  const pages: HTMLDivElement[] = [];
+  for (let i = 0; i < cards.length; i += 3) {
+    const page = el('div', 'home-strip-page');
+    page.append(...cards.slice(i, i + 3)); pages.push(page); shelf.append(page);
+  }
+  if (pages.length === 1) return [shelf];
+  const header = el('div', 'home-strip-head'), count = el('strong', '');
+  count.setAttribute('aria-live', 'polite');
+  let page = 0;
+  const pageButton = (direction: -1 | 1) => {
+    const control = el('button', 'table-secondary');
+    control.type = 'button';
+    control.setAttribute('aria-label', direction < 0 ? 'Previous games' : 'Next games');
+    control.setAttribute('aria-controls', shelf.id);
+    control.append(mark(direction < 0 ? 'back' : 'next'));
+    control.addEventListener('click', () => {
+      const target = pages[page + direction];
+      if (target) shelf.scrollTo({ left: target.offsetLeft, behavior: reducedMotion() ? 'instant' : 'smooth' });
+    });
+    return control;
+  };
+  const back = pageButton(-1), more = pageButton(1);
+  function sync(index: number) {
+    page = index;
+    const first = index * 3 + 1, last = Math.min(cards.length, first + 2);
+    const range = first === last ? first : `${first}–${last}`;
+    count.replaceChildren(text.yourGames + ' ', el('span', '', `${range} of ${cards.length}`));
+    back.setAttribute('aria-disabled', String(page === 0));
+    more.setAttribute('aria-disabled', String(page === pages.length - 1));
+  }
+  header.append(count, back, more);
+  shelf.addEventListener('scroll', () => {
+    const next = Math.round(shelf.scrollLeft / pages[1].offsetLeft);
+    if (Number.isFinite(next) && next !== page && pages[next]) sync(next);
+  }, { passive: true });
+  // A background refresh keeps the first visible match, even if a new match enters ahead of it.
+  const active = previous && [...previous.children].find(child => Math.abs((child as HTMLElement).offsetLeft - previous.scrollLeft) < previous.clientWidth / 2);
+  const id = (active?.firstElementChild as HTMLElement | null)?.dataset.game;
+  const at = id ? Math.max(0, cards.findIndex(card => card.dataset.game === id)) : 0;
+  sync(Math.floor(at / 3));
+  if (page) requestAnimationFrame(() => { if (shelf.isConnected) shelf.scrollLeft = pages[page].offsetLeft; });
+  return [header, shelf];
 }
-/** The phone layout of menus.css: the top buttons lie over the top edge of the painting. */
-const BAR_ON_ART = '(max-width: 599px) and (max-aspect-ratio: 5/4)';
-/** A piece name of the Home film starts this far below the top of the art: 8 px under the top buttons. 0: no button lies over the art. */
-function nameClear(home: HTMLElement, art: HTMLElement) {
-  const bar = matchMedia(BAR_ON_ART).matches && home.querySelector('.home-topbar');
-  return bar ? bar.getBoundingClientRect().bottom + 8 - art.getBoundingClientRect().top : 0;
+
+/** The film is a choice. Opening a board never competes with a movie download. */
+function showFilm() {
+  const dialog = el('dialog', 'table-film'), video = el('video');
+  dialog.setAttribute('aria-label', 'Meet the pieces');
+  const shape = revealVariant(innerWidth, innerHeight);
+  video.poster = revealPoster(shape); video.src = revealVideo(shape);
+  video.muted = true; video.playsInline = true; video.controls = true;
+  const close = el('button', 'film-back', 'Back'); close.prepend(mark('back'));
+  close.addEventListener('click', () => dialog.close());
+  const status = el('p', 'film-notice');
+  video.addEventListener('error', () => { status.textContent = 'The film is unavailable. You can still play.'; });
+  dialog.addEventListener('close', () => { video.pause(); dialog.remove(); }, { once: true });
+  dialog.append(video, status, close); document.body.append(dialog); dialog.showModal();
+  void video.play().catch(() => {});
 }
-/** The wide layout keeps the kings clear: it has the wide picture, and the actions start below the kings and end inside the window. Else Home splits. */
-function fitHome(home: HTMLElement) {
-  // Only the wide layout reads the class. A narrow frame keeps it, so a resize to wide changes no width in the size observer.
-  const frame = home.querySelector<HTMLElement>('.home-art')!.dataset.frame, narrow = !!frame && frame !== 'wide';
-  home.classList.toggle('home-split', narrow);
-  if (narrow || !matchMedia(WIDE_HOME).matches) return;
-  // The 16:9 painting covers the window; the kings end at 30% of its height.
-  const kings = .34 * Math.max(innerHeight, innerWidth * 9 / 16);
-  const bar = home.querySelector('.home-topbar')?.getBoundingClientRect(), start = home.querySelector('.home-start')?.getBoundingClientRect();
-  // The card sits above the utility buttons (menus.css): the card is the first of the actions and the buttons are the last.
-  // The order is a CSS decision, so each of the two is tested.
-  if (bar && start && (Math.min(bar.top, start.top) < kings || Math.max(bar.bottom, start.bottom) > innerHeight)) home.classList.add('home-split');
+
+function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
+  const home = el('section', 'play-home'), horizon = el('div', 'horizon'), title = el('h1', 'table-title');
+  const picture = el('img'); picture.alt = text.title; picture.src = '/interface/title.svg';
+  title.tabIndex = -1; title.append(picture);
+  const light = el('div', 'embers');
+  light.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 12; i++) {
+    const spark = el('i'); spark.style.setProperty('--x', ((i * 29 + 4) % 100) + '%');
+    spark.style.setProperty('--delay', -(i * 1.7) + 's'); light.append(spark);
+  }
+  horizon.append(light, title);
+  const dock = el('div', 'home-stage');
+  home.append(horizon, dock);
+  // Preserve a half-played seal when a background account refresh replaces the buttons.
+  let table: ReturnType<typeof sealTable> | undefined;
+  return { element: home, focus: () => title.focus({ preventScroll: true }), dock,
+    seal() {
+      // A trip to Learn may have earned more seals over the same Home page.
+      if (!table || sealsEarned() > Number(table.element.dataset.earned)) table = sealTable(art, learn, quick);
+      const bar = home.querySelector('.home-topbar');
+      bar?.prepend(table.pause);
+      return table.element;
+    },
+    async showTrail(button: HTMLButtonElement) {
+      try {
+        // New players do not load the campaign to render the cover.
+        if (!localStorage.getItem('kingdown.learn.v1')) return;
+        const { storedTrail } = await import('../learn/trail');
+        if (!home.contains(button)) return;
+        const read = (earned: number) => {
+          const progress = storedTrail(earned);
+          if (progress) {
+            button.title = progress.done ? `All ${progress.total} solved!` : `${progress.tag} solved`;
+            button.setAttribute('aria-label', 'Learn, ' + button.title);
+            if (progress.done) button.dataset.complete = 'true';
+          }
+          return progress;
+        };
+        if (table) table.setTrail(read);
+        else read(sealsEarned());
+      } catch { /* Keep Home playable with no storage or a missing campaign. */ }
+    },
+  };
 }
 
 async function storedDailyResumeLabel(): Promise<string | undefined> {
@@ -135,10 +220,20 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   // Owner, 2026-12-04: a signed-in player sees every running game as a card in one scrolling strip, then + New Game.
   const strip = signedIn && (!!d.resume || running.length > 0);
   const primary = strip || d.resume ? undefined : running[0];
-  const view = previous ?? createHome(), home = view.element;
+  const view = previous ?? createHome(art, () => d.onLearn(true), d.onQuick), home = view.element;
   const topbar = el('nav', 'home-topbar'), end = el('div', 'home-topbar-end');
   topbar.setAttribute('aria-label', 'Utilities');
-  const modes = el('div', 'home-topbar-modes');
+  const modes = el('nav', 'home-topbar-modes');
+  modes.setAttribute('aria-label', 'More ways to play');
+  const intro = button('Intro', { onPress: showFilm });
+  intro.classList.add('home-film'); intro.prepend(mark('film'));
+  const friend = button('Friend', { onPress: () => d.onFriend(friend) });
+  friend.setAttribute('aria-label', 'Play a friend');
+  friend.setAttribute('aria-haspopup', 'dialog');
+  friend.classList.add('home-friend'); friend.prepend(mark('duel'));
+  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('learn'));
+  const guide = button('Guide', { onPress: d.onGuide }); guide.classList.add('home-guide'); guide.prepend(mark('guide'));
+  guide.setAttribute('aria-label', 'Guide');
   const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
   dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
   const dailyDescription = el('span', '', 'Open the daily chess puzzles');
@@ -160,24 +255,20 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     ? d.resumeGauntlet && (d.onResumeGauntlet ?? d.onGauntlet)
     : d.resumeGauntlet ?? d.onResumeGauntlet;
   gauntletBtn.hidden = !gauntletEnabled() || !!resumeRun;
-  modes.append(dailyBtn, gauntletBtn);
-  const signIn: HTMLButtonElement = button(text.signIn, { kind: 'quiet', onPress: () => d.onSignIn(signIn) });
-  signIn.classList.add('home-top-btn', 'home-sign-in');
-  signIn.setAttribute('aria-haspopup', 'dialog');
-  signIn.hidden = !d.showSignIn;
+  const dayName = dailyBtn.querySelector<HTMLElement>('[data-button-label]')!;
+  dayName.textContent = 'Daily';
+  dayName.append(el('span', 'kd-sr', ' Puzzles'));
+  dailyBtn.prepend(mark('calendar'));
+  modes.append(friend, dailyBtn, learn, guide, gauntletBtn);
   const settingsBtn = button(text.settings, { onPress: () => d.onSettings(settingsBtn) });
   settingsBtn.classList.add('home-top-btn', 'home-settings-btn');
   settingsBtn.setAttribute('aria-label', text.settingsLabel);
   settingsBtn.setAttribute('aria-haspopup', 'dialog');
-  const sliders = icon('more');
-  sliders.removeAttribute('data-icon');
-  sliders.querySelector('path')!.setAttribute('d', 'M4 7h5m4 0h7M11 4v6M4 17h9m4 0h3M15 14v6');
-  settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.avatar ?? null) : sliders);
-  end.append(signIn, settingsBtn); topbar.append(modes, end);
+  settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.avatar ?? null) : mark('settings'));
+  if (d.account?.signedIn) settingsBtn.append(mark('settings'));
+  end.append(settingsBtn); topbar.append(intro, end);
   home.querySelector('.home-topbar')?.remove();
-  // After the hero: the first Tab from the title goes to the utilities.
-  home.querySelector('.home-hero')!.after(topbar);
-
+  home.prepend(topbar);
 
   const start = el('div', 'home-start');
   const inStrip = new Set(strip ? running.map(game => game.id) : []);
@@ -201,14 +292,14 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     );
     else actions.append(button('Dismiss', { onPress: () => d.onDismissInvite?.(invite.id) }));
     if (invite.kind === 'incoming' && d.onInvitePlayer) {
-      const player: HTMLButtonElement = button('Player options', { onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
+      const player: HTMLButtonElement = button('Report or block', { onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
     }
     row.append(profilePortrait(invite.name, invite.avatar), copy, actions);
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
   // Play opens the New Game screen, where the player chooses the opponent and the army (owner, 2026-12-04).
   const hasGame = !!(strip || d.resume || primary);
-  const newGame = button(strip ? `+ ${text.newGame}` : hasGame ? text.newGame : text.play, {
+  const newGame = button(text.newGame, {
     kind: hasGame ? 'quiet' : 'main', onPress: () => (d.onNewGame ?? d.onChange)(newGame),
   });
   newGame.classList.add(hasGame ? 'home-side-new' : 'home-hero-new');
@@ -221,7 +312,14 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const face = local ? el('img', 'profile-portrait') : profilePortrait(name, game!.avatar);
     if (face instanceof HTMLImageElement && local) { face.src = computerPortrait(local.level); face.alt = ''; }
     const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
-    copy.append(el('strong', 'home-seat-name', name));
+    const seatName = el('strong', 'home-seat-name', name);
+    // Keep long handles whole when the card is wide. Offer a balanced break
+    // on a small screen without inserting a space into the player's name.
+    if (name.length > 12 && /^[a-zA-Z0-9_]+$/.test(name)) {
+      const middle = Math.ceil(name.length / 2);
+      seatName.replaceChildren(name.slice(0, middle), el('wbr'), name.slice(middle));
+    }
+    copy.append(seatName);
     if (local) copy.append(el('span', '', text[local.level]));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).
     const statusText = local ? stateText[preview.state] : game!.status;
@@ -229,57 +327,60 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     status.dataset.mine = String(local ? preview.state !== 'computer' : game!.mine);
     // The chevron after the state says that the card opens the game, as on the game rows.
     const line = el('span', 'home-state-line'); line.append(status, icon('next'));
-    state.append(line, el('span', '', `${homeText.turn} ${preview.turn}`));
+    const left = game?.mine && game.state === 'playing' ? deadlineLine(game.deadline) : '';
+    state.append(line, el('span', '', left ? left + ' left' : `${homeText.turn} ${preview.turn}`));
     seat.append(face, copy, state);
-    // Symbols, not figures: a painted figure is a smudge in a 20 px square.
-    const board = miniBoard(preview, art.symbol);
+    // Keep symbols in the compact multi-game strip, where a square can be 12px.
+    const rest = wide && art.figures && art.rest ? (code: number) => art.rest!(code, preview.kings) : undefined;
+    const board = miniBoard(preview, art.symbol, rest);
     const resume = el('button', 'home-card home-resume'); resume.type = 'button';
-    resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.turn));
+    resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.turn) + (left ? ', ' + left + ' left' : ''));
     if (local) resume.dataset.saved = 'computer';
     else resume.dataset.game = game!.id;
     resume.addEventListener('click', () => {
-      expandCard(resume);
       if (local) d.onContinue(resume); else d.onPersonGame(game!.id);
     });
     resume.append(board, seat);
     // The wide card says its action in large words: it is the one Play or Continue control of a guest Home.
-    if (wide) resume.append(el('span', 'home-resume-cta', text.resume));
+    if (wide) {
+      const enter = el('span', 'home-resume-cta', text.resume);
+      enter.append(mark('next')); resume.append(enter);
+    }
     rememberMove(d.previews, local ? 'computer' : game!.id, preview, board);
     return resume;
   };
   if (strip) {
-    const shelf = el('div', 'home-strip');
-    shelf.setAttribute('role', 'group'); shelf.setAttribute('aria-label', text.yourGames);
-    const cards = [...d.resume ? [gameCard(undefined, false)] : [], ...running.map(game => gameCard(game, false))];
-    for (const card of cards) card.classList.add('home-strip-card');
-    shelf.dataset.count = String(cards.length);
-    shelf.append(...cards); start.append(shelf);
+    const full = running.length + Number(!!d.resume) === 1 && !rows.length;
+    const cards = [...d.resume ? [gameCard(undefined, full)] : [], ...running.map(game => gameCard(game, full))];
+    for (const card of cards) card.classList.add(full ? 'home-resume-wide' : 'home-strip-card');
+    const live = el('div', 'home-live');
+    live.append(...activeShelf(cards, view.dock.querySelector('.home-strip')));
+    start.append(live);
     main = cards[0];
   } else if (d.resume || primary) {
     main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
-    const card = el('div', 'home-welcome'), firstGame = !loadProgress().games;
-    card.append(newGame, el('p', 'home-intro', firstGame ? 'Chess with new pieces. Shoot from a distance.' : text.intro));
-    if (firstGame) {
-      const learn = el('a', 'home-text-action', 'Try the Archer');
-      learn.href = '?learn=1';
-      const open = d.onLearn;
-      if (open) learn.addEventListener('click', event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault(); open(learn);
-      });
-      card.append(learn);
-    }
-    start.append(card);
+    const actions = el('div', 'home-play-actions');
+    const quick = button(text.playBot, { kind: 'main', onPress: () => d.onQuick(quick) });
+    const speed = d.next.options.speed;
+    const detail = [summaryLine(d.next), speed && speed !== 'off' ? SPEED_TIMES[speed].label : ''].filter(Boolean).join(' · ');
+    quick.classList.add('home-quick', 'table-primary');
+    quick.prepend(mark('bot')); quick.append(el('small', '', detail));
+    newGame.classList.add('table-secondary'); newGame.prepend(mark('setup'));
+    actions.append(quick, newGame);
+    start.append(actions);
   }
   const secondary = el('div', 'home-secondary-actions');
-  if (hasGame) secondary.append(newGame);
+  if (hasGame) { newGame.prepend(mark('setup')); secondary.append(newGame); }
   if (resumeRun) {
     const resume = button('Resume Gauntlet', { kind: 'quiet', onPress: () => resumeRun(resume) });
     secondary.append(resume);
   }
   if (!strip && secondary.childElementCount) start.append(secondary);
   if (rows.length) {
+    // With no running board, put a pending invite before the start buttons in both tap and reading order.
+    const before = !hasGame && rows.some(({ state, invite }) => state === 'waiting' || invite && state === 'setup')
+      ? start.querySelector('.home-play-actions') : null;
     rows.sort(gameOrder);
     const state = d.gamesList ?? { expanded: false }, list = el('ul', 'home-game-list');
     list.id = 'your-games'; list.setAttribute('aria-label', text.yourGames);
@@ -289,22 +390,27 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
         const li = el('li'); li.hidden = i >= shown; li.append(row); return li;
       }));
     };
-    if (d.resume && rows.some(row => row.mine)) start.append(el('p', 'group-title', 'Waiting on you'));
-    draw(); start.append(list);
+    draw(); start.insertBefore(list, before);
     if (rows.length > 3 && !state.expanded) {
       const all = button(text.showAllGames, { icon: 'down', onPress: () => {
         state.expanded = true; draw(); all.remove(); (rows[3].row.querySelector('button') ?? rows[3].row).focus();
       } });
-      all.classList.add('all-games'); all.setAttribute('aria-controls', list.id); start.append(all);
+      all.classList.add('all-games'); all.setAttribute('aria-controls', list.id); start.insertBefore(all, before);
     }
   }
   if (strip) start.append(secondary);
-  if (d.status) start.append(el('p', 'home-note', d.status));
+  if (d.status) start.prepend(el('p', 'home-note', d.status));
   const offer = d.offer(main); if (offer) start.append(offer);
   home.dataset.state = main === newGame ? 'new' : 'saved';
-  home.querySelector('.home-start')?.remove();
-  home.append(start);
-  view.fit.disconnect(); view.fit.observe(home); view.fit.observe(start);
+  const { dock } = view;
+  const showSeal = !hasGame && !rows.length && !offer && !d.status;
+  home.dataset.table = showSeal ? 'seal' : rows.length || strip && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
+  const seal = showSeal ? view.seal() : null;
+  void view.showTrail(learn);
+  if (dock.firstChild === seal && seal) {
+    dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();
+  } else dock.replaceChildren(...seal ? [seal] : []);
+  dock.append(start, modes);
   return view;
 }
 
@@ -317,30 +423,4 @@ function rememberMove(played: Map<string, string>, id: string, preview: SavedPre
     if (!board.isConnected || played.get(id) === key) return;
     played.set(id, key); replayMiniBoard(board, preview);
   });
-}
-
-function expandCard(card: HTMLElement): void {
-  if (reducedMotion() || document.querySelector('.home-growing-card')) return;
-  const box = card.getBoundingClientRect();
-  if (!box.width || !box.height) return;
-  const scaleX = innerWidth / box.width, scaleY = innerHeight / box.height;
-  const copy = card.cloneNode(true) as HTMLElement;
-  copy.classList.add('home-growing-card'); copy.inert = true; copy.setAttribute('aria-hidden', 'true');
-  // The copy is a picture: no selector of the live card finds it.
-  copy.classList.remove('home-resume'); delete copy.dataset.saved; delete copy.dataset.game; copy.removeAttribute('aria-label');
-  // Outside the panel the copy would take the default card padding: keep the source's, so the content does not jump.
-  const style = getComputedStyle(card);
-  Object.assign(copy.style, {
-    margin: '0', padding: style.padding, gap: style.gap, gridTemplateColumns: style.gridTemplateColumns,
-    left: `${box.left}px`, top: `${box.top}px`,
-    width: `${box.width}px`, height: `${box.height}px`,
-  });
-  copy.style.setProperty('--preview', style.getPropertyValue('--preview'));
-  document.body.append(copy);
-  const draw = (k: number) => {
-    copy.style.transform = `translate(${-box.left * k}px, ${-box.top * k}px) scale(${1 + (scaleX - 1) * k}, ${1 + (scaleY - 1) * k})`;
-    copy.style.opacity = String(1 - k ** 3);
-  };
-  draw(0);
-  tween(260, draw, { curve: ease.EASE, done: () => copy.remove() });
 }

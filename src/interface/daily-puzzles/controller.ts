@@ -19,7 +19,8 @@ import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
 import { downloadBlob } from '../gauntlet/share';
-import { bossPortrait, ownerWords } from '../gauntlet/view-types';
+import { vignetteSource } from '../play/journey';
+import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import { RETRY_AT_ZERO, renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
 import { renderDailyShareCard, shareDailyResult } from './share';
@@ -162,7 +163,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
-    await host.play({ game: board, prompt, boss: { title: 'Bot Brain', tier: sealName(index), portrait: bossPortrait(index * 2) } });
+    await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: sealName(index), portrait: vignetteSource(puzzle, true) } });
   }
 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */

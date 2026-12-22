@@ -593,7 +593,7 @@ const cases = {
     const reveal = await page.locator('.home-reveal-video').elementHandle();
     const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-hero-new') ? 'home-hero-new' : 'home-side-new');
     await opener.click(); await page.waitForSelector('dialog.new-game-panel[open]');
-    const level = page.getByRole('radiogroup', { name: 'Bot difficulty', exact: true });
+    const level = page.getByRole('radiogroup', { name: 'Difficulty', exact: true });
     await level.getByRole('radio', { name: text.club, exact: true }).click();
     invites.push(invite('i2', 'bo'));
     const refreshed = await page.waitForFunction(() => document.querySelectorAll('.home-invite-row').length === 2, null, { timeout: 15000 }).then(() => true, () => false);
@@ -769,7 +769,7 @@ const cases = {
     let release; const held = new Promise(done => { release = done; }), blocks = [];
     await page.route('**/api/blocks', async route => { blocks.push(route.request().postDataJSON()); await held; return route.fulfill({ json: { blocked: true } }); });
     await openOnline(page, context, answer);
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Keep playing' }).waitFor();
+    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
     check(await page.locator('.play-game[data-online-action="true"]').count() === 1, 'a draw offer sets the mark');
     const before = await handTop(page);
     if (portrait) check(await noticeWhole(page), 'the draw offer and its controls show whole');
@@ -780,7 +780,7 @@ const cases = {
     check(reading === before, `the hand stays in place under a piece reader (${before} then ${reading})`);
     await shot(page, 'draw-offer-piece');
     await page.locator('.play-square[data-square="6"]').click();
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Keep playing' }).waitFor();
+    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
     check(await handTop(page) === before, 'the hand stays in place when the reader closes');
     if (size === '390x844') {
       await page.getByRole('button', { name: text.menu, exact: true }).click();
@@ -804,11 +804,11 @@ const cases = {
     if (await page.locator('dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' }); }
     check(await noticeWhole(page), 'the sign-in notice and its control show whole');
     await shot(page, 'notice-auth');
-    // A saved send that this device cannot read: the turn needs a check, and Discard send shows at once.
+    // A saved send that this device cannot read: the turn needs a check, and Stop checking shows at once.
     const second = await context.newPage();
     await second.addInitScript(() => localStorage.setItem('kingdown.account-command.u-tester', 'not a receipt'));
     await openOnline(second, context, { view: onlineView() });
-    await second.locator('.online-status .kd-button', { hasText: 'Discard send' }).waitFor();
+    await second.locator('.online-status .kd-button', { hasText: 'Stop checking' }).waitFor();
     check(await noticeWhole(second), 'the check notice and its controls show whole');
     await shot(second, 'notice-check');
     await second.close();
@@ -851,7 +851,7 @@ const cases = {
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
       ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Bot Brain wins', 'Checkmate.'],
-      ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Insufficient material.'],
+      ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Neither side can checkmate.'],
       ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
       ['resign before a move', ended(null, [], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
     ];

@@ -102,10 +102,11 @@ describe('the Home title', () => {
     setFxMotion('normal', false);
   });
 
-  it('home.ts names the title through the logo, not the crown coin', () => {
+  it('uses the game title as the accessible name of the single Home image', () => {
     const home = read('./home.ts');
-    expect(home).toContain('homeLogo(text.title)');
-    expect(home).toContain('homeReveal(artwork, () => fitHome(home), logo.play,');
+    expect(home).toContain("picture.alt = text.title");
+    expect(home).toContain("picture.src = '/interface/title.svg'");
+    expect(home).not.toContain('homeReveal(');
     expect(home).not.toContain('daylightCrown');
   });
 });
@@ -119,22 +120,25 @@ describe('the frameless Home hero', () => {
     expect(home).not.toMatch(/\.home-art\s*\{/);
     expect(home).not.toMatch(/\.home-brand/);
     expect(menus).not.toMatch(/:is\(\.home-brand, \.home-start\)/);
-    expect(menus).toMatch(/\.home-hero \{[^}]*overflow: visible/);
-    expect(menus).toMatch(/\.home-art \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - 52px\), transparent\)/);
+    const table = read('./table-home.css');
+    expect(table).not.toMatch(/\.(?:table-title|horizon)\b[^{]*\{[^}]*\b(?:border|box-shadow|background):/);
+    expect(menus).not.toMatch(/\.home-(?:hero|art|brand)\s*\{/);
   });
 
-  it('sizes the logo for each layout and keeps the film rule that hides it', () => {
-    expect(menus).toContain('--logo-h: clamp(174px, 24.2dvh, 210px)');
-    expect(menus).toContain(".play-home[data-state='saved'] .home-brand { --logo-h: clamp(136px, 18.8dvh, 162px); }");
-    expect(menus).toContain('--logo-h: clamp(196px, 22dvh, 254px)');
-    expect(menus).toContain('--logo-h: clamp(295px, 44dvh, 395px)');
-    expect(menus).toContain('.home-art:not(.home-art-still, .home-art-settled) + .home-brand { opacity: 0; }');
-    expect(menus).toContain(".home-art.home-art-settled + .home-brand[data-logo='slice'] { transition: none; }");
+  it('sizes the single title for portrait, landscape and the list of games, and plays the film in its own dialog', () => {
+    const table = read('./table-home.css');
+    expect(table).toMatch(/\.table-title \{ width: min\(44vw, 23dvh\)/);
+    expect(table).toMatch(/\.table-title \{ width: min\(24vw,\s*32dvh\)/);
+    expect(table).toMatch(/\.play-home\[data-table=games\] \.table-title \{ width: min\(41vw, 22dvh\)/);
+    expect(table).toContain('.table-title img { width: 100%; height: auto;');
+    expect(read('./home.ts')).toContain("el('dialog', 'table-film')");
+    expect(table).toMatch(/\.table-film \{[^}]*inset: 0; width: 100%; height: 100%/);
   });
 
-  it('has no light glow round the logo: only a small dark shadow', () => {
-    expect(menus).not.toMatch(/\.home-logo::(before|after)/);
-    const shadows = [...menus.matchAll(/\.home-logo[^{]*\{[^}]*filter:([^;]*);/g)].map(m => m[1]);
-    expect(shadows).toEqual([' drop-shadow(0 3px 5px rgb(22 14 8 / .32))']);
+  it('has only a dark drop shadow behind the title', () => {
+    const table = read('./table-home.css');
+    expect(table).not.toMatch(/\.table-title::(before|after)/);
+    const shadows = [...table.matchAll(/\.table-title[^{]*\{[^}]*filter:([^;]*);/g)].map(m => m[1].trim());
+    expect(shadows).toEqual(['drop-shadow(0 5px 8px #04151990)']);
   });
 });

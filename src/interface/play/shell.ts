@@ -1,19 +1,20 @@
 import { ease, pulse, reducedMotion, sound, tween, type Effect } from './fx';
-export interface Route { place: 'play' | 'guide' | 'you' | 'game' | 'person' | 'join' | 'online'; section?: string; entry?: string }
+export interface Route { place: 'play' | 'guide' | 'you' | 'game' | 'person' | 'join' | 'online'; section?: string; entry?: string; practice?: 'learn' | 'daily'; afterWarmup?: boolean }
 const places = ['play', 'guide', 'you'];
 /** The place of an address hash: #play, #guide or #you. Any other hash, #game included, opens Play. */
 export const placeOf = (hash: string): Route['place'] => { const name = hash.replace(/^#/, ''); return places.includes(name) ? name as Route['place'] : 'play'; };
 export function addressRoute(hash: string): Route {
+  if (hash === '#learn' || hash === '#daily') return { place: 'play', practice: hash === '#learn' ? 'learn' : 'daily' };
   if (hash === '#person') return { place: 'person' };
   const online = /^#online=([0-9a-f-]{36})$/i.exec(hash);
   if (online && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(online[1])) return { place: 'online', entry: online[1].toLowerCase() };
   if (hash.startsWith('#join=')) return { place: 'join', entry: hash.slice(6) };
   return { place: placeOf(hash) };
 }
-export const routeHash = (route: Route) => `#${route.place}${route.place === 'online' || route.place === 'join' ? '=' + (route.entry ?? '') : ''}`;
+export const routeHash = (route: Route) => route.practice ? `#${route.practice}` : `#${route.place}${route.place === 'online' || route.place === 'join' ? '=' + (route.entry ?? '') : ''}`;
 export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   // A load, a reload or an address edit opens the place of the hash; the stored Guide section stays when it matches.
-  const fromAddress = (): Route => { const read = addressRoute(location.hash), kept: Route | undefined = history.state?.shell; return kept?.place === read.place && (read.entry === undefined || kept.entry === read.entry) ? kept : read; };
+  const fromAddress = (): Route => { const read = addressRoute(location.hash), kept: Route | undefined = history.state?.shell; return kept?.place === read.place && kept.practice === read.practice && (read.entry === undefined || kept.entry === read.entry) ? kept : read; };
   let route: Route = fromAddress();
   const guideScrollKey = 'kingdown.guide-scroll';
   const guideAddress = () => `${location.pathname}#${route.section}/${route.entry}`;
@@ -25,6 +26,8 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   let layer: { id: string; base: string; close(): void; back?: () => boolean; views: (() => void)[]; depth: number } | null = null;
   let entryId = 0, waiting: { key: string; runs: (() => void)[] } | null = null;
   const nav = window.navigation;
+  // Remember which entries have Home immediately behind them in this document.
+  const homeOrigins = new Map<string, string>();
   const layerRoutes = new Map<string, { key: string; browserKey: string }>();
   let forward = false;
   nav?.addEventListener('currententrychange', event => { forward = (nav.currentEntry?.index ?? -1) > event.from.index; });
@@ -107,7 +110,7 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
     if (draw) {
       render(next);
       const page = root.firstElementChild as HTMLElement | null;
-      if (old && page && old !== page && before.place !== 'game' && next.place !== 'game') changePage(old, page, places.indexOf(next.place) >= places.indexOf(before.place) ? 1 : -1);
+      if (old && page && old !== page && before.place !== 'game' && next.place !== 'game' && !(before.place === 'guide' && next.place === 'guide')) changePage(old, page, places.indexOf(next.place) >= places.indexOf(before.place) ? 1 : -1);
       if (page && scroll !== undefined) {
         page.dataset.restore = 'true';
         if (next.place === 'guide') {
@@ -117,7 +120,12 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
         } else window.scrollTo(0, scroll);
       }
       // A page that restores the view (the row that the person left) keeps its focus and its scroll.
-      if (page?.dataset.restore !== 'true' && !document.querySelector('dialog[open]')) { if (!firstDraw) page?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+      if (page?.dataset.restore !== 'true' && !document.querySelector('dialog[open]')) {
+        const origin = before.place === 'guide' ? '.home-guide' : before.practice === 'learn' ? '.home-learn' : before.practice ? '.home-daily-btn' : null;
+        const source = origin && next.place === 'play' && !next.practice ? page?.querySelector<HTMLElement>(origin) : null;
+        if (!firstDraw) (source ?? page?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      }
     }
     if (draw && before.place !== next.place && places.includes(before.place) && places.includes(next.place)) { sound('pass'); pulse('light'); }
   };
@@ -129,10 +137,24 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
     }
     // A route change (a late invite reply) closes an open layer; the new place takes the layer's history entry.
     const open = layer; layer = null; open?.close();
+    // The menu saves and leaves a match before opening Learn. Back must reach Home
+    // even after the puzzle has taken the place of the local board.
+    const leavingMatch = !open && route.place === 'game' && !route.practice && next.place === 'play' && !!next.practice;
+    if (leavingMatch) {
+      if (homeOrigins.has(history.state?.key)) replace = true;
+      else replacePlace({ place: 'play' }, '#play');
+    }
     if (open || replace) {
       replacePlace(next, routeHash(next));
       if (open?.views.length && nav?.currentEntry) layerRoutes.set(open.id, { key: history.state.key, browserKey: nav.currentEntry.key });
-    } else history.pushState({ shell: next, key: newKey() }, '', routeHash(next));
+    } else {
+      const key = newKey();
+      const fromHome = route.place === 'play' && !route.practice;
+      if (leavingMatch || fromHome && (next.practice || next.place === 'guide' || next.place === 'game')) {
+        homeOrigins.set(key, history.state.key);
+      }
+      history.pushState({ shell: next, key }, '', routeHash(next));
+    }
     show(next, draw);
   }
   window.addEventListener('popstate', event => {
@@ -169,7 +191,7 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   // An address edit fires popstate, then hashchange: the second shows nothing new.
   window.addEventListener('hashchange', () => {
     if (waiting && history.state?.layer) return;
-    if (location.hash === '#game' && route.place === 'game') return;
+    if (route.place === 'game' && location.hash === routeHash(route)) return;
     const next = fromAddress();
     if (JSON.stringify(next) === JSON.stringify(route)) return;
     const open = layer; layer = null; open?.close();
@@ -183,9 +205,18 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
       try { sessionStorage.setItem(guideScrollKey, JSON.stringify([guideAddress(), window.scrollY])); } catch { /* Storage can be blocked. */ }
     }
   });
-  replacePlace(route, location.pathname + location.search + (route.place === 'play' ? '' : routeHash(route)));
+  replacePlace(route, location.pathname + location.search + (route.place === 'play' && !route.practice ? '' : routeHash(route)));
   return {
     go, get route() { return route; },
+    /** Avoid piling up a second Home entry after each trip to the same map. */
+    closeReading() {
+      const current = route;
+      if ((!current.practice && current.place !== 'guide') || waiting) return;
+      const home = homeOrigins.get(history.state?.key);
+      const fallback = () => { if (route === current) go({ place: 'play' }, true, true); };
+      if (home) stepTo(home, -1, fallback);
+      else fallback();
+    },
     /** True while `start` draws the first page of the load. */
     get firstDraw() { return firstDraw; },
     start() {

@@ -1,9 +1,55 @@
 import type { guidePage as Page } from './guide';
 import { button } from '../ui/kit.js';
 import { text } from './texts';
+import { A, B, G, K, KINGS, L, LETTERS, M, N, O, P, Q, R, S } from '../../rules/engine';
+import { DEAL_CARDS, FAIR_BAND_CARDS } from '../../content/cards';
+import { GameRules } from '../../game-rules';
+import { learningEntry, type LearnSubject } from './learning';
+import type { GuideOptions } from './guide';
 
 let guide: typeof import('./field-guide/page') | undefined;
 export const closeGuidePanel = () => guide?.closeGuidePanel();
+
+/** Keep the rules readable on the first offline visit. The demonstrations download on first use. */
+function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {}) {
+  const base = new GameRules();
+  const topics: LearnSubject[][] = [
+    ([A, S, G, M, O, L, P, N, B, R, Q, K] as const).map(type => ({ kind: 'piece', type })),
+    Object.values(KINGS).flat().map(id => ({ kind: 'power', id })),
+    DEAL_CARDS.filter(key => custom || FAIR_BAND_CARDS.some(card => key === card)
+      || match?.cards.includes('card/' + key) || id === 'card/' + key).map(id => ({ kind: 'card', id })),
+  ];
+  const section = document.createElement('article'), picker = document.createElement('select');
+  const kind = document.createElement('strong'), line = document.createElement('p');
+  section.className = 'guide-rule-copy';
+  picker.setAttribute('aria-label', 'Guide topic');
+  line.setAttribute('aria-live', 'polite');
+  const entries = new Map<string, ReturnType<typeof learningEntry>>();
+  topics.forEach((group, i) => {
+    const list = document.createElement('optgroup');
+    list.label = ['Pieces', 'Kings', 'Cards'][i];
+    for (const topic of group) {
+      const key = topic.kind + '/' + (topic.kind === 'piece' ? LETTERS[topic.type] : topic.id);
+      const entry = match?.describe?.(topic) ?? learningEntry(topic, base);
+      entries.set(key, entry);
+      const option = document.createElement('option');
+      option.textContent = entry.name;
+      option.value = key;
+      list.append(option);
+    }
+    picker.append(list);
+  });
+  function show() {
+    const key = picker.value, item = entries.get(key)!;
+    kind.textContent = [item.king ? item.king + ' King' : item.kind, match?.status(key) || item.uses].filter(Boolean).join(' · ');
+    line.textContent = item.full;
+  }
+  picker.value = id && entries.has(id) ? id : 'piece/A';
+  picker.addEventListener('change', show);
+  show();
+  section.append(picker, kind, line);
+  return section;
+}
 
 /** Keep the shell and its Back action usable while the book loads. */
 export const guidePage: typeof Page = (...args) => {
@@ -23,20 +69,25 @@ export const guidePage: typeof Page = (...args) => {
   head.className = 'guide-head';
   head.append(top);
   const page = document.createElement('section');
-  page.className = 'shell-page guide-page';
+  page.className = 'shell-page guide-page guide-opening';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   const load = () => {
-    status.textContent = 'Opening Field Guide…';
+    status.textContent = 'Opening Guide…';
     page.replaceChildren(head, status);
     void import('./field-guide/page').then(module => {
       guide = module;
-      if (page.isConnected) page.replaceWith(module.fieldGuide(...args));
+      if (!page.isConnected) return;
+      const focus = document.activeElement && page.contains(document.activeElement);
+      const book = module.fieldGuide(...args);
+      page.replaceWith(book);
+      if (focus) book.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
     }).catch(() => {
       if (!page.isConnected) return;
-      status.textContent = 'The Field Guide could not open.';
+      const offline = navigator.onLine === false;
+      status.textContent = offline ? 'Connect to see the demos.' : 'The Guide could not open.';
       const retry = button('Try again', { onPress: load });
-      page.replaceChildren(head, status, retry);
+      page.replaceChildren(head, ...(offline ? [pocketGuide(args[1], options)] : []), status, retry);
     });
   };
   load();

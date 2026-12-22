@@ -150,10 +150,10 @@ export async function startLocalAuthServer({ databaseUrl, authOrigin, pageOrigin
     return { ...row, banned: false };
   }
 
-  async function mintSession(account, row) {
+  // Refresh the same sign-in. A new session ID tells the game that the account changed.
+  async function mintSession(account, row, sessionId = randomUUID()) {
     const now = Math.floor(Date.now() / 1000);
     const expiresIn = 3600;
-    const sessionId = randomUUID();
     const refreshToken = randomBytes(24).toString('base64url');
     const user = supabaseUser(account, row);
     activeSessions.set(sessionId, { userId: row.id.toLowerCase(), handle: account.handle });
@@ -303,7 +303,7 @@ export async function startLocalAuthServer({ databaseUrl, authOrigin, pageOrigin
             writeJson(res, 403, { error: 'access_denied', error_description: 'Account unavailable' }, cfg.pageOrigin);
             return;
           }
-          writeJson(res, 200, await mintSession(account, row), cfg.pageOrigin);
+          writeJson(res, 200, await mintSession(account, row, entry.sessionId), cfg.pageOrigin);
           return;
         }
         writeJson(res, 400, { error: 'unsupported_grant_type', error_description: 'Unsupported grant_type' }, cfg.pageOrigin);

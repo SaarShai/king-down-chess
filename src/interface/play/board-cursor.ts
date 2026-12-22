@@ -31,6 +31,31 @@ export function paperProjection(): ScreenOf | undefined {
   return handle?.screenOf ? square => handle.screenOf!(square) : undefined;
 }
 
+// The keyboard, pointer and screen reader must agree about every square. In perspective
+// each rank spans a different width. Use the live projection, including after a rotation.
+export function placePaperGrid(grid: HTMLElement) {
+  const project = paperProjection();
+  if (!project || !grid.isConnected || (grid.previousElementSibling as HTMLElement)?.dataset.engine !== 'papercraft') return;
+  const box = grid.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const ranks = [...grid.querySelectorAll<HTMLElement>('.play-grid-row')].map(row => {
+    const first = project(Number((row.firstElementChild as HTMLElement).dataset.square));
+    const last = project(Number((row.lastElementChild as HTMLElement).dataset.square));
+    return { row, y: (first.y + last.y) / 2, width: (last.x - first.x) * 8 / 7, x: (first.x + last.x) / 2 };
+  });
+  if (ranks.length !== 8 || ranks.some(r => !(r.width > 0))) return;
+  for (const [i, { row, x, y, width }] of ranks.entries()) {
+    const height = ((ranks[i+1]?.y ?? 2 * y - ranks[i-1].y) - (ranks[i-1]?.y ?? 2 * y - ranks[i+1].y)) / 2;
+    const rect = [100 * (x - width / 2 - box.left) / box.width, 100 * (y - height / 2 - box.top) / box.height,
+      100 * width / box.width, 100 * height / box.height];
+    row.style.setProperty('--rank-x', rect[0] + '%');
+    row.style.setProperty('--rank-y', rect[1] + '%');
+    row.style.setProperty('--rank-w', rect[2] + '%');
+    row.style.setProperty('--rank-h', rect[3] + '%');
+  }
+  grid.setAttribute('data-projected', '');
+}
+
 /** Follows focus on the board squares and draws the cursor. Returns a function that removes it. */
 export function installBoardCursor(doc: Document, project: () => ScreenOf | undefined = paperProjection): () => void {
   let shown: HTMLElement | null = null, frame = 0, still = 0;

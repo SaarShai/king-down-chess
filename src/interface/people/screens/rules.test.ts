@@ -24,7 +24,7 @@ it('says in the sign-in line what other players see: the game name and the sign-
   expect(signInText.private).toBe('Other players never see your email.');
 });
 it('states the random pieces before the host makes a link', () => {
-  expect(personText.time).toBe('Each player has 3 days for each move. Your pieces are random.');
+  expect(personText.time).toBe('3 days per move. Both armies are random.');
 });
 
 it('makes only ready names that the server accepts: adjective-picture-number in the handle format', () => {
@@ -119,7 +119,8 @@ it('gives one landing state for each answer of the server', () => {
   // A game code is parked: only the link token opens a game.
   expect(landingState(inviteKey('ABCDEF'), 'jo', undefined).kind).toBe('bad');
   expect(landingState(key, null, faultOf(new OnlineError('UNAUTHENTICATED', 401, '')))).toMatchObject({ kind: 'plain', inviter: null, facts: [] });
-  expect(landingState(key, 'jo', preview('alex'))).toEqual({ kind: 'valid', inviter: 'alex', icon: 'frost', facts: ['With powers', '3 days for each move', 'You play Dark'] });
+  expect(landingState(key, 'jo', preview('alex'))).toEqual({ kind: 'valid', inviter: 'alex', icon: 'frost', facts: ['With powers', '3 days per move', 'You go second as Black'] });
+  expect(landingState(key, 'jo', preview('alex', 'white')).facts.at(-1)).toBe('You start as White');
   expect(landingState(key, 'alex', preview('alex'))).toMatchObject({ kind: 'own', facts: [] });
   expect(landingState(key, 'jo', fault('INVITE_UNAVAILABLE', INVITE_NOTICES.expired)).kind).toBe('ended');
   expect(landingState(key, 'jo', fault('INVITE_UNAVAILABLE', INVITE_NOTICES.closed)).kind).toBe('ended');

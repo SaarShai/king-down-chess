@@ -1,0 +1,153 @@
+import { S, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { paperProjection, squareQuad, type Point, type ScreenOf } from './board-cursor';
+import type { Label } from './piece-names';
+import type { MarkAction } from './marks';
+import { targetOf } from './turn';
+
+type Cue = 'inspect' | 'actor' | 'move' | 'capture' | 'special' | 'both';
+export interface Guides {
+  squares: Map<number, Cue>;
+  routes: number[][];
+  previous: number[];
+}
+
+/** Use exactly the selectable first steps. A projected continuation is never itself a tap target. */
+export function turnGuides(pos: Position, source: number | null, options: readonly Move[], actors: boolean,
+  bites: readonly number[], staged: readonly MarkAction[], previous: readonly MarkAction[]): Guides {
+  const squares = new Map<number, Cue>();
+  if (source != null) squares.set(bites.at(-1) ?? source, 'actor');
+  for (const move of options) {
+    if (move.pass) continue;
+    const beast = typeOf(pos.board[move.from]) === S && move.captures.length;
+    const square = actors ? move.from : beast ? move.captures[bites.length] : targetOf(move);
+    if (square == null || square < 0 || square > 63) continue;
+    const kind = actors ? 'special' : move.captures.length ? 'capture'
+      : move.shove || move.power || move.swap || move.drop != null || move.castle ? 'special' : 'move';
+    const other = squares.get(square);
+    squares.set(square, other && other !== kind && other !== 'actor' ? 'both' : kind);
+  }
+  const routes: number[][] = [];
+  for (const { before, move } of staged) {
+    if (move.pass) continue;
+    if (move.from === move.to && !move.captures.length) {
+      if (!move.pushes?.length && move.power !== 'firewall') routes.push([move.from]);
+    } else if (typeOf(before.board[move.from]) === S && move.captures.length) {
+      routes.push([move.from, ...move.captures]);
+    } else {
+      routes.push([move.from, targetOf(move)]);
+    }
+    if (move.shove) routes.push([move.shove.from, move.shove.to]);
+    if (move.castle) routes.push([move.castle.from, move.castle.to]);
+  }
+  // A reply stays on the board until the next turn. It never adds a legal target.
+  // Replaying the reply draws its route in place of the two quiet squares.
+  const reply = previous.slice().reverse().find(({ move }) => !move.pass);
+  const last = reply && !staged.some(step => step.move === reply.move) ? reply.move : undefined;
+  return { squares, routes, previous: last ? [...new Set([last.from, targetOf(last)])] : [] };
+}
+
+const ns = 'http://www.w3.org/2000/svg';
+const svg = <T extends keyof SVGElementTagNameMap>(name: T, attributes: Record<string, string | number>) => {
+  const node = document.createElementNS(ns, name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  return node;
+};
+const point = (p: Point) => p.x.toFixed(1) + ',' + p.y.toFixed(1);
+const between = (p: Point, q: Point, t: number) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+
+/** Only the optional Names view accepts input, at the true square centres of either board. */
+export function showGuides(host: HTMLElement, player: Color, info: Guides | null, labels: readonly Label[] = [], pickNames = false) {
+  let layer = host.querySelector<SVGSVGElement>(':scope > .turn-guides');
+  if (!info || !(info.squares.size || info.routes.length || info.previous.length || labels.length)) { layer?.remove(); return; }
+  const box = host.getBoundingClientRect();
+  const paper = host.querySelector('[data-engine=papercraft]') ? paperProjection() : null;
+  const cache = new Map<number, Point>();
+  const at: ScreenOf = s => {
+    const seen = cache.get(s);
+    if (seen) return seen;
+    const cell = player ? 63 - s : s, p = paper?.(s);
+    const center = p ? { x: p.x - box.left, y: p.y - box.top }
+      : { x: ((cell & 7) + .5) * box.width / 8, y: (7.5 - (cell >> 3)) * box.height / 8 };
+    cache.set(s, center);
+    return center;
+  };
+  const key = [pickNames, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, 'past', ...info.previous, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
+  if (layer?.dataset.key === key) return;
+  if (!layer) {
+    layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
+    host.append(layer);
+  }
+  layer.dataset.key = key;
+  const art = document.createDocumentFragment();
+  function corners(square: number, kind: string, wash = false) {
+    const c = at(square);
+    const points = squareQuad(square, at).map(p => between(c, p, .89));
+    const group = svg('g', { class: 'guide-' + kind, 'data-cell': square });
+    if (wash) group.append(svg('polygon', { points: points.map(point).join(' ') }));
+    const d = points.map((p, i) =>
+      kind === 'special' && i !== (player ? 1 : 3) ? '' :
+      `M${point(between(p, points[(i + 3) % 4], .22))}L${point(p)} ${point(between(p, points[(i + 1) % 4], .22))}`).join('');
+    group.append(svg('path', { d, class: 'guide-edge' }), svg('path', { d }));
+    art.append(group);
+  }
+  const unit = box.width / 8;
+  for (const square of info.previous) {
+    const c = at(square);
+    const points = squareQuad(square, at).map(p => point(between(c, p, .96))).join(' ');
+    art.append(svg('polygon', { class: 'guide-previous', 'data-cell': square, points }));
+  }
+  for (const route of info.routes) {
+    const stop = route.at(-1)!;
+    for (let i = 1; i < route.length; i++) {
+      const a = at(route[i - 1]), b = at(route[i]);
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (length < 1) continue;
+      const group = svg('g', { class: 'guide-route', transform: `translate(${point(a)}) rotate(${Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI})` });
+      const tip = length - unit * .31, tick = unit * .12;
+      const d = `M${unit * .14} 0H${tip}m-${tick} -${tick}L${tip} 0l-${tick} ${tick}`;
+      group.append(svg('path', { d, class: 'guide-edge' }), svg('path', { d }),
+        svg('circle', { cx: 0, cy: 0, r: Math.max(3.5, unit * .095) }));
+      art.append(group);
+    }
+    if (!info.squares.has(stop)) corners(stop, 'staged', true);
+  }
+  for (const [s, kind] of info.squares) {
+    const { x, y } = at(s);
+    if (kind === 'move') {
+      const dot = svg('g', { class: 'guide-move', 'data-cell': s });
+      dot.append(svg('circle', { cx: x, cy: y, r: unit * .158 }), svg('circle', { cx: x, cy: y, r: unit * .085 }));
+      art.append(dot);
+    } else {
+      corners(s, kind, true);
+      if (kind === 'special' || kind === 'both') {
+        const corner = squareQuad(s, at)[player ? 3 : 1];
+        const p = between({ x, y }, corner, .64);
+        const size = Math.max(5, unit * .115);
+        art.append(svg('path', { d: `M${p.x} ${p.y - size}l${size} ${size}-${size} ${size}-${size}-${size}Z`, class: 'guide-gem' }));
+      }
+    }
+  }
+  if (pickNames) {
+    // A tall piece can hide a pawn behind it. Names lets a player choose by square.
+    for (const { first, last } of labels) for (let s = first; s <= last; s++) {
+      art.append(svg('polygon', { class: 'name-square', 'data-name-square': s, points: squareQuad(s, at).map(point).join(' ') }));
+    }
+  }
+  for (const { first, last, text, side } of labels) {
+    const { x, y } = between(at(first), at(last), .5), quad = squareQuad(first, at);
+    const span = Math.abs(quad[0].x - quad[1].x), size = Math.min(19, Math.max(11, span * .31));
+    const width = Math.min(span * .97, size * (.52 * text.length + .55));
+    const height = size * 1.28;
+    const group = svg('g', { class: 'guide-name', 'data-side': side, 'data-cell': first,
+      transform: `translate(${x} ${y + span * .23})` });
+    const box = svg('rect', { rx: size * .25, x: -width / 2, y: -height / 2, width, height });
+    const caption = svg('text', { y: size * .31, 'font-size': size, 'text-anchor': 'middle' });
+    if (size * text.length * .49 > width - 3) {
+      caption.setAttribute('textLength', String(Math.max(6, width - 3)));
+      caption.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    }
+    caption.textContent = text;
+    group.append(box, caption); art.append(group);
+  }
+  layer.replaceChildren(art);
+}

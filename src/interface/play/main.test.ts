@@ -10,7 +10,9 @@ const declarations = parseSync(file.pathname, source).program.body;
 
 it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
   expect(source).toMatch(/onNewGame: source => openNewGame\(source, \{ opponent: 'computer' \}\)/);
-  expect(source).toContain("onLearn: () => location.assign('?learn=1')");
+  expect(source).toContain("onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup })");
+  expect(source).toContain('afterWarmup: route.afterWarmup');
+  expect(source).toContain("onDaily: () => shell.go({ place: 'play', practice: 'daily' })");
   expect(source).toContain('resumeGauntlet: resumableGauntletRun');
   expect(source).toContain("onResumeGauntlet: () => location.assign('?gauntlet=1')");
 });
@@ -77,18 +79,20 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
 });
 
 it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
-  const goal = { textContent: '' };
+  const goal = { textContent: '', style: { minHeight: '' } };
   const hud = { querySelector: vi.fn().mockReturnValueOnce(null).mockReturnValue(goal), appendChild: vi.fn((node: typeof goal) => node) };
   const scope = {
     document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? hud : null },
-    el: () => goal, playPuzzle: vi.fn(),
+    el: () => goal, playPuzzle: vi.fn(), studyPrefix: /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i,
   };
-  bind(['playDailyPuzzle'], scope);
+  bind(['playDailyPuzzle', 'studyGoal'], scope);
   const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
-  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Dark'], [0, 'Now mate in 2.', 'Light']] as const) {
+  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black · Checkmate in 1'], [0, 'Now mate in 2.', 'White · Checkmate in 2']] as const) {
     const round = { game: { pos: { turn: side } }, prompt };
+    goal.style.minHeight = '70px';
     play(round);
-    expect(goal.textContent).toBe(`${expected} to move · ${prompt}`);
+    expect(goal.style.minHeight).toBe('');
+    expect(goal.textContent).toBe(expected);
     expect(scope.playPuzzle).toHaveBeenLastCalledWith(round);
   }
   expect(hud.appendChild).toHaveBeenCalledTimes(1);
@@ -151,7 +155,7 @@ it('commits from the grid once on Shift+Enter only when the staged turn is ready
   expect(event.preventDefault).toHaveBeenCalledTimes(4);
 });
 
-it('updates the browser chrome with the saved board style and a renderer fallback', () => {
+it('keeps the dusk theme with either board style and a renderer fallback', () => {
   const meta = { content: '' }, root = { dataset: {} as Record<string, string> };
   const scope = {
     document: { documentElement: root, querySelector: (selector: string) => selector === 'meta[name="theme-color"]' ? meta : null },
@@ -163,11 +167,11 @@ it('updates the browser chrome with the saved board style and a renderer fallbac
   bind(['setPageSkin', 'applyBoardStyle', 'setBoardStyle', 'paperBoardFailed'], scope);
   const page = scope as typeof scope & { setBoardStyle(style: string): void; paperBoardFailed(): void };
   page.setBoardStyle('classic');
-  expect([root.dataset.skin, meta.content]).toEqual([undefined, '#f5f0e4']);
+  expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   page.setBoardStyle('paper');
-  expect([root.dataset.skin, meta.content]).toEqual(['paper', '#f2e9d6']);
+  expect([root.dataset.skin, meta.content]).toEqual(['paper', '#071c22']);
   page.paperBoardFailed();
-  expect([root.dataset.skin, meta.content]).toEqual([undefined, '#f5f0e4']);
+  expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
 });

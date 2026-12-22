@@ -128,11 +128,59 @@ export function shake(node: HTMLElement) {
   node.animate(Array.from({ length: 13 }, (_, i) => ({ transform: `translateX(${4 * s * Math.sin(2 * Math.PI * 2 * i / 12) * (1 - i / 12)}px)` })), { duration: d, composite: 'add' });
 }
 
+/** Carry only the saved position. The real board and its input grid stay at their final size. */
+function carryPosition(from: HTMLElement, to: HTMLElement, back: boolean, source?: HTMLElement) {
+  const card = back ? to.querySelector<HTMLElement>('.home-resume-wide[data-saved]') : source;
+  if (!card?.matches('.home-resume-wide[data-saved]')) return;
+  const preview = card.querySelector<HTMLElement>('.mini-board');
+  const game = back ? from : to;
+  if (!preview || game.hasAttribute('data-puzzle') || game.hasAttribute('data-online') || game.querySelector('.play-result')) return;
+  const board = game.querySelector<HTMLElement>('.play-board');
+  if (!board || !board.offsetWidth || !preview.offsetWidth) return;
+  const a = preview.getBoundingClientRect(), b = board.getBoundingClientRect();
+  const copy = document.createElement('div');
+  copy.className = 'home-card home-resume-wide home-growing-card';
+  copy.inert = true; copy.setAttribute('aria-hidden', 'true');
+  const image = preview.cloneNode(true) as HTMLElement;
+  const size = preview.offsetWidth;
+  Object.assign(image.style, { width: size + 'px', height: size + 'px' });
+  copy.append(image);
+  Object.assign(copy.style, { left: '0px', top: '0px', width: size + 'px', height: size + 'px', margin: '0' });
+  const at = (box: DOMRect, ratio: number) =>
+    `translate3d(${box.x + (box.width - size) / 2}px, ${box.y + (box.height - size) / 2}px, 0) scale(${ratio})`;
+  const mini = at(a, 1), full = at(b, b.width / a.width);
+  document.body.append(copy);
+  const duration = time(238);
+  const move = copy.animate([{ transform: back ? full : mini }, { transform: back ? mini : full }],
+    { duration, easing: 'cubic-bezier(.22,.76,.24,1)', fill: 'both' });
+  // Keep one board visible while the surrounding controls change. Never scale the live grid.
+  const frames = [
+    move,
+    copy.animate([{ opacity: 1 }, { opacity: 1, offset: back ? .8 : .54 }, { opacity: 0 }], { duration, fill: 'both' }),
+    (back ? preview : board).animate([{ opacity: 0 }, { opacity: 0, offset: back ? .78 : .56 }, { opacity: 1 }], { duration }),
+    to.animate([{ opacity: 0 }, { opacity: 0, offset: back ? .18 : 0 }, { opacity: 1 }], { duration }),
+  ];
+  if (back) {
+    frames.push(
+      board.animate([{ opacity: 0 }, { opacity: 0 }], { duration, fill: 'forwards' }),
+      from.animate([{ opacity: 1 }, { opacity: 0, offset: .18 }, { opacity: 0 }], { duration, fill: 'forwards' }),
+    );
+  }
+  const finish = () => { for (const animation of frames) animation.finish(); };
+  window.addEventListener('pointerdown', finish, { once: true, capture: true });
+  return move.finished.catch(() => {}).finally(() => {
+    copy.remove();
+    window.removeEventListener('pointerdown', finish, true);
+  });
+}
+
 /** Screen change home to game, and back. The game fades at its final position so its squares take input at once. */
-export async function screenChange(from: HTMLElement, to: HTMLElement, back = false): Promise<void> {
+export async function screenChange(from: HTMLElement, to: HTMLElement, back = false, source?: HTMLElement): Promise<void> {
   window.scrollTo(0, 0);
+  const travel = !calm() && carryPosition(from, to, back, source);
   // The game's fade starts over the opaque page ground, after the Home artwork has left.
   if (!back) from.hidden = true;
+  if (travel) { await travel; return; }
   if (calm()) {
     const fade = ms('--dur-reduced-in');
     if (back) from.animate([{ opacity: 0 }], { duration: fade, fill: 'forwards' }); else to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade });

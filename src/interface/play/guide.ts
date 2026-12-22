@@ -129,6 +129,15 @@ function restore(page: HTMLElement, target: HTMLElement | null, block: ScrollLog
   });
 }
 export interface GuideOptions {
+  focused?: boolean;
+  custom?: boolean;
+  match?: {
+    pieces: string[]; cards: string[]; powers: string[];
+    rule(id: string): string | undefined;
+    example(id: string): string | undefined;
+    status(id: string): string | undefined;
+    describe?(topic: LearnSubject): ReturnType<typeof import('./learning').learningEntry>;
+  };
   backLabel?: string;
   onBack?: () => void;
 }

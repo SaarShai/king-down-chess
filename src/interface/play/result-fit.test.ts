@@ -20,24 +20,24 @@ function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = f
   return card.dataset.fit.trim();
 }
 
-it('a card of fixed height (the paper skin) keeps its actions above its bottom padding: the numbers go first', () => {
+it('a card of fixed height (the paper skin) keeps its actions above its bottom padding: the figures go before the score', () => {
   // 390 × 844: the row ends on the detail edge, 18 px below the inner edge of the card (822 - 12).
-  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 828 })).toBe('numbers');
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 828 })).toBe('figures');
   // A row that already clears the padding keeps every part.
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 810 })).toBe('');
-  // The parts go in order, and the fit stops after the seal.
-  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 900 })).toBe('numbers players seal');
+  // The parts go in order, and the fit stops after the numbers.
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 900 })).toBe('figures seal numbers');
 });
 
 it('a card that grows with its row (the classic skin) still fits to the reader edge', () => {
   expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 655 })).toBe('');
-  expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 700 })).toBe('numbers players');
+  expect(fit({ detailBottom: 661, cardBottom: null, padding: 4, rowBottom: 700 })).toBe('figures seal');
 });
 
 it('the What If line goes first: the card without it is the card as it was', () => {
   // The same reader as above with the optional line, which the fit counts as one more part.
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 840, line: true })).toBe('whatif');
-  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 858, line: true })).toBe('whatif numbers');
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 858, line: true })).toBe('whatif figures');
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 810, line: true })).toBe('');
-  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 930, line: true })).toBe('whatif numbers players seal');
+  expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 930, line: true })).toBe('whatif figures seal numbers');
 });

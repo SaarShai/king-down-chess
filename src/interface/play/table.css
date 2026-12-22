@@ -1,0 +1,78 @@
+@import './table-seal.css';
+@import './table-home.css';
+@import './table-setup.css';
+@import './table-sheets.css';
+@import './table-friends.css';
+@import './table-game.css';
+@import './table-result.css';
+
+/* Shared controls above the game's renderer and its older, layered layout rules. */
+:root {
+  --vista: url('/interface/dusk.webp');
+  --night: #071c22;
+  --tide: #103137;
+  --lake: #1b4950;
+  --hairline: #a8cfc836;
+  --parchment: #fff4dd;
+  --silver: #b8cecb;
+  --honey: #ffd083;
+  --gold: #f0a84e;
+  --ivory: #fff9ee;
+  --table-fill: linear-gradient(170deg, #ffe4a6, #ffcd77 38%, #f9b452 89%);
+  --table-rise: inset 0 1px #fff9d1, inset 0 0 0 1px #f8d490, inset 0 -3px #b67425, inset 0 0 0 4px #ffc96b,
+    inset 0 0 0 5px #ac6b2555, 0 6px 16px -8px #f9a53570;
+  --table-quiet: linear-gradient(165deg, #294a4a,#123034 88%);
+  --table-rim: inset 0 1px 0 #ffe2a55e, inset 0 0 0 1px #a4ba995b, inset 0 -2px #142b29, 0 4px 8px -2px #010c1466;
+  --table-glaze: inset 0 0 0 1px #86bdb940, inset 0 1px #b7ece315;
+  --glide: cubic-bezier(.18,.76,.16,1);
+}
+@media (max-width: 640px) { :root { --vista: url('/interface/dusk-phone.webp'); } }
+/* Cropped seal, field guide and saved positions use the same stone. */
+:where(.stone-tile) {
+  color: #362e22; background-image: url('/ui/stone-board.webp'); background-size: 800% 800%;
+  background-color: #e6d6b2; background-blend-mode: soft-light;
+  box-shadow: inset 0 0 0 .5px #6b5133b0, inset 0 2px 0 #fff8d43f, inset 0 -2px #88603121;
+}
+:where(.stone-tile[data-dark=true]) {
+  background-color: #aba493;
+  box-shadow: inset 0 0 0 .5px #2f302b99, inset 0 2px 0 #faf9e632, inset 0 -2px #01090229;
+}
+html, html[data-skin='paper'], body { background: var(--night); }
+::selection { background: #97e6d5; color: var(--night); }
+button, a, summary { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+a, button, summary, [tabindex] { outline-offset: 3px; }
+:focus-visible { outline: 3px solid #81ebda; box-shadow: 0 0 0 4px #12373f; }
+.table-icon { width: 23px; height: 23px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.table-primary, .table-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; margin: 0;
+  font: 700 1.15rem/1.1 var(--font-reading); text-transform: none; letter-spacing: normal;
+  border: 0; padding: 8px 16px; min-height: 48px; border-radius: 13px; cursor: pointer;
+  transition: transform .12s var(--glide), filter .12s, background-color .12s;
+}
+.table-primary { background: var(--table-fill); box-shadow: var(--table-rise); color: #272011; }
+.table-secondary { color: var(--parchment); background: var(--tide); box-shadow: var(--table-glaze); }
+.table-primary:is(:disabled,[aria-disabled=true]), .table-secondary:is(:disabled,[aria-disabled=true]) {
+  background: #133238; color: #89a6a6; box-shadow: none; cursor: default;
+}
+:is(.table-primary, .table-secondary)::before, :is(.table-primary, .table-secondary)::after { content: none; }
+@media (hover: hover) and (pointer: fine) {
+  :is(.table-primary, .table-secondary):enabled:not([aria-disabled=true]):hover { filter: brightness(1.09); }
+}
+:is(.table-primary, .table-secondary):enabled:not([aria-disabled=true]):active { transform: scale(.975); filter: brightness(.93); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.table-primary, .table-secondary), .play-home * { transition: none !important; animation: none !important; }
+}
+:root[data-motion=reduce] .play-home * { transition: none !important; animation: none !important; }
+:root[data-motion=reduce] :is(.kd-button, .kd-segment, .kd-choice, .table-primary, .table-secondary,
+  .speed-label svg, .setup-figure .king-portrait, .piece-finder button, .piece-finder img) {
+  transition: none !important;
+}
+
+/* Move reading focus to the title on entry. Only interactive elements need a focus ring. */
+:is(h1,h2,h3,h4)[tabindex="-1"]:focus { outline: none; box-shadow: none; }
+
+/* Lift the artwork inside a button rather than shifting its hit area under the pointer. */
+@media (hover: hover) and (pointer: fine) {
+  :where(.kd-button:not(.play-card,.play-power),.kd-choice,.guide-card):enabled:hover:not(:active) { transform: none; }
+  .match-replay .kd-button:enabled:hover { filter: brightness(1.08); }
+}
