@@ -12,7 +12,7 @@ const noop = () => {};
 const filename = new URL('./main.ts', import.meta.url);
 const source = readFileSync(filename, 'utf8');
 const declarations = parseSync(filename.pathname, source).program.body
-  .filter(node => node.type === 'FunctionDeclaration' && ['animate', 'castBeat', 'castHidden', 'skipBoard', 'closeStaleDialogs', 'showSavedEdit', 'undo', 'rewindStep', 'reply'].includes(node.id?.name ?? ''));
+  .filter(node => node.type === 'FunctionDeclaration' && ['animate', 'castBeat', 'castHidden', 'skipBoard', 'closeStaleDialogs', 'showSavedEdit', 'undo', 'rewindStep', 'reply', 'turnWords'].includes(node.id?.name ?? ''));
 // Run the play screen's real move playback, board skip, game end and Undo with a recording effect layer.
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
 
@@ -26,7 +26,7 @@ function screen({ hidden = false } = {}) {
   const castIn = vi.fn(() => ({ cancel, finish: noop }));
   const draft = { length: 1, steps: [{ before, move: lift }], previewMove: undefined, chain: false, open: false, now: before, position: before, undo: noop };
   const scope: Record<string, unknown> = {
-    document: { hidden }, castIn, castOf, cells, detail: { querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
+    document: { hidden }, castIn, castOf, cells, detail: { querySelector: () => null, querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
     board: { setPosition: noop, skip: noop, play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return new Promise<void>(() => {}); } },
     game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, checkShown: false, cancelCheckPulse: noop, playingAction: null,
     endSeal: noop, beat: undefined, rewind: undefined, boardReplay: { cancel: noop }, endCardFlight: noop, endReply: null, drawMarks: noop, refuse: noop,
@@ -113,6 +113,7 @@ it('a bot Haste followed by a pass clears the Haste beat at the pass', async () 
     board: { ...(scope.board as object), play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return Promise.resolve(); } },
   });
   await (scope.reply as () => Promise<void>)();
+  expect(scope.fault).toBeNull();
   expect(castIn).toHaveBeenCalledOnce();
   expect(cancel).toHaveBeenCalled();
 });

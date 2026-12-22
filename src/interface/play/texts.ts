@@ -61,6 +61,7 @@ export function rematchLine(rematch: Rematch, seat: Color): string {
 }
 export const text = {
   guide: 'Guide', signIn: 'Sign in', settings: 'Settings', settingsLabel: 'Settings',
+  openingGoal: 'Your turn · Checkmate wins', goalHelp: 'Attack their king so no move can save it.',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
   rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot Brain cannot play. Open Menu and select Home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s army', level: 'Bot Brain level', playBot: 'Play Bot Brain', pieces: 'Pieces', computer: 'Bot Brain', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',

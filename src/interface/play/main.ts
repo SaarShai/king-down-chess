@@ -739,7 +739,7 @@ function receiveOnline(state: PeopleState) {
     if (!playback) held(); else void playback.then(held);
   }
   if (changed && previousRevision >= 0 && wasWaiting && !thinking && !ended && !arrangement) passTurn(false);
-  if (changed && previousRevision >= 0) announce(arrangementWaiting() ? arrangeText.wait : ended ? resultCause : state.draft ? `${replyText()} Your turn.` : state.sent ? 'Turn sent. Your opponent now plays.' : 'The game changes.');
+  if (changed && previousRevision >= 0) announce(arrangementWaiting() ? arrangeText.wait : ended ? resultCause : state.draft ? `${replyText()} ${turnWords(text.ready)}` : state.sent ? 'Turn sent. Your opponent now plays.' : 'The game changes.');
   void onlineRecovery(state);
   automaticReady(state);
 }
@@ -1494,7 +1494,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
     const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : fresh() ? text.firstMinute : last;
-    announce([controls.state.textContent, context].filter(Boolean).join(' '));
+    announce([turnWords(controls.state.textContent), context].filter(Boolean).join(' '));
   }
   // The computer moves first in a Dark game, and after Continue on its turn. Wait for the first board frame.
   if (own === generation && !onlineActive && !arrangement && !fault && !finished && game.pos.turn === cpu() && game.status === 'playing') void reply();
@@ -2090,7 +2090,7 @@ async function reply() {
       endReply = null; if (own !== generation) return;
       thinking = false; acting = ''; notice = ''; draft = new DraftTurn(game); replySteps = lastReplySteps(game, cpu());
       if (game.status !== 'playing') { showResult(deadline); return; }
-      passTurn(false); update(); announce(`${replyText()} ${game.inCheck ? text.check : text.ready}`);
+      passTurn(false); update(); announce(`${replyText()} ${turnWords(game.inCheck ? text.check : text.ready)}`);
     };
     await played; endReply?.();
   } catch {
@@ -2685,7 +2685,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   const waitingForMove = onlineActive && onlineState?.phase === 'their-move' && onlineState.connection === 'online'
     && onlineState.draw === 'none' && !onlineState.claim && !onlineState.clock?.mine && !acting;
   const liveInfo = !!(arrangement || choice.length || shown || draft.armed || draft.length || selected != null || inspected != null || ended || thinking && !waitingForMove || notice || gauntletPrompt || spotlightIdle() || saveBlocked() || hasCheck);
-  reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length);
+  reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length || model.title === text.openingGoal);
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
   if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
@@ -2735,6 +2735,10 @@ function playedCard(side: Color, move?: Move): string | undefined {
 /** A reply to a draw offer can itself be a move. Keep the move in the log under the turn. */
 function declinedByMove(state: PeopleState) {
   return state.notice?.kind === 'draw-declined' && state.received && state.received.seq === state.view?.revision;
+}
+/** Announce the goal only when it is the active instruction. */
+function turnWords(state: string | null) {
+  return detail.querySelector('.play-goal') ? `${text.openingGoal}. ${text.goalHelp}` : state;
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
 function turnState(mine: boolean, code: number): string {
@@ -2845,11 +2849,17 @@ function readerModel(looking?: number): ReaderModel {
       ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
-    const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
-      : 'Tap for moves. Hold a piece for its rule.';
-    Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
-      primary: checks.slice(check.mine && !notice ? 1 : 0),
-      secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });
+    // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
+    if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
+      m.title = text.openingGoal;
+      m.secondary = [line('play-instruction play-goal', text.goalHelp)];
+    } else {
+      const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
+        : 'Tap for moves. Hold a piece for its rule.';
+      Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
+        primary: checks.slice(check.mine && !notice ? 1 : 0),
+        secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });
+    }
     // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
     // check line above it: so the goal fits also at 150% text. The board still marks a check.
     if (puzzlePrompt && form !== 'wide') Object.assign(m, { state: '', title: '', primary: [] });

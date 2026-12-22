@@ -34,6 +34,8 @@ async function open(save, kept) {
   await driver.openHome();
   return { page, context, driver };
 }
+const guidance = page => page.locator('.play-narr-copy:visible').innerText();
+const goal = /checkmate wins\s+attack their king so no move can save it/i;
 const writes = page => page.evaluate(() => window.writes);
 const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
 try {
@@ -47,13 +49,24 @@ try {
     await driver.startFromSetup(); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
+    assert.match(await guidance(page), goal, 'the first turn explains how to win');
     await driver.movePawn();
+    assert.doesNotMatch(await guidance(page), /checkmate/i, 'the staged move replaces the opening goal');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');
     await button(page, text.undo).click();
     assert.deepEqual((await writes(page)).at(-1).moves, 0, 'Undo writes');
+    assert.match(await guidance(page), goal, 'Undo restores the opening goal');
     await driver.movePawn(); await button(page, text.finish).click(); await ready(page);
+    assert.doesNotMatch(await guidance(page), /checkmate/i, 'the opening goal gives way to the reply');
     const after = (await writes(page)).slice(-3).map(w => [w.moves > 1 ? 'more' : w.moves, w.staged]);
     assert.deepEqual(after, [[1, 1], [1, 0], ['more', 0]], 'End turn writes the handed-over turn, then the reply writes');
+    await context.close();
+  }
+  {
+    // Black returns after White's opening move, before playing a turn.
+    const { page, context, driver } = await open({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4'], white: 'ai', black: 'human', coords: true, link: null, daily: null, resigned: null, skill: 'beginner', sound: true, pace: 'off' });
+    await driver.continueGame(); await ready(page);
+    assert.match(await guidance(page), goal, 'the first turn as Black also explains how to win');
     await context.close();
   }
   {
