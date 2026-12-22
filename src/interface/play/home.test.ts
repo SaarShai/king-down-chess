@@ -49,3 +49,26 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards'];");
   expect(fg).not.toContain("'Start'");
 });
+
+it('keeps the valley edges covered at the limits of pointer travel and tilt', async () => {
+  const { lean } = await import('./title/wind');
+  expect(lean(0, 0).west).toBe(-lean(0, 0).east);
+  for (const side of [-1, 1]) {
+    const edge = lean(side, side);
+    expect(lean(20 * side, 20 * side)).toEqual(edge);
+    expect(Math.abs(edge.ledge)).toBeLessThan(.65);
+    expect(Math.max(edge.west, -edge.east)).toBeLessThan(4.5);
+    expect(edge.rise).toBeLessThan(2);
+  }
+});
+
+it('returns each flock to the far side behind the shoulders, never in plain sight', async () => {
+  const { flight } = await import('./title/flight');
+  for (const near of [true, false]) {
+    const wrap = near ? 13 - 2.8 : 18 - 5.2;
+    for (let index = 0; index < (near ? 5 : 7); index++) {
+      for (const at of [wrap - .001, wrap + .001]) expect(flight(at, index, near).opacity).toBe(0);
+      expect(flight(4, index, near).opacity).toBeGreaterThan(.8);
+    }
+  }
+});
