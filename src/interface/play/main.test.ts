@@ -7,6 +7,7 @@ import { colorOf, parseSq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { readingText, text } from './texts';
+import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
@@ -38,6 +39,18 @@ it('clears Gauntlet eligibility and invalidates a pending check when its save di
   expect(page).toMatchObject({ resumableGauntletRaw: null, resumableGauntletRun: false, resumableGauntletCheck: 2 });
   page.refreshResumableGauntlet();
   expect(page.resumableGauntletCheck).toBe(2);
+});
+
+it.each([['acceptInvite', /onAcceptInvite: (id => .*),\n/], ['declineInvite', /onDeclineInvite: (id => .*),\n/]] as const)('%s shows no note after the account changes, and one after a fault', async (call, handler) => {
+  for (const [error, notes] of [[new ObsoleteAction(), 0], [new Error('offline'), 1]] as const) {
+    const announce = vi.fn(), home = vi.fn(), refresh = vi.fn();
+    const people = { incomingInvites: [{ invite_id: 'a' }], refresh, [call]: vi.fn(async () => { throw error; }) };
+    const code = transformSync(file.pathname, `(${source.match(handler)![1]})('a')`).code;
+    runInNewContext(code, { people, announce, home, ObsoleteAction, onlineNote: '', state: { view: { game_id: 'a' } } });
+    await new Promise(done => setTimeout(done, 0));
+    expect(people[call]).toHaveBeenCalledOnce(); expect(announce).toHaveBeenCalledTimes(notes);
+    expect(home).toHaveBeenCalledTimes(notes); expect(refresh).toHaveBeenCalledTimes(notes);
+  }
 });
 
 it('keeps Control and its cancel action visible while reading Mercy, including a partially selected target', () => {

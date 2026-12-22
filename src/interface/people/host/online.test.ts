@@ -605,7 +605,8 @@ it.each(['invite', 'inviteBack', 'createLink', 'createLinkFallback', 'join', 'ac
     const error = await outcome;
     expect(error).toBeInstanceOf(Error); expect(error).not.toBeInstanceOf(OnlineError);
     expect(error.message).toBe('The account changes.');
-    expect(JSON.parse(storage.getItem(seatKingKey('alice', view))!)).toEqual({ king: 'Mud', power: 'March' });
+    // The fallback has its game, and so its king, before the account changes. No other late reply keeps one.
+    expect(JSON.parse(storage.getItem(seatKingKey('alice', view)) ?? 'null')).toEqual(action === 'createLinkFallback' ? { king: 'Mud', power: 'March' } : null);
     expect(storage.getItem(seatKingKey('bob', view))).toBeNull();
     expect(host.views).toEqual([]); expect(opened).not.toHaveBeenCalled(); expect(changed).not.toHaveBeenCalled();
   }
