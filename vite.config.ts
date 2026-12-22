@@ -26,7 +26,8 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach)\.ts$/;
+// The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
+const firstUse = /\/src\/(?:(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach)\.ts|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
@@ -97,6 +98,9 @@ function offlineBuild(): Plugin {
       // These two pages ship from tools/solo-launch/: public/privacy.html has Muse text that never shipped, and
       // public/support.html gives the head of public/muse-connector.html. The owner decides their text (ticket 07).
       for (const file of ['privacy.html', 'support.html']) cpSync(fileURLToPath(new URL(`./tools/solo-launch/${file}`, import.meta.url)), join(outDir, file));
+      // The source notes of the piece icons stay in the repository; the offline install carries the drawing only.
+      const icons = join(outDir, 'ui/icons');
+      if (existsSync(icons)) for (const path of walk(icons).filter(path => path.endsWith('.svg'))) writeFileSync(path, readFileSync(path, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim());
       // The beam is the only effect that reads metadata at runtime.
       const effects = join(outDir, 'character-runtime/effects');
       if (existsSync(effects)) for (const path of walk(effects).filter(path => path.endsWith('/effect.json'))) {

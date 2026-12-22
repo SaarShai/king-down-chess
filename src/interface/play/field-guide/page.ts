@@ -3,11 +3,13 @@ import { cardPicture } from '../card-picture';
 import kingCopy from './kings.json';
 import { closeGuidePanel, guidePage, guideSections, type GuideOptions } from '../guide';
 import { icon } from '../../ui/kit.js';
+import { mark } from '../insignia';
 import { FAIR_BAND_CARDS } from '../../../content/cards';
 import { G, M, S, parseSq } from '../../../rules/engine';
 import { pieces as pieceText } from '../texts';
 import { learningNotes } from '../learning-content';
 import { stoneTile } from '../stone-tiles';
+import { missingChessRule } from './chess-rule';
 import { demonstrate } from './movement';
 import { practiceOn, type Trial } from './practice';
 import './page.css';
@@ -29,6 +31,16 @@ const sharedRules: Record<string, string> = {
   Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
   Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
 };
+// A passive power that also changes the King itself: the line for a player who asks about the King.
+const kingRules: Record<string, string> = {
+  Darkness: 'Your King can also move 2 squares in a line, over an empty square. It must land on a safe square.',
+  HolyLight: 'Enemy pawns cannot capture your King, so a pawn never gives check.',
+};
+/** The entry as the selected King reads it: its own rule leads, and the notes do not repeat it. */
+export function kingFirst(entry: Entry): Entry {
+  const headline = kingRules[entry.id.split('/')[1]];
+  return headline ? { ...entry, headline, facts: entry.facts.filter(fact => fact.label !== 'King') } : entry;
+}
 const shortRule = (entry: Entry) => sharedRules[entry.id.split('/')[1]] ?? entry.headline;
 const quick: Record<string, [string, string]> = {
   SkyLift: ['Swap two of your pieces of different types, near or far.', learningNotes.SkyLift[0]],
@@ -222,6 +234,8 @@ function identity(e: Entry, match?: GuideOptions['match']) {
   name.append(node('h2', '', e.name), badge(e, match));
   const rule = match?.rule(e.id);
   header.append(plate, name, node('p', 'fg-headline', rule || shortRule(e)));
+  const missing = missingChessRule(e.id, match?.classic);
+  if (missing) header.append(node('p', 'fg-missing', missing));
   return header;
 }
 
@@ -290,7 +304,13 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   if (focused) {
     book.dataset.topic = '';
     head.append(button('All topics', () => turn(tabs[index], index === 2 ? undefined : id, '.fg-tabs [aria-current]'), 'fg-all'));
-  } else { browse(nav); head.append(nav); }
+  } else {
+    if (options.onIntro) {
+      const intro = button('Intro', options.onIntro, 'fg-intro');
+      intro.setAttribute('aria-label', 'Watch the intro'); intro.prepend(mark('film')); head.append(intro);
+    }
+    browse(nav); head.append(nav);
+  }
   book.append(head);
   const spread = node('div', 'fg-spread'), rail = node('nav', 'fg-rail'), page = node('article', 'fg-folio');
   page.tabIndex = 0;
@@ -299,7 +319,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const items = index === 0 ? order(pieces, match?.pieces) : isCard ? cards
     : order(kings.map(k => k.powers.find(p => match?.powers.includes(p.id)) ?? k.powers[0]), match?.powers);
   const current = entryById.get(id ?? '');
-  const e = current?.section === items[0].section ? current : items[0];
+  const found = current?.section === items[0].section ? current : items[0], e = options.king && focused ? kingFirst(found) : found;
   page.setAttribute('aria-label', e.name);
   const king = kings.find(k => k.id === e.king);
   rail.dataset.section = e.section;

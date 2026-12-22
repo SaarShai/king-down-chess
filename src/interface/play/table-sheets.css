@@ -134,7 +134,6 @@
   color: var(--honey); background: transparent; box-shadow: none;
 }
 :is(.people-sheet,.setup-sheet) .people-status { color: #ffb6a0; }
-:is(.people-sheet,.setup-sheet) .people-main { background: transparent; }
 :is(.people-sheet,.setup-sheet) .people-field input { background: #051e23; border-radius: 10px; border: 1px solid #83a9a4; color: var(--ivory); }
 :is(.people-sheet,.setup-sheet) .people-field input::placeholder { color: #a8c6be; }
 :is(.people-sheet,.setup-sheet) .people-small { color: var(--silver); font-size: .99rem; }
@@ -180,7 +179,7 @@
 .setup-sheet .king-roster { gap: 8px; }
 .king-roster .power-rule {
   position: sticky; top: -12px; z-index: 3; padding: 10px 2px; margin-top: -8px;
-  color: var(--parchment); background: #123238; min-height: 4.4em;
+  color: var(--parchment); background: #123238;
   font-size: 1.03rem; text-wrap: pretty; box-shadow: 0 1px var(--hairline);
 }
 .king-roster .power-rule strong { display: block; color: var(--honey); }
@@ -213,7 +212,7 @@
 }
 @media (max-height: 680px) {
   .setup-sheet .king-house .king-figure { --king-h: 34px; }
-  .king-roster .power-rule { padding-block: 6px; font-size: 1rem; line-height: 1.12; }
+  .king-roster .power-rule { font-size: 1rem; }
   .king-house .kd-button.king-pick { padding: 1px; }
   .setup-sheet:is([data-choice=king],[data-choice=opponent]) { max-height: calc(100% - max(var(--safe-top), 6px)); }
   .setup-sheet:has(.king-roster) .panel-body { padding-block: 4px 8px; }

@@ -118,7 +118,7 @@ img { display: block; }
 /* The Calm opening has a paper ground and two figures. */
 .play-versus { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; color: var(--ink, var(--text)); isolation: isolate; overflow: hidden; }
 .play-versus::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--paper, var(--surface-page)); opacity: var(--versus-ground, 1); }
-.play-versus .vs-stage { --fig: min(400px, 34dvh, calc((100vw - 80px) * .75)); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 4px; width: min(96vw, calc(var(--fig) * 1.42 + 56px)); translate: 0 -3dvh; }
+.play-versus .vs-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 4px; width: min(96vw, calc(var(--fig) * 1.42 + 56px)); translate: 0 -3dvh; }
 .play-game[data-layout='wide'] .vs-stage { --fig: min(360px, 46dvh); gap: 28px; }
 .vs-side { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
 .vs-fig { height: var(--fig); width: auto; max-width: none; flex: none; z-index: 1; filter: drop-shadow(2px 8px 6px color-mix(in srgb, var(--ink, var(--text)) 24%, transparent)); }
@@ -174,8 +174,6 @@ img { display: block; }
 .guide-page .learn-top h3 { font-size: 1.5rem; }
 .guide-page .learn-board { width: 180px; height: 180px; }
 .guide-page .learn-kind { margin-top: 8px; }
-.you-page .reset-hints { margin-top: 24px; background: transparent; border: 0; box-shadow: none; text-decoration: none; }
-.reset-note { color: var(--text-muted); }
 
 .learn-board[data-frame='before'] .learn-ring { opacity: 0; }
 
@@ -245,12 +243,6 @@ img { display: block; }
 .play-power[data-coin='always'] .play-power-coin { border: 1px solid currentColor; box-shadow: none; }
 .play-power[data-coin='always'] .play-power-notches { display: none; }
 
-.kd-gauntlet-hud.kd-daily-hud:has(.play-daily-goal) { height: auto; max-height: none; flex-wrap: wrap; row-gap: 0; }
-.kd-daily-hud:has(.play-daily-goal) .kd-daily-hud-title { flex-basis: 0; }
-.kd-daily-hud .play-daily-goal {
-  flex: 0 0 100%; white-space: normal; margin: 0; padding: 4px 0 5px; border-top: 1px solid var(--divider);
-  color: var(--kd-ink, var(--text)); font: 600 .9375rem/1.2 var(--font-reading); letter-spacing: normal;
-}
 .sheet-dialog .settings-heading {
   margin: 12px 0 2px; color: var(--text-muted); font: 700 .9375rem/1.2 var(--font-reading);
 }

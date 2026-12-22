@@ -59,7 +59,7 @@ const cases = {
       await page.keyboard.press('Escape'); await page.locator('.play-rival-cards').tap();
     }
     await page.keyboard.press('Escape'); await page.locator('.play-opp .play-power').tap();
-    await visibleBounds(page, '.play-reader .learn-owner, .play-reader .learn-short'); await shot(page, size, 'opponent-power');
+    await visibleBounds(page, '.play-game:not([data-form=compact]) .play-reader .learn-owner, .play-reader .learn-short'); await shot(page, size, 'opponent-power');
   },
   async manual(page, context, size) {
     for (const type of ['powers', 'cards', 'both']) for (const side of [0, 1]) {
@@ -278,7 +278,7 @@ const cases = {
       }
       await page.keyboard.press('Escape');
       await page.locator('.play-opp .play-power').tap();
-      await visibleBounds(page, '.play-reader .learn-owner, .play-reader .learn-short');
+      await visibleBounds(page, '.play-game:not([data-form=compact]) .play-reader .learn-owner, .play-reader .learn-short');
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: label === 'draw' ? 'Accept draw' : label === 'check' ? 'Check again' : 'Sign in again', exact: true }).waitFor();
     };

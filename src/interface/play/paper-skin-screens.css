@@ -468,12 +468,6 @@
   .home-topbar-modes, .home-topbar-end { gap: 4px; }
 }
 
-/* Frameless hero: the painting lies on the paper tabletop with the soft feathered edges of menus.css, printed into the
-   paper (multiply). The logo floats in its sky; no card, plate or border holds either. */
-:root[data-skin='paper'] .home-art :is(img, video) {
-  mix-blend-mode: multiply;
-}
-
 @media (min-aspect-ratio: 5/4) {
   :root[data-skin='paper'] .play-home {
     padding: calc(14px + var(--safe-top)) max(18px, var(--safe-right)) calc(18px + var(--safe-bottom)) max(18px, var(--safe-left));
@@ -655,7 +649,6 @@
 }
 
 /* Flat brass primary CTA plates (NO pill radius!) */
-:root[data-skin='paper'] .home-welcome .home-hero-new,
 :root[data-skin='paper'] .setup-foot > .kd-button,
 :root[data-skin='paper'] .setup-confirm .kd-button[data-kind='main'] {
   border-radius: var(--radius-plate);
@@ -702,11 +695,6 @@
   box-shadow: none;
 }
 
-:root[data-skin='paper'] .home-welcome .home-intro {
-  color: var(--kd-ink-2, #5c4632);
-}
-
-:root[data-skin='paper'] .home-summary.kd-button,
 :root[data-skin='paper'] .home-start > .all-games {
   min-height: 44px;
   padding: 0 14px;
@@ -1579,32 +1567,7 @@
   box-shadow: var(--kds-lvl1);
 }
 
-/* In-Game Help (info chit, rule diagram, promotions, bubbles, refusal slip) */
-:root[data-skin='paper'] .daylight-help-info.kd-button {
-  color: var(--kd-ink, #33251a);
-  background: transparent;
-  box-shadow: none;
-}
-
-:root[data-skin='paper'] .daylight-help-info::before {
-  border: 0;
-  border-radius: var(--radius-chip);
-  background: var(--kds-bg-kraft);
-  box-shadow: var(--kds-lvl1);
-}
-
-:root[data-skin='paper'] .daylight-help-mark {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 17px;
-  block-size: 17px;
-  border-radius: 50%;
-  border: 1.25px solid currentColor;
-  font: 700 11px/1 var(--font-title);
-  font-style: normal;
-  flex: none;
-}
-
+/* In-Game Help (rule diagram, promotions, bubbles, refusal slip) */
 :root[data-skin='paper'] .daylight-help-badge {
   border-radius: var(--radius-chip);
   border-color: rgb(92 70 50 / .32);
@@ -1664,10 +1627,6 @@
 
 :root[data-skin='paper'] .daylight-help-sheet[data-help-sheet='promotion'] .kd-sheet-head {
   padding: 14px 12px 10px 20px;
-}
-
-:root[data-skin='paper'] .daylight-help-rule {
-  padding: 8px 20px max(14px, env(safe-area-inset-bottom));
 }
 
 :root[data-skin='paper'] .daylight-help-promotions {
@@ -1731,10 +1690,6 @@
 
 :root[data-skin='paper'] .people-sheet-head {
   padding: 8px 8px 10px 8px;
-}
-
-:root[data-skin='paper'] .people-main {
-  background: var(--kds-bg-page);
 }
 
 :root[data-skin='paper'] .people-row {
@@ -1840,14 +1795,6 @@
     transform: none;
   }
 
-  :root[data-skin='paper'] .home-summary.kd-button:hover {
-    background: var(--kds-bg-kraft);
-  }
-
-  :root[data-skin='paper'] .daylight-help-info:hover::before {
-    background: var(--kds-bg-page);
-    transform: translateY(-1px);
-  }
 }
 
 /* ============================================================================

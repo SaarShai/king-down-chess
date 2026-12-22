@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
-import { countGame, folded, loadProgress, markTried, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, showNudge } from './progress';
+import { expect, it, vi } from 'vitest';
+import { countGame, folded, loadProgress, markTried, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -72,10 +72,21 @@ it('a game with Powers or Cards ends the offer at its start or its end; a toggle
   expect(showNudge(loadProgress(resumed, '?games=2'), 'pieces')).toBe(true);
   expect(loadProgress(resumed, '').hasPlayedPowersOrCards).toBe(true);
 });
+it('a loss offers the next puzzle until the first act of Learn is solved; a win or a draw offers powers and cards', () => {
+  const fresh = loadProgress(memory(), ''), open = vi.fn(() => true);
+  expect(resultOffer(fresh, 'pieces', true, open)).toBe('puzzle');
+  expect(resultOffer(fresh, 'pieces', true, () => false)).toBe('powers');
+  open.mockClear();
+  expect(resultOffer(fresh, 'pieces', false, open)).toBe('powers');
+  // No offer at all once the player knows Powers or Cards, and the campaign is then not read.
+  expect(resultOffer({ ...fresh, tried: true }, 'pieces', true, open)).toBeUndefined();
+  expect(resultOffer(fresh, 'both', true, open)).toBeUndefined();
+  expect(open).not.toHaveBeenCalled();
+});
 it('the result card puts the offer beside Rematch and ends it on the press; each game end counts once', () => {
   const main = source('main.ts');
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
-  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, tryAll() ?? resultNewGame()], button('Home'");
+  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home'");
   expect(main).not.toContain("'See the game'");
   expect(main).toContain('if (summary && !gauntletActive) shareFor.set(card, () => resultShareControl(summary, announce));');
   expect(main).toContain('if (share) actions.append(share());');

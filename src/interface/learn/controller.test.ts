@@ -20,12 +20,12 @@ const flush = () => new Promise<void>(done => setTimeout(done, 0));
 const solvedTo = (n: number): LearnState => CAMPAIGN.slice(0, n).reduce((s, step) => recordSolve(s, step.puzzle.id, day), firstState());
 
 /** A run with fake screens and a fake page: each call is in `log`. */
-function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = false }: { saved?: LearnState | null; search?: string; warm?: number; afterWarmup?: boolean } = {}) {
+function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = false, practice = false, toMap }: { saved?: LearnState | null; search?: string; warm?: number; afterWarmup?: boolean; practice?: boolean; toMap?: () => boolean } = {}) {
   const log: string[] = [];
   const games: Game[] = [], hints: (BoardHint | null)[] = [], notices: string[] = [], said: string[] = [];
   let state = saved, map: { onPlay(i: number): void; onBack(): void } | null = null, mapState: LearnState | null = null;
   let cheer: { view: CheerView; actions: { onNext(): void; onMap(): void } } | null = null;
-  let strip: { index: number; actions: { onHint?(): void; onLeave(): void } } | null = null;
+  let strip: { index: number; actions: { onHint?(): void; onLeave(): void; toMap?: boolean } } | null = null;
   let completeHints: boolean | undefined;
   let complete: { onAgain(): void; onDaily(): void; onHome(): void } | null = null;
   const view = <M>(name: string, update: (m: M) => void = () => {}) => ({
@@ -48,10 +48,12 @@ function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = fa
   };
   const host: LearnHost = {
     afterWarmup,
+    ...(practice && { practice: (_back: () => void, replay?: 0 | 2) => { log.push(`opening ${replay ?? 'next'}`); return view('opening'); } }),
     play: async ({ game, prompt }) => { games.push(game); log.push(`play ${prompt}`); },
     notice: line => notices.push(line),
     solved: line => log.push(`solved ${line}`),
     home: () => log.push('home'),
+    toMap,
     announce: line => said.push(line),
     draft: () => undefined,
     hint: h => hints.push(h),
@@ -162,6 +164,16 @@ describe('the run', () => {
     h.cheer!.actions.onNext();
     expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[3].puzzle).pos);
     expect(h.state!.solved).toHaveLength(2);
+  });
+
+  it('the next puzzle is an opening board while one is left, also for a player with campaign wins', () => {
+    for (const [warm, saved, opened] of [[0, null, 'opening 0'], [1, null, 'opening next'], [2, null, 'opening 2'], [0, solvedTo(7), 'opening 0']] as const) {
+      const h = harness({ warm, saved, afterWarmup: true, practice: true });
+      expect(h.log).toContain(opened);
+      expect(h.games).toHaveLength(0);
+      expect(h.log).not.toContain('map');
+    }
+    expect(harness({ warm: 3, afterWarmup: true, practice: true }).board().pos).toEqual(puzzleGame(CAMPAIGN[2].puzzle).pos);
   });
 
   it('a returning player keeps progress and can still go to the map and replay the shared board', () => {
@@ -371,12 +383,13 @@ describe('the run', () => {
     expect(h.state!.solved.length).toBe(20);
   });
 
-  it('Leave removes the screens and the link value, and goes Home; the progress stays', async () => {
+  it('Home on the map removes the screens and the link value; the progress stays', async () => {
     const h = harness();
     h.map.onPlay(0);
     await flush();
     await solveOn(h, 0);
     h.strip!.actions.onLeave();
+    h.map.onBack();
     expect(h.log).toEqual(expect.arrayContaining(['dispose strip', 'frame false', `drop ${LINK_KEY}`, 'home']));
     expect(h.log.indexOf(`drop ${LINK_KEY}`)).toBeLessThan(h.log.indexOf('home'));
     expect(h.state!.solved).toEqual([CAMPAIGN[0].puzzle.id]);
@@ -396,6 +409,36 @@ describe('the run', () => {
     h.run.leave();
     expect(h.log.filter(line => line === `drop ${LINK_KEY}`)).toHaveLength(1);
     expect(h.log).not.toContain('home');
+  });
+
+  it('a puzzle from the map goes back to the map; a direct puzzle goes Home', async () => {
+    const h = harness({ saved: solvedTo(3), toMap: () => false });
+    h.map.onPlay(3);
+    await flush();
+    expect(h.strip!.actions.toMap).toBe(true);
+    h.strip!.actions.onLeave();
+    expect(h.log.at(-2)).toBe('map');
+    expect(h.log).not.toContain('home');
+    h.map.onBack();
+    expect(h.log.at(-1)).toBe('home');
+
+    const direct = harness({ saved: solvedTo(3), search: '?learn=3' });
+    await flush();
+    expect(direct.strip!.actions.toMap).toBe(false);
+    direct.strip!.actions.onLeave();
+    expect(direct.log.at(-1)).toBe('home');
+    expect(direct.log).not.toContain('map');
+  });
+
+  it('leaves the map to the page when the history goes back to it', async () => {
+    let behind = false;
+    const h = harness({ toMap: () => behind });
+    h.map.onPlay(0);
+    await flush();
+    behind = true;
+    h.strip!.actions.onLeave();
+    expect(h.log.filter(x => x === 'map'), 'the page opens the map again').toHaveLength(1);
+    expect(h.run.turnDone(h.board()), 'the puzzle takes no more turns').toBe(false);
   });
 
   it('a reload opens the map with the saved progress', () => {

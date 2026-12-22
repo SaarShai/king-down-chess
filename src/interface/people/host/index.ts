@@ -17,6 +17,7 @@ import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
 import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
+import { waitingGames } from './games';
 import { receiptKey, parseReceipt } from '../receipt';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
@@ -586,6 +587,8 @@ export function onlineHost(options: HostOptions) {
       await controller?.refresh();
     },
     api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return views; }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },
+    /** This build has an account service, so Home can offer sign-in. */
+    get canSignIn() { try { return !!options.auth || !!publicAccountConfig(import.meta.env); } catch { return false; } },
     async acceptInvite(invite: InvitationRow) {
       const accept = seatReply(true), king = preferredKing(storage);
       const view = await api.redeem({ invite_id: invite.invite_id }).catch(accept.failed);
@@ -626,6 +629,12 @@ export function onlineHost(options: HostOptions) {
       return { allowed: profile.challenge_from === 'everyone', set: async (allowed: boolean) => { await account.setGuests(allowed); } };
     },
     signIn, refresh, pollHome, stopGame, claimSeat,
+    /** The account games that wait for this player now, without the open one. It reads the list only, not each board. */
+    async waitingGames(except: string) {
+      if (!session) return [];
+      const mark = epoch, listed = await api.invitations({ limit: 1 });
+      return mark === epoch ? waitingGames(Array.isArray(listed) ? listed : listed.games ?? [], except) : [];
+    },
     /** The claim answer of a provider return, one time. */
     takeClaim() { const value = pendingClaim; pendingClaim = undefined; return value; },
     /** The last known join switch (false before any read; always false in the iOS app). */

@@ -194,7 +194,7 @@ const cases = {
     // The load fault is announced (body > .kd-sr); a failed check waits for it, so a route that blocks nothing fails.
     check(await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('Online play cannot load')).then(() => true, () => false), 'the account load fails');
     await page.waitForTimeout(250);
-    check(await page.locator('.play-home .home-sign-in:not([hidden])').count() === 0, 'no Sign in while the account cannot load');
+    check(await page.locator('.play-home .home-signin:not([hidden])').count() === 0, 'no Sign in while the account cannot load');
     check(await page.locator('.play-home .home-note:visible', { hasText: 'Online play cannot load' }).count() === 1, 'Home shows the load note');
     check(await page.locator('.play-home .home-settings-btn:visible').count() === 1, 'the settings button shows');
     await shot(page, 'offline-sign-in');
@@ -207,7 +207,7 @@ const cases = {
     await context.route(/\/assets\/host-[\w-]+\.js$/, async r => { const reply = await r.fetch(); return (await reply.text()).includes('kingdown.people-seen') ? r.abort('internetdisconnected') : r.fulfill({ response: reply }); });
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     check(await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('Online play cannot load')).then(() => true, () => false), 'the account load fails');
-    check(await page.locator('.play-home .home-sign-in:not([hidden])').count() === 1, 'Sign in shows with no stored session');
+    check(await page.locator('.play-home .home-signin:not([hidden])').count() === 1, 'Sign in shows with no stored session');
     await shot(page, 'offline-signed-out');
   },
   async join_loading(page, context, check, size) {

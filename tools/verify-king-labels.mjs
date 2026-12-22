@@ -32,7 +32,7 @@ for (const [name, type] of [['chromium', chromium], ['webkit', webkit]]) {
       // The first-visit control reveals Powers and Cards.
       const more = panel.locator('[data-focus="fold"]'); if (await more.count()) await more.click();
       await panel.getByRole('switch', { name: 'Powers', exact: true }).click();
-      await panel.getByRole('button', { name: 'Your king', exact: true }).click();
+      await panel.getByRole('button', { name: 'You · White. Change king', exact: true }).click();
       assert.deepEqual(await panel.locator('.king-choice').allTextContents(), ['Frost', 'Flame', 'Sky', 'Earth', 'Spirit', 'Shadow']);
       assert.equal(await panel.getByRole('button', { name: 'Sky', exact: true }).getAttribute('data-king'), 'Stratus');
       assert.equal(await panel.getByRole('button', { name: 'Earth', exact: true }).getAttribute('data-king'), 'Mud');

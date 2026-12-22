@@ -45,7 +45,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   const scope = {
     draft, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
-    ended: false, saveBlocked: () => false, onlineActive: false, form: 'compact', choice: [], playingAction: null,
+    ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
     armedCost: () => 'Uses turn', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
@@ -78,24 +78,47 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect(card.control.focus).toHaveBeenCalled();
 });
 
-it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
-  const goal = { textContent: '', style: { minHeight: '' } };
-  const hud = { querySelector: vi.fn().mockReturnValueOnce(null).mockReturnValue(goal), appendChild: vi.fn((node: typeof goal) => node) };
+it('shows the quiet count of a match only while the player reads nothing else', () => {
   const scope = {
-    document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? hud : null },
-    el: () => goal, playPuzzle: vi.fn(), studyPrefix: /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i,
+    screen: { dataset: {} as Record<string, string> }, ended: false, thinking: false, arrangement: null, choice: [] as number[], shown: null as object | null,
+    selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, position: { halfmove: 94 } },
+    quietReset: 'reset', quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
+    el: (_tag: string, className: string, words = '') => ({ className, words, parts: [] as unknown[], replaceChildren(...parts: unknown[]) { this.parts = parts; }, get lastChild() { return { remove: () => this.parts.pop() }; } }),
+  };
+  bind(['quietLine', 'drawQuietCount'], scope);
+  const quietLine = (short?: boolean) => (scope as typeof scope & { quietLine(short?: boolean): { parts: { words?: string }[] } | undefined }).quietLine(short);
+  expect(quietLine()!.parts.map(part => part.words)).toEqual(['94', undefined, 'reset']);
+  expect(quietLine(true)!.parts.map(part => part.words), 'beside another line').toEqual(['94', undefined]);
+  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { screen: { dataset: { puzzle: 'daily' } } }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
+    const before = { ...scope };
+    Object.assign(scope, busy);
+    expect(quietLine(), JSON.stringify(busy)).toBeUndefined();
+    Object.assign(scope, before);
+  }
+});
+
+it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
+  const node = (className: string) => ({ className, textContent: '', style: { minHeight: '' }, hidden: false });
+  const parts: ReturnType<typeof node>[] = [];
+  const task = { querySelector: (selector: string) => parts.find(part => part.className.includes(selector.slice(1))) ?? null, appendChild: vi.fn((part: ReturnType<typeof node>) => (parts.push(part), part)) };
+  const scope = {
+    document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? { querySelector: () => task } : null },
+    el: (_tag: string, className: string) => node(className), playPuzzle: vi.fn(), drawQuietCount: vi.fn((_node: unknown, game: { pos: { halfmove: number } }) => game.pos.halfmove >= 90),
+    studyPrefix: /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i,
   };
   bind(['playDailyPuzzle', 'studyGoal'], scope);
   const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
   for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black · Checkmate in 1'], [0, 'Now mate in 2.', 'White · Checkmate in 2']] as const) {
-    const round = { game: { pos: { turn: side } }, prompt };
-    goal.style.minHeight = '70px';
+    const round = { game: { pos: { turn: side, halfmove: side ? 0 : 99 } }, prompt };
+    if (parts[0]) parts[0].style.minHeight = '70px';
     play(round);
+    const [goal, count] = parts;
     expect(goal.style.minHeight).toBe('');
     expect(goal.textContent).toBe(expected);
+    expect(count.hidden, 'the count shows only near the limit').toBe(side === 1);
     expect(scope.playPuzzle).toHaveBeenLastCalledWith(round);
   }
-  expect(hud.appendChild).toHaveBeenCalledTimes(1);
+  expect(task.appendChild, 'the goal and its count, once').toHaveBeenCalledTimes(2);
 });
 
 it('focuses the newest history turn and preserves scroll when that turn redraws', () => {

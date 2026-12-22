@@ -42,9 +42,6 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.daylight-help-rule p { font-size: inherit; margin: 0 0 7px; }
-.daylight-help-rule p:last-child { margin-bottom: 0; }
-.daylight-help-rule p + p { color: var(--text-muted); }
 .daylight-help-badge {
   padding: 3px 8px;
   font-family: var(--font-reading);
@@ -139,7 +136,6 @@ body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylig
 .daylight-help-sheet[data-help-sheet="promotion"] .kd-sheet-head { min-height: 44px; border-bottom: 1px solid var(--divider); padding-inline: 18px 10px; }
 .daylight-help-sheet[data-help-sheet="promotion"][data-placement="side"] .kd-sheet-head { min-height: 58px; }
 .daylight-help-sheet[data-help-sheet="promotion"] .kd-sheet-head h2 { font-size: 20px; }
-.daylight-help-sheet[data-placement="side"] .daylight-help-rule { min-height: min(155px, var(--daylight-help-room)); padding-block-end: 6px; }
 @media (min-aspect-ratio: 5/4) and (max-height: 480px) {
   body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylight-help-narrator] { visibility: hidden; }
   .daylight-help-diagram { width: min(128px, 40%); }

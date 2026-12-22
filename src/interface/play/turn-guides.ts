@@ -8,12 +8,11 @@ type Cue = 'inspect' | 'actor' | 'move' | 'capture' | 'special' | 'both';
 export interface Guides {
   squares: Map<number, Cue>;
   routes: number[][];
-  previous: number[];
 }
 
 /** Use exactly the selectable first steps. A projected continuation is never itself a tap target. */
 export function turnGuides(pos: Position, source: number | null, options: readonly Move[], actors: boolean,
-  bites: readonly number[], staged: readonly MarkAction[], previous: readonly MarkAction[]): Guides {
+  bites: readonly number[], staged: readonly MarkAction[]): Guides {
   const squares = new Map<number, Cue>();
   if (source != null) squares.set(bites.at(-1) ?? source, 'actor');
   for (const move of options) {
@@ -39,11 +38,7 @@ export function turnGuides(pos: Position, source: number | null, options: readon
     if (move.shove) routes.push([move.shove.from, move.shove.to]);
     if (move.castle) routes.push([move.castle.from, move.castle.to]);
   }
-  // A reply stays on the board until the next turn. It never adds a legal target.
-  // Replaying the reply draws its route in place of the two quiet squares.
-  const reply = previous.slice().reverse().find(({ move }) => !move.pass);
-  const last = reply && !staged.some(step => step.move === reply.move) ? reply.move : undefined;
-  return { squares, routes, previous: last ? [...new Set([last.from, targetOf(last)])] : [] };
+  return { squares, routes };
 }
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -55,10 +50,26 @@ const svg = <T extends keyof SVGElementTagNameMap>(name: T, attributes: Record<s
 const point = (p: Point) => p.x.toFixed(1) + ',' + p.y.toFixed(1);
 const between = (p: Point, q: Point, t: number) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
 
+/** The corners of one square. `points` are its four corners in order; `only` keeps one of them. */
+function cornerMark(points: Point[], kind: string, wash: boolean, only?: number) {
+  const group = svg('g', { class: 'guide-' + kind });
+  if (wash) group.append(svg('polygon', { points: points.map(point).join(' ') }));
+  const d = points.map((p, i) => only !== undefined && i !== only ? '' :
+    `M${point(between(p, points[(i + 3) % 4], .22))}L${point(p)} ${point(between(p, points[(i + 1) % 4], .22))}`).join('');
+  group.append(svg('path', { d, class: 'guide-edge' }), svg('path', { d }));
+  return group;
+}
+/** The same corners on a flat square button: an opening puzzle uses the marks of a match. */
+export function cellCorners(kind: 'actor' | 'capture' | 'staged') {
+  const layer = svg('svg', { class: 'turn-guides', viewBox: '0 0 100 100', 'aria-hidden': 'true', focusable: 'false' });
+  layer.append(cornerMark([[5.5, 5.5], [94.5, 5.5], [94.5, 94.5], [5.5, 94.5]].map(([x, y]) => ({ x, y })), kind, true));
+  return layer;
+}
+
 /** Only the optional Names view accepts input, at the true square centres of either board. */
 export function showGuides(host: HTMLElement, player: Color, info: Guides | null, labels: readonly Label[] = [], pickNames = false) {
   let layer = host.querySelector<SVGSVGElement>(':scope > .turn-guides');
-  if (!info || !(info.squares.size || info.routes.length || info.previous.length || labels.length)) { layer?.remove(); return; }
+  if (!info || !(info.squares.size || info.routes.length || labels.length)) { layer?.remove(); return; }
   const box = host.getBoundingClientRect();
   const paper = host.querySelector('[data-engine=papercraft]') ? paperProjection() : null;
   const cache = new Map<number, Point>();
@@ -71,7 +82,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     cache.set(s, center);
     return center;
   };
-  const key = [pickNames, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, 'past', ...info.previous, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
+  const key = [pickNames, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -82,20 +93,11 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   function corners(square: number, kind: string, wash = false) {
     const c = at(square);
     const points = squareQuad(square, at).map(p => between(c, p, .89));
-    const group = svg('g', { class: 'guide-' + kind, 'data-cell': square });
-    if (wash) group.append(svg('polygon', { points: points.map(point).join(' ') }));
-    const d = points.map((p, i) =>
-      kind === 'special' && i !== (player ? 1 : 3) ? '' :
-      `M${point(between(p, points[(i + 3) % 4], .22))}L${point(p)} ${point(between(p, points[(i + 1) % 4], .22))}`).join('');
-    group.append(svg('path', { d, class: 'guide-edge' }), svg('path', { d }));
+    const group = cornerMark(points, kind, wash, kind === 'special' ? player ? 1 : 3 : undefined);
+    group.setAttribute('data-cell', String(square));
     art.append(group);
   }
   const unit = box.width / 8;
-  for (const square of info.previous) {
-    const c = at(square);
-    const points = squareQuad(square, at).map(p => point(between(c, p, .96))).join(' ');
-    art.append(svg('polygon', { class: 'guide-previous', 'data-cell': square, points }));
-  }
   for (const route of info.routes) {
     const stop = route.at(-1)!;
     for (let i = 1; i < route.length; i++) {

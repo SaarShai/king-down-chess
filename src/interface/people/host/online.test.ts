@@ -5,11 +5,11 @@ import { M, N, R, parseSq, typeOf } from '../../../rules/engine';
 import { DraftTurn } from '../../play/turn';
 import { memoryStorage } from '../fake-server';
 import { draftKey, inviteURL, keepDraft, onlineOptions, restoreDraft } from './index';
-import { deadlineLine, gameOrder, homeInvite, personGame, personTurn, personWords, timeUpLine } from './games';
+import { cardOrder, deadlineLine, gameOrder, homeInvite, personGame, personTurn, personWords, timeUpLine, waitingGames } from './games';
 import { computerPortrait } from './portrait';
 import type { PeopleState } from '../controller';
 import { fixtureService } from '../../../../tools/plugin-protocol-fixture';
-import type { View } from '../../../match/protocol';
+import type { InboxEntry, View } from '../../../match/protocol';
 import { passingNote, personText } from '../screens/copy';
 import { peopleController } from '../controller';
 import { ObsoleteAction, peopleServer } from '../server';
@@ -171,8 +171,36 @@ it('game order puts your move first, then deadlines, results and waiting links',
   expect([row('theirs',false,'playing','2026-11-15'),invite('declined')].sort(gameOrder).map(row => row.id)).toEqual(['declined','theirs']);
 });
 it('a sent invite or link is a short status on Home, not a note that stays (the sent texts only)', () => {
-  expect([personText.linkCopied, personText.linkReady, personText.inviteSent('swift-guard-86')].map(passingNote)).toEqual([true, true, true]);
+  expect([personText.linkCopied, personText.linkReady, personText.inviteSent('swift-guard-86'), personText.noNextGame].map(passingNote)).toEqual([true, true, true, true]);
   expect(['Online play cannot load. Check your connection and try again.', 'Invite sent to bo.', 'Your online games cannot load. Check your connection and try again.'].map(passingNote)).toEqual([false, false, false]);
+});
+it('the next game is another game that waits for you, in the order of Home', () => {
+  const past = new Date(Date.now() - 60_000).toISOString(), at = (days: number) => new Date(Date.now() + days * 864e5).toISOString();
+  const row = (game_id: string, more: object = {}) => ({ game_id, seat: 0, turn: 0, action: 'ready', status: 'playing', kind: 'friend', deadline_at: at(2),
+    opponent: { handle: 'name-' + game_id, computer: false, deleted: false }, ...more }) as InboxEntry;
+  const rows = [row('open'), row('later'), row('theirs', { turn: 1, action: 'waiting' }), row('late', { deadline_at: past }), row('link', { status: 'waiting', action: 'waiting' }),
+    row('ready-setup', { status: 'setup', deadline_at: null }), row('done-setup', { status: 'setup', action: 'waiting', deadline_at: null }), row('soon', { deadline_at: at(1) }),
+    row('claim', { turn: 1, action: 'waiting', deadline_at: past })];
+  // The open game, their turn, your own time that is up, and an open invite are not a next game. A win to claim is.
+  expect(waitingGames(rows, 'open').map(game => game.id)).toEqual(['soon', 'later', 'claim', 'ready-setup']);
+  expect(waitingGames([row('later'), row('soon', { deadline_at: at(1) })], '')).toEqual([{ id: 'soon', name: 'name-soon' }, { id: 'later', name: 'name-later' }]);
+  expect(waitingGames([row('gone', { opponent: { handle: null, deleted: true } }), row('none', { opponent: null })], '').map(game => game.name)).toEqual(['Deleted player', 'A player']);
+  expect(waitingGames([row('open')], 'open')).toEqual([]);
+});
+it('reads the list for the next game with one request and no board', async () => {
+  const { onlineHost } = await import('./index'), reads: string[] = [];
+  const send = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'https://kingdown.test').pathname; reads.push(path);
+    if (path === '/api/me/games') return Response.json({ games: [{ game_id: 'two', seat: 0, turn: 0, action: 'ready', status: 'playing', kind: 'friend', deadline_at: null, opponent: { handle: 'bo' } }], invitations: [] });
+    return Response.json({ me: { handle: 'alice', icon: null } });
+  });
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() }); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  expect(await host.waitingGames('one')).toEqual([]); // signed out, or a guest: no list
+  await host.signIn(); reads.length = 0;
+  expect(await host.waitingGames('one')).toEqual([{ id: 'two', name: 'bo' }]);
+  expect(reads).toEqual(['/api/me/games']);
 });
 it('a game whose move time ran out on your turn is not "Your turn" on Home', () => {
   const past = new Date(Date.now() - 60_000).toISOString(), future = new Date(Date.now() + 864e5).toISOString();
@@ -182,6 +210,33 @@ it('a game whose move time ran out on your turn is not "Your turn" on Home', () 
   // A row whose move time ran out shows no time left (ticket 16, point 2).
   expect(deadlineLine(past)).toBe('');
   expect(deadlineLine(future, Date.parse(future) - 5 * 3_600_000 - 60_000)).toBe('5 hours');
+});
+it('Home shows only the open offers of the opponent, from the server record', () => {
+  const past = new Date(Date.now() - 60_000).toISOString(), future = new Date(Date.now() + 864e5).toISOString();
+  const base = { game_id: 'g', revision: 3, seat: 0, status: 'playing', action: 'ready', turn: 0, kind: 'friend', speed: 'daily', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', last_commands: [], server_now: new Date().toISOString(), opponent: { handle: 'bo', icon: null, avatar: null, computer: false, deleted: false }, draw_offer: null, abort_open: false, legal: [], deadline_at: future } as never as View;
+  expect(personGame({ ...base, draw_offer: 1 })).toMatchObject({ offer: 'draw', status: 'Your turn · Draw offered' });
+  expect(personGame({ ...base, turn: 1, action: 'waiting', draw_offer: 1 })).toMatchObject({ offer: 'draw', status: 'Their turn · Draw offered' });
+  // Your own offer, and an offer in a game whose time is up, change nothing.
+  for (const view of [{ ...base, draw_offer: 0 }, { ...base, draw_offer: 1, deadline_at: past }] as View[]) expect(personGame(view)).not.toHaveProperty('offer');
+  expect(personGame({ ...base, draw_offer: 1, deadline_at: past }).status).toBe('Time is up');
+  const over = { ...base, status: 'finished', action: 'finished', deadline_at: null, result: { winner: 1, reason: 'checkmate' }, rematch_offer: 1, rematch_game_id: null, rematch_allowed: true } as never as View;
+  expect(personGame(over)).toMatchObject({ offer: 'rematch', status: 'They won · Wants a rematch' });
+  expect(personGame({ ...over, result: { winner: 0, reason: 'checkmate' } } as View).status).toBe('You won · Wants a rematch');
+  expect(personGame({ ...over, result: { winner: null, reason: 'draw' } } as never as View).status).toBe('Draw · Wants a rematch');
+  for (const closed of [{ rematch_offer: 0 }, { rematch_offer: null }, { rematch_game_id: 'next' }, { rematch_allowed: false }, { opponent: { ...over.opponent, deleted: true } }]) {
+    expect(personGame({ ...over, ...closed } as View)).not.toHaveProperty('offer');
+    expect(personGame({ ...over, ...closed } as View).status).toBe('They win');
+  }
+});
+it('Home cards: a turn that can run out, a win to claim, Bot Brain, then the rest; an invitation stays above a rematch offer', () => {
+  const now = Date.parse('2026-11-16T00:00:00Z');
+  const row = (id: string, mine: boolean, deadline: string | null, more = {}) => ({ id, mine, state: 'playing' as const, deadline, ...more });
+  const games = [row('theirs', false, '2026-11-17'), row('claim', true, '2026-11-15'), row('open', true, null), row('later', true, '2026-11-19'), row('soon', true, '2026-11-17')].sort(gameOrder);
+  expect(cardOrder(games, true, now).map(game => game?.id ?? 'bot')).toEqual(['soon', 'later', 'claim', 'bot', 'open', 'theirs']);
+  expect(cardOrder(games, false, now).map(game => game?.id)).toEqual(['soon', 'later', 'claim', 'open', 'theirs']);
+  expect(cardOrder([], true, now)).toEqual([undefined]);
+  const done = (id: string, more = {}) => ({ id, mine: false, state: 'finished' as const, deadline: null, ...more });
+  expect([done('rematch', { offer: 'rematch' as const }), done('invite', { invite: true })].sort(gameOrder).map(game => game.id)).toEqual(['invite', 'rematch']);
 });
 it('a tap after the own move time ran out gives the turn line (ticket 16, point 4)', () => {
   expect(timeUpLine({ phase: 'their-move', clock: { mine: true, left: 0 } })).toBe('Your time to move is up.');

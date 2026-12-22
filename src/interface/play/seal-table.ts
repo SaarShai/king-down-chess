@@ -7,6 +7,7 @@ import { text } from './texts';
 import { watchPieceHold } from './piece-hold';
 import { mark } from './insignia';
 import { pulse, reducedMotion, sound } from './fx';
+import { cellCorners } from './turn-guides';
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') {
   const n = document.createElement(tag);
@@ -221,6 +222,8 @@ export function sealTable(art: Art, onLearn: () => void, onPlay?: (source: HTMLB
     root.dataset.phase = solved ? 'solved' : pending ? 'pending' : selected >= 0 ? 'selected' : 'idle';
     title.textContent = round.goal;
     copy.textContent = round.instruction;
+    // The longest replies take a smaller size, so the report keeps two lines and the board keeps its place.
+    copy.toggleAttribute('data-long', round.instruction.length > 44);
     track.replaceChildren();
     track.setAttribute('aria-label', `Puzzle ${index + 1} of 3`);
     track.setAttribute('role', 'img');
@@ -247,11 +250,18 @@ export function sealTable(art: Art, onLearn: () => void, onPlay?: (source: HTMLB
       cell.toggleAttribute('data-target', legal && !!code);
       cell.toggleAttribute('data-step', legal && !code);
       cell.toggleAttribute('data-land', pending && sq === (turn.captures.at(-1) ?? turn.steps[0]?.move.captures[0] ?? turn.steps[0]?.move.to));
+      // A match draws the same corners: gold on the selected piece and on a staged landing, red on a capture.
+      const cue = legal && code ? 'capture' : selected === sq ? 'actor' : cell.hasAttribute('data-land') ? 'staged' : '';
+      if ((cell.dataset.cue ?? '') !== cue) {
+        cell.querySelector('.turn-guides')?.remove();
+        if (cue) { cell.dataset.cue = cue; cell.prepend(cellCorners(cue)); }
+        else delete cell.dataset.cue;
+      }
       if (cell.dataset.code === String(code)) continue;
       if (code) cell.dataset.side = colorOf(code) ? 'black' : 'white';
       else delete cell.dataset.side;
       cell.dataset.code = String(code);
-      cell.replaceChildren();
+      cell.replaceChildren(...cell.querySelectorAll('.turn-guides'));
       if (ghost) {
         const target = art.figure(typeOf(ghost), colorOf(ghost), round.game.rules);
         target.className = 'seal-figure seal-ghost';
