@@ -81,6 +81,7 @@ export interface PlayData {
   onChange(source: HTMLButtonElement): void;
   onNewGame?(source: HTMLButtonElement): void;
   onLearn(afterWarmup?: boolean): void;
+  onLesson?(index: number): void;
   onGuide(): void;
   onFriend(source: HTMLButtonElement): void;
   onQuick(source: HTMLButtonElement): void;
@@ -180,13 +181,14 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   let table: ReturnType<typeof sealTable> | undefined;
   let readTrail: typeof storedTrail | undefined;
   return { element: home, focus: () => title.focus({ preventScroll: true }), dock, dispose,
-    challenge(modes: HTMLElement, bar: HTMLElement) {
+    challenge(modes: HTMLElement, bar: HTMLElement, lesson?: PlayData['onLesson']) {
       const earned = sealsEarned();
       if (table && earned > Number(table.element.dataset.earned)) {
         table.element.remove(); table = undefined;
       }
       const ongoing = table && dock.contains(table.element);
       const open = () => {
+        if (lesson && (!earned || earned === 1 && !readTrail?.(earned)?.beast)) { lesson(earned); return; }
         if (!table) {
           table = sealTable(art, learn, quick);
           if (readTrail) table.setTrail(readTrail);
@@ -444,7 +446,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();
   } else dock.replaceChildren();
   dock.append(start, modes);
-  if (cover) view.challenge(modes, topbar);
+  if (cover) view.challenge(modes, topbar, d.onLesson);
   void view.showTrail(learn);
   return view;
 }
