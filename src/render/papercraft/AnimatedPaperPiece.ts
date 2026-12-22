@@ -966,7 +966,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
    * in the card's own tick. Reduced motion: the last pose at once, then a plain fade.
    * Resolves when the card is hidden.
    */
-  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown, blow }: { blow?: Blow; playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
+  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown, blow, flash = true }: { blow?: Blow; flash?: boolean; playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
     this.cancelShudder(); this.cancelSkid(); this.endFall();
     return this.promise((done) => {
       const t = this.time;
@@ -982,7 +982,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
           this.pose(frame);
           if (!frame.opacity && this.visual) this.hide();
         }, undefined, 'defeat');
-      } else this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      } else if (flash) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       const hold = blow?.mode === 'cut' ? 0.32 : blow?.mode === 'thrown' ? 0.26 : 0;
       if (hold) this.playTrack([
         { bank: stillOf(bank), reverse: false, loop: false, durationMs: play * hold * 1000 },

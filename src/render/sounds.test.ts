@@ -3,6 +3,19 @@ import { fixtures } from '../../docs/specs/effects-animation/preview/signals/fix
 import { boardSounds } from './sounds';
 import { signature, snd } from './sfx';
 
+it('swings once on the Paladin’s approach and leaves the sacrifice chord for the kneel', () => {
+  const hammer = vi.spyOn(signature,'swingHammer').mockImplementation(() => {});
+  const chord = vi.spyOn(signature,'paladinSacrifice').mockImplementation(() => {});
+  try {
+    const sounds = boardSounds();
+    sounds.windUp('paladin-lance',0);
+    expect(hammer).toHaveBeenCalledOnce();
+    expect(chord).not.toHaveBeenCalled();
+    sounds.paladinSacrifice();
+    expect(chord).toHaveBeenCalledOnce();
+  } finally { hammer.mockRestore(); chord.mockRestore(); }
+});
+
 it('plays one snarl on the wind-up per bite, including the first and last bite', () => {
   const snarl = vi.spyOn(signature, 'beastSnarl').mockImplementation(() => {});
   try {
