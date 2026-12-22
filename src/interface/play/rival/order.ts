@@ -9,7 +9,9 @@ export function orderFlight(start: Point, end: Point, lift: number) {
   return Array.from({ length: 13 }, (_, i) => {
     const t = i / 12;
     const x = start.x + t * dx, y = start.y + t * dy - 4 * arc * t * (1 - t);
-    const angle = Math.atan2(dy + 4 * arc * (2 * t - 1), dx);
+    // Keep westward angles continuous as the arc levels out. A jump at ±π spins the tail.
+    const slope = dy + 4 * arc * (2 * t - 1);
+    const angle = dx < 0 ? Math.PI - Math.atan2(slope, -dx) : Math.atan2(slope, dx);
     return { x, y, angle, length: Math.min(188, .56 * distance) * Math.sin(Math.PI * t) };
   });
 }
@@ -66,10 +68,10 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     const still = wide ? 'rotate(3deg)' : 'none';
     actions.push(pose.animate([
       { opacity: 0, transform: 'translate(3%, 4%) scale(.95)' },
-      { opacity: 1, transform: 'translate(2%, -2%) scale(.96)', offset: .09 },
+      { opacity: 1, transform: 'translate(2%, -2%) scale(.96)', offset: .06 },
       { opacity: 1, transform: still, offset: .21 },
       { opacity: 1, transform: wide ? 'translate(-1%, 1%) rotate(3deg) scale(1.035)' : 'translateY(4%) scale(1.045)', offset: .60 },
-      { opacity: 1, transform: still, offset: .78 },
+      { opacity: 1, transform: still, offset: .91 },
       { opacity: 0, transform: 'translate(4%, 2%) scale(.95)' },
     ], duration), arm.animate([
       { transform: 'scale(.62)' },
@@ -78,7 +80,9 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       { transform: 'none', offset: .32 }, { transform: 'none', offset: .78 },
       { transform: 'scale(.78)' },
     ], duration), stance.animate([
-      { opacity: 1 }, { opacity: 0, offset: .09 }, { opacity: 0, offset: .8 }, { opacity: 1 },
+      // Always keep a solid silhouette behind a fading painting.
+      { opacity: 1 }, { opacity: 1, offset: .06 }, { opacity: 0, offset: .09 },
+      { opacity: 0, offset: .87 }, { opacity: 1, offset: .91 }, { opacity: 1 },
     ], duration));
     const flight = orderFlight(tip, { x, y }, piece.height);
     const delay = 114 * rate;

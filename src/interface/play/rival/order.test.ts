@@ -9,5 +9,6 @@ it('the command leaves his finger and reaches the attacking piece on either layo
     expect(line[6].y).toBeLessThan((start.y + end.y) / 2);
     expect(line.every(p => p.y > 0 && p.x >= end.x && p.x <= start.x)).toBe(true);
     expect(line.at(-1)!.length).toBeCloseTo(0);
+    expect(line.slice(1).every((p, i) => Math.abs(p.angle - line[i].angle) < Math.PI / 2)).toBe(true);
   }
 });
