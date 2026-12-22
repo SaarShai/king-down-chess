@@ -1,6 +1,7 @@
 import { onDrama, type DramaEvents, type DramaMove } from '../drama';
 import { kingLabel } from '../texts';
 import { gaze } from './gaze';
+import { command } from './order';
 import './seat.css';
 
 type Match = DramaEvents['matchStart'];
@@ -37,9 +38,12 @@ function portrait(table: HTMLElement, match: Match) {
   const eyes = part(head, 'eyes');
   part(eyes, 'eye'); part(eyes, 'eye');
   const flare = part(head, 'flare');
-  const hidden = () => root.toggleAttribute('data-hidden', document.hidden);
-  hidden();
-  document.addEventListener('visibilitychange', hidden);
+  function pace() {
+    const style = document.documentElement.dataset;
+    if (document.hidden || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel' || style.motion === 'reduce') return 0;
+    return style.motion === 'fast' ? .5 : 1;
+  }
+  const orders = command(table, root, stance, pace);
 
   void Promise.all([helm.decode(), torso.decode()]).then(() => {
     if (!root.isConnected) return;
@@ -49,17 +53,29 @@ function portrait(table: HTMLElement, match: Match) {
   }).catch(() => root.remove());
 
   const animations = new Map<HTMLElement, Animation>();
+  const hidden = () => {
+    root.toggleAttribute('data-hidden', document.hidden);
+    if (document.hidden) {
+      orders.clear();
+      for (const anim of animations.values()) anim.cancel();
+    }
+  };
+  hidden();
+  document.addEventListener('visibilitychange', hidden);
   function gesture(node: HTMLElement, frames: Keyframe[], ms: number) {
-    const style = document.documentElement.dataset;
-    if (document.hidden || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel' || style.motion === 'reduce') return;
+    const rate = pace();
+    if (!rate) return;
     animations.get(node)?.cancel();
-    const anim = node.animate(frames, { duration: style.motion === 'fast' ? ms / 2 : ms, easing: 'ease-out' });
+    const anim = node.animate(frames, { duration: ms * rate, easing: 'ease-out' });
     animations.set(node, anim);
   }
   function danger(check: Match['check']) {
     root.dataset.check = check == null ? '' : check === match.you ? 'player' : 'rival';
   }
-  function turn(yours: boolean) { root.toggleAttribute('data-active', !yours); }
+  function turn(yours: boolean) {
+    if (yours) orders.clear();
+    root.toggleAttribute('data-active', !yours);
+  }
   function watch(move: DramaMove) {
     const { across, down } = gaze(move, match.you === 1);
     neck.style.setProperty('--look', String(across));
@@ -70,6 +86,7 @@ function portrait(table: HTMLElement, match: Match) {
     watch(move);
     turn(false);
     const attack = move.captured.length > 0;
+    if (attack && !move.cast && orders.order(move.from)) return;
     gesture(stance, [
       { transform: 'none' }, { transform: 'translateY(4%) scale(.94)', offset: .17 },
       { transform: attack ? 'translate(-1%, 13%) rotate(-4deg) scale(1.16)' : 'translate(-1%, 6%) scale(1.07)', offset: .62 },
@@ -92,6 +109,7 @@ function portrait(table: HTMLElement, match: Match) {
   function leave() {
     document.removeEventListener('visibilitychange', hidden);
     for (const anim of animations.values()) anim.cancel();
+    orders.leave();
     root.remove(); delete table.dataset.rival;
     title.textContent = was; level.textContent = difficulty;
   }
