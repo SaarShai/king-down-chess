@@ -81,6 +81,8 @@ const SCENES: Record<string, Scene> = {
   // The Bot takes a pawn.
   'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"] .play-reader .play-title`, readyText: text.ready },
+  'online-your-move': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
   'online-their-move': { online: THEIR_MOVE, ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
   // You wait, and another game waits for you.
   'online-next-game': { online: THEIR_MOVE, games: { [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, turn: 0, action: 'ready', opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } } },

@@ -35,6 +35,19 @@ it.each([
   expect(draft.options(at)).toEqual([]);
   expect(blockedReason(draft, at)).toBe(reason);
 });
+it.each([
+  ['Flight', '4r2k/8/8/P7/RP6/P7/8/4K3 w - - 0 1', 'a4', 'Leap', 'Choose a move that keeps your king safe.'],
+  ['no power', '4r2k/8/8/P7/RP6/P7/8/4K3 w - - 0 1', 'a4', null, 'Your king is in check. This rook cannot stop the check.'],
+] as const)('says that a piece cannot stop the check only when no legal move of it does: %s', (_name, fen, square, power, reason) => {
+  const at = parseSq(square);
+  const king = power && Object.entries(KINGS).flatMap(([king, powers]) => powers.map(power => ({ king, power }) as KingChoice))
+    .find(choice => draftOf(fen, [choice, null]).legal.some(move => move.from === at && armKey(move)));
+  if (power) expect(king).toBeTruthy();
+  const draft = draftOf(fen, [king || null, null]);
+  expect(draft.options(at)).toEqual([]);
+  expect(draft.legal.some(move => move.from === at)).toBe(!!power);
+  expect(blockedReason(draft, at)).toBe(reason);
+});
 it('follows the pawn rule of the king in play', () => {
   const dark: [KingChoice, null] = [{ king: 'Shadow', power: 'Darkness' }, null];
   const shut = draftOf('7k/8/8/8/8/2PPP3/3P4/K7 w - - 0 1', dark), at = parseSq('d2');
@@ -74,10 +87,14 @@ it('every line stays true on the board, for each piece type and power, in random
             expect(!there || colorOf(there) === turn, where).toBe(true);
           }
         }
-        expect(/king is in check/.test(line), where).toBe(context.inCheck(draft.now) && line !== 'Frozen for its next turn.');
+        // A power or a card can move the piece out of the check. The line then does not rule the piece out.
+        const helps = draft.legal.some(move => !move.pass && (move.from === at || move.swap && move.to === at));
+        const checked = context.inCheck(draft.now) && line !== 'Frozen for its next turn.';
+        expect(/king is in check/.test(line), where).toBe(checked && !helps);
+        expect(line === 'Choose a move that keeps your king safe.', where).toBe(checked && helps);
         const own = context.pseudoMoves(draft.now).filter(move => move.from === at && !move.pass && !armKey(move));
         if (/puts/.test(line)) expect(own.length, where).toBeGreaterThan(0);
-        else if (!/check|Frozen|legal move|just moved/.test(line)) expect(own, where).toEqual([]);
+        else if (!/check|king safe|Frozen|legal move|just moved/.test(line)) expect(own, where).toEqual([]);
       });
       const legal = game.legal; game.play(legal[Math.floor(rng() * legal.length)]);
     }

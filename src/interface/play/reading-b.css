@@ -91,9 +91,9 @@
 .play-game[data-reading] .play-b :is(p, li) { margin: 0; }
 .play-game[data-reading] .play-b[data-form='tall'] :is(p, li) { font-size: 16px; line-height: 22px; }
 .play-game[data-reading] .play-b[data-form='wide'] :is(p, li) { font-size: 18px; line-height: 26px; }
-.play-game[data-reading] .play-b[data-form='wide'] :is(.learn-owner, .play-mark-line, .play-effect-end) { font-size: 15px; line-height: 20px; }
+.play-game[data-reading] .play-b[data-form='wide'] :is(.learn-owner, .play-mark-line) { font-size: 15px; line-height: 20px; }
 .play-game[data-reading] .play-b[data-form='compact'] :is(p, li) { font-size: 15px; line-height: 20px; }
-.play-game[data-reading] .play-b :is(.play-notice, .play-step, .play-free) { font-weight: 650; }
+.play-game[data-reading] .play-b :is(.play-notice, .play-step) { font-weight: 650; }
 .play-b .play-mark-line:empty { display: none; }
 .play-b .play-summary { min-width: 0; display: flex; align-items: center; }
 .play-b .kd-steps { padding: 0; border: 0; background: transparent; }
@@ -531,7 +531,6 @@
 .play-result-numbers strong { font: 500 20px/1.15 var(--cinzel, var(--font-title)); font-variant-numeric: tabular-nums; }
 .play-result-numbers small { font: 400 12px/1.2 var(--sans, var(--font-reading)); color: var(--soft, var(--text-muted)); }
 .play-result-side { white-space: nowrap; }
-.play-game .play-result-body:has(.play-result-winner) { container-type: inline-size; }
 .play-game .play-result-body :is(.play-result-cause, .play-result-facts) { font: 400 15px/1.1 var(--sans, var(--font-reading)); margin: 0; }
 .play-game .play-result-facts { color: var(--soft, var(--text-muted)); }
 /* The What If line (what-if.ts): an optional line after the cause, at most about three lines; fitResult takes it first. */
@@ -570,7 +569,7 @@
 .play-game[data-form='wide'] .play-result-numbers strong { font-size: 26px; }
 .play-game[data-form='wide'] .play-result-numbers small { font-size: 14px; }
 /* A short reader leaves out the numbers, then the players line, then takes a small seal (fitResult in main.ts). */
-.play-result[data-fit~='numbers'] .play-result-numbers, .play-result[data-fit~='players'] .play-result-players { display: none; }
+.play-result[data-fit~='numbers'] .play-result-numbers { display: none; }
 .play-result[data-fit~='whatif'] .play-result-whatif { display: none; }
 .play-game .play-result[data-fit~='seal'] .play-result-seal { width: 28px; height: 28px; margin-bottom: 0; }
 .play-game[data-moment='win'] .play-board::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--brass-1, var(--brass)); mix-blend-mode: screen; opacity: var(--result-light, 0); }
@@ -710,7 +709,7 @@ body[data-page='game'] .play-home[hidden] { display: none; }
 .game-menu-dialog .game-menu .menu-resign[data-kind='danger']:is(:active, :focus-visible) { background: var(--danger-soft); }
 .play-game[data-reading='result'] .play-result:has(.play-result-copy) { max-height: 100%; }
 .play-game .play-result-body:has(.play-result-copy) { flex: 0 1 auto; min-height: 0; overflow: auto; }
-.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) :is(.play-result-players, .play-result-whatif, .play-result-numbers) { display: none; }
+.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) :is(.play-result-whatif, .play-result-numbers) { display: none; }
 .play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) {
   --result-title-size: 16px;
   grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: 6px;

@@ -103,7 +103,7 @@
 }
 
 /* Tactile kraft chit base button (excludes specialized HUD & inline text controls) */
-:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card, .daylight-help-info)) {
+:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card)) {
   border: 0;
   border-radius: var(--radius-control);
   background: var(--kds-bg-kraft);
@@ -113,7 +113,7 @@
   transition: transform 260ms var(--paper-up), box-shadow 260ms var(--paper-up);
 }
 
-:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card, .daylight-help-info)):not(:disabled, [aria-disabled='true']):active {
+:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card)):not(:disabled, [aria-disabled='true']):active {
   transform: translate(1px, 2px);
   box-shadow: var(--kds-pressed);
   transition-duration: 80ms;
@@ -1765,7 +1765,7 @@
    6. Hover feedback for a fine pointer
    ============================================================================ */
 @media (hover: hover) and (pointer: fine) {
-  :root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .daylight-help-info)):not([aria-disabled='true'], :disabled):hover,
+  :root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit)):not([aria-disabled='true'], :disabled):hover,
   :root[data-skin='paper'] .kd-choice:hover,
   :root[data-skin='paper'] .guide-card:hover {
     filter: none;

@@ -419,7 +419,7 @@ function clearInviteLinkStatus() {
 let onlineGameNotice: { id: string; line: string; revision?: number } | undefined;
 /** The next game that waits for you, looked up one time after each turn you send. */
 let nextUp: { id: string; name: string } | undefined, nextUpFor = '', findingNext = false;
-let waitingMessage: { id: string; message: string } | undefined;
+let waitingMessage: { id: string; message: string } | undefined, waitingAddress: string | undefined, focusAfterSend = false;
 const automaticReadyAt = new Map<string, number>();
 function automaticReady(state: PeopleState) {
   const view = state.view;
@@ -439,7 +439,10 @@ async function loadPeople() {
         showAccount();
       },
       home: () => { onlineActive = false; shell.go({ place: 'play' }); if (document.body.dataset.page === 'game') home(); },
-      open: (id, line) => { onlineGameNotice = line ? { id, line } : undefined; shell.go({ place: 'online', entry: id }); },
+      open: (id, line) => { onlineGameNotice = line ? { id, line } : undefined; 
+        // A game that opens from its invite link takes the place of the link, so Back leaves the invite.
+        shell.go({ place: 'online', entry: id }, true, shell.route.place === 'join');
+      },
       playBot,
       playBotBrain: () => {
         onlineActive = false;
@@ -685,7 +688,8 @@ function receiveOnline(state: PeopleState) {
     // A poll must not dismiss a confirmation or the manual copy field while the invitation is unchanged.
     if (state.phase === 'waiting' && previous?.phase === 'waiting' && previous.view?.game_id === state.view.game_id
       && previous.view.invite_id === state.view.invite_id && previous.connection === state.connection
-      && root.querySelector('.online-waiting')) return;
+      && waitingAddress === people?.linkFor(state.view) && root.querySelector('.online-waiting')) return;
+    waitingAddress = people?.linkFor(state.view);
     const invited = state.phase === 'waiting' && state.view.invitation?.direction === 'outgoing' ? state.view.invitation.player : null;
     const box = el('section', 'online-waiting');
     const line = takeOnlineNotice(state); if (line) box.append(el('p', 'play-notice', line));
@@ -841,7 +845,10 @@ function onlineActions(state: PeopleState): HTMLElement {
       message: waitingMessage?.id === view.game_id ? waitingMessage.message : undefined,
       replace: () => host.replaceLink(view),
       cancel: async () => {
-        if (!controller || controller !== host.controller || !await controller.abort()) return false;
+        if (!controller || controller !== host.controller) return false;
+        // A cancel with no answer stays on this device and goes out later, so the next press asks about that one.
+        const done = controller.state().phase === 'checking' ? await controller.check() : await controller.abort();
+        if (!done) return controller.state().phase === 'checking' ? 'pending' : false;
         await host.refresh(); return true;
       },
     });
@@ -1094,7 +1101,7 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
       backView: shell.backLayerViews,
     }, art);
     // A Home refresh may replace the opener while the panel is open.
-    const controls = ['home-side-new', 'home-hero-new', 'home-summary'];
+    const controls = ['home-side-new', 'home-hero-new', 'home-summary', 'home-quick', 'home-friend'];
     const opener = controls.find(name => source.classList.contains(name));
     panel.element.addEventListener('close', () => {
       panel.element.remove();
@@ -1326,6 +1333,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (square == null || !boardBox.contains(target)) return;
       const code = draft.position.board[square];
       if (code) openGameGuide(cells[square], { kind: 'piece', type: typeOf(code) }, square);
+      // An empty square has nothing to read: a slow press there is a move.
+      else { moveCursor(square); tap(square); }
     };
   });
   if (!keep) { boardHost = el('div', 'play-board-host'); boardHost.style.visibility = 'hidden'; boardHost.setAttribute('aria-hidden', 'true'); }
@@ -1950,7 +1959,12 @@ function rewindAction(replay: boolean) {
 function undoOrReplay() {
   const state = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault || !!arrangement || saveBlocked());
   if (!state.enabled) return;
-  if (!state.replay) { undo(); return; }
+  if (!state.replay) {
+    const focused = document.activeElement === controls.undo;
+    undo();
+    if (focused && !controls.undo.getClientRects().length) cells[cursor]?.focus({ preventScroll: true });
+    return;
+  }
   if (!board || boardReplay.running) return;
   closeFloating(false);
   lastActions = replySteps.map(({ before, move }) => ({ before, move }));
@@ -2491,8 +2505,15 @@ function update() {
   updateSeats();
   const pos = draft.position;
   const confirming = net?.phase === 'sending' || net?.phase === 'checking' || net?.connection === 'auth';
+  const sent = screen.hasAttribute('data-confirming');
+  if (confirming && !sent) focusAfterSend = !!document.activeElement?.closest('.play-grid, .play-turn');
   screen.toggleAttribute('data-confirming', !!confirming);
   screen.querySelector<HTMLElement>('.play-grid')!.inert = ended || !!fault || saveBlocked() || confirming;
+  // The board and Send take no focus while the turn goes out. Give it back, but not from a sheet that opened.
+  if (sent && !confirming) {
+    if (focusAfterSend && document.activeElement === document.body) cells[cursor]?.focus({ preventScroll: true });
+    focusAfterSend = false;
+  }
   controls.element.inert = ended;
   cells.forEach((cell, square) => { cell.setAttribute('aria-label', squareLabel(pos, square)); cell.setAttribute('aria-selected', String(square === selected)); });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
@@ -3975,7 +3996,8 @@ function renderPlace(route: Route) {
   openingPractice = undefined;
   if (reload) { reload = false; void restoreResult(route); return; }
   clearResult();
-  if (route.place !== 'game' || gauntletPrompt) leaveGauntlet();
+  // Forward from the map to its puzzle opens the puzzle again, so the run of the map ends first.
+  if (route.place !== 'game' || gauntletPrompt || route.practice) leaveGauntlet();
   homePoll?.update();
   if (route.place !== 'play') clearInviteLinkStatus();
   if (route.place !== 'play' && route.place !== 'you' && route.place !== 'person') leaveHome();

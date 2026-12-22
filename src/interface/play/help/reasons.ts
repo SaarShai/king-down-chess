@@ -43,6 +43,8 @@ const shut: Record<number, string> = {
 export function blockedReason(draft: DraftTurn, square: number): string {
   const context = draft.game.context, pos = draft.now, type = typeOf(pos.board[square]), side = pos.turn;
   if (boardStates(context, draft.position).some(state => state.kind === 'freeze' && state.sq === square)) return lines.frozen;
+  // A power or a card can still move this piece out of the check, so the line does not rule it out.
+  if (context.inCheck(pos) && draft.legal.some(move => !move.pass && (move.from === square || move.swap && move.to === square))) return lines['in-check'];
   const own = context.pseudoMoves(pos).filter(move => move.from === square && !move.pass && !armKey(move));
   if (context.inCheck(pos)) return type === K
     ? 'Your king is in check and has no safe square. Block or capture the attacker.'

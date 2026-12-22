@@ -391,12 +391,21 @@ export function onlineHost(options: HostOptions) {
   // the same request only, including a manual retry after the connection returns.
   async function startInvite(input: CreateOptions, accept: ReturnType<typeof seatReply>) {
     const key = JSON.stringify(input);
-    const request = retryStart?.input === key ? retryStart : { input: key, command: crypto.randomUUID() };
+    let reused = retryStart?.input === key;
+    let request = reused ? retryStart! : { input: key, command: crypto.randomUUID() };
     retryStart = request;
     const clear = () => { if (retryStart === request) retryStart = undefined; };
     for (let attempt = 0; ; attempt++) {
       try {
         const reply = await api.create(input, request.command);
+        // A kept command answers with its first game. When that game takes no new invitation, start one more, once.
+        const { status } = reply.view;
+        if (reused && (input.open_link ? status !== 'waiting' : status === 'aborted' || status === 'finished')) {
+          await accept.current();
+          reused = false; attempt = -1;
+          retryStart = request = { input: key, command: crypto.randomUUID() };
+          continue;
+        }
         return { ...reply, clear };
       } catch (error) {
         if (error instanceof OnlineError && error.status < 500) { clear(); return accept.failed(error); }
@@ -591,6 +600,8 @@ export function onlineHost(options: HostOptions) {
       const link = await api.invite(view.game_id).catch(accept.failed);
       await accept.current();
       links.set(view.game_id, { id: link.invite_id, address: inviteURL(link.token) });
+      // The player can send this link, so a later invitation must not take this game and stop it.
+      retryStart = undefined;
       await controller?.refresh();
     },
     api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return views; }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },

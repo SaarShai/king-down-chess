@@ -74,7 +74,7 @@ export function resultMarks(_pos: Position, actions: readonly MarkAction[]): Pla
     const changed = [m.from, m.to, ...m.captures, ...(m.shove ? [m.shove.from, m.shove.to] : []), ...(m.castle ? [m.castle.from, m.castle.to] : []), ...(m.pushes ?? []).flatMap(p => [p.from, p.to])];
     if (m.power === 'firewall') before.board.forEach((code, sq) => { if (code && colorOf(code) === before.turn) changed.push(sq); });
     for (const square of changed) squares.add(square);
-    if (m.from === m.to && !m.power) for (const square of m.captures) hits.add(square);
+    if (m.from === m.to) for (const square of m.captures) hits.add(square);
     final = m.power === 'firewall' ? changed : m.pushes?.length ? m.pushes.map(p => p.to) : [m.shove?.to ?? targetOf(m)];
   }
   if (squares.size) out.shadows = [...squares].map(square => ({ square, opacity: final.includes(square) ? .24 : .12 }));

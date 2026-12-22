@@ -678,6 +678,60 @@ it('retries a lost start reply on the same game and makes a fresh invitation on 
   expect(host.views).toHaveLength(2);
 });
 
+it.each([['link', 'aborted', 2], ['link', 'playing', 2], ['link', 'waiting', 1], ['name', 'aborted', 2], ['name', 'playing', 1], ['name', 'waiting', 1]] as const)(
+  'a lost start of a %s that is %s on the next press uses %i game commands', async (kind, status, commands) => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const attempts: string[] = [];
+  const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), 'https://kingdown.test').pathname;
+    if (path === '/api/games') {
+      const { command_id } = JSON.parse(String(init?.body));
+      attempts.push(command_id);
+      if (attempts.length <= 2) throw new TypeError('Reply lost');
+      return Response.json({ view: { game_id: command_id, status: command_id === attempts[0] ? status : 'waiting', seat: 1, options: onlineOptions('pieces') } });
+    }
+    if (path.endsWith('/invite')) return Response.json({ token: 'fixture', invite_id: 'made' });
+    return Response.json({ me: { handle: 'alice', icon: null } });
+  };
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn();
+  const press = () => kind === 'link' ? host.host.createLink('pieces') : host.host.invite('carol', 'pieces');
+  await expect(press()).rejects.toBeInstanceOf(TypeError);
+  await press();
+  expect(new Set(attempts).size).toBe(commands);
+  expect(attempts).toHaveLength(commands + 2);
+});
+
+it('a new link of a game with a lost start keeps that game out of the next invitation', async () => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const attempts: string[] = [], links: string[] = [];
+  const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), 'https://kingdown.test').pathname, id = path.split('/')[3];
+    if (path === '/api/games') {
+      const { command_id } = JSON.parse(String(init?.body));
+      attempts.push(command_id);
+      if (attempts.length <= 2) throw new TypeError('Reply lost');
+      return Response.json({ view: { game_id: command_id, status: 'waiting', seat: 1, options: onlineOptions('pieces') } });
+    }
+    if (path.endsWith('/invite')) { links.push(id); return Response.json({ token: 'fixture', invite_id: 'made' }); }
+    if (id) return Response.json({ game_id: id, status: 'waiting', seat: 1, options: onlineOptions('pieces') });
+    return Response.json({ me: { handle: 'alice', icon: null } });
+  };
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn();
+  await expect(host.host.createLink('pieces')).rejects.toBeInstanceOf(TypeError);
+  await host.replaceLink({ game_id: attempts[0], status: 'waiting', seat: 1, options: onlineOptions('pieces') } as never);
+  await host.host.createLink('pieces');
+  expect(new Set(attempts).size).toBe(2);
+  expect(links).toEqual([attempts[0], attempts[2]]);
+});
+
 it('a failed link fallback keeps the created game and chosen king', async () => {
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
   vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));

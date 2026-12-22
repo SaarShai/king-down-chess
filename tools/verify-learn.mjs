@@ -559,6 +559,13 @@ try {
     await page.goBack();
     await page.locator('.kd-learn-map').waitFor();
     assert.equal(await page.locator('.kd-learn-hud').count(), 0, 'Back from a puzzle opens the map that it came from');
+    await page.goForward();
+    await puzzleOn(page, 0);
+    assert.equal(await page.locator('.kd-learn-map').count(), 0, 'Forward from the map opens the puzzle with no map over it');
+    assert.equal(await page.locator('.kd-learn-hud').count(), 1, 'Forward from the map opens one puzzle');
+    await page.goBack();
+    await page.locator('.kd-learn-map').waitFor();
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back after Forward opens one map');
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back from the map removes Learn');

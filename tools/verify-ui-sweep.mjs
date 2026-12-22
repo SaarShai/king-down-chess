@@ -280,7 +280,7 @@ const tapText = tap => `tap ${JSON.stringify(tap)}`;
 async function pressPawns(page, size, side, visible) {
   await watchTaps(page);
   const flipped = await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), rank = flipped ? 6 : 1;
-  // Only the own pawns, by the cell's label ("a7 Dark Pawn"): the Bot's first move can take a pawn of that row (a Paladin
+  // Only the own pawns, by the cell's label ("a7 Black Pawn"): the Bot's first move can take a pawn of that row (a Paladin
   // that ends on a7), and a press on the Bot's piece correctly selects nothing.
   const labels = await page.locator('.play-square').evaluateAll(nodes => Object.fromEntries(nodes.map(n => [n.dataset.square, n.getAttribute('aria-label')])));
   const pawns = [...visible.keys()].filter(square => square >> 3 === rank && visible.get(square).length && labels[square] === `${name(square)} ${side} Pawn`);
@@ -389,13 +389,13 @@ async function forcedPick(size) {
 async function pickPart(size) {
   await forcedPick(size);
   const { context, page, errors } = await open(size);
-  let withFront = await pressPawns(page, size, 'Light', await scanBoard(page, size, 'Light'));
+  let withFront = await pressPawns(page, size, 'White', await scanBoard(page, size, 'White'));
   await shot(page, `${size.name}-board-light`);
   // Rematch gives the other side: the board turns, and the Bot moves first.
   await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)));
   await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); await rematch(page);
   assert.equal(await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), true, `${size.name}: the rematch plays Dark`);
-  withFront += await pressPawns(page, size, 'Dark', await scanBoard(page, size, 'Dark'));
+  withFront += await pressPawns(page, size, 'Black', await scanBoard(page, size, 'Black'));
   // A piece in front of a pawn that has no move (so no mark) is there in a start position of some side.
   assert.ok(withFront > 0, `${size.name} press: the case "a press on a pawn with the piece in front selected" ran`);
   await shot(page, `${size.name}-board-dark`);

@@ -228,7 +228,7 @@
   .fg-identity { gap: .18rem .65rem; }
   .fg-headline { font-size: 1rem; }
   .fg-plate:has(img + img) { height: 2.3rem; width: 3rem; }
-  .fg-summary, .fg-king small { font-weight: 400; line-height: 1.12; }
+  .fg-king small { font-weight: 400; line-height: 1.12; }
   .fg-king img { width: 2.5rem; }
   .fg-detail-body { gap: 8px; }
 }

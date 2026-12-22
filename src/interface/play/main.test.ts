@@ -242,3 +242,51 @@ it('keeps the dusk theme with either board style and a renderer fallback', () =>
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
 });
+
+it('a game that opens from its invite takes the place of the invite, and a game from Home gets its own entry', () => {
+  const handler = source.match(/open: (\(id, line\) => \{[\s\S]*?\n {6}\}),\n {6}playBot,/)![1];
+  for (const [place, replace] of [['join', true], ['play', false]] as const) {
+    const shell = { route: { place }, go: vi.fn() };
+    runInNewContext(transformSync(file.pathname, `(${handler})('a')`).code, { shell, onlineGameNotice: undefined });
+    expect(shell.go).toHaveBeenCalledExactlyOnceWith({ place: 'online', entry: 'a' }, true, replace);
+  }
+});
+
+it('the waiting page keeps an open question on a poll, and draws again when its link changes', () => {
+  const node = () => ({ append: vi.fn(), focus: vi.fn(), querySelector: () => ({ focus: vi.fn() }) });
+  let link: string | undefined;
+  const root = { replaceChildren: vi.fn(), querySelector: () => ({}) };
+  const scope = {
+    onlineActive: true, onlineState: undefined, onlineReconnecting: false, board: undefined, arrangement: undefined, arrangementGame: '', shownRevision: 0,
+    people: { linkFor: () => link }, waitingAddress: undefined, waitingMessage: undefined, root, el: node, text: { home: 'Home' }, button: node, shell: {},
+    takeOnlineNotice: () => '', onlineActions: node, safetyShown: () => false, automaticReady: vi.fn(),
+  };
+  bind(['receiveOnline'], scope);
+  const receive = () => (scope as unknown as { receiveOnline(state: object): void }).receiveOnline(
+    { phase: 'waiting', connection: 'online', view: { game_id: 'a', invite_id: 'new', status: 'waiting' } });
+  receive(); receive();
+  expect(root.replaceChildren).toHaveBeenCalledTimes(1);
+  link = 'https://kingdown.test/#join=new';
+  receive(); receive();
+  expect(root.replaceChildren).toHaveBeenCalledTimes(2);
+});
+
+it('a second cancel asks about the saved one, and says when there is still no answer', async () => {
+  let phase = 'waiting', offered!: { cancel(): Promise<boolean | 'pending'> };
+  const controller = { state: () => ({ phase }), abort: vi.fn(async () => { phase = 'checking'; return false; }), check: vi.fn(async () => false) };
+  const host = { controller, linkFor: () => undefined, replaceLink: vi.fn(), refresh: vi.fn(async () => {}) };
+  const scope = { people: host, waitingMessage: undefined, el: () => ({ append: vi.fn() }), waitingActions: (_block: object, options: typeof offered) => { offered = options; } };
+  bind(['onlineActions'], scope);
+  (scope as unknown as { onlineActions(state: object): void }).onlineActions({ phase: 'waiting', connection: 'online', view: { game_id: 'a' } });
+  expect(await offered.cancel()).toBe('pending');
+  expect(await offered.cancel()).toBe('pending');
+  expect(controller.abort).toHaveBeenCalledOnce(); expect(controller.check).toHaveBeenCalledOnce();
+  controller.check.mockImplementation(async () => { phase = 'over'; return true; });
+  expect(await offered.cancel()).toBe(true);
+  expect(controller.abort).toHaveBeenCalledOnce(); expect(host.refresh).toHaveBeenCalledOnce();
+});
+
+it('gives the focus back to the Home button that opened the New game panel', () => {
+  const list = source.match(/const controls = (\[[^\]]*\]);\n\s*const opener/)![1];
+  for (const name of ['home-quick', 'home-friend']) expect(list).toContain(`'${name}'`);
+});

@@ -131,7 +131,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-narr-copy > :is(p,div):not(.play-headline) {
   font: 400 1.05rem/1.14 var(--font-reading); color: var(--silver);
 }
-.play-game .play-narrator :is(.play-check,.play-notice,.play-refusal) { color: #ffb8a0; }
+.play-game .play-narrator :is(.play-check,.play-notice) { color: #ffb8a0; }
 /* Your time in a game against a person. The turn message or the rule runs around it. */
 .turn-clock {
   float: right; margin-left: 10px; display: grid; grid-template-columns: auto auto; align-items: center; justify-content: end; column-gap: 5px;

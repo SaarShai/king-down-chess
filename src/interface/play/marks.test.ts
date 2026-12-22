@@ -162,6 +162,12 @@ it.each([false,true])('a target power or card leaves its affected square only (c
   expect(move).toBeTruthy();const marks=resultMarks(f.rules.makeMove(f.pos,move),[{before:f.pos,move}]);
   expect(marks).toEqual({rings:[],paths:[],steps:[],shadows:[{square:sq('a6'),opacity:.24}]});
 });
+it('a Control shot has the hit ring of a plain shot', () => {
+  const f = fixture('7k/7p/8/3p4/8/2AR4/8/K7 w - - 0 1', { hands: [['Control'], []] });
+  const move = f.rules.legalMoves(f.pos).find(m => m.power === 'control' && m.from === sq('d3') && m.from === m.to && m.captures.includes(sq('d5')))!;
+  expect(move).toBeTruthy();
+  expect(resultMarks(f.rules.makeMove(f.pos, move), [{ before: f.pos, move }]).hits).toEqual([sq('d5')]);
+});
 it('Result: a taken king has the square where it was taken', () => {
   const f = fixture('7k/7R/8/8/8/8/8/K7 w - - 0 1'), m = f.move('h7', 'h8');
   expect(kingSquare([{ pos: f.pos }], 1)).toBe(sq('h8'));

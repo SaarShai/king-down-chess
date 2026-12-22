@@ -36,7 +36,7 @@
 }
 .daylight-help-sheet .kd-sheet-head .kd-button { min-inline-size: 44px; min-block-size: 44px; }
 .daylight-help-sheet .kd-button { animation: none; transition: none; }
-.daylight-help-rule, .daylight-help-promotions {
+.daylight-help-promotions {
   min-height: 0;
   padding: 5px 16px max(12px, env(safe-area-inset-bottom));
   overflow: auto;

@@ -44,7 +44,7 @@
 }
 :is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-button:active { transform: scale(.975); }
 :is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(p,small,label,a,strong,h4) { color: inherit; }
-:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-supplement,.panel-note,.people-note,.people-help,.menu-note,.kd-reason) { color: var(--silver); font-size: .99rem; }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-supplement,.panel-note,.menu-note,.kd-reason) { color: var(--silver); font-size: .99rem; }
 :is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) a:not(.kd-button) { color: var(--honey); text-underline-offset: 3px; }
 :is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-segments {
   border: 0; background: var(--night); box-shadow: inset 0 0 0 1px #9ad4cb22; border-radius: 12px; padding: 3px; gap: 0;
