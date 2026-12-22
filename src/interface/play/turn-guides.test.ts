@@ -4,6 +4,7 @@ import { parseSq as sq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { DraftTurn, isDirect } from './turn';
 import { showGuides, turnGuides } from './turn-guides';
+import { placePaperGrid } from './board-cursor';
 import { armedCost, targetCue } from './texts';
 
 const position = (fen: string) => {
@@ -11,6 +12,32 @@ const position = (fen: string) => {
   game.load(game.context.fromFen(fen));
   return new DraftTurn(game);
 };
+it('reuses the board bounds after contact but projects from the resized canvas on rotation', () => {
+  let width = 410;
+  const rect = () => ({ width, height:width, left:0, top:4 });
+  const canvas = { getBoundingClientRect: vi.fn(rect) };
+  const board = { dataset: { engine:'papercraft' }, querySelector: () => canvas };
+  const grid = { isConnected:true, previousElementSibling:board, getBoundingClientRect:rect, querySelectorAll:() => [] };
+  const host = { querySelector:(s:string) => s.includes('data-engine') ? board : null, getBoundingClientRect:vi.fn(rect), append() {} };
+  const el = () => ({ setAttribute() {}, dataset:{}, append() {}, replaceChildren() {} });
+  const frames: number[] = [];
+  vi.stubGlobal('document',{createElementNS:el,createDocumentFragment:el});
+  vi.stubGlobal('__kdPaperBoard',{screenOf:(s:number, _up:number, view:DOMRect) => {
+    frames.push(view.width);
+    return {x:s%8,y:s>>3};
+  }});
+  try {
+    for (width of [410,685]) {
+      frames.length = 0;
+      placePaperGrid(grid as unknown as HTMLElement);
+      showGuides(host as unknown as HTMLElement,0,{squares:new Map([[36,'capture']]),routes:[],previous:[]});
+      expect(frames.length).toBeGreaterThan(3);
+      expect(new Set(frames)).toEqual(new Set([width]));
+    }
+    expect(canvas.getBoundingClientRect).toHaveBeenCalledTimes(2);
+    expect(host.getBoundingClientRect).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
 it('projects the next capture before attaching the guide layer', () => {
   const order: string[] = [];
   const el = () => ({ setAttribute() {}, dataset: {}, append() {}, replaceChildren() {} });

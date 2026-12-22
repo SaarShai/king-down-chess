@@ -1414,9 +1414,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       end: () => endIntro(),
     },
     /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
-    screenOf(square: number, up = 0) {
+    screenOf(square: number, up = 0, viewport?: DOMRect) {
       const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);
-      const r = scene.canvas.getBoundingClientRect();
+      const r = viewport ?? scene.canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     },
   };
