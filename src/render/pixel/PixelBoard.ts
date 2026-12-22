@@ -32,7 +32,7 @@ const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 
 const mated = (at: Position, rules: GameRules) => { try { return rules.legalMoves(at).length === 0; } catch { return false; } };
 
-type Look = 'plain' | 'white' | 'ice' | 'fallen';
+type Look = 'plain' | 'white' | 'ice' | 'char' | 'fallen';
 /** One figure on the board. x and y are screen squares (column, row from the top); lift and dx, dy are art pixels. */
 interface Actor { code: number; x: number; y: number; dx: number; dy: number; lift: number; flip: boolean; look: Look; gone: number; hidden: boolean; frame?: string; crouch?: boolean; front?: boolean }
 /** The Archer and the Maester look to the left in their drawings, the others to the right or to the front. */
@@ -40,6 +40,8 @@ const looksLeft = (code: number) => typeOf(code) === A || typeOf(code) === M;
 /** Turn a figure to the side it goes or strikes: -1 left, 1 right. */
 const face = (a: { code: number; flip: boolean }, side: number) => { a.flip = side < 0 !== looksLeft(a.code); };
 type Spark = (ctx: CanvasRenderingContext2D) => void;
+/** A piece of a power's effect that stands among the figures. y is its row: a little more or less puts it before or behind the figure there. */
+interface Prop { y: number; draw: Spark }
 
 /** The picture sheet. It loads one time; a failed load can run again. */
 export const loadPixelArt = (() => { let art: Promise<HTMLImageElement> | undefined; return () => art ??= new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { art = undefined; reject(new Error('The pixel art did not load.')); }; image.src = atlasUrl; }); })();
@@ -61,7 +63,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   let art: HTMLImageElement | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
   let rules = new GameRules(), position: Position | null = null, generation = 0, busy = false, skipped = false, releaseHold = () => {};
   let marks: PlainMarks = emptyMarks(), selected: number | null = null, symbols: ((piece: number) => HTMLImageElement) | undefined;
-  let actors: Actor[] = [], sparks: Spark[] = [], beat = 0, frame = 0, breathTimer = 0, dragGrid: HTMLElement | null = null, pointer: ReturnType<typeof listenBoardPointer> | undefined;
+  let actors: Actor[] = [], sparks: Spark[] = [], props: Prop[] = [], ground: Spark[] = [], shake = { x: 0, y: 0 }, beat = 0, frame = 0, breathTimer = 0, dragGrid: HTMLElement | null = null, pointer: ReturnType<typeof listenBoardPointer> | undefined;
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
   let fallen: { square: number; code: number } | null = null; // the mated King lies until the position changes
   // Screen geometry in device pixels: the board's corner, one square, one art pixel, and the art pixels in a square.
@@ -117,13 +119,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     const g = small.getContext('2d', { willReadFrequently: true })!;
     if (flip) { g.translate(w, 0); g.scale(-1, 1); }
     g.drawImage(art!, sx, sy, w, h, 0, 0, w, h);
-    if (look === 'white' || look === 'ice' || gone) {
+    if (look === 'white' || look === 'ice' || look === 'char' || gone) {
       const data = g.getImageData(0, 0, w, h), d = data.data;
       for (let i = 0, p = 0; i < d.length; i += 4, p++) {
         if (!d[i + 3]) continue;
         const luma = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2], dark = luma < 44;
         if (look === 'white' && !dark) { d[i] = 255; d[i + 1] = 250; d[i + 2] = 236; }
         if (look === 'ice' && !dark) { const [r, gg, b] = luma > 190 ? [244, 253, 255] : luma > 130 ? [183, 226, 245] : luma > 80 ? [121, 178, 216] : [74, 117, 168]; d[i] = r; d[i + 1] = gg; d[i + 2] = b; }
+        if (look === 'char' && !dark) { const [r, gg, b] = luma > 190 ? [226, 82, 30] : luma > 130 ? [138, 38, 30] : luma > 80 ? [84, 34, 40] : [58, 34, 48]; d[i] = r; d[i + 1] = gg; d[i + 2] = b; }
         if (gone && BAYER[(Math.floor(p / w) % 4) * 4 + p % w % 4] < gone * 2) d[i + 3] = 0;
       }
       g.putImageData(data, 0, 0);
@@ -186,7 +189,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function drawMarks(over: boolean): void {
     if (!over) {
       for (const { square, opacity } of marks.shadows ?? []) tint(cell(square), `rgba(242,183,61,${.62 * opacity})`);
-      for (const state of states()) tint(cell(state.sq), state.kind === 'freeze' ? 'rgba(143,211,244,.6)' : 'rgba(253,243,220,.5)');
+      for (const state of states()) if (state.kind !== 'freeze' || symbols) tint(cell(state.sq), state.kind === 'freeze' ? 'rgba(143,211,244,.6)' : 'rgba(253,243,220,.5)');
       if (selected != null) tint(cell(selected), 'rgba(242,183,61,.6)');
       if (marks.check != null) tint(cell(marks.check), `rgba(194,47,59,${.6 * (marks.checkProgress ?? 1)})`);
       for (const ring of marks.rings) if (ring.role === 'actor' && !ring.shape) { tint(cell(ring.square), ring.dash ? 'rgba(242,183,61,.28)' : 'rgba(242,183,61,.45)'); border(cell(ring.square), inkOf(ring), !!ring.dash); }
@@ -226,8 +229,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     frame = 0; if (disposed || !art) return;
     measure(); floor ??= drawFloor();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(floor, 0, 0); ctx.imageSmoothingEnabled = false;
+    if (shake.x || shake.y) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(1, 0, 0, 1, snap(shake.x), snap(shake.y)); ctx.drawImage(floor, 0, 0); }
     drawMarks(false);
-    actors.map((a, i) => ({ a, i })).sort((p, q) => Number(!!p.a.front) - Number(!!q.a.front) || p.a.y - q.a.y || p.i - q.i).forEach(({ a, i }) => drawActor(a, i));
+    for (const draw of ground) draw(ctx);
+    [...actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: false, y: prop.y, draw: () => prop.draw(ctx) }))]
+      .sort((p, q) => Number(p.front) - Number(q.front) || p.y - q.y).forEach(item => item.draw());
     drawMarks(true);
     for (const spark of sparks) spark(ctx);
   }
@@ -236,11 +242,28 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
-    sparks = []; actors = [];
+    sparks = []; props = []; ground = []; ice.clear(); shake = { x: 0, y: 0 }; actors = [];
     if (!position) return;
     const cold = new Set(states().filter(state => state.kind === 'freeze').map(state => state.sq));
+    if (!symbols) for (const sq of cold) iced(sq);
     position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); if (cold.has(sq)) { a.look = 'ice'; a.crouch = false; } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
     wake();
+  }
+
+  // ---- power effects: drawn frames `fx-<name>-<frame>` in the sheet --------------------------------------------------
+  /** Draw one effect frame. Its pivot column and foot row lie on the point (x, y) of the canvas. */
+  function fx(name: string, x: number, y: number, gone = 0, flip = false): void {
+    const { image, pivot, below } = figure(`fx-${name}`, flip, 'plain', gone); ctx.drawImage(image, x - Math.round(pivot * Z), y - image.height + Math.round(below * Z));
+  }
+  const middle = (sq: { x: number; y: number }) => [Math.round(X0 + (sq.x + .5) * T), Math.round(Y0 + (sq.y + .5) * T)] as const;
+  /** The frame that shows after `ms`: each frame has its own length. The last one stays. */
+  const frameAt = (lengths: number[], ms: number) => { let i = 0; while (i < lengths.length - 1 && ms >= lengths[i]) ms -= lengths[i++]; return i; };
+  /** The ice that holds a frozen figure: frost on its square and crystals before its feet. `melt` breaks it, from 0 to 1. */
+  const ice = new Map<number, { melt: number }>();
+  function iced(sq: number): void {
+    const at = cell(sq), own = { melt: 0 }; ice.set(sq, own);
+    ground.push(() => fx('freeze-floor-4', ...middle(at), Math.floor(own.melt * 8)));
+    props.push({ y: at.y + .01, draw: () => { const [x, y] = footOf(at.x, at.y); if (own.melt < .3) fx(`freeze-grow-${own.melt ? 5 : 3}`, x, y); else if (own.melt < 1) fx(`freeze-burst-${own.melt < .65 ? 3 : 6}`, x, y - snap(14)); } });
   }
 
   // ---- motion -----------------------------------------------------------------------------------------------------
@@ -359,15 +382,99 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     hit(); const ok = await fell(target, dir, own, 30, true);
     a.front = false; return ok && run(80, own, t => { a.dx = Math.round(dir.x * 20 * (1 - t)); a.dy = Math.round(dir.y * 16 * (1 - t)); });
   }
+  /** Freeze: the cold gathers on the square, bursts, and the crystals that stay grow up round the figure. */
+  async function freeze(a: Actor, sq: { x: number; y: number }, own: number): Promise<void> {
+    const HIT = 280, [cx, cy] = middle(sq), foot = footOf(sq.x, sq.y), up = foot[1] - snap(31); let ms = 0;
+    ground.push(() => { if (ms > 40) fx(`freeze-floor-${ms < HIT ? frameAt([90, 90, 90], ms - 40) : 3 + frameAt([90, 90], ms - HIT)}`, cx, cy); });
+    props.push({ y: sq.y + .01, draw: () => { if (ms >= HIT + 40) fx(`freeze-grow-${[0, 1, 2, 3, 4, 3][frameAt([45, 45, 60, 190, 110, 1], ms - HIT - 40)]}`, ...foot); } });
+    sparks.push(() => {
+      if (ms < HIT) for (let i = 0; i < 14; i++) { // hard grains of ice draw in to the body
+        const k = clamp((ms - i % 5 * 22) / (HIT - 88)); if (k <= 0 || k >= 1) continue;
+        const turn = i * 2.4 + 1.7 * k, far = 50 * (1 - k * k) + 4, s = i % 3 ? 3 : 4, x = foot[0] + snap(Math.round(Math.cos(turn) * far)), y = up + snap(Math.round(Math.sin(turn) * far * .8));
+        ctx.fillStyle = '#15304a'; ctx.fillRect(x - snap(1), y - snap(1), snap(s + 2), snap(s + 2)); ctx.fillStyle = i % 2 ? '#c4fff6' : '#44d8e0'; ctx.fillRect(x, y, snap(s), snap(s));
+      }
+      const i = ms < HIT - 60 ? -1 : frameAt([60, 45, 85, 65, 65, 75, 75, 1], ms - HIT + 60); if (i >= 0 && i < 7) fx(`freeze-burst-${i}`, foot[0], up);
+    });
+    await run(1000, own, (_t, now) => { ms = now; a.look = ms < HIT ? 'plain' : ms < HIT + 60 ? 'white' : 'ice'; a.crouch = ms > HIT - 120 && ms < HIT; a.dx = ms > HIT - 120 && ms < HIT ? Math.floor(ms / 30) % 2 : 0; if (ms >= HIT) a.crouch = false; });
+  }
+  /** Burn: the figure throws a ball of fire, a pillar takes the victim, and the figure walks to the burnt square. */
+  async function burn(a: Actor, victim: Actor | undefined, move: Move, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
+    if (!victim) return;
+    const end = cell(move.to), dx = end.x - a.x, dy = end.y - a.y, long = Math.hypot(dx, dy) || 1, dir = { x: dx / long, y: dy / long }, GATHER = 230, FLY = 170 + 38 * long, HIT = GATHER + FLY;
+    if (Math.abs(dx) > .05) face(a, dx);
+    const [ax, ay] = bodyPoint(a, 34), sx = ax + snap(Math.round(dir.x * 24)), sy = ay + snap(Math.round(dir.y * 14)), [foot0, foot1] = footOf(end.x, end.y), tx = foot0, ty = foot1 - snap(30), [cx, cy] = middle(end); let ms = 0, struck = false;
+    const ballAt = (k: number) => { const u = clamp(k) ** 1.5; return [sx + snap(Math.round((tx - sx) * u / Z)), sy + snap(Math.round(((ty - sy) * u) / Z - Math.sin(Math.PI * clamp(k)) * 16))] as const; };
+    ground.push(() => { if (ms >= HIT) fx(`burn-scorch-${frameAt([50, 60, 260, 190, 200, 1], ms - HIT)}`, cx, cy, clamp(Math.floor((ms - HIT - 620) / 35), 0, 8)); });
+    const flight: Spark = () => {
+      if (ms < GATHER) {
+        for (let i = 0; i < 9; i++) { const k = clamp((ms - i % 4 * 30) / (GATHER - 90)); if (k <= 0 || k >= 1) continue; const turn = i * 2.4 + 2 * k, far = 30 * (1 - k) + 4; ctx.fillStyle = i % 2 ? '#ffa42c' : '#e2521e'; ctx.fillRect(sx + snap(Math.round(Math.cos(turn) * far)), sy + snap(Math.round(Math.sin(turn) * far)), snap(3), snap(3)); }
+        if (ms > 60) fx(`burn-ball-${ms < 110 ? 5 : ms < 170 ? 4 : Math.floor(ms / 50) % 4}`, sx, sy); return;
+      }
+      if (ms >= HIT) return;
+      const k = (ms - GATHER) / FLY; for (const [late, frame] of [[.42, 5], [.24, 4]]) if (k > late) fx(`burn-ball-${frame}`, ...ballAt(k - late)); fx(`burn-ball-${Math.floor(ms / 50) % 4}`, ...ballAt(k));
+    };
+    sparks.push(flight);
+    props.push({ y: end.y + .02, draw: () => { if (ms < HIT) return; const i = frameAt([40, 45, 65, 65, 65, 65, 65, 60, 70, 80, 1], ms - HIT); if (i < 10) fx(`burn-column-${[0, 1, 2, 3, 4, 2, 3, 5, 6, 7][i]}`, foot0, foot1); } });
+    let walk: Promise<boolean> | undefined;
+    await run(HIT + 900, own, (_t, now) => {
+      ms = now;
+      a.crouch = ms < GATHER ? true : undefined; const kick = ms < GATHER ? -4 * ease(ms / GATHER) : 6 * (1 - clamp((ms - GATHER) / 160)); if (!walk) { a.dx = Math.round(dir.x * kick); a.dy = Math.round(dir.y * kick * .7); }
+      if (ms >= HIT && !struck) { struck = true; contact(move.captures[0], victim, cue); hooks?.hold?.(45); }
+      if (struck) { const past = ms - HIT; victim.look = past < 70 ? 'white' : 'char'; victim.dx = past < 60 ? Math.round(dir.x * 3) : Math.floor(past / 40) % 2; victim.crouch = true; victim.gone = clamp(Math.floor((past - 150) / 30), 0, 8); if (past > 390) victim.hidden = true; const roar = past < 260 ? Math.floor(past / 40) % 2 ? 1 : -1 : 0; shake = { x: roar, y: 0 }; }
+      if (ms >= HIT + 440 && !walk) { a.dx = a.dy = 0; a.crouch = undefined; walk = travel(a, end, own, false); }
+    });
+    if (walk) await walk;
+  }
+  /** Earth Quake: the floor breaks from the centre, stones fly up, and each pushed figure hops one square out. */
+  async function quake(move: Move, centre: Actor | undefined, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
+    const HIT = 230, sq = cell(move.from), [cx, cy] = middle(sq), thrown = move.pushes!.map(push => { const c = cell(push.from); return { a: actors.find(o => !o.hidden && o.x === c.x && o.y === c.y), from: c, to: cell(push.to) }; }); let ms = 0, struck = false;
+    ground.push(() => { // the cracks stop at the edge of the board, and close again
+      const i = ms < HIT ? frameAt([130, 100], ms) : 2 + frameAt([50, 330, 1], ms - HIT), gone = clamp(Math.floor((ms - HIT - 560) / 35), 0, 8);
+      if (gone < 8) { ctx.save(); ctx.beginPath(); ctx.rect(edge(X0, 0), edge(Y0, 0), edge(X0, 8) - edge(X0, 0), edge(Y0, 8) - edge(Y0, 0)); ctx.clip(); fx(`quake-crack-${i}`, cx, cy, gone); ctx.restore(); }
+    });
+    props.push({ y: sq.y - .01, draw: () => { const i = frameAt([35, 45, 120, 80, 80, 90, 1], ms - HIT); if (ms >= HIT && i < 6) fx(`quake-burst-${i}`, cx, cy + snap(6)); } });
+    thrown.forEach(({ from, to }, n) => { for (const [at, when] of [[from, HIT + 10 + n * 53 % 70], [to, HIT + 320 + n * 37 % 60]] as const) props.push({ y: at.y + .02, draw: () => { const i = frameAt([40, 50, 60, 60, 70, 70, 1], ms - when); if (ms >= when && i < 6) fx(`quake-dust-${i}`, ...footOf(at.x, at.y), 0, n % 2 > 0); } }); });
+    // Rocks fly out of the break in high arcs, bounce one time and break up. Those that go away from the player pass behind the figure in the centre.
+    const rocks = Array.from({ length: 9 }, (_, i) => { const turn = i * 2.4 + .5, far = 52 + i * 31 % 47; return { i, x: Math.cos(turn) * far, y: Math.sin(turn) * far * .8, high: 46 + i * 17 % 34, life: 400 + i * 29 % 90 }; }).sort((a, b) => a.y - b.y);
+    const fling = (back: boolean) => { for (const { i, x, y, high, life } of rocks) {
+      if (y < 0 !== back) continue;
+      const u = (ms - HIT - 20) / life; if (u <= 0 || u >= 1.5) continue;
+      const out = Math.min(u, 1) * .9 + (u > 1 ? (u - 1) * .2 : 0), up = u < 1 ? high * 4 * u * (1 - u) : u < 1.3 ? 6 * 4 * (u - 1) / .3 * (1 - (u - 1) / .3) : 0;
+      fx(`quake-rock-${i}`, cx + snap(Math.round(x * out)), cy + snap(Math.round(12 + y * out - up)), u > 1.2 ? Math.floor((u - 1.2) / .3 * 8) : 0, i % 2 > 0);
+    } };
+    props.push({ y: sq.y - .005, draw: () => fling(true) }); sparks.push(() => fling(false));
+    await run(1080, own, (_t, now) => {
+      ms = now; const past = ms - HIT, force = past < 0 ? (ms > 60 ? 1 : 0) : past < 90 ? 3 : past < 200 ? 2 : past < 340 ? 1 : 0, turn = Math.floor(ms / 35) % 4;
+      shake = { x: [force, -force, 0, force][turn], y: [0, force, -force, -force][turn] };
+      if (past >= 0 && !struck) { struck = true; cue.contact(); hooks?.hold?.(45); }
+      const u = clamp(past / 330), hop = (n: number, height: number) => Math.round(height * Math.abs(Math.sin(Math.PI * u * n)) * (1 - u) ** .8);
+      for (const { a, from, to } of thrown) if (a) { a.x = from.x + (to.x - from.x) * ease(u); a.y = from.y + (to.y - from.y) * ease(u); a.lift = past > 0 ? hop(2, 20) : 0; a.crouch = past < 0 ? ms > 90 : u < 1 ? a.lift < 4 : past < 420 ? true : undefined; if (u === 1) { a.x = to.x; a.y = to.y; } }
+      if (centre) { centre.lift = past > 0 ? hop(2, 9) : 0; centre.crouch = ms > 90 && past < 380 ? centre.lift < 3 : undefined; }
+    });
+    shake = { x: 0, y: 0 };
+  }
+  /** A figure that removes itself: a flash, then it rises and breaks into its pixels. */
+  async function leave(a: Actor, own: number): Promise<void> {
+    await run(420, own, t => { a.look = t < .2 ? 'white' : 'plain'; a.gone = Math.floor(t * 8); a.dy = -Math.round(6 * t); }); a.hidden = true;
+  }
   async function act(move: Move, before: Position, after: Position, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
     const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && a.x === c.x && a.y === c.y; });
     const me = at(move.from), type = typeOf(before.board[move.from]), jump = type === N || type === L;
     cue.start();
+    if (ice.size && !calm() && !still()) { // a figure whose ice ends with this move comes free while the move plays
+      const held = new Set(states().filter(state => state.kind === 'freeze').map(state => state.sq));
+      for (const [sq, block] of ice) if (!held.has(sq)) { const a = at(sq); void run(300, own, t => { block.melt = t; if (a && t > .3) a.look = 'plain'; }); }
+    }
     if (move.pass) return;
     if (still()) { // no frames: the play screen still hears each capture, as with the other boards
       let handled = false; move.captures.forEach((sq, i) => { handled = hooks?.onCaptureContact?.(sq, false, i > 0) === true || handled; });
       if (handled) cue.contact(true);
       return;
+    }
+    if (!calm() && !symbols) {
+      if (move.power === 'freeze' && me) return freeze(me, cell(move.from), own);
+      if (move.power === 'burn' && me && move.captures.length === 1) { await burn(me, at(move.captures[0]), move, own, cue); if (own === generation && move.selfRemove) await leave(me, own); return; }
+      if (move.pushes) return quake(move, me, own, cue);
     }
     if (move.pushes) { // Earth Quake: each pushed figure slides one square away
       const thrown = move.pushes.map(push => ({ a: at(push.from), from: cell(push.from), to: cell(push.to) })); cue.contact();
@@ -394,7 +501,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     }
     if (move.castle) { const rook = at(move.castle.from); await Promise.all([travel(me, cell(move.to), own, false), rook && travel(rook, cell(move.castle.to), own, true)]); return; }
     for (const sq of move.captures) { const victim = at(sq); if (victim && !await strike(me, victim, sq, own, cue, move.from === move.to, jump)) return; }
-    if (move.selfRemove) { await run(420, own, t => { me.look = t < .2 ? 'white' : 'plain'; me.gone = Math.floor(t * 8); me.dy = -Math.round(6 * t); }); me.hidden = true; return; }
+    if (move.selfRemove) { await leave(me, own); return; }
     const end = cell(move.to);
     if (me.x !== end.x || me.y !== end.y) { me.dx = me.dy = 0; if (!await travel(me, end, own, jump && !move.captures.length)) return; if (jump && !calm()) dust(me, own); } // also a figure that took from afar and goes back
     me.flip = false; me.crouch = undefined;
