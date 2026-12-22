@@ -11,6 +11,7 @@ import { listenBoardPointer } from '../tap';
 import { PLAIN, emptyMarks, type PlainMarks, type PlainRing } from '../plain-marks';
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
+import { pixelPowers, type Cover, type Dress } from './powers';
 import atlasUrl from './atlas.webp';
 import atlas from './atlas.json';
 
@@ -32,16 +33,23 @@ const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 
 const mated = (at: Position, rules: GameRules) => { try { return rules.legalMoves(at).length === 0; } catch { return false; } };
 
-type Look = 'plain' | 'white' | 'ice' | 'char' | 'fallen';
+type Look = 'plain' | 'white' | 'ice' | 'char' | 'fallen' | 'violet' | 'gold' | 'teal' | 'silver';
+type Ink = readonly [r: number, g: number, b: number];
+/** A power's colours on a figure, from its light parts to its dark parts. The outline stays. */
+const INKS: Partial<Record<Look, readonly [Ink, Ink, Ink, Ink]>> = {
+  ice: [[244, 253, 255], [183, 226, 245], [121, 178, 216], [74, 117, 168]], char: [[226, 82, 30], [138, 38, 30], [84, 34, 40], [58, 34, 48]],
+  violet: [[246, 230, 255], [199, 154, 240], [126, 70, 192], [67, 32, 110]], gold: [[255, 253, 235], [255, 230, 140], [245, 184, 56], [168, 100, 30]],
+  teal: [[230, 255, 248], [122, 232, 208], [38, 166, 156], [16, 92, 100]], silver: [[255, 255, 255], [206, 222, 240], [140, 164, 204], [80, 98, 150]],
+};
 /** One figure on the board. x and y are screen squares (column, row from the top); lift and dx, dy are art pixels. */
-interface Actor { code: number; x: number; y: number; dx: number; dy: number; lift: number; flip: boolean; look: Look; gone: number; hidden: boolean; frame?: string; crouch?: boolean; front?: boolean }
+export interface Actor { code: number; x: number; y: number; dx: number; dy: number; lift: number; flip: boolean; look: Look; gone: number; hidden: boolean; frame?: string; crouch?: boolean; front?: boolean; /** art pixels under the floor */ sunk?: number; /** quarter turns in the air */ turn?: number }
 /** The Archer and the Maester look to the left in their drawings, the others to the right or to the front. */
 const looksLeft = (code: number) => typeOf(code) === A || typeOf(code) === M;
 /** Turn a figure to the side it goes or strikes: -1 left, 1 right. */
 const face = (a: { code: number; flip: boolean }, side: number) => { a.flip = side < 0 !== looksLeft(a.code); };
-type Spark = (ctx: CanvasRenderingContext2D) => void;
+export type Spark = (ctx: CanvasRenderingContext2D) => void;
 /** A piece of a power's effect that stands among the figures. y is its row: a little more or less puts it before or behind the figure there. */
-interface Prop { y: number; draw: Spark }
+export interface Prop { y: number; draw: Spark; front?: boolean }
 
 /** The picture sheet. It loads one time; a failed load can run again. */
 export const loadPixelArt = (() => { let art: Promise<HTMLImageElement> | undefined; return () => art ??= new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { art = undefined; reject(new Error('The pixel art did not load.')); }; image.src = atlasUrl; }); })();
@@ -119,14 +127,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     const g = small.getContext('2d', { willReadFrequently: true })!;
     if (flip) { g.translate(w, 0); g.scale(-1, 1); }
     g.drawImage(art!, sx, sy, w, h, 0, 0, w, h);
-    if (look === 'white' || look === 'ice' || look === 'char' || gone) {
+    const inks = INKS[look];
+    if (look === 'white' || inks || gone) {
       const data = g.getImageData(0, 0, w, h), d = data.data;
       for (let i = 0, p = 0; i < d.length; i += 4, p++) {
         if (!d[i + 3]) continue;
         const luma = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2], dark = luma < 44;
         if (look === 'white' && !dark) { d[i] = 255; d[i + 1] = 250; d[i + 2] = 236; }
-        if (look === 'ice' && !dark) { const [r, gg, b] = luma > 190 ? [244, 253, 255] : luma > 130 ? [183, 226, 245] : luma > 80 ? [121, 178, 216] : [74, 117, 168]; d[i] = r; d[i + 1] = gg; d[i + 2] = b; }
-        if (look === 'char' && !dark) { const [r, gg, b] = luma > 190 ? [226, 82, 30] : luma > 130 ? [138, 38, 30] : luma > 80 ? [84, 34, 40] : [58, 34, 48]; d[i] = r; d[i + 1] = gg; d[i + 2] = b; }
+        if (inks && !dark) [d[i], d[i + 1], d[i + 2]] = inks[luma > 190 ? 0 : luma > 130 ? 1 : luma > 80 ? 2 : 3];
         if (gone && BAYER[(Math.floor(p / w) % 4) * 4 + p % w % 4] < gone * 2) d[i + 3] = 0;
       }
       g.putImageData(data, 0, 0);
@@ -150,6 +158,8 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     // Move on the art-pixel grid, so a travelling figure keeps its blocks.
     const x = fx + snap(Math.round(a.dx)), y = fy + snap(Math.round(a.dy - a.lift));
     if (a.look === 'fallen') { ctx.save(); ctx.translate(x, y); ctx.rotate(a.flip ? -Math.PI / 2 : Math.PI / 2); ctx.drawImage(image, a.flip ? 0 : -image.width, a.flip ? -Math.round(image.height / 2) : -Math.round(image.height / 2)); ctx.restore(); return; }
+    if (a.sunk) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, canvas.width, fy + snap(3)); ctx.clip(); ctx.drawImage(image, x - Math.round(pivot * Z), y - image.height + Math.round(below * Z) + snap(a.sunk)); ctx.restore(); return; }
+    if (a.turn) { const mid = Math.round(image.height / 2); ctx.save(); ctx.translate(x, y - mid); ctx.rotate(a.turn * Math.PI / 2); ctx.drawImage(image, -Math.round(pivot * Z), -mid); ctx.restore(); return; }
     ctx.drawImage(image, x - Math.round(pivot * Z), y - image.height + Math.round(below * Z)); // `below`: pixels under the foot line
   }
 
@@ -189,7 +199,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function drawMarks(over: boolean): void {
     if (!over) {
       for (const { square, opacity } of marks.shadows ?? []) tint(cell(square), `rgba(242,183,61,${.62 * opacity})`);
-      for (const state of states()) if (state.kind !== 'freeze' || symbols) tint(cell(state.sq), state.kind === 'freeze' ? 'rgba(143,211,244,.6)' : 'rgba(253,243,220,.5)');
+      for (const state of states()) if (symbols || !COVERS[state.kind]) tint(cell(state.sq), state.kind === 'freeze' ? 'rgba(143,211,244,.6)' : 'rgba(253,243,220,.5)');
       if (selected != null) tint(cell(selected), 'rgba(242,183,61,.6)');
       if (marks.check != null) tint(cell(marks.check), `rgba(194,47,59,${.6 * (marks.checkProgress ?? 1)})`);
       for (const ring of marks.rings) if (ring.role === 'actor' && !ring.shape) { tint(cell(ring.square), ring.dash ? 'rgba(242,183,61,.28)' : 'rgba(242,183,61,.45)'); border(cell(ring.square), inkOf(ring), !!ring.dash); }
@@ -232,7 +242,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (shake.x || shake.y) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(1, 0, 0, 1, snap(shake.x), snap(shake.y)); ctx.drawImage(floor, 0, 0); }
     drawMarks(false);
     for (const draw of ground) draw(ctx);
-    [...actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: false, y: prop.y, draw: () => prop.draw(ctx) }))]
+    [...actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
       .sort((p, q) => Number(p.front) - Number(q.front) || p.y - q.y).forEach(item => item.draw());
     drawMarks(true);
     for (const spark of sparks) spark(ctx);
@@ -242,11 +252,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
-    sparks = []; props = []; ground = []; ice.clear(); shake = { x: 0, y: 0 }; actors = [];
+    sparks = []; props = []; ground = []; covers.clear(); gait = {}; shake = { x: 0, y: 0 }; actors = [];
     if (!position) return;
-    const cold = new Set(states().filter(state => state.kind === 'freeze').map(state => state.sq));
-    if (!symbols) for (const sq of cold) iced(sq);
-    position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); if (cold.has(sq)) { a.look = 'ice'; a.crouch = false; } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
+    const held = shields();
+    position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } if (!symbols) cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
     wake();
   }
 
@@ -258,27 +267,41 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** The frame that shows after `ms`: each frame has its own length. The last one stays. */
   const frameAt = (lengths: number[], ms: number) => { let i = 0; while (i < lengths.length - 1 && ms >= lengths[i]) ms -= lengths[i++]; return i; };
-  /** The ice that holds a frozen figure: frost on its square and crystals before its feet. `melt` breaks it, from 0 to 1. */
-  const ice = new Map<number, { melt: number }>();
-  function iced(sq: number): void {
-    const at = cell(sq), own = { melt: 0 }; ice.set(sq, own);
-    ground.push(() => fx(`freeze-floor-${own.melt > .3 ? 5 : 4}`, ...footOf(at.x, at.y), Math.floor(own.melt * 8)));
-    props.push({ y: at.y + .01, draw: () => { const [x, y] = footOf(at.x, at.y); if (own.melt < .3) fx(`freeze-grow-${own.melt ? 5 : 3}`, x, y); else if (own.melt < 1) fx(`freeze-burst-${own.melt < .65 ? 3 : 6}`, x, y - snap(31)); } });
+  /** What the marks of the shown position put round each figure. */
+  const COVERS: Partial<Record<string, Cover>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall' };
+  function shields(): Map<number, Cover[]> { const out = new Map<number, Cover[]>(); for (const { kind, sq } of states()) { const own = COVERS[kind]; if (own) out.set(sq, [...out.get(sq) ?? [], own]); } return out; }
+  /** Ice or fire that stands round a figure and goes with it. `grow` builds it and `melt` breaks it, both from 0 to 1. */
+  const covers = new Map<Actor, { kind: Cover; grow: number; melt: number }[]>();
+  function cover(a: Actor, kind: Cover): { grow: number } {
+    const own = { kind, grow: 1, melt: 0 }, foot = () => { const [x, y] = footOf(a.x, a.y); return [x + snap(Math.round(a.dx)), y + snap(Math.round(a.dy))] as const; }, melt = () => Math.max(own.melt, a.gone / 8); covers.set(a, [...covers.get(a) ?? [], own]);
+    if (kind !== 'firewall') ground.push(() => { if (!a.hidden && own.grow > 0) fx(`freeze-floor-${melt() > .3 ? 5 : Math.floor(own.grow * 4)}`, ...foot(), Math.floor(melt() * 8)); });
+    props.push({ get y() { return a.y + .01; }, get front() { return !!a.front; }, draw: () => {
+      if (a.hidden || own.grow <= 0) return; const m = melt(), [x, floor] = foot(), y = floor - snap(a.lift);
+      if (kind === 'freeze') { if (m < .3) fx(`freeze-grow-${m ? 5 : 3}`, x, y); else if (m < 1) fx(`freeze-burst-${m < .65 ? 3 : 6}`, x, y - snap(31)); }
+      if (kind === 'ward') { if (m < 1) fx(`icewall-${own.grow < 1 ? [0, 1, 2, 2][Math.floor(own.grow * 4)] : m > .5 ? 5 : m ? 4 : 3}`, x, y, m > .7 ? Math.floor((m - .7) / .3 * 8) : 0); }
+      // The flames flicker: on the breath while the board rests, faster while something plays.
+      if (kind === 'firewall') { if (m < 1) fx(`firewall-${own.grow < 1 ? Math.floor(own.grow * 3) : m ? 5 : 2 + (busy ? Math.floor(tick / 110) + Math.round(a.x) : beat + Math.round(a.x)) % 3}`, x, y, m > .5 ? Math.floor((m - .5) * 16) : 0); }
+    } });
+    return own;
   }
 
   // ---- motion -----------------------------------------------------------------------------------------------------
   const rate = () => pace === 'fast' ? .5 : 1;
+  /** The time that the running move has shown, and how a power changes its walks. */
+  let tick = 0, gait: Dress = {};
   // A skip ends each running motion at once: a hidden page gives no more frames.
   const stops = new Set<() => void>(), endRuns = () => { for (const stop of [...stops]) stop(); };
   /** Run `draw` from 0 to 1. False: the move ended early. */
-  function run(ms: number, own: number, draw: (t: number, elapsed: number) => void): Promise<boolean> {
+  function run(ms: number, own: number, draw: (t: number, elapsed: number) => void, until?: { end: boolean }): Promise<boolean> {
+    if (own !== generation || disposed) return Promise.resolve(false); // the move was skipped
     ms *= rate();
     return new Promise(resolve => {
       let last = performance.now(), elapsed = 0;
       const stop = () => { stops.delete(stop); resolve(false); }; stops.add(stop);
       const step = (now: number) => {
         if (own !== generation || disposed) { stop(); return; }
-        if (!paused) elapsed += Math.min(now - last, 100);
+        if (until?.end) { stops.delete(stop); resolve(true); return; }
+        if (!paused) { elapsed += Math.min(now - last, 100); tick = now; }
         last = now; draw(clamp(elapsed / ms), elapsed / rate()); render();
         if (elapsed >= ms) { stops.delete(stop); resolve(true); } else requestAnimationFrame(step);
       };
@@ -289,10 +312,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function travel(a: Actor, to: { x: number; y: number }, own: number, leap: boolean, fast = 1): Promise<boolean> {
     const from = { x: a.x, y: a.y }, far = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)); if (far < .01) return Promise.resolve(true);
     if (Math.abs(to.x - from.x) > .05) face(a, to.x - from.x);
-    const hops = leap ? 1 : Math.max(1, Math.round(far)), ms = (leap ? 300 + 40 * far : 130 + 95 * far) * fast; a.front = leap;
+    const hops = leap ? 1 : Math.max(1, Math.round(far)), ms = (leap ? 300 + 40 * far : 130 + 95 * far) * fast * (gait.fast ?? 1); a.front = leap;
     return run(calm() ? 160 : Math.min(ms, 620), own, t => {
       const u = leap ? ease(t) : t < 1 ? clamp(t * 1.04) : 1; a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u;
-      const hop = Math.abs(Math.sin(Math.PI * u * hops)); a.lift = calm() ? 0 : Math.round(hop * (leap ? 24 : 5)); a.crouch = !calm() && hop < .3;
+      const hop = Math.abs(Math.sin(Math.PI * u * hops)); a.lift = calm() ? 0 : Math.round(hop * (leap ? 24 : gait.fast && gait.fast < .7 ? 2 : 5)); a.crouch = !calm() && hop < .3;
       if (t === 1) { a.lift = 0; a.front = false; }
     });
   }
@@ -370,7 +393,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     }
     if (plan) {
       const spot = stand(a, target, plan.reach);
-      if (!await travel(a, spot, own, jump)) return false; if (jump) dust(a, own); face(a, spot.side);
+      if (!await (gait.leap && gait.carry ? gait.carry(a, spot) : travel(a, spot, own, jump))) return false; if (jump) dust(a, own); face(a, spot.side);
       if (!await swing(a, key, own, () => { hit(); fall = fell(target, { x: spot.side, y: 0 }, own, plan.up, plan.star); })) return false;
       return fall;
     }
@@ -457,13 +480,22 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   async function leave(a: Actor, own: number): Promise<void> {
     await run(420, own, t => { a.look = t < .2 ? 'white' : 'plain'; a.gone = Math.floor(t * 8); a.dy = -Math.round(6 * t); }); a.hidden = true;
   }
+  // ---- the card and king powers -----------------------------------------------------------------------------------
+  /** The powers of one move. After a skip its scene can still run to its next pause, but it puts nothing more on the board. */
+  const powersOf = (own: number, cue: ReturnType<typeof sounds.move>) => { const live = () => own === generation && !disposed; return pixelPowers({
+    rules: () => rules, actors: () => live() ? actors : [], add: a => { if (live()) actors.push(a); }, rest, cell, footOf, snap, tall: heightOf, frameAt, fx, run, travel, dust, face,
+    cover: (a, kind) => live() ? cover(a, kind) : { grow: 0 },
+    ground: draw => { if (live()) ground.push(draw); }, prop: prop => { if (live()) props.push(prop); }, spark: draw => { if (live()) sparks.push(draw); }, shake: (x, y) => { if (live()) shake = { x, y }; },
+    ghost: (a, more) => drawActor({ ...a, ...more }, 0), block: (x, y, size, colour) => { const n = snap(size); ctx.fillStyle = colour; ctx.fillRect(x - Math.floor(n / 2), y - Math.floor(n / 2), n, n); },
+    contact: (sq, victim) => contact(sq, victim, cue), hold: ms => { hooks?.hold?.(ms); }, sound: () => { if (live()) cue.contact(); },
+  }); };
   async function act(move: Move, before: Position, after: Position, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
     const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && a.x === c.x && a.y === c.y; });
-    const me = at(move.from), type = typeOf(before.board[move.from]), jump = type === N || type === L;
+    const me = at(move.from);
     cue.start();
-    if (ice.size && !calm() && !still()) { // a figure whose ice ends with this move comes free while the move plays
-      const held = new Set(states().filter(state => state.kind === 'freeze').map(state => state.sq));
-      for (const [sq, block] of ice) if (!held.has(sq)) { const a = at(sq); void run(300, own, t => { block.melt = t; if (a && t > .3) a.look = 'plain'; }); }
+    if (covers.size && !calm() && !still()) { // a figure whose ice or fire ends with this move comes free while the move plays
+      const held = shields(), goes = (sq: number) => { const step = [...move.pushes ?? [], ...(move.shove ? [move.shove] : []), ...(move.castle ? [move.castle] : []), ...(move.swap ? [{ from: move.to, to: move.from }] : [])].find(s => s.from === sq); return step ? step.to : sq === move.from ? move.to : sq; };
+      before.board.forEach((code, sq) => { const a = code ? at(sq) : undefined; if (!a || move.captures.includes(sq)) return; for (const own_ of covers.get(a) ?? []) if (!(held.get(goes(sq)) ?? []).includes(own_.kind)) void run(300, own, t => { own_.melt = t; if (own_.kind === 'freeze' && t > .3 && a.look === 'ice') a.look = 'plain'; }); });
     }
     if (move.pass) return;
     if (still()) { // no frames: the play screen still hears each capture, as with the other boards
@@ -472,10 +504,23 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       return;
     }
     if (!calm() && !symbols) {
+      const powers = powersOf(own, cue), power = powers.nameOf(before, move);
+      if (power?.mirror) { await powers.mirror(move, before, own); if (own !== generation) return; }
       if (move.power === 'freeze' && me) return freeze(me, cell(move.from), own);
       if (move.power === 'burn' && me && move.captures.length === 1) { await burn(me, at(move.captures[0]), move, own, cue); if (own === generation && move.selfRemove) await leave(me, own); return; }
       if (move.pushes) return quake(move, me, own, cue);
+      if (power) {
+        const scene = powers.scene(power.id, move, before, after, own);
+        if (scene) { await scene; if (own === generation && me && move.selfRemove) await leave(me, own); shake = { x: 0, y: 0 }; return; }
+        if (me) { const dress = powers.dress(power.id, me, move, before, own); gait = dress; await dress.before?.(); if (own !== generation) return; await figures(move, before, after, own, cue, dress); if (own !== generation) return; gait = {}; await dress.after?.(); shake = { x: 0, y: 0 }; return; }
+      }
     }
+    await figures(move, before, after, own, cue);
+  }
+  /** The figures walk, strike, push or change place. */
+  async function figures(move: Move, before: Position, after: Position, own: number, cue: ReturnType<typeof sounds.move>, dress: Dress = {}): Promise<void> {
+    const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && a.x === c.x && a.y === c.y; });
+    const me = at(move.from), type = typeOf(before.board[move.from]), jump = type === N || type === L || !!dress.leap;
     if (move.pushes) { // Earth Quake: each pushed figure slides one square away
       const thrown = move.pushes.map(push => ({ a: at(push.from), from: cell(push.from), to: cell(push.to) })); cue.contact();
       if (await run(260, own, t => { for (const { a, from, to } of thrown) if (a) { a.x = from.x + (to.x - from.x) * ease(t); a.y = from.y + (to.y - from.y) * ease(t); } })) for (const { a } of thrown) if (a) dust(a, own);
@@ -503,7 +548,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     for (const sq of move.captures) { const victim = at(sq); if (victim && !await strike(me, victim, sq, own, cue, move.from === move.to, jump)) return; }
     if (move.selfRemove) { await leave(me, own); return; }
     const end = cell(move.to);
-    if (me.x !== end.x || me.y !== end.y) { me.dx = me.dy = 0; if (!await travel(me, end, own, jump && !move.captures.length)) return; if (jump && !calm()) dust(me, own); } // also a figure that took from afar and goes back
+    if (me.x !== end.x || me.y !== end.y) { me.dx = me.dy = 0; if (!await (dress.carry && !move.captures.length ? dress.carry(me, end) : travel(me, end, own, jump && !move.captures.length))) return; if (jump && !calm()) dust(me, own); } // also a figure that took from afar and goes back
     me.flip = false; me.crouch = undefined;
     const now = after.board[move.to];
     if (now && now !== me.code && colorOf(now) === colorOf(me.code)) await run(420, own, t => { if (t > .35) me.code = now; me.look = !calm() && Math.floor(t * 7) % 2 === 0 ? 'white' : 'plain'; }); // promotion
