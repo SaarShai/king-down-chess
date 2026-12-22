@@ -308,7 +308,7 @@ function foleyAudio(fetchOk: boolean) {
     createBuffer() { return { getChannelData: () => new Float32Array(8) }; }
     createBufferSource() {
       const source = { buffer: null as unknown, playbackRate: { value: 1 }, connect: (node: AudioNode) => node, disconnect() {}, stop() {},
-        start() { start(); buffers.push(source.buffer); rates.push(source.playbackRate.value); } };
+        start(at?: number) { start(at); buffers.push(source.buffer); rates.push(source.playbackRate.value); } };
       return source;
     }
     createBiquadFilter() { return { frequency, Q: param(), connect() {} }; }
@@ -340,18 +340,26 @@ it('warms one room outside the gesture while the first hit can still use it imme
 
 it('starts the short body of a cut on the same clock tick as steel and keeps it silent on mute', async () => {
   vi.resetModules();
-  const { frequency, buffers } = foleyAudio(true);
+  const { start, frequency, buffers } = foleyAudio(true);
   try {
-    const { preloadFoley, isFoleyReady, setSound, signature } = await import('./sfx');
+    const { unlockSound, preloadFoley, isFoleyReady, setSound, signature } = await import('./sfx');
+    vi.stubGlobal('requestIdleCallback',(run: () => void) => run());
     setSound(true);
+    unlockSound(false);
+    expect(start.mock.calls).toEqual([[0]]); // The one-sample unlock plays before any attack.
+    start.mockClear();
+    buffers.length = 0;
     preloadFoley();
     await vi.waitFor(() => expect(isFoleyReady('sword-cleave')).toBe(true));
     signature.cutSteel();
-    expect(buffers).toHaveLength(1);
-    expect(frequency.setValueAtTime.mock.calls).toEqual([[160,1],[376,1]]);
+    expect(buffers).toHaveLength(2);
+    expect(start.mock.calls).toEqual([[1],[1]]);
+    expect(frequency.setValueAtTime).not.toHaveBeenCalled();
+    signature.cutSteel();
+    expect(buffers[3]).toBe(buffers[1]);
     setSound(false);
     signature.cutSteel();
-    expect(frequency.setValueAtTime).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(4);
   } finally { vi.unstubAllGlobals(); }
 });
 

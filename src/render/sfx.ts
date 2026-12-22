@@ -39,11 +39,14 @@ export function unlockSound(preload = true): void {
     if (c.state === undefined && typeof c.resume === 'function') void Promise.resolve(c.resume()).catch(() => {});
     // Build the room between gestures. Two channels of noise and the convolver
     // otherwise land inside the first capture's pointerup handler.
-    if (!buses.has(c) && !warming.has(c)) {
+    if (!knocks.has(c) && !warming.has(c)) {
       warming.add(c);
       const warmRoom = () => {
         warming.delete(c);
-        if (enabled && !hidden() && c.state !== 'closed') bus(c);
+        if (enabled && !hidden() && c.state !== 'closed') {
+          bus(c);
+          try { warmKnock(c); } catch { /* The existing sample can play on its own. */ }
+        }
       };
       if (typeof requestIdleCallback === 'function') requestIdleCallback(warmRoom);
       else setTimeout(warmRoom, 0);
@@ -55,6 +58,22 @@ export function unlockSound(preload = true): void {
 interface Bus { master: AudioNode; fx: AudioNode }
 const buses = new WeakMap<BaseAudioContext, Bus>();
 const warming = new WeakSet<BaseAudioContext>();
+const knocks = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/** A low falling note and a shorter partial that reads on small speakers.
+ * Prepare 4,032 samples once. No oscillator setup on the contact frame. */
+function warmKnock(c: BaseAudioContext) {
+  if (knocks.has(c) || !c.createBuffer) return;
+  const rate = 16000, b = c.createBuffer(1,4032,rate), data = b.getChannelData(0);
+  let low = 0, mid = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate;
+    low += 2 * Math.PI * 160 * Math.exp(-5.6*t) / rate;
+    mid += 2 * Math.PI * 376 * Math.exp(-11*t) / rate;
+    data[i] = Math.min(1, t/.003) * (.39*Math.exp(-33*t)*Math.sin(low) + .105*Math.exp(-68*t)*Math.sin(mid));
+  }
+  knocks.set(c,b);
+}
 /** A short tabletop room: 0.2 s of seeded, decaying noise. */
 function roomImpulse(c: BaseAudioContext): AudioBuffer {
   const n = Math.max(1, Math.round(c.sampleRate * .2)), b = c.createBuffer(2, n, c.sampleRate);
@@ -442,13 +461,18 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
       const at = c.currentTime;
       source.start(at); playingSamples.add(source);
       traceAudio('foley', cue, FOLEY_SAMPLES[cue], rate, level);
-      if (f.body && typeof c.createOscillator === 'function') {
-        // Keep a short middle partial audible on small speakers. The low voice
-        // descends independently of the rising bite pitch, on the very same tick.
-        tone(c,out,at,.252,.39*f.body,160,39,'sine',.003);
-        tone(c,out,at,.102,.105*f.body,376,122,'triangle',.002);
+      const knock = f.body && knocks.get(c);
+      if (knock && f.body) {
+        const body = c.createBufferSource(), mix = c.createGain();
+        body.buffer = knock;
+        mix.gain.value = f.body;
+        body.connect(mix).connect(out);
+        body.start(at);
       }
-    } catch { source?.disconnect(); gain?.disconnect(); }
+    } catch {
+      // The secondary voice is optional. Leave the primary sample connected if it already started.
+      if (!source || !playingSamples.has(source)) { source?.disconnect(); gain?.disconnect(); }
+    }
   };
   if (c.state && c.state !== 'running') {
     const generation = soundGeneration, asked = performance.now();
