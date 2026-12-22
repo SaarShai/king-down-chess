@@ -71,6 +71,7 @@ export function footLight(): THREE.InstancedMesh {
   return mesh;
 }
 const matrix = new THREE.Matrix4(), weight = new THREE.Color();
+const planted = new THREE.Vector3();
 function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: number, d: number, opacity: number): void {
   matrix.makeScale(w, 1, d).setPosition(x, y + 0.006, z);
   mesh.setMatrixAt(mesh.count, matrix);
@@ -83,7 +84,10 @@ export interface GroundedPiece extends PaperPieceHandle {
 }
 
 export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number): void {
-  const { x, y, z } = p.root.position;
+  // During a strike the hinge steps away from the root while its logical square stays put.
+  planted.copy(p.hingeGroup.position);
+  if (planted.lengthSq() && p.hingeGroup.parent) planted.applyQuaternion(p.hingeGroup.parent.quaternion);
+  const { x, y, z } = planted.add(p.root.position);
   const bank = p.currentBank;
   const black = bank?.army === 'black' && bank.character !== 'symbol';
   const feet = (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;

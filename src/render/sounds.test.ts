@@ -3,6 +3,15 @@ import { fixtures } from '../../docs/specs/effects-animation/preview/signals/fix
 import { boardSounds } from './sounds';
 import { signature, snd } from './sfx';
 
+it('reserves one distinct cue for each weapon until the victim is hit', () => {
+  const board = boardSounds();
+  const cues = ['pawn','bishop','maester','king','queen','rook','ogre'].map(piece => board.meleeHit(piece));
+  expect(cues).toEqual([signature.jab,signature.glass,signature.chime,signature.decree,signature.cutSteel,signature.ram,signature.ogreShove]);
+  expect(new Set(cues).size).toBe(7);
+  expect(board.meleeHit('knight')).toBeUndefined();
+  expect(board.meleeHit('paladin')).toBeUndefined();
+});
+
 it('swings once on the Paladin’s approach and leaves the sacrifice chord for the kneel', () => {
   const hammer = vi.spyOn(signature,'swingHammer').mockImplementation(() => {});
   const chord = vi.spyOn(signature,'paladinSacrifice').mockImplementation(() => {});

@@ -863,9 +863,9 @@ export class PaperVfx {
 
     const pace = o.pace ?? 1;
     const startedAt = this.time + (o.delayMs ?? 0) / 1000;
-    // Shorten only the gathering time of a chained bite. Contact still drives
+    // Shorten only the gathering time of a jab or chained bite. Contact still drives
     // the sound, hold, fall and next step from one clock.
-    const rush = o.striker && !this.reducedMotion ? (id==='beast-maul-3' ? 78 : id==='beast-maul-2' ? 39 : 0) : 0;
+    const rush = o.striker && !this.reducedMotion ? (id==='beast-maul-3' ? 78 : id==='beast-maul-2' ? 39 : id==='paper-lunge' ? 64 : 0) : 0;
     const zero = startedAt + (timelineLeadMs(timeline)-rush) * pace / 1000;
     const events: Record<string, number> = {};
     for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms * pace / 1000;

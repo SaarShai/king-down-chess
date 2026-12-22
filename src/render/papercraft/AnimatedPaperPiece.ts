@@ -16,6 +16,7 @@ import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { decodeCollapse } from './vfx/CollapseSheet';
 import { DEFEAT_LIFE_MS, defeatFrame, recoilFrame, type Blow, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { impactRim } from './vfx/Rim';
 import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
 const settle = (s: Spring): boolean => {
@@ -412,7 +413,7 @@ const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
-uniform float uCharcoal; uniform float uReady;
+uniform float uCharcoal; uniform float uReady; uniform float uRim;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
 // the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
@@ -484,6 +485,7 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
       col *= 1. + .064 * ink;
       col = mix(col, vec3(1.20, .98, .59), edgeLight * (.70 - .30 * ink) * inside);
     }
+    ${impactRim}
     float card = spr.a;
 ` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
@@ -724,7 +726,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
-      uCharcoal: { value: 0 }, uReady: { value: 0 },
+      uCharcoal: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
@@ -803,8 +805,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     return this.cardMesh.localToWorld(new THREE.Vector3(0, (this.height / this.yScale) * 0.82, 0));
   }
 
-  setFlash(amount: number, color: string = FLASH_HEX): void {
+  setFlash(amount: number, color: string = FLASH_HEX, rim = 0): void {
     this.U.uFlash.value = Math.max(0, amount);
+    this.U.uRim.value = rim;
     (this.U.uFlashColor.value as THREE.Color).set(color);
     this.requestRender();
   }

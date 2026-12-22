@@ -157,8 +157,11 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const t = clamp(elapsed, 0, 1), flank = blow.flank ?? (x < 0 ? -1 : 1), side = Math.sign(flank);
   const heavy = mode === 'crush', bitten = mode === 'bite', tossed = mode === 'thrown', cut = mode === 'cut';
   const settle = clamp((t - 0.47) / 0.47, 0, 1);
-  const jolt = (0.65 + 0.35 * easeOut(t / 0.16)) * (1 - settle * settle * (3 - 2 * settle));
-  const carry = easeOut((t - 0.11) / 0.73);
+  // The blade stops against the waist. Bend the two panels towards each other,
+  // hold the planted boots, then uncoil into the flight as the panels part.
+  const brace = cut ? 1 - easeOut((t - .045) / .159) : 0;
+  const jolt = (0.65 + 0.35 * easeOut(t / 0.16) - .412*brace) * (1 - settle * settle * (3 - 2 * settle));
+  const carry = cut ? easeOut((t - .156) / .65) : easeOut((t - .11) / .73);
   const size = Math.min(1.42, force);
   const drift = TILE_SIZE * size * carry * (tossed ? 0.63 : bitten ? 0.14 - 0.32 * carry : cut ? 0.52 : blow.arrow ? .71 : 0.35);
   const slip = flank * Math.abs(z) ** 3 * (cut ? 0.57 : tossed ? 0.48 : bitten ? 0.06 : 0.19);
@@ -174,10 +177,10 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
     x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*slip, y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
     lean: -z * jolt * 0.18, rock: -roll * jolt * size - (tossed ? side * carry * 0.69 * room : 0),
     sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
-    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt,
-    opacity: 1 - crumble*crumble, split: rip ? {
-      x: side * TILE_SIZE * (.157 + .21*crumble) * rip * room, y: TILE_SIZE * .072 * rip,
-      tilt: -.2 * side * rip, lowTilt: .084 * side * rip,
+    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt - .176*brace,
+    opacity: 1 - crumble*crumble, split: rip || brace ? {
+      x: side * TILE_SIZE * ((.157 + .21*crumble) * rip * room + .087*brace), y: TILE_SIZE * (.072*rip-.024*brace),
+      tilt: side*(.54*brace-.2*rip), lowTilt: side*(.084*rip-.17*brace),
     } : null,
   };
 }

@@ -41,7 +41,16 @@ export function boardSounds() {
       else if (id === 'ogre-slam' || id === 'rook-ram') signature.brace();
     },
     meleeHit(piece: string) {
-      return piece === 'queen' ? signature.cutSteel : piece === 'ogre' ? signature.ogreShove : undefined;
+      switch (piece) {
+        case 'queen': return signature.cutSteel;
+        case 'ogre': return signature.ogreShove;
+        case 'pawn': return signature.jab;
+        case 'bishop': return signature.glass;
+        case 'maester': return signature.chime;
+        case 'king': return signature.decree;
+        case 'rook': return signature.ram;
+      }
+      return undefined;
     },
     beastChain(combo = 0) { playChainHit(combo); if (!growling && combo <= 0) signature.beastSnarl(); growling = false; },
     paladinSacrifice: signature.paladinSacrifice,

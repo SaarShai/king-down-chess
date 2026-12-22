@@ -10,10 +10,20 @@ import { closeIn, DuelLens, fightingMarks, Stance } from './Duel';
 import { knightArc } from './Dive';
 import { clearBehind, flightMs } from './Arrow';
 import { pressure } from './Strike';
+import { reach } from './Weapons';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
 
 describe('capture contact', () => {
+  it('accelerates into contact and only lets the spear carry through the target', () => {
+    for (const thrust of [true,false]) {
+      expect(reach(-240,thrust)).toBe(0);
+      expect(reach(-75,thrust)).toBeLessThan(.3);
+      expect(reach(0,thrust)).toBe(1);
+    }
+    expect(reach(68,false)).toBe(1);
+    expect(reach(68,true)).toBeGreaterThan(1);
+  });
   it('reserves the push for the swing and keeps taps in register through contact and cancellation', () => {
     const camera = new PerspectiveCamera(52,1,.1,200);
     camera.position.set(0,33,26);
@@ -92,6 +102,11 @@ describe('capture contact', () => {
   it('keeps the feet planted through recoil and carries the fall away on either orientation', () => {
     for (const z of [-1, 1]) {
       const blow: Blow = { mode: 'cut', x: 0, z, force: 1 };
+      const brace = recoilFrame(blow, 0);
+      expect(brace.sy).toBeLessThan(.9);
+      expect(brace.split!.tilt * brace.split!.lowTilt).toBeLessThan(0);
+      expect(Math.abs(brace.rock)).toBeLessThan(.2);
+      expect(recoilFrame(blow,.27).split!.tilt).toBeLessThan(0);
       const recoil = recoilFrame(blow, 0.1);
       expect(Math.hypot(recoil.x, recoil.y, recoil.z)).toBe(0);
       expect(Math.abs(recoil.rock)).toBeGreaterThan(0.3);
