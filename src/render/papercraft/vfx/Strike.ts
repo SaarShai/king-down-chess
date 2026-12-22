@@ -82,7 +82,7 @@ export class Strike {
     this.beast = id.startsWith('beast-maul');
     this.tier = id === 'beast-maul-3' ? 2 : id === 'beast-maul-2' ? 1 : 0;
     this.heavy = id === 'ogre-slam' || id === 'rook-ram' || id === 'guard-bash';
-    if (id === 'paper-shot') this.bow = new Arrow(flightMs(from, to));
+    if (id === 'paper-shot') this.bow = new Arrow(flightMs(from, to, env.host.renderer.domElement));
     this.queen = id === 'queen-sweep';
     this.knight = id === 'knight-impact';
     this.rook = id === 'rook-ram';

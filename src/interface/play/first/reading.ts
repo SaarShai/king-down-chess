@@ -2,7 +2,7 @@ import type { SealRound } from '../seals';
 import type { DraftTurn } from '../turn';
 
 /** The board is still a draft. Describe the action, never the verdict. */
-export function lessonLine(round: SealRound, turn: DraftTurn, square: number | null): [string, string] | undefined {
+export function sealLine(round: SealRound, turn: DraftTurn, square: number | null): [string, string] | undefined {
   if (!round.index) {
     if (turn.length) {
       const move = turn.steps[0]?.move;
