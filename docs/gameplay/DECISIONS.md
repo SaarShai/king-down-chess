@@ -11,7 +11,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 Board style on the web gets a third choice, Pixel, beside Papercraft and Painted. Papercraft stays the default, so a player who does not change the setting sees no difference. Pixel changes the board, New game, the Field Guide, Learn, Daily puzzles and the Gauntlet. The Home picture, account pictures, cards and power emblems stay as they are. No game rule changes. Saar approved the figures (“Approve all 14”), the attacks (“approved!”) and the Ogre's push (“Approve the push”; “push should be open hands, as opposed to attack which should be fists”).
 
-**Replaces:** the two-way choice of Papercraft or Painted. It takes up the pixel art proposal that [KD-2026-12-13-PAPER](#kd-2026-12-13-paper) left room for. The parked Papercraft work stays parked. Implementation: [feat/pixel-look](https://github.com/SaarShai/king-down-chess/tree/feat/pixel-look).
+**Replaces:** the two-way choice of Papercraft or Painted. It takes up the pixel art proposal that [KD-2026-12-13-PAPER](#kd-2026-12-13-paper) left room for. The parked Papercraft work stays parked. Implementation: [commit 51d21741f](https://github.com/SaarShai/king-down-chess/commit/51d21741f9b7dd7ed679f6735ecaee50150a768c).
 
 ## KD-2026-12-19-FRIEND-FIRST
 
