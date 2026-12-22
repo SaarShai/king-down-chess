@@ -195,6 +195,7 @@ it('reads the list for the next game with one request and no board', async () =>
     return Response.json({ me: { handle: 'alice', icon: null } });
   });
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() }); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('sessionStorage', memoryStorage());
   const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
     storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
   expect(await host.waitingGames('one')).toEqual([]); // signed out, or a guest: no list
