@@ -65,6 +65,23 @@ it('the name of a power has no break inside a word, grows with the text size, an
   expect(css).toMatch(/\[data-form='wide'\] \.play-own \.play-card \[data-button-label\] \{ padding-inline: 5px; \}/);
 });
 
+it('avoids a scroll write on a move tap and still resets a scrollable reading panel', () => {
+  const main = read('./main.ts'), node = parseSync('main.ts', main).program.body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'renderReader')!;
+  const source = transformSync('main.ts', main.slice(node.start, node.end)).code;
+  const detail = {
+    dataset: { mode: 'normal' }, firstElementChild: { classList: { contains: (name: string): boolean => name === 'play-narrator' } },
+    replaceChildren() {}, scrollTop: 0,
+  };
+  const scope: Record<string, unknown> = { detail, reading: 'normal', fault: 'art', boardBox: { querySelector: () => ({ isConnected: true, dataset: { fault: 'art' } }) } };
+  let writes = 0;
+  Object.defineProperty(detail, 'scrollTop', { set(value) { expect(value).toBe(0); writes++; } });
+  runInNewContext(source, scope);
+  const render = scope.renderReader as () => void;
+  render(); expect(writes).toBe(0);
+  detail.firstElementChild.classList.contains = () => false;
+  render(); expect(writes).toBe(1);
+});
+
 it('a resize runs the fit check of the narrator again: the mark goes when the text leaves the reader, and comes back', () => {
   const main = read('./main.ts'), body = parseSync('main.ts', main).program.body;
   const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };

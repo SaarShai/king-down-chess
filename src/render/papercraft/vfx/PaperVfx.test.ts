@@ -59,6 +59,23 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
   throw new Error('never came to rest');
 }
 
+describe('interrupting a capture', () => {
+  it.each(['cancel','reduce'])('relaxes the fighter immediately on %s', why => {
+    const vfx = new PaperVfx(mockHost(), { primitives: stubs().primitives });
+    const striker = mockPiece(11, 0, 3), victim = mockPiece(27, 0, 0);
+    const shot = vfx.play('queen-sweep', { striker, victim, fromSquare: 11, toSquare: 27 });
+    vfx.update(0.09); vfx.update(0.09);
+    expect(Math.abs(striker.hingeGroup.rotation.z)).toBeGreaterThan(0.1);
+    if (why === 'reduce') vfx.setReducedMotion(true);
+    else shot.cancel();
+    expect(striker.hingeGroup.rotation.z).toBe(0);
+    expect(striker.hingeGroup.position.length()).toBe(0);
+    expect(vfx.layer.children.every(m => !m.visible)).toBe(true);
+    runUntilRest(vfx);
+    vfx.dispose();
+  });
+});
+
 describe('resolvePaperTimeline', () => {
   it('merges the flame skin onto the shot by track id', () => {
     const flame = resolvePaperTimeline('paper-flame', registry);
