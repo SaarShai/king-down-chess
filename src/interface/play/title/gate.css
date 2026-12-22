@@ -13,7 +13,9 @@
   .play-home[data-lit]:has(.home-quick[aria-busy=true]) .title-valley::after {
     opacity: 1; transform: scale(1.8);
   }
-  body[data-page=game] .play-home[data-lit][data-table=cover]:has(.home-quick[aria-busy=true]) {
+  /* On a cold start the renderer may still be loading. Keep Starting… visible until the flight. */
+  .play-home:has(.play-loading) { --gate-fade: 75ms; }
+  body[data-page=game] .play-home[data-lit][data-table=cover]:has(.home-quick[aria-busy=true]):is([data-parting], :not(:has(.play-loading))) {
     & .valley-west, & .valley-east {
       transition: translate .38s ease-in-out, rotate .4s ease-in-out, scale .44s ease-in-out;
       translate: 0 5%; scale: 1.13 1.04;
@@ -21,7 +23,7 @@
     & .valley-west { rotate: 5deg; }
     & .valley-east { rotate: -5deg; }
     & .home-stage, & .home-topbar, & .horizon {
-      opacity: 0; transition: opacity .24s ease-in, transform .32s ease-in;
+      opacity: 0; transition: opacity var(--gate-fade, .24s) ease-in, transform .32s ease-in;
     }
     & .horizon { transform: translateY(-7%) scale(1.11); }
     & .home-stage { transform: translateY(12%); }

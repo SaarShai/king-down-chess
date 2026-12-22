@@ -92,6 +92,36 @@
   </head>
   <body>
     <main id="app"></main>
+    <div id="opening" hidden>
+      <button class="opening-play" type="button" aria-label="Play Bot Brain">
+        <span class="play-gold"></span><span data-button-label>Play</span>
+        <span class="play-loading" role="status"></span>
+      </button>
+    </div>
+    <script id="first-play">
+      // The HTML owns just this press. Only Home can decide whether to start a game.
+      (function () {
+        var opening = document.getElementById('opening'), play = opening.firstElementChild;
+        if (!window.kingdownSupported || !/^(\/|\/next\.html)?$/.test(location.pathname) ||
+            (location.hash && location.hash !== '#play')) return;
+        try {
+          for (var key of new URLSearchParams(location.search).keys()) {
+            if (!/^(board|utm_.*)$/.test(key)) return;
+          }
+          if (localStorage.getItem('kingdown.save') || localStorage.getItem('kingdown.save.kept') ||
+              localStorage.getItem('kingdown.gauntlet.run.v1') || sessionStorage.getItem('kingdown.new-game-return')) return;
+          if (!localStorage.getItem('kingdown.solo-launch-seen') && Object.keys(localStorage).some(function (key) { return key.startsWith('kingdown.'); })) return;
+        } catch (_) { return; }
+        play.onclick = function () {
+          if (play.disabled) return;
+          play.disabled = true;
+          play.setAttribute('aria-busy', 'true');
+          play.setAttribute('aria-label', 'Starting game');
+          play.lastElementChild.textContent = 'Starting…';
+        };
+        opening.hidden = false;
+      })();
+    </script>
     <section id="browser-support" hidden style="max-width:30rem;margin:15vh auto;padding:24px;color:#262e2c;font:18px/1.5 sans-serif">
       <h1>King Down</h1>
       <p>This game needs a newer browser. Update your browser, then open the game again.</p>
