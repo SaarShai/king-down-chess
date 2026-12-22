@@ -149,6 +149,16 @@ describe('papercraft juice helpers', () => {
       .toEqual([{ dust: false, thump: false }, { dust: true, thump: false }, { dust: false, thump: false }, { dust: true, thump: true }, { dust: true, thump: true }]);
   });
 
+  it.each(['queen', 'ogre'] as const)('reserves the %s contact for its own cue, even when the screen declines it', piece => {
+    const hook = vi.fn(() => false), hit = vi.fn(), sound = { contact: vi.fn() };
+    const cues = { meleeHit: vi.fn(() => hit), beastChain: vi.fn() };
+    captureContact({ piece, ranged: false, combo: 0, square: 27, animated: true, hook, cues, sound });
+    expect(hook).toHaveBeenCalledWith(27, true, true);
+    expect(cues.meleeHit).toHaveBeenCalledWith(piece);
+    expect(hit).toHaveBeenCalledOnce();
+    expect(sound.contact).toHaveBeenCalledWith(true, { combo: 0, kind: 'capture', pieceType: piece });
+  });
+
   it('gives each capture victim exactly one hit sound: the impact, the Beast bite or the arrow hit', () => {
     const capture = vi.spyOn(snd, 'capture').mockImplementation(() => {}), chain = vi.spyOn(snd, 'chain').mockImplementation(() => {});
     try {
