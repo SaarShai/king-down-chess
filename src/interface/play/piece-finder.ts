@@ -121,6 +121,7 @@ export function pieceFinder({ side, opening, image, label, preview, choose }: Fi
         key.setAttribute('aria-label', `Find ${label(type)}. ${squares.map(sqName).join(', ')}.${more}`);
         key.title = `Select ${label(type)}.${more} Hold and slide to look.`;
         key.dataset.count = String(squares.length);
+        key.dataset.squares = squares.join(' ');
       }
       root.hidden = !positions.size;
       root.dataset.size = String(positions.size);

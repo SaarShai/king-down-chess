@@ -36,15 +36,16 @@
   color: #fff8dc; font: 800 7.6cqw/1 var(--font-title); letter-spacing: -.05em;
   text-shadow: 0 .32cqw 0 #a35117, 0 .6cqw 0 #583314, 0 0 .6cqw #28140f, 0 .7cqw 1.2cqw #442313;
 }
-.rival-opening .rival-champion {
-  top: 11%; height: 78%; translate: -50% 0;
+.rival-opening .rival-champion { top: 11%; height: 78%; translate: -50% 0; }
+.rival-opening .rival-caption::before {
+  content: ''; position: absolute; left: -10%; width: 120%; bottom: 74%; height: 250%;
   background: radial-gradient(ellipse 51% 5% at 50% 74%, #ffdf88, #ffc44f63 59%, transparent),
     radial-gradient(ellipse closest-side, #ffe1a640, transparent);
 }
 .rival-opening .rival-champion img { inset: 0 0 auto; height: 77%; object-fit: contain; object-position: center bottom; }
 .rival-opening .rival-caption { font: 700 3.35cqw/1.15 var(--font-reading); color: #fff7e1; bottom: 0; }
 [data-meeting] .rival-seat { opacity: 0; }
-[data-meeting] :is(.gate-rule,.piece-finder) { opacity: .36; }
+[data-meeting] .piece-finder { opacity: .72; }
 [data-rival] .rival-seat { transition: opacity .18s; }
 @media (prefers-reduced-motion: reduce) {
   .rival-opening { display: none; }

@@ -22,7 +22,7 @@ function paint(parent: HTMLElement, path: string) {
 /** Only the Play gate marks its cover as parting. No second curtain on Continue, New Game or Rematch. */
 export function challenge(table: HTMLElement, cover: HTMLElement, match: DramaEvents['matchStart'], controller: AbortController) {
   const { signal } = controller;
-  if (signal.aborted || !cover.isConnected || cover.hasAttribute('data-skip-gate') || document.hidden) return;
+  if (signal.aborted || !cover.isConnected || cover.hasAttribute('data-skip-gate') || document.hidden || table.querySelector('.play-versus')) return;
   const rate = document.documentElement.dataset.motion === 'fast' ? .5 : 1;
   const close = () => controller.abort();
   const options = { capture: true, signal };
@@ -50,10 +50,13 @@ export function challenge(table: HTMLElement, cover: HTMLElement, match: DramaEv
     const piece = part(stage, 'champion');
     const { width, x, delay } = muster(i, keys.length);
     piece.style.width = width + '%'; piece.style.left = x + '%';
-    const target = key.querySelector('img')!;
-    paint(piece, target.src);
-    part(piece, 'caption', key.textContent ?? '');
-    return { piece, target, delay };
+    const source = key.querySelector('img')!;
+    const portraits = (key.dataset.squares?.split(' ') ?? []).map(sq => {
+      const target = table.querySelector('.play-square[data-square="' + sq + '"]')!;
+      return { target, image: paint(piece, source.src) };
+    });
+    const caption = part(piece, 'caption', key.textContent ?? '');
+    return { piece, portraits, caption, delay };
   });
   const ready = Promise.all(art.map(image => image.decode())).then(() => true, () => false);
   const observer = new MutationObserver(reveal);
@@ -104,7 +107,8 @@ export function challenge(table: HTMLElement, cover: HTMLElement, match: DramaEv
       const from = node.getBoundingClientRect(), to = target.getBoundingClientRect();
       const x = to.left - from.left + (to.width - from.width) / 2;
       const y = to.top - from.top + (to.height - from.height) / 2;
-      return 'translate(' + x + 'px,' + y + 'px) scale(' + to.width / from.width + ')';
+      const scale = .9 * Math.min(to.width / from.width, to.height / from.height);
+      return 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
     }
     function run(node: HTMLElement, start: number, duration: number, frames: Keyframe[]) {
       node.animate(frames, { delay: start * rate, duration: duration * rate, fill: 'both' });
@@ -139,15 +143,20 @@ export function challenge(table: HTMLElement, cover: HTMLElement, match: DramaEv
       { opacity: 0, transform: 'scale(2.6)' }, { opacity: 1, transform: 'scale(.87)', offset: .2 },
       { opacity: 1, transform: 'none', offset: .7 }, { opacity: 0, transform: 'scale(.6)' },
     ]);
-    for (const { piece, target, delay } of army) {
-      const end = land(piece, target);
-      run(piece.lastElementChild as HTMLElement, 1540, 100, [{ opacity: 1 }, { opacity: 0 }]);
-      run(piece, 1000 + delay, 900 - delay, [
+    for (const { piece, portraits, caption, delay } of army) {
+      // Copies of a piece share the introduction, then separate to show the actual back rank.
+      for (const { image, target } of portraits) {
+        const end = land(image, target);
+        run(image, 1570 + delay / 3, 310, [
+          { opacity: 1, transform: 'none', easing: 'cubic-bezier(.35,.08,.37,1)' },
+          { opacity: 1, transform: end, offset: .8 }, { opacity: 0, transform: end },
+        ]);
+      }
+      run(caption, 1530, 100, [{ opacity: 1 }, { opacity: 0 }]);
+      run(piece, 1000 + delay, 320 - delay / 2, [
         { opacity: 0, transform: 'translateY(30%) scale(.42)', easing: 'ease-out' },
-        { opacity: 1, transform: 'translateY(-3%) scale(1.08)', offset: .21 },
-        { opacity: 1, transform: 'none', offset: .33 },
-        { opacity: 1, transform: 'none', offset: .65, easing: 'cubic-bezier(.37,.04,.27,1)' },
-        { opacity: .82, transform: end, offset: .93 }, { opacity: 0, transform: end },
+        { opacity: 1, transform: 'translateY(-3%) scale(1.08)', offset: .58 },
+        { opacity: 1, transform: 'none' },
       ]);
     }
   }
