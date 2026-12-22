@@ -1904,13 +1904,13 @@ function afterStage(before: Position, move: Move) {
   staged = true; silentStage = move.power === 'freeze';
   drama.staged(game.context, before, move, draft.position);
   showSavedEdit(() => {
-    void animate(before, move, draft.position); update();
+    void animate(before, move, draft.position, !onlineActive); update();
     const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
     announce([stepLines().at(-1), controls.state.textContent, hint].filter(Boolean).join(' '));
   });
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */
-function animate(before: Position, move: Move, after: Position): Promise<unknown> {
+function animate(before: Position, move: Move, after: Position, marksInUpdate = false): Promise<unknown> {
   if (!board) return Promise.resolve();
   nextMarksAt = 0;
   checkShown = false; cancelCheckPulse();
@@ -1929,7 +1929,9 @@ function animate(before: Position, move: Move, after: Position): Promise<unknown
       drawMarks();
     }
   });
-  drawMarks(); return done;
+  // A local tap calls update in this same frame. Only project its attack marks once.
+  if (!marksInUpdate) drawMarks();
+  return done;
 }
 function canShowNames() {
   return !!screen?.hasAttribute('data-explore') && !playingAction && !arrangement && !saveBlocked();

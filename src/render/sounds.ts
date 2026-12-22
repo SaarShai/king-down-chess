@@ -37,6 +37,7 @@ export function boardSounds() {
       growling = id.startsWith('beast-maul');
       if (growling) signature.beastSnarl(Math.min(2, combo));
       else if (id === 'queen-sweep') signature.drawSteel();
+      else if (id === 'paladin-lance') signature.swingHammer();
       else if (id === 'ogre-slam' || id === 'rook-ram') signature.brace();
     },
     meleeHit(piece: string) {

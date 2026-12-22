@@ -21,6 +21,7 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     render() { this.renders++; }
     initTexture() {}
+    forceContextLoss() {}
     dispose() {}
   }
   return { ...real, WebGLRenderer: FakeRenderer };
@@ -161,10 +162,33 @@ describe('board geometry', () => {
     expect(top.min.x).toBeLessThan(support.min.x);
     expect(top.max.x).toBeGreaterThan(support.max.x);
     expect(top.max.z).toBeGreaterThan(support.max.z);
+    expect(top.max.z - support.max.z).toBeGreaterThan(.4); // exposed stone in front of the rail
     expect(new THREE.Raycaster(new THREE.Vector3(0, 3, support.max.z + .3), new THREE.Vector3(0, -1, 0)).intersectObject(floor)).toHaveLength(0);
     s.flip(true, true); advance(125);
     expect(new THREE.Box3().setFromObject(floor).equals(top)).toBe(true);
     s.dispose();
+  });
+
+  it('shows the side landings without moving a square or its tap target on resize', () => {
+    const full = makeScene({ canvas: undefined, fit: 2 }, 1280);
+    const inset = makeScene({ fit: 2 }, 1280);
+    const picker = new PaperPicker(full);
+    for (const [w, h] of [[728, 780], [386, 414], [867, 929]]) {
+      full.resize(w, h); inset.resize(w, h);
+      const left = parseFloat(full.canvas.style.marginLeft);
+      expect(w > 500 ? left < -20 : left === 0).toBe(true);
+      const rect = { left, top: 0, width: w - 2 * left, height: h };
+      for (let sq = 0; sq < 64; sq++) {
+        const { x, z } = squareToWorld(sq, false);
+        const v = new THREE.Vector3(x, 0, z);
+        const a = v.clone().project(inset.camera), b = v.project(full.camera);
+        const cx = w * (1 + a.x) / 2, cy = h * (1 - a.y) / 2;
+        expect(left + rect.width * (1 + b.x) / 2).toBeCloseTo(cx, 5);
+        expect(b.y).toBeCloseTo(a.y, 6);
+        expect(picker.pickClient(cx, cy, undefined, rect).square).toBe(sq);
+      }
+    }
+    inset.dispose(); full.dispose();
   });
 
   function standee(s: Scene, square: number, type: typeof P | typeof R | typeof O, black = false) {
