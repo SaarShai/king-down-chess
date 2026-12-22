@@ -6,6 +6,7 @@ import './sides.css';
 import './menus.css';
 import './reading-b.css';
 import './table.css';
+import { crownResult, showMate } from '../crown/ending';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
@@ -2197,8 +2198,8 @@ function drawCheckIn(pos: Position) {
  * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs (600 ms; reduced
  * motion: a plain 300 ms pause). A timer, not the effect clock, ends it: it also ends on a hidden page.
  */
-function holdMate(square: number, then: () => void): Effect {
-  const reduce = reducedMotion(), beat = reduce ? undefined : closeIn(cells[square].getBoundingClientRect());
+function holdMate(square: number, then: () => void, tracking = false): Effect {
+  const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
   if (!reduce) cue('check');
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
@@ -2261,38 +2262,46 @@ function showResult(deadline = armResult()) {
   // The skip covers the board only: Menu and Back to home stay free.
   boardBox.append(skip); skip.focus({ preventScroll: true });
   screen.dataset.moment = won ? 'win' : 'loss'; screen.dataset.state = 'result';
+  drawMarks(); // End turn can skip the move before its checking line was painted.
   const cues: Effect[] = [];
-  const finish = (showCard: boolean) => {
+  let falling = false;
+  const finish = (showCard: boolean, settled = false) => {
     if (endResult !== cancel) return;
     endResult = undefined;
+    if (showCard && !falling && standing >= 0 && !reducedMotion()) void view?.play({ kind: 'fall', square }).catch(() => {});
     cues.forEach(effect => effect.cancel()); skip.remove(); view?.skip();
     resultLight(won, 1);
     if (showCard) show();
+    scene?.(showCard && settled);
   };
   const cancel = () => finish(false);
   endResult = cancel;
+  const scene = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late
+    ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
+      king: game.rules.kings[game.pos.turn]?.king ?? PLAIN_KINGS[game.pos.turn], dark: !!game.pos.turn, fast: motion === 'fast', skip: () => finish(true) }) : null;
   const fall = () => {
+    falling = true;
     cue('mateImpact'); pulse('heavy'); hold(90);
-    shake(boardBox, { amplitude: 2.5, ms: 240 });
+    if (!scene) shake(boardBox, { amplitude: 2.5, ms: 240 });
     // A taken king has no figure to fall: the light and the sparks play on the square where it was taken.
     const playback = standing >= 0 ? view?.play({ kind: 'fall', square }) : new Promise<void>(done => cues.push(later(won ? 900 : 1100, done)));
     cues.push(later(200, () => {
       cues.push(tween(won ? 700 : 900, t => resultLight(won, t), { curve: won ? ease.lin : ease.out2 }));
     }));
-    cues.push(later(won ? 260 : 300, () => {
-      // The result stinger plays here only (the board plays none): the fanfare on a win, the bell toll on a loss.
+    if (!scene) cues.push(later(won ? 260 : 300, () => {
+      // The full scene plays the same cue on the crest's arrival.
       if (won) { cue('victory'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
       else { cue('defeat'); pulse('error'); }
     }));
-    void Promise.resolve(playback).catch(() => {}).then(() => finish(true));
+    void Promise.resolve(playback).catch(() => {}).then(() => finish(true, true));
   };
   // The card comes in any case: a fall that never ends meets the hard end, a hidden page shows the card at once.
-  deadline.open = () => finish(true);
+  deadline.open = () => finish(true, true);
   cues.push({ cancel: deadline.stop, finish() {} });
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall()));
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall(), !!scene));
   else if (reducedMotion()) finish(true);
   else fall();
 }
@@ -2650,8 +2659,10 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
     if (summary && !gauntletActive) shareFor.set(card, () => resultShareControl(summary, announce));
     finishActions(actions);
-    card.append(body, actions); detail.append(card); void document.fonts.ready.then(fitResult);
-    if (back || reducedMotion()) return;
+    card.append(body, actions);
+    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won);
+    detail.append(card); void document.fonts.ready.then(fitResult);
+    if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
     // The seal presses into the sheet once, then the light runs along Rematch.
     seal.animate([{ transform: 'scale(1.16)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: time(240), easing: 'cubic-bezier(.3, 0, .2, 1)' })
       .finished.then(() => { if (card.isConnected) edgeLight(rematch, { ms: 420, width: 2.4 }); }, () => {});

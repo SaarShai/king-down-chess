@@ -152,6 +152,21 @@ describe('PaperBoardScene.setCoordinates', () => {
 });
 
 describe('board geometry', () => {
+  it.each([390, 465, 1280])('keeps the landing under the plinth and out of picking during a turn at %i px', width => {
+    const s = makeScene({ fit: 2 }, width);
+    const floor = s.scene.getObjectByName('kd-stone-landing') as THREE.Mesh;
+    const base = s.boardGroup.getObjectByName('kd-board-mat') as THREE.Mesh;
+    const top = new THREE.Box3().setFromObject(floor), support = new THREE.Box3().setFromObject(base);
+    expect(top.max.y).toBeLessThan(0);
+    expect(top.min.x).toBeLessThan(support.min.x);
+    expect(top.max.x).toBeGreaterThan(support.max.x);
+    expect(top.max.z).toBeGreaterThan(support.max.z);
+    expect(new THREE.Raycaster(new THREE.Vector3(0, 3, support.max.z + .3), new THREE.Vector3(0, -1, 0)).intersectObject(floor)).toHaveLength(0);
+    s.flip(true, true); advance(125);
+    expect(new THREE.Box3().setFromObject(floor).equals(top)).toBe(true);
+    s.dispose();
+  });
+
   function standee(s: Scene, square: number, type: typeof P | typeof R | typeof O, black = false) {
     const bank = stillBankOf(NAMES[type], black ? 'black' : 'white');
     const p = new AnimatedPaperPiece({ ...s.pieceOptions(), square, pieceCode: piece(type, black ? BLACK : WHITE), bank });
