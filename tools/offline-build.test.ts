@@ -150,6 +150,16 @@ it('installs the board and caches the optional lens and landscape on first use',
   for (const file of [lens, ...art]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
+it('loads the court scenery and its styles with the first match', () => {
+  const { bundle, files } = fixture();
+  const code = 'assets/Landscape.js', style = 'assets/Landscape.css';
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+  bundle[code] = chunk(code, join(root, 'src/render/papercraft/Landscape.ts'), [], [], [style]);
+  bundle[style] = asset(style);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, code, style]);
+  for (const file of [code, style]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
 it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
   const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];

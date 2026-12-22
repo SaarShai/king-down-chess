@@ -37,6 +37,7 @@ import { HIT_STOP_MAX_MS, PaperBoardScene } from './PaperBoardScene';
 import { AnimatedPaperPiece, framelessOf, leanSpringOf, pieceScaleOf, sharedSpriteCache, stillOf, UNITS_PER_BOARD_PX, type TurnStep } from './AnimatedPaperPiece';
 import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
+import { kneelingPose } from './PaperKneel';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import { readyLibrary, type readyTrack } from './ReadyPose';
@@ -58,6 +59,7 @@ import { FEEL, FEEL_PORT, feelEase } from './feel-mix';
 import type { PreparePieceDrag } from '../tap';
 
 export interface PapercraftBoardOptions {
+  soloResult?: () => boolean;
   liveInput?: boolean;
   prepareDrag?: PreparePieceDrag;
   /** The play screen's quiet board: it plays its own move sounds (the paper foley still plays under them). */
@@ -314,9 +316,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   });
   element.dataset.engine = 'papercraft';
   scene.canvas.classList.add('kd-paper-board');
-  // A separate, non-interactive layer. Only the small pools of firelight animate at the edges.
   const cliff = page.createElement('div');
   cliff.className = 'kd-cliff';
+  cliff.ariaHidden = 'true';
   element.append(cliff);
   const lightAtRest = () => { element.dataset.calm = String(page.hidden || reduced || pace === 'off'); };
   lightAtRest();
@@ -526,7 +528,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // A king that is mated stays down until the position changes (an undo, a new game): each hard sync puts him down again.
   // He kneels as the last frame of his painted bow (bow/<design>/<army>). A symbol card, or a King whose bow sheet does
   // not load, falls flat instead and lies as his painted lying figure (PaperDefeat fallenArtOf).
-  let fallen: { square: number; code: number; angle: number; roll: number; design: string; side: number; swapped: boolean; key: string; bow: MomentBank | null } | null = null;
+  let fallen: { square: number; code: number; angle: number; roll: number; design: string; side: number; swapped: boolean; key: string; bow: RuntimeBank | null } | null = null;
   function layFallen() {
     const card = fallen && cards.get(fallen.square);
     if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
@@ -1134,6 +1136,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const side = colorOf(card.piece.pieceCode) as Color, design = kingDesignOf(rules, side);
     const bow = planCheckmateBow(design, scene.cardLean), plan = kingFallPlan(design), key = bowKey(design, card.army);
     const down = fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false, key, bow: null as MomentBank | null };
+    // The solo result owns the moving close-up. Keep its final pose on the board, including a restored result.
+    if (!card.symbol && options.soloResult?.()) {
+      const current = () => !disposed && fallen === down && cards.get(square) === card && !card.symbol;
+      const king = rules.rules.kings[side]?.king ?? PLAIN_KINGS[side];
+      layFallen();
+      void kneelingPose(cache, king, !!side, boardHeightOf(stillFor(card, down.code)), current).then(art => {
+        if (art && current() && fallen) { fallen.bow = art; layFallen(); }
+      }).catch(() => {});
+      return;
+    }
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
     if (!live() || cards.get(square) !== card) return;

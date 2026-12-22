@@ -7,7 +7,7 @@ import { TILE_SIZE, type PaperPieceHandle } from './types';
 type Sole = readonly [left: number, right: number, lift: number];
 const FEET: Record<string, readonly Sole[]> = {
   archer: [[-12, 3, 0], [6, 12, 4]],
-  beast: [[-22, 16, 0]],
+  beast: [[-18, 16, 0]],
   bishop: [[-20, 16, 0]],
   guard: [[-22, -4, 1], [3, 21, 0]],
   knight: [[-22, -9, 0], [2, 19, 5]],
@@ -46,18 +46,19 @@ export function footLight(): THREE.InstancedMesh {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     vertexShader: /* glsl */ `
       varying vec2 vPoint;
-      varying float vWeight;
+      varying vec2 vWeight;
       void main() {
-        vWeight = instanceColor.r;
+        vWeight = instanceColor.rg;
         vPoint = 2.0 * uv - 1.0;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
       }`,
     fragmentShader: /* glsl */ `
       varying vec2 vPoint;
-      varying float vWeight;
+      varying vec2 vWeight;
       void main() {
-        float shade = max(0., 1. - dot(vPoint, vPoint));
-        gl_FragColor = vec4(.005, .004, .012, shade * shade * shade * vWeight);
+        vec2 d = vec2(abs(vPoint.x) - vWeight.y, vPoint.y);
+        float shade = max(0., 1. - dot(d, d));
+        gl_FragColor = vec4(.005, .004, .012, shade * shade * shade * vWeight.x);
         #include <colorspace_fragment>
       }`,
   });
@@ -72,10 +73,10 @@ export function footLight(): THREE.InstancedMesh {
 }
 const matrix = new THREE.Matrix4(), weight = new THREE.Color();
 const planted = new THREE.Vector3();
-function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: number, d: number, opacity: number): void {
+function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: number, d: number, opacity: number, pair = 0): void {
   matrix.makeScale(w, 1, d).setPosition(x, y + 0.006, z);
   mesh.setMatrixAt(mesh.count, matrix);
-  mesh.setColorAt(mesh.count++, weight.setScalar(opacity));
+  mesh.setColorAt(mesh.count++, weight.setRGB(opacity, pair, 0));
 }
 
 export interface GroundedPiece extends PaperPieceHandle {
@@ -96,14 +97,14 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   const left = feet[0][0], right = feet[feet.length - 1][1];
   const span = (right - left) * unit;
   const shade = stand * (1 - hop * 0.65);
-  print(mesh, x + (right + left) * 0.5 * unit - 0.036 * TILE_SIZE, ground, z - TILE_SIZE * 0.043,
-    (span + 0.62 * TILE_SIZE) * (1 + hop * 0.25), TILE_SIZE * (0.37 + hop * 0.13), 0.58 * shade);
+  print(mesh, x + (right + left) * 0.5 * unit - 0.052 * TILE_SIZE, ground, z - TILE_SIZE * 0.033,
+    (span + 0.53 * TILE_SIZE) * (1 + hop * 0.25), TILE_SIZE * (0.40 + hop * 0.13), 0.58 * shade);
   if (hop >= 1) return;
   // As a pose turns, use one softer shade under the shifting weight instead of stamping the idle feet.
   const atRest = bank?.kind === 'still' || bank?.kind === 'idle';
   for (const [a, b, lift] of atRest ? feet : CENTRE) {
     print(mesh, x + (a + b) * 0.5 * unit, ground, z - lift * unit * (black ? 1.2 : 1),
-      (b - a) * unit * 1.38 + TILE_SIZE * 0.12, TILE_SIZE * ((black ? 0.119 : 0.134) + hop * 0.12),
-      (black ? 1 : 0.94) * (1 - hop) * stand);
+      (b - a) * unit * 1.53 + TILE_SIZE * 0.115, TILE_SIZE * (0.158 + hop * 0.12),
+      (1 - hop) * stand, atRest && bank.character === 'beast' && !black ? .225 : 0);
   }
 }

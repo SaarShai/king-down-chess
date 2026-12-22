@@ -44,7 +44,7 @@ export const PAPER_LIGHT = {
 const LAMBERT_PAPER = /* glsl */`
 varying vec3 vViewPosition;
 uniform float uPaperWrap; uniform vec3 uPaperLeak; uniform float uPaperTrans; uniform vec3 uPaperTransTint;
-float gPaperShadow = 1.0; float gPaperShadowT = 1.0;
+float gPaperShadow = 1.0; float gPaperShadowT = 1.0; float gSun = 1.0;
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   float nl = dot( geometryNormal, directLight.direction );
@@ -53,6 +53,7 @@ void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geomet
   float back = saturate( ( - nl + 0.1 ) / 1.1 );
   irradiance += back * uPaperTrans * uPaperTransTint * directLight.color * gPaperShadowT;
   reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+  gSun = min(gSun, gPaperShadow);
   gPaperShadow = 1.0; gPaperShadowT = 1.0;
 }
 void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {

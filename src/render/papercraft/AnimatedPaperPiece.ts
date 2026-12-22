@@ -464,14 +464,17 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     if (uCharcoal > 0.) {
       // Darken the broad planes of steel. Leave the coloured leather, eyes and heraldry legible.
       float steel = 1. - smoothstep(.08, .31, max(col.r,col.b) - min(col.r,col.b));
-      float high = smoothstep(.15, .72, (uFoot.x - (1. - vCardUv.y) * uCanvas.y) / uFoot.y);
+      float level = (uFoot.x - (1. - vCardUv.y) * uCanvas.y) / uFoot.y;
+      float high = smoothstep(.15, .72, level);
+      float greave = step(.5, uCharcoal) * (1. - smoothstep(.26,.43,level));
       col *= 1. - uCharcoal * (.25 + .75 * steel) * vec3(1.,.94,.79);
       col += vec3(.35,.235,.10) * high * ink * ink;
+      col = mix(col, min(col,vec3(.18,.185,.21) + .12 * col), greave * steel);
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
       // The sunset grazes the top of a curved plate before it glints at the edge.
       // Suppress the return edge on thin spears and the underside of every boot.
       float arc = 1. - texture2D(map, vMapUv + dy * 3.8, 1.45).a;
-      float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high);
+      float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high) * (1. - .89 * greave);
       col += vec3(.66,.36,.175) * arc * sunward * (.62 + .38 * ink);
       col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward);
     } else {
@@ -693,7 +696,6 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private floorClearance = false;
   private twist = 0;
   private fold = 0;
-  private tremble = false;
   private readonly base = new THREE.Vector3();
   private readonly off = new THREE.Vector3();
   private awaitingLand: (() => void) | null = null;
@@ -729,7 +731,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uCharcoal: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
-      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
@@ -740,15 +742,23 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.mBack.shadowSide = THREE.DoubleSide;
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
-    // the cast shadow samples the same cell as the face
-    // A leaning paper card has depth as well as height. Foreshorten its shadow about the painted
-    // foot so it ends in its own neighbourhood. Both halves use the original, uncut frame UV.
+    // In the light's view, replace the leaning card's up axis with the ground projection of
+    // the painted body. Only depth changes along the light ray. Both halves keep their own
+    // UVs, foot, width and any lift, so the outline follows the living pose on either tier.
     this.depth.onBeforeCompile = (shader) => {
       shader.uniforms.uCell = this.U.uCell;
       shader.uniforms.uShadowFold = this.U.uShadowFold;
       shader.vertexShader = CELL_VERT(shader.vertexShader)
-        .replace('#include <common>', '#include <common>\nuniform vec3 uShadowFold;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= (uShadowFold.x + uv.y * uShadowFold.y) * uShadowFold.z;');
+        .replace('#include <common>', '#include <common>\nuniform vec4 uShadowFold;')
+        .replace('#include <project_vertex>', /* glsl */ `
+          vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.);
+          vec3 up = modelViewMatrix[1].xyz;
+          float above = (uShadowFold.x + uv.y * uShadowFold.y) * uShadowFold.z;
+          vec3 groundRay = mat3(viewMatrix) * vec3(-.575, 0., -.54);
+          groundRay.z += .48;
+          mvPosition.xyz += (groundRay * (length(up) * uShadowFold.w) - up) * above;
+          gl_Position = projectionMatrix * mvPosition;
+        `);
     };
     this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
 
@@ -827,7 +837,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
   /** The square's centre on the board top; the fold line sits FOOT_OFFSET_Z toward the camera. */
   setWorldPos(x: number, y: number, z: number): void { this.base.set(x, y, z + FOOT_OFFSET_Z); this.place(); this.requestRender(); }
-  triggerTremble(active: boolean): void { this.tremble = active && !this.reducedMotion; if (!this.tremble) this.rock.set(0); this.wake(); }
+  /** One rock on its sole. The pin stays while the player chooses a capture or a push. */
+  triggerTremble(active: boolean): void {
+    if (active && !this.reducedMotion) this.rock.v = 1.25;
+    else this.rock.set(0);
+    this.wake();
+  }
 
   /** Crisp 180 ms damped horizontal paper shudder on refusal (skipped under reduced motion). */
   triggerRefusalShudder(): void {
@@ -1095,7 +1110,6 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
     if (on) {
-      this.tremble = false;
       this.cancelShudder();
       this.cancelSkid();
       this.endFall();
@@ -1131,11 +1145,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.faceDown && this.flap.atRest && this.flap.p >= 1) this.faceDown = false;
     if (this.awaitingLand && (this.flap.p <= 0 || this.time >= this.landBy)) { const land = this.awaitingLand; this.awaitingLand = null; land(); }
     this.lean.step(dt); const leanMoving = !settle(this.lean);
-    if (this.tremble) this.rock.set(0.035 * Math.sin(this.time * Math.PI * 2 * 9));
     this.rock.step(dt); const rockMoving = !settle(this.rock);
     this.lift.step(dt); const liftMoving = !settle(this.lift);
     this.stance.step(dt); const shifting = !settle(this.stance);
-    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || shifting || this.tremble;
+    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || shifting;
     if (moving || dirty) { this.place(); this.requestRender(); }
     return moving || playing || this.tweens.length > 0 || this.loading > 0 || this.awaitingLand !== null;
   }
@@ -1271,8 +1284,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     (this.U.uFibreScale.value as THREE.Vector2).set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     (this.U.uCanvas.value as THREE.Vector2).set(cw, ch);
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);
-    const shadow = this.U.uShadowFold.value as THREE.Vector3;
-    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z);
+    const shadow = this.U.uShadowFold.value as THREE.Vector4;
+    const heavy = bank.character === 'guard' || bank.character === 'ogre' || bank.character === 'rook' || bank.character === 'beast';
+    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z, heavy ? 1.14 : bank.character === 'pawn' ? .84 : .95);
     this.footW = bank.registrationHeightPx * k * 0.18;
   }
 
@@ -1300,7 +1314,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const f = smoother(this.fold), cut = this.split;
     const joined = this.frameless && !f && !cut;
     if (this.hi.visible === joined) this.setJoined(joined);
-    (this.U.uShadowFold.value as THREE.Vector3).z = 0.57 * pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
+    (this.U.uShadowFold.value as THREE.Vector4).z = pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
     this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;

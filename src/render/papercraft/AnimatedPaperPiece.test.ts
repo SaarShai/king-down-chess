@@ -295,6 +295,25 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('anchors both shadow halves at the painted sole and gives heavy figures more reach', () => {
+    const reach = (character: string) => {
+      const { p } = piece({ bank: { ...IDLE, character } });
+      const caster = p.root.getObjectsByProperty('castShadow', true)[0] as THREE.Mesh;
+      const shader = { vertexShader: '#include <project_vertex>', uniforms: {} as Record<string, THREE.IUniform> };
+      caster.customDepthMaterial!.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      const v = shader.uniforms.uShadowFold.value as THREE.Vector4;
+      const footV = 1 - IDLE.pivot[1] / IDLE.canvasSize[1];
+      expect(v.x + footV * v.y).toBeCloseTo(0, 8);
+      expect(v.z).toBeCloseTo(1);
+      expect(shader.vertexShader).toContain('modelViewMatrix[1]');
+      p.dispose();
+      return v.w;
+    };
+    const archer = reach('archer');
+    expect(reach('pawn')).toBeLessThan(archer);
+    for (const figure of ['guard', 'rook', 'ogre', 'beast']) expect(reach(figure)).toBeGreaterThan(archer);
+  });
+
   it('binds the live frame to the card and its shadow depth material', async () => {
     const { p, cache } = piece({ bank: ATTACK });
     await p.preload([ATTACK]);
@@ -617,6 +636,22 @@ describe('AnimatedPaperPiece', () => {
     king.setReducedMotion(true);
     expect(king.leanAngle).toBeCloseTo(0.5, 6);
     king.dispose();
+  });
+
+  it('settles the focused target while the player is still choosing capture or push', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await flush();
+    p.triggerTremble(true);
+    p.update(1 / 30);
+    expect(p.rockAngle).toBeGreaterThan(.01);
+    await run(p, 1);
+    expect(p.update(1 / 60)).toBe(false);
+    expect(p.rockAngle).toBe(0);
+    p.setReducedMotion(true);
+    p.triggerTremble(true);
+    expect(p.update(1 / 30)).toBe(false);
+    expect(p.rockAngle).toBe(0);
+    p.dispose();
   });
 
   it('springs lift and settles to rest (update returns false when idle-still)', async () => {

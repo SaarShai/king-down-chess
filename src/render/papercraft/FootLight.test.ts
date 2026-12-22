@@ -64,4 +64,14 @@ describe('standee grounding', () => {
     hingeGroup.position.x = 0;
     expect(centre()).toBeCloseTo(rest);
   });
+  it('separates the two touching paws within one footprint without splitting the pool', () => {
+    print('beast');
+    const c = new Color();
+    light.getColorAt(0, c);
+    expect(c.g).toBe(0);
+    light.getColorAt(1, c);
+    expect(c.g).toBeGreaterThan(0);
+    expect(c.g).toBeLessThan(.3);
+    expect(c.r).toBe(1);
+  });
 });

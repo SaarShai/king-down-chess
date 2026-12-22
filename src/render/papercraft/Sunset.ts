@@ -32,7 +32,8 @@ const stone = /* glsl */ `
   float ledge = 1. - smoothstep(.005, .028, min(lip.x, lip.y));
   float rough = clamp(.45 + normal.x * 1.9, .04, 1.);
   outgoingLight += ledge * rough * mix(vec3(.06,.09,.12),vec3(.44,.24,.075),.24 + .76 * sun);
-  outgoingLight += vec3(.18,.068,.014) * sun * sun * (.65 + rough * .4);
+  outgoingLight += vec3(.18,.068,.014) * sun * sun * (.65 + rough * .4) * gSun;
+  outgoingLight *= mix(vec3(.71,.76,.89), vec3(1.), gSun);
   #ifdef USE_COLOR
     if (vColor.r < .5) {
       // Burnished corners follow the actual stone, behind the weapon and the boots.
