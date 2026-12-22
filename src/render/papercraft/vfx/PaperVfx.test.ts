@@ -60,6 +60,19 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
 }
 
 describe('interrupting a capture', () => {
+  it('flies the shaft, lands at the same beat and releases the arrow without creating new meshes', () => {
+    const host = mockHost(), vfx = new PaperVfx(host);
+    const archer = mockPiece(19, -1, 4), victim = mockPiece(35, -1, -1);
+    const children = [...vfx.layer.children];
+    const shot = vfx.play('paper-shot', { striker: archer, actor: archer, victim, fromSquare: 19, toSquare: 35 });
+    expect(shot.beatDelayMs('release')).toBeCloseTo(276);
+    expect(shot.beatDelayMs('contact')).toBeCloseTo(460);
+    runUntilRest(vfx);
+    expect(vfx.layer.children).toEqual(children);
+    expect(vfx.layer.children.every(o => !o.visible)).toBe(true);
+    vfx.dispose();
+  });
+
   it.each(['cancel','reduce'])('relaxes the fighter immediately on %s', why => {
     const host = mockHost(), { camera } = host;
     camera.position.set(0, 84, 45); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
