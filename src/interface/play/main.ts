@@ -2241,6 +2241,10 @@ function resultLight(won: boolean, t: number) {
   boardBox.style.setProperty('--result-light', String(won ? .26 - .13 * t : .16 * t));
   if (!won) boardBox.style.setProperty('--result-saturation', String(1 - .5 * t));
 }
+function lastKings() {
+  const side = game.pos.turn;
+  return { king: game.rules.kings[side]?.king ?? PLAIN_KINGS[side], dark: !!side, winner: kingFile((side ^ 1) as Color) };
+}
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
   ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
@@ -2278,7 +2282,7 @@ function showResult(deadline = armResult()) {
   endResult = cancel;
   const scene = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
-      king: game.rules.kings[game.pos.turn]?.king ?? PLAIN_KINGS[game.pos.turn], dark: !!game.pos.turn, fast: motion === 'fast', skip: () => finish(true) }) : null;
+      ...lastKings(), fast: motion === 'fast', skip: () => finish(true) }) : null;
   const fall = () => {
     falling = true;
     cue('mateImpact'); pulse('heavy'); hold(90);
@@ -2663,7 +2667,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (summary && !gauntletActive) shareFor.set(card, () => resultShareControl(summary, announce));
     finishActions(actions);
     card.append(body, actions);
-    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won);
+    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
     detail.append(card); void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
     // The seal presses into the sheet once, then the light runs along Rematch.

@@ -1,7 +1,33 @@
 import { tween, reducedMotion } from '../play/fx';
+import type { KingName } from '../../rules/engine';
+import { loadBow } from './fall';
+import { uncrown } from './visor';
 import { layer } from './camera';
 
-export function crest(host: HTMLElement, won: boolean, word: string) {
+export interface Monarchs { king: KingName; dark: boolean; winner: string }
+
+/** Set the actual players to either side of the laurel, behind the broken crown. */
+function figures(host: HTMLElement, { king, dark, winner }: Monarchs) {
+  const victor = new Image();
+  victor.alt = ''; victor.className = 'crown-victor';
+  victor.src = `/ui/pieces/${winner}.webp`;
+  const other = document.createElement('canvas');
+  other.className = 'crown-fallen';
+  other.setAttribute('aria-hidden', 'true');
+  host.prepend(victor, other);
+  void loadBow(`bow/${king.toLowerCase()}/${dark ? 'black' : 'white'}`).then(({ bank, image }) => {
+    if (!host.isConnected) return;
+    const { size, columns } = bank;
+    other.width = other.height = size;
+    const ctx = other.getContext('2d');
+    if (!ctx) return;
+    const index = bank.frames[bank.frames.length - 1][1];
+    ctx.drawImage(image, index % columns * size, Math.floor(index / columns) * size, size, size, 0, 0, size, size);
+    uncrown(other, king, dark, index);
+  }).catch(() => {});
+}
+
+function crest(host: HTMLElement, won: boolean, word: string, kings: Monarchs) {
   host.classList.add('crown-crest');
   const art = new Image();
   art.alt = '';
@@ -11,12 +37,13 @@ export function crest(host: HTMLElement, won: boolean, word: string) {
   const title = document.createElement('span');
   title.textContent = word;
   host.replaceChildren(art, title);
+  if (won) figures(host, kings);
 }
 
-export function crownResult(card: HTMLElement, won: boolean) {
+export function crownResult(card: HTMLElement, won: boolean, kings: Monarchs) {
   const title = card.querySelector('h3')!;
   card.dataset.crowned = '';
-  crest(title, won, title.textContent!);
+  crest(title, won, title.textContent!, kings);
 }
 
 /** Keep the real values in the accessibility tree and count only whole numbers. */
@@ -44,17 +71,20 @@ export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement,
   const move = `translate(${x}px,${y}px) scale(${b.width / a.width})`;
   root.dataset.settling = '';
   plate.animate([{ transform: 'none' }, { transform: move }], { duration: ms, fill: 'forwards', easing: 'cubic-bezier(.52,0,.22,1)' });
-  root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms * .42, delay: ms * .58, fill: 'forwards' });
+  for (const veil of root.querySelectorAll('.crown-dawn, .crown-rays')) {
+    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+  }
+  plate.parentElement!.animate([{ backgroundColor: '#010b16af' }, { backgroundColor: 'transparent' }], { duration: ms, fill: 'forwards' });
   tally(card);
   return window.setTimeout(done, ms);
 }
 
-export function trophy(root: HTMLElement, won: boolean) {
+export function trophy(root: HTMLElement, won: boolean, kings: Monarchs) {
   const prize = layer(root, 'prize');
   layer(prize, 'dawn'); layer(prize, 'rays');
   const plate = layer(prize, 'award');
   const jewel = layer(plate, 'medal');
-  crest(jewel, won, won ? 'Victory' : 'Defeat');
+  crest(jewel, won, won ? 'Victory' : 'Defeat', kings);
   layer(jewel, 'gleam');
   return { prize, plate, jewel };
 }

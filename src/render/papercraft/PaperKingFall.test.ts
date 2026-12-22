@@ -27,3 +27,15 @@ it('lifts the crown free before it falls to the floor', () => {
   expect(crownFlight(.8).y).toBeLessThan(crownFlight(1).y);
   expect(crownFlight(1).y).toBeCloseTo(.36);
 });
+
+it('starts on the inclined helmet and lands level at the same point for every king', () => {
+  for (const head of [{ x: -.038, y: -.46, angle: -6 }, { x: .012, y: -.41, angle: 9 }]) {
+    expect(crownFlight(0, head)).toEqual(head);
+    // The band must clear the face before it drops below the visor.
+    expect(crownFlight(.41, head).x - head.x).toBeGreaterThan(.18);
+    expect(crownFlight(.41, head).y).toBeLessThan(head.y);
+    expect(crownFlight(1, head).x).toBeCloseTo(.326);
+    expect(crownFlight(1, head).angle).toBeCloseTo(0);
+    expect(crownFlight(1, head).y).toBeCloseTo(.36);
+  }
+});
