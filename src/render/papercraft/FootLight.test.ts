@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { Group, Matrix4 } from 'three';
+import { Color, Group, Matrix4 } from 'three';
 import { addFootLight, footLight, type GroundedPiece } from './FootLight';
 import { TILE_SIZE } from './types';
 
 describe('standee grounding', () => {
   const light = footLight();
-  function print(character: string, hop = 0) {
+  function print(character: string, hop = 0, army = 'white') {
     const root = new Group();
     root.position.set(3, 0.12 + hop, 4);
     light.count = 0;
-    addFootLight(light, { root, height: TILE_SIZE, hingeGroup: new Group(), currentBank: { character, kind: 'still' } } as GroundedPiece, 1, 0.12);
+    addFootLight(light, { root, height: TILE_SIZE, hingeGroup: new Group(), currentBank: { character, army, kind: 'still' } } as GroundedPiece, 1, 0.12);
     return Array.from({ length: light.count }, (_, i) => {
       const m = new Matrix4();
       light.getMatrixAt(i, m);
@@ -23,6 +23,22 @@ describe('standee grounding', () => {
     expect(right[12]).toBeGreaterThan(3);
     expect(left[13]).toBeCloseTo(0.126);
     expect(right[14]).toBeLessThan(left[14]);
+  });
+  it('plants both black Guard boots level and puts a darker core beneath each sole', () => {
+    const [pool, left, right] = print('guard', 0, 'black');
+    expect(left[12]).toBeCloseTo(3 - .15 * TILE_SIZE);
+    expect(right[12]).toBeCloseTo(3 + .15 * TILE_SIZE);
+    expect(left[14]).toBeCloseTo(4);
+    expect(right[14]).toBeCloseTo(4);
+    const c = new Color();
+    for (const [i, foot] of [pool, left, right].entries()) {
+      light.getColorAt(i, c);
+      expect(c.r).toBeCloseTo(i ? 1 : .58);
+      if (i) expect(foot[10]).toBeLessThan(pool[10] / 2);
+    }
+    expect(print('beast', 0, 'black')).toHaveLength(3);
+    expect(print('beast')).toHaveLength(2);
+    expect(print('guard')[1][14]).toBeLessThan(4);
   });
   it('loses both contacts on a leap but leaves the pool on the square', () => {
     const airborne = print('pawn', TILE_SIZE);

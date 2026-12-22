@@ -412,6 +412,7 @@ const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
+uniform float uCharcoal;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
 // the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
@@ -451,15 +452,30 @@ const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
 const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     // One dark painted outline. The light cuts into the paint on the right shoulder and reflects blue on the left.
     vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
-    vec2 edge = (dx * uLightDir.x + dy * uLightDir.y);
+    vec2 edge = uCharcoal > 0. ? dx * .49 + dy * .87 : dx * uLightDir.x + dy * uLightDir.y;
     vec2 glintOffset = edge * max(1.54, uEdge.y * uTexel.y / max(length(dy), .00001) * 1.26);
     float lit = 1. - smoothstep(.18, .94, texture2D(map, vMapUv + glintOffset, .6).a);
     float sky = 1. - smoothstep(.18, .94, texture2D(map, vMapUv - glintOffset, .6).a);
     float outN = 1. - smoothstep(.27,.98, min(spr.a, texture2D( map, vMapUv, 1.05 ).a));
     float ink = smoothstep(.25, .72, dot(col, vec3(.22, .66, .12)));
-    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
-    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
-    col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    if (uCharcoal > 0.) {
+      // Darken the broad planes of steel. Leave the coloured leather, eyes and heraldry legible.
+      float steel = 1. - smoothstep(.08, .31, max(col.r,col.b) - min(col.r,col.b));
+      float high = smoothstep(.15, .72, (uFoot.x - (1. - vCardUv.y) * uCanvas.y) / uFoot.y);
+      col *= 1. - uCharcoal * (.25 + .75 * steel) * vec3(1.,.94,.79);
+      col += vec3(.35,.235,.10) * high * ink * ink;
+      col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+      // The sunset grazes the top of a curved plate before it glints at the edge.
+      // Suppress the return edge on thin spears and the underside of every boot.
+      float arc = 1. - texture2D(map, vMapUv + dy * 3.8, 1.45).a;
+      float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high);
+      col += vec3(.66,.36,.175) * arc * sunward * (.62 + .38 * ink);
+      col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward);
+    } else {
+      col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
+      col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
+      col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    }
     float card = spr.a;
 ` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
@@ -699,6 +715,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
+      uCharcoal: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
@@ -1174,7 +1191,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (!w) return false;
     const url = this.urlOf(w.frame);
     if (w.bank !== this.bank && w.bank.canvasSize.join() === this.bank?.canvasSize.join() && w.bank.pivot.join() === this.bank?.pivot.join() && bankScale(w.bank) === bankScale(this.bank!)) {
-      this.bank = w.bank;                                       // same framing (a still of a bank): keep the geometry
+      this.useBank(w.bank);                                    // same framing (a still of a bank): keep the geometry
     }
     const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
     if (fkey === this.frameKey || this.failedUrls.has(url)) { this.wanted = null; return false; }
@@ -1203,8 +1220,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     return true;
   }
 
-  private applyBank(bank: RuntimeBank): void {
+  private useBank(bank: RuntimeBank): void {
     this.bank = bank;
+    this.U.uCharcoal.value = bank.army !== 'black' || bank.character === 'symbol' ? 0 : bank.character === 'pawn' ? .51 : .29;
+  }
+
+  private applyBank(bank: RuntimeBank): void {
+    this.useBank(bank);
     const key = `${bank.character}/${bank.id}/${bank.canvasSize}/${bank.pivot}/${bank.registrationHeightPx}/${bank.boardScale ?? ''}`;
     let g = this.geos.get(key);
     if (!g) { g = cardGeometry(bank, this.upb); this.geos.set(key, g); }

@@ -1092,6 +1092,29 @@ describe('frameless and piecescale defaults (Option B: frameless + 1.25x)', () =
     expect(desktopFrameless).toContain('mix( uTooth, 0.120, inside )');
   });
 
+  it('reserves the charcoal finish for black paintings and leaves symbols and ivory untouched', async () => {
+    const { p } = piece();
+    await flush();
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '#include <map_fragment>' };
+    p.root.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.Material;
+      if (m?.customProgramCacheKey().includes('-front-')) m.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    });
+    const charcoal = shader.uniforms.uCharcoal;
+    const archer = charcoal.value;
+    expect(archer).toBeGreaterThan(0);
+    void p.play({ ...IDLE, character: 'pawn' });
+    p.update(1 / 60);
+    expect(charcoal.value).toBeGreaterThan(archer);
+    void p.play({ ...IDLE, character: 'pawn', army: 'white' });
+    p.update(1 / 60);
+    expect(charcoal.value).toBe(0);
+    void p.play({ ...IDLE, character: 'symbol' });
+    p.update(1 / 60);
+    expect(charcoal.value).toBe(0);
+    p.dispose();
+  });
+
   it('defaults AnimatedPaperPiece to frameless (no kraft core slabs, thin zHalf) and separates shader cache keys', () => {
     const { p: def } = piece();
     const { p: framed } = piece({ frameless: false });
