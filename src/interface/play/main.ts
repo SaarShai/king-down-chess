@@ -69,6 +69,7 @@ import { practiceTable } from './seal-table';
 import { pieceArt, setPixelArt } from './piece-art';
 import { playScreen, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
+import { handOffPlay } from './title/opening';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
@@ -4011,6 +4012,7 @@ const shell = mountShell(root, renderPlace);
 if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.
 shell.start();
+window.addEventListener('kingdown-interface-ready', handOffPlay, { once: true });
 // A dated Daily Gauntlet or ?gauntlet= link loads the Solo Gauntlet.
 if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
   gauntletRun = mountGauntlet({
