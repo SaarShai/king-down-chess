@@ -166,11 +166,17 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   // At a rim or an occupied square, fold in place. Only the Beast can pull the card back in.
   const room = Math.min(1, Math.abs(flank) * 1.4);
   const roll = side * (cut ? 0.67 : tossed ? 0.65 : bitten ? 0.64 : 0.54) * (0.38 + 0.62 * room);
+  // Keep the split open until the panels turn into fragments at the floor beat.
+  const rip = cut ? easeOut((t - .14) / .24) : 0;
+  const crumble = cut ? clamp((t - .53) / .23, 0, 1) : 0;
   return {
     x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*slip, y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
     lean: -z * jolt * 0.18, rock: -roll * jolt * size - (tossed ? side * carry * 0.69 * room : 0),
     sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
     sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt,
-    opacity: 1, split: null,
+    opacity: 1 - crumble*crumble, split: rip ? {
+      x: side * TILE_SIZE * (.157 + .21*crumble) * rip * room, y: TILE_SIZE * .072 * rip,
+      tilt: -.2 * side * rip, lowTilt: .084 * side * rip,
+    } : null,
   };
 }

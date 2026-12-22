@@ -43,6 +43,7 @@ import { readyLibrary, type readyTrack } from './ReadyPose';
 import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
+import { knightArc } from './vfx/Dive';
 import { PIECE_CHOREOGRAPHY, TIMING, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
@@ -628,7 +629,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (disposed || busy || stillBoard()) return;
     cards.get(square)?.piece.triggerRefusalShudder();
   }
-  function drawMarks() { marks.setMarks(Object.keys(lit).length ? mergeMarks(plain, lit) : plain); }
+  function drawMarks() {
+    const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
+    // The Archer and Paladin now travel along their own arc. Keep both rings and every legal preview.
+    marks.setMarks(busy && !stillBoard() && shown?.paths.some(p => p.arc)
+      ? { ...shown, paths: shown.paths.filter(p => !p.arc) } : shown);
+  }
   function syncEffects(animate = true) {
     if (!position) return;
     const shown = structuredClone(position);
@@ -989,8 +995,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const attack = attackBankOf(banksOf(mover.character, mover.army), f);
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
           const timing = captureTiming(piece, dist);
+          const dive = piece === 'knight' && !powerVfx && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
-          if (!ranged && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
+          if (!ranged && !dive && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
           else await turnToward(mover, f, null, curFacing);
           curFacing = f;
           if (!live()) break;
@@ -1036,6 +1043,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (fx()) {
             // The power or card wins the contact (once); else the piece's own strike (the archer's golden arrow, the Beast's tier).
             const id = powerVfx && !burstShown && !ranged ? powerVfx : tier && vfx.timelineIds.includes(tier.vfx) ? tier.vfx : strikeVfx;
+            // A Knight arrives on the very tick his steel lands. His approach is the attack.
+            if (dive) others.push(glide(mover.piece, at, victimSq, Math.max(contactMs, leadOf(id)*factor()),
+              TILE_SIZE*dive.height, TILE_SIZE*chore.stopShortRatio, TILE_SIZE*dive.bow));
             if (id === powerVfx) { showPower(); playMirror(); }
             let contactBeat = 'contact';
             try { if (vfx.timeline(id).beats.contact == null) contactBeat = 'impact'; } catch { /* the play below throws the same */ }
@@ -1064,8 +1074,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (victim) {
               const to = step.victim.to, slide = step.beats.find(b => b.name === 'slide')?.dir;
               victim.piece.square = to;
-              if (fx() && slide) victim.piece.triggerSkidLean(slide.x, slide.z);
-              others.push(glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, 0, 0, 0, feelEase(FEEL.ogre.slideEase)).then(() => {
+              if (fx() && slide) victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined);
+              others.push(glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase)).then(() => {
                 if (!live() || !fx()) return;
                 juice('landing-dust', { toSquare: to }); scene.pulseTileDip(to);
               }));
@@ -1080,7 +1090,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (live() && action.to !== at) {
           const stepFacing = facingFor(at, action.to, scene.flipped);
           mover.piece.square = action.to;
-          await travel(mover, at, action.to, stepFacing, TIMING.settleHop, 0, curFacing, { overrideMs: captureTiming(piece, 1).step, curve: piece === 'knight' ? feelEase(FEEL.capture.travelEase) : moveCurve });
+          await travel(mover, at, action.to, stepFacing, piece === 'knight' ? 0 : TIMING.settleHop, 0, curFacing, { overrideMs: captureTiming(piece, 1).step, curve: piece === 'knight' ? feelEase(FEEL.capture.travelEase) : moveCurve });
           land(mover, action.to);
           curFacing = stepFacing;
         }

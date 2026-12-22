@@ -19,7 +19,7 @@ export function drawSabre(b: Brush, ms: number, lead: number, dx: number, dy: nu
   const tail = -0.98 + smooth((ms+43) / 325) * 2;
   const tip = sabrePoint(head, dx, dy, side);
   const heat = smooth((ms + 88)/86);
-  const opacity = draw * (1 - smooth((ms-28)/155));
+  const opacity = draw * (1 - smooth((ms-8)/59));
   const edge = ms < -33 ? 0x92d9ff : 0xdaffff;
   // The weapon foreshortens as it comes across. The hand never leaves the hilt.
   if (opacity) {
@@ -46,7 +46,7 @@ export function drawSabre(b: Brush, ms: number, lead: number, dx: number, dy: nu
     b.streak(px, py-star, 0, star*1.48, 0.026, 0xffffff, opacity);
   }
   if (head - tail < 0.06) return;
-  const fade = smooth((ms+124)/110) * (1 - smooth((ms-45)/190));
+  const fade = smooth((ms+124)/110) * (1 - smooth((ms-36)/143));
   const span = head - tail;
   // Independent edges produce the folded dark underside, glowing bevel, and the stray thread of silver.
   for (let pass = 0; pass < 5; pass++) {

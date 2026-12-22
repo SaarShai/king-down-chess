@@ -1,4 +1,4 @@
-import { mateCamera, traceCheck, type Point, type Frame, type Ray } from '../../render/papercraft/PaperKingFall';
+import { mateCamera, strikeFromRight, traceCheck, type Point, type Frame, type Ray } from '../../render/papercraft/PaperKingFall';
 import type { Checker } from '../../move-text';
 
 export type Animate = (node: HTMLElement, keys: Keyframe[], delay: number, duration: number, easing?: string) => Animation;
@@ -19,6 +19,7 @@ export function followCheck(root: HTMLElement, board: HTMLElement, cells: HTMLEl
     return { x: r.left + r.width * .5 - left, y: r.top + r.height * .78 - top };
   };
   const king = point(square), rays = threats.map(({ sq, path }) => ({ ...point(sq), arc: path === 'arc' }));
+  root.toggleAttribute('data-reverse', strikeFromRight(king, rays));
   const { center, line, close } = mateCamera(width, height, tile, king, rays);
   const track = layer(root, 'track');
   const shade = document.createElement('canvas');

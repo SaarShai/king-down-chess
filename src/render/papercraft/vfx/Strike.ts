@@ -2,12 +2,15 @@
 // and the same scene clock, including the held frame. No timers or separate animation loop.
 import * as THREE from 'three';
 import { TILE_SIZE, type PaperPieceHandle } from '../types';
-import type { PaperPrimitiveBuilder, PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
+import type { PaperPrimitiveBuilder, PaperTrackType, PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
 import type { Brush } from './StrikeInk';
 import { drawSabre } from './Sabre';
 import { Stance } from './Duel';
 import { stoneImpact } from './Stone';
 import { clawCut } from './Tear';
+import { silverWake } from './Silver';
+import { Arrow, flightMs } from './Arrow';
+import { dive } from './Dive';
 
 const clamp = (v: number) => Math.max(0, Math.min(v, 1));
 const smooth = (v: number) => { const t = clamp(v); return t*t*(3-2*t); };
@@ -18,6 +21,8 @@ const SILVER = { hot: 0xd2f9ff, edge: 0x48d5ff, pool: 0x2a80dc, tint: '#89daff' 
 const CRIMSON = { hot: 0xffccae, edge: 0xf63737, pool: 0xe71021, tint: '#ff4232' };
 const IVORY = { hot: 0xffedcd, edge: 0xf7c8a4, pool: 0x936866, tint: '#ffceae' };
 const SUN = { hot: 0xffffbe, edge: 0xffb02d, pool: 0xff7210, tint: '#ffae32' };
+const JADE = { hot: 0xf6ffe2, edge: 0x76fee3, pool: 0x07896d, tint: '#94ffdb' };
+const STEEL = { hot: 0xeceaff, edge: 0xb1beff, pool: 0x4c56c4, tint: '#a3a6ff' };
 const chips = Array.from({ length: 64 }, (_, i) => ({
   angle: rand(i) * 2 - 1, speed: 0.55 + rand(i+74) * 1.15, delay: rand(i+190) * 0.09,
   twist: rand(i+123) * 13 - 6.5, width: 0.5 + rand(i+317), heat: rand(i+403),
@@ -42,7 +47,7 @@ export class Strike {
   private readonly tier: number;
   private readonly beast: boolean;
   private readonly heavy: boolean;
-  private readonly bow: boolean;
+  private readonly bow?: Arrow;
   private readonly queen: boolean;
   private readonly power: number;
   private readonly knight: boolean;
@@ -67,21 +72,21 @@ export class Strike {
     const dx = sign * ((to & 7) - (from & 7)), dy = sign * ((to >> 3) - (from >> 3));
     const len = Math.hypot(dx, dy) || 1;
     this.x = dx / len; this.y = dy / len;
-    this.side = Math.sign(flank ?? 0) || (dx < 0 ? -1 : 1);
+    this.side = (inst.timeline.id === 'knight-impact' ? Math.sign(dx) : Math.sign(flank ?? 0)) || (dx < 0 ? -1 : 1);
     const id = inst.timeline.id;
     this.beast = id.startsWith('beast-maul');
     this.tier = id === 'beast-maul-3' ? 2 : id === 'beast-maul-2' ? 1 : 0;
     this.heavy = id === 'ogre-slam' || id === 'rook-ram' || id === 'guard-bash';
-    this.bow = id === 'paper-shot';
+    if (id === 'paper-shot') this.bow = new Arrow(flightMs(from, to));
     this.queen = id === 'queen-sweep';
     this.knight = id === 'knight-impact';
     this.rook = id === 'rook-ram';
-    this.palette = this.queen || this.knight ? SILVER : this.beast ? CRIMSON : id === 'paladin-lance' ? SUN : IVORY;
+    this.palette = this.queen ? SILVER : this.knight ? STEEL : this.beast ? CRIMSON : this.bow ? JADE : id === 'paladin-lance' ? SUN : IVORY;
     this.stance = new Stance(striker.hingeGroup);
     if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
     this.center = inst.anchors.impact.clone();
     this.focus = this.queen ? 1 : this.heavy || this.knight ? .84 : this.beast ? .57 + .16*this.tier : id==='paper-lunge' ? .12 : .6;
-    this.power = this.beast ? 0.84 + this.tier * 0.25 : this.heavy ? 1.14 : id === 'paper-lunge' ? 0.65 : 1;
+    this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .76 : this.bow ? .68 : id === 'paper-lunge' ? 0.65 : 1;
     for (const p of env.host.allPieces()) {
       if (p === inst.victim || p === striker || p.square < 0) continue;
       const distance = Math.hypot((to & 7) - (p.square & 7), (to >> 3) - (p.square >> 3));
@@ -89,14 +94,20 @@ export class Strike {
     }
   }
 
+  /** These silhouettes live in the two warm ink draws. Do not build a second card on top of them. */
+  draws(type: PaperTrackType): boolean {
+    if (this.bow) return type === 'bolt' || type === 'star' || type === 'ribbon' || type === 'stack' || type === 'lean' || type === 'bits';
+    return this.beast && type === 'star';
+  }
+
   private pose(ms: number, focus: number): void {
     if (!this.posed) return;
-    if (ms >= 370) { this.relax(); return; }
-    const { load, hit } = pressure(ms, this.lead);
+    if (ms >= (this.queen ? 490 : 370)) { this.relax(); return; }
+    const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
     const g = this.striker.hingeGroup, side = this.side;
     const weight = this.heavy || this.knight;
     const across = this.x * (this.queen ? .38 : .29) + side * Math.abs(this.y) * (this.queen ? .46 : weight ? -.23 : .28);
-    const reach = this.beast ? .38 + .056 * this.tier : weight ? .25 : this.queen ? .16 - .36 * Math.abs(this.y) : .14;
+    const reach = this.beast ? .38 + .056 * this.tier : this.rook ? .39 : weight ? .25 : this.queen ? .16 - .36 * Math.abs(this.y) : .14;
     const lunge = this.bow ? -.08 * load : -(this.queen ? .22 : .14) * load + reach * hit;
     const height = this.rook ? .71*load : this.beast ? hit*(.21 + .032*this.tier) : hit*.05;
     g.position.x = TILE_SIZE * (lunge * this.x - side * load * (this.queen ? .1 : .055));
@@ -104,10 +115,14 @@ export class Strike {
     g.position.z = -TILE_SIZE * lunge * this.y;
     g.position.y = TILE_SIZE * height;
     g.rotation.z = across * (load - hit * (this.bow ? .28 : this.queen ? .28 : .85));
-    const crouch = this.rook ? hit*.21 : (this.beast ? .16 + .035*this.tier : this.heavy ? .24 : .14) * load;
-    const size = 1 + (.31 + (this.beast ? .14 : 0))*focus;
+    if (this.knight) {
+      g.rotation.z = side*(.14*load - .57*hit);
+      g.position.x -= TILE_SIZE * side * .31*hit*Math.abs(this.y);
+    }
+    const crouch = this.rook ? hit*.21 : this.knight ? .15*hit - .13*load : (this.beast ? .16 + .035*this.tier : this.heavy ? .24 : .14) * load;
+    const size = 1 + (this.queen ? .39 : this.beast ? .45 : .31)*focus;
     this.stance.set(size*(1+crouch*.33-hit*.035),size*(1-crouch+hit*.055));
-    const rear = 1 + .31*focus;
+    const rear = 1 + (this.queen ? .46 : .31)*focus;
     this.target?.set(rear, rear);
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
     const { impact, victimFoot } = this.inst.anchors;
@@ -133,7 +148,8 @@ export class Strike {
   update(ms: number): void {
     if (ms < -this.lead) return;
     if (!this.contact && ms >= 0) { this.contact = true; ms = 0; }
-    const k = smooth((ms + this.lead) / this.lead) * (1 - smooth((ms - 126)/244)) * this.focus;
+    const out = this.queen ? smooth((ms - 242)/248) : smooth((ms - 126)/244);
+    const k = smooth((ms + this.lead) / this.lead) * (1 - out) * this.focus;
     const { air, floor } = this.env.ink, { victimFoot: foot, impact, foot: start } = this.inst.anchors;
     this.env.lens.lean(k, this.inst.worldAnchors.bow, this.inst.worldAnchors.impact);
     this.pose(ms,k); this.light(ms);
@@ -151,6 +167,18 @@ export class Strike {
       return;
     }
     if (this.beast) clawCut(this.env.ink, impact, foot, ms, this.x, this.y, this.tier);
+    if (this.knight) {
+      const p = this.striker.root.position;
+      this.wrist.set(-this.side*.18*TILE_SIZE,this.striker.height*.55,0);
+      this.env.layer.worldToLocal(this.striker.hingeGroup.localToWorld(this.wrist));
+      air.at(impact.x,impact.y,impact.z).project(this.wrist,this.grip);
+      dive(this.env.ink,ms,this.lead,this.side,this.grip,p,foot);
+      if (ms<0) return;
+    }
+    if (this.bow) {
+      this.bow.draw(this.env, this.inst, this.striker, ms, this.lead, this.x, this.y);
+      if (ms < 0) return;
+    }
     if (this.queen && ms < 320) {
       const h = this.striker.hingeGroup;
       this.wrist.set(this.side*.13*TILE_SIZE, this.striker.height*.58, 0);
@@ -188,9 +216,13 @@ export class Strike {
     air.at(impact.x,impact.y,impact.z);
     air.spot(0,0,.82*power,.65*power,pool,hot*.25);
     air.spot(0,0,.35*power,.33*power,edge,hot*.49);
-    air.spot(0,0,.14,.132,core,hot*.93);
+    air.spot(0,0,.14,.132,core,hot*(this.bow ? .44 : .93));
+    if (this.queen) {
+      silverWake(this.env.ink, foot, this.inst.victim?.root.position ?? foot, ms, this.x, this.y, this.side);
+      return;
+    }
     // Spray past the opponent's feet. The brightest flecks move ahead of the fallen silhouette.
-    const angle = Math.atan2(this.y,this.x) - (this.queen ? this.side*Math.sign(this.y||1)*1.36 : this.beast ? -1.18*this.side : 0);
+    const angle = Math.atan2(this.y,this.x) + (this.beast ? 1.18*this.side : 0);
     for (let i = 0; i < Math.floor((this.beast ? 32 : 44)*power); i++) {
       const p = chips[i], dt = t + .035 - p.delay * (i % 3 ? .59 : 1);
       if (dt <= 0) continue;
@@ -202,7 +234,7 @@ export class Strike {
       if (i % (this.beast ? 2 : 5) === 0 && t > 0.035) {
         scrap(air, x, y, p.twist * dt * 2, 0.128 * p.width * Math.sqrt(f), f, this.beast ? 0xac142d : edge);
       } else {
-        const length = (.07 + .21*hot + .145*light) * p.width * f * (this.queen || this.beast ? .66 : 1);
+        const length = (.07 + .21*hot + .145*light) * p.width * f * (this.beast ? .66 : 1);
         air.spot(x, y, 0.135 * f, 0.135 * f, pool, f * .46);
         air.streak(x-vx*length, y-vy*length, vx*length, vy*length, (0.012 + 0.014*hot) * p.width, p.heat > 0.45 ? core : edge, f);
       }
@@ -248,7 +280,7 @@ export const drawCut: PaperPrimitiveBuilder = (track, { ink }) => {
       const sign = dx < 0 ? -1 : 1, id = inst.timeline.id;
       const beast = id.startsWith('beast-maul'), queen = id === 'queen-sweep';
       const heavy = id === 'rook-ram' || id === 'ogre-slam' || id === 'guard-bash';
-      if (inst.shared.strike && (queen || beast || heavy)) return; // These blows follow their own paths.
+      if (inst.shared.strike && (queen || beast || heavy || id==='knight-impact')) return;
       const dir = Math.atan2(dy, dx), alpha = smooth(u / 0.14) * (1 - smooth((u - 0.29) / 0.45));
       if (!alpha) return;
       const air = ink.air.at(p.x, p.y, p.z);
