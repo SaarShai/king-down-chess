@@ -127,6 +127,10 @@ async function checkBoardInput() {
     });
     await openScene(page, 'online-your-move');
     await square('e2 White Pawn').click(); await square('e4 empty').click(); await square('e4 White Pawn').waitFor();
+    await undo.focus(); await page.keyboard.press('Enter');
+    await square('e4 empty').waitFor();
+    assert.match(await focus(), /^[a-h][1-8] /, 'Undo in an online game gives the focus to the board');
+    await square('e2 White Pawn').click(); await square('e4 empty').click(); await square('e4 White Pawn').waitFor();
     const finish = page.getByRole('button', { name: /^Send/ });
     await finish.focus(); await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.answerTurn);

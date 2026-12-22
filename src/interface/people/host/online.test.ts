@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accountData } from '../../../account/data';
 import { Game } from '../../../game';
 import { M, N, R, parseSq, typeOf } from '../../../rules/engine';
@@ -705,31 +705,60 @@ it.each([['link', 'aborted', 2], ['link', 'playing', 2], ['link', 'waiting', 1],
   expect(attempts).toHaveLength(commands + 2);
 });
 
-it('a new link of a game with a lost start keeps that game out of the next invitation', async () => {
-  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
-  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  const attempts: string[] = [], links: string[] = [];
-  const send = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'https://kingdown.test').pathname, id = path.split('/')[3];
-    if (path === '/api/games') {
-      const { command_id } = JSON.parse(String(init?.body));
-      attempts.push(command_id);
-      if (attempts.length <= 2) throw new TypeError('Reply lost');
-      return Response.json({ view: { game_id: command_id, status: 'waiting', seat: 1, options: onlineOptions('pieces') } });
-    }
-    if (path.endsWith('/invite')) { links.push(id); return Response.json({ token: 'fixture', invite_id: 'made' }); }
-    if (id) return Response.json({ game_id: id, status: 'waiting', seat: 1, options: onlineOptions('pieces') });
-    return Response.json({ me: { handle: 'alice', icon: null } });
+describe('a lost start and what the player does before the next press', () => {
+  const setup = async () => {
+    vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+    vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const attempts: string[] = [], links: string[] = [], storage = memoryStorage();
+    const waiting = (id: string) => ({ game_id: id, status: 'waiting', seat: 1, options: onlineOptions('pieces') }) as never;
+    const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'https://kingdown.test').pathname, id = path.split('/')[3];
+      if (path === '/api/games') {
+        const { command_id } = JSON.parse(String(init?.body));
+        attempts.push(command_id);
+        if (attempts.length <= 2) throw new TypeError('Reply lost');
+        return Response.json({ view: waiting(command_id) });
+      }
+      if (path.endsWith('/invite')) { links.push(id); return Response.json({ token: 'fixture', invite_id: 'made' }); }
+      if (id) return Response.json(waiting(id));
+      return Response.json({ me: { handle: 'alice', icon: null } });
+    };
+    const { onlineHost } = await import('./index');
+    const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+      storage, fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+    await host.signIn();
+    return { host, attempts, links, storage, waiting };
   };
-  const { onlineHost } = await import('./index');
-  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
-    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
-  await host.signIn();
-  await expect(host.host.createLink('pieces')).rejects.toBeInstanceOf(TypeError);
-  await host.replaceLink({ game_id: attempts[0], status: 'waiting', seat: 1, options: onlineOptions('pieces') } as never);
-  await host.host.createLink('pieces');
-  expect(new Set(attempts).size).toBe(2);
-  expect(links).toEqual([attempts[0], attempts[2]]);
+
+  it('a new link on that game keeps it out of the next invitation', async () => {
+    const { host, attempts, links, waiting } = await setup();
+    await expect(host.host.createLink('pieces')).rejects.toBeInstanceOf(TypeError);
+    await host.replaceLink(waiting(attempts[0]));
+    await host.host.createLink('pieces');
+    expect(attempts[2]).toBe(attempts[0]);
+    expect(links).toEqual([attempts[0], attempts[3]]);
+    expect(attempts[3]).not.toBe(attempts[0]);
+  });
+
+  it('a new link on an older game keeps the lost game, so the friend gets one invitation', async () => {
+    const { host, attempts, waiting } = await setup();
+    await expect(host.host.invite('carol', 'pieces')).rejects.toBeInstanceOf(TypeError);
+    await host.replaceLink(waiting('older'));
+    await host.host.invite('carol', 'pieces');
+    expect(attempts).toHaveLength(3); expect(new Set(attempts).size).toBe(1);
+  });
+
+  it.each(['link', 'name'] as const)('a saved cancel that still waits to go out gives the next %s a new game', async kind => {
+    const { host, attempts, storage } = await setup();
+    const press = () => kind === 'link' ? host.host.createLink('pieces') : host.host.invite('carol', 'pieces');
+    await expect(press()).rejects.toBeInstanceOf(TypeError);
+    const cancel = (game: string) => storage.setItem('kingdown.account-command.alice',
+      JSON.stringify({ name: 'kingdown_abort', args: { game_id: game, command_id: 'cancel', expected_revision: 1 } }));
+    cancel(attempts[0]);
+    await press();
+    expect(new Set(attempts).size).toBe(2);
+    expect(host.views.some(view => view.game_id === attempts[3])).toBe(true);
+  });
 });
 
 it('a failed link fallback keeps the created game and chosen king', async () => {

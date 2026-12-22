@@ -1960,9 +1960,7 @@ function undoOrReplay() {
   const state = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault || !!arrangement || saveBlocked());
   if (!state.enabled) return;
   if (!state.replay) {
-    const focused = document.activeElement === controls.undo;
-    undo();
-    if (focused && !controls.undo.getClientRects().length) cells[cursor]?.focus({ preventScroll: true });
+    undo(document.activeElement === controls.undo);
     return;
   }
   if (!board || boardReplay.running) return;
@@ -2001,7 +1999,7 @@ function newCheck(before: Position, after: Position) {
   const king = stateMarks(game.context, after).check;
   return king != null && king !== stateMarks(game.context, before).check;
 }
-function undo() {
+function undo(focused = false) {
   if (!draft.length || thinking || ended || saveBlocked()) return;
   const before = draft.position, chain = draft.previewMove;
   const move = chain ? { ...chain, from: chain.captures.at(-2) ?? chain.from } : draft.steps.at(-1)?.move;
@@ -2010,6 +2008,8 @@ function undo() {
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   showSavedEdit(() => {
     board?.setPosition(draft.position, game.context); update(); announce(text.undone);
+    // The first turn has no reply to replay, so the button goes. An online turn paints late: take no focus from another control.
+    if (focused && !controls.undo.getClientRects().length && [document.body, controls.undo].includes(document.activeElement as HTMLElement)) cells[cursor]?.focus({ preventScroll: true });
     rewindStep(before, move);
   });
 }
@@ -3996,7 +3996,7 @@ function renderPlace(route: Route) {
   openingPractice = undefined;
   if (reload) { reload = false; void restoreResult(route); return; }
   clearResult();
-  // Forward from the map to its puzzle opens the puzzle again, so the run of the map ends first.
+  // Forward from the Learn map starts Learn again, so the run of the open map ends first.
   if (route.place !== 'game' || gauntletPrompt || route.practice) leaveGauntlet();
   homePoll?.update();
   if (route.place !== 'play') clearInviteLinkStatus();

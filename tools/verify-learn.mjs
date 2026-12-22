@@ -559,10 +559,14 @@ try {
     await page.goBack();
     await page.locator('.kd-learn-map').waitFor();
     assert.equal(await page.locator('.kd-learn-hud').count(), 0, 'Back from a puzzle opens the map that it came from');
+    // Forward returns to the map, as a reload of a puzzle does. It must not put a second map or a second run over the first.
     await page.goForward();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Forward from the map keeps one map');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
-    assert.equal(await page.locator('.kd-learn-map').count(), 0, 'Forward from the map opens the puzzle with no map over it');
-    assert.equal(await page.locator('.kd-learn-hud').count(), 1, 'Forward from the map opens one puzzle');
+    assert.deepEqual([await page.locator('.kd-learn-map').count(), await page.locator('.kd-learn-hud').count()], [0, 1],
+      'Continue after Forward opens one puzzle with no map over it');
     await page.goBack();
     await page.locator('.kd-learn-map').waitFor();
     assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back after Forward opens one map');
