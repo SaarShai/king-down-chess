@@ -412,7 +412,7 @@ const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
-uniform float uCharcoal;
+uniform float uCharcoal; uniform float uReady;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
 // the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
@@ -475,6 +475,12 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
       col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
       col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    }
+    if (uReady > 0.) {
+      // Pick out the raised hand and the weapon against the shaded stone. Keep dark mail dark.
+      float edgeLight = max(lit, .30 * sky);
+      col *= 1. + .064 * ink;
+      col = mix(col, vec3(1.20, .98, .59), edgeLight * (.70 - .30 * ink) * inside);
     }
     float card = spr.a;
 ` + FRONT_FINISH;
@@ -653,6 +659,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly lean = new Spring({ hz: DEFAULT_LEAN_SPRING.hz, zeta: DEFAULT_LEAN_SPRING.zeta });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
   private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
+  private readonly stance = new Spring({ hz: 4.8, zeta: .83 });
   private hingeOpen = 1;
   private hingeWait = 0;
   private hingePending = false;
@@ -715,7 +722,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
-      uCharcoal: { value: 0 },
+      uCharcoal: { value: 0 }, uReady: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector3() },
@@ -799,6 +806,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (color) (this.U.uTint.value as THREE.Color).copy(displayColor(color));
     this.U.uTintAmount.value = color ? Math.min(1, Math.max(0, amount)) : 0;
     this.requestRender();
+  }
+  setReady(ready: boolean): void {
+    this.U.uReady.value = Number(ready);
+    // Shift weight towards the near lip, keeping the weapon clear of the far rank.
+    this.stance.set(ready ? .082 * TILE_SIZE : 0);
+    if (this.reducedMotion) { this.holdSpring(this.stance, this.stance.target); this.place(); }
+    this.wake();
   }
   setLift(worldUnits: number): void { this.lift.set(worldUnits); this.wake(); }
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
@@ -1076,7 +1090,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.cancelShudder();
       this.cancelSkid();
       this.endFall();
-      for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
+      for (const s of [this.lean, this.rock, this.lift, this.stance]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
     this.place(); this.requestRender();
@@ -1111,7 +1125,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.tremble) this.rock.set(0.035 * Math.sin(this.time * Math.PI * 2 * 9));
     this.rock.step(dt); const rockMoving = !settle(this.rock);
     this.lift.step(dt); const liftMoving = !settle(this.lift);
-    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || this.tremble;
+    this.stance.step(dt); const shifting = !settle(this.stance);
+    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || shifting || this.tremble;
     if (moving || dirty) { this.place(); this.requestRender(); }
     return moving || playing || this.tweens.length > 0 || this.loading > 0 || this.awaitingLand !== null;
   }
@@ -1283,7 +1298,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.card.scale.set(this.squash.x, this.squash.y * this.yScale, 1);   // the stretch is about the foot (y 0)
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
-    this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);
+    this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z + this.stance.x);
     if (this.floorClearance) this.clearFloor();
   }
 

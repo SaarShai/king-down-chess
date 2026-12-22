@@ -102,6 +102,8 @@ vi.mock('./PaperBoardScene', async () => {
     get flipped() { return this._flipped; }
     get reducedMotion() { return this._reduced; }
     setTileLift(square: number | null) { this.tileLift = square; this.requestRender(); }
+    focusTile(square: number | null) { this.focusedTile = square; this.requestRender(); }
+    focusedTile: number | null = null;
     setBoardRecoil() {}
     // The juice calls, as the real scene takes them (no-ops under reduced motion), kept for the tests to read.
     paused = false; hitStops: number[] = []; kicks: number[] = []; dips: number[] = []; hitStopCleared = 0;
@@ -168,6 +170,7 @@ type Card = InstanceType<typeof AnimatedPaperPiece>;
 /** The stand-in scene's surface the tests read (see the PaperBoardScene mock). */
 interface Fake {
   readonly tileLift: number | null;
+  readonly focusedTile: number | null;
   readonly boardGroup: THREE.Group; readonly flipped: boolean; readonly reducedMotion: boolean; readonly disposed: boolean;
   readonly pieces: Set<Card>; readonly ticks: Set<unknown>; readonly canvas: ReturnType<typeof stubCanvas>; readonly renderer: THREE.WebGLRenderer;
   readonly opts: { onContextLost?: () => void; onContextRestored?: () => void };
@@ -524,14 +527,19 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     board.setPosition(positionAfter(0), rules);
     const pawn = [...scene.pieces].find(p => p.square === 12)!;
     board.select(12, [20], []);
+    expect(scene.focusedTile).toBe(12);
     await settle(scene);
     expect(scene.tileLift).toBe(12);
     expect(pawn.root.position.y).toBeGreaterThan(0);
     board.setMotion('normal', true);
+    expect(scene.focusedTile).toBe(12);
     expect(scene.tileLift).toBeNull();
     expect(pawn.root.position.y).toBe(0);
     board.select(11, [19], []);
     expect(scene.tileLift).toBeNull();
+    expect(scene.focusedTile).toBe(11);
+    board.select(null);
+    expect(scene.focusedTile).toBeNull();
     board.dispose();
   });
 
@@ -810,6 +818,36 @@ describe('painted turns on every movement path (mounted)', () => {
       ...FACING8.flatMap(f => [b(`move-${f}`, 'move', f, f, 400, 4, { strideSquares: 1 }), b(`movement-${f}`, 'movement', f, f, 400, 4), b(`attack-${f}`, 'attack', f, f, 400, 4, { contactMs: 200 })]),
     ];
   }
+  it('holds a ready pose without looping, discards a stale tap and snaps under reduced motion', async () => {
+    hoisted.bankSet = (character, army) => [{ ...paintedSet(character, army).find(b => b.kind === 'idle')!, id: army + '-idle-crouch-shield' }];
+    const { board, scene, element } = mount();
+    board.setPosition(positionAfter(0), rules);
+    await flush();
+    const at = (sq: number) => [...scene.pieces].find(p => p.square === sq)!;
+    const before = at(12).root.position.z;
+    board.select(11, [19], []);
+    board.select(12, [20], []);
+    await flush();
+    expect(await settle(scene)).toBeLessThan(100);
+    expect(scene.tick()).toBe(false);
+    expect(at(11).currentBank!.id).toBe('white-still');
+    expect(at(12).currentBank!.id).toBe('ready-white-idle-crouch-shield');
+    expect(at(12).root.position.z).toBeGreaterThan(before);
+    const final = at(12).currentBank!.frames[0].url;
+    board.select(null);
+    await settle(scene);
+    expect(at(12).root.position.z).toBeCloseTo(before, 3);
+    expect(at(12).currentBank!.id).toBe('white-still');
+    board.setMotion('normal', true);
+    board.select(12, [20], []);
+    await flush();
+    scene.tick();
+    expect(at(12).currentBank!.frames[0].url).toBe(final);
+    expect(scene.tick()).toBe(false);
+    board.dispose();
+    expect(element.dataset.readyPiece).toBeUndefined();
+  });
+
   /** Each turn() call: the card, its route length and the bank it hands off to. */
   function recordTurns() {
     const spy = vi.spyOn(AnimatedPaperPiece.prototype, 'turn');
