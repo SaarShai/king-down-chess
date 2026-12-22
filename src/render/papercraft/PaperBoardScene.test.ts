@@ -84,7 +84,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
-const { AnimatedPaperPiece, FOOT_OFFSET_Z, pieceScaleOf } = await import('./AnimatedPaperPiece');
+const { AnimatedPaperPiece, pieceScaleOf } = await import('./AnimatedPaperPiece');
 const { yScaleOf } = await import('./CardPose');
 const { stillBankOf } = await import('./PapercraftView');
 type Scene = InstanceType<typeof PaperBoardScene>;
@@ -205,17 +205,24 @@ describe('board geometry', () => {
     s.dispose();
   });
 
-  it('keeps both tablet end-rank labels below the a-file rook feet', () => {
-    const s = makeScene({ fit: 2 }, 768);
-    s.resize(614, 658);
+  it.each([[320, 304, 326], [390, 386, 414], [768, 614, 658], [1280, 728, 780]])('centres every rank and keeps the end digits clear of both rooks at %i px', (viewport, w, h) => {
+    const s = makeScene({ fit: 2 }, viewport);
+    s.resize(w, h);
     const labels = s.boardGroup.getObjectByName('kd-board-coords') as THREE.Mesh;
     const points = labels.geometry.getAttribute('position');
-    for (const [slot, square] of [[8, 56], [15, 0]]) {
-      const rook = standee(s, square, R, square === 56);
-      const foot = Math.min(...cardCorners(rook, s).map(v => v.y));
-      const labelTop = Math.max(...[0, 1, 2, 3].map(i =>
-        new THREE.Vector3().fromBufferAttribute(points, slot * 4 + i).project(s.camera).y));
-      expect((foot - labelTop) * s.size.height / 2).toBeGreaterThan(1);
+    for (const flipped of [false, true]) {
+      s.flip(flipped, false);
+      for (let row = 0; row < 8; row++) {
+        const square = flipped ? row * 8 + 7 : (7 - row) * 8, start = (row + 8) * 4;
+        expect((points.getZ(start) + points.getZ(start + 2)) / 2).toBeCloseTo(squareToWorld(square, flipped).z, 5);
+        if (row !== 0 && row !== 7) continue;
+        const rook = standee(s, square, R, square >= 56);
+        const left = Math.min(...cardCorners(rook, s).map(v => v.x));
+        const right = Math.max(...[0, 1, 2, 3].map(i =>
+          new THREE.Vector3().fromBufferAttribute(points, start + i).project(s.camera).x));
+        expect((left - right) * w / 2).toBeGreaterThan(1);
+        s.removePiece(rook); rook.dispose();
+      }
     }
     s.dispose();
   });
@@ -261,10 +268,7 @@ describe('board geometry', () => {
           ? (points.getX(slot * 4) + points.getX(slot * 4 + 2)) / 2
           : (points.getZ(slot * 4) + points.getZ(slot * 4 + 2)) / 2;
         const squareCentre = ((slot % 8) - 3.5) * TILE_SIZE;
-        if (slot === 8 || slot === 15) {
-          expect(center).toBeGreaterThan(squareCentre + FOOT_OFFSET_Z);
-          expect(center).toBeLessThan(squareCentre + TILE_SIZE / 2);
-        } else expect(center).toBeCloseTo(squareCentre);
+        expect(center).toBeCloseTo(squareCentre, 5);
         const left = new THREE.Vector3().fromBufferAttribute(points, slot * 4).project(s.camera);
         const right = new THREE.Vector3().fromBufferAttribute(points, slot * 4 + 1).project(s.camera);
         expect((right.x - left.x) * w / 2).toBeGreaterThan(7);

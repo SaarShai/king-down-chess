@@ -948,11 +948,10 @@ export class PaperBoardScene implements PaperSceneHost {
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i < 16; i++) {
       // slots 0-7: files under columns 0-7; slots 8-15: ranks beside rows 0-7 (row 0 is the far edge)
-      const n = i & 7, file = i < 8, x = file ? (n - 3.5) * TILE_SIZE : -offset;
-      // On the end ranks a rook overhangs the midpoint. Put the digit near the lower edge of its own row.
-      const endRank = !file && (n === 0 || n === 7);
-      const z = file ? offset : (n - 3.5 + (endRank ? 0.46 : 0)) * TILE_SIZE;
-      const hw = rim * 0.48, hh = rim * (compactRim && !file ? 0.57 : 0.48);
+      // The compact rail leaves less room beside a rook. Keep the entire digit on the rail.
+      const n = i & 7, file = i < 8, x = file ? (n - 3.5) * TILE_SIZE : -offset - rim * (compactRim ? .08 : .035);
+      const z = file ? offset : (n - 3.5) * TILE_SIZE;
+      const hw = rim * (file ? .48 : compactRim ? .408 : .44), hh = rim * (compactRim && !file ? 0.57 : 0.48);
       pos.push(x - hw, y, z + hh, x + hw, y, z + hh, x + hw, y, z - hh, x - hw, y, z - hh);
       uv.push(0, 0, 0, 0, 0, 0, 0, 0);
       idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
