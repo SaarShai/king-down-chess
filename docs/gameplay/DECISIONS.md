@@ -5,6 +5,14 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-22-PIXEL
+
+**22 December 2026 · Saar · Try** — “Build the switch”, then “Open the pull request”.
+
+Board style on the web gets a third choice, Pixel, beside Papercraft and Painted. Papercraft stays the default, so a player who does not change the setting sees no difference. Pixel changes the board, New game, the Field Guide, Learn, Daily puzzles and the Gauntlet. The Home picture, account pictures, cards and power emblems stay as they are. No game rule changes. Saar approved the figures (“Approve all 14”), the attacks (“approved!”) and the Ogre's push (“Approve the push”; “push should be open hands, as opposed to attack which should be fists”).
+
+**Replaces:** the two-way choice of Papercraft or Painted. It takes up the pixel art proposal that [KD-2026-12-13-PAPER](#kd-2026-12-13-paper) left room for. The parked Papercraft work stays parked. Implementation: [feat/pixel-look](https://github.com/SaarShai/king-down-chess/tree/feat/pixel-look).
+
 ## KD-2026-12-19-FRIEND-FIRST
 
 **19 December 2026 · Saar · Ship.** “Go ahead and ship both fixes directly.” This implements [the invitation decision](#kd-2026-12-02-invite) in Play a person. The host plays Black for a named invitation, a return invitation or a link. The invited friend plays White. **Replaces:** the random colour choice on these three paths. Guest access stays unchanged. See [the invitation tests](https://github.com/SaarShai/king-down-chess/blob/f08ebda3d6cf7edba4a6b7e5022bdf58c5075308/src/interface/people/host/online.test.ts) and [the queue](../QUEUE.md#next).

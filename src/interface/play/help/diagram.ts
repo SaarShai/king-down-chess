@@ -1,11 +1,12 @@
 import { K, N, P, colorOf, parseSq, piece, typeOf, type Color, type PieceType } from '../../../rules/engine';
 import { diagramFor } from '../learning-diagrams';
 import { pieces } from '../texts';
+import { pieceArt } from '../piece-art';
 import type { HelpSubject } from './content';
 
 export function figure(type: PieceType, side: Color, king = side ? 'shadow' : 'spirit'): HTMLImageElement {
   const image = document.createElement('img');
-  image.src = `/ui/pieces/${type === K ? `king-${king}` : pieces[type].name.toLowerCase()}-${side ? 'b' : 'w'}.webp`;
+  image.src = pieceArt(`${type === K ? `king-${king}` : pieces[type].name.toLowerCase()}-${side ? 'b' : 'w'}`);
   image.alt = '';
   return image;
 }

@@ -10,18 +10,19 @@ import { learningPanel } from './learning-panel';
 import { effectRule, guideFollowUp, newPieces, type LearnSubject } from './learning';
 import { button, icon } from '../ui/kit.js';
 import { reducedMotion, tween } from './fx';
+import { pieceArt } from './piece-art';
 
 export const guideSections = ['Pieces', 'Kings and powers', 'Cards', 'How a turn works'] as const;
 export interface GuideEntry { id: string; name: string; short: string; full: string; art?: string; kind: string; subject?: LearnSubject }
 const context = new GameRules(rulesOf('powers', [null, null], [[], []]));
 export function guideEntries(section: string): GuideEntry[] {
   if (section === 'Pieces') return ([A, S, G, M, O, L, P, N, B, R, Q, K] as PieceType[]).map(type => {
-    return { id: String(type), name: pieces[type].name, short: pieces[type].short, full: pieces[type].full, art: `/ui/pieces/${type === K ? 'king-spirit' : pieces[type].name.toLowerCase()}-w.webp`, kind: 'Piece', subject: { kind: 'piece', type } };
+    return { id: String(type), name: pieces[type].name, short: pieces[type].short, full: pieces[type].full, art: pieceArt(`${type === K ? 'king-spirit' : pieces[type].name.toLowerCase()}-w`), kind: 'Piece', subject: { kind: 'piece', type } };
   });
   if (section === 'Kings and powers') return Object.entries(KINGS).flatMap(([king, powers]) => powers.map(power => {
     const uses = usesAllowed(power, context.rules);
     const subject = { kind: 'power' as const, id: power };
-    return { id: power, name: POWER_NAME[power], short: powerLines[power]!, full: effectRule(subject, context), art: `/ui/pieces/king-${king.toLowerCase()}-w.webp`, subject, kind: `${kingDisplayName(king)} King · ${uses == null || uses === 0 ? 'Always on' : `${uses} ${uses === 1 ? 'use' : 'uses'} per game`}` };
+    return { id: power, name: POWER_NAME[power], short: powerLines[power]!, full: effectRule(subject, context), art: pieceArt(`king-${king.toLowerCase()}-w`), subject, kind: `${kingDisplayName(king)} King · ${uses == null || uses === 0 ? 'Always on' : `${uses} ${uses === 1 ? 'use' : 'uses'} per game`}` };
   }));
   if (section === 'Cards') return RELEASED_CARDS.map(card => {
     const subject = { kind: 'card' as const, id: card.id };
@@ -49,7 +50,7 @@ export const pieceGroups = (): { name: string; entries: GuideEntry[] }[] => {
 /** Six king blocks: each king one time, with its two powers (the engine's KINGS relation, not the names). */
 export const kingBlocks = (): { king: string; art: string; powers: GuideEntry[] }[] => {
   const powers = guideEntries('Kings and powers');
-  return Object.entries(KINGS).map(([king, ids]) => ({ king, art: `/ui/pieces/king-${king.toLowerCase()}-w.webp`, powers: ids.map(id => powers.find(item => item.id === id)!) }));
+  return Object.entries(KINGS).map(([king, ids]) => ({ king, art: pieceArt(`king-${king.toLowerCase()}-w`), powers: ids.map(id => powers.find(item => item.id === id)!) }));
 };
 /** The section counts, from the content. */
 export const guideCounts = (): Record<typeof guideSections[number], string> => ({

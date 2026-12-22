@@ -48,10 +48,10 @@ export const storedChoice = (key: string, values: readonly string[]): string => 
   try { const v = localStorage.getItem(key); return v && values.includes(v) ? v : values[0]; } catch { return values[0]; }
 };
 export const storeChoice = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
-/** The board style of this device: 'paper' (the papercraft board and skin, the default) or 'classic' (the painted board). next.html reads the same key before the first paint. */
+/** The board style of this device: 'paper' (the papercraft board and skin, the default), 'classic' (the painted board) or 'pixel' (the pixel board with the paper skin). next.html reads the same key before the first paint. */
 export const BOARD_STYLE_KEY = 'kingdown.board-style';
-export type BoardStyle = 'paper' | 'classic';
-export const storedBoardStyle = (): BoardStyle => storedChoice(BOARD_STYLE_KEY, ['paper', 'classic']) as BoardStyle;
+export type BoardStyle = 'paper' | 'classic' | 'pixel';
+export const storedBoardStyle = (): BoardStyle => storedChoice(BOARD_STYLE_KEY, ['paper', 'classic', 'pixel']) as BoardStyle;
 export const storeBoardStyle = (style: BoardStyle): void => storeChoice(BOARD_STYLE_KEY, style);
 /** The stored game type of the next game (owner playtest section 2). A value of the earlier three types maps to the four: that "cards" had powers. */
 export const GAME_KEY = 'kingdown.game-type';
