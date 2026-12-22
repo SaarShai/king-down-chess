@@ -1,4 +1,4 @@
-import type { MeshLambertMaterial } from 'three';
+import type { MeshLambertMaterial, Texture } from 'three';
 import { BOARD_HALF } from './types';
 
 // One pool of evening light, in world space. A turning board moves through the light.
@@ -62,12 +62,27 @@ const frame = /* glsl */ `
 `;
 
 const landing = frame + /* glsl */ `
-  vec2 wall = abs(vCourt * ${BOARD_HALF.toFixed(4)} - uDais.xy);
+  vec2 offset = vCourt * ${BOARD_HALF.toFixed(4)} - uDais.xy;
+  vec2 wall = abs(offset);
   float distanceToRim = max(wall.x, wall.y) - uDais.z;
-  outgoingLight *= .22 + .78 * smoothstep(-.08,.48,distanceToRim);
+  // Continue the cracked flagstones at the foot of the steps, with their grain following each side.
+  float along = .23 + abs(fract((offset.y + .5 * offset.x) * .085) - .5) * .55;
+  float across = .5 + offset.x * .024;
+  vec2 uv = vec2(mix(along, across, step(wall.x,offset.y)), clamp(.234 - .19 * distanceToRim, .01, .248));
+  vec4 paving = texture2D(uPaving, uv);
+  vec3 wear = clamp((paving.rgb - .09) * 4. + .14, .22, 1.96);
+  float brass = smoothstep(.065, .24, vColor.r - vColor.b);
+  // The front edge occludes the top of the landing. Firelight reaches the stone above each bowl.
+  float front = smoothstep(.76, 1., p.y);
+  float contact = smoothstep(-.036, .42 + .18 * front, distanceToRim);
+  vec2 bowl = vec2(wall.x - .74 * uDais.z, wall.y - uDais.z - 1.13);
+  float ember = front * max(0., 1. - dot(bowl, bowl * vec2(.21,.23)));
+  outgoingLight *= mix(vec3(1.), wear, paving.a * (1. - brass));
+  outgoingLight += vec3(.52,.138,.022) * ember * ember * (.78 + normal.x);
+  outgoingLight *= mix(.082 + .918 * contact, 1., brass * .53);
 `;
 
-export function sunset(material: MeshLambertMaterial, ...[surface, dais]: ['figure' | 'stone' | 'frame'] | ['landing', [number, number, number]]): void {
+export function sunset(material: MeshLambertMaterial, ...[surface, dais, paving]: ['figure' | 'stone' | 'frame'] | ['landing', [number, number, number], Texture]): void {
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () => key + '-sunset-' + surface;
@@ -76,8 +91,11 @@ export function sunset(material: MeshLambertMaterial, ...[surface, dais]: ['figu
     const common = '#include <common>\nvarying vec2 vCourt;';
     shader.vertexShader = shader.vertexShader.replace('#include <common>', common)
       .replace('#include <project_vertex>', position + '\n#include <project_vertex>');
-    if (dais) shader.uniforms.uDais = { value: dais };
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', common + (dais ? '\nuniform vec3 uDais;' : ''))
+    if (dais) {
+      shader.uniforms.uDais = { value: dais };
+      shader.uniforms.uPaving = { value: paving };
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', common + (dais ? '\nuniform vec3 uDais;\nuniform sampler2D uPaving;' : ''))
       .replace('#include <opaque_fragment>', evening + { figure, stone, frame, landing }[surface] + '\n#include <opaque_fragment>');
   };
 }

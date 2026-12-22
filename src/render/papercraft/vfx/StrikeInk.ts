@@ -162,7 +162,8 @@ export class StrikeInk {
 
   constructor(private readonly layer: THREE.Group, private readonly camera: THREE.Camera) {
     this.air = new Brush(layer, false, 512);
-    this.floor = new Brush(layer, true, 224);
+    // The kneel overlaps both landing clouds, the impact and fourteen folded vanes.
+    this.floor = new Brush(layer, true, 336);
   }
 
   start(): void {
