@@ -150,7 +150,7 @@ export class Strike {
     const cool = this.queen && ms < -70 ? .105 * pressure(ms,this.lead).load : 0;
     if (!this.heavy && ms<240) this.striker.setFlash((.15*k + cool)*this.power, this.palette.tint);
     if (ms >= 330) { this.extinguish(); return; }
-    if (ms > 0) for (const n of this.neighbours)
+    if (ms > 32) for (const n of this.neighbours)
       n.update(ms,this.power,this.env.ink.floor,this.heavy ? undefined : this.palette.tint);
   }
 
@@ -229,7 +229,7 @@ export class Strike {
     floor.spot(0,.26,size,size,pool,light*(this.beast ? .69 : .84),this.beast ? .57 : 0);
     floor.spot(0,.18,size*.55,size*.42,edge,(light+hot)*(this.beast ? .28 : .41));
     floor.spot(0,-.05,size*.25,size*.7,edge,light*.33);
-    tileGlints(floor,foot,ms,edge,power,this.queen ? .84*this.side : this.x,this.y);
+    if (ms>0 && ms<290) tileGlints(floor,foot,ms,edge,power,this.queen ? .84*this.side : this.x,this.y);
     air.at(impact.x,impact.y,impact.z);
     air.spot(0,0,.82*power,.65*power,pool,hot*.25);
     air.spot(0,0,.35*power,.33*power,edge,hot*.49);
