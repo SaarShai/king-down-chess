@@ -167,6 +167,7 @@ const { colorOf } = await import('../../rules/engine');
 type Card = InstanceType<typeof AnimatedPaperPiece>;
 /** The stand-in scene's surface the tests read (see the PaperBoardScene mock). */
 interface Fake {
+  readonly tileLift: number | null;
   readonly boardGroup: THREE.Group; readonly flipped: boolean; readonly reducedMotion: boolean; readonly disposed: boolean;
   readonly pieces: Set<Card>; readonly ticks: Set<unknown>; readonly canvas: ReturnType<typeof stubCanvas>; readonly renderer: THREE.WebGLRenderer;
   readonly opts: { onContextLost?: () => void; onContextRestored?: () => void };
@@ -499,6 +500,22 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     cache.clear(); release();
     await expect(p).rejects.toThrow('sprite cache cleared during load');
     expect(cache.size).toBe(0);
+  });
+
+  it('keeps the tile below both boots on selection and when reduced motion changes', async () => {
+    const { board, scene } = mount();
+    board.setPosition(positionAfter(0), rules);
+    const pawn = [...scene.pieces].find(p => p.square === 12)!;
+    board.select(12, [20], []);
+    await settle(scene);
+    expect(scene.tileLift).toBe(12);
+    expect(pawn.root.position.y).toBeGreaterThan(0);
+    board.setMotion('normal', true);
+    expect(scene.tileLift).toBeNull();
+    expect(pawn.root.position.y).toBe(0);
+    board.select(11, [19], []);
+    expect(scene.tileLift).toBeNull();
+    board.dispose();
   });
 
   it('reduced motion propagates to scene, pieces and states, and back', async () => {

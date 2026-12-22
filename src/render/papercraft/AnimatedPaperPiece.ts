@@ -6,6 +6,7 @@
 // Frames upload premultiplied, so a transparent texel never bleeds a dark fringe into the silhouette at 1x; a narrow
 // cream die-cut margin round the painted figure makes the card read as laminated cardstock on light stone.
 import * as THREE from 'three';
+import { sunset } from './Sunset';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
@@ -65,9 +66,9 @@ export function pieceScaleOf(search = globalThis.location?.search ?? ''): number
 export const CARD_THICKNESS = 0.12 * S;
 /** The fold line sits in the near part of the square (toward the camera, +z). */
 export const FOOT_OFFSET_Z = 1.15 * S;
-export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v2';
+export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v3';
 export const DEFAULT_SPRITE_BUDGET = 48 * 1024 * 1024;
-const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.37, ALPHA_TEST = 0.42;
+const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [0.82, 0.57], TOOTH = 0.3, CONTACT = 0.37, ALPHA_TEST = 0.42;
 /** The die-cut margin round the painted figure, as a fraction of the figure's height (~2 %). */
 export const DIE_CUT = 0.018;
 const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#ffe1a6', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
@@ -311,7 +312,7 @@ export function stillOf(bank: RuntimeBank, last = false): RuntimeBank {
 // ---------------------------------------------------------------------------------------------------------------
 // geometry: one plane per card half, framed by the bank (pivot at the hinge foot); uv is the plain canvas uv
 // ---------------------------------------------------------------------------------------------------------------
-export interface CardGeometry { lo: THREE.BufferGeometry; hi: THREE.BufferGeometry; loBack: THREE.BufferGeometry; hiBack: THREE.BufferGeometry; full: THREE.BufferGeometry }
+export interface CardGeometry { lo: THREE.BufferGeometry; hi: THREE.BufferGeometry; loBack: THREE.BufferGeometry; hiBack: THREE.BufferGeometry; full: THREE.BufferGeometry; fullBack: THREE.BufferGeometry }
 
 /** Units per canvas px for a bank. */
 export const bankUnits = (bank: RuntimeBank, unitsPerBoardPx = UNITS_PER_BOARD_PX): number => bankScale(bank) * unitsPerBoardPx;
@@ -336,7 +337,7 @@ export function bankPlane(bank: RuntimeBank, half: 'lo' | 'hi' | 'full', back: b
 }
 
 function cardGeometry(bank: RuntimeBank, upb: number): CardGeometry {
-  return { lo: bankPlane(bank, 'lo', false, upb), hi: bankPlane(bank, 'hi', false, upb), loBack: bankPlane(bank, 'lo', true, upb), hiBack: bankPlane(bank, 'hi', true, upb), full: bankPlane(bank, 'full', false, upb) };
+  return { lo: bankPlane(bank, 'lo', false, upb), hi: bankPlane(bank, 'hi', false, upb), loBack: bankPlane(bank, 'lo', true, upb), hiBack: bankPlane(bank, 'hi', true, upb), full: bankPlane(bank, 'full', false, upb), fullBack: bankPlane(bank, 'full', true, upb) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -419,41 +420,45 @@ float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
 }
 `;
 // colours blend in display space, as the kit's Canvas2D stamp does (a linear blend gives a white sticker halo)
-const FRONT_MAP = /* glsl */ `
+const FRONT_SAMPLE = /* glsl */ `
   vec4 spr = texture2D( map, vMapUv );
   float inside = smoothstep( 0.42, 0.72, spr.a );       // from the old alpha-test cut: stray soft texels stay cream
-  // soft coverage of slightly blurred taps, not step(): the printed cut line is continuous, with no stair steps at 1x DPR
-  float outN = 0.0;
-  for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816; outN = max( outN, 1.0 - smoothstep( 0.2, 0.8, texture2D( map, vMapUv + vec2( cos( an ), sin( an ) ) * uEdge.x * uTexel, 0.75 ).a ) ); }
-  float lit = ( 1.0 - outN ) * 0.5 * ( 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y * 0.5 ) * uTexel ).a )
-                                     + 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y ) * uTexel ).a ) );
   // the upload is premultiplied: back to straight colour in display space
   vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );
-  col = mix( col, uLit, lit * 0.5 * inside );
-  col = mix( col, uDark, outN * 0.6 * inside );
-  // the die-cut margin: cream cardstock outside the paint, a warm cut edge where the card ends
-  float card = kdCardAlpha( map, vMapUv, spr.a );
-  col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );
+`;
+const FRONT_FINISH = /* glsl */ `
   col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
   float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
   col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
   col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
   diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
-// Frameless cutout: uses the painted silhouette alpha directly (no cream/cut die-cut margin), keeping the subtle dark
-// outline and lit inner rim so white figures stay crisp on light stone tiles.
-const FRONT_MAP_FRAMELESS = FRONT_MAP
-  .replace('col = mix( col, uDark, outN * 0.6 * inside );', `
-    col = mix( col, uDark, outN * 0.72 );
-    // A broad glancing key catches the shoulder, a cool reflection on the opposite edge.
-    vec2 sun = (dFdx(vMapUv) * uLightDir.x + dFdy(vMapUv) * uLightDir.y) * 1.45;
-    float glint = 1.0 - smoothstep(0.2, 0.98, texture2D(map, vMapUv + sun, 0.6).a);
-    float sky = 1.0 - smoothstep(0.2, 0.98, texture2D(map, vMapUv - sun, 0.6).a);
-    col = mix(col, vec3(0.54, 0.76, 0.96), sky * (1. - outN) * 0.35);
-    col = mix(col, uLit, glint * (1. - outN) * 0.72);
-  `)
-  .replace('float card = kdCardAlpha( map, vMapUv, spr.a );', 'float card = spr.a;')
-  .replace('col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );', '');
+const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
+  // soft coverage of slightly blurred taps, not step(): the printed cut line is continuous, with no stair steps at 1x DPR
+  float outN = 0.0;
+  for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816; outN = max( outN, 1.0 - smoothstep( 0.2, 0.8, texture2D( map, vMapUv + vec2( cos( an ), sin( an ) ) * uEdge.x * uTexel, 0.75 ).a ) ); }
+  float lit = ( 1.0 - outN ) * 0.5 * ( 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y * 0.5 ) * uTexel ).a )
+                                     + 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y ) * uTexel ).a ) );
+  col = mix( col, uLit, lit * 0.5 * inside );
+  col = mix( col, uDark, outN * 0.6 * inside );
+  // the die-cut margin: cream cardstock outside the paint, a warm cut edge where the card ends
+  float card = kdCardAlpha( map, vMapUv, spr.a );
+  col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );
+` + FRONT_FINISH;
+const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
+    // One dark painted outline. The light cuts into the paint on the right shoulder and reflects blue on the left.
+    vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+    vec2 edge = (dx * uLightDir.x + dy * uLightDir.y);
+    vec2 glintOffset = edge * max(1.54, uEdge.y * uTexel.y / max(length(dy), .00001) * 1.26);
+    float lit = 1. - smoothstep(.18, .94, texture2D(map, vMapUv + glintOffset, .6).a);
+    float sky = 1. - smoothstep(.18, .94, texture2D(map, vMapUv - glintOffset, .6).a);
+    float outN = 1. - smoothstep(.27,.98, min(spr.a, texture2D( map, vMapUv, 1.05 ).a));
+    float ink = smoothstep(.25, .72, dot(col, vec3(.22, .66, .12)));
+    col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
+    col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
+    col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    float card = spr.a;
+` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
 // form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
 // as it is, byte for byte.
@@ -519,6 +524,7 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
       .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, frameless) : (frameless ? KRAFT_MAP_FRAMELESS : KRAFT_MAP))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
+  if (frameless && kind === 'front') sunset(m, 'figure');
   // paperMaterial's key is shared by every cutout: without a key of its own three reuses the plain program
   m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${frameless ? '-frameless' : ''}`;
   m.alphaToCoverage = true;   // phones too: the canvas has MSAA, so the cut edge stays smooth
@@ -650,6 +656,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly failedUrls = new Set<string>();
   private footW = 0;
   private hiY = 0;
+  private planes!: CardGeometry;
   /** A death's squash about the foot, and the cut's two-half split (PaperDefeat). */
   private readonly squash = new THREE.Vector2(1, 1);
   private split: DefeatFrame['split'] = null;
@@ -1190,10 +1197,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const key = `${bank.character}/${bank.id}/${bank.canvasSize}/${bank.pivot}/${bank.registrationHeightPx}/${bank.boardScale ?? ''}`;
     let g = this.geos.get(key);
     if (!g) { g = cardGeometry(bank, this.upb); this.geos.set(key, g); }
-    for (const m of this.meshes) {
-      const { half, back } = m.userData as { half: 'lo' | 'hi'; back: boolean };
-      m.geometry = half === 'lo' ? (back ? g.loBack : g.lo) : (back ? g.hiBack : g.hi);
-    }
+    this.planes = g;
+    this.setJoined(this.frameless && !this.fold && !this.split);
     this.cardMesh.geometry = g.full;
     const [cw, ch] = bank.canvasSize, k = bankUnits(bank, this.upb);
     this.hiY = this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
@@ -1208,6 +1213,19 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.footW = bank.registrationHeightPx * k * 0.18;
   }
 
+  // The halves share a plane until a fold or a cut. Submit one face and one caster,
+  // using the exact silhouette, UVs and pivot of the picking plane.
+  private setJoined(joined: boolean): void {
+    const g = this.planes;
+    this.hi.visible = !joined;
+    for (const m of this.meshes) {
+      const { half, back } = m.userData;
+      if (half === 'hi') m.geometry = back ? g.hiBack : g.hi;
+      else if (joined) m.geometry = back ? g.fullBack : g.full;
+      else m.geometry = back ? g.loBack : g.lo;
+    }
+  }
+
   /** Write the springs into the transforms. */
   private place(): void {
     const p = this.flap.p, pc = Math.min(1, Math.max(0, p));
@@ -1217,6 +1235,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
     const f = smoother(this.fold), cut = this.split;
+    const joined = this.frameless && !f && !cut;
+    if (this.hi.visible === joined) this.setJoined(joined);
     (this.U.uShadowFold.value as THREE.Vector3).z = 0.57 * pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);

@@ -1,0 +1,34 @@
+/* Only the outer edge of the landing dissolves into the valley. The rail and its labels stay solid. */
+.play-game .play-board .play-board-host[data-engine=papercraft]:has(.kd-paper-board) {
+  filter: none;
+}
+.play-game .play-board .play-board-host[data-engine=papercraft] canvas.kd-paper-board {
+  mask-image: linear-gradient(90deg, transparent, #000 1.45%, #000 98.55%, transparent),
+    linear-gradient(transparent 3%, #000 10%, #000 92%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Match the horizon to the light on the stone. Use the same painting the game has already loaded. */
+.play-board-host[data-engine=papercraft]:has(> .kd-paper-board)::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: -6% -4% auto -11%;
+  height: 43%;
+  background: linear-gradient(90deg, #042a4594, transparent 67%, #f3803512), var(--vista) no-repeat;
+  background-size: 100% 100%, 145% auto;
+  background-position: center, 0 88%;
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 93%, transparent),
+    linear-gradient(transparent 11%, #000 24%, #000 49%, transparent);
+  mask-composite: intersect;
+}
+@media (orientation: portrait) {
+  .play-board-host[data-engine=papercraft]:has(> .kd-paper-board)::before {
+    background-position: center, 0 86%;
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 93%, transparent),
+      linear-gradient(transparent 11%, #000 25%, #000 49%, transparent),
+      radial-gradient(ellipse 54% 30% at 66% 39%, #000 57%, transparent 100%);
+    mask-composite: intersect, intersect;
+  }
+}
