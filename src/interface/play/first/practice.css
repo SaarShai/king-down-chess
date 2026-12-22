@@ -1,6 +1,6 @@
-.play-game[data-lesson] { --gauntlet-bar: 0px; }
-.play-game[data-lesson] .play-opp { gap: 12px; }
-.play-game[data-lesson] .play-opponent-name { white-space: normal; }
+.play-game[data-seal] { --gauntlet-bar: 0px; }
+.play-game[data-seal] .play-opp { gap: 12px; }
+.play-game[data-seal] .play-opponent-name { white-space: normal; }
 .first-home {
   display: flex; align-items: center; gap: 5px; background: none; border: none; min-height: 44px; padding: 0 4px;
   font: 700 1rem/1 var(--font-reading); color: var(--parchment); cursor: pointer;
@@ -10,7 +10,7 @@
   display: flex; align-items: center; justify-content: center; position: absolute;
   left: var(--col); right: var(--col);
 }
-.play-game[data-lesson][data-layout=wide] :is(.first-chain, .first-actions) {
+.play-game[data-seal][data-layout=wide] :is(.first-chain, .first-actions) {
   left: calc(var(--board-x) + var(--board) + var(--gap)); right: auto; width: var(--rail);
 }
 .first-actions { top: var(--turn-top, var(--commit-y)); height: var(--fin); gap: 10px; z-index: 4; }
@@ -21,7 +21,7 @@
   pointer-events: none; gap: calc(var(--diameter) * .66); height: var(--diameter);
   top: calc(var(--turn-top, var(--commit-y)) - var(--diameter) - 56px);
 }
-.play-game[data-lesson][data-layout=wide] .first-chain { top: calc(var(--hand-y) + 12px); }
+.play-game[data-seal][data-layout=wide] .first-chain { top: calc(var(--hand-y) + 12px); }
 .first-chain::before {
   content: ''; position: absolute; width: 100%; height: 3px;
   background: linear-gradient(90deg, transparent, #9c7d54 30% 70%, transparent);
@@ -37,21 +37,21 @@
   box-shadow: 0 0 0 2px #8b521a, 0 0 0 3px #ffcf6d, 0 0 18px #ff9d3873, 0 3px 7px #000a;
 }
 .first-chain img { width: 85%; height: 96%; object-fit: contain; }
-.play-game[data-lesson][data-finale] .first-chain { visibility: hidden; }
-@media (max-height: 355px) { .play-game[data-lesson] .first-chain { display: none; } }
+.play-game[data-seal][data-finale] .first-chain { visibility: hidden; }
+@media (max-height: 355px) { .play-game[data-seal] .first-chain { display: none; } }
 @media (max-width: 360px) {
-  .play-game[data-lesson] .play-opp { gap: 4px; }
-  .play-game[data-lesson] .play-opp .play-seat-ring { display: none; }
+  .play-game[data-seal] .play-opp { gap: 4px; }
+  .play-game[data-seal] .play-opp .play-seat-ring { display: none; }
 }
-.play-game[data-lesson] .play-opp :is(.study-goal, .opponent-clock),
-.play-game[data-lesson] .play-turn-slip { visibility: hidden; display: none; }
-.play-game[data-lesson] .play-opp .play-opponent-name {
+.play-game[data-seal] .play-opp :is(.study-goal, .opponent-clock),
+.play-game[data-seal] .play-turn-slip { visibility: hidden; display: none; }
+.play-game[data-seal] .play-opp .play-opponent-name {
   font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1 var(--font-title); text-wrap: balance; color: var(--ivory);
 }
-.play-game[data-lesson] .play-opp .play-opponent-group > strong { max-width: none; }
-.play-game[data-lesson] .play-reader .play-instruction { color: var(--parchment); }
-.play-game[data-lesson] .play-opp .play-seat-ring { background: radial-gradient(#ffe8ab,#c1996b 80%); border: 0; }
-.play-game[data-lesson] .play-opp .play-seat-ring img { object-fit: contain; background: transparent; }
+.play-game[data-seal] .play-opp .play-opponent-group > strong { max-width: none; }
+.play-game[data-seal] .play-reader .play-instruction { color: var(--parchment); }
+.play-game[data-seal] .play-opp .play-seat-ring { background: radial-gradient(#ffe8ab,#c1996b 80%); border: 0; }
+.play-game[data-seal] .play-opp .play-seat-ring img { object-fit: contain; background: transparent; }
 .first-chain span { flex: none; width: var(--diameter); }
 .first-chain img { position: absolute; }
 .first-actions > button { display: flex; gap: 6px; justify-content: center; align-items: center; }

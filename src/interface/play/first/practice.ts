@@ -1,6 +1,6 @@
 import { SealRound, saveSeals } from '../seals';
 import { showShot } from './shot';
-import { lessonLine } from './reading';
+import { sealLine } from './reading';
 import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
 import { chainTally } from './tally';
@@ -8,7 +8,7 @@ import { mark } from '../insignia';
 import { pulse, reducedMotion, sound } from '../fx';
 import type { Game } from '../../../game';
 import { parseSq } from '../../../rules/engine';
-import './lesson.css';
+import './practice.css';
 
 interface Host {
   play(board: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replace: boolean): Promise<void>;
@@ -93,14 +93,14 @@ function showChain(screen: HTMLElement) {
   return () => { stop.forEach(dispose => dispose()); track.remove(); clearRay?.(); };
 }
 
-export function lesson(index: number, host: Host) {
+export function practice(index: number, host: Host) {
   const round = new SealRound(index);
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
   const mount = onDrama('matchStart', ({ mode }) => {
     if (mode !== 'puzzle') return;
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
-    screen.dataset.lesson = index ? 'chain' : 'shot';
+    screen.dataset.seal = index ? 'chain' : 'shot';
     const back = action('Home', host.home);
     back.className = 'first-home';
     back.prepend(mark('back'));
@@ -116,7 +116,7 @@ export function lesson(index: number, host: Host) {
   void open();
   return {
     moved() {}, ended() {},
-    lessonLine: (turn: DraftTurn, square: number | null) => lessonLine(round, turn, square),
+    sealLine: (turn: DraftTurn, square: number | null) => sealLine(round, turn, square),
     turnDone(game: Game) {
       if (closed || game !== round.game || round.solved) return false;
       const played = game.history.at(-1)!;

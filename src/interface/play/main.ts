@@ -229,7 +229,7 @@ let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean;
-  lessonLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
+  sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
@@ -1001,7 +1001,7 @@ function home(newArmy = false) {
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
-    onLesson: openLesson,
+    onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
     onFriend: source => openNewGame(source, { opponent: 'person' }),
     onQuick: quickBot,
@@ -1035,16 +1035,16 @@ function quickBot(source: HTMLButtonElement) {
   });
 }
 
-async function openLesson(index: number) {
+async function openSeal(index: number) {
   const route = shell.route;
-  const first = await import('./first/lesson').catch(() => null);
+  const first = await import('./first/practice').catch(() => null);
   if (!first) { announce(text.loadFailed); return; }
   if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
   const onward = (selector: string) => {
     endGauntletAtHome();
     shell.settled(() => root.querySelector<HTMLButtonElement>(selector)?.click());
   };
-  gauntletRun = first.lesson(index, {
+  gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
     bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
     solved: line => { ended = true; resultCause = line; selected = inspected = null; update(); puzzleWin(); },
@@ -2871,9 +2871,9 @@ function readerModel(looking?: number): ReaderModel {
     } })] });
     return m;
   }
-  const lesson = !ended && !notice && !res && !choice.length && gauntletRun?.lessonLine?.(draft, square);
-  if (lesson) {
-    m.state = ''; m.title = lesson[0]; m.secondary = [line('play-instruction', lesson[1])];
+  const seal = !ended && !notice && !res && !choice.length && gauntletRun?.sealLine?.(draft, square);
+  if (seal) {
+    m.state = ''; m.title = seal[0]; m.secondary = [line('play-instruction', seal[1])];
   } else if (choice.length) {
     const at = draft.position.board[choiceSquare];
     const target = at ? `${nameOf(at)} on ${sqName(choiceSquare)}` : sqName(choiceSquare);
