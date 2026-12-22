@@ -44,7 +44,7 @@ import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { knightArc } from './vfx/Dive';
-import { PIECE_CHOREOGRAPHY, TIMING, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -691,6 +691,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const card = targets.length || captures.length ? nextCard : undefined;
     if (ready && ready.card !== card) releasePose();
     if (!card || card.symbol || symbols) return;
+    warmCaptureMasks(captures, sq => cards.get(sq)?.piece,
+      () => !disposed && !busy && !document.hidden && shownSelection === k);
     if (!ready) {
       const request = new AbortController();
       ready = { card, request };

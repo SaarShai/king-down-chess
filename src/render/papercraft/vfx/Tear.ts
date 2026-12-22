@@ -27,25 +27,25 @@ function tear(b: Brush, a: number, from: number, to: number, offset: number, wid
 
 export function clawCut(ink: StrikeInk, chest: Vector3, foot: Vector3, ms: number, x: number, y: number, tier: number) {
   const { air, floor } = ink;
-  const u = clamp((ms+55)/125), tail = ease((ms-9)/(265+35*tier));
+  const u = clamp((ms+66)/135), tail = ease((ms-39)/(240+35*tier));
   if (!u || tail >= 1) return;
   const dir = Math.atan2(y,x), side = x<0 ? -1 : 1;
   const reach = .89 + tier*.21;
-  const angle = dir + side*(tier===1 ? .92 : tier===2 ? 1.16 : .89);
+  const angle = dir + Math.PI + side*(tier===1 ? .24 : tier===2 ? .71 : .46);
   const t = clamp((ms-15)/(285+35*tier));
   for (let j=-1;j<=1;j++) {
     const p = (j+1)*.045;
-    const head = (-.42 + 1.52*ease((u-p)/(.86-p))) * reach * (1 - Math.abs(j)*.13);
-    const base = (-.23 + 1.28*tail)*reach;
+    const head = (-.78 + 1.32*ease((u-p)/(.93-p))) * reach * (1 - Math.abs(j)*.13);
+    const base = (-.69 + 1.25*tail)*reach;
     if (head <= base) continue;
     air.at(chest.x,chest.y,chest.z);
-    const offset = j*(.16+tier*.034) + side*.13;
-    const size = .064 + .018*tier;
+    const offset = j*(.16+tier*.034) + side*.05;
+    const size = .058 + .015*tier;
     tear(air, angle, base, head, offset, size, t, tier, j+1);
     if (tier===2 && ms>18) {
       // The final bite closes from the other side. Its teeth meet in front of the muzzle.
       const close = clamp((ms-18)/70);
-      tear(air, dir+side*.42, .12, .14 + .67*close, offset*.83, size*.86, t, tier, j+2);
+      tear(air, dir-side*.31, -.32, -.31 + .86*close, offset*.83, size*.72, t, tier, j+2);
     }
     floor.tile(foot.x,foot.z);
     const mark = dir + side*.25, dx = Math.cos(mark), dy = Math.sin(mark);

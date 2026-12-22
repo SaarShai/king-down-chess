@@ -14,6 +14,19 @@ import { squareToWorld } from './types';
 import { FEEL_PORT } from './feel-mix';
 
 export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn' | 'archer' | 'beast' | 'paladin' | 'ogre' | 'maester' | 'guard';
+
+/** Read one likely target per idle slice, well before a tap can need the mask.
+ * No rendering, and no work once selection changes. Picking itself stays synchronous. */
+export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown } | undefined, valid: () => boolean) {
+  if (!squares.length || !globalThis.requestIdleCallback) return;
+  let index = 0;
+  const next = () => {
+    if (!valid()) return;
+    find(squares[index++])?.prepareMask();
+    if (index < squares.length) requestIdleCallback(next);
+  };
+  requestIdleCallback(next);
+}
 export const PIECE_NAMES: readonly PieceName[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn', 'archer', 'beast', 'paladin', 'ogre', 'maester', 'guard'];
 
 /** Paper VFX timelines a strike can play. The two fallbacks (paper-lunge, paper-shot) ship in DEFAULT_PAPER_TIMELINES. */

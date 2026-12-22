@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { TILE_SIZE, type PaperPieceHandle } from '../types';
 import type { PaperPrimitiveBuilder, PaperTrackType, PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
 import type { Brush } from './StrikeInk';
-import { drawSabre } from './Sabre';
+import { drawSabre, followCut } from './Sabre';
+import { Flinch, tileGlints } from './Backwash';
 import { Stance } from './Duel';
 import { stoneImpact } from './Stone';
 import { clawCut } from './Tear';
@@ -62,7 +63,7 @@ export class Strike {
   private readonly side: number;
   private readonly wrist = new THREE.Vector3();
   private readonly grip = new THREE.Vector2();
-  private readonly neighbours: { piece: PaperPieceHandle; amount: number }[] = [];
+  private readonly neighbours: Flinch[] = [];
   private posed = true;
   private lit = true;
 
@@ -89,8 +90,8 @@ export class Strike {
     this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .76 : this.bow ? .68 : id === 'paper-lunge' ? 0.65 : 1;
     for (const p of env.host.allPieces()) {
       if (p === inst.victim || p === striker || p.square < 0) continue;
-      const distance = Math.hypot((to & 7) - (p.square & 7), (to >> 3) - (p.square >> 3));
-      if (distance < 1.9) this.neighbours.push({ piece: p, amount: 0.18 * (1.9 - distance) });
+      const x = sign*((p.square & 7)-(to & 7)), y = sign*((p.square >> 3)-(to >> 3));
+      if ((x || y) && Math.abs(x)<=1 && Math.abs(y)<=1) this.neighbours.push(new Flinch(p,x,y));
     }
   }
 
@@ -102,7 +103,7 @@ export class Strike {
 
   private pose(ms: number, focus: number): void {
     if (!this.posed) return;
-    if (ms >= (this.queen ? 490 : 370)) { this.relax(); return; }
+    if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : 370)) { this.relax(); return; }
     const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
     const g = this.striker.hingeGroup, side = this.side;
     const weight = this.heavy || this.knight;
@@ -111,17 +112,24 @@ export class Strike {
     const lunge = this.bow ? -.08 * load : -(this.queen ? .22 : .14) * load + reach * hit;
     const height = this.rook ? .71*load : this.beast ? hit*(.21 + .032*this.tier) : hit*.05;
     g.position.x = TILE_SIZE * (lunge * this.x - side * load * (this.queen ? .1 : .055));
-    if (this.queen) g.position.x -= TILE_SIZE * side * .29 * hit * Math.abs(this.y);
     g.position.z = -TILE_SIZE * lunge * this.y;
     g.position.y = TILE_SIZE * height;
     g.rotation.z = across * (load - hit * (this.bow ? .28 : this.queen ? .28 : .85));
+    const drive = this.queen ? followCut(ms) : 0;
+    if (this.queen) {
+      const plant = hit + (1-hit)*drive;
+      g.position.x -= TILE_SIZE*(this.x*.075*drive + side*.34*plant*Math.abs(this.y));
+      g.rotation.z -= side*.45*drive;
+      g.position.y += TILE_SIZE*.078*drive;
+    }
     if (this.knight) {
       g.rotation.z = side*(.14*load - .57*hit);
       g.position.x -= TILE_SIZE * side * .31*hit*Math.abs(this.y);
     }
     const crouch = this.rook ? hit*.21 : this.knight ? .15*hit - .13*load : (this.beast ? .16 + .035*this.tier : this.heavy ? .24 : .14) * load;
     const size = 1 + (this.queen ? .39 : this.beast ? .45 : .31)*focus;
-    this.stance.set(size*(1+crouch*.33-hit*.035),size*(1-crouch+hit*.055));
+    const rearUp = this.tier===2 ? smooth((ms-178)/126)*(1-smooth((ms-384)/157)) : 0;
+    this.stance.set(size*(1+crouch*.33-hit*.035+.13*rearUp),size*(1-crouch+hit*.055-.073*drive+.32*rearUp));
     const rear = 1 + (this.queen ? .46 : .31)*focus;
     this.target?.set(rear, rear);
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
@@ -137,18 +145,26 @@ export class Strike {
   }
 
   private light(ms: number): void {
-    if (!this.lit || this.heavy) return;
+    if (!this.lit) return;
     const k = clamp(1 - Math.abs(ms) / (ms < 0 ? 70 : 210)) ** 2;
     const cool = this.queen && ms < -70 ? .105 * pressure(ms,this.lead).load : 0;
-    this.striker.setFlash((.15*k + cool)*this.power, this.palette.tint);
-    for (const n of this.neighbours) n.piece.setFlash(n.amount*k*this.power, this.palette.tint);
-    if (ms >= 210) this.lit = false;
+    if (!this.heavy && ms<240) this.striker.setFlash((.15*k + cool)*this.power, this.palette.tint);
+    if (ms >= 330) { this.extinguish(); return; }
+    if (ms > 32) for (const n of this.neighbours)
+      n.update(ms,this.power,this.env.ink.floor,this.heavy ? undefined : this.palette.tint);
+  }
+
+  private extinguish(): void {
+    if (!this.lit) return;
+    this.lit = false;
+    if (!this.heavy) this.striker.setFlash(0);
+    for (const n of this.neighbours) n.reset(!this.heavy);
   }
 
   update(ms: number): void {
     if (ms < -this.lead) return;
     if (!this.contact && ms >= 0) { this.contact = true; ms = 0; }
-    const out = this.queen ? smooth((ms - 242)/248) : smooth((ms - 126)/244);
+    const out = this.queen ? smooth((ms - 242)/248) : this.tier===2 ? smooth((ms-301)/241) : smooth((ms - 126)/244);
     const k = smooth((ms + this.lead) / this.lead) * (1 - out) * this.focus;
     const { air, floor } = this.env.ink, { victimFoot: foot, impact, foot: start } = this.inst.anchors;
     this.env.lens.lean(k, this.inst.worldAnchors.bow, this.inst.worldAnchors.impact);
@@ -160,7 +176,7 @@ export class Strike {
     if (ms >= 0 && !this.quake) {
       this.quake = true;
       if (this.heavy || this.knight) this.env.host.pulseTileDip?.(this.to,0.15);
-      for (const n of this.neighbours) if (n.amount > .13) this.env.host.pulseTileDip?.(n.piece.square, .046*this.power);
+      for (const n of this.neighbours) this.env.host.pulseTileDip?.(n.piece.square, .046*this.power);
     }
     if (this.heavy) {
       stoneImpact(this.env.ink, start, foot, ms, pressure(ms,this.lead).load, this.x, this.y, this.rook, this.power);
@@ -179,9 +195,9 @@ export class Strike {
       this.bow.draw(this.env, this.inst, this.striker, ms, this.lead, this.x, this.y);
       if (ms < 0) return;
     }
-    if (this.queen && ms < 320) {
+    if (this.queen && ms < 390) {
       const h = this.striker.hingeGroup;
-      this.wrist.set(this.side*.13*TILE_SIZE, this.striker.height*.58, 0);
+      this.wrist.set(this.side*.202*TILE_SIZE, this.striker.height*.636, 0);
       this.env.layer.worldToLocal(h.localToWorld(this.wrist));
       air.at(impact.x, impact.y, impact.z).project(this.wrist, this.grip);
       drawSabre(air, ms, this.lead, this.x, this.y, -this.side, this.grip);
@@ -213,6 +229,7 @@ export class Strike {
     floor.spot(0,.26,size,size,pool,light*(this.beast ? .69 : .84),this.beast ? .57 : 0);
     floor.spot(0,.18,size*.55,size*.42,edge,(light+hot)*(this.beast ? .28 : .41));
     floor.spot(0,-.05,size*.25,size*.7,edge,light*.33);
+    if (ms>0 && ms<290) tileGlints(floor,foot,ms,edge,power,this.queen ? .84*this.side : this.x,this.y);
     air.at(impact.x,impact.y,impact.z);
     air.spot(0,0,.82*power,.65*power,pool,hot*.25);
     air.spot(0,0,.35*power,.33*power,edge,hot*.49);
@@ -241,7 +258,7 @@ export class Strike {
     }
   }
 
-  end(): void { this.relax(); this.light(211); }
+  end(): void { this.relax(); this.extinguish(); }
 }
 
 function scrap(b: Brush, x: number, y: number, a: number, length: number, f: number, color: number) {

@@ -378,6 +378,27 @@ it('preloads the 34 foley files after unlock and then plays the decoded files wi
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('keeps both turn chimes in tune and below the quietest capture', async () => {
+  vi.resetModules();
+  foleyAudio(true);
+  const log: { cue: string; pitch: number; volume: number }[] = [];
+  vi.stubGlobal('__kdAudioLog', log);
+  try {
+    const { isFoleyReady, playDaylightSound, setSound, unlockSound } = await import('./sfx');
+    setSound(true); unlockSound();
+    await vi.waitFor(() => expect(isFoleyReady('ui-arrive')).toBe(true));
+    log.length = 0;
+    playDaylightSound('ting'); playDaylightSound('arrive');
+    expect(log.map(e => e.cue)).toEqual(['ui-ting','ui-arrive']);
+    for (const e of log) {
+      expect(e.pitch).toBe(1);
+      expect(e.volume).toBeGreaterThan(.28);
+      expect(e.volume).toBeLessThan(.35);
+    }
+    setSound(false);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('raises each Beast chain hit by five semitones and a little gain, clamped at the third hit', async () => {
   vi.resetModules();
   foleyAudio(true);

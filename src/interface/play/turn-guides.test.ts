@@ -1,9 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { parseSq as sq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { DraftTurn, isDirect } from './turn';
-import { turnGuides } from './turn-guides';
+import { showGuides, turnGuides } from './turn-guides';
 import { armedCost, targetCue } from './texts';
 
 const position = (fen: string) => {
@@ -11,6 +11,24 @@ const position = (fen: string) => {
   game.load(game.context.fromFen(fen));
   return new DraftTurn(game);
 };
+it('projects the next capture before attaching the guide layer', () => {
+  const order: string[] = [];
+  const el = () => ({ setAttribute() {}, dataset: {}, append() {}, replaceChildren() {} });
+  vi.stubGlobal('document',{ createElementNS: el, createDocumentFragment: el });
+  vi.stubGlobal('__kdPaperBoard',{screenOf: (s: number) => { order.push('project'); return {x:s%8, y:s>>3}; }});
+  const host = {
+    querySelector: (selector: string) => selector.includes('data-engine') ? {} : null,
+    getBoundingClientRect: () => ({width: 400, height: 400, top: 0, left: 0}),
+    append: () => order.push('attach'),
+  };
+  try {
+    showGuides(host as unknown as HTMLElement,0,{squares:new Map([[36,'capture']]),routes:[],previous:[]});
+    expect(order.length).toBeGreaterThan(3);
+    expect(order.at(-1)).toBe('attach');
+    expect(order.slice(0,-1).every(e => e==='project')).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 const choose = (turn: DraftTurn, name: string) => {
   const from = sq(name);
   const pending = turn.previewMove ? [{ before: turn.now, move: turn.previewMove }] : turn.steps;
