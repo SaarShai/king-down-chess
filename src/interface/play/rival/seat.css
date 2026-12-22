@@ -115,3 +115,34 @@
   .rival-seat span { animation: none; transition: none; }
   .rival-seat .rival-neck { transform: none; }
 }
+
+/* Each painting places the sword at the same pivot. The fingertip leads the stroke. */
+.rival-seat .rival-command {
+  inset: 0 0 auto; opacity: 0; aspect-ratio: 288 / 277; transform-origin: 60% 83%;
+}
+.rival-command img:first-child { mask-image: linear-gradient(50deg, transparent 32%, #000 40%); }
+.rival-command img + img { mask-image: linear-gradient(50deg, #000 39%, transparent 48%); transform-origin: 32% 37%; }
+.rival-seat .rival-command[data-right] { scale: -1 1; transform-origin: center 83%; }
+[data-form=wide] .rival-seat .rival-command {
+  inset: 1% auto auto -44%; width: 150%; aspect-ratio: 3 / 2; transform-origin: 65% 90%;
+  mask-image: radial-gradient(ellipse 41% 49% at 0% 100%, transparent 73%, #000 99%);
+}
+[data-form=wide] .rival-command img:first-child { mask-image: linear-gradient(90deg, transparent 29%, #000 40%); }
+[data-form=wide] .rival-command img + img { mask-image: linear-gradient(90deg, #000 38%, transparent 46%); transform-origin: 41% 51%; }
+.rival-order {
+  position: absolute; pointer-events: none; z-index: 4; left: -100px; top: -3px;
+  width: 100px; height: 6px; opacity: 0; transform-origin: right center;
+}
+.rival-order span {
+  position: absolute; inset: 0; transform-origin: right center;
+  background: radial-gradient(ellipse 100% 45% at 99% 50%, #fff 12%, #facbff 38%, #cc72ff9e 68%, transparent);
+}
+.rival-order span::before, .rival-order::after { content: ''; position: absolute; }
+.rival-order span::before {
+  inset: -9px 0;
+  background: radial-gradient(ellipse 93% 44% at 85% 50%, #ed9fff9e, #bf55ed66 38%, transparent);
+}
+.rival-order::after {
+  right: -5px; top: -2px; width: 10px; height: 10px;
+  border-radius: 50%; background: #ffefff; box-shadow: 0 0 6px 2px #fedaff, 0 0 12px 3px #b52fff;
+}
