@@ -11,6 +11,13 @@ export function flightMs(from: number, to: number): number {
   return Math.min(232, 132 + 26*Math.hypot((to&7)-(from&7), (to>>3)-(from>>3)));
 }
 
+/** Only carry the target past its square if another soldier or the rim won't catch it. */
+export function clearBehind(board: ArrayLike<number>, from: number, to: number): boolean {
+  const x = (to&7)+Math.sign((to&7)-(from&7));
+  const y = (to>>3)+Math.sign((to>>3)-(from>>3));
+  return x>=0 && x<8 && y>=0 && y<8 && !board[y*8+x];
+}
+
 function feather(air: Brush, x: number, y: number, u: number, v: number, alpha: number, lodged: boolean): void {
   const w = .023;
   // A straight spine, dark on one side, the upper edge catching light from the right.
@@ -64,7 +71,7 @@ export class Arrow {
     // The arrow leaves the hand on the outside of the cheek, then rises across any intervening rank.
     const px = hand.x - dy*.43 + dx*(.77-.29*draw), py = hand.y + dx*.08 + dy*(.77-.29*draw);
     const ax = tip.x-px, ay = tip.y-py;
-    const bend = .186 * Math.min(1,Math.hypot(ax,ay));
+    const bend = (.34 + .22*Math.abs(dx)) * Math.min(1,Math.hypot(ax,ay));
     const curve = 4*bend*flight*(1-flight);
     const x = px+ax*flight - dy*curve, y = py+ay*flight + Math.abs(dx)*curve;
     const flex = ms<0 ? 0 : (.21*Math.sin(ms*.114)*Math.exp(-ms/85) - .54*fall)*(dx<0 ? -1 : 1);

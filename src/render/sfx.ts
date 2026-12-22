@@ -611,6 +611,7 @@ export const signature = {
   beastSnarl: (tier = 0) => playFoley({ cue: 'beast-snarl', fallback: FALLBACK.snarl },
     { volume: FEEL_PORT.beast.snarlVolume * (1 + .1*tier), pitch: 1 - .07*tier }),
   drawSteel: () => playDaylightSound('swordDraw', { volume: .48, pitch: 1.15 }),
+  swingHammer: () => playDaylightSound('swordWhoosh', { volume: .59, pitch: .77 }),
   cutSteel: () => playDaylightSound('swordCleave', { volume: .94, pitch: .92 }),
   brace: () => playFoley(boardFoley.shove, { volume: .28, pitch: .86 }),
   paladinSacrifice: () => playFoley(daylightSounds.sacrifice as Foley),

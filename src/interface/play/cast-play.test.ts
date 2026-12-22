@@ -39,6 +39,24 @@ function screen({ hidden = false } = {}) {
   return { scope, castIn, cancel, animate };
 }
 
+it('leaves the first marks to a synchronous update but still paints the landing and a standalone reply', () => {
+  const { scope } = screen();
+  const draw = vi.fn();
+  let land = noop;
+  scope.drawMarks = draw;
+  scope.board = { setPosition: noop, play: (_m: Move, _a: Position, onLand: () => void) => {
+    land = onLand;
+    return new Promise<void>(() => {});
+  } };
+  const play = scope.animate as (before: Position, move: Move, after: Position, marksInUpdate?: boolean) => void;
+  play(before,lift,rules.makeMove(before,lift),true);
+  expect(draw).not.toHaveBeenCalled();
+  land();
+  expect(draw).toHaveBeenCalledOnce();
+  play(before,lift,rules.makeMove(before,lift));
+  expect(draw).toHaveBeenCalledTimes(2);
+});
+
 it('the caster sees the beat of the card family at the landing, at the squares the card changes', () => {
   const { castIn, animate } = screen();
   animate(lift);
