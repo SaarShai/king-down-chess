@@ -1,0 +1,95 @@
+/** A glint runs from the King's pointing finger to the attacking piece as it winds up. */
+export interface Point { x: number; y: number }
+
+export function orderFlight(start: Point, end: Point, lift: number) {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  const distance = Math.hypot(dx, dy);
+  const arc = Math.min(distance * .12, lift);
+  // Follow a shallow curve. The glint lands on the attacker and is gone before contact.
+  return Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const x = start.x + t * dx, y = start.y + t * dy - 4 * arc * t * (1 - t);
+    const angle = Math.atan2(dy + 4 * arc * (2 * t - 1), dx);
+    return { x, y, angle, length: Math.min(188, .56 * distance) * Math.sin(Math.PI * t) };
+  });
+}
+
+export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, pace: () => number) {
+  const pose = document.createElement('span');
+  pose.className = 'rival-command';
+  root.append(pose);
+  const spark = document.createElement('span');
+  spark.className = 'rival-order';
+  spark.setAttribute('aria-hidden', 'true');
+  const tail = document.createElement('span');
+  spark.append(tail);
+  table.append(spark);
+
+  // The arm reaches sideways on the desk and down over the phone. Only decode the pose in use.
+  const art = new Image();
+  art.alt = ''; art.draggable = false;
+  const arm = art.cloneNode() as HTMLImageElement;
+  pose.append(art, arm);
+  const actions: Animation[] = [];
+  function clear() {
+    for (const action of actions.splice(0)) action.cancel();
+  }
+  let wide = false;
+  const fit = () => {
+    const next = table.dataset.form === 'wide';
+    if (!pace()) { clear(); return; }
+    if (next === wide && art.src) return;
+    clear();
+    wide = next;
+    arm.src = art.src = wide ? '/ui/rival/point.webp' : '/ui/rival/reach.webp';
+    void art.decode().catch(() => {});
+  };
+  const observer = new MutationObserver(fit);
+  observer.observe(table, { attributeFilter: ['data-form', 'data-symbols'] });
+  observer.observe(document.documentElement, { attributeFilter: ['data-board-style', 'data-motion'] });
+  document.addEventListener('visibilitychange', fit);
+  fit();
+
+  function order(square: number) {
+    const rate = pace();
+    if (!rate || !art.complete || !art.naturalWidth) return false;
+    const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${square}"]`);
+    if (!cell) return false;
+    clear();
+    const box = root.getBoundingClientRect(), field = table.getBoundingClientRect(), piece = cell.getBoundingClientRect();
+    const x = piece.left + piece.width / 2 - field.left, y = piece.top + piece.height * .35 - field.top;
+    const mirror = !wide && x > box.left + box.width / 2 - field.left;
+    pose.toggleAttribute('data-right', mirror);
+    const tip = { x: box.left - field.left + box.width * (wide ? -.39 : mirror ? .68 : .32),
+      y: box.top - field.top + box.height * (wide ? .44 : .93) };
+    const duration = 710 * rate;
+    const still = wide ? 'rotate(3deg)' : 'none';
+    actions.push(pose.animate([
+      { opacity: 0, transform: 'translate(3%, 4%) scale(.95)' },
+      { opacity: 1, transform: 'translate(2%, -2%) scale(.96)', offset: .09 },
+      { opacity: 1, transform: still, offset: .21 },
+      { opacity: 1, transform: wide ? 'translate(-1%, 1%) rotate(3deg) scale(1.035)' : 'translateY(4%) scale(1.045)', offset: .60 },
+      { opacity: 1, transform: still, offset: .78 },
+      { opacity: 0, transform: 'translate(4%, 2%) scale(.95)' },
+    ], duration), arm.animate([
+      { transform: 'scale(.62)' },
+      { transform: wide ? 'rotate(18deg) scale(.87)' : 'rotate(17deg) scale(.83)', offset: .11 },
+      { transform: 'scale(1.05)', offset: .21 },
+      { transform: 'none', offset: .32 }, { transform: 'none', offset: .78 },
+      { transform: 'scale(.78)' },
+    ], duration), stance.animate([
+      { opacity: 1 }, { opacity: 0, offset: .09 }, { opacity: 0, offset: .8 }, { opacity: 1 },
+    ], duration));
+    const flight = orderFlight(tip, { x, y }, piece.height);
+    const delay = 114 * rate;
+    actions.push(spark.animate(flight.map(({ x, y, angle }, i) => ({
+      transform: `translate(${x}px, ${y}px) rotate(${angle}rad)`, opacity: i === 0 || i === flight.length - 1 ? 0 : .94,
+    })), { duration: 155 * rate, delay }),
+    tail.animate(flight.map(({ length }) => ({ transform: `scaleX(${length / 100})` })), { duration: 155 * rate, delay }));
+    return true;
+  }
+  return { order, clear, leave() {
+    clear(); observer.disconnect(); document.removeEventListener('visibilitychange', fit);
+    spark.remove(); pose.remove();
+  } };
+}
