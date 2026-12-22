@@ -60,11 +60,15 @@ try {
         return result && getComputedStyle(result).opacity === '1';
       }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
+      const crest = card.locator('h3.crown-crest > img:not(.crown-victor)');
+      await crest.evaluate(image => image.decode());
+      assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
+      assert.equal(await card.evaluate(el => el.getAnimations({ subtree: true }).length), 0, 'the result holds still');
       check(await card.count() === 1 && await card.getByRole('heading', { name: 'You win', exact: true }).isVisible(), `${width}×${height}: one card shows the win`);
       check(await button(card, 'Rematch').evaluate(node => node === document.activeElement), `${width}×${height}: Rematch takes focus`);
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
-        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama')].filter(n => n.checkVisibility());
+        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
         const content = card.querySelectorAll('h3, .play-result-cause, .play-result-numbers p, .play-result-actions button');
         return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
@@ -75,7 +79,7 @@ try {
       if (width === 768 && height === 1024) check(layout.card.height <= layout.reader.height,
         'the tablet result needs no scrolling for the last pixel');
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
-      check(layout.emblems === (height >= 760 && width >= 370 ? 1 : 0), `${width}×${height}: one emblem where it fits`);
+      check(layout.emblems === 1, `${width}×${height}: exactly one emblem even on a small phone`);
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
       // This first win offers powers. The menu keeps New game and Share result within reach.

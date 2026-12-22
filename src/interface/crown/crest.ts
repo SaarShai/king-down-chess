@@ -51,7 +51,7 @@ export function crownResult(card: HTMLElement, won: boolean, kings: Monarchs) {
 }
 
 /** Keep the real values in the accessibility tree and count only whole numbers. */
-function tally(card: HTMLElement) {
+function tally(card: HTMLElement, signal: AbortSignal) {
   if (reducedMotion()) return;
   for (const number of card.querySelectorAll<HTMLElement>('.play-result-numbers strong')) {
     const total = Number(number.textContent);
@@ -61,12 +61,13 @@ function tally(card: HTMLElement) {
     const value = document.createElement('span');
     value.className = 'crown-total'; value.textContent = String(total);
     number.replaceChildren(value, digits);
-    tween(580, t => { digits.textContent = String(Math.floor(total * t)); }, { done: () => { number.textContent = String(total); } });
+    const count = tween(420, t => { digits.textContent = String(Math.floor(total * t)); }, { done: () => { number.textContent = String(total); } });
+    signal.addEventListener('abort', count.finish, { once: true });
   }
 }
 
 /** Bring the same enamel plate from the centre of the screen into the result. */
-export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement, ms: number, done: () => void) {
+export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement, ms: number, done: () => void, signal: AbortSignal) {
   const title = card.querySelector<HTMLElement>('.crown-crest');
   if (!title?.offsetWidth || !plate.offsetWidth) { done(); return; }
   const a = plate.getBoundingClientRect(), b = title.getBoundingClientRect();
@@ -79,7 +80,7 @@ export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement,
     veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
   }
   plate.parentElement!.animate([{ backgroundColor: '#010b16af' }, { backgroundColor: 'transparent' }], { duration: ms, fill: 'forwards' });
-  tally(card);
+  tally(card, signal);
   return window.setTimeout(done, ms);
 }
 

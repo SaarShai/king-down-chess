@@ -7,7 +7,7 @@ import './menus.css';
 import './reading-b.css';
 import './table.css';
 import '../../render/papercraft/Preview.css';
-import { crownResult, showMate } from '../crown/ending';
+import { crownResult, showMate, skipHold } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
@@ -2322,7 +2322,7 @@ function showResult(deadline = armResult()) {
   const finish = (showCard: boolean, settled = false) => {
     if (endResult !== cancel) return;
     endResult = undefined;
-    if (showCard && !falling && standing >= 0 && !reducedMotion()) void view?.play({ kind: 'fall', square }).catch(() => {});
+    if (showCard && !falling && standing >= 0) void view?.play({ kind: 'fall', square }).catch(() => {});
     cues.forEach(effect => effect.cancel()); skip.remove(); view?.skip();
     resultLight(won, 1);
     if (showCard) show();
@@ -2333,6 +2333,7 @@ function showResult(deadline = armResult()) {
   const scene = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
       ...lastKings(), army: won ? survivors(game.pos) : [], plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast', skip: () => finish(true) }) : null;
+  if (screen.isConnected && !scene) cues.push(skipHold(screen, () => finish(true)));
   skip.focus({ preventScroll: true });
   const fall = () => {
     // Once the close-up covers the board, skip straight to its kneeling pose.
@@ -2358,7 +2359,7 @@ function showResult(deadline = armResult()) {
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall(), !!scene));
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene));
   else if (reducedMotion()) finish(true);
   else fall();
 }

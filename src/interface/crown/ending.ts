@@ -11,6 +11,23 @@ export { crownResult } from './crest';
 
 let seenMate = false;
 
+/** On a board without a film, a tap beside the board ends the short hold too. */
+export function skipHold(screen: HTMLElement, show: () => void) {
+  const stop = new AbortController();
+  const cancel = () => stop.abort();
+  screen.addEventListener('click', event => {
+    if (event.target instanceof Element && event.target.closest('dialog, .play-menu-button, .play-back')) return;
+    event.preventDefault(); event.stopImmediatePropagation(); show();
+    // A skipped seal must not stamp again or run its follow-up light.
+    const seal = screen.querySelector<HTMLElement>('.play-result-seal');
+    if (seal) {
+      seal.style.animation = 'none';
+      seal.getAnimations().forEach(effect => effect.cancel());
+    }
+  }, { capture: true, signal: stop.signal });
+  return { cancel, finish: show };
+}
+
 interface Mate extends Monarchs {
   screen: HTMLElement;
   board: HTMLElement;
@@ -126,15 +143,17 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     root.append(prize, flare);
   });
 
+  after(4380, () => {
+    // Puzzles supply their own controls and have no result card to land on.
+    if (!ready) { dismiss(); return; }
+    const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
+    if (!card || !award || reducedMotion()) { clear(); return; }
+    screen.dataset.finale = 'land';
+    const timer = settle(root, card, award, 360 * pace, clear, signal);
+    if (timer != null) timers.push(timer);
+  });
   return (land: boolean) => {
     ready = true;
-    if (signal.aborted || !land || reducedMotion() || document.hidden || !root.isConnected) { clear(); return; }
-    after(4380, () => {
-      const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
-      if (!card || !award || reducedMotion()) { clear(); return; }
-      screen.dataset.finale = 'land';
-      const timer = settle(root, card, award, 360 * pace, clear);
-      if (timer != null) timers.push(timer);
-    });
+    if (!land || reducedMotion() || document.hidden || !root.isConnected) clear();
   };
 }
