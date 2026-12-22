@@ -103,7 +103,7 @@ export class SealRound {
     if (this.turn.length) this.turn.undo();
     else this.selected = -1;
   }
-  private miss(move: Move) {
+  miss(move: Move) {
     if (this.index === 0) return move.captures.length ? 'That was a pawn. Look for the Queen’s crown.' : 'A step moves the Archer. A shot leaves it in place.';
     if (this.index === 1) return move.captures.length ? 'You stopped early. A capture can lead to another.' : 'A step ends the turn. A capture can start a chain.';
     if (!this.replyPlayed) return move.captures.length ? 'The King escapes the chain. Can you threaten it with a step?' : 'The King escapes. Try a different step.';
