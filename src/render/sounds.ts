@@ -52,7 +52,7 @@ export function boardSounds() {
       }
       return undefined;
     },
-    beastChain(combo = 0) { playChainHit(combo); if (!growling && combo <= 0) signature.beastSnarl(); growling = false; },
+    beastChain(combo = 0) { playChainHit(combo,true); if (!growling && combo <= 0) signature.beastSnarl(); growling = false; },
     paladinSacrifice: signature.paladinSacrifice,
     landThump: signature.landThump,
     swapWhoosh: signature.swapWhoosh,

@@ -318,6 +318,23 @@ function foleyAudio(fetchOk: boolean) {
   return { start, frequency, output, buffers, rates, fetcher };
 }
 
+it('starts the short body of a cut on the same clock tick as steel and keeps it silent on mute', async () => {
+  vi.resetModules();
+  const { frequency, buffers } = foleyAudio(true);
+  try {
+    const { preloadFoley, isFoleyReady, setSound, signature } = await import('./sfx');
+    setSound(true);
+    preloadFoley();
+    await vi.waitFor(() => expect(isFoleyReady('sword-cleave')).toBe(true));
+    signature.cutSteel();
+    expect(buffers).toHaveLength(1);
+    expect(frequency.setValueAtTime.mock.calls).toEqual([[160,1],[376,1]]);
+    setSound(false);
+    signature.cutSteel();
+    expect(frequency.setValueAtTime).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('plays every Daylight foley cue at once as a warm synth while its file is not decoded, also offline', async () => {
   vi.resetModules();
   const { start, frequency, output, buffers, fetcher } = foleyAudio(false);

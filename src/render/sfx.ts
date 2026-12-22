@@ -400,6 +400,8 @@ interface Foley {
   gain?: number; pitch?: number;
   /** A tuned cue (in the key): no pitch variation. */
   exact?: boolean;
+  /** Resonance beneath a sharp weapon sample. Its gain node stops both voices together. */
+  body?: number;
 }
 
 /**
@@ -425,8 +427,15 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
       source.connect(gain); gain.connect(bus(c).fx);
       const active = source, out = gain;
       source.onended = () => { playingSamples.delete(active); out.disconnect(); };
-      source.start(); playingSamples.add(source);
+      const at = c.currentTime;
+      source.start(at); playingSamples.add(source);
       traceAudio('foley', cue, FOLEY_SAMPLES[cue], rate, level);
+      if (f.body && typeof c.createOscillator === 'function') {
+        // Keep a short middle partial audible on small speakers. The low voice
+        // descends independently of the rising bite pitch, on the very same tick.
+        tone(c,out,at,.252,.39*f.body,160,39,'sine',.003);
+        tone(c,out,at,.102,.105*f.body,376,122,'triangle',.002);
+      }
     } catch { source?.disconnect(); gain?.disconnect(); }
   };
   if (c.state && c.state !== 'running') {
@@ -606,17 +615,17 @@ export function playEndingCue(cue: EndingCue, options: EndingOptions & { volume?
 export const signature = {
   archerDraw: () => playFoley(daylightSounds.shotDraw as Foley),
   archerRelease: () => playFoley(boardFoley.shot, { volume: FEEL_PORT.archer.bowVolume }),
-  archerHit: () => playFoley(daylightSounds.shotHit as Foley),
+  archerHit: () => playFoley({ ...daylightSounds.shotHit as Foley, body: .67 }),
   ogreShove: () => playFoley({ cue: 'ogre-slam', fallback: FALLBACK.ogre, gain: FEEL_PORT.ogre.crunchVolume }),
   beastSnarl: (tier = 0) => playFoley({ cue: 'beast-snarl', fallback: FALLBACK.snarl },
     { volume: FEEL_PORT.beast.snarlVolume * (1 + .1*tier), pitch: 1 - .07*tier }),
   drawSteel: () => playDaylightSound('swordDraw', { volume: .48, pitch: 1.15 }),
   swingHammer: () => playDaylightSound('swordWhoosh', { volume: .59, pitch: .77 }),
-  cutSteel: () => playDaylightSound('swordCleave', { volume: .94, pitch: .92 }),
-  jab: () => playFoley(boardFoley.capture, { volume: .82, pitch: 1.26 }),
-  chime: () => playFoley({ cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true }, { volume: .71, pitch: 1.26 }),
-  glass: () => playFoley({ cue: 'elem-frost', fallback: FALLBACK.frost, exact: true }, { volume: .65, pitch: .75 }),
-  decree: () => playFoley(boardFoley.capture, { volume: 1, pitch: .77 }),
+  cutSteel: () => playFoley({ ...daylightSounds.swordCleave as Foley, body: 1 }, { volume: .94, pitch: .92 }),
+  jab: () => playFoley({ ...boardFoley.capture, body: .52 }, { volume: .82, pitch: 1.26 }),
+  chime: () => playFoley({ cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true, body: .91 }, { volume: .71, pitch: 1.26 }),
+  glass: () => playFoley({ cue: 'elem-frost', fallback: FALLBACK.frost, exact: true, body: .95 }, { volume: .65, pitch: .75 }),
+  decree: () => playFoley({ ...boardFoley.capture, body: .98 }, { volume: 1, pitch: .77 }),
   ram: () => playFoley({ cue: 'ogre-slam', fallback: FALLBACK.ogre }, { volume: .97, pitch: .78 }),
   brace: () => playFoley(boardFoley.shove, { volume: .28, pitch: .86 }),
   paladinSacrifice: () => playFoley(daylightSounds.sacrifice as Foley),
@@ -626,10 +635,10 @@ export const signature = {
 };
 
 /** One hit of a Beast chain: the slash rises by bitePitchStep semitones and biteGainStep in gain per combo step. */
-export function playChainHit(comboIndex: number): void {
+export function playChainHit(comboIndex: number, paper = false): void {
   const step = Math.min(2, Math.max(0, Math.floor(Number.isFinite(comboIndex) ? comboIndex : 0)));
   playFoley(
-    { ...boardFoley.chain, exact: true },
+    { ...boardFoley.chain, exact: true, body: paper ? .49 + .21*step : 0 },
     { pitch: 2 ** (step * FEEL_PORT.beast.bitePitchStep / 12) * cents(20), volume: FEEL_PORT.beast.biteVolume + step * FEEL_PORT.beast.biteGainStep },
   );
 }
