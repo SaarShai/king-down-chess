@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest';
-import { crownFlight, mateCamera, traceCheck } from './PaperKingFall';
+import { crownFlight, mateCamera, traceCheck, strikeFromRight } from './PaperKingFall';
+
+it('follows the attack across a flipped board and keeps the wider of two lines', () => {
+  const a = { x: 10, y: 20 }, h = { x: 710, y: 20 };
+  expect(strikeFromRight(a, [h])).toBe(true);
+  expect(strikeFromRight(h, [a])).toBe(false);
+  expect(strikeFromRight({ x: 110, y: 20 }, [a, h])).toBe(true);
+  expect(strikeFromRight(a, [])).toBe(false);
+});
 
 it.each([[390, 844, 41], [1280, 800, 72], [844, 390, 36]])('frames every checker at %i by %i, then closes on the king', (w, h, tile) => {
   const king = { x: tile, y: tile * 7.5 };
