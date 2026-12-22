@@ -14,6 +14,20 @@ export function shots(round: SealRound) {
   return round.turn.options(from).filter(m => m.from === m.to && m.captures.length).map(m => m.captures[0]);
 }
 
+/** The second shot has the same flight, with no forecast on the resting board. */
+export function guideFlight(screen: HTMLElement, guide = firstFlight) {
+  let canvas: HTMLCanvasElement | null = null;
+  const off = onDrama('moveStaged', move => {
+    if (move.piece !== 'archer' || !move.captured.length) return;
+    canvas = screen.querySelector('[data-engine=papercraft] canvas');
+    if (canvas) flightGuides.set(canvas, guide);
+  });
+  return () => {
+    off();
+    if (canvas && flightGuides.get(canvas) === guide) flightGuides.delete(canvas);
+  };
+}
+
 /** Put the arc just outside the file of the piece it clears. Stop at the target's edge. */
 function arc(a: Point, b: Point, unit: number) {
   const curve = shotCurve(a, b, unit);
@@ -28,7 +42,6 @@ function arc(a: Point, b: Point, unit: number) {
 
 export function showShot(screen: HTMLElement, round: SealRound) {
   const board = screen.querySelector<HTMLElement>('.play-board')!;
-  let canvas: HTMLCanvasElement | null = null;
   const aim = document.createElementNS(ns, 'svg');
   aim.setAttribute('class', 'first-aim');
   aim.setAttribute('aria-hidden', 'true');
@@ -107,9 +120,8 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     ], { duration: 300, easing: 'ease-out' });
   }
   const stop = [
+    guideFlight(screen, guide),
     onDrama('moveStaged', move => {
-      canvas = board.querySelector('[data-engine=papercraft] canvas');
-      if (canvas && move.piece === 'archer') flightGuides.set(canvas, guide);
       aim.setAttribute('hidden', '');
       victim = move.piece === 'archer' ? move.captured[0] : undefined;
       aimAtVictim();
@@ -131,7 +143,6 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     }),
   ];
   return () => {
-    if (canvas) flightGuides.delete(canvas);
     resize.disconnect(); aim.remove(); strip.remove(); delete actor.dataset.archer;
     stop.forEach(dispose => dispose());
   };
