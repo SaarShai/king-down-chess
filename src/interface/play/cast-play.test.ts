@@ -31,6 +31,7 @@ function screen({ hidden = false } = {}) {
     game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, checkShown: false, cancelCheckPulse: noop, playingAction: null,
     endSeal: noop, beat: undefined, rewind: undefined, boardReplay: { cancel: noop }, endCardFlight: noop, endReply: null, drawMarks: noop, refuse: noop,
     gameDialog: undefined, resignDialog: undefined, decision: undefined, draft, thinking: false, ended: false, onlineActive: false, writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gameHelp: undefined,
+    drama: { undone: noop, thinking: noop, replied: noop },
     clearChoice: noop, shown: null, resources: [], selected: null, inspected: null, notice: '', lastActions: [], save: noop, update: noop, announce: noop,
     text: {}, cue: noop, pulse: noop, edgeLight: noop, holdCoach: noop, coach: null, controls: { undo: { querySelector: () => null } }, tween: noop, ease: {}, reducedMotion: () => true, colorOf: () => 0,
   };
@@ -38,6 +39,24 @@ function screen({ hidden = false } = {}) {
   const animate = (m: Move, from = before) => { void (scope.animate as (b: Position, m: Move, a: Position) => Promise<unknown>)(from, m, rules.makeMove(from, m)); };
   return { scope, castIn, cancel, animate };
 }
+
+it('leaves the first marks to a synchronous update but still paints the landing and a standalone reply', () => {
+  const { scope } = screen();
+  const draw = vi.fn();
+  let land = noop;
+  scope.drawMarks = draw;
+  scope.board = { setPosition: noop, play: (_m: Move, _a: Position, onLand: () => void) => {
+    land = onLand;
+    return new Promise<void>(() => {});
+  } };
+  const play = scope.animate as (before: Position, move: Move, after: Position, marksInUpdate?: boolean) => void;
+  play(before,lift,rules.makeMove(before,lift),true);
+  expect(draw).not.toHaveBeenCalled();
+  land();
+  expect(draw).toHaveBeenCalledOnce();
+  play(before,lift,rules.makeMove(before,lift));
+  expect(draw).toHaveBeenCalledTimes(2);
+});
 
 it('the caster sees the beat of the card family at the landing, at the squares the card changes', () => {
   const { castIn, animate } = screen();

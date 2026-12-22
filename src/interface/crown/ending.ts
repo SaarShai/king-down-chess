@@ -1,32 +1,38 @@
 import type { Checker } from '../../move-text';
 import { pulse, reducedMotion, sound } from '../play/fx';
 import { followCheck, layer, type Animate } from './camera';
-import { fallScene, impact, shower, strike } from './fall';
+import { bounce, endingPace, impact, shower, strike } from './beats';
 import { settle, trophy, type Monarchs } from './crest';
+import { salute } from './check';
 import { prepareSwell } from './swell';
 import './ending.css';
 
 export { crownResult } from './crest';
+
+let seenMate = false;
 
 interface Mate extends Monarchs {
   screen: HTMLElement;
   board: HTMLElement;
   cells: HTMLElement[];
   square: number;
+  army: number[];
   threats?: readonly Checker[];
   won: boolean;
+  plain: boolean;
   fast: boolean;
   skip(): void;
 }
 
 /** The game owns the fall and the result deadline. This layer can leave at any point.
  * Once the card is ready, the last beat plays over it and never delays a game action. */
-export function showMate({ screen, board, cells, square, threats = [], king, dark, winner, won, fast, skip }: Mate) {
+export function showMate({ screen, board, cells, square, army, threats = [], king, dark, winner, won, plain, fast, skip }: Mate) {
   const root = layer(screen, 'ending');
   root.setAttribute('aria-hidden', 'true');
   root.dataset.outcome = won ? 'win' : 'loss';
   const scope = new AbortController(), { signal } = scope, start = performance.now();
-  const pace = (fast ? .66 : 1) * (won ? 1 : 1.05);
+  const pace = endingPace(won, fast, seenMate);
+  seenMate = true;
   void prepareSwell(won, signal).catch(() => {});
   const animations: Animation[] = [], timers: number[] = [];
   const animate: Animate = (node, keys, delay, duration, easing = 'linear') => {
@@ -35,6 +41,7 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
     return a;
   };
   function clear() {
+    if (signal.aborted) return;
     scope.abort();
     for (const id of timers) clearTimeout(id);
     for (const a of animations) a.cancel();
@@ -42,11 +49,15 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
     delete screen.dataset.finale;
   }
   let ready = false;
-  const dismiss = () => { if (!ready) skip(); clear(); };
+  const dismiss = () => { if (!signal.aborted && !ready) skip(); clear(); };
   screen.addEventListener('click', e => {
-    // A tap on the film never accidentally starts a rematch. Navigation stays available.
-    if (!(e.target instanceof Element && (e.target.closest('.play-menu-button, .play-back, dialog') || (root.hasAttribute('data-settling') && e.target.closest('.play-result-actions'))))) {
+    // Only visible controls receive taps. A tap on the film cannot start a rematch.
+    const target = e.target instanceof Element ? e.target : null;
+    const landing = root.hasAttribute('data-settling');
+    const menuVisible = performance.now() - start < 700 * pace || landing;
+    if (!(target?.closest('dialog') || (menuVisible && target?.closest('.play-menu-button, .play-back')) || (landing && target?.closest('.play-result-actions')))) {
       e.preventDefault(); e.stopImmediatePropagation();
+      if (ready) screen.querySelector<HTMLButtonElement>('.play-result-actions button')?.focus({ preventScroll: true });
     }
     dismiss();
   }, { signal, capture: true });
@@ -58,21 +69,33 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
   document.addEventListener('visibilitychange', () => { if (document.hidden) dismiss(); }, { signal });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => { if (e.matches) dismiss(); }, { signal });
   window.addEventListener('resize', dismiss, { signal });
-  const after = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, Math.max(0, start + ms * pace - performance.now())));
+  window.addEventListener('pagehide', dismiss, { signal });
+  window.addEventListener('popstate', dismiss, { signal });
+  const after = (ms: number, fn: () => void) => timers.push(window.setTimeout(() => {
+    if (root.isConnected) fn(); else clear();
+  }, Math.max(0, start + ms * pace - performance.now())));
 
   screen.dataset.finale = 'play';
-  const push = followCheck(root, board, cells, square, threats, animate);
-  after(1110, () => push?.cancel());
-  // Prepare one shot at a time so the first tap can paint immediately.
-  after(190, () => fallScene(root, king, dark, animate, start, pace, signal));
+  // Let the move and its marks paint before measuring the camera path.
+  after(20, () => {
+    const push = followCheck(root, board, cells, square, threats, animate);
+    after(1110, () => push?.cancel());
+  });
+  // The camera is available offline. Only start the cut if a king can appear on time.
+  void import('./fall').then(({ fallScene }) => {
+    if (!signal.aborted) after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal));
+  }).catch(dismiss);
+  after(670, () => { if (!root.querySelector('.crown-focus[data-painted], .crown-portrait[data-ready]')) dismiss(); });
+  after(1150, () => { if (!root.querySelector('.crown-focus[data-painted] .crown-diadem[data-ready]')) dismiss(); });
   after(strike - 150, () => sound('swordWhoosh', { volume: .62 }));
-  after(impact, () => { sound('mateImpact'); sound('clink', { pitch: .86 }); pulse('heavy'); });
+  after(impact, () => { sound('mateImpact'); pulse('heavy'); });
+  after(bounce, () => sound('clink', { pitch: .86 }));
   after(3370, () => { sound(won ? 'victory' : 'defeat'); pulse(won ? 'success' : 'error'); });
   let award: HTMLElement | undefined;
   after(2530, () => {
-    const { prize, jewel, plate } = trophy(root, won, { king, dark, winner });
+    const { prize, jewel, plate } = trophy(won, { king, dark, winner });
     award = plate;
-    const flare = layer(root, 'flare');
+    const flare = layer(null, 'flare');
     animate(flare, [
       { transform: 'scale(.07)', opacity: 0 }, { transform: 'scale(1.2)', opacity: won ? .96 : .57, offset: .24 },
       { transform: 'scale(1.6)', opacity: 0 },
@@ -99,11 +122,13 @@ export function showMate({ screen, board, cells, square, threats = [], king, dar
       { transform: 'translateX(90%)', opacity: 0 },
     ], 3640, 680, 'ease-in-out');
     shower(prize, animate, 3420, 24, won);
+    if (army.length) salute(root, cells, army, square, animate);
+    root.append(prize, flare);
   });
 
   return (land: boolean) => {
     ready = true;
-    if (!land || reducedMotion() || document.hidden || !root.isConnected) { clear(); return; }
+    if (signal.aborted || !land || reducedMotion() || document.hidden || !root.isConnected) { clear(); return; }
     after(4380, () => {
       const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
       if (!card || !award || reducedMotion()) { clear(); return; }

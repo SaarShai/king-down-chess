@@ -11,8 +11,10 @@ const band: Record<KingName, Pose[]> = {
     [13,210,138,22],[15,214,150,27],[17,219,172,38]],
   Flame: [[0,194,63,9],[1,192,61,8],[3,197,72,16],[5,208,81,22],[9,214,99,30],[12,222,111,34],
     [16,226,127,38],[19,230,148,43],[23,236,181,44]],
-  Mud: [[0,199,61,3],[1,195,69,2],[2,194,65,2],[4,195,79,6],[6,200,99,20],[8,207,115,28],
-    [10,200,132,29],[13,197,157,31],[15,196,182,35],[17,197,197,40],[19,201,210,49],[20,208,218,62]],
+  Mud: [[0,199,61,3],[1,194,70,2],[2,193,66,2],[3,199,78,9],[4,194,81,9],[5,198,95,17],
+    [6,199,103,20],[7,202,110,24],[8,206,117,28],[9,202,134,29],[10,197,131,29],[11,190,149,30],
+    [12,194,142,31],[13,202,139,31],[14,197,157,33],[15,193,178,35],[16,190,193,38],
+    [17,188,203,40],[18,187,210,44],[19,193,217,48],[20,197,226,52]],
   Frost: [[0,187,87,9],[1,179,88,10],[3,191,101,13],[5,198,111,17],[8,204,132,21],
     [12,221,169,26],[15,225,190,33],[17,232,216,43],[18,243,235,57],[20,244,246,65]],
   Stratus: [[0,190,114,6],[1,191,104,5],[3,191,112,3],[6,193,118,16],[9,197,138,19],[12,196,164,31],
@@ -42,22 +44,41 @@ export function uncrown(canvas: HTMLCanvasElement, king: KingName, dark: boolean
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle * Math.PI / 180);
-  // The raised shoulders of Earth and Sky pass behind the band at full bow.
-  // Follow the front of the helmet, leaving the horn and the collar intact.
-  const tucked = king === 'Mud' || king === 'Stratus';
-  if (tucked || king === 'Flame') ctx.translate(0, -Math.max(0, Math.min(frame - 9, 9)));
-  const half = king === 'Spirit' ? 26 : tucked ? 19 : 22;
+  // The mantle rises to meet the band. Taper the cut above it so the shoulders stay intact.
+  const left = { Spirit: 28, Flame: 26, Mud: 22, Stratus: 22, Frost: 28, Shadow: 22 }[king];
+  const right = king === 'Spirit' && frame > 11 ? 35 : king === 'Mud' ? 21 : 26;
   ctx.beginPath();
-  ctx.moveTo(tucked ? -half + 4 : -half, 1);
-  ctx.quadraticCurveTo(0, -14, half, 1);
-  ctx.lineTo(half + 4, -51);
-  ctx.lineTo(tucked ? -half + 4 : -half, -51);
+  ctx.moveTo(-left, 2);
+  ctx.quadraticCurveTo(0, -13, right, 2);
+  ctx.lineTo(right + 2, -24);
+  ctx.lineTo(21, -54);
+  ctx.lineTo(-15, -54);
+  ctx.lineTo(-left - 1, -22);
   ctx.closePath();
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fill();
-  ctx.globalCompositeOperation = 'source-atop';
-  ctx.strokeStyle = dark ? '#ffda9c9c' : '#fffcce';
-  ctx.lineWidth = 1.2;
+  // Round the helmet along the newly exposed edge and cover any flecks of gold.
+  const earth = king === 'Mud';
+  const r = king === 'Spirit' || earth ? 18 : 15;
+  const rim = earth ? (frame >= 12 ? 17 : 12) : 4;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.beginPath();
+  ctx.ellipse(0, 4, r, 15, 0, Math.PI, 2 * Math.PI);
+  ctx.lineTo(r, rim);
+  ctx.quadraticCurveTo(0, rim + 3, -r, rim);
+  ctx.closePath();
+  const shade = ctx.createLinearGradient(-r, -2, r, 1);
+  shade.addColorStop(0, dark ? '#100e16' : earth ? '#713618' : '#635352');
+  shade.addColorStop(.55, dark ? '#44343d' : earth ? '#c57035' : '#c1b2ad');
+  shade.addColorStop(.76, dark ? '#96796a' : earth ? '#ffcb86' : '#fff8e6');
+  shade.addColorStop(1, dark ? '#2a1a29' : earth ? '#9d562c' : '#73645e');
+  ctx.fillStyle = shade;
+  ctx.strokeStyle = dark ? '#e1a869' : '#fff0b0';
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-r, rim - 2);
+  ctx.quadraticCurveTo(0, rim + 1, r, rim - 2);
+  ctx.strokeStyle = '#231721b8';
   ctx.stroke();
   ctx.restore();
 }

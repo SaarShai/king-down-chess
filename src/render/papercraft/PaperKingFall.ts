@@ -28,7 +28,9 @@ export function mateCamera(width: number, height: number, tile: number, king: Po
 /** A curved threat crosses intervening figures. Both endpoints stay on their own squares. */
 export function traceCheck(from: Ray, to: Point, t: number): Point {
   const dx = to.x - from.x, dy = to.y - from.y;
-  const bend = from.arc ? .55 * t * (1 - t) * (dx < 0 ? 1 : -1) : 0;
+  // Follow the board's inked lobs. A horizontal strike lifts in both views.
+  const side = Math.sign(dy) || (dx < 0 ? 1 : -1);
+  const bend = from.arc ? .5 * t * (1 - t) * side : 0;
   return { x: from.x + t * dx - bend * dy, y: from.y + t * dy + bend * dx };
 }
 

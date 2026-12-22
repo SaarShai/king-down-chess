@@ -1,17 +1,57 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Group, PerspectiveCamera } from 'three';
+import { Group, PerspectiveCamera, Vector3 } from 'three';
+import type { PaperSceneHost } from '../types';
+import { emptyMarks } from '../../plain-marks';
 import { captureTiming, warmCaptureMasks } from '../PaperCombat';
 import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
 import { followCut, sabrePoint } from './Sabre';
 import { recoilAt } from './Backwash';
-import { Stance } from './Duel';
+import { closeIn, DuelLens, fightingMarks, Stance } from './Duel';
 import { knightArc } from './Dive';
-import { flightMs } from './Arrow';
+import { clearBehind, flightMs } from './Arrow';
 import { pressure } from './Strike';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
 
 describe('capture contact', () => {
+  it('reserves the push for the swing and keeps taps in register through contact and cancellation', () => {
+    const camera = new PerspectiveCamera(52,1,.1,200);
+    camera.position.set(0,33,26);
+    camera.lookAt(0,0,0);
+    camera.updateMatrixWorld();
+    const normal = camera.projectionMatrix.clone();
+    const lens = new DuelLens({ camera, allPieces: () => [], isPhone: true } as unknown as PaperSceneHost);
+    const a = new Vector3(-1,2,6), b = new Vector3(-1,2,1);
+    expect(closeIn(-320,320)).toBe(0);
+    expect(closeIn(-100,320)).toBeLessThan(.47);
+    expect(closeIn(0,320)).toBe(1);
+    for (const t of [-110,0,110]) {
+      lens.start();
+      lens.lean(closeIn(t,320),a,b);
+      lens.finish();
+      expect(camera.projectionMatrix.elements[0]).toBeGreaterThan(normal.elements[0]);
+      for (const p of [a,b,new Vector3(9,0,9)]) {
+        expect(p.clone().project(camera).unproject(camera).distanceTo(p)).toBeLessThan(1e-8);
+      }
+    }
+    lens.reset();
+    expect(camera.projectionMatrix.equals(normal)).toBe(true);
+  });
+
+  it('clears only the playback route through the capture, leaving legal targets, check and landing visible', () => {
+    const marks = emptyMarks();
+    const color = '#ffff00';
+    marks.check = 27;
+    marks.rings.push({square:27,color,role:'target'}, {square:27,color,role:'state'},
+      {square:27,color,role:'focus',shape:'capture'}, {square:11,color,role:'actor'}, {square:35,color,role:'landing'});
+    marks.paths.push({squares:[11,27],color},{squares:[35,43],color});
+    const next = fightingMarks(marks,[27]);
+    expect(next.rings).toEqual([marks.rings[1],marks.rings[2],marks.rings[4]]);
+    expect(next.paths).toEqual(marks.paths.slice(1));
+    expect(next.check).toBe(27);
+    expect(fightingMarks(marks,[])).toBe(marks);
+  });
+
   it('prepares capture masks one at a time and abandons a stale selection', () => {
     const idle: (() => void)[] = [], warmed: number[] = [];
     vi.stubGlobal('requestIdleCallback',(f: () => void) => idle.push(f));
@@ -104,6 +144,18 @@ describe('capture contact', () => {
     expect(flightMs(19,35)).toBe(flightMs(19,21));
     expect(flightMs(0,63)).toBeGreaterThan(flightMs(19,21));
     expect(flightMs(0,63)).toBeLessThan(240);
+  });
+
+  it('carries a shot through clear space but stops at another piece or the rim', () => {
+    const board = new Uint8Array(64);
+    expect(clearBehind(board,19,35)).toBe(true);
+    board[43] = 1;
+    expect(clearBehind(board,19,35)).toBe(false);
+    expect(clearBehind(board,27,43)).toBe(true);
+    expect(clearBehind(board,5,7)).toBe(false);
+    expect(clearBehind(board,21,5)).toBe(false);
+    const jab: Blow = { mode:'impale', force:1, x:0, z:-1 };
+    expect(recoilFrame({ ...jab, arrow:true },.54).z).toBeLessThan(recoilFrame(jab,.54).z);
   });
 
   it('finds room for the fall without crossing the blade on either side of a flipped board', () => {

@@ -332,14 +332,24 @@ export function* prepareHall(c: BaseAudioContext, len: number) {
     return m[key];
   } catch { return null; }
 }
+// Setting the impulse also builds the convolution filters. A camera move can
+// prepare one unconnected node per room before the exact frame of the hit.
+const prepared = new WeakMap<AudioBuffer, ConvolverNode>();
+export function prepareEcho(c: BaseAudioContext, impulse: AudioBuffer) {
+  if (prepared.has(impulse)) return;
+  const node = c.createConvolver();
+  node.normalize = true; node.buffer = impulse;
+  prepared.set(impulse, node);
+}
 function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}): AudioNode {
   try {
     const prepare = prepareHall(c, len);
     let step = prepare.next();
     while (!step.done) step = prepare.next();
     if (!step.value) return out;
-    const inp = c.createGain(), cv = c.createConvolver(), wg = c.createGain();
-    cv.normalize = true; cv.buffer = step.value; wg.gain.value = wet;
+    prepareEcho(c, step.value);
+    const inp = c.createGain(), cv = prepared.get(step.value)!, wg = c.createGain();
+    prepared.delete(step.value); wg.gain.value = wet;
     inp.connect(out); inp.connect(cv); cv.connect(wg); wg.connect(out);
     return inp;
   } catch { return out; }
