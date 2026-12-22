@@ -55,6 +55,7 @@ import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf } from './cast';
 import { drama } from './drama';
+import './rival';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
@@ -3241,7 +3242,7 @@ function pressResource(res: Resource) {
   const armed = active === res ? `${armedCost(draft.armedMoves, game.rules)}. ${armedStep(draft.armedMoves, draft.now, selected, player)}` : '';
   announce(`${res.name}.${owner} ${short} ${notice || armed}${res.hint ? ` ${res.hint}` : ''}${pending}`.trim());
 }
-function applyPieceView() { board?.setSymbols(pieceView === 'symbols' ? symbolImage : undefined); setMotion(); }
+function applyPieceView() { screen?.toggleAttribute('data-symbols', pieceView === 'symbols'); board?.setSymbols(pieceView === 'symbols' ? symbolImage : undefined); setMotion(); }
 // The scene has no travel for a symbol: symbols show each result at once.
 // Interface motion follows the system setting and Motion speed Off (play/motion.ts reads the attribute).
 function setMotion() {
