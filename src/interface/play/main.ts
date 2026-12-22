@@ -2580,7 +2580,10 @@ const shareFor = new WeakMap<HTMLElement, () => HTMLButtonElement>();
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
-  detail.replaceChildren(); detail.dataset.mode = reading; detail.scrollTop = 0;
+  // Resetting scroll on an empty reader forces a layout on the move tap. The normal narrator never scrolls.
+  const wasNarrator = detail.dataset.mode === 'normal' && detail.firstElementChild?.classList.contains('play-narrator');
+  detail.replaceChildren(); detail.dataset.mode = reading;
+  if (!wasNarrator || reading !== 'normal') detail.scrollTop = 0;
   if (reading === 'result' && onlineActive && onlineState) {
     const state = onlineState, block = el('section', 'play-result'), body = el('div', 'play-result-body'), actions = el('div', 'play-result-actions');
     const winner = state.view?.result?.winner;
