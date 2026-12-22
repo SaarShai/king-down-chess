@@ -252,10 +252,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
-    sparks = []; props = []; ground = []; covers.clear(); gait = {}; shake = { x: 0, y: 0 }; actors = [];
+    sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = [];
     if (!position) return;
     const held = shields();
-    position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } if (!symbols) cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
+    position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
     wake();
   }
 
@@ -274,13 +274,13 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const covers = new Map<Actor, { kind: Cover; grow: number; melt: number }[]>();
   function cover(a: Actor, kind: Cover): { grow: number } {
     const own = { kind, grow: 1, melt: 0 }, foot = () => { const [x, y] = footOf(a.x, a.y); return [x + snap(Math.round(a.dx)), y + snap(Math.round(a.dy))] as const; }, melt = () => Math.max(own.melt, a.gone / 8); covers.set(a, [...covers.get(a) ?? [], own]);
-    if (kind !== 'firewall') ground.push(() => { if (!a.hidden && own.grow > 0) fx(`freeze-floor-${melt() > .3 ? 5 : Math.floor(own.grow * 4)}`, ...foot(), Math.floor(melt() * 8)); });
+    if (kind !== 'firewall') ground.push(() => { if (!symbols && !a.hidden && own.grow > 0) fx(`freeze-floor-${melt() > .3 ? 5 : Math.floor(own.grow * 4)}`, ...foot(), Math.floor(melt() * 8)); });
     props.push({ get y() { return a.y + .01; }, get front() { return !!a.front; }, draw: () => {
-      if (a.hidden || own.grow <= 0) return; const m = melt(), [x, floor] = foot(), y = floor - snap(a.lift);
+      if (symbols || a.hidden || own.grow <= 0) return; const m = melt(), [x, floor] = foot(), y = floor - snap(a.lift);
       if (kind === 'freeze') { if (m < .3) fx(`freeze-grow-${m ? 5 : 3}`, x, y); else if (m < 1) fx(`freeze-burst-${m < .65 ? 3 : 6}`, x, y - snap(31)); }
       if (kind === 'ward') { if (m < 1) fx(`icewall-${own.grow < 1 ? [0, 1, 2, 2][Math.floor(own.grow * 4)] : m > .5 ? 5 : m ? 4 : 3}`, x, y, m > .7 ? Math.floor((m - .7) / .3 * 8) : 0); }
       // The flames flicker: on the breath while the board rests, faster while something plays.
-      if (kind === 'firewall') { if (m < 1) fx(`firewall-${own.grow < 1 ? Math.floor(own.grow * 3) : m ? 5 : 2 + (busy ? Math.floor(tick / 110) + Math.round(a.x) : beat + Math.round(a.x)) % 3}`, x, y, m > .5 ? Math.floor((m - .5) * 16) : 0); }
+      if (kind === 'firewall') { if (m < 1) fx(`firewall-${own.grow < 1 ? Math.floor(own.grow * 3) : m ? 5 : 2 + (calm() ? 0 : busy ? Math.floor(tick / 110) + Math.round(a.x) : beat + Math.round(a.x)) % 3}`, x, y, m > .5 ? Math.floor((m - .5) * 16) : 0); }
     } });
     return own;
   }
@@ -292,20 +292,22 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   // A skip ends each running motion at once: a hidden page gives no more frames.
   const stops = new Set<() => void>(), endRuns = () => { for (const stop of [...stops]) stop(); };
   /** Run `draw` from 0 to 1. False: the move ended early. */
+  /** All the running parts of a move go on together, and the board is drawn one time for each frame. */
+  const steps = new Set<(now: number) => void>(); let ticking = false;
+  function onFrame(now: number): void { for (const step of [...steps]) step(now); if (disposed) return; render(); if (steps.size) requestAnimationFrame(onFrame); else ticking = false; }
   function run(ms: number, own: number, draw: (t: number, elapsed: number) => void, until?: { end: boolean }): Promise<boolean> {
     if (own !== generation || disposed) return Promise.resolve(false); // the move was skipped
     ms *= rate();
     return new Promise(resolve => {
       let last = performance.now(), elapsed = 0;
-      const stop = () => { stops.delete(stop); resolve(false); }; stops.add(stop);
+      const end = (ok: boolean) => { stops.delete(stop); steps.delete(step); resolve(ok); }, stop = () => end(false); stops.add(stop);
       const step = (now: number) => {
         if (own !== generation || disposed) { stop(); return; }
-        if (until?.end) { stops.delete(stop); resolve(true); return; }
+        if (until?.end) { end(true); return; }
         if (!paused) { elapsed += Math.min(now - last, 100); tick = now; }
-        last = now; draw(clamp(elapsed / ms), elapsed / rate()); render();
-        if (elapsed >= ms) { stops.delete(stop); resolve(true); } else requestAnimationFrame(step);
+        last = now; draw(clamp(elapsed / ms), elapsed / rate()); if (elapsed >= ms) end(true);
       };
-      requestAnimationFrame(step);
+      steps.add(step); if (!ticking) { ticking = true; requestAnimationFrame(onFrame); }
     });
   }
   /** Travel between two points in hops: one low hop for each square, or one high leap. */
@@ -407,7 +409,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** Freeze: the cold gathers on the square, bursts, and the crystals that stay grow up round the figure. */
   async function freeze(a: Actor, sq: { x: number; y: number }, own: number): Promise<void> {
-    const HIT = 280, foot = footOf(sq.x, sq.y), up = foot[1] - snap(31); let ms = 0;
+    const HIT = 280; let foot = footOf(sq.x, sq.y), up = foot[1] - snap(31), ms = 0; // placed again for each frame: the board can change its size
     ground.push(() => { if (ms > 40) fx(`freeze-floor-${ms < HIT ? frameAt([90, 90, 90], ms - 40) : 3 + frameAt([90, 90], ms - HIT)}`, ...foot); });
     props.push({ y: sq.y + .01, draw: () => { if (ms >= HIT + 40) fx(`freeze-grow-${[0, 1, 2, 3, 4, 3][frameAt([45, 45, 60, 190, 110, 1], ms - HIT - 40)]}`, ...foot); } });
     sparks.push(() => {
@@ -418,14 +420,15 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       }
       const i = ms < HIT - 60 ? -1 : frameAt([60, 45, 85, 65, 65, 75, 75, 1], ms - HIT + 60); if (i >= 0 && i < 7) fx(`freeze-burst-${i}`, foot[0], up);
     });
-    await run(1000, own, (_t, now) => { ms = now; a.look = ms < HIT ? 'plain' : ms < HIT + 60 ? 'white' : 'ice'; a.crouch = ms > HIT - 120 && ms < HIT; a.dx = ms > HIT - 120 && ms < HIT ? Math.floor(ms / 30) % 2 : 0; if (ms >= HIT) a.crouch = false; });
+    await run(1000, own, (_t, now) => { ms = now; foot = footOf(sq.x, sq.y); up = foot[1] - snap(31); a.look = ms < HIT ? 'plain' : ms < HIT + 60 ? 'white' : 'ice'; a.crouch = ms > HIT - 120 && ms < HIT; a.dx = ms > HIT - 120 && ms < HIT ? Math.floor(ms / 30) % 2 : 0; if (ms >= HIT) a.crouch = false; });
   }
   /** Burn: the figure throws a ball of fire, a pillar takes the victim, and the figure walks to the burnt square. */
   async function burn(a: Actor, victim: Actor | undefined, move: Move, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
     if (!victim) return;
     const end = cell(move.to), dx = end.x - a.x, dy = end.y - a.y, long = Math.hypot(dx, dy) || 1, dir = { x: dx / long, y: dy / long }, GATHER = 230, FLY = 170 + 38 * long, HIT = GATHER + FLY;
     if (Math.abs(dx) > .05) face(a, dx);
-    const [ax, ay] = bodyPoint(a, 34), sx = ax + snap(Math.round(dir.x * 24)), sy = ay + snap(Math.round(dir.y * 14)), [foot0, foot1] = footOf(end.x, end.y), tx = foot0, ty = foot1 - snap(14); let ms = 0, struck = false;
+    const start = { ...a }; let sx = 0, sy = 0, foot0 = 0, foot1 = 0, tx = 0, ty = 0, ms = 0, struck = false;
+    const place = () => { const [ax, ay] = bodyPoint(start, 34); sx = ax + snap(Math.round(dir.x * 24)); sy = ay + snap(Math.round(dir.y * 14)); [foot0, foot1] = footOf(end.x, end.y); tx = foot0; ty = foot1 - snap(14); }; place();
     const ballAt = (k: number) => { const u = clamp(k) ** 1.5; return [sx + snap(Math.round((tx - sx) * u / Z)), sy + snap(Math.round(((ty - sy) * u) / Z - Math.sin(Math.PI * clamp(k)) * 16))] as const; };
     ground.push(() => { if (ms >= HIT) fx(`burn-scorch-${frameAt([50, 60, 260, 190, 200, 1], ms - HIT)}`, foot0, foot1, clamp(Math.floor((ms - HIT - 620) / 35), 0, 8)); });
     const flight: Spark = () => {
@@ -440,7 +443,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     props.push({ y: end.y + .02, draw: () => { if (ms < HIT) return; const i = frameAt([40, 45, 65, 65, 65, 65, 65, 60, 70, 80, 1], ms - HIT); if (i < 10) fx(`burn-column-${[0, 1, 2, 3, 4, 2, 3, 5, 6, 7][i]}`, foot0, foot1); } });
     let walk: Promise<boolean> | undefined;
     await run(HIT + 900, own, (_t, now) => {
-      ms = now;
+      ms = now; place();
       a.crouch = ms < GATHER ? true : undefined; const kick = ms < GATHER ? -4 * ease(ms / GATHER) : 6 * (1 - clamp((ms - GATHER) / 160)); if (!walk) { a.dx = Math.round(dir.x * kick); a.dy = Math.round(dir.y * kick * .7); }
       if (ms >= HIT && !struck) { struck = true; contact(move.captures[0], victim, cue); hooks?.hold?.(45); }
       if (struck) { const past = ms - HIT; victim.look = past < 70 ? 'white' : 'char'; victim.dx = past < 60 ? Math.round(dir.x * 3) : Math.floor(past / 40) % 2; victim.crouch = true; victim.gone = clamp(Math.floor((past - 150) / 30), 0, 8); if (past > 390) victim.hidden = true; const roar = past < 260 ? Math.floor(past / 40) % 2 ? 1 : -1 : 0; shake = { x: roar, y: 0 }; }
@@ -450,7 +453,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** Earth Quake: the floor breaks from the centre, stones fly up, and each pushed figure hops one square out. */
   async function quake(move: Move, centre: Actor | undefined, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
-    const HIT = 230, sq = cell(move.from), [cx, cy] = footOf(sq.x, sq.y), thrown = move.pushes!.map(push => { const c = cell(push.from); return { a: actors.find(o => !o.hidden && o.x === c.x && o.y === c.y), from: c, to: cell(push.to) }; }); let ms = 0, struck = false;
+    const HIT = 230, sq = cell(move.from), thrown = move.pushes!.map(push => { const c = cell(push.from); return { a: actors.find(o => !o.hidden && o.x === c.x && o.y === c.y), from: c, to: cell(push.to) }; }); let [cx, cy] = footOf(sq.x, sq.y), ms = 0, struck = false;
     ground.push(() => { // the cracks stop at the edge of the board, and close again
       const i = ms < HIT ? frameAt([130, 100], ms) : 2 + frameAt([50, 330, 1], ms - HIT), gone = clamp(Math.floor((ms - HIT - 560) / 35), 0, 8);
       if (gone < 8) { ctx.save(); ctx.beginPath(); ctx.rect(edge(X0, 0), edge(Y0, 0), edge(X0, 8) - edge(X0, 0), edge(Y0, 8) - edge(Y0, 0)); ctx.clip(); fx(`quake-crack-${i}`, cx, cy, gone); ctx.restore(); }
@@ -467,7 +470,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     } };
     props.push({ y: sq.y - .005, draw: () => fling(true) }); sparks.push(() => fling(false));
     await run(1080, own, (_t, now) => {
-      ms = now; const past = ms - HIT, force = past < 0 ? (ms > 60 ? 1 : 0) : past < 90 ? 3 : past < 200 ? 2 : past < 340 ? 1 : 0, turn = Math.floor(ms / 35) % 4;
+      ms = now; [cx, cy] = footOf(sq.x, sq.y); const past = ms - HIT, force = past < 0 ? (ms > 60 ? 1 : 0) : past < 90 ? 3 : past < 200 ? 2 : past < 340 ? 1 : 0, turn = Math.floor(ms / 35) % 4;
       shake = { x: [force, -force, 0, force][turn], y: [0, force, -force, -force][turn] };
       if (past >= 0 && !struck) { struck = true; cue.contact(); hooks?.hold?.(45); }
       const u = clamp(past / 330), hop = (n: number, height: number) => Math.round(height * Math.abs(Math.sin(Math.PI * u * n)) * (1 - u) ** .8);
@@ -551,7 +554,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (me.x !== end.x || me.y !== end.y) { me.dx = me.dy = 0; if (!await (dress.carry && !move.captures.length ? dress.carry(me, end) : travel(me, end, own, jump && !move.captures.length))) return; if (jump && !calm()) dust(me, own); } // also a figure that took from afar and goes back
     me.flip = false; me.crouch = undefined;
     const now = after.board[move.to];
-    if (now && now !== me.code && colorOf(now) === colorOf(me.code)) await run(420, own, t => { if (t > .35) me.code = now; me.look = !calm() && Math.floor(t * 7) % 2 === 0 ? 'white' : 'plain'; }); // promotion
+    if (now && now !== me.code && now !== before.board[move.from] && colorOf(now) === colorOf(me.code)) await run(420, own, t => { if (t > .35) me.code = now; me.look = !calm() && Math.floor(t * 7) % 2 === 0 ? 'white' : 'plain'; }); // promotion
     me.look = 'plain';
   }
   async function kingFalls(sq: number, own: number): Promise<void> {

@@ -167,11 +167,11 @@ it.each(CARDS.map(row => [row.id, row] as const))('%s: each shape of move in a f
   for (const fen of ['r2qk2r/pl3pop/2nb1a2/3Ps3/2S1pN2/2BM1A2/PL3POP/R2QK2R w - - 0 1 lQRNqrn', 'r2qk2r/pl3pop/2nb1a2/3Ps3/2S1pN2/2BM1A2/PL3POP/R2QK2R b - - 0 1 lQRNqrn', '7k/P5sP/1b2p3/2S2n2/1p1L4/6m1/5a2/K6R w - - 0 1 lQ', '1n2k2r/8/8/8/8/8/8/R2QK3 w - - 0 1', 'r2qk3/8/8/8/8/8/8/1N2K2R b - - 0 1']) {
     const at = context.fromFen(fen);
     for (const move of shapes(context, at)) {
-      board.flip(turned = !turned); board.setMotion('normal', false); const end = context.makeMove(at, move); board.setPosition(end, context); const target = picture(); board.setPosition(at, context);
+      board.flip(turned = !turned); board.setMotion('normal', false); const end = context.makeMove(at, move); board.setPosition(at, context);
       let now = performance.now(), done = false; const clock = vi.spyOn(performance, 'now').mockImplementation(() => now), playing = board.play(move).then(() => { done = true; });
       for (let i = 0; i < 160 && !done; i++) { await settle(); now += 100; frame(); }
-      clock.mockRestore(); expect(done, context.toLan(at, move)).toBe(true); await playing; expect(picture() === target, context.toLan(at, move)).toBe(true); seen++;
-      board.setMotion('normal', true); board.setPosition(end, context); const still = picture(); board.setPosition(at, context); const quiet = board.play(move); await settle(); board.skip(); await quiet; expect(picture() === still).toBe(true);
+      clock.mockRestore(); expect(done, context.toLan(at, move)).toBe(true); await playing; const shown = picture(); board.setPosition(end, context); expect(picture() === shown, context.toLan(at, move)).toBe(true); seen++;
+      board.setMotion('normal', true); board.setPosition(at, context); const quiet = board.play(move); await settle(); board.skip(); await quiet; const calm = picture(); board.setPosition(end, context); expect(picture() === calm).toBe(true);
     }
   }
   expect(seen).toBeGreaterThan(0);
@@ -183,6 +183,15 @@ it('ice goes with a frozen figure that is pushed, and does not break', async () 
   // In the still pictures, the lines that differ between a frozen and a free figure are the ice. No picture of the push may lose them.
   const { board } = await mount(), count = (pos: Position) => { board.setPosition(pos, context); return picture().split('\n').filter(line => line.startsWith('drawImage')).length; }, cold = count(at);
   const { middle } = await plays(context, at, push); for (const shown of middle) expect(shown.split('\n').filter(line => line.startsWith('drawImage')).length).toBeGreaterThanOrEqual(cold);
+});
+
+it('the end of Firewall draws the board one time for each frame, and a change of piece view shows the right mark at once', async () => {
+  const context = cardGame(['Firewall']), start = context.fromFen('4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'), at = context.makeMove(start, context.legalMoves(start).find(m => m.power === 'firewall')!), rest = context.makeMove(at, context.legalMoves(at).find(m => m.pass)!);
+  const { board } = await mount(); board.setPosition(rest, context); const fire = picture(), plain = { complete: false, naturalWidth: 0 } as HTMLImageElement;
+  board.setSymbols(() => plain); const signs = picture(); board.setPosition(rest, context); expect(picture()).toBe(signs); board.setSymbols(undefined); expect(picture()).toBe(fire);
+  const reply = context.legalMoves(rest).find(m => !m.power && !m.pass)!, playing = board.play(reply); await settle();
+  for (let i = 0; i < 4; i++) { const shown = picture(); expect(shown.split('\n').filter(line => line.startsWith('clearRect')).length).toBe(1); await settle(); }
+  board.skip(); await playing;
 });
 
 it('dispose takes the board and its listeners away', async () => {

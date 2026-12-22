@@ -57,12 +57,12 @@ export function pixelPowers(s: Stage) {
   }
   /** Sacrifice: a storm cloud gathers over the pawn, lightning strikes it to the floor, and the lost piece stands there. */
   async function sacrifice(a: Actor, code: number, own: number): Promise<void> {
-    const HIT = 430, p = { x: a.x, y: a.y }, [x, y] = footAt(p), top = y - s.snap(88); let ms = 0, struck = false;
+    const HIT = 430, p = { x: a.x, y: a.y }; let [x, y] = footAt(p), top = y - s.snap(88), ms = 0, struck = false;
     show(p, .02, () => { const i = s.frameAt([45, 45, 110, 90, 1], ms - HIT); if (ms >= HIT && i < 4) s.fx(`bolt-${[0, 1, 1, 2][i]}`, x, y, 0, i === 2); }, true);
     show(p, .03, () => { const i = ms < HIT + 330 ? [0, 1, 2, 3][s.frameAt([90, 90, 180, 1e9], ms)] : 4 + s.frameAt([90, 90, 1], ms - HIT - 330); if (i < 6) s.fx(`storm-${i}`, x + s.snap(ms > 300 && ms < HIT ? Math.floor(ms / 35) % 2 : 0), top); }, true);
     s.ground(() => { if (ms > HIT + 40) { const i = s.frameAt([60, 90, 90, 90, 1], ms - HIT - 40); if (i < 4) s.fx(`light-pool-${[1, 2, 4, 5][i]}`, x, y); } });
     await s.run(1080, own, (_t, now) => {
-      ms = now; const past = ms - HIT; a.crouch = past < 0 ? ms > 120 : past < 260 ? true : undefined;
+      ms = now; [x, y] = footAt(p); top = y - s.snap(88); const past = ms - HIT; a.crouch = past < 0 ? ms > 120 : past < 260 ? true : undefined;
       if (past >= 45 && !struck) { struck = true; s.sound(); s.hold(45); a.code = code; }
       a.look = past < 0 ? 'plain' : past < 190 ? 'white' : past < 300 && Math.floor(past / 40) % 2 ? 'white' : 'plain'; const force = past < 0 ? 0 : past < 110 ? 2 : past < 200 ? 1 : 0; s.shake([force, -force][Math.floor(ms / 35) % 2], 0);
     });
@@ -76,11 +76,11 @@ export function pixelPowers(s: Stage) {
   }
   /** Salvation: a pool of light opens on the floor, and the lost piece rises out of it. */
   async function salvation(code: number, sq: number, own: number): Promise<void> {
-    const a = s.rest(code, sq), p = { x: a.x, y: a.y }, [x, y] = footAt(p), deep = s.tall(code) + 4; let ms = 0, heard = false; a.sunk = deep; a.look = 'gold'; s.add(a);
+    const a = s.rest(code, sq), p = { x: a.x, y: a.y }, deep = s.tall(code) + 4; let [x, y] = footAt(p), ms = 0, heard = false; a.sunk = deep; a.look = 'gold'; s.add(a);
     pool('light-pool', p, () => ms, 900);
     show(p, -.01, () => { const i = ms < 180 ? -1 : ms < 250 ? 0 : ms < 820 ? 1 : ms < 930 ? 2 : -1; if (i >= 0) s.fx(`light-shaft-${i}`, x, y, i === 2 ? clamp(Math.floor((ms - 820) / 14), 0, 7) : 0); });
     show(p, .02, () => { for (let i = 0; i < 12; i++) { const k = (ms - 200 - i * 41) / 380; if (k <= 0 || k >= 1) continue; s.block(x + s.snap(Math.round(Math.cos(i * 2.4) * (20 + i % 4 * 4))), y - s.snap(Math.round(4 + k * (44 + i * 7 % 30))), k < .7 ? 3 : 2, i % 2 ? '#fffdeb' : '#f5b838'); } });
-    await s.run(1120, own, (_t, now) => { ms = now; const up = ease((ms - 240) / 460); a.sunk = Math.round(deep * (1 - up)); a.crouch = false; a.look = ms < 760 ? 'gold' : ms < 850 ? 'white' : 'plain'; if (up > .5 && !heard) { heard = true; s.sound(); } if (up >= 1) { a.sunk = 0; a.crouch = ms < 900 ? true : undefined; } });
+    await s.run(1120, own, (_t, now) => { ms = now; [x, y] = footAt(p); const up = ease((ms - 240) / 460); a.sunk = Math.round(deep * (1 - up)); a.crouch = false; a.look = ms < 760 ? 'gold' : ms < 850 ? 'white' : 'plain'; if (up > .5 && !heard) { heard = true; s.sound(); } if (up >= 1) { a.sunk = 0; a.crouch = ms < 900 ? true : undefined; } });
   }
   /** Curse: shadow hands come out of the floor, take the enemy and drag it one square. */
   async function curse(a: Actor, end: Point, own: number): Promise<void> {
@@ -121,9 +121,9 @@ export function pixelPowers(s: Stage) {
   }
   /** Mirror: a glass stands up beside the king and breaks, and its light goes to the place of the copied card. */
   async function mirror(king: Actor, target: Point, own: number): Promise<void> {
-    const side = king.x > 3.5 ? -1 : 1, p = { x: king.x + side * .62, y: king.y }, [x, y] = footAt(p), [tx, ty] = footAt(target), bx = tx, by = ty - s.snap(26), ax = x, ay = y - s.snap(36), BREAK = 430; let ms = 0;
-    show(p, .02, () => { const i = ms < 280 ? 0 : ms < 360 ? 1 : ms < BREAK ? 2 : 3; if (ms < BREAK + 150) s.fx(`glass-${i}`, x, y + (ms < 120 ? 0 : 0), ms < 110 ? 7 - Math.floor(ms / 16) : i === 3 ? clamp(Math.floor((ms - BREAK - 60) / 12), 0, 7) : 0); });
-    s.spark(() => { const u = (ms - BREAK) / 230; if (u <= 0 || u >= 1.25) return; for (let i = 0; i < 7; i++) { const k = clamp(u - i * .05); if (k <= 0 || k >= 1) continue; const size = 7 - i; s.block(ax + s.snap(Math.round(s.snap(1) ? (bx - ax) * ease(k) / s.snap(1) : 0)), ay + s.snap(Math.round((by - ay) * ease(k) / s.snap(1) - 22 * Math.sin(Math.PI * k))), size, i < 2 ? '#f8fcff' : i < 4 ? '#b8d0ea' : '#5f7fc4'); } });
+    const side = king.x > 3.5 ? -1 : 1, p = { x: king.x + side * .62, y: king.y }, BREAK = 430; let ms = 0;
+    show(p, .02, () => { const [x, y] = footAt(p), i = ms < 280 ? 0 : ms < 360 ? 1 : ms < BREAK ? 2 : 3; if (ms < BREAK + 150) s.fx(`glass-${i}`, x, y, ms < 110 ? 7 - Math.floor(ms / 16) : i === 3 ? clamp(Math.floor((ms - BREAK - 60) / 12), 0, 7) : 0); });
+    s.spark(() => { const u = (ms - BREAK) / 230; if (u <= 0 || u >= 1.25) return; const [ax, y] = footAt(p), [bx, ty] = footAt(target), ay = y - s.snap(36), by = ty - s.snap(26); for (let i = 0; i < 7; i++) { const k = clamp(u - i * .05); if (k <= 0 || k >= 1) continue; const size = 7 - i; s.block(ax + s.snap(Math.round(s.snap(1) ? (bx - ax) * ease(k) / s.snap(1) : 0)), ay + s.snap(Math.round((by - ay) * ease(k) / s.snap(1) - 22 * Math.sin(Math.PI * k))), size, i < 2 ? '#f8fcff' : i < 4 ? '#b8d0ea' : '#5f7fc4'); } });
     await s.run(BREAK + 250, own, (_t, now) => { ms = now; king.crouch = ms > 330 && ms < BREAK ? true : undefined; });
   }
 
@@ -198,8 +198,8 @@ export function pixelPowers(s: Stage) {
   let leaving = 0;
   /** Loose feathers swing down and lie on the floor for a moment. */
   function feathers(a: Actor, own: number, count: number): void {
-    const p = { x: a.x, y: a.y }, high = a.lift + 40; let ms = 0; const [x, y] = footAt(p);
-    const draw: Spark = () => { for (let i = 0; i < count; i++) { const k = (ms - i * 23) / (430 + i * 47 % 120); if (k <= 0 || k > 1.25) continue; const fall = Math.min(k, 1), swing = Math.sin(k * 7 + i * 2) * 5 * (1 - fall); s.fx(`feather-${fall >= 1 ? i % 2 * 4 : (i + Math.floor(k * 6)) % 8}`, x + s.snap(Math.round((i - (count - 1) / 2) * 13 + swing)), y - s.snap(Math.round((high - i * 11 % 24) * (1 - fall)) + 2), k > 1 ? Math.floor((k - 1) * 28) : 0); } };
+    const p = { x: a.x, y: a.y }, high = a.lift + 40; let ms = 0;
+    const draw: Spark = () => { const [x, y] = footAt(p); for (let i = 0; i < count; i++) { const k = (ms - i * 23) / (430 + i * 47 % 120); if (k <= 0 || k > 1.25) continue; const fall = Math.min(k, 1), swing = Math.sin(k * 7 + i * 2) * 5 * (1 - fall); s.fx(`feather-${fall >= 1 ? i % 2 * 4 : (i + Math.floor(k * 6)) % 8}`, x + s.snap(Math.round((i - (count - 1) / 2) * 13 + swing)), y - s.snap(Math.round((high - i * 11 % 24) * (1 - fall)) + 2), k > 1 ? Math.floor((k - 1) * 28) : 0); } };
     s.spark(draw); void late(own, 780, now => { ms = now; });
   }
 
