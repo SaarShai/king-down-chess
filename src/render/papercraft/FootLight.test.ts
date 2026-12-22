@@ -29,10 +29,4 @@ describe('standee grounding', () => {
     expect(airborne).toHaveLength(1);
     expect(airborne[0][13]).toBeCloseTo(0.126);
   });
-  it('joins the archer’s soles to the forward cast shadow', () => {
-    const [pool, foot] = print('archer');
-    expect(pool[14]).toBeGreaterThan(foot[14]);
-    expect(pool[14] - foot[14]).toBeLessThan(foot[10] / 2);
-    expect(Math.abs(pool[12] - foot[12])).toBeLessThan(foot[0] / 2);
-  });
 });

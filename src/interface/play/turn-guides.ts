@@ -75,7 +75,9 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
+    host.append(layer);
   }
+  layer.dataset.key = key;
   const art = document.createDocumentFragment();
   function corners(square: number, kind: string, wash = false) {
     const c = at(square);
@@ -147,8 +149,5 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     caption.textContent = text;
     group.append(box, caption); art.append(group);
   }
-  // Finish reading projected square centres before the first DOM write can invalidate layout.
-  layer.dataset.key = key;
   layer.replaceChildren(art);
-  if (!layer.parentNode) host.append(layer);
 }

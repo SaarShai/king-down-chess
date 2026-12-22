@@ -22,26 +22,21 @@ const evening = /* glsl */ `
 `;
 const stone = /* glsl */ `
   float cool = (1. - east) * (.35 + .65 * smoothstep(-.45, -.1, -p.x));
-  vec3 dusk = mix(vec3(1.), vec3(.77, .96, 1.23), cool);
-  dusk += sun * vec3(.31, .02, -.17);
-  outgoingLight *= dusk * (.96 - .20 * shade);
+  vec3 dusk = mix(vec3(1.), vec3(.62, .86, 1.18), cool);
+  dusk += sun * vec3(.54, .16, -.05);
+  outgoingLight *= dusk * (0.93 - 0.39 * shade);
   // Occlusion at the edge of the playing field. Key light catches only the chipped east and far lips.
   float wall = 1.0 - smoothstep(.925, 1.001, max(abs(p.x), abs(p.y)));
-  outgoingLight *= .81 + .19 * wall;
-  // Compress the strongest reflection on limestone without flattening the shadows.
-  float value = dot(outgoingLight, vec3(.2126, .7152, .0722));
-  outgoingLight *= 1. - .29 * smoothstep(.245, .53, value);
+  outgoingLight *= .74 + .26 * wall;
   vec2 lip = 1.0 - vMapUv;
   float ledge = 1. - smoothstep(.005, .028, min(lip.x, lip.y));
   float rough = clamp(.45 + normal.x * 1.9, .04, 1.);
   outgoingLight += ledge * rough * mix(vec3(.06,.09,.12),vec3(.44,.24,.075),.24 + .76 * sun);
-  outgoingLight += vec3(.084,.032,.008) * sun * sun * (.65 + rough * .4);
-  outgoingLight *= mix(vec3(.79,.85,.95), vec3(1.), smoothstep(.20,.34,diffuseColor.r));
+  outgoingLight += vec3(.18,.068,.014) * sun * sun * (.65 + rough * .4);
 `;
 const figure = /* glsl */ `
   // The area of the painting stays close to its portrait colour. The silhouette takes most of the key.
-  outgoingLight *= mix(vec3(1.19, 1.17, 1.26), vec3(1.39, 1.17, .98), .22 + sun * .78);
-  outgoingLight *= 1. + .10 * (1. - uBlack) * (1. - abs(uPawn));
+  outgoingLight *= mix(vec3(.91, .99, 1.14), vec3(1.12, 1.0, .88), .22 + sun * .78);
 `;
 const frame = /* glsl */ `
   outgoingLight *= mix(vec3(.58,.9,1.28),vec3(1.62,1.04,.65),east);
