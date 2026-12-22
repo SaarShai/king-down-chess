@@ -1,5 +1,4 @@
-// The King Down papercraft tabletop: an 8x8 board of embossed pressed-cardboard stone tiles on a cream page, spike D's
-// light rig and macro lens per DeviceProfile, and a render-on-demand loop (no draws at rest).
+// The papercraft board, its evening light rig and the render-on-demand loop (no draws at rest).
 import * as THREE from 'three';
 import { O, P, R, typeOf } from '../../rules/engine';
 import { bankScale } from '../painted/character-runtime.mjs';
@@ -8,6 +7,8 @@ import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
+import { inlay, landing } from './Stonework';
+import { sunset } from './Sunset';
 import { footLight, addFootLight } from './FootLight';
 import type { BoardFit } from './BoardFit';
 import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
@@ -36,7 +37,7 @@ const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math
 /** Spike D's 4-unit square scaled to TILE_SIZE. */
 const S = TILE_SIZE / 4;
 const DEG = Math.PI / 180;
-export const TILE_FACE = TILE_SIZE * 0.96;          // the grout gap between tiles
+export const TILE_FACE = TILE_SIZE * 0.978;          // the grout gap between tiles
 export const TILE_THICKNESS = 0.16 * S;
 export const MAX_TILE_LIFT = FEEL_PORT.tileLift;    // ~3.1 mm at 1 unit = 1 cm
 /** The longest hit-stop (ms): a held impact frame longer than this reads as a stall, not a hit. */
@@ -48,18 +49,18 @@ export const CAMERA_THUMP = { hz: 11, zeta: 0.42, drop: 0.24 * S, nudge: 0.08 * 
  * the deepest dip (0.04) is under 39 % of it: the tile never sinks into the grout.
  */
 export const TILE_DIP = { min: 0.01, max: 0.04, depth: FEEL_PORT.tileDip, hz: 9, zeta: 0.5 } as const;
-// the stack round the tiles: a thin grout lip, a cream cardstock frame that carries the coordinates, a dark mat lip
+// the stack round the tiles: a thin grout lip, a slate frame that carries the coordinates, a dark mat lip
 const GROUT_HALF = BOARD_HALF + 0.2 * S, FRAME_HALF = BOARD_HALF + 1.55 * S, MAT_HALF = BOARD_HALF + 1.75 * S;
-/** Where the a-h / 1-8 labels sit: the middle of the cream frame, from the board's centre. */
+/** Where the a-h / 1-8 labels sit: the middle of the slate rail, from the board's centre. */
 export const COORD_OFFSET = (GROUT_HALF + FRAME_HALF) / 2;
-export const COORD_INK = '#5c4632';
+export const COORD_INK = '#211625';
 /** The square the camera fits: the board and the coordinate labels (the frame's outer lip may fade into the edge mask). */
 const FIT_HALF = BOARD_HALF + 1.3 * S;
 const STILL_HALF_WIDTH_PX = Math.max(...Object.entries(PIECE_STILLS).flatMap(([character, armies]) =>
   Object.values(armies).map(meta => bankScale({ ...meta, character }) * Math.max(meta.pivot[0], meta.size[0] - meta.pivot[0])),
 ));
-const FRAME_CREAM = '#eee2c6';
-const LIGHT_TILES = ['#c1a683', '#baa07e', '#c4aa88'], DARK_TILES = ['#516774', '#4d636f', '#566d77'];
+const RAIL = '#364252', RAIL_INK = '#ffdf98';
+const LIGHT_TILES = ['#b29c83', '#af957a', '#b99e80'], DARK_TILES = ['#415f70', '#3d5766', '#425e6b'];
 /** One board build (BoardFit.ts): the half sizes of the stack round the tiles and the camera fit. */
 interface FitDims {
   grout: number; frame: number; mat: number; fit: number; tileFace: number;
@@ -67,7 +68,7 @@ interface FitDims {
   rimOffset: number;
   /** The phone camera's NDC margin; a wider page keeps the outer bevel inside the canvas. */
   margin: number;
-  /** Coordinates on the corner squares instead of on the cream frame. */
+  /** Coordinates on the corner squares instead of on the slate rail. */
   corners: boolean;
 }
 const FIT_DIMS: Record<BoardFit, FitDims> = {
@@ -78,7 +79,7 @@ const FIT_DIMS: Record<BoardFit, FitDims> = {
 };
 // On large phones, a full-size back row covers the pawn bases and part of their touch area.
 const COMPACT_WIDTH = 450;
-// Give the file and rank ink a wider strip of cream without changing the camera fit or moving any square.
+// Give the file and rank ink a wider border without changing the camera fit or moving any square.
 const COMPACT_DIMS: FitDims = { ...FIT_DIMS[2], frame: BOARD_HALF + 0.75 * S, mat: BOARD_HALF + 0.85 * S, rimOffset: 0.5 * S, corners: false };
 function boardDims(viewport: number, phoneFit: BoardFit): FitDims {
   if (phoneFit === 1 || viewport > PHONE_MAX_WIDTH) return FIT_DIMS[1];
@@ -157,12 +158,8 @@ export interface PaperBoardSceneOptions {
 /** Looking down at 65 degrees keeps the pawns visible above the near row at every screen width. */
 const VIEW = { fov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
-/**
- * The sun: low and raking from the upper left, so each standee throws its cut-out silhouette across the tiles beside it.
- * Warm fill and sky keep the shadow airy and light on sunlit paper while keeping lit tiles just as bright. Soft edges:
- * a wider PCF radius on phones and a gentler PCSS penumbra on desktop.
- */
-const KEY = { dir: [-1.2, 0.76, 0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
+// The low sunset key casts to the left. On a phone the steeper angle keeps the shadow on its tile.
+const KEY = { dir: [1.2, 0.76, 0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
 // Keep the art, its hit mesh and the camera fit on the same proportions.
@@ -300,7 +297,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.paper = paperTextures(this.renderer, { color: '#f8f4ea', seed: 4, unitsPerTile: 5 * S, fibres: 1.1, mottle: 0.05, normalStrength: 2.5 });
 
     const lights = paperLights(this.scene, {
-      key: '#ffdfb2', keyIntensity: KEY.intensity, keyDir: this.compact ? COMPACT_KEY_DIR : KEY.dir, fill: '#b9dcff', fillIntensity: KEY.fill, fillDir: [0.4, 0.55, 1.0],
+      key: '#ffdfb2', keyIntensity: KEY.intensity, keyDir: this.compact ? COMPACT_KEY_DIR : KEY.dir, fill: '#b9dcff', fillIntensity: KEY.fill, fillDir: [-0.55, 0.55, 1.0],
       sky: '#d5eaff', ground: '#f0a475', skyIntensity: KEY.sky, shadowExtent: 27 * S, mapSize: Math.max(256, p.shadowMapSize), distance: KEY_DISTANCE,
     });
     this.lights = lights;
@@ -641,7 +638,7 @@ export class PaperBoardScene implements PaperSceneHost {
       for (const piece of this.pieces) this.scaleStandee(piece, compact);
     }
     if (dims.tileFace !== this.dims.tileFace) {
-      const geo = roundedSlab(dims.tileFace, TILE_THICKNESS, 0.1 * S, 0.035 * S);
+      const geo = roundedSlab(dims.tileFace, TILE_THICKNESS, 0.088 * S, 0.065 * S);
       this.tiles[0].geometry.dispose();
       for (const tile of [...this.tiles, ...this.tileRuns]) tile.geometry = geo;
     }
@@ -814,7 +811,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   // ----- building --------------------------------------------------------------------------------------------------
   private buildPage(): void {
-    const size = 600 * S, y = BOARD_Y - TILE_THICKNESS - 0.42 * S - 0.002;
+    const size = 600 * S, y = BOARD_Y - TILE_THICKNESS - 0.9 * S - 0.002;
     const geo = new THREE.PlaneGeometry(size, size);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
     // the lens grades a lit paper page into the page colour; without it a lit page reads warmer than the CSS page, so
@@ -860,24 +857,29 @@ export class PaperBoardScene implements PaperSceneHost {
       this.trim.add(m);
     };
     const d = this.dims;
-    sheet(d.grout * 2, 0.2 * S, '#453a35', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
-    sheet(d.mat * 2, 0.22 * S, '#6e695d', top - 0.2 * S - 0.11 * S, 'kd-board-mat', d.rimOffset);
-    // the cream cardstock frame on the mat, round the grout: on the classic frame the a-h / 1-8 coordinates are inked on it
+    sheet(d.grout * 2, 0.2 * S, '#212433', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
+    sheet(d.mat * 2, 0.7 * S, '#554135', top - 0.55 * S, 'kd-board-mat', d.rimOffset);
+    // the slate rail on the mat, round the grout: on the classic frame the a-h / 1-8 coordinates are inked on it
     const fGeo = frameSlab(d.frame, d.grout + 0.004, 0.08 * S, 0.25 * S, 0.06 * S, 0.02 * S, d.rimOffset);
-    const frame = new THREE.Mesh(fGeo, paperMaterial({ color: FRAME_CREAM, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
+    const frame = new THREE.Mesh(fGeo, paperMaterial({ color: RAIL, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
+    sunset(frame.material, 'frame');
     frame.position.y = top - 0.2 * S + 0.04 * S; frame.castShadow = frame.receiveShadow = true; frame.name = 'kd-board-frame';
-    this.trim.add(frame);
+    this.trim.add(frame, inlay(d, top - 0.12 * S, this.paper));
+    const old = this.scene.getObjectByName('kd-stone-landing') as THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined;
+    if (old) { this.scene.remove(old); old.geometry.dispose(); old.material.dispose(); }
+    this.scene.add(landing(d, top - 0.9 * S, this.paper));
     if (d.corners) this.buildCorners(); else this.buildCoords(top - 0.12 * S + 0.003);
   }
 
   private buildBoard(): void {
     this.buildTrim();
-    const geo = roundedSlab(this.dims.tileFace, TILE_THICKNESS, 0.1 * S, 0.035 * S);
+    const geo = roundedSlab(this.dims.tileFace, TILE_THICKNESS, 0.088 * S, 0.065 * S);
     for (let i = 0; i < 6; i++) {
       const dark = i >= 3, base = (dark ? DARK_TILES : LIGHT_TILES)[i % 3];
       const map = stoneTexture(base, dark ? '#2c3e4b' : '#876343', 21 + i * 7);
       if (map) { map.anisotropy = this.maxAniso(); this.tileMaps.push(map); }
-      const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.5 });
+      const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.26 });
+      sunset(mat, 'stone');
       mat.userData = { base, stone: map ?? null };
       this.tileMats.push(mat);
       const run = new THREE.InstancedMesh(geo, mat, 32);
@@ -936,7 +938,7 @@ export class PaperBoardScene implements PaperSceneHost {
     return s;
   }
 
-  /** a-h along the near edge and 1-8 along the left, inked on the cream frame: 16 quads on one glyph atlas, one draw. */
+  /** a-h along the near edge and 1-8 along the left, inked on the slate rail: 16 quads on one glyph atlas, one draw. */
   private buildCoords(y: number): void {
     const d = this.dims, compactRim = this.compact;
     const atlas = compactRim ? phoneCoordAtlas(true) : coordAtlas();
@@ -1195,7 +1197,7 @@ function frameSlab(outerHalf: number, innerHalf: number, thick: number, rOut: nu
   return geo;
 }
 
-/** The coordinate glyphs, hand-inked in umber serif: a-h on the top row, 1-8 on the bottom (Canvas2D; null outside a browser). */
+/** The coordinate glyphs, lettered in gold: a-h on the top row, 1-8 on the bottom (Canvas2D; null outside a browser). */
 function coordAtlas(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const cell = 128, c = document.createElement('canvas'); c.width = cell * 8; c.height = cell * 2;
@@ -1209,8 +1211,8 @@ function coordAtlas(): THREE.CanvasTexture | null {
     g.save();
     g.translate((i + 0.5) * cell + (r() - 0.5) * 3, (j + 0.5) * cell + (j ? 6 : -2) + (r() - 0.5) * 3);
     g.rotate((r() - 0.5) * 0.07);                                   // a hand, not a font
-    g.strokeStyle = COORD_INK; g.globalAlpha = 0.16; g.lineWidth = cell * 0.07; g.strokeText(ch, 0, 0);   // the ink bleeds into the fibre
-    g.globalAlpha = 1; g.fillStyle = COORD_INK; g.fillText(ch, 0, 0);
+    g.strokeStyle = '#261810'; g.globalAlpha = 0.16; g.lineWidth = cell * 0.07; g.strokeText(ch, 0, 0);   // the ink bleeds into the fibre
+    g.globalAlpha = 1; g.fillStyle = RAIL_INK; g.fillText(ch, 0, 0);
     g.restore();
   }));
   const t = new THREE.CanvasTexture(c);
@@ -1219,7 +1221,7 @@ function coordAtlas(): THREE.CanvasTexture | null {
 }
 
 /**
- * Phone lettering fills each atlas cell. Corners use dark and cream inks; the compact rim uses just the two dark rows.
+ * Phone lettering fills each atlas cell. Corners use dark and cream inks; the compact rim uses gold ink.
  */
 function phoneCoordAtlas(rim = false): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -1241,7 +1243,7 @@ function phoneCoordAtlas(rim = false): THREE.CanvasTexture | null {
   const files = fill('abcdefgh'), ranks = fill('12345678');
   rows.forEach((row, j) => [...row].forEach((ch, i) => {
     const m = g.measureText(ch), up = m.actualBoundingBoxAscent ?? cell * 0.66, down = m.actualBoundingBoxDescent ?? 0, k = row === 'abcdefgh' ? files : ranks;
-    const cream = !rim && j % 2 === 1, ink = cream ? CORNER_INK.dark : CORNER_INK.light;
+    const cream = rim || j % 2 === 1, ink = rim ? RAIL_INK : cream ? CORNER_INK.dark : CORNER_INK.light;
     g.save();
     g.translate((i + 0.5) * cell + (r() - 0.5) * 2, (j + 0.5) * cell + k * (up - down) / 2 + (r() - 0.5) * 2);
     g.rotate((r() - 0.5) * 0.06);                                   // a hand, not a font
@@ -1314,12 +1316,6 @@ function stoneTexture(base: string, vein: string, seed: number): THREE.CanvasTex
   }
   g.globalAlpha = 0.1; g.fillStyle = vein;
   for (let i = 0; i < 260; i++) g.fillRect(r() * n, r() * n, 1, 1);
-  // the pressed inset: a lighter face with a soft shadowed lip, light from the upper left
-  g.globalAlpha = 1;
-  const inset = n * 0.07;
-  g.strokeStyle = 'rgba(40,30,20,0.16)'; g.lineWidth = 3; g.strokeRect(inset + 1.5, inset + 1.5, n - 2 * inset, n - 2 * inset);
-  g.strokeStyle = 'rgba(255,250,235,0.22)'; g.lineWidth = 2; g.strokeRect(inset - 1, inset - 1, n - 2 * inset, n - 2 * inset);
-  g.fillStyle = 'rgba(255,255,255,0.025)'; g.fillRect(inset, inset, n - 2 * inset, n - 2 * inset);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;

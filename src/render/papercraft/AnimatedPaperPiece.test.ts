@@ -285,6 +285,16 @@ describe('AnimatedPaperPiece', () => {
     expect(initTexture).toHaveBeenCalledOnce();
   });
 
+  it('draws one uninterrupted face at rest, exactly matching its hit plane, with one silhouette caster', () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    const visible: THREE.Mesh[] = [];
+    p.root.traverseVisible(o => { if ((o as THREE.Mesh).isMesh && !o.userData.pick) visible.push(o as THREE.Mesh); });
+    expect(visible).toHaveLength(2);
+    expect(visible.find(m => !m.userData.back)?.geometry).toBe(p.cardMesh.geometry);
+    expect(visible.filter(m => m.castShadow)).toHaveLength(1);
+    p.dispose();
+  });
+
   it('binds the live frame to the card and its shadow depth material', async () => {
     const { p, cache } = piece({ bank: ATTACK });
     await p.preload([ATTACK]);

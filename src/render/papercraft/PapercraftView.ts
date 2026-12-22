@@ -17,6 +17,7 @@
 //   game, reduced motion and pace off skip it.
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
+import './Court.css';
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
@@ -602,13 +603,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = stillBoard();
     if (next === still) return;
     still = next;
-    if (next) { endIntro(); scene.clearHitStop(); }
+    if (next) {
+      endIntro(); scene.clearHitStop();
+      // Reset both springs before reduced motion snaps them to their targets.
+      scene.setTileLift(null);
+      clearSelectionLift();
+      if (hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
+    }
     scene.setReducedMotion(next);
     vfx.setReducedMotion(next);
     syncEffects(false);
     if (next && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
-    if (next && hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
-    if (next && liftedCard) { liftedCard.piece.setLift(0); liftedCard = null; }
   }
   function shudderPiece(square: number): void {
     if (disposed || busy || stillBoard()) return;
@@ -641,18 +646,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     shownSelection = k;
     const [square, targets, captures] = selection;
     if (hoveredSquare != null && (hoveredSquare === square || !canHover(hoveredSquare))) setHover(null);
-    scene.setTileLift(square);
+    // A tile above its rider cuts through the boots. Still positions keep the painted selection brackets only.
+    scene.setTileLift(stillBoard() ? null : square, Math.min(FEEL_PORT.tellLift, FEEL_PORT.tileLift));
     const nextCard = square == null ? undefined : cards.get(square);
     if (liftedCard && liftedCard !== nextCard) clearSelectionLift();
     if (nextCard && !stillBoard() && FEEL_PORT.tellLift > 0) { liftedCard = nextCard; nextCard.piece.setLift(FEEL_PORT.tellLift); }
     if (idling && idling !== nextCard) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
     const card = nextCard;
     if (!card || card.symbol) return;
-    // The selected figure plays its idle and its move frames load (the other cards hold their stills: no draws).
+    // Play the selection once and let the board sleep while the player thinks.
     void loadBanks(card.character, card.army).then(all => {
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
       const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
-      if (idle && !reduced && pace !== 'off') { idling = card; card.piece.play(idle, { loop: true }); }
+      if (idle && !stillBoard()) { idling = card; void card.piece.play(idle); }
       const preloadCap = scene.isPhone || scene.profile.tier !== 'desktop' ? MOBILE_SELECTION_PRELOAD_CAP : SELECTION_PRELOAD_CAP;
       void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped, preloadCap), { background: true }).catch(() => {});
     });
