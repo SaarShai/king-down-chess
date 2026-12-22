@@ -251,19 +251,19 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
 
   // ---- power effects: drawn frames `fx-<name>-<frame>` in the sheet --------------------------------------------------
-  /** Draw one effect frame. Its pivot column and foot row lie on the point (x, y) of the canvas. */
+  /** Draw one effect frame. Its pivot column and foot row lie on the point (x, y) of the canvas. The floor of a square is the line at
+   *  the figure's feet: what lies, lands or grows there takes `footOf`, never the middle of the square. */
   function fx(name: string, x: number, y: number, gone = 0, flip = false): void {
     const { image, pivot, below } = figure(`fx-${name}`, flip, 'plain', gone); ctx.drawImage(image, x - Math.round(pivot * Z), y - image.height + Math.round(below * Z));
   }
-  const middle = (sq: { x: number; y: number }) => [Math.round(X0 + (sq.x + .5) * T), Math.round(Y0 + (sq.y + .5) * T)] as const;
   /** The frame that shows after `ms`: each frame has its own length. The last one stays. */
   const frameAt = (lengths: number[], ms: number) => { let i = 0; while (i < lengths.length - 1 && ms >= lengths[i]) ms -= lengths[i++]; return i; };
   /** The ice that holds a frozen figure: frost on its square and crystals before its feet. `melt` breaks it, from 0 to 1. */
   const ice = new Map<number, { melt: number }>();
   function iced(sq: number): void {
     const at = cell(sq), own = { melt: 0 }; ice.set(sq, own);
-    ground.push(() => fx('freeze-floor-4', ...middle(at), Math.floor(own.melt * 8)));
-    props.push({ y: at.y + .01, draw: () => { const [x, y] = footOf(at.x, at.y); if (own.melt < .3) fx(`freeze-grow-${own.melt ? 5 : 3}`, x, y); else if (own.melt < 1) fx(`freeze-burst-${own.melt < .65 ? 3 : 6}`, x, y - snap(14)); } });
+    ground.push(() => fx(`freeze-floor-${own.melt > .3 ? 5 : 4}`, ...footOf(at.x, at.y), Math.floor(own.melt * 8)));
+    props.push({ y: at.y + .01, draw: () => { const [x, y] = footOf(at.x, at.y); if (own.melt < .3) fx(`freeze-grow-${own.melt ? 5 : 3}`, x, y); else if (own.melt < 1) fx(`freeze-burst-${own.melt < .65 ? 3 : 6}`, x, y - snap(31)); } });
   }
 
   // ---- motion -----------------------------------------------------------------------------------------------------
@@ -384,13 +384,13 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** Freeze: the cold gathers on the square, bursts, and the crystals that stay grow up round the figure. */
   async function freeze(a: Actor, sq: { x: number; y: number }, own: number): Promise<void> {
-    const HIT = 280, [cx, cy] = middle(sq), foot = footOf(sq.x, sq.y), up = foot[1] - snap(31); let ms = 0;
-    ground.push(() => { if (ms > 40) fx(`freeze-floor-${ms < HIT ? frameAt([90, 90, 90], ms - 40) : 3 + frameAt([90, 90], ms - HIT)}`, cx, cy); });
+    const HIT = 280, foot = footOf(sq.x, sq.y), up = foot[1] - snap(31); let ms = 0;
+    ground.push(() => { if (ms > 40) fx(`freeze-floor-${ms < HIT ? frameAt([90, 90, 90], ms - 40) : 3 + frameAt([90, 90], ms - HIT)}`, ...foot); });
     props.push({ y: sq.y + .01, draw: () => { if (ms >= HIT + 40) fx(`freeze-grow-${[0, 1, 2, 3, 4, 3][frameAt([45, 45, 60, 190, 110, 1], ms - HIT - 40)]}`, ...foot); } });
     sparks.push(() => {
       if (ms < HIT) for (let i = 0; i < 14; i++) { // hard grains of ice draw in to the body
         const k = clamp((ms - i % 5 * 22) / (HIT - 88)); if (k <= 0 || k >= 1) continue;
-        const turn = i * 2.4 + 1.7 * k, far = 50 * (1 - k * k) + 4, s = i % 3 ? 3 : 4, x = foot[0] + snap(Math.round(Math.cos(turn) * far)), y = up + snap(Math.round(Math.sin(turn) * far * .8));
+        const turn = i * 2.4 + 1.7 * k, far = 50 * (1 - k * k) + 4, s = i % 3 ? 3 : 4, x = foot[0] + snap(Math.round(Math.cos(turn) * far)), y = Math.min(up + snap(Math.round(Math.sin(turn) * far * .8)), foot[1] - snap(s));
         ctx.fillStyle = '#15304a'; ctx.fillRect(x - snap(1), y - snap(1), snap(s + 2), snap(s + 2)); ctx.fillStyle = i % 2 ? '#c4fff6' : '#44d8e0'; ctx.fillRect(x, y, snap(s), snap(s));
       }
       const i = ms < HIT - 60 ? -1 : frameAt([60, 45, 85, 65, 65, 75, 75, 1], ms - HIT + 60); if (i >= 0 && i < 7) fx(`freeze-burst-${i}`, foot[0], up);
@@ -402,9 +402,9 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (!victim) return;
     const end = cell(move.to), dx = end.x - a.x, dy = end.y - a.y, long = Math.hypot(dx, dy) || 1, dir = { x: dx / long, y: dy / long }, GATHER = 230, FLY = 170 + 38 * long, HIT = GATHER + FLY;
     if (Math.abs(dx) > .05) face(a, dx);
-    const [ax, ay] = bodyPoint(a, 34), sx = ax + snap(Math.round(dir.x * 24)), sy = ay + snap(Math.round(dir.y * 14)), [foot0, foot1] = footOf(end.x, end.y), tx = foot0, ty = foot1 - snap(30), [cx, cy] = middle(end); let ms = 0, struck = false;
+    const [ax, ay] = bodyPoint(a, 34), sx = ax + snap(Math.round(dir.x * 24)), sy = ay + snap(Math.round(dir.y * 14)), [foot0, foot1] = footOf(end.x, end.y), tx = foot0, ty = foot1 - snap(14); let ms = 0, struck = false;
     const ballAt = (k: number) => { const u = clamp(k) ** 1.5; return [sx + snap(Math.round((tx - sx) * u / Z)), sy + snap(Math.round(((ty - sy) * u) / Z - Math.sin(Math.PI * clamp(k)) * 16))] as const; };
-    ground.push(() => { if (ms >= HIT) fx(`burn-scorch-${frameAt([50, 60, 260, 190, 200, 1], ms - HIT)}`, cx, cy, clamp(Math.floor((ms - HIT - 620) / 35), 0, 8)); });
+    ground.push(() => { if (ms >= HIT) fx(`burn-scorch-${frameAt([50, 60, 260, 190, 200, 1], ms - HIT)}`, foot0, foot1, clamp(Math.floor((ms - HIT - 620) / 35), 0, 8)); });
     const flight: Spark = () => {
       if (ms < GATHER) {
         for (let i = 0; i < 9; i++) { const k = clamp((ms - i % 4 * 30) / (GATHER - 90)); if (k <= 0 || k >= 1) continue; const turn = i * 2.4 + 2 * k, far = 30 * (1 - k) + 4; ctx.fillStyle = i % 2 ? '#ffa42c' : '#e2521e'; ctx.fillRect(sx + snap(Math.round(Math.cos(turn) * far)), sy + snap(Math.round(Math.sin(turn) * far)), snap(3), snap(3)); }
@@ -427,20 +427,20 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** Earth Quake: the floor breaks from the centre, stones fly up, and each pushed figure hops one square out. */
   async function quake(move: Move, centre: Actor | undefined, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
-    const HIT = 230, sq = cell(move.from), [cx, cy] = middle(sq), thrown = move.pushes!.map(push => { const c = cell(push.from); return { a: actors.find(o => !o.hidden && o.x === c.x && o.y === c.y), from: c, to: cell(push.to) }; }); let ms = 0, struck = false;
+    const HIT = 230, sq = cell(move.from), [cx, cy] = footOf(sq.x, sq.y), thrown = move.pushes!.map(push => { const c = cell(push.from); return { a: actors.find(o => !o.hidden && o.x === c.x && o.y === c.y), from: c, to: cell(push.to) }; }); let ms = 0, struck = false;
     ground.push(() => { // the cracks stop at the edge of the board, and close again
       const i = ms < HIT ? frameAt([130, 100], ms) : 2 + frameAt([50, 330, 1], ms - HIT), gone = clamp(Math.floor((ms - HIT - 560) / 35), 0, 8);
       if (gone < 8) { ctx.save(); ctx.beginPath(); ctx.rect(edge(X0, 0), edge(Y0, 0), edge(X0, 8) - edge(X0, 0), edge(Y0, 8) - edge(Y0, 0)); ctx.clip(); fx(`quake-crack-${i}`, cx, cy, gone); ctx.restore(); }
     });
-    props.push({ y: sq.y - .01, draw: () => { const i = frameAt([35, 45, 120, 80, 80, 90, 1], ms - HIT); if (ms >= HIT && i < 6) fx(`quake-burst-${i}`, cx, cy + snap(6)); } });
+    props.push({ y: sq.y - .01, draw: () => { const i = frameAt([35, 45, 120, 80, 80, 90, 1], ms - HIT); if (ms >= HIT && i < 6) fx(`quake-burst-${i}`, cx, cy); } });
     thrown.forEach(({ from, to }, n) => { for (const [at, when] of [[from, HIT + 10 + n * 53 % 70], [to, HIT + 320 + n * 37 % 60]] as const) props.push({ y: at.y + .02, draw: () => { const i = frameAt([40, 50, 60, 60, 70, 70, 1], ms - when); if (ms >= when && i < 6) fx(`quake-dust-${i}`, ...footOf(at.x, at.y), 0, n % 2 > 0); } }); });
     // Rocks fly out of the break in high arcs, bounce one time and break up. Those that go away from the player pass behind the figure in the centre.
-    const rocks = Array.from({ length: 9 }, (_, i) => { const turn = i * 2.4 + .5, far = 52 + i * 31 % 47; return { i, x: Math.cos(turn) * far, y: Math.sin(turn) * far * .8, high: 46 + i * 17 % 34, life: 400 + i * 29 % 90 }; }).sort((a, b) => a.y - b.y);
+    const rocks = Array.from({ length: 9 }, (_, i) => { const turn = i * 2.4 + .5, far = 52 + i * 31 % 47; return { i, x: Math.cos(turn) * far, y: Math.sin(turn) * far * .2, high: 46 + i * 17 % 34, life: 400 + i * 29 % 90 }; }).sort((a, b) => a.y - b.y);
     const fling = (back: boolean) => { for (const { i, x, y, high, life } of rocks) {
       if (y < 0 !== back) continue;
       const u = (ms - HIT - 20) / life; if (u <= 0 || u >= 1.5) continue;
       const out = Math.min(u, 1) * .9 + (u > 1 ? (u - 1) * .2 : 0), up = u < 1 ? high * 4 * u * (1 - u) : u < 1.3 ? 6 * 4 * (u - 1) / .3 * (1 - (u - 1) / .3) : 0;
-      fx(`quake-rock-${i}`, cx + snap(Math.round(x * out)), cy + snap(Math.round(12 + y * out - up)), u > 1.2 ? Math.floor((u - 1.2) / .3 * 8) : 0, i % 2 > 0);
+      fx(`quake-rock-${i}`, cx + snap(Math.round(x * out)), cy + snap(Math.round(y * out - up - 3)), u > 1.2 ? Math.floor((u - 1.2) / .3 * 8) : 0, i % 2 > 0);
     } };
     props.push({ y: sq.y - .005, draw: () => fling(true) }); sparks.push(() => fling(false));
     await run(1080, own, (_t, now) => {
