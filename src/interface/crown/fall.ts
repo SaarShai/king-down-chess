@@ -1,14 +1,16 @@
 import { crownFlight } from '../../render/papercraft/PaperKingFall';
 import { createArtLoader, frameAt } from '../moments/art';
-import { playFrames } from '../moments/frame-player';
+import { strike, impact, shower } from './beats';
+import './fall.css';
+import { houseFall } from './houses';
 import { posePicture } from './pose';
 import { portrait } from './portrait';
 import { uncrown, visor } from './visor';
 import { layer, type Animate } from './camera';
 import type { KingName } from '../../rules/engine';
 
-export const loadBow = createArtLoader();
-export const light: Record<KingName, string> = {
+const loadBow = createArtLoader();
+const light: Record<KingName, string> = {
   Shadow: '171 121 255', Spirit: '255 232 160', Frost: '100 223 255',
   Flame: '255 100 22', Mud: '217 161 69', Stratus: '128 203 255',
 };
@@ -23,6 +25,8 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
   sheet.alt = ''; sheet.decoding = 'async';
   sheet.src = `/ui/crown/bow-${design}-${dark ? 'b' : 'w'}.webp`;
   let detailed = false;
+  // Earth braces with his hand first. The mantle closes over the last frames of his bow.
+  const planted = king === 'Mud' ? 780 : 850;
   void sheet.decode().then(() => {
     if (signal.aborted || performance.now() >= start) return;
     figure.append(posePicture(sheet, king, dark, false), posePicture(sheet, king, dark, true));
@@ -31,44 +35,57 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
     still.remove();
     detailed = true;
   }).catch(() => {});
-  void loadBow(`bow/${design}/${dark ? 'black' : 'white'}`).then(pack => {
-    if (signal.aborted || performance.now() > start) return;
-    const size = figure.offsetHeight;
-    const player = playFrames({ layer: figure, motion: 'normal', measure: () => ({
-      x: 0, y: 0, width: size, height: size, bodyHeight: size,
-    }) }, pack);
-    if (!player) return;
-    const canvas = figure.querySelector('canvas')!;
+  const bowStart = start + 430 * pace;
+  void loadBow(`bow/${design}/${dark ? 'black' : 'white'}`).then(async ({ bank, image }) => {
+    if (signal.aborted || performance.now() > bowStart) return;
+    // An HTML image can decode a second time on the first canvas flush. Prepare
+    // the bitmap off the rendering path, then copy just one 384 px frame at a time.
+    const bitmap = typeof createImageBitmap === 'function'
+      ? await fetch(image.src, { cache: 'force-cache', signal }).then(r => r.blob()).then(blob => createImageBitmap(blob)).catch(() => null)
+      : null;
+    if (signal.aborted || performance.now() > bowStart) { bitmap?.close(); return; }
+    const { size, columns, body, pivot } = bank;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { bitmap?.close(); return; }
+    canvas.style.cssText = `position:absolute;left:${50 - 100 * pivot[0] / body}%;top:${100 - 100 * pivot[1] / body}%;width:${100 * size / body}%;max-width:none`;
+    const draw = (i: number) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(bitmap ?? image, i % columns * size, Math.floor(i / columns) * size, size, size, 0, 0, size, size);
+      uncrown(canvas, king, dark, i);
+    };
+    figure.append(canvas);
     still.remove();
     figure.parentElement!.dataset.painted = '';
     let frame = -1, id = 0;
     const paint = () => {
       const time = (performance.now() - start) / pace;
       const elapsed = detailed ? Math.max(0, time - 370) * 2.25 : Math.max(0, time / .83);
-      if (detailed && time >= 850) { figure.dataset.stance = 'kneeling'; return; }
+      if (detailed && time >= planted) { figure.dataset.stance = 'kneeling'; return; }
       if (detailed && time >= 430 && figure.dataset.stance !== 'bow') figure.dataset.stance = 'bow';
-      const next = frameAt(pack.bank, elapsed);
+      const next = frameAt(bank, elapsed);
       if (frame !== next) {
-        player.draw(elapsed);
-        uncrown(canvas, king, dark, next);
+        draw(next);
         frame = next;
       }
-      if (elapsed < pack.bank.ms) id = requestAnimationFrame(paint);
+      if (elapsed < bank.ms) id = requestAnimationFrame(paint);
     };
-    player.draw(0); uncrown(canvas, king, dark, 0);
+    if (!detailed) { draw(0); frame = 0; }
     const timer = setTimeout(paint, Math.max(0, start - performance.now()));
-    signal.addEventListener('abort', () => { clearTimeout(timer); cancelAnimationFrame(id); player.remove(); }, { once: true });
+    signal.addEventListener('abort', () => { clearTimeout(timer); cancelAnimationFrame(id); bitmap?.close(); canvas.remove(); }, { once: true });
   }).catch(() => {}); // With no atlas the two poses still cut on the flash.
   const land = setTimeout(() => {
     if (detailed) figure.dataset.stance = 'kneeling';
-  }, Math.max(0, start + 865 * pace - performance.now()));
+  }, Math.max(0, start + (planted + 15) * pace - performance.now()));
   signal.addEventListener('abort', () => clearTimeout(land), { once: true });
 }
 
-export const strike = 1300, impact = 2250;
-
 function looseCrown(parent: HTMLElement, king: KingName, dark: boolean, animate: Animate) {
   const crown = layer(parent, 'diadem');
+  const gold = new Image();
+  gold.src = '/ui/crown/coronet.webp';
+  void gold.decode().then(() => { crown.dataset.ready = ''; }).catch(() => {});
   const band = visor(king, dark, 0);
   // Painted poses register to a common foot point, including the hovering Sky king.
   const body = { Flame: 324.5, Shadow: 322, Spirit: 306, Frost: 293, Stratus: 267, Mud: 319.5 }[king];
@@ -87,30 +104,28 @@ function looseCrown(parent: HTMLElement, king: KingName, dark: boolean, animate:
       { transform: 'translateY(43%)', offset: .16 },
       { transform: `translate(${sign * 9}%,13%) rotate(${sign * 28}deg)`, offset: .34 },
       { transform: `translate(${sign * 16}%,-8%) rotate(${sign * 52}deg)`, offset: .49 },
-      { transform: `translate(${sign * 25}%,53%) rotate(${sign * 51}deg)`, offset: .78 },
-      { transform: `translate(${sign * 25}%,49%) rotate(${sign < 0 ? -69 : 31}deg)` },
+      { transform: `translate(${sign * 31}%,54%) rotate(${sign * 51}deg)`, offset: .78 },
+      { transform: `translate(${sign * 32}%,49%) rotate(${sign < 0 ? -69 : 31}deg)` },
     ], impact - 76, 476);
   }
+  // The heavier central point drops towards the camera, bounces and catches on its gem.
+  const point = layer(crown, 'half');
+  point.classList.add('crown-point');
+  animate(point, [
+    { transform: 'none' },
+    { transform: 'translateY(43%)', offset: .12, easing: 'ease-out' },
+    { transform: 'translate(-9%,-55%) rotate(-64deg) scale(1.06)', offset: .34, easing: 'ease-in' },
+    { transform: 'translate(-5%,128%) rotate(-112deg) scale(1.13)', offset: .62, easing: 'ease-out' },
+    { transform: 'translate(-3%,90%) rotate(-93deg) scale(1.15)', offset: .76, easing: 'ease-in' },
+    { transform: 'translate(1%,124%) rotate(-84deg) scale(1.15)', offset: .91 },
+    { transform: 'translate(2%,120%) rotate(-81deg) scale(1.15)' },
+  ], impact - 76, 635);
 }
 
-/** Two showers of hot flakes, each with its own origin and direction. All motion is finite. */
-export function shower(parent: HTMLElement, animate: Animate, when: number, count: number, lift: boolean) {
-  const radius = Math.min(innerWidth, innerHeight);
-  for (let i = 0; i < count; i++) {
-    const chip = layer(parent, 'flake'), angle = i * 2.39996;
-    const length = radius * (.22 + .59 * (i % 9) / 8);
-    const x = Math.cos(angle) * length, y = Math.sin(angle) * length * .75;
-    const path = (t: number) => `translate(${x * t}px,${y * t + (lift ? -1 : 1) * radius * .32 * t * t}px) rotate(${angle * 57 + t * 270}deg) scale(${.45 + i % 5 * .27})`;
-    animate(chip, [
-      { transform: path(0), opacity: 0 }, { opacity: 1, offset: .05 },
-      { transform: path(.69), opacity: .95, offset: .36 }, { transform: path(1), opacity: 0 },
-    ], when + i * 6, 640 + i % 7 * 110);
-  }
-}
-
-export function fallScene(root: HTMLElement, king: KingName, dark: boolean, animate: Animate, start: number, pace: number, signal: AbortSignal) {
-  root.style.setProperty('--house', light[king]);
-  const scene = layer(root, 'fall');
+export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plain: boolean, animate: Animate, start: number, pace: number, signal: AbortSignal) {
+  // Construct the shot offscreen. The browser can style all its layers in a single pass.
+  const scene = layer(null, 'fall');
+  scene.style.setProperty('--house', light[king]);
   const horizon = layer(scene, 'horizon');
   const backlight = layer(scene, 'backlight');
   animate(horizon, [
@@ -122,8 +137,11 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, anim
   ], 1550, 840);
   const focus = layer(scene, 'focus');
   const shaft = layer(focus, 'shaft');
+  houseFall(focus, king, plain, animate, impact);
   const figure = layer(focus, 'king');
   kneel(figure, king, dark, start + strike * pace, pace, signal);
+  const ground = layer(focus, 'ground');
+  animate(ground, [{ opacity: 0 }, { opacity: 1 }], impact - 126, 130);
   looseCrown(focus, king, dark, animate);
   const spray = layer(focus, 'impact');
   const shock = layer(spray, 'shock');
@@ -137,7 +155,7 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, anim
     { translate: '0 -.45%', offset: .47 }, { translate: '0 0' },
   ], impact - 85, 182);
   animate(spray, [{ opacity: 0 }, { opacity: 1 }], impact - 130, 86);
-  shower(spray, animate, impact, 20, true);
+  shower(spray, animate, impact, 13, true);
   const narrow = innerWidth < innerHeight;
   portrait(scene, king, dark, animate, start, pace);
   const stamp = layer(scene, 'signature');
@@ -169,4 +187,5 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, anim
     { transform: 'scaleX(.05)', opacity: 0 }, { transform: 'scaleX(1.1)', opacity: .89, offset: .33 },
     { transform: 'scaleX(.23)', opacity: .24 },
   ], 820, 1570);
+  root.append(scene);
 }

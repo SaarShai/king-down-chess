@@ -23,103 +23,6 @@
   background: radial-gradient(ellipse 50% 3%, white, #fffcd1 24%, #ff9611a6 65%, transparent);
 }
 .crown-comet::after { rotate: 70deg; scale: .65; }
-.crown-fall { background: #060e18; }
-.crown-ending[data-reverse] :is(.crown-fall, .crown-wordmark) { scale: -1 1; }
-.crown-horizon {
-  background:
-    radial-gradient(ellipse at 47% 52%, #08071614 15%, #030a1b6b 62%, #040918c9),
-    linear-gradient(transparent 54%, #080c1d70 80%, #03081891),
-    url('/ui/crown/causeway.webp') center 69% / cover no-repeat, var(--vista) center / cover;
-  transform-origin: 50% 74%;
-}
-[data-outcome=loss] .crown-horizon { filter: saturate(.72) brightness(.77); }
-.crown-backlight, .crown-roll { position: absolute; inset: 0; }
-.crown-backlight {
-  background: radial-gradient(ellipse 60% 77% at 49% 46%, #fffeec 13%, #ffdd96 36%, rgb(var(--house) / .61) 63%, transparent);
-}
-.crown-roll {
-  background: radial-gradient(ellipse 42% 60% at 55% 65%, #fffee6, #ffe98c 15%, #fff0d299 34%, transparent 71%);
-  transform-origin: 55% 71%;
-}
-.crown-focus {
-  width: min(69dvh, 96vw); aspect-ratio: 1;
-  position: absolute; left: 48%; top: 46%; translate: -50% -50%; transform-origin: 50% 3%;
-}
-.crown-signature {
-  position: absolute; top: 37%; left: 70%; width: min(41vw, 66dvh); aspect-ratio: 398/219;
-  translate: -50% -50%;
-}
-.crown-signature::before {
-  content: ''; position: absolute; inset: -25% -18%;
-  background: radial-gradient(ellipse, #050917c7 21%, transparent 71%);
-}
-.crown-wordmark {
-  position: absolute; inset: 0; background: url('/interface/title.svg') center / contain no-repeat;
-  filter: drop-shadow(0 2px 0 #8a4017) drop-shadow(0 4px 8px #100e13);
-}
-.crown-focus:not([data-painted]) :is(.crown-diadem,.crown-impact) { display: none; }
-.crown-portrait {
-  position: absolute; inset: -16% -20%; visibility: hidden; overflow: clip; transform-origin: 50% 35%;
-  background:
-    radial-gradient(ellipse 42% 62% at 50% 40%, rgb(var(--house) / .88), #10233f82 64%, #030814 99%),
-    var(--vista) center / cover;
-}
-.crown-portrait[data-ready] { visibility: visible; }
-.crown-portrait > img {
-  height: 113%; max-width: none; position: absolute; left: 50%; top: 17%;
-  translate: -50% 0;
-}
-.crown-arc {
-  position: absolute; top: 28%; left: 50%; translate: -50% -50%;
-  width: max(148%, 96dvh); aspect-ratio: 3;
-  background: url('/ui/crown/blade.webp') center / contain no-repeat;
-}
-.crown-cut {
-  position: absolute; width: 166%; height: 70%; top: 28%; left: -33%;
-  background: radial-gradient(ellipse 48% 1.8%, #fff 18%, #fffaca 73%, transparent),
-    radial-gradient(ellipse 46% 10%, #fffce6, #fff0a1 20%, #fe8f13ce 47%, transparent),
-    radial-gradient(ellipse 46% 45%, #fff9cbec 10%, #ff9938bd 34%, #fe631020 64%, transparent);
-  rotate: -14deg; translate: 0 -50%;
-}
-.crown-cut::before, .crown-cut::after {
-  position: absolute; height: 1px; width: 100%; top: 44%; content: ''; rotate: -2deg;
-  background: linear-gradient(90deg, transparent 15%, #ffeeaa 43%, white 60%, transparent 85%);
-}
-.crown-cut::after { top: 60%; rotate: 1deg; }
-.crown-shaft {
-  position: absolute; inset: -90% 18% 3%; transform-origin: bottom;
-  background: linear-gradient(90deg, transparent, rgb(var(--house) / .28), #fffacccc 48%, #fffef8 51%, rgb(var(--house) / .63), transparent);
-  mask-image: linear-gradient(black 80%, transparent);
-}
-.crown-king { position: absolute; inset: 0; }
-.crown-king canvas { filter: drop-shadow(1px -2px 1px rgb(var(--house) / .86)); }
-.crown-king[data-stance] canvas { visibility: hidden; }
-.crown-king[data-stance=bow] canvas { visibility: visible; filter: brightness(.42) contrast(1.18) sepia(.32) drop-shadow(3px -2px 2px #ffe9b2); }
-.crown-king > :is(.crown-upright, .crown-kneeling) {
-  position: absolute; max-width: none; width: 150%; height: 100%; visibility: hidden;
-}
-.crown-king[data-stance=upright] .crown-upright, .crown-king[data-stance=kneeling] .crown-kneeling { visibility: visible; }
-.crown-king::before {
-  content: ''; position: absolute; inset: 94.5% 3% -4% -2%;
-  background: radial-gradient(ellipse 45% 18%, #040511 20%, #08061c85 70%, transparent 96%),
-    radial-gradient(ellipse, #060515 0%, #050313be 32%, transparent 72%);
-}
-.crown-king > img:not([class]) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.crown-diadem { position: absolute; inset: 0; filter: drop-shadow(0 2px 2px #1c071cab) drop-shadow(0 0 5px #ffcc6580); }
-.crown-half { position: absolute; inset: 45.05% 42.2%; background: url('/ui/crown/coronet.webp') center / contain no-repeat; }
-.crown-half:first-child { clip-path: polygon(0 0, 50% 0, 53% 33%, 44% 50%, 57% 56%, 48% 76%, 51% 100%, 0 100%); }
-.crown-half:last-child { clip-path: polygon(100% 0, 49.8% 0, 52.8% 33%, 43.8% 50%, 56.8% 56%, 47.8% 76%, 50.8% 100%, 100% 100%); }
-.crown-impact { position: absolute; left: 83%; top: 96%; }
-.crown-impact::before {
-  content: ''; width: min(31vw,28dvh); height: 3dvh; translate: -50% 67%; position: absolute;
-  background: radial-gradient(ellipse, #070412 9%, #140c1580 51%, transparent 70%);
-}
-.crown-shock {
-  position: absolute; width: min(79dvh, 105vw); aspect-ratio: 2.2; translate: -50% -50%;
-  background: radial-gradient(ellipse, white 2%, #ffd97f 8%, rgb(var(--fire) / .54) 24%, transparent 66%),
-    radial-gradient(ellipse 45% 1%, #fffbee 14%, #ffa511ed 58%, transparent 95%),
-    radial-gradient(ellipse 35% 14%, transparent 70%, #ffedbb 75%, transparent 81%);
-}
 .crown-flare { background: radial-gradient(ellipse, #fffde3 5%, rgb(var(--fire) / .98) 24%, transparent 70%); }
 .crown-prize { display: grid; place-items: center; background: #010b16af; }
 .crown-dawn {
@@ -145,13 +48,18 @@
 }
 .crown-gleam::before { top: -5%; }
 
-@media (aspect-ratio < 1) {
-  .crown-portrait > img { height: 94%; }
-  .crown-signature { left: 50%; top: 28%; width: min(76vw, 41dvh); }
-  .crown-focus { left: 49.2%; top: 50%; width: min(60dvh, 82vw); }
-  .crown-horizon { background-position: center, center, center 70%, center; }
-}
 @media (max-aspect-ratio: 4/5) {
   .crown-award { width: 96vw; }
   .crown-dawn { background: radial-gradient(ellipse 70% 33%, #fffcdc, rgb(var(--fire) / .46) 38%, transparent 90%); }
 }
+
+.crown-check, .crown-salute { position: absolute; inset: 0; pointer-events: none; }
+.crown-check { z-index: 2; }
+.crown-glint {
+  --spark: #ff7232; position: absolute; left: 0; top: 0; translate: -50% -50%; aspect-ratio: 1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 49% 4%, #fff 10%, #ffeca8 37%, transparent),
+    radial-gradient(ellipse 4% 38%, #fff 10%, #ffe7ad 34%, transparent),
+    radial-gradient(closest-side, #fff 8%, var(--spark) 26%, transparent);
+}
+.crown-salute .crown-glint { --spark: #ffd34a9c; }
