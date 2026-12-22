@@ -434,7 +434,9 @@ const FRONT_FINISH = /* glsl */ `
   col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
   float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
   col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
-  col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
+  // A cold glaze colours the existing ink. The dark army keeps its darks under ice.
+  vec3 tint = uTint.b > uTint.r ? col * ( uTint + vec3( 0.17 ) ) : uTint;
+  col = mix( col, tint, uTintAmount * step( 0.5, card ) );
   diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
 const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
