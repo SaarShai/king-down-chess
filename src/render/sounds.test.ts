@@ -1,7 +1,20 @@
 import { expect, it, vi } from 'vitest';
 import { fixtures } from '../../docs/specs/effects-animation/preview/signals/fixtures';
 import { boardSounds } from './sounds';
-import { snd } from './sfx';
+import { signature, snd } from './sfx';
+
+it('plays one snarl on the wind-up per bite, including the first and last bite', () => {
+  const snarl = vi.spyOn(signature, 'beastSnarl').mockImplementation(() => {});
+  try {
+    const board = boardSounds();
+    for (let i = 0; i < 4; i++) {
+      board.windUp('beast-maul', i);
+      expect(snarl).toHaveBeenLastCalledWith(Math.min(2, i));
+      board.beastChain(i);
+    }
+    expect(snarl).toHaveBeenCalledTimes(4);
+  } finally { snarl.mockRestore(); }
+});
 
 it('silences Freeze when the web board requests it', () => {
   const { rules, before } = fixtures.freeze, action = rules.legalMoves(before).find(move => move.power === 'freeze')!;

@@ -32,3 +32,45 @@
     mask-composite: intersect, intersect;
   }
 }
+
+/* The front tread continues from the 3D plinth out to the cliff. Keep the ledge behind the input area. */
+.play-board-host[data-engine=papercraft] > .kd-cliff {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 90.8% -6% auto;
+  height: 16%;
+  background: linear-gradient(#070b18ed, #070c1944 13%, transparent 22%), url('/ui/papercraft/landing.webp') center top / 100% 114% no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent),
+    linear-gradient(transparent, #000 7%, #000 81%, transparent);
+  mask-composite: intersect;
+}
+.play-game[data-layout=portrait] .play-board-host[data-engine=papercraft] > .kd-cliff {
+  /* The reader can use every line below the host. Keep the flames and fade out the last step. */
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(transparent, #000 7%, #000 41%, transparent 63%);
+}
+.kd-cliff::before, .kd-cliff::after {
+  content: '';
+  position: absolute;
+  width: 17%;
+  height: 68%;
+  left: 9.15%;
+  top: -6.1%;
+  background: radial-gradient(ellipse closest-side, #fff6bdac, #ffac3566 33%, #ff6d163e 58%, transparent);
+  opacity: .46;
+}
+.kd-cliff::after { left: 74.1%; }
+@media (prefers-reduced-motion: no-preference) {
+  .play-board-host[data-calm=false] > .kd-cliff::before,
+  .play-board-host[data-calm=false] > .kd-cliff::after {
+    animation: kd-brazier 3.8s ease-in-out infinite alternate;
+  }
+  .play-board-host[data-calm=false] > .kd-cliff::after { animation-delay: -2.7s; animation-duration: 4.6s; }
+}
+@keyframes kd-brazier {
+  0%, 55%, 100% { opacity: .29; transform: scale(.9); }
+  18%, 68% { opacity: .8; transform: scale(1.13) translateY(-4%); }
+  38%, 80% { opacity: .49; transform: scale(1.04); }
+  45%, 87% { opacity: .7; transform: scale(1.08) translateY(-2%); }
+}

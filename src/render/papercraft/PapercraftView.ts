@@ -226,8 +226,8 @@ export function sceneOwnsLaunch(before: Position, move: Move): boolean {
 }
 
 /**
- * One sound owner for each capture. The Beast's bite and the arrow's hit are the scene's own hit sounds; every other
- * victim gets the play screen's impact cue. The scene tells the screen with `sceneSound`, so no victim sounds twice.
+ * One sound owner for each capture. The scene owns the Beast's bite, the arrow's hit and any signature melee
+ * cue it supplies. It tells the screen with `sceneSound` so no victim sounds twice.
  */
 export function sceneHitSound(piece: PieceName, ranged: boolean): 'bite' | 'arrow' | null {
   return piece === 'beast' && !ranged ? 'bite' : ranged && piece === 'archer' ? 'arrow' : null;
@@ -239,13 +239,15 @@ export function sceneHitSound(piece: PieceName, ranged: boolean): 'bite' | 'arro
  */
 export function captureContact(o: {
   piece: PieceName; ranged: boolean; combo: number; square: number; animated: boolean;
-  hook?: DaylightSceneHooks['onCaptureContact']; cues: { beastChain(combo: number): void };
+  hook?: DaylightSceneHooks['onCaptureContact']; cues: { beastChain(combo: number): void; meleeHit?(piece: string): (() => void) | undefined };
   sound: { contact(handledByScene?: boolean, opts?: ContactOptions): void };
 }): void {
   const hitSound = sceneHitSound(o.piece, o.ranged);
-  const handled = o.hook?.(o.square, o.animated, !!hitSound) === true;
+  const melee = !o.ranged && !hitSound ? o.cues.meleeHit?.(o.piece) : undefined;
+  const handled = o.hook?.(o.square, o.animated, !!hitSound || !!melee) === true;
+  melee?.();
   if (hitSound === 'bite') o.cues.beastChain(o.combo);
-  o.sound.contact(handled || !!hitSound, { combo: o.combo, pieceType: o.piece, kind: 'capture' });
+  o.sound.contact(handled || !!hitSound || !!melee, { combo: o.combo, pieceType: o.piece, kind: 'capture' });
 }
 
 /**
@@ -307,6 +309,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   });
   element.dataset.engine = 'papercraft';
   scene.canvas.classList.add('kd-paper-board');
+  // A separate, non-interactive layer. Only the small pools of firelight animate at the edges.
+  const cliff = page.createElement('div');
+  cliff.className = 'kd-cliff';
+  element.append(cliff);
+  const lightAtRest = () => { element.dataset.calm = String(page.hidden || reduced || pace === 'off'); };
+  lightAtRest();
   const marks = new PaperMarks(scene), states = new PaperStates(scene), picker = new PaperPicker(scene);
   const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
   const offStates = scene.registerTick(dt => states.step(dt));
@@ -1006,6 +1014,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             const struck = new Promise<void>(r => { hitBeat = r; });
             // The hit-stop starts in the tick of the contact beat, so the held frame is the contact frame.
             vfx.play(id, { striker: mover.piece, flank, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
+              if (b === 'leap' && live()) cues.windUp(id, combo + i);
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });
@@ -1164,7 +1173,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     clearTimeout(lostTimer);
     if (contextLost && !disposed && !page.hidden) lostTimer = setTimeout(() => { if (contextLost && !disposed) options.onArtError?.('webgl-context-lost'); }, 3000);
   }
-  const hideMovement = () => { if (page.hidden) { stopCues(); finish(); } reportLost(); };
+  const hideMovement = () => { lightAtRest(); if (page.hidden) { stopCues(); finish(); } reportLost(); };
   page.addEventListener('visibilitychange', hideMovement);
 
   const board: Board = {
@@ -1253,6 +1262,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setMotion(speed, reducedMotion = null) {
       pace = speed;
       reduced = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      lightAtRest();
       if (pace === 'off') stopCues();
       syncMotion();
       syncFoley();
@@ -1312,6 +1322,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // a newer board that shares the cache keeps its GPU frames; else free them before the context goes
       if (cache.renderer === scene.renderer) cache.releaseGpu();
       scene.dispose(); runtime.dispose();
+      delete element.dataset.calm;
       delete element.dataset.engine;
       element.replaceChildren();
       if ((globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard === debug) delete (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard;

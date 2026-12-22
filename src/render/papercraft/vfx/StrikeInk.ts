@@ -97,6 +97,16 @@ export class Brush {
     }
   }
 
+  // Shade the outside figures as well as the rim without touching scene lighting or allocating a texture.
+  vignette(x: number, y: number, alpha: number): void {
+    if (alpha < .001 || this.n + 4*STRIDE > this.data.length) return;
+    const q = 12, u = q / 3.35, v = q / 3.16;
+    this.point(x-q,y-q,0x041129,alpha,-u,-v,-1,1);
+    this.point(x+q,y-q,0x041129,alpha,u,-v,-1,1);
+    this.point(x+q,y+q,0x041129,alpha,u,v,-1,1);
+    this.point(x-q,y+q,0x041129,alpha,-u,v,-1,1);
+  }
+
   private point(a: number, b: number, rgb: number, alpha: number, u: number, v: number, power: number, coverage: number): void {
     const d = this.data, i = this.n;
     d[i] = this.x + a * this.right.x + b * this.up.x;

@@ -61,15 +61,22 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
 
 describe('interrupting a capture', () => {
   it.each(['cancel','reduce'])('relaxes the fighter immediately on %s', why => {
-    const vfx = new PaperVfx(mockHost(), { primitives: stubs().primitives });
+    const host = mockHost(), { camera } = host;
+    camera.position.set(0, 84, 45); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    const home = camera.projectionMatrix.clone(), inverse = camera.projectionMatrixInverse.clone();
+    const vfx = new PaperVfx(host, { primitives: stubs().primitives });
     const striker = mockPiece(11, 0, 3), victim = mockPiece(27, 0, 0);
     const shot = vfx.play('queen-sweep', { striker, victim, fromSquare: 11, toSquare: 27 });
     vfx.update(0.09); vfx.update(0.09);
     expect(Math.abs(striker.hingeGroup.rotation.z)).toBeGreaterThan(0.1);
+    expect(camera.projectionMatrix.elements[0]).toBeGreaterThan(home.elements[0]);
+    expect(camera.projectionMatrixInverse.equals(camera.projectionMatrix.clone().invert())).toBe(true);
     if (why === 'reduce') vfx.setReducedMotion(true);
     else shot.cancel();
     expect(striker.hingeGroup.rotation.z).toBe(0);
     expect(striker.hingeGroup.position.length()).toBe(0);
+    expect(camera.projectionMatrix.equals(home)).toBe(true);
+    expect(camera.projectionMatrixInverse.equals(inverse)).toBe(true);
     expect(vfx.layer.children.every(m => !m.visible)).toBe(true);
     runUntilRest(vfx);
     vfx.dispose();

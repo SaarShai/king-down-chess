@@ -6,6 +6,7 @@ import './sides.css';
 import './menus.css';
 import './reading-b.css';
 import './table.css';
+import '../../render/papercraft/Preview.css';
 import { crownResult, showMate } from '../crown/ending';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
@@ -144,6 +145,7 @@ function setPageSkin(paper: boolean) {
 function applyBoardStyle() {
   const own = ++paperLoad, paper = boardStyle !== 'classic'; // the pixel board keeps the paper skin round it
   setPixelArt(boardStyle === 'pixel');
+  document.documentElement.dataset.boardStyle = boardStyle;
   setPageSkin(paper);
   if (!paper) { paperSkin.dispose(); skinReady(); return; }
   if (paperSkinHandle) { skinReady(); return; }
