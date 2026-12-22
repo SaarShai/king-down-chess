@@ -159,8 +159,13 @@ function setBoardStyle(style: BoardStyle) {
   applyBoardStyle();
   warmPixel();
 }
-/** Load the pixel board and its pictures for a player who chose it, so the first game opens at once and also without a connection. */
-function warmPixel() { if (boardStyle === 'pixel') void import('../../render/pixel/PixelBoard').then(m => m.warmPixelBoard()).catch(() => {}); }
+/** Load the pixel board and its pictures for a player who chose it, so the first game opens at once and also without a connection.
+ *  The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
+function warmPixel() {
+  if (boardStyle !== 'pixel') return;
+  navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-pixel' });
+  void import('../../render/pixel/PixelBoard').then(m => m.warmPixelBoard()).catch(() => {});
+}
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
 let boardCode: typeof import('../board-api') | undefined, sfx: typeof import('../../render/sfx') | undefined, codeLoad: Promise<void> | undefined;

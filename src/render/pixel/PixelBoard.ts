@@ -461,7 +461,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       return rules.markKind((by ^ 1) as Color, by as Color, kind === 'protected') !== '';
     },
     clearEffect(square) { if (square == null) effects.clear(); else effects.delete(square); sync(); },
-    setMotion(speed, reducedMotion = null) { pace = speed; reduced = reducedMotion ?? motionQuery.matches; if (calm()) releaseHold(); wake(); },
+    setMotion(speed, reducedMotion = null) {
+      const was = [calm(), pace === 'off']; pace = speed; reduced = reducedMotion ?? motionQuery.matches;
+      if (busy && (calm() && !was[0] || pace === 'off' && !was[1])) finish(); // motion goes off during a move: show its end at once
+      if (calm()) releaseHold(); wake();
+    },
     skip: finish,
     pause() { paused = true; }, resume() { paused = false; wake(); },
     setSymbols(next) { symbols = next; wake(); },

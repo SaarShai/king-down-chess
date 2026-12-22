@@ -186,7 +186,8 @@ it('updates the browser chrome with the saved board style and a renderer fallbac
 
 it('loads the pixel files after home shows, after the choice, and again for a new offline worker, only for a player who chose Pixel', () => {
   const source = readFileSync('src/interface/play/main.ts', 'utf8');
-  expect(source).toContain("function warmPixel() { if (boardStyle === 'pixel') void import('../../render/pixel/PixelBoard')");
+  const body = source.slice(source.indexOf('function warmPixel() {'), source.indexOf("import('../../render/pixel/PixelBoard')"));
+  expect(body).toContain("if (boardStyle !== 'pixel') return;"); expect(body).toContain("controller?.postMessage({ type: 'kingdown-keep-pixel' })");
   expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmPixel\(\); \}\);/);
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmPixel)");
 });

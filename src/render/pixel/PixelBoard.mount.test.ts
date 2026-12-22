@@ -90,6 +90,15 @@ it('a page that becomes hidden ends the walk and its sound, and a move on a hidd
   expect(onCaptureContact.mock.calls).toEqual([[27, false, false]]); expect(sound.cue.contact).toHaveBeenCalledWith(true);
 });
 
+it.each([['Motion speed Off', 'off', false], ['reduced motion', 'normal', true]] as const)('%s during a move ends the move at once; the same setting again does not', async (_name, speed, less) => {
+  const { board } = await mount(), at = rules.fromFen('k7/8/8/8/3p4/8/8/K2R4 w - - 0 1'), move = rules.legalMoves(at).find(m => m.from === 3 && m.to === 11)!, end = rules.makeMove(at, move);
+  board.setMotion('normal', false); board.setPosition(at, rules);
+  let ended = false; const playing = board.play(move).finally(() => { ended = true; }); await settle(); frame();
+  board.setMotion('normal', false); await settle(); expect(ended).toBe(false);
+  board.setMotion(speed, less); await settle(); expect(ended).toBe(true); expect((await playing).skipped).toBe(true);
+  const shown = picture(); board.setPosition(end, rules); expect(picture()).toBe(shown);
+});
+
 it('dispose takes the board and its listeners away', async () => {
   const { board, element } = await mount(); expect(element.dataset.engine).toBe('pixel');
   expect(listeners.get('visibilitychange')?.size).toBe(1); board.dispose();
