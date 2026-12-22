@@ -448,3 +448,13 @@ export function planCheckmateBow(kingDesign: string, lean = DEFAULT_CARD_LEAN): 
   return { design, bowAngle: 0.36, bowMs: 280, fallAngle, fallMs: KING_FALL_MS, spring: { stiffness: 62, damping: 7.5 }, roll: 0.04,
     crownFlutter: { pieces: design in CROWN ? FEEL_PORT.crownPieces : 4, colors, driftMs: 1100 }, dust: true };
 }
+
+/** The approach only covers the distance to the striking stance. The last step waits for the recoil.
+ * Distances are squares. Keep a long reach readable without spending a full walk on a single stride. */
+export function captureTiming(piece: PieceName, distance: number) {
+  const c = PIECE_CHOREOGRAPHY[piece];
+  const approach = piece === 'knight' ? 330 : piece === 'paladin' ? 385 : Math.min(395, 145 + 35 * distance);
+  const follow = c.followMs ?? (piece === 'queen' ? 208 : piece === 'beast' ? 140 : 165);
+  const step = c.stepInMs ?? (piece === 'beast' ? 155 : 178);
+  return { approach, follow, step };
+}

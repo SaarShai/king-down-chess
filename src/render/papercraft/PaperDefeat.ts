@@ -126,3 +126,25 @@ export const KING_FLOURISH: Readonly<Record<KingDesign, string>> = {
   spirit: 'his glow leaves the body and rises', shadow: 'dark motes drift up', frost: 'ice shards scatter',
   flame: 'embers rise from the scorch', mud: 'clods and leaves fall and the dust settles', stratus: 'his cloud rolls out along the floor',
 };
+
+/** The first frames of a painted fall need the direction of the blow. Keep the feet on the square
+ * until the shoulders give, then carry the painting away from the advancing attacker. */
+export interface Blow { x: number; z: number; mode: DefeatMode; force: number }
+
+export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
+  const { x, z, mode, force } = blow;
+  const t = clamp(elapsed, 0, 1), side = x < 0 ? -1 : 1;
+  const jolt = (0.62 + 0.38 * easeOut(t / 0.15)) * (1 - easeOut((t - 0.18) / 0.82));
+  const carry = easeOut((t - 0.12) / 0.67);
+  const heavy = mode === 'crush', bitten = mode === 'bite', tossed = mode === 'thrown';
+  const size = Math.min(1.42, force);
+  const drift = TILE_SIZE * size * carry * (tossed ? 0.61 : bitten ? 0.14 - 0.32 * carry : 0.29);
+  const roll = x * 0.54 + side * Math.abs(z) * (bitten ? 0.62 : 0.43);
+  return {
+    x: x*drift, y: tossed ? TILE_SIZE * 1.6 * carry * (1 - carry) : 0, z: z*drift,
+    lean: -z * jolt * 0.25, rock: -roll * jolt * size - (tossed ? side * carry * 0.69 : 0),
+    sx: 1 + (heavy ? 0.22 : -0.09) * jolt,
+    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.21) * jolt,
+    opacity: 1, split: null,
+  };
+}

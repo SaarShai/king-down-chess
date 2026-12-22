@@ -13,7 +13,8 @@ import { BOARD_Y, springImpulse, TILE_SIZE, type PaperPieceHandle } from './type
 import { FEEL_PORT } from './feel-mix';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
-import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { decodeCollapse } from './vfx/CollapseSheet';
+import { DEFEAT_LIFE_MS, defeatFrame, recoilFrame, type Blow, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
 import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
 const settle = (s: Spring): boolean => {
@@ -108,12 +109,14 @@ function closeSheet(image: SpriteImage): void {
   if (phoneSheets.delete(image)) (image as ImageBitmap).close();
 }
 const defaultLoad = async (url: string, mobile: boolean): Promise<SpriteImage> => {
-  if (mobile && url.includes('/moments/painted/') && typeof createImageBitmap === 'function') {
+  const collapse = url.includes('/moments/painted/collapse-');
+  if ((collapse || mobile && url.includes('/moments/painted/')) && typeof createImageBitmap === 'function') {
     try {
       const data = await (await fetch(url)).blob();
-      const bitmap = await createImageBitmap(data, {
+      const decode = collapse ? decodeCollapse : createImageBitmap;
+      const bitmap = await decode(data, {
         imageOrientation: 'flipY', premultiplyAlpha: 'premultiply',
-        resizeWidth: 768, resizeQuality: 'medium',
+        ...(mobile && { resizeWidth: 768, resizeQuality: 'medium' as const }),
       });
       phoneSheets.add(bitmap);
       return bitmap;
@@ -919,7 +922,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
    * in the card's own tick. Reduced motion: the last pose at once, then a plain fade.
    * Resolves when the card is hidden.
    */
-  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown }: { playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
+  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown, blow }: { blow?: Blow; playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
     this.cancelShudder(); this.cancelSkid(); this.endFall();
     return this.promise((done) => {
       const t = this.time;
@@ -927,8 +930,11 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.holdSpring(this.lean, 0); this.holdSpring(this.rock, 0); this.off.set(0, 0, 0); this.squash.set(1, 1); this.split = null; this.place();
       const fade = (from: number) => this.tween(from, Math.max(1, fadeMs) / 1000, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }, 'defeat');
       if (this.reducedMotion) { this.play(stillOf(bank, true)); onDown?.(); fade(t); return; }
-      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       const play = Math.max(1, playMs) / 1000;
+      if (blow) {
+        this.pose(recoilFrame(blow, 0)); this.place();
+        this.tween(t, play, u => this.pose(recoilFrame(blow, u)), undefined, 'defeat');
+      } else this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       this.play(bank, { durationMs: play * 1000 });
       if (onFloor) this.tween(t + play * COLLAPSE_FLOOR, 0, () => {}, onFloor, 'defeat');
       this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
