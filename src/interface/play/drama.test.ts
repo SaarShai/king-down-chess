@@ -105,12 +105,29 @@ it('tells a real match against the Bot in order, from the start to checkmate', a
   expect(take()).toEqual(['moveCommitted rook b1-d1 x rook d1 yours', 'handOver to 1 theirs', 'botThinking theirs', 'botAnswers theirs', 'replyMove pawn a7-a6 theirs', 'handOver to 0 yours']);
   move('d1', 'd8');
   await turn();
-  expect(take()).toEqual(['moveStaged rook d1-d8 check 1 mate yours', 'check 1 h8 by d8 theirs', 'moveCommitted rook d1-d8 check 1 mate yours', 'matchEnd win checkmate']);
+  expect(take()).toEqual(['moveStaged rook d1-d8 check 1 yours', 'check 1 h8 by d8 theirs', 'moveCommitted rook d1-d8 check 1 mate yours', 'matchEnd win checkmate']);
   at.endEntry(); at.endEntry();
   expect(take()).toEqual(['matchLeft']);
   // Plain copies only, and nothing of the search.
   expect(structuredClone(events)).toEqual(events);
   expect(JSON.stringify(events)).not.toContain('271828');
+});
+
+it('only committed moves and replies have a mate field, even when the draft already gives mate', async () => {
+  const { at, move, turn, events } = match('7k/6pp/8/8/8/8/8/3R2K1 w - - 0 1');
+  at.mount();
+  move('d1', 'd8');
+  expect(events[1]).toMatchObject({ check: 1 });
+  expect(events[1]).not.toHaveProperty('mate');
+  at.undo();
+  expect(events.at(-1)).not.toHaveProperty('mate');
+  move('d1', 'd8');
+  await turn();
+  expect(events.filter(e => e && typeof e === 'object' && 'mate' in e)).toEqual([expect.objectContaining({ mate: true, yours: true })]);
+  stops.splice(0).forEach(stop => stop());
+  const other = match('7k/6pp/8/8/8/8/8/3R2K1 w - - 0 1', { you: 1, replies: ['d1-d8'] });
+  other.at.mount(); await other.at.reply();
+  expect(other.events).toContainEqual(expect.objectContaining({ mate: true, yours: false }));
 });
 
 it('undo tells the last bite of a Beast, and a mark that moves no piece', async () => {
