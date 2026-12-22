@@ -228,7 +228,8 @@ let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 // The Solo Gauntlet loads for a Gauntlet link or a saved run. A battle in play writes its run, never the saved game.
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
-let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean } | null = null;
+let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean;
+  lessonLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
@@ -1000,7 +1001,7 @@ function home(newArmy = false) {
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
-    onChain: openChain,
+    onLesson: openLesson,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
     onFriend: source => openNewGame(source, { opponent: 'person' }),
     onQuick: quickBot,
@@ -1034,7 +1035,7 @@ function quickBot(source: HTMLButtonElement) {
   });
 }
 
-async function openChain() {
+async function openLesson(index: number) {
   const route = shell.route;
   const first = await import('./first/lesson').catch(() => null);
   if (!first) { announce(text.loadFailed); return; }
@@ -1043,7 +1044,7 @@ async function openChain() {
     endGauntletAtHome();
     shell.settled(() => root.querySelector<HTMLButtonElement>(selector)?.click());
   };
-  gauntletRun = first.lesson({
+  gauntletRun = first.lesson(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
     bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
     solved: line => { ended = true; resultCause = line; selected = inspected = null; update(); puzzleWin(); },
@@ -2870,7 +2871,10 @@ function readerModel(looking?: number): ReaderModel {
     } })] });
     return m;
   }
-  if (choice.length) {
+  const lesson = !ended && !notice && !res && !choice.length && gauntletRun?.lessonLine?.(draft, square);
+  if (lesson) {
+    m.state = ''; m.title = lesson[0]; m.secondary = [line('play-instruction', lesson[1])];
+  } else if (choice.length) {
     const at = draft.position.board[choiceSquare];
     const target = at ? `${nameOf(at)} on ${sqName(choiceSquare)}` : sqName(choiceSquare);
     Object.assign(m, { state: target, title: choicePrompt(choice), named: true, headTools: [choiceCancel], primary: notices, tools: [choiceBox] });

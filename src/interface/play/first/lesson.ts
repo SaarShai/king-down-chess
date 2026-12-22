@@ -1,4 +1,7 @@
-import { SealRound, saveSeals, beastSeal } from '../seals';
+import { SealRound, saveSeals } from '../seals';
+import { showShot } from './shot';
+import { lessonLine } from './reading';
+import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
 import { chainTally } from './tally';
 import { mark } from '../insignia';
@@ -90,40 +93,41 @@ function showChain(screen: HTMLElement) {
   return () => { stop.forEach(dispose => dispose()); track.remove(); clearRay?.(); };
 }
 
-export function lesson(host: Host) {
-  const round = new SealRound(1);
+export function lesson(index: number, host: Host) {
+  const round = new SealRound(index);
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
   const mount = onDrama('matchStart', ({ mode }) => {
     if (mode !== 'puzzle') return;
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
-    screen.dataset.lesson = 'chain';
+    screen.dataset.lesson = index ? 'chain' : 'shot';
     const back = action('Home', host.home);
     back.className = 'first-home';
     back.prepend(mark('back'));
     screen.querySelector('.play-opp')?.prepend(back);
-    clear = showChain(screen);
+    clear = index ? showChain(screen) : showShot(screen, round);
   });
   async function open(miss = '') {
     const prompt = miss || round.instruction;
     await host.play({ game: round.game, prompt,
-      boss: { title: beastSeal.goal, tier: 'Practice', portrait: '/ui/pieces/beast-w.webp' } }, !!miss);
+      boss: { title: round.seal.goal, tier: 'Practice', portrait: '/ui/pieces/' + (index ? 'beast' : 'archer') + '-w.webp' } }, !!miss);
     if (!closed) host.announce(prompt);
   }
   void open();
   return {
     moved() {}, ended() {},
+    lessonLine: (turn: DraftTurn, square: number | null) => lessonLine(round, turn, square),
     turnDone(game: Game) {
       if (closed || game !== round.game || round.solved) return false;
       const played = game.history.at(-1)!;
-      if (played.lan !== beastSeal.turns[0]) {
+      if (played.lan !== round.seal.turns[0]) {
         game.undo();
         sound('no'); pulse('refuse');
-        void open(played.move.captures.length ? 'You stopped early. A capture can lead to another.' : 'A step ends the turn. A capture can start a chain.');
+        void open(round.miss(played.move));
         return true;
       }
       round.solved = true;
-      saveSeals(2);
+      saveSeals(index + 1);
       const title = screen?.querySelector('.play-opponent-name');
       if (title) title.textContent = round.goal;
       const buttons = document.createElement('div');
