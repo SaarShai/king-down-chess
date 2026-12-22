@@ -26,7 +26,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:field-guide\/page|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts$/;
+const firstUse = /\/src\/(?:(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:field-guide\/page|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
@@ -220,6 +220,8 @@ export default defineConfig(({ command }) => {
   // The old screens and the new interface. The fixture page and the painted moments demo are test pages.
   build: { copyPublicDir: false, target: buildTarget,
     rollupOptions: { output: { manualChunks(id) {
+      // Keep a single extension on the shared Three.js chunk when the preview lens splits out.
+      if (id.endsWith('/three/build/three.core.js')) return 'three-core';
       if (/\/src\/render\/(?:tap\.ts|painted\/(?:character-runtime|piece-stills|fx-fallen|fx-melee)\.mjs)$/.test(id)) return 'render-shared';
       // These shared state helpers load together on home. Keep the board and search as lazy imports.
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';

@@ -139,6 +139,17 @@ it('caches the pixel board style only on first use: a player who does not choose
   for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
+it('installs the board and caches the optional lens and landscape on first use', () => {
+  const { bundle, files } = fixture();
+  const board = 'assets/board.js', lens = 'assets/paper-post.js', art = ['ui/papercraft/landing.webp', 'ui/papercraft/valley.webp'];
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(board);
+  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PapercraftView.ts'), [], [lens]);
+  bundle[lens] = chunk(lens, join(root, 'src/render/papercraft/lib/paper-post.js'));
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, lens, ...art]);
+  expect(precache).toContain(board);
+  for (const file of [lens, ...art]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
 it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
   const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];
