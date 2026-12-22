@@ -5,10 +5,12 @@ import { panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import { gauntletEnabled, type NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
-import { sealsEarned } from './seals';
+import type { storedTrail } from '../learn/trail';
+import { SEAL_COUNT, sealsEarned } from './seals';
 import { sealTable } from './seal-table';
+import { valley } from './title/valley';
 import { mark } from './insignia';
-import { SPEED_TIMES } from './solo-clock';
+import { SPEED_TIMES, type SpeedPreset } from './solo-clock';
 import { reducedMotion } from './fx';
 import { revealPoster, revealVariant, revealVideo } from './home-reveal';
 import { RELEASED_CARDS } from '../../content/cards';
@@ -44,6 +46,12 @@ export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(R
 export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
 /** The shortcut always starts with the person on White. */
 export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${c.setup === 'pieces' ? 'You start' : typeName[c.setup]}`;
+
+/** The line under Play doubles as the way to change this match. */
+export function playDetail(next: { level: Level; setup: GameType }, speed?: SpeedPreset) {
+  const mode = next.setup === 'pieces' ? 'You start' : typeName[next.setup];
+  return [`${text[next.level]} Bot`, mode, speed && speed !== 'off' ? SPEED_TIMES[speed].words : ''].filter(Boolean).join(' · ');
+}
 
 export interface Art {
   openPuzzleGuide?(type: number, source: HTMLElement): void;
@@ -161,25 +169,46 @@ function showFilm() {
 function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   const home = el('section', 'play-home'), horizon = el('div', 'horizon'), title = el('h1', 'table-title');
   const picture = el('img'); picture.alt = text.title; picture.src = '/interface/title.svg';
-  title.tabIndex = -1; title.append(picture);
-  const light = el('div', 'embers');
-  light.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 12; i++) {
-    const spark = el('i'); spark.style.setProperty('--x', ((i * 29 + 4) % 100) + '%');
-    spark.style.setProperty('--delay', -(i * 1.7) + 's'); light.append(spark);
-  }
-  horizon.append(light, title);
+  const lettering = el('span', 'title-letters');
+  lettering.append(picture, el('span', 'title-foil'));
+  title.tabIndex = -1; title.append(lettering);
+  horizon.append(title);
   const dock = el('div', 'home-stage');
   home.append(horizon, dock);
+  const dispose = valley(home);
   // Preserve a half-played seal when a background account refresh replaces the buttons.
   let table: ReturnType<typeof sealTable> | undefined;
-  return { element: home, focus: () => title.focus({ preventScroll: true }), dock,
-    seal() {
-      // A trip to Learn may have earned more seals over the same Home page.
-      if (!table || sealsEarned() > Number(table.element.dataset.earned)) table = sealTable(art, learn, quick);
-      const bar = home.querySelector('.home-topbar');
-      bar?.prepend(table.pause);
-      return table.element;
+  let readTrail: typeof storedTrail | undefined;
+  return { element: home, focus: () => title.focus({ preventScroll: true }), dock, dispose,
+    challenge(modes: HTMLElement, bar: HTMLElement) {
+      const earned = sealsEarned();
+      if (table && earned > Number(table.element.dataset.earned)) {
+        table.element.remove(); table = undefined;
+      }
+      const ongoing = table && dock.contains(table.element);
+      const open = () => {
+        if (!table) {
+          table = sealTable(art, learn, quick);
+          if (readTrail) table.setTrail(readTrail);
+        }
+        home.dataset.table = 'seal';
+        if (!dock.contains(table.element)) dock.prepend(table.element);
+        bar.prepend(table.pause);
+        table.open(() => {
+          table?.element.remove();
+          table?.pause.remove();
+          home.dataset.table = 'cover';
+          const finished = Number(table?.element.dataset.earned) === SEAL_COUNT;
+          trigger.hidden = finished;
+          (finished ? modes.querySelector<HTMLElement>('.home-learn') : trigger)?.focus({ preventScroll: true });
+        });
+      };
+      const trigger = button('Practice', { onPress: open });
+      trigger.classList.add('home-practice');
+      trigger.prepend(mark('learn'));
+      trigger.hidden = earned === SEAL_COUNT;
+      modes.querySelector('.home-learn')?.before(trigger);
+      if (ongoing) open();
     },
     async showTrail(button: HTMLButtonElement) {
       try {
@@ -196,6 +225,7 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
           }
           return progress;
         };
+        readTrail = read;
         if (table) table.setTrail(read);
         else read(sealsEarned());
       } catch { /* Keep Home playable with no storage or a missing campaign. */ }
@@ -231,7 +261,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   friend.setAttribute('aria-label', 'Play a friend');
   friend.setAttribute('aria-haspopup', 'dialog');
   friend.classList.add('home-friend'); friend.prepend(mark('duel'));
-  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('learn'));
+  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
   const guide = button('Guide', { onPress: d.onGuide }); guide.classList.add('home-guide'); guide.prepend(mark('guide'));
   guide.setAttribute('aria-label', 'Guide');
   const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
@@ -361,12 +391,17 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
     const actions = el('div', 'home-play-actions');
-    const quick = button(text.playBot, { kind: 'main', onPress: () => d.onQuick(quick) });
-    const speed = d.next.options.speed;
-    const detail = [summaryLine(d.next), speed && speed !== 'off' ? SPEED_TIMES[speed].label : ''].filter(Boolean).join(' · ');
+    const quick = button('Play', { kind: 'main', onPress: () => d.onQuick(quick) });
+    const detail = playDetail(d.next, d.next.options.speed);
     quick.classList.add('home-quick', 'table-primary');
-    quick.prepend(mark('bot')); quick.append(el('small', '', detail));
-    newGame.classList.add('table-secondary'); newGame.prepend(mark('setup'));
+    quick.setAttribute('aria-label', text.playBot);
+    quick.setAttribute('aria-describedby', 'home-match');
+    quick.prepend(el('span', 'play-gold'));
+    newGame.classList.add('table-secondary');
+    newGame.setAttribute('aria-label', text.newGame + ', ' + detail);
+    const match = newGame.querySelector<HTMLElement>('[data-button-label]')!;
+    match.id = 'home-match'; match.textContent = detail;
+    newGame.append(mark('setup'));
     actions.append(quick, newGame);
     start.append(actions);
   }
@@ -403,14 +438,14 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   const offer = d.offer(main); if (offer) start.append(offer);
   home.dataset.state = main === newGame ? 'new' : 'saved';
   const { dock } = view;
-  const showSeal = !hasGame && !rows.length && !offer && !d.status;
-  home.dataset.table = showSeal ? 'seal' : rows.length || strip && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
-  const seal = showSeal ? view.seal() : null;
-  void view.showTrail(learn);
-  if (dock.firstChild === seal && seal) {
+  const cover = !hasGame && !rows.length && !offer && !d.status;
+  home.dataset.table = cover ? 'cover' : rows.length || strip && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
+  if (cover && dock.querySelector('.seal-table')) {
     dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();
-  } else dock.replaceChildren(...seal ? [seal] : []);
+  } else dock.replaceChildren();
   dock.append(start, modes);
+  if (cover) view.challenge(modes, topbar);
+  void view.showTrail(learn);
   return view;
 }
 
