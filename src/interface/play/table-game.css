@@ -831,12 +831,17 @@ body[data-page=game] #app { background: var(--night); }
   .play-game .online-actions .kd-button { font-size: min(1.02rem, 6.75cqw); padding-inline: 4px; }
   .play-game .online-status .online-actions .kd-button[data-kind=main] { font-size: min(1.1rem, 7cqw); line-height: 1.1; }
 }
-/* The cards can take the unused move summary row while the player answers an offer. */
-.play-game[data-layout=wide][data-form=compact][data-online-action=true]:has(.play-turn-slip[hidden]) {
-  & .play-reader:not([data-floating=true]) { height: calc(var(--action-y) - 62px - var(--reader-y)); }
-  & .play-own { top: calc(var(--action-y) - 57px); height: 50px; }
-  & .play-turn { pointer-events: none; }
-  & .play-turn > * { pointer-events: auto; }
+/* On the shortest screens the cards take the unused move summary row while the player answers an offer. Taller ones have room above the hand, so it stays. */
+@media (max-height: 340px) {
+  .play-game[data-layout=wide][data-form=compact][data-online-action=true]:has(.play-turn-slip[hidden]) {
+    & .play-reader:not([data-floating=true]) { height: calc(var(--action-y) - 62px - var(--reader-y)); }
+    & .play-own { top: calc(var(--action-y) - 57px); height: 50px; }
+  }
+}
+/* The hand reaches into the empty row above the turn buttons: only the buttons and the slip take a tap there, also with a card open. */
+.play-game[data-form=compact][data-online-action=true] .play-turn {
+  pointer-events: none;
+  & > * { pointer-events: auto; }
 }
 
 /* After a Daily solve, the outcome replaces the goal. Use the empty hand space

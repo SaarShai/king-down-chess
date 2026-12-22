@@ -264,8 +264,6 @@
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true']:has(.play-turn-slip[hidden]) {
   & .play-reader:not([data-floating='true']) { height: calc(var(--action-y) - 52px - var(--reader-y)); }
   & .play-own { top: calc(var(--action-y) - 50px); height: 48px; }
-  & .play-turn { pointer-events: none; }
-  & .play-turn > * { pointer-events: auto; }
 }
 .play-game[data-form='compact'] .online-status .online-actions { row-gap: 2px; }
 .play-game[data-form='compact'] .online-status .online-actions .kd-button { flex: 1 1 0; min-width: 0; font-size: 14px; }

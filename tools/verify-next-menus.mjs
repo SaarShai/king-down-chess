@@ -782,6 +782,16 @@ const cases = {
     await page.locator('.play-square[data-square="6"]').click();
     await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
     check(await handTop(page) === before, 'the hand stays in place when the reader closes');
+    // A card opens beside the offer: the hand stays, and a tap in the middle of the next card still reaches that card.
+    const cards = page.locator('.play-hand > .play-card:not([aria-disabled="true"])');
+    for (const at of [1, 0]) {
+      const box = await cards.nth(at).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      check(await page.waitForFunction(at => document.querySelectorAll('.play-hand > .play-card:not([aria-disabled="true"])')[at]?.getAttribute('aria-pressed') === 'true', at, { timeout: 3000 }).then(() => true, () => false), `a tap opens card ${at + 1} beside a draw offer`);
+      check(await handTop(page) === before, 'the hand stays in place under an open card');
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
     if (size === '390x844') {
       await page.getByRole('button', { name: text.menu, exact: true }).click();
       const control = page.locator('dialog.game-menu-dialog[open] .online-menu-actions .kd-button').last();

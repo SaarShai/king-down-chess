@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { expect, it, vi } from 'vitest';
+import { Game } from '../../game';
+import { colorOf, parseSq } from '../../rules/engine';
+import { POWERS_BALANCED } from '../../rules/rules';
+import { armKey, DraftTurn, isDirect } from './turn';
 import { readingText, text } from './texts';
 
 const file = new URL('./main.ts', import.meta.url);
@@ -43,7 +47,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   const passive = { name: 'Mercy', key: null, side: 0, card: null, subject: { kind: 'power', id: 'Mercy' }, control: control(), short: 'King moves one or two squares.' };
   const draft = { armed: 'control' as string | null, arm() { this.armed = null; }, position: { board: [] } };
   const scope = {
-    draft, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
+    draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
@@ -56,7 +60,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
       model.headTools = [action]; return { short: { textContent: passive.short } };
     },
   };
-  bind(['pressResource', 'readerModel', 'cancelArmed', 'updateTurnSlip'], scope);
+  bind(['pressResource', 'keepChosen', 'readerModel', 'cancelArmed', 'updateTurnSlip'], scope);
   const page = scope as typeof scope & {
     pressResource(res: typeof passive): void;
     readerModel(): { title: string; primary: string[] };
@@ -76,6 +80,33 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   cancel.onPress();
   expect(draft.armed).toBeNull();
   expect(card.control.focus).toHaveBeenCalled();
+});
+
+it('keeps the chosen piece when a card or a power opens, and drops it only when it cannot use the armed one', () => {
+  const noop = () => {};
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Leap', 'Firewall'], []] }); game.load(game.context.fromFen('4k2r/8/8/8/8/8/P7/R3K3 w - - 0 1'));
+  const draft = new DraftTurn(game), rook = parseSq('a1');
+  const keys = [...new Set(game.legal.map(armKey).filter((key): key is string => !!key))];
+  const uses = (key: string) => game.legal.some(m => armKey(m) === key && m.from === rook && !isDirect(m));
+  const useful = keys.find(uses)!, useless = keys.find(key => !uses(key))!;
+  expect([!!useful, !!useless], 'the position gives the rook one usable and one useless action').toEqual([true, true]);
+  const res = (key: string | null, side = 0) => ({ name: key ?? 'Mercy', key, side, card: null, subject: { kind: 'card', id: 'x' }, control: { dataset: {} }, short: '' });
+  const scope = {
+    draft, player: 0, cpu: () => 1, selected: rook as number | null, inspected: rook as number | null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false,
+    thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, refusalReason: () => null,
+    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
+  };
+  bind(['pressResource', 'keepChosen'], scope);
+  const press = (scope as typeof scope & { pressResource(r: ReturnType<typeof res>): void }).pressResource;
+  const chosen = () => [scope.selected, scope.inspected, draft.armed];
+  press(res(null, 1)); expect(chosen(), 'read the opponent power').toEqual([rook, rook, null]);
+  press(res('no-such-card')); expect(chosen(), 'a card that is not usable now').toEqual([rook, rook, null]);
+  press(res(useful)); expect(chosen(), 'arm a card that the rook can use').toEqual([rook, rook, useful]);
+  press(res(useful)); expect(chosen(), 'cancel it').toEqual([rook, rook, null]);
+  press(res(useless)); expect(chosen(), 'arm a card that the rook cannot use').toEqual([null, null, useless]);
+  scope.selected = scope.inspected = parseSq('h8');
+  press(res(useless)); expect(chosen(), 'cancel after an enemy target').toEqual([null, null, null]);
 });
 
 it('shows the quiet count of a match only while the player reads nothing else', () => {
