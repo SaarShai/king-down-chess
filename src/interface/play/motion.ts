@@ -137,6 +137,8 @@ function carryPosition(from: HTMLElement, to: HTMLElement, back: boolean, source
   if (!preview || game.hasAttribute('data-puzzle') || game.hasAttribute('data-online') || game.querySelector('.play-result')) return;
   const board = game.querySelector<HTMLElement>('.play-board');
   if (!board || !board.offsetWidth || !preview.offsetWidth) return;
+  // The tilted board is already drawn. Reveal that single projection with the screen fade.
+  if (board.querySelector('.kd-paper-board')) return;
   const a = preview.getBoundingClientRect(), b = board.getBoundingClientRect();
   const copy = document.createElement('div');
   copy.className = 'home-card home-resume-wide home-growing-card';

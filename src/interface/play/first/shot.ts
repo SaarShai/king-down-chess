@@ -1,0 +1,118 @@
+import { onDrama, type Stood } from '../drama';
+import { reducedMotion } from '../fx';
+import type { SealRound } from '../seals';
+import type { Point } from '../board-cursor';
+import './shot.css';
+
+const ns = 'http://www.w3.org/2000/svg';
+
+/** The two shots are peers. No solution lookup, including when the player aims at the Pawn. */
+export function shots(round: SealRound) {
+  const from = round.cursor;
+  return round.turn.options(from).filter(m => m.from === m.to && m.captures.length).map(m => m.captures[0]);
+}
+
+/** Put the arc just outside the file of the piece it clears. Stop at the target's edge. */
+function arc(a: Point, b: Point, unit: number) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const bend = (Math.abs(dx) > unit ? 1 : -1) * unit * 1.25 / Math.hypot(dx, dy);
+  const c = { x: (a.x + b.x) / 2 - dy * bend, y: (a.y + b.y) / 2 + dx * bend };
+  const q = (t: number) => ({ x: (1-t)**2 * a.x + 2*t*(1-t)*c.x + t*t*b.x,
+    y: (1-t)**2 * a.y + 2*t*(1-t)*c.y + t*t*b.y });
+  const start = q(.14), end = q(.86), mid = q(.5);
+  const x = end.x - q(.81).x, y = end.y - q(.81).y, k = unit * .16 / Math.hypot(x, y);
+  const line = document.createElementNS(ns, 'path'), tip = document.createElementNS(ns, 'path');
+  line.setAttribute('d', 'M' + start.x + ' ' + start.y + ' Q' + (2*mid.x - (start.x+end.x)/2) + ' ' + (2*mid.y - (start.y+end.y)/2) + ' ' + end.x + ' ' + end.y);
+  tip.setAttribute('d', 'M' + end.x + ' ' + end.y + 'l' + ((-x-y*.62)*k) + ' ' + ((-y+x*.62)*k) + 'l' + (y*1.24*k) + ' ' + (-x*1.24*k) + 'Z');
+  return [line, tip];
+}
+
+export function showShot(screen: HTMLElement, round: SealRound) {
+  const board = screen.querySelector<HTMLElement>('.play-board')!;
+  const aim = document.createElementNS(ns, 'svg');
+  aim.setAttribute('class', 'first-aim');
+  aim.setAttribute('aria-hidden', 'true');
+  const cell = (s: number) => board.querySelector<HTMLElement>('.play-square[data-square="' + s + '"]')!;
+  const actor = cell(round.cursor), targets = shots(round).map(cell);
+  let victim: Stood | undefined;
+  const align = () => {
+    const box = board.getBoundingClientRect();
+    if (!box.width || !actor.isConnected) return;
+    const centre = (element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      return { x: rect.x - box.left + rect.width * .5, y: rect.y - box.top + rect.height * .35 };
+    };
+    const a = centre(actor);
+    const arcs = targets.map(t => {
+      const group = document.createElementNS(ns, 'g');
+      group.dataset.square = t.dataset.square;
+      group.append(...arc(a, centre(t), box.width / 8));
+      return group;
+    });
+    aim.replaceChildren(...arcs);
+    aimAtVictim();
+  };
+  function aimAtVictim() {
+    for (const g of aim.querySelectorAll('g')) g.toggleAttribute('hidden', !!victim && Number(g.dataset.square) !== victim.square);
+  }
+  actor.dataset.archer = '';
+  board.append(aim);
+  const resize = new ResizeObserver(align);
+  resize.observe(board); resize.observe(actor);
+  targets.forEach(t => resize.observe(t));
+
+  // Show the same shot from the side. At contact the actual victim fills the last ring.
+  const strip = document.createElement('div');
+  strip.className = 'first-chain first-flight';
+  strip.setAttribute('aria-hidden', 'true');
+  const disc = (piece: string) => {
+    const host = document.createElement('span'), picture = document.createElement('img');
+    picture.src = '/ui/pieces/' + piece + '.webp';
+    picture.alt = '';
+    host.append(picture); strip.append(host);
+    return host;
+  };
+  disc('archer-w'); disc('pawn-b');
+  const target = disc('queen-b'), portrait = target.querySelector('img')!;
+  const bow = document.createElementNS(ns, 'svg');
+  bow.setAttribute('viewBox', '0 0 300 110');
+  const trail = document.createElementNS(ns, 'path'), point = document.createElementNS(ns, 'path');
+  trail.setAttribute('d', 'M66 57Q150 -24 234 57');
+  point.setAttribute('d', 'M237 60L213 52L224 49L228 36Z');
+  bow.append(trail, point); strip.append(bow);
+  screen.append(strip);
+  function land() {
+    if (!victim || strip.hasAttribute('data-hit')) return;
+    strip.dataset.hit = '';
+    aim.dataset.hit = '';
+    aim.removeAttribute('hidden');
+    if (!reducedMotion()) target.animate([
+      { transform: 'scale(.8)' }, { transform: 'scale(1.24)', offset: .42 }, { transform: 'none' },
+    ], { duration: 300, easing: 'ease-out' });
+  }
+  const stop = [
+    onDrama('moveStaged', move => {
+      aim.setAttribute('hidden', '');
+      victim = move.piece === 'archer' ? move.captured[0] : undefined;
+      aimAtVictim();
+      if (victim) portrait.src = '/ui/pieces/' + victim.piece + '-b.webp';
+      strip.toggleAttribute('data-clear', !!victim && !round.game.pos.board[(round.cursor + victim.square) / 2]);
+      strip.toggleAttribute('data-shot', !!victim);
+      strip.toggleAttribute('data-step', !victim);
+    }),
+    onDrama('contact', e => { if (e.captured.square === victim?.square) land(); }),
+    onDrama('moveCommitted', () => { land(); aim.dataset.committed = ''; }),
+    onDrama('undo', () => {
+      victim = undefined;
+      aimAtVictim();
+      delete aim.dataset.hit; delete strip.dataset.clear;
+      aim.removeAttribute('hidden');
+      strip.removeAttribute('data-shot'); strip.removeAttribute('data-step'); strip.removeAttribute('data-hit');
+      portrait.src = '/ui/pieces/queen-b.webp';
+    }),
+  ];
+  return () => {
+    resize.disconnect(); aim.remove(); strip.remove(); delete actor.dataset.archer;
+    stop.forEach(dispose => dispose());
+  };
+}
