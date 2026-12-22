@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera } from 'three';
-import { captureTiming } from '../PaperCombat';
+import { captureTiming, warmCaptureMasks } from '../PaperCombat';
 import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
-import { sabrePoint } from './Sabre';
+import { followCut, sabrePoint } from './Sabre';
+import { recoilAt } from './Backwash';
 import { Stance } from './Duel';
 import { knightArc } from './Dive';
 import { flightMs } from './Arrow';
@@ -11,6 +12,34 @@ import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
 
 describe('capture contact', () => {
+  it('prepares capture masks one at a time and abandons a stale selection', () => {
+    const idle: (() => void)[] = [], warmed: number[] = [];
+    vi.stubGlobal('requestIdleCallback',(f: () => void) => idle.push(f));
+    let active = true;
+    try {
+      warmCaptureMasks([36,45],square => ({ prepareMask: () => warmed.push(square) }),() => active);
+      expect(warmed).toEqual([]);
+      idle.shift()!();
+      expect(warmed).toEqual([36]);
+      active = false;
+      idle.shift()!();
+      expect(warmed).toEqual([36]);
+      expect(idle).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('keeps the blade up through the split and rocks the next rank after contact', () => {
+    expect(followCut(-89)).toBe(0);
+    expect(followCut(95)).toBe(1);
+    expect(followCut(210)).toBeGreaterThan(.99);
+    expect(followCut(430)).toBe(0);
+    expect(recoilAt(0,1)).toBe(0);
+    expect(recoilAt(40,Math.SQRT2)).toBe(0);
+    expect(recoilAt(84,1)).toBeGreaterThan(.85);
+    expect(recoilAt(220,1)).toBeLessThan(0);
+    expect(recoilAt(330,Math.SQRT2)).toBe(0);
+  });
+
   it('winds up, holds the striking pose, and relaxes before the next step', () => {
     expect(pressure(-340, 340)).toEqual({ load: 0, hit: 0 });
     expect(pressure(-140, 340).load).toBeGreaterThan(0.9);

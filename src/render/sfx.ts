@@ -558,10 +558,10 @@ const daylightSounds: Record<SoundName, DaylightSource> = {
   check: boardFoley.check,
   tick: ui('ui-tick', FALLBACK.tick),
   press: ui('ui-press', FALLBACK.press),
-  ting: ui('ui-ting', FALLBACK.ting, { exact: true }),
+  ting: ui('ui-ting', FALLBACK.ting, { exact: true, gain: .31 }),
   clink: ui('ui-clink', FALLBACK.clink),
   pass: ui('ui-pass', FALLBACK.pass),
-  arrive: ui('ui-arrive', FALLBACK.arrive, { exact: true }),
+  arrive: ui('ui-arrive', FALLBACK.arrive, { exact: true, gain: .33 }),
   rewind: ui('ui-rewind', FALLBACK.rewind),
   // A refusal: the press, five semitones lower.
   no: ui('ui-press', FALLBACK.no, { pitch: .75 }),

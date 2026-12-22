@@ -24,6 +24,7 @@ import paperLunge from './paper-lunge';
 import { DuelLens } from './Duel';
 import { flightMs } from './Arrow';
 import { skidMarks } from './Stone';
+import { frostCast, frostTimeline } from './Ice';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
 import { PAPER_CARD_TIMELINES } from './paper-cards';
@@ -582,6 +583,10 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
     return {
       update({ inst, u, done, first }) {
         if (first) piece = inst.victim;
+        if (frostTimeline(inst.timeline.id)) {
+          piece?.setFlash(done ? 0 : .22*(1-u)**2, '#89ebff');
+          return;
+        }
         if (inst.shared.strike || inst.timeline.id === 'ogre-shove') {
           const id = inst.timeline.id;
           if (!['ogre-slam','ogre-shove','guard-bash','rook-ram'].includes(id))
@@ -856,9 +861,14 @@ export class PaperVfx {
     const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
 
     const pace = o.pace ?? 1;
-    const startedAt = this.time + (o.delayMs ?? 0) / 1000, zero = startedAt + timelineLeadMs(timeline) * pace / 1000;
+    const startedAt = this.time + (o.delayMs ?? 0) / 1000;
+    // Shorten only the gathering time of a chained bite. Contact still drives
+    // the sound, hold, fall and next step from one clock.
+    const rush = o.striker && !this.reducedMotion ? (id==='beast-maul-3' ? 78 : id==='beast-maul-2' ? 39 : 0) : 0;
+    const zero = startedAt + (timelineLeadMs(timeline)-rush) * pace / 1000;
     const events: Record<string, number> = {};
     for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms * pace / 1000;
+    if (rush) events.leap = Math.max(startedAt, events.leap);
     // In a real shot spend some of the draw on the visible flight. Keep contact and landing at their beats.
     if (o.striker && id === 'paper-shot' && o.fromSquare != null && o.toSquare != null)
       events.release = events.contact - flightMs(o.fromSquare, o.toSquare) * pace / 1000;
@@ -903,7 +913,9 @@ export class PaperVfx {
     if (p) return p;
     const builder = this.builders[t.type];
     const impact = builder === PAPER_PRIMITIVES[t.type] && (tl.id === 'landing-dust' || tl.beats.contact != null);
-    const build = impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
+    const frost = builder === PAPER_PRIMITIVES[t.type] && frostTimeline(tl.id) &&
+      (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
+    const build = frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
       : impact && t.type === 'shock' ? drawWave
       : impact && (t.type === 'bits' || t.type === 'puffs') ? drawDebris : builder;
     const made = build(t, this.env);
