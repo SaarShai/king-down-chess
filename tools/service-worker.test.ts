@@ -802,3 +802,18 @@ it('fault 6: a failed character sound does not stop the install, the activation 
   expect(cache.entries.has(url('/audio/armour/a.wav'))).toBe(true);
   const proof = w.message(); await proof.done(); expect(proof.postMessage).toHaveBeenCalledOnce();
 });
+
+it('keeps the Pixel files of its own build when a page asks, and no other file', async () => {
+  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp'];
+  const w = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp']), script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, 'ui/pieces/ogre-w.webp'])};`);
+  await w.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  expect(w.fetch).not.toHaveBeenCalled(); // this build has no pixel file
+  const own = worker(storage(), version, [], undefined, script);
+  own.fetch.mockImplementation(async request => { if (request.url.endsWith('ogre-w.webp')) throw new Error('offline'); return response(request.url); });
+  await own.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: 'https://other.test/' }, ports: [] }).done();
+  expect(own.fetch).not.toHaveBeenCalled();
+  own.registration.active = { scriptURL: url('/sw.js'), state: 'activating' }; // the page asks before the activate event
+  await own.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  expect(own.fetch.mock.calls.map(([request]) => request.url).sort()).toEqual(pixel.map(url).sort());
+  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.slice(0, 2).map(url).sort());
+});

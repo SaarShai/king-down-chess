@@ -11,6 +11,7 @@ import { POWER_NAME, cardName } from '../../powers-ui';
 import { RELEASED_CARDS } from '../../content/cards';
 import { LETTERS, NAMES, type PieceType } from '../../rules/engine';
 import type { CardName, KingChoice, KingName } from '../../rules/rules';
+import { pieceArt as stillArt } from '../play/piece-art';
 
 // ---- Frozen run contract (must stay equal to src/gauntlet/types.ts) ----
 export type GauntletMode = 'daily' | 'practice';
@@ -119,12 +120,12 @@ export const starterPlaystyle = (starter: StarterView): string =>
 
 // ---- Art (existing files only) ----
 const PIECE_ART = new Set(['pawn', 'knight', 'bishop', 'rook', 'queen', 'archer', 'paladin', 'guard', 'maester', 'beast', 'ogre']);
-/** A piece portrait from /ui/pieces/; the king uses its king's crest piece. Null when no art exists. */
+/** A piece portrait (play/piece-art.ts); the king uses its king's crest piece. Null when no art exists. */
 export function pieceArt(letter: string, side: 'w' | 'b' = 'w', king: KingName = 'Spirit'): string | null {
   const type = LETTERS.indexOf(letter.toUpperCase());
   const name = type > 0 ? NAMES[type] : '';
-  if (name === 'king') return `/ui/pieces/king-${king.toLowerCase()}-${side}.webp`;
-  return PIECE_ART.has(name) ? `/ui/pieces/${name}-${side}.webp` : null;
+  if (name === 'king') return stillArt(`king-${king.toLowerCase()}-${side}`);
+  return PIECE_ART.has(name) ? stillArt(`${name}-${side}`) : null;
 }
 export function cardArt(card: CardName): string {
   const art = RELEASED_CARDS.find(entry => entry.id === card)?.art;

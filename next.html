@@ -64,16 +64,17 @@
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"King Down","url":"https://kingdown.dev/","image":"https://kingdown.dev/share-1200x630.jpg","description":"Chess with new pieces, king powers and cards.","genre":"Strategy","gamePlatform":"Web browser"}</script>
     <script src="/browser-support.js"></script>
     <script>
-      // The board style before the first paint (the same rule as papercraftBoardEnabled in src/interface/play/new-game.ts):
+      // The board style before the first paint (the same rule as shownBoardStyle in src/interface/play/new-game.ts):
       // Papercraft by default; ?board=painted or ?board=classic, the stored Painted style, a failed paper board in this
-      // session or no WebGL2 keep the Painted look. ?board=paper forces Papercraft. The game stays hidden on the parchment
+      // session or no WebGL2 keep the Painted look. ?board=paper forces Papercraft. Pixel (?board=pixel or the stored style)
+      // has the paper page too, and its board needs no WebGL2. The game stays hidden on the parchment
       // until the paper styles load (play/main.ts removes data-skin-pending; at most 2.5 s), so Daylight does not flash.
       (function () {
         var root = document.documentElement, board = null, style = null, failed = false;
         try { board = new URLSearchParams(location.search).get('board'); } catch (e) {}
         try { style = localStorage.getItem('kingdown.board-style'); } catch (e) {}
         try { failed = sessionStorage.getItem('kingdown.paper-failed') === '1'; } catch (e) {}
-        var paper = board === 'paper' || (board !== 'painted' && board !== 'classic' && style !== 'classic' && !failed && typeof WebGL2RenderingContext === 'function');
+        var paper = board === 'paper' || board === 'pixel' || (board !== 'painted' && board !== 'classic' && (style === 'pixel' || (style !== 'classic' && !failed && typeof WebGL2RenderingContext === 'function')));
         var theme = document.querySelector('meta[name=theme-color]');
         if (theme) theme.content = '#071c22';
         if (!paper) return;

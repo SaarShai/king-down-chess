@@ -8,6 +8,7 @@ The last column links the work or its baseline, not permission to run it. Keep t
 
 | ID | Work | state | Why / next proof | PR or branch |
 | --- | --- | --- | --- | --- |
+| PIXEL-LOOK | Pixel as a third board style | Checking | [KD-2026-12-22-PIXEL](gameplay/DECISIONS.md#kd-2026-12-22-pixel). Papercraft stays the default. Next proof: Saar plays it before a release. | [feat/pixel-look](https://github.com/SaarShai/king-down-chess/tree/feat/pixel-look) |
 | HISTORY | Retire the old lists and generated measurements | Checking | First verify the historical run index, private rebuild and archived source links. Keep the original exports available by revision. | [PR 531](https://github.com/SaarShai/king-down-chess/pull/531) |
 
 ## Next

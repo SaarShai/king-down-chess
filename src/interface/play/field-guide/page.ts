@@ -10,6 +10,7 @@ import { learningNotes } from '../learning-content';
 import { stoneTile } from '../stone-tiles';
 import { demonstrate } from './movement';
 import { practiceOn, type Trial } from './practice';
+import { pieceArt, pixelArt } from '../piece-art';
 import './page.css';
 
 export { closeGuidePanel };
@@ -49,7 +50,7 @@ function art(e: Entry, dark = false) {
   const key = e.id.split('/')[1];
   if (e.section === 'card') return '/ui/cards/' + key.toLowerCase() + '.webp';
   if (e.section === 'power') return '/ui/powers/' + key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase() + '.webp';
-  return '/ui/pieces/' + (e.id === 'piece/K' ? 'king-spirit' : e.name.toLowerCase()) + (dark ? '-b.webp' : '-w.webp');
+  return pieceArt((e.id === 'piece/K' ? 'king-spirit' : e.name.toLowerCase()) + (dark ? '-b' : '-w'));
 }
 function badge(e: Entry, match?: GuideOptions['match']) {
   const cost = e.cost;
@@ -143,7 +144,7 @@ function demoBook(e: Entry) {
       b.dataset.trace = String((!!attempt || at > 0) && view.trace.includes(sq));
       const name = [sq, piece ? piece.label : 'empty', ...cell.marks, mark === 'cross' ? 'blocked' : mark, targets.includes(sq) ? 'legal square' : ''].filter(Boolean).join(', ');
       b.setAttribute('aria-label', name);
-      if (piece) b.append(image(piece.image));
+      if (piece) b.append(image(pieceArt(piece.image.slice('/ui/pieces/'.length, -'.webp'.length))));
       if (mark) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? (window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click' : 'Tap') : '×'));
       if (cell.marks.length) b.append(node('span', 'fg-seal', ({ ward: 'Ward', freeze: 'Ice', firewall: 'Wall' })[cell.marks[0]]));
       const firstColumn = i % width === 0, lastRow = i >= width * (width - 1);
@@ -330,7 +331,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   if (king && !focused) {
     const crown = node('header', 'fg-king'); const copy = node('div');
     copy.append(node('h2', '', king.id + ' King'), node('small', '', 'One power per game'));
-    crown.append(image('/ui/kings/' + king.art + '.webp'), copy);
+    crown.append(image(pixelArt() ? pieceArt('king-' + king.art + '-w') : '/ui/kings/' + king.art + '.webp'), copy);
     const powers = node('nav', 'fg-power-tabs');
     for (const power of king.powers) {
       const b = button(power.name, () => turn(tabs[index], power.id, '.fg-power-tabs [aria-pressed=true]')); b.prepend(image(art(power))); b.setAttribute('aria-pressed', String(power === e)); powers.append(b);
