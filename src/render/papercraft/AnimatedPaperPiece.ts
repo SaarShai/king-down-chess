@@ -783,14 +783,18 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
-  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
-  figureGap(uv: THREE.Vector2, reach: number): number {
+  /** Cache the visible pose's hit mask. A later frame or different atlas cell still reads its own pixels. */
+  prepareMask(): PickMask | null {
     const image = this.frameUrl ? this.mFront.map?.image as SpriteImage | undefined : undefined;
-    if (!this.bank || !image) return 0;
+    if (!this.bank || !image) return null;
     const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
     const c = this.U.uCell.value as THREE.Vector4;
-    const mask = pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
-    if (!mask) return 0;
+    return pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
+  }
+  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
+  figureGap(uv: THREE.Vector2, reach: number): number {
+    const mask = this.prepareMask();
+    if (!mask || !this.bank) return 0;
     const unit = this.width / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
     return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit, rim) * unit;
   }
