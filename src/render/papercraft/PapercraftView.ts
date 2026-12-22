@@ -17,6 +17,7 @@
 //   game, reduced motion and pace off skip it.
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
+import './Court.css';
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
@@ -46,7 +47,7 @@ import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
 import { cardLeanOf, yScaleOf } from './CardPose';
-import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
+import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallSpace, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 import { FEEL, FEEL_PORT, feelEase } from './feel-mix';
 import type { PreparePieceDrag } from '../tap';
@@ -602,13 +603,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = stillBoard();
     if (next === still) return;
     still = next;
-    if (next) { endIntro(); scene.clearHitStop(); }
+    if (next) {
+      endIntro(); scene.clearHitStop();
+      // Reset both springs before reduced motion snaps them to their targets.
+      scene.setTileLift(null);
+      clearSelectionLift();
+      if (hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
+    }
     scene.setReducedMotion(next);
     vfx.setReducedMotion(next);
     syncEffects(false);
     if (next && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
-    if (next && hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
-    if (next && liftedCard) { liftedCard.piece.setLift(0); liftedCard = null; }
   }
   function shudderPiece(square: number): void {
     if (disposed || busy || stillBoard()) return;
@@ -641,18 +646,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     shownSelection = k;
     const [square, targets, captures] = selection;
     if (hoveredSquare != null && (hoveredSquare === square || !canHover(hoveredSquare))) setHover(null);
-    scene.setTileLift(square);
+    // A tile above its rider cuts through the boots. Still positions keep the painted selection brackets only.
+    scene.setTileLift(stillBoard() ? null : square, Math.min(FEEL_PORT.tellLift, FEEL_PORT.tileLift));
     const nextCard = square == null ? undefined : cards.get(square);
     if (liftedCard && liftedCard !== nextCard) clearSelectionLift();
     if (nextCard && !stillBoard() && FEEL_PORT.tellLift > 0) { liftedCard = nextCard; nextCard.piece.setLift(FEEL_PORT.tellLift); }
     if (idling && idling !== nextCard) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
     const card = nextCard;
     if (!card || card.symbol) return;
-    // The selected figure plays its idle and its move frames load (the other cards hold their stills: no draws).
+    // Play the selection once and let the board sleep while the player thinks.
     void loadBanks(card.character, card.army).then(all => {
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
       const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
-      if (idle && !reduced && pace !== 'off') { idling = card; card.piece.play(idle, { loop: true }); }
+      if (idle && !stillBoard()) { idling = card; void card.piece.play(idle); }
       const preloadCap = scene.isPhone || scene.profile.tier !== 'desktop' ? MOBILE_SELECTION_PRELOAD_CAP : SELECTION_PRELOAD_CAP;
       void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped, preloadCap), { background: true }).catch(() => {});
     });
@@ -955,6 +961,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
           const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
+          const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir);
           let held = 0, landed = false;
           // The victim's hit sound and its death (PaperDefeat: crush, impale, thrown, bite or cut, by the captor).
           const defeat = () => {
@@ -969,8 +976,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (painted) {
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
-              const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq }); };
-              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow: hit.dir && { ...hit.dir, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1 }, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
+              const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
+              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow: hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1 }, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
             }
@@ -998,7 +1005,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             let hitBeat!: () => void;
             const struck = new Promise<void>(r => { hitBeat = r; });
             // The hit-stop starts in the tick of the contact beat, so the held frame is the contact frame.
-            vfx.play(id, { striker: mover.piece, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
+            vfx.play(id, { striker: mover.piece, flank, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });

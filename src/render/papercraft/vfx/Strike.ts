@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TILE_SIZE, type PaperPieceHandle } from '../types';
 import type { PaperPrimitiveBuilder, PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
 import type { Brush } from './StrikeInk';
+import { drawSabre } from './Sabre';
 
 const clamp = (v: number) => Math.max(0, Math.min(v, 1));
 const smooth = (v: number) => { const t = clamp(v); return t*t*(3-2*t); };
@@ -17,8 +18,8 @@ const chips = Array.from({ length: 64 }, (_, i) => ({
 /** Times relative to impact. Return to neutral before the mover takes its new square. */
 export function pressure(ms: number, lead: number) {
   const f = clamp(1 + ms / Math.max(1, lead));
-  const load = smooth(f / 0.56) * (1 - smooth((f - 0.56) / 0.36));
-  const hit = smooth((f - 0.58) / 0.42) * (1 - smooth((ms - 35) / 145));
+  const load = smooth(f / 0.41) * (1 - smooth((f - 0.63) / 0.3));
+  const hit = smooth((f - 0.67) / 0.33) * (1 - smooth((ms - 55) / 125));
   return { load, hit };
 }
 
@@ -36,16 +37,20 @@ export class Strike {
   private readonly bow: boolean;
   private readonly queen: boolean;
   private readonly power: number;
+  private readonly side: number;
+  private readonly wrist = new THREE.Vector3();
+  private readonly grip = new THREE.Vector2();
   private readonly neighbours: { piece: PaperPieceHandle; amount: number }[] = [];
   private posed = true;
   private lit = true;
 
   constructor(private readonly env: PaperVfxEnv, private readonly inst: PaperVfxInstance, private readonly striker: PaperPieceHandle,
-              private readonly lead: number, from: number, to: number) {
+              private readonly lead: number, from: number, to: number, flank?: number) {
     const sign = env.host.flipped ? -1 : 1;
     const dx = sign * ((to & 7) - (from & 7)), dy = sign * ((to >> 3) - (from >> 3));
     const len = Math.hypot(dx, dy) || 1;
     this.x = dx / len; this.y = dy / len;
+    this.side = Math.sign(flank ?? 0) || (dx < 0 ? -1 : 1);
     const id = inst.timeline.id;
     this.beast = id.startsWith('beast-maul');
     this.tier = id === 'beast-maul-3' ? 2 : id === 'beast-maul-2' ? 1 : 0;
@@ -64,15 +69,15 @@ export class Strike {
     if (!this.posed) return;
     if (ms >= 180) { this.relax(); return; }
     const { load, hit } = pressure(ms, this.lead);
-    const g = this.striker.hingeGroup, side = this.x < 0 ? -1 : 1;
-    const across = this.x * 0.27 + side * Math.abs(this.y) * (this.queen ? 0.34 : 0.23);
-    const lunge = this.bow ? -0.08 * load : -0.14 * load + (this.beast ? 0.38 + 0.045 * this.tier : 0.14) * hit;
+    const g = this.striker.hingeGroup, side = this.side;
+    const across = this.x * (this.queen ? 0.44 : 0.31) + side * Math.abs(this.y) * (this.queen ? -0.49 : this.heavy ? -0.26 : 0.29);
+    const lunge = this.bow ? -0.08 * load : -(this.queen ? 0.21 : 0.14) * load + (this.beast ? 0.38 + 0.045 * this.tier : 0.14) * hit;
     // Only the hinge moves. Tile, shadow root and input coordinates stay put.
-    g.position.x = TILE_SIZE * (lunge * this.x - side * load * 0.055);
+    g.position.x = TILE_SIZE * (lunge * this.x + side * load * (this.queen ? 0.08 : -0.055));
     g.position.z = -TILE_SIZE * lunge * this.y;
     g.position.y = TILE_SIZE * (this.beast ? hit * 0.17 : hit * 0.05);
     g.rotation.z = across * (load - hit * (this.bow ? 0.28 : 0.85));
-    const crouch = (this.beast ? 0.15 : 0.10) * load;
+    const crouch = (this.beast ? 0.15 : this.heavy ? 0.21 : this.queen ? 0.15 : 0.10) * load;
     g.scale.set(1 + crouch*0.45 - hit * 0.04, 1 - crouch + hit * 0.085, 1);
   }
 
@@ -96,16 +101,28 @@ export class Strike {
     if (ms < -this.lead) return;
     this.pose(ms); this.light(ms);
     const { air, floor } = this.env.ink, { victimFoot: foot, impact, foot: start } = this.inst.anchors;
+    if (this.queen || this.heavy || this.tier > 0) {
+      const intensity = smooth((ms+this.lead) / (this.lead*0.72)) * (1 - smooth((ms-25)/355));
+      floor.shade(foot.x * 0.65 + start.x * 0.35, foot.z * 0.65 + start.z * 0.35, intensity * (this.queen ? 0.49 : 0.32));
+    }
+    if (this.queen && ms < 320) {
+      const h = this.striker.hingeGroup;
+      this.wrist.set(this.side*0.17*TILE_SIZE, this.striker.height*0.58, 0);
+      this.env.layer.worldToLocal(h.localToWorld(this.wrist));
+      air.at(impact.x, impact.y, impact.z).project(this.wrist, this.grip);
+      drawSabre(air, ms, this.lead, this.x, this.y, this.side, this.grip);
+    }
     if (ms < 0) {
       const { load, hit } = pressure(ms, this.lead);
       const k = (load + hit * 0.7);
       floor.tile(start.x, start.z).spot(0, 0.25, 1.65, 1.6, 0x152546, k * 0.4, 1);
-      floor.spot(0, 0.25, 1.2, 0.88, this.beast ? 0xe9490c : 0x357dcc, k * 0.65);
+      floor.spot(0, 0.25, 1.2, 0.88, this.beast ? 0xe9490c : this.heavy ? 0xf47510 : 0x357dcc, k * 0.65);
+      if (this.queen) return;
       const side = this.x < 0 ? -1 : 1;
       const a = this.inst.anchors.bow;
       air.at(a.x, a.y, a.z);
       const x = -side * (0.42 + 0.24 * load), y = 0.03 + 0.12 * load;
-      const ink = this.beast ? 0xff410e : 0x65caff;
+      const ink = this.beast ? 0xff410e : this.heavy ? 0xf9861d : 0x65caff;
       air.spot(x, y, 0.59, 0.54, ink, k * 0.51);
       if (this.beast || this.heavy) return;
       air.streak(x-0.24, y, 0.43, 0, 0.016, WHITE, load);
@@ -114,20 +131,21 @@ export class Strike {
     }
     if (ms > 620) return;
     const t = ms * 0.001, power = this.power;
-    const hot = (1 - clamp(t / 0.14)) ** 2;
+    const hot = (1 - clamp(t / 0.14)) ** 2 * (this.heavy ? 0.69 : 1);
     const light = (1 - clamp(t / 0.44)) ** 2;
     const size = power * (1.8 + 0.45 * (1 - hot));
     floor.tile(foot.x, foot.z);
     floor.spot(0, 0.26, size, size, this.beast ? 0xff3708 : 0xff710e, light * 0.64);
     floor.spot(0, 0.18, size*0.55, size*0.42, GOLD, (light + hot)*0.43);
     floor.spot(0, -0.05, size * 0.25, size*0.7, 0xff9c37, light * 0.29);
-    air.at(impact.x, impact.y, impact.z);
+    const inset = this.heavy ? 0.09 * TILE_SIZE : 0;
+    air.at(impact.x - this.x*inset, impact.y, impact.z + this.y*inset);
     air.spot(0, 0, 0.95*power, 0.86*power, FIRE, hot * 0.35);
     air.spot(0, 0, 0.39*power, 0.34*power, GOLD, hot * 0.67);
     air.spot(0, 0, 0.149, 0.136, WHITE, hot * 1.42);
     // A fan with a leading spray and a few flecks that come back against the blade.
-    const angle = Math.atan2(this.y, this.x) + (this.queen ? -0.48 : 0);
-    for (let i = 0; i < Math.floor(44 * power); i++) {
+    const angle = Math.atan2(this.y, this.x) + (this.queen || this.heavy ? this.side * Math.sign(this.y || 1) * 0.92 : 0);
+    for (let i = 0; i < Math.floor((this.heavy ? 30 : 44) * power); i++) {
       const p = chips[i], dt = t + 0.036 - p.delay * (i % 3 ? 0.4 : 1);
       if (dt <= 0) continue;
       const a = angle + p.angle * (i % 4 ? 0.74 : 3.3);
@@ -138,7 +156,7 @@ export class Strike {
       if (i % 5 === 0 && t > 0.035) {
         scrap(air, x, y, p.twist * dt * 2, 0.128 * p.width * Math.sqrt(f), f, this.beast);
       } else {
-        const length = (0.07 + 0.21*hot + 0.145*light) * p.width * f;
+        const length = (0.07 + 0.21*hot + 0.145*light) * p.width * f * (this.heavy ? 0.75 : 1);
         air.spot(x, y, 0.135 * f, 0.135 * f, FIRE, f * 0.63);
         air.streak(x-vx*length, y-vy*length, vx*length, vy*length, (0.012 + 0.014*hot) * p.width, p.heat > 0.45 ? WHITE : GOLD, f);
       }
@@ -183,6 +201,7 @@ export const drawCut: PaperPrimitiveBuilder = (track, { ink }) => {
       const dx = a ? b.x - a.x : 0, dy = a ? a.z - b.z : 1;
       const sign = dx < 0 ? -1 : 1, id = inst.timeline.id;
       const beast = id.startsWith('beast-maul'), queen = id === 'queen-sweep';
+      if (queen && inst.shared.strike) return; // The live cut follows the fighter's moving wrist.
       const heavy = id === 'rook-ram' || id === 'ogre-slam' || id === 'guard-bash';
       const dir = Math.atan2(dy, dx), alpha = smooth(u / 0.14) * (1 - smooth((u - 0.29) / 0.45));
       if (!alpha) return;
@@ -192,9 +211,9 @@ export const drawCut: PaperPrimitiveBuilder = (track, { ink }) => {
       if (head <= tail) return;
       if (heavy) {
         const x = Math.cos(dir), y = Math.sin(dir);
-        for (const j of [-1, 0, 1]) {
-          const k = j * 0.105, len = (head-tail)*0.55;
-          air.streak(tail*x-y*k, tail*y+x*k, x*len, y*len, 0.042, j ? GOLD : WHITE, alpha);
+        for (const j of [-1, 1]) {
+          const d = 0.28 + 0.48*u, len = 0.6 * (head - tail);
+          air.streak(-0.2*x-y*j*d, -0.2*y+x*j*d, -y*j*len, x*j*len, 0.035, GOLD, alpha*0.81);
         }
       } else if (beast) {
         for (const j of [-1, 0, 1]) blade(air, dir + (secondary ? -0.75 : 0.39), tail*0.76, head*(0.71-0.09*j), -0.24, 0.047*width, j*0.13, alpha, 0x8a0f12);
