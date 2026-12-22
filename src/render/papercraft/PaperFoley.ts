@@ -89,11 +89,36 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   };
   startListening();
 
+  // The first crease can otherwise spend an entire frame synthesizing its noise at contact.
+  const prepared = new Map<number, AudioBuffer[]>();
+  let worker: Worker | undefined;
+  const stopWorker = () => { worker?.terminate(); worker = undefined; };
+  function prepare() {
+    if (!enabled || !sfx || worker || prepared.size || typeof Worker === 'undefined' || typeof AudioBuffer === 'undefined') return;
+    try {
+      worker = new Worker(new URL('./vfx/strike-foley.worker.ts', import.meta.url), { type: 'module' });
+      worker.onerror = event => { event.preventDefault(); stopWorker(); };
+      worker.onmessage = ({ data }) => {
+        if (!data || disposed) { stopWorker(); return; }
+        try {
+          const { size, pcm } = data, buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: 48000 });
+          buffer.copyToChannel(pcm, 0);
+          const choices = prepared.get(size) ?? [];
+          choices.push(buffer); prepared.set(size, choices);
+        } catch { stopWorker(); }
+      };
+    } catch { stopWorker(); }   // The kit synthesizes on demand without workers.
+  }
+  prepare();
+
   const live = () => !disposed && enabled && !!sfx?.ctx;
   const flap = (size: number, up: boolean, pan = 0, scale = 1) => {
     if (!live()) return false;
     try {
-      const played = sfx!.flap({ size, up, ...(pan && { pan }), ...(scale !== 1 && { gain: scale }) });
+      const choices = prepared.get(size);
+      const take = choices && up === (size === 0.3) ? choices.shift() : undefined;
+      if (take) choices!.push(take);
+      const played = sfx!.flap({ size, up, prepared: take, ...(pan && { pan }), ...(scale !== 1 && { gain: scale }) });
       if (played) traceAudio('paper', up ? 'flap-up' : 'flap-down', undefined, size, gain * scale);
       return played;
     } catch { return false; }
@@ -125,7 +150,7 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
     },
     setEnabled(on) {
       if (disposed) return;
-      enabled = on;
+      enabled = on; if (on) prepare();
       try { sfx?.setMuted(!on); } catch { /* no audio: nothing to mute */ }
     },
     setReducedMotion(on) { reduced = on; },
@@ -133,7 +158,7 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
     get unlocked() { return !disposed && !!sfx?.ctx; },
     dispose() {
       if (disposed) return;
-      disposed = true;
+      disposed = true; stopWorker(); prepared.clear();
       stopListening();
       watchedCtx?.removeEventListener?.('statechange', onStateChange);
       watchedCtx = null;
