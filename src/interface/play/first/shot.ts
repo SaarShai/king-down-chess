@@ -2,6 +2,8 @@ import { onDrama, type Stood } from '../drama';
 import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
+import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
+import { firstFlight, shotCurve } from './flight';
 import './shot.css';
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -14,11 +16,8 @@ export function shots(round: SealRound) {
 
 /** Put the arc just outside the file of the piece it clears. Stop at the target's edge. */
 function arc(a: Point, b: Point, unit: number) {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const bend = (Math.abs(dx) > unit ? 1 : -1) * unit * 1.25 / Math.hypot(dx, dy);
-  const c = { x: (a.x + b.x) / 2 - dy * bend, y: (a.y + b.y) / 2 + dx * bend };
-  const q = (t: number) => ({ x: (1-t)**2 * a.x + 2*t*(1-t)*c.x + t*t*b.x,
-    y: (1-t)**2 * a.y + 2*t*(1-t)*c.y + t*t*b.y });
+  const curve = shotCurve(a, b, unit);
+  const q = (t: number) => ({ x: curve.x(t), y: curve.y(t) });
   const start = q(.14), end = q(.86), mid = q(.5);
   const x = end.x - q(.81).x, y = end.y - q(.81).y, k = unit * .16 / Math.hypot(x, y);
   const line = document.createElementNS(ns, 'path'), tip = document.createElementNS(ns, 'path');
@@ -29,6 +28,7 @@ function arc(a: Point, b: Point, unit: number) {
 
 export function showShot(screen: HTMLElement, round: SealRound) {
   const board = screen.querySelector<HTMLElement>('.play-board')!;
+  let canvas: HTMLCanvasElement | null = null;
   const aim = document.createElementNS(ns, 'svg');
   aim.setAttribute('class', 'first-aim');
   aim.setAttribute('aria-hidden', 'true');
@@ -79,8 +79,24 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   const trail = document.createElementNS(ns, 'path'), point = document.createElementNS(ns, 'path');
   trail.setAttribute('d', 'M66 57Q150 -24 234 57');
   point.setAttribute('d', 'M237 60L213 52L224 49L228 36Z');
-  bow.append(trail, point); strip.append(bow);
+  const spark = document.createElementNS(ns, 'path');
+  spark.setAttribute('d', 'M14 0L-5 -6L-2 -1H-25L-32 -5L-30 0L-32 5L-25 1H-2L-5 6Z');
+  const streak = trail.cloneNode() as SVGPathElement;
+  streak.setAttribute('pathLength', '1');
+  bow.append(trail, point, streak, spark); strip.append(bow);
   screen.append(strip);
+  const guide = {
+    duration: firstFlight.duration,
+    trace(...args: Parameters<typeof firstFlight.trace>) {
+      const t = args[4];
+      if (t > 0 && t < 1) {
+        const angle = Math.atan2(162*(2*t-1),168) * 180/Math.PI;
+        spark.setAttribute('transform', 'translate(' + (66+168*t) + ' ' + (57-162*t*(1-t)) + ') rotate(' + angle + ')');
+        streak.style.strokeDashoffset = String(1-t);
+      }
+      return firstFlight.trace(...args);
+    },
+  };
   function land() {
     if (!victim || strip.hasAttribute('data-hit')) return;
     strip.dataset.hit = '';
@@ -92,6 +108,8 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   }
   const stop = [
     onDrama('moveStaged', move => {
+      canvas = board.querySelector('[data-engine=papercraft] canvas');
+      if (canvas && move.piece === 'archer') flightGuides.set(canvas, guide);
       aim.setAttribute('hidden', '');
       victim = move.piece === 'archer' ? move.captured[0] : undefined;
       aimAtVictim();
@@ -106,12 +124,14 @@ export function showShot(screen: HTMLElement, round: SealRound) {
       victim = undefined;
       aimAtVictim();
       delete aim.dataset.hit; delete strip.dataset.clear;
+      spark.removeAttribute('transform'); streak.style.strokeDashoffset = '';
       aim.removeAttribute('hidden');
       strip.removeAttribute('data-shot'); strip.removeAttribute('data-step'); strip.removeAttribute('data-hit');
       portrait.src = '/ui/pieces/queen-b.webp';
     }),
   ];
   return () => {
+    if (canvas) flightGuides.delete(canvas);
     resize.disconnect(); aim.remove(); strip.remove(); delete actor.dataset.archer;
     stop.forEach(dispose => dispose());
   };
