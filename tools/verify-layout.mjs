@@ -53,6 +53,11 @@ try {
       await button(page, 'End turn').click();
       const card = page.locator('.play-result');
       await card.waitFor();
+      // A box exists from the first frame of the fade. Capture the visible result.
+      await page.waitForFunction(() => {
+        const result = document.querySelector('.play-result');
+        return result && getComputedStyle(result).opacity === '1';
+      }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
       check(await card.count() === 1 && await card.getByRole('heading', { name: 'You win', exact: true }).isVisible(), `${width}×${height}: one card shows the win`);
       check(await button(card, 'Rematch').evaluate(node => node === document.activeElement), `${width}×${height}: Rematch takes focus`);
@@ -65,6 +70,9 @@ try {
       });
       const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
       await shot(page, `${mode}-${width}x${height}`);
+      // Linux can add one pixel to the line that mixes the number and its smaller label.
+      if (width === 768 && height === 1024) check(layout.card.height <= layout.reader.height,
+        'the tablet result needs no scrolling for the last pixel');
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
       check(layout.emblems === (height >= 760 && width >= 370 ? 1 : 0), `${width}×${height}: one emblem where it fits`);
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);

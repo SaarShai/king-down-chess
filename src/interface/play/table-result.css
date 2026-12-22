@@ -190,7 +190,7 @@
 
 /* One emblem celebrates the result. The two figures have priority where they fit. */
 :root[data-skin=paper] .play-game .play-result:not([data-fit~='figures']) .play-result-body:has(.kd-paper-diorama) .play-result-seal { display: none; }
-:root[data-skin=paper] .play-game .play-result .kd-paper-diorama { order: -1; margin-block: 0 10px; }
+:root[data-skin=paper] .play-game .play-result .kd-paper-diorama { order: -1; margin-block: 0 4px; }
 
 /* A result can sit beside the board in a narrow column even on a wide display. */
 @container result (width < 21em) {

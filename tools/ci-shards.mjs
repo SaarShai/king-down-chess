@@ -65,7 +65,9 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
     && (all || selection.checks.includes(check.name)));
   const boardFiles = ['', '-input', '-drafts'].map(suffix => `${board}${suffix}.test.ts`);
   const app = 'tools/plugin-app.test.ts';
-  add('test (app)', 'chromium', [app]);
+  // Share the short app job with the desktop scenes. Keep the same number of runners.
+  const desktop = selected.filter(check => check.name === 'play-scenes' && check.ciParts?.includes('3'));
+  add('test (app)', 'chromium', [app], desktop, desktop.length ? '3' : '');
   const ordinary = files.filter(file => file !== app && !boardFiles.includes(file));
   // Pay for the test database and Python installation only once across these two shards.
   const provisioned = ordinary.filter(file => needsPython(file) || needsDatabase(file));
@@ -90,7 +92,10 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   }
   for (const check of selected.filter(check => check.ci === 'standalone')) {
     const browser = check.ciBrowsers?.[0] ?? check.channel ?? 'chromium';
-    if (check.ciParts) check.ciParts.forEach(part => add(`${check.name} (${part})`, browser, [], [check], part));
+    if (check.ciParts) check.ciParts.forEach(part => {
+      if (part === '3' && desktop.includes(check)) return;
+      add(`${check.name} (${part})`, browser, [], [check], part);
+    });
     else add(check.name, browser, [], [check]);
   }
   return jobs;

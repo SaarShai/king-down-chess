@@ -4,8 +4,7 @@
 //   npm run check:browser play-scenes (the runner sets it for this check)
 // Check the result sheet at eight sizes and three text sizes.
 // Save pictures of faults, 320x568 at 150%, and 390x844 and 1280x800 at 100% in PLAYABLE_OUT.
-// KINGDOWN_CHECK_PART=1 checks the sizes in PART_ONE; 2 checks all other sizes and the king capture (CI runs each part
-// on its own runner). With no part, the check runs all cases.
+// Each CI part runs a group of viewports. A local run with no part checks every group.
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { cutText } from './lib/cut-text.mjs';
@@ -18,11 +17,16 @@ const homeRows = scene => ['home-games', 'home-results', 'home-claim'].includes(
 const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel(scene) || homeRows(scene)], [568, 320, withPanel], [736, 414, gameScreen], [900, 600, gameScreen], [844, 390, homeRows], [1280, 800]], SCALES = [100, 150];
 const ROLES = ['button', 'link', 'switch', 'radio', 'checkbox', 'tab', 'menuitem', 'option', 'slider', 'textbox', 'combobox'];
 const SENTINEL = 'kingdown-scene-sentinel';
-const PART_ONE = ['320x568', '360x640', '667x375', '736x414', '844x390', '900x600', '1024x768', '1440x900'];
+const groups = {
+  1: ['320x568', '360x640', '736x414', '1024x768', '1440x900'],
+  2: ['390x844', '568x320', '844x390', '900x600'],
+  3: ['1280x800', '667x375'],
+};
 const part = process.env.KINGDOWN_CHECK_PART || '';
-if (!['', '1', '2'].includes(part)) throw new Error(`KINGDOWN_CHECK_PART must be 1 or 2, not ${part}`);
-const seen = new Set();
-const inPart = size => { seen.add(size); return !part || PART_ONE.includes(size) === (part === '1'); };
+if (part && !Object.hasOwn(groups, part)) throw new Error(`Unknown KINGDOWN_CHECK_PART: ${part}`);
+const sizes = Object.values(groups).flat(), seen = new Set();
+assert.equal(new Set(sizes).size, sizes.length, 'each viewport belongs to one group');
+const inPart = size => { seen.add(size); return !part || groups[part].includes(size); };
 
 const base = new URL('play-scenes.html', env('PLAYABLE_URL'));
 const textSize = (context, scale) => scale !== 100 && context.addInitScript(scale => new MutationObserver((_, watch) => {
@@ -204,7 +208,7 @@ try {
     if (heights['online-loss'] !== heights['online-loss-offer']) faults.push(`online-loss-offer ${width}x${height} ${scale}%: a rematch offer changes the card height from ${heights['online-loss']} to ${heights['online-loss-offer']} px`);
     await context.close();
   }
-  for (const motion of part === '1' ? [] : ['no-preference', 'reduce']) {
+  for (const motion of part && part !== '2' ? [] : ['no-preference', 'reduce']) {
     cases++;
     const label = motion === 'reduce' ? 'reduced motion' : 'normal motion';
     try {
@@ -213,7 +217,7 @@ try {
     } catch (error) { faults.push(`king capture with ${label}: ${error.message}`); }
   }
 } finally { await browser.close(); }
-for (const size of PART_ONE) if (!seen.has(size)) faults.push(`PART_ONE names ${size}, a size that the check does not have`);
+assert.deepEqual(seen, new Set(sizes), 'every viewport must run in CI');
 if (faults.length) { console.error(`play scenes: ${faults.length} case(s) fail\n  ${faults.join('\n  ')}`); process.exit(1); }
 console.log(`play scenes${part && ` part ${part}`}: all ${cases} cases pass (${links.length} scenes)`);
 

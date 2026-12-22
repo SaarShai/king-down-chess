@@ -147,7 +147,7 @@ export const checks = [
   // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.
   { name: 'home-film-names', script: 'tools/verify-home-film-names.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
-  { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
+  { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2', '3'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];
 
 // The probe files that a check runs as parts of itself: ux-defects (tools/verify-ux-defects.mjs) runs each
