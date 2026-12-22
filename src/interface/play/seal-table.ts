@@ -21,6 +21,7 @@ export function sealTable(art: Art, onLearn: () => void, onPlay?: (source: HTMLB
   const first = replay ?? (beast && initial === 1 ? 2 : initial % SEAL_COUNT);
   let round = new SealRound(first), paused = !inBook && initial > 0;
   let practising = inBook || initial > 0;
+  let onExit: (() => void) | undefined;
   let earned = initial;
   let trail: ReturnType<typeof storedTrail>;
   let readTrail: typeof storedTrail | undefined;
@@ -60,6 +61,7 @@ export function sealTable(art: Art, onLearn: () => void, onPlay?: (source: HTMLB
   for (const b of [book, undo, end, next, home, resume]) b.type = 'button';
   function park() {
     if (inBook) { onLearn(); return; }
+    if (onExit) { onExit(); onExit = undefined; return; }
     paused = true;
     render();
     (learn.hidden ? resume : learn).focus({ preventScroll: true });
@@ -293,6 +295,15 @@ export function sealTable(art: Art, onLearn: () => void, onPlay?: (source: HTMLB
   root.append(board, medals, readout, controls, choices);
   build(); render();
   return { element: root, pause,
+    open(exit: () => void) {
+      const alreadyOpen = !!onExit;
+      onExit = exit;
+      if (alreadyOpen) return;
+      practising = true; paused = false;
+      render();
+      if (round.solved) next.focus({ preventScroll: true });
+      else focusCursor();
+    },
     setTrail(read: typeof storedTrail) {
       readTrail = read;
       trail = read(earned);
