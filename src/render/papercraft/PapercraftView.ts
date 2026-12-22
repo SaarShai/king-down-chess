@@ -39,6 +39,7 @@ import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PI
 import { boardFitOf } from './BoardFit';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
+import { readyLibrary, type readyTrack } from './ReadyPose';
 import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
@@ -494,7 +495,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!symbol) void loadBanks(character, army);
     return { piece, character, army, symbol };
   }
-  function dropCard(card: Card) { if (idling === card) idling = null; scene.removePiece(card.piece); card.piece.dispose(); }
+  function dropCard(card: Card) { if (ready?.card === card) releasePose(); scene.removePiece(card.piece); card.piece.dispose(); }
   // Where each card's foot is now (board x, z): a glide starts there, not at its square (a strike stops short).
   let where = new WeakMap<AnimatedPaperPiece, { x: number; z: number }>();
   function setPos(piece: AnimatedPaperPiece, x: number, y: number, z: number) { where.set(piece, { x, z }); piece.setWorldPos(x, y, z); }
@@ -621,7 +622,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     scene.setReducedMotion(next);
     vfx.setReducedMotion(next);
     syncEffects(false);
-    if (next && idling) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
+    if (next && ready?.last) void ready.card.piece.play(ready.last);
   }
   function shudderPiece(square: number): void {
     if (disposed || busy || stillBoard()) return;
@@ -643,7 +644,29 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     try { list = boardStates(rules, shown); } catch { list = []; }
     states.sync(list, { animate: animate && !stillBoard() });
   }
-  let idling: Card | null = null;
+  const poses = readyLibrary();
+  let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
+  function releasePose() {
+    if (!ready) return;
+    const { card, last, request } = ready;
+    request.abort();
+    ready = null;
+    card.piece.setReady(false);
+    delete element.dataset.readyPiece;
+    scene.focusTile(null);
+    if (last) void card.piece.play(stillFor(card, card.piece.pieceCode));
+  }
+  async function preparePose(card: Card, track: ReturnType<typeof readyTrack>, request: AbortController) {
+    const last = track.at(-1)?.bank;
+    if (!last || request.signal.aborted) return;
+    // Never delay the input or play an incomplete gesture. A failed load keeps the lit still.
+    const animate = motionOn();
+    await card.piece.preload(animate ? track.map(c => c.bank) : [last]);
+    if (ready?.request !== request || disposed || busy || !card.piece.visible) return;
+    ready.last = last;
+    if (!animate || !motionOn()) void card.piece.play(last);
+    else void card.piece.playTrack(track);
+  }
   let liftedCard: Card | null = null;
   function clearSelectionLift() {
     if (liftedCard) { liftedCard.piece.setLift(0); liftedCard = null; }
@@ -654,19 +677,25 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     shownSelection = k;
     const [square, targets, captures] = selection;
     if (hoveredSquare != null && (hoveredSquare === square || !canHover(hoveredSquare))) setHover(null);
-    // A tile above its rider cuts through the boots. Still positions keep the painted selection brackets only.
+    // A tile above its rider cuts through the boots. Still positions keep both springs at rest.
     scene.setTileLift(stillBoard() ? null : square, Math.min(FEEL_PORT.tellLift, FEEL_PORT.tileLift));
     const nextCard = square == null ? undefined : cards.get(square);
     if (liftedCard && liftedCard !== nextCard) clearSelectionLift();
     if (nextCard && !stillBoard() && FEEL_PORT.tellLift > 0) { liftedCard = nextCard; nextCard.piece.setLift(FEEL_PORT.tellLift); }
-    if (idling && idling !== nextCard) { idling.piece.play(stillFor(idling, idling.piece.pieceCode)); idling = null; }
-    const card = nextCard;
-    if (!card || card.symbol) return;
-    // Play the selection once and let the board sleep while the player thinks.
+    const card = targets.length || captures.length ? nextCard : undefined;
+    if (ready && ready.card !== card) releasePose();
+    if (!card || card.symbol || symbols) return;
+    if (!ready) {
+      const request = new AbortController();
+      ready = { card, request };
+      card.piece.setReady(true);
+      element.dataset.readyPiece = card.army;
+      scene.focusTile(square, card.army === 'black');
+      void poses(card.character, card.army, banksOf(card.character, card.army), request.signal)
+        .then(track => preparePose(card, track, request)).catch(() => {});
+    }
     void loadBanks(card.character, card.army).then(all => {
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
-      const idle = all.find(b => b.kind === 'idle' && b.frames.length > 1);
-      if (idle && !stillBoard()) { idling = card; void card.piece.play(idle); }
       const preloadCap = scene.isPhone || scene.profile.tier !== 'desktop' ? MOBILE_SELECTION_PRELOAD_CAP : SELECTION_PRELOAD_CAP;
       void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped, preloadCap), { background: true }).catch(() => {});
     });
@@ -1160,7 +1189,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   function finish() {
-    setHover(null); clearSelectionLift();
+    setHover(null);
+    if (busy || !ready) clearSelectionLift();
+    if (ready?.last) void ready.card.piece.play(ready.last);
     stopCues(); skipped = true;
     for (const end of [...skips]) end();
     skips.clear();
@@ -1209,6 +1240,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
       setHover(null);
+      releasePose();
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
@@ -1272,11 +1304,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     pause() { scene.setPaused(true); },
     resume() { scene.setPaused(false); scene.requestRender(); },
     setSymbols(next) {
+      releasePose();
       symbols = next;
       syncFoley();
       syncMotion();
       if (next) stopCues();
-      if (!next || !position) { if (position) syncPieces(true); return; }
+      if (!next || !position) { if (position) { syncPieces(true); applySelection(true); } return; }
       const codes = [...new Set([...position.board].filter(Boolean))];
       void Promise.all(codes.map(async code => {
         const url = `symbol:${code}`;
@@ -1312,6 +1345,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (disposed) return;
       setHover(null);
       endIntro();
+      releasePose();
       disposed = true; generation++; busy = false;
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer); scene.clearHitStop();
       page.removeEventListener('visibilitychange', hideMovement);
