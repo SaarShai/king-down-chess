@@ -3,6 +3,7 @@ import { Group, PerspectiveCamera } from 'three';
 import { captureTiming } from '../PaperCombat';
 import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
 import { sabrePoint } from './Sabre';
+import { Stance } from './Duel';
 import { pressure } from './Strike';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
@@ -34,6 +35,28 @@ describe('capture contact', () => {
     expect(recoilFrame({ ...blow, mode: 'bite' }, 0.8).x).toBeLessThan(0);
     expect(recoilFrame({ ...blow, mode: 'thrown' }, 0.35).y).toBeGreaterThan(0.5);
     expect(recoilFrame({ ...blow, mode: 'bite', force: 1.65 }, 0.12).rock).toBeLessThan(recoilFrame(blow, 0.12).rock);
+  });
+
+  it('folds a card on the last file without throwing it onto the letters', () => {
+    for (const flipped of [false, true]) {
+      const dir = { x: flipped ? 1 : -1, z: 0 };
+      const flank = fallSpace(new Uint8Array(64), 24, flipped, dir);
+      const pose = recoilFrame({ ...dir, flank, mode: 'thrown', force: 1 }, 0.55);
+      expect(pose.x * dir.x).toBeGreaterThan(0);
+      expect(Math.abs(pose.x)).toBeLessThan(0.72);
+      expect(Math.abs(pose.rock)).toBeLessThan(0.5);
+    }
+  });
+
+  it('keeps the stage scale across repeated poses and an intervening resize', () => {
+    const group = new Group();
+    group.scale.set(0.83, 0.87, 0.5);
+    const stance = new Stance(group);
+    stance.set(1.3, 0.8); stance.set(1.2, 1.1);
+    expect(group.scale.x).toBeCloseTo(0.83*1.2);
+    group.scale.set(0.93, 0.95, 0.6);
+    stance.set(1.2, 0.7); stance.reset();
+    expect(group.scale.toArray()).toEqual([0.93, 0.95, 0.6]);
   });
 
   it('finds room for the fall without crossing the blade on either side of a flipped board', () => {

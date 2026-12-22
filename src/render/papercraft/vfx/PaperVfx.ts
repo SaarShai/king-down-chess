@@ -21,6 +21,7 @@ import { kingFallPlan } from '../PaperDefeat';
 import paperShot from './paper-shot';
 import paperFlame from './paper-flame';
 import paperLunge from './paper-lunge';
+import { DuelLens } from './Duel';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
 import { PAPER_CARD_TIMELINES } from './paper-cards';
@@ -415,6 +416,7 @@ export interface PaperPrimitive {
 /** What a primitive builder gets from the runner. */
 export interface PaperVfxEnv {
   readonly ink: StrikeInk;
+  readonly lens: DuelLens;
   readonly host: PaperSceneHost;
   /** The effects layer (a child of host.boardGroup). */
   readonly layer: THREE.Group;
@@ -578,7 +580,12 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
     return {
       update({ inst, u, done, first }) {
         if (first) piece = inst.victim;
-        if (inst.shared.strike) { piece?.setFlash(done ? 0 : 0.21 * (1-u)**2, '#ffb344'); return; }
+        if (inst.shared.strike || inst.timeline.id === 'ogre-shove') {
+          const id = inst.timeline.id;
+          if (!['ogre-slam','ogre-shove','guard-bash','rook-ram'].includes(id))
+            piece?.setFlash(done ? 0 : .16*(1-u)**2, id.startsWith('beast') ? '#ff3b37' : id === 'paladin-lance' ? '#ffba42' : '#aedfff');
+          return;
+        }
         piece?.setFlash(done ? 0 : u < 0.45 ? (t.flash ?? 1) : (t.flash ?? 1) * (1 - (u - 0.45) / 0.55), t.colour);
       },
       release() { piece?.setFlash(0); piece = undefined; },
@@ -771,7 +778,7 @@ export class PaperVfx {
     for (const s of [...DEFAULT_PAPER_TIMELINES, ...(opts.timelines ?? [])]) this.register(s);
     const layer = this.layer;
     this.env = {
-      host, layer, camera: host.camera, ink: new StrikeInk(layer, host.camera),
+      host, layer, camera: host.camera, ink: new StrikeInk(layer, host.camera), lens: new DuelLens(host),
       billboard: (o) => { layer.getWorldQuaternion(_q).invert().multiply(host.camera.quaternion); o.quaternion.copy(_q); },
       kick: (dx, dz) => { this.kickX.v += dx; this.kickZ.v += dz; this.recoiling = true; },
       bursts: (bo, map) => {
@@ -792,6 +799,7 @@ export class PaperVfx {
     this.resolved.clear();
     if (on) {
       for (const run of this.running) run.strike?.end();
+      this.env.lens.reset();
       this.env.ink.start(); this.env.ink.finish();
       this.kickX.reset(); this.kickZ.reset(); this.recoiling = false;
       this.host.setBoardRecoil(0, 0);
@@ -868,7 +876,7 @@ export class PaperVfx {
       cancel: () => {
         if (run.done) return;
         this.finish(run, true);
-        if (!this.running.length) { this.env.ink.start(); this.env.ink.finish(); }
+        if (!this.running.length) { this.env.ink.start(); this.env.ink.finish(); this.env.lens.reset(); }
         this.host.requestRender();
       },
     };
@@ -922,6 +930,7 @@ export class PaperVfx {
     const time = this.time;
     // a reused snapshot: onBeat may play() or cancel while we walk (no allocation per frame)
     this.env.ink.start();
+    this.env.lens.start();
     const runs = this.stepping; runs.length = 0;
     for (const run of this.running) runs.push(run);
     for (const run of runs) {
@@ -948,6 +957,7 @@ export class PaperVfx {
     }
     runs.length = 0;
     if (this.reducedMotion) this.env.ink.start();
+    this.env.lens.finish();
     this.env.ink.finish();
     if (this.life) this.life.update(dt);
     if (this.recoiling) {
@@ -961,6 +971,7 @@ export class PaperVfx {
 
   /** Cancel every timeline, kill particles, put the board and pieces at rest. Keeps the pools for reuse. */
   clear(): void {
+    this.env.lens.reset();
     for (const run of [...this.running]) this.finish(run, true);
     for (const p of this.built) { p.release(true); p.reset?.(); }
     for (const m of this.burstMeshes) m.count = 0;
