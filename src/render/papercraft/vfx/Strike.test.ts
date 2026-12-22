@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera } from 'three';
 import { captureTiming } from '../PaperCombat';
-import { recoilFrame, type Blow } from '../PaperDefeat';
+import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
+import { sabrePoint } from './Sabre';
 import { pressure } from './Strike';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
@@ -33,6 +34,24 @@ describe('capture contact', () => {
     expect(recoilFrame({ ...blow, mode: 'bite' }, 0.8).x).toBeLessThan(0);
     expect(recoilFrame({ ...blow, mode: 'thrown' }, 0.35).y).toBeGreaterThan(0.5);
     expect(recoilFrame({ ...blow, mode: 'bite', force: 1.65 }, 0.12).rock).toBeLessThan(recoilFrame(blow, 0.12).rock);
+  });
+
+  it('finds room for the fall without crossing the blade on either side of a flipped board', () => {
+    const board = new Uint8Array(64);
+    const d4 = 27;
+    board[d4+1] = board[d4+9] = 1;
+    for (const flipped of [false, true]) {
+      const dir = { x: 0, z: flipped ? 1 : -1 };
+      const flank = fallSpace(board, d4, flipped, dir);
+      expect(flank).toBe(flipped ? 1 : -1);
+      const pose = recoilFrame({ ...dir, flank, mode: 'cut', force: 1 }, 0.48);
+      expect(pose.x * flank).toBeGreaterThan(1);
+      expect(sabrePoint(0.7, dir.x, -dir.z, flank).x * pose.x).toBeLessThan(0);
+      expect(Math.hypot(...Object.values(sabrePoint(0, dir.x, -dir.z, flank)))).toBe(0);
+      expect(fallSpace(board, 7, flipped, dir)).toBe(flipped ? 1 : -1);
+    }
+    board[d4-1] = board[d4+7] = 1;
+    expect(Math.abs(fallSpace(board, d4, false, { x: 0, z: -1 }))).toBeLessThan(0.3);
   });
 
   it('reuses both draws, clears the last stroke, and releases the buffers', () => {

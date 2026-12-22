@@ -46,7 +46,7 @@ import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
 import { cardLeanOf, yScaleOf } from './CardPose';
-import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
+import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallSpace, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 import { FEEL, FEEL_PORT, feelEase } from './feel-mix';
 import type { PreparePieceDrag } from '../tap';
@@ -955,6 +955,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
           const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
+          const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir);
           let held = 0, landed = false;
           // The victim's hit sound and its death (PaperDefeat: crush, impale, thrown, bite or cut, by the captor).
           const defeat = () => {
@@ -969,8 +970,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (painted) {
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
-              const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq }); };
-              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow: hit.dir && { ...hit.dir, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1 }, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
+              const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
+              void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow: hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1 }, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
             }
@@ -998,7 +999,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             let hitBeat!: () => void;
             const struck = new Promise<void>(r => { hitBeat = r; });
             // The hit-stop starts in the tick of the contact beat, so the held frame is the contact frame.
-            vfx.play(id, { striker: mover.piece, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
+            vfx.play(id, { striker: mover.piece, flank, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });

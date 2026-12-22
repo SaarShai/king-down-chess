@@ -916,8 +916,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
-   * A painted collapse (MomentSheets: collapse/<piece>/<army>): from the contact, a hit flash, then the hand-painted frames
-   * over playMs on the upright card (no lean, no squash: the painting falls), a hold on the last pose, and a fade.
+   * A painted collapse (MomentSheets: collapse/<piece>/<army>). A directed blow holds the first pose through
+   * the shoulder recoil, then the painting falls, holds the last pose and fades.
    * onFloor runs as the figure meets the floor (COLLAPSE_FLOOR of the play), onDown when it is down (the last frame), each
    * in the card's own tick. Reduced motion: the last pose at once, then a plain fade.
    * Resolves when the card is hidden.
@@ -935,8 +935,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         this.pose(recoilFrame(blow, 0)); this.place();
         this.tween(t, play, u => this.pose(recoilFrame(blow, u)), undefined, 'defeat');
       } else this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
-      this.play(bank, { durationMs: play * 1000 });
-      if (onFloor) this.tween(t + play * COLLAPSE_FLOOR, 0, () => {}, onFloor, 'defeat');
+      const hold = blow?.mode === 'cut' ? 0.32 : blow?.mode === 'thrown' ? 0.26 : 0;
+      if (hold) this.playTrack([
+        { bank: stillOf(bank), reverse: false, loop: false, durationMs: play * hold * 1000 },
+        { bank, reverse: false, loop: false, durationMs: play * (1-hold) * 1000 },
+      ]);
+      else this.play(bank, { durationMs: play * 1000 });
+      if (onFloor) this.tween(t + play * (hold + (1-hold) * COLLAPSE_FLOOR), 0, () => {}, onFloor, 'defeat');
       this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
       fade(t + play + Math.max(0, holdMs) / 1000);
     });

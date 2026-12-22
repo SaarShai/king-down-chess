@@ -688,6 +688,7 @@ export interface PaperVfxPlayOptions {
   anchors?: Readonly<Record<string, THREE.Vector3>>;
   /** A striker whose feet the view moves, separately from preview timelines that hop their actor. */
   striker?: PaperPieceHandle;
+  flank?: number;
   pace?: number;
   actor?: PaperPieceHandle;
   victim?: PaperPieceHandle;
@@ -790,8 +791,11 @@ export class PaperVfx {
     this.reducedMotion = on;
     this.resolved.clear();
     if (on) {
+      for (const run of this.running) run.strike?.end();
+      this.env.ink.start(); this.env.ink.finish();
       this.kickX.reset(); this.kickZ.reset(); this.recoiling = false;
       this.host.setBoardRecoil(0, 0);
+      this.host.requestRender();
     }
   }
 
@@ -849,7 +853,7 @@ export class PaperVfx {
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {
       strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
-        ? new Strike(this.env, inst, o.striker, (events.contact - startedAt) * 1000 / pace, o.fromSquare, o.toSquare) : undefined,
+        ? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank) : undefined,
       inst, pace, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
@@ -861,7 +865,12 @@ export class PaperVfx {
       get done() { return run.done; },
       beatDelayMs: (b) => (run.events[b] == null ? null : (run.events[b] - startedAt) * 1000),
       fire: (b) => { if (!run.done && run.events[b] == null) { run.events[b] = this.time; this.schedule(run); this.host.requestRender(); } },
-      cancel: () => this.finish(run, true),
+      cancel: () => {
+        if (run.done) return;
+        this.finish(run, true);
+        if (!this.running.length) { this.env.ink.start(); this.env.ink.finish(); }
+        this.host.requestRender();
+      },
     };
   }
 
@@ -938,6 +947,7 @@ export class PaperVfx {
       if (!pending && (!waiting || time > run.timedEnd + EVENT_GRACE_MS / 1000)) this.finish(run, false);
     }
     runs.length = 0;
+    if (this.reducedMotion) this.env.ink.start();
     this.env.ink.finish();
     if (this.life) this.life.update(dt);
     if (this.recoiling) {
