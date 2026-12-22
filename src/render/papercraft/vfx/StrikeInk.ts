@@ -21,7 +21,7 @@ varying vec4 stamp;
 void main() {
   float r2 = dot(stamp.xy, stamp.xy);
   float falloff = max(0., 1. - r2);
-  float fade = stamp.z == 0. ? 1. : pow(falloff, stamp.z);
+  float fade = stamp.z < 0. ? smoothstep(.06, 1., r2) : stamp.z == 0. ? 1. : pow(falloff, stamp.z);
   gl_FragColor = sRGBTransferEOTF(vec4(ink.rgb, 1.));
   #include <colorspace_fragment>
   // Premultiply the light separately from its coverage. A glint adds, a paper scrap occludes.
@@ -41,7 +41,7 @@ export class Brush {
   private y = 0;
   private z = 0;
   private n = 0;
-  private warm = false;
+  private priming = true;
 
   constructor(layer: THREE.Group, ground: boolean, quads: number) {
     this.data = new Float32Array(quads * 4 * STRIDE);
@@ -66,7 +66,7 @@ export class Brush {
     this.up.set(0, 0, -TILE_SIZE);
     // A degenerate quad in the first board draw warms both buffers and the program. No extra frame at rest.
     this.geometry.setDrawRange(0, 6);
-    this.mesh.onAfterRender = () => { this.warm = true; if (!this.n) this.mesh.visible = false; };
+    this.mesh.onAfterRender = () => { this.priming = false; if (!this.n) this.mesh.visible = false; };
   }
 
   start(rotation?: THREE.Quaternion): void {
@@ -79,6 +79,23 @@ export class Brush {
 
   at(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this; }
   tile(x: number, z: number): this { return this.at(x, BOARD_Y + 0.045, z); }
+
+  /** Project a point in the layer onto this brush's plane in squares. */
+  project(point: THREE.Vector3, out: THREE.Vector2): THREE.Vector2 {
+    const x = point.x - this.x, y = point.y - this.y, z = point.z - this.z;
+    const u = this.right, v = this.up;
+    return out.set(x*u.x + y*u.y + z*u.z, x*v.x + y*v.y + z*v.z).divideScalar(TILE_SIZE*TILE_SIZE);
+  }
+
+  /** Cool shadow on the tiles outside the duel. Clip to the playable board, leaving the rim untouched. */
+  shade(x: number, z: number, amount: number): void {
+    if (amount < 0.001 || this.n + 4 * STRIDE > this.data.length) return;
+    const cx = x / TILE_SIZE, cy = -z / TILE_SIZE;
+    this.tile(0, 0);
+    for (const [u,v] of [[-4,-4],[4,-4],[4,4],[-4,4]]) {
+      this.point(u, v, 0x0b1830, amount, (u-cx)/3.5, (v-cy)/3.3, -1, 1);
+    }
+  }
 
   private point(a: number, b: number, rgb: number, alpha: number, u: number, v: number, power: number, coverage: number): void {
     const d = this.data, i = this.n;
@@ -111,8 +128,10 @@ export class Brush {
   }
 
   finish(): void {
-    this.mesh.visible = !this.warm || this.n > 0;
+    this.mesh.visible = this.priming || this.n > 0;
     if (!this.n) return;
+    // A cancel before the first draw must never expose the data that replaced the priming quad.
+    this.priming = false;
     this.geometry.setDrawRange(0, this.n / (4 * STRIDE) * 6);
     this.buffer.clearUpdateRanges();
     this.buffer.addUpdateRange(0, this.n);

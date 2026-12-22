@@ -129,22 +129,46 @@ export const KING_FLOURISH: Readonly<Record<KingDesign, string>> = {
 
 /** The first frames of a painted fall need the direction of the blow. Keep the feet on the square
  * until the shoulders give, then carry the painting away from the advancing attacker. */
-export interface Blow { x: number; z: number; mode: DefeatMode; force: number }
+export interface Blow { x: number; z: number; mode: DefeatMode; force: number; flank?: number }
+
+/** Signed space for a fall on screen. A free diagonal wins, a crowded file gets a shorter recoil.
+ * Read the position once on approach, before a capture removes the card or advances the attacker. */
+export function fallSpace(board: ArrayLike<number>, target: number, flipped: boolean, dir: { x: number; z: number }): number {
+  const sign = flipped ? -1 : 1, x = target & 7, y = target >> 3;
+  const forward = -sign * Math.sign(dir.z);
+  const room = (side: number) => {
+    const file = x + sign * side;
+    if (file < 0 || file > 7) return 0;
+    const row = y + forward;
+    const across = !board[8 * y + file];
+    const clear = row >= 0 && row <= 7 && !board[8 * row + file];
+    return (across ? 0.55 : 0.15) + (clear ? 0.45 : 0);
+  };
+  if (Math.abs(dir.x) > 0.51) {
+    const side = Math.sign(dir.x);
+    return side * Math.max(0.18, room(side));
+  }
+  const left = room(-1), right = room(1);
+  return left > right ? -left : right;
+}
 
 export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const { x, z, mode, force } = blow;
-  const t = clamp(elapsed, 0, 1), side = x < 0 ? -1 : 1;
-  const jolt = (0.62 + 0.38 * easeOut(t / 0.15)) * (1 - easeOut((t - 0.18) / 0.82));
-  const carry = easeOut((t - 0.12) / 0.67);
-  const heavy = mode === 'crush', bitten = mode === 'bite', tossed = mode === 'thrown';
+  const t = clamp(elapsed, 0, 1), flank = blow.flank ?? (x < 0 ? -1 : 1), side = Math.sign(flank);
+  const heavy = mode === 'crush', bitten = mode === 'bite', tossed = mode === 'thrown', cut = mode === 'cut';
+  const settle = clamp((t - 0.47) / 0.47, 0, 1);
+  const jolt = (0.65 + 0.35 * easeOut(t / 0.16)) * (1 - settle * settle * (3 - 2 * settle));
+  const carry = easeOut((t - 0.11) / 0.73);
   const size = Math.min(1.42, force);
-  const drift = TILE_SIZE * size * carry * (tossed ? 0.61 : bitten ? 0.14 - 0.32 * carry : 0.29);
-  const roll = x * 0.54 + side * Math.abs(z) * (bitten ? 0.62 : 0.43);
+  const drift = TILE_SIZE * size * carry * (tossed ? 0.63 : bitten ? 0.14 - 0.32 * carry : cut ? 0.52 : 0.35);
+  const slip = flank * Math.abs(z) ** 3 * (cut ? 0.57 : tossed ? 0.48 : bitten ? 0.06 : 0.19);
+  const lift = tossed ? 0.54 : cut ? 0.22 : heavy ? 0 : 0.09;
+  const roll = side * (cut ? 0.67 : tossed ? 0.65 : bitten ? 0.64 : 0.54) * (0.62 + 0.38 * Math.abs(flank));
   return {
-    x: x*drift, y: tossed ? TILE_SIZE * 1.6 * carry * (1 - carry) : 0, z: z*drift,
-    lean: -z * jolt * 0.25, rock: -roll * jolt * size - (tossed ? side * carry * 0.69 : 0),
-    sx: 1 + (heavy ? 0.22 : -0.09) * jolt,
-    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.21) * jolt,
+    x: x*drift + TILE_SIZE*carry*slip, y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
+    lean: -z * jolt * 0.18, rock: -roll * jolt * size - (tossed ? side * carry * 0.69 : 0),
+    sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
+    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt,
     opacity: 1, split: null,
   };
 }
