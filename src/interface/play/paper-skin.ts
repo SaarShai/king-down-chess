@@ -1,6 +1,7 @@
 import './paper-skin.css';
 import type { PaperSound } from '../../render/papercraft/lib/paper-sound.js';
 import { installBoardCursor } from './board-cursor';
+import { pieceArt } from './piece-art';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
 export type PaperFlapKind = 'sheet-open' | 'sheet-close' | 'card-arm' | 'turn-commit';
@@ -139,8 +140,8 @@ function resolveMatchKings(gameEl: Element | null, resultEl: Element): { ownSrc:
   }
   const oppColor: 'w' | 'b' = ownColor === 'w' ? 'b' : 'w';
   return {
-    ownSrc: `/ui/pieces/king-${ownKing}-${ownColor}.webp`,
-    oppSrc: `/ui/pieces/king-${oppKing}-${oppColor}.webp`,
+    ownSrc: pieceArt(`king-${ownKing}-${ownColor}`),
+    oppSrc: pieceArt(`king-${oppKing}-${oppColor}`),
   };
 }
 

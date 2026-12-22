@@ -152,22 +152,42 @@ it('commits from the grid once on Shift+Enter only when the staged turn is ready
 });
 
 it('updates the browser chrome with the saved board style and a renderer fallback', () => {
-  const meta = { content: '' }, root = { dataset: {} as Record<string, string> };
+  const meta = { content: '' }, root = { dataset: {} as Record<string, string> }, figure = { style: { visibility: 'hidden' }, src: '/ui/pixel/king-frost-w.webp', getAttribute: () => '/ui/pixel/king-frost-w.webp' };
   const scope = {
-    document: { documentElement: root, querySelector: (selector: string) => selector === 'meta[name="theme-color"]' ? meta : null },
+    document: { documentElement: root, querySelector: (selector: string) => selector === 'meta[name="theme-color"]' ? meta : null, querySelectorAll: () => [figure] },
     storeBoardStyle: vi.fn(), boardOverride: () => null, hasWebGL2: () => true,
-    papercraftBoardEnabled: (_query: string, choice: string) => choice === 'paper', paperLoad: 0, paperBoard: true,
+    shownBoardStyle: (_query: string, choice: string) => choice, setPixelArt: vi.fn(), warmPixel: vi.fn(), paperLoad: 0, boardStyle: 'paper',
     paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
     sessionStorage: { setItem: vi.fn(), removeItem: vi.fn() },
   };
-  bind(['setPageSkin', 'applyBoardStyle', 'setBoardStyle', 'paperBoardFailed'], scope);
-  const page = scope as typeof scope & { setBoardStyle(style: string): void; paperBoardFailed(): void };
+  bind(['setPageSkin', 'applyBoardStyle', 'setBoardStyle', 'boardEngineFailed'], scope);
+  const page = scope as typeof scope & { setBoardStyle(style: string): void; applyBoardStyle(): void; boardEngineFailed(failed: string): void };
   page.setBoardStyle('classic');
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#f5f0e4']);
   page.setBoardStyle('paper');
   expect([root.dataset.skin, meta.content]).toEqual(['paper', '#f2e9d6']);
-  page.paperBoardFailed();
+  page.boardEngineFailed('paper');
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#f5f0e4']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
+  expect(page.warmPixel).toHaveBeenCalledTimes(2); // each choice asks; it loads files for Pixel only
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
+  // Pixel keeps the paper page. A failed pixel board draws Painted on this page only: the next load tries Pixel again.
+  page.sessionStorage.setItem.mockClear();
+  page.boardStyle = 'pixel'; page.applyBoardStyle();
+  expect([root.dataset.skin, meta.content, page.setPixelArt.mock.lastCall]).toEqual(['paper', '#f2e9d6', [true]]);
+  page.boardEngineFailed('paper'); // an old paper board fails after the change to Pixel: the page stays
+  expect(page.boardStyle).toBe('pixel');
+  page.sessionStorage.setItem.mockClear();
+  page.boardEngineFailed('pixel');
+  expect([root.dataset.skin, meta.content, page.setPixelArt.mock.lastCall, page.boardStyle, figure.src, figure.style.visibility]).toEqual([undefined, '#f5f0e4', [false], 'classic', '/ui/pieces/king-frost-w.webp', '']);
+  expect(page.sessionStorage.setItem).not.toHaveBeenCalled();
+  expect(page.storeBoardStyle).toHaveBeenCalledTimes(2);
+});
+
+it('loads the pixel files after home shows, after the choice, and again for a new offline worker, only for a player who chose Pixel', () => {
+  const source = readFileSync('src/interface/play/main.ts', 'utf8');
+  const body = source.slice(source.indexOf('function warmPixel() {'), source.indexOf("import('../../render/pixel/PixelBoard')"));
+  expect(body).toContain("if (boardStyle !== 'pixel') return;"); expect(body).toContain("controller?.postMessage({ type: 'kingdown-keep-pixel' })");
+  expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmPixel\(\); \}\);/);
+  expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmPixel)");
 });

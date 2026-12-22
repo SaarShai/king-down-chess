@@ -11,10 +11,10 @@ import type { Board, BoardAction, Playback } from './board-api';
 
 export interface DeferredBoard extends Board {
   /** 'pending' until a board is mounted; then the engine that draws. */
-  readonly engine: 'pending' | 'papercraft' | 'painted';
+  readonly engine: 'pending' | 'papercraft' | 'painted' | 'pixel';
 }
 
-export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Board>, fallback?: (error: unknown) => Board | Promise<Board>, renderer: 'papercraft' | 'painted' = 'papercraft'): DeferredBoard {
+export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Board>, fallback?: (error: unknown) => Board | Promise<Board>, renderer: 'papercraft' | 'painted' | 'pixel' = 'papercraft'): DeferredBoard {
   let inner: Board | undefined, engine: DeferredBoard['engine'] = 'pending', disposed = false;
   let motion: [Pace, boolean | null | undefined] | undefined, flipped: boolean | undefined, skin: string | undefined;
   let position: [Position, GameRules | undefined] | undefined, rules: GameRules | undefined;

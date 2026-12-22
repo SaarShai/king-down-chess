@@ -50,7 +50,7 @@ it('ends at the second clip of a figure with two', async () => {
   await pass(16); expect(shows(image)).toEqual([false, '', 1]);
 });
 it('starts nothing with reduced motion, for a picture that is no figure, or for an unknown figure', async () => {
-  play(picture(), () => true); play(picture('/cards/haste.webp')); play(picture('/ui/pieces/nobody-w.webp'));
+  play(picture(), () => true); play(picture('/cards/haste.webp')); play(picture('/ui/pieces/nobody-w.webp')); play(picture('/ui/pixel/archer-w.webp'));
   await pass(1000);
   expect([create.mock.calls.length, canvases.length]).toEqual([0, 0]);
 });

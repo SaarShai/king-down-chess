@@ -108,6 +108,16 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
   expect(precache).toContain('assets/knight-Abcd1234.webp');
 });
 
+it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
+  const { bundle, files } = fixture();
+  const own = ['assets/PixelBoard.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
+  bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
+  bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still);
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js');
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
+  for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
 it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
   const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];

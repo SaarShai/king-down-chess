@@ -7,6 +7,7 @@ import { cardName, cardText, powerText, POWER_NAME, usesAllowed } from '../../po
 import { cardLine, pieces, powerLines, text } from './texts';
 import type { DraftTurn } from './turn';
 import { learningNotes } from './learning-content';
+import { pieceArt } from './piece-art';
 export { diagramFor } from './learning-diagrams';
 export type LearnSubject = { kind: 'piece'; type: PieceType } | { kind: 'power'; id: PowerName } | { kind: 'card'; id: CardName };
 export const subjectKey = (subject: LearnSubject) => `${subject.kind}:${subject.kind === 'piece' ? subject.type : subject.id}`;
@@ -65,7 +66,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
   if (isPiece && subject.type === K && short !== pieces[K].short) limits += ` ${full}`;
   if (!isPiece && subject.id === 'March' && context.rules.kings[side]?.power === 'Darkness') limits = limits.replace('Pawns still capture on a forward diagonal.', 'With Darkness, pawns capture only straight ahead.');
   if (!isPiece && isFreeMark(subject.id, context)) limits += ` ${freeActionFollowUp}`;
-  return { key: subjectKey(subject), subject, name, short: isPiece && subject.type === P && power === 'Darkness' ? 'Darkness: also step diagonally; capture only straight ahead.' : short, full, limits, against, uses, king, kind: isPiece ? 'Piece' : subject.kind === 'power' ? 'King’s power' : 'Card', isNew: isPiece && newPieces.has(subject.type), art: isPiece ? `/ui/pieces/${subject.type === K ? 'king-spirit' : name.toLowerCase()}-${side ? 'b' : 'w'}.webp` : subject.kind === 'power' ? `/ui/pieces/king-${king.toLowerCase()}-${side ? 'b' : 'w'}.webp` : `/${RELEASED_CARDS.find(card => card.id === subject.id)!.art}` };
+  return { key: subjectKey(subject), subject, name, short: isPiece && subject.type === P && power === 'Darkness' ? 'Darkness: also step diagonally; capture only straight ahead.' : short, full, limits, against, uses, king, kind: isPiece ? 'Piece' : subject.kind === 'power' ? 'King’s power' : 'Card', isNew: isPiece && newPieces.has(subject.type), art: isPiece ? pieceArt(`${subject.type === K ? 'king-spirit' : name.toLowerCase()}-${side ? 'b' : 'w'}`) : subject.kind === 'power' ? pieceArt(`king-${king.toLowerCase()}-${side ? 'b' : 'w'}`) : `/${RELEASED_CARDS.find(card => card.id === subject.id)!.art}` };
 }
 /** Pass and a free mark do not count as the first move. The computer's actions before the player's first turn do not count. */
 export function firstMinute(draft: DraftTurn, player: Color = 0): boolean {
