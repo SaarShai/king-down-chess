@@ -26,7 +26,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:field-guide\/page|rival\/seat|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
+const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:lesson|finale)|field-guide\/page|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
@@ -44,7 +44,8 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
       const file = bundle[name];
       if (!file) throw new Error(`Missing offline graph file: ${name}`);
       const facade = file.type === 'chunk' ? file.facadeModuleId?.replaceAll('\\', '/') ?? '' : '';
-      if (onDemand.test(facade) || (install && dynamic && firstUse.test(facade))) return;
+      const firstUseRival = /\/src\/interface\/play\/rival\/seat\.ts$/.test(facade);
+      if (onDemand.test(facade) || (install && dynamic && (firstUseRival || firstUse.test(facade)))) return;
       if (install && file.type === 'asset' && file.originalFileNames?.some(path => path.includes('docs/2d-first-pieces/')
         || path.includes('src/render/effects/') || path.includes('src/render/painted/')) && !/^assets\/stone-board-/.test(name)) return;
       if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);

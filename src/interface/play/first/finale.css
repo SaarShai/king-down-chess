@@ -1,0 +1,7 @@
+/* Let the puzzle keep its own next action and its own place in the campaign. */
+.play-game[data-puzzle] .first-skip {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 59;
+  background: transparent; border: 0; cursor: pointer;
+}
+.play-game[data-puzzle][data-finale] :is(.kd-daily-next-puzzle, .first-actions),
+body:has(.play-game[data-puzzle][data-finale]) > .kd-learn-cheer { visibility: hidden; }
