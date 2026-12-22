@@ -1,8 +1,8 @@
 /* The river points from the setting sun to the one play action. */
 .play-home[data-table=cover] {
   --pass-width: min(100vw, 190dvh);
-  --pass-height: min(66.667vw, 97dvh);
-  --pass-top: max(var(--safe-top), 1.6dvh);
+  --pass-height: min(66.667vw, 96dvh);
+  --pass-top: max(var(--safe-top), 2dvh);
   --row-gap: clamp(6px, 1.55dvh, 21px);
   background: #03141b;
 }
@@ -19,11 +19,11 @@
   display: block; position: absolute; z-index: -2; pointer-events: none;
   top: var(--pass-top); width: var(--pass-width); height: var(--pass-height);
   background: var(--vista) center / 100% 100% no-repeat;
-  mask-image: linear-gradient(transparent, #000 1.4%, #000 82%, transparent);
+  mask-image: linear-gradient(transparent, #000 .8%, #000 82%, transparent);
 }
 .valley-dawn {
   position: absolute; top: 62.5%; left: 50%; width: 44%; height: 39%;
-  margin-left: -22%; transform: translateY(-50%); opacity: .8;
+  margin-left: -22%; transform: translateY(-50%); opacity: .8; mix-blend-mode: screen;
   background: radial-gradient(ellipse closest-side, #fffedc91 8%, #ffbd4936 37%, #ff9a3100 88%);
 }
 .valley-cinder {
@@ -164,13 +164,13 @@
     --pass-top: max(9dvh, 60dvh - var(--pass-height) * .68);
   }
   .play-home[data-table=cover] .title-valley {
-    mask-image: linear-gradient(transparent, #000 6%, #000 78%, transparent);
+    mask-image: linear-gradient(transparent, #000 2%, #000 78%, transparent);
   }
   .play-home[data-table=cover] .table-title {
-    padding-top: max(53px, 8dvh); width: min(70vw, 31dvh);
+    padding-top: clamp(53px, var(--pass-top) - 20dvh, 12dvh); width: min(72vw, 32dvh);
   }
   .play-home[data-table=cover]::before {
-    background: linear-gradient(#031a2175, #04232a62 17%, #052630 32%, #07252c 57%),
+    background: linear-gradient(#031a2175, #04232a44 17%, #052630 32%, #07252c 57%),
       var(--vista) center top / 315% auto no-repeat, #07252c;
   }
   .play-home[data-table=cover]::after {

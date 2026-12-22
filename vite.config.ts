@@ -26,7 +26,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts$/;
+const firstUse = /\/src\/(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:field-guide\/page|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
@@ -215,7 +215,8 @@ export default defineConfig(({ command }) => {
   // Both servers listen on 127.0.0.1, the address that the checks call; a `--host` flag overrides it.
   server: { host: '127.0.0.1', port: +(process.env.PORT || 5173), strictPort: true, ...(localOnline && { proxy: { '/api': { target: process.env.KINGDOWN_LOCAL_API_ORIGIN!, changeOrigin: false } } }) },
   preview: { host: '127.0.0.1', ...(localOnline && { proxy: { '/api': { target: process.env.KINGDOWN_LOCAL_API_ORIGIN!, changeOrigin: false } } }) },
-  worker: { format: 'es' },
+  // A source such as name.worker.ts needs a single extension in the offline file list.
+  worker: { format: 'es', rolldownOptions: { output: { entryFileNames: chunk => 'assets/' + chunk.name.replaceAll('.', '-') + '-[hash].js' } } },
   // The old screens and the new interface. The fixture page and the painted moments demo are test pages.
   build: { copyPublicDir: false, target: buildTarget,
     rollupOptions: { output: { manualChunks(id) {
