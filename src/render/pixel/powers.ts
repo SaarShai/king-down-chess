@@ -57,12 +57,12 @@ export function pixelPowers(s: Stage) {
   }
   /** Sacrifice: a storm cloud gathers over the pawn, lightning strikes it to the floor, and the lost piece stands there. */
   async function sacrifice(a: Actor, code: number, own: number): Promise<void> {
-    const HIT = 430, p = { x: a.x, y: a.y }; let [x, y] = footAt(p), top = y - s.snap(88), ms = 0, struck = false;
+    const HIT = 430, p = { x: a.x, y: a.y }; let [x, y] = footAt(p), top = y - s.snap(83), ms = 0, struck = false;
     show(p, .02, () => { const i = s.frameAt([45, 45, 110, 90, 1], ms - HIT); if (ms >= HIT && i < 4) s.fx(`bolt-${[0, 1, 1, 2][i]}`, x, y, 0, i === 2); }, true);
     show(p, .03, () => { const i = ms < HIT + 330 ? [0, 1, 2, 3][s.frameAt([90, 90, 180, 1e9], ms)] : 4 + s.frameAt([90, 90, 1], ms - HIT - 330); if (i < 6) s.fx(`storm-${i}`, x + s.snap(ms > 300 && ms < HIT ? Math.floor(ms / 35) % 2 : 0), top); }, true);
     s.ground(() => { if (ms > HIT + 40) { const i = s.frameAt([60, 90, 90, 90, 1], ms - HIT - 40); if (i < 4) s.fx(`light-pool-${[1, 2, 4, 5][i]}`, x, y); } });
     await s.run(1080, own, (_t, now) => {
-      ms = now; [x, y] = footAt(p); top = y - s.snap(88); const past = ms - HIT; a.crouch = past < 0 ? ms > 120 : past < 260 ? true : undefined;
+      ms = now; [x, y] = footAt(p); top = y - s.snap(83); const past = ms - HIT; a.crouch = past < 0 ? ms > 120 : past < 260 ? true : undefined;
       if (past >= 45 && !struck) { struck = true; s.sound(); s.hold(45); a.code = code; }
       a.look = past < 0 ? 'plain' : past < 190 ? 'white' : past < 300 && Math.floor(past / 40) % 2 ? 'white' : 'plain'; const force = past < 0 ? 0 : past < 110 ? 2 : past < 200 ? 1 : 0; s.shake([force, -force][Math.floor(ms / 35) % 2], 0);
     });
