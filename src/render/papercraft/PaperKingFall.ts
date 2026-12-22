@@ -4,6 +4,16 @@ export type Point = { x: number; y: number };
 export type Ray = Point & { arc: boolean };
 export type Frame = Point & { scale: number };
 
+/** Follow the side of the blow with the most room to travel. Ties keep the same composition. */
+export function strikeFromRight(king: Point, attackers: Point[]) {
+  let left = 0, right = 0;
+  for (const p of attackers) {
+    left = Math.max(left, king.x - p.x);
+    right = Math.max(right, p.x - king.x);
+  }
+  return right > left + 1;
+}
+
 export function mateCamera(width: number, height: number, tile: number, king: Point, attackers: Ray[]) {
   const points = [king, ...attackers];
   const xs = points.map(p => p.x), ys = points.map(p => p.y);

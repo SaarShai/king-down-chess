@@ -16,15 +16,23 @@ export function portrait(scene: HTMLElement, king: KingName, dark: boolean, anim
     }
   }).catch(() => {});
   animate(shot, [
-    { opacity: 1, transform: 'scale(1.02)' }, { opacity: 1, transform: 'scale(1.32)', offset: .96 },
+    { opacity: 1, transform: 'scale(1.02)' }, { opacity: 1, transform: 'scale(1.32)', offset: .997 },
     { opacity: 0, transform: 'scale(1.34)' },
   ], 750, 645, 'ease-in');
+  const arc = layer(scene, 'arc');
+  animate(arc, [
+    { transform: 'translate(-82%,28%) rotate(5deg)', opacity: 0 },
+    { transform: 'translate(-35%,9%) rotate(-3deg)', offset: .28, opacity: 1 },
+    { transform: 'translate(-8%,-18%) rotate(-9deg)', offset: .48, opacity: 1 },
+    { transform: 'translate(16%,-45%) rotate(-14deg)', offset: .66, opacity: .92 },
+    { transform: 'translate(78%,-73%) rotate(-20deg)', opacity: 0 },
+  ], 1110, 506);
   const sword = layer(scene, 'cut');
   animate(sword, [
     { transform: 'translateX(-80%) scaleY(.03)', opacity: 0 },
     { transform: 'translateX(-25%) scaleY(.14)', opacity: 1, offset: .24 },
-    { transform: 'translateX(4%) scaleY(1)', opacity: 1, offset: .47 },
-    { transform: 'translateX(30%) scaleY(.18)', opacity: .66, offset: .67 },
+    { transform: 'translateX(4%) scaleY(1)', opacity: .8, offset: .47 },
+    { transform: 'translateX(30%) scaleY(.18)', opacity: .45, offset: .67 },
     { transform: 'translateX(77%) scaleY(.01)', opacity: 0 },
   ], 1130, 490);
 }
