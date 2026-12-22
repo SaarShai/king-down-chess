@@ -904,6 +904,33 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     return front;
   };
 
+  it('prepares the phone atlas at half size, preserving every row and releasing it only on eviction', async () => {
+    const bitmap = { width: 768, height: 384, close: vi.fn() };
+    const decode = vi.fn(async () => bitmap);
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }));
+    const cache = new SpriteTextureCache({ mobile: true });
+    try {
+      const bank = momentBank('collapse/knight/white', pack, 130, '/moments/');
+      const { p } = sheetPiece({ bank, cache });
+      await p.preload([bank]);
+      p.play(bank, { durationMs: 600 });
+      await run(p, 0.55);
+      const mesh = cellOf(p), depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial;
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '' };
+      depth.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      expect(decode).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ imageOrientation: 'flipY', premultiplyAlpha: 'premultiply' }));
+      expect(p.currentCell).toBe(5);
+      expect(shader.uniforms.uCell.value.toArray()).toEqual([0.25, 0, 0.25, 0.5]);
+      expect(cache.bytes).toBe(mipBytes(768, 384));
+      p.dispose();
+      cache.releaseGpu();
+      expect(bitmap.close).not.toHaveBeenCalled();
+      cache.clear();
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('a collapse plays every cell of its sheet at the card height and foot, holds the last pose, fades and hides', async () => {
     const { p, cache } = sheetPiece();
     await p.preload([IDLE]); await run(p, 0.05);
