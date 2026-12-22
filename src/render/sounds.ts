@@ -23,6 +23,7 @@ export function soundsFor(kind: ReturnType<typeof momentKind>, m: Move): { now: 
 
 export function boardSounds() {
   let knightTake = false, pawnTake = false, round = 0;
+  let growling = false;
   const cues = new Set<SamplePlayback>();
   function cue(playback: SamplePlayback) { cues.add(playback); void playback.done.then(() => cues.delete(playback)); return playback; }
   return {
@@ -31,8 +32,17 @@ export function boardSounds() {
     archerRelease: signature.archerRelease,
     archerHit: signature.archerHit,
     ogreShove: signature.ogreShove,
-    /** One Beast chain hit; the first hit also gives the snarl. */
-    beastChain(combo = 0) { playChainHit(combo); if (combo <= 0) signature.beastSnarl(); },
+    /** The snarl swells for a quarter second. Start it with the crouch so it peaks at contact. */
+    windUp(id: string, combo: number) {
+      growling = id.startsWith('beast-maul');
+      if (growling) signature.beastSnarl(Math.min(2, combo));
+      else if (id === 'queen-sweep') signature.drawSteel();
+      else if (id === 'ogre-slam' || id === 'rook-ram') signature.brace();
+    },
+    meleeHit(piece: string) {
+      return piece === 'queen' ? signature.cutSteel : piece === 'ogre' ? signature.ogreShove : undefined;
+    },
+    beastChain(combo = 0) { playChainHit(combo); if (!growling && combo <= 0) signature.beastSnarl(); growling = false; },
     paladinSacrifice: signature.paladinSacrifice,
     landThump: signature.landThump,
     swapWhoosh: signature.swapWhoosh,
@@ -41,7 +51,7 @@ export function boardSounds() {
       const key = Object.keys(ELEMENTS).find(name => kingId.toLowerCase().includes(name)) as keyof typeof ELEMENTS | undefined;
       if (key) playDaylightSound(ELEMENTS[key]);
     },
-    stop() { round++; for (const playback of cues) playback.cancel(); cues.clear(); stopSelection(); },
+    stop() { growling = false; round++; for (const playback of cues) playback.cancel(); cues.clear(); stopSelection(); },
     /** sceneLaunch: the scene plays the launch beat itself (the archer's draw and release, the swap's whoosh), so `now` stays silent for a shot or a swap. */
     move(before: Position, action: Move, rules: GameRules, animated: boolean, current: () => boolean, armour: boolean, silent = false, sceneLaunch = false) {
       if (silent) return { start() {}, contact(_handledByScene?: boolean, _opts?: ContactOptions) {}, finish() {} };
