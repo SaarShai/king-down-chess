@@ -294,18 +294,20 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   /** Run `draw` from 0 to 1. False: the move ended early. */
   /** All the running parts of a move go on together, and the board is drawn one time for each frame. */
   const steps = new Set<(now: number) => void>(); let ticking = false;
-  function onFrame(now: number): void { for (const step of [...steps]) step(now); if (disposed) return; render(); if (steps.size) requestAnimationFrame(onFrame); else ticking = false; }
+  function onFrame(now: number): void {
+    try { for (const step of [...steps]) step(now); if (!disposed) render(); }
+    finally { ticking = steps.size > 0 && !disposed; if (ticking) requestAnimationFrame(onFrame); } // a fault in one drawing does not stop the board
+  }
   function run(ms: number, own: number, draw: (t: number, elapsed: number) => void, until?: { end: boolean }): Promise<boolean> {
     if (own !== generation || disposed) return Promise.resolve(false); // the move was skipped
-    ms *= rate();
     return new Promise(resolve => {
       let last = performance.now(), elapsed = 0;
       const end = (ok: boolean) => { stops.delete(stop); steps.delete(step); resolve(ok); }, stop = () => end(false); stops.add(stop);
       const step = (now: number) => {
         if (own !== generation || disposed) { stop(); return; }
         if (until?.end) { end(true); return; }
-        if (!paused) { elapsed += Math.min(now - last, 100); tick = now; }
-        last = now; draw(clamp(elapsed / ms), elapsed / rate()); if (elapsed >= ms) end(true);
+        if (!paused) { elapsed += Math.min(now - last, 100) / rate(); tick = now; } // the speed can change during a move
+        last = now; try { draw(clamp(elapsed / ms), elapsed); } finally { if (elapsed >= ms) end(true); }
       };
       steps.add(step); if (!ticking) { ticking = true; requestAnimationFrame(onFrame); }
     });

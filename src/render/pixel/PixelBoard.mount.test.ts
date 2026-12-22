@@ -194,6 +194,32 @@ it('the end of Firewall draws the board one time for each frame, and a change of
   board.skip(); await playing;
 });
 
+/** Play Freeze with 20 ms for each frame. `change` runs before each frame; the result is the frame count and the pictures. */
+async function freezeFrames(change: (board: Awaited<ReturnType<typeof mount>>['board'], n: number) => void) {
+  const context = cardGame(['Freeze']), at = context.fromFen('k7/8/8/8/3r4/3O4/8/K7 w - - 0 1'), move = context.legalMoves(at).find(m => m.power === 'freeze' && m.to === 27)!;
+  canvases = []; frames = []; let clock = 0, over = false, n = 0; const time = vi.spyOn(performance, 'now').mockImplementation(() => clock), shown: string[] = [];
+  try {
+    const { board } = await mount(); board.setPosition(at, context); picture(); void board.play(move).then(() => { over = true; }); await settle();
+    while (!over && n < 400) { change(board, n++); clock += 20; frame(); shown.push(canvases[0].calls.join('\n')); await settle(); }
+    board.setPosition(context.makeMove(at, move), context); return { n, shown, end: picture() };
+  } finally { time.mockRestore(); }
+}
+
+it('a change of speed during a move goes on from the same picture', async () => {
+  const normal = await freezeFrames(() => {}), fast = await freezeFrames((board, n) => { if (!n) board.setMotion('fast'); }), slower = await freezeFrames((board, n) => { if (!n) board.setMotion('fast'); if (n === 10) board.setMotion('normal'); });
+  // Ten fast frames show the time of twenty normal frames; the rest then plays at the normal speed.
+  expect(fast.n).toBeLessThan(normal.n * .6); expect(Math.abs(slower.n - (normal.n - 10))).toBeLessThanOrEqual(2);
+  const places = (shown: string) => shown.replace(/#\d+/g, '#'); // the numbers of the pictures follow the order in which they were made
+  expect(places(slower.shown[10])).toBe(places(normal.shown[20])); expect(places(normal.shown[20])).not.toBe(places(normal.shown[10]));
+});
+
+it('a fault in one drawing does not stop the board', async () => {
+  const faults: unknown[] = [], real = requestAnimationFrame;
+  vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) => real(now => { try { run(now); } catch (fault) { faults.push(fault); } }));
+  const { n, shown, end } = await freezeFrames((_board, n) => { if (n === 12) { const calls = canvases[0].calls, push = calls.push.bind(calls); calls.push = (...lines: string[]) => { calls.push = push; throw new Error(`no picture for ${lines[0]}`); }; } });
+  expect(faults).toHaveLength(1); expect(n).toBeLessThan(400); expect(shown.at(-1)).not.toBe(shown[12]); expect(end).toContain('drawImage');
+});
+
 it('dispose takes the board and its listeners away', async () => {
   const { board, element } = await mount(); expect(element.dataset.engine).toBe('pixel');
   expect(listeners.get('visibilitychange')?.size).toBe(1); board.dispose();
