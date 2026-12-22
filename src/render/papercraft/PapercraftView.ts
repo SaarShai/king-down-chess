@@ -316,9 +316,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   });
   element.dataset.engine = 'papercraft';
   scene.canvas.classList.add('kd-paper-board');
-  // A separate, non-interactive layer. Only the small pools of firelight animate at the edges.
   const cliff = page.createElement('div');
   cliff.className = 'kd-cliff';
+  cliff.ariaHidden = 'true';
   element.append(cliff);
   const lightAtRest = () => { element.dataset.calm = String(page.hidden || reduced || pace === 'off'); };
   lightAtRest();
