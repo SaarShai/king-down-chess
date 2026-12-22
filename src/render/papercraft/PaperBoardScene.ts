@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { O, P, R, typeOf } from '../../rules/engine';
 import { bankScale } from '../painted/character-runtime.mjs';
 import { PIECE_STILLS } from '../painted/piece-stills.mjs';
-import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PaperPost, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
+import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
+import type { PaperPost } from './lib/paper-post.js';
 import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
@@ -155,8 +156,8 @@ export interface PaperBoardSceneOptions {
   yScale?: number;
 }
 
-/** Looking down at 65 degrees keeps the pawns visible above the near row at every screen width. */
-const VIEW = { fov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
+/** Keep the narrow lens on phones for the far pawns. A closer viewpoint lets the rear ranks recede on a large board. */
+const VIEW = { fov: 24, phoneFov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
 // The low sunset key casts to the left. On a phone the steeper angle keeps the shadow on its tile.
 const KEY = { dir: [1.2, 0.76, 0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
@@ -168,8 +169,9 @@ const COMPACT_STANDEE_WIDTH = 0.92, COMPACT_STANDEE_HEIGHT = 0.736;
 /**
  * A wide full-size rook or ogre narrows until each side reaches at most STANDEE_REACH of a square, so two neighbours
  * never touch. Its height drops too, so that the width keeps at least STANDEE_ASPECT of the height scale.
+ * Perspective pushes tall shoulders outwards at the end files. Leave room for the adjacent rook and rank ink.
  */
-const STANDEE_REACH = 0.47, STANDEE_ASPECT = 0.85;
+const STANDEE_REACH = 0.46, STANDEE_ASPECT = 0.85;
 const COMPACT_DEPTH = 0.7;
 const LENS = {
   focusBand: 0.7, ramp: 0.55, maxBlur: 4, taps: 40, exposure: 0.94, contrast: 1.12, saturation: 1.0, tint: [1, 1, 1], greenDesat: 0,
@@ -209,7 +211,8 @@ export class PaperBoardScene implements PaperSceneHost {
   private _isPhone = false;
   private readonly ownsCanvas: boolean;
   private readonly lights: PaperLightRig;
-  private readonly post: PaperPost | null;
+  private post: PaperPost | null = null;
+  private readonly paving = new THREE.Texture();
   /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
   private readonly footAo: THREE.InstancedMesh;
   private bases?: THREE.InstancedMesh;
@@ -283,8 +286,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.compact = viewport <= COMPACT_WIDTH;
 
     const p = this.profile;
-    // without the lens the canvas is clear: the host page (its colour and paper tint) shows through, no seam
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !p.lensPost, powerPreference: 'high-performance', alpha: !p.lensPost });
+    // Both camera paths composite the landing over the same sky and stairs.
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !p.lensPost, powerPreference: 'high-performance', alpha: true });
     this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, p.maxDpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = p.shadows !== 'contact' && p.shadowMapSize > 0;
@@ -292,8 +295,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
 
-    if (p.lensPost) this.scene.background = new THREE.Color(pageColorOf(o.container));
-    else this.renderer.setClearColor(0x000000, 0);
+    this.renderer.setClearColor(0x000000, 0);
     this.camera = new THREE.PerspectiveCamera(VIEW.fov, 1, 5, 400);
     this.paper = paperTextures(this.renderer, { color: '#f8f4ea', seed: 4, unitsPerTile: 5 * S, fibres: 1.1, mottle: 0.05, normalStrength: 2.5 });
 
@@ -309,10 +311,28 @@ export class PaperBoardScene implements PaperSceneHost {
     } else if (p.shadows === 'pcf') {
       this.lights.key.shadow.radius = KEY.pcfRadius;
     }
-    this.post = p.lensPost ? new PaperPost(this.renderer, this.scene, this.camera, LENS) : null;
+    // Only the optional ?dof=1 camera needs the depth and colour passes. Draw directly while
+    // loading them or if the player is offline and the preview has never been opened.
+    if (p.lensPost) void import('./lib/paper-post.js').then(({ PaperPost }) => {
+      if (this.disposed) return;
+      this.post = new PaperPost(this.renderer, this.scene, this.camera, LENS);
+      this.post.focus.copy(VIEW.focus);
+      this.requestRender();
+    }, () => {});
 
     this.scene.add(this.boardGroup);
     this.boardGroup.add(this.trim);
+    // Reuse the stone at the foot of the painted steps. The untextured landing also works offline.
+    if (o.container && typeof Image !== 'undefined') {
+      const image = new Image();
+      image.onload = () => {
+        if (this.disposed) return;
+        this.paving.image = image;
+        this.paving.needsUpdate = true;
+        this.requestRender();
+      };
+      image.src = '/ui/papercraft/landing.webp';
+    }
     this.buildPage();
     this.buildBoard();
     this.footAo = footLight();
@@ -614,10 +634,15 @@ export class PaperBoardScene implements PaperSceneHost {
     this.width = w; this.height = h;
     this._isPhone = w <= PHONE_MAX_WIDTH;
     this.updateViewport(globalThis.innerWidth ?? w);
-    this.renderer.setSize(w, h, this.ownsCanvas);
-    this.camera.aspect = w / h;
+    // Extend the landing past both corners without shrinking the play area. Keep the canvas centred
+    // on the host: picking, the keyboard and the move guides all use its actual client rectangle.
+    const side = this.ownsCanvas && !this._isPhone ? Math.round(w * .045) : 0;
+    if (this.ownsCanvas) this.canvas.style.marginLeft = -side + 'px';
+    this.renderer.setSize(w + 2 * side, h, this.ownsCanvas);
+    this.camera.aspect = (w + 2 * side) / h;
+    this.camera.fov = this._isPhone ? VIEW.phoneFov : VIEW.fov;
     this.fitCamera();
-    this.post?.setSize(w, h);
+    this.post?.setSize(w + 2 * side, h);
     this.requestRender();
   }
 
@@ -689,7 +714,7 @@ export class PaperBoardScene implements PaperSceneHost {
     for (const p of [...this.pieces]) { this.removePiece(p); p.dispose(); }
     this.ticks.clear();
     this.tickSnapshot = undefined;
-    const textures = new Set<THREE.Texture>([...this.tileMaps, this.paper.map, this.paper.normalMap]);
+    const textures = new Set<THREE.Texture>([...this.tileMaps, this.paper.map, this.paper.normalMap, this.paving]);
     if (this.skin) textures.add(this.skin);
     this.scene.traverse((obj) => {
       const m = obj as THREE.Mesh;
@@ -818,6 +843,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly handleRestored = (): void => {
     this.lost = false;
     // three re-creates programs and buffers itself; textures re-upload when marked
+    if (this.paving.image) this.paving.needsUpdate = true;
     for (const t of [...this.tileMaps, this.paper.map, this.paper.normalMap, ...(this.skin ? [this.skin] : [])]) t.needsUpdate = true;
     this.scene.traverse((o) => { const map = ((o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (map && map !== this.skin) map.needsUpdate = true; });
     this.onContextRestored?.();
@@ -830,16 +856,11 @@ export class PaperBoardScene implements PaperSceneHost {
     const size = 600 * S, y = BOARD_Y - TILE_THICKNESS - 0.9 * S - 0.002;
     const geo = new THREE.PlaneGeometry(size, size);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
-    // the lens grades a lit paper page into the page colour; without it a lit page reads warmer than the CSS page, so
-    // the page is the host page itself (a clear canvas) and only the board's shadow and a soft drop shade print on it
-    const mat = this.profile.lensPost
-      ? paperMaterial({ color: '#faf6ee', map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 })
-      : new THREE.ShadowMaterial({ color: '#5a4330', opacity: 0.3, depthWrite: false });
+    const mat = new THREE.ShadowMaterial({ color: '#5a4330', opacity: 0.3, depthWrite: false });
     const page = new THREE.Mesh(geo, mat);
     page.rotation.x = -Math.PI / 2; page.position.y = y; page.receiveShadow = true; page.name = 'kd-page';
-    page.visible = this.profile.lensPost || this.renderer.shadowMap.enabled;
+    page.visible = this.renderer.shadowMap.enabled;
     this.scene.add(page);
-    if (this.profile.lensPost) return;
     const shade = dropShade();
     if (!shade) return;
     const k = MAT_HALF * 2 * 1.5;
@@ -883,7 +904,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.trim.add(frame, inlay(d, top - 0.12 * S, this.paper));
     const old = this.scene.getObjectByName('kd-stone-landing') as THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined;
     if (old) { this.scene.remove(old); old.geometry.dispose(); old.material.dispose(); }
-    this.scene.add(landing(d, top - 0.9 * S, this.paper));
+    this.scene.add(landing(d, top - 0.9 * S, this.paper, this.paving));
     if (d.corners) this.buildCorners(); else this.buildCoords(top - 0.12 * S + 0.003);
   }
 
@@ -1148,9 +1169,10 @@ export class PaperBoardScene implements PaperSceneHost {
       [-side, top, foot - depth], [side, top, foot - depth],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z + CARD_THICKNESS));
     const v = new THREE.Vector3();
+    const hostWidth = this.width / (c.aspect * this.height);
     const inside = (p: THREE.Vector3, edge: number): boolean => {
       v.copy(p).project(c);
-      return Math.abs(v.x) <= edge && Math.abs(v.y) <= edge;
+      return Math.abs(v.x) <= edge * hostWidth && Math.abs(v.y) <= edge;
     };
     const fits = (dist: number): boolean => {
       this.placeCamera(dist);
