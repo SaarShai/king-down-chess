@@ -7,6 +7,19 @@
     linear-gradient(transparent 3%, #000 10%, #000 92%, transparent 100%);
   mask-composite: intersect;
 }
+/* The selected corners are in the stone, behind the figure and its weapon. Keep full touch targets. */
+.play-board:has(.play-board-host[data-engine=papercraft][data-ready-piece] > .kd-paper-board) > .turn-guides .guide-actor {
+  visibility: hidden;
+}
+.play-board:has(.play-board-host[data-engine=papercraft] > .kd-paper-board) > .turn-guides {
+  .guide-move {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(.8);
+  }
+  .guide-move circle:first-child { fill: #e8e6bd; stroke: #102d34; stroke-width: 1.9; }
+  .guide-move circle:last-child { fill: #166268; stroke: #102d34; }
+}
 
 /* Match the horizon to the light on the stone. Use the same painting the game has already loaded. */
 .play-board-host[data-engine=papercraft]:has(> .kd-paper-board)::before {

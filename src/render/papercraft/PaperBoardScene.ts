@@ -221,6 +221,7 @@ export class PaperBoardScene implements PaperSceneHost {
   // Per-square transforms for arrival, selection and impact. Each material draws once per pass.
   private readonly tiles: THREE.Mesh[] = [];
   private readonly tileRuns: THREE.InstancedMesh[] = [];
+  private focusedTile: number | null = null;
   private readonly tileMats: THREE.MeshLambertMaterial[] = [];
   private readonly tileMaps: THREE.Texture[] = [];
   private readonly tileLift = new Map<number, Spring>();
@@ -345,6 +346,21 @@ export class PaperBoardScene implements PaperSceneHost {
   private get isMobileTier(): boolean { return this.profile.tier !== 'desktop'; }
   private maxAniso(): number { return this.renderer.capabilities.getMaxAnisotropy(); }
   private markShadowsDirty(): void { this.shadowsDirty = true; }
+
+  /** Shade only the stone under the ready piece. The slot follows its square through a board flip. */
+  focusTile(square: number | null, black = false): void {
+    if (square === this.focusedTile) return;
+    const tint = (sq: number, color: THREE.Color) => {
+      const { run, slot } = this.tiles[sq].userData;
+      const tiles = this.tileRuns[run];
+      tiles.setColorAt(slot, color);
+      tiles.instanceColor!.needsUpdate = true;
+    };
+    if (this.focusedTile != null) tint(this.focusedTile, new THREE.Color(1, 1, 1));
+    this.focusedTile = square;
+    if (square != null) tint(square, black ? new THREE.Color(.4, .66, .8) : new THREE.Color(.15, .32, .53));
+    this.requestRender();
+  }
 
   /** Lift one tile (null drops it) on a spring, up to MAX_TILE_LIFT. A new square drops the one lifted before. */
   setTileLift(square: number | null, worldUnits = MAX_TILE_LIFT): void {
@@ -883,6 +899,8 @@ export class PaperBoardScene implements PaperSceneHost {
       mat.userData = { base, stone: map ?? null };
       this.tileMats.push(mat);
       const run = new THREE.InstancedMesh(geo, mat, 32);
+      // Bind the colour buffer before the first render so selection needs no new shader.
+      run.setColorAt(0, new THREE.Color(1, 1, 1));
       run.castShadow = run.receiveShadow = true;
       run.frustumCulled = false;
       run.count = 0;
