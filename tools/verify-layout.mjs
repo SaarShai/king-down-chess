@@ -39,7 +39,8 @@ try {
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
       if (mode === 'result') {
         localStorage.setItem('kingdown.solo-launch-seen', '1');
-        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; } });
+        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/png' });
+        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size]; } });
       }
       localStorage.setItem('kingdown.save', JSON.stringify({ back: mode === 'result' ? '' : 'RNBQKBNR', fen, moves: [], white: 'human', black: mode === 'result' ? 'ai' : 'human', sound: false, pace: 'off' }));
     }, mode);
@@ -88,8 +89,16 @@ try {
       const menu = page.locator('dialog.game-menu-dialog[open]');
       await button(menu, 'New game').waitFor();
       await button(menu, 'Share result').click();
+      const picture = menu.locator('.crown-preview canvas');
+      await picture.waitFor();
+      assert.equal(await page.evaluate(() => window.resultShared), undefined);
+      const bytes = await picture.evaluate(c => new Promise(resolve => c.toBlob(blob => resolve(blob.size))));
+      assert.deepEqual(await picture.evaluate(c => [c.width, c.height]), [1200, 630]);
+      await button(menu, 'Share picture').click();
       await menu.getByText('Shared', { exact: true }).waitFor();
       assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
+      assert.equal(await page.evaluate(() => window.resultShared), 'King Down · I won by checkmate in 1 turn.');
+      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.png', bytes]);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });
       await context.close();
