@@ -2,8 +2,7 @@
 .play-game[data-finale] { overflow: clip; }
 .play-game[data-finale] .play-board { z-index: 40; }
 .play-game[data-finale=play] .play-reader { opacity: 0; }
-.play-game[data-finale=land] .play-result-body .crown-crest { animation: crown-seat 390ms ease-out both; }
-@keyframes crown-seat { 0%, 80% { opacity: 0; } 100% { opacity: 1; } }
+.play-game[data-finale] .play-result-body .crown-crest { opacity: 0; }
 .crown-ending {
   --fire: 255 180 54; --ice: 80 222 224;
   position: absolute; inset: 0; pointer-events: none; z-index: 60; overflow: clip;
@@ -40,10 +39,46 @@
   mask-image: linear-gradient(transparent, black 15%);
 }
 .crown-focus, .crown-circle {
-  width: min(67dvh, 78vw); aspect-ratio: 1;
+  width: min(69dvh, 96vw); aspect-ratio: 1;
   position: absolute; left: 50%; top: 46%; translate: -50% -50%;
 }
-.crown-focus { left: 46%; }
+.crown-focus { left: 48%; transform-origin: 50% 3%; }
+.crown-signature {
+  position: absolute; top: 37%; left: 70%; width: min(41vw, 66dvh); aspect-ratio: 398/219;
+  translate: -50% -50%;
+}
+.crown-signature::before {
+  content: ''; position: absolute; inset: -25% -18%;
+  background: radial-gradient(ellipse, #050917c7 21%, transparent 71%);
+}
+.crown-wordmark {
+  position: absolute; inset: 0; background: url('/interface/title.svg') center / contain no-repeat;
+  filter: drop-shadow(0 2px 0 #8a4017) drop-shadow(0 4px 8px #100e13);
+}
+.crown-focus:not([data-painted]) :is(.crown-diadem,.crown-impact) { display: none; }
+.crown-portrait {
+  position: absolute; inset: -16% -20%; visibility: hidden; overflow: clip; transform-origin: 50% 35%;
+  background:
+    radial-gradient(ellipse 42% 62% at 50% 40%, rgb(var(--house) / .88), #10233f82 64%, #030814 99%),
+    var(--vista) center / cover;
+}
+.crown-portrait[data-ready] { visibility: visible; }
+.crown-portrait > img {
+  height: 113%; max-width: none; position: absolute; left: 50%; top: 17%;
+  translate: -50% 0;
+}
+.crown-cut {
+  position: absolute; width: 166%; height: 70%; top: 28%; left: -33%;
+  background: radial-gradient(ellipse 48% 1.8%, #fff 18%, #fffaca 73%, transparent),
+    radial-gradient(ellipse 46% 10%, #fffce6, #fff0a1 20%, #fe8f13ce 47%, transparent),
+    radial-gradient(ellipse 46% 45%, #fff9cbec 10%, #ff9938bd 34%, #fe631020 64%, transparent);
+  rotate: -14deg; translate: 0 -50%;
+}
+.crown-cut::before, .crown-cut::after {
+  position: absolute; height: 1px; width: 100%; top: 44%; content: ''; rotate: -2deg;
+  background: linear-gradient(90deg, transparent 15%, #ffeeaa 43%, white 60%, transparent 85%);
+}
+.crown-cut::after { top: 60%; rotate: 1deg; }
 .crown-circle {
   border: 3px solid #fff8b8; border-radius: 50%;
   box-shadow: inset 0 0 1.5rem rgb(var(--house)), 0 0 2rem rgb(var(--house)), 0 0 0 5px #ffeba799;
@@ -54,15 +89,22 @@
   mask-image: linear-gradient(black 80%, transparent);
 }
 .crown-king { position: absolute; inset: 0; }
+.crown-king canvas { filter: drop-shadow(1px -2px 1px rgb(var(--house) / .86)); }
 .crown-king::before {
   content: ''; position: absolute; inset: 89% 9% -8%; background: radial-gradient(ellipse, #080615 0%, #080518ba 26%, transparent 68%);
 }
 .crown-king > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.crown-diadem { position: absolute; inset: 0; }
-.crown-half { position: absolute; inset: 32%; background: url('/ui/crown/diadem.webp') center / contain no-repeat; }
+.crown-diadem { position: absolute; inset: 0; filter: drop-shadow(0 2px 2px #1c071cab) drop-shadow(0 0 5px #ffcc6580); }
+.crown-half { position: absolute; inset: 45.05% 42.2%; background: url('/ui/crown/coronet.webp') center / contain no-repeat; }
 .crown-half:first-child { clip-path: polygon(0 0, 50% 0, 53% 33%, 44% 50%, 57% 56%, 48% 76%, 51% 100%, 0 100%); }
 .crown-half:last-child { clip-path: polygon(100% 0, 49.8% 0, 52.8% 33%, 43.8% 50%, 56.8% 56%, 47.8% 76%, 50.8% 100%, 100% 100%); }
 .crown-impact { position: absolute; left: 83%; top: 96%; }
+.crown-shock {
+  position: absolute; width: min(79dvh, 105vw); aspect-ratio: 2.2; translate: -50% -50%;
+  background: radial-gradient(ellipse, white 2%, #ffd97f 8%, rgb(var(--fire) / .54) 24%, transparent 66%),
+    radial-gradient(ellipse 45% 1%, #fffbee 14%, #ffa511ed 58%, transparent 95%),
+    radial-gradient(ellipse 35% 14%, transparent 70%, #ffedbb 75%, transparent 81%);
+}
 .crown-flare { background: radial-gradient(ellipse, #fffde3 5%, rgb(var(--fire) / .98) 24%, transparent 70%); }
 .crown-prize { display: grid; place-items: center; background: #010b16af; }
 .crown-dawn {
@@ -87,9 +129,13 @@
   mask-image: linear-gradient(transparent 4%, black 45%, black 81%, transparent 91%);
 }
 .crown-gleam::before { top: -5%; }
-.crown-ending[data-settling] :is(.crown-rays,.crown-dawn) { opacity: .26; }
+
+@media (aspect-ratio < 1) {
+  .crown-portrait > img { height: 94%; }
+  .crown-signature { left: 50%; top: 26%; width: min(67vw, 42dvh); }
+  .crown-focus { left: 45%; top: 50%; width: min(60dvh, 96vw); }
+}
 @media (max-aspect-ratio: 4/5) {
   .crown-award { width: 96vw; }
-  .crown-focus { left: 43%; }
   .crown-dawn { background: radial-gradient(ellipse 70% 33%, #fffcdc, rgb(var(--fire) / .46) 38%, transparent 90%); }
 }
