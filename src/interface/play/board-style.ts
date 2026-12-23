@@ -29,9 +29,9 @@ export function boardPicker(active: () => BoardStyle, table: () => Pick<Board, '
       }
       return true;
     },
-    /** Called when leaving the table or creating a different match, never while reviewing a move. */
+    /** Called when leaving the table or creating a different match, never while reviewing a move. A style that still
+     *  loads goes with its table: a match that keeps the board gets it, and a new board does not. */
     next() {
-      ++revision;
       if (!pending) return false;
       apply(pending);
       pending = undefined;
