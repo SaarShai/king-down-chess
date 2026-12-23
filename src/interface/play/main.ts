@@ -88,6 +88,7 @@ import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type 
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
+import { AUTH_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
 import { ObsoleteAction } from '../people/server';
@@ -555,8 +556,11 @@ async function loadPeople() {
     throw error;
   });
 }
-/** A stored session reads as signed out until the account answers: Home waits for that before it offers Sign in. */
-const canSignIn = () => peopleStatus === 'ready' && !!people?.canSignIn && !people.signedIn;
+const storedSession = () => { try { return !!localStorage.getItem(AUTH_KEY); } catch { return false; } };
+/** A stored session reads as signed out until the account answers: Home waits for that before it offers Sign in.
+ *  If the account code cannot load, Home offers it only with no stored session. A press loads the code again. */
+const canSignIn = () => peopleStatus === 'ready' ? !!people?.canSignIn && !people.signedIn
+  : peopleStatus === 'failed' && !!import.meta.env.VITE_SUPABASE_URL && !storedSession();
 const homeSettingsButton = () => root.querySelector<HTMLButtonElement>('.play-home:not(.shell-departing) .home-settings-btn');
 
 function accountSignIn(source: HTMLButtonElement) {

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { introDone, playDetail, resumeLabel } from './home';
 import { meetPiece, ruleTop } from './title/gate';
@@ -194,6 +195,16 @@ it('Home offers the film only to a player who has not seen it and has no progres
 it('Home offers Sign in beside Settings only to a signed-out player of a build with sign-in', () => {
   expect(source).toMatch(/signIn\.hidden = !d\.account\?\.canSignIn;\s*end\.append\(signIn, settingsBtn\)/);
   const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-  expect(main).toContain("const canSignIn = () => peopleStatus === 'ready' && !!people?.canSignIn && !people.signedIn;");
   expect(main).toContain('onSignIn: accountSignIn');
+  const rule = main.match(/^const storedSession = .+$/m)![0] + main.match(/^const canSignIn = [\s\S]+?;$/m)![0].replaceAll('import.meta.env', 'env');
+  const offered = (peopleStatus: string, people?: object, stored: string | null = null, env: object = { VITE_SUPABASE_URL: 'https://example.supabase.co' }) =>
+    runInNewContext(rule + 'canSignIn()', { peopleStatus, people, env, AUTH_KEY: 'kingdown.auth', localStorage: { getItem: (key: string) => key === 'kingdown.auth' ? stored : null } });
+  expect(offered('ready', { canSignIn: true, signedIn: false })).toBe(true);
+  expect(offered('ready', { canSignIn: true, signedIn: true })).toBe(false);
+  expect(offered('ready', { canSignIn: false, signedIn: false })).toBe(false);
+  expect(offered('checking')).toBe(false);
+  // The account code did not load. Sign in tries again, but a player with a stored session is not told that he is signed out.
+  expect(offered('failed')).toBe(true);
+  expect(offered('failed', undefined, '{"access_token":"a"}')).toBe(false);
+  expect(offered('failed', undefined, null, {})).toBe(false);
 });
