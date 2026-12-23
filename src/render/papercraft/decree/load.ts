@@ -6,7 +6,7 @@ import type { PaperBoardScene } from '../PaperBoardScene';
 import type { Stage } from './Stage';
 
 /** Start on entry to a match that can cast. No download or extra draw in a plain game. */
-export function prepareDecrees(scene: PaperBoardScene) {
+export function prepareDecrees(scene: PaperBoardScene, refresh?: (remaining: BoardState[]) => void) {
   let stage: Stage | undefined, loading = false, disposed = false;
   let context: GameRules, at: Position;
   let states: BoardState[] = [];
@@ -14,7 +14,7 @@ export function prepareDecrees(scene: PaperBoardScene) {
     get stage() { return stage; },
     states(list: BoardState[]) {
       states = list;
-      stage?.states(list);
+      return stage?.states(list) ?? list;
     },
     position(rules: GameRules, pos: Position) {
       // The other board owns its figures, poses and power effects.
@@ -27,7 +27,10 @@ export function prepareDecrees(scene: PaperBoardScene) {
       void import('./Stage').then(m => {
         loading = false;
         if (disposed || scene.pixels) return;
-        stage = new m.Stage(scene);
+        stage = new m.Stage(scene, () => {
+          // On a restore keep the ordinary shield until the painted one is ready.
+          if (stage && states.some(s=>s.kind==='firewall')) refresh?.(stage.states(states));
+        });
         stage.position(context, at);
         stage.states(states);
       }, () => { loading = false; }); // Keep the original paper timeline on a first offline visit.
