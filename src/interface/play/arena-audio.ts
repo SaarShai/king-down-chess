@@ -1,24 +1,27 @@
 import { onDrama, type DramaEvents } from './drama';
 import { storedChoice, storeChoice } from './saved';
-import { hasSharedAudioContext } from '../../render/audio-context';
+import { hasSharedAudioContext, useAmbientAudio } from '../../render/audio-context';
+import { soundtrack, type ReadBoard } from './score';
 
 const KEY = 'kingdown.crowd', VOICES = 'kingdown.voices';
 const VOICES_DEFAULT = false;
 const CROWD_AVAILABLE = false;
 
 /** The public event stream has no search data. Only count a turn once the board hands it over. */
-export function arenaAudio(sound: boolean, board?: () => Uint8Array, crowdAvailable = CROWD_AVAILABLE) {
+export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CROWD_AVAILABLE) {
+  useAmbientAudio();
+  const score = soundtrack(sound, game);
   let speaking = storedChoice(VOICES, VOICES_DEFAULT ? ['on', 'off'] : ['off', 'on']) === 'on';
   let cast: DramaEvents['matchStart'] | undefined;
   let voices: typeof import('../../render/voices') | undefined, loadingVoices = false;
   const canSpeak = () => sound && speaking && match && !document.hidden;
   function warmVoices() {
-    if (!board || !cast || !ready || !canSpeak() || loadingVoices || !hasSharedAudioContext()) return;
-    if (voices) { voices.warm(board(), cast.you, cast.kings[cast.you]); return; }
+    if (!game || !cast || !ready || !canSpeak() || loadingVoices || !hasSharedAudioContext()) return;
+    if (voices) { voices.warm(game().pos.board, cast.you, cast.kings[cast.you]); return; }
     loadingVoices = true;
     void import('../../render/voices').then(module => {
       voices = module;
-      if (cast && canSpeak()) voices.warm(board(), cast.you, cast.kings[cast.you]);
+      if (cast && canSpeak()) voices.warm(game().pos.board, cast.you, cast.kings[cast.you]);
     }).catch(() => {}).finally(() => { loadingVoices = false; });
   }
   let enabled = crowdAvailable && storedChoice(KEY, ['on', 'off']) === 'on';
@@ -51,7 +54,9 @@ export function arenaAudio(sound: boolean, board?: () => Uint8Array, crowdAvaila
   let moves: DramaEvents['moveCommitted'][] = [];
   const remember = (move: DramaEvents['moveCommitted']) => { moves.push(move); voices?.move(move); };
   onDrama('matchStart', start => {
-    const { over, mode } = cast = start;
+    cast = start;
+    const { over, mode } = start;
+    score.enter(over);
     voices?.reset();
     online = mode === 'online';
     match = !over;
@@ -68,23 +73,30 @@ export function arenaAudio(sound: boolean, board?: () => Uint8Array, crowdAvaila
     voices?.target();
     const turn = moves;
     moves = [];
+    const update = score.handover(turn, check !== null);
+    if (update) seen(update);
     if (audible()) seen(() => { if (audible()) audience?.turn(turn, check !== null); });
   });
   onDrama('matchEnd', ({ how, result }) => {
     seen(() => {
+      score.end();
       if (audible()) audience?.end(result, how === 'checkmate');
       match = false;
       voices?.stop();
     });
     moves = [];
   });
-  onDrama('matchLeft', () => { epoch++; queued = []; match = ready = false; audience?.reset(); voices?.reset(); moves = []; });
+  onDrama('matchLeft', () => { score.home(); epoch++; queued = []; match = ready = false; audience?.reset(); voices?.reset(); moves = []; });
   const stop = () => { audience?.stop(); voices?.stop(); };
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : warm());
   return {
     revealed,
-    boardReady() { ready = true; warm(); },
-    sound(on: boolean) { sound = on; if (sound) warm(); else stop(); },
+    boardReady() { ready = true; warm(); score.ready(); },
+    unlock() { score.gesture(); warm(); },
+    menu: score.overlay,
+    get music() { return score.enabled; },
+    setMusic: score.set,
+    sound(on: boolean) { sound = on; score.sound(on); if (sound) warm(); else stop(); },
     target(square: number) { voices?.target(square); },
     tap(square: number, piece: number) {
       return canSpeak() && cast && voices?.tap(square, piece, cast.kings[cast.you]);

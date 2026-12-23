@@ -27,6 +27,20 @@ export interface TrySpotlight {
 
 export interface TryPieceDraft extends NewGameDraft { spotlight: TrySpotlight; fen: string }
 
+// Before links became puzzles, Continue could reopen these matches without the link or spotlight.
+// Match the original position exactly, even after the player and Bot have moved.
+const tryStarts = new Set([
+  ...TRY_PIECES.map(piece => SCENES[piece].fen),
+  '6k1/5ppp/8/3q4/3P4/2PAP3/5PPP/6K1 w - - 0 12', // Archer
+  '6k1/r4ppp/1b6/2n5/3S4/8/5PPP/6K1 w - - 0 12', // Beast
+  '4k3/3p1ppp/8/8/3gO3/8/5PPP/4R1K1 w - - 0 12', // Ogre
+  '6k1/5ppp/8/8/3q4/8/2PPPPPP/3L2K1 w - - 0 12', // Paladin
+  '2q3k1/5ppp/3pp3/3N4/8/8/5PPP/6K1 w - - 0 12', // Knight
+  '4r1k1/5ppp/8/8/8/8/3M1PPP/4K3 w - - 0 12', // Maester
+  '4r1k1/5ppp/8/8/8/8/3G1PPP/4K3 w - - 0 12', // Guard
+]);
+export const isTryScene = (fen: string) => tryStarts.has(fen);
+
 /** The defaults of a try link: pieces only (no powers, no cards), the Friendly level, the player is Light. */
 export const TRY_CHOICES: Readonly<Choices> = Object.freeze({ setup: 'pieces', level: 'casual', sideChoice: 'light' });
 

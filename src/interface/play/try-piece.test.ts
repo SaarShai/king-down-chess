@@ -8,7 +8,7 @@ import { toFen } from '../../rules/setup';
 import { SAVE_KEY } from '../../screen/save';
 import { DEFAULT_OPTIONS } from './new-game';
 import { readStored, rulesOf, snapshot } from './saved';
-import { TRY_PIECES, createTryPieceDraft, parseTryPiece, signatureDone, spotlightOf, tryDraftFromSearch, tryGame, trySignature, type TryPiece } from './try-piece';
+import { TRY_PIECES, createTryPieceDraft, isTryScene, parseTryPiece, signatureDone, spotlightOf, tryDraftFromSearch, tryGame, trySignature, type TryPiece } from './try-piece';
 import { DraftTurn } from './turn';
 
 const scene = (piece: TryPiece): Game => tryGame(createTryPieceDraft(piece));
@@ -44,6 +44,7 @@ describe('try scenes', () => {
       expect(draft).toMatchObject({ setup: 'pieces', level: 'casual', sideChoice: 'light', player: 0 });
       expect(draft.rules.kings).toEqual([null, null]);
       expect(toFen(game.pos)).toBe(draft.fen);
+      expect(isTryScene(snapshot(new DraftTurn(game)).fen)).toBe(true);
       // The preview is the scene, so the first frame preloads the right art.
       expect(toFen(draft.game.pos)).toBe(draft.fen);
       expect(game.status).toBe('playing');
@@ -199,6 +200,31 @@ describe('a try link and the saved game (main.ts boot)', () => {
     draft.stage(draft.legal.find(m => game.context.toLan(draft.now, m) === 'e2-e4')!); draft.commit();
     return { ...snapshot(new DraftTurn(game)), skill: 'club', coords: true, sound: true, pace: 'normal', gameAt: 500 };
   }
+
+  it('excludes every old link after Continue, but counts a normal Bot game', () => {
+    const resume = (save: object) => {
+      vi.stubGlobal('localStorage', { getItem: (key: string) => key === SAVE_KEY ? JSON.stringify(save) : null });
+      const stored = readStored();
+      expect(stored.kind).toBe('resume');
+      return stored.resume!.draft;
+    };
+    expect(isTryScene(snapshot(resume(savedSolo())).fen)).toBe(false);
+    for (const [fen, move] of [
+      ['6k1/5ppp/8/3q4/3P4/2PAP3/5PPP/6K1 w - - 0 12', 'Ad3*d5'],
+      ['6k1/r4ppp/1b6/2n5/3S4/8/5PPP/6K1 w - - 0 12', 'Sd4xc5xb6xa7'],
+      ['4k3/3p1ppp/8/8/3gO3/8/5PPP/4R1K1 w - - 0 12', 'Oe4>d4-c4'],
+      ['6k1/5ppp/8/8/3q4/8/2PPPPPP/3L2K1 w - - 0 12', 'Ld1xd4'],
+      ['2q3k1/5ppp/3pp3/3N4/8/8/5PPP/6K1 w - - 0 12', 'Nd5-e7'],
+      ['4r1k1/5ppp/8/8/8/8/3M1PPP/4K3 w - - 0 12', 'Md2<>e1'],
+      ['4r1k1/5ppp/8/8/8/8/3G1PPP/4K3 w - - 0 12', 'Gd2-e2'],
+    ]) {
+      const game = tryGame({ fen, rules: rulesOf('pieces', [null, null], [[], []]) });
+      expect(game.playLan([move])).toBe(1);
+      const restored = resume({ ...savedSolo(), ...snapshot(new DraftTurn(game)) });
+      expect(toFen(restored.game.pos)).not.toBe(fen);
+      expect(isTryScene(snapshot(restored).fen)).toBe(true);
+    }
+  });
 
   it('opens only a puzzle and never asks to discard a saved match', async () => {
     const { playPuzzle, tried } = await boot(savedSolo());

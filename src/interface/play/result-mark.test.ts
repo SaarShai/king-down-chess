@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { countRival, rivalScore } from './rivals';
+import { kingLabel } from './texts';
 import { Game } from '../../game';
 import { parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
@@ -38,8 +40,10 @@ it.each(ends)('decision 6, narrowed: %s opens its result card again while the ma
   const record = end();
   expect(readStored().kind).toBe('finished');
   expect(markedResult(readStored())).toBeNull(); // no mark: Home
-  markResult(record);
+  const at = markResult(record);
+  expect(at).toBe(readStored().save!.gameAt);
   const before = localStorage.getItem('kingdown.save'), back = markedResult(readStored())!;
+  expect(back.finished.at).toBe(at);
   expect({ player: back.player, resigned: back.finished.resigned, status: back.game.status, turn: back.game.pos.turn }).toEqual(facts);
   expect(back).toMatchObject({ level: 'clever', playedMs: 125_000 });
   expect(back.draft.length).toBe(0);
@@ -87,4 +91,18 @@ it('a tab that refuses its storage opens Home', () => {
   vi.stubGlobal('sessionStorage', { getItem: refuse, setItem: refuse, removeItem: refuse });
   markResult(record); clearResult();
   expect(markedResult(readStored())).toBeNull();
+});
+
+it('the second tab can read the same score after a reload but cannot count that game twice', () => {
+  const record = save(mate()), name = kingLabel(undefined, 1);
+  const at = markResult(record)!;
+  countRival(at, name, 'win');
+  const first = localStorage.getItem('kingdown.rivals');
+  vi.stubGlobal('sessionStorage', storage());
+  const again = markResult(record)!;
+  expect(again).toBe(at);
+  countRival(again, name, 'win');
+  const result = markedResult(readStored())!;
+  expect(rivalScore(result.finished.at, name)).toEqual({ you: 1, king: 0, draws: 0 });
+  expect(localStorage.getItem('kingdown.rivals')).toBe(first);
 });

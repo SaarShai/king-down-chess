@@ -8,6 +8,7 @@ import { typeName, type GameType, type Level } from './saved';
 import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { loadProgress } from './progress';
+import { lastRivalLine } from './rivals';
 import { sealTable } from './seal-table';
 import { watchDailyProgress } from '../daily-puzzles/home-progress';
 import { valley } from './title/valley';
@@ -457,6 +458,10 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   if (strip) start.append(secondary);
   if (d.status) start.prepend(el('p', 'home-note', d.status));
   const offer = d.offer(main); if (offer) start.append(offer);
+  if (!hasGame && !offer && !resumeRun && games.every(g => g.state === 'finished')) {
+    const last = lastRivalLine();
+    if (last) start.querySelector('.home-play-actions')?.append(el('p', 'home-rival', last));
+  }
   home.dataset.state = main === newGame ? 'new' : 'saved';
   const { dock } = view;
   const cover = !hasGame && !rows.length && !offer && !d.status;
