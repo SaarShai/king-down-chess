@@ -7,13 +7,14 @@ const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), body =
 const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };
 
 /** fitResult on a stub card: the action row moves up `step` px for each part that the fit takes away. */
-function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = false, tight = 0 }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number; line?: boolean; tight?: number }) {
+function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = false, tight = 0, printTop }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number; line?: boolean; tight?: number; printTop?: number }) {
   const card = { dataset: { fit: '' } as Record<string, string>,
     // A card with no fixed height grows with its row.
     getBoundingClientRect: () => ({ bottom: cardBottom ?? row.getBoundingClientRect().bottom + padding }),
-    querySelector: (selector: string) => selector === '.play-result-actions' ? row : selector === '.play-result-whatif' && line ? {} : null };
+    querySelector: (selector: string) => selector === '.play-result-actions' ? row : selector === '.play-result-whatif' && line ? {}
+      : selector === '.crown-print' && printTop !== undefined ? { getBoundingClientRect: () => ({ top: printTop }) } : null };
   const row = { getBoundingClientRect: () => ({ bottom: rowBottom - step * card.dataset.fit.trim().split(' ').filter(Boolean).length - ('tight' in card.dataset ? tight : 0) }) };
-  const detail = { querySelector: () => card, getBoundingClientRect: () => ({ bottom: detailBottom }) };
+  const detail = { querySelector: () => card, getBoundingClientRect: () => ({ top: 500, bottom: detailBottom }) };
   const scope: Record<string, unknown> = { detail, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: `${padding}px` }) };
   runInNewContext(transformSync('main.ts', source('fitResult')).code, scope);
   (scope.fitResult as () => void)();
@@ -45,6 +46,8 @@ it('the What If line goes first: the card without it is the card as it was', () 
 it('keeps the totals when the smaller crest is enough for them', () => {
   const short = { detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 900 };
   expect(fit({ ...short, tight: 40 })).toBe('figures seal');
+  // The Share picture would pass the top of the reader: the totals go.
+  expect(fit({ ...short, tight: 40, printTop: 490 })).toBe('figures seal numbers');
   // Not enough: the totals go, as before.
   expect(fit({ ...short, tight: 10 })).toBe('figures seal numbers');
 });
