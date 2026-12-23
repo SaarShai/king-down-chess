@@ -18,9 +18,11 @@ const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel
 const ROLES = ['button', 'link', 'switch', 'radio', 'checkbox', 'tab', 'menuitem', 'option', 'slider', 'textbox', 'combobox'];
 const SENTINEL = 'kingdown-scene-sentinel';
 const groups = {
-  1: ['320x568', '360x640', '736x414', '1024x768', '1440x900'],
-  2: ['390x844', '568x320', '844x390', '900x600'],
+  1: ['320x568', '360x640', '1024x768', '1440x900'],
+  2: ['390x844', '568x320', '844x390'],
   3: ['1280x800', '667x375'],
+  // The two game-screen sizes: parts 1 and 2 came too near the job's time limit with them.
+  4: ['736x414', '900x600'],
 };
 const part = process.env.KINGDOWN_CHECK_PART || '';
 if (part && !Object.hasOwn(groups, part)) throw new Error(`Unknown KINGDOWN_CHECK_PART: ${part}`);
