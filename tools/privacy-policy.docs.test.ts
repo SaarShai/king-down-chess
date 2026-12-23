@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 
 const pages = [
  { file: 'public/privacy.html', counters: 'how many new games, new boards, computer turns and reports you asked for on the website or in the ChatGPT app', deletion: 'badges, alerts and games against the computer' },
- { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, computer turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the computer' },
+ { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, Bot turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the Bot' },
 ];
 describe.each(pages)('$file', ({ file, counters, deletion }) => {
 const policy = readFileSync(file, 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
