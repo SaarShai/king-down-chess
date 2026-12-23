@@ -64,7 +64,7 @@ it('counts the longest chain, not the marked pieces', () => {
   expect(line('6k1/8/8/8/2N5/3s4/4P3/6K1')).toBe('');
   // Two of three marked pieces.
   expect(reach(at('6k1/8/8/1P6/2N5/3s4/4P3/6K1'), 'd3')).toEqual(['b5 c4 e2', 2]);
-  expect(line('6k1/8/8/1P6/2N5/3s4/4P3/6K1')).toBe('Their Beast can capture 2 of your pieces in one turn.');
+  expect(line('6k1/8/8/1P6/2N5/3s4/4P3/6K1')).toBe('Their Beast can capture up to 2 of your pieces in one turn.');
   // Four marked pieces and the limit of three.
   expect(reach(at('6k1/8/4P3/3B4/2RN4/3s4/8/6K1'), 'd3')).toEqual(['c4 d4 d5 e6', 3]);
   expect(line('6k1/8/4P3/3B4/2RN4/3s4/8/6K1')).toBe('Their Beast can capture up to 3 of your pieces in one turn.');
