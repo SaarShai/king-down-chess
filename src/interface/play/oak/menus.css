@@ -270,6 +270,7 @@
   .fg-top .fg-intro {
     padding-inline: 12px; width: auto;
   }
+  @media (max-width: 365px) { .fg-top :is(.fg-back, .fg-intro) { padding-inline: 7px; } }
   .fg-demo-choices button {
     box-shadow: none; border-image-width: 10px; padding-inline: 9px;
   }
