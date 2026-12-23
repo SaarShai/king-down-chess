@@ -247,11 +247,14 @@ export function routeLine(marks: PlainMarks): string {
 }
 /** The Versus card for a screen reader: each king and its power. */
 export const versusLine = (you: string, youPower: string, rival: string, rivalPower: string) =>
-  `Your ${you}${youPower ? ` with ${youPower}` : ''} faces Bot Brain’s ${rival}${rivalPower ? ` with ${rivalPower}` : ''}.`;
+  `Your ${you}${youPower ? ` with ${youPower}` : ''} faces the ${rival}${rivalPower ? ` with ${rivalPower}` : ''}.`;
 
 export const kingLabel = (name: KingName | undefined, side: Color) =>
   name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';
 
+/** A match line with the name of the king across the board. "Bot Brain" stays the name of the opponent where no king sits. */
+export const kingWords = (line: string, king: string) => line.replace(/Bot Brain’s king\b/gi, 'Bot Brain')
+  .replace(/(^|[.!?] )?Bot Brain/g, (_, start?: string) => start === undefined ? `the ${king}` : `${start}The ${king}`);
 /** The Bot king ended a lost match (yield.ts). */
 export const crownLine = (rival: string) => `The ${rival} gave up his crown.`;
 /** The result card separates the outcome from its cause. `crown`: the Bot king gave up his crown, so the player wins. */

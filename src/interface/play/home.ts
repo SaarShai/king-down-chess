@@ -1,7 +1,7 @@
 import { button, icon } from '../ui/kit.js';
 import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
-import { panelText, text } from './texts';
+import { kingLabel, panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import { gauntletEnabled, type NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
@@ -360,7 +360,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   /** One running game as a card. The card is the Continue control: a button holds phrasing content only, so the parts are spans. */
   const gameCard = (game: PersonGame | undefined, wide: boolean) => {
     const local = game ? null : d.resume!, preview = local ? savedPreview(local.draft, local.player) : game!.preview!;
-    const name = local ? text.computer : game!.name;
+    const side: Color = local?.player ? 0 : 1, name = local ? kingLabel(local.draft.game.rules.kings[side]?.king, side) : game!.name;
     const face = local ? el('img', 'profile-portrait') : profilePortrait(name, game!.avatar);
     if (face instanceof HTMLImageElement && local) { face.src = botArt(computerPortrait(local.level)); face.alt = ''; }
     const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
@@ -372,9 +372,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       seatName.replaceChildren(name.slice(0, middle), el('wbr'), name.slice(middle));
     }
     copy.append(seatName);
-    if (local) copy.append(el('span', '', text[local.level]));
+    if (local) copy.append(el('span', '', `${text[local.level]} Bot`));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).
-    const statusText = local ? stateText[preview.state] : game!.status;
+    const statusText = !local ? game!.status : preview.state === 'computer' ? `${name}’s turn` : stateText[preview.state];
     const status = local ? el('strong', '', statusText) : statusParts(el('strong'), [statusText]);
     status.dataset.mine = String(local ? preview.state !== 'computer' : game!.mine);
     // The chevron after the state says that the card opens the game, as on the game rows.

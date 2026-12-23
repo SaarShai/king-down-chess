@@ -1,5 +1,4 @@
 import { onDrama, type DramaEvents, type DramaMove } from '../drama';
-import { kingLabel } from '../texts';
 import { costume, gaze, recoil } from './gaze';
 import { command } from './order';
 import { caster } from './element';
@@ -26,9 +25,6 @@ function paint(parent: HTMLElement, file: string) {
 
 function portrait(table: HTMLElement, match: Match) {
   const row = table.querySelector<HTMLElement>('.play-opp')!;
-  const title = row.querySelector<HTMLElement>('.play-opponent-name')!;
-  const level = row.querySelector<HTMLElement>('.opponent-clock')!;
-  const was = title.textContent, difficulty = level.textContent;
   const root = part(row, 'seat');
   root.setAttribute('aria-hidden', 'true');
   const suit = costume(match);
@@ -63,8 +59,6 @@ function portrait(table: HTMLElement, match: Match) {
 
   const seated = Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
-    title.textContent = kingLabel(suit.king, suit.side);
-    level.textContent = difficulty + ' Bot';
     table.dataset.rival = suit.king.toLowerCase();
   }).catch(() => {
     if (seat?.leave === leave) { leave(); seat = undefined; }
@@ -216,7 +210,6 @@ function portrait(table: HTMLElement, match: Match) {
       return;
     }
     root.remove(); delete table.dataset.rival;
-    title.textContent = was; level.textContent = difficulty;
   }
   danger(match.check);
   turn(match.turn === match.you);

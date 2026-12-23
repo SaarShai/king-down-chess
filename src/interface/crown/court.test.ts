@@ -49,6 +49,17 @@ describe('the final seat of the Bot king', () => {
     expect(rank.textContent).toBe('Fierce Bot');
   });
 
+  it('leaves the name and the level of a reloaded result as the row has them', async () => {
+    const { card, row, rank, game } = table(), live = row.querySelector;
+    Object.assign(row, { querySelector: (s: string) => s.startsWith('.rival-seat') ? null : live(s) });
+    Object.assign(game, { hasAttribute: () => false });
+    vi.stubGlobal('Image', class { style = {}; decode() { return Promise.resolve(); } });
+    vi.stubGlobal('document', { createElement: () => ({ classList: { add() {} }, setAttribute() {}, style: { setProperty() {} }, append() {} }) });
+    await atTable(card, 'Shadow', 1, true);
+    expect(row.append).toHaveBeenCalledOnce();
+    expect(rank.textContent).toBe('Fierce Bot');
+  });
+
   it('shows the losing Shadow bareheaded and restores the correct colour on either side', () => {
     expect(opponentPose(undefined, 1, true)).toMatchObject({ view: 'guard', file: 'at-rest' });
     expect(opponentPose('Shadow', 0, true).file).toBe('at-rest-shadow-w');
