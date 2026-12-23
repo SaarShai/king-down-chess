@@ -679,6 +679,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.onFiguresChanged?.(!!pixels);
       if (!pixels) void moments.load();
       rebuild();
+      pixels?.prepare(marks);
       previous?.dispose();
       scene.requestRender();
       return true;
@@ -1425,6 +1426,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       scene.requestRender();
       for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
+      if (!disposed) pixels?.prepare(marks);
       seat();
       if (introArmed && !disposed && position) introWhenSeen();
     },

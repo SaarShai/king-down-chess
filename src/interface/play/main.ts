@@ -2051,7 +2051,7 @@ function afterStage(before: Position, move: Move) {
         ? 'Check. End turn, or undo.' : controls.state.textContent;
       announce([stepLines().at(-1), state, hint].filter(Boolean).join(' '));
     };
-    if (!onlineActive && action && boardStyle === 'paper' && move.captures.length && !keyed && replyMotion()) {
+    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && move.captures.length && !keyed && replyMotion()) {
       board?.mark({ rings: [], paths: [], steps: [] });
       afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
     } else panel();

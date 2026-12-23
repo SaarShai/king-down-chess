@@ -3,6 +3,7 @@ import type { RuntimeBank } from '../painted/character-runtime.mjs';
 import { loadPixelArt } from '../pixel/PixelBoard';
 import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOptions, type PickMask, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { PaperBoardScene } from './PaperBoardScene';
+import type { PaperMarks } from './PaperMarks';
 import type { Sole } from './FootLight';
 import { TILE_SIZE } from './types';
 import type { PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
@@ -129,6 +130,16 @@ class PixelFigures implements PixelStage {
     return figure;
   }
 
+  /** The idle Pixel faces never use the tile depth shaders or the ink sheet.
+   * Prepare both while the board is opening, before a tap lifts a tile. */
+  prepare(marks: PaperMarks) {
+    const { renderer, camera, scene } = this.scene;
+    renderer.compile(marks.root, camera, scene);
+    const ink = marks.root.getObjectByName('ink-sheet') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
+    if (ink?.material.map) renderer.initTexture(ink.material.map);
+    this.figures.values().next().value?.requestRender();
+  }
+
   swing(p: AnimatedPaperPiece, target: AnimatedPaperPiece, lead: number, follow: number, stationary: boolean, push: boolean) {
     if (!(p instanceof Figure)) return;
     const to = target.root.position.clone(), from = p.root.position;
@@ -246,8 +257,10 @@ class Figure extends AnimatedPaperPiece {
   }
 
   strikePoint(part: Exclude<PixelPart,'foot'>, _phase: number, _side: number, out: THREE.Vector3) {
-    const bank = this.currentBank!;
-    atlasPoint(this.frame, bank.character, part, out).divideScalar(bank.registrationHeightPx);
+    if (!this.uniforms.pin.value.z || !this.height) return false;
+    // The shared strike converts hinge fractions to world space. Undo that
+    // transform here so its sparks land on the screen-aligned drawing.
+    this.hingeGroup.worldToLocal(this.point(part, out)).divideScalar(this.height);
     return true;
   }
 
