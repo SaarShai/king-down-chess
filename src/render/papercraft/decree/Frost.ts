@@ -105,8 +105,13 @@ export function freeze(p: Paint, king: Caster | undefined, routes: Point[][], sq
   p.terrain.print(3,tile.x/TILE_SIZE,-tile.z/TILE_SIZE,2.71*rise,2.6*rise,.23,fade);
   p.back.plane(at.z-.028);
   for (const side of [-1,1]) {
-    const height=(wall ? 2.09 : 1.86)*swell;
-    p.back.print(0,at.x+side*(wall ? .66 : .47),at.y+height*.38,-side*(wall ? 1.83 : 1.25),height,wall ? 0 : -.23*side,fade);
+    if (wall) {
+      // Two buttresses flank the guard. An open arch keeps the ally visible through the crest.
+      const height=(side>0 ? 1.83 : 2.14)*swell;
+      p.front.print(0,target.x+side*(.33+.37*swell),target.y+.38*height,-side*.94*swell,height,-side*.061,fade);
+    } else {
+      p.back.print(0,at.x+side*.47,at.y+.71*swell,-side*1.25,1.86*swell,-.23*side,fade);
+    }
     p.front.print(0,target.x+side*(.33+.26*swell),target.y+.23*swell,-side*(.48+.37*swell),.94*swell,0,.98*fade);
     f.spot(target.x+side*.63,target.y+.32, .51,.88,0x8af8ff,light*rise*.64);
   }
