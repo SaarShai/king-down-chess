@@ -288,7 +288,7 @@ it('keeps the association file in a parked site build and serves JSON before the
     // The join page of the host before the page route table (docs/specs/platform-seam/issues/02-route-table.md).
     // The share tags (tools/platform.test.ts) come between the title and the one script.
     expect(joinPage).toBe(JOIN_PAGE);
-    expect(joinPage).toMatch(/^<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Join King Down<\/title>(?:<(?:meta|link) [^<>]*>)+<script>location\.replace\("\/next\.html#join=" \+ location\.hash\.slice\(1\)\);<\/script><\/html>$/);
+    expect(joinPage).toMatch(/^<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>You are invited to a game of King Down<\/title>(?:<(?:meta|link) [^<>]*>)+<script>location\.replace\("\/next\.html#join=" \+ location\.hash\.slice\(1\)\);<\/script><\/html>$/);
     expect(joinPage.split('<script>')).toHaveLength(2);
     let destination = '';
     runInNewContext(/<script>(.*?)<\/script>/.exec(joinPage)![1], { location: { hash: '#fixture-token', replace: (value: string) => { destination = value; } } });

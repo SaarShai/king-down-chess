@@ -60,3 +60,17 @@ it.each(TRY_PIECES)('%s shares its scene and a chat-sized capture outside the ga
   expect(picture.byteLength).toBeLessThan(300_000);
   expect(await sharp(picture).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
 });
+
+it('gives the Daily its own page and a picture with no position on it', async () => {
+  const page = raw('daily.html').toString(), picture = raw('ui/faces/daily.jpg');
+  for (const tag of [
+    'property="og:url" content="https://kingdown.dev/daily.html"', 'property="og:image" content="https://kingdown.dev/ui/faces/daily.jpg"',
+    'property="og:title" content="King Down Daily: three new puzzles every day"', 'name="twitter:card" content="summary_large_image"',
+    'rel="canonical" href="https://kingdown.dev/"',
+  ]) expect(page).toContain(tag);
+  let target = '';
+  runInNewContext(forward(page), { URL, location: { href: 'https://preview.test/daily.html?via=group', replace: (url: string) => { target = url; } } });
+  expect(target).toBe('https://preview.test/next.html?via=group&daily=1');
+  expect(picture.byteLength).toBeLessThan(300_000);
+  expect(await sharp(picture).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+});

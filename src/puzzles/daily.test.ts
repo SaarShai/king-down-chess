@@ -190,7 +190,7 @@ describe('daily puzzles: storage and share', () => {
     expect(text.split('\n')[0]).toBe('⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈');
     expect(text.split('\n')[1]).toBe('30 Nov 2026 · 1-day streak');
     expect(text).not.toContain('🔥');
-    expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/?daily=1');
+    expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/daily.html');
     expect(text).not.toMatch(/today|[a-h][1-8]/i);
   });
 });

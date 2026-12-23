@@ -146,7 +146,9 @@ it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share 
   for (const [pattern, value] of shareTags) {
     const found = Array.from(head.matchAll(pattern), match => match[1]);
     expect(found, `${page}: ${pattern.source}`).toHaveLength(1);
-    if (value) expect(found[0], `${page}: ${pattern.source}`).toBe(value);
+    // The invite page says in its titles that it is an invitation; the other tags are those of the home page.
+    const wanted = page === 'join page' && /(og|twitter):title/.test(pattern.source) ? 'You are invited to a game of King Down' : value;
+    if (wanted) expect(found[0], `${page}: ${pattern.source}`).toBe(wanted);
     // A tag names no person, game or invite.
     expect(found[0], `${page}: ${pattern.source}`).not.toMatch(/#|\/g\/|\/j\b|join=/);
   }

@@ -1,6 +1,7 @@
 // The Daily Puzzles screens and seams in Node: the view models, the words, the share card drawing and the
 // main.ts seams. The browser proof of a whole run is tools/verify-daily-puzzles.mjs.
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- tools/lib/model-names.mjs has JSDoc types only
 import { findModelNames as findNames } from '../../../tools/lib/model-names.mjs';
@@ -96,8 +97,12 @@ describe('the share card', () => {
     expect(words.join('')).toContain('21 FEB 2027');
     expect(words.join('')).not.toContain('STREAK');
   });
-  it('prints the link in its true case, so a typed link opens the puzzles', () => {
-    expect(cardLink()).toBe('kingdown.dev/?daily=1');
-    expect(isPuzzleLink(`?${cardLink().split('?')[1]}`)).toBe(true);
+  it('prints the address of the Daily page, and that page opens the puzzles', () => {
+    expect(cardLink()).toBe('kingdown.dev/daily.html');
+    const page = readFileSync('public/' + cardLink().split('/')[1], 'utf8'), href = 'https://' + cardLink();
+    let target = '';
+    runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)![1], { URL, location: { href, replace: (url: string) => { target = url; } } });
+    expect(new URL(target).pathname).toBe('/next.html');
+    expect(isPuzzleLink(new URL(target).search)).toBe(true);
   });
 });
