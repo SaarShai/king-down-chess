@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { squareToWorld, type PaperSceneHost } from '../types';
-import { AttackHistory, DuelLens, shotWeight } from './Duel';
+import { AttackHistory, attackZoom, DuelLens, shotWeight } from './Duel';
 import { figurePoint, type StrikeFigure } from './FigurePoints';
 
 describe('following an attack', () => {
@@ -47,10 +47,12 @@ describe('following an attack', () => {
         lens.track(1,a,b,.63,.12,.86,1.1);
         lens.finish();
         expect(camera.projectionMatrix.elements[0]).toBeGreaterThan(fit.elements[0]*1.9);
+        expect(attackZoom(camera)).toBeCloseTo(camera.projectionMatrix.elements[0]/fit.elements[0],10);
         const tap = b.clone().project(camera);
         expect(Math.max(Math.abs(tap.x), Math.abs(tap.y))).toBeLessThan(1);
         expect(tap.unproject(camera).distanceTo(b)).toBeLessThan(1e-10);
         lens.reset();
+        expect(attackZoom(camera)).toBe(1);
         expect(camera.projectionMatrix.equals(fit)).toBe(true);
         expect(camera.projectionMatrixInverse.equals(inverse)).toBe(true);
       }
@@ -58,6 +60,7 @@ describe('following an attack', () => {
       lens.track(1,new Vector3(),new Vector3(),.5,0,0,1);
       lens.finish();
       expect(camera.projectionMatrix.equals(fit)).toBe(true);
+      expect(attackZoom(camera)).toBe(1);
       host.reducedMotion = false;
     }
   });

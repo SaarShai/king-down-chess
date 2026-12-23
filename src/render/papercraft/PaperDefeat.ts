@@ -37,6 +37,8 @@ export const DEFEAT_UNITS = (4.3 * (TILE_SIZE / 4)) / 120;
 export interface DefeatFrame {
   /** Lean (rad, + tips the top away from the camera) and rock (rad, + tips the top to -x), from the upright card. */
   lean: number; rock: number;
+  /** Rotation above the planted hips (radians, positive toward screen right). */
+  bend?: number;
   /** The foot's offset (world units): x, up, z (+ toward the camera). */
   x: number; y: number; z: number;
   /** Squash about the foot. */
@@ -185,7 +187,15 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const brace = cut ? 1 - easeOut((t - .045) / .159) : 0;
   const winded = !cut && breaksApart(blow) ? 1 - easeOut((t-.033)/.153) : 0;
   const jolt = (0.65 + 0.35 * easeOut(t / 0.16) - .412*brace) * (1 - settle * settle * (3 - 2 * settle));
-  const carry = cut ? easeOut((t - .156) / .65) : easeOut((t - .11) / .73);
+  const shot = blow.arrow != null;
+  // The body takes the impulse in three stages. The shoulders snap back on
+  // contact, the boot rocks over its outside edge, then the floor lets go.
+  const plant = shot ? .226 : blow.swing ? .174 : heavy ? .158 : tossed ? .115 : .13;
+  const release = easeOut((t-(shot ? .096 : .066))/(.125+plant*.40));
+  // A released arrow catches up in the air. Its landing keeps the same beat
+  // whether a collapse sheet is ready or the standing pose takes the blow.
+  const landing = shot ? .68 : .745;
+  const carry = cut ? easeOut((t-.156)/.65) : easeOut((t-plant)/(landing-plant));
   const size = Math.min(1.42, force);
   const reach = tossed ? .63 : bitten ? .14-.32*carry : cut ? .52 : blow.arrow ? .99 : blow.swing ? .54 : .35;
   const drift = TILE_SIZE * size * carry * reach;
@@ -202,13 +212,17 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   // Keep the split open until the panels turn into fragments at the floor beat.
   const rip = cut ? easeOut((t - .14) / .24) : 0;
   const crumble = cut ? clamp((t - .53) / .23, 0, 1) : breaksApart(blow) ? easeOut((t-.55)/.26) : 0;
+  const tip = (shot ? .56 : blow.swing ? (heavy ? .37 : .51) : tossed ? .46 : heavy ? .36 : .35)*(.46+.54*room);
+  const twist = (.68+.32*easeOut(t/.092))*(1-easeOut((t-.108)/.31));
+  const bend = cut ? 0 : side*tip*twist*Math.min(1.16,size);
   const back = blow.endRank && drift>0 ? Math.min(drift,TILE_SIZE*.09) : drift;
   return {
     x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*(slip+fling),
     y: TILE_SIZE*lift*(blow.endRank ? 2.4 : 4)*carry*(1-carry), z: z*back,
-    lean: -z * jolt * 0.18, rock: -roll * (jolt - .38*winded) * size - (tossed ? side * carry * 0.69 * room : 0),
-    sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
-    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt - .176*brace - (heavy ? .04 : .19)*winded,
+    bend, lean: -z*jolt*.18*(cut ? 1 : .36+.64*release),
+    rock: -roll*jolt*size*(cut ? 1 : .085+release*(shot ? 1.08 : .95)) - (tossed ? side * carry * .69 * room : 0),
+    sx: 1 + (heavy ? (blow.swing ? .074 : .22)*(1-.84*carry) : cut ? .04 : -.05) * jolt,
+    sy: 1 + (heavy ? -(blow.swing ? .197 : .39)*(1-.92*carry) : bitten ? -.14 : .06) * jolt - .176*brace - (heavy ? .04 : .15)*winded,
     opacity: 1 - crumble*crumble, split: rip || brace ? {
       x: side * TILE_SIZE * ((.157 + .21*crumble) * rip * room + .087*brace), y: TILE_SIZE * (.072*rip-.024*brace),
       tilt: side*(.54*brace-.2*rip), lowTilt: side*(.084*rip-.17*brace),

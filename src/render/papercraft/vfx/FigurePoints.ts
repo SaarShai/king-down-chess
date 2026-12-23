@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
 import { isMomentBank } from '../MomentSheets';
 import { TILE_SIZE, type PaperPieceHandle } from '../types';
+import { onSurface } from './Brace';
 import { castingPoint, weaponPoint } from './Aim';
 
 export type StrikePoint = 'hand' | 'tip' | 'chest';
@@ -24,7 +25,7 @@ export function figurePoint(p: StrikeFigure, part: StrikePoint, phase: number, s
     if (elapsed != null) {
       const t = Math.min(1,Math.max(0,(elapsed-108)/244));
       const h = isMomentBank(bank) ? .52-.36*t*t*(3-2*t) : .52;
-      p.cardMesh.localToWorld(out.set(0,h*p.height/(p.cardMesh.parent?.scale.y || 1),0));
+      p.cardMesh.localToWorld(onSurface(p.cardMesh,out.set(0,h*p.height/(p.cardMesh.parent?.scale.y || 1),0)));
     } else p.hingeGroup.localToWorld(out.set(0,.53*p.height,0));
     return true;
   }
