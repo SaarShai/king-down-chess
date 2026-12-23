@@ -17,6 +17,7 @@ import { placePaperGrid } from './board-cursor';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
+import { attackSquares } from './attacks';
 import { boardGuide } from './board-guide';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
 import { historyGroups, moveTranscript, newLine } from './history';
@@ -1948,12 +1949,13 @@ function tap(square: number) {
   if (ended) reading = 'result';
   if (choice.length) clearChoice();
   const pos = draft.position, code = pos.board[square], source = draft.chain ? draft.previewMove!.from : selected;
-  if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || square === inspected)) {
+  const enemy = !!code && colorOf(code) !== player;
+  if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || !enemy && square === inspected)) {
     inspected = null; update(); announce(text.choose); return;
   }
   const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'board', square, source });
   const refuseAt = (fallback: string) => refuse(reason?.line ?? fallback, square, reason);
-  if (!ended && !thinking && !draft.open && !draft.chain) { refuseAt(text.staged); return; }
+  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(text.staged); return; }
   if (ended || thinking) {
     if (code) { inspected = square; selected = null; update(); announce(learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short); }
     else refuseAt(ended ? text.final : fault ? sideText.computerFailed : thinking ? text.wait : text.staged);
@@ -1970,12 +1972,10 @@ function tap(square: number) {
       if (options.length > 1) { showChoice(square, options); return; }
       stage(options[0]); return;
     }
-    if (draft.chain) { refuseAt(refusalForTap(draft, source, square)); return; }
+    if (draft.chain && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   }
-  const own = draft.options(square);
-  // An invalid occupied target is still a refusal. Keep the actor and its armed action.
-  if (source != null && code && colorOf(code) !== draft.now.turn && !own.length) { refuseAt(refusalForTap(draft, source, square)); return; }
-  if (draft.armed && !own.length) { refuseAt(refusalForTap(draft, source, square)); return; }
+  const own = draft.chain ? [] : draft.options(square);
+  if (draft.armed && !own.length && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   // An armed mark, pawn change, returned piece or quake stages at its one square.
   if (draft.armed && own.length && own.every(isDirect)) { if (own.length > 1) showChoice(square, own); else stage(own[0]); return; }
   if (code) {
@@ -1987,8 +1987,9 @@ function tap(square: number) {
         notice = reason?.code === 'no-moves' ? text.noMoves : reason?.line ?? refusalForTap(draft, draft.armed ? null : square, square);
       }
     } else {
-      // With no action in progress an opponent's piece is a question, never a move.
-      selected = null;
+      // Legal targets (including direct cards) took priority. Reading a rule keeps a chain or armed action intact.
+      if (!draft.armed && !draft.chain) selected = null;
+      shown = null;
     }
     const short = learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short;
     update();
@@ -2019,7 +2020,9 @@ function afterStage(before: Position, move: Move) {
   const now = draft.now; shown = null; resources.forEach(r => { r.hint = undefined; });
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   // A Haste or Rage second move belongs to the same piece: keep it selected.
-  selected = draft.chain ? draft.previewMove!.from : draft.open && now.haste !== undefined && now.rage !== 3 ? now.haste : null; inspected = move.selfRemove ? null : move.to;
+  selected = draft.chain ? draft.previewMove!.from : draft.open && now.haste !== undefined && now.rage !== 3 ? now.haste : null;
+  const landed = draft.position.board[move.to];
+  inspected = landed && colorOf(landed) === player ? move.to : null;
   staged = true; silentStage = move.power === 'freeze';
   drama.staged(game.context, before, move, draft.position);
   showSavedEdit(() => {
@@ -3043,10 +3046,12 @@ function readerModel(looking?: number): ReaderModel {
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] } : checkLines(game.context, draft.position, player), checks = check.lines.map(t => line('play-check', t));
   const help = controls.help.textContent ?? '', notices = notice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
-  if (looking != null && code) {
+  const enemy = code && colorOf(code) !== player && square !== selected && !ended && !shown && !notice && !choice.length && !saveBlocked();
+  if (code && (looking != null || enemy)) {
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
-    describeSwap(parts.short, looking);
-    m.title += ' · ' + sqName(looking);
+    if (looking != null) describeSwap(parts.short, looking);
+    if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
+    m.title += ' · ' + sqName(square!);
     m.secondary = [parts.short];
     return m;
   }
@@ -3564,6 +3569,9 @@ function drawMarks(looking?: number) {
   // A square with a later choice (a new piece, a returned piece, capture or push) has no one result to name (check "play" fault 4).
   const action = new Set(hits.map(m => `${m.promo}:${m.drop}:${!!m.shove}`)).size > 1 ? undefined : hits.sort((a, b) => b.captures.length - a.captures.length)[0];
   const route = routeLine(preview), states = stateDescriptions(game.context, pos, player);
+  const enemy = cells.length && inspected != null && inspected !== selected && looking == null && pos.board[inspected]
+    && colorOf(pos.board[inspected]) !== player && !shown && !notice && !choice.length && !playingAction && !ended && !fault ? inspected : null;
+  const attacks = enemy == null ? null : attackSquares(game.context, pos.board, enemy);
   const line = detail.querySelector<HTMLElement>('.play-mark-line');
   if (line) {
     const height = line.getBoundingClientRect().height;
@@ -3575,6 +3583,7 @@ function drawMarks(looking?: number) {
   if (!playingAction) for (const cell of cells) {
     const square = Number(cell.dataset.square), moves = picked ? draft.at(source, square) : options.filter(m => m.from === square);
     const descriptions = states.filter(state => state.squares.includes(square)).map(state => state.line);
+    if (enemy != null && attacks?.has(square)) descriptions.push(`Attacked by the ${nameOf(pos.board[enemy])} on ${sqName(enemy)}.`);
     if (moves.length) descriptions.push(chooseActor ? `Choose this piece for ${armedResource()?.name}.` : `${readingText.possible} ${moves.map(m => sentence(draft.now, m, false, cards(player))).join(' ')}`);
     if (route && preview.steps.some(step => step.square === square)) descriptions.push(route);
     if (descriptions.length) cell.setAttribute('aria-description', gameWords(descriptions.join(' ')));
@@ -3590,12 +3599,13 @@ function drawMarks(looking?: number) {
   if (cells.length && boardBox.isConnected) {
     const pending = draft.previewMove ? [...draft.steps, { before: draft.now, move: draft.previewMove }] : draft.steps;
     const trace = screen.hasAttribute('data-trace-reply') && !pending.length ? lastActions : pending;
-    const readingPiece = !picked && inspected != null && pos.board[inspected] && !draft.length && !draft.armed
-      && !choice.length && !playingAction && !ended && !fault ? inspected : null;
+    const readingPiece = enemy ?? (!picked && inspected != null && pos.board[inspected] && !draft.length && !draft.armed
+      && !choice.length && !playingAction && !ended && !fault ? inspected : null);
     const guides = interactive || readingPiece != null ? turnGuides(draft.now, picked ? source : null, options, chooseActor, draft.captures, trace) : null;
     cued = guides?.squares;
     if (guides) {
       if (readingPiece != null) guides.squares.set(readingPiece, 'inspect');
+      attacks?.forEach(sq => { if (!guides.squares.has(sq)) guides.squares.set(sq, 'attack'); });
       preview.rings = preview.rings.filter(ring => !guides.squares.has(ring.square) || ring.role === 'landing');
       if (markFocus === undefined && !draft.chain && !preview.steps.length && !options.some(m => m.shove || m.swap)) preview.paths = [];
     }
