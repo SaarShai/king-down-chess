@@ -44,15 +44,29 @@ it('keeps the Flame King’s fire for his power and sends both fire powers to th
   }
 });
 
-it('carries Flight to the Sky King and Sacrifice to the Pawn that brings a lost piece back', () => {
+it('carries both Flight and Sacrifice to the Sky King who casts them on the board', () => {
   for (const you of [0, 1] as const) {
     const team = you ? '-w' : '-b';
     expect(costume({ kings: ['Stratus', 'Stratus'], you }))
       .toMatchObject({ body: 'horizon' + team, head: 'stratus' + team, release: 'soar' + team,
         guard: 'shelter' + team, charge: 'wings' });
-    const move = { ...freeze, by: you ? 0 as const : 1 as const, piece: 'pawn' as const, from: you ? 9 : 49 };
-    expect(source({ ...move, cast: { ...freeze.cast!, name: 'Flight' } })).toContain(you ? ' White King"' : ' Black King"');
-    expect(source({ ...move, cast: { ...freeze.cast!, name: 'Sacrifice' } })).toContain('data-square="' + move.from + '"');
+    const from = you ? 9 : 49;
+    for (const name of ['Flight', 'Sacrifice'] as const) {
+      const move: DramaMove = { ...freeze, by: you ? 0 : 1, piece: 'pawn', from, to: name === 'Flight' ? 34 : from,
+        cast: { kind: 'power', name, via: null } };
+      expect(source(move)).toBe(`.play-square[aria-label$=" ${you ? 'White' : 'Black'} King"]`);
+      expect(signal(move, false)).toBe('cast');
+    }
+  }
+});
+
+it('keeps the Sacrifice card on the Pawn without a second order from the king', () => {
+  for (const by of [0, 1] as const) {
+    const from = by ? 49 : 9;
+    const move: DramaMove = { ...freeze, by, piece: 'pawn', from, to: from,
+      cast: { kind: 'card', name: 'Sacrifice', via: null } };
+    expect(source(move)).toBe(`.play-square[data-square="${from}"]`);
+    expect(signal(move, false)).toBeNull();
   }
 });
 
