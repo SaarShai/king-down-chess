@@ -38,7 +38,7 @@ export function showReserve(card: HTMLElement, side: Color, moves: readonly Move
 
 export function hasDecree(name: string) {
   return name === 'Burn' || name === 'Strike' || name === 'Haste'
-    || name === 'Curse' || name === 'MorphP' || name === 'Rally'
+    || name === 'Curse' || name === 'MorphP' || name === 'Rally' || name === 'March'
     || name === 'EarthQuake' || name === 'Firewall'
     || name === 'HolyLight' || name === 'Mercy'
     || name === 'DeathTouch' || name === 'Darkness'
