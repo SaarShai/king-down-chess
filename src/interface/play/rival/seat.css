@@ -60,7 +60,7 @@
   background: radial-gradient(ellipse closest-side at 50% 55%,#ffefdf 15%,var(--shine) 48%, transparent);
   opacity: 0;
 }
-.rival-seat .rival-smoke { opacity: .48; }
+.rival-seat .rival-smoke { opacity: .34; }
 .rival-seat[data-active] .rival-stance { transform: translateY(2%) scale(1.04); }
 .rival-seat .rival-mist {
   inset: 8% auto auto -37%; width: 89%; height: 86%; transform-origin: 91% 86%;
@@ -83,19 +83,20 @@
 }
 .rival-seat .rival-neck {
   --look: 0; --dip: 0;
-  inset: 0 auto auto 30%; width: 40%; aspect-ratio: 200 / 260; transform-origin: 50% 85%;
+  inset: -1.5% auto auto 28.5%; width: 43%; aspect-ratio: 200 / 260; transform-origin: 50% 85%;
   transform: perspective(175px) translate(calc(7% * var(--look)), calc(6% * var(--dip))) rotateZ(calc(5deg * var(--look))) rotateY(calc(24deg * var(--look))) rotateX(calc(-10deg * var(--dip)));
   transition: transform .32s cubic-bezier(.3,.7,.35,1);
 }
 .rival-seat .rival-face { transform-origin: 50% 82%; }
 .rival-seat .rival-eyes {
-  inset: 55% 22% 38%; translate: calc(4% * var(--look)) calc(17% * var(--dip)); transition: translate .14s;
+  inset: 54.3% 22% 38.7%; translate: calc(4% * var(--look)) calc(17% * var(--dip)); transition: translate .14s;
 }
 .rival-seat .rival-eye {
-  inset: 32% auto auto 12%; width: 24%; height: 38%; background: white; rotate: 24deg; border-radius: 10% 85%;
-  box-shadow: 0 0 3px white, 0 0 5px 1px var(--shine), 0 0 9px 2px var(--shine);
+  inset: 50% auto auto 7%; translate: 0 -50%; width: 33%; height: 53%; min-height: 2px;
+  background: #fffcff; rotate: 24deg; border-radius: 10% 85%;
+  box-shadow: 0 0 1px white, 0 0 3px 1px var(--shine), 0 0 8px 2px var(--shine);
 }
-.rival-seat .rival-eye + .rival-eye { left: auto; right: 10%; rotate: -24deg; border-radius: 85% 10%; }
+.rival-seat .rival-eye + .rival-eye { left: auto; right: 7%; rotate: -24deg; border-radius: 85% 10%; }
 .rival-seat .rival-flare {
   inset: 55.4% -48% 37.4%; opacity: 0;
   background: radial-gradient(ellipse closest-side, white 3%, var(--shine) 25%, transparent 100%);
@@ -134,29 +135,32 @@
 .rival-seat .rival-command {
   inset: 0 0 auto; opacity: 0; aspect-ratio: 288 / 277; transform-origin: 60% 83%;
 }
-.rival-command img:first-child { mask-image: linear-gradient(50deg, transparent 32%, #000 40%); }
-.rival-command img + img { mask-image: linear-gradient(50deg, #000 39%, transparent 48%); transform-origin: 32% 37%; }
+.rival-command img:first-child { mask-image: linear-gradient(50deg, transparent 32%, #000 40%), linear-gradient(90deg, transparent 37%, #000 43%); }
+.rival-command img + img { mask-image: linear-gradient(50deg, #000 39%, transparent 48%); transform-origin: 32% 37%;
+  clip-path: polygon(0 0, 53% 0, 53% 40%, 46% 55%, 42% 65%, 39% 80%, 40% 100%, 0 100%); }
 .rival-seat .rival-command[data-right] { scale: -1 1; transform-origin: center 83%; }
 [data-form=wide] .rival-seat .rival-command {
   inset: 1% auto auto -44%; width: 150%; aspect-ratio: 3 / 2; transform-origin: 65% 90%;
-  mask-image: radial-gradient(ellipse 41% 49% at 0% 100%, transparent 73%, #000 99%);
 }
 [data-form=wide] .rival-command img:first-child { mask-image: linear-gradient(90deg, transparent 29%, #000 40%); }
-[data-form=wide] .rival-command img + img { mask-image: linear-gradient(90deg, #000 38%, transparent 46%); transform-origin: 41% 51%; }
+[data-form=wide] .rival-command img + img { mask-image: linear-gradient(90deg, #000 38%, transparent 46%); transform-origin: 41% 51%;
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 36% 83%, 23% 65%, 0 63%); }
+.rival-seat .rival-command .rival-eyes { inset: 31% 31% 65.5% 49%; translate: none; }
+[data-form=wide] .rival-seat .rival-command .rival-eyes { inset: 28.6% 31.5% 67.9% 55.5%; rotate: 9deg; }
 .rival-order {
-  position: absolute; pointer-events: none; z-index: 4; left: -100px; top: -3px;
-  width: 100px; height: 6px; opacity: 0; transform-origin: right center;
+  position: absolute; pointer-events: none; z-index: 4; left: 0; top: 0;
+  width: 1px; height: 1px; opacity: 0;
 }
+.rival-order svg { position: absolute; inset: 0; width: 1px; height: 1px; overflow: visible; }
+.rival-order path { fill: #f3daffed; }
+.rival-order path:first-child { fill: none; stroke: #bc44fa4d; stroke-linejoin: round; stroke-width: 4; }
 .rival-order span {
-  position: absolute; inset: 0; transform-origin: right center;
-  background: radial-gradient(ellipse 100% 45% at 99% 50%, #fff 12%, #facbff 38%, #cc72ff9e 68%, transparent);
+  position: absolute; translate: -50% -50%;
+  width: clamp(24px, var(--board) * .072, 52px); aspect-ratio: 1;
+  background: radial-gradient(closest-side, white 3%, #fad9ff 12%, #d26aff9e 42%, transparent);
 }
-.rival-order span::before, .rival-order::after { content: ''; position: absolute; }
 .rival-order span::before {
-  inset: -9px 0;
-  background: radial-gradient(ellipse 93% 44% at 85% 50%, #ed9fff9e, #bf55ed66 38%, transparent);
-}
-.rival-order::after {
-  right: -5px; top: -2px; width: 10px; height: 10px;
-  border-radius: 50%; background: #ffefff; box-shadow: 0 0 6px 2px #fedaff, 0 0 12px 3px #b52fff;
+  content: ''; position: absolute; inset: 13%;
+  clip-path: polygon(50% 0, 56% 43%, 97% 50%, 56% 57%, 50% 100%, 44% 57%, 3% 50%, 44% 43%);
+  background: #fff5ff;
 }
