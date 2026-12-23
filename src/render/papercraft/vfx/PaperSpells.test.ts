@@ -132,6 +132,34 @@ describe('the six King powers, the power moments and the piece captures', () => 
     vfx.dispose();
   });
 
+  it.each(['card-march','dark-sink','dark-grip','mercy-hop','king-spirit'])(
+    '%s travels with a quiet step and leaves the next turn in full view', id => {
+      const host = mockHost(), vfx = new PaperVfx(host);
+      host.camera.position.set(0,20,9); host.camera.updateMatrixWorld();
+      const camera = host.camera.projectionMatrix.clone(), actor = mockPiece(27,-1,2);
+      const full = vfx.timeline(id);
+      for (const pace of [1,.6]) {
+        const rideMs = 410*pace;
+        const step = vfx.play(id,{ actor, toSquare:11, rideMs, pace });
+        expect(timelineDurationMs(step.timeline)*pace).toBeCloseTo(rideMs);
+        expect(step.beatDelayMs('impact')).toBeCloseTo(rideMs);
+        for (let i=1;i<=9;i++) {
+          actor.root.position.z += .1;
+          vfx.update(rideMs/10000);
+          expect(host.camera.projectionMatrix.equals(camera)).toBe(true);
+          expect(vfx.layer.children.some(m=>m.visible)).toBe(true);
+          expect(step.done).toBe(false);
+        }
+        vfx.update(rideMs/10000+.001);
+        expect(step.done).toBe(true);
+        expect(vfx.active).toBe(false);
+        expect(vfx.layer.children.every(m=>!m.visible)).toBe(true);
+        expect(host.setBoardRecoil).not.toHaveBeenCalled();
+        expect(vfx.timeline(id)).toBe(full);
+      }
+      vfx.dispose();
+    });
+
   it('rides the actual flight clock at either pace and gives the camera back on a tap', () => {
     const host = mockHost(), vfx = new PaperVfx(host);
     host.camera.position.set(0,12,12); host.camera.updateMatrixWorld();

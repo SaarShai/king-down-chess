@@ -10,6 +10,12 @@ const position = /* glsl */ `
   #endif
   vCourt=(modelMatrix*court).xz/${BOARD_HALF.toFixed(4)};
 `;
+// A drawn stone takes one light over its whole face. Its own tones carry the detail.
+const evenly = position + /* glsl */ `
+  #ifdef USE_INSTANCING
+    vCourt=mix(vCourt,(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz/${BOARD_HALF.toFixed(4)},uEven);
+  #endif
+`;
 
 // A gap in the peaks throws sunlight onto the east parapet. Cool air recedes behind the centre.
 // The two bowls below the near corners warm the lower edges of the pieces and the stone.
@@ -92,6 +98,9 @@ const landing = frame + /* glsl */ `
   outgoingLight*=mix(.082+.918*contact,1.,brass*.53);
 `;
 
+/** One light for each whole stone (1) or a smooth fall across it (0). */
+export const evenLight = (material: MeshLambertMaterial): { value: number } => material.userData.even ??= { value: 0 };
+
 export function sunset(material: MeshLambertMaterial, ...[surface, dais, paving]: ['figure' | 'stone' | 'frame'] | ['landing', [number, number, number], Texture]): void {
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
@@ -99,8 +108,9 @@ export function sunset(material: MeshLambertMaterial, ...[surface, dais, paving]
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
     const common = '#include <common>\nvarying vec2 vCourt;';
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', common)
-      .replace('#include <project_vertex>', position + '\n#include <project_vertex>');
+    if (surface === 'stone') shader.uniforms.uEven = evenLight(material);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', common + (surface === 'stone' ? '\nuniform float uEven;' : ''))
+      .replace('#include <project_vertex>', (surface === 'stone' ? evenly : position) + '\n#include <project_vertex>');
     if (dais) {
       shader.uniforms.uDais = { value: dais };
       shader.uniforms.uPaving = { value: paving };

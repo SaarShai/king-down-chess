@@ -46,7 +46,7 @@ export function shields(p:Paint, states:BoardState[], grant?:Blessing, age=0) {
   p.seals.finish();
 }
 
-function gem(p:Paint, at:Point, size:number, light:number, colour:number) {
+function jewel(p:Paint, at:Point, size:number, light:number, colour:number) {
   const f=p.ink.air;
   f.spot(at.x,at.y,size*1.06,size*1.06,colour,.38*light);
   f.spot(at.x,at.y,size*.37,size*.37,0xfff8fc,.71*light);
@@ -63,7 +63,7 @@ export function pearlRay(p:Paint, from:Point, to:Point, bend:number, age:number,
   const light=ramp(age*6)*(1-ramp((age-1.05)/.5));
   const tip=arc(from,to,bend,head);
   p.front.jet(to,from,-bend,1-head,1-tail,size,light);
-  gem(p,tip,size*1.19,light*.76,colour);
+  jewel(p,tip,size*1.19,light*.76,colour);
   for (let i=1;i<=8;i++) {
     const t=tail+(head-tail)*i/8;
     const a=arc(from,to,bend,t);
@@ -86,12 +86,12 @@ function openArms(p:Paint, king:Caster, target:Point, ms:number, colour:number) 
   p.ink.floor.tile(tile.x,tile.z).spot(0,0,2,1.8,colour,amount*.88);
   f.spot(x,foot+.04,size*.48,.192,0xfff3fd,glow*.95);
   if (!open) {
-    gem(p,{x:x+sign*.181*size,y:hands+.073},.54,.71*glow,colour);
+    jewel(p,{x:x+sign*.181*size,y:hands+.073},.54,.71*glow,colour);
     return;
   }
   for (const side of [-1,1]) {
     const hand={x:x+size*(side*.356-.032*sign),y:hands+.23};
-    gem(p,hand,.57,light,colour);
+    jewel(p,hand,.57,light,colour);
     pearlRay(p,hand,target,side*.91,(ms-192)/229,.234,colour);
   }
   for (let i=0;i<44;i++) {
@@ -122,7 +122,7 @@ function grant(p:Paint, saved:BoardState[], centre:Point, age:number, colour:num
       const a=arc(origin,arrival,bend,t);
       const batch=i<4 ? p.halo : p.front;
       batch.jet(arrival,origin,-bend,1-t,1-ramp((age-165)/168),.168,.88*k);
-      gem(p,a,.24,.47*k,colour);
+      jewel(p,a,.24,.47*k,colour);
     }
     p.ink.floor.tile(tile.x,tile.z).spot(0,0,.94,1.02,colour,.72*surge);
     const size=seat.w*rise+.23*surge;
@@ -157,7 +157,7 @@ export function bless(p:Paint, king:Caster, b:Blessing, piece:PaperPieceHandle |
   f.vignette(target.x,target.y,.73*fade);
   const tile=squareToWorld(to,p.scene.flipped), span=1.54+grow*2.09;
   p.terrain.print(0,tile.x/TILE_SIZE,-tile.z/TILE_SIZE,span,span,ms*.0017,.66*fade);
-  if (b.hop) gem(p,target,.78,1-ramp(age/142),colour);
+  if (b.hop) jewel(p,target,.78,1-ramp(age/142),colour);
   const pos=piece?.root.position;
   const source=pos ? p.project(p.point(pos.x,pos.y,pos.z)) : target;
   grant(p,b.saved,source,age,colour);

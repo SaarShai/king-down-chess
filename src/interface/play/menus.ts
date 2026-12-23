@@ -15,7 +15,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
+export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -45,6 +45,7 @@ const changed = (node: HTMLElement, handle: (value: string) => void) => { node.a
 export interface Settings {
   /** The choice for the next match and the style of the mounted board can differ for Painted. */
   boardStyle: string;
+  music: boolean; setMusic(on: boolean): void;
   crowd: boolean | undefined; setCrowd(on: boolean): void;
   currentBoardStyle?(): string;
   voices: boolean; setVoices(on: boolean): void;
@@ -84,6 +85,7 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),
+    music: switchSetting('Music', s.music, s.setMusic),
     crowd: switchSetting('Crowd', !!s.crowd, s.setCrowd),
     voices: switchSetting('Voices', s.voices, s.setVoices),
     vibration: switchSetting('Vibration', s.vibration, s.setVibration),

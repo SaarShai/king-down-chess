@@ -13,6 +13,7 @@ export class Paint {
   readonly front: Prints;
   readonly back: Prints;
   readonly portrait: Prints;
+  readonly echo: Prints;
   readonly frost: Prints;
   readonly seals: Prints;
   readonly halo: Prints;
@@ -36,6 +37,7 @@ export class Paint {
     this.front = new Prints(this.screen, 26, false);
     this.back = new Prints(this.screen, 3, true);
     this.portrait = new Prints(this.screen, 23, false);
+    this.echo = new Prints(this.screen, 27, false);
     this.frost = new Prints(this.screen, 21, false);
     this.seals = new Prints(this.screen, 21, false);
     this.halo = new Prints(this.screen, 22, false);
@@ -80,6 +82,7 @@ export class Paint {
     this.terrain.start(atlas);
     this.halo.start(atlas);
     this.portrait.start(portrait);
+    this.echo.start(null);
     this.mural.hide();
     this.focus.hide();
   }
@@ -102,6 +105,13 @@ export class Paint {
     return point.sub(this.eye).multiplyScalar(scale).add(this.eye);
   }
 
+  /** DuelLens pans and magnifies the projection itself. Read its live frame without a layout query. */
+  frame() {
+    const camera=this.scene.camera, m=camera.projectionMatrix.elements;
+    const w=this.eye.z/m[0], h=this.eye.z/m[5];
+    return { x:this.eye.x+m[8]*w, y:this.eye.y+m[9]*h, w, h, zoom:m[5]*Math.tan(camera.fov*Math.PI/360) };
+  }
+
   at(square: number) {
     const { x,z } = squareToWorld(square, this.scene.flipped);
     return this.point(x, this.scene.getTileLift(square), z);
@@ -111,7 +121,7 @@ export class Paint {
     this.ink.finish();
     this.terrain.finish();
     this.halo.finish();
-    this.front.finish(); this.back.finish(); this.portrait.finish();
+    this.front.finish(); this.back.finish(); this.portrait.finish(); this.echo.finish();
     this.scene.requestRender();
   }
 
@@ -119,7 +129,7 @@ export class Paint {
     this.focus.hide();
     this.terrain.hide();
     this.halo.hide();
-    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
+    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.echo.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
@@ -130,6 +140,7 @@ export class Paint {
     this.frost.dispose();
     this.seals.dispose();
     this.halo.dispose();
+    this.echo.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
     this.stones.forEach(s => s.dispose());
     this.ink.dispose();
@@ -206,12 +217,13 @@ export class Prints {
   print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number, shiftU = 0) {
     if (a<=.001 || this.n+24>this.data.length) return;
     const c = Math.cos(angle)*.5, s = Math.sin(angle)*.5;
-    const u = (cell%2)*.5+.003+shiftU, v = cell<2 ? .503 : .003;
+    const u = cell<0 ? 0 : (cell%2)*.5+.003+shiftU, v = cell<0 ? 0 : cell<2 ? .503 : .003;
+    const span=cell<0 ? 1 : .494;
     const ux = c*w, uy = s*w, vx = -s*h, vy = c*h;
     this.point(x-ux-vx,y-uy-vy,u,v,a);
-    this.point(x+ux-vx,y+uy-vy,u+.494,v,a);
-    this.point(x+ux+vx,y+uy+vy,u+.494,v+.494,a);
-    this.point(x-ux+vx,y-uy+vy,u,v+.494,a);
+    this.point(x+ux-vx,y+uy-vy,u+span,v,a);
+    this.point(x+ux+vx,y+uy+vy,u+span,v+span,a);
+    this.point(x-ux+vx,y-uy+vy,u,v+span,a);
   }
 
   jet(from: Point, to: Point, bend: number, start: number, end: number, width: number, alpha: number, cell = 1) {
@@ -249,7 +261,7 @@ export class Prints {
   dispose() { this.mat.dispose(); this.geo.dispose(); }
 }
 
-/** Light the king, his halo and the tile receiving the blessing in one pass. */
+/** Separate pools keep the lender, the moving figure and a distant victim in the light together. */
 class Focus {
   private readonly material=new T.ShaderMaterial({
     uniforms: { a:{value:new T.Vector3()}, b:{value:new T.Vector3()}, c:{value:new T.Vector3()}, opacity:{value:0} },

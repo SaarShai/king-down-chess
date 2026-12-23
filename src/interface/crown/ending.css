@@ -2,6 +2,7 @@
 .play-game[data-finale] { overflow: clip; }
 .play-game[data-finale] .play-board { z-index: 40; }
 .play-game[data-finale=play] .play-reader { opacity: 0; }
+.play-game[data-finale=play] .play-result[data-mounting] { content-visibility: hidden; }
 .play-game[data-finale] .play-result-body .crown-crest { opacity: 0; }
 .crown-ending {
   --fire: 255 180 54; --ice: 80 222 224;

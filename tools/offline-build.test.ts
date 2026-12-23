@@ -140,10 +140,11 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
 
 it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
   const { bundle, files } = fixture();
-  const own = ['assets/PixelBoard.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
+  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
   bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
+  bundle['assets/PixelFigures.js'] = chunk('assets/PixelFigures.js', join(root, 'src/render/papercraft/PixelFigures.ts'), ['assets/PixelBoard.js']);
   bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still);
-  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js');
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
   for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
@@ -180,6 +181,21 @@ it('loads the selection gestures with the match and each bow drawing on demand',
   bundle[code] = chunk(code, join(root, 'src/render/papercraft/ReadyPose.ts'));
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, code, ...frames]);
   for (const file of [code, ...frames]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
+it('defers the score, voices and spectators until their first use', () => {
+  const { bundle, files } = fixture();
+  const examples = { music: 'tune-tense', voices: 'ogre-tap-1', crowd: 'murmur-b' };
+  const audio: string[] = [];
+  for (const [name, sample] of Object.entries(examples)) {
+    const code = 'assets/' + name + '.js';
+    (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+    bundle[code] = chunk(code, join(root, 'src/render/' + name + '.ts'));
+    audio.push(code, 'audio/' + name + '/' + sample + '.mp3');
+  }
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...audio, 'audio/music/notes.json']);
+  for (const file of audio) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  expect(allowlist).not.toContain('audio/music/notes.json');
 });
 
 it('caches released character sounds and foley only on first use', () => {

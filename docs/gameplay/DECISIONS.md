@@ -5,6 +5,21 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-23-MEMORY
+
+**23 December 2026 · Saar, reported by the lead · Ship.** “yes, build the shadow king's memory”
+
+After a Bot match, the result shows your wins and the opposing king’s wins on this device.
+Each king keeps one score across both colours. Draws leave the two numbers unchanged.
+When no match waits, Home recalls the last counted result in one line below Play.
+
+Checkmate, time loss, draws and resignations after your first completed turn count once.
+Online games, puzzles, practice, teaching positions, the Gauntlet and piece trials stay out.
+The record stays separate from accounts and saved games.
+
+**Replaces:** showing only the individual match result and leaving Home without a record of it.
+[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/memory/src/interface/play/rivals.test.ts).
+
 ## KD-2026-12-23-PIXEL-BOARD
 
 **23 December 2026 · Saar, reported by the lead · Ship.** “bring it all over. let's have the option to toggle (a picker) between paper and pixel art in the settings.”
@@ -15,9 +30,9 @@ A switch to or from Painted waits for the next match. The menu says when it appl
 Saved `pixel` choices use the new board. If WebGL2 fails, Pixel keeps its figures on the flat board.
 The choice affects presentation only. Game rules, balance and saved moves stay the same.
 
-This replaces the separate Pixel table in [the Pixel trial](#kd-2026-12-22-pixel) and the Home-only choice of board.
+**Replaces:** the separate table in [the Pixel trial](#kd-2026-12-22-pixel) and the Home-only choice of board.
 It reopens [the renderer](#kd-2026-12-13-paper) for shared use. The approved Paper figures stay unchanged.
-See the [shared board](https://github.com/SaarShai/king-down-chess/commit/3ef13e57b) and [picker](https://github.com/SaarShai/king-down-chess/commit/603b4db5c8b32bb59df6f01aa8ced7c507943915).
+See the [shared board](https://github.com/SaarShai/king-down-chess/commit/3ef13e57b84d3f6275f2f12b23ce7cba26607341) and [picker](https://github.com/SaarShai/king-down-chess/commit/603b4db5c8b32bb59df6f01aa8ced7c507943915).
 
 ## KD-2026-12-23-DAILY
 
@@ -34,7 +49,7 @@ Earlier sets keep their progress. Playing through that list never changes the st
 ## KD-2026-12-23-KEEP-SEATS
 
 **23 December 2026 · Lead, reported · Try.** “Keep the king who stands there. If his powers do not allow it, choose another and say why.”
-This replaces the unseen random Bot choice when a player adds powers to a fresh setup.
+**Replaces:** the unseen random Bot choice when a player adds powers to a fresh setup.
 The host keeps the Black seat in the Friend preview. Players can still choose the same king for both sides.
 The trial changes local setup choices only. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/setup.test.ts).
 

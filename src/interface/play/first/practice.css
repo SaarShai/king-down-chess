@@ -65,14 +65,17 @@
   translate: -50% -50%; border-radius: 50%; background: #fff3b8; box-shadow: 0 0 0 2px #5e2b04, 0 0 10px 3px #fa3;
 }
 .first-guard::after { left: 100%; }
-.first-wall { gap: 12px; justify-content: space-between; }
+.first-wall { justify-content: end; }
 .first-wall::before { display: none; }
-.first-wall > span { height: 82%; max-width: calc(var(--diameter) * .82); }
-:is(.first-wall, .first-awards) span .table-icon {
+.first-awards span .table-icon {
   position: absolute; width: 46%; height: 46%; bottom: -4%; right: -8%; border-radius: 50%; color: #162525;
   background: #fff4b8; border: 1px solid #613d19; stroke-width: 3;
 }
-.first-wall strong { flex: auto; font: 700 clamp(1rem, 4.5vw, 1.15rem)/1.1 var(--font-reading); color: #ffe6a3; }
+.play-game[data-seal=wall] .play-reader:has(.first-answer) > :not(.first-answer) { visibility: hidden; }
+.first-answer {
+  position: absolute; inset: 0 5px; display: grid; align-content: safe center; margin: 0; color: var(--parchment);
+  font: 700 clamp(1rem, 4.7vw, 1.25rem)/1.18 var(--font-reading); text-wrap: balance;
+}
 .first-wall button {
   display: flex; align-items: center; justify-content: center; gap: 5px; pointer-events: auto;
   background: #102b30; border: 1px solid #937e4e; padding: 8px 12px; color: var(--parchment);
@@ -80,13 +83,38 @@
 }
 .first-wall button .table-icon { width: 18px; }
 .play-game[data-seal][data-symbols] .turn-guides:not(:has(.name-square)) .guide-name { display: none; }
-@media (max-width: 355px) { .first-wall { gap: 6px; } }
-@media (max-height: 355px) {
-  .play-game[data-seal] .first-wall { display: flex; }
-  .first-wall > :not(button) { display: none; }
-  .first-wall button { margin-left: auto; }
-}
+@media (max-height: 355px) { .play-game[data-seal] .first-wall { display: flex; } }
 .first-targets { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .first-targets .guide-capture { transform-box: fill-box; transform-origin: center; }
 .first-targets .guide-capture[hidden], .play-board:has(> .turn-guides .guide-capture) .first-targets { visibility: hidden; }
 .first-targets .guide-capture polygon { fill-opacity: .045; }
+
+/* The first match has its own back rank. Keep the two familiar figures in gold. */
+.play-game[data-seal] .first-army {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 0; align-items: end;
+  top: auto; bottom: calc(var(--usable-height) - var(--turn-top, var(--commit-y)) + 24px);
+  height: clamp(36px, 6.5vh, 58px);
+  border-bottom: 2px solid #ba9158; background: linear-gradient(transparent,#162a2d66 70%,#13252a);
+}
+.play-game[data-seal] .first-army::before { content: none; }
+.first-army strong {
+  position: absolute; bottom: calc(100% + 9px); left: 0; right: 0; text-align: center; color: #ffdc97;
+  font: 700 1rem/1.1 var(--font-title);
+}
+.first-army > div { position: relative; height: 100%; border-bottom: 5px solid #b09466; }
+.first-army > div:nth-child(2n) { border-color: #4a5b65; }
+.first-army > div[data-familiar] {
+  border-color: #ffcc5a; background: radial-gradient(ellipse at 50% 80%,#ffbb4577,transparent 75%);
+}
+.first-army > div[data-familiar] img { filter: drop-shadow(0 0 4px #ffbf4a9e); }
+.first-army > div img { bottom: 1px; left: 3%; width: 94%; height: 100%; object-position: center bottom; }
+:root:not([data-motion=reduce]) .play-game[data-seal]:not([data-finale]) .first-army > div {
+  animation: first-stand 270ms ease-out both;
+}
+@keyframes first-stand {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@media (max-height: 660px) {
+  .play-game[data-seal] .first-army { bottom: calc(var(--usable-height) - var(--turn-top,var(--commit-y)) + 12px); }
+  .first-army strong { display: none; }
+}
