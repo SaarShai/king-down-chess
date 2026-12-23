@@ -8,6 +8,9 @@ it('touches the capture square and disappears before the king folds his hands', 
   expect(shot.width).toBeCloseTo(Math.hypot(425, 194));
   expect(shot.keys[0].opacity).toBe(0);
   expect(shot.keys[8].transform).toContain('translate(435px,376px)');
+  expect(shot.keys[8].offset * shot.duration).toBe(181);
+  expect(shot.keys[9]).toEqual({ ...shot.keys[8], opacity: 1, offset: .9 });
+  expect(shot.keys[9].offset * shot.duration).toBeGreaterThan(600);
   expect(shot.keys.at(-1)?.opacity).toBe(0);
   expect(stroke(start, target, { x: 652, y: 376 }, 78, true, 1034)).toBeUndefined();
   expect(stroke(start, target, target, 78, true, 1034)).toBeUndefined();
@@ -18,6 +21,7 @@ it('passes beside the moving piece on a phone and omits the quill when their pat
   const shot = stroke(start, end, { x: 221, y: 149 }, 42, false, 195)!;
   expect(shot.width).toBeLessThan(87);
   expect(shot.keys[8].transform).toContain('translate(221px,303px)');
+  expect(shot.keys[9].transform).toBe(shot.keys[8].transform);
   const curve = shot.keys.slice(2, 6).map(k => Number(k.transform.match(/translate\(([\d.]+)px/)![1]));
   expect(Math.min(...curve)).toBeLessThan(200);
   expect(Math.max(...curve)).toBeLessThan(215);

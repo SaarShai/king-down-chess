@@ -159,7 +159,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       if (path) {
         quill.style.width = path.width + 'px';
         quill.style.height = path.height + 'px';
-        trail.push(quill.animate(path.keys, { delay: 112 * rate, duration: 362 * rate }));
+        trail.push(quill.animate(path.keys, { delay: 112 * rate, duration: path.duration * rate }));
       }
     }
     return clear;
