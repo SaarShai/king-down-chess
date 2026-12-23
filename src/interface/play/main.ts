@@ -74,6 +74,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { pieceArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
+import { controlReason, mercyMate, mercyShield } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
 import { handOffPlay } from './title/opening';
@@ -2009,7 +2010,8 @@ function tap(square: number) {
     const short = learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short;
     update();
     if (reason && notice && notice !== text.noMoves) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
-    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, short].filter(Boolean).join(' ')}`);
+    const protection = enemy && !onlineActive ? mercyShield(game.context, pos, square) : '';
+    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, protection, short].filter(Boolean).join(' ')}`);
   } else refuseAt(refusalForTap(draft, source, square));
 }
 function stage(move: Move) {
@@ -2049,7 +2051,8 @@ function afterStage(before: Position, move: Move) {
       const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
       const state = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish
         ? 'Check. End turn, or undo.' : controls.state.textContent;
-      announce([stepLines().at(-1), state, hint].filter(Boolean).join(' '));
+      const reason = !onlineActive && move.power === 'control' && controlReason(game.context, before, move);
+      announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
     };
     if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && move.captures.length && !keyed && replyMotion()) {
       board?.mark({ rings: [], paths: [], steps: [] });
@@ -2213,7 +2216,9 @@ function stepLines(): string[] {
 function recordLine(before: Position, move: Move, computer: boolean) {
   const hand = cards(computer ? cpu() : player);
   const named = !!move.power && computer && !onlineActive && !gauntletActive && !trySpotlight;
-  return sentence(before, move, computer, hand, named, named ? rivalName() : undefined);
+  const moveLine = sentence(before, move, computer, hand, named, named ? rivalName() : undefined);
+  if (onlineActive || move.power !== 'control') return moveLine;
+  return [moveLine, controlReason(game.context, before, move)].filter(Boolean).join(' ');
 }
 /** The sentence of a whole turn from history entry `start`: each step, with no pass. */
 const turnText = (start: number, computer: boolean) => game.history.slice(start).filter(h => !h.move.pass).map(h => recordLine(h.pos, h.move, computer)).join(' ');
@@ -2520,7 +2525,8 @@ function riseNarrator() {
 function resultLine(): string {
   const status: Status = game.status;
   const line = resigned != null ? timedOutGame ? text.outOfTime : text.resigned : status === 'checkmate' ? game.pos.turn === cpu() ? text.win : text.loss : text[status as 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'];
-  return line?.replace(text.computer, () => rivalName()) ?? '';
+  const reason = status === 'checkmate' && resigned == null && !onlineActive ? mercyMate(game) : '';
+  return [line?.replace(text.computer, () => rivalName()), reason].filter(Boolean).join(' ');
 }
 /** The board light of a checkmate: `t` 0 at the king's fall, 1 at rest. */
 function resultLight(won: boolean, t: number) {
@@ -2923,9 +2929,12 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const won = game.status === 'checkmate' && game.pos.turn === cpu(), lost = resigned != null || (game.status === 'checkmate' && !won);
     const outcome = won ? 'win' : lost ? 'loss' : 'draw';
     const result = resultText(game.status, resigned != null, game.pos.turn, player, timedOutGame, rivalName());
+    const reason = resigned == null ? mercyMate(game) : '';
+    if (reason) result.cause += ' ' + reason;
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
     card.dataset.outcome = outcome;
+    card.toggleAttribute('data-mercy', !!reason);
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel], rivalName());
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
@@ -3114,6 +3123,8 @@ function readerModel(looking?: number): ReaderModel {
     if (looking != null) describeSwap(parts.short, looking);
     if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
     m.title += ' · ' + sqName(square!);
+    const protection = enemy && !onlineActive ? mercyShield(game.context, draft.position, square!) : '';
+    if (protection) parts.short.prepend(protection + ' ');
     m.secondary = [parts.short];
     return m;
   }
@@ -3166,8 +3177,10 @@ function readerModel(looking?: number): ReaderModel {
     const next = (draw === 'mine' || draw === 'theirs') && draft.canFinish && !notice ? ready : help || freeText() || (draft.canFinish ? ready : text.mustContinue);
     const short = !checks.length && draft.length === 1 ? stagedSlip(draft).title.replace(/ · Staged$/, '') : '';
     const move = checks.length ? 'Check.' : short || stepLines().at(-1) || 'Move ready';
+    const step = draft.steps.at(-1);
+    const reason = step && !onlineActive && controlReason(game.context, step.before, step.move);
     Object.assign(m, { title: move,
-      primary: [line('play-step', next)] });
+      primary: [line('play-step', reason ? next + ' ' + reason : next)] });
   } else if (spotlightIdle()) {
     Object.assign(m, { title: trySpotlight!.hint, primary: [...notices, ...checks] });
   } else if (code && !ended) {
@@ -3195,6 +3208,8 @@ function readerModel(looking?: number): ReaderModel {
       ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
+    const action = quietIdle && !onlineActive && game.history.at(-1);
+    const reason = action && controlReason(game.context, action.pos, action.move, form === 'compact');
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
       m.title = text.openingGoal;
@@ -3205,6 +3220,8 @@ function readerModel(looking?: number): ReaderModel {
       Object.assign(m, { title: notice || (check.mine ? check.lines[0] : ''),
         primary: checks.slice(check.mine && !notice ? 1 : 0),
         secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });
+      if (reason && form === 'compact') m.title = m.state + ' ' + reason;
+      else if (reason) m.secondary = [line('play-instruction', reason)];
     }
     // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
     // check line above it: so the goal fits also at 150% text. The board still marks a check.
