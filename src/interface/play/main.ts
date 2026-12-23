@@ -3264,7 +3264,10 @@ function whyResult(): ResultReason | null {
   return why.reason;
 }
 /** What a listener hears: the end, then the reason. */
-function spokenResult() { return [resultCause, whyResult()?.text].filter(Boolean).join(' '); }
+function spokenResult() {
+  const why = whyResult();
+  return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
+}
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;

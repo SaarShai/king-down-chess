@@ -151,5 +151,34 @@ it('keeps the Queen capture as the reason after checkmate', () => {
   act(game, 'burn', 'd4');
   expect(game.playLan(['a2-a3', 'Rd4-d1'])).toBe(2);
   expect(game.status).toBe('checkmate');
-  expect(text(game, 0)).toBe('The Rook captured your Queen with Burn on move 1.');
+  expect(text(game, 0)).toBe('Checkmate. The Rook captured your Queen with Burn on move 1.');
+});
+
+it.each([
+  ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w', 'c2-c4 d7-d5 a2-a3 d5xc4 f2-f3 e7-e5 g2-g4 Qd8-h4', 'The Queen gave checkmate on move 4.'],
+  ['3qr1k1/5ppp/8/8/3R4/8/5PPP/3R2K1 b', 'Qd8xd4 Rd1xd4 h7-h6 Rd4-a4 Re8-e1', 'The Rook gave checkmate on move 3.'],
+])('keeps checkmate after a pawn loss or a favourable trade (%s)', (fen, moves, line) => {
+  const game = match(fen + ' - - 0 1', moves);
+  expect(game.status).toBe('checkmate');
+  expect(text(game, 0)).toBe(line);
+});
+
+it('keeps a promotion after a pawn loss', () => {
+  const game = match('6k1/5ppp/8/3p4/4P3/8/p4PPP/6K1 b - - 0 1', 'd5xe4 h2-h3 a2-a1=Q');
+  expect(text(game, 0, lost)).toBe('An enemy Pawn became a Queen on move 2.');
+});
+
+it.each([
+  ['6k1/5ppp/8/2b5/3N4/8/5PPP/3R2K1 b', 'Bc5xd4 Rd1xd4'],
+  ['3r2k1/3r1ppp/8/8/3Q4/8/5PPP/3R2K1 b', 'Rd7xd4 Rd1xd4 h7-h6 Rd4xd8'],
+  ['8/7p/8/8/3k4/3G4/8/5K2 b', 'Kd4xd3'],
+])('skips minor exchanges, combined replies and Guards (%s)', (fen, moves) => {
+  expect(text(match(fen + ' - - 0 1', moves), 0, lost)).toBeNull();
+});
+
+it('offers a turn before the named card loss even after a smaller loss', () => {
+  const game = match('6k1/5ppp/1r6/b7/1S1Q4/8/5PPP/R2R2K1 w - - 0 1', 'h2-h3 h7-h6 g2-g3', powers('Mercy', 'Darkness', [[], ['Burn']]));
+  act(game, 'burn', 'd4');
+  expect(game.playLan(['Rd1xd4', 'Ba5xb4'])).toBe(2);
+  expect(resultReason(game, 0, lost)).toMatchObject({ text: 'The Rook captured your Queen with Burn on move 2.', from: 0 });
 });
