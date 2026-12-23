@@ -52,7 +52,7 @@ import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
-import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, sameLineup, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -488,7 +488,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (action.selfRemove && own) keys.add(own);
     try {
       const next = after ?? rules.makeMove(before, action), king = next.board.findIndex(v => !!v && typeOf(v) === K && colorOf(v) === next.turn);
-      if (king >= 0 && !rules.legalMoves(next).length) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
+      // The bow only needs to know whether a reply exists. Stop at the first legal one.
+      if (king >= 0 && ['checkmate','stalemate'].includes(rules.status(next))) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
     } catch { /* an odd position: no bow to load */ }
     return [...keys];
   }
@@ -1432,6 +1433,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      // The local tap has just skipped playback. An unchanged view only
+      // needs to put the selected card down. Leave the other tracks alone.
+      if (skipped && ready && selection[2].length && context===rules && !busy && !fallen && !intro && !introArmed &&
+          !dying.size && !effects.size && !Object.keys(lit).length && !vfx.active && sameLineup(position,next)) {
+        selection = [null, [], []]; applySelection(true);
+        return;
+      }
       pixels?.cancel();
       picker.cancelDrag();
       syncPickTarget();

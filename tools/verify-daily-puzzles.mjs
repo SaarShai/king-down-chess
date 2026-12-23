@@ -514,6 +514,22 @@ try {
     await context.close();
   }
 
+  // An upgrade can open Home before the worker takes control. Its reader must survive an offline reload.
+  if (engine(browser) === 'chromium') {
+    const { context, page } = await open({ width: 390, height: 844 }, at(0), { seed: completed, phone: true });
+    const readers = [];
+    page.on('request', request => { if (/\/daily-save-[^/]+\.js$/.test(request.url())) readers.push(request.url()); });
+    await page.goto(`${origin}/`);
+    await page.locator('.home-daily-tick').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15_000 });
+    const missing = await page.evaluate(async urls =>
+      (await Promise.all(urls.map(async url => await caches.match(url) ? '' : url))).filter(Boolean), readers);
+    assert.deepEqual(missing, [], 'Home keeps the Daily save reader offline after a v1 upgrade');
+    assert.equal(await page.locator('.kd-daily-scrim').count(), 0);
+    note('Home shows the v1 tick and keeps the save reader offline before the first visit to Daily');
+    await context.close();
+  }
+
   // 4. A 390x844 phone: the Start folio, a wrong move and a solve, with the layout checks at each step.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
@@ -778,9 +794,25 @@ try {
     await puzzleOn(page, 1, 'Checkmate in 1');
     assert.equal(await flipped(page), true, 'the Black card puzzle turns the board');
     for (const card of ['Salvation', 'Strike']) assert.ok(await page.locator('.play-card').filter({ hasText: card }).count() > 0, `the Black hand shows ${card}`);
+    const rule = page.getByText('Tap a card to read its rule.', { exact: true });
+    assert.ok(await rule.isVisible(), 'the tip names neither card before the choice');
     await noFaults(page, 'the Black card puzzle at 390');
     await shot(page, 'review-04-daily-black-to-move-390.png');
     note('390x844, Daily #2 Seal II: Black to move on a turned board, with the Black hand (Salvation, Strike)');
+    await context.close();
+  }
+
+  // A check and a card rule share the same short space on a phone.
+  for (const [width, height] of [[320, 568], [390, 844]]) {
+    const { context, page } = await open({ width, height }, at(5), { phone: true, text: 1.5 });
+    await page.goto(`${origin}/?daily=1&set=6&puzzle=1`);
+    await puzzleOn(page, 0, 'Find the only move that holds the draw.');
+    const reader = page.locator('.play-game .play-narr-copy');
+    assert.match(await reader.innerText(), /Check[\s\S]*Burn .*capture/i);
+    const bottom = await reader.evaluate(node => node.getBoundingClientRect().bottom);
+    const hand = await page.locator('.play-card:visible').first().boundingBox();
+    assert.ok(bottom <= hand.y, 'the first card stays below the check and the whole rule');
+    note(`${width}x${height} with larger text: a check and the opening card rule stay above the hand`);
     await context.close();
   }
 

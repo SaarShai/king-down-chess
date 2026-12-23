@@ -30,7 +30,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
     saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
     gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     drama: { ended: noop, thinking: noop, replied: noop },
-    game, cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
+    game, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
     findKing: () => taken ? -1 : 60, kingSquare: () => 60,
     button: () => { const skip = { classList: { add: noop }, addEventListener: noop, focus: noop, remove: noop }; skips.push(skip); return skip; },
@@ -44,7 +44,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
     // The computer's mating reply: its playback waits for frames (a hidden page gives none).
     generation: 1, engine: { think: async () => ({ move: { from: 0, to: 8 } }) }, gameBotOptions: () => ({}), pacedReplies: () => false, performance: { now: () => 0 }, gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0, resigned: null,
     calm: () => true, pieceView: 'figures', save: noop, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [],
-    animate: () => new Promise<void>(() => {}), endReply: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, holdCoach: noop, coach: null,
+    animate: () => new Promise<void>(() => {}), endReply: null, inspected: null, acting: '', fault: null, player: 0, DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, holdCoach: noop, coach: null,
     // Motion settings: the system setting follows the same switch as the app setting here.
     matchMedia: () => ({ matches: motion.reduce }), setInterfaceMotion: noop, setFxMotion: noop, homeView: undefined, motion: 'normal', boardReplay: { cancel: noop },
   };
@@ -59,7 +59,7 @@ interface Model { title: string; primary: string[]; secondary: string[] }
 const model = ({ ended, length, canFinish }: { ended: unknown; length: number; canFinish: boolean }) => ({
   trySpotlight: null, rivalName: () => 'Shadow King',
   ended, thinking: false, arrangement: undefined, choice: [], playingAction: null, notice: '', selected: null, inspected: null, shown: null, form: 'tall', onlineActive: false, last: 'Your Rook moves from a3 to a8.',
-  draft: { length, canFinish, position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
+  draft: { length, canFinish, steps: [], position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
   checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks Bot Brain’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
   line: (_: string, words: string) => words, text: { win: 'You win', loss: 'You lose', finish: 'End turn', ready: 'Your turn.' },
 });

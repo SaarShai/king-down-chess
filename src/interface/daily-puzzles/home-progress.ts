@@ -1,18 +1,13 @@
 import { dailyNumber, nextMidnight } from '../../puzzles/daily-calendar';
-import { DAILY_PUZZLES_KEY, dailySetKey, dailyStore, pendingDaily } from '../../puzzles/daily-storage';
+import { isComplete, PUZZLES_PER_SET, readDailySet } from '../../puzzles/daily-save';
 import { watchDailyDate } from './day-change';
 
+/** Install this small reader with Home. An upgraded save can be read before the offline worker takes control. */
 export async function storedDailyProgress(now = new Date()) {
-  try {
-    const n = dailyNumber(now), store = dailyStore();
-    // A fresh Home never needs the save reader or the pack.
-    if (!pendingDaily(store).has(n) && !store?.getItem(DAILY_PUZZLES_KEY) && !store?.getItem(dailySetKey(n))) return;
-    const { readDailySet, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily-save');
-    const run = readDailySet(n, store);
-    if (!run) return;
-    if (isComplete(run)) return { until: nextMidnight(now) };
-    if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
-  } catch { /* An unreadable save leaves the button with its usual label. */ }
+  const run = readDailySet(dailyNumber(now));
+  if (!run) return;
+  if (isComplete(run)) return { until: nextMidnight(now) };
+  if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
 }
 
 /** Each Home refresh replaces the buttons. Stop the previous reader before attaching the next one. */
