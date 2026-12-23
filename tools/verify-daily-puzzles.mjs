@@ -419,7 +419,8 @@ try {
     // Rule C: a wrong move gives the message and the start position again, and costs one heart.
     const before = await labelOf(page, 'e2');
     await play(page, PLAIN_WRONG.steps);
-    await page.locator('.play-toast', { hasText: PLAIN_WRONG.why }).waitFor({ timeout: 10_000 });
+    // The reason stays in the narrator until the next touch.
+    await page.locator('.play-reader .trap-why', { hasText: PLAIN_WRONG.why }).waitFor({ timeout: 10_000 });
     await puzzleOn(page, 0);
     assert.equal(await labelOf(page, 'e2'), before, 'the Archer is back on e2');
     assert.doesNotMatch(await labelOf(page, 'd2'), /Archer/i, 'd2 is empty again');
@@ -521,7 +522,8 @@ try {
     page.on('request', request => { if (/\/daily-save-[^/]+\.js$/.test(request.url())) readers.push(request.url()); });
     await page.goto(`${origin}/`);
     await page.locator('.home-daily-tick').waitFor({ state: 'attached' });
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15_000 });
+    // A first install waits for a board, or for 30 s with no board (at-rest.ts): this Home has none.
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 45_000 });
     const missing = await page.evaluate(async urls =>
       (await Promise.all(urls.map(async url => await caches.match(url) ? '' : url))).filter(Boolean), readers);
     assert.deepEqual(missing, [], 'Home keeps the Daily save reader offline after a v1 upgrade');

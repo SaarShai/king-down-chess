@@ -50,3 +50,41 @@ it('does not start without a press or offer to replace a save or a linked activi
     expect(boot(url).opening.hidden).toBe(true);
   }
 });
+
+/** Run the script that asks for the first picture, and finish its files by hand. */
+function firstPicture(url: string) {
+  const script = readFileSync('next.html', 'utf8').split('<script id="art-first">')[1].split('</script>')[0];
+  const files: { src: string; onload(event: object): void; onerror(event: object): void }[] = [], root = new Set<string>();
+  const window: { kdArt?: Promise<void> } = {}, gone = vi.fn();
+  runInNewContext(script, {
+    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: () => null }, matchMedia: () => ({ matches: true }),
+    Image: class { src = ''; constructor() { files.push(this as never); } }, setTimeout: vi.fn(), addEventListener: vi.fn(),
+    document: { documentElement: { setAttribute: (name: string) => root.add(name) } },
+  });
+  void window.kdArt!.then(gone);
+  return { files, root, gone };
+}
+
+it('shows the sharp painting only when its file is complete', async () => {
+  const { files, root, gone } = firstPicture('/');
+  expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.size).toBe(0);
+  files[0].onload({ type: 'load' }); await Promise.resolve();
+  expect(root).toEqual(new Set(['data-dusk'])); expect(gone).toHaveBeenCalledOnce();
+  // A failed file starts the page all the same, on the blurred copy.
+  const lost = firstPicture('/');
+  lost.files[0].onerror({ type: 'error' }); await Promise.resolve();
+  expect(lost.root.size).toBe(0); expect(lost.gone).toHaveBeenCalledOnce();
+  // A piece link shows its piece first: the painting follows and says itself when it is there.
+  const link = firstPicture('/?try=archer');
+  link.files[0].onload({ type: 'load' });
+  expect(link.root.size).toBe(0); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
+  link.files[1].onload({ type: 'load' }); expect(link.root.has('data-dusk')).toBe(true);
+});
+
+it('keeps the painting out of the picture below, and fades it only for a player who wants motion', () => {
+  const css = readFileSync(new URL('./opening.css', import.meta.url), 'utf8');
+  expect(css.match(/--far:[^;]*;/)![0]).not.toContain('var(--vista)');
+  expect(css).toContain(':root[data-dusk] { --dusk-seen: 1; }');
+  expect(css.match(/transition: opacity/g)).toHaveLength(1);
+  expect(css).toMatch(/no-preference\) \{\s*:root:not\(\[data-motion=reduce\]\) body::after \{ transition: opacity \.25s; \}/);
+});

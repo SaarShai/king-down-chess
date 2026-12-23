@@ -112,6 +112,15 @@ describe('the Bot king offers his crown', () => {
     expect(crownOffer(after(YIELD_PATIENCE - 1), mated)).toBeNull();
     expect(crownOffer(after(YIELD_PATIENCE), mated)).toBe(17);
   });
+
+  it('leaves the mate to a player who chose "Play on" once', () => {
+    const mated = thought(-99_998);
+    for (const turn of [20, 24, 30]) {
+      expect(crownOffer(walk(BEATEN, turn), ask({ askedAt: 10, thought: mated }))).toBeNull();
+      // With no mate on the board the second offer comes as before.
+      expect(crownOffer(walk(BEATEN, turn), ask({ askedAt: 10 }))).toBe(turn);
+    }
+  });
 });
 
 /**

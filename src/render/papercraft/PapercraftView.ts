@@ -41,6 +41,7 @@ import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PI
 import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
 import { figureStills, smallFigures } from './StandIn';
+export { standBehind } from './StandIn';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import type { readyTrack } from './ReadyPose';
@@ -51,7 +52,7 @@ import { knightArc } from './vfx/Dive';
 import { isPowerStep, powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
 import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
-import { fightingMarks } from './vfx/Duel';
+import { atRest, fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
 import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, sameLineup, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
@@ -1418,7 +1419,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
-    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, factor(), () => {
+    // A win over the Bot shows its king from near, and a little slower. The whole of it stays under the result's 3 s. A loss
+    // has less time (the 3 s start with the Bot's move), so it stays small.
+    const near = pixels && !card.symbol && side !== (scene.flipped ? 1 : 0) && options.soloResult?.(), slow = factor() * (near ? 1.2 : 1);
+    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, slow, () => {
       if (!live()) return;
       options.sceneHooks?.onKingImpact?.(square, true);
       scene.kickCamera(KING_LAND.thump);
@@ -1428,8 +1432,22 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (drawn) {
       // The winner waits for the knee to meet the stone.
       const king = [...cards].find(([, c]) => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) !== side)?.[0];
-      if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
-      return drawn;
+      const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
+      if (!close) {
+        if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
+        return drawn;
+      }
+      const end = () => { skips.delete(end); close.end(); };
+      skips.add(end);
+      await drawn;
+      if (live()) await wait(80 * factor());
+      if (!live()) { end(); return; }
+      // The board steps back to the winner, who raises his arms.
+      const back = close.back();
+      if (king != null) crown(king, 'cheer');
+      await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
+      end();
+      return;
     }
     const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
@@ -1742,9 +1760,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     /** The side of one block of the pixel board in CSS px; 0 while another board is on show. */
     block: () => scene.pixels?.block ?? 0,
-    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
-    screenOf(square: number, up = 0, viewport?: DOMRect) {
-      const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);
+    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). `still` leaves out
+     *  the close-up of a capture and the turn of the board to the other side. */
+    screenOf(square: number, up = 0, viewport?: DOMRect, still = false) {
+      const w = squareToWorld(square, scene.flipped), at = new Vector3(w.x, BOARD_Y + up, w.z);
+      const v = (still ? at : scene.boardGroup.localToWorld(at)).project(scene.camera);
+      if (still) atRest(scene.camera, v);
       const r = viewport ?? scene.canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     },

@@ -34,10 +34,14 @@
     inset-inline: 0; inset-block-end: 0;
   }
 
-  /* the battlement rides on the middle of the beam where there is room (phone, tablet) */
+  /* the battlement rides on the middle of the beam where there is room (phone, tablet).
+     It is fixed to the screen, so it needs the start of the game box: the safe area, and the strip above a puzzle or a Gauntlet battle */
+  .play-game[data-puzzle], &[data-gauntlet=on] .play-game {
+    --strip: var(--gauntlet-bar);
+  }
   .play-game[data-layout=portrait][data-form=tall] .play-own::before {
     content: ''; position: fixed; z-index: 0; pointer-events: none; left: 50%; translate: -50% 0; width: calc(var(--c) * 5.6); aspect-ratio: 420/53;
-    top: calc(var(--board-y) + var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
+    top: calc(var(--safe-top, 0px) + var(--strip, 0px) + var(--board-y) + var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
     filter: drop-shadow(0 2px 2px #0008);
   }
 
@@ -244,10 +248,8 @@
   }
 
   /* A slip in the row under the hand says why a card waits: the cards give the row back while it shows, so their names stay clear. */
-  @media (max-width: 599px) {
-    .play-game[data-layout=portrait]:not([data-state=choice]):has(.play-turn-slip:not([hidden])):not(:has(.play-cancel-armed)) .play-own .play-card {
-      height: 100%; margin-block-end: 0;
-    }
+  .play-game[data-layout=portrait]:not([data-state=choice]):has(.play-turn-slip:not([hidden])):not(:has(.play-cancel-armed)) .play-own .play-card {
+    height: 100%; margin-block-end: 0;
   }
 
   /* sharp card pictures, cut from the game's own paintings */

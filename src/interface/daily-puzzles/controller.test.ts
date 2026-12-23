@@ -8,8 +8,10 @@ import { solutionTurns } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import type { Game } from '../../game';
 
-const fx = vi.hoisted(() => ({ sound: vi.fn(), pulse: vi.fn() }));
+const fx = vi.hoisted(() => ({ sound: vi.fn(), pulse: vi.fn(), hold: vi.fn() }));
 vi.mock('../play/fx', () => fx);
+// The held reason needs a real page: spring.ts draws it.
+vi.mock('./spring', async original => ({ ...await original<object>(), hold: fx.hold }));
 // The share card needs a real canvas: the browser check draws it.
 const share = vi.hoisted(() => ({ card: vi.fn(async (_state: unknown) => ({ canvas: null, blob: null, text: '', filename: '' })) }));
 vi.mock('./share', () => ({ renderDailyShareCard: share.card, shareDailyResult: async () => 'copied' }));
@@ -76,7 +78,7 @@ const day = new Date(2026, 10, 30, 12);
 let store: Map<string, string>;
 beforeEach(() => {
   vi.useFakeTimers();
-  fx.sound.mockClear(); fx.pulse.mockClear();
+  fx.sound.mockClear(); fx.pulse.mockClear(); fx.hold.mockClear();
   const listeners = new Map<string, Listener[]>();
   doc = {
     body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), listeners,
@@ -171,9 +173,13 @@ describe('the run on the game page', () => {
     [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
     [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
-    [5, 2, ['Ab6*d6'], 'That move gives stalemate.'],
+    [5, 2, ['Ab6*d6'], 'Stalemate: he has no move, so it is a draw.'],
     [1, 3, ['Sf6-e6'], WRONG_MOVE],
-  ] as const)('set %i puzzle %i explains a defence only when mate is due', async (set, index, moves, why) => {
+    // A first turn of a longer puzzle names only what the board proves: how the game ended, or a mate against the player.
+    [31, 3, ['a7-a8=Q'], 'Stalemate: he has no move, so it is a draw.'],
+    [28, 2, ['Ag6*e8'], 'Stalemate: he has no move, so it is a draw.'],
+    [29, 3, ['Sa4-b4'], 'Their Ogre can give checkmate now.'],
+  ] as const)('set %i puzzle %i explains a wrong move with a fact of the board', async (set, index, moves, why) => {
     location.href = `https://kingdown.dev/?daily=1&set=${set}&puzzle=${index}`;
     const h = host(), run = mountDailyPuzzles(h, () => day);
     const board = h.boards[0];
@@ -184,6 +190,23 @@ describe('the run on the game page', () => {
     }
     expect(h.calls.notice).toEqual([why]);
     expect(h.boards.at(-1)!.history).toHaveLength(0);
+  });
+
+  it('keeps a proved reason on the board, and shows the plain line as a short message', async () => {
+    location.href = 'https://kingdown.dev/?daily=1&set=31&puzzle=3';
+    const h = host(), field = { screen: 'game' }, run = mountDailyPuzzles({ ...h, trap: () => field } as unknown as Parameters<typeof mountDailyPuzzles>[0], () => day);
+    h.boards[0].playLan(['a7-a8=Q']);
+    expect(run.turnDone(h.boards[0])).toBe(true);
+    await flush();
+    const why = 'Stalemate: he has no move, so it is a draw.';
+    expect(fx.hold.mock.calls).toEqual([[field, why]]);
+    expect(h.calls.announce).toEqual([why]);
+    expect(h.calls.notice).toEqual([]);
+    h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(31)[2])]);
+    expect(run.turnDone(h.boards[1])).toBe(true);
+    await flush();
+    expect(fx.hold).toHaveBeenCalledTimes(1);
+    expect(h.calls.notice).toEqual([`${WRONG_MOVE}. You can keep trying at zero hearts.`]);
   });
 
   it('zero hearts explains accuracy and leaves the puzzle open for more attempts', async () => {

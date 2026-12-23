@@ -14,7 +14,7 @@ const context = new Proxy({} as Record<string, unknown>, { get: (t, k: string) =
 
 /** A new module each time: the sheet is decoded once for each page. */
 async function setup(decode: () => Promise<void>) {
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context, toDataURL: () => 'data:small' }) });
   vi.stubGlobal('Image', class { src = ''; decode = decode; });
   vi.resetModules();
   const { figureStills, smallFigures } = await import('./StandIn');
@@ -64,4 +64,15 @@ it('never blurs a card that already holds a pose of its own', async () => {
   const { stills, smallFigures } = await setup(() => Promise.resolve());
   await smallFigures();
   expect(stills.standIn(still, 'R').frame(true)).toBeNull();
+});
+
+it('stands behind a page picture of the same figure until that picture has loaded', async () => {
+  await setup(() => Promise.resolve());
+  const { standBehind } = await import('./StandIn');
+  const picture = (width = 0) => { const on: Record<string, () => void> = {}; return { complete: !!width, naturalWidth: width, style: { backgroundImage: '' }, on, addEventListener: (name: string, run: () => void) => { on[name] = run; } }; };
+  const late = picture(), ready = picture(266), other = picture();
+  await Promise.all([standBehind(late as never, 'rook-w'), standBehind(ready as never, 'rook-w'), standBehind(other as never, 'no-figure')]);
+  expect([late, ready, other].map(p => p.style.backgroundImage)).toEqual(['url(data:small)', '', '']);
+  late.on.load();
+  expect(late.style.backgroundImage).toBe('');
 });

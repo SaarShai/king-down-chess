@@ -58,6 +58,8 @@ export interface PanelData {
   people(): Promise<PersonHost>;
   remember(value: PanelMemory | null): void;
   replacement(): string;
+  /** The king of that saved game, with "the". */
+  rival(): string;
   onStart(draft: NewGameDraft, replacement: string): Promise<void>;
   onInvite(draft: NewGameDraft): void;
   onClose(invite?: CreatedInvite): void;
@@ -80,6 +82,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   // The battle of the first visit stays in reach here. It leaves the choices of this panel as they are.
   const short = keyed(button('Short battle', { onPress: () => ask(short, true) }), 'battle');
   let battle = false;
+  const low = typeof matchMedia === 'function' ? matchMedia('(min-aspect-ratio: 5/4) and (max-height: 500px)') : undefined;
+  const turned = () => draw();
+  low?.addEventListener('change', turned);
   function ask(source: HTMLElement, chosen: boolean) {
     if (choice || closing) return;
     battle = chosen;
@@ -317,6 +322,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
     else links.replaceChildren(...friend ? [] : [short]);
     links.hidden = !links.childElementCount;
+    // A short wide screen has no row left in the controls: the link stands beside Start.
+    if (low?.matches && !custom) foot.append(links); else controls.append(links);
     if (focus) table.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -685,7 +692,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function confirmation() {
     const box = el('div', 'panel-section setup-confirm');
-    box.append(el('p', '', 'Your saved game against Bot Brain ends.'), button('Start a new game', { kind: 'main', onPress: () => {
+    box.append(el('p', '', `Your saved game against ${d.rival()} ends.`), button('Start a new game', { kind: 'main', onPress: () => {
       const current = d.replacement();
       if (!current || current === replacement) void begin(current);
       else { replacement = current; panelTitle.focus(); }
@@ -752,6 +759,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function shut() {
     if (!dialog.open) return;
+    low?.removeEventListener('change', turned);
     sheetEffect?.cancel(); clearSheet(); closing = poolOpen = closeFromHistory = pendingBack = false; choice = null; overlay.hidden = true; head.inert = body.inert = foot.inert = false; actionId++; d.remember(null); dialog.dispatchEvent(new CustomEvent('kd-before-close', { bubbles: true })); dialog.close();
     if (opener?.isConnected) opener.focus();
   }

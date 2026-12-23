@@ -75,7 +75,6 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   }
   const mount = onDrama('matchStart', ({ mode }) => {
     if (mode !== 'puzzle') return;
-    if (!screen && origin === 'play') rememberPlay();
     hold?.abort();
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
@@ -86,7 +85,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     screen.querySelector<HTMLImageElement>('.play-opp .profile-portrait')!.src = portrait();
     screen.dataset.seal = extra ? 'wall' : ['shot', 'chain', 'trap'][round.index];
     const skip = origin === 'play' && host.bot;
-    const back = skip ? action('Skip', skip) : action(origin === 'learn' ? 'Map' : 'Home', host.home);
+    const back = skip ? action('Skip', () => { rememberPlay(); skip(); }) : action(origin === 'learn' ? 'Map' : 'Home', host.home);
     back.className = 'first-home';
     if (skip) { back.setAttribute('aria-label', 'Skip to the battle'); back.append(mark('next')); }
     else back.prepend(mark('back'));

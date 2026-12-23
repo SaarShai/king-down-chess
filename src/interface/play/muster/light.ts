@@ -1,6 +1,7 @@
 import type { Stage } from '../../../render/papercraft/Muster';
 import type { Actor } from './figures';
 import type { KingName } from '../../../rules/engine';
+import { pieceArt, pixelArt } from '../piece-art';
 import './muster.css';
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -15,7 +16,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
   call.className = 'kd-muster-call';
   call.setAttribute('role', 'status');
   if (king) {
-    image.src = '/ui/kings/' + king.toLowerCase() + (dark ? '-b' : '') + '.webp';
+    image.src = pixelArt() ? pieceArt('king-' + king.toLowerCase() + (dark ? '-b' : '-w')) : '/ui/kings/' + king.toLowerCase() + (dark ? '-b' : '') + '.webp';
     name.textContent = (king === 'Mud' ? 'Earth' : king === 'Stratus' ? 'Sky' : king) + ' King';
     const caption = document.createElement('span');
     caption.textContent = line;
@@ -47,6 +48,9 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     veil.style.setProperty('--x', x+'px');
     veil.style.setProperty('--y', y+'px');
     veil.style.setProperty('--span', span+'px');
+    // The dark stays off Skip: a player who wants to leave the entrance must be able to read it.
+    const way = document.querySelector('.play-game .battle-skip')?.getBoundingClientRect();
+    veil.style.maskImage = way?.width ? `radial-gradient(ellipse ${way.width}px ${way.height}px at ${way.left + way.width/2}px ${way.top + way.height/2}px, #0000 45%, #000)` : '';
   }
   fit();
   const observer = new ResizeObserver(fit);

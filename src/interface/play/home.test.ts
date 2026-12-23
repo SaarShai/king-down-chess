@@ -59,8 +59,8 @@ it('names the bot and shows the chosen powers and clock under Play, including th
 });
 
 it('the preview card is the Continue button: its name says the action, the opponent, the state and the turn', () => {
-  expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Turn 4`);
-  expect(resumeLabel('Ada', 'Their turn · 2 days', 11)).toBe(`${text.resume}: Ada · Their turn · 2 days · Turn 11`);
+  expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Move 4`);
+  expect(resumeLabel('Ada', 'Their turn · 2 days', 11)).toBe(`${text.resume}: Ada · Their turn · 2 days · Move 11`);
   // One control: the card is a real button with the game on it; there is no separate Continue button.
   expect(source).toMatch(/el\('button', 'home-card home-resume'\); resume\.type = 'button';/);
   expect(source).not.toMatch(/home-continue|button\(text\.resume/);
@@ -151,6 +151,19 @@ it('counts the days in a row that end today or yesterday, and none after a misse
   history.save(history.open(day(28))); // opening a set keeps the count
   expect(storedDailyStreak(day(28))).toBe(2);
   expect(storedDailyStreak(day(30))).toBe(0);
+});
+
+it('says the streak in words, asks to keep it before the set is done, and is silent without one', async () => {
+  const { dailyLine } = await import('../daily-puzzles/home-progress');
+  expect(dailyLine(2, { ready: true })).toEqual({ streak: 'Keep your 2-day streak.', puzzles: 'Three new puzzles.' });
+  expect(dailyLine(5, undefined)).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(5, { label: 'Seal 2 of 3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(3, { until: 1 })).toEqual({ streak: '3-day streak.', puzzles: 'New Daily puzzles tomorrow.' });
+  for (const streak of [0, 1]) {
+    expect(dailyLine(streak, { ready: true })).toEqual({ streak: '', puzzles: 'Three new puzzles are ready.' });
+    expect(dailyLine(streak, { until: 1 })).toEqual({ streak: '', puzzles: 'New Daily puzzles tomorrow.' });
+    expect(dailyLine(streak, undefined)).toEqual({ streak: '', puzzles: '' });
+  }
 });
 
 it('does not infer a Daily visit from damaged storage', async () => {

@@ -1,7 +1,8 @@
 import type { KingName } from '../../rules/engine';
 import { CARD_HEIGHT as H, CARD_WIDTH as W, CARD_FONTS, headlineOf, loadCardFonts } from '../play/result-share';
 import { keyPose } from './pose';
-import { turnLabel, type Picture } from './share';
+import { GAME_LINE, type Picture } from './share';
+import { movesWord } from '../play/move-count';
 import { jpegOf } from './encode';
 import { pixelArt } from '../play/piece-art';
 
@@ -137,7 +138,7 @@ function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
   g.save(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.shadowColor = '#030512e3'; g.shadowBlur = 14; g.shadowOffsetY = 7;
   g.save();
-  if (tall) { g.translate(x, 41); g.scale(1.13, 1.13); g.translate(-x, -82); }
+  if (tall) { g.translate(x, 41); g.scale(1.13, 1.13); g.translate(-x, -82); } else g.translate(0, -9);
   if (title) g.drawImage(title, x - 224, 82, 448, 247);
   else {
     g.fillStyle = '#ffe1a7'; g.font = '700 103px ' + CARD_FONTS.title;
@@ -157,12 +158,15 @@ function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
   g.fillText(headlineOf(card).toUpperCase(), x, 460, 506);
   g.fillStyle = '#fff3d8'; g.font = '700 38px ' + CARD_FONTS.reading;
   const end = endingOf(card);
-  g.fillText([end, turnLabel(card.turns)].filter(Boolean).join('  ·  '), x, 517, 512);
+  g.fillText([end, movesWord(card.turns)].filter(Boolean).join('  ·  '), x, 517, 512);
   // The address, as an inscription under the result: a picture that is posted again still leads here.
+  // What the game is stands under its name. On the tall print the king's head is there, so it stands before the address.
   g.shadowBlur = 9; g.shadowOffsetY = 3;
+  g.fillStyle = '#fff3d8'; g.font = '700 28px ' + CARD_FONTS.reading;
+  g.fillText(GAME_LINE, tall ? x - 160 : x, tall ? 579 : 352, 290);
   g.fillStyle = '#ffd98a'; g.font = '700 33px ' + CARD_FONTS.title;
-  g.fillText(ADDRESS, x, 580, 330);
-  for (const side of [-1, 1]) { g.save(); g.translate(x + side * 190, 569); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
+  g.fillText(ADDRESS, tall ? x + 160 : x, 580, 330);
+  for (const side of tall ? [-.03] : [-1, 1]) { g.save(); g.translate(x + side * 190, 569); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
   g.restore();
 }
 

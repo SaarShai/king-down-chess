@@ -69,6 +69,9 @@ export const sealGrid = (results: readonly SealResult[]): string =>
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const setDateLabel = (n: number) => dateFormat.format(new Date(dateOfSet(n)));
+const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "Mon 28 Dec": the start card names the day, so a new set reads as a new day. */
+export const setDayLabel = (n: number) => dayFormat.format(new Date(dateOfSet(n))).replace(',', '');
 export const streakLabel = (s: DailyPuzzleState) => isComplete(s) && s.streak > 0 ? `${s.streak}-day streak` : null;
 
 /** The share text: no board, no move, no square. "⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈". */

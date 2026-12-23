@@ -36,6 +36,16 @@ function cut(image: HTMLImageElement, [x, y, w, h]: readonly number[]) {
   return canvas;
 }
 
+/** The small copy behind a page picture of the same still, until that picture has loaded. */
+export async function standBehind(picture: HTMLImageElement, name: string) {
+  const cell = SMALL_CELLS[name], loaded = () => picture.complete && picture.naturalWidth > 0;
+  if (!cell || loaded()) return;
+  await smallFigures();
+  if (!sheet || loaded()) return;
+  picture.style.backgroundImage = `url(${cut(sheet, cell).toDataURL()})`;
+  picture.addEventListener('load', () => { picture.style.backgroundImage = ''; }, { once: true });
+}
+
 /** The pauses before a lost still is asked for again. */
 const AGAIN_MS = [700, 3000, 12000];
 

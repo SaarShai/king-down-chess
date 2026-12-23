@@ -22,3 +22,21 @@ it('waits for the first board, but not for ever', () => {
   vi.advanceTimersByTime(1000);
   expect(board).toHaveBeenCalledOnce();
 });
+
+it('comes on a Home that never falls quiet', () => {
+  vi.useFakeTimers();
+  let finished = () => {};
+  vi.stubGlobal('PerformanceObserver', class {
+    constructor(callback: () => void) { finished = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  vi.stubGlobal('document', { body: { dataset: { page: 'home' } }, querySelector: () => null });
+  const run = vi.fn(), polls = setInterval(() => finished(), 2900);
+  whenAtRest(run);
+  vi.advanceTimersByTime(37_000);
+  expect(run).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(2000);
+  expect(run).toHaveBeenCalledOnce();
+  clearInterval(polls);
+});

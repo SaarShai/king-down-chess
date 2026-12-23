@@ -7,8 +7,10 @@ import { SAVE_KEY } from '../../../screen/save';
 import { NOTICE_KEY, startPlatform } from '../../platform';
 import { openingAtPlay, rememberPlay, storageBlocked } from './visit';
 import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
-import { saveSeals } from '../seals';
-import { playOpens } from './path';
+import { saveSeals, sealsEarned } from '../seals';
+import { isBattle, playOpens } from './path';
+import { battleGame } from './battle';
+import { FIRST_DEAL } from '../../../first-deal';
 import { DraftTurn } from '../turn';
 
 vi.mock('../../ui/kit.js', () => ({ button: () => {} }));
@@ -34,10 +36,11 @@ function device() {
   };
 }
 
-it('still opens Capture the Queen after Home loads twice, then remembers Play without a save', async () => {
+it('still opens Capture the Queen after every load, until Skip is remembered without a save', async () => {
   const load = device();
   expect(await load()).toBe(0);
   expect(localStorage.getItem(NOTICE_KEY)).toBe('1');
+  expect(await load()).toBe(0);
   expect(await load()).toBe(0);
   rememberPlay();
   expect(await load()).toBeUndefined();
@@ -61,11 +64,11 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   // The real Play button of main.ts, and the save that the page itself writes.
   const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
   const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
-    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newcomer', 'taughtArmy', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
   const play = (fromLearn = false, fought = false) => {
     const openSeal = vi.fn(), start = vi.fn(), startBattle = vi.fn();
     runInNewContext(code + '\nquickBot', {
-      openSeal, start, startBattle, fought, playOpens, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
+      openSeal, start, startBattle, fought, matchPlayed: false, playOpens, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
       shell: { route: { place: 'play' }, settled: (run: () => void) => run() }, starting: 0, document: { querySelector: () => null }, replacement: () => '', sessionPanel: () => null, setButtonState() {},
     })({ isConnected: true }, fromLearn);
     expect(openSeal.mock.calls.length + start.mock.calls.length + startBattle.mock.calls.length).toBe(1);
@@ -99,11 +102,38 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   expect([readStored().kind, play()]).toEqual(['empty', 'match']);
 });
 
+it('keeps the first army until the player has made a turn in a full match', async () => {
+  const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
+  const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
+    .filter(node => node.type === 'FunctionDeclaration' && ['newcomer', 'taughtArmy', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+  const says = (games = 0, matchPlayed = false) => runInNewContext(`${code}\n[taughtArmy(readStored()), newcomer(readStored())]`, {
+    isBattle, readStored, storageBlocked, GAME_KEY, localStorage, fought: false, matchPlayed, people: undefined, loadProgress: () => ({ games }),
+  }).join();
+  const prefs = { skill: 'casual', coords: false, sound: true, vibration: true, pace: 'normal' } as const;
+  await device()();
+  expect(says()).toBe('true,true');
+  const writer = new SaveWriter(() => {});
+  const keep = (game: Game, resigned: 0 | 1 | null = null) => { beforeNewGame(writer); writer.game(snapshot(new DraftTurn(game), resigned, 0), prefs, true); };
+  // The battle is won, and the whole army stands on the board. Back, before a turn: the same army waits, and no exercise.
+  keep(battleGame(), 1);
+  expect([readStored().kind, says(1)]).toEqual(['finished', 'true,false']);
+  keep(new Game(FIRST_DEAL));
+  expect([readStored().kind, says(1), says()]).toEqual(['empty', 'true,false', 'true,false']);
+  // The first own turn stores the type of the match (finish in main.ts), so every later match draws.
+  localStorage.setItem(GAME_KEY, 'pieces');
+  expect([says(1), says()]).toEqual(['false,false', 'false,false']);
+  // A browser that keeps nothing: the visit remembers the turn. The first army never comes twice.
+  vi.stubGlobal('localStorage', { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } });
+  expect([readStored().kind, says(), says(0, true)]).toEqual(['blocked', 'true,true', 'false,true']);
+});
+
 // Keep last: the mark of a blocked visit stays in the module.
-it('opens the first exercise once a visit when the browser blocks storage', () => {
+it('goes on from exercise to exercise in one visit when the browser blocks storage', () => {
   const refuse = () => { throw new Error('SecurityError'); };
   vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
   expect([storageBlocked(), openingAtPlay()]).toEqual([true, 0]);
+  saveSeals(1);
+  expect([sealsEarned(), openingAtPlay()]).toEqual([1, 1]);
   rememberPlay();
   expect(openingAtPlay()).toBeUndefined();
 });

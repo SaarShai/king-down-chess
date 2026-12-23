@@ -25,12 +25,21 @@ function screen({ online = false, free = false, end = 'playing', clock = null as
     freeText: () => free ? 'Haste is spent. Move again, or End turn.' : '',
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     drama: { committed: noop, handOver: noop },
-    game, board: undefined, trySpotlight: null, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,
+    game, board: undefined, trySpotlight: null, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop, firstMatch: () => false,
     showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   return { scope, seal, cancel, plate, edgeLight, finish: scope.finish as () => Promise<void>, passTurn: scope.passTurn as (out: boolean, sealed?: boolean) => void };
 }
+
+it('marks the first full match as played with its first own turn, and never a battle', async () => {
+  for (const [first, battle, stored] of [[true, undefined, ['pieces']], [true, {}, []], [false, undefined, []]] as const) {
+    const { scope, finish } = screen(), kept: string[] = [];
+    Object.assign(scope, { firstMatch: () => first, battleAt: () => battle, GAME_KEY: 'type', setup: 'pieces', store: (key: string, value: string) => { expect(key).toBe('type'); kept.push(value); } });
+    await finish();
+    expect(kept).toEqual(stored);
+  }
+});
 
 it('seals the player own End turn, offline and online', async () => {
   for (const online of [false, true]) {

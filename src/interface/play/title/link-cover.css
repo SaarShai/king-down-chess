@@ -4,7 +4,7 @@
 @font-face { font-family: 'Alegreya Sans'; src: url('/fonts/alegreya-sans-regular-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 #link-cover[hidden] { display: none; }
 /* The painting of the opening lies under the cover: it need not load first. */
-html body:has(> #link-cover:not([hidden]))::before { content: none !important; }
+html body:has(> #link-cover:not([hidden]))::before, html body:has(> #link-cover:not([hidden]))::after { content: none !important; }
 #link-cover:not([hidden]) {
   position: fixed; z-index: 100; inset: 0; box-sizing: border-box; overflow: auto;
   display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: clamp(8px, 2dvh, 18px);

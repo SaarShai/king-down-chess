@@ -31,17 +31,21 @@ describe('any other ending opens the Beast', () => {
 });
 
 describe('the one line sent with the picture', () => {
-  const line = (outcome: 'win' | 'loss' | 'draw', ending: 'checkmate' | 'resign' | 'timeout' | 'stalemate', turns: number) =>
-    captionOf(pictureOf({ outcome, ending, turns }, 0, [null, null]));
+  const line = (outcome: 'win' | 'loss' | 'draw', ending: 'checkmate' | 'resign' | 'timeout' | 'stalemate', turns: number) => {
+    // The reader may not know the game: every line ends with what it is.
+    const [, story, game] = captionOf(pictureOf({ outcome, ending, turns }, 0, [null, null])).match(/^(.*) (Chess with monsters\.)$/)!;
+    expect(game).toBe('Chess with monsters.');
+    return story;
+  };
 
   it('tells what happened and dares the reader', () => {
-    expect(line('win', 'checkmate', 14)).toBe('I brought down the Shadow King in 14 turns. Can you end him in one?');
-    expect(line('win', 'resign', 9)).toBe('The Shadow King gave up after 9 turns. Can you end him in one?');
-    expect(line('win', 'timeout', 1)).toBe('The Shadow King ran out of time after 1 turn. Can you end him in one?');
-    expect(line('loss', 'checkmate', 21)).toBe('My King lasted 21 turns. He had such big plans. Can you end a King in one turn?');
-    expect(line('loss', 'resign', 0)).toBe('I gave up my King before the first move. He is not speaking to me. Can you end a King in one turn?');
-    expect(line('loss', 'timeout', 27)).toBe('My clock ran out before my ideas did. Can you end a King in one turn?');
-    expect(line('draw', 'stalemate', 42)).toBe('42 turns and both Kings still stand. Can you end a King in one turn?');
+    expect(line('win', 'checkmate', 14)).toBe('I brought down the Shadow King in 14 moves. Can you end him in one?');
+    expect(line('win', 'resign', 9)).toBe('The Shadow King gave up after 9 moves. Can you end him in one?');
+    expect(line('win', 'timeout', 1)).toBe('The Shadow King ran out of time after 1 move. Can you end him in one?');
+    expect(line('loss', 'checkmate', 21)).toBe('My King lasted 21 moves. He had such big plans. Can you end a King in one move?');
+    expect(line('loss', 'resign', 0)).toBe('I gave up my King before the first move. He is not speaking to me. Can you end a King in one move?');
+    expect(line('loss', 'timeout', 27)).toBe('My clock ran out before my ideas did. Can you end a King in one move?');
+    expect(line('draw', 'stalemate', 42)).toBe('42 moves and both Kings still stand. Can you end a King in one move?');
   });
 
   it('is short and keeps moves, squares and addresses out', () => {

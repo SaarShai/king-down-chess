@@ -6,7 +6,7 @@ export function valley(home: HTMLElement) {
   const scene = document.createElement('div');
   scene.className = 'title-valley';
   scene.setAttribute('aria-hidden', 'true');
-  for (const name of ['clouds', 'hills', 'rays', 'dawn', 'west', 'east', 'cliffs', 'haze', 'mist']) {
+  for (const name of ['low', 'clouds', 'hills', 'rays', 'dawn', 'west', 'east', 'cliffs', 'haze', 'mist']) {
     const layer = document.createElement('div');
     layer.className = 'valley-' + name;
     if (name === 'west' || name === 'east') {

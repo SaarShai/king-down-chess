@@ -24,7 +24,7 @@ See `src/interface/play/main.ts:1268–1315,1782–1811,2219–2259,3109–3124`
 
 Open Guide with a piece, card or power selected. Show its rule and a small example. Keep the position in sight. Practice opens a separate board. Return to the same unfinished turn.
 
-With nothing selected, Guide names the pieces on the board. Select one to see its rule. All topics opens the complete Guide. Hold Guide for a brief look at names. Menu also offers Piece names. Use the square under each piece as its target. A tall piece must leave other targets in reach.
+With nothing selected, Guide names the pieces on the board. Select one to see its rule. Tap an enemy piece: red corners mark each of your pieces that it can capture in one turn, a whole Beast chain included. All topics opens the complete Guide. Hold Guide for a brief look at names. Menu also offers Piece names. Use the square under each piece as its target. A tall piece must leave other targets in reach.
 
 See `src/interface/play/main.ts:1268–1281,3333–3348,3421–3521`, `src/interface/play/piece-names.ts:8–83`, `src/interface/play/field-guide/page.ts:82–207,245–284,335–365` and `src/interface/play/turn-guides.ts:59–97`.
 

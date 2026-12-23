@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { KingChoice } from '../../rules/engine';
 import { sharePayload } from '../play/result-share';
-import { captionOf, pictureOf } from './share';
+import { captionOf, pictureButton, pictureOf } from './share';
 import { drawPicture } from './postcard';
+
+const { thumbnail } = vi.hoisted(() => ({ thumbnail: vi.fn() }));
+vi.mock('./preview', () => ({ thumbnail }));
 
 const houses: KingChoice[] = [
   { king: 'Flame', power: 'Strike' }, { king: 'Frost', power: 'Freeze' },
@@ -35,7 +38,7 @@ it('keeps the move, the player and the army out of both the picture and the file
   const picture = pictureOf(summary, 1, [houses[2], houses[4]]);
   expect(picture).toEqual({ ...lost, turns: 1, king: 'Shadow', dark: true, plain: false });
   const caption = captionOf(picture);
-  expect(caption).toBe('My King lasted 1 turn. He had such big plans. Can you end a King in one turn?');
+  expect(caption).toBe('My King lasted 1 move. He had such big plans. Can you end a King in one move? Chess with monsters.');
   const card = new Blob(['preview'], { type: 'image/png' });
   const share = vi.fn(async (_: ShareData) => { throw Object.assign(new Error('Closed'), { name: 'AbortError' }); });
   const download = vi.fn(() => true);
@@ -62,7 +65,11 @@ it('produces a 1200 by 630 JPEG with the address even when every painting is mis
   const picture = pictureOf(won, 0, [houses[1], houses[2]]);
   expect((await drawPicture(canvas, picture))?.type).toBe('image/jpeg');
   expect([canvas.width, canvas.height]).toEqual([1200, 630]);
-  expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 turns', 'kingdown.dev']));
+  expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 moves', 'kingdown.dev']));
+  expect(words.filter(word => word === 'Chess with monsters.')).toHaveLength(1);
+  words.length = 0;
+  await drawPicture(canvas, picture, true);
+  expect(words.filter(word => word === 'Chess with monsters.')).toHaveLength(1);
 });
 
 it('never calls a crown that the king gave up a resignation on the picture', async () => {
@@ -70,4 +77,20 @@ it('never calls a crown that the king gave up a resignation on the picture', asy
   expect(endingOf({ outcome: 'win', ending: 'resign' })).toBe('He gave up his crown');
   expect(endingOf({ outcome: 'loss', ending: 'resign' })).toBe('Resignation');
   expect(endingOf({ outcome: 'win', ending: 'checkmate' })).toBe('Checkmate');
+});
+
+it.each([true, false])('keeps the room of the picture from the first fit, and fits the card again after the film (picture: %s)', async drawn => {
+  let changed = () => {}, land = () => {};
+  vi.stubGlobal('MutationObserver', class { constructor(callback: () => void) { changed = callback; } observe() {} disconnect() {} });
+  thumbnail.mockReturnValue(new Promise<void>(resolve => { land = resolve; }));
+  const screen = { dataset: { finale: 'play' } as DOMStringMap }, placed = vi.fn();
+  const body = { dataset: {} as DOMStringMap, isConnected: true, closest: () => screen.dataset.finale === 'play' ? screen : null, querySelector: () => drawn ? {} : null };
+  pictureButton(won, 0, [null, null], () => {}, body as unknown as HTMLElement, placed);
+  expect(body.dataset).toHaveProperty('print'); // before the picture is there
+  land();
+  await vi.waitFor(() => expect('print' in body.dataset).toBe(drawn));
+  await new Promise(resolve => setTimeout(resolve));
+  expect(placed).not.toHaveBeenCalled(); // the film still covers the card
+  screen.dataset.finale = 'land'; changed();
+  expect(placed).toHaveBeenCalledOnce();
 });

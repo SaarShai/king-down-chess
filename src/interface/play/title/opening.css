@@ -13,13 +13,13 @@
     linear-gradient(#011e27, #113a43 33%, #051d23 73%, #04151b);
   --foothills: linear-gradient(transparent 64%, #04161c4a 71%, #03141be6 89%, #03141b);
   --vista: url('/interface/dusk.webp');
-  /* A blurred copy of each painting, 48 px wide, inside this first stylesheet. It stands at the first paint in the
-     painting's own place, so the painting only sharpens it: nothing flashes or moves. */
-  --vista-low: url('data:image/webp;base64,UklGRvABAABXRUJQVlA4IOQBAACwCgCdASogABUAPhUIg0EhBgGABABRLYATplCOBvGPyA5ZLZrwA9TXiAbgD9h/1Vyx30AOkw/bn0gLlz+EvVXeAfY3KGZFS4SLx/Y/uR4TQ1dCHK3LS8ygeutz8vzAAP7/dQf+OfJ1zcV//x2vPucO042YgeQQ7aDTSlYC40v8u+DzP8dmScZSY+kUa3fP+O+KJB6Yg3rV0EjqNse/UH+80ulq/M/w5gZY3PhqdCgNDMvAAGoAKyssx/+Q8vlwn8f8wDxdD6suJ4nDA3uv9cH84aAl0IDDr/rtvm/r/xfzbLrKqgKuB+OW9zh8wKZX56daGBjzsNIj2S/QOkWZPsmQee6T1/4qR6szPpTDr7WjbIoFswMf+4W7+4E3iML4joel8Ea8D+jh1s/CHvO6BLwX79M/98xA2YR6eKd1hgl89vRakNeh+ccLd9TyFauh8+YZDnrMOyRJPve3/2Fz4Uu6k0NaYNsv8TJe0SoLlHZr176J1QYruouiXjBomAH+5wyhlG3gETXzu1+diWg2AiwuO9acvtgmb3ddngDEwkt3gFW2f+Pg5xsHlS9brHEUgmG3wt//TVRIpcwsu21U0It765+ihee/ka67s0fh4f40zntNBB5Lef+Xf+K+HW3YvWboAAAA');
+  /* A blurred copy of each painting, 32 px wide, inside this first stylesheet. It stands at the first paint in the
+     painting's own place, so the painting only sharpens it: nothing flashes or moves. Its edges fade into the sky and the dark. */
+  --vista-low: url('data:image/webp;base64,UklGRt4BAABXRUJQVlA4WAoAAAAQAAAAHwAAFAAAQUxQSCAAAAARHyAQSPFsaR0RkcFI20hn8kyeyUeFzyP6n6GMeztKAFZQOCCYAQAAkAoAnQEqIAAVAD4lDoVCIYYBgAYAkS2AE6ZQjgby/h6dpzHSsB6mM4B+y37AdgD/wb5n6AHSbeUBcxvwg6tBFv95B05yavo7P70KaDr9WdFmQTPxcyRIYZs76tgAAP779Pn/8lFf/Vfv8citN4G8VIR+yQo4cQ2I+FcmW+qP8WuSYe/fjbXu+elZ8jZeKCTYt+kzUIhCyT2hIkaFI62UyhSLYOhQVIT/GbwrRGlO0RfvbFHxHUqy4rc4OzMOjn7MNYcMdnYOpKRNBWc14dhRfIwlp1cqR9GFH5DNHXAWMk4+3KDTNqJLNplFEpcHS9Qke3tvcg5VYQYJR9RBH8ks8EftZErEaCP+nFv4R/qYxuISZaxftU8Sb/tGTE+R8X1QejZHu8BW2kH12gffTci/sB08lGmsr1UA9ndfqdhAyC/hmqQWZlnN/JOAP87Q/v+Lna7Nr1c30cY8ajluROYjfMc+h+3IDIBG+w3BbTVmJZ1pG5cW7LmIDDoE/v4Zu0qyZlUWPrefjG6Hbtpns0wFFuhyInrgAAAA');
 }
 @media (max-width: 640px) {
   :root { --cloud-scale: 1.42; --vista: url('/interface/dusk-phone.webp');
-    --vista-low: url('data:image/webp;base64,UklGRv4BAABXRUJQVlA4IPIBAACQCgCdASogABUAPhUIg0EhBgGABABRLYATplCOvPHfxg5ZLZq+Af27dAfaBli28Xfsx+xXtAXZ99A59/zseufgPEBawzegQj8dDKjOp08DEPGQMNabdCjsGE/cvwAA/vEi1binbnoOp8qk0qm9wg4Ae1JUr2o6STy6IMXP+ZfRBpgxREkB+iXY4SFPEj/GKNuD6M+WjD1yuYrDsnpPfFdvdGsPW7F1B78R4ZS7goSSGiiLsq8I7CE8bL+d//Y1vKIdHsKl7Pk6l6Tyld/0yGbSvUVchP/7C499WSOv6VbsGrweFnAItglS+u/1tO39xSSo+oBj8XZplNU+XfOu7oG+AYVkS00/1+UxO++ufk93pl83MdGgx+bYKXt9Nv/+sAN7IHj8DprOxhaGo7B4rIE0OIcf4eoxD4ThxtzWK/7T12ZaiNNWQuj7l6m6lydt/aPzWg/nGkTpyg1drDGY5cub5bNWRknf/67s/Ex7C642txaNmNf+JUfnIataW1e/bpxlxkXLeVH90h3VNgzY3F/GEIEb4sGGChBojoA05/i0Xa9Gc/aoxj+ss49gAgc65qDx/gqQZ/COvrJkSendlk67eosTjNNASGumOhxrFeOd1fSxQFjYJf7ZeLpuczI5e9sqn9kr+tf8DJmQ3Ya/OnyiAAA='); }
+    --vista-low: url('data:image/webp;base64,UklGRuYBAABXRUJQVlA4WAoAAAAQAAAAHwAAFAAAQUxQSCAAAAARHyAQSPFsaR0RkcFI20hn8kyeyUeFzyP6n6GMeztKAFZQOCCgAQAAkAkAnQEqIAAVAD4lDoVCIYYBgAYAkS2AE6ZQjgbznhzHd0QDcAfYBlim8c/t56VV2a/SefJRk0Vpr8nMo36wH2Yu0Wa827UdEMnP31eQ6CLiu4EVAAD+u23prAabxZzBKLqsXjGoYN1EcMZMVwxugzmXxyVnUhVQnnXu+ejLqgArGV7xAikxo85K64O/lKbcef+wMpT3afa+5+dfHMF7j/86LUM1fpzZ5NUBJXREP3d1IfwLhUvf/nE8fkRx1XJ7B1QI49nd6jH+sYdIjxDfgjIvSLXaJw8PKGQfp9BMKwDyDGRDnXC3Ntle5KEQ3BBQTB2XaVCok+zOYBphRx+SnC3A49GpAoG6F5mNE/04t/EeeVuRiFOJCz7G522TkEivw6+/cdE+nzD3MrW77QbuZqSbG7cV5ShW/9dQXQsg4Fv+fWZmXvkBCRWsMT/dRHUkOO3+WtfzEwD6WyD7v3Gfq/WryX8ukOvrAzz39x+7RLK7HKuqySeZmhV5kwaW8yBbT54eUrWf8uRE1w5aDybCfUT0t6Mgv9gWQpPnS2+BAAA='); }
 }
 @media (max-aspect-ratio: 11/10) {
   :root {
@@ -48,16 +48,25 @@ body:has(> #app:empty), html[data-skin-pending] body:has(> #app > .play-home) {
 @media (scripting: none) {
   body:has(> #app:empty) { --show-opening: none; }
 }
-body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before {
+/* Two whole pictures: the one below has the blurred copy, the one above the painting. The upper one shows only when
+   its file is complete (data-dusk, set by next.html and by title/painting.ts), so no half painting is seen. */
+:root { --dusk-seen: 0; }
+:root[data-dusk] { --dusk-seen: 1; }
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before,
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
   content: var(--show-opening, none); position: fixed; inset: 0; pointer-events: none;
   --rise: calc(env(safe-area-inset-top, 0px) + var(--crown-top) - var(--arrival-lift, 0px));
-  background: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--crown-width)) auto no-repeat,
-    var(--foothills), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat,
-    linear-gradient(#0b2d36, #0b2d3600) center var(--pass-top) / var(--pass-width) calc(var(--pass-height) * .3) no-repeat,
-    var(--vista-low) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
+  --near: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--crown-width)) auto no-repeat, var(--foothills);
+  --far: var(--vista-low) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
+  background: var(--near), var(--far);
+}
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
+  background: var(--near), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--far);
+  opacity: var(--dusk-seen);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduce]) body::before {
+  :root:not([data-motion=reduce]) body::after { transition: opacity .25s; }
+  :root:not([data-motion=reduce]) body::before, :root:not([data-motion=reduce]) body::after {
     /* Match the wordmark at the first instant of crown-arrival (398 × 219). */
     --arrival-lift: calc(.05915 * var(--crown-width));
     --arrival-width: calc(var(--crown-width) * 1.095);
