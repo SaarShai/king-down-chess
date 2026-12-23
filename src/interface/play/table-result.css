@@ -289,6 +289,15 @@
     --crest-width: min(86%, 26dvh, max(128px, (100cqh - 209px) * 2));
   }
 }
+/* A cause of two lines takes its second line from the crest, not from the totals. The crest fills what the words leave. */
+@container result (275px <= height < 326px) {
+  :root .play-game .play-result[data-crowned]:not([data-crowned=draw])[data-fit~='seal'] .play-result-body:has(.rival-score) {
+    flex: 1 1 auto; grid-template-rows: minmax(84px, 1fr);
+    & > h3.crown-crest:not([data-unavailable]) {
+      container-type: size; width: auto; height: min(100%, 26dvh / 2, 100cqh - 209px); margin-block: 0; align-self: center;
+    }
+  }
+}
 @container result (height < 275px) {
   :root .play-game .play-result[data-crowned]:not([data-crowned=draw],[data-mercy])[data-fit~='seal'] .play-result-body:has(.rival-score) {
     grid-template-columns: 1fr auto auto 1fr; gap: 1px 0;
@@ -319,18 +328,19 @@
   --print-space: calc(var(--print-width) + 6px);
 }
 .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: var(--print-space); }
-.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; }
+.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; margin-block: auto 0; }
 /* On a short screen the crest row can be lower than the print: keep the print's head inside the scroll box. */
 .play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
 .play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
-/* With room, the picture stands beside the cause. */
+/* With room, the picture stands beside the cause. A trimmed card keeps it beside the small crest: the cause then
+ * has the whole width, and the totals keep their row. */
 @media (orientation: landscape) and (min-height: 671px), (orientation: portrait) and (min-width: 375px) and (min-height: 636px) {
-  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body[data-print]:has(.play-result-numbers) { --beside: 0px; }
-  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers) .crown-print { grid-row: 2 / 4; }
-  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers):has(.rival-score) .crown-print {
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body[data-print]:has(.play-result-numbers) { --beside: 0px; }
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body:has(.play-result-numbers) .crown-print { grid-row: 2 / 4; margin-block: auto; }
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body:has(.play-result-numbers):has(.rival-score) .crown-print {
     grid-row-end: 5;
   }
-  .play-game .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body[data-print]:has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
+  .play-game .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body[data-print]:has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
     max-width: calc(100% - 2 * var(--print-space));
   }
 }
@@ -338,6 +348,12 @@
   --room: calc(100% - 2 * var(--beside));
   max-width: var(--room);
   margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
+}
+/* A card with the plain seal (the pixel board): a smaller title, on one line beside the picture, saves the totals. */
+.play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-body h3 { font-size: min(1.6rem, 7cqw); }
+@media (min-aspect-ratio:5/4) and (min-height:640px) {
+  .play-game .play-result:not([data-crowned])[data-fit~='seal'] { gap: 14px; }
+  .play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-numbers { margin-block: 4px; padding-block: 12px; }
 }
 /* Two pixels less between the words and the buttons: a cause of two lines fits the smallest phone. */
 .play-game[data-form=compact]:not([data-online]) .play-result:not([data-crowned]) { gap: 2px; }
