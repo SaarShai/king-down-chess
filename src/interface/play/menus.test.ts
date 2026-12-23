@@ -11,7 +11,7 @@ import { KINGS } from '../../rules/engine';
 vi.mock('../../platform', async importOriginal => ({ ...await importOriginal<typeof import('../../platform')>(), apiOrigin: 'https://kingdown.test' }));
 const source = (name: string) => readFileSync(`src/interface/${name}`, 'utf8');
 
-it('uses the same settings at Home and in the game. Board style shows at Home only', () => {
+it('shows the board picker at Home and in the game, including the next-match notice for Painted', () => {
   expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'crowd', 'vibration', 'motion', 'pause']);
   // The Think pause switch (ai/pace.ts) is one more row of the same list, so both places show it.
   expect(source('play/menus.ts')).toContain('pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause)');
@@ -22,7 +22,10 @@ it('uses the same settings at Home and in the game. Board style shows at Home on
   expect(menus.match(/append\(\.\.\.controls\(s\)\)/g)).toHaveLength(1);
   expect(menus).toContain('rows.append(...controls(s, true))');
   expect(menus).toContain("const settings = el('details', 'menu-preferences')");
-  expect(menus).toContain("(name === 'board' && inGame)");
+  expect(menus).toContain('board: styleSetting(s, inGame)');
+  expect(menus).not.toMatch(/name === 'board'.*row.hidden/);
+  expect(menus).toContain(" + ' starts next match.'");
+  expect(menus).toMatch(/value: 'paper'.*value: 'pixel'.*value: 'classic'/);
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
   expect(menus).toContain("button('Piece names', { onPress: o.onNames })");
@@ -167,13 +170,15 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(boardOverride('?board=painted')).toBe('classic');
   expect(boardOverride('?board=paper')).toBe('paper');
   expect(boardOverride('?board=pixel')).toBe('pixel');
+  expect(boardOverride('?figures=pixel')).toBe('pixel');
+  expect(boardOverride('?figures=pixel&board=paper')).toBe('paper');
   expect(boardOverride('?board=other')).toBe(null);
   expect(supportsVibration()).toBe(false);
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('const custom = customSetupEnabled();');
   expect(setup).toContain('const staticSeat = friend;');
   const menus = source('play/menus.ts');
-  expect(menus).toContain("if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;");
+  expect(menus).toContain("if (name === 'vibration' && !supportsVibration()) row.hidden = true;");
 });
 
 it('sets data-skin=paper before first paint in next.html and wires graceful WebGL2 fallback in board-api', () => {

@@ -2,6 +2,7 @@
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
+import { nextMatchOnly } from './board-style';
 import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
 type HapticsWindow = Window & { Capacitor?: { Plugins?: { Haptics?: { vibrate?: unknown } } } };
@@ -42,18 +43,43 @@ export const aboutLinks = () => ['Privacy', 'Terms', 'Support'].map(name => ({ n
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
-  /** 'paper' (Papercraft, the default), 'classic' (the painted board) or 'pixel' (the pixel board). Home settings only: a running game keeps its board. */
+  /** The choice for the next match and the style of the mounted board can differ for Painted. */
   boardStyle: string;
   crowd: boolean; setCrowd(on: boolean): void;
+  currentBoardStyle?(): string;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
   thinkPause: boolean; setThinkPause(on: boolean): void;
-  setBoardStyle(value: string): void; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
+  setBoardStyle(value: string): void | Promise<boolean>; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
+}
+function styleSetting(s: Settings, inGame: boolean) {
+  const choices = [{ value: 'paper', label: text.papercraft }, { value: 'pixel', label: text.pixel }, { value: 'classic', label: text.painted }];
+  const row = segmented(text.boardStyle, choices, s.boardStyle, true);
+  const note = el('div', 'board-style-note');
+  note.setAttribute('role', 'status');
+  row.append(note);
+  let chosen = s.boardStyle, change = 0;
+  const sayWhen = () => {
+    note.textContent = inGame && nextMatchOnly(s.currentBoardStyle?.() ?? s.boardStyle, chosen)
+      ? choices.find(c => c.value === chosen)!.label + ' starts next match.' : '';
+  };
+  sayWhen();
+  return changed(row, async value => {
+    const request = ++change;
+    const ok = await s.setBoardStyle(value);
+    if (request !== change) return;
+    if (ok !== false) { chosen = value; sayWhen(); return; }
+    row.querySelectorAll<HTMLButtonElement>('[role=radio]').forEach((radio, i) => {
+      const active = choices[i].value === chosen;
+      radio.setAttribute('aria-checked', String(active)); radio.tabIndex = active ? 0 : -1;
+    });
+    note.textContent = 'That style could not load.';
+  });
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
 function controls(s: Settings, inGame = false): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }, { value: 'pixel', label: text.pixel }], s.boardStyle, true), s.setBoardStyle),
+    board: styleSetting(s, inGame),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),
@@ -68,7 +94,7 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
   feel.append(el(heading, 'settings-heading', 'Sound & Motion'));
   for (const name of SETTING_ORDER) {
     const row = all[name]; row.dataset.setting = name;
-    if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;
+    if (name === 'vibration' && !supportsVibration()) row.hidden = true;
     (name === 'board' || name === 'pieces' || name === 'coords' ? appearance : feel).append(row);
   }
   return [appearance, feel];
