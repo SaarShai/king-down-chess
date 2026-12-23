@@ -3,7 +3,8 @@ import type { BossArchetypeId, GauntletMode } from '../gauntlet/types';
 import type { Color, Move, Position, Rules } from '../rules/engine';
 import { KINGS, PLAIN_KINGS, type KingName, type PowerName } from '../rules/rules';
 import type { Game } from '../game';
-import { FEEL_PROFILES } from './feel';
+import { alarmed, FINISH_DEPTH, FINISH_LEAD, materialLead, seenMoves } from './bot-sight';
+import { FEEL_PROFILES, GENTLE_PROFILE } from './feel';
 import type { SearchOptions } from './search';
 import type { SkillName } from './skill';
 
@@ -177,7 +178,16 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
   const history = game.history.map(h => game.context.positionKey(h.pos));
   const king = persona ?? (boss ? (boss.king ?? game.rules.kings?.[game.pos.turn]?.king ?? null) : botPersona(game.rules, game.pos.turn));
   const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), boss?.salt, boss?.archetype, king);
-  return { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype, king), history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)) };
+  const plan = { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype, king), history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)) };
+  // An ordinary match against Friendly or Focused. Fierce, Sovereign Boss and the Gauntlet keep their plan.
+  if (boss || (skill !== 'beginner' && skill !== 'casual')) return plan;
+  if (materialLead(game.pos, game.pos.turn) >= FINISH_LEAD) {
+    const { candidates: _candidates, ...clean } = plan;
+    return { ...clean, maxDepth: FINISH_DEPTH, finish: true };
+  }
+  if (skill === 'casual' || alarmed(game)) return plan;
+  const rootMoves = seenMoves(game, seed);
+  return { ...plan, candidates: Object.freeze({ ...plan.candidates!, margin: GENTLE_PROFILE.slipMax, gentle: true as const }), ...(rootMoves && { rootMoves }) };
 }
 
 export function legalBotMove(game: Game, move: Move | null): Move | undefined {
