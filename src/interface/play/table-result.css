@@ -309,6 +309,12 @@
     & .crown-print { grid-row: 1/2; }
   }
 }
+/* A few pixels short of the totals on a small phone (`data-tight`, fitResult): the crest and the spaces give way. */
+:root .play-game[data-layout=portrait] .play-result[data-crowned][data-tight] {
+  gap: 2px;
+  & .play-result-cause { line-height: 1.05; }
+  & .play-result-body:has(.rival-score) h3.crown-crest { --crest-width: min(86%, 26dvh, max(106px, (100cqh - 160px) * 2)); }
+}
 :root .play-game .play-result[data-crowned] .result-next .kd-button[data-kind=main] {
   color: #ffe3a7; background: linear-gradient(175deg, #305456, #153638 76%);
   box-shadow: inset 0 0 0 1px #eabb6d, inset 0 0 0 4px #102d31, inset 0 0 0 5px #926f39, 0 3px 5px #0004;
@@ -331,9 +337,11 @@
 .play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; margin-block: auto 0; }
 /* On a short wide screen the crest row can be lower than the print: keep the print's head inside the scroll box.
  * On narrower screens it would then lie on the score under it. */
-@media (orientation: landscape) and (min-width: 600px) {
+@media (orientation: landscape) and (min-width: 560px) {
   .play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
 }
+/* With large text the print is a few pixels taller than a short screen's crest row: its own edges give way first. */
+.play-game[data-short=true] .play-result[data-crowned] button.crown-print { padding-block: 0; gap: 0; }
 .play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
 /* With room, the picture stands beside the cause. A trimmed card keeps it beside the small crest: the cause then
  * has the whole width, and the totals keep their row. */

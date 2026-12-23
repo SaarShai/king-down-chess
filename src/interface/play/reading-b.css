@@ -28,6 +28,9 @@
 .play-opponent-group > .profile-portrait { flex: 0 0 32px; width: 32px; height: 40px; }
 .play-opponent-group > strong { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; overflow-wrap: normal; }
 .play-opponent-group > strong > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Until the king's portrait is here (a slow line, offline) his power stands beside his name: the name takes a second
+ * line and is not cut. A person's own name online keeps its one line. */
+.play-game:not([data-rival], [data-online]) .play-opponent-group > strong > .play-opponent-name { overflow: visible; white-space: normal; }
 .play-opponent-group > strong small { font-size: 14px; line-height: 17px; font-weight: 400; }
 .play-game .play-opp > .kd-button:last-child { flex: 0 0 44px; padding: 0; min-width: 44px; margin-inline-start: auto; font-size: 14px; white-space: nowrap; }
 /* One 44 px target: a card stack and a readable count of the cards left. */
