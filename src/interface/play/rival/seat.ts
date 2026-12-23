@@ -148,13 +148,20 @@ function portrait(table: HTMLElement, match: Match) {
     if (hands) gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650, delay);
     gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(5%) scaleX(.55)', opacity: .05, offset: .28 }, { transform: 'none' }], 930, delay);
   }
-  function leave() {
+  function leave(mate = false) {
     document.removeEventListener('visibilitychange', hidden);
     table.removeEventListener('pointerdown', settle, true);
     table.removeEventListener('keydown', settle, true);
     settle();
     orders?.leave();
-    root.remove(); shade.remove(); delete table.dataset.rival;
+    shade.remove();
+    if (mate && table.dataset.rival && !table.hasAttribute('data-symbols') && document.documentElement.dataset.boardStyle !== 'pixel') {
+      // Leave only the still portrait for the result, with no listeners or moving parts.
+      root.dataset.hidden = ''; root.dataset.finished = '';
+      root.removeAttribute('data-active'); danger(null); neck.removeAttribute('style');
+      return;
+    }
+    root.remove(); delete table.dataset.rival;
     title.textContent = was; level.textContent = difficulty;
   }
   danger(match.check);
@@ -163,6 +170,7 @@ function portrait(table: HTMLElement, match: Match) {
 }
 
 function leave() { seat?.leave(); seat = undefined; }
+function mate() { seat?.leave(true); seat = undefined; }
 export function sit(table: HTMLElement, match: Match) {
   leave();
   seat = portrait(table, match);
@@ -174,6 +182,6 @@ onDrama('moveStaged', move => seat?.watch(move));
 onDrama('undo', move => seat?.watch({ ...move, to: move.from, captured: [] }));
 onDrama('handOver', ({ yours, check }) => { seat?.danger(check); seat?.turn(yours); });
 onDrama('botThinking', () => seat?.turn(false));
-onDrama('replyMove', move => move.mate ? leave() : seat?.answer(move));
-onDrama('moveCommitted', move => { if (move.mate) leave(); });
+onDrama('replyMove', move => move.mate ? mate() : seat?.answer(move));
+onDrama('moveCommitted', move => { if (move.mate) mate(); });
 onDrama('contact', event => seat?.blow(event));
