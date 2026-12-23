@@ -782,6 +782,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
   /* A friend game has no level: the seats take that room, so "RANDOM SIDE" does not break at 150% text. */
   .setup-body:has(.level-pill[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, .68fr); }
 }
+/* A short landscape panel has no row left for "Short battle": it stands beside Start. */
+.setup-foot:has(> .setup-links:not([hidden])) { grid-template-columns: minmax(0, 440px) auto; justify-content: center; align-items: center; column-gap: 8px; }
+.setup-foot > .setup-links .kd-button { background: transparent; border: 0; box-shadow: none; color: var(--honey); font: 700 1.08rem/1.12 var(--font-reading); }
 @media (max-height: 500px) {
   .kd-dialog.new-game-panel { --setup-gap: 4px; }
   .setup-features { gap: 4px; }
