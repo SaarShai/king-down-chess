@@ -39,6 +39,7 @@ import { AnimatedPaperPiece, framelessOf, leanSpringOf, pieceScaleOf, sharedSpri
 import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
+import { kingRest } from './KingRest';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import type { readyTrack } from './ReadyPose';
@@ -302,7 +303,7 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 // ---------------------------------------------------------------------------------------------------------------
 // the board
 // ---------------------------------------------------------------------------------------------------------------
-interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank }
+interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank; standIn?: ReturnType<typeof kingRest> }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 /** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
@@ -358,12 +359,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const dying = new Set<AnimatedPaperPiece>();
   const skips = new Set<() => void>();
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
-  const cues = boardSounds(), { move: moveSound, stop: stopCues } = cues;
+  const cues = boardSounds(), { move: moveSound } = cues;
   // A Beast chain over the moves of one turn (nextBeastChain): each bite strikes one tier harder.
   let beastChain: BeastChain | null = null;
   // Paper foley: soft card sounds under the board sounds (a quiet board too), muted for Sound off, pace off and symbols.
   const foleyOn = () => isSoundEnabled() && pace !== 'off' && !symbols;
   const foley = createPaperFoley({ enabled: foleyOn(), reducedMotion: reduced });
+  const stopCues = () => { cues.stop(); foley.stopClatter(); };
   const syncFoley = () => { foley.setEnabled(foleyOn()); foley.setReducedMotion(reduced); };
   const offSound = onSoundChange(syncFoley);
 
@@ -538,19 +540,31 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function seat() {
     if (seated || disposed) return;
     seated = true;
-    for (const card of cards.values()) if (!card.symbol) void loadBanks(card.character, card.army);
+    for (const card of cards.values()) warmCard(card);
+  }
+  function warmCard({ piece, character, army, symbol, standIn }: Card) {
+    if (symbol) return;
+    const loading = loadBanks(character, army);
+    if (standIn) void loading.then(all => {
+      if (disposed || cache.has(standIn.url) || cards.get(piece.square)?.piece !== piece) return;
+      const rest = restBankOf(all);
+      if (rest) { standIn.use(stillOf(rest), runtime.rest(character, army)); scene.requestRender(); }
+    });
   }
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = symbols?.(value);
-    const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }) };
+    const bank = stillFor({ character, army, symbol });
+    const standIn = !pixels && !symbol && typeOf(value) === K ? kingRest(bank, cache) : undefined;
+    const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank, standIn };
     const piece = pixels && !symbol ? pixels.make(settings) : new AnimatedPaperPiece(settings);
     scene.addPiece(piece);
     if (rise && !stillBoard()) {
       if (pixels && !symbol) piece.triggerLandingSettle();
       else piece.rise(0);
     }
-    if (!symbol && seated) void loadBanks(character, army);
-    return { piece, character, army, symbol };
+    const card = { piece, character, army, symbol, standIn };
+    if (seated) warmCard(card);
+    return card;
   }
   function dropCard(card: Card) { if (ready?.card === card) releasePose(); scene.removePiece(card.piece); card.piece.dispose(); }
   // Where each card's foot is now (board x, z): a glide starts there, not at its square (a strike stops short).
@@ -984,13 +998,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   /** The 3-beat accordion: the card folds, its art changes to the new piece at the fold, it pops open with a gold burst. */
-  async function promote(card: Card | undefined, square: number, value: number, live: () => boolean): Promise<void> {
+  async function promote(card: Card | undefined, square: number, value: number, live: () => boolean, reveal?: () => void, speed = factor()): Promise<void> {
     if (!card || !motionOn() || reduced || !live()) return;
     card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12);
-    await wait(TIMING.promoteFold * factor());
+    await wait(TIMING.promoteFold * speed);
     if (!live()) return;
     card.piece.setLean(1.1, 0);
-    await wait(TIMING.promoteSwap * factor());
+    await wait(TIMING.promoteSwap * speed);
     if (!live() || !value) return;
     // The art swap: the new piece's card replaces the folded one on its square, and pops open on its hinge.
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
@@ -998,8 +1012,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = makeCard(square, value, true);
     placeAt(next.piece, square);
     cards.set(square, next);
-    vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * factor() - 260) });
-    await wait(TIMING.promotePop * factor());
+    if (reveal) reveal();
+    else vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * speed - 260) });
+    await wait(TIMING.promotePop * speed);
   }
 
   /** A painted collapse's lengths at the pace (Fast: 0.55). */
@@ -1070,7 +1085,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     // A guard or a card's piece enters from beside the board: the final sync raises it. A quake may pick an empty square.
     if (action.drop !== undefined || !mover && !action.pushes?.length) { burst(); return; }
     // A transform on its square (Sacrifice, Morph): the accordion promotion in place.
-    if (sheet.kind === 'promote' && action.from === action.to) { burst(); await promote(mover, action.to, promoted(), live); return; }
+    if (sheet.kind === 'promote' && action.from === action.to) {
+      if (!cast) burst();
+      await promote(mover, action.to, promoted(), live, cast && burst, cast?.pace);
+      return;
+    }
     // A power that changes no square (Freeze, Ice Wall, a card on the king): the burst only.
     if (sheet.kind === 'power-burst') { burst(); await wait(fx() ? (cast?.hold ?? TIMING.burst * factor()) : 0); return; }
 
@@ -1238,6 +1257,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               if (b === 'leap' && live()) cues.windUp(id, combo + i);
               if (b === 'release' && archer && live()) { cues.archerRelease(); pixels?.contact(mover.piece); }
               if (b === contactBeat) { strike(); hitBeat(); }
+              if (b === 'clatter' && victim && armour && live() && fx()) foley.clatter(typeOf(victim.piece.pieceCode) === R);
             } });
             if (pixels && victim) {
               const drawnBeat = archer ? effect.beatDelayMs('release') : null;
@@ -1436,7 +1456,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const board: Board = {
     setFigures,
     async ready() {
-      const urls = [...cards.values()].map(c => c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
+      const urls = [...cards.values()].map(c => c.standIn?.url ?? c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
       await wait(Promise.allSettled(urls.map(u => cache.load(u))), 5000);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
       scene.requestRender();

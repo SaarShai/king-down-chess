@@ -2,26 +2,22 @@ import type { Vector3 } from 'three';
 import { colorOf, typeOf, R } from '../../../rules/engine';
 import { COLLAPSE_MS } from '../MomentSheets';
 import { BOARD_Y, TILE_SIZE } from '../types';
+import { GROUND, REBOUND, RIM, glance, plates, scraps } from './PlateFlight';
 import type { Brush, StrikeInk } from './StrikeInk';
 
 const clamp = (t: number) => Math.max(0,Math.min(t,1));
-const seed = (n: number) => {
-  const a = Math.sin(n*23.06+17)*7447.62;
-  return a-Math.floor(a);
-};
-const scraps = Array.from({length:22},(_,i) => ({
-  x: Math.cos(2.4*i), y: Math.sin(2.4*i), lag: seed(i)*52, length: .07+seed(i+27)*.104,
-  height: .17+seed(i+52)*.79, life: 258+seed(i+83)*91, spin: 8.5*(seed(i+108)-.5),
-  range: .48+seed(i+131)*.77,
-}));
+export const SHATTER_MS = COLLAPSE_MS*.49;
+/** The leading plate touching the tile sets the start of the clatter. */
+export const CLATTER_MS = SHATTER_MS + plates[0].landing;
+const LAST_SCRAP_MS = Math.max(...scraps.map(p => p.lag+p.life));
 
 /** Start at the fold, rebound once at the stone and lie flat for the fade. */
 export function paperHeight(t: number, height: number) {
-  if (t < .67) {
-    const k = clamp(t/.67);
+  if (t < GROUND) {
+    const k = clamp(t/GROUND);
     return (1-k)*(height+1.62*k);
   }
-  const bounce = clamp((t-.67)/.21);
+  const bounce = clamp((t-GROUND)/REBOUND);
   return .29*bounce*(1-bounce);
 }
 
@@ -52,6 +48,11 @@ function plate(air: Brush, a: number, r: number, spin: number, flat: number, alp
     band(.68,.83,0xd2954d);
     band(.82,.9,0xffdfa3);
     air.spot(x(-.62,.46),y(-.62,.46),r*.115,r*.115,0xffdf8d,alpha,.88,1);
+    // The curled edge catches the fire as it turns out of the shadow.
+    const glint = alpha*(1-flat)*pitch**4;
+    const span = broken(.83)+.82;
+    air.streak(x(-.82,.83),y(-.82,.83),span*cs,span*sn*up,.024,0xffe8a8,glint);
+    air.spot(x(.4,.83),y(.4,.83),r*.98,r*.72,0xff9324,.72*glint);
   }
   air.streak(x(-.82,0),y(-.82,0),1.82*cs,1.82*sn*up,.011,light,alpha*(.4+.6*Math.abs(turn)));
 }
@@ -60,17 +61,22 @@ function plate(air: Brush, a: number, r: number, spin: number, flat: number, alp
  * silhouette. Keep the shadows on the board as the creases catch the light. */
 export function fragments({air,floor}: StrikeInk, at: Vector3, ms: number, code: number,
                           dx: number, dy: number, light: number) {
-  const age = ms-COLLAPSE_MS*.49;
-  if (age<0 || age>410) return;
+  const age = ms-SHATTER_MS;
+  if (age<0 || age>LAST_SCRAP_MS) return;
   const dark = !!colorOf(code), stone = typeOf(code)===R;
+  const col = at.x/TILE_SIZE, row = -at.z/TILE_SIZE;
   floor.tile(at.x,at.z);
   for (let i=0;i<scraps.length;i++) {
-    const p = scraps[i], broad = i%6===0;
-    const t = (age-p.lag)/(p.life+(broad ? 21 : 0));
+    const p = scraps[i], broad = p.broad;
+    const t = (age-p.lag)/p.life;
     if (t<=0 || t>=1) continue;
     const out = 1-(1-t)**2;
     const h = paperHeight(t,p.height);
-    const x = p.x*(.22+p.range*out)+dx*.53*out, z = p.y*(.11+p.range*.64*out)+dy*.51*out;
+    // Leave room for the airborne arc over the bevel. The plate comes
+    // back inside the lip as it drops, clear of the defender's face.
+    const lip = RIM+.53*h;
+    const x = glance(col+p.x*(.22+p.range*out)+dx*.53*out,lip)-col;
+    const z = glance(row+p.y*(.11+p.range*.64*out)+dy*.51*out,lip)-row;
     const alpha = clamp(6*t)*clamp((1-t)*4);
     const flat = clamp((t-.52)*3.1);
     const reach = p.length*(1-.44*flat);
@@ -88,7 +94,7 @@ export function fragments({air,floor}: StrikeInk, at: Vector3, ms: number, code:
       const length = (.046+p.length*1.22)*(1-.28*flat);
       plate(air,angle,length,angle*1.87,flat,alpha,dark,stone,light,p.y);
       floor.spot(x,z,.33,.16,0x0b0c23,alpha*(.35+.48*flat),1);
-      const bounce = clamp(1-Math.abs(t-.67)/.09);
+      const bounce = clamp(1-Math.abs(t-GROUND)/.09);
       floor.spot(x,z,.39,.26,light,alpha*bounce*.65);
       continue;
     }

@@ -7,6 +7,8 @@ import {
 } from './PaperVfx';
 import paperShot from './paper-shot';
 import { SACRIFICE_PACE } from './Grace';
+import { CLATTER_MS } from './Fragments';
+import { COOL_MS } from './Embers';
 import { PIECE_CHOREOGRAPHY } from '../PaperCombat';
 
 // The visual builders print through paperkit-3d (canvas, absent in node); these tests stub every visual primitive.
@@ -147,6 +149,32 @@ describe('interrupting a capture', () => {
     runUntilRest(vfx);
     expect(vfx.layer.children).toEqual(children);
     expect(vfx.layer.children.every(o => !o.visible)).toBe(true);
+    vfx.dispose();
+  });
+
+  it.each([1, .55])('plays the first plate once, on the landing frame at pace %s, unless skipped', pace => {
+    const vfx = new PaperVfx(mockHost()), archer = mockPiece(19,-1,4);
+    const beats: string[] = [];
+    const play = () => vfx.play('paper-shot', { striker:archer, actor:archer, victim:mockPiece(35,-1,-1),
+      fromSquare:19, toSquare:35, onBeat:b => beats.push(b), pace });
+    const shot = play();
+    const landing = shot.beatDelayMs('contact')! + CLATTER_MS*pace;
+    expect(shot.beatDelayMs('clatter')).toBeCloseTo(landing);
+    while (shot.elapsedMs()+16 < landing) vfx.update(.016);
+    expect(beats).not.toContain('clatter');
+    vfx.update(.016);
+    expect(beats.at(-1)).toBe('clatter');
+    expect(shot.done).toBe(false);
+    runUntilRest(vfx);
+    expect(shot.elapsedMs()).toBeGreaterThanOrEqual((460+COOL_MS)*pace);
+    expect(vfx.layer.children.every(o => !o.visible)).toBe(true);
+    const cut = play();
+    while (cut.elapsedMs()+16 < landing) vfx.update(.016);
+    vfx.clear();
+    expect(vfx.update(.016)).toBe(false);
+    expect(beats.filter(b => b==='clatter')).toHaveLength(1);
+    vfx.setReducedMotion(true);
+    expect(play().beatDelayMs('clatter')).toBeNull();
     vfx.dispose();
   });
 

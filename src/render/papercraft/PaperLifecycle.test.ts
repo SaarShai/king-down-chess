@@ -165,7 +165,7 @@ const { readFileSync } = await import('node:fs');
 const { join } = await import('node:path');
 const { GameRules } = await import('../../game-rules');
 const { PLAIN } = await import('../plain-marks');
-const { colorOf } = await import('../../rules/engine');
+const { colorOf, KINGS } = await import('../../rules/engine');
 type Card = InstanceType<typeof AnimatedPaperPiece>;
 /** The stand-in scene's surface the tests read (see the PaperBoardScene mock). */
 interface Fake {
@@ -212,6 +212,66 @@ afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks
 
 // ---------------------------------------------------------------------------------------------------------------
 describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
+  it('gives every King a distinct light and dark figure even if neither picture is available', async () => {
+    const { board, scene } = mount(), cache = sharedSpriteCache(scene.renderer);
+    cache.clear();
+    const load = cache.load.bind(cache);
+    vi.spyOn(cache, 'load').mockImplementation((url, options) =>
+      url.includes('/ui/pieces/king-') ? Promise.reject(new Error('offline')) : load(url, options));
+    const pos = positionAfter(0);
+    for (const king of Object.keys(KINGS) as (keyof typeof KINGS)[]) {
+      const [a, b] = KINGS[king];
+      board.setPosition(pos, new GameRules({ kings: [{ king, power: a }, { king, power: b }] }));
+      await flush(); scene.tick();
+      const at = (square: number) => [...scene.pieces].find(p => p.square === square)!;
+      expect([at(4).currentFrameUrl, at(60).currentFrameUrl], king).toEqual(['king:white', 'king:black']);
+      expect(at(4).currentBank?.character).toBe('king-' + king.toLowerCase());
+      expect(at(60).currentBank?.character).toBe(at(4).currentBank?.character);
+    }
+    board.dispose();
+  });
+
+  it('keeps both rematch Kings on their cards during a stall, a failed decode and a late recovery', async () => {
+    const { board, scene } = mount(), cache = sharedSpriteCache(scene.renderer);
+    const pending = new Map<string, { resolve: () => void; reject: () => void }>();
+    cache.clear();
+    const load = cache.load.bind(cache);
+    vi.spyOn(cache, 'load').mockImplementation((url, options) => {
+      if (!url.includes('/ui/pieces/king-frost-')) return load(url, options);
+      return new Promise((resolve, reject) => pending.set(url, { resolve: () => resolve(cache.add(url, new StubImage())), reject }));
+    });
+    const kings = () => [...scene.pieces].filter(p => p.square === 4 || p.square === 60);
+    const figures = () => kings().map(p => {
+      const front = p.root.getObjectsByProperty('isMesh', true).find(o => o.userData.half === 'lo' && !o.userData.back) as THREE.Mesh;
+      const entry = cache.get(p.currentFrameUrl!);
+      expect(entry?.pins).toBe(1);
+      expect((front.material as THREE.MeshLambertMaterial).map).toBe(entry!.texture);
+      expect((front.customDepthMaterial as THREE.MeshDepthMaterial).map).toBe(entry!.texture);
+      expect(p.prepareMask()).not.toBeNull();
+      return entry!.url;
+    });
+    board.setPosition(positionAfter(0), new GameRules());
+    await flush(); scene.tick();
+    board.setPosition(positionAfter(0), rules);
+    await flush(); scene.tick();
+    const tokens = figures();
+    expect(new Set(tokens).size).toBe(2);
+    expect(pending.size).toBe(2);
+    expect(await settle(scene)).toBeLessThan(10);
+    const white = '/ui/pieces/king-frost-w.webp', black = '/ui/pieces/king-frost-b.webp';
+    pending.get(black)!.reject();
+    await vi.advanceTimersByTimeAsync(500); scene.tick();
+    expect(figures()).toEqual(tokens);
+    pending.get(white)!.resolve();
+    await flush(); scene.tick();
+    expect(figures()).toEqual([white, tokens[1]]);
+    board.setPosition(positionAfter(0), rules); scene.tick();
+    expect(figures()).toEqual([white, tokens[1]]);
+    board.dispose();
+    for (const url of [...tokens, white]) expect(cache.get(url)?.pins).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('replaces letter discs when their icons arrive and ignores a stale decode after switching back', async () => {
     const { board, scene } = mount();
     let finish!: () => void;

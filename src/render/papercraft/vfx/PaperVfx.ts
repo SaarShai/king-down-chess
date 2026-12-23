@@ -929,6 +929,9 @@ export class PaperVfx {
       inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
+    // A held impact stops this clock too. A skipped move drops the beat with the plates.
+    if (run.strike instanceof Strike && run.strike.clatterMs != null)
+      events.clatter = events.contact + run.strike.clatterMs * pace / 1000;
     this.schedule(run);
     return { run, finished };
   }
@@ -1025,9 +1028,14 @@ export class PaperVfx {
       for (const b in run.events) if (time >= run.events[b] && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
       if (run.done) continue;
       const tl = run.inst.timeline, frame = run.frame;
-      // A drawn arrow and its star stay in reduced motion, as the painted ones do. The painted swing does not.
-      if (run.strike && (!this.reducedMotion || 'busy' in run.strike)) run.strike.update((time - (run.events.contact ?? run.startedAt)) * 1000 / run.pace);
-      let pending = !!run.strike && 'busy' in run.strike && !!run.strike.busy, waiting = false;
+      let pending = false, waiting = false;
+      const strike = run.strike;
+      // Drawn arrows keep their static star in reduced motion. Painted sparks stop with the swing.
+      if (strike && (!this.reducedMotion || 'busy' in strike)) {
+        const age = (time - (run.events.contact ?? run.startedAt)) * 1000 / run.pace;
+        strike.update(age);
+        pending = 'cooling' in strike ? strike.cooling(age) : !!strike.busy;
+      }
       for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];
         const type = tl.tracks[i].type;

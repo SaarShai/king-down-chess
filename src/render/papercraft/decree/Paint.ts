@@ -29,6 +29,12 @@ export class Paint {
   constructor(readonly scene: PaperBoardScene) {
     this.layer.name = 'decree';
     scene.boardGroup.add(this.layer);
+    // A drop can be the first move with any ink on the board. Prime its hidden ground sheet too.
+    const ink=scene.boardGroup.getObjectByName('ink-sheet') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial> | undefined;
+    if (ink?.material.map) {
+      scene.renderer.compile?.(ink,scene.camera,scene.scene);
+      scene.renderer.initTexture(ink.material.map);
+    }
     this.ink = new StrikeInk(this.layer, scene.camera);
     this.layer.add(this.screen);
     this.screen.scale.setScalar(TILE_SIZE);
@@ -224,6 +230,23 @@ export class Prints {
     this.point(x+ux-vx,y+uy-vy,u+(spanU??span),v,a);
     this.point(x+ux+vx,y+uy+vy,u+(spanU??span),v+span,a);
     this.point(x-ux+vx,y-uy+vy,u,v+span,a);
+  }
+
+  /** Four rigid leaves share three alternating creases. The whole folded print tips on its foot. */
+  fold(x:number,y:number,w:number,h:number,t:number) {
+    const angle=t*1.487, pitch=t*t*1.39;
+    const side=w*Math.cos(angle), pleat=w*.25*Math.sin(angle);
+    const c=Math.cos(pitch), s=Math.sin(pitch);
+    const corner=(i:number,v:number,a:number)=>{
+      const depth=(i%2)*pleat;
+      this.depth=depth*c-v*h*s;
+      this.point(x+(i*.25-.5)*side,y+v*h*c+depth*s,i*.25,v,a);
+    };
+    for (let i=0;i<4;i++) {
+      const k=i%2 ? 1-t*.35 : 1;
+      corner(i,0,k); corner(i+1,0,k); corner(i+1,1,k); corner(i,1,k);
+    }
+    this.depth=0;
   }
 
   jet(from: Point, to: Point, bend: number, start: number, end: number, width: number, alpha: number, cell = 1) {
