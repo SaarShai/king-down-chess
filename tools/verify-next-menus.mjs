@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
+import { checkBodies } from './lib/king-art.mjs';
 
 const { outputFiles: [copy] } = await build({
   stdin: {
@@ -94,15 +95,15 @@ const PAINTING = fileURLToPath(new URL('../public/interface/dusk.webp', import.m
  * a sky with no king has .4 or less. It reads pixels, so it holds for each way to draw the kings and for each size of the file.
  */
 const LIKE = .5;
-async function kingHeads(page) {
+async function kingHeads(page, pictures) {
   const { place, view, near } = await page.evaluate(heads => {
     const r = document.querySelector('.title-valley').getBoundingClientRect(), front = [...document.querySelectorAll('.play-home h1 img, .play-home .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
     const place = heads.map(([a, b, c, d]) => ({ x: r.x + a * r.width, y: r.y + b * r.height, right: r.x + c * r.width, bottom: r.y + d * r.height }));
     return { place, view: [innerWidth, innerHeight], near: place.map(p => front.filter(n => { const q = n.getBoundingClientRect(); return q.left < p.right && p.x < q.right && q.top < p.bottom && p.y < q.bottom; }).map(n => n.getAttribute('aria-label') ?? n.alt ?? n.textContent)) };
   }, HEADS);
-  const screen = await page.screenshot(), { width, height } = await sharp(PAINTING).metadata();
+  const { width, height } = await sharp(PAINTING).metadata();
   const grey = async (file, x, y, right, bottom) => sharp(file).extract({ left: Math.max(0, Math.round(x)), top: Math.max(0, Math.round(y)), width: Math.round(right) - Math.max(0, Math.round(x)), height: Math.round(bottom) - Math.max(0, Math.round(y)) }).resize(20, 26, { fit: 'fill' }).greyscale().raw().toBuffer();
-  return Promise.all(place.map(async (p, i) => {
+  const heads = screen => Promise.all(place.map(async (p, i) => {
     const inside = p.x >= -1 && p.y >= -1 && p.right <= view[0] + 1 && p.bottom <= view[1] + 1;
     if (!inside) return { inside, likeness: 0, covered: near[i] };
     const [a, b, c, d] = HEADS[i], one = [...await grey(screen, p.x, p.y, Math.min(p.right, view[0]), Math.min(p.bottom, view[1]))], two = [...await grey(PAINTING, a * width, b * height, c * width, d * height)];
@@ -110,6 +111,16 @@ async function kingHeads(page) {
     const both = one.reduce((sum, v, k) => sum + (v - m) * (two[k] - n), 0), size = Math.sqrt(one.reduce((sum, v) => sum + (v - m) ** 2, 0) * two.reduce((sum, v) => sum + (v - n) ** 2, 0));
     return { inside, likeness: size ? Number((both / size).toFixed(2)) : 0, covered: near[i] };
   }));
+  return pictures ? Promise.all(pictures.map(heads)) : heads(await page.screenshot());
+}
+/** Every picture that the window draws during `act`. A gap of a few frames shows here and not in a screenshot after it. */
+async function drawn(page, act) {
+  const cdp = await page.context().newCDPSession(page), pictures = [];
+  cdp.on('Page.screencastFrame', ({ data, sessionId }) => { pictures.push(Buffer.from(data, 'base64')); void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); });
+  await cdp.send('Page.startScreencast', { format: 'png' });
+  await act();
+  await cdp.send('Page.stopScreencast'); await cdp.detach();
+  return pictures;
 }
 const BOOK = '.field-guide:not(.shell-departing)';
 const backHome = () => text.backTo(text.homeLabel);
@@ -440,7 +451,10 @@ const cases = {
       await home.tab.waitForTimeout(700); await home.kings(`${name}: a slow load`);
       check(home.asked.length > 0, `${name}: the resize asks for the other picture`);
       await home.tab.screenshot({ path: join(out, `resize-${name.replace(/[ ,]+/g, '-')}-held.png`) });
-      home.release(); await home.tab.waitForTimeout(700); await home.kings(`${name}: after the load`);
+      const pictures = await drawn(home.tab, async () => { home.release(); await home.tab.waitForTimeout(700); }), each = await kingHeads(home.tab, pictures);
+      const lost = each.findIndex(heads => heads.some(head => head.likeness < LIKE));
+      check(each.length > 0 && lost < 0, `${name}: both kings show in each of the ${each.length} pictures of the change: ${lost < 0 ? '' : `number ${lost + 1}, ${JSON.stringify(each[lost].map(head => head.likeness))}`}`);
+      await home.kings(`${name}: after the load`);
       if (fail) { home.state.fail = false; await home.resize(...from); await home.tab.waitForTimeout(400); await home.resize(...to); await home.tab.waitForTimeout(900); await home.kings(`${name}: a later resize`); }
       await home.close(name);
     }
@@ -972,6 +986,9 @@ const cases = {
     await ready(page);
     check(failed > 0, 'the rematch asks for a new still');
     check(await page.locator('.play-board-host canvas').isVisible(), 'the board draws after a rematch art fault');
+    await page.locator('.play-game[data-state="ready"] .play-board-host[data-figures="paper"]').waitFor();
+    const missing = await checkBodies(page, 'rematch-art-kings').then(() => '', error => error.message);
+    check(!missing, `both kings stand after a rematch art fault: ${missing}`);
     check(await page.locator('.play-fault').count() === 0, 'the rematch can play after a failed still');
     await shot(page, 'rematch-art');
   },
