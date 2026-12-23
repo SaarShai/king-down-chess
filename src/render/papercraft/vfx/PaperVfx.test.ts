@@ -7,6 +7,7 @@ import {
 } from './PaperVfx';
 import paperShot from './paper-shot';
 import { SACRIFICE_PACE } from './Grace';
+import { PIECE_CHOREOGRAPHY } from '../PaperCombat';
 
 // The visual builders print through paperkit-3d (canvas, absent in node); these tests stub every visual primitive.
 vi.mock('../lib/paperkit-3d.js', () => ({ makeCard: vi.fn(), extrudedLayerStack: vi.fn(), paperMaterial: vi.fn() }));
@@ -61,6 +62,27 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
 }
 
 describe('interrupting a capture', () => {
+  it('prepares each possible first strike without touching the board or starting a clock', () => {
+    for (const { strikeVfx } of Object.values(PIECE_CHOREOGRAPHY)) {
+      const host = mockHost(), vfx = new PaperVfx(host), striker = mockPiece(19,-1,4);
+      const g = striker.hingeGroup;
+      g.position.set(.01,.02,.03); g.scale.set(.81,1.1,1); g.rotation.z = .41;
+      const camera = host.camera.projectionMatrix.clone();
+      const first = vi.spyOn(g,'localToWorld');
+      vfx.prepareStrike(strikeVfx,striker,35);
+      vfx.prepareStrike(strikeVfx,striker,37);
+      expect(first).toHaveBeenCalledOnce();
+      expect(g.scale.toArray()).toEqual([.81,1.1,1]);
+      expect(g.position.toArray()).toEqual([.01,.02,.03]);
+      expect(g.rotation.z).toBe(.41);
+      expect(striker.setFlash).not.toHaveBeenCalled();
+      expect(host.requestRender).not.toHaveBeenCalled();
+      expect(vfx.update(.05)).toBe(false);
+      expect(host.camera.projectionMatrix.equals(camera)).toBe(true);
+      vfx.dispose();
+    }
+  });
+
   it('plays the hammer and kneel from the warm batches at either pace and drops all light at rest', () => {
     const host = mockHost(), vfx = new PaperVfx(host);
     const pieces = [...vfx.layer.children], striker = mockPiece(12,1,3);
@@ -115,9 +137,26 @@ describe('interrupting a capture', () => {
     const shot = vfx.play('paper-shot', { striker: archer, actor: archer, victim, fromSquare: 19, toSquare: 35 });
     expect(shot.beatDelayMs('release')).toBeCloseTo(276);
     expect(shot.beatDelayMs('contact')).toBeCloseTo(460);
+    expect(shot.elapsedMs()).toBe(0);
+    vfx.update(.08);
+    expect(shot.elapsedMs()).toBeCloseTo(80);
     runUntilRest(vfx);
     expect(vfx.layer.children).toEqual(children);
     expect(vfx.layer.children.every(o => !o.visible)).toBe(true);
+    vfx.dispose();
+  });
+
+  it('fits the shot and all eight neighbours in the two warm buffers', () => {
+    const neighbours = [26,27,28,34,36,42,43,44].map(s=>mockPiece(s,(s%8-3)*4,4*(4-(s>>3))));
+    const vfx = new PaperVfx({...mockHost(),allPieces: () => neighbours});
+    const archer = mockPiece(19,0,8);
+    vfx.play('paper-shot',{striker:archer,actor:archer,victim:mockPiece(35,0,0),fromSquare:19,toSquare:35});
+    for (let i=0;i<64;i++) {
+      vfx.update(1/60);
+      for (const mesh of vfx.layer.children) if (mesh instanceof THREE.Mesh && mesh.visible) {
+        expect(mesh.geometry.drawRange.count).toBeLessThan(mesh.geometry.index.count);
+      }
+    }
     vfx.dispose();
   });
 
@@ -145,6 +184,16 @@ describe('interrupting a capture', () => {
 });
 
 describe('resolvePaperTimeline', () => {
+  it('keeps resolved timings through later additions and recomputes a skin if its base changes', () => {
+    const vfx = new PaperVfx(mockHost());
+    const first = vfx.timeline('beast-maul');
+    vfx.register({ id:'other', beats:{ contact:0 }, tracks:[] });
+    expect(vfx.timeline('beast-maul')).toBe(first);
+    const base = registry.get('paper-lunge')!;
+    vfx.register({ ...base, beats:{ ...base.beats, contact:123 } });
+    expect(vfx.timeline('beast-maul').beats.contact).toBe(123);
+    vfx.dispose();
+  });
   it('merges the flame skin onto the shot by track id', () => {
     const flame = resolvePaperTimeline('paper-flame', registry);
     expect(flame.id).toBe('paper-flame');

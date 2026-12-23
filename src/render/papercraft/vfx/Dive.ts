@@ -14,8 +14,7 @@ export function knightArc(from: number, to: number, flipped: boolean) {
 }
 
 /** The Knight's weight leaves the tile, then the plume and a point of steel come down together. */
-export function dive(ink: StrikeInk, ms: number, lead: number, side: number, at: Vector2, feet: Vector3, target: Vector3) {
-  if (ms > 261) return;
+export function dive(ink: StrikeInk, ms: number, lead: number, side: number, at: Vector2, boots: Vector2, feet: Vector3, target: Vector3, standing: boolean) {
   const { air, floor } = ink;
   const flight = clamp(1 + ms/lead), height = 4*flight*(1-flight);
   const down = clamp(1 + ms/137);
@@ -26,7 +25,7 @@ export function dive(ink: StrikeInk, ms: number, lead: number, side: number, at:
     // The wake is tethered to the moving figure, not the target. Leave the painted cloak uncovered.
     for (let j=-1;j<=1;j+=2) {
       for (let i=0;i<3;i++) {
-        const x = at.x+side*.19+j*(.26+i*.095), y = at.y-.55+.17*i;
+        const x = boots.x+j*(.26+i*.095), y = boots.y+.06+.17*i;
         const dy = (flight-.6)*height*(6.1-i*.86), dx = -side*(.5-i*.08)*height;
         air.streak(x,y,dx,dy,.017-i*.003,i===1 ? 0x97aaff : 0xe0e6ff,.79*height);
         air.streak(x,y,dx,dy,.063,0x4b6dfa,.29*height);
@@ -34,16 +33,19 @@ export function dive(ink: StrikeInk, ms: number, lead: number, side: number, at:
     }
   }
   if (down<=0) return;
-  // The point pivots out of the rider's hand, through the opposing chest.
-  const swing = 1-down*down;
-  const x = (at.x+side*.6)*swing, y = (at.y+1.12)*swing;
-  const vx = at.x-x, vy = at.y-y, l = Math.hypot(vx,vy) || 1;
-  const nx = vy/l*.091, ny = -vx/l*.091;
-  air.streak(x+vx*1.16,y+vy*1.16,-vx*1.16,-vy*1.16,.074,0x13132d,fade*down,1);
-  air.streak(x+vx*1.16,y+vy*1.16,-vx*1.16,-vy*1.16,.053,0xf6faff,fade*down,.73);
-  air.quad(x,y,x+vx*.35+nx,y+vy*.35+ny,x+vx*.54,y+vy*.54,x+vx*.35-nx,y+vy*.35-ny,0xd6e2ff,fade*down,.75);
-  air.spot(x,y,.33,.45,0x788eff,fade*down*.71);
-  air.streak(x,y,-side*.46,1.16,.027,0xb5c7ff,fade*down);
+  // A cold or offline card still has its spear. Extend only its glint.
+  const edge = standing ? down**3*fade : 0;
+  if (edge) {
+    air.streak(at.x,at.y,-at.x*edge,-at.y*edge,.105,0x6885ff,edge*.54);
+    air.streak(at.x,at.y,-at.x*edge,-at.y*edge,.038,0xe6f9ff,edge);
+  } else if (!standing) {
+    // A flash on the descending edge keeps the steel in front as the
+    // shoulder of a broad opponent crosses the point of the painted spear.
+    const k = down**2*fade;
+    air.streak(at.x-side*.34,at.y+.41,side*.34,-.41,.035,0x657cef,k*.86);
+    air.streak(at.x-side*.37,at.y+.45,side*.37,-.45,.013,0xf3fbff,k);
+  }
+  air.spot(at.x,at.y,.33,.45,0x788eff,fade*down*.71);
   if (ms<0) return;
   floor.tile(target.x,target.z);
   const run = 1-(1-clamp((ms+18)/280))**3;

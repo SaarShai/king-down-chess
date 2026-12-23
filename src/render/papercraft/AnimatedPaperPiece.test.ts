@@ -333,6 +333,31 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('switches a prepared attack and its return before the next facing calculation', async () => {
+    const { p } = piece();
+    await p.preload([IDLE,ATTACK]);
+    void p.play(ATTACK,{elapsedMs:170,immediate:true});
+    expect(p.currentBank).toBe(ATTACK);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-3.webp');
+    void p.play(IDLE,{immediate:true});
+    expect(p.currentBank).toBe(IDLE);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/idle-0.webp');
+    p.dispose();
+  });
+
+  it('joins a swing at the board clock without shifting the end of the attack', async () => {
+    const { p } = piece();
+    await p.preload([ATTACK]);
+    let done = false;
+    p.play(ATTACK,{elapsedMs:150}).then(() => {done=true;});
+    await run(p,.3);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-6.webp');
+    expect(done).toBe(false);
+    await run(p,.42);
+    expect(done).toBe(true);
+    p.dispose();
+  });
+
   it('holds the last attack frame and resolves at the end of the clip', async () => {
     const { p } = piece({ bank: ATTACK });
     let done = false;
@@ -524,6 +549,24 @@ describe('AnimatedPaperPiece', () => {
     expect(Math.abs(halves[1].rotation.z)).toBeGreaterThan(0.05);
     expect(halves[1].position.x).toBeGreaterThan(halves[0].position.x);
     cut.dispose();
+  });
+
+  it('carries the arrow victim on the same arc when the painted fall has not loaded', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.setWorldPos(0, 0, 0);
+    await run(p, .05);
+    const flash = vi.spyOn(p, 'setFlash');
+    const start = p.root.position.clone();
+    const done = p.triggerDefeat('impale', 0, -1, 420, { mode: 'impale', x: 0, z: -1, force: 1, arrow: true });
+    await run(p, .16);
+    expect(p.root.position.z - start.z).toBeLessThan(-1.5);
+    expect(p.root.position.y - start.y).toBeGreaterThan(.8);
+    expect(flash).not.toHaveBeenCalled();
+    await run(p, .2);
+    expect(p.visible).toBe(false);
+    await run(p, .1); await done;
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
   });
 
   it('under reduced motion every death is a plain fade, no flash and no move', async () => {
@@ -948,6 +991,40 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     const front = p.root.getObjectsByProperty('isMesh', true).find((o) => o.userData.half === 'lo' && !o.userData.back) as THREE.Mesh;
     return front;
   };
+
+  it('prepares painted attack frames at their native size before the first upload', async () => {
+    const bitmap = { width: 512, height: 448, close: vi.fn() };
+    const decode = vi.fn(async (_blob: Blob, _options: ImageBitmapOptions) => bitmap);
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }));
+    const cache = new SpriteTextureCache({ mobile:true });
+    try {
+      const frame = await cache.load('/character-runtime/assets/draw.webp');
+      expect(decode.mock.calls[0][1]).toEqual({ imageOrientation:'flipY', premultiplyAlpha:'premultiply' });
+      expect([frame.width,frame.height]).toEqual([512,448]);
+      cache.clear();
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('keeps both painted falls and nine Paladin poses in the desktop cache at once', async () => {
+    vi.stubGlobal('createImageBitmap', async (blob: Blob, options: ImageBitmapOptions) => {
+      const width = options.resizeWidth ?? 896;
+      const height = options.resizeWidth ? width / 4 * Number(await blob.text()) : 640;
+      return { width,height,close:vi.fn() };
+    });
+    vi.stubGlobal('fetch', async (url:string) => ({ blob: async () => new Blob([url.includes('knight') ? '7' : '5']) }));
+    const cache = new SpriteTextureCache();
+    try {
+      for (const name of ['knight-black','paladin-white']) {
+        const fall = await cache.load('/moments/painted/collapse-'+name+'.webp');
+        expect(fall.width).toBe(1024);
+      }
+      for (let i=0;i<9;i++) await cache.load('/character-runtime/assets/hammer-'+i+'.webp');
+      expect(cache.stats.evictions).toBe(0);
+      expect(cache.bytes).toBeLessThan(cache.budgetBytes);
+    } finally { cache.clear(); vi.unstubAllGlobals(); }
+  });
 
   it('prepares the phone atlas at half size, preserving every row and releasing it only on eviction', async () => {
     const bitmap = { width: 768, height: 384, close: vi.fn() };

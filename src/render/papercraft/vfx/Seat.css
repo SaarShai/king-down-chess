@@ -1,0 +1,21 @@
+/* The two portrait rings used to write inherited variables on every attack
+   frame. Leave the hit shake on translate and the handoff on scale. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-game:not([data-state=result]):has(.play-board-host[data-engine=papercraft][data-calm=false]) {
+    .play-seat-ring[data-turn=false] { transform: scale(.94); }
+    .play-seat-ring[data-turn=true] { animation: kd-seat-breathe 3142ms ease-in-out infinite; }
+    .play-seat-ring[data-thinking=true]::after { animation: kd-seat-wait 1440ms linear infinite; }
+  }
+  :root[data-motion=fast] .play-game:not([data-state=result]):has(.play-board-host[data-engine=papercraft][data-calm=false]) {
+    .play-seat-ring[data-turn=true] { animation-duration: 1571ms; }
+    .play-seat-ring[data-thinking=true]::after { animation-duration: 720ms; }
+  }
+}
+@keyframes kd-seat-breathe {
+  from, to { transform: scale(.988); }
+  50% { transform: scale(1.012); }
+}
+@keyframes kd-seat-wait {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
