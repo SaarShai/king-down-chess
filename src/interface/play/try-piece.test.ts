@@ -135,6 +135,24 @@ describe('a try link and the saved game (main.ts boot)', () => {
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
+  it('only carries a puzzle renderer across a fresh start from inside that puzzle', () => {
+    const keep = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'retainedBoard'));
+    const code = transformSync(filename.pathname, keep).code;
+    const screen = { dataset: {} as Record<string, string> }, board = {};
+    const retain = runInNewContext(code + '\nretainedBoard', { gauntletActive: true, screen, board });
+    expect(retain(false, false, false)).toBeUndefined(); // normal Gauntlet battle
+    expect(retain(false, true, true)).toBeUndefined();
+    screen.dataset.puzzle = 'daily';
+    expect(retain(false, false, true)).toBe(board); // trap replay
+    expect(retain(false, false, false)).toBeUndefined();
+    screen.dataset.puzzle = 'learn';
+    screen.dataset.seal = 'finish';
+    expect(retain(false, false, false)).toBe(board); // another face
+    expect(retain(false, true, true)).toBe(board); // first Bot game
+    expect(retain(false, true, false)).toBeUndefined();
+    expect(retain(true, true, true)).toBeUndefined();
+  });
+
   async function boot(save: object | null, navigate = false) {
     const store = new Map<string, string>();
     const bytes = save ? JSON.stringify(save) : undefined;

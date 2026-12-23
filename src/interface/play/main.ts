@@ -1237,6 +1237,12 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
 }
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(); }
+/** A rematch or short exercise keeps the renderer. Only an open puzzle can carry
+ * its board into a trap replay or the first Bot game. Other Gauntlet battles reset. */
+function retainedBoard(fromHome: boolean, freshDraft: boolean, carryPuzzle: boolean) {
+  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal ? undefined : board;
+  return !fromHome && carryPuzzle && screen?.dataset.puzzle ? board : keep;
+}
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard }: { quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean } = {}) {
   if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
@@ -1289,9 +1295,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const fromHome = document.body.dataset.page !== 'game', homeScreen = root.querySelector<HTMLElement>('.play-home');
   gameHelp?.close(); closeGuidePanel();
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
-  // A rematch keeps the board and its loaded art: no new load, so no empty frame.
   const trap = screen?.dataset.trap === 'opening';
-  const keep = fromHome || freshDraft && !keepBoard || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  const keep = retainedBoard(fromHome, !!freshDraft, !!keepBoard || trap);
   const changeSeat = keep && (keepBoard || gauntletPrompt) && player !== (resumed ?? freshDraft)?.player;
   const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap && !resources.length) && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
