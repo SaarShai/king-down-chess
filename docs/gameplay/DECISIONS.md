@@ -7,7 +7,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 ## KD-2026-12-23-MATCH-END
 
-**23 December 2026 · Saar, reported by the lead · Ship.** “A clearly beaten Bot king offers his crown: accept and watch him fall, or play on. "Friendly" gets easier; Focused and Fierce stay. The rules of the game do not change.”
+**23 December 2026 · Saar · Ship.** Asked whether a clearly beaten Bot may end the match, he chose “Yes, he offers you his crown”. He also approved the launch plan with an easier Friendly. Focused and Fierce keep their strength, and the rules of the game do not change.
 
 This covers ordinary Bot matches on the website. The Gauntlet, the match server and the plugin keep their Bot.
 
@@ -29,7 +29,7 @@ Scripted players on the first army measured it, 300 matches per row. The newcome
 - **Offers given away:** When the player went on, Friendly still won or drew 4 of 289 matches against the club player, and Focused 2 of 118. The weak scripts often fail to finish: careful missed the win in 71 of 140.
 
 **Replaces:** Friendly’s web choices under [the perception dial](../specs/perception-skill-dial/spec.md), and matches that end only by mate, draw, time or resignation.
-[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/launch/bot/src/interface/play/yield.test.ts).
+[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/yield.test.ts).
 
 ## KD-2026-12-23-MEMORY
 
