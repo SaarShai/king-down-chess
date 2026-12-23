@@ -288,9 +288,17 @@ it('works nothing out with no listener, and an error in a listener stops nobody'
 it('main.ts tells matchStart when the new screen is in the page, before anything can act on it', () => {
   expect(mounted).toHaveLength(1);
   const start = source.slice(source.indexOf('async function start('), source.indexOf('function artFailed('));
-  const told = start.indexOf('drama.start('), lines = start.split('\n');
+  const told = start.indexOf(mounted[0]), lines = start.split('\n');
   expect(start.indexOf('root.replaceChildren(screen)')).toBeLessThan(told);
-  expect(lines[lines.findIndex(line => line.includes('drama.start(')) - 1].trim()).toBe('layout(); update();');
+  expect(lines[lines.indexOf(mounted[0]) - 1].trim()).toBe('layout(); update();');
   expect(start.slice(start.indexOf('board = view;'), told)).not.toContain('await ');
   expect(start.slice(told)).toContain('void reply()');
+});
+
+it('starts a reused practice board only after the new position and before the player can act', () => {
+  const start = source.slice(source.indexOf('async function start('), source.indexOf('function artFailed('));
+  const reuse = start.slice(start.indexOf('if (sameSeat && keep)'), start.indexOf("screen = el('section', 'play-game')"));
+  expect(start.match(/drama\.start\(/g)).toHaveLength(2);
+  expect(reuse).toMatch(/keep\.setPosition\(draft\.position, game\.context\);[\s\S]*update\(\);\s+drama\.start\(game, draft\.position, player, 'puzzle', false, false\);\s+moveCursor\(cursor\);/);
+  expect(reuse).not.toContain('await ');
 });
