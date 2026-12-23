@@ -1,5 +1,4 @@
 import { onDrama, type DramaEvents, type DramaMove } from '../drama';
-import { kingLabel } from '../texts';
 import { costume, gaze, recoil } from './gaze';
 import { command } from './order';
 import { caster } from './element';
@@ -26,9 +25,6 @@ function paint(parent: HTMLElement, file: string) {
 
 function portrait(table: HTMLElement, match: Match) {
   const row = table.querySelector<HTMLElement>('.play-opp')!;
-  const title = row.querySelector<HTMLElement>('.play-opponent-name')!;
-  const level = row.querySelector<HTMLElement>('.opponent-clock')!;
-  const was = title.textContent, difficulty = level.textContent;
   const root = part(row, 'seat');
   root.setAttribute('aria-hidden', 'true');
   const suit = costume(match);
@@ -61,10 +57,8 @@ function portrait(table: HTMLElement, match: Match) {
   const magic = suit.release ? caster(table, root, armour, suit, pace) : null;
   const palm = suit.deal && table.querySelector('.play-rival-cards') ? new Image() : null;
 
-  void Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
+  const seated = Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
-    title.textContent = kingLabel(suit.king, suit.side);
-    level.textContent = difficulty + ' Bot';
     table.dataset.rival = suit.king.toLowerCase();
   }).catch(() => {
     if (seat?.leave === leave) { leave(); seat = undefined; }
@@ -204,19 +198,23 @@ function portrait(table: HTMLElement, match: Match) {
     // hidden props, so its first frame only needs one layout.
     if (keepPortrait && table.isConnected && !document.hidden) queueMicrotask(() => requestAnimationFrame(release));
     else release();
-    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols') && document.documentElement.dataset.boardStyle !== 'pixel') {
+    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols')) {
       // Leave only the still portrait for the result, with no listeners or moving parts.
       root.dataset.hidden = ''; root.dataset.finished = '';
       root.removeAttribute('data-active'); neck.removeAttribute('style');
+      if (bust.src) { // a beaten king shows without his crown as soon as the result says so (seat.css)
+        const bare = new Image();
+        bare.src = bust.src.replace(/\.webp$/, '-bare.webp');
+        bare.decode().then(() => bust.style.setProperty('--bare', `url("${bare.src}")`)).catch(() => {});
+      }
       return;
     }
     root.remove(); delete table.dataset.rival;
-    title.textContent = was; level.textContent = difficulty;
   }
   danger(match.check);
   turn(match.turn === match.you);
   const point = (square: number) => orders?.point(square, cardFrom) ?? magic?.point();
-  return { leave, turn, danger, watch, answer, blow, point, palm };
+  return { seated, leave, turn, danger, watch, answer, blow, point, palm };
 }
 
 function leave() { seat?.leave(); seat = undefined; }

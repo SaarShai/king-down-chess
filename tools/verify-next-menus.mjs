@@ -849,8 +849,8 @@ const cases = {
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
     // The card names the winner as the painted rival at the table: the king of the Bot's side (crown/court.ts).
     const ends = [
-      ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Spirit King wins', 'Checkmate.'],
+      ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Your Rook gave checkmate on move 1.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Spirit King wins', 'The Rook gave checkmate on move 1.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Neither side can checkmate.'],
       ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
       ['resign before a move', ended(null, [], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],

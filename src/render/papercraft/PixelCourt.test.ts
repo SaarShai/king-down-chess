@@ -1,8 +1,41 @@
-import { expect, it } from 'vitest';
-import { blockOf } from './PixelCourt';
+import { expect, it, vi } from 'vitest';
+import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
+import { blockOf, PixelCourt } from './PixelCourt';
+import type { PaperBoardScene } from './PaperBoardScene';
 
 it('gives a pixel of the board the size of a figure\'s pixel, in whole device pixels', () => {
   // A 1x and a 2x desk, then a 2x and a 3x phone.
   expect([1, 2, 78 / 66, 117 / 66].map(blockOf)).toEqual([1, 2, 1, 2]);
   expect(blockOf(.2)).toBe(1);
+});
+
+it('keeps the ground out of the figures\' pass, and keeps its picture while only the figures breathe', () => {
+  vi.useFakeTimers({ toFake: ['performance'] });
+  vi.stubGlobal('window', globalThis);
+  try {
+    const world = new Scene(), camera = new PerspectiveCamera(), asked = vi.fn();
+    const tile = new Mesh(new BoxGeometry(), new MeshBasicMaterial()), figure = new Mesh(new BoxGeometry(), new MeshBasicMaterial({ transparent: true }));
+    figure.renderOrder = 3; world.add(tile, figure);
+    const renderer = { shadowMap: { enabled: false, needsUpdate: false }, getPixelRatio: () => 3, getRenderTarget: () => null, setRenderTarget: () => {}, render: vi.fn() };
+    class Host { scene = world; camera = camera; renderer = renderer; canvas = { width: 300, height: 300, parentElement: null }; setDrawn() {} requestRender() { asked(); } }
+    const host = new Host(), court = new PixelCourt(host as unknown as PaperBoardScene, () => 2);
+    type Hook = (...a: unknown[]) => void;
+    const frame = () => { (world.onBeforeRender as unknown as Hook)(renderer, world, camera); const seen = [tile, figure].map(o => o.layers.test(camera.layers)); (world.onAfterRender as unknown as Hook)(renderer, world, camera); vi.advanceTimersByTime(340); return seen; };
+    court.show(true);
+    expect(frame()).toEqual([false, true]);
+    expect(tile.layers.test(camera.layers)).toBe(true); // picking and shadows find it between frames
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    court.breathe(); expect(frame()).toEqual([false, true]);
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    // Another request in the same frame, a breath in the middle of a move, and a frame that nobody asked for by name.
+    court.breathe(); host.requestRender(); frame(); expect(renderer.render).toHaveBeenCalledTimes(2);
+    frame(); expect(renderer.render).toHaveBeenCalledTimes(3);
+    court.breathe(); renderer.shadowMap.needsUpdate = true; frame(); expect(renderer.render).toHaveBeenCalledTimes(4);
+    renderer.shadowMap.needsUpdate = false; court.breathe(); host.canvas.width = 600; frame(); expect(renderer.render).toHaveBeenCalledTimes(5);
+    // The next figures come before the old ones go (a new board after lost graphics): the old one leaves the new one alone.
+    const next = new PixelCourt(host as unknown as PaperBoardScene, () => 2);
+    court.show(false); next.show(true); court.dispose(); renderer.render.mockClear();
+    expect(frame()).toEqual([false, true]); expect(renderer.render).toHaveBeenCalledTimes(1);
+    next.show(false); renderer.render.mockClear(); frame(); expect(renderer.render).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });

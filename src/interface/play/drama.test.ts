@@ -418,3 +418,13 @@ it('tells a push, a swap, castling, a promotion and a leap, and nothing about th
   expect(facts('4k3/8/8/8/8/8/8/4K2R w K - 0 9', 'e1', 'g1', { classicChess: true })).toEqual({ ...none, castled: true });
   expect(facts('4k3/8/8/8/8/P7/8/R3K3 w - - 0 9', 'a1', 'a2')).toEqual(none);
 });
+
+it('tells a crown that the Bot king gave up as the win of the player, with the crown as its cause', () => {
+  const heard = hear();
+  for (const you of [0, 1] as const) {
+    const game = new Game();
+    drama.start(game, game.pos, you, 'bot', false, false);
+    drama.ended(game, 'crown');
+  }
+  expect(heard.take().filter(line => line.startsWith('matchEnd'))).toEqual(['matchEnd win crown', 'matchEnd win crown']);
+});

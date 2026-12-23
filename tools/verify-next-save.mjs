@@ -4,7 +4,7 @@
 // that this page cannot open. Unit tests cannot reach main.ts.
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
-import { kingDisplayName, releaseDriver, stateText, text } from './lib/release-browser.mjs';
+import { kingDisplayName, releaseDriver, text } from './lib/release-browser.mjs';
 const browser = await launch();
 const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -81,10 +81,10 @@ try {
     const card = page.locator('.home-start .home-card');
     assert.equal(await page.locator('.home-resume').count(), 1, 'the saved game has one Continue card');
     assert.deepEqual(await card.evaluate(n => [n.tagName, n.type, n.dataset.saved]), ['BUTTON', 'button', 'computer'], 'the card is a button of the saved game');
-    assert.match(await card.getAttribute('aria-label'), new RegExp(`^${text.resume}: ${text.computer} · `), 'the card names the action and the opponent');
+    assert.match(await card.getAttribute('aria-label'), new RegExp(`^${text.resume}: Shadow King · `), 'the card names the action and the opponent');
     assert.equal(await button(page, text.resume).count(), 0, 'no separate Continue button');
-    assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), [text.computer, text.club]);
-    assert.equal(await card.locator('.home-state strong').innerText(), stateText.computer);
+    assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), ['Shadow King', `${text.club} Bot`]);
+    assert.equal(await card.locator('.home-state strong').innerText(), 'Shadow King’s turn');
     const mini = card.locator('.mini-board');
     assert.equal(await mini.locator('.mini-cell').count(), 64);
     const figures = mini.locator('img[data-figure="true"]');

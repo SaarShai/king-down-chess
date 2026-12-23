@@ -28,8 +28,8 @@ import { watchDailyDate } from './day-change';
 import { renderEarlierSets } from './earlier';
 import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
-import { spring, trapReply, type TrapBoard } from './spring';
-import { missedMate } from './missed-mate';
+import { hold, spring, trapReply, type TrapBoard } from './spring';
+import { wrongReason } from './missed-mate';
 import { dailyCardRule } from './card-rule';
 
 /** The game page side (main.ts). */
@@ -275,15 +275,18 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         const cost = state.heartsLeft > 0;
         keep(recordMiss(state));
         // Only a planted mistake belongs to the written replay.
-        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : playing.mateDue ? missedMate(game) : undefined;
-        const line = state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
+        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, playing.mateDue);
+        const line = cost && state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
         const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
           if (closed) return;
-          const field = reply && host.trap?.();
-          if (reply && field) { host.announce(line); spring(field, reply, line, cost); }
-          else host.notice(line);
+          const field = host.trap?.();
+          if (!field) host.notice(line);
+          else {
+            host.announce(line);
+            if (reply) spring(field, reply, line, cost); else hold(field, line);
+          }
         });
         return true;
       }

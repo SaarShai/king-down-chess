@@ -5,7 +5,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, P, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { armedCost, costTag, cardCondition, effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+import { armedCost, costTag, cardCondition, effectLines, kingLabel, kingWords, theirWords, opponentLines, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
 it('reads the turn cost from the legal actions, including a mixed Mirror hand and whole-turn marks', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', 'Freeze', 'Haste'], []] });
@@ -215,6 +215,7 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   expect(resultText('checkmate', false, 0, 1).title).toBe('You win');
   expect(resultText('checkmate', false, 1, 1).title).toBe('Bot Brain wins');
   expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot Brain wins', cause: 'Out of time.' });
+  expect(resultText('playing', 'crown', 1, 0, false, 'Shadow King')).toEqual({ title: 'You win', cause: 'The Shadow King gave up his crown.' });
   expect(resultText('playing', true, 0, 0).cause).toBe('You resigned.');
   expect(text.outOfTime).toBe('Bot Brain wins. Out of time.');
   expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'You resigned.' });
@@ -231,9 +232,9 @@ it('the New game card line names the shown cards in pool order at four', async (
 
 it('introduces both kings and names only the powers in play', async () => {
   const { versusLine } = await import('./texts');
-  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King faces Bot Brain’s Shadow King.');
-  expect(versusLine('Spirit King', 'Mercy', 'Earth King', 'March')).toBe('Your Spirit King with Mercy faces Bot Brain’s Earth King with March.');
-  expect(versusLine('Shadow King', '', 'Frost King', 'Freeze')).toBe('Your Shadow King faces Bot Brain’s Frost King with Freeze.');
+  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King faces the Shadow King.');
+  expect(versusLine('Spirit King', 'Mercy', 'Earth King', 'March')).toBe('Your Spirit King with Mercy faces the Earth King with March.');
+  expect(versusLine('Shadow King', '', 'Frost King', 'Freeze')).toBe('Your Shadow King faces the Frost King with Freeze.');
 });
 
 it('names the next side of a rematch and replies to a decline', () => {
@@ -263,4 +264,21 @@ it('keeps each MVP piece, king power and fair-band card line short, plain and in
   for (const line of [...lines, ...Object.values(opponentLines)]) {
     expect(line, line).not.toMatch(/\b(Vault|[Cc]omputer|takes?|taken|adjacent|own type)\b/);
   }
+});
+
+it('says "their" in a puzzle, where no king has a name', () => {
+  expect(theirWords('Check: Bot Brain’s Queen on d3 attacks your King on b3.')).toBe('Check: their Queen on d3 attacks your King on b3.');
+  expect(theirWords('Your Pawn moves. Bot Brain’s Rook captures.')).toBe('Your Pawn moves. Their Rook captures.');
+  expect(theirWords('It looked safe, but Bot Brain had a card for it.')).toBe('It looked safe, but the opponent had a card for it.');
+  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The opponent|Their|Pieces next to their)\b/);
+});
+
+it('names the king across the board in every line of a match', () => {
+  const say = (line: string) => kingWords(line, 'Shadow King');
+  expect(say('Bot Brain is thinking…')).toBe('The Shadow King is thinking…');
+  expect(say('It looked safe, but Bot Brain had a card for it.')).toBe('It looked safe, but the Shadow King had a card for it.');
+  expect(say('Your Pawn moves. Bot Brain then had a forced checkmate.')).toBe('Your Pawn moves. The Shadow King then had a forced checkmate.');
+  expect(say('Check: your Rook on a8 attacks Bot Brain’s King on h8.')).toBe('Check: your Rook on a8 attacks the Shadow King on h8.');
+  expect(say(opponentLines.Mercy!)).toMatch(/^The Shadow King moves 1–2 squares/);
+  for (const line of Object.values(opponentLines)) expect(say(line)).not.toMatch(/Bot Brain|’s king|the the/i);
 });

@@ -22,9 +22,15 @@
 .play-game[data-trap=reverse] .trap-end > path { stroke: #6dfcf7; }
 .play-game[data-trap=reverse] .trap-route { display: none; }
 .play-game[data-trap] .play-reader:has(.trap-why) > :not(.trap-why) { visibility: hidden; }
-:root .play-game[data-puzzle=daily][data-trap][data-layout=portrait][data-reading=normal]:not(:has(.play-own :is(.play-hand,.play-power))) > .play-reader:has(.trap-why) {
-  --room: calc(var(--turn-top,var(--commit-y)) - var(--board-y) - var(--board) - 16px);
-  height: min(var(--room), max(6.5rem, var(--reader))); max-height: var(--room); min-height: 0;
+:root .play-game[data-puzzle=daily][data-trap][data-layout][data-reading=normal]:not(:has(.play-own :is(.play-hand,.play-power))) {
+  /* With no hand the reason can use the whole tray up to the turn buttons. */
+  --reason-top: var(--reader-y);
+  &[data-layout=portrait] { --reason-top: calc(var(--board-y) + var(--board) + var(--words)); }
+  & > .play-reader:has(.trap-why) {
+    top: var(--reason-top);
+    height: calc(var(--turn-top, var(--commit-y)) - var(--reason-top) - 6px);
+    max-height: none; min-height: 0;
+  }
 }
 :root .play-game[data-puzzle=daily][data-trap][data-layout=portrait][data-reading=normal][data-form=compact]:has(.play-own :is(.play-hand,.play-power)) > .play-reader:has(.trap-why) {
   height: calc(var(--hand-y) - var(--board-y) - var(--board) - 6px); max-height: none; min-height: 0;

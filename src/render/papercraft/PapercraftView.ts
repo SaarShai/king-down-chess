@@ -1,7 +1,7 @@
 // The papercraft board behind the Board interface (board-api.ts). It loads only for ?board=paper, as a lazy chunk:
 // the default board (PaintedView) never imports this file or three.
-// - Pieces: one AnimatedPaperPiece per occupied square. A card shows its WebP rest still (public/ui/pieces) at once;
-//   its character-runtime banks (turns, walks, leaps, attacks, idles) load behind it and play for actions only.
+// - Pieces: one AnimatedPaperPiece per occupied square. A card shows its WebP rest still (public/ui/pieces); while that
+//   is on its way the card shows the same figure from a small sheet in this code (StandIn). Its character-runtime banks (turns, walks, leaps, attacks, idles) load behind it and play for actions only.
 //   At rest every card holds a one-frame still, so the board makes no draws.
 // - Input: PaperPicker on the canvas; the play screen's square grid lets taps through (data-engine on the host).
 // - Playback: PaperCombat's beat sheet (turn, walk or leap, the piece's own strike, the victim's painted collapse
@@ -20,7 +20,7 @@
 import './Court.css';
 import { stages, type Stage } from './Muster';
 import './vfx/Seat.css';
-import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { colorOf, K, A, N, L, LETTERS, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
 import type { Highlights } from '../marks';
@@ -40,7 +40,8 @@ import { AnimatedPaperPiece, framelessOf, leanSpringOf, pieceScaleOf, sharedSpri
 import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
-import { kingRest } from './KingRest';
+import { figureStills, smallFigures } from './StandIn';
+export { standBehind } from './StandIn';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import type { readyTrack } from './ReadyPose';
@@ -51,7 +52,7 @@ import { knightArc } from './vfx/Dive';
 import { isPowerStep, powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
 import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
-import { fightingMarks } from './vfx/Duel';
+import { atRest, fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
 import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, sameLineup, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
@@ -129,6 +130,8 @@ export function travelBankOf(banks: readonly RuntimeBank[], character: string, f
 export const attackBankOf = (banks: readonly RuntimeBank[], facing: string): RuntimeBank | null =>
   banks.find(b => b.kind === 'attack' && b.facing === facing && b.frames.length > 0) ?? null;
 
+/** How long a board that can already be read waits for its stills, so that a good line opens sharp. */
+export const STILLS_MS = 250;
 /** The most banks a selected card preloads, so its first move does not wait on a frame mid-turn. */
 export const SELECTION_PRELOAD_CAP = 24;
 /** Lower preload cap on phones to avoid decode and GPU upload stalls on tap. */
@@ -305,7 +308,7 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 // ---------------------------------------------------------------------------------------------------------------
 // the board
 // ---------------------------------------------------------------------------------------------------------------
-interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank; standIn?: ReturnType<typeof kingRest> }
+interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank; standIn?: ReturnType<ReturnType<typeof figureStills>['standIn']> }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 /** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
@@ -540,9 +543,20 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     return lookup;
   }
-  // The movement data of an army (about 0.5 MB) waits for the first drawn frame, so that the still figures open the match.
-  let seated = false;
+  // The stills of the figures come first and all at once, both armies in turn: neither side waits for the other.
+  const stills = figureStills(cache, () => scene.requestRender());
+  function askStills() {
+    if (!position || pixels || symbols) return;
+    const armies: [Set<string>, Set<string>] = [new Set(), new Set()];
+    for (const code of position.board) if (code) armies[colorOf(code)].add(stillBankOf(characterOf(code, kings), armyOf(code)).frames[0].url);
+    const [light, dark] = armies.map(urls => [...urls]);
+    for (let i = 0; i < Math.max(light.length, dark.length); i++) for (const url of [light[i], dark[i]]) if (url) stills.ask(url);
+  }
+  // The movement data of the armies (about 0.5 MB) waits for those stills, at most SEAT_MS on a slow line.
+  const SEAT_MS = 5000;
+  let seated = false, seatTimer: ReturnType<typeof setTimeout> | undefined;
   function seat() {
+    clearTimeout(seatTimer);
     if (seated || disposed) return;
     seated = true;
     for (const card of cards.values()) warmCard(card);
@@ -559,7 +573,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = symbols?.(value);
     const bank = stillFor({ character, army, symbol });
-    const standIn = !pixels && !symbol && typeOf(value) === K ? kingRest(bank, cache) : undefined;
+    const standIn = pixels || symbol ? undefined : stills.standIn(bank, LETTERS[typeOf(value)] ?? '?');
     const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank, standIn };
     const piece = pixels && !symbol ? pixels.make(settings) : new AnimatedPaperPiece(settings);
     scene.addPiece(piece);
@@ -580,6 +594,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** Show the position's pieces. hard: also put every kept card back at rest (after a skip or a new position). */
   function syncPieces(hard: boolean, rise = false) {
     if (!position) return;
+    askStills();
     const board = position.board, next = new Map<number, Card>();
     for (const card of cards.values()) {
       const p = card.piece, sq = p.square, wantSymbol = symbols?.(p.pieceCode);
@@ -633,8 +648,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const fallenBanks = new Map<string, RuntimeBank>(), fallenLoads = new Map<string, Promise<void>>();
   function loadFallen(design: string, side: number): Promise<void> {
     if (pixels) return Promise.resolve();
-    const key = `${design}:${side}`, src = fallenArtOf(design);
-    if (!src || fallenBanks.has(key)) return Promise.resolve();
+    const key = `${design}:${side}`, url = `fallen:${key}`, src = fallenArtOf(design);
+    if (!src || (fallenBanks.has(key) && cache.has(url))) return Promise.resolve();
+    fallenBanks.delete(key);   // the shared cache let his cut-out go, and no file has that name: cut it again
     let p = fallenLoads.get(key);
     if (!p) {
       p = (async () => {
@@ -651,7 +667,6 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         let x0 = w, x1 = 0, y0 = h, y1 = 0;
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
         if (x1 <= x0 || y1 <= y0) return;
-        const url = `fallen:${key}`;
         cache.add(url, canvas);
         fallenBanks.set(key, {
           id: `fallen-${design}-${side}`, character: `king-${design}`, army: side ? 'black' : 'white', kind: 'still', from: 'SE', to: 'SE', facing: 'SE',
@@ -688,7 +703,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           }
           const pending = [...urls].filter(url => !pins.has(url));
           await Promise.allSettled(pending.map(async url => {
-            await cache.load(url);
+            await cache.load(url, { figure: true });
             cache.pin(url);
             pins.add(url);
           }));
@@ -1404,7 +1419,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
-    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, factor(), () => {
+    // A win over the Bot shows its king from near, and a little slower. The whole of it stays under the result's 3 s. A loss
+    // has less time (the 3 s start with the Bot's move), so it stays small.
+    const near = pixels && !card.symbol && side !== (scene.flipped ? 1 : 0) && options.soloResult?.(), slow = factor() * (near ? 1.2 : 1);
+    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, slow, () => {
       if (!live()) return;
       options.sceneHooks?.onKingImpact?.(square, true);
       scene.kickCamera(KING_LAND.thump);
@@ -1414,8 +1432,22 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (drawn) {
       // The winner waits for the knee to meet the stone.
       const king = [...cards].find(([, c]) => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) !== side)?.[0];
-      if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
-      return drawn;
+      const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
+      if (!close) {
+        if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
+        return drawn;
+      }
+      const end = () => { skips.delete(end); close.end(); };
+      skips.add(end);
+      await drawn;
+      if (live()) await wait(80 * factor());
+      if (!live()) { end(); return; }
+      // The board steps back to the winner, who raises his arms.
+      const back = close.back();
+      if (king != null) crown(king, 'cheer');
+      await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
+      end();
+      return;
     }
     const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
@@ -1519,13 +1551,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setFigures,
     async ready() {
       const urls = [...cards.values()].map(c => c.standIn?.url ?? c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
-      await wait(Promise.allSettled(urls.map(u => cache.load(u))), 5000);
+      // Every figure can be read as soon as the small sheet is decoded. A good line brings the stills in the same moment.
+      const asked = Promise.allSettled(urls.map(u => cache.load(u, { figure: true })));
+      await wait(smallFigures(), 1000);
+      await wait(asked, STILLS_MS);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
+      // Draw what has come by now before the page shows the board.
+      const drawn = scene.stats.draws;
       scene.requestRender();
-      for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
+      for (let i = 0; i < 30 && scene.stats.draws === drawn && !disposed && !contextLost; i++) await frame();
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
       if (!disposed) pixels?.prepare(marks);
-      seat();
+      if (!disposed) seatTimer = setTimeout(seat, SEAT_MS);
+      void asked.then(seat);
       if (introArmed && !disposed && position) introWhenSeen();
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
@@ -1550,6 +1588,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (context !== rules) yielded = null;
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       position = structuredClone(next); rules = context;
+      stills.retry();
       decrees.position(context, next);
       movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
@@ -1681,7 +1720,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       disposed = true; generation++; busy = false;
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer); scene.clearHitStop();
       page.removeEventListener('visibilitychange', hideMovement);
-      offStates(); offVfx(); offSound(); foley.dispose();
+      offStates(); offVfx(); offSound(); foley.dispose(); stills.dispose(); clearTimeout(seatTimer);
       pixels?.dispose();
       decrees.dispose(); picker.dispose(); marks.dispose(); states.dispose(); vfx.dispose();
       for (const p of dying) p.dispose();
@@ -1721,9 +1760,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     /** The side of one block of the pixel board in CSS px; 0 while another board is on show. */
     block: () => scene.pixels?.block ?? 0,
-    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
-    screenOf(square: number, up = 0, viewport?: DOMRect) {
-      const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);
+    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). `still` leaves out
+     *  the close-up of a capture and the turn of the board to the other side. */
+    screenOf(square: number, up = 0, viewport?: DOMRect, still = false) {
+      const w = squareToWorld(square, scene.flipped), at = new Vector3(w.x, BOARD_Y + up, w.z);
+      const v = (still ? at : scene.boardGroup.localToWorld(at)).project(scene.camera);
+      if (still) atRest(scene.camera, v);
       const r = viewport ?? scene.canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     },

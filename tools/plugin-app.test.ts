@@ -2428,7 +2428,9 @@ it('keeps a failed read board locked until a good read, and offers Try again aft
     expect(await page.evaluate(() => (window as any).harnessCalls.length)).toBe(sends);
     await page.keyboard.press('Escape');
     expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.fen)).toBe(before);
-    await page.evaluate(() => { delete (window as any).rejectNextGet; });
+    // The press itself ends the failures. A poll read between an earlier end and the press would succeed and hide the button.
+    await page.evaluate(() => addEventListener('message', function pressed(event) { if (event.data === 'retry-pressed') { delete (window as any).rejectNextGet; removeEventListener('message', pressed); } }));
+    await frame.locator('#retry').evaluate(button => button.addEventListener('click', () => window.parent.postMessage('retry-pressed', '*'), { capture: true, once: true }));
     await frame.locator('#retry').click();
     await frame.locator('#status').filter({hasText:'Your move'}).waitFor();
     expect(await frame.locator('#retry').isVisible()).toBe(false);

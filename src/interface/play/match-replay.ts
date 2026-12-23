@@ -5,6 +5,7 @@ import type { ReviewTable } from '../crown/replay';
 import { button, closeX } from '../ui/kit.js';
 import { mark } from './insignia';
 import { mergeMarks, resultMarks, stateMarks } from './marks';
+import { moveOf, movesPlayed } from './move-count';
 
 /** The timeline reads the recorded positions. It never calls game.play, undo or a save. */
 export function recording(game: Game) {
@@ -24,6 +25,12 @@ export function recording(game: Game) {
     };
   };
   return { length, ending, frame };
+}
+
+/** Where a stop is, in moves: the number that the result card names. The stops of one move share it. */
+export function stopMove(game: Game, step: number) {
+  const all = movesPlayed(game.history), move = step ? moveOf(game.history, step - 1) : 0;
+  return { move, short: step ? `Move ${move} / ${all}` : 'Start', spoken: step ? `Move ${move} of ${all}` : 'Before the first move' };
 }
 
 /** A step is a recorded action. A free power and the move that follows have distinct stops. */
@@ -77,8 +84,8 @@ export function openRecording(o: ReplayOptions) {
     const words = stopText(frame(stop), o.describe);
     const go = node('button', 'match-jump');
     go.type = 'button';
-    go.append(node('span', 'match-index', String(stop)), node('span', '', words), mark('next'));
-    go.setAttribute('aria-label', `Go to step ${stop}. ${words}`);
+    go.append(node('span', 'match-index', stop ? String(stopMove(game, stop).move) : ''), node('span', '', words), mark('next'));
+    go.setAttribute('aria-label', stop ? `Go to move ${stopMove(game, stop).move}. ${words}` : 'Go to the starting position');
     go.dataset.stop = String(stop);
     if (stop === index) go.setAttribute('aria-current', 'step');
     go.addEventListener('click', () => { showList(false); seek(stop); slider.focus({ preventScroll: true }); });
@@ -106,9 +113,10 @@ export function openRecording(o: ReplayOptions) {
     index = current.step;
     caption.textContent = stopText(current, o.describe);
     if (index === length && !running) caption.append(node('span', 'match-verdict', o.verdict));
-    count.textContent = `${index} / ${length}`;
+    const at = stopMove(game, index);
+    count.textContent = at.short;
     slider.value = String(index);
-    slider.setAttribute('aria-valuetext', `Step ${index} of ${length}. ${caption.textContent}`);
+    slider.setAttribute('aria-valuetext', `${at.spoken}. ${caption.textContent}`);
     slider.style.setProperty('--progress', `${100 * index / length}%`);
     previous.disabled = index === 0; next.disabled = index === length;
     const label = running ? 'Pause' : index === length ? 'Play from start' : 'Play';

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
-import { loadPixelArt } from '../pixel/PixelBoard';
+import { pixelSheet, type Sheet } from '../pixel/PixelBoardSheet';
 import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOptions, type PickMask, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { PaperBoardScene } from './PaperBoardScene';
 import type { PaperMarks } from './PaperMarks';
@@ -8,6 +8,7 @@ import type { Sole } from './FootLight';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
 import type { DrawnStrike, PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
 import { PIECE_CHOREOGRAPHY } from './PaperCombat';
+import { closeOn } from './PixelClose';
 import { blockOf, PixelCourt } from './PixelCourt';
 import { PixelInk } from './PixelInk';
 import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
@@ -23,10 +24,10 @@ const own = new Set([...Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx a
 const FLASH_MS = 90, BREAK_MS = 300;
 type Still = RuntimeBank & { planted?: Sole[] };
 
-/** Load the approved sheet only when the player chooses Pixel. */
+/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts. */
 export async function loadFigures() {
-  const art = await loadPixelArt();
-  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active);
+  const { sheet: art, late } = await pixelSheet();
+  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late);
 }
 
 // The face is a camera-facing rectangle on integral device-pixel boundaries.
@@ -83,6 +84,7 @@ class PixelFigures implements PixelStage {
   private rendered = -1;
   private offsets: number[] = [];
   private timer: number;
+  private gone = false;
   beat = 0;
   zoom = 1;
   /** The side the last blow came from; undefined for a shot. */
@@ -92,14 +94,16 @@ class PixelFigures implements PixelStage {
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
 
-  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: Sheet, active: () => boolean, late?: Promise<HTMLImageElement>) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
     tex.colorSpace = THREE.NoColorSpace;
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.anisotropy = 1;
-    scene.renderer.initTexture(tex);
+    if (tex.image !== art && !late) this.draw(art); // an earlier board left its stand-in here
+    else scene.renderer.initTexture(tex);
+    void late?.then(image => { if (!this.gone) this.draw(image); });
     // Symbols can replace every card at once. Keep the sheet resident until
     // this table actually switches back to Paper or closes.
     cache.pin(sheet);
@@ -109,8 +113,18 @@ class PixelFigures implements PixelStage {
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
-      scene.requestRender();
+      this.stone.breathe();
     }, breathMs);
+  }
+
+  /** Change the sheet in place. Both have one layout, so each figure keeps its frame, also in the middle of a move. */
+  private draw(art: Sheet) {
+    this.texture.image = art;
+    this.texture.needsUpdate = true;
+    this.scene.renderer.initTexture(this.texture);
+    this.masks.clear();
+    for (const figure of this.figures) figure.requestRender();
+    this.scene.requestRender();
   }
 
   still(character: string, army: string): Still {
@@ -159,13 +173,17 @@ class PixelFigures implements PixelStage {
   topple(p: AnimatedPaperPiece, pace: number, landed: () => void): Promise<void> | undefined {
     if (!(p instanceof Figure) || !p.kneels) return;
     let down = false;
+    const own = this.cancels;
     return p.driveFall(FALLEN_MS * pace, () => 0, () => 0, u => {
+      if (own !== this.cancels) return;   // a new position keeps this figure: he stands there
       p.act = { kind: 'fall', ms: u * FALLEN_MS, rate: 0 };
       if (down || p.act.ms < KNEEL_MS) return;
       down = true;
       landed();
     });
   }
+  /** The board's close-up of a mated king. It comes with these figures, so a Paper board does not load it. */
+  readonly closeOn = closeOn;
   fallen(p: AnimatedPaperPiece, kind: 'fall' | 'yield' = 'fall') {
     if (!(p instanceof Figure)) return;
     if (p.kneels) p.act = { kind, ms: ACT_MS[kind], rate: 0 };
@@ -220,7 +238,9 @@ class PixelFigures implements PixelStage {
   get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
   court(on: boolean) { this.stone.show(on); }
+  private cancels = 0;
   cancel() {
+    this.cancels++;
     for (const p of this.figures) {
       p.down = false;
       p.act = undefined;
@@ -235,6 +255,7 @@ class PixelFigures implements PixelStage {
     return atlasSprite(this.scene, this.texture, () => this.zoom, layer, this.props);
   }
   dispose() {
+    this.gone = true;
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
     this.ink.dispose();

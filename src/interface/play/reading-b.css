@@ -28,6 +28,9 @@
 .play-opponent-group > .profile-portrait { flex: 0 0 32px; width: 32px; height: 40px; }
 .play-opponent-group > strong { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; overflow-wrap: normal; }
 .play-opponent-group > strong > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Until the king's portrait is here (a slow line, offline) his power stands beside his name: the name takes a second
+ * line and is not cut. A person's own name online keeps its one line. */
+.play-game:not([data-rival], [data-online]) .play-opponent-group > strong > .play-opponent-name { overflow: visible; white-space: normal; }
 .play-opponent-group > strong small { font-size: 14px; line-height: 17px; font-weight: 400; }
 .play-game .play-opp > .kd-button:last-child { flex: 0 0 44px; padding: 0; min-width: 44px; margin-inline-start: auto; font-size: 14px; white-space: nowrap; }
 /* One 44 px target: a card stack and a readable count of the cards left. */
@@ -306,7 +309,10 @@
 .play-game[data-layout] { background: var(--paper-tint, none) var(--surface-page); }
 .play-game[data-layout] .play-opp { top: var(--rail-top); height: var(--opp); border: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px); padding: 0; gap: 4px; }
-.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 8px); min-height: 0; max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 12px); }
+/* `--words`: from the board's box down to the first line. The panel's frame starts `--drop` below that box, and its rail grows
+   with its corners, `--c` (oak/match.css). Short phones have their own, tighter start (table-game.css). */
+.play-game { --words: max(8px, calc(var(--drop, -16px) + var(--c, 25px) * .3 + 8.5px)); }
+.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + var(--words)); min-height: 0; max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - var(--words) - 4px); }
 .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) > .play-detail { flex: 0 1 auto; padding: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator { min-height: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator h2 { font: 600 12px/1.2 var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--soft, var(--text-muted)); margin: 0 0 2px; }
@@ -432,6 +438,8 @@
 
 .play-seat-ring { flex: none; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line-2, var(--divider)); border-radius: 50%; transform: scale(var(--breath, 1)); }
 .play-seat-ring > :is(.profile-portrait, .play-figure) { width: 100%; height: 100%; min-height: 0; object-fit: contain; border: 0; border-radius: 50%; }
+/* The small copy of a late picture (standBehind in StandIn.ts). */
+.play-figure { background: center / contain no-repeat; }
 .play-seat-ring > .play-power-coin { width: 100%; height: 100%; }
 .play-seat-ring[data-turn='true'] { border-color: var(--brass-p, var(--brass)); box-shadow: 0 0 0 1px var(--surface-page), 0 0 0 3px color-mix(in srgb, var(--brass), var(--main-edge)); }
 /* The rim of the mark is the ring: the turn edge stands clear of it, and the check below is as strong. The notches hang 4 px below the rim, and the turn edge 3 px. */

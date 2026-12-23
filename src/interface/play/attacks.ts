@@ -1,5 +1,7 @@
 import type { GameRules } from '../../game-rules';
-import { N, colorOf, piece, type Move } from '../../rules/engine';
+import { K, N, colorOf, piece, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { pieces } from './texts';
+import { armKey } from './turn';
 
 /** The inspected piece's first attacks, including defended squares. No move search, cards or future Beast bites. */
 export function attackSquares(rules: GameRules, board: Uint8Array, from: number) {
@@ -18,4 +20,50 @@ export function attackSquares(rules: GameRules, board: Uint8Array, from: number)
     probe[to] = board[to];
   }
   return squares;
+}
+
+/** What one enemy piece can capture in one turn: every victim of its legal moves, and the most that one of them captures. */
+export interface Reach { victims: ReadonlySet<number>; most: number }
+let last: { rules: GameRules; pos: Position; from: number; reach: Reach } | undefined;
+
+/** The engine's legal moves for the side of that piece, as if its turn began on this board. When that side already moves, the
+ * position stays as it is. A King is never a victim, so a check on the player changes nothing else. A card or a counted power
+ * is a choice of its own, as in the marks of the player's own pieces: it does not count here. */
+export function captureReach(rules: GameRules, pos: Position, from: number): Reach {
+  if (last?.pos === pos && last.from === from && last.rules === rules) return last.reach;
+  const victims = new Set<number>(), side = colorOf(pos.board[from]) as Color;
+  let most = 0;
+  if (pos.board[from]) {
+    // The rest of a turn that has begun (Haste, a free mark, a Beast's count, en passant) belongs to the other side.
+    const turn = pos.turn === side ? pos
+      : { ...pos, turn: side, haste: undefined, rage: undefined, free: undefined, beastRun: undefined, ep: undefined };
+    for (const move of rules.legalMoves(turn)) {
+      if (move.from !== from || armKey(move) || move.captures.some(sq => typeOf(pos.board[sq]) === K)) continue;
+      for (const sq of move.captures) victims.add(sq);
+      most = Math.max(most, move.captures.length);
+    }
+  }
+  const reach = { victims, most };
+  last = { rules, pos, from, reach };
+  return reach;
+}
+
+/** The marks of an inspected enemy: `capture` on each piece that it can capture in one turn, a whole Beast chain included,
+ * and the small `attack` mark on the squares that its first attack covers. A piece that is safe now has no mark. */
+export function reachMarks(rules: GameRules, pos: Position, from: number): Map<number, 'capture' | 'attack'> {
+  const marks = new Map<number, 'capture' | 'attack'>(), side = colorOf(pos.board[from]);
+  for (const sq of captureReach(rules, pos, from).victims) marks.set(sq, 'capture');
+  for (const sq of attackSquares(rules, pos.board, from)) {
+    const code = pos.board[sq];
+    if (!marks.has(sq) && (!code || colorOf(code) === side || typeOf(code) === K)) marks.set(sq, 'attack');
+  }
+  return marks;
+}
+
+/** One line for a chain: a piece that captures once needs no count. "Up to" when more pieces are marked than one chain can reach. */
+export function reachLine(rules: GameRules, pos: Position, from: number): string {
+  const { victims, most } = captureReach(rules, pos, from);
+  if (most < 2) return '';
+  const upTo = victims.size > most ? 'up to ' : '';
+  return `Their ${pieces[typeOf(pos.board[from])].name} can capture ${upTo}${most} of your pieces in one turn.`;
 }

@@ -9,7 +9,9 @@ it.each([true, false])('keeps both Kings on the last decoded painting across a r
   const style = new Map<string, string>();
   const home = Object.assign(new EventTarget(), { prepend() {}, setAttribute() {}, style: { setProperty: style.set.bind(style) } });
   // Stop before the optional sky module. The static scene and the moving layers inherit the same painting.
+  const seen = vi.fn();
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
+    documentElement: { setAttribute: seen },
     createElement: () => ({ style: {}, append() {}, prepend() {}, setAttribute() {} }),
   }));
   vi.stubGlobal('window', browser);
@@ -17,9 +19,11 @@ it.each([true, false])('keeps both Kings on the last decoded painting across a r
   vi.stubGlobal('MutationObserver', class { disconnect() {} });
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const images: { onload?: () => void }[] = [];
   const loads: { src: string; finish(): void; fail(): void }[] = [];
   vi.stubGlobal('Image', class {
-    src = '';
+    src = ''; complete = false; naturalWidth = 0; onload?: () => void;
+    constructor() { images.push(this); }
     decode() { return new Promise<void>((finish, fail) => loads.push({ src: this.src, finish, fail })); }
   });
   const resize = (small: boolean) => { size.matches = small; size.dispatchEvent(new Event('change')); };
@@ -27,6 +31,10 @@ it.each([true, false])('keeps both Kings on the last decoded painting across a r
   const visible = () => style.get('--vista');
   const stop = valley(home as unknown as HTMLElement);
   expect(visible()).toContain(src(phone));
+  // The blurred copy stands until the file is complete.
+  expect(seen).not.toHaveBeenCalled();
+  images[0].onload!();
+  expect(seen).toHaveBeenCalledWith('data-dusk', '');
   resize(!phone);
   expect(loads[0].src).toBe(src(!phone));
   expect(visible()).toContain(src(phone));

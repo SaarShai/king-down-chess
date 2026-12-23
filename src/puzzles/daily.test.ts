@@ -24,7 +24,16 @@ const memory = () => { const m = new Map<string, string>(); return { getItem: (k
 
 describe('daily sets: the table', () => {
   it('has the 83 sets of Season 1, and each puzzle is in one set only', () => {
-    expect(DAILY_SETS).toBe(SEASON_1_SETS);
+    // The certified sets with the order of the first two weeks: the same puzzles, each on the same seal.
+    for (const seal of [0, 1, 2]) expect(DAILY_SETS.map(set => set[seal]).sort()).toEqual(SEASON_1_SETS.map(set => set[seal]).sort());
+    const moved = DAILY_SETS.flatMap((set, i) => set.join() === SEASON_1_SETS[i].join() ? [] : [i + 1]);
+    expect(Math.min(...moved), 'no set of today or before changes').toBe(27);
+    for (const [i, set] of DAILY_SETS.slice(26, 35).entries()) {
+      // Two kings without a power count as none.
+      for (const id of set) expect({ kings: [null, null], ...seasonPuzzle(id)!.rules }, `set ${i + 27}: ${id} has no card or power`).toEqual({ kings: [null, null] });
+    }
+    // 27 December (launch day) and 28 December.
+    for (const set of [28, 29]) expect(seasonPuzzle(DAILY_SETS[set - 1][0])!.goal, `set ${set} warm-up`).toBe('mate-in-1');
     expect(DAILY_SETS).toHaveLength(83);
     const ids = DAILY_SETS.flat();
     expect(ids).toHaveLength(249);
@@ -190,7 +199,7 @@ describe('daily puzzles: storage and share', () => {
     expect(text.split('\n')[0]).toBe('⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈');
     expect(text.split('\n')[1]).toBe('30 Nov 2026 · 1-day streak');
     expect(text).not.toContain('🔥');
-    expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/?daily=1');
+    expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/daily.html');
     expect(text).not.toMatch(/today|[a-h][1-8]/i);
   });
 });

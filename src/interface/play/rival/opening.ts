@@ -11,9 +11,15 @@ function part(parent: HTMLElement, name: string, label = '') {
   return node;
 }
 
-function paint(parent: HTMLElement, path: string) {
+/** `of`: the same picture on the table. It is asked for in the same mode, and its small copy stands in for a late one. */
+function paint(parent: HTMLElement, path: string, of?: HTMLImageElement) {
   const art = new Image();
   art.alt = ''; art.draggable = false;
+  if (of) {
+    art.crossOrigin = 'anonymous';
+    art.style.backgroundImage = of.style.backgroundImage;
+    art.addEventListener('load', () => { art.style.backgroundImage = ''; }, { once: true });
+  }
   art.src = path;
   parent.append(art);
   return art;
@@ -58,9 +64,9 @@ export async function challenge(table: HTMLElement, match: DramaEvents['matchSta
     const source = key.querySelector('img')!;
     const portraits = (key.dataset.origins?.split(' ') ?? []).map(sq => {
       const target = table.querySelector('.play-square[data-square="' + sq + '"]')!;
-      const image = paint(piece, source.src);
+      const image = paint(piece, source.src, source);
       image.style.height = '77%';
-      art.push(image);
+      if (!image.style.backgroundImage) art.push(image);
       return { target, image };
     });
     const caption = part(piece, 'caption', key.textContent ?? '');

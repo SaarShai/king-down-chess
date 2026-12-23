@@ -1,4 +1,5 @@
 import { pieceArt } from '../piece-art';
+import { stillRect } from '../board-cursor';
 import { onDrama } from '../drama';
 import { reducedMotion } from '../fx';
 import { chainTally } from './tally';
@@ -12,11 +13,11 @@ function guardLine(screen: HTMLElement, from: number, to: number) {
   ray.className = 'first-guard';
   ray.setAttribute('aria-hidden', 'true');
   const foot = (square: number) => {
-    const r = board.querySelector<HTMLElement>(`.play-square[data-square="${square}"]`)!.getBoundingClientRect();
+    const r = stillRect(board.querySelector(`.play-square[data-square="${square}"]`)!);
     return { x: r.left + r.width * .5, y: r.top + r.height * .68 };
   };
   function align() {
-    const box = board.getBoundingClientRect(), a = foot(from), b = foot(to);
+    const box = stillRect(board), a = foot(from), b = foot(to);
     const dx = b.x - a.x, dy = b.y - a.y;
     ray.style.left = (a.x - box.left) + 'px';
     ray.style.top = (a.y - box.top) + 'px';
@@ -27,6 +28,8 @@ function guardLine(screen: HTMLElement, from: number, to: number) {
   board.append(ray);
   const resize = new ResizeObserver(align);
   resize.observe(board);
+  // The squares move one frame after the board.
+  resize.observe(board.querySelector(`.play-square[data-square="${to}"]`)!);
   return () => { resize.disconnect(); ray.remove(); };
 }
 

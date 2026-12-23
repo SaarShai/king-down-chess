@@ -40,7 +40,7 @@ try {
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
       if (mode === 'result') {
         localStorage.setItem('kingdown.solo-launch-seen', '1');
-        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/png' });
+        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/jpeg' });
         Object.defineProperty(navigator, 'share', { value: async data => {
           window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size];
           window.resultLink = data.url; window.resultBlob = data.files[0];
@@ -109,7 +109,7 @@ try {
       const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
       assert.equal(await page.evaluate(() => window.resultBlob), undefined);
       await share.click();
-      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/');
+      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
       const matchesPrint = await share.evaluate(async button => {
         const paint = document.createElement('canvas');
         paint.width = 144; paint.height = 108;
@@ -119,7 +119,7 @@ try {
         ctx.drawImage(img, 0, 0, 144, 108);
         const small = ctx.getImageData(0, 0, 144, 108).data;
         const file = await createImageBitmap(window.resultBlob);
-        const [y, w, h] = file.height > file.width ? [325, 1000, 750] : [106, 640, 480];
+        const [y, w, h] = file.height > file.width ? [300, 1000, 750] : [106, 640, 480];
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(file, 0, y, w, h, 0, 0, 144, 108);
         file.close();
@@ -131,7 +131,7 @@ try {
       assert.deepEqual(await page.evaluate(async () => {
         const pic = await createImageBitmap(window.resultBlob);
         const dims = [pic.width, pic.height];
-        pic.close(); delete window.resultBlob; delete window.resultLink; delete window.resultFile;
+        pic.close(); delete window.resultBlob; delete window.resultLink; delete window.resultFile; delete window.resultShared;
         return dims;
       }), Math.min(width, height) < 600 ? [1080, 1350] : [1200, 630]);
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
@@ -172,14 +172,13 @@ try {
       await picture.waitFor();
       assert.equal(await page.evaluate(() => window.resultShared), undefined);
       assert.equal(await page.evaluate(() => window.resultBlob), undefined);
-      const bytes = await picture.evaluate(c => new Promise(resolve => c.toBlob(blob => resolve(blob.size))));
+      const bytes = await picture.evaluate(c => new Promise(resolve => c.toBlob(blob => resolve(blob.size), 'image/jpeg', .92)));
       assert.deepEqual(await picture.evaluate(c => [c.width, c.height]), [1200, 630]);
       await button(menu, 'Share picture').click();
       await menu.getByText('Shared', { exact: true }).waitFor();
-      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/');
-      assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
-      assert.equal(await page.evaluate(() => window.resultShared), 'King Down · I won by checkmate in 1 turn.');
-      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.png', bytes]);
+      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
+      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
+      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', bytes]);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });
       await context.close();

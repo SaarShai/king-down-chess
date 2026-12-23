@@ -38,7 +38,7 @@
   background: radial-gradient(ellipse 51% 5% at 50% 74%, #ffdf88, #ffc44f63 59%, transparent),
     radial-gradient(ellipse closest-side, #ffe1a640, transparent);
 }
-.rival-opening .rival-champion img { inset: 0 0 auto; object-fit: contain; object-position: center bottom; }
+.rival-opening .rival-champion img { inset: 0 0 auto; object-fit: contain; object-position: center bottom; background: center bottom / contain no-repeat; }
 .rival-opening .rival-caption { font: 700 3.35cqw/1.15 var(--font-reading); color: #fff7e1; bottom: 0; }
 .rival-opening[data-small-army] .rival-caption { font-size: 4cqw; }
 [data-meeting] .rival-seat { opacity: 0; }

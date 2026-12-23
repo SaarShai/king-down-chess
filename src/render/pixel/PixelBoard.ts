@@ -8,11 +8,11 @@ import { boardStates } from '../effects/states';
 import { boardSounds } from '../sounds';
 import { snd } from '../sfx';
 import { listenBoardPointer } from '../tap';
-import { PLAIN, emptyMarks, type PlainMarks, type PlainRing } from '../plain-marks';
+import { HIT_RING, PLAIN, emptyMarks, outlineLastMove, type PlainMarks, type PlainRing } from '../plain-marks';
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
 import { pixelPowers, type Cover, type Dress } from './powers';
-import atlasUrl from './atlas.webp';
+import { atlasUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
 import atlas from './atlas.json';
 
 const NAME: Record<number, string> = { [S]: 'beast', [Q]: 'queen', [L]: 'paladin', [M]: 'maester', [P]: 'pawn', [A]: 'archer', [O]: 'ogre', [N]: 'knight', [B]: 'bishop', [R]: 'rook', [G]: 'guard' };
@@ -51,8 +51,8 @@ export type Spark = (ctx: CanvasRenderingContext2D) => void;
 /** A piece of a power's effect that stands among the figures. y is its row: a little more or less puts it before or behind the figure there. */
 export interface Prop { y: number; draw: Spark; front?: boolean }
 
-/** The picture sheet. It loads one time; a failed load can run again. */
-export const loadPixelArt = (() => { let art: Promise<HTMLImageElement> | undefined; return () => art ??= new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { art = undefined; reject(new Error('The pixel art did not load.')); }; image.src = atlasUrl; }); })();
+/** The crown offer comes with the board's own file, so that it is there without a connection too. */
+export { pixelOfferPortrait } from './PixelOffer';
 
 /** Fetch the board's files and each still picture, so that Pixel also works without a connection. A new offline worker starts with an empty cache: fetch them again then. */
 export async function warmPixelBoard(): Promise<void> {
@@ -68,7 +68,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   element.dataset.engine = 'pixel'; element.append(canvas);
   const sounds = boardSounds(), hooks = options.sceneHooks;
 
-  let art: HTMLImageElement | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
+  let art: Sheet | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
   let rules = new GameRules(), position: Position | null = null, generation = 0, busy = false, skipped = false, releaseHold = () => {};
   let marks: PlainMarks = emptyMarks(), selected: number | null = null, symbols: ((piece: number) => HTMLImageElement) | undefined;
   let actors: Actor[] = [], sparks: Spark[] = [], props: Prop[] = [], ground: Spark[] = [], shake = { x: 0, y: 0 }, beat = 0, frame = 0, breathTimer = 0, dragGrid: HTMLElement | null = null, pointer: ReturnType<typeof listenBoardPointer> | undefined;
@@ -189,6 +189,16 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     }
     block(sq, c - Math.round(r / 2), c - Math.round(r / 2), 2, 2, LIGHT);
   }
+  /** The ring on a square that a shot hit from a distance: a record, never a target. Rows of blocks with a dark edge. */
+  function hitRing(sq: { x: number; y: number }): void {
+    const c = Math.round(U / 2), r = Math.round(HIT_RING.radius * U);
+    const reach = (radius: number, y: number) => Math.abs(y) > radius ? -1 : Math.round(Math.sqrt((radius + .4) ** 2 - y * y));
+    for (const [ink, more] of [[LINE, 1], [RED, 0]] as const) for (let y = -r - 1 - more; y <= r + 1 + more; y++) {
+      const out = reach(r + 1 + more, y), hole = reach(r - 2 - more, y);
+      if (hole < 0) block(sq, c - out, c + y, 2 * out + 1, 1, ink);
+      else { block(sq, c - out, c + y, out - hole, 1, ink); block(sq, c + hole + 1, c + y, out - hole, 1, ink); }
+    }
+  }
   const occupied = (sq: number) => !!position?.board[sq] || actors.some(a => !a.hidden && Math.round(a.x) === cell(sq).x && Math.round(a.y) === cell(sq).y);
   function dots(from: { x: number; y: number }, to: { x: number; y: number }, colour: string, until = 1): void {
     const [ax, ay] = [X0 + (from.x + .5) * T, Y0 + (from.y + .5) * T], [bx, by] = [X0 + (to.x + .5) * T, Y0 + (to.y + .5) * T], long = Math.hypot(bx - ax, by - ay), step = 12 * Z;
@@ -198,7 +208,12 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   /** Tints, routes and lines lie on the floor. Target shapes lie over the figures while the player chooses, and on the floor while a move plays. */
   function drawMarks(over: boolean): void {
     if (!over) {
-      for (const { square, opacity } of marks.shadows ?? []) tint(cell(square), `rgba(242,183,61,${.62 * opacity})`);
+      const line = outlineLastMove();
+      for (const { square, opacity } of marks.shadows ?? []) { // as strong as on the other boards (plain-marks.ts)
+        tint(cell(square), `rgba(242,183,61,${Math.max(.5, opacity * 2.9)})`);
+        if (line) border(cell(square), LINE, false);
+      }
+      for (const square of marks.hits ?? []) hitRing(cell(square));
       for (const state of states()) if (symbols || !COVERS[state.kind]) tint(cell(state.sq), state.kind === 'freeze' ? 'rgba(143,211,244,.6)' : 'rgba(253,243,220,.5)');
       if (selected != null) tint(cell(selected), 'rgba(242,183,61,.6)');
       if (marks.check != null) tint(cell(marks.check), `rgba(194,47,59,${.6 * (marks.checkProgress ?? 1)})`);
@@ -236,10 +251,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   // ---- drawing ----------------------------------------------------------------------------------------------------
   const calm = () => reduced || pace === 'off', still = () => pace === 'off' || document.hidden;
   function render(): void {
-    frame = 0; if (disposed || !art) return;
-    measure(); floor ??= drawFloor();
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(floor, 0, 0); ctx.imageSmoothingEnabled = false;
-    if (shake.x || shake.y) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(1, 0, 0, 1, snap(shake.x), snap(shake.y)); ctx.drawImage(floor, 0, 0); }
+    cancelAnimationFrame(frame); frame = 0; if (disposed || !art) return; // one drawing for each frame
+    floor ??= drawFloor();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.imageSmoothingEnabled = false;
+    if (shake.x || shake.y) ctx.setTransform(1, 0, 0, 1, snap(shake.x), snap(shake.y));
+    ctx.drawImage(floor, 0, 0);
     drawMarks(false);
     for (const draw of ground) draw(ctx);
     [...actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
@@ -247,13 +263,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     drawMarks(true);
     for (const spark of sparks) spark(ctx);
   }
-  const wake = () => { if (!frame && !disposed) frame = requestAnimationFrame(render); };
+  const wake = () => { if (!frame && !ticking && !disposed) frame = requestAnimationFrame(render); };
   function breathe(): void { clearInterval(breathTimer); breathTimer = window.setInterval(() => { if (document.hidden || paused || busy || calm() || symbols) return; beat = (beat + 1) % 4; wake(); }, BREATH_MS); }
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
     sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = [];
     if (!position) return;
+    if (art) measure(); // the page may have moved the board
     const held = shields();
     position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
     wake();
@@ -293,10 +310,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const stops = new Set<() => void>(), endRuns = () => { for (const stop of [...stops]) stop(); };
   /** Run `draw` from 0 to 1. False: the move ended early. */
   /** All the running parts of a move go on together, and the board is drawn one time for each frame. */
-  const steps = new Set<(now: number) => void>(); let ticking = false;
+  const steps = new Set<(now: number) => void>(); let ticking = false, tickFrame = 0;
   function onFrame(now: number): void {
     try { for (const step of [...steps]) step(now); if (!disposed) render(); }
-    finally { ticking = steps.size > 0 && !disposed; if (ticking) requestAnimationFrame(onFrame); } // a fault in one drawing does not stop the board
+    finally { ticking = steps.size > 0 && !disposed; if (ticking) tickFrame = requestAnimationFrame(onFrame); } // a fault in one drawing does not stop the board
   }
   function run(ms: number, own: number, draw: (t: number, elapsed: number) => void, until?: { end: boolean }): Promise<boolean> {
     if (own !== generation || disposed) return Promise.resolve(false); // the move was skipped
@@ -309,7 +326,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
         if (!paused) { elapsed += Math.min(now - last, 100) / rate(); tick = now; } // the speed can change during a move
         last = now; try { draw(clamp(elapsed / ms), elapsed); } finally { if (elapsed >= ms) end(true); }
       };
-      steps.add(step); if (!ticking) { ticking = true; requestAnimationFrame(onFrame); }
+      steps.add(step); if (!ticking) { ticking = true; cancelAnimationFrame(frame); frame = 0; tickFrame = requestAnimationFrame(onFrame); }
     });
   }
   /** Travel between two points in hops: one low hop for each square, or one high leap. */
@@ -575,9 +592,13 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const hide = () => { if (document.hidden) { sounds.stop(); finish(); } };
   document.addEventListener('visibilitychange', hide);
 
-  const ready = loadPixelArt().then(image => { art = image; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe(); });
+  const ready = pixelSheet().then(({ sheet, late }) => {
+    art = sheet; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
+    void late?.then(image => { if (disposed) return; art = image; cache.clear(); render(); });
+  });
   ready.catch(() => {});
-  const resize = new ResizeObserver(() => { if (art) render(); }); resize.observe(element);
+  const fit = () => { if (art) { measure(); render(); } }, resize = new ResizeObserver(fit); resize.observe(element);
+  window.addEventListener('resize', fit); // another pixel ratio keeps the element's size
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
   return {
@@ -631,7 +652,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     mark(next) { marks = next; wake(); },
     select(square) { selected = square; wake(); },
     arrive() { /* the figures stand at once */ },
-    dispose() { disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); resize.disconnect(); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
+    dispose() { disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); cancelAnimationFrame(tickFrame); resize.disconnect(); window.removeEventListener('resize', fit); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
     flip(black) { flipped = black; floor = null; sync(); },
     setCoordinates(shown) { coordinates = shown; floor = null; wake(); },
   };

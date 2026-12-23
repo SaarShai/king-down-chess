@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { countGame, folded, loadProgress, markTried, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge } from './progress';
+import { FIRST_DEAL } from '../../first-deal';
+import { countGame, folded, loadProgress, markTried, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -86,10 +87,11 @@ it('a loss offers the next puzzle until the first act of Learn is solved; a win 
 it('the result card puts the offer beside Rematch and ends it on the press; each game end counts once', () => {
   const main = source('main.ts');
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
-  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home'");
+  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home'");
   expect(main).not.toContain("'See the game'");
-  expect(main).toContain('if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));');
-  expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body));');
+  expect(main).toContain('const offers = !fight ? resultOffers(lost) :');
+  expect(main).toContain("shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));");
+  expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));');
   expect(main).toContain('if (share) actions.append(share());');
   expect(main).toContain("if (result.querySelector('.play-result-try'))");
   expect(main).toMatch(/notePlayed\(setup\);/);
@@ -106,4 +108,23 @@ it('New Game starts the player as Light and reveals folded features on request',
   expect(setup).toContain('const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);');
   expect(setup).toContain("toggle.setAttribute('aria-expanded', 'false');");
   expect(source('main.ts')).toContain("let sideChoice: SideChoice = 'light'");
+});
+
+it('says once that the army is new: on the first drawn army, not on the taught one, a set position or an own arrangement', async () => {
+  const kept = new Map<string, string>(), store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+  const drawn = { back: 'RNBQKBNR', options: {} };
+  expect(newArmyIsNews({ ...drawn, back: FIRST_DEAL }, store)).toBe(false);
+  expect(newArmyIsNews({ ...drawn, fen: '4k3/8/8/8/8/8/8/4K3 w - - 0 1' }, store)).toBe(false);
+  expect(newArmyIsNews({ ...drawn, options: { arrangement: 'manual' } }, store)).toBe(false);
+  expect(kept.size).toBe(0);
+  expect(newArmyIsNews(drawn, store)).toBe(true);
+  expect(newArmyIsNews(drawn, store)).toBe(false);
+  // After a reload the stored mark answers. A browser that keeps nothing says it once for each visit.
+  vi.resetModules();
+  const later = await import('./progress');
+  expect(later.newArmyIsNews(drawn, store)).toBe(false);
+  vi.resetModules();
+  const blocked = await import('./progress'), none = { getItem: () => { throw Error('blocked'); }, setItem: () => { throw Error('blocked'); } };
+  expect(blocked.newArmyIsNews(drawn, none)).toBe(true);
+  expect(blocked.newArmyIsNews(drawn, none)).toBe(false);
 });

@@ -59,8 +59,8 @@ it('names the bot and shows the chosen powers and clock under Play, including th
 });
 
 it('the preview card is the Continue button: its name says the action, the opponent, the state and the turn', () => {
-  expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Turn 4`);
-  expect(resumeLabel('Ada', 'Their turn · 2 days', 11)).toBe(`${text.resume}: Ada · Their turn · 2 days · Turn 11`);
+  expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Move 4`);
+  expect(resumeLabel('Ada', 'Their turn · 2 days', 11)).toBe(`${text.resume}: Ada · Their turn · 2 days · Move 11`);
   // One control: the card is a real button with the game on it; there is no separate Continue button.
   expect(source).toMatch(/el\('button', 'home-card home-resume'\); resume\.type = 'button';/);
   expect(source).not.toMatch(/home-continue|button\(text\.resume/);
@@ -121,6 +121,49 @@ it('marks a later Daily only after a visit and clears the dot on opening, before
   history.save(history.open(later));
   expect(await storedDailyProgress(later)).toBeUndefined();
   expect(await storedDailyProgress(new Date(2026, 11, 18))).toBeUndefined();
+});
+
+it('says the puzzles are ready to a player who never opened Daily, after a first match or exercise', async () => {
+  const { storedDailyProgress } = await import('./home');
+  const saved = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  const day = new Date(2026, 11, 26);
+  expect(await storedDailyProgress(day)).toBeUndefined();
+  saved.set('kingdown.progress', JSON.stringify({ games: 1 }));
+  expect(await storedDailyProgress(day)).toEqual({ ready: true });
+  saved.clear(); saved.set('kingdown.three-seals.v1', '1');
+  expect(await storedDailyProgress(day)).toEqual({ ready: true });
+});
+
+it('counts the days in a row that end today or yesterday, and none after a missed day', async () => {
+  const { storedDailyStreak } = await import('../daily-puzzles/home-progress');
+  const { dailyHistory } = await import('../../puzzles/daily-history');
+  const saved = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  const day = (d: number) => new Date(2026, 11, d), history = dailyHistory();
+  const solve = (d: number) => history.save(recordSolve(recordSolve(recordSolve(history.open(day(d)), day(d)), day(d)), day(d)));
+  expect(storedDailyStreak(day(26))).toBe(0);
+  solve(26);
+  expect(storedDailyStreak(day(26))).toBe(1);
+  solve(27);
+  expect(storedDailyStreak(day(27))).toBe(2);
+  expect(storedDailyStreak(day(28))).toBe(2); // yesterday's run is still alive
+  history.save(history.open(day(28))); // opening a set keeps the count
+  expect(storedDailyStreak(day(28))).toBe(2);
+  expect(storedDailyStreak(day(30))).toBe(0);
+});
+
+it('says the streak in words, asks to keep it before the set is done, and is silent without one', async () => {
+  const { dailyLine } = await import('../daily-puzzles/home-progress');
+  expect(dailyLine(2, { ready: true })).toEqual({ streak: 'Keep your 2-day streak.', puzzles: 'Three new puzzles.' });
+  expect(dailyLine(5, undefined)).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(5, { label: 'Seal 2 of 3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(3, { until: 1 })).toEqual({ streak: '3-day streak.', puzzles: 'New Daily puzzles tomorrow.' });
+  for (const streak of [0, 1]) {
+    expect(dailyLine(streak, { ready: true })).toEqual({ streak: '', puzzles: 'Three new puzzles are ready.' });
+    expect(dailyLine(streak, { until: 1 })).toEqual({ streak: '', puzzles: 'New Daily puzzles tomorrow.' });
+    expect(dailyLine(streak, undefined)).toEqual({ streak: '', puzzles: '' });
+  }
 });
 
 it('does not infer a Daily visit from damaged storage', async () => {
@@ -207,4 +250,8 @@ it('Home offers Sign in beside Settings only to a signed-out player of a build w
   expect(offered('failed')).toBe(true);
   expect(offered('failed', undefined, '{"access_token":"a"}')).toBe(false);
   expect(offered('failed', undefined, null, {})).toBe(false);
+});
+
+it('keeps the full Home and its Practice button under a status note', () => {
+  expect(source).toContain('const cover = !hasGame && !rows.length && !offer;');
 });

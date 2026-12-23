@@ -24,6 +24,17 @@ describe('Three Seals at home', () => {
     expect(s.game.history[0].lan).toBe('Ad5*d7');
     expect(s.finish()).toBe('blocked');
   });
+  it('says truly how the Beast gives checkmate: the Bishop only protects it', () => {
+    const round = new SealRound(1);
+    play(round, 'd4 e5 f6 g7');
+    expect(round.finish()).toBe('solved');
+    expect(round.seal.reward).toBe('Three captures in one turn. Checkmate: your Bishop protects the Beast.');
+    const { context, pos } = round.game, alone = { ...pos, board: pos.board.slice() };
+    expect(context.status(pos)).toBe('checkmate');
+    alone.board[parseSq('a1')] = 0;
+    expect(context.inCheck(alone)).toBe(true);
+    expect(context.status(alone)).toBe('playing');
+  });
   it('counts progress against the stated goal without advising a stop during checkmate', () => {
     const round = new SealRound(1);
     play(round, 'd4 e5 f6');

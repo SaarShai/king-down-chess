@@ -7,6 +7,7 @@ import { arc, type Point } from './path';
 /** Load only the art used by this match. Decode and upload before the cast, off its clock. */
 export class Paint {
   private readonly textures = new Map<string,T.Texture>();
+  private readonly wanted = new Set<string>();
   private readonly screen = new T.Group();
   private readonly layer = new T.Group();
   readonly ink: StrikeInk;
@@ -64,20 +65,32 @@ export class Paint {
     scene.requestRender();
   }
 
+  /** Open another match on this board. `ask` loads its art first, so that shared art stays in place. The rest goes. */
+  match(ask: () => void) {
+    this.wanted.clear();
+    ask();
+    for (const [url, texture] of this.textures) if (!this.wanted.has(url)) {
+      this.textures.delete(url);
+      texture.dispose();
+    }
+  }
+
   load(url: string, uploaded?: () => void) {
+    this.wanted.add(url);
     if (this.textures.has(url)) return;
     const texture = new T.Texture(), image = new Image();
     this.textures.set(url, texture);
     image.decoding = 'async';
     image.src = url;
     void image.decode().then(() => {
-      if (!this.textures.has(url)) return;
+      // The match can end during the decode, and the next one can ask for the same art again.
+      if (this.textures.get(url) !== texture) return;
       texture.image = image;
       texture.needsUpdate = true;
       this.scene.renderer.initTexture(texture);
       uploaded?.();
       this.scene.requestRender();
-    }, () => this.textures.delete(url));
+    }, () => { if (this.textures.get(url) === texture) this.textures.delete(url); });
   }
 
   get(url: string) {

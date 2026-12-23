@@ -143,7 +143,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     catch (error) {
       if (error instanceof ObsoleteAction) return;
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
-      if (fault.code === 'GUEST_OFF' || fault.code === 'ACCOUNT_NEEDED') { offer = false; render(landingState(key, null, undefined, known)); }
+      if (fault.code === 'GUEST_OFF' || fault.code === 'ACCOUNT_NEEDED') { offer = false; render(landingState(key, null, undefined, known)); say(status, guestText.accountNeeded); }
       else if (fault.code === 'GUEST_GAME_LIMIT') say(status, guestText.gameLimit);
       else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
       else render(landingState(key, host.me()?.handle ?? null, fault, known));
@@ -189,7 +189,7 @@ export function landingPage(host: LandingHost, fragment: string) {
         if (host.named !== false && host.me()?.handle && state.inviter) {
           const handle = state.inviter, main: HTMLButtonElement = button(landingText.inviteBack(handle), { kind: 'main', onPress: () => void inviteBack(main, handle) });
           actions.push(main, plain(landingText.computer, () => host.playComputer()));
-        } else actions.push(computer(), plain(landingText.back, () => host.toPlay()));
+        } else actions.push(...(guest ? [node('p', 'people-small people-guest-line', guestText.otherBrowser)] : []), computer(), plain(landingText.back, () => host.toPlay()));
         break;
       case 'limit': actions.push(button(landingText.games, { kind: 'main', onPress: () => host.toPlay() })); break;
       case 'bad': actions.push(computer(), plain(landingText.back, () => host.toPlay())); break;

@@ -2,10 +2,11 @@
  * The small board of the saved game on Play (launch decision 25): the current position, from the
  * person's side, with the squares of the last action in the "Last" colour of the marks spec. A picture, not an input.
  */
-import { colorOf, moveNumber, type Color, type Rules } from '../../rules/engine';
+import { colorOf, type Color, type Rules } from '../../rules/engine';
 import type { Move, Position } from '../board-api';
 import { lastMoveInk } from '../../render/plain-marks';
 import { targetOf, type DraftTurn } from './turn';
+import { moveNow } from './move-count';
 import { sentence, text } from './texts';
 import { ease, reducedMotion, tween } from './fx';
 import { stoneTile } from './stone-tiles';
@@ -24,7 +25,7 @@ export function lastSquares(move: Move): number[] {
 
 export type PreviewState = 'mine' | 'draft' | 'computer';
 export interface SavedPreview {
-  position: Position; kings?: Rules['kings']; player: Color; turn: number; state: PreviewState;
+  position: Position; kings?: Rules['kings']; player: Color; move: number; state: PreviewState;
   /** The last action that is not a pass: a staged step first, else the history. */
   last: { before: Position; move: Move; computer: boolean } | null;
 }
@@ -35,9 +36,9 @@ export function savedPreview(draft: DraftTurn, player: Color): SavedPreview {
   const played = [...game.history].reverse().find(entry => !entry.move.pass);
   const last = staged ? { before: staged.before, move: staged.move, computer: false } : played ? { before: played.pos, move: played.move, computer: played.pos.turn !== player } : null;
   const state: PreviewState = draft.length ? 'draft' : game.pos.turn === player ? 'mine' : 'computer';
-  return { position: draft.position, kings: game.context.rules.kings, player, turn: moveNumber(game.pos), state, last };
+  return { position: draft.position, kings: game.context.rules.kings, player, move: moveNow(game), state, last };
 }
-export const stateText: Record<PreviewState, string> = { mine: 'Your turn', draft: 'Unfinished turn', computer: 'Bot Brain’s turn' };
+export const stateText: Record<Exclude<PreviewState, 'computer'>, string> = { mine: 'Your turn', draft: 'Unfinished turn' };
 /** The last action as the game screen says it. `cards`: the side of the action plays cards. */
 export const lastSentence = (preview: SavedPreview, cards: (side: Color) => boolean): string => {
   const last = preview.last; if (!last) return '';

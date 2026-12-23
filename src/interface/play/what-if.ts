@@ -9,6 +9,7 @@ import { KING_HOLD_MULTIPLIERS } from '../../ai/bot-policy';
 import type { SearchOptions, SearchResult } from '../../ai/search';
 import type { Color, Move, Position } from '../../rules/engine';
 import type { BrowserCoachSeam, TrapMeter, WhatIfReport } from '../../ai/what-if-coach';
+import { moveOf } from './move-count';
 import { sentence } from './texts';
 
 /**
@@ -57,15 +58,8 @@ export const WHAT_IF_PAIR_CHARS = 84;
 
 type Entry = { pos: Position; move: Move };
 
-/** The round of history entry `ply`, counted as the turns log counts it (history.ts): a change of side starts a turn, two turns make a round. */
-export function roundOf(history: readonly Entry[], ply: number): number {
-  let side = -1, turn = 0;
-  for (let i = 0; i <= ply && i < history.length; i++) if (history[i].pos.turn !== side) { side = history[i].pos.turn; turn++; }
-  return Math.ceil(turn / 2);
-}
-
 /**
- * The line for a report, in page words: `sentence()` for each step and the round numbers of the turns log; no
+ * The line for a report, in page words: `sentence()` for each step and the move numbers of the turns log; no
  * percentages and no move codes. Null when the report gives no honest line: on an incomplete report only a Proven mate
  * line and a stalemate line, facts about one move, show; a clean verdict, a stretch and a turning point do not.
  */
@@ -73,42 +67,43 @@ export function whatIfLine(report: WhatIfReport, history: readonly Entry[], card
   const verdict = report.verdict;
   if (verdict.kind === 'clean') return report.complete && verdict.confidence === 'Clear' ? 'What if? No single move turned the game.' : null;
   if (verdict.kind === 'turningStretch') {
-    if (!report.complete) return null; // with part of the turns graded, the stretch and its rounds change from run to run
+    if (!report.complete) return null; // with part of the turns graded, the stretch and its moves change from run to run
     if (outcome !== 'loss') return null; // a won or drawn game did not turn against the player
-    const from = roundOf(history, verdict.plies[0]), to = roundOf(history, verdict.plies.at(-1)!);
+    const from = moveOf(history, verdict.plies[0]), to = moveOf(history, verdict.plies.at(-1)!);
     const turned = verdict.confidence === 'Likely' ? 'probably turned' : 'slowly turned';
-    return from === to ? `What if? Round ${from} ${turned} the game.` : `What if? Rounds ${from} to ${to} ${turned} the game.`;
+    return from === to ? `What if? Move ${from} ${turned} the game.` : `What if? Moves ${from} to ${to} ${turned} the game.`;
   }
   const grade = verdict.grade, entry = history[grade.ply];
   if (!entry) return null;
-  const round = roundOf(history, grade.ply);
+  const at = `What if? Move ${moveOf(history, grade.ply)}`;
   const played = sentence(entry.pos, entry.move, false, card);
   const best = grade.bestMove ? sentence(entry.pos, grade.bestMove, false, card) : '';
   const better = best && played.length + best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : '';
   const step = played ? ` ${played}` : '';
-  if (verdict.confidence === 'Proven' && verdict.tag === 'allowedMate') return `What if? Round ${round}:${step} Bot Brain then had a forced checkmate.${better}`;
+  if (verdict.confidence === 'Proven' && verdict.tag === 'allowedMate') return `${at}:${step} Bot Brain then had a forced checkmate.${better}`;
   // The missed-mate line shows no played step, so only the better step counts against the budget.
-  if (verdict.confidence === 'Proven' && verdict.tag === 'missedMate') return `What if? Round ${round}: you had a forced checkmate.${best && best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : ''}`;
-  if (verdict.tag === 'stalemateBlunder') return `What if? Round ${round}:${step} That gave a stalemate in a winning game.${better}`;
+  if (verdict.confidence === 'Proven' && verdict.tag === 'missedMate') return `${at}: you had a forced checkmate.${best && best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : ''}`;
+  if (verdict.tag === 'stalemateBlunder') return `${at}:${step} That gave a stalemate in a winning game.${better}`;
   if (outcome !== 'loss' || !report.complete) return null; // a won or drawn game did not turn against the player; ungraded turns may hold a worse one
   const turned = verdict.confidence === 'Likely' ? 'probably turned' : 'turned';
   // The trap clause tells why the step looked safe. It goes before the better step, which leaves when the line is long.
   const why = played ? trapClause(grade.trap) : '';
   if (why) {
-    const line = `What if? Round ${round} ${turned} the game:${step} ${why}`;
+    const line = `${at} ${turned} the game:${step} ${why}`;
     const withBetter = best ? `${line} Better: ${best}` : line;
     return withBetter.length <= WHAT_IF_TRAP_LINE_CHARS ? withBetter : line;
   }
-  return played ? `What if? Round ${round} ${turned} the game:${step}${better}` : `What if? Round ${round} ${turned} the game.${better}`;
+  return played ? `${at} ${turned} the game:${step}${better}` : `${at} ${turned} the game.${better}`;
 }
 
 /**
  * The score of Bot Brain's own best move from a think, or null when the coach must not use the think: the search was
- * cut, or the King persona changes how the search values a power in hand (`KING_HOLD_MULTIPLIERS`), so its scores are
- * not the scores of the coach's plain search. The feel choice can play another move; the best move's score stays.
+ * cut, Friendly overlooked a move, the Bot hunted the king (`finish`), or the King persona changes how the search
+ * values a power in hand (`KING_HOLD_MULTIPLIERS`), so its scores are not the scores of the coach's plain search.
+ * The feel choice can play another move; the best move's score stays.
  */
-export function plainBotScore(options: Pick<SearchOptions, 'candidates' | 'rootMoves' | 'powerPlies'>, result: Pick<SearchResult, 'score' | 'depth' | 'incomplete' | 'shortlist'>): number | null {
-  if (result.incomplete || result.depth < 1 || options.rootMoves || options.powerPlies !== undefined) return null;
+export function plainBotScore(options: Pick<SearchOptions, 'candidates' | 'rootMoves' | 'powerPlies' | 'finish'>, result: Pick<SearchResult, 'score' | 'depth' | 'incomplete' | 'shortlist'>): number | null {
+  if (result.incomplete || result.depth < 1 || options.rootMoves || options.finish || options.powerPlies !== undefined) return null;
   const king = options.candidates?.king;
   if (king && Object.values(KING_HOLD_MULTIPLIERS[king] ?? {}).some(x => x !== 1)) return null;
   const score = options.candidates ? result.shortlist?.principalScore ?? null : result.score;

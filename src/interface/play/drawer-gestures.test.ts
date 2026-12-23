@@ -435,3 +435,15 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(second.querySelector('.setup-summary')!.textContent).toBe('Same back row');
   expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and Bot Brain’s is .+\. Turn cards off to restore your choices\.$/);
 });
+
+it('starts the short battle from New game and leaves the choices of the panel as they are', async () => {
+  const { FIRST_BATTLE } = await import('./first/battle');
+  const { panel, root, data } = await makePanel({ opponent: 'computer' });
+  panel.open(new MockNode('button') as any);
+  root.querySelector('[data-focus="battle"]')!.click();
+  await vi.waitFor(() => expect(data.onStart).toHaveBeenCalledOnce());
+  expect((data.onStart.mock.calls as any)[0][0].fen).toBe(FIRST_BATTLE.fen);
+  const friend = await makePanel();
+  friend.panel.open(new MockNode('button') as any);
+  expect(friend.root.querySelector('[data-focus="battle"]')).toBeNull();
+});

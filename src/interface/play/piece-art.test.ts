@@ -43,7 +43,7 @@ it('has a pixel picture for every released card, every king of both armies and e
   expect(painted.slice(0, cardFiles.length)).toEqual(cardFiles);
   setPixelArt(true);
   const files = [...cardFiles.map(cardArt), cardPicture('ui/cards/burn.webp'), ...bots.map(botArt),
-    ...kings.flatMap(king => [`/ui/pixel-art/${king}.webp`, kneelArt(pieceArt(king)), poseArt('cheer', pieceArt(king)), poseArt('greet', pieceArt(king)), crownArt('bare', pieceArt(king)), crownArt('crown', pieceArt(king))]),
+    ...kings.flatMap(king => [`/ui/pixel-art/${king}.webp`, `/ui/pixel-art/${king}-bare.webp`, kneelArt(pieceArt(king)), poseArt('cheer', pieceArt(king)), poseArt('greet', pieceArt(king)), crownArt('bare', pieceArt(king)), crownArt('crown', pieceArt(king))]),
     ...['scene-wide', 'scene-tall', 'dusk', 'dusk-phone'].map(name => `/ui/pixel-art/${name}.webp`)];
   for (const src of files) { expect(src).toMatch(/^\/ui\/pixel-art\//); expect(existsSync(`public${src}`), src).toBe(true); }
   expect(readdirSync('public/ui/pixel-art').length).toBe(new Set(files).size);

@@ -40,7 +40,10 @@ export function finishScreen(screen: HTMLElement, piece: TryPiece, played: Reado
   actions.className = 'first-actions';
   const again = action('Play', play, true);
   const send = action('Send', async () => {
-    const result = await sendScene(piece);
+    // A second share during an open share sheet fails, and the copy would then answer for it.
+    if (send.hasAttribute('aria-busy')) return;
+    send.setAttribute('aria-busy', 'true');
+    const result = await sendScene(piece).finally(() => send.removeAttribute('aria-busy'));
     if (!panel.isConnected) return;
     if (result === 'copied') line.textContent = 'Link copied.';
     if (result === 'manual') {

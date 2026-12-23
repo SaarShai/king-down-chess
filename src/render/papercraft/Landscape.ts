@@ -23,7 +23,7 @@ function trackShift(event: TransitionEvent) {
 }
 
 // Touches on the grid suppress :active. A rematch can move this host into a new
-// board, so delegate once per document and keep no reference past the gesture.
+// board, so listen on the document and keep no reference past the gesture.
 export function steadyOnPress(event: PointerEvent): void {
   if (!event.isPrimary) return;
   const target = event.target as Element | null;
@@ -78,12 +78,15 @@ export function dressLanding(canvas: HTMLCanvasElement): void {
   layer(layer(silk, 'kd-fold'), 'kd-tail');
 }
 
-/** Match-only scenery. Keep the play surface and its input independent of the download. */
-export function pave(canvas: HTMLCanvasElement, ready: (image: HTMLImageElement) => void): void {
-  if (typeof Image === 'undefined') return;
+/** Match-only scenery. Keep the play surface and its input independent of the download. The result takes it back. */
+export function pave(canvas: HTMLCanvasElement, ready: (image: HTMLImageElement) => void): () => void {
+  if (typeof Image === 'undefined') return () => {};
   dressLanding(canvas);
-  canvas.ownerDocument.addEventListener('pointerdown', steadyOnPress, { passive: true });
+  // One listener for each board: a fallback board can open before this one goes.
+  const doc = canvas.ownerDocument, steady = (event: PointerEvent) => steadyOnPress(event);
+  doc.addEventListener('pointerdown', steady, { passive: true });
   const image = new Image();
   image.onload = () => ready(image);
   image.src = '/ui/papercraft/landing.webp';
+  return () => { doc.removeEventListener('pointerdown', steady); image.onload = null; };
 }

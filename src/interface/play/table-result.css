@@ -146,7 +146,7 @@
   accent-color: var(--honey); margin: 0;
 }
 .match-track { padding-inline: 10px; }
-.match-count { min-width: 45px; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
+.match-count { min-width: 7.2em; white-space: nowrap; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
 .match-buttons > .kd-button { min-width: max(22%, 44px); min-height: 52px; }
 .match-buttons .kd-button.table-primary { background: var(--table-fill); color: #272011; box-shadow: var(--table-rise); font-size: 1.1rem; flex: 1; padding-inline: 6px; white-space: nowrap; }
 .match-replay .kd-button:disabled { background: #143238; color: #709ca0; box-shadow: none; }
@@ -238,6 +238,8 @@
   width: var(--crest-width); height: auto; margin: 0 auto; padding: 0;
 }
 :root .play-game .play-result[data-fit~='figures'] .play-result-body h3.crown-crest { --crest-width: min(92%, 32dvh); }
+/* With every trim made (large text on a short phone), the last pixels come from the space above the actions. */
+:root .play-game[data-short] .play-result[data-fit~='numbers']:not([data-online]) { gap: 2px; }
 :root .play-game .play-result[data-outcome=loss] .crown-crest > span {
   text-transform: none; font-size: 8.05cqw; letter-spacing: .012em;
 }
@@ -287,6 +289,15 @@
     --crest-width: min(86%, 26dvh, max(128px, (100cqh - 209px) * 2));
   }
 }
+/* A cause of two lines takes its second line from the crest, not from the totals. The crest fills what the words leave. */
+@container result (275px <= height < 326px) {
+  :root .play-game .play-result[data-crowned]:not([data-crowned=draw])[data-fit~='seal'] .play-result-body:has(.rival-score) {
+    flex: 1 1 auto; grid-template-rows: minmax(84px, 1fr);
+    & > h3.crown-crest:not([data-unavailable]) {
+      container-type: size; width: auto; height: min(100%, 26dvh / 2, 100cqh - 209px); margin-block: 0; align-self: center;
+    }
+  }
+}
 @container result (height < 275px) {
   :root .play-game .play-result[data-crowned]:not([data-crowned=draw],[data-mercy])[data-fit~='seal'] .play-result-body:has(.rival-score) {
     grid-template-columns: 1fr auto auto 1fr; gap: 1px 0;
@@ -298,6 +309,12 @@
     & .crown-print { grid-row: 1/2; }
   }
 }
+/* A few pixels short of the totals on a small phone (`data-tight`, fitResult): the crest and the spaces give way. */
+:root .play-game[data-layout=portrait] .play-result[data-crowned][data-tight] {
+  gap: 2px;
+  & .play-result-cause { line-height: 1.05; }
+  & .play-result-body:has(.rival-score) h3.crown-crest { --crest-width: min(86%, 26dvh, max(106px, (100cqh - 160px) * 2)); }
+}
 :root .play-game .play-result[data-crowned] .result-next .kd-button[data-kind=main] {
   color: #ffe3a7; background: linear-gradient(175deg, #305456, #153638 76%);
   box-shadow: inset 0 0 0 1px #eabb6d, inset 0 0 0 4px #102d31, inset 0 0 0 5px #926f39, 0 3px 5px #0004;
@@ -308,3 +325,46 @@
 :root .play-game .play-result[data-crowned] .play-result-body:has(h3[data-unavailable]) > .play-result-seal { display: grid; }
 :root .play-game .play-result[data-crowned] .play-result-body h3.crown-crest[data-unavailable] { aspect-ratio: auto; }
 :root .play-game .play-result .crown-crest[data-unavailable] > span { position: static; font-size: inherit; }
+
+/* The Share picture arrives after the card, so its room is there from the first fit (`data-print`, crown/share.ts).
+ * Keep the middle total, cause and crest on a single axis, with the same margin on both sides. */
+.play-result-body[data-print] {
+  position: relative;
+  --print-width: clamp(45px, 14cqw, 62px);
+  --print-space: calc(var(--print-width) + 6px);
+}
+.play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: var(--print-space); }
+.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; margin-block: auto 0; }
+/* On a short wide screen the crest row can be lower than the print: keep the print's head inside the scroll box.
+ * On narrower screens it would then lie on the score under it. */
+@media (orientation: landscape) and (min-width: 560px) {
+  .play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
+}
+/* With large text the print is a few pixels taller than a short screen's crest row: its own edges give way first. */
+.play-game[data-short=true] .play-result[data-crowned] button.crown-print { padding-block: 0; gap: 0; }
+.play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
+/* With room, the picture stands beside the cause. A trimmed card keeps it beside the small crest: the cause then
+ * has the whole width, and the totals keep their row. */
+@media (orientation: landscape) and (min-height: 671px), (orientation: portrait) and (min-width: 375px) and (min-height: 636px) {
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body[data-print]:has(.play-result-numbers) { --beside: 0px; }
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body:has(.play-result-numbers) .crown-print { grid-row: 2 / 4; margin-block: auto; }
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body:has(.play-result-numbers):has(.rival-score) .crown-print {
+    grid-row-end: 5;
+  }
+  .play-game .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body[data-print]:has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
+    max-width: calc(100% - 2 * var(--print-space));
+  }
+}
+:root .play-game .play-result[data-crowned] .play-result-body[data-print] h3.crown-crest:not([data-unavailable]) {
+  --room: calc(100% - 2 * var(--beside));
+  max-width: var(--room);
+  margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
+}
+/* A card with the plain seal (the pixel board): a smaller title, on one line beside the picture, saves the totals. */
+.play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-body h3 { font-size: min(1.6rem, 7cqw); }
+@media (min-aspect-ratio:5/4) and (min-height:640px) {
+  .play-game .play-result:not([data-crowned])[data-fit~='seal'] { gap: 14px; }
+  .play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-numbers { margin-block: 4px; padding-block: 12px; }
+}
+/* Two pixels less between the words and the buttons: a cause of two lines fits the smallest phone. */
+.play-game[data-form=compact]:not([data-online]) .play-result:not([data-crowned]) { gap: 2px; }

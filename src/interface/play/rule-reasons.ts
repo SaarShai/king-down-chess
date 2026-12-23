@@ -4,6 +4,7 @@ import { checkersOf } from '../../move-text';
 import { cardLender } from '../../render/effects/card-action';
 import { boardStates } from '../../render/effects/states';
 import { K, colorOf, sqName, typeOf, type Move, type Position } from '../../rules/engine';
+import { reachLine } from './attacks';
 import { pieces } from './texts';
 
 /** Name a matching neighbour from the position before Control moved the piece. */
@@ -21,7 +22,8 @@ export function enemyRule(rules: GameRules, pos: Position, square: number, short
   const code = pos.board[square];
   if (typeOf(code) === K && rules.inCheck({ ...pos, turn: colorOf(code) })) return 'You never capture the King. Trap him.';
   const protection = mercyShield(rules, pos, square);
-  return protection ? protection + ' ' + short : short;
+  // The count of a chain says more than the general rule, and the panel of a phone has room for one of them.
+  return [protection, reachLine(rules, pos, square) || short].filter(Boolean).join(' ');
 }
 
 export function mercyShield(rules: GameRules, pos: Position, square: number) {

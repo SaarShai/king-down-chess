@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { dressLanding, steadyOnPress, stir } from './Landscape';
+import { expect, it, vi } from 'vitest';
+import { dressLanding, pave, steadyOnPress, stir } from './Landscape';
 
 // CSS supplies all movement. Transition events tell us when a tap can cut it short.
 class Layer extends EventTarget {
@@ -80,4 +80,21 @@ it('starts a fresh breeze without restarting moving cloth or replaying other eff
     ({ animationName, playState, play: () => played.push(animationName) }) as unknown as Animation;
   stir([effect('kd-pennant'), effect('kd-wave', 'running'), effect('kd-coal'), effect('kd-shot')]);
   expect(played).toEqual(['kd-pennant', 'kd-coal']);
+});
+
+it('takes its press listener and its picture along when the board goes', () => {
+  const images: { onload: (() => void) | null; src: string }[] = [];
+  vi.stubGlobal('Image', class { onload = null; src = ''; constructor() { images.push(this); } });
+  try {
+    const doc = { addEventListener: vi.fn(), removeEventListener: vi.fn() }, ready = vi.fn();
+    const canvas = { ownerDocument: doc, parentElement: null } as unknown as HTMLCanvasElement;
+    const first = pave(canvas, ready), second = pave(canvas, ready);
+    const [a, b] = doc.addEventListener.mock.calls;
+    first();
+    expect(doc.removeEventListener.mock.calls).toEqual([['pointerdown', a[1]]]);
+    expect(b[1]).not.toBe(a[1]);          // the other board keeps its own
+    images[0].onload?.(); expect(ready).not.toHaveBeenCalled();
+    images[1].onload?.(); expect(ready).toHaveBeenCalledOnce();
+    second(); expect(doc.removeEventListener).toHaveBeenLastCalledWith('pointerdown', b[1]);
+  } finally { vi.unstubAllGlobals(); }
 });

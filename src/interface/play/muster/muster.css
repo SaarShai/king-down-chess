@@ -37,6 +37,8 @@
   bottom: -50%;
   filter: drop-shadow(0 0 .22em #ffeebf80);
 }
+/* The pixel king fills his picture to its edge: he stands clear of the screen's. */
+:root[data-board-style=pixel] .kd-muster-call:not(.kd-muster-army) img { right: 63%; }
 .kd-muster-call:not(.kd-muster-army) {
   padding: .34em 0 .42em calc(var(--span) * .14);
   box-sizing: border-box;

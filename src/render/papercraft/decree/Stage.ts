@@ -131,10 +131,16 @@ export class Stage {
 
   position(context: GameRules, pos: Position) {
     this.skip();
-    if (context!==this.context) {
+    const {hands,kings}=context.rules;
+    // The portraits follow the pieces on the board and in the reserve.
+    const portraits=()=>{
+      if (this.recalls) prepareLost(this.paint,pos);
+      if (hands.some(hand=>hand.some(card=>card==='Mimic' || card==='Control'))) prepareLenders(this.paint,pos);
+    };
+    if (context===this.context) portraits();
+    else {
       this.reset();
       this.context = context;
-      const {hands,kings}=context.rules;
       // Direct casts pick an occupied square without a preceding piece selection.
       // Read one resting silhouette per design on idle slices, with no recoil or draws.
       if (this.scene.isPhone && (hands.some(hand=>hand.length) || kings.some(k=>k?.power==='Freeze'||k?.power==='IceWall'))) {
@@ -148,23 +154,24 @@ export class Stage {
         }, ()=>!document.hidden && this.context===context && !this.active && !this.scene.pixels);
       }
       this.recalls=hands.some(hand=>hand.some(id=>id==='Sacrifice'||id==='Salvation')) || kings.some(k=>k?.power==='Sacrifice');
-      for (const hand of hands) for (const name of hand) {
-        if (name==='MirrorB' || name==='Mirror') this.paint.load(painting('MirrorB'));
-        if (!hasDecree(name)) continue;
-        const art=atlas(name,true);
-        this.paint.load(art,art===BASTION ? this.guardReady : undefined);
-        this.paint.load(painting(name));
-        if (name==='MorphP') shells(this.paint);
-      }
-      for (const k of kings) if (k && hasDecree(k.power)) {
-        const art=atlas(k.power,false);
-        this.paint.load(art); this.paint.load(mantle(art));
-      }
+      this.paint.match(()=>{
+        for (const hand of hands) for (const name of hand) {
+          if (name==='MirrorB' || name==='Mirror') this.paint.load(painting('MirrorB'));
+          if (!hasDecree(name)) continue;
+          const art=atlas(name,true);
+          this.paint.load(art,art===BASTION ? this.guardReady : undefined);
+          this.paint.load(painting(name));
+          if (name==='MorphP') shells(this.paint);
+        }
+        for (const k of kings) if (k && hasDecree(k.power)) {
+          const art=atlas(k.power,false);
+          this.paint.load(art); this.paint.load(mantle(art));
+        }
+        portraits();
+      });
     }
     this.standard=pos.rage===3 ? pos.haste : undefined;
     this.paint.standard.hide();
-    if (this.recalls) prepareLost(this.paint,pos);
-    if (context.rules.hands.some(hand=>hand.some(card=>card==='Mimic' || card==='Control'))) prepareLenders(this.paint,pos);
     this.scars = visibleScars(this.scars,pos.ply);
     this.stones();
   }

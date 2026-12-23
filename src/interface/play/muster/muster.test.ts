@@ -112,3 +112,13 @@ it('skips Symbols without touching figures and lets teardown cancel notification
   expect(options.onDone).toHaveBeenCalledOnce();
   expect(stage.clear).not.toHaveBeenCalled();
 });
+
+it.each([['click', 1, true], ['click', 0, false], ['keydown', 0, false]] as const)('gives back a %s with detail %i as the first press: %s', (type, detail, passes) => {
+  const { options, stage } = setup(full);
+  playEntrance({ ...options, position: full });
+  const event = Object.assign(new Event(type, { cancelable: true }), { detail });
+  window.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(stage.clear).toHaveBeenCalledOnce();
+  expect(options.onDone.mock.calls).toEqual([[passes ? event : undefined]]);
+});

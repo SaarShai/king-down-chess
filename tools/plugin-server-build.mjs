@@ -16,15 +16,16 @@ import { PRODUCTION_SUPABASE_URL, STAGING_ORIGIN, STAGING_PROJECT_ID, STAGING_SU
 import { CHATGPT_PLUGIN } from './chatgpt-plugin.mjs';
 import { MUSE_CONNECTOR, MUSE_PATHS } from './muse-connector.mjs';
 
-/** The share and search tags of the public pages (hand-over D1). They name only the home page: an invite link shows
- *  the general card. No tag holds a name, a game id or the invite fragment. */
+/** The share and search tags of the invite page (hand-over D1). The address and the picture are those of the home
+ *  page; only the title says that this is an invitation. No tag holds a name, a game id or the invite fragment. */
+const INVITE_TITLE = 'You are invited to a game of King Down';
 const SHARE_TAGS = '<meta name="description" content="Chess with new pieces, king powers and cards. Play on this device, or play a person online.">'
-  + '<meta property="og:title" content="King Down"><meta property="og:site_name" content="King Down">'
+  + '<meta property="og:title" content="' + INVITE_TITLE + '"><meta property="og:site_name" content="King Down">'
   + '<meta property="og:description" content="Chess with new pieces, king powers and cards."><meta property="og:type" content="website">'
   + '<meta property="og:url" content="https://kingdown.dev/"><meta property="og:image" content="https://kingdown.dev/share-1200x630.jpg">'
   + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
   + '<meta property="og:image:alt" content="King Down figures in battle on a chessboard terrace at sunset.">'
-  + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="King Down">'
+  + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + INVITE_TITLE + '">'
   + '<meta name="twitter:description" content="Chess with new pieces, king powers and cards.">'
   + '<meta name="twitter:image" content="https://kingdown.dev/share-1200x630.jpg"><link rel="canonical" href="https://kingdown.dev/">';
 
@@ -32,7 +33,7 @@ const SHARE_TAGS = '<meta name="description" content="Chess with new pieces, kin
 export const CLEAN_PAGES = ['privacy', 'terms', 'support', 'delete-data', 'credits', 'archer', 'beast', 'knight', 'ogre', 'paladin', 'guard', 'maester'];
 
 /** The page for `/j` on a launch tree: the invite token stays in the fragment. The Vite preview serves it too. */
-export const JOIN_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Join King Down</title>' + SHARE_TAGS + '<script>location.replace("/next.html#join=" + location.hash.slice(1));</script></html>';
+export const JOIN_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>' + INVITE_TITLE + '</title>' + SHARE_TAGS + '<script>location.replace("/next.html#join=" + location.hash.slice(1));</script></html>';
 
 const SITE_HEADERS = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
@@ -91,7 +92,7 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
     // The character sounds and the foley files: one type each, which tools/deploy-live-check.mjs expects. The plugin
     // widget does not inline the foley files; it plays the synth sounds.
     routes.push({ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true });
-    routes.push({ src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true });
+    routes.push({ src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true });
     const challenge = resolve(site, '.well-known/openai-apps-challenge');
     if (chatgpt && existsSync(challenge)) {
       const token = readFileSync(challenge, 'utf8');

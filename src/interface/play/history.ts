@@ -3,6 +3,7 @@ import type { Game } from '../../game';
 import type { EndReason } from '../../match/protocol';
 import { toFen } from '../../rules/setup';
 import { formatTranscript } from '../../rules/transcript';
+import { moveOf } from './move-count';
 
 export interface HistoryLine { key: string; line: string }
 export interface HistoryGroup { key: string; title: string; lines: HistoryLine[] }
@@ -20,11 +21,11 @@ export function moveTranscript(game: Game, resigned: Color | null, result?: { wi
   return formatTranscript({ game, tags, resigned: game.status === 'playing' ? surrender : null });
 }
 /** Staged steps precede completed turns. Each turn and its steps read newest first. */
-export function historyGroups(history: readonly { pos: Position; move: Move }[], staged: readonly string[], say: (before: Position, move: Move) => string, title: (turn: number, side: number) => string, stagedTitle: string): HistoryGroup[] {
+export function historyGroups(history: readonly { pos: Position; move: Move }[], staged: readonly string[], say: (before: Position, move: Move) => string, title: (move: number, side: number) => string, stagedTitle: string): HistoryGroup[] {
   const groups: HistoryGroup[] = [];
   let side = -1, turn = 0;
   history.forEach((entry, index) => {
-    if (entry.pos.turn !== side) { side = entry.pos.turn; turn++; groups.push({ key: `t${turn}`, title: title(turn, side), lines: [] }); }
+    if (entry.pos.turn !== side) { side = entry.pos.turn; turn++; groups.push({ key: `t${turn}`, title: title(moveOf(history, index), side), lines: [] }); }
     const line = say(entry.pos, entry.move);
     if (line) groups.at(-1)!.lines.unshift({ key: `h${index}`, line });
   });

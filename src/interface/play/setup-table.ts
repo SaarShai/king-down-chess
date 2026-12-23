@@ -20,6 +20,7 @@ import { FIRST_DEAL } from '../../first-deal';
 import { powerMark } from './power-mark';
 import { kingPortrait } from './king-portrait';
 import { keepSeats, plainSeat } from './rival/setup';
+import { battleDraft } from './first/battle';
 import { SPEED_TIMES, SPEED_PRESETS, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
 import { folded, loadProgress, noteSetup } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
@@ -57,6 +58,8 @@ export interface PanelData {
   people(): Promise<PersonHost>;
   remember(value: PanelMemory | null): void;
   replacement(): string;
+  /** The king of that saved game, with "the". */
+  rival(): string;
   onStart(draft: NewGameDraft, replacement: string): Promise<void>;
   onInvite(draft: NewGameDraft): void;
   onClose(invite?: CreatedInvite): void;
@@ -75,12 +78,20 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const mode = el('div', 'setup-mode'), desk = el('div', 'setup-match'), controls = el('div', 'setup-controls');
   const match = el('div', 'setup-figures'), features = el('div', 'setup-features'), links = el('div', 'setup-links');
   const swap = el('p', 'king-change'); swap.setAttribute('role', 'status');
-  const start = button(homeText.startGame, { kind: 'main', onPress: () => {
+  const start = button(homeText.startGame, { kind: 'main', onPress: () => ask(start, false) });
+  // The battle of the first visit stays in reach here. It leaves the choices of this panel as they are.
+  const short = keyed(button('Short battle', { onPress: () => ask(short, true) }), 'battle');
+  let battle = false;
+  const low = typeof matchMedia === 'function' ? matchMedia('(min-aspect-ratio: 5/4) and (max-height: 500px)') : undefined;
+  const turned = () => draw();
+  low?.addEventListener('change', turned);
+  function ask(source: HTMLElement, chosen: boolean) {
     if (choice || closing) return;
+    battle = chosen;
     const next = d.replacement();
     if (!next) void begin(next);
-    else { replacement = next; openChoice('confirm', start); }
-  } });
+    else { replacement = next; openChoice('confirm', source); }
+  }
   const saved = mvpPanel(d.memory, custom);
   let draft = saved ? restorePanel(saved) : custom ? d.next : changeDraft(d.next, { options: mvpOptions(d.next.options, false) });
   // New Game has no side choice: the player plays Light. A rematch still changes sides.
@@ -309,8 +320,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     features.replaceChildren(...(['powers', 'cards'] as const).filter(name => !inMore.includes(name)).map(name => feature(name, name === 'powers' ? hasPowers(draft.setup) : hasCards(draft.setup))));
     if (inMore.length) features.append(moreToggle(inMore));
     if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
-    else links.replaceChildren();
+    else links.replaceChildren(...friend ? [] : [short]);
     links.hidden = !links.childElementCount;
+    // A short wide screen has no row left in the controls: the link stands beside Start.
+    if (low?.matches && !custom) foot.append(links); else controls.append(links);
     if (focus) table.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -679,7 +692,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function confirmation() {
     const box = el('div', 'panel-section setup-confirm');
-    box.append(el('p', '', 'Your saved game against Bot Brain ends.'), button('Start a new game', { kind: 'main', onPress: () => {
+    box.append(el('p', '', `Your saved game against ${d.rival()} ends.`), button('Start a new game', { kind: 'main', onPress: () => {
       const current = d.replacement();
       if (!current || current === replacement) void begin(current);
       else { replacement = current; panelTitle.focus(); }
@@ -746,6 +759,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
 
   function shut() {
     if (!dialog.open) return;
+    low?.removeEventListener('change', turned);
     sheetEffect?.cancel(); clearSheet(); closing = poolOpen = closeFromHistory = pendingBack = false; choice = null; overlay.hidden = true; head.inert = body.inert = foot.inert = false; actionId++; d.remember(null); dialog.dispatchEvent(new CustomEvent('kd-before-close', { bubbles: true })); dialog.close();
     if (opener?.isConnected) opener.focus();
   }
@@ -763,7 +777,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       event.preventDefault(); event.stopPropagation();
     };
     document.addEventListener('click', swallow, true); setTimeout(() => document.removeEventListener('click', swallow, true), ms('--dur-sheet-in') + 300);
-    try { shut(); await d.onStart(draft, accepted); } finally { starting = false; }
+    try { shut(); await d.onStart(battle ? battleDraft(draft) : draft, accepted); } finally { starting = false; }
   }
   return {
     element: dialog,

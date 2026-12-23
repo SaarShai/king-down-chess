@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks(); canvases = []; frames = []; listeners = new Map(); page = { hidden: false };
   vi.stubGlobal('document', { get hidden() { return page.hidden; }, createElement: canvas,
     addEventListener: (type: string, run: () => void) => { listeners.set(type, (listeners.get(type) ?? new Set()).add(run)); }, removeEventListener: (type: string, run: () => void) => listeners.get(type)?.delete(run) });
-  vi.stubGlobal('window', { setInterval: () => 0 });
+  vi.stubGlobal('window', { setInterval: () => 0, addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -231,4 +231,17 @@ it('fetches its code, its sheet and each still picture for play without a connec
   await warmPixelBoard(); const urls = load.mock.calls.map(([url]) => url);
   expect(urls.filter(url => url.startsWith('/ui/')).sort()).toEqual(readdirSync('public/ui/pixel').map(file => `/ui/pixel/${file}`).sort());
   expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.webp']);
+});
+
+it('rings a square that a shot hit, fills the last move clearly, and outlines it for more contrast', async () => {
+  const { board } = await mount(), shadows = [{ square: 12, opacity: .12 }, { square: 28, opacity: .24 }], marks = { rings: [], paths: [], steps: [], shadows };
+  const count = (ink: string) => picture().split('\n').filter(call => call === `fillStyle=${ink}`).length;
+  board.setPosition(rules.fromFen('7k/8/8/8/8/8/8/KN6 w - - 0 1'), rules);
+  board.mark({ ...marks, hits: [28] }); expect(count('#c22f3b')).toBeGreaterThan(0);
+  board.mark(marks); expect(count('#c22f3b')).toBe(0);
+  const fills = [...picture().matchAll(/fillStyle=rgba\(242,183,61,([\d.]+)\)/g)].map(m => Number(m[1]));
+  expect(fills).toHaveLength(2); expect(Math.min(...fills)).toBeGreaterThanOrEqual(.5);
+  const plain = count('#241827');
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-contrast') }));
+  board.mark({ ...marks }); expect(count('#241827')).toBeGreaterThan(plain);
 });

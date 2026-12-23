@@ -63,9 +63,9 @@ it('routes only the site API boundary to the one MCP function for every method',
     expect(sound).toEqual([{ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true }]);
     for (const file of readdirSync('public/audio/armour')) expect(new RegExp(sound[0].src).test(`/audio/armour/${file}`), file).toBe(true);
     expect(new RegExp(sound[0].src).test('/audio/other/a.wav')).toBe(false);
-    // Every foley file, and only those, serves as audio/mpeg.
+    // Every effect, crowd, voice and music file, and only those, serves as audio/mpeg.
     const foley = routes.filter(route => route.headers?.['Content-Type'] === 'audio/mpeg');
-    expect(foley).toEqual([{ src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true }]);
+    expect(foley).toEqual([{ src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true }]);
     for (const file of ['move-card-a.mp3', 'capture-heavy-b.mp3', 'ui-rewind.mp3']) expect(new RegExp(foley[0].src).test(`/audio/foley/${file}`), file).toBe(true);
     for (const path of ['/audio/foley/a.wav', '/audio/other/a.mp3', '/audio/foley/nested/a.mp3']) expect(new RegExp(foley[0].src).test(path), path).toBe(false);
     const art = routes.find(route => route.headers?.['Cache-Control'] === 'public, max-age=31536000, immutable' && route.src.includes('character-runtime'))!;
@@ -166,7 +166,7 @@ it('gives the host routes of the time before the page route table, with and with
     { src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true },
     { src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true },
-    { src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true },
+    { src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true },
     { src: '^/internal/.+$', dest: '/internal' }, { src: '^/api(?:/.*)?$', dest: '/mcp' },
   ];
   const online = { src: '^/(?:play(?:/.*)?|g/[^/]+/?|j/?)$', dest: '/index.html' };
@@ -304,7 +304,7 @@ it('keeps the association file in a parked site build and serves JSON before the
     // The join page of the host before the page route table (docs/specs/platform-seam/issues/02-route-table.md).
     // The share tags (tools/platform.test.ts) come between the title and the one script.
     expect(joinPage).toBe(JOIN_PAGE);
-    expect(joinPage).toMatch(/^<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Join King Down<\/title>(?:<(?:meta|link) [^<>]*>)+<script>location\.replace\("\/next\.html#join=" \+ location\.hash\.slice\(1\)\);<\/script><\/html>$/);
+    expect(joinPage).toMatch(/^<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>You are invited to a game of King Down<\/title>(?:<(?:meta|link) [^<>]*>)+<script>location\.replace\("\/next\.html#join=" \+ location\.hash\.slice\(1\)\);<\/script><\/html>$/);
     expect(joinPage.split('<script>')).toHaveLength(2);
     let destination = '';
     runInNewContext(/<script>(.*?)<\/script>/.exec(joinPage)![1], { location: { hash: '#fixture-token', replace: (value: string) => { destination = value; } } });

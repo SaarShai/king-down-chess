@@ -1,8 +1,9 @@
 import type { KingName } from '../../rules/engine';
 import { CARD_HEIGHT as H, CARD_WIDTH as W, CARD_FONTS, headlineOf, loadCardFonts } from '../play/result-share';
 import { keyPose } from './pose';
-import { turnLabel, type Picture } from './share';
-import { pngOf } from './encode';
+import { GAME_LINE, type Picture } from './share';
+import { movesWord } from '../play/move-count';
+import { jpegOf } from './encode';
 import { pixelArt } from '../play/piece-art';
 
 type Paint = CanvasRenderingContext2D;
@@ -10,6 +11,7 @@ type Art = HTMLImageElement | ImageBitmap | null;
 const widthOf = (image: NonNullable<Art>) => 'naturalWidth' in image ? image.naturalWidth : image.width;
 const cell: Record<KingName, number> = { Flame: 0, Frost: 1, Mud: 2, Shadow: 3, Spirit: 4, Stratus: 5 };
 const path = (file: string) => '/ui/crown/' + file + '.webp';
+export const ADDRESS = 'kingdown.dev';
 
 async function load(signal: AbortSignal, url?: string): Promise<Art> {
   if (!url) return null;
@@ -127,19 +129,24 @@ const endings: Partial<Record<Picture['ending'], string>> = {
   draw50: 'No progress', drawRepetition: 'Repetition', drawMaterial: 'Too few pieces', agreement: 'By agreement',
 };
 
+/** How the match ended, on the picture. A king who gives up says so, like the words that go with the picture. */
+export const endingOf = ({ outcome, ending }: Pick<Picture, 'outcome' | 'ending'>) =>
+  outcome === 'win' && ending === 'resign' ? 'He gave up his crown' : endings[ending];
+
 function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
   const x = tall ? 540 : 895, lost = card.outcome === 'loss';
   g.save(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.shadowColor = '#030512e3'; g.shadowBlur = 14; g.shadowOffsetY = 7;
   g.save();
-  if (tall) { g.translate(x, 41); g.scale(1.13, 1.13); g.translate(-x, -82); }
+  if (tall) { g.translate(x, 41); g.scale(1.13, 1.13); g.translate(-x, -82); } else g.translate(0, -9);
   if (title) g.drawImage(title, x - 224, 82, 448, 247);
   else {
     g.fillStyle = '#ffe1a7'; g.font = '700 103px ' + CARD_FONTS.title;
     g.fillText('KING', x, 200); g.fillText('DOWN', x, 300);
   }
   g.restore();
-  if (tall) { g.translate(x, 1092); g.scale(1.33, 1.33); g.translate(-x, -370); }
+  // The tall print keeps its address inside the frame: the result sits a little higher and smaller.
+  if (tall) { g.translate(x, 1056); g.scale(1.24, 1.24); g.translate(-x, -370); }
   const bar = g.createLinearGradient(x - 211, 0, x + 211, 0);
   bar.addColorStop(0, '#ffc45600'); bar.addColorStop(.5, '#ffde8f'); bar.addColorStop(1, '#ffc45600');
   g.fillStyle = bar; g.fillRect(x - 211, 369, 422, 2);
@@ -150,8 +157,16 @@ function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
   g.fillStyle = ink; g.font = '700 75px ' + CARD_FONTS.title;
   g.fillText(headlineOf(card).toUpperCase(), x, 460, 506);
   g.fillStyle = '#fff3d8'; g.font = '700 38px ' + CARD_FONTS.reading;
-  const end = endings[card.ending];
-  g.fillText([end, turnLabel(card.turns)].filter(Boolean).join('  ·  '), x, 517, 512);
+  const end = endingOf(card);
+  g.fillText([end, movesWord(card.turns)].filter(Boolean).join('  ·  '), x, 517, 512);
+  // The address, as an inscription under the result: a picture that is posted again still leads here.
+  // What the game is stands under its name. On the tall print the king's head is there, so it stands before the address.
+  g.shadowBlur = 9; g.shadowOffsetY = 3;
+  g.fillStyle = '#fff3d8'; g.font = '700 28px ' + CARD_FONTS.reading;
+  g.fillText(GAME_LINE, tall ? x - 160 : x, tall ? 579 : 352, 290);
+  g.fillStyle = '#ffd98a'; g.font = '700 33px ' + CARD_FONTS.title;
+  g.fillText(ADDRESS, tall ? x + 160 : x, 580, 330);
+  for (const side of tall ? [-.03] : [-1, 1]) { g.save(); g.translate(x + side * 190, 569); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
   g.restore();
 }
 
@@ -185,7 +200,7 @@ async function pixelScene(g: Paint, card: Picture, tall: boolean, art: (url?: st
 }
 
 /** All artwork is first-use and optional. A failed request leaves a readable, spoiler-free picture. */
-export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall = false, encode = pngOf): Promise<Blob | null> {
+export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall = false, encode = jpegOf): Promise<Blob | null> {
   canvas.width = tall ? 1080 : W; canvas.height = tall ? 1350 : H;
   const g = canvas.getContext('2d');
   if (!g) return null;
@@ -219,15 +234,15 @@ export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall
     g.fillStyle = '#14233b'; g.fillRect(0, 0, 1080, 1350);
     if (sky) g.drawImage(sky, -382, 0, 2400, 1350);
     g.fillStyle = shade; g.fillRect(0, 0, 1080, 1350);
-    g.save(); g.translate(30, 165); g.scale(1.55, 1.55);
+    g.save(); g.translate(30, 140); g.scale(1.55, 1.55);
   } else horizon(g, sky, card.outcome === 'loss');
   if (card.peer) {
     figure(g, player, card.king, false, false, 185, 535, 430);
     figure(g, other, card.peer, true, false, 446, 535, 430);
   } else {
     omen(g, card, aura, motes, tall);
-    // Spirit's high collar needs a sliver of sky below the title.
-    figure(g, player, card.king, card.dark, true, 304, 520, tall && card.king === 'Spirit' ? 600 : 646);
+    // Spirit's high collar and the Sky King's helm need a sliver of sky below the title.
+    figure(g, player, card.king, card.dark, true, 304, 520, tall && (card.king === 'Spirit' || card.king === 'Stratus') ? 600 : 646);
     brokenCrown(g, other, 510, 534);
   }
   if (tall) g.restore();

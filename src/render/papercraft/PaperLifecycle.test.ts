@@ -194,7 +194,7 @@ function positionAfter(n: number): Position {
 }
 const ring = (square: number): PlainMarks => ({ rings: [{ square, color: PLAIN.actor, role: 'actor' }, { square: square + 8, color: PLAIN.move, role: 'target', shape: 'dot' }], paths: [], steps: [] });
 
-function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex } = {}) {
+function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex; intro?: 'a' } = {}) {
   const element = { ownerDocument: page, dataset: {} as Record<string, string>, append: vi.fn(), replaceChildren: vi.fn() } as unknown as HTMLElement;
   const board = mountPapercraftBoard(element, () => {}, { plainMarks: true, onArtError, ...extra });
   const scene = hoisted.scenes.at(-1) as Fake;
@@ -224,7 +224,8 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
       board.setPosition(pos, new GameRules({ kings: [{ king, power: a }, { king, power: b }] }));
       await flush(); scene.tick();
       const at = (square: number) => [...scene.pieces].find(p => p.square === square)!;
-      expect([at(4).currentFrameUrl, at(60).currentFrameUrl], king).toEqual(['king:white', 'king:black']);
+      const design = 'small:king-' + king.toLowerCase();
+      expect([at(4).currentFrameUrl, at(60).currentFrameUrl], king).toEqual([design + '-w', design + '-b']);
       expect(at(4).currentBank?.character).toBe('king-' + king.toLowerCase());
       expect(at(60).currentBank?.character).toBe(at(4).currentBank?.character);
     }
@@ -270,6 +271,107 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     board.dispose();
     for (const url of [...tokens, white]) expect(cache.get(url)?.pins).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // The stills of public/ui/pieces answer only when the test says so.
+  function holdStills(cache: ReturnType<typeof sharedSpriteCache>) {
+    const asked: string[] = [], again: boolean[] = [], held = new Map<string, { come: () => void; fail: () => void }>();
+    const waiting = new Map<string, Promise<import('./AnimatedPaperPiece').SpriteEntry>>();
+    cache.clear();
+    const load = cache.load.bind(cache);
+    vi.spyOn(cache, 'load').mockImplementation((url, options) => {
+      if (cache.has(url) || !url.startsWith('/ui/pieces/')) return load(url, options);
+      if (waiting.has(url)) return waiting.get(url)!;   // One request for all who wait, as in the real cache.
+      asked.push(url); again.push(!!(options as { again?: boolean } | undefined)?.again);
+      const answer = new Promise<import('./AnimatedPaperPiece').SpriteEntry>((resolve, reject) => held.set(url, {
+        come: () => { waiting.delete(url); resolve(cache.add(url, new StubImage())); }, fail: () => { waiting.delete(url); reject(new Error('lost')); },
+      }));
+      waiting.set(url, answer);
+      return answer;
+    });
+    return { asked, again, held };
+  }
+  /** Draw while the board gets ready, as the real scene does. Gives the ms until ready(), or Infinity. */
+  async function msToReady(board: { ready(): Promise<void> }, scene: Fake, limit = 4900) {
+    let done = false; void board.ready().then(() => { done = true; });
+    for (let ms = 0; ms <= limit; ms += 20) {
+      await flush(); if (done) return ms;
+      scene.tick(); (scene as unknown as { stats: { draws: number } }).stats.draws++;
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    return Infinity;
+  }
+  const shown = (scene: Fake) => [...scene.pieces].sort((a, b) => a.square - b.square).map(p => p.currentFrameUrl);
+  const STILL = /^\/ui\/pieces\//, SMALL = /^small:/;
+
+  it('opens within half a second with every figure on its square while no still has come, and swaps each one in place', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { held } = holdStills(sharedSpriteCache(scene.renderer));
+    board.setPosition(positionAfter(0), rules);
+    expect(await msToReady(board, scene)).toBeLessThan(500);
+    expect(shown(scene)).toHaveLength(32);
+    expect(shown(scene).filter(url => !url || !SMALL.test(url))).toEqual([]);
+    expect(await settle(scene), 'a waiting figure asks for no frames').toBeLessThan(120);
+    const rook = [...scene.pieces].find(p => p.square === 0)!, card = () => (rook.cardMesh.geometry.computeBoundingBox(), rook.cardMesh.geometry.boundingBox!.clone());
+    const before = card();
+    for (const still of held.values()) still.come();
+    await flush(); scene.tick();
+    expect(shown(scene).filter(url => !STILL.test(url!))).toEqual([]);
+    expect(card(), 'the same foot and size').toEqual(before);
+    board.dispose();
+  });
+
+  it('asks for all stills at once, one of each army in turn', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { asked } = holdStills(sharedSpriteCache(scene.renderer));
+    board.setPosition(positionAfter(0), rules);
+    const kinds = new Set([...scene.pieces].map(p => p.pieceCode)).size;
+    expect(asked).toHaveLength(kinds);
+    expect(asked.map(url => url.at(-6))).toEqual(asked.map((_, i) => 'wb'[i % 2]));
+    board.dispose();
+  });
+
+  it('asks again for a still that failed once, and puts it on the board', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), cache = sharedSpriteCache(scene.renderer), { asked, again, held } = holdStills(cache);
+    const url = '/ui/pieces/queen-b.webp', queen = () => [...scene.pieces].find(p => p.square === 59)!;
+    board.setPosition(positionAfter(0), rules);
+    await msToReady(board, scene);
+    held.get(url)!.fail(); await flush();
+    expect(queen().currentFrameUrl).toBe('small:queen-b');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asked.filter(u => u === url)).toHaveLength(2);
+    expect(again.at(-1), 'the second try needs a new request').toBe(true);
+    held.get(url)!.come(); await flush(); scene.tick();
+    expect(queen().currentFrameUrl).toBe(url);
+    expect(cache.get('small:queen-b')?.pins).toBe(0);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a figure readable when its still fails for good, and asks again only for a new position', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { asked, held } = holdStills(sharedSpriteCache(scene.renderer));
+    const url = '/ui/pieces/knight-w.webp', tries = () => asked.filter(u => u === url).length;
+    board.setPosition(positionAfter(0), rules);
+    await msToReady(board, scene);
+    for (let i = 0; i < 40; i++) { held.get(url)!.fail(); await flush(); scene.tick(); await vi.advanceTimersByTimeAsync(1000); }
+    expect(tries()).toBe(4);
+    expect([...scene.pieces].find(p => p.square === 1)!.currentFrameUrl).toBe('small:knight-w');
+    board.setPosition(positionAfter(0), rules);
+    expect(tries()).toBe(5);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('shows a new kind of piece at once on a board that is already open', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { held } = holdStills(sharedSpriteCache(scene.renderer));
+    board.setPosition(positionAfter(0), rules);
+    await msToReady(board, scene);
+    for (const still of held.values()) still.come();
+    await flush(); scene.tick();
+    const next = structuredClone(positionAfter(0));
+    next.board[0] = 7; // An Archer in place of the Rook: a puzzle that keeps its board.
+    board.setPosition(next, rules); scene.tick();
+    expect(shown(scene)[0]).toBe('small:archer-w');
+    expect(shown(scene).slice(1).filter(url => !STILL.test(url!))).toEqual([]);
+    board.dispose();
   });
 
   it('replaces letter discs when their icons arrive and ignores a stale decode after switching back', async () => {
@@ -580,6 +682,18 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
       await vi.advanceTimersByTimeAsync(300); await still; await flush(); scene.tick();
       expect(king.currentBank!.id).toBe('fallen-spirit-0');
       expect(Math.abs(king.leanAngle - FLAT_LEAN)).toBeLessThan(1e-6);
+      // Rematches later the shared cache has let his cut-out go. The next fall cuts it again: it is no file to download.
+      board.setPosition(undone, plain); await flush(); scene.tick();
+      const cache = sharedSpriteCache(scene.renderer), url = 'fallen:spirit:0', budget = cache.budgetBytes;
+      cache.budgetBytes = 0; cache.add('filler', { width: 1, height: 1 }); cache.budgetBytes = budget;
+      expect(cache.has(url)).toBe(false);
+      const load = vi.spyOn(cache, 'load');
+      board.setPosition(mate, plain);
+      const again = board.play({ kind: 'fall', square: 4 });
+      await vi.advanceTimersByTimeAsync(300); await again; await flush(); scene.tick();
+      expect(load.mock.calls.map(([asked]) => asked)).not.toContain(url);
+      expect(cache.has(url)).toBe(true);
+      expect(king.currentBank!.id).toBe('fallen-spirit-0');
       board.dispose();
     } finally {
       (page as { createElement: unknown }).createElement = make;

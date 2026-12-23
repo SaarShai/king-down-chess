@@ -29,7 +29,8 @@ export function vignetteSource(puzzle: TacticPuzzle, daily: boolean): string {
   }
   const king = !daily && puzzle.rules.kings?.[0]?.king;
   const name = puzzle.category === 'king' ? 'king-' + (king || 'spirit').toLowerCase() : puzzle.category;
-  return pieceArt(name + '-w');
+  // Daily shows the figure of the side that the player moves, so two days with the same piece still look different.
+  return pieceArt(name + (daily && puzzle.fen.split(' ')[1] === 'b' ? '-b' : '-w'));
 }
 
 export function vignette(puzzle: TacticPuzzle, daily = false) {
