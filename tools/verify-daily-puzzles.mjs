@@ -183,14 +183,18 @@ async function move(page, from, to) {
   await page.getByRole('button', { name: 'End turn' }).click();
 }
 
-/** The seals and goal fit above the opponent strip. */
+/** One header: the seals, the goal and Menu fit in it, and it covers no square and no power of the opponent. */
 async function noHudOverlap(page, set = 1) {
-  const [hud, opp, title, goal] = await Promise.all(['.kd-daily-hud', '.play-opp', '.kd-daily-hud-title', '.play-daily-goal'].map(selector => page.locator(selector).boundingBox()));
-  assert.ok(hud && opp && title && goal, 'the strip and its goal show above the opponent strip');
-  const overlap = Math.max(0, Math.min(hud.x + hud.width, opp.x + opp.width) - Math.max(hud.x, opp.x)) * Math.max(0, Math.min(hud.y + hud.height, opp.y + opp.height) - Math.max(hud.y, opp.y));
-  assert.equal(overlap, 0, `the strip (${JSON.stringify(hud)}) covers the opponent strip (${JSON.stringify(opp)})`);
-  assert.equal(Math.round(title.height), 32, 'the seal row is 32 px tall');
-  assert.ok(goal.y >= title.y + title.height - .5 && goal.y + goal.height <= hud.y + hud.height + .5, 'the goal fits below the seals');
+  const [hud, seals, goal, menu, squares] = await Promise.all(['.kd-daily-hud', '.kd-daily-hud .kd-gauntlet-seals', '.play-daily-goal', '.kd-daily-hud .play-menu-button', '.play-grid'].map(selector => page.locator(selector).boundingBox()));
+  assert.ok(hud && seals && goal && menu && squares, 'the strip shows the seals, the goal and Menu');
+  const overlap = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  assert.equal(overlap(hud, squares), 0, `the strip (${JSON.stringify(hud)}) covers the board (${JSON.stringify(squares)})`);
+  const rival = page.locator('.play-opponent-group');
+  if (await rival.isVisible()) assert.equal(overlap(hud, await rival.boundingBox()), 0, 'the strip covers the opponent strip');
+  assert.equal(await page.locator('.play-opp .play-menu-button').count(), 0, 'no second header holds Menu');
+  assert.equal(overlap(goal, menu), 0, 'the goal stays clear of Menu');
+  assert.equal(overlap(goal, seals), 0, 'the goal stays clear of the seals');
+  assert.ok(goal.y >= hud.y - .5 && goal.y + goal.height <= hud.y + hud.height + .5, 'the goal fits in the strip');
   const text = await page.locator('.kd-daily-hud').innerText();
   assert.match(text.replace(/\s+/g, ' '), new RegExp(`DAILY #${set}\\b`, 'i'));
   assert.match(text.replace(/\s+/g, ' '), /HOME/i);
@@ -199,7 +203,7 @@ async function noHudOverlap(page, set = 1) {
 }
 
 /**
- * The layout faults on the screen now: parts of the strip that overlap, a strip title word cut at its edge, a
+ * The layout faults on the screen now: parts of the strip that overlap, a goal or count cut at its edge, a
  * sheet under the strip or above the screen, sheet parts that overlap, a message under the strip, a button off
  * the screen, a hit area under 44 x 44 px on a phone (the ::before of Leave counts; the part above the screen does
  * not), and a page that scrolls sideways. `fit`: both sheet actions are in the screen with no scroll.
@@ -215,7 +219,6 @@ async function layoutFaults(page, { fit = false } = {}) {
     if (hud && shown(hud)) {
       const parts = [...hud.children].filter(shown);
       parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(a.getBoundingClientRect(), b.getBoundingClientRect()) > 0) faults.push(`strip parts overlap: ${name(a)} / ${name(b)}`); }));
-      const title = hud.querySelector('.kd-daily-hud-title'), box = title.getBoundingClientRect();
       for (const seal of hud.querySelectorAll('.kd-gauntlet-seal')) {
         if (seal.scrollHeight > seal.clientHeight + 1) faults.push(`number outside seal: ${seal.textContent}`);
       }
@@ -227,11 +230,14 @@ async function layoutFaults(page, { fit = false } = {}) {
           faults.push(`label outside button: ${label.textContent}`);
         }
       }
-      for (const word of title.children) {
-        if (!shown(word)) continue;
-        const r = word.getBoundingClientRect();
-        if (r.top < box.bottom && r.right > box.right + .5) faults.push(`strip title word cut: ${word.textContent}`);
-        if (r.top < box.bottom && Math.abs((r.top + r.bottom) / 2 - (box.top + box.bottom) / 2) > 1) faults.push(`strip title word off centre: ${word.textContent}`);
+      const box = hud.getBoundingClientRect(), menu = hud.querySelector('.play-menu-button')?.getBoundingClientRect();
+      for (const words of hud.querySelectorAll('.kd-daily-task > p')) {
+        if (!shown(words)) continue;
+        const range = document.createRange(); range.selectNodeContents(words);
+        for (const r of range.getClientRects()) {
+          if (r.bottom > box.bottom + .5 || r.right > box.right + .5) faults.push(`strip words cut: ${words.textContent}`);
+          if (menu && overlap(r, menu) > 0) faults.push(`strip words under Menu: ${words.textContent}`);
+        }
       }
       const toast = document.querySelector('.play-toast');
       if (toast && shown(toast) && overlap(toast.getBoundingClientRect(), hud.getBoundingClientRect()) > 0) faults.push('the message is under the strip');

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { PLAIN as C, type PlainMarks } from '../plain-marks';
+import { HIT_RING, PLAIN as C, type PlainMarks } from '../plain-marks';
 import { PaperMarks, TUNE, drawInkSheet, highlightsToPlainMarks, isLightSquare, lastMoveWash, planMarks } from './PaperMarks';
 import { BOARD_SIZE, BOARD_Y, PAPER_BG, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
 
@@ -128,17 +128,17 @@ describe('planMarks', () => {
 });
 
 describe('drawInkSheet', () => {
-  it('washes last move deeper on light stone than on dark, within the floor and the cap', () => {
+  it('fills the last move a little deeper on light stone than on dark, within the floor and the cap', () => {
     expect(isLightSquare(sq('f1'))).toBe(true);
     expect(isLightSquare(sq('b4'))).toBe(false);
-    const fill = (square: number, opacity = 0.2) => {
+    const fill = (square: number, opacity = 0.23) => {
       const g = stubContext();
       drawInkSheet(g, { rings: [], paths: [], steps: [], shadows: [{ square, opacity }] }, false, false);
       return g.fills[0];
     };
-    expect(fill(sq('f1')).alpha).toBeCloseTo(0.2 * TUNE.washLight);
-    expect(fill(sq('b4')).alpha).toBeCloseTo(0.2 * TUNE.washDark);
-    expect(fill(sq('f1')).style).toBe(lastMoveWash(sq('f1'), 0.2).fill);
+    expect(fill(sq('f1')).alpha).toBeCloseTo(0.23 * TUNE.washLight);
+    expect(fill(sq('b4')).alpha).toBeCloseTo(0.23 * TUNE.washDark);
+    expect(fill(sq('f1')).style).toBe(lastMoveWash(sq('f1'), 0.23).fill);
     expect(fill(sq('f1'), 0.05).alpha).toBe(TUNE.washFloor);                     // the from-square never fades out
     expect(fill(sq('f1'), 1).alpha).toBe(TUNE.washMax);                          // nor drowns the move dots
   });
@@ -153,7 +153,7 @@ describe('drawInkSheet', () => {
         for (const t of tiles) {
           const tile = rgb(t), washed = over(t, w.fill, w.alpha);
           expect(contrast(tile, washed)).toBeGreaterThan(tiles === LIGHT ? 1.35 : 1.18);
-          // the glaze is warm: it reads as brass, not as a grey shadow
+          // the glaze is warm: it reads as amber, not as a grey shadow
           expect(washed[0] - washed[2]).toBeGreaterThan(tile[0] - tile[2] + 0.1);
         }
       }
@@ -163,12 +163,34 @@ describe('drawInkSheet', () => {
     expect(contrast(rgb('#d2c9ad'), over('#d2c9ad', now.fill, now.alpha))).toBeGreaterThan(contrast(rgb('#d2c9ad'), old) + 0.15);
   });
 
-  it('frames each last-move square with inked corner ticks (strokes over the wash)', () => {
-    const g = stubContext(), strokes: unknown[] = [];
-    const ctx = new Proxy(g, { get: (t, k: string) => (k === 'stroke' ? () => strokes.push((t as unknown as Record<string, unknown>).strokeStyle) : (t as unknown as Record<string, unknown>)[k]) });
-    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], shadows: [{ square: sq('e2'), opacity: 0.12 }, { square: sq('e4'), opacity: 0.24 }] }, false, false);
-    expect(g.fills).toHaveLength(2);
-    expect(strokes.filter(s => s === '#5e4113')).toHaveLength(8);               // 4 corners x 2 squares
+  /** The strokes and the arcs that the sheet draws. */
+  const drawn = (marks: Partial<PlainMarks>, outline = false) => {
+    const g = stubContext(), strokes: unknown[] = [], frames: number[][] = [], arcs: number[][] = [];
+    const extra: Record<string, unknown> = { stroke: () => strokes.push((g as unknown as Record<string, unknown>).strokeStyle),
+      strokeRect: (...box: number[]) => frames.push(box), arc: (...ring: number[]) => arcs.push(ring) };
+    const ctx = new Proxy(g, { get: (t, k: string) => extra[k] ?? (t as unknown as Record<string, unknown>)[k] });
+    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], ...marks }, false, false, outline);
+    return { fills: g.fills, strokes, frames, arcs };
+  };
+  const shadows = [{ square: sq('e2'), opacity: 0.12 }, { square: sq('e4'), opacity: 0.24 }];
+
+  it('marks each last-move square with one amber fill; an outline comes only with more contrast', () => {
+    const plain = drawn({ shadows });
+    expect(plain.fills).toHaveLength(2);
+    expect(plain.strokes).toHaveLength(2);                                     // the torn edge of each fill, and no corner ticks
+    expect(plain.frames).toEqual([]);
+    expect(drawn({ shadows }, true).frames).toHaveLength(2);
+  });
+
+  it('rings the square that a shot hit in red, in its middle, and never as a target', () => {
+    const { strokes, arcs } = drawn({ shadows, hits: [sq('d6')] });
+    expect(arcs).toHaveLength(1);
+    expect(strokes.at(-1)).toBe(HIT_RING.color);
+    const marks: PlainMarks = { rings: [], paths: [], steps: [], hits: [sq('d6')] }, base = { flipped: false, isPhone: false, band: () => Infinity, hasPiece: () => true };
+    const plan = planMarks(marks, base);
+    expect(plan.sheetInk).toBe(true);
+    expect(plan.anchors.size).toBe(0);
+    expect(planMarks({ ...marks, hits: [] }, base).sheetKey).not.toBe(plan.sheetKey);
   });
 });
 

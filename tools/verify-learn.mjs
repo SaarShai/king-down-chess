@@ -11,7 +11,7 @@
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
 //   6. Learn on Home opens the map after a local move. Back goes Home and Forward opens Learn again without a save
-//      write. Leave and Back return to Home with or without a local save. Back from a direct link needs no board input.
+//      write. Leave and Back return to the map, then Home, with or without a local save. Back from a direct link needs no board input.
 //      The online menu gate is checked in controller.test.ts.
 //   7. Leave while the board code loads (held by the check): the page goes Home, and no normal game opens or saves.
 //   8. Each goal at 375x667: one line in the narrator; with the phone's text at 150% (text-size-adjust, a mobile
@@ -261,7 +261,7 @@ async function stripFits(page, step, { hints = true } = {}) {
   assert.ok(hud.height >= 44, 'the strip leaves room for a full tap target');
   assert.equal(await page.locator('.kd-learn-trail [data-status="current"]').count(), 1);
   const text = (await page.locator('.kd-learn-hud').innerText()).replace(/\s+/g, ' ');
-  for (const word of ['/22 solved', step, ...(hints ? ['HINT'] : []), 'HOME']) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
+  for (const word of ['/22 solved', step, ...(hints ? ['HINT'] : []), 'LEARN MAP']) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
   if (!hints) assert.equal(await page.getByRole('button', { name: 'Show a hint' }).count(), 0, 'hints are parked: the strip has no Hint');
   const scroll = await page.evaluate(() => { const bar = document.querySelector('.kd-learn-hud'); return bar.scrollWidth - bar.clientWidth; });
   assert.ok(scroll <= 0, `the strip fits its width (${scroll} px over)`);
@@ -390,9 +390,9 @@ try {
     assert.equal(JSON.parse(archerSave).solved.length, 5);
     await puzzleOn(page, 0);
     await stripFits(page, 'Act I');
-    note('375x667: the strip shows Learn, Act I, Hint and Home, with no overlap on the opponent strip or the board');
+    note('375x667: the strip shows Learn, Act I, Hint and Learn map, with no overlap on the opponent strip or the board');
     await hit44(page, '.kd-learn-hud .kd-button', '375x667 strip');
-    note('375x667: Hint and Home in the strip have a tap area of 44 px or more in the screen (elementFromPoint)');
+    note('375x667: Hint and Learn map in the strip have a tap area of 44 px or more in the screen (elementFromPoint)');
     // The hint: first the piece, then also the target.
     await page.getByRole('button', { name: 'Show a hint' }).click();
     await page.locator('.play-square[data-hint="piece"]').waitFor();
@@ -557,8 +557,22 @@ try {
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     await page.goBack();
+    await page.locator('.kd-learn-map').waitFor();
+    assert.equal(await page.locator('.kd-learn-hud').count(), 0, 'Back from a puzzle opens the map that it came from');
+    // Forward returns to the map, as a reload of a puzzle does. It must not put a second map or a second run over the first.
+    await page.goForward();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Forward from the map keeps one map');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await puzzleOn(page, 0);
+    assert.deepEqual([await page.locator('.kd-learn-map').count(), await page.locator('.kd-learn-hud').count()], [0, 1],
+      'Continue after Forward opens one puzzle with no map over it');
+    await page.goBack();
+    await page.locator('.kd-learn-map').waitFor();
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back after Forward opens one map');
+    await page.goBack();
     await page.locator('.play-home').waitFor();
-    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back removes Learn');
+    assert.equal(await page.locator('[class*="kd-learn"]').count(), 0, 'Back from the map removes Learn');
     await page.goForward();
     assert.equal(new URL(page.url()).hash, '#learn');
     await page.locator('.kd-learn-map').waitFor();
@@ -567,13 +581,14 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'Back and Forward preserve the local save');
     assert.deepEqual(await saveWrites(page), priorWrites, 'practice does not write the local game');
     assert.equal(await page.locator('.kd-learn-hud').count(), 1, 'only one puzzle is active');
-    note('390x844: Moves opens from Menu. Learn opens from Home. Back opens Home. Forward opens the Learn map and Start works. The local save is intact');
+    note('390x844: Moves opens from Menu. Learn opens from Home. Back opens the map, then Home. Forward opens the Learn map and Start works. The local save is intact');
 
-    await page.locator('.kd-learn-hud').getByRole('button', { name: 'Home', exact: true }).click();
-    await page.locator('.play-home').waitFor();
+    await page.locator('.kd-learn-hud').getByRole('button', { name: 'Learn map', exact: true }).click();
+    await page.locator('.kd-learn-map').getByRole('button', { name: 'Home', exact: true }).click();
+    await page.waitForFunction(() => !document.querySelector('[class*="kd-learn"]') && !document.querySelector('dialog[open]'));
     assert.equal(await page.evaluate(() => document.body.dataset.page), 'home');
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
-    note('390x844: Leave opens Home and keeps the saved local match intact');
+    note('390x844: Leave opens the Learn map; Home on the map opens Home and keeps the saved local match intact');
 
     await settle(page);
     const homeUrl = page.url();

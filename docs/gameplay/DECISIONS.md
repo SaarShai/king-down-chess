@@ -13,6 +13,10 @@ Board style on the web gets a third choice, Pixel, beside Papercraft and Painted
 
 **Replaces:** the two-way choice of Papercraft or Painted. It takes up the pixel art proposal that [KD-2026-12-13-PAPER](#kd-2026-12-13-paper) left room for. The parked Papercraft work stays parked. Implementation: [commit 51d21741f](https://github.com/SaarShai/king-down-chess/commit/51d21741f9b7dd7ed679f6735ecaee50150a768c).
 
+## KD-2026-12-22-FIRST-ARMY
+
+**22 December 2026 · Saar · Ship.** “Build all of them.” This accepts mockup W1a of the screen review of [PR 549](https://github.com/SaarShai/king-down-chess/pull/549). On the website, the first Bot game of a new player uses the back rank QRNAKBBS, so it holds the Archer and the Beast from the opening lesson on Home. A player is new when this device has no started game, no saved game and no online game. **Replaces:** the random draw for that one game. Later new games, changed pools and online games still draw, and the pool does not change. A rematch keeps its army. See `firstArmy` in `src/interface/play/new-game.ts` and its test.
+
 ## KD-2026-12-19-FRIEND-FIRST
 
 **19 December 2026 · Saar · Ship.** “Go ahead and ship both fixes directly.” This implements [the invitation decision](#kd-2026-12-02-invite) in Play a person. The host plays Black for a named invitation, a return invitation or a link. The invited friend plays White. **Replaces:** the random colour choice on these three paths. Guest access stays unchanged. See [the invitation tests](https://github.com/SaarShai/king-down-chess/blob/f08ebda3d6cf7edba4a6b7e5022bdf58c5075308/src/interface/people/host/online.test.ts) and [the queue](../QUEUE.md#next).

@@ -4,6 +4,8 @@ import { text } from './texts';
 import { A, B, G, K, KINGS, L, LETTERS, M, N, O, P, Q, R, S } from '../../rules/engine';
 import { DEAL_CARDS, FAIR_BAND_CARDS } from '../../content/cards';
 import { GameRules } from '../../game-rules';
+import { kingDisplayName } from '../../king-label';
+import { gameConfig } from '../../rules/game-config';
 import { learningEntry, type LearnSubject } from './learning';
 import type { GuideOptions } from './guide';
 
@@ -12,7 +14,7 @@ export const closeGuidePanel = () => guide?.closeGuidePanel();
 
 /** Keep the rules readable on the first offline visit. The demonstrations download on first use. */
 function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {}) {
-  const base = new GameRules();
+  const base = new GameRules(gameConfig('play').rules('both', [null, null], [[], []]));
   const topics: LearnSubject[][] = [
     ([A, S, G, M, O, L, P, N, B, R, Q, K] as const).map(type => ({ kind: 'piece', type })),
     Object.values(KINGS).flat().map(id => ({ kind: 'power', id })),
@@ -30,7 +32,9 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
     list.label = ['Pieces', 'Kings', 'Cards'][i];
     for (const topic of group) {
       const key = topic.kind + '/' + (topic.kind === 'piece' ? LETTERS[topic.type] : topic.id);
-      const entry = match?.describe?.(topic) ?? learningEntry(topic, base);
+      // A match describes its own pieces, powers and cards. The other topics follow the rules of a new game.
+      const own = match && (topic.kind === 'piece' || match.powers.includes(key) || match.cards.includes(key));
+      const entry = own && match.describe?.(topic) || learningEntry(topic, base);
       entries.set(key, entry);
       const option = document.createElement('option');
       option.textContent = entry.name;
@@ -41,7 +45,7 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
   });
   function show() {
     const key = picker.value, item = entries.get(key)!;
-    kind.textContent = [item.king ? item.king + ' King' : item.kind, match?.status(key) || item.uses].filter(Boolean).join(' · ');
+    kind.textContent = [item.king ? kingDisplayName(item.king) + ' King' : item.kind, match?.status(key) || item.uses].filter(Boolean).join(' · ');
     line.textContent = item.full;
   }
   picker.value = id && entries.has(id) ? id : 'piece/A';

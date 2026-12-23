@@ -72,9 +72,9 @@ export const safetyShown = (view: View, guestViewer: boolean) => humanOpponent(v
 export function challengeOffered({ app, kind, guest, join }: { app: boolean; kind: View['kind'] | undefined; guest: boolean; join: boolean }): boolean {
   return !app && !!kind && kind !== 'solo' && (guest || join);
 }
-/** The plates of the person-game result card, in order. `challenge` sits in the slot of main's `new-game`. */
-export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'options' | 'challenge' | 'new-game' | 'home';
-export function personCardPlates(rematch: Rematch, { human, challenge }: { human: boolean; challenge: boolean }): PersonPlate[] {
+/** The plates of the person-game result card, in order. `challenge` sits in the slot of main's `new-game`. Menu holds Report and Block. */
+export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'challenge' | 'new-game' | 'home';
+export function personCardPlates(rematch: Rematch, { challenge }: { challenge: boolean }): PersonPlate[] {
   const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' ? ['rematch'] : [];
-  return [...first, ...(human ? ['options' as const] : []), challenge ? 'challenge' : 'new-game', 'home'];
+  return [...first, challenge ? 'challenge' : 'new-game', 'home'];
 }

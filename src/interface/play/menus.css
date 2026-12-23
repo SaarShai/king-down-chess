@@ -23,8 +23,6 @@
 .segmented .kd-segment { flex-basis: max-content; overflow-wrap: normal; hyphens: none; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .segment-art { display: inline-flex; align-items: flex-end; block-size: 34px; }
 .segment-art img { block-size: 34px; inline-size: auto; max-inline-size: 26px; object-fit: contain; }
-.side-kings { display: inline-flex; }
-.side-kings img + img { margin-left: -8px; }
 /* A setting row: the name at the left, the control at the right. */
 .segment-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--divider); }
 .segment-name { flex: 1 0 max-content; min-width: 0; font-size: .9375rem; }
@@ -39,11 +37,6 @@
 .piece-card { position: relative; z-index: 5; margin-top: 10px; padding: 16px; border-radius: 14px; background: var(--surface-raised); box-shadow: var(--elevation-panel);
   scroll-margin-block: calc(var(--bar-top) + var(--safe-top) + 8px) calc(var(--bar-phone) + var(--safe-bottom) + 8px); }
 .piece-card::before { content: ''; position: absolute; top: -7px; left: calc(var(--arrow, 40px) - 7px); width: 14px; height: 14px; background: var(--surface-raised); transform: rotate(45deg); }
-.piece-card-head { display: flex; align-items: center; gap: 12px; }
-.piece-card-head > img { width: 56px; height: 96px; object-fit: contain; flex: none; }
-.piece-card-head h3 { flex: 1; min-width: 0; font-family: var(--font-title); font-size: 1.5rem; }
-.piece-card-head h3:focus { outline: none; }
-.piece-card-head .kd-button { border: 0; background: transparent; box-shadow: none; color: var(--info); }
 .piece-card p { margin: 12px 0; }
 .piece-card > .kd-button { inline-size: 100%; min-height: 44px; flex-direction: row-reverse; }
 /* The small board: 64 static cells in the person's view, 16 px or more each; the last action in the "Last" colour. */
@@ -368,24 +361,20 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .play-opp > .profile-portrait { width: 40px; height: 40px; object-fit: cover; }
 .home-invite-row { grid-template-columns: auto 1fr; padding-block: 8px; }
 .home-invite-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
-.home-secondary-actions .kd-button, .home-start > .all-games, .home-summary.kd-button {
+.home-secondary-actions .kd-button, .home-start > .all-games {
   justify-self: center;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
 }
-.home-summary.kd-button { padding: 0 8px; min-height: 44px; color: var(--text-muted); font-size: .875rem; }
-.home-summary .kd-icon { order: 1; width: 14px; }
-.home-welcome { display: grid; justify-items: center; gap: 2px; text-align: center; }
 .home-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; }
-.home-text-action, .home-secondary-actions .kd-button {
+.home-secondary-actions .kd-button {
   display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px;
   color: #5c4632; font: 600 .9375rem/1.3 var(--font-reading);
   text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px;
 }
 .home-start > .group-title { margin: 4px 0 -6px; }
-.home-welcome .home-intro { margin: 8px 0 0; max-inline-size: 36ch; color: #5c4632; font-size: .9375rem; text-wrap: balance; }
-.home-welcome .home-hero-new, .setup-foot > .kd-button, .setup-confirm .kd-button[data-kind='main'] {
+.setup-foot > .kd-button, .setup-confirm .kd-button[data-kind='main'] {
   inline-size: 100%;
   min-height: 54px;
   border-radius: var(--radius-round);
@@ -395,7 +384,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   text-transform: uppercase;
 }
 .home-start .kd-button[aria-busy='true'] .kd-reason { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (hover: hover) and (pointer: fine) { button.home-game-row:hover, .home-summary.kd-button:hover { background: var(--surface-muted); } }
+@media (hover: hover) and (pointer: fine) { button.home-game-row:hover { background: var(--surface-muted); } }
 /* Owner, 2026-12-04: Daily and Gauntlet sit at the top left of Home. */
 .home-topbar-modes { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* In every layout the two modes take the top left corner of the window; the account controls keep their place. */
@@ -610,16 +599,13 @@ body > .kd-sr { inset: 0 auto auto 0; }
 }
 .king-portrait { position: absolute; left: 50%; width: auto; max-width: none; height: calc(var(--king-h) / var(--fill, 1)); translate: -50% calc(var(--foot, 0) * 100%); }
 .setup-figure .king-portrait { bottom: calc(var(--contact) * .5); }
-.setup-figure-random img { filter: grayscale(1) brightness(0.85); }
 .setup-seat-copy { display: grid; align-self: start; justify-items: center; width: 100%; gap: 2px; text-align: center; }
 .setup-seat-copy strong { font: 650 .8125rem/1.2 var(--font-title); letter-spacing: .045em; }
 .setup-seat-power, .setup-seat-edit { display: inline-flex; gap: 4px; align-items: center; justify-content: center; }
 .setup-seat-power { flex-wrap: wrap; row-gap: 3px; min-height: 17px; color: var(--info); font: 650 .75rem/1.2 var(--font-title); }
 .setup-seat-power img { width: 17px; height: 17px; object-fit: contain; }
 .setup-seat-effect { flex-basis: 100%; color: var(--text); font: 400 .8125rem/1.25 var(--font-reading); text-wrap: balance; }
-/* The computer portrait is 24 px: each caption takes that height, so both kings stand on one line. */
 .setup-seat-edit { min-height: 24px; color: var(--text-muted); font-size: .875rem; overflow-wrap: normal; }
-.setup-seat-edit .profile-portrait { width: 24px; height: 24px; }
 .setup-seat-edit .kd-icon { inline-size: 14px; block-size: 14px; }
 /* A small brass crest: 0.6 of the VS size, with the layout box of the full VS. */
 .setup-vs {
@@ -809,9 +795,8 @@ body > .kd-sr { inset: 0 auto auto 0; }
   .setup-friend-foot { grid-template-columns: 1fr 1fr; }
   .setup-friend-foot .kd-button[data-kind='main'] { font-size: .875rem; }
   .setup-seat-copy { gap: 0; }
-  /* A short landscape seat row has small figures: no shared rows and no crest. */
-  .setup-figures { grid-template-rows: auto; }
-  :is(.setup-seat.kd-button, .setup-seat-static) { grid-row: auto; grid-template-rows: minmax(40px, 1fr) auto; }
+  /* A short seat row has small figures and no crest. The seats still share its rows, so both kings have one size and one ground line. */
+  .setup-figures { grid-template-rows: minmax(40px, 1fr) auto; }
   .setup-vs { grid-row: auto; padding: 0; color: inherit; font-size: clamp(25px, 6vw, 46px); background: none; }
 }
 

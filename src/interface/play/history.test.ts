@@ -183,5 +183,5 @@ it('a close of History sets the scroll of the screen back to 0 before the screen
 });
 
 it('places the phone History list with the scroll of the screen', () => {
-  expect(main).toContain('historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop)');
+  expect(main).toContain("historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop, screen.dataset.form === 'wide')");
 });

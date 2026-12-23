@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
-import { playDetail, resumeLabel } from './home';
+import { afterEach, expect, it, vi } from 'vitest';
+import { introDone, playDetail, resumeLabel } from './home';
 import { meetPiece, ruleTop } from './title/gate';
 import { A, G, L, M, O, P, S } from '../../rules/engine';
 import { text } from './texts';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const source = readFileSync(new URL('./home.ts', import.meta.url), 'utf8');
 const css = ['menus.css', 'paper-skin-screens.css'].map(file => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).join('\n');
@@ -112,4 +114,22 @@ it('returns each flock to the far side behind the shoulders, never in plain sigh
       expect(flight(4, index, near).opacity).toBeGreaterThan(.8);
     }
   }
+});
+
+it('Home offers the film only to a player who has not seen it and has no progress', () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } });
+  const none = { resume: null, people: [] };
+  expect(introDone(none)).toBe(false);
+  expect(introDone({ ...none, resume: {} } as never)).toBe(true);
+  expect(introDone({ ...none, people: [{}] } as never)).toBe(true);
+  for (const key of ['kingdown.film-seen', 'kingdown.learn.v1', 'kingdown.dailyPuzzles.v1', 'kingdown.gauntlet.run.v1']) {
+    store.set(key, '1'); expect(introDone(none), key).toBe(true); store.clear();
+  }
+});
+it('Home offers Sign in beside Settings only to a signed-out player of a build with sign-in', () => {
+  expect(source).toMatch(/signIn\.hidden = !d\.account\?\.canSignIn;\s*end\.append\(signIn, settingsBtn\)/);
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+  expect(main).toContain("const canSignIn = () => peopleStatus === 'ready' && !!people?.canSignIn && !people.signedIn;");
+  expect(main).toContain('onSignIn: accountSignIn');
 });

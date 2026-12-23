@@ -186,8 +186,7 @@ body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
 :is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) b { font: 700 1.04rem/1.1 var(--font-reading); color: var(--ivory); text-transform: none; letter-spacing: 0; }
 :is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) span { font: 400 1rem/1.1 var(--font-reading); color: var(--silver); }
 .kd-daily-scrim .kd-gauntlet-stats { margin: 0; padding: 10px 0; border-block: 1px solid var(--hairline); }
-.kd-daily-scrim .kd-gauntlet-stat dt { color: var(--silver); font: 400 1rem/1 var(--font-reading); text-transform: none; letter-spacing: 0; }
-.kd-daily-scrim .kd-gauntlet-stat dd { color: var(--ivory); font: 700 1.36rem/1 var(--font-reading); }
+.kd-daily-scrim .kd-gauntlet-stat dt { font: 400 1rem/1 var(--font-reading); text-transform: none; letter-spacing: 0; }
 .kd-daily-scrim .kd-gauntlet-streak { border: 0; background: transparent; color: var(--honey); font: 700 1.12rem/1.1 var(--font-reading); text-transform: none; box-shadow: none; }
 .kd-daily-scrim .kd-daily-share-status { font: 400 1rem/1.2 var(--font-reading); color: var(--parchment); }
 .kd-daily-scrim .kd-daily-share-status:empty { display: none; }
@@ -248,18 +247,13 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
   background: none; border: none; box-shadow: none; color: var(--honey);
   font: 700 1.03rem/1 var(--font-reading); margin: 0; padding: 0; text-transform: none; letter-spacing: 0;
 }
-:is(.kd-daily-hud,.kd-learn-hud) :is(.kd-gauntlet-hud-boss, .kd-daily-hud-name) {
+.kd-learn-hud .kd-gauntlet-hud-boss {
   color: var(--silver); font: 400 1rem/1.2 var(--font-reading); text-transform: none; letter-spacing: 0; min-width: 0;
 }
-.kd-daily-hud .kd-gauntlet-hud-tier { display: none; }
-/* With the tier hidden, keep a zero-width first item. If the whole name cannot
-   fit, flex moves it below the clipped row instead of showing half a word. */
 .kd-gauntlet-hud.kd-daily-hud { column-gap: clamp(4px, 6vw - 1rem, 10px); }
-.kd-gauntlet-hud.kd-daily-hud .kd-daily-hud-title { column-gap: 0; }
-.kd-daily-hud .kd-daily-hud-title::before { content: ''; flex: none; width: 0; height: 32px; }
 /* Scale the controls with the root font once. Leave the goal and prompts at
    the full reading size when the browser also enlarges runs of text. */
-.kd-daily-hud > :not(.play-daily-goal),
+.kd-daily-hud > :not(.kd-daily-task),
 .play-game[data-puzzle] :is(.play-opponent-group, .play-turn-buttons) {
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
@@ -277,7 +271,7 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 :is(.kd-daily-hud,.kd-learn-hud) .kd-gauntlet-leave {
   color: var(--ivory); font-size: 1rem; padding: 0 7px; margin: 0 0 0 auto; background: none; box-shadow: none; min-width: 44px; min-height: 44px;
 }
-.kd-daily-hud .play-daily-goal { font: 700 min(1.05rem, 5.9vw)/1.18 var(--font-reading); color: var(--parchment); border-color: var(--hairline); padding: 6px 0 8px; }
+.kd-daily-hud .play-daily-goal { font: 700 min(1.05rem, 5.9vw)/1.18 var(--font-reading); color: var(--parchment); }
 .play-game[data-puzzle] .play-turn-buttons { container: puzzle-turn / inline-size; }
 @container puzzle-turn (max-width: 14em) {
   .play-game .play-turn-buttons .kd-button[data-kind=main] { font-size: 1.05rem; gap: 4px; }
@@ -294,6 +288,11 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
   font: 700 clamp(1.05rem, 4.55vw, 1.34rem)/1.09 var(--font-title); color: var(--parchment); white-space: normal; text-wrap: balance;
 }
 .play-game[data-puzzle] .play-opponent-group > strong { max-width: none; }
+/* The Daily header names the task. The opponent's row stays only for a power or cards, below that header. */
+.play-game[data-puzzle=daily] .play-opp { align-items: end; }
+.play-game[data-puzzle=daily] .play-opponent-group .play-seat-ring,
+body:has(.kd-daily-hud:not([data-rival])) .play-opponent-group { display: none; }
+body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::before, body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::after { content: none; }
 .play-game[data-puzzle] .play-opp .opponent-clock { display: none; }
 .play-game[data-puzzle] .play-reader .play-instruction { font-weight: 700; color: var(--parchment); }
 .play-game[data-puzzle] .play-toast {

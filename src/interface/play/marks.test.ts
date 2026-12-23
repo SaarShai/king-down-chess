@@ -162,6 +162,12 @@ it.each([false,true])('a target power or card leaves its affected square only (c
   expect(move).toBeTruthy();const marks=resultMarks(f.rules.makeMove(f.pos,move),[{before:f.pos,move}]);
   expect(marks).toEqual({rings:[],paths:[],steps:[],shadows:[{square:sq('a6'),opacity:.24}]});
 });
+it('a Control shot has the hit ring of a plain shot', () => {
+  const f = fixture('7k/7p/8/3p4/8/2AR4/8/K7 w - - 0 1', { hands: [['Control'], []] });
+  const move = f.rules.legalMoves(f.pos).find(m => m.power === 'control' && m.from === sq('d3') && m.from === m.to && m.captures.includes(sq('d5')))!;
+  expect(move).toBeTruthy();
+  expect(resultMarks(f.rules.makeMove(f.pos, move), [{ before: f.pos, move }]).hits).toEqual([sq('d5')]);
+});
 it('Result: a taken king has the square where it was taken', () => {
   const f = fixture('7k/7R/8/8/8/8/8/K7 w - - 0 1'), m = f.move('h7', 'h8');
   expect(kingSquare([{ pos: f.pos }], 1)).toBe(sq('h8'));
@@ -218,4 +224,20 @@ it('playback keeps the plain rings: no target shape, no second-step dash, the Fr
   const haste = fixture('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', { kings: [{ king: 'Flame', power: 'Haste' }, null] }), next = haste.rules.makeMove(haste.pos, haste.move('b1', 'c3', m => m.power === 'haste'));
   const step = haste.rules.legalMoves(next).find(m => !m.pass && m.from === sq('c3'))!;
   expect(previewMarks(haste.rules, next, [step], undefined, [], undefined, false).rings.find(r => r.square === step.to)).toEqual({ square: step.to, color: C.move, role: 'focus', width: 1.25, size: step.captures.length ? 1.12 : .78 });
+});
+it.each([
+  ['a step', '7k/7p/8/8/8/8/4P3/K7 w - - 0 1', 'e2', 'e4', {}, []],
+  ['a capture', '7k/7p/8/8/8/3p4/4P3/K7 w - - 0 1', 'e2', 'd3', {}, []],
+  ['an Archer shot', '7k/7p/8/8/3p4/3P4/3A4/K7 w - - 0 1', 'd2', 'd4', {}, ['d4']],
+  ['a Beast chain', '7k/7p/5p2/4p3/3S4/8/8/K7 w - - 0 1', 'd4', 'f6', {}, []],
+  ['a Maester swap', '7k/7p/8/8/3MP3/8/8/K7 w - - 0 1', 'd4', 'e4', {}, []],
+  ['an Ogre push', '7k/7p/8/4p3/3O4/8/8/K7 w - - 0 1', 'd4', 'e5', {}, []],
+  ['Death Touch', '7k/7p/8/8/8/8/1n6/K7 w - - 0 1', 'a1', 'b2', { kings: [{ king: 'Shadow', power: 'DeathTouch' }, null] }, ['b2']],
+] as const)('the last move: %s fills its squares, and only a hit from a distance has the red ring', (name, fen, from, to, over, hits) => {
+  const f = fixture(fen, over as Partial<Rules>), shot = hits.length > 0;
+  const m = f.move(from, to, m => name === 'a Beast chain' ? m.captures.length === 2 : name === 'an Ogre push' ? !!m.shove : !shot || m.from === m.to);
+  const action = { before: f.pos, move: m }, marks = mergeMarks(resultMarks(f.rules.makeMove(f.pos, m), [action]));
+  expect(marks.shadows!.map(mark => mark.square)).toEqual(expect.arrayContaining([sq(from), sq(to)]));
+  expect(marks.hits ?? []).toEqual(hits.map(sq));
+  expect(marks.rings).toEqual([]);
 });

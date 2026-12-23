@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { expect, it, vi } from 'vitest';
+import { Game } from '../../game';
+import { colorOf, parseSq } from '../../rules/engine';
+import { POWERS_BALANCED } from '../../rules/rules';
+import { armKey, DraftTurn, isDirect } from './turn';
 import { readingText, text } from './texts';
+import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
@@ -36,6 +41,18 @@ it('clears Gauntlet eligibility and invalidates a pending check when its save di
   expect(page.resumableGauntletCheck).toBe(2);
 });
 
+it.each([['acceptInvite', /onAcceptInvite: (id => .*),\n/], ['declineInvite', /onDeclineInvite: (id => .*),\n/]] as const)('%s shows no note after the account changes, and one after a fault', async (call, handler) => {
+  for (const [error, notes] of [[new ObsoleteAction(), 0], [new Error('offline'), 1]] as const) {
+    const announce = vi.fn(), home = vi.fn(), refresh = vi.fn();
+    const people = { incomingInvites: [{ invite_id: 'a' }], refresh, [call]: vi.fn(async () => { throw error; }) };
+    const code = transformSync(file.pathname, `(${source.match(handler)![1]})('a')`).code;
+    runInNewContext(code, { people, announce, home, ObsoleteAction, onlineNote: '', state: { view: { game_id: 'a' } } });
+    await new Promise(done => setTimeout(done, 0));
+    expect(people[call]).toHaveBeenCalledOnce(); expect(announce).toHaveBeenCalledTimes(notes);
+    expect(home).toHaveBeenCalledTimes(notes); expect(refresh).toHaveBeenCalledTimes(notes);
+  }
+});
+
 it('keeps Control and its cancel action visible while reading Mercy, including a partially selected target', () => {
   const noop = () => {};
   const control = () => ({ dataset: {}, focus: vi.fn() });
@@ -43,9 +60,9 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   const passive = { name: 'Mercy', key: null, side: 0, card: null, subject: { kind: 'power', id: 'Mercy' }, control: control(), short: 'King moves one or two squares.' };
   const draft = { armed: 'control' as string | null, arm() { this.armed = null; }, position: { board: [] } };
   const scope = {
-    draft, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
+    draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
-    ended: false, saveBlocked: () => false, onlineActive: false, form: 'compact', choice: [], playingAction: null,
+    ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
     armedCost: () => 'Uses turn', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
@@ -56,7 +73,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
       model.headTools = [action]; return { short: { textContent: passive.short } };
     },
   };
-  bind(['pressResource', 'readerModel', 'cancelArmed', 'updateTurnSlip'], scope);
+  bind(['pressResource', 'keepChosen', 'readerModel', 'cancelArmed', 'updateTurnSlip'], scope);
   const page = scope as typeof scope & {
     pressResource(res: typeof passive): void;
     readerModel(): { title: string; primary: string[] };
@@ -78,24 +95,74 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect(card.control.focus).toHaveBeenCalled();
 });
 
-it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
-  const goal = { textContent: '', style: { minHeight: '' } };
-  const hud = { querySelector: vi.fn().mockReturnValueOnce(null).mockReturnValue(goal), appendChild: vi.fn((node: typeof goal) => node) };
+it('keeps the chosen piece when a card or a power opens, and drops it only when it cannot use the armed one', () => {
+  const noop = () => {};
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Leap', 'Firewall'], []] }); game.load(game.context.fromFen('4k2r/8/8/8/8/8/P7/R3K3 w - - 0 1'));
+  const draft = new DraftTurn(game), rook = parseSq('a1');
+  const keys = [...new Set(game.legal.map(armKey).filter((key): key is string => !!key))];
+  const uses = (key: string) => game.legal.some(m => armKey(m) === key && m.from === rook && !isDirect(m));
+  const useful = keys.find(uses)!, useless = keys.find(key => !uses(key))!;
+  expect([!!useful, !!useless], 'the position gives the rook one usable and one useless action').toEqual([true, true]);
+  const res = (key: string | null, side = 0) => ({ name: key ?? 'Mercy', key, side, card: null, subject: { kind: 'card', id: 'x' }, control: { dataset: {} }, short: '' });
   const scope = {
-    document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? hud : null },
-    el: () => goal, playPuzzle: vi.fn(), studyPrefix: /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i,
+    draft, player: 0, cpu: () => 1, selected: rook as number | null, inspected: rook as number | null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false,
+    thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, refusalReason: () => null,
+    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
+  };
+  bind(['pressResource', 'keepChosen'], scope);
+  const press = (scope as typeof scope & { pressResource(r: ReturnType<typeof res>): void }).pressResource;
+  const chosen = () => [scope.selected, scope.inspected, draft.armed];
+  press(res(null, 1)); expect(chosen(), 'read the opponent power').toEqual([rook, rook, null]);
+  press(res('no-such-card')); expect(chosen(), 'a card that is not usable now').toEqual([rook, rook, null]);
+  press(res(useful)); expect(chosen(), 'arm a card that the rook can use').toEqual([rook, rook, useful]);
+  press(res(useful)); expect(chosen(), 'cancel it').toEqual([rook, rook, null]);
+  press(res(useless)); expect(chosen(), 'arm a card that the rook cannot use').toEqual([null, null, useless]);
+  scope.selected = scope.inspected = parseSq('h8');
+  press(res(useless)); expect(chosen(), 'cancel after an enemy target').toEqual([null, null, null]);
+});
+
+it('shows the quiet count of a match only while the player reads nothing else', () => {
+  const scope = {
+    screen: { dataset: {} as Record<string, string> }, ended: false, thinking: false, arrangement: null, choice: [] as number[], shown: null as object | null,
+    selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, position: { halfmove: 94 } },
+    quietReset: 'reset', quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
+    el: (_tag: string, className: string, words = '') => ({ className, words, parts: [] as unknown[], replaceChildren(...parts: unknown[]) { this.parts = parts; }, get lastChild() { return { remove: () => this.parts.pop() }; } }),
+  };
+  bind(['quietLine', 'drawQuietCount'], scope);
+  const quietLine = (short?: boolean) => (scope as typeof scope & { quietLine(short?: boolean): { parts: { words?: string }[] } | undefined }).quietLine(short);
+  expect(quietLine()!.parts.map(part => part.words)).toEqual(['94', undefined, 'reset']);
+  expect(quietLine(true)!.parts.map(part => part.words), 'beside another line').toEqual(['94', undefined]);
+  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { screen: { dataset: { puzzle: 'daily' } } }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
+    const before = { ...scope };
+    Object.assign(scope, busy);
+    expect(quietLine(), JSON.stringify(busy)).toBeUndefined();
+    Object.assign(scope, before);
+  }
+});
+
+it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
+  const node = (className: string) => ({ className, textContent: '', style: { minHeight: '' }, hidden: false });
+  const parts: ReturnType<typeof node>[] = [];
+  const task = { querySelector: (selector: string) => parts.find(part => part.className.includes(selector.slice(1))) ?? null, appendChild: vi.fn((part: ReturnType<typeof node>) => (parts.push(part), part)) };
+  const scope = {
+    document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? { querySelector: () => task } : null },
+    el: (_tag: string, className: string) => node(className), playPuzzle: vi.fn(), drawQuietCount: vi.fn((_node: unknown, game: { pos: { halfmove: number } }) => game.pos.halfmove >= 90),
+    studyPrefix: /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i,
   };
   bind(['playDailyPuzzle', 'studyGoal'], scope);
   const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
   for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black · Checkmate in 1'], [0, 'Now mate in 2.', 'White · Checkmate in 2']] as const) {
-    const round = { game: { pos: { turn: side } }, prompt };
-    goal.style.minHeight = '70px';
+    const round = { game: { pos: { turn: side, halfmove: side ? 0 : 99 } }, prompt };
+    if (parts[0]) parts[0].style.minHeight = '70px';
     play(round);
+    const [goal, count] = parts;
     expect(goal.style.minHeight).toBe('');
     expect(goal.textContent).toBe(expected);
+    expect(count.hidden, 'the count shows only near the limit').toBe(side === 1);
     expect(scope.playPuzzle).toHaveBeenLastCalledWith(round);
   }
-  expect(hud.appendChild).toHaveBeenCalledTimes(1);
+  expect(task.appendChild, 'the goal and its count, once').toHaveBeenCalledTimes(2);
 });
 
 it('focuses the newest history turn and preserves scroll when that turn redraws', () => {
@@ -197,4 +264,52 @@ it('loads the pixel files after home shows, after the choice, and again for a ne
   expect(body).toContain("if (boardStyle !== 'pixel') return;"); expect(body).toContain("controller?.postMessage({ type: 'kingdown-keep-pixel' })");
   expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmPixel\(\); \}\);/);
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmPixel)");
+});
+
+it('a game that opens from its invite takes the place of the invite, and a game from Home gets its own entry', () => {
+  const handler = source.match(/open: (\(id, line\) => \{[\s\S]*?\n {6}\}),\n {6}playBot,/)![1];
+  for (const [place, replace] of [['join', true], ['play', false]] as const) {
+    const shell = { route: { place }, go: vi.fn() };
+    runInNewContext(transformSync(file.pathname, `(${handler})('a')`).code, { shell, onlineGameNotice: undefined });
+    expect(shell.go).toHaveBeenCalledExactlyOnceWith({ place: 'online', entry: 'a' }, true, replace);
+  }
+});
+
+it('the waiting page keeps an open question on a poll, and draws again when its link changes', () => {
+  const node = () => ({ append: vi.fn(), focus: vi.fn(), querySelector: () => ({ focus: vi.fn() }) });
+  let link: string | undefined;
+  const root = { replaceChildren: vi.fn(), querySelector: () => ({}) };
+  const scope = {
+    onlineActive: true, onlineState: undefined, onlineReconnecting: false, board: undefined, arrangement: undefined, arrangementGame: '', shownRevision: 0,
+    people: { linkFor: () => link }, waitingAddress: undefined, waitingMessage: undefined, root, el: node, text: { home: 'Home' }, button: node, shell: {},
+    takeOnlineNotice: () => '', onlineActions: node, safetyShown: () => false, automaticReady: vi.fn(),
+  };
+  bind(['receiveOnline'], scope);
+  const receive = () => (scope as unknown as { receiveOnline(state: object): void }).receiveOnline(
+    { phase: 'waiting', connection: 'online', view: { game_id: 'a', invite_id: 'new', status: 'waiting' } });
+  receive(); receive();
+  expect(root.replaceChildren).toHaveBeenCalledTimes(1);
+  link = 'https://kingdown.test/#join=new';
+  receive(); receive();
+  expect(root.replaceChildren).toHaveBeenCalledTimes(2);
+});
+
+it('a second cancel asks about the saved one, and says when there is still no answer', async () => {
+  let phase = 'waiting', offered!: { cancel(): Promise<boolean | 'pending'> };
+  const controller = { state: () => ({ phase }), abort: vi.fn(async () => { phase = 'checking'; return false; }), check: vi.fn(async () => false) };
+  const host = { controller, linkFor: () => undefined, replaceLink: vi.fn(), refresh: vi.fn(async () => {}) };
+  const scope = { people: host, waitingMessage: undefined, el: () => ({ append: vi.fn() }), waitingActions: (_block: object, options: typeof offered) => { offered = options; } };
+  bind(['onlineActions'], scope);
+  (scope as unknown as { onlineActions(state: object): void }).onlineActions({ phase: 'waiting', connection: 'online', view: { game_id: 'a' } });
+  expect(await offered.cancel()).toBe('pending');
+  expect(await offered.cancel()).toBe('pending');
+  expect(controller.abort).toHaveBeenCalledOnce(); expect(controller.check).toHaveBeenCalledOnce();
+  controller.check.mockImplementation(async () => { phase = 'over'; return true; });
+  expect(await offered.cancel()).toBe(true);
+  expect(controller.abort).toHaveBeenCalledOnce(); expect(host.refresh).toHaveBeenCalledOnce();
+});
+
+it('gives the focus back to the Home button that opened the New game panel', () => {
+  const list = source.match(/const controls = (\[[^\]]*\]);\n\s*const opener/)![1];
+  for (const name of ['home-quick', 'home-friend']) expect(list).toContain(`'${name}'`);
 });

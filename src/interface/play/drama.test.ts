@@ -288,9 +288,11 @@ it('works nothing out with no listener, and an error in a listener stops nobody'
 it('main.ts tells matchStart when the new screen is in the page, before anything can act on it', () => {
   expect(mounted).toHaveLength(1);
   const start = source.slice(source.indexOf('async function start('), source.indexOf('function artFailed('));
-  const told = start.indexOf('drama.start('), lines = start.split('\n');
+  // The first call belongs to the next lesson on the same board: the screen is already in the page, and the call follows update().
+  expect(start.split('\n').find(line => line.includes('drama.start('))).toContain("update(); drama.start(game, draft.position, player, 'puzzle', false, false);");
+  const told = start.lastIndexOf('drama.start('), lines = start.split('\n');
   expect(start.indexOf('root.replaceChildren(screen)')).toBeLessThan(told);
-  expect(lines[lines.findIndex(line => line.includes('drama.start(')) - 1].trim()).toBe('layout(); update();');
+  expect(lines[start.slice(0, told).split('\n').length - 2].trim()).toBe('layout(); update();');
   expect(start.slice(start.indexOf('board = view;'), told)).not.toContain('await ');
   expect(start.slice(told)).toContain('void reply()');
 });
