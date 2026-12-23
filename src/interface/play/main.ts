@@ -101,6 +101,7 @@ import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
 import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
+import { arenaAudio } from './arena-audio';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
 
@@ -126,6 +127,7 @@ const first = readStored(), kept = first.settings;
 let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) : 'casual';
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : true;
+const arena = arenaAudio(sound, () => game.pos.board);
 let vibration = storedVibration();
 let thinkPause = stored(PACE_KEY, ['off', 'on']) === 'on';
 let paperSkinHandle: PaperSkinHandle | null = null;
@@ -240,10 +242,10 @@ const warmArmourIdle = () => {
 const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   // The paper board's own code comes in the same trip. If it fails, the board falls back as before.
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), boardStyle === 'paper' ? import('../../render/papercraft/PapercraftView').catch(() => {}) : undefined]))
-  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
+  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => { paperSkin.setSound(on); arena.sound(on); }); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
 // Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
-const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) sfx.unlockSound(boardDrawn); };
+const unlock = () => { if (!sound) return; unlockSharedAudioContext(); arena.warm(); if (sfx) sfx.unlockSound(boardDrawn); };
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
@@ -784,6 +786,7 @@ function receiveOnline(state: PeopleState) {
       }
     }
     if (!playback) board.setPosition(draft.position, game.context);
+    arena.revealed(playback);
   }
   // A live checkmate holds the result card (holdMate) until the threat lines and the beat have shown.
   if (changed && previousRevision >= 0 && ended && !wasEnded) countGame(gameType(game.rules));
@@ -1361,7 +1364,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (!trap) keep.setPosition(draft.position, game.context);
     if (pieceView === 'symbols') applyPieceView();
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
-    moveCursor(cursor); enteredAt = performance.now();
+    moveCursor(cursor); arena.boardReady(); enteredAt = performance.now();
     return;
   }
   screen = el('section', 'play-game');
@@ -1642,7 +1645,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => {
-    boardDrawn = true; boardStands();
+    boardDrawn = true; boardStands(); if (own === generation) arena.boardReady();
     warmArmourIdle();
     // Both puzzle modes play written replies. Neither needs to load a search worker.
     if (own !== generation || onlineActive || gauntletPrompt) return;
@@ -1875,7 +1878,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       ghost?.remove();
       if (!prior || !usable() || selected !== source) return;
       markFocus = prior.focus;
-      if (to != null && targets.includes(to)) { tap(to); return; }
+      if (to != null && targets.includes(to)) { tap(to, false); return; }
       selected = prior.selected; inspected = prior.inspected;
       drawMarks();
     },
@@ -1941,7 +1944,8 @@ function makeFinder() {
     },
   });
 }
-function tap(square: number) {
+function tap(square: number, deliberate = true) {
+  const ownTurn = deliberate && !thinking && !ended && !playingAction;
   if (ended && gauntletPrompt) return;
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
   coach?.interact();
@@ -1965,6 +1969,7 @@ function tap(square: number) {
   if (choice.length) clearChoice();
   const pos = draft.position, code = pos.board[square], source = draft.chain ? draft.previewMove!.from : selected;
   const enemy = !!code && colorOf(code) !== player;
+  if (ownTurn) arena.target(square);
   if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || !enemy && square === inspected)) {
     inspected = null; update(); announce(text.choose); return;
   }
@@ -1997,7 +2002,8 @@ function tap(square: number) {
     inspected = square;
     if (own.length || colorOf(code) === player) {
       selected = selected === square ? null : square; if (selected == null) inspected = null;
-      if (selected != null && !freezeArmed()) cue('mark', { piece: typeOf(code), king: game.context.rules.kings[colorOf(code)]?.king ?? PLAIN_KINGS[colorOf(code)] });
+      const spoke = ownTurn && !enemy && !draft.armed && !draft.length && !draft.chain && arena.tap(square, typeOf(code));
+      if (!spoke && selected != null && !freezeArmed()) cue('mark', { piece: typeOf(code), king: game.context.rules.kings[colorOf(code)]?.king ?? PLAIN_KINGS[colorOf(code)] });
       if (selected != null && !own.length) {
         notice = reason?.code === 'no-moves' ? text.noMoves : reason?.line ?? refusalForTap(draft, draft.armed ? null : square, square);
       }
@@ -3757,9 +3763,11 @@ function settings(): Settings {
     pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: styles.choice,
     currentBoardStyle: () => boardStyle,
     setBoardStyle: value => styles.choose(value === 'classic' || value === 'pixel' ? value : 'paper'),
+    crowd: arena.crowd, setCrowd: arena.setCrowd,
+    voices: arena.voices, setVoices: arena.setVoices,
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); },
-    setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
+    setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); if (sfx) sfx.setSound(sound); else arena.sound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
     setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
     setThinkPause: on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); },

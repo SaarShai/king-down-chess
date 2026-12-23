@@ -514,6 +514,22 @@ try {
     await context.close();
   }
 
+  // An upgrade can open Home before the worker takes control. Its reader must survive an offline reload.
+  if (engine(browser) === 'chromium') {
+    const { context, page } = await open({ width: 390, height: 844 }, at(0), { seed: completed, phone: true });
+    const readers = [];
+    page.on('request', request => { if (/\/daily-save-[^/]+\.js$/.test(request.url())) readers.push(request.url()); });
+    await page.goto(`${origin}/`);
+    await page.locator('.home-daily-tick').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15_000 });
+    const missing = await page.evaluate(async urls =>
+      (await Promise.all(urls.map(async url => await caches.match(url) ? '' : url))).filter(Boolean), readers);
+    assert.deepEqual(missing, [], 'Home keeps the Daily save reader offline after a v1 upgrade');
+    assert.equal(await page.locator('.kd-daily-scrim').count(), 0);
+    note('Home shows the v1 tick and keeps the save reader offline before the first visit to Daily');
+    await context.close();
+  }
+
   // 4. A 390x844 phone: the Start folio, a wrong move and a solve, with the layout checks at each step.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
