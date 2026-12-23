@@ -331,9 +331,11 @@
 .play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; margin-block: auto 0; }
 /* On a short wide screen the crest row can be lower than the print: keep the print's head inside the scroll box.
  * On narrower screens it would then lie on the score under it. */
-@media (orientation: landscape) and (min-width: 600px) {
+@media (orientation: landscape) and (min-width: 560px) {
   .play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
 }
+/* With large text the print is a few pixels taller than a short screen's crest row: its own edges give way first. */
+.play-game[data-short=true] .play-result[data-crowned] button.crown-print { padding-block: 0; gap: 0; }
 .play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
 /* With room, the picture stands beside the cause. A trimmed card keeps it beside the small crest: the cause then
  * has the whole width, and the totals keep their row. */
