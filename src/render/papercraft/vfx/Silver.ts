@@ -38,8 +38,8 @@ export function silverWake(ink: StrikeInk, tile: Vector3, body: Vector3, ms: num
   floor.tile(tile.x,tile.z);
   // Put light on the far side of the figure. The paper stays in silhouette through the turn.
   floor.spot(x,y,1.89,1.61,0x1140ec,.78*wake);
-  floor.spot(x,y,1.21,1.05,0x2abbff,.91*wake);
-  floor.spot(x,y,.76,.69,0xc3fdff,.67*wake);
+  floor.spot(x,y,1.21,1.05,0x2abbff,.82*wake);
+  floor.spot(x,y,.76,.69,0xc3fdff,.58*wake);
   floor.spot(x,vy,.87,.27,0x281736,.85*arc,1);
   // A shard of reflected light travels down the line of the flying silhouette.
   const a = Math.atan2(dy+.29,dx + side*1.26), u = Math.cos(a), v = Math.sin(a);
@@ -54,7 +54,16 @@ export function silverWake(ink: StrikeInk, tile: Vector3, body: Vector3, ms: num
     const ax = ground ? Math.cos(i*2.39) : u*p.cos - v*p.sin;
     const ay = ground ? Math.sin(i*2.39)*.48 : u*p.sin + v*p.cos;
     const tx = (ground ? vx : .23*side*p.wobble) + ax*len, ty = (ground ? vy : .22) + ay*len;
-    const h = (ground ? 0 : .45*f) + 4*f*k*(ground ? .39 : .83)*p.wobble;
+    // A handful of sparks strike the stone while the rest are still in flight.
+    // The bounce pencils a blue streak across the tile, then dies into slate.
+    const skate = !ground && i%4===0;
+    const drop = skate ? clamp((k-.49)/.51) : 0;
+    const h = skate ? .57*clamp(1-k*k*4.16) + .48*drop*(1-drop)
+      : (ground ? 0 : .45*f) + 4*f*k*(ground ? .39 : .83)*p.wobble;
+    if (drop>0) {
+      floor.spot(tx,ty,.22,.17,0x278cff,1.46*f);
+      floor.streak(tx-ax*.28,ty-ay*.28,.32*ax,.32*ay,.017,0xc2feff,1.76*f);
+    }
     const opacity = Math.min(1,2.4*f);
     const w = (.018 + .022*f)*p.size;
     air.at(tile.x+tx*TILE_SIZE, tile.y+h*TILE_SIZE, tile.z-ty*TILE_SIZE);
