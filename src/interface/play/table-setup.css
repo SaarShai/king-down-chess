@@ -46,7 +46,7 @@
 .setup-seat { border-radius: 15px; background: transparent; border: 0; box-shadow: none; color: var(--parchment); }
 .setup-figure { isolation: isolate; }
 .setup-figure::before {
-  position: absolute; inset: 0 -12%; content: ''; z-index: -1; pointer-events: none;
+  position: absolute; inset: 0 max(-12%, -16px); content: ''; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse at center 65%, #f7c87876, #ffc96200 69%);
 }
 .setup-figure::after {
@@ -142,6 +142,14 @@
   .setup-seat-copy { gap: 1px; }
   .setup-mode .kd-segment { gap: 5px; font-size: 1rem; }
   .setup-figure { --king-h: min(100cqh - var(--contact) * .5, 135cqw); }
+}
+@media (max-height: 700px) and (orientation: portrait) {
+  /* When both switches scroll into view, let longer power rules borrow space from the portraits. */
+  .setup-table[data-opponent=computer]:not([data-setup=pieces]) .setup-figures {
+    min-height: 198px;
+    grid-template-rows: minmax(48px, 1fr) auto;
+  }
+  .setup-table[data-opponent=computer] .setup-feature { padding-block: 0; }
 }
 @media (max-height: 590px) and (orientation: portrait) {
   .setup-controls .level-line { padding-block: 1px; }

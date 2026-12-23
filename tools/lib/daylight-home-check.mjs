@@ -25,15 +25,23 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await mvpSetup.getByRole('button', { name: 'More options', exact: true }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
     await mvpSetup.getByRole('button', { name: 'Add powers & cards', exact: true }).click();
-    // The Cards box opens the Cards popup: the gallery of the 11 fair-band cards. Only the switch turns cards on.
-    await mvpSetup.getByRole('button', { name: 'View cards', exact: true }).click();
-    await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
-    assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
-    assert.equal(await mvpSetup.getByRole('switch', { name: 'Cards', exact: true }).getAttribute('aria-checked'), 'false');
+    for (const name of ['Powers', 'Cards']) {
+      assert.equal(await mvpSetup.getByRole('switch', { name, exact: true }).getAttribute('aria-checked'), 'true');
+    }
+    // Viewing the 11 fair-band cards preserves the player's choice in either state.
+    const cards = mvpSetup.getByRole('switch', { name: 'Cards', exact: true });
+    for (const checked of ['true', 'false']) {
+      if (checked === 'false') await cards.click();
+      await mvpSetup.getByRole('button', { name: 'View cards', exact: true }).click();
+      await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
+      assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
+      assert.equal(await mvpSetup.locator('[data-focus="cards-sheet-switch"]').getAttribute('aria-checked'), checked);
+      await page.goBack();
+      await mvpSetup.locator('.setup-overlay').waitFor({ state: 'hidden' });
+      assert.equal(await cards.getAttribute('aria-checked'), checked);
+    }
     assert.equal(await mvpSetup.getByRole('radio', { name: 'Piece pool' }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radio', { name: 'Manual' }).count(), 0);
-    await page.goBack();
-    await mvpSetup.locator('.setup-overlay').waitFor({ state: 'hidden' });
     // ?custom=1 exposes the full power-user customizers unchanged.
     await page.goto(origin + '/next.html?custom=1');
     await newGame(page).click();

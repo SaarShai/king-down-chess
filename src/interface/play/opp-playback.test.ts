@@ -90,7 +90,15 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     setTimeout: (run: () => void, ms: number) => { timers.set(++ids, { run, at: clock + ms }); return ids; }, clearTimeout: (id: number) => timers.delete(id),
     AbortController, closeIn: () => ({ cancel: noop, finish: noop }), reducedMotion: () => false,
     refuse: (error: string) => { throw new Error(error); },
-    cells: Array.from({ length: 64 }, (_, square) => ({ square, getBoundingClientRect: () => ({}), classList: { remove: noop } })), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop,
+    cells: Array.from({ length: 64 }, (_, square) => {
+      const classes = new Set<string>();
+      const classList = {
+        add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name),
+        contains: (name: string) => classes.has(name),
+        toggle(name: string, force = !classes.has(name)) { if (force) classes.add(name); else classes.delete(name); return force; },
+      };
+      return { square, getBoundingClientRect: () => ({}), classList };
+    }), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop,
     cue: noop, freezeArmed: () => false, typeOf: () => 1, colorOf: () => previous.view!.seat,
     PLAIN_KINGS: [], learningEntry: () => ({ short: '' }), nameOf: () => 'Pawn', sqName, text: {}, coach: null,
   };
@@ -251,7 +259,10 @@ async function heldHaste() {
 it('ends playback on a board tap and acts on that tap', async () => {
   const { dark, board } = await heldHaste();
   const pawn = parseSq('h7');
+  const prior = board.scope.cells[parseSq('e4')].classList;
+  prior.add('square-error');
   board.scope.tap(pawn);
+  expect(prior.contains('square-error')).toBe(false);
   expect(board.scope.selected).toBe(pawn);
   expect(board.shown()).toBe(toFen(dark.state().position!));
   board.complete();

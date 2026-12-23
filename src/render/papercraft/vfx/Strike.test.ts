@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera, Vector3 } from 'three';
 import type { PaperSceneHost } from '../types';
+import { TILE_SIZE } from '../types';
 import { emptyMarks } from '../../plain-marks';
 import { captureTiming, warmCaptureMasks } from '../PaperCombat';
 import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
@@ -13,8 +14,21 @@ import { pressure } from './Strike';
 import { reach } from './Weapons';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
+import { paperHeight } from './Fragments';
 
 describe('capture contact', () => {
+  it('releases armour from the figure, bounces at the tile and settles before the fade', () => {
+    for (const height of [.17,.5,.96]) {
+      expect(paperHeight(0,height)).toBe(height);
+      expect(paperHeight(.13,height)).toBeGreaterThan(height);
+      expect(paperHeight(.67,height)).toBe(0);
+      expect(paperHeight(.74,height)).toBeGreaterThan(0);
+      expect(paperHeight(.74,height)).toBeLessThan(.08);
+      expect(paperHeight(.89,height)).toBe(0);
+      expect(paperHeight(1,height)).toBe(0);
+    }
+  });
+
   it('accelerates into contact and only lets the spear carry through the target', () => {
     for (const thrust of [true,false]) {
       expect(reach(-240,thrust)).toBe(0);
@@ -134,6 +148,48 @@ describe('capture contact', () => {
     }
   });
 
+  it('keeps a recoil on the back rank inside the frame while leaving the free flank open', () => {
+    for (const z of [-1,1]) for (const mode of ['cut','thrown','impale'] as const) {
+      const hit: Blow = { mode,x:0,z,force:1,flank:.55,endRank:true };
+      const landing=recoilFrame(hit,.58);
+      expect(landing.z*z).toBeGreaterThan(0);
+      expect(Math.abs(landing.z)).toBeLessThan(TILE_SIZE*.1);
+      expect(landing.x).toBeGreaterThan(0);
+    }
+  });
+
+  it('carries an open swing clear of the shoulder without throwing the card onto a neighbour', () => {
+    const board = new Uint8Array(64);
+    for (const side of [-1,1]) for (const x of [0,side/Math.sqrt(5),side*2/Math.sqrt(5)]) {
+      const dir = {x,z:-Math.sqrt(1-x*x)};
+      const blow: Blow = { ...dir, mode:x ? 'impale' : 'crush', force:1, swing:true };
+      board.fill(0);
+      const distance = () => {
+        const flank = fallSpace(board,35,false,dir,true);
+        return Math.abs(recoilFrame({...blow,flank},.52).x)/TILE_SIZE;
+      };
+      expect(distance()).toBeGreaterThan(.83);
+      board[34]=board[36]=1;
+      expect(distance()).toBeLessThan(.61);
+      board.fill(0);
+      board[42]=board[44]=1;
+      expect(distance()).toBeLessThan(.61);
+    }
+  });
+
+  it('folds away from a hammer or a dive when the border is the only space behind the defender', () => {
+    for (const flipped of [true,false]) for (const side of [-1,1]) {
+      const file = (side<0)!==flipped ? 0 : 7;
+      for (const x of [0,.447*side]) {
+        const dir = {x,z:-Math.sqrt(1-x*x)};
+        const flank = fallSpace(new Uint8Array(64),40+file,flipped,dir,true);
+        const pose = recoilFrame({...dir,flank,swing:true,mode:'crush',force:1},.4);
+        expect(pose.x*side).toBeGreaterThan(0);
+        expect(Math.abs(pose.x)).toBeLessThan(.65);
+      }
+    }
+  });
+
   it('keeps the stage scale across repeated poses and an intervening resize', () => {
     const group = new Group();
     group.scale.set(0.83, 0.87, 0.5);
@@ -189,6 +245,20 @@ describe('capture contact', () => {
     }
     board[d4-1] = board[d4+7] = 1;
     expect(Math.abs(fallSpace(board, d4, false, { x: 0, z: -1 }))).toBeLessThan(0.3);
+  });
+
+  it('uses the open shoulder for a hammer swing on either orientation', () => {
+    for (const flipped of [true,false]) {
+      const dir = {x:0,z:flipped ? 1 : -1};
+      const board = new Uint8Array(64);
+      const side = flipped ? -1 : 1;
+      expect(fallSpace(board,33,flipped,dir,true)).toBe(-side);
+      expect(fallSpace(board,38,flipped,dir,true)).toBe(side);
+      board[27]=1;
+      expect(fallSpace(board,36,flipped,dir,true)).toBe(-side);
+      board[27]=0; board[29]=1;
+      expect(fallSpace(board,36,flipped,dir,true)).toBe(side);
+    }
   });
 
   it('braces, flies and sheds the whole painting before the next beat', () => {

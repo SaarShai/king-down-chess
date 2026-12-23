@@ -1536,7 +1536,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   reader.append(controls.line, detail);
   resignDialog = confirmDialog({ title: text.resignTitle, get consequence() {
     if (onlineActive) return draft.length ? 'Your opponent wins. Your unsent turn does not count.' : 'Your opponent wins.';
-    return draft.length ? text.resignStaged : text.resignCause;
+    return (draft.length ? text.resignStaged : text.resignCause).replace(text.computer, rivalName());
   }, action: text.resign, cancel: text.keepPlaying, fallback: controls.finish, onConfirm: () => {
     if (onlineActive) { void people?.controller?.resign(); return; }
     concede(false);
@@ -1934,7 +1934,7 @@ function tap(square: number) {
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
   coach?.interact();
   const wasEnded = ended; skipBoard(); endSeal();
-  cells.forEach(cell => cell.classList.remove('square-error')); // a new tap ends the red edge of an earlier refusal
+  cells.forEach(cell => cell.classList.toggle('square-error', false)); // a new tap ends the red edge of an earlier refusal
   if (ended && !wasEnded) return; // the last reply can end the game inside skipBoard: the result and its announcement keep their place (decision 129)
   lastActions = []; notice = ''; onlineGameNotice = undefined;
   if (arrangement && !ended) {
@@ -2495,7 +2495,8 @@ function riseNarrator() {
 }
 function resultLine(): string {
   const status: Status = game.status;
-  return resigned != null ? timedOutGame ? text.outOfTime : text.resigned : status === 'checkmate' ? game.pos.turn === cpu() ? text.win : text.loss : text[status as 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'];
+  const line = resigned != null ? timedOutGame ? text.outOfTime : text.resigned : status === 'checkmate' ? game.pos.turn === cpu() ? text.win : text.loss : text[status as 'stalemate' | 'draw50' | 'drawRepetition' | 'drawMaterial'];
+  return line?.replace(text.computer, () => rivalName()) ?? '';
 }
 /** The board light of a checkmate: `t` 0 at the king's fall, 1 at rest. */
 function resultLight(won: boolean, t: number) {
@@ -2617,7 +2618,7 @@ function updateArrangement() {
 function markUses(control: HTMLElement, left: number | null, spentNow: boolean) {
   control.querySelectorAll<HTMLElement>('.play-power-notch').forEach((notch, i) => {
     const used = i >= (left ?? 0), fills = spentNow && used && notch.dataset.used === 'false' && !reducedMotion();
-    if (fills) notch.animate([{ backgroundColor: getComputedStyle(notch).backgroundColor, offset: 0 }], time(180));
+    if (fills) notch.animate([{ backgroundColor: 'var(--kd-teal, var(--power-ink))', offset: 0 }], time(180));
     notch.dataset.used = String(used);
   });
 }
@@ -2663,7 +2664,7 @@ function update() {
   rewindAction(rewind.replay);
   controls.update({ sent: !fault && (net ? net.phase === 'sending' || net.phase === 'checking' : thinking), staged, silent: silentStage, state: ended ? resultCause : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net && personTurn(net) || (thinking ? text.thinking : choice.length ? choicePrompt(choice) : draft.armed ? armedStep(draft.armedMoves, draft.now, selected, player) : checked ? text.check : free || (draft.length ? draft.canFinish ? text.draft : text.mustContinue : fresh() && !replySteps.length && !code && !player ? text.first : text.ready)), help,
     // Keep the turn confirmation behind the weapon while the attack is still winding up.
-    clinkVolume: staged && boardHost.dataset.engine === 'papercraft' && playingAction?.move.captures.length ? .29 : 1,
+    underStrike: staged && boardHost.dataset.engine === 'papercraft' && !!playingAction?.move.captures.length,
     undoReason: saveBlocked() ? writer.warning : rewind.enabled ? '' : text.noStep,
     finishReason: saveBlocked() ? writer.warning : ended ? text.final : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net?.connection === 'auth' ? personTurn(net) ?? 'Sign in to send your turn.' : thinking ? net ? personTurn(net) ?? text.wait : text.wait : choice.length ? text.choiceFirst : (net?.canSend ?? draft.canFinish) ? '' : draft.length ? text.mustContinue : text.needMove });
   if (rewind.enabled && !saveBlocked()) controls.undo.title = rewind.replay ? 'Watch the last reply again.' : 'Undo your last step.';
@@ -2681,7 +2682,12 @@ function update() {
     focusAfterSend = false;
   }
   controls.element.inert = ended;
-  cells.forEach((cell, square) => { cell.setAttribute('aria-label', squareLabel(pos, square)); cell.setAttribute('aria-selected', String(square === selected)); });
+  // Keep the grid current without rewriting every square on the first frame of a capture.
+  cells.forEach((cell, square) => {
+    const label = squareLabel(pos, square), pick = String(square === selected);
+    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+    if (cell.getAttribute('aria-selected') !== pick) cell.setAttribute('aria-selected', pick);
+  });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
   const watching = !!net && net.phase === 'their-move' && !ended && !fault;
   screen.toggleAttribute('data-watching', watching);
@@ -2805,9 +2811,10 @@ function updateSeats() {
     ring.dataset.check = String(side === checked);
     ring.dataset.thinking = String(i === 1 && thinking && !ended && !onlineActive);
   });
-  if (!seatFrame && !ended && !reducedMotion()) {
+  // Papercraft keeps both ring transforms on the compositor, even if the board mounts late.
+  if (!seatFrame && !ended && !reducedMotion() && boardHost.dataset.engine !== 'papercraft') {
     seatFrame = onFrame((_, now) => {
-      if (!screen.isConnected || ended) return false;
+      if (!screen.isConnected || ended || boardHost.dataset.engine === 'papercraft') return false;
       seatRings.forEach(ring => {
         ring.style.setProperty('--breath', ring.dataset.turn === 'true' ? String(1 + .012 * Math.sin(now / 500)) : '.94');
         ring.style.setProperty('--arc', `${now / 4}deg`);
@@ -2829,7 +2836,7 @@ function whatIfResult(outcome: 'win' | 'loss' | 'draw') {
   whatIf = { identity: game.identity, line: whatIfLine(report, game.history, cards(player), outcome), ms: report.revealedInMs, graded: report.gradedPlayerPlies, plies: report.totalPlayerPlies };
   return whatIf;
 }
-// Preparing the result picture is expensive. It is only needed when a player opens Menu.
+// Menu keeps its full preview when the result also offers a single press.
 const shareFor = new WeakMap<HTMLElement, () => HTMLButtonElement>();
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
@@ -2882,7 +2889,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
       const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
         king: game.rules.kings[state.view.seat], result: state.view.result });
-      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce));
+      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body));
     }
     finishActions(actions);
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
@@ -2891,11 +2898,11 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const back = gauntletActive || markResult(snapshot(draft, resigned, player));
     const won = game.status === 'checkmate' && game.pos.turn === cpu(), lost = resigned != null || (game.status === 'checkmate' && !won);
     const outcome = won ? 'win' : lost ? 'loss' : 'draw';
-    const result = resultText(game.status, resigned != null, game.pos.turn, player, timedOutGame);
+    const result = resultText(game.status, resigned != null, game.pos.turn, player, timedOutGame, rivalName());
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
     card.dataset.outcome = outcome;
-    const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel]);
+    const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel], rivalName());
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
     const what = whatIfResult(outcome);
@@ -2913,14 +2920,14 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove([result.title, result.cause].filter(Boolean).join(' · ')));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
-    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce));
+    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));
     finishActions(actions);
     card.append(body, actions);
     if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
     else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
       quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
-    if (!gauntletActive && game.status === 'checkmate' && boardStyle !== 'pixel' && pieceView !== 'symbols') {
+    if (!gauntletActive && boardStyle !== 'pixel' && pieceView !== 'symbols') {
       const side = cpu(), king = game.rules.kings[side]?.king;
       void import('../crown/court').then(({ atTable }) => atTable(card, king, side, won)).catch(() => {});
     }

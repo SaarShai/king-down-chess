@@ -1,6 +1,6 @@
 import type { GameRules } from '../../../game-rules';
 import { colorOf, K, P, typeOf, type Move, type Position } from '../../../rules/engine';
-import { cardLender } from '../../effects/card';
+import { cardLender } from '../../effects/card-action';
 import { pieceNameOf } from '../PaperCombat';
 import { squareToWorld, type PaperPieceHandle } from '../types';
 import { painting } from './Fire';
