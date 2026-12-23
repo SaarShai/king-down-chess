@@ -71,6 +71,25 @@ it('sounds the horn on a quick End turn only if the staged move has not sounded 
   expect(screen({ reduce: true }).scope.cue).not.toHaveBeenCalled();
 });
 
+it('keeps the king marked on the first camera frame when End turn beats the staged check', () => {
+  const { scope, hide, card } = screen({ start: false });
+  const mark = vi.fn(), showGuides = vi.fn();
+  Object.assign(scope.game as object, { status: 'checkmate', rules: { kings: [null, null] } });
+  Object.assign(scope.board as object, { mark });
+  Object.assign(scope.screen as object, { isConnected: true });
+  Object.assign(scope, {
+    boardStyle: 'paper', stateMarks: () => ({ threats: [] }), lastKings: () => ({}), survivors: () => [],
+    showGuides, showMate: () => vi.fn(), afterLayout: vi.fn(), requestAnimationFrame: (fn: () => void) => setTimeout(fn, 16),
+  });
+  (scope.showResult as () => void)();
+  expect(mark).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(16);
+  expect(showGuides).toHaveBeenCalledWith(scope.boardBox, 0, null);
+  expect(mark).toHaveBeenCalledExactlyOnceWith({ check: 60, rings: [], paths: [], steps: [] });
+  hide();
+  expect(card()).toBe(true);
+});
+
 it('holds a checkmate 600 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {
   const { scope, play, closeIn, card } = screen();
   expect(scope.rememberSoloResult).toHaveBeenCalledOnce();

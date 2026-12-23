@@ -20,7 +20,13 @@ class Stage extends EventTarget {
   get lastElementChild() { return this; }
   animate() { return { cancel: vi.fn() }; }
 }
-vi.mock('../play/fx', () => ({ pulse: vi.fn(), sound: vi.fn(), reducedMotion: vi.fn(() => false) }));
+vi.mock('../play/fx', () => ({
+  pulse: vi.fn(), sound: vi.fn(), reducedMotion: vi.fn(() => false),
+  later(ms: number, action: () => void) {
+    const id = setTimeout(action, ms);
+    return { cancel: () => clearTimeout(id), finish: action };
+  },
+}));
 vi.mock('./camera', () => ({ layer: () => new Stage(), followCheck: vi.fn() }));
 vi.mock('./swell', () => ({ prepareSwell: async () => {} }));
 vi.mock('../../render/sfx', () => ({ playEndingCue: vi.fn() }));
@@ -56,6 +62,61 @@ function play(showMate: typeof import('./ending').showMate, won = true) {
     king: 'Frost', winner: 'king-flame-w', dark: true, plain: false, fast: false });
   return { screen, skip, reveal };
 }
+
+it('can skip before the very first camera frame without mounting it later', async () => {
+  const { showMate, afterLayout } = await import('./ending');
+  const { followCheck } = await import('./camera');
+  vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn, 16));
+  const { screen, skip } = play(showMate);
+  const button = new Stage();
+  afterLayout(button as unknown as HTMLElement, button.focus);
+  expect(screen.dataset.finale).toBeUndefined();
+  const tap = new Event('click', { cancelable: true });
+  screen.dispatchEvent(tap);
+  button.remove();
+  await vi.dynamicImportSettled();
+  vi.runAllTimers();
+  expect(tap.defaultPrevented).toBe(true);
+  expect(skip).toHaveBeenCalledOnce();
+  expect(followCheck).not.toHaveBeenCalled();
+  expect(screen.dataset.finale).toBeUndefined();
+  expect(button.focus).not.toHaveBeenCalled();
+  expect(getEventListeners(screen, 'click')).toHaveLength(0);
+});
+
+it('checks that a staged mate still stands in the idle slice and ignores a hidden game', async () => {
+  const { prepareMate } = await import('./ending');
+  let idle!: () => void;
+  vi.stubGlobal('requestIdleCallback', (fn: () => void) => { idle = fn; });
+  let staged = true;
+  const stillMated = vi.fn(() => staged);
+  prepareMate(stillMated);
+  expect(stillMated).not.toHaveBeenCalled();
+  staged = false;
+  idle();
+  expect(stillMated).toHaveReturnedWith(false);
+  prepareMate(stillMated);
+  Object.assign(document, { hidden: true });
+  idle();
+  expect(stillMated).toHaveBeenCalledOnce();
+});
+
+it('spreads the result over three beats and cancels any work after a skip', async () => {
+  const { behindPortrait } = await import('./ending');
+  const steps: number[] = [];
+  const run = () => behindPortrait(() => steps.push(1), () => steps.push(2), () => steps.push(3));
+  const cues = run();
+  vi.advanceTimersByTime(220);
+  expect(steps).toEqual([1]);
+  cues.forEach(cue => cue.cancel());
+  vi.runAllTimers();
+  expect(steps).toEqual([1]);
+  run();
+  vi.advanceTimersByTime(296);
+  expect(steps).toEqual([1, 1, 2]);
+  vi.advanceTimersByTime(64);
+  expect(steps).toEqual([1, 1, 2, 3]);
+});
 
 it('shortens the second full ending in the same visit, including the return to the board', async () => {
   const { showMate } = await import('./ending');

@@ -320,8 +320,8 @@
     display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr) minmax(283px, 1.12fr);
     align-items: center; align-content: center; padding-bottom: 4px;
   }
-  .play-home[data-table=games] .home-start:has(.home-live) { display: contents; }
-  .play-home[data-table=games] .home-start:has(.home-live) > :not(.home-live),
+  .play-home[data-table=games] .home-start.home-with-live { display: contents; }
+  .play-home[data-table=games] .home-start.home-with-live > :not(.home-live),
   .play-home[data-table=games] .home-topbar-modes {
     grid-column: 2; min-width: 0;
   }

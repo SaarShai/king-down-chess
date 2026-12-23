@@ -44,8 +44,7 @@ export function fragment(king: KingName, i: number, t: number): Flight {
 type Beat = [offset: number, opacity: number, transform: string];
 
 /** Effects stay behind the figure and well clear of the falling gold. */
-export function houseFall(parent: HTMLElement, king: KingName, plain: boolean, animate: Animate, impact: number) {
-  const group = layer(parent, 'house');
+export function houseFall(group: HTMLElement, king: KingName, plain: boolean, animate: Animate, impact: number) {
   function art(name: 'relic' | 'omen', width: number) {
     const item = layer(group, name);
     item.style.backgroundPosition = cell[king];
