@@ -3,6 +3,7 @@ import './ui/components.css';
 import './platform.css';
 import { button } from './ui/kit.js';
 import { whenAtRest } from './at-rest';
+import { keepLoadedOnControl, listLoadedFiles } from './keep-loaded';
 
 import { RETURN_NOTICE, OLD_LINK_TITLE } from '../content/launch';
 export { RETURN_NOTICE };
@@ -26,6 +27,7 @@ function message(root: HTMLElement, title: string, text: string, action: string,
   root.replaceChildren(page); heading.focus();
 }
 export async function startPlatform() {
+  listLoadedFiles();
   const root = document.querySelector<HTMLElement>('#app')!;
   const route = launchRoute(new URL(location.href));
   if (route !== 'home') {
@@ -48,6 +50,7 @@ export async function startPlatform() {
   });
   dispatchEvent(new Event('kingdown-interface-ready'));
   if ('serviceWorker' in navigator) {
+    keepLoadedOnControl(navigator.serviceWorker);
     const register = () => { navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {}); };
     // The first offline install waits for the first board: it shares the line with it. With a worker already in
     // charge there is nothing to install, so register at once, as before.
