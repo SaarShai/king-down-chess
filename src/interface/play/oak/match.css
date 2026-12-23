@@ -271,4 +271,9 @@
   .play-game .play-own .play-card .play-reserve {
     inset: 5px calc(var(--in) + 5px) 22px; border-radius: 4px; box-shadow: 0 0 0 1px #1c120c;
   }
+
+  /* large text: the power's words stay between the rim and the cards; the last move is never cut */
+  .play-game[data-layout=portrait] .play-own .play-power-copy { width: 62px; }
+  .play-game[data-layout=portrait] .play-own .play-power-copy small { white-space: normal; line-height: 1.05; font-size: min(.86rem, 1.15em, 18px); }
+  .play-game[data-form=compact] .play-history-record { font-size: min(.94rem, 18px); }
 } }

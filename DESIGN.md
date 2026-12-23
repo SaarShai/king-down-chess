@@ -38,7 +38,7 @@ See `src/interface/play/seals.ts:6–15,45–66`, `src/interface/play/seal-table
 
 ## Oak Gate: what the controls are made of
 
-The owner approved this look for the match and the menus (“Yes, finish it”). He also decided: hand cards may grow into free space on phones, every other size stays, and the Guide keeps its paper pages.
+The owner approved this look for the match and the menus (“Yes, finish it”). The owner also decided: hand cards may grow into free space on phones, every other size stays, and the Guide keeps its paper pages.
 
 The match and the menus are parts of one castle gate. Each material has one meaning on every screen.
 
