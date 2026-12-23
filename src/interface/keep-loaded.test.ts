@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
-import { keepLoaded, loadedFiles } from './keep-loaded';
+import { expect, it, vi } from 'vitest';
+import { keepLoaded, keepLoadedOnControl, loadedFiles } from './keep-loaded';
 
 it('asks again only for same-origin files of the kept folders, once each and with no query', () => {
   const o = 'https://kingdown.dev';
@@ -26,4 +26,12 @@ it('asks three at a time, and a miss does not stop the others', async () => {
 
 it('reads only the browser cache, so a miss never goes to the host', () => {
   expect(readFileSync('src/interface/keep-loaded.ts', 'utf8')).toContain("fetch(url, { cache: 'only-if-cached', mode: 'same-origin'");
+});
+
+it('warms up only a page that began with no worker, and only once', () => {
+  const listen = vi.fn();
+  keepLoadedOnControl({ controller: {} as ServiceWorker, addEventListener: listen });
+  expect(listen).not.toHaveBeenCalled();
+  keepLoadedOnControl({ controller: null, addEventListener: listen });
+  expect(listen).toHaveBeenCalledExactlyOnceWith('controllerchange', expect.any(Function), { once: true });
 });

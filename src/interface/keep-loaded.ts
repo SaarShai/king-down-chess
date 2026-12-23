@@ -35,8 +35,11 @@ export function listLoadedFiles(): void {
   try { performance.setResourceTimingBufferSize?.(ENTRIES); } catch { /* Then the warm-up is partial. */ }
 }
 
-/** Call before the worker registers. The first change of controller in this page starts the warm-up. */
-export function keepLoadedOnControl(worker: ServiceWorkerContainer): void {
+/** Call before the worker registers. The first change of controller in this page starts the warm-up, but only in a page
+ *  that began with no worker: the worker is then of this page's build. A page that stays open through an update holds the
+ *  old build's files, and `only-if-cached` would hand a same-named file of the old build to the new worker. */
+export function keepLoadedOnControl(worker: Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'>): void {
+  if (worker.controller) return;
   const pass = () => keepLoaded(loadedFiles(performance.getEntriesByType('resource').map(entry => entry.name), location.origin));
   worker.addEventListener('controllerchange', () => { void pass().then(() => setTimeout(pass, AGAIN_MS)); }, { once: true });
 }
