@@ -88,6 +88,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
+import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -3670,11 +3671,12 @@ function readerModel(looking?: number): ReaderModel {
       ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
-    const action = quietIdle && !onlineActive && game.history.at(-1);
-    const reason = action && controlReason(game.context, action.pos, action.move, form === 'compact');
+    const reply = !gauntletActive && !notice && hasPowerReply(game.history, player);
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
-    if (fight) {
+    if (reply) {
+      if (check.mine) m.title = form === 'wide' ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+    } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
@@ -3686,8 +3688,6 @@ function readerModel(looking?: number): ReaderModel {
       Object.assign(m, { title: notice || (check.mine ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !notice ? 1 : 0),
         secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });
-      if (reason && form === 'compact') m.title = m.state + ' ' + reason;
-      else if (reason) m.secondary = [line('play-instruction', reason)];
     }
     // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
     // check line above it: so the goal fits also at 150% text. The board still marks a check.
@@ -3786,7 +3786,10 @@ function renderHistory() {
     const steps = lines.map(line => game.history[Number(line.key.slice(1))]).filter(step => step?.move && !step.move.pass);
     const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : rivalName());
     const short = actor ? actor + ' · ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
-    const record = el('span', 'play-history-record', short);
+    const effect = depth === 0 && steps.length && steps[0].pos.turn !== player && steps.some(s => s.move.power)
+      ? replyEffect(game.context, steps) : '';
+    const record = el('span', 'play-history-record', effect || short);
+    if (effect) record.dataset.effect = '';
     record.dataset.historyKey = item.key;
     record.dataset.depth = String(depth);
     ink(record, item.key);

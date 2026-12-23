@@ -920,3 +920,16 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-puzzle-cheer=true][data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]) {
   left: 12px; width: calc(100% - 24px);
 }
+
+/* Keep the check above the last reply. On short phones both share the history button's tap area. */
+:root:not(#_) .play-game .play-reader .play-history-record[data-effect] {
+  color: var(--cream, var(--ivory)); opacity: 1; font: 600 1rem/1.12 var(--font-reading); white-space: normal;
+}
+:root:not(#_) .play-game[data-form=compact][data-layout=portrait][data-reader-active=false][data-reading=normal]:not([data-history-open=true],[data-state=draft])
+  .play-reader[data-floating=false]:has(.play-history-record[data-effect]):not(:has(.guest-keep,.online-status,.play-b)) {
+  top: calc(var(--board-y) + var(--board) + 2px);
+  height: 54px; max-height: 54px; justify-content: flex-start;
+  & .play-history-strip { display: block; position: absolute; inset: 0; height: 100%; margin: 0; }
+  & .play-history-toggle.kd-button { height: 100%; padding: 19px 2px 0; }
+  & .play-history-record[data-effect] { font-size: 15px; line-height: 1.05; }
+}
