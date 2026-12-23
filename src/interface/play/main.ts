@@ -3675,7 +3675,7 @@ function readerModel(looking?: number): ReaderModel {
       ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
-    const reply = !gauntletActive && !notice && hasPowerReply(game.history, player);
+    const reply = !gauntletPrompt && !notice && hasPowerReply(game.history, player);
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
     if (reply) {
@@ -3793,7 +3793,7 @@ function renderHistory() {
     const steps = lines.map(line => game.history[Number(line.key.slice(1))]).filter(step => step?.move && !step.move.pass);
     const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : rivalName());
     const short = actor ? actor + ' · ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
-    const effect = depth === 0 && steps.length && steps[0].pos.turn !== player && steps.some(s => s.move.power)
+    const effect = depth === 0 && hasPowerReply(steps, player)
       ? replyEffect(game.context, steps) : '';
     const record = el('span', 'play-history-record', effect || short);
     if (effect) record.dataset.effect = '';

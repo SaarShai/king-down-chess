@@ -368,18 +368,22 @@ it('gives the focus back to the Home button that opened the New game panel', () 
   for (const name of ['home-quick', 'home-friend']) expect(list).toContain(`'${name}'`);
 });
 
-it.each([null, { king: 'Spirit', power: 'Mercy' }] as const)('names both checks opened by Flight with %j', king => {
+it.each([
+  { king: null, form: 'wide', gauntletActive: false },
+  { king: { king: 'Spirit', power: 'Mercy' }, form: 'wide', gauntletActive: false },
+  { king: null, form: 'compact', gauntletActive: true },
+] as const)('names both checks opened by Flight with %j', ({ king, form, gauntletActive }) => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [king, null], hands: [[], ['Flight']] });
   game.load(game.context.fromFen('4r1k1/5ppp/4b3/8/4K3/8/8/8 b - - 0 1'));
   expect(game.playLan(['Be6~d5'])).toBe(1);
   const scope = {
-    game, draft: new DraftTurn(game), player: 0, form: 'wide', shown: null, thinking: false, onlineActive: false,
+    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
     ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
-    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: '', puzzleCardRule: '',
+    selected: null, inspected: null, gauntletActive, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, mercyCheck, mercyLimit,
+    checkLines, hasPowerReply, replyCheck, mercyCheck, mercyLimit, fresh: () => false,
   };
   bind(['readerModel'], scope);
   const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
@@ -387,4 +391,5 @@ it.each([null, { king: 'Spirit', power: 'Mercy' }] as const)('names both checks 
   expect(words).toContain('Bishop on d5');
   expect(words).toContain('Rook on e8');
   if (king) expect(words).toContain('Mercy');
+  if (gauntletActive) expect(title).toContain('Double check');
 });
