@@ -134,7 +134,7 @@ const defaultLoad = async (url: string, mobile: boolean, again = false): Promise
   if (!again) { img.src = url; await img.decode(); return img; }
   // A new Image may get the old answer from the memory of the page: a new try makes a new request.
   const response = await fetch(url, { cache: 'reload' });
-  if (!response.ok) throw new Error(`${response.status} ${url}`);
+  if (!response.ok) throw new Error(`The piece art did not load: ${response.status} ${url}`);
   const local = URL.createObjectURL(await response.blob());
   try { img.src = local; await img.decode(); } finally { URL.revokeObjectURL(local); }
   return img;

@@ -17,7 +17,7 @@ async function ask(again: boolean): Promise<HTMLImageElement> {
   const image = new Image(), done = new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('The pixel art did not load.')); });
   if (!again) { image.src = atlasUrl; await done; return image; }
   const answer = await fetch(atlasUrl, { cache: 'reload' });
-  if (!answer.ok) throw new Error(`${answer.status} ${atlasUrl}`);
+  if (!answer.ok) throw new Error(`The pixel art did not load: ${answer.status} ${atlasUrl}`);
   const local = URL.createObjectURL(await answer.blob());
   image.src = local;
   try { await done; } finally { URL.revokeObjectURL(local); }
