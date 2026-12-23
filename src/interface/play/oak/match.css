@@ -31,7 +31,7 @@
     --c: 17px;
   }
   .play-game[data-form=compact][data-layout=portrait]::after {
-    inset-inline: -2px; inset-block-end: -2px;
+    inset-inline: 0; inset-block-end: 0;
   }
 
   /* the battlement rides on the middle of the beam where there is room (phone, tablet) */
@@ -52,7 +52,7 @@
     --c: 17px;
   }
   .play-game[data-form=compact][data-layout=wide]::after {
-    inset: -2px -2px -2px calc(var(--board-x) + var(--board) + var(--gap) - 14px);
+    inset: 0 0 0 calc(var(--board-x) + var(--board) + var(--gap) - 14px);
   }
   .play-game[data-form=wide]::after {
     inset: calc(var(--rail-top) - 37px) auto auto calc(var(--rail-x) - 24px); width: calc(var(--rail) + 48px); height: calc(var(--rail-h) + 67px);
@@ -177,7 +177,7 @@
     filter: grayscale(.75) brightness(1.1); opacity: .55;
   }
   .play-game .play-own .play-card .play-card-unavailable {
-    inset: 4px calc(var(--in) + 4px) auto auto; width: 18px; height: 23px; translate: none; margin: 0; transform: none;
+    inset: 5px calc(var(--in) + 5px) auto auto; width: 18px; height: 23px; translate: 0 0; margin: 0;
     background: url('./lock.webp') 50% / contain no-repeat; border: 0; border-radius: 0; box-shadow: none; filter: drop-shadow(0 2px 2px #0009);
   }
   .play-game .play-own .play-card .play-card-unavailable > * {
@@ -201,7 +201,13 @@
   /* low screens: the cards grow into the free room, so that they keep a card shape */
   @media (max-height: 600px) {
     .play-game[data-form=compact][data-layout=wide]:not([data-state=choice]) .play-own .play-card {
-      height: calc(100% + 48px); margin-block: -52px 0;
+      height: calc(100% + 58px); margin-block: -52px -10px;
+    }
+  }
+
+  @media (max-height: 340px) {
+    .play-game[data-form=compact][data-layout=wide]:not([data-state=choice]) .play-own .play-card {
+      height: calc(100% + 44px); margin-block-start: -36px;
     }
   }
 
@@ -211,10 +217,13 @@
       --rack-height: clamp(66px, calc(var(--hand-bottom) - var(--reader-start) - 86px), 132px);
     }
     .play-game[data-layout=portrait][data-form=tall] {
-      --drop: calc(33px - 2rem);
+      --drop: calc(26px - 2rem);
     }
     .play-game[data-layout=portrait][data-form=tall] .play-own .play-card {
-      max-width: 80px;
+      max-width: 90px;
+    }
+    .play-game[data-layout=portrait][data-form=tall]:not([data-state=choice]) .play-own .play-card {
+      align-self: start; height: calc(var(--rack-height) + 24px); max-height: none; margin-block: -2px -60px;
     }
   }
 
@@ -252,6 +261,14 @@
   .play-game .play-own .play-card [data-button-label] { background: none; }
   .play-game[data-form=compact] .play-own .play-card { --in: 1px; }
   @container (max-width: 49px) {
-    .play-own .play-card [data-button-label]:has(span:nth-child(2)) { flex-wrap: nowrap; white-space: nowrap; }
+    .play-game .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before { font-size: 12px; line-height: .95; letter-spacing: 0; padding-inline: 4px; }
+    .play-game .play-own .play-card[data-cost=turn]:not([data-spent=true],[aria-pressed=true])::before { inset: auto auto 22px calc(var(--in) + 5px); width: min-content; white-space: normal; text-align: start; padding: 3px 5px 2px; }
+    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { inset-inline: 4px; background: #ecd9b0; border-radius: 2px; }
+    .play-game .play-own .play-card[data-cost]:has([data-button-label] span:nth-child(2)):not([data-spent=true],[aria-pressed=true])::before { bottom: 30px; }
+  }
+
+  /* the picture of a piece that a card brings back stands in the card's own window */
+  .play-game .play-own .play-card .play-reserve {
+    inset: 5px calc(var(--in) + 5px) 22px; border-radius: 4px; box-shadow: 0 0 0 1px #1c120c;
   }
 } }
