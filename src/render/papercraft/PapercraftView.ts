@@ -295,7 +295,7 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 // ---------------------------------------------------------------------------------------------------------------
 // the board
 // ---------------------------------------------------------------------------------------------------------------
-interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol: boolean }
+interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 /** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
@@ -334,7 +334,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const bankLoads = new Map<string, Promise<RuntimeBank[]>>();
 
   let rules = new GameRules(), position: Position | null = null, kings: [string, string] = ['spirit', 'shadow'];
-  let busy = false, skipped = false, generation = 0, disposed = false, symbols: ((piece: number) => HTMLImageElement) | undefined;
+  let busy = false, skipped = false, generation = 0, disposed = false, symbols: ((piece: number) => RuntimeBank | undefined) | undefined;
   let plain: PlainMarks | null = null, lit: Highlights = {};
   let selection: [number | null, number[], number[]] = [null, [], []], shownSelection = '';
   let hoveredSquare: number | null = null;
@@ -460,7 +460,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const pack = key ? moments.pack(key) : undefined, url = key && sheetUrl(key), shown = card.piece.currentBank;
     if (!pack || !url || !shown || card.symbol || !cache.has(url)) return null;
     // the lying figure is not his standing height: his still is
-    const ref = shown.id.startsWith('fallen-') ? stillFor(card, card.piece.pieceCode) : shown;
+    const ref = shown.id.startsWith('fallen-') ? stillFor(card) : shown;
     return momentBank(key!, pack, boardHeightOf(ref), moments.base, card.army);
   }
   /** The sheets a move may need: its victims' collapses, a Paladin's own, and the bow of the King it mates. */
@@ -484,16 +484,36 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   // ----- cards ---------------------------------------------------------------------------------------------------
-  function stillFor(card: Pick<Card, 'character' | 'army' | 'symbol'>, value: number): RuntimeBank {
-    return card.symbol ? symbolBank(value) : stillBankOf(card.character, card.army);
+  function stillFor(card: Pick<Card, 'character' | 'army' | 'symbol'>): RuntimeBank {
+    return card.symbol ?? stillBankOf(card.character, card.army);
   }
-  function symbolBank(value: number): RuntimeBank {
-    const url = `symbol:${value}`, e = cache.get(url), w = e?.width ?? 128, h = e?.height ?? 128;
-    return {
-      id: `symbol-${value}`, character: 'symbol', army: armyOf(value), kind: 'still', from: 'SE', to: 'SE', facing: 'SE', durationMs: 1,
-      frames: [{ url, timeMs: 0 }], pivot: [w / 2, h], canvasSize: [w, h], bodyHeightPx: h, registrationHeightPx: h,
-      boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX * (scene.pieceScale || 1)),
-    };
+  // The same source first supplies a letter, then the illustrated icon. Cache by image
+  // and resolve codes as they appear, including a promotion or a later position.
+  function symbolSet(source: (piece: number) => HTMLImageElement) {
+    const banks = new Map<number, RuntimeBank | undefined>();
+    function lookup(value: number) {
+      const bank = banks.get(value);
+      if (banks.has(value) && (!bank || cache.has(bank.frames[0].url))) return bank;
+      const img = source(value);
+      const print = () => {
+        const url = `symbol:${value}:${img.src}`;
+        const { width: w, height: h } = cache.get(url) ?? cache.add(url, img);
+        banks.set(value, {
+          id: `symbol-${value}`, character: 'symbol', army: armyOf(value), kind: 'still', from: 'SE', to: 'SE', facing: 'SE', durationMs: 1,
+          frames: [{ url, timeMs: 0 }], pivot: [w / 2, h], canvasSize: [w, h], bodyHeightPx: h, registrationHeightPx: h,
+          boardScale: (TILE_SIZE * .76) / (h * UNITS_PER_BOARD_PX * (scene.pieceScale || 1)),
+        });
+      };
+      if (img.complete && img.naturalWidth) print();
+      else {
+        banks.set(value, undefined);
+        void img.decode().then(() => {
+          if (!disposed && symbols === lookup) { print(); syncPieces(false); }
+        }, () => { /* Keep the figure if the image failed. */ });
+      }
+      return banks.get(value);
+    }
+    return lookup;
   }
   // The movement data of an army (about 0.5 MB) waits for the first drawn frame, so that the still figures open the match.
   let seated = false;
@@ -503,8 +523,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     for (const card of cards.values()) if (!card.symbol) void loadBanks(card.character, card.army);
   }
   function makeCard(square: number, value: number, rise: boolean): Card {
-    const character = characterOf(value, kings), army = armyOf(value), symbol = !!symbols && cache.has(`symbol:${value}`);
-    const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }, value) });
+    const character = characterOf(value, kings), army = armyOf(value), symbol = symbols?.(value);
+    const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }) });
     scene.addPiece(piece);
     if (rise && !stillBoard()) piece.rise(0);
     if (!symbol && seated) void loadBanks(character, army);
@@ -521,10 +541,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!position) return;
     const board = position.board, next = new Map<number, Card>();
     for (const card of cards.values()) {
-      const p = card.piece, sq = p.square, wantSymbol = !!symbols && cache.has(`symbol:${p.pieceCode}`);
-      if (p.visible && sq >= 0 && sq < 64 && board[sq] === p.pieceCode && characterOf(p.pieceCode, kings) === card.character && wantSymbol === card.symbol && !next.has(sq)) {
+      const p = card.piece, sq = p.square, wantSymbol = symbols?.(p.pieceCode);
+      if (p.visible && sq >= 0 && sq < 64 && board[sq] === p.pieceCode && characterOf(p.pieceCode, kings) === card.character
+        && wantSymbol?.frames[0].url === card.symbol?.frames[0].url && !next.has(sq)) {
         next.set(sq, card);
-        if (hard) { placeAt(p, sq); p.setLean(0, 0); p.setLift(0); p.setFlash(0); p.resetLeanSpring(); p.play(stillFor(card, p.pieceCode)); }
+        if (hard) { placeAt(p, sq); p.setLean(0, 0); p.setLift(0); p.setFlash(0); p.resetLeanSpring(); p.play(stillFor(card)); }
       } else dropCard(card);
     }
     if (hard) { for (const p of dying) { scene.removePiece(p); p.dispose(); } dying.clear(); }
@@ -673,7 +694,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     card.piece.setReady(false);
     delete element.dataset.readyPiece;
     scene.focusTile(null);
-    if (last) void card.piece.play(stillFor(card, card.piece.pieceCode));
+    if (last) void card.piece.play(stillFor(card));
   }
   async function preparePose(card: Card, track: ReturnType<typeof readyTrack>, request: AbortController) {
     const last = track.at(-1)?.bank;
@@ -814,10 +835,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     // No painted route (a symbol, a one-still piece): the card shows its still at once.
     const pace = factor();
-    await wait(card.piece.turn(route, after ?? (route?.length ? null : stillFor(card, card.piece.pieceCode)), { pace }), turnCeiling(route, pace));
+    await wait(card.piece.turn(route, after ?? (route?.length ? null : stillFor(card)), { pace }), turnCeiling(route, pace));
   }
   async function turnBack(card: Card, facing: string): Promise<void> {
-    const still = stillFor(card, card.piece.pieceCode);
+    const still = stillFor(card);
     if (!motionOn() || reduced) { card.piece.play(still); return; }
     const rest = restOf(card);
     if (!rest || facing === rest.facing) { card.piece.play(still); return; }
@@ -1159,7 +1180,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const current = () => !disposed && fallen === down && cards.get(square) === card && !card.symbol;
       const king = rules.rules.kings[side]?.king ?? PLAIN_KINGS[side];
       layFallen();
-      void kneelingPose(cache, king, !!side, boardHeightOf(stillFor(card, down.code)), current).then(art => {
+      void kneelingPose(cache, king, !!side, boardHeightOf(stillFor(card)), current).then(art => {
         if (art && current() && fallen) { fallen.bow = art; layFallen(); }
       }).catch(() => {});
       return;
@@ -1357,18 +1378,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     resume() { scene.setPaused(false); scene.requestRender(); },
     setSymbols(next) {
       releasePose();
-      symbols = next;
+      symbols = next && symbolSet(next);
       syncFoley();
       syncMotion();
       if (next) stopCues();
-      if (!next || !position) { if (position) { syncPieces(true); applySelection(true); } return; }
-      const codes = [...new Set([...position.board].filter(Boolean))];
-      void Promise.all(codes.map(async code => {
-        const url = `symbol:${code}`;
-        if (cache.has(url)) return;
-        const img = next(code);
-        try { if (!img.complete || !img.naturalWidth) await img.decode(); cache.add(url, img); } catch { /* the character card stays */ }
-      })).then(() => { if (!disposed && symbols === next) syncPieces(true); });
+      if (position) { syncPieces(true); applySelection(true); }
     },
     highlight(h) { lit = h ?? {}; drawMarks(); },
     mark(m) { if (options.plainMarks) { plain = m; drawMarks(); } },

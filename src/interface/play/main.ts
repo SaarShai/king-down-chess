@@ -3204,7 +3204,7 @@ function toggleScroll(kind: 'history', source: HTMLElement) {
   const open = scrollOpen !== kind; closeFloating(false); scrollOpen = open ? kind : null;
   renderHistory(); placeFloating();
   // The list can start low on a phone. Bring it into view with its first line whole.
-  if (open) scrollPanel.scrollIntoView?.({ block: 'nearest' });
+  if (open && screen.dataset.layout === 'portrait') scrollPanel.scrollIntoView?.({ block: 'nearest' });
   (open ? scrollPanel.querySelector<HTMLButtonElement>('.play-scroll-collapse') : source)?.focus({ preventScroll: true });
 }
 const rivalName = () => gauntletActive || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
@@ -3286,6 +3286,7 @@ function renderHistory() {
   collapse.replaceChildren(icon('down'), el('span', '', 'Collapse'));
   head.append(heading, ...(groups.length ? [copyMovesButton()] : []), collapse);
   const body = el('div', 'play-panel-body');
+  body.tabIndex = 0;
   body.append(...historyRows(groups, inkIn(scrollPanel)));
   scrollPanel.replaceChildren(head, body);
   if (focused) collapse.focus({ preventScroll: true });
@@ -3308,12 +3309,11 @@ function placeFloating() {
     const rail = screen.dataset.layout === 'wide';
     const railLeft = parseFloat(screen.style.getPropertyValue('--board-x')) + parseFloat(screen.style.getPropertyValue('--board')) + parseFloat(screen.style.getPropertyValue('--gap'));
     if (panel === scrollPanel) {
-      // Owner, 2026-12-04: the expanded turns list opens below Undo and End turn, scrollable, with a collapse button.
       const turn = controls.element.getBoundingClientRect();
       const left = rail ? railLeft : Math.max(4, Math.round(turn.left - box.left));
       const width = Math.min(rail ? parseFloat(screen.style.getPropertyValue('--rail')) : Math.round(turn.width) || box.width - 16, box.width - 8);
-      // The open list makes the screen a scroll container (reading-b.css): the place adds its scroll, so the list stays below the turn row.
-      const { top, height } = historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop, screen.dataset.form === 'wide');
+      const { top, height } = historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop,
+        rail ? { top: parseFloat(screen.style.getPropertyValue('--rail-top')), turnTop: turn.top - box.top } : undefined);
       panel.style.setProperty('--panel-left', `${Math.min(left, box.width - width - 4)}px`);
       panel.style.setProperty('--panel-top', `${top}px`); panel.style.setProperty('--panel-width', `${width}px`);
       panel.style.setProperty('--panel-height', `${height}px`);
